@@ -38,6 +38,8 @@ export type AssessmentStore = {
     workspaceId: string,
     versions: readonly { jobId: string; rubricVersionId: string }[],
   ): Promise<Map<string, string[]>>;
+  /** Deletes every result of the workspace; its explanations, questions and interview changes cascade (AIV-P2-089). */
+  deleteAll(workspaceId: string): Promise<void>;
 };
 
 /** One candidate in a job's ranking: their latest result on the job's approved rubric version. */
@@ -88,6 +90,8 @@ export function summarise(a: Assessment): ScoreSummary {
 export type Ports = {
   storeFor(tx: Tx): AssessmentStore;
   authorize(ctx: WorkspaceContext, action: Action, resource?: JobResource): Promise<void>;
+  /** Whether the context's workspace is flagged synthetic (the workspaces contract), for the demo seed's reset. */
+  isSyntheticWorkspace(ctx: WorkspaceContext): Promise<boolean>;
   /**
    * The job the candidate applied to as the context may see it, or null: a job-named read is authorised against this
    * stored record, never the request's job id (AIV-P1-091).
@@ -297,6 +301,13 @@ export function assessmentUseCases(ports: Ports) {
       const current = await currentApplicants(ctx, jobId);
       const ranked = current ? results.filter((r) => current.has(r.candidateId)) : results;
       return { status: 'ranked', rubricVersionId: job.approvedVersionId, rows: rank(ranked, job.approvedVersionId) };
+    },
+
+    /** The demo seed's reset (AIV-P2-089): admins; refuses, deleting nothing, a workspace not flagged synthetic. */
+    async purgeSyntheticAssessments(ctx: WorkspaceContext): Promise<void> {
+      await authorize(ctx, 'workspace.settings');
+      if (!(await ports.isSyntheticWorkspace(ctx))) throw new ForbiddenError();
+      await storeFor(ctx.tx).deleteAll(ctx.workspaceId);
     },
 
     /** Per job, the candidates `listRanking` ranks: the same applicants filter, so "N assessed" matches its rows. */

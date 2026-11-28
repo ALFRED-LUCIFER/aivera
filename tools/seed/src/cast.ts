@@ -839,6 +839,18 @@ export const EVIDENCE: CastEvidence[] = [
 ];
 
 /**
+ * The Pack artboard's "Round 2 shortlist: Senior AI Engineer" (AIV-P2-089), prepared by the recruiter on 17 Nov 2026
+ * after the candidates were assessed. Members hold the scores assess() stored; none is typed here.
+ */
+export const PACK = {
+  name: 'Round 2 shortlist: Senior AI Engineer',
+  members: ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori'],
+  reason: 'Demo seed: the Round 2 shortlist of the Pack artboard.',
+  assessedAt: '2026-11-15T09:00:00Z',
+  preparedAt: '2026-11-17T10:00:00Z',
+} as const;
+
+/**
  * One ongoing interview of the Interviews artboard (AIV-P2-001); the candidate's application to the job is seeded with it.
  * `day` counts from the day the seed runs and `time` is Gulf time (UTC+4), so the list reads as the artboard does on
  * that day: "today", in two days, a scorecard two days overdue.

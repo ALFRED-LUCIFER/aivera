@@ -3,18 +3,22 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { assess } from '@credalent/assessment';
+import { createAssessment } from '@credalent/assessment/composition';
 import { createAudit } from '@credalent/audit/composition';
 import { CandidateError } from '@credalent/candidates';
 import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates/composition';
 import { createDb, type Db } from '@credalent/db';
+import { createDecisions } from '@credalent/decisions/composition';
+import { createEvidence } from '@credalent/evidence/composition';
 import { IntakeError } from '@credalent/intake';
-import { createIntake, findApplication } from '@credalent/intake/composition';
+import { createApplicationReads, createIntake, findApplication } from '@credalent/intake/composition';
 import { InterviewError } from '@credalent/interviews';
 import { createInterviews } from '@credalent/interviews/composition';
 import { JobError } from '@credalent/jobs';
 import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
 import { seedDemo, SEED_ISSUER } from '@credalent/seed';
-import { CANDIDATES, INDUSTRY_JOBS } from '@credalent/seed/cast';
+import { CANDIDATES, EVIDENCE, INDUSTRY_JOBS, PACK } from '@credalent/seed/cast';
 import { ForbiddenError, WorkspaceError } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
 import { sql, type SQL } from 'drizzle-orm';
@@ -60,6 +64,13 @@ const snapshot = async () => {
     'intake.outbox',
     'interviews.interview',
     'interviews.outbox',
+    'evidence.competency_link',
+    'assessment.result',
+    'decisions.pack',
+    'decisions.pack_member',
+    'decisions.decision',
+    'decisions.outbox',
+    'notifications.outbox',
     'audit.entry',
   ];
   const rows: Record<string, unknown[]> = {};
@@ -69,6 +80,41 @@ const snapshot = async () => {
 };
 
 const count = async (query: SQL) => Number((await admin.execute<{ n: string }>(query))[0]?.n);
+
+// AIV-P2-089: the modules as the web app wires them (the ranking lists current applicants only).
+const modules = () => {
+  const audit = createAudit(app);
+  const workspaces = createWorkspaces(app, audit);
+  const jobs = createJobs(workspaces, audit);
+  const assessment = createAssessment(
+    workspaces,
+    audit,
+    jobs,
+    undefined,
+    undefined,
+    createApplicationReads().candidatesForJob,
+  );
+  return { workspaces, jobs, assessment, evidence: createEvidence(workspaces, audit) };
+};
+const userIdOf = async (email: string) => {
+  const [user] = await admin.execute<{ id: string }>(sql`select id from identity.user where email = ${email}`);
+  if (!user) throw new Error(`the seed created ${email}`);
+  return user.id;
+};
+// AIV-P2-089: the purges refuse a real workspace, and the decisions purge refuses in the database too.
+const demoWorkspace = async () => {
+  const [ws] = await admin.execute<{ id: string }>(
+    sql`select id from workspaces.workspace where synthetic and name = 'Meridian Talent'`,
+  );
+  if (!ws) throw new Error('the seed left one demo workspace');
+  return ws.id;
+};
+/** Runs `query` as aivera_app in `workspace`'s row-level security scope, as the repositories do. */
+const asApp = (workspace: string, query: SQL) =>
+  app.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.workspace_id', ${workspace}, true)`);
+    return tx.execute(query);
+  });
 
 /** The workspace's jobs and rubric versions without ids or creation times, to compare a reseed with the seed. */
 const facts = (id: string) =>
@@ -189,14 +235,158 @@ describe('Scenario: Seeding a fresh database', () => {
     expect(source).toEqual({ check_method: 'Commit history', checked: '2026-11-12' });
   });
 
+  const personIdOf = async (name: string) => {
+    const [p] = await admin.execute<{ id: string }>(
+      sql`select id from candidates.person where workspace_id = ${workspaceId} and display_name = ${name}`,
+    );
+    if (!p) throw new Error(`the seed created ${name}`);
+    return p.id;
+  };
+  /** As Ayesha Perera: the Senior AI Engineer rubric, each assessed candidate's items and latest result, the ranking. */
+  const seniorAi = async () => {
+    const { workspaces, jobs, assessment, evidence } = modules();
+    return workspaces.withWorkspace({ userId: await userIdOf('ap@example.com') }, workspaceId, async (ctx) => {
+      const job = (await jobs.listJobs(ctx)).find((j) => j.title === 'Senior AI Engineer');
+      const rubric = job && (await createApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, job.id));
+      if (!job || !rubric) throw new Error('the seed approved Senior AI Engineer');
+      const candidates = [];
+      for (const name of new Set(EVIDENCE.map((e) => e.candidate))) {
+        const id = await personIdOf(name);
+        const items = await evidence.listEvidenceForCandidate(ctx, id, job.id);
+        candidates.push({ name, id, items, latest: await assessment.getLatestAssessment(ctx, id, job.id) });
+      }
+      return { rubric, candidates, ranking: await assessment.listRanking(ctx, job.id) };
+    });
+  };
+
+  describe('Scenario: The design candidates are assessed on the approved rubric (AIV-P2-089)', () => {
+    it('every score is assess() over the stored links on rubric version 2: Sara 63 up to 83, Arjun 56 up to 65', async () => {
+      const { rubric, candidates } = await seniorAi();
+      expect(await count(sql`select version as n from jobs.rubric_version where id = ${rubric.id}`)).toBe(2);
+      for (const c of candidates) {
+        const links = c.items.flatMap((i) =>
+          i.competencies.map((l) => ({
+            itemId: i.id,
+            competencyId: l.competencyId,
+            level: l.level,
+            strength: i.strength,
+            provenance: i.provenance,
+          })),
+        );
+        expect(links, c.name).toHaveLength(c.items.length);
+        const computed = assess({ versionId: rubric.id, competencies: rubric.competencies }, links);
+        expect(c.latest, c.name).toMatchObject({
+          rubricVersionId: rubric.id,
+          backedScore: computed.backedScore,
+          upperBound: computed.upperBound,
+        });
+      }
+      const scores = Object.fromEntries(candidates.map((c) => [c.name, [c.latest?.backedScore, c.latest?.upperBound]]));
+      expect(scores).toMatchObject({ 'Sara Al Qahtani': [63, 83], 'Arjun Menon': [56, 65] });
+      expect(await count(sql`select count(*) as n from assessment.result where workspace_id = ${workspaceId}`)).toBe(4);
+    });
+
+    it('each stored result has one "score.changed" entry with Ayesha Perera as the actor', async () => {
+      const ayesha = await userIdOf('ap@example.com');
+      const entries = await admin.execute<{ actor_type: string; actor_id: string; subject_id: string }>(sql`select
+        actor_type, actor_id, subject_id from audit.entry where workspace_id = ${workspaceId} and action = 'score.changed'`);
+      const ids = await Promise.all([...new Set(EVIDENCE.map((e) => e.candidate))].map(personIdOf));
+      expect([...entries].map((e) => e.subject_id).toSorted()).toEqual(ids.toSorted());
+      expect(entries.every((e) => e.actor_type === 'user' && e.actor_id === ayesha)).toBe(true);
+    });
+
+    // SAFETY: mutation check: made Sara's CV cost line provenance 'corroborated' in cast.ts -> this test failed
+    it('Scenario: A claim counts zero in the seeded score: Cost and reliability is proven 0 and only widens her range', async () => {
+      const { rubric, candidates } = await seniorAi();
+      const sara = candidates.find((c) => c.name === 'Sara Al Qahtani');
+      const cost = rubric.competencies.find((c) => c.name === 'Cost and reliability');
+      const claim = sara?.items.find((i) => i.excerpt.startsWith('Reduced cost per request by 40%'));
+      expect(claim?.provenance).toBe('claim');
+      expect(claim?.competencies).toEqual([expect.objectContaining({ competencyId: cost?.id, level: 4 })]);
+      expect(sara?.latest?.competencies.find((c) => c.competencyId === cost?.id)).toMatchObject({
+        proven: { level: 0, itemIds: [] },
+        claimedLevel: 4,
+        claimItemIds: [claim?.id],
+      });
+      expect(sara?.latest?.upperBound).toBeGreaterThan(sara?.latest?.backedScore ?? 100);
+    });
+  });
+
+  describe('Scenario: The Round 2 shortlist pack is seeded with snapshots (AIV-P2-089)', () => {
+    // SAFETY: mutation check: had the seed call decisions.recordDecisions on the new pack -> this test failed
+    it('one pack on rubric version 2 by Ayesha Perera on 17 Nov 2026, members in order with their latest scores, no decision', async () => {
+      const { rubric, candidates } = await seniorAi();
+      const packs = await admin.execute(sql`
+        select name, rubric_version_id, prepared_by, to_char(prepared_at at time zone 'UTC', 'YYYY-MM-DD') as prepared,
+          status, synthetic from decisions.pack where workspace_id = ${workspaceId}`);
+      expect([...packs]).toEqual([
+        {
+          name: 'Round 2 shortlist: Senior AI Engineer',
+          rubric_version_id: rubric.id,
+          prepared_by: await userIdOf('ap@example.com'),
+          prepared: '2026-11-17',
+          status: 'ready',
+          synthetic: true,
+        },
+      ]);
+      const members = await admin.execute(sql`
+        select candidate_id, assessment_id, backed_score, upper_bound from decisions.pack_member
+        where workspace_id = ${workspaceId} order by position`);
+      expect([...members]).toEqual(
+        PACK.members.map((name) => {
+          const latest = candidates.find((c) => c.name === name)?.latest;
+          return {
+            candidate_id: latest?.candidateId,
+            assessment_id: latest?.id,
+            backed_score: latest?.backedScore,
+            upper_bound: latest?.upperBound,
+          };
+        }),
+      );
+      expect(await count(sql`select count(*) as n from decisions.decision where workspace_id = ${workspaceId}`)).toBe(
+        0,
+      );
+    });
+
+    it('every application stays at its seeded stage, and no notification is in any outbox', async () => {
+      const stages = await admin.execute(sql`select stage, count(*) as n
+        from intake.application where workspace_id = ${workspaceId} group by stage order by stage`);
+      expect([...stages]).toEqual([
+        { stage: 'interview', n: '5' },
+        { stage: 'new', n: '4' },
+      ]);
+      expect(await count(sql`select count(*) as n from notifications.outbox`)).toBe(0);
+    });
+  });
+
+  describe('Scenario: The ranking and the profile show the seeded scores (AIV-P2-089)', () => {
+    it('Sara ranks first at 63 up to 83 and the other three are listed below her; her profile reads the same result', async () => {
+      const { ranking, candidates } = await seniorAi();
+      if (ranking.status !== 'ranked') throw new Error('the job is ranked');
+      const nameOf = (id: string) => candidates.find((c) => c.id === id)?.name;
+      expect(ranking.rows.map((r) => [r.rank, nameOf(r.candidateId), r.backedScore, r.upperBound])).toEqual([
+        [1, 'Sara Al Qahtani', 63, 83],
+        [2, 'Arjun Menon', 56, 65],
+        [3, 'Huda Al Mansoori', 50, 59],
+        [4, 'Rana Malik', 29, 44],
+      ]);
+      const sara = candidates.find((c) => c.name === 'Sara Al Qahtani');
+      expect([sara?.latest?.backedScore, sara?.latest?.upperBound]).toEqual([63, 83]);
+    });
+  });
+
   // SAFETY: mutation check: removed authorize(ctx, 'workspace.settings') in purgeSyntheticApplications -> this test failed (resolved)
   // SAFETY: mutation check: removed authorize(ctx, 'workspace.settings') in purgeSyntheticInterviews -> this test failed (resolved)
-  it('only an admin may purge the demo applications and interviews: a hiring owner is refused, deleting nothing', async () => {
+  // SAFETY: mutation check: removed authorize(ctx, 'workspace.settings') in purgeSyntheticPacks -> this test failed (resolved)
+  // SAFETY: mutation check: removed authorize(ctx, 'workspace.settings') in purgeSyntheticAssessments -> this test failed (resolved)
+  it('only an admin may purge the demo applications, interviews, scores and packs: a hiring owner is refused, deleting nothing', async () => {
     const audit = createAudit(app);
     const workspaces = createWorkspaces(app, audit);
     const jobs = createJobs(workspaces, audit);
     const intake = createIntake(workspaces, createCandidates(workspaces), jobs, displayNamesInWorkspace, audit);
     const interviews = createInterviews(workspaces, jobs, createApprovedRubricReads().approvedRubric, findApplication);
+    const assessment = createAssessment(workspaces, audit, jobs);
+    const decisions = createDecisions(workspaces, jobs, assessment, audit);
     const [cpo] = await admin.execute<{ id: string }>(
       sql`select id from identity.user where email = 'cpo.payments@example.com'`,
     );
@@ -205,7 +395,13 @@ describe('Scenario: Seeding a fresh database', () => {
       workspaces.withWorkspace({ userId: cpo.id }, workspaceId, fn);
     await expect(asOwner((ctx) => intake.purgeSyntheticApplications(ctx))).rejects.toThrow(ForbiddenError);
     await expect(asOwner((ctx) => interviews.purgeSyntheticInterviews(ctx))).rejects.toThrow(ForbiddenError);
-    expect(await count(sql`select count(*) as n from intake.application where workspace_id = ${workspaceId}`)).toBe(5);
+    await expect(asOwner((ctx) => decisions.purgeSyntheticPacks(ctx))).rejects.toThrow(ForbiddenError);
+    await expect(asOwner((ctx) => assessment.purgeSyntheticAssessments(ctx))).rejects.toThrow(ForbiddenError);
+    expect(await count(sql`select count(*) as n from assessment.result where workspace_id = ${workspaceId}`)).toBe(4);
+    expect(await count(sql`select count(*) as n from decisions.pack_member where workspace_id = ${workspaceId}`)).toBe(
+      3,
+    );
+    expect(await count(sql`select count(*) as n from intake.application where workspace_id = ${workspaceId}`)).toBe(9);
     expect(await count(sql`select count(*) as n from interviews.interview where workspace_id = ${workspaceId}`)).toBe(
       5,
     );
@@ -271,11 +467,12 @@ describe('Scenario: Seeding a fresh database', () => {
       ],
     ]);
     // The applications reuse the cast's people: still 24, and no arrival carries a batch for the worker to read.
-    expect(await count(sql`select count(*) as n from intake.application where workspace_id = ${workspaceId}`)).toBe(5);
+    // Nine: the five interviews' and the four assessed Senior AI Engineer candidates' (AIV-P2-089).
+    expect(await count(sql`select count(*) as n from intake.application where workspace_id = ${workspaceId}`)).toBe(9);
     expect(
       await count(sql`select count(*) as n from intake.application_source where workspace_id = ${workspaceId}
         and batch_id is null`),
-    ).toBe(5);
+    ).toBe(9);
     expect(await count(sql`select count(*) as n from candidates.person where workspace_id = ${workspaceId}`)).toBe(24);
   });
 
@@ -336,13 +533,18 @@ describe('Scenario: Seeding a fresh database', () => {
     expect([...actions]).toEqual([
       // The five demo interviews' applications, moved to `interview` as choosing for interview would (AIV-P1-114).
       { action: 'application.stage_changed', n: '5' },
+      // AIV-P2-089: each seeded item linked at its cast level, then one result per assessed candidate and the pack.
+      { action: 'evidence.level_changed', n: '20' },
       { action: 'job_access.granted', n: '10' },
       { action: 'job.created', n: '10' },
       { action: 'job.stage_changed', n: '4' },
       { action: 'member.added', n: '5' },
+      { action: 'pack.created', n: '1' },
+      { action: 'pack.member_added', n: '3' },
       { action: 'rubric.approved', n: '5' },
       { action: 'rubric.saved', n: '6' },
       { action: 'rubric.submitted', n: '5' },
+      { action: 'score.changed', n: '4' },
       { action: 'workspace.created', n: '1' },
     ]);
   });
@@ -600,12 +802,22 @@ describe('Scenario: Seeding a fresh database', () => {
         'intake.application',
         'intake.application_source',
         'interviews.interview',
+        'assessment.result',
+        'assessment.explanation',
+        'decisions.pack',
+        'decisions.pack_member',
+        'decisions.decision',
+        'decisions.member_summary',
       ])
         expect(await left(t)).toBe(0);
       expect(await count(sql`select count(*) as n from candidates.person where workspace_id = ${reseeded}`)).toBe(24);
       expect(await count(sql`select count(*) as n from jobs.job where workspace_id = ${reseeded}`)).toBe(10);
       expect(await count(sql`select count(*) as n from evidence.item where workspace_id = ${reseeded}`)).toBe(20);
-      expect(await count(sql`select count(*) as n from intake.application where workspace_id = ${reseeded}`)).toBe(5);
+      expect(await count(sql`select count(*) as n from intake.application where workspace_id = ${reseeded}`)).toBe(9);
+      expect(await count(sql`select count(*) as n from assessment.result where workspace_id = ${reseeded}`)).toBe(4);
+      expect(await count(sql`select count(*) as n from decisions.pack_member where workspace_id = ${reseeded}`)).toBe(
+        3,
+      );
       expect(await count(sql`select count(*) as n from interviews.interview where workspace_id = ${reseeded}`)).toBe(5);
       expect([...(await facts(reseeded))]).toEqual(seeded);
       // The append-only log keeps the old workspace's entries and records the purge last.
@@ -617,6 +829,60 @@ describe('Scenario: Seeding a fresh database', () => {
       expect(await left('candidates.outbox')).toBe(24);
       expect(await realRows()).toBe(1);
       expect(await rowsOf(real.id)).toEqual(realBefore);
+    });
+
+    // SAFETY: mutation check: granted DELETE on decisions.pack_member and decisions.decision to aivera_app -> this test failed (the deletes went through)
+    it('the app role still cannot update or delete a pack member or a decision', async () => {
+      const ws = await demoWorkspace();
+      expect(await count(sql`select count(*) as n from decisions.pack_member where workspace_id = ${ws}`)).toBe(3);
+      for (const query of [
+        sql`delete from decisions.pack_member`,
+        sql`update decisions.pack_member set backed_score = 100`,
+        sql`delete from decisions.decision`,
+        sql`update decisions.decision set note = 'changed'`,
+      ])
+        await expect(asApp(ws, query)).rejects.toThrow(/42501/); // insufficient_privilege
+      expect(await count(sql`select count(*) as n from decisions.pack_member where workspace_id = ${ws}`)).toBe(3);
+    });
+
+    // SAFETY: mutation check: dropped the isSyntheticWorkspace check from purgeSyntheticPacks and from
+    // purgeSyntheticAssessments -> this test failed (no refusal); dropped the "AND NOT synthetic" pack check and the
+    // app.workspace_id check from decisions.purge_synthetic_packs -> this test failed (purged: true)
+    it('a purge on a workspace that is not synthetic is refused and deletes nothing', async () => {
+      const audit = createAudit(app);
+      const workspaces = createWorkspaces(app, audit);
+      const jobs = createJobs(workspaces, audit);
+      const assessment = createAssessment(workspaces, audit, jobs);
+      const decisions = createDecisions(workspaces, jobs, assessment, audit);
+      const real = await workspaces.createWorkspace({
+        name: 'Purge Refused Co',
+        company: 'Purge Refused Co',
+        hiringFocus: 'several',
+        creatorUserId: ALEX,
+      });
+      await expect(
+        workspaces.withWorkspace({ userId: ALEX }, real.id, (ctx) => decisions.purgeSyntheticPacks(ctx)),
+      ).rejects.toMatchObject({ code: 'not_synthetic' });
+      await expect(
+        workspaces.withWorkspace({ userId: ALEX }, real.id, (ctx) => assessment.purgeSyntheticAssessments(ctx)),
+      ).rejects.toThrow(ForbiddenError);
+
+      // In the database: the function deletes only in the transaction's own workspace, and only when every pack there
+      // is synthetic.
+      const ws = await demoWorkspace();
+      const members = () => count(sql`select count(*) as n from decisions.pack_member where workspace_id = ${ws}`);
+      const purge = sql`select decisions.purge_synthetic_packs(${ws}::uuid) as purged`;
+      expect([...(await asApp(real.id, purge))]).toEqual([{ purged: false }]);
+      const [own] = await admin.execute<{ id: string }>(sql`insert into decisions.pack
+          (id, workspace_id, job_id, rubric_version_id, name, prepared_by, prepared_at, status, synthetic)
+        select gen_random_uuid(), workspace_id, job_id, rubric_version_id, 'A real pack', prepared_by, prepared_at, 'ready', false
+        from decisions.pack where workspace_id = ${ws} limit 1 returning id`);
+      try {
+        expect([...(await asApp(ws, purge))]).toEqual([{ purged: false }]);
+        expect(await members()).toBe(3);
+      } finally {
+        await admin.execute(sql`delete from decisions.pack where id = ${own?.id ?? ''}`);
+      }
     });
 
     // SAFETY: mutation check: dropped "AND synthetic" from refuse_approved_version_change and

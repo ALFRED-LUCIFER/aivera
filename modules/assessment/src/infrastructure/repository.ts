@@ -9,8 +9,6 @@ import { explanation, interviewChange, result, suggestedQuestions } from './sche
  * The assessment store over a workspace-scoped transaction. The `workspace_id` filter here is the first layer;
  * row-level security on the transaction's `app.workspace_id` is the second (ADR-005).
  */
-// shortcut: no delete path for results yet (0001_force_rls.sql): the demo reset (`pnpm db:seed --reset`) leaves a purged
-// job's results behind, unread since the ranking reads by job id; erasure (AIV-P3-014) adds the delete with the reset.
 export function assessmentStore(tx: Tx): AssessmentStore {
   return {
     async lock(workspaceId, candidateId, jobId) {
@@ -95,6 +93,9 @@ export function assessmentStore(tx: Tx): AssessmentStore {
       const assessed = new Map<string, string[]>();
       for (const r of rows) assessed.set(r.jobId, [...(assessed.get(r.jobId) ?? []), r.candidateId]);
       return assessed;
+    },
+    async deleteAll(workspaceId) {
+      await tx.delete(result).where(eq(result.workspaceId, workspaceId));
     },
   };
 }

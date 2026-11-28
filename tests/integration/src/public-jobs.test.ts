@@ -235,7 +235,8 @@ describe('Feature: Public read model of published jobs', () => {
       select 'security definer ' || p.oid::regprocedure::text
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where p.prosecdef and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_%'
-          and (p.oid <> 'audit.list_platform_entries(text, uuid, uuid, timestamptz, timestamptz, uuid, int)'::regprocedure
+          and (p.oid not in ('audit.list_platform_entries(text, uuid, uuid, timestamptz, timestamptz, uuid, int)'::regprocedure,
+              'decisions.purge_synthetic_packs(uuid)'::regprocedure)
             or has_function_privilege('aivera_public', p.oid, 'EXECUTE'))
       order by 1`);
     expect([...reach]).toEqual([]);

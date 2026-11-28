@@ -36,6 +36,20 @@
       "when": 1795714696577,
       "tag": "0004_force_rls_member_summaries",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795891231523,
+      "tag": "0005_powerful_typhoid_mary",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795891338046,
+      "tag": "0006_purge_synthetic_packs",
+      "breakpoints": true
     }
   ]
 }

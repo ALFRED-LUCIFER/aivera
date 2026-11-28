@@ -33,7 +33,7 @@ export const PACK_SUMMARY_QUEUE = 'assessment';
 
 /** `now` is the injected clock (AGENTS.md 3.9); tests pass a fixed one. */
 export function createDecisions(
-  workspaces: Pick<WorkspacesContract, 'authorize'>,
+  workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace'>,
   jobs: Pick<JobsContract, 'getJob'>,
   assessment: Pick<AssessmentContract, 'listRanking' | 'getLatestAssessment'>,
   audit: Pick<AuditContract, 'record'>,
@@ -64,6 +64,7 @@ export function createDecisions(
         occurredAt: at,
       }),
     authorize: (ctx, action, resource) => workspaces.authorize(ctx, action, resource),
+    isSyntheticWorkspace: async (ctx) => (await workspaces.getWorkspace(ctx))?.synthetic === true,
     job: async (ctx, jobId) => {
       const job = await jobs.getJob(ctx, jobId);
       return job && { jobId: job.id, clientId: job.clientId, hiringOwnerUserId: job.hiringOwnerUserId };
