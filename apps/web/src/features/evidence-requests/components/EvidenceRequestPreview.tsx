@@ -118,10 +118,12 @@ function Message({
   const t = useTranslations('evidenceRequests');
   const id = useId();
   const noteId = useId();
+  // The note stays while the template's quoted claims stand, a saved greeting-only edit included.
+  const noted = person.source === 'template' || sendsTemplateUnedited(person.message, person.templateAsk);
   return (
     <li className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      {person.source === 'template' && (
+      {noted && (
         <span id={noteId} className="text-meta text-text-2">
           {t('templateNote')}
         </span>
@@ -132,7 +134,7 @@ function Message({
         rows={6}
         maxLength={MESSAGE_MAX}
         className="resize-y"
-        aria-describedby={person.source === 'template' ? noteId : undefined}
+        aria-describedby={noted ? noteId : undefined}
         value={person.message}
         onChange={(event) => view.onMessageChange(person.requestId, event.target.value)}
         onBlur={() => view.onMessageBlur(person.requestId)}

@@ -14,7 +14,13 @@ import type {
 } from '../application/evidence.ts';
 import type { Comparison } from '../domain/corroboration.ts';
 import type { EvidenceMappingView } from '../application/mapping.ts';
-import type { EvidenceRequestView, RequestDraft } from '../application/requests.ts';
+import type {
+  EvidenceRequestView,
+  QueueRequestEmail,
+  RequestDraft,
+  RequestSend,
+  SentRequest,
+} from '../application/requests.ts';
 import type { RepositoryReadView, RequestRepositoryReadInput, SkillGradeView } from '../application/repositoryRead.ts';
 import type { CompetencyLink } from '../domain/evidence.ts';
 import type { DuplicateFlag, DuplicateResolution } from '../domain/fingerprint.ts';
@@ -56,8 +62,11 @@ export type {
   DraftedAsks,
   EvidenceRequest,
   EvidenceRequestView,
+  QueueRequestEmail,
   RequestDraft,
   RequestOutcome,
+  RequestSend,
+  SentRequest,
 } from '../application/requests.ts';
 export type { CvParseView, CvStatusView, RequestCvParseInput } from '../application/cvParse.ts';
 export { CV_PARSE_STATUSES, NOTE_REASONS } from '../domain/cv.ts';
@@ -379,8 +388,13 @@ export interface EvidenceContract {
     ctx: WorkspaceContext,
     requestId: string,
     send: { message: string; followUp: boolean },
-    queueEmail: (sent: { request: EvidenceRequestView; portalToken: string }) => Promise<unknown>,
-  ): Promise<{ request: EvidenceRequestView; portalToken: string }>;
+    queueEmail: QueueRequestEmail,
+  ): Promise<SentRequest>;
+  /**
+   * Several drafts sent in one transaction, each as `sendRequest`, all or none (a bulk send, AIV-P1-039): every audit
+   * entry comes after every other write. Throws as `sendRequest` does, and nothing is saved.
+   */
+  sendRequests(ctx: WorkspaceContext, sends: RequestSend[]): Promise<SentRequest[]>;
   /** A person closes the request. Audited. Throws `EvidenceError('request_status')` when already closed. */
   closeRequest(ctx: WorkspaceContext, requestId: string): Promise<void>;
   /** The request with its items, or null when the workspace has none. Admins and recruiters. */

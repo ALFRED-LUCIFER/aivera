@@ -131,4 +131,13 @@ describe('useEvidenceRequestController', () => {
     await act(() => drafted.result.current.onOpen());
     expect(drafted.result.current.people[0]?.templateAsk).toBeNull();
   });
+
+  // SAFETY: mutation check: computed templateAsk only when draft.saved === null -> this test failed
+  it('a saved edit of the template that changed only the greeting keeps its ask, so Send stays off as on the server', async () => {
+    const saved = setup(async () => ready({ drafted: null, saved: 'Dear Sara,' }));
+    await act(() => saved.result.current.onOpen());
+    expect(saved.result.current.people[0]?.source).toBe('saved');
+    expect(saved.result.current.people[0]?.templateAsk).toContain('(1) “Cut the cost per request by 40%.”');
+    expect(saved.result.current.people[0]?.templateAsk).toContain('shows the work behind this point?');
+  });
 });

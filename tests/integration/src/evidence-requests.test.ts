@@ -36,6 +36,8 @@ const ARJUN = '0190d4a2-0000-7000-8000-00000000c005';
 const LAYLA = '0190d4a2-0000-7000-8000-00000000c006';
 const HUDA = '0190d4a2-0000-7000-8000-00000000c007';
 const LINA = '0190d4a2-0000-7000-8000-00000000a1e2';
+const PRIYA = '0190d4a2-0000-7000-8000-00000000c008';
+const YOUSSEF = '0190d4a2-0000-7000-8000-00000000c009';
 const NOW = new Date('2026-11-20T09:00:00.000Z');
 // Opaque ids of the jobs module: Senior AI Engineer and three of its competencies.
 const JOB = '0190d4a2-0000-7000-8000-000000000b01';
@@ -462,6 +464,37 @@ describe('Feature: Send evidence requests after the preview (AIV-P1-039)', () =>
       'evidence_request.created',
       'evidence_request.sent',
     ]);
+  });
+
+  it('Scenario: Send in bulk: one transaction, each request its own token and email, every audit entry written', async () => {
+    const ids = [
+      await draftFor(PRIYA, 'led the search relevance rewrite'),
+      await draftFor(YOUSSEF, 'built a route optimiser'),
+    ];
+    const sent = await as(w1, (ctx) =>
+      evidence.sendRequests(
+        ctx,
+        ids.map((requestId, i) => ({
+          requestId,
+          message: `Hi, request ${i + 1}: could you share a dashboard export?`,
+          followUp: true,
+          queueEmail: emailTo(ctx, `candidate${i + 1}@example.com`),
+        })),
+      ),
+    );
+    expect(new Set(sent.map((s) => s.portalToken)).size).toBe(2);
+    const hashes = await withWorkspace(app, w1, (tx) =>
+      tx.execute<{ hash: string }>(
+        sql`select token_hash as hash from evidence.portal_token where request_id in (${ids[0]}, ${ids[1]})`,
+      ),
+    );
+    expect(new Set(hashes.map((h) => h.hash)).size).toBe(2);
+    for (const id of ids) {
+      expect(await queuedFor(id)).toBe(1);
+      expect((await audit.listFor(w1, { type: 'evidence_request', id })).map((e) => e.action)).toContain(
+        'evidence_request.sent',
+      );
+    }
   });
 
   it('Scenario: Not allowed: an interviewer sending is refused and nothing is queued', async () => {

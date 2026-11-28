@@ -1,6 +1,6 @@
 'use server';
 
-import { EvidenceError, portalPath } from '@credalent/evidence';
+import { EvidenceError, portalPath, type RequestSend } from '@credalent/evidence';
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { log } from '@credalent/observability';
 import { ForbiddenError } from '@credalent/workspaces';
@@ -104,6 +104,7 @@ const send = workspaceAction(
     const t = await getTranslations(defaultLocale, defaultTimeZone);
     const text: MessageText = (key, values) => t(`evidenceRequests.message.${key}`, values);
     const sender = await senderFor(ctx);
+    const sends: RequestSend[] = [];
     for (const { requestId, message } of requests) {
       const request = await getEvidence().getRequest(ctx, requestId);
       if (!request) throw new Refused('failed');
@@ -117,19 +118,25 @@ const send = workspaceAction(
       // shortcut: the first email on record; let the recruiter choose when a pilot candidate has several.
       const to = person.emails[0];
       if (!to) throw new Refused('noEmail');
-      await getEvidence().sendRequest(ctx, requestId, { message, followUp }, ({ request: sent, portalToken }) =>
-        email.notifications.queueEmail(
-          { tx: ctx.tx, workspaceId: ctx.workspaceId },
-          {
-            template: 'evidence-request',
-            to,
-            causedBy: sent.id,
-            sender,
-            data: { jobTitle: job.title, message, link: `${email.origin}${portalPath(portalToken)}` },
-          },
-        ),
-      );
+      sends.push({
+        requestId,
+        message,
+        followUp,
+        queueEmail: ({ request: sent, portalToken }) =>
+          email.notifications.queueEmail(
+            { tx: ctx.tx, workspaceId: ctx.workspaceId },
+            {
+              template: 'evidence-request',
+              to,
+              causedBy: sent.id,
+              sender,
+              data: { jobTitle: job.title, message, link: `${email.origin}${portalPath(portalToken)}` },
+            },
+          ),
+      });
     }
+    // One call, so every audit entry comes after every request's writes (AGENTS.md 3.6).
+    await getEvidence().sendRequests(ctx, sends);
     return { status: 'sent', count: requests.length };
   },
   { input: sendInput },

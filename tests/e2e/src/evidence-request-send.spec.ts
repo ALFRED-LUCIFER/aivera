@@ -34,7 +34,7 @@ const state = (candidateId: string, jobId: string) =>
   inDemo(async (tx) => {
     const [request] = await tx.execute<{ id: string; status: string; message: string | null; followUps: number }>(
       sql`select id, status, message, follow_up_max_count as "followUps" from evidence.request
-        where candidate_id = ${candidateId} and job_id = ${jobId}`,
+        where candidate_id = ${candidateId} and job_id = ${jobId} and status <> 'closed'`,
     );
     const id = request?.id ?? '';
     const count = async (query: ReturnType<typeof sql>) => (await tx.execute<{ n: number }>(query))[0]?.n ?? 0;
@@ -73,6 +73,11 @@ test('Scenario: Send one request: the template is rewritten, follow-up turned of
   await expect(page.getByRole('heading', { level: 1, name: DANIEL })).toBeVisible();
   const url = new URL(page.url());
   const ids = [url.pathname.split('/').at(-1) ?? '', url.searchParams.get('job') ?? ''] as const;
+  // Retry-safe: a request an earlier attempt sent is closed, so this attempt opens a fresh draft.
+  await inDemo((tx) =>
+    tx.execute(sql`update evidence.request set status = 'closed'
+      where candidate_id = ${ids[0]} and job_id = ${ids[1]} and status <> 'draft'`),
+  );
 
   for (const theme of ['light', 'dark'] as const) {
     if (theme === 'dark') {

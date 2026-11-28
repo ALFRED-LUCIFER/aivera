@@ -43,7 +43,7 @@ export type PreviewPerson = {
   source: 'model' | 'template' | 'saved';
   /** How many competencies the request covers: one open claim each. */
   competencies: number;
-  /** The template's ask, quoting the claims as recorded, when the template was shown; null otherwise. */
+  /** The template's ask, quoting the claims as recorded, unless the model drafted the message; null then. */
   templateAsk: string | null;
 };
 
@@ -87,7 +87,10 @@ export const templateAsk = (t: MessageText, jobTitle: string, claims: string[]) 
     ...claims.map((text, i) => t('numbered', { n: i + 1, text: t('quoted', { text }) })),
   ].join('\n');
 
-/** True while a message still holds the template's ask as it stands: a person must rewrite it before sending. */
+/**
+ * True while a message still holds the template's ask as it stands: a person must rewrite it before sending. Edited
+ * means a change inside the ask (its sentence or a quoted claim); a new greeting or close alone is not an edit.
+ */
 export const sendsTemplateUnedited = (message: string, ask: string | null) => ask !== null && message.includes(ask);
 
 // shortcut: the first word of the display name is taken as the first name ("Sara Al Qahtani" → "Sara"); store a

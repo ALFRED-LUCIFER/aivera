@@ -73,8 +73,8 @@ export function useEvidenceRequestController(
           message,
           source: draft.saved !== null ? 'saved' : draft.drafted ? 'model' : 'template',
           competencies: draft.claims.length,
-          templateAsk:
-            draft.saved === null && !draft.drafted ? templateAsk(text, addressee.jobTitle, draft.claims) : null,
+          // As the server checks it: a saved edit may still hold the template's ask (only its greeting changed).
+          templateAsk: draft.drafted ? null : templateAsk(text, addressee.jobTitle, draft.claims),
         },
       ]);
       setStatus('ready');

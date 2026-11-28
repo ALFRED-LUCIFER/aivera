@@ -170,6 +170,13 @@ describe('Feature: Send evidence requests after the preview', () => {
     expect((screen.getByRole('button', { name: 'Send request' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('a saved edit that changed only the greeting is still the template: Send off, the note shown', () => {
+    const ask = 'could you share anything that shows the work behind this point?\n(1) “Cut cost by 40%.”';
+    show(view([person('Sara Al Qahtani', `Dear Sara,\n\n${ask}`, { source: 'saved', templateAsk: ask })]));
+    expect((screen.getByRole('button', { name: 'Send request' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/it cannot be sent as it stands/)).toBeTruthy();
+  });
+
   it.each([
     ['alreadySent', 'This request was sent already. Nothing was sent again.'],
     ['noEmail', 'There is no email address on file for this candidate. Nothing was sent.'],

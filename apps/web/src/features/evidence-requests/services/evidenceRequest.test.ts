@@ -18,6 +18,7 @@ const evidence = vi.hoisted(() => ({
   draftRequestMessage: vi.fn(),
   saveRequestMessage: vi.fn(),
   sendRequest: vi.fn(),
+  sendRequests: vi.fn(),
   getRequest: vi.fn(),
 }));
 const authorize = vi.hoisted(() => vi.fn());
@@ -63,10 +64,14 @@ beforeEach(() => {
   outbound.on = true;
   person.value = { emails: ['sara.al.qahtani@example.com'] };
   evidence.getRequest.mockResolvedValue(draft);
-  // The module's send: it calls back to queue the email with the token it issued.
-  evidence.sendRequest.mockImplementation(async (_c, id: string, _send, queue: (s: object) => Promise<unknown>) => {
-    await queue({ request: { ...draft, id }, portalToken: 'tok_9fK2xQ' });
-  });
+  evidence.getRequest.mockImplementation(async (_c, id: string) => ({ ...draft, id }));
+  // The module's send: it calls back to queue each email with the token it issued for that request.
+  evidence.sendRequests.mockImplementation(
+    async (_c, sends: { requestId: string; queueEmail: (s: object) => Promise<unknown> }[]) => {
+      for (const { requestId: id, queueEmail: queue } of sends)
+        await queue({ request: { ...draft, id }, portalToken: `tok_${id}` });
+    },
+  );
   evidence.draftRequestMessage.mockResolvedValue({ request: draft, drafted: null });
 });
 
@@ -119,22 +124,26 @@ describe('sendEvidenceRequests', () => {
   it('Scenario: Send one request: sent with the message as shown, the email queued with its portal link only', async () => {
     expect(await sendEvidenceRequests(input({ followUp: false }))).toEqual({ status: 'sent', count: 1 });
     expect(authorize).toHaveBeenCalledWith(ctx, 'candidate.create');
-    expect(evidence.sendRequest).toHaveBeenCalledWith(ctx, REQUEST, { message, followUp: false }, expect.any(Function));
+    expect(evidence.sendRequests).toHaveBeenCalledWith(ctx, [
+      { requestId: REQUEST, message, followUp: false, queueEmail: expect.any(Function) },
+    ]);
     expect(queueEmail).toHaveBeenCalledOnce();
     const [, email] = queueEmail.mock.calls[0] ?? [];
     expect(email).toMatchObject({
       template: 'evidence-request',
       to: 'sara.al.qahtani@example.com',
       causedBy: REQUEST,
-      data: { jobTitle: 'Senior AI Engineer', message, link: 'https://credalent.example/r/tok_9fK2xQ' },
+      data: { jobTitle: 'Senior AI Engineer', message, link: `https://credalent.example/r/tok_${REQUEST}` },
     });
   });
 
-  it('Scenario: Send in bulk: each request sent with its own message, its own email', async () => {
+  it('Scenario: Send in bulk: each request sent in one module call, with its own message, email and link', async () => {
     const requests = [REQUEST, OTHER].map((requestId) => ({ requestId, message: `${message} ${requestId}` }));
     expect(await sendEvidenceRequests(input({ requests }))).toEqual({ status: 'sent', count: 2 });
-    expect(queueEmail.mock.calls.map(([, e]) => [e.causedBy, e.data.message])).toEqual(
-      requests.map((r) => [r.requestId, r.message]),
+    // One call, so the module writes every audit entry after every request's writes (AGENTS.md 3.6).
+    expect(evidence.sendRequests).toHaveBeenCalledOnce();
+    expect(queueEmail.mock.calls.map(([, e]) => [e.causedBy, e.data.message, e.data.link])).toEqual(
+      requests.map((r) => [r.requestId, r.message, `https://credalent.example/r/tok_${r.requestId}`]),
     );
   });
 
@@ -145,16 +154,15 @@ describe('sendEvidenceRequests', () => {
     expect(await sendEvidenceRequests(input({ requests: [{ requestId: REQUEST, message: template }] }))).toEqual({
       status: 'unedited',
     });
-    expect(evidence.sendRequest).not.toHaveBeenCalled();
+    expect(evidence.sendRequests).not.toHaveBeenCalled();
     expect(queueEmail).not.toHaveBeenCalled();
   });
 
   it('Scenario: Double click sends once: a request sent already is not sent again', async () => {
-    evidence.getRequest.mockResolvedValue({ ...draft, status: 'sent' });
+    evidence.getRequest.mockResolvedValueOnce({ ...draft, status: 'sent' });
     expect(await sendEvidenceRequests(input())).toEqual({ status: 'alreadySent' });
     // Two racing sends: the module's compare-and-set refuses the second.
-    evidence.getRequest.mockResolvedValue(draft);
-    evidence.sendRequest.mockRejectedValueOnce(new EvidenceError('request_status'));
+    evidence.sendRequests.mockRejectedValueOnce(new EvidenceError('request_status'));
     expect(await sendEvidenceRequests(input())).toEqual({ status: 'alreadySent' });
     expect(queueEmail).not.toHaveBeenCalled();
   });
@@ -165,7 +173,7 @@ describe('sendEvidenceRequests', () => {
     person.value = { emails: ['sara.al.qahtani@example.com'] };
     outbound.on = false;
     expect(await sendEvidenceRequests(input())).toEqual({ status: 'failed' });
-    expect(evidence.sendRequest).not.toHaveBeenCalled();
+    expect(evidence.sendRequests).not.toHaveBeenCalled();
   });
 
   // SAFETY: mutation check: changed the policy to workspaceAction('candidate.view', …) and let view pass -> this test failed
@@ -174,7 +182,7 @@ describe('sendEvidenceRequests', () => {
       if (action === 'candidate.create') throw new ForbiddenError();
     });
     await expect(sendEvidenceRequests(input())).rejects.toThrow('403');
-    expect(evidence.sendRequest).not.toHaveBeenCalled();
+    expect(evidence.sendRequests).not.toHaveBeenCalled();
     expect(queueEmail).not.toHaveBeenCalled();
   });
 
@@ -183,6 +191,6 @@ describe('sendEvidenceRequests', () => {
     expect(await sendEvidenceRequests(input({ requests: [{ requestId: REQUEST, message: ' ' }] }))).toEqual({
       status: 'failed',
     });
-    expect(evidence.sendRequest).not.toHaveBeenCalled();
+    expect(evidence.sendRequests).not.toHaveBeenCalled();
   });
 });

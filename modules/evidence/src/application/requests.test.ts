@@ -94,3 +94,49 @@ describe('Only admins and recruiters reach a request (AGENTS.md 1.3)', () => {
     for (const read of [get, getOpen, setMessage, draftAsks]) expect(read).not.toHaveBeenCalled();
   });
 });
+
+describe('sendRequests (AIV-P1-039)', () => {
+  // SAFETY: mutation check: audited inside the loop in sendAll (after each request's writes) -> this test failed
+  it('a bulk send writes every audit entry after every other write, the last statements before commit', async () => {
+    const calls: string[] = [];
+    const log =
+      (name: string) =>
+      async (...args: unknown[]) => {
+        calls.push(`${name} ${String(args.find((a) => typeof a === 'string' && a.startsWith('r')) ?? '')}`.trim());
+        return true;
+      };
+    const sent = await useCases({
+      requestStoreFor: () =>
+        ({
+          get: async (_w: string, id: string) => ({ ...draft, id }),
+          setStatus: log('status'),
+          insertToken: log('token'),
+        }) as never,
+      publishRequestEvent: async (_tx, request) => void calls.push(`event ${request.id}`),
+      audit: async (_c, entry) => void calls.push(`audit ${entry.subject.id}`),
+      newToken: () => ({ token: `t${calls.length}`, hash: 'h' }),
+      now: () => new Date('2026-11-20T09:00:00.000Z'),
+    }).sendRequests(
+      ctx,
+      ['r1', 'r2'].map((requestId) => ({
+        requestId,
+        message: 'Hi,',
+        followUp: true,
+        queueEmail: async () => void calls.push(`email ${requestId}`),
+      })),
+    );
+    expect(calls).toEqual([
+      'status r1',
+      'token r1',
+      'event r1',
+      'email r1',
+      'status r2',
+      'token r2',
+      'event r2',
+      'email r2',
+      'audit r1',
+      'audit r2',
+    ]);
+    expect(new Set(sent.map((s) => s.portalToken)).size).toBe(2);
+  });
+});
