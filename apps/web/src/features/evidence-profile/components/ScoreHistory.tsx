@@ -19,7 +19,8 @@ import type { Actor, HistoryView } from '../domain/history.ts';
 //   is capped at Medium, so a rating never reads "to Strong";
 // - an interview step is headed "Round 1", not "Round 1, structured screen": rounds use plain words (AIV-P1-165 §12);
 //   one the member may not open (an interviewer sees only their own) reads "Interview";
-// - the date carries its year ("14 Nov 2026"), the catalogue's one short date format;
+// - the date carries its year ("14 Nov 2026"), the catalogue's one short date format; the Audit trail adds the time
+//   ("14 Nov 2026, 13:00", the workspace's time zone);
 // - the Audit trail card draws this layout, with "· by you", "· by Credalent" or the member's name after the date, in
 //   place of the artboard's one-line entries; "Round 1 guide generated from 2 evidence gaps" is not listed: guides are
 //   AIV-P2-003 (#117), and suggested questions are not audited (AGENTS.md 1.5, they change nothing);
@@ -71,7 +72,7 @@ export function ScoreHistory({
                     ? tInterviews(`round.${step.round}`)
                     : t('interview')}{' '}
                 <span className="font-normal text-text-2 tabular-nums">
-                  {t('at', { at: new Date(step.at) })}
+                  {t(withActor ? 'atTime' : 'at', { at: new Date(step.at) })}
                   {withActor && <> {by(step.actor)}</>}
                 </span>
               </span>

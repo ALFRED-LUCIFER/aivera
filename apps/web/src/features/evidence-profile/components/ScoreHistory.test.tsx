@@ -53,9 +53,21 @@ describe('ScoreHistory', () => {
   it('Audit trail: says who made each change', () => {
     wrap(<ScoreHistory steps={HISTORY} title="Audit trail" headingId="audit-trail" withActor />);
     const [round, assessed] = screen.getAllByRole('listitem');
-    expect(round?.textContent).toContain('· 14 Nov 2026 · by Lina Haddad');
+    expect(round?.textContent).toContain('· 14 Nov 2026, 13:00 · by Lina Haddad');
     expect(assessed?.textContent).toContain('· by Credalent');
   });
+});
+
+it('an interview the member may not open reads "Interview", and a member no longer known "a former member"', () => {
+  wrap(
+    <ScoreHistory
+      steps={[{ ...HISTORY[0], actor: { kind: 'member', name: '' }, round: null } as HistoryView[number]]}
+      title="Audit trail"
+      headingId="audit-trail"
+      withActor
+    />,
+  );
+  expect(screen.getByRole('listitem').textContent).toMatch(/^Interview · .* · by a former member/);
 });
 
 describe('AcrossJobs', () => {
