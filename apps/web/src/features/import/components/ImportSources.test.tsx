@@ -56,7 +56,7 @@ describe('Add CVs page', () => {
     show({ view, agency: false, onPick: () => {}, upload: { ...upload, onOpenChange: vi.fn() } });
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Add CVs');
     const picker = screen.getByRole('combobox', { name: 'Add CVs to this job' }) as HTMLSelectElement;
-    expect(picker.selectedOptions[0]?.textContent).toBe('Senior AI Engineer · rubric approved, version 2');
+    expect(picker.selectedOptions[0]?.textContent).toBe('Senior AI Engineer · scoring guide approved, version 2');
     // WCAG 3.2.2: the picker says before it is used that choosing a job opens its page.
     expect(document.getElementById(picker.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
       'Choosing a job opens its page.',
@@ -71,7 +71,7 @@ describe('Add CVs page', () => {
     expect(screen.queryByText(/published job listing/)).toBeNull();
     expect(
       screen.getByText(
-        'For a job whose rubric is still waiting, people are added now and assessed once it is approved.',
+        'For a job whose scoring guide is still waiting, people are added now and assessed once it is approved.',
         { exact: false },
       ),
     ).toBeTruthy();
@@ -93,12 +93,12 @@ describe('Add CVs page', () => {
     expect(screen.getByText(/a client has already seen/)).toBeTruthy();
   });
 
-  it('Scenario: Importing into a job whose rubric is waiting: picking it hands over its id alone', async () => {
+  it('Scenario: Importing into a job whose scoring guide is waiting: picking it hands over its id alone', async () => {
     const onPick = vi.fn();
     show({ view, agency: false, onPick, upload });
     await userEvent.selectOptions(
       screen.getByRole('combobox', { name: 'Add CVs to this job' }),
-      'Senior Product Designer · rubric waiting for approval',
+      'Senior Product Designer · scoring guide waiting for approval',
     );
     expect(onPick).toHaveBeenCalledWith(SPD);
   });

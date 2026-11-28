@@ -94,7 +94,9 @@ describe('PackPreview', () => {
     renderPreview();
     expect(screen.getByRole('heading', { level: 2, name: 'Round 2 shortlist: Senior AI Engineer' })).toBeTruthy();
     const sara = screen.getByRole('region', { name: 'Sara Al Qahtani' });
-    expect(within(sara).getByRole('img', { name: '68 backed by evidence · up to 84 if claims hold' })).toBeTruthy();
+    expect(
+      within(sara).getByRole('img', { name: '68 of 100 backed by evidence · up to 84 if claims hold' }),
+    ).toBeTruthy();
     expect(within(sara).getByRole('list', { name: 'Backed by evidence' }).textContent).toContain(
       'The candidate authored 412 of 460 commits in llm-eval-harness.',
     );
@@ -112,7 +114,9 @@ describe('PackPreview', () => {
     expect(within(sara).queryByText('Round 1 finding')).toBeNull();
     // No usable cited answer: the assessment's own levels against the need, from the snapshot the member joined with.
     const arjun = screen.getByRole('region', { name: 'Arjun Menon' });
-    expect(within(arjun).getByRole('img', { name: '64 backed by evidence · up to 76 if claims hold' })).toBeTruthy();
+    expect(
+      within(arjun).getByRole('img', { name: '64 of 100 backed by evidence · up to 76 if claims hold' }),
+    ).toBeTruthy();
     expect(within(arjun).getByText('Summary unavailable')).toBeTruthy();
     expect(within(arjun).getByRole('list', { name: 'Backed by evidence' }).textContent).toContain(
       'LLM systems in production',
@@ -127,16 +131,16 @@ describe('PackPreview', () => {
     expect(screen.getByText('Prepared 17 Nov 2026 · Confidential')).toBeTruthy();
   });
 
-  // AIV-P1-165 section 13: the top summary, in the order given (loadPack orders by backed score), printed with the cards.
+  // AIV-P1-165 section 13: the top summary, in the order given (loadPack orders by evidence score), printed with the cards.
   it('Scenario: Ordered and summarised: the top summary lists each person with scores, one cited strength and one risk', () => {
     renderPreview();
     const rows = within(screen.getByRole('region', { name: 'Summary' }))
       .getAllByRole('listitem')
       .map((li) => li.textContent);
     expect(rows).toEqual([
-      'Sara Al Qahtani · 68 backed by evidence · up to 84 if claims holdHighest backed score in this pack.Strength: The candidate authored 412 of 460 commits in llm-eval-harness. · Source: llm-eval-harnessRisk: Cost and reliability is a claim with nothing to inspect. · Source: the assessment',
-      'Arjun Menon · 64 backed by evidence · up to 76 if claims hold4 points below Sara Al Qahtani on backed score.Summary unavailable',
-      'Huda Al Mansoori · 61 backed by evidence · up to 82 if claims hold3 points below Arjun Menon on backed score.Preparing summary',
+      'Sara Al Qahtani · 68 of 100 backed by evidence · up to 84 if claims holdHighest evidence score in this pack.Strength: The candidate authored 412 of 460 commits in llm-eval-harness. · Source: llm-eval-harnessRisk: Cost and reliability is a claim with nothing to inspect. · Source: the assessment',
+      'Arjun Menon · 64 of 100 backed by evidence · up to 76 if claims hold4 points below Sara Al Qahtani on evidence score.Summary unavailable',
+      'Huda Al Mansoori · 61 of 100 backed by evidence · up to 82 if claims hold3 points below Arjun Menon on evidence score.Preparing summary',
     ]);
   });
 

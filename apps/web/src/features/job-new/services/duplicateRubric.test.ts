@@ -109,7 +109,7 @@ describe('duplicateRubric', () => {
     expect((await duplicateRubric(job))?.map((c) => c.name)).toEqual(['Go services']);
   });
 
-  it("a job the caller's workspace does not hold, or with no rubric, copies nothing", async () => {
+  it("a job the caller's workspace does not hold, or with no scoring guide, copies nothing", async () => {
     // The jobs module answers null for a job outside the workspace or the caller's job scope (ADR-005).
     listRubricVersions.mockResolvedValueOnce(null);
     expect(await duplicateRubric(job)).toBeNull();

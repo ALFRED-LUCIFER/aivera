@@ -134,7 +134,7 @@ test('Scenario: The page offers only the two ways in and the artboard copy', asy
   await expect(page.locator('mark')).toHaveText('evidence');
   for (const point of [
     'Every score cites the work it rests on.',
-    'Claims are labelled as claims.',
+    'Claims are labelled as claims: what a CV says that no work shows yet.',
     'Nobody is rejected automatically.',
   ])
     await expect(page.getByRole('listitem').filter({ hasText: point })).toBeVisible();

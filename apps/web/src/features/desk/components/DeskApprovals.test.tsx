@@ -50,7 +50,7 @@ describe('My desk rubric approvals: states (AIV-P1-014)', () => {
     });
     expect(screen.getByText('Staff Backend Engineer, version 2. Waiting for VP Engineering.')).toBeTruthy();
     expect(screen.getByText('Done')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Open the Senior AI Engineer rubric' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Open the Senior AI Engineer scoring guide' }).getAttribute('href')).toBe(
       '/app/jobs/j1/rubric',
     );
   });

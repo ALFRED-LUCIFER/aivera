@@ -8,6 +8,7 @@ const flatten = (o: object, prefix = ''): [string, string][] =>
   );
 const messages = flatten(en);
 const withoutArgs = (text: string) => text.replace(/\{\w+\}/g, '');
+const message = (key: string) => messages.find(([k]) => k === key)?.[1] ?? '';
 const matching = (test: (text: string) => boolean) => messages.filter(([, text]) => test(text)).map(([key]) => key);
 
 // "Role" is right where it names a workspace member's role, never a job.
@@ -64,5 +65,49 @@ describe('the message catalogue', () => {
 
   it('uses no semicolons, as the design canvas does: a full stop or a comma instead', () => {
     expect(matching((text) => text.includes(';'))).toEqual([]);
+  });
+
+  // AIV-P1-165 §15: the recruiter app uses plain words. The website (home), the candidate site and the operator
+  // console keep their own copy for now.
+  const RECRUITER = messages.filter(([key]) => !/^(home|candidate|ops)\./.test(key));
+  it.each([
+    'rubric',
+    'backed score',
+    'hatched',
+    'upright mark',
+    'independently corroborated',
+    'candidate-submitted',
+    'awaiting validation',
+    'contradictory',
+    'evidence coverage',
+    "meets the job's need",
+    'trade-off',
+    'snapshot',
+    'panel',
+    'evidence profile',
+  ])('the recruiter app never says "%s"', (phrase) => {
+    expect(RECRUITER.filter(([, text]) => text.toLowerCase().includes(phrase)).map(([key]) => key)).toEqual([]);
+  });
+
+  // SAFETY: mutation check: "Claim, not yet shown in work" written as "Not yet shown in work" -> this test failed
+  // SAFETY: mutation check: "counts 0" dropped from compare.claimStatus -> this test failed
+  it('keeps rule 1.6 in plain words: a claim is still called a claim, and its zero travels with it', () => {
+    expect(message('evidence.provenance.claim')).toMatch(/^Claim\b/);
+    for (const key of [
+      'compare.claimStatus',
+      'ranking.reason.claimLevel',
+      'ranking.intro',
+      'candidateProfile.claimLimit',
+      'decisionPack.top.order',
+    ]) {
+      expect(message(key), key).toMatch(/claim/i);
+      expect(message(key), key).toMatch(/counts (0|zero)/i);
+    }
+  });
+
+  it('shows every score with its scale ("31 of 100")', () => {
+    for (const key of ['score.backed', 'score.backedUpTo', 'score.backedUpToCompact', 'score.ofHundred']) {
+      expect(message(key), key).toMatch(/\{(backed|score)\} of 100/);
+    }
   });
 });

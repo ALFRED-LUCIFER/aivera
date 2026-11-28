@@ -46,11 +46,11 @@ const rows = [
 ];
 
 describe('Jobs list filters', () => {
-  it('count every job, the ones needing the recruiter, and the ones without an approved rubric', () => {
+  it('count every job, the ones needing the recruiter, and the ones without an approved scoring guide', () => {
     expect(filterCounts(rows)).toEqual({ all: 5, needsAction: 3, rubricNotApproved: 2 });
   });
 
-  it('"Needs your action" leaves out a rubric waiting on the hiring owner and jobs with no known action', () => {
+  it('"Needs your action" leaves out a scoring guide waiting on the hiring owner and jobs with no known action', () => {
     expect(filterJobs(rows, 'needsAction').map((r) => r.title)).toEqual([
       'Senior AI Engineer',
       'QA Automation Engineer',
@@ -58,7 +58,7 @@ describe('Jobs list filters', () => {
     ]);
   });
 
-  it('"Rubric not approved" lists only jobs with no version in force', () => {
+  it('"Scoring guide not approved" lists only jobs with no version in force', () => {
     expect(filterJobs(rows, 'rubricNotApproved').map((r) => r.title)).toEqual([
       'Platform Engineer',
       'Senior Product Designer',
@@ -84,7 +84,7 @@ describe('Rubric label and job link', () => {
     expect(rubricLabel(rubric)).toBe(label);
   });
 
-  it('opens the rubric until one is approved, then the ranked candidates', () => {
+  it('opens the scoring guide until one is approved, then the ranked candidates', () => {
     expect(jobHref({ id: 'j1', rubric: { approved: false, latest: 'draft' } })).toBe('/app/jobs/j1/rubric');
     expect(jobHref({ id: 'j1', rubric: { approved: true, latest: 'approved' } })).toBe('/app/jobs/j1/candidates');
   });

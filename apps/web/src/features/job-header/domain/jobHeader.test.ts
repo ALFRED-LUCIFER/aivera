@@ -37,7 +37,7 @@ describe('Job header stage lines (AIV-P1-011)', () => {
     expect(view.stages.filter((s) => s.done).map((s) => s.page)).toEqual(['description', 'rubric']);
   });
 
-  it('an approved version stays the rubric line while a newer one waits for approval', () => {
+  it('an approved version stays the scoring guide line while a newer one waits for approval', () => {
     const h = header({ approved: version(2, 'approved'), latest: version(3, 'awaiting_approval') });
     expect(lines(h)).toMatchObject({
       rubric: { key: 'approved', values: { version: 2 } },
@@ -45,7 +45,7 @@ describe('Job header stage lines (AIV-P1-011)', () => {
     });
   });
 
-  it('a draft rubric: evidence and ranking starts after approval, and the rubric is not done', () => {
+  it('a draft rubric: evidence and ranking starts after approval, and the scoring guide is not done', () => {
     const view = jobHeaderView(header({ latest: version(1, 'draft') }), null, 0, null, 0, false);
     expect(Object.fromEntries(view.stages.map((s) => [s.page, s.line]))).toMatchObject({
       rubric: { key: 'draft', values: { version: 1 } },
@@ -55,11 +55,11 @@ describe('Job header stage lines (AIV-P1-011)', () => {
     expect(view.stages.filter((s) => s.done).map((s) => s.page)).toEqual(['description']);
   });
 
-  it('no rubric yet reads "Not started"', () => {
+  it('no scoring guide yet reads "Not started"', () => {
     expect(lines(header({}))).toMatchObject({ rubric: { key: 'notStarted' }, candidates: { key: 'afterApproval' } });
   });
 
-  it('AIV-P1-101: "Bring in candidates" counts applications from every source, before the rubric is approved too', () => {
+  it('AIV-P1-101: "Bring in candidates" counts applications from every source, before the scoring guide is approved too', () => {
     const draft = header({ latest: version(1, 'draft') });
     const line = (imported: number) => jobHeaderView(draft, null, 0, null, imported, false).stages[2];
     expect(line(212)).toEqual({ page: 'import', line: { key: 'imported', values: { count: 212 } }, done: false });

@@ -135,6 +135,7 @@ function Member({ member, workspace }: { member: Preview['members'][number]; wor
                 backedLabel={(backed) => t('score.backed', { backed })}
                 captionLabel={(backed, upTo) => t('score.backedUpToCompact', { backed, upTo })}
                 upToLabel={(upTo) => t('score.upToCompact', { upTo })}
+                scaleLabel={(score) => t('score.ofHundred', { score })}
                 unavailableLabel={t('score.unavailable')}
               />
             </span>

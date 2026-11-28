@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishListing } from './publishListing.ts';
 
-// AIV-P1-165 Scenario Outline: Send actions are off the pilot path ("Publish on Credalent jobs" on the rubric page).
+// AIV-P1-165 Scenario Outline: Send actions are off the pilot path ("Publish on Credalent jobs" on the scoring guide page).
 
 const JOB = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 let outbound = false;

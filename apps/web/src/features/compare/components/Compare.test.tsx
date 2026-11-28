@@ -86,13 +86,15 @@ const cellOf = (row: string, column: number) =>
   within(screen.getByRole('row', { name: new RegExp(`^${row}`) })).getAllByRole('cell')[column];
 
 describe('Scenario: Candidates side by side', () => {
-  it('heads each column with the name, the backed score and "up to N if claims hold"', () => {
+  it('heads each column with the name, the evidence score and "up to N if claims hold"', () => {
     show(ready([sara, layla]));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Compare candidates');
-    expect(screen.getByText(/^Senior AI Engineer · rubric v2\. The same competency, side by side/)).toBeTruthy();
+    expect(
+      screen.getByText(/^Senior AI Engineer · scoring guide version 2\. The same competency, side by side/),
+    ).toBeTruthy();
     const [, first, second] = screen.getAllByRole('columnheader');
-    expect(first?.textContent).toBe('Sara Al Qahtani68up to 84 if claims holdClaim awaiting validation');
-    expect(second?.textContent).toBe('Layla Haddad61up to 82 if claims hold');
+    expect(first?.textContent).toBe('Sara Al Qahtani68 of 100up to 84 if claims holdClaim, not yet shown in work');
+    expect(second?.textContent).toBe('Layla Haddad61 of 100up to 82 if claims hold');
     expect(
       within(first as HTMLElement)
         .getByRole('link')
@@ -104,7 +106,7 @@ describe('Scenario: Candidates side by side', () => {
     show(ready([sara, layla]));
     expect(screen.getByRole('rowheader').textContent).toBe('Arabic and bilingual NLPWeight 10% · job needs 2 of 5');
     expect(cellOf('Arabic', 1)?.textContent).toBe(
-      'StrongAbove the need · 5 against 2Independently corroboratedArabic OCR pipeline, public and documented.',
+      'StrongAbove the needed level · 5 against 2Confirmed by a second sourceArabic OCR pipeline, public and documented.',
     );
   });
 
@@ -119,9 +121,9 @@ describe('Scenario: Candidates side by side', () => {
     );
   });
 
-  it('says "Claim awaiting validation" once per column, in neutral ink, and never "Claim only"', () => {
+  it('says "Claim, not yet shown in work" once per column, in neutral ink, and never "Claim only"', () => {
     show(ready([sara, layla]));
-    const tags = screen.getAllByText('Claim awaiting validation');
+    const tags = screen.getAllByText('Claim, not yet shown in work');
     expect(tags).toHaveLength(1);
     expect(tags[0]?.className).toBe('text-meta text-text-2');
     expect(screen.queryByText('Claim only')).toBeNull();
@@ -134,7 +136,7 @@ describe('Scenario: Candidates side by side', () => {
     } as CompareColumn;
     show(ready([spoken, layla]));
     expect(screen.getAllByRole('columnheader')[1]?.textContent).toBe(
-      'Sara Al Qahtani68up to 84 if claims holdTo check in interview',
+      'Sara Al Qahtani68 of 100up to 84 if claims holdTo check in interview',
     );
     expect(cellOf('Arabic', 0)?.textContent).toBe(
       '“Describes a Gulf Arabic evaluation set.”Claim onlyClaim. Counts 0 against 2.',
@@ -193,7 +195,7 @@ describe('Scenario: The print view is a clean, safe hand-off', () => {
     // 21:30 UTC on 27 Nov is 28 Nov in Dubai.
     const prepared = screen.getByText('Prepared 28 Nov 2026 · Confidential');
     expect(prepared.className).toMatch(/\bhidden\b.*\bprint:block\b/);
-    expect(screen.getByText(/^Senior AI Engineer · rubric v2/)).toBeTruthy();
+    expect(screen.getByText(/^Senior AI Engineer · scoring guide version 2/)).toBeTruthy();
     expect(screen.getByRole('navigation').className).toContain('print:hidden');
     expect(screen.getByRole('link', { name: 'Open decision pack' }).parentElement?.className).toContain('print:hidden');
     expect(container.querySelector('.overflow-x-auto')?.className).toContain('print:overflow-visible');
@@ -252,8 +254,8 @@ const tradeoffs = (view: TradeoffsView | null, columns = [sara, layla], pending 
 describe('Scenario: Trade-offs cite evidence', () => {
   it('is shown only when a person asks', async () => {
     const onWrite = tradeoffs(null);
-    expect(screen.getByText(/^Picked by AI from each candidate's snapshot and cited evidence/)).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Show the trade-offs' }));
+    expect(screen.getByText(/^Picked by AI from each candidate's assessment and cited evidence/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Show how they differ' }));
     expect(onWrite).toHaveBeenCalledOnce();
   });
 
@@ -297,13 +299,13 @@ describe('Scenario: Trade-offs cite evidence', () => {
 describe('Scenario: Trade-offs unavailable', () => {
   it('says the summary is unavailable and the grid complete, and lets the person try again', () => {
     tradeoffs({ status: 'unavailable' });
-    expect(screen.getByText('Trade-off summary unavailable. The grid above is complete.')).toBeTruthy();
+    expect(screen.getByText('How they differ is not available right now. The grid above is complete.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
   it('is not offered with fewer than 2 scored candidates', () => {
     tradeoffs(null, [sara, { candidateId: 'p9', name: null, score: null, cells: {} }]);
-    expect(screen.getByText('The trade-offs compare scored candidates. Fewer than 2 here are scored.')).toBeTruthy();
+    expect(screen.getByText('This compares scored candidates. Fewer than 2 here are scored.')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
@@ -314,7 +316,7 @@ describe('Scenario: Trade-offs for whoever is scored', () => {
   it('is offered for the 2 scored of 3, and names the one who is not scored yet', async () => {
     const onWrite = tradeoffs(null, [sara, layla, priya]);
     expect(screen.getByText('Priya Nair is not scored yet.')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Show the trade-offs' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show how they differ' }));
     expect(onWrite).toHaveBeenCalledOnce();
   });
 

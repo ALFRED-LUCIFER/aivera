@@ -3,7 +3,7 @@ import { ForbiddenError } from '@credalent/workspaces';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadRanking } from './loadRanking.ts';
 
-// AIV-P1-034: the ranked table's read, with the workspace context, intake, assessment and the rubric read faked.
+// AIV-P1-034: the ranked table's read, with the workspace context, intake, assessment and the scoring guide read faked.
 // Synthetic cast and ids only.
 const JOB = '0190d4a2-0000-7000-9000-000000001031';
 const VERSION = '0190d4a2-0000-7000-9000-000000000002';
@@ -138,7 +138,7 @@ describe('loadRanking: each row says its own status while CVs are read (AIV-P1-1
     },
   );
 
-  it('before the rubric is approved a read CV waits for approval, and nothing is "assessing"', async () => {
+  it('before the scoring guide is approved a read CV waits for approval, and nothing is "assessing"', async () => {
     setUp();
     fake.ranking.mockResolvedValue({ status: 'awaiting_rubric' });
     const data = await loadRanking(JOB);
@@ -169,7 +169,7 @@ describe('loadRanking', () => {
     });
   });
 
-  it('names nothing from a rubric version other than the ranking’s', async () => {
+  it('names nothing from a scoring guide version other than the ranking’s', async () => {
     fake.list.mockResolvedValue([sara]);
     fake.ranking.mockResolvedValue({ status: 'ranked', rubricVersionId: VERSION, rows: [ranked] });
     fake.rubric.mockResolvedValue(rubric('0190d4a2-0000-7000-9000-000000000003'));
@@ -177,7 +177,7 @@ describe('loadRanking', () => {
     expect(data !== 'notFound' && data?.rows[0]?.score?.missing).toEqual([]);
   });
 
-  it('a job awaiting its rubric lists every applicant unscored, without reading the rubric', async () => {
+  it('a job awaiting its scoring guide lists every applicant unscored, without reading the scoring guide', async () => {
     fake.list.mockResolvedValue([sara]);
     fake.ranking.mockResolvedValue({ status: 'awaiting_rubric' });
     fake.rubric.mockClear();

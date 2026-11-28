@@ -30,8 +30,8 @@ const packTable = (page: Page, industry: string) =>
   page.getByRole('table', { name: `Suggestions from the ${industry} pack` });
 const rowOf = (page: Page, name: string) => page.getByRole('row').filter({ hasText: name });
 const SAVED =
-  "Job saved. These competencies are now version 1 of this job's own rubric, marked as a draft. Other jobs keep " +
-  'their own rubrics.';
+  "Job saved. These competencies are now version 1 of this job's own scoring guide, marked as a draft. Other jobs keep " +
+  'their own scoring guides.';
 
 for (const theme of themes) {
   test(`Scenario: The pack's core competencies are suggested, and I decide what stays, from the keyboard (${theme})`, async ({
@@ -68,7 +68,7 @@ for (const theme of themes) {
     await page.getByRole('button', { name: 'Remove Reconciliation and settlement' }).focus();
     await page.keyboard.press('Enter');
     await expect(rowOf(page, 'Reconciliation and settlement')).toContainText(
-      'Reconciliation and settlement removed from this rubric.',
+      'Reconciliation and settlement removed from this scoring guide.',
     );
     await expect(page.getByRole('button', { name: 'Restore Reconciliation and settlement' })).toBeFocused();
     await page.getByRole('button', { name: 'Add 3-D Secure and SCA flows' }).focus();
@@ -89,7 +89,7 @@ for (const theme of themes) {
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(rowOf(page, 'Aani instant payments').getByRole('cell').nth(3)).toHaveText('Desirable');
 
-    await page.getByRole('button', { name: 'Save job and rubric' }).focus();
+    await page.getByRole('button', { name: 'Save job and scoring guide' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByText(SAVED)).toBeFocused();
   });
