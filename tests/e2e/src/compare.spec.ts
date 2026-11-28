@@ -167,7 +167,9 @@ for (const theme of themes) {
     // Every candidate, the trade-offs, and every citation and value-basis marker shown on screen.
     for (const name of TRIO)
       await expect(grid(page).getByRole('columnheader', { name: new RegExp(`^${name}`) })).toBeVisible();
-    await expect(tradeoffs(page).getByRole('list', { name: 'Huda Al Mansoori' }).getByRole('listitem').first()).toHaveText(
+    await expect(
+      tradeoffs(page).getByRole('list', { name: 'Huda Al Mansoori' }).getByRole('listitem').first(),
+    ).toHaveText(
       'Huda Al Mansoori is the only one compared with independently checked work on Arabic and bilingual NLP.',
     );
     await expect(page.locator('main mark:visible')).toHaveCount(marks);
