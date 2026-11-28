@@ -1,6 +1,9 @@
 'use client';
 
+import { useTranslations } from '@credalent/i18n/react';
 import { useState } from 'react';
+import { ScoreHistory } from '@/features/evidence-profile/components/ScoreHistory.tsx';
+import type { HistoryView } from '@/features/evidence-profile/domain/history.ts';
 import type { SummaryPanel } from '@/features/interview-summary/domain/summary.ts';
 import { Scorecard } from '@/features/scorecard/components/Scorecard.tsx';
 import { ScoreEffect } from '@/features/scorecard/components/ScoreEffect.tsx';
@@ -14,7 +17,16 @@ import { MeetingSummaryClient } from './MeetingSummaryClient.tsx';
  * which "Submit scorecard" applies (AIV-P2-006), and, for the people who may act on it, the meeting-summary panel under the competencies (AIV-P1-115). While the
  * panel's preview card is open, its "Apply" is the view's one primary button.
  */
-export function ScorecardClient({ data, summary = null }: { data: ScorecardData; summary?: SummaryPanel | null }) {
+export function ScorecardClient({
+  data,
+  summary = null,
+  history = null,
+}: {
+  data: ScorecardData;
+  summary?: SummaryPanel | null;
+  history?: HistoryView | null;
+}) {
+  const t = useTranslations('scorecard');
   const [proposalsOpen, setProposalsOpen] = useState(summary?.summary?.status === 'proposed');
   const scorecard = useScorecardController(data);
   const effect = useScoreEffectController(data, scorecard.draft);
@@ -32,6 +44,10 @@ export function ScorecardClient({ data, summary = null }: { data: ScorecardData;
       }}
       quietSubmit={proposalsOpen}
       effect={data.canEdit && first && <ScoreEffect state={effect} first={first.name} />}
+      audit={
+        history &&
+        history.length > 0 && <ScoreHistory steps={history} title={t('auditTitle')} headingId="audit-trail" withActor />
+      }
     >
       {summary && <MeetingSummaryClient data={summary} onProposalsOpen={setProposalsOpen} />}
     </Scorecard>

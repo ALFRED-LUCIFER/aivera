@@ -2200,7 +2200,9 @@
       "fit": "Fit",
       "needs": "Against what the job needs",
       "evidence": "Competency by competency",
-      "questions": "Interview questions"
+      "questions": "Interview questions",
+      "history": "Interview history and score changes",
+      "roles": "Across your jobs"
     },
     "name": {
       "open": "Correct name",
@@ -2218,7 +2220,33 @@
     "noteHidden": "{citation} · Some text is not visible on the page ({count, plural, one {# place} other {# places}})",
     "loading": "Loading the candidate profile…",
     "error": "We could not load this candidate. Try again.",
-    "uncited": "{count, plural, =1 {One line from this CV could not be cited, so it was not mapped.} other {# lines from this CV could not be cited, so they were not mapped.}} The CV is unchanged. Read it in full for them."
+    "uncited": "{count, plural, =1 {One line from this CV could not be cited, so it was not mapped.} other {# lines from this CV could not be cited, so they were not mapped.}} The CV is unchanged. Read it in full for them.",
+    "history": {
+      "title": "Interview history and score changes",
+      "assessed": "Evidence assessed",
+      "interview": "Interview",
+      "at": "· {at, date, short}",
+      "atTime": "· {at, date, short}, {at, time, ::HHmm} ({timeZone})",
+      "byCredalent": "· by Credalent",
+      "byYou": "· by you",
+      "byMember": "· by {name}",
+      "byUnknown": "· by a former member",
+      "first": "First assessment. Evidence score {to} of 100.",
+      "moved": "Evidence score {from} to {to}, out of 100.",
+      "unchanged": "Evidence score unchanged at {to} of 100.",
+      "change": "{name}: {from} to {to}.",
+      "noChange": "{name}: no change.",
+      "noStrength": "No evidence",
+      "unknownCompetency": "A competency no longer in the scoring guide"
+    },
+    "roles": {
+      "title": "Across your jobs",
+      "intro": "One profile, however many jobs they apply to. They applied to {applied} of your {total}.",
+      "best": "· best fit, rank {rank} of {ranked}",
+      "rank": "· rank {rank} of {ranked}",
+      "notAssessed": "Not assessed: scoring guide not approved",
+      "footer": "Scores are specific to each job's scoring guide. Jobs without an approved scoring guide are not assessed."
+    }
   },
   "suggestedQuestions": {
     "title": "Interview questions",
@@ -2357,6 +2385,7 @@
     "note": "What you saw or heard",
     "notePlaceholder": "What the candidate said or did",
     "recommendation": "Your recommendation",
+    "auditTitle": "Audit trail",
     "recommendationGroup": "Next-stage recommendation",
     "recommendations": {
       "shortlist": "{round, select, structured_screen {Recommend for the Round 2 shortlist} evidence_defence {Recommend for Round 3} other {Recommend for the next stage}}",
