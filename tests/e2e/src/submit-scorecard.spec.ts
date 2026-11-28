@@ -115,7 +115,8 @@ test.beforeAll(async () => {
           rubric: { versionId: rubric.id, competencies: rubric.competencies },
           evidence: await evidence.listEvidenceForCandidate(ctx, personId, job.id),
         });
-        if (snapshot.backedScore !== 55) throw new Error(`Expected a backed score of 55, got ${snapshot.backedScore}.`);
+        if (snapshot.backedScore !== 55)
+          throw new Error(`Expected an evidence score of 55, got ${snapshot.backedScore}.`);
         const { interviewId } = await interviews.createInterview(ctx, {
           applicationId,
           round: 'structured_screen',
@@ -175,7 +176,7 @@ for (const theme of themes) {
     await radio.focus();
     await page.keyboard.press('Space');
     await card(page, 'Retrieval and evaluation').getByLabel('What you saw or heard').fill(NOTE);
-    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Backed score 55 to 67.');
+    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Evidence score 55 to 67, out of 100.');
     await expect(rateOne).toHaveCount(0);
     await expect(
       page.getByRole('radiogroup', { name: /^Your assessment ?: Cost and reliability$/ }).getByRole('radio', {
@@ -192,7 +193,7 @@ for (const theme of themes) {
     });
     await notRecommended.focus();
     await page.keyboard.press('Space');
-    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Backed score 55 to 67.');
+    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Evidence score 55 to 67, out of 100.');
 
     // Scenario: Failure leaves nothing half done: the submit never reaches the server.
     await page.route('**/*', (route) =>

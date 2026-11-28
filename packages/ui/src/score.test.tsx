@@ -8,9 +8,10 @@ const themes: Theme[] = ['light', 'dark'];
 const classesOf = (el: Element) => (el.getAttribute('class') ?? '').split(' ');
 
 const scoreLabels = {
-  backedLabel: (n: number) => `${n} backed by evidence`,
-  captionLabel: (b: number, u: number) => `${b} backed by evidence · up to ${u} if claims hold in interview`,
+  backedLabel: (n: number) => `${n} of 100 backed by evidence`,
+  captionLabel: (b: number, u: number) => `${b} of 100 backed by evidence · up to ${u} if claims hold in interview`,
   upToLabel: (n: number) => `up to ${n} if claims hold in interview`,
+  scaleLabel: (n: number) => `${n} of 100`,
   unavailableLabel: 'Score cannot be shown',
 };
 const renderScore = (backed: number, upTo: number, compact = false) =>
@@ -27,44 +28,44 @@ describe('Scenario: Backed score with a claim range', () => {
     const hatch = part(container, 'claimed');
     expect(hatch?.style.insetInlineStart).toBe('62%');
     expect(hatch?.style.width).toBe('16%');
-    expect(container.textContent).toBe('62 backed by evidence · up to 78 if claims hold in interview');
+    expect(container.textContent).toBe('62 of 100 backed by evidence · up to 78 if claims hold in interview');
   });
 
   it('the bar has an accessible name with both numbers', () => {
     renderScore(62, 78);
     expect(
-      screen.getByRole('img', { name: '62 backed by evidence · up to 78 if claims hold in interview' }),
+      screen.getByRole('img', { name: '62 of 100 backed by evidence · up to 78 if claims hold in interview' }),
     ).toBeTruthy();
   });
 
-  it('the compact table variant shows "68" and "up to 84 if claims hold", named in full', () => {
+  it('the compact table variant shows "68 of 100" and "up to 84 if claims hold", named in full', () => {
     const { container } = render(
       <ScoreWithUncertainty
         {...scoreLabels}
         upToLabel={(n) => `up to ${n} if claims hold`}
-        captionLabel={(b, u) => `${b} backed by evidence · up to ${u} if claims hold`}
+        captionLabel={(b, u) => `${b} of 100 backed by evidence · up to ${u} if claims hold`}
         backed={68}
         upTo={84}
         compact
       />,
     );
-    expect(container.textContent).toBe('68up to 84 if claims hold');
-    expect(screen.getByRole('img', { name: '68 backed by evidence · up to 84 if claims hold' })).toBeTruthy();
+    expect(container.textContent).toBe('68 of 100up to 84 if claims hold');
+    expect(screen.getByRole('img', { name: '68 of 100 backed by evidence · up to 84 if claims hold' })).toBeTruthy();
   });
 });
 
 describe('Scenario: No open claims', () => {
   // SAFETY: mutation check: upTo > solid -> upTo >= solid -> this test failed
-  it('backed 72, ceiling 72: no hatched segment, the text reads "72 backed by evidence"', () => {
+  it('backed 72, ceiling 72: no hatched segment, the text reads "72 of 100 backed by evidence"', () => {
     const { container } = renderScore(72, 72);
     expect(part(container, 'claimed')).toBeNull();
-    expect(container.textContent).toBe('72 backed by evidence');
-    expect(screen.getByRole('img', { name: '72 backed by evidence' })).toBeTruthy();
+    expect(container.textContent).toBe('72 of 100 backed by evidence');
+    expect(screen.getByRole('img', { name: '72 of 100 backed by evidence' })).toBeTruthy();
   });
 
-  it('compact: just the number', () => {
+  it('compact: the number with its scale', () => {
     const { container } = renderScore(72, 72, true);
-    expect(container.textContent).toBe('72');
+    expect(container.textContent).toBe('72 of 100');
   });
 
   // SAFETY: mutation check: removed solid === 0 && 'rounded-s-full' -> this test failed

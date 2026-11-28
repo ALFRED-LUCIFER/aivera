@@ -68,7 +68,7 @@ beforeEach(() => {
 
 // AIV-P1-165 Scenarios: Approving sends nothing; Assigning a hiring owner sends no email (changeHiringOwner queues the
 // waiting version through queueApprovalRequest). The action goes through: neither throws.
-describe('Where sending is off, no rubric email is queued and the action still goes through', () => {
+describe('Where sending is off, no scoring guide email is queued and the action still goes through', () => {
   beforeEach(() => {
     sending = false;
   });
@@ -79,7 +79,7 @@ describe('Where sending is off, no rubric email is queued and the action still g
     expect(queueEmail).not.toHaveBeenCalled();
   });
 
-  it('approving rubric v2 another member sent queues no decision email to them', async () => {
+  it('approving scoring guide version 2 another member sent queues no decision email to them', async () => {
     versions = [v({ version: 2, status: 'approved', approvedAt: new Date('2026-11-27T08:00:00Z') })];
     await expect(queueDecisionEmail(ctx('ayesha'), 'spd', 'v1')).resolves.toBeUndefined();
     expect(queueEmail).not.toHaveBeenCalled();
@@ -87,7 +87,7 @@ describe('Where sending is off, no rubric email is queued and the action still g
 });
 
 describe('Scenario: Send version 1 for approval from Add a job', () => {
-  it('the Design Director receives an email with a link to the rubric version sent', async () => {
+  it('the Design Director receives an email with a link to the scoring guide version sent', async () => {
     versions = [v({})];
     const action = ctx(RANA);
     await queueApprovalRequest(action, v({}));

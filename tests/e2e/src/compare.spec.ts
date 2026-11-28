@@ -24,19 +24,21 @@ async function compare(page: Page, names: string[]) {
   await expect(page.getByRole('heading', { level: 1, name: 'Compare candidates' })).toBeVisible();
 }
 const grid = (page: Page) => page.getByRole('table', { name: 'Candidates compared by competency' });
-const tradeoffs = (page: Page) => page.getByRole('region', { name: 'The trade-offs' });
+const tradeoffs = (page: Page) => page.getByRole('region', { name: 'How they differ' });
 const TRIO = ['Sara Al Qahtani', 'Arjun Menon', 'Layla Haddad'];
 
 test('Scenario: Three candidates', async ({ page }) => {
   await compare(page, TRIO);
   await expect(page).toHaveTitle('Compare candidates · Credalent');
-  await expect(page.getByText(/^Senior AI Engineer · rubric v2\. The same 6 competencies, side by side/)).toBeVisible();
+  await expect(
+    page.getByText(/^Senior AI Engineer · scoring guide version 2\. The same 6 competencies, side by side/),
+  ).toBeVisible();
   await expect(grid(page).getByRole('columnheader')).toHaveText([
     'Competency',
     // Her Arabic rests on what she said in Round 1: said once for the column, in neutral ink (AIV-P1-165 §10).
-    'Sara Al Qahtani68up to 84 if claims holdTo check in interview',
-    'Arjun Menon64up to 76 if claims hold',
-    'Layla Haddad61up to 82 if claims hold',
+    'Sara Al Qahtani68 of 100up to 84 if claims holdTo check in interview',
+    'Arjun Menon64 of 100up to 76 if claims hold',
+    'Layla Haddad61 of 100up to 82 if claims hold',
   ]);
   // Heaviest competency first, each with its weight and the level the job needs.
   await expect(grid(page).getByRole('rowheader').first()).toHaveText(
@@ -45,7 +47,7 @@ test('Scenario: Three candidates', async ({ page }) => {
   const arabic = grid(page).getByRole('row', { name: /^Arabic and bilingual NLP/ });
   await expect(arabic.getByRole('rowheader')).toHaveText('Arabic and bilingual NLPWeight 10% · job needs 2 of 5');
   await expect(arabic.getByRole('cell').nth(2)).toHaveText(
-    'StrongAbove the need · 5 against 2Independently corroboratedarabic-ocr: public and documented, with most commits their own.',
+    'StrongAbove the needed level · 5 against 2Confirmed by a second sourcearabic-ocr: public and documented, with most commits their own.',
   );
   // Sara's Arabic rests on a claim only: the quoted line first, then one status line with the strength her profile
   // shows for it ("Claim only" is how this note is stored) and that it counts 0 (AGENTS.md 1.6, AIV-P1-165 §10).
@@ -61,7 +63,7 @@ test('Scenario: Trade-offs cite evidence, asked for by keyboard', async ({ page 
   await compare(page, TRIO);
   // Nothing is shown, and no model is asked, until a person asks.
   await expect(tradeoffs(page).getByRole('listitem')).toHaveCount(0);
-  await tradeoffs(page).getByRole('button', { name: 'Show the trade-offs' }).focus();
+  await tradeoffs(page).getByRole('button', { name: 'Show how they differ' }).focus();
   await page.keyboard.press('Enter');
   const layla = tradeoffs(page).getByRole('list', { name: 'Layla Haddad' }).getByRole('listitem');
   // The model only picks: the fixture quotes part of the line and part of the excerpt, and each is shown whole.
@@ -88,10 +90,13 @@ test('Scenario: Trade-offs cite evidence, asked for by keyboard', async ({ page 
 
 test('Scenario: Trade-offs unavailable', async ({ page }) => {
   await compare(page, ['Arjun Menon', 'Layla Haddad']);
-  await tradeoffs(page).getByRole('button', { name: 'Show the trade-offs' }).click();
-  await expect(tradeoffs(page)).toContainText('Trade-off summary unavailable. The grid above is complete.', {
-    timeout: 30_000,
-  });
+  await tradeoffs(page).getByRole('button', { name: 'Show how they differ' }).click();
+  await expect(tradeoffs(page)).toContainText(
+    'How they differ is not available right now. The grid above is complete.',
+    {
+      timeout: 30_000,
+    },
+  );
   await expect(grid(page).getByRole('columnheader')).toHaveCount(3);
   await expect(tradeoffs(page).getByRole('button', { name: 'Try again' })).toBeEnabled();
 });
@@ -118,7 +123,7 @@ for (const theme of themes) {
     await compare(page, TRIO);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expectAccessible(page);
-    await tradeoffs(page).getByRole('button', { name: 'Show the trade-offs' }).click();
+    await tradeoffs(page).getByRole('button', { name: 'Show how they differ' }).click();
     await expect(tradeoffs(page).getByRole('listitem')).not.toHaveCount(0);
     await expectAccessible(page);
   });
@@ -134,7 +139,7 @@ for (const theme of themes) {
   }) => {
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
     await compare(page, TRIO);
-    await tradeoffs(page).getByRole('button', { name: 'Show the trade-offs' }).click();
+    await tradeoffs(page).getByRole('button', { name: 'Show how they differ' }).click();
     await expect(tradeoffs(page).getByRole('listitem')).not.toHaveCount(0);
     const marks = await page.locator('main mark').count();
     const bases = await page.locator('main').getByText('Observed', { exact: true }).filter({ visible: true }).count();
@@ -157,7 +162,7 @@ for (const theme of themes) {
     // The job, the date prepared and "Confidential", in ink.
     const heading = page.getByRole('heading', { level: 1, name: 'Compare candidates' });
     expect(await css(heading, 'color')).toBe('rgb(27, 23, 32)');
-    await expect(page.getByText(/^Senior AI Engineer · rubric v2\./)).toBeVisible();
+    await expect(page.getByText(/^Senior AI Engineer · scoring guide version 2\./)).toBeVisible();
     await expect(page.getByText(/^Prepared \d{1,2} [A-Z][a-z]{2} \d{4} · Confidential$/)).toBeVisible();
     // Every candidate, the trade-offs, and every citation and value-basis marker shown on screen.
     for (const name of TRIO)

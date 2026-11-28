@@ -3,7 +3,7 @@ import { signIn } from './auth.ts';
 import { expectAccessible, pickJobTypeAndTitle, themes } from './gallery.ts';
 
 // AIV-P1-014 J1 step: Tariq (admin of "Approvals Co", seed.ts) adds a job owned by the Head of Engineering and sends
-// its rubric for approval; the Head of Engineering approves it; Tariq sees it approved, and done on My desk. Drafting
+// its scoring guide for approval; the Head of Engineering approves it; Tariq sees it approved, and done on My desk. Drafting
 // answers from tests/e2e/ai-fixtures.json (the senior-ai-engineer case).
 // Each theme runs the journey on its own job. The emails and what approval writes (RubricApproved.v1, the audit) are
 // in tests/integration rubric-approval.test.ts and the notifications template tests.
@@ -26,11 +26,11 @@ async function addJobAndSend(page: Page, title: string) {
   await page.getByLabel('Hiring owner').selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Draft competencies' }).click();
   await expect(page.getByText('Weights total 100%')).toBeVisible();
-  await page.getByRole('button', { name: 'Save job and rubric' }).click();
+  await page.getByRole('button', { name: 'Save job and scoring guide' }).click();
   await expect(page.getByText(/^Job saved\./)).toBeFocused();
 
   // Scenario: Send version 1 for approval from Add a job.
-  await page.getByRole('button', { name: 'Send rubric for approval' }).click();
+  await page.getByRole('button', { name: 'Send scoring guide for approval' }).click();
   await expect(page.getByText(/^Sent to the hiring owner\./)).toHaveText(
     'Sent to the hiring owner. The job shows in Jobs as "Draft, needs approval", and My desk tells you when it is ' +
       'approved. Meanwhile you can line up people who already have evidence.',
@@ -38,12 +38,12 @@ async function addJobAndSend(page: Page, title: string) {
   await expectAccessible(page);
   await page.getByRole('link', { name: 'Go to Jobs' }).click();
   await expect(jobsRow(page, title)).toContainText('Draft, needs approval');
-  await expect(jobsRow(page, title)).toContainText('Rubric approval pending');
+  await expect(jobsRow(page, title)).toContainText('Scoring guide approval pending');
 
   // My desk: waiting on the hiring owner.
   await page.goto('/app');
   await expect(deskItem(page, title)).toContainText(
-    `Rubric approval${title}, version 1. Waiting for Head of Engineering.`,
+    `Scoring guide approval${title}, version 1. Waiting for Head of Engineering.`,
   );
 }
 
@@ -61,17 +61,17 @@ for (const theme of themes) {
     const title = `Approval AI Engineer ${theme} ${Date.now()}`;
     await addJobAndSend(page, title);
     const rubricUrl = `${new URL(page.url()).origin}${await deskItem(page, title)
-      .getByRole('link', { name: `Open the ${title} rubric` })
+      .getByRole('link', { name: `Open the ${title} scoring guide` })
       .getAttribute('href')}`;
 
-    // The Head of Engineering opens the rubric and sees the approval panel.
+    // The Head of Engineering opens the scoring guide and sees the approval panel.
     const owner = await asOwner(browser, theme, baseURL ?? '');
     await owner.goto(rubricUrl);
     const panel = owner
       .locator('section')
       .filter({ has: owner.getByRole('heading', { name: /is waiting for your approval/ }) });
     await expect(owner.getByRole('heading', { name: 'Version 1 is waiting for your approval' })).toBeVisible();
-    await expect(owner.getByRole('button', { name: 'Edit rubric' })).toHaveCount(0);
+    await expect(owner.getByRole('button', { name: 'Edit scoring guide' })).toHaveCount(0);
     await expectAccessible(owner);
 
     // Return with a note opens a note field; Cancel leaves the version as it was.
@@ -83,7 +83,7 @@ for (const theme of themes) {
     await owner.getByRole('button', { name: 'Cancel' }).click();
 
     // Keyboard path: approve from the keyboard.
-    await owner.getByRole('button', { name: 'Approve rubric' }).focus();
+    await owner.getByRole('button', { name: 'Approve scoring guide' }).focus();
     await owner.keyboard.press('Enter');
     // AIV-P1-165: the preview card opens with focus on Cancel; the reason, then Confirm, all from the keyboard.
     await expect(owner.getByRole('button', { name: 'Cancel' })).toBeFocused();
@@ -97,14 +97,16 @@ for (const theme of themes) {
     await expect(owner.getByRole('listitem').filter({ hasText: /^Version 1/ })).toHaveText(
       /^Version 1, approved · .+ · \d{1,2} \w{3} \d{4}$/,
     );
-    await expect(panel.getByRole('button', { name: 'Approve rubric' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Approve scoring guide' })).toHaveCount(0);
     await owner.context().close();
 
     // The recruiter sees Approved, and the desk item moves to done.
     await page.goto(rubricUrl);
-    await expect(page.getByRole('link', { name: /^Competencies and rubric/ })).toContainText('Approved, version 1');
+    await expect(page.getByRole('link', { name: /^Competencies and scoring guide/ })).toContainText(
+      'Approved, version 1',
+    );
     await page.goto('/app');
-    await expect(deskItem(page, title)).toContainText(`Rubric approved${title}, version 1.`);
+    await expect(deskItem(page, title)).toContainText(`Scoring guide approved${title}, version 1.`);
     await expect(deskItem(page, title)).toContainText('Done');
     await expectAccessible(page);
   });
@@ -146,6 +148,6 @@ test('Scenario: Approving an outdated version is refused: an old link says a new
   await expect(owner.getByText('A newer version is waiting for you')).toHaveCount(0);
   await owner.goto(`${href}?version=00000000-0000-4000-8000-000000000000&revision=0`);
   await expect(owner.getByText('A newer version is waiting for you')).toBeVisible();
-  await expect(owner.getByRole('button', { name: 'Approve rubric' })).toBeVisible();
+  await expect(owner.getByRole('button', { name: 'Approve scoring guide' })).toBeVisible();
   await owner.context().close();
 });

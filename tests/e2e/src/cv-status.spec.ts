@@ -20,7 +20,7 @@ import { expectAccessible, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-165 §7 and §11, AIV-P1-134, AIV-P1-156: six CVs added to "Senior AI Engineer" in this spec's own workspace
-// (Ayesha Perera, admin; an approved rubric). Sara Al Qahtani is assessed; the other five are unnamed applicants whose
+// (Ayesha Perera, admin; an approved scoring guide). Sara Al Qahtani is assessed; the other five are unnamed applicants whose
 // CVs are being read (A, cv-a.pdf), unreadable (B), failed (C), waiting for the AI allowance (D) and read but not
 // assessable (F, its mapping failed for good). States are set in the database as the worker leaves them; no worker runs.
 // The e2e server has no storage account, so no file can be named there (getFiles() is null) and the rows read

@@ -43,7 +43,7 @@ describe('toPeople', () => {
   });
 
   // mutation check: ranked every pack member above every stage -> this test failed (Arjun before Karim's Round 2 shortlist)
-  it('puts people in a shortlist pack before people only assessed, then the higher backed score', () => {
+  it('puts people in a shortlist pack before people only assessed, then the higher evidence score', () => {
     const data = toPeople([
       {
         ...ai,

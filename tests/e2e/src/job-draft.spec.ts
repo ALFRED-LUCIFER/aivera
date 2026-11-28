@@ -35,7 +35,7 @@ for (const theme of themes) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await fill(page, 'Senior AI Engineer', DESCRIPTION);
     // AIV-P1-165 "Save appears only when there is a draft to save".
-    const saveButton = page.getByRole('button', { name: 'Save job and rubric' });
+    const saveButton = page.getByRole('button', { name: 'Save job and scoring guide' });
     await expect(saveButton).toHaveCount(0);
     await draftButton(page).focus();
     await page.keyboard.press('Enter');
@@ -126,9 +126,9 @@ for (const theme of themes) {
       .getByRole('button', { name: 'Remove Python service engineering' })
       .focus();
     await page.keyboard.press('Enter');
-    // Removed from the rubric, kept on the page to restore (AIV-P1-009); the heading counts the three kept.
+    // Removed from the scoring guide, kept on the page to restore (AIV-P1-009); the heading counts the three kept.
     await expect(rowOf(page, 'Python service engineering')).toContainText(
-      'Python service engineering removed from this rubric.',
+      'Python service engineering removed from this scoring guide.',
     );
     await expect(page.getByRole('button', { name: 'Restore Python service engineering' })).toBeFocused();
     await expect(page.getByRole('heading', { name: 'From your job description · 3 competencies' })).toBeVisible();
@@ -143,7 +143,7 @@ for (const theme of themes) {
     expect(await remove.evaluate((element) => element.tagName)).toBe('BUTTON');
     await page.keyboard.press('Space');
     await expect(rowOf(page, 'LLM systems in production')).toContainText(
-      'LLM systems in production removed from this rubric.',
+      'LLM systems in production removed from this scoring guide.',
     );
     await expect(page.getByRole('heading', { name: 'From your job description · 2 competencies' })).toBeVisible();
   });
@@ -211,7 +211,7 @@ test('Scenario: The longer draft stays a draft the recruiter decides on', async 
   await draftLong(page, title);
   await expect(
     page.getByText(
-      'Drafted competencies are suggestions: keep, edit or remove each. Nothing is saved until you choose Save job and rubric.',
+      'Competencies are the skills and knowledge the job needs. The drafted ones are suggestions: keep, edit or remove each. Nothing is saved until you choose Save job and scoring guide.',
     ),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Remove Bug Reporting' }).click();
@@ -221,7 +221,7 @@ test('Scenario: The longer draft stays a draft the recruiter decides on', async 
   await expect(jobs.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
   await expect(jobs.getByText(title)).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Save job and rubric' }).click();
+  await page.getByRole('button', { name: 'Save job and scoring guide' }).click();
   await expect(page.getByText(/Job saved\. These competencies are now version 1/)).toBeVisible();
 
   // Version 1, a draft, with exactly the rows she kept (nine drafted, two suggested) and weights totalling 100.
@@ -243,7 +243,7 @@ test('Scenario: Before drafting', async ({ page }) => {
   await fill(page, 'Senior AI Engineer', DESCRIPTION);
   await expect(
     page.getByText(
-      'Choose Draft competencies. Credalent reads the description for a Senior AI Engineer, drafts the competencies it ' +
+      'Choose Draft competencies. Competencies are the skills and knowledge the job needs. Credalent reads the description for a Senior AI Engineer, drafts the competencies it ' +
         'states, and suggests the ones it leaves out, such as knowledge of your industry or market.',
     ),
   ).toBeVisible();
@@ -272,10 +272,10 @@ test('Scenario: Drafting in progress, then the AI service fails', async ({ page 
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(rowOf(page, 'Assistant operations')).toBeVisible();
   await page.getByRole('button', { name: 'Remove Assistant operations' }).click();
-  // A job is saved with its rubric: saving with no competency kept asks for one and stores nothing.
-  await page.getByRole('button', { name: 'Save job and rubric' }).click();
+  // A job is saved with its scoring guide: saving with no competency kept asks for one and stores nothing.
+  await page.getByRole('button', { name: 'Save job and scoring guide' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Keep at least' })).toHaveText(
-    'Keep at least one competency to save the job and rubric.',
+    'Keep at least one competency to save the job and scoring guide.',
   );
   await expect(page).toHaveURL(/\/app\/jobs\/new$/);
   await page.getByRole('button', { name: 'Use the starter competencies' }).click();

@@ -1,4 +1,6 @@
 'use client';
+// Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
+// plain words, "N of 100"), not the artboard's terms.
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Button, Card, ScoreWithUncertainty, Skeleton, ValueBasis, buttonClassName } from '@credalent/ui';
@@ -219,6 +221,7 @@ function Member({
                 backedLabel={(backed) => t('score.backed', { backed })}
                 captionLabel={(backed, upTo) => t('score.backedUpToCompact', { backed, upTo })}
                 upToLabel={(upTo) => t('score.upToCompact', { upTo })}
+                scaleLabel={(score) => t('score.ofHundred', { score })}
                 unavailableLabel={t('score.unavailable')}
               />
             </span>

@@ -184,7 +184,8 @@ test.beforeAll(async () => {
           rubric: { versionId: rubric.id, competencies: rubric.competencies },
           evidence: await evidence.listEvidenceForCandidate(ctx, personId, job.id),
         });
-        if (snapshot.backedScore !== 55) throw new Error(`Expected a backed score of 55, got ${snapshot.backedScore}.`);
+        if (snapshot.backedScore !== 55)
+          throw new Error(`Expected an evidence score of 55, got ${snapshot.backedScore}.`);
       }
     });
   } finally {
@@ -347,7 +348,7 @@ test('Scenario: Preview, then add, by keyboard; then add to the existing pack', 
 
   await expect(preview(page).getByRole('heading')).toHaveText('Preview: add 3 candidates to a decision pack');
   await expect(
-    preview(page).getByRole('img', { name: /^55 backed by evidence · up to \d+ if claims hold$/ }),
+    preview(page).getByRole('img', { name: /^55 of 100 backed by evidence · up to \d+ if claims hold$/ }),
   ).toHaveCount(3);
   await expect(preview(page)).toContainText('Nothing changes until you confirm.');
   await expect(row(page, 'Sara Al Qahtani')).not.toContainText('In shortlist pack');
@@ -380,7 +381,7 @@ test('Scenario: Preview, then add, by keyboard; then add to the existing pack', 
     await expect(row(page, name)).not.toContainText('In shortlist pack');
   }
   await expect(
-    row(page, 'Daniel Novak').getByRole('img', { name: /^55 backed by evidence · up to \d+ if claims hold$/ }),
+    row(page, 'Daniel Novak').getByRole('img', { name: /^55 of 100 backed by evidence · up to \d+ if claims hold$/ }),
   ).toBeVisible();
   await expect(row(page, 'Maria Santos')).toContainText('Not started: no CV was added');
 
@@ -396,7 +397,9 @@ test('Scenario: Preview, then add, by keyboard; then add to the existing pack', 
   await page.getByRole('link', { name: 'Open the pack' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Round 2 shortlist: Senior AI Engineer' })).toBeVisible();
   packPath = new URL(page.url()).pathname;
-  await expect(page.getByText(/^Decision pack · prepared \d{1,2} [A-Z][a-z]{2} \d{4} · rubric v1$/)).toBeVisible();
+  await expect(
+    page.getByText(/^Decision pack · prepared \d{1,2} [A-Z][a-z]{2} \d{4} · scoring guide version 1$/),
+  ).toBeVisible();
   // AIV-P1-165: an agency's pack names the job's client.
   await expect(page.getByText('Prepared for Falcon Pay', { exact: true })).toBeVisible();
   for (const name of ASSESSED) await expect(page.getByRole('link', { name })).toHaveCount(1);
@@ -413,7 +416,9 @@ test('Scenario: Preview, then add, by keyboard; then add to the existing pack', 
   for (const name of ASSESSED) {
     const card = page.getByRole('region', { name });
     await expect(card.getByRole('status')).toHaveText('Preparing summary');
-    await expect(card.getByRole('img', { name: /^55 backed by evidence · up to \d+ if claims hold$/ })).toBeVisible();
+    await expect(
+      card.getByRole('img', { name: /^55 of 100 backed by evidence · up to \d+ if claims hold$/ }),
+    ).toBeVisible();
   }
   // The Decision stage is current on the pack's page, and its tab lists the pack.
   await expect(page.getByRole('link', { name: /^Decision/ })).toHaveAttribute('aria-current', 'page');
@@ -440,8 +445,10 @@ test('AIV-P2-011 Scenarios: the role and its weights, a card citing its evidence
     page.getByText('Python service engineering 55% · Retrieval and evaluation 20% · Cost and reliability 25%'),
   ).toBeVisible();
   const sara = page.getByRole('region', { name: 'Sara Al Qahtani' });
-  await expect(sara.getByRole('img', { name: /^55 backed by evidence · up to \d+ if claims hold$/ })).toBeVisible();
-  await expect(sara.getByRole('list', { name: 'Strengths, backed' })).toContainText(
+  await expect(
+    sara.getByRole('img', { name: /^55 of 100 backed by evidence · up to \d+ if claims hold$/ }),
+  ).toBeVisible();
+  await expect(sara.getByRole('list', { name: 'Strengths shown by evidence' })).toContainText(
     'The candidate authored 301 of 340 commits in rag-service.',
   );
   await expect(sara.getByRole('list', { name: 'Outstanding risks' })).toContainText(
@@ -453,12 +460,12 @@ test('AIV-P2-011 Scenarios: the role and its weights, a card citing its evidence
   const claim = sara.getByText('raised answer accuracy from 71% to 88%');
   await expect(claim).toBeVisible();
   await expect(sara.locator('mark').filter({ hasText: 'raised answer accuracy' })).toHaveCount(0);
-  await expect(claim.locator('xpath=..')).toContainText('Claim awaiting validation');
+  await expect(claim.locator('xpath=..')).toContainText('Claim, not yet shown in work');
   // AIV-P1-165: each sentence names its source by number, and each section lists its numbered sources.
-  await expect(sara.getByRole('list', { name: 'Strengths, backed' })).toContainText('rag-service. [1]');
+  await expect(sara.getByRole('list', { name: 'Strengths shown by evidence' })).toContainText('rag-service. [1]');
   await expect(sara.getByRole('list', { name: 'Sources' })).toHaveText([
     '[1]Source: rag-service',
-    /^\[1\]Claim awaiting validation ?Source: CV$/,
+    /^\[1\]Claim, not yet shown in work ?Source: CV$/,
     '[1]Source: the assessment',
   ]);
   // AIV-P1-165: the recommendation is the recruiter's, marked "Prepared with Credalent".
@@ -467,20 +474,20 @@ test('AIV-P2-011 Scenarios: the role and its weights, a card citing its evidence
   );
   await expect(sara.getByText('Prepared with Credalent')).toBeVisible();
   // AIV-P1-165: the top summary, one line per person in the pack's order. Everyone here has 55 backed, so the line
-  // says they are level (the order by backed score is proven in pack.test.ts and loadPack.test.ts).
+  // says they are level (the order by evidence score is proven in pack.test.ts and loadPack.test.ts).
   const top = page.getByRole('region', { name: 'Summary' });
   await expect(top.getByRole('listitem')).toHaveText([
-    /^Sara Al Qahtani · 55 backed by evidence · up to \d+ if claims holdHighest backed score in this pack\.Strength: The candidate authored 301 of 340 commits in rag-service\. · Source: rag-serviceRisk: Retrieval and evaluation rests on a claim with nothing to inspect\. · Source: CV · Claim awaiting validation$/,
-    /^Arjun Menon · 55 backed by evidence · up to \d+ if claims holdLevel with Sara Al Qahtani on backed score\. Listed in the order they joined the pack\.Summary unavailable$/,
-    /^Huda Al Mansoori · .*Level with Arjun Menon on backed score\./,
-    /^Daniel Novak · .*Level with Huda Al Mansoori on backed score\./,
+    /^Sara Al Qahtani · 55 of 100 backed by evidence · up to \d+ if claims holdHighest evidence score in this pack\.Strength: The candidate authored 301 of 340 commits in rag-service\. · Source: rag-serviceRisk: Retrieval and evaluation rests on a claim with nothing to inspect\. · Source: CV · Claim, not yet shown in work$/,
+    /^Arjun Menon · 55 of 100 backed by evidence · up to \d+ if claims holdLevel with Sara Al Qahtani on evidence score\. Listed in the order they joined the pack\.Summary unavailable$/,
+    /^Huda Al Mansoori · .*Level with Arjun Menon on evidence score\./,
+    /^Daniel Novak · .*Level with Huda Al Mansoori on evidence score\./,
   ]);
   // No decision is chosen: the recommendation decides nothing, and the choices are the hiring owner's (AIV-P2-012).
   await expect(page.locator('[aria-pressed="true"], [aria-checked="true"], input:checked')).toHaveCount(0);
   // The answer citing a source outside Arjun's snapshot is not shown: the assessment's own strengths are.
   const arjun = page.getByRole('region', { name: 'Arjun Menon' });
   await expect(arjun.getByText('Summary unavailable')).toBeVisible();
-  await expect(arjun.getByRole('list', { name: 'Strengths, backed' }).getByRole('listitem')).toHaveText([
+  await expect(arjun.getByRole('list', { name: 'Strengths shown by evidence' }).getByRole('listitem')).toHaveText([
     /^Python service engineering/,
   ]);
   await expect(arjun.getByText('Your recommendation:')).toHaveCount(0);
@@ -601,7 +608,9 @@ test('AIV-P1-116 Scenario: Open the preview, by keyboard: each person, score and
   await expect(view.getByText('Observed', { exact: true })).toBeVisible();
   for (const name of ASSESSED) {
     const card = view.getByRole('region', { name });
-    await expect(card.getByRole('img', { name: /^55 backed by evidence · up to \d+ if claims hold$/ })).toBeVisible();
+    await expect(
+      card.getByRole('img', { name: /^55 of 100 backed by evidence · up to \d+ if claims hold$/ }),
+    ).toBeVisible();
     // AIV-P2-011: the pack's own cited text, stored when the member joined; Arjun's was rejected, so his levels show.
     if (name === 'Arjun Menon') {
       await expect(card.getByText('Summary unavailable')).toBeVisible();

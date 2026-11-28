@@ -259,11 +259,11 @@
       }
     },
     "provenance": {
-      "corroborated": "Independently corroborated",
-      "submitted": "Candidate-submitted",
+      "corroborated": "Confirmed by a second source",
+      "submitted": "Sent by the candidate",
       "interviewer": "Interviewer's word",
-      "claim": "Claim awaiting validation",
-      "contradictory": "Contradictory",
+      "claim": "Claim, not yet shown in work",
+      "contradictory": "Sources disagree",
       "awaiting-defence": "To check in interview"
     },
     "repositoryStatus": {
@@ -291,10 +291,10 @@
       "noEvidence": "Not found in the {n} files inspected. This is not evidence the skill is missing.",
       "unableToVerify": "Could not check: {reason}.",
       "reason": {
-        "code_corroborated": "Code-level evidence, corroborated by a second kind of signal.",
+        "code_corroborated": "Code-level evidence, confirmed by a second kind of signal.",
         "code_files": "Code-level evidence in two or more files.",
         "declaration_only": "Only declaration-level evidence was found. Declaring or mentioning a tool is not evidence of using it.",
-        "single_code_file": "Only one code-level file was found and nothing corroborates it."
+        "single_code_file": "Only one code-level file was found and nothing else confirms it."
       },
       "unableReason": {
         "not_detectable": "a repository file scan cannot detect this skill",
@@ -313,7 +313,7 @@
       "assessing": "Assessing the evidence…",
       "couldNotAssess": "We could not assess this CV. Try again.",
       "noCv": "Not started: no CV was added",
-      "afterApproval": "Starts after rubric approval",
+      "afterApproval": "Starts after scoring guide approval",
       "retry": "Try again",
       "retryFor": "Try again for {name}",
       "retryProblem": {
@@ -338,30 +338,31 @@
     "short": "{value, date, short}"
   },
   "score": {
-    "backed": "{backed} backed by evidence",
+    "backed": "{backed} of 100 backed by evidence",
     "upTo": "up to {upTo} if claims hold in interview",
     "upToCompact": "up to {upTo} if claims hold",
-    "backedUpTo": "{backed} backed by evidence · up to {upTo} if claims hold in interview",
-    "backedUpToCompact": "{backed} backed by evidence · up to {upTo} if claims hold",
+    "backedUpTo": "{backed} of 100 backed by evidence · up to {upTo} if claims hold in interview",
+    "backedUpToCompact": "{backed} of 100 backed by evidence · up to {upTo} if claims hold",
     "unavailable": "Score cannot be shown",
     "level": "Proven {proven} of {levels} · job needs {needed}",
     "levelBar": "Proven {proven} of {levels}, claimed {claimed}, the job needs {needed}",
-    "aboveNeed": "Above the need",
-    "meetsNeed": "Meets the need",
+    "aboveNeed": "Above the needed level",
+    "meetsNeed": "At the needed level",
     "short": "{short, plural, other {# short}}",
-    "shortClaimed": "{short, plural, other {# short, claimed}}"
+    "shortClaimed": "{short, plural, other {# short, claimed}}",
+    "ofHundred": "{score} of 100"
   },
   "againstNeed": {
     "title": "Against what the job needs",
-    "intro": "Each competency is judged against the level this job needs, set in the rubric.",
+    "intro": "Each competency (a skill or knowledge the job needs) is judged against the level this job needs, set in the scoring guide.",
     "introShape": "Where the proven shape falls inside the needed one, there is a gap.",
     "radar": "Radar of {count, plural, one {# competency} other {# competencies}}. {levels}",
     "legendProven": "Proven by evidence",
     "legendClaimed": "Claimed",
     "legendNeeded": "What the job needs",
-    "summary": "Meets the need on {meets} of {count, plural, one {# competency} other {# competencies}}",
+    "summary": "At the needed level on {meets} of {count, plural, one {# competency} other {# competencies}}",
     "bar": "{name}: proven {proven}, claimed {claimed}, job needs {needed}",
-    "footnote": "Solid is proven, hatched is claimed, and the upright mark is the level the job needs.",
+    "footnote": "Solid is proven, striped is claimed, and the tall line is the level the job needs.",
     "gapsClose": "{gaps, plural, =1 {The one gap} =2 {The two gaps} other {The # gaps}} would close if their claims hold.",
     "gapsCloseSome": "{closing} of the {gaps} gaps would close if their claims hold."
   },
@@ -404,7 +405,7 @@
     "headline": "Hire on <mark>evidence</mark>, not claims.",
     "points": {
       "cites": "Every score cites the work it rests on.",
-      "claims": "Claims are labelled as claims.",
+      "claims": "Claims are labelled as claims: what a CV says that no work shows yet.",
       "people": "Nobody is rejected automatically."
     },
     "lead": "Sign in to see your jobs and candidates.",
@@ -427,12 +428,12 @@
     "forbiddenTitle": "No access",
     "forbidden": "You do not have access to this. Ask your workspace admin.",
     "noWorkspaceTitle": "Create your workspace",
-    "noWorkspaceLead": "You are signed in and not in a workspace yet. Create yours to add your first job.",
+    "noWorkspaceLead": "You are signed in and not in a workspace yet. A workspace is your company’s private space in Credalent: its jobs, candidates and team. Create yours to add your first job.",
     "noWorkspace": "Joining a team instead? Ask your workspace admin to add you to their workspace.",
     "pausedTitle": "This workspace is paused.",
     "paused": "You can read everything. New work is paused until Credalent reactivates the workspace.",
     "waitingTitle": "Waiting for approval",
-    "waiting": "A Credalent operator reviews every new workspace before it opens. You can sign out and come back once it is approved: your desk opens when you sign in.",
+    "waiting": "A Credalent operator reviews every new workspace (your company’s private space in Credalent) before it opens. You can sign out and come back once it is approved: your desk opens when you sign in.",
     "rejectedTitle": "Your workspace was not approved",
     "rejected": "Your workspace was not approved. Reason: {reason}",
     "signOut": "Sign out",
@@ -445,13 +446,13 @@
   },
   "signup": {
     "points": {
-      "define": "Define a job and agree its competencies with the hiring owner.",
+      "define": "Define a job and agree its competencies with the hiring owner, the person who signs off the hire.",
       "rank": "See candidates ranked by work you can inspect.",
       "decide": "Keep every hiring decision with a person."
     },
     "company": "Company",
     "optional": "Optional",
-    "companyHint": "Leave it empty if you hire for yourself: the workspace is then named after you.",
+    "companyHint": "Your workspace is your company’s private space in Credalent: its jobs, candidates and team. Leave Company empty if you hire for yourself: the workspace is then named after you.",
     "hiringFocus": "What do you hire for most?",
     "choose": "Not chosen",
     "submit": "Create your workspace",
@@ -469,8 +470,8 @@
     "steps": "Steps",
     "step1": "1. Job and description",
     "step2": "2. Competencies, drafted and suggested",
-    "step3": "3. Save to the job as its rubric",
-    "step4": "4. Hiring owner approves",
+    "step3": "3. Save to the job as its scoring guide",
+    "step4": "4. The hiring owner, who signs off the hire, approves",
     "step4Self": "4. You approve",
     "jobType": "Job type",
     "jobTypeHint": "The job type sets which kinds of work count as evidence.",
@@ -487,13 +488,13 @@
     "optional": "Optional",
     "hiringOwner": "Hiring owner",
     "notChosen": "Not chosen yet",
-    "noHiringOwner": "This workspace has no hiring owner, so you approve the rubric yourself.",
+    "noHiringOwner": "This workspace has no hiring owner (the person who signs off the hire), so you approve the scoring guide yourself.",
     "inviteHiringOwner": "Invite a hiring owner",
     "editDetails": "Edit job details",
     "submit": "Draft competencies",
     "drafting": "Drafting competencies…",
-    "save": "Save job and rubric",
-    "submitting": "Saving the job and rubric…",
+    "save": "Save job and scoring guide",
+    "submitting": "Saving the job and scoring guide…",
     "cancel": "Discard draft",
     "discardTitle": "Discard this job?",
     "discardBody": "What you typed is not saved.",
@@ -508,28 +509,28 @@
     },
     "close": "Close",
     "savedTitle": "Job saved",
-    "saved": "Job saved. These competencies are now version 1 of this job's own rubric, marked as a draft. Other jobs keep their own rubrics.",
-    "savedNext": "Next: approve the rubric on its page. Candidates are assessed only after that.",
+    "saved": "Job saved. These competencies are now version 1 of this job's own scoring guide, marked as a draft. Other jobs keep their own scoring guides.",
+    "savedNext": "Next: approve the scoring guide on its page. Candidates are assessed only after that.",
     "backToJobs": "Back to Jobs",
-    "reviewRubric": "Review and approve the rubric",
+    "reviewRubric": "Review and approve the scoring guide",
     "forbidden": "You do not have access to add jobs.",
     "errors": {
       "title": "Add a job title.",
       "jobType": "Choose a job type.",
       "failed": "We could not save the job. Your edits are still here."
     },
-    "sendRubric": "Send rubric for approval",
+    "sendRubric": "Send scoring guide for approval",
     "sent": "Sent to the hiring owner. The job shows in Jobs as \"Draft, needs approval\", and My desk tells you when it is approved. Meanwhile you can line up people who already have evidence.",
     "goToJobs": "Go to Jobs",
-    "sendFailed": "We could not send the rubric. Try again, or send it later from the rubric page.",
+    "sendFailed": "We could not send the scoring guide. Try again, or send it later from the scoring guide page.",
     "sentNoOwner": "Sent for approval. This job has no hiring owner yet, so a workspace admin approves it. The job shows in Jobs as \"Draft, needs approval\", and My desk tells you when it is approved.",
     "catalogueError": "We could not load job types. Try again.",
     "retry": "Try again"
   },
   "jobDraft": {
     "heading": "Competencies",
-    "before": "Choose Draft competencies. Credalent reads the description for a {title}, drafts the competencies it states, and suggests the ones it leaves out, such as knowledge of your industry or market.",
-    "beforeUntitled": "Choose Draft competencies. Credalent reads the description for this job, drafts the competencies it states, and suggests the ones it leaves out, such as knowledge of your industry or market.",
+    "before": "Choose Draft competencies. Competencies are the skills and knowledge the job needs. Credalent reads the description for a {title}, drafts the competencies it states, and suggests the ones it leaves out, such as knowledge of your industry or market.",
+    "beforeUntitled": "Choose Draft competencies. Competencies are the skills and knowledge the job needs. Credalent reads the description for this job, drafts the competencies it states, and suggests the ones it leaves out, such as knowledge of your industry or market.",
     "fromDescription": "From your job description · {count, plural, one {# competency} other {# competencies}}",
     "caption": "Drafted competencies",
     "columns": {
@@ -572,7 +573,7 @@
     "suggestedBy": "Suggested by Credalent",
     "whySuggested": "Why suggested?",
     "evidenceExpected": "Evidence expected: {evidence}",
-    "removed": "{name} removed from this rubric.",
+    "removed": "{name} removed from this scoring guide.",
     "restore": "Restore {name}",
     "restoreAction": "Restore",
     "weightsTotal": "Weights total {total}%",
@@ -580,10 +581,10 @@
     "failed": "Credalent could not draft competencies. You can try again or add them yourself.",
     "budget": "This workspace has used today's AI allowance. You can add competencies yourself, or draft them tomorrow.",
     "empty": "Add a job description to draft competencies from it, or add them yourself.",
-    "notSaved": "Drafted competencies are suggestions: keep, edit or remove each. Nothing is saved until you choose Save job and rubric.",
+    "notSaved": "Competencies are the skills and knowledge the job needs. The drafted ones are suggestions: keep, edit or remove each. Nothing is saved until you choose Save job and scoring guide.",
     "nameRequired": "Every competency needs a name.",
     "weightRange": "Each weight is a whole percentage from 1 to 100.",
-    "emptyRubric": "Keep at least one competency to save the job and rubric.",
+    "emptyRubric": "Keep at least one competency to save the job and scoring guide.",
     "industryDetected": "Credalent read this as {key, select, ecommerce_marketplaces {an} energy_utilities {an} other {a}} <strong>{industry}</strong> job",
     "industryChosen": "You chose {industry} for this job.",
     "notThisIndustry": "Not this industry",
@@ -600,11 +601,11 @@
     "regionHeading": "{region, select, uae {In the UAE} ksa {In KSA} india {In India} other {In {label}}}",
     "regionCaption": "{region, select, uae {Regional suggestions for the UAE} ksa {Regional suggestions for KSA} india {Regional suggestions for India} other {Regional suggestions for {label}}}",
     "regionalDesirable": "Regional knowledge is shown through evidence, so it can only be desirable.",
-    "duplicate": "Duplicate an earlier job or rubric",
+    "duplicate": "Duplicate an earlier job or scoring guide",
     "duplicateChoose": "Choose a job",
     "duplicateAction": "Copy its competencies",
     "copied": "Competencies copied from {job}. No candidate, note or decision was copied.",
-    "copyFailed": "That rubric was not copied. Choose another job, or draft the competencies."
+    "copyFailed": "That scoring guide was not copied. Choose another job, or draft the competencies."
   },
   "search": {
     "title": "Search",
@@ -629,14 +630,14 @@
     "columns": {
       "person": "Person",
       "job": "Job and stage",
-      "score": "Backed score for that job",
-      "meetsNeed": "Meets the job's need",
+      "score": "Evidence score for that job",
+      "meetsNeed": "At the needed level",
       "nextStep": "Next step"
     },
     "inJobs": "In {count} jobs",
     "invite": "Invite to Round 1",
-    "otherJob": "{job} · {stage} · {backed} backed by evidence · up to {upTo} if claims hold",
-    "footer": "Showing {count, plural, one {# person} other {# people}}, furthest along first. To see one job's candidates ranked against its rubric, open the job from <jobs>Jobs</jobs>.",
+    "otherJob": "{job} · {stage} · {backed} of 100 backed by evidence · up to {upTo} if claims hold",
+    "footer": "Showing {count, plural, one {# person} other {# people}}, furthest along first. To see one job's candidates ranked against its scoring guide, open the job from <jobs>Jobs</jobs>.",
     "empty": "No one in a live process yet",
     "addJob": "Add a job",
     "loading": "Loading candidates…",
@@ -644,7 +645,7 @@
     "retry": "Try again"
   },
   "jobsList": {
-    "intro": "Every job runs on an approved rubric. Candidates are assessed only after a version is approved.",
+    "intro": "Every job runs on an approved scoring guide: the competencies the job needs, the level of each and its weight. Candidates are assessed only after a version is approved. Figures marked Observed are counted from what is in Credalent now.",
     "add": "Add a job",
     "import": "Add CVs",
     "caption": "Jobs",
@@ -652,7 +653,7 @@
     "filters": {
       "all": "All",
       "needsAction": "Needs your action",
-      "rubricNotApproved": "Rubric not approved"
+      "rubricNotApproved": "Scoring guide not approved"
     },
     "columns": {
       "job": "Job",
@@ -660,12 +661,12 @@
       "hiringOwner": "Hiring owner",
       "stage": "Stage",
       "assessed": "Assessed",
-      "coverage": "Evidence coverage",
-      "rubric": "Rubric",
+      "coverage": "Evidence found",
+      "rubric": "Scoring guide",
       "nextAction": "Next action"
     },
     "stage": {
-      "defining_rubric": "Defining rubric",
+      "defining_rubric": "Writing the scoring guide",
       "collecting_evidence": "Collecting evidence",
       "round_1": "Round 1 interviews",
       "decision": "Decision",
@@ -677,8 +678,8 @@
       "returned": "Returned, needs changes"
     },
     "nextAction": {
-      "approve_rubric": "Approve the rubric",
-      "rubric_approval_pending": "Rubric approval pending",
+      "approve_rubric": "Approve the scoring guide",
+      "rubric_approval_pending": "Scoring guide approval pending",
       "decide_shortlist": "Decide on the Round 2 shortlist",
       "chase_evidence": "Chase {count, plural, one {# evidence request} other {# evidence requests}}"
     },
@@ -687,7 +688,7 @@
     "observed": "Observed",
     "notYetAvailable": "Not yet available",
     "noHiringOwner": "Not assigned",
-    "coverageAfterApproval": "Starts after rubric approval",
+    "coverageAfterApproval": "Starts after scoring guide approval",
     "empty": "No jobs yet. Add a job to define what it needs.",
     "emptyFiltered": "No jobs match this filter.",
     "loading": "Loading jobs…",
@@ -1382,7 +1383,7 @@
     "assessed": "{count, plural, one {# candidate assessed} other {# candidates assessed}}",
     "stages": {
       "description": "Job description",
-      "rubric": "Competencies and rubric",
+      "rubric": "Competencies and scoring guide",
       "import": "Add CVs",
       "candidates": "Evidence and ranking",
       "interviews": "Interviews",
@@ -1396,7 +1397,7 @@
       "returned": "Returned, version {version}",
       "assessed": "{count, number} assessed",
       "imported": "{count, number} imported",
-      "afterApproval": "Starts after rubric approval",
+      "afterApproval": "Starts after scoring guide approval",
       "notStarted": "Not started",
       "shortlistReady": "Shortlist ready"
     },
@@ -1411,7 +1412,7 @@
   },
   "rubric": {
     "competencies": "Agreed competencies",
-    "intro": "This rubric belongs to this job only. Every job has its own. Candidates are judged against the level each competency needs, not against each other. Weights must total 100%.",
+    "intro": "The scoring guide is how this job scores candidates: its competencies (the skills and knowledge the job needs), the level each needs and its weight. It belongs to this job only. Candidates are judged against the level each competency needs, not against each other. Weights must total 100%.",
     "columns": {
       "competency": "Competency and evidence expected",
       "weight": "Weight",
@@ -1435,7 +1436,7 @@
     },
     "suggestedAccepted": "Suggested by Credalent, accepted",
     "weightsTotal": "Weights total {total}%",
-    "noRubric": "No rubric yet.",
+    "noRubric": "No scoring guide yet.",
     "success": "What success means",
     "successEmpty": "Not written yet.",
     "scoring": "Scoring definitions",
@@ -1463,13 +1464,13 @@
     },
     "approvedBy": "{name} · {date, date, short}",
     "editNote": "Editing a weight creates a new version that needs approval again.",
-    "loading": "Loading the rubric…",
-    "error": "We could not load this rubric. Try again.",
+    "loading": "Loading the scoring guide…",
+    "error": "We could not load this scoring guide. Try again.",
     "retry": "Try again",
     "separator": " · ",
     "approvedOn": "{date, date, short}",
     "edit": {
-      "start": "Edit rubric",
+      "start": "Edit scoring guide",
       "cancel": "Cancel",
       "add": "Add competency",
       "remove": "Remove {name}",
@@ -1482,11 +1483,11 @@
       "save": "Save draft",
       "send": "Send changes for approval",
       "weightsWrong": "Weights total {total}%. They must total 100%.",
-      "saved": "Draft saved. The approved rubric still applies until the new version is approved.",
-      "sent": "Sent to {name}. The approved rubric still applies, and rankings do not change until the new version is approved.",
-      "sentNoOwner": "Sent for approval. The approved rubric still applies, and rankings do not change until the new version is approved.",
-      "stale": "This rubric changed since you opened it. Reload to see the latest.",
-      "failed": "We could not save the rubric. Check each competency has a name, a weight from 1 to 100 and a level, then try again."
+      "saved": "Draft saved. The approved scoring guide still applies until the new version is approved.",
+      "sent": "Sent to {name}. The approved scoring guide still applies, and rankings do not change until the new version is approved.",
+      "sentNoOwner": "Sent for approval. The approved scoring guide still applies, and rankings do not change until the new version is approved.",
+      "stale": "This scoring guide changed since you opened it. Reload to see the latest.",
+      "failed": "We could not save the scoring guide. Check each competency has a name, a weight from 1 to 100 and a level, then try again."
     },
     "percentSign": "%",
     "returnNote": "Returned with a note: “{note}”",
@@ -1500,8 +1501,8 @@
       "introSent": "The hiring owner can approve it or return it with a note. You can still approve it yourself.",
       "changed": "What changed since version {version}",
       "changedNone": "What changed",
-      "approve": "Approve rubric",
-      "previewTitle": "Preview: approve rubric version {version}",
+      "approve": "Approve scoring guide",
+      "previewTitle": "Preview: approve scoring guide version {version}",
       "previewConsequence": "Assessment starts for this job once you confirm.",
       "reason": "Reason, recorded in the audit log",
       "confirmApprove": "Confirm approval",
@@ -1520,13 +1521,13 @@
       "stale": "This version changed since you opened it. Reload to see the latest.",
       "failed": "That did not go through. Nothing was changed.",
       "newer": "A newer version is waiting for you",
-      "newerBody": "The link you opened was for an earlier copy of this rubric. Review version {version} below instead. Nothing from the earlier copy was approved."
+      "newerBody": "The link you opened was for an earlier copy of this scoring guide. Review version {version} below instead. Nothing from the earlier copy was approved."
     },
     "publish": {
       "title": "Publish on Credalent jobs",
       "notPublished": "Not published. Only candidates you add can apply. Publishing lists this job on the candidate site so anyone can apply directly.",
       "publish": "Publish this job",
-      "needsApproval": "Publish after the rubric is approved.",
+      "needsApproval": "Publish after the scoring guide is approved.",
       "previewTitle": "Preview: what candidates will see",
       "shown": "Shown: title, location, pay band, {count, plural, =1 {the one competency and the level it needs} =2 {the two competencies and the level each needs} =3 {the three competencies and the level each needs} =4 {the four competencies and the level each needs} =5 {the five competencies and the level each needs} =6 {the six competencies and the level each needs} =7 {the seven competencies and the level each needs} =8 {the eight competencies and the level each needs} =9 {the nine competencies and the level each needs} =10 {the ten competencies and the level each needs} other {the # competencies and the level each needs}}.",
       "hidden": "Hidden: weights, the client's name, other candidates and all scores.",
@@ -1583,8 +1584,8 @@
       "youCannot": "You cannot:",
       "can": {
         "admin": "manage members and billing, and see every job and every candidate in the workspace.",
-        "recruiter": "create jobs, draft rubrics, and assess candidates on every job in the workspace.",
-        "hiring_owner": "approve the rubric for {scope}, review its shortlist, and record the hiring decision.",
+        "recruiter": "create jobs, draft scoring guides, and assess candidates on every job in the workspace.",
+        "hiring_owner": "approve the scoring guide for {scope}, review its shortlist, and record the hiring decision.",
         "interviewer": "see the candidates you interview for {scope}, and submit your scorecards."
       },
       "cannot": {
@@ -1598,10 +1599,10 @@
       "allOfClient": "all of {client} jobs"
     },
     "rubricApproval": {
-      "subject": "Rubric waiting for your approval: {jobTitle}",
+      "subject": "Scoring guide waiting for your approval: {jobTitle}",
       "preheader": "{changed, select, yes {Version {version}, with what changed.} other {Version {version}.}} Nothing is assessed until you approve.",
-      "heading": "{jobTitle}: version {version} of the rubric is waiting for your approval",
-      "intro": "{sender} at {workspace} sent you version {version} of the rubric. <hl>Approve or return version {version}</hl> once you have reviewed the competencies below. If you return it, add a note.",
+      "heading": "{jobTitle}: version {version} of the scoring guide is waiting for your approval",
+      "intro": "{sender} at {workspace} sent you version {version} of the scoring guide. <hl>Approve or return version {version}</hl> once you have reviewed the competencies below. If you return it, add a note.",
       "competency": "Competency",
       "weight": "Weight",
       "level": "Level needed",
@@ -1613,26 +1614,26 @@
       "button": "Review and approve"
     },
     "rubricApproved": {
-      "subject": "Rubric approved: {jobTitle}",
+      "subject": "Scoring guide approved: {jobTitle}",
       "preheader": "Version {version} is approved. Assessment can now start for this job.",
       "status": "Approved",
       "version": "Version {version}",
-      "heading": "The rubric for {jobTitle} is approved",
+      "heading": "The scoring guide for {jobTitle} is approved",
       "body": "{approver} approved version {version} · {approvedAt, date, short}. Assessment can now start for this job.",
       "next": "You do not need to do anything.",
       "button": "Open the job"
     },
     "rubricReturned": {
-      "subject": "Rubric returned with a note: {jobTitle}",
+      "subject": "Scoring guide returned with a note: {jobTitle}",
       "preheader": "Version {version} was not approved. {inForce, select, yes {The previously approved version still applies.} other {Nothing is assessed until a version is approved.}}",
       "status": "Returned",
       "version": "Version {version}",
-      "heading": "{owner} returned version {version} of the rubric",
-      "intro": "{owner} returned version {version} for {jobTitle} with a note. Open the rubric to change it and send it again.",
+      "heading": "{owner} returned version {version} of the scoring guide",
+      "intro": "{owner} returned version {version} for {jobTitle} with a note. Open the scoring guide to change it and send it again.",
       "noteFrom": "Note from {owner}",
       "quoted": "“{note}”",
       "callout": "{inForce, select, yes {The previously approved version still applies.} other {Nothing is assessed until a version is approved.}}",
-      "button": "Open the rubric"
+      "button": "Open the scoring guide"
     }
   },
   "members": {
@@ -1723,18 +1724,18 @@
     }
   },
   "desk": {
-    "toApprove": "Rubrics to approve",
-    "nothingToApprove": "No rubrics are waiting for you",
+    "toApprove": "Scoring guides to approve",
+    "nothingToApprove": "No scoring guides are waiting for you",
     "returned": "Returned with a note",
     "waitingOnOthers": "Waiting on others",
     "nothingWaiting": "Nothing is waiting on others.",
-    "rubricApproval": "Rubric approval",
-    "rubricApproved": "Rubric approved",
+    "rubricApproval": "Scoring guide approval",
+    "rubricApproved": "Scoring guide approved",
     "approvalWith": "{job}, version {version}. Waiting for {owner}.",
     "approvalOf": "{job}, version {version}.",
     "done": "Done",
     "open": "Open",
-    "openLabel": "Open the {job} rubric",
+    "openLabel": "Open the {job} scoring guide",
     "loading": "Loading what is waiting…",
     "error": "We could not load your desk. Try again.",
     "retry": "Try again",
@@ -1803,14 +1804,14 @@
     "picker": "Add CVs to this job",
     "pickerHint": "Choosing a job opens its page.",
     "option": {
-      "approvedVersion": "{title} · rubric approved, version {version}",
-      "approved": "{title} · rubric approved",
-      "waiting": "{title} · rubric waiting for approval",
-      "draft": "{title} · rubric draft, needs approval",
-      "returned": "{title} · rubric returned, needs changes",
-      "none": "{title} · no rubric yet"
+      "approvedVersion": "{title} · scoring guide approved, version {version}",
+      "approved": "{title} · scoring guide approved",
+      "waiting": "{title} · scoring guide waiting for approval",
+      "draft": "{title} · scoring guide draft, needs approval",
+      "returned": "{title} · scoring guide returned, needs changes",
+      "none": "{title} · no scoring guide yet"
     },
-    "note": "Everyone you import is assessed against this job's rubric. For a job whose rubric is still waiting, people are added now and assessed once it is approved. The same person can be imported into more than one job. They keep one profile.",
+    "note": "Everyone you import is assessed against this job's scoring guide. For a job whose scoring guide is still waiting, people are added now and assessed once it is approved. The same person can be imported into more than one job. They keep one profile.",
     "upload": {
       "title": "From CV files",
       "body": "PDF or Word, up to 200 per save. Links to repositories, portfolios and write-ups are found automatically.",
@@ -1889,26 +1890,26 @@
   "decisionPack": {
     "title": "{name}: {job}",
     "prepared": "Decision pack · prepared {date, date, ::d MMM yyyy}",
-    "preparedOn": "Decision pack · prepared {date, date, ::d MMM yyyy} · rubric v{version}",
+    "preparedOn": "Decision pack · prepared {date, date, ::d MMM yyyy} · scoring guide version {version}",
     "preparedFor": "Prepared for {client}",
     "members": "{count, plural, one {# candidate} other {# candidates}}",
     "addedBy": "Added by {name} on {date, date, ::d MMM yyyy}",
-    "basis": "Backed scores are observed from inspected evidence, as they were when each candidate joined the pack.",
+    "basis": "Evidence scores are counted from inspected work, as they were when each candidate joined the pack.",
     "others": "{count, plural, =0 {Everyone who applied is in this pack.} one {# other candidate stays in the ranking and can be added to a later pack.} other {# other candidates stay in the ranking and can be added to a later pack.}}",
     "back": "Back to ranking",
     "list": "Decision packs",
     "loading": "Loading the decision pack…",
     "error": "We could not load the decision pack. Try again.",
     "openPreview": "Preview as the hiring owner sees it",
-    "empty": "This pack has no candidates yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
-    "none": "This job has no decision pack yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
+    "empty": "A decision pack holds the candidates you put forward, with their scores and sources, for the hiring owner to decide on. This pack has no candidates yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
+    "none": "A decision pack holds the candidates you put forward, with their scores and sources, for the hiring owner to decide on. This job has no decision pack yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
     "toRanking": "Go to ranking",
     "top": {
       "title": "Summary",
-      "order": "In order of backed score, highest first. A claim counts zero in the backed score.",
-      "first": "Highest backed score in this pack.",
-      "below": "{points, plural, one {# point} other {# points}} below {name} on backed score.",
-      "level": "Level with {name} on backed score. Listed in the order they joined the pack.",
+      "order": "In order of evidence score, highest first. A claim counts zero in the evidence score.",
+      "first": "Highest evidence score in this pack.",
+      "below": "{points, plural, one {# point} other {# points}} below {name} on evidence score.",
+      "level": "Level with {name} on evidence score. Listed in the order they joined the pack.",
       "strength": "Strength: {text}",
       "risk": "Risk: {text}"
     },
@@ -1919,7 +1920,7 @@
       "weight": "{name} {weight, number}%"
     },
     "summary": {
-      "strengths": "Strengths, backed",
+      "strengths": "Strengths shown by evidence",
       "risks": "Outstanding risks",
       "round1": "Round 1 finding",
       "none": "None stated in this summary.",
@@ -1937,17 +1938,17 @@
       "note": "This is how the hiring owner will see this pack. Nothing is sent or downloaded from this page.",
       "back": "Back to the pack",
       "prepared": "Prepared {date, date, ::d MMM yyyy} · Confidential",
-      "lead": "{count, plural, one {# candidate} other {# candidates}}, scored against the competencies you approved. The solid bar is what their work proves. The hatched part is what still rests on their word. You see summaries and sources, not candidates' raw files.",
+      "lead": "{count, plural, one {# candidate} other {# candidates}}, scored out of 100 against the competencies you approved. The solid bar is what their work proves. The striped part is what still rests on their word. You see summaries and sources, not candidates' raw files.",
       "strengths": "Backed by evidence",
       "risks": "Still to test in the interview",
-      "noStrengths": "No competency meets the job's need on inspected evidence yet.",
-      "noRisks": "Every competency meets the job's need on inspected evidence.",
+      "noStrengths": "No competency reaches the needed level on inspected work yet.",
+      "noRisks": "Every competency reaches the needed level on inspected work.",
       "recommends": "{workspace} recommends:",
       "poweredBy": "Powered by Credalent"
     },
     "record": {
       "title": "Record the decision",
-      "lead": "You are deciding as the authorised hiring owner. Recording a decision updates stages in Credalent only. No candidate is contacted until you send a message yourself.",
+      "lead": "You are deciding as the authorised hiring owner: the person who signs off this hire. Recording a decision updates stages in Credalent only. No candidate is contacted until you send a message yourself.",
       "legend": "Your decision for {name}",
       "options": {
         "advance": "Advance to Round 2",
@@ -2026,14 +2027,14 @@
         "undone": "Merge undone. Both people are separate again."
       }
     },
-    "intro": "Ranked by backed score: only evidence that can be inspected counts. The hatched range shows what still rests on claims.",
+    "intro": "Ranked by evidence score, out of 100: only work that can be inspected counts. The striped part of each bar is what still rests on claims, things a CV says that no work shows yet. A claim counts 0.",
     "allZero": {
       "tag": "Not verified",
       "banner": "No one has inspected work yet. Ordered by what their CVs claim, which is not verified.",
       "order": "Ordered by the \"up to\" score, which rests on claims, then by who was assessed first. Every candidate stays in the list."
     },
     "caption": "Ranked candidates",
-    "basis": "Backed scores and needs met are observed from inspected evidence.",
+    "basis": "Evidence scores and needed levels met are counted from inspected work.",
     "observed": "Observed",
     "search": "Search candidates",
     "stageFilter": "Stage",
@@ -2045,7 +2046,7 @@
     "columnsMenu": "Columns",
     "compareTop": "Compare top {count}",
     "reason": {
-      "backed": "Largest part of the backed score:",
+      "backed": "Largest part of the evidence score:",
       "backedLevel": ", proven at {level} of 5.",
       "claim": "No work inspected yet. Largest claim:",
       "claimLevel": ", claimed at {level} of 5. A claim counts 0."
@@ -2055,8 +2056,8 @@
     "columns": {
       "rank": "#",
       "candidate": "Candidate",
-      "score": "Backed score",
-      "meetsNeed": "Meets the job's need",
+      "score": "Evidence score",
+      "meetsNeed": "At the needed level",
       "confidence": "Weight on Strong evidence",
       "missing": "Missing critical evidence",
       "lastScored": "Last scored",
@@ -2100,12 +2101,12 @@
     "scoredOn": "{value, date, ::d MMM}",
     "notScored": "Not yet scored",
     "notYetAvailable": "Not yet available",
-    "awaitingRubric": "Starts after rubric approval",
-    "sendRubric": "Send rubric for approval",
+    "awaitingRubric": "Starts after scoring guide approval",
+    "sendRubric": "Send scoring guide for approval",
     "footer": "{filtered, select, true {{assessed, plural, =0 {None of these is assessed yet.} other {# of {total} that match are assessed.}}} other {{assessed, plural, =0 {No one is assessed yet.} other {# of {total} assessed.}}}} Ranking orders your attention. Nobody is rejected automatically.",
     "assessing": "Assessing {count, plural, one {# CV} other {# CVs}}",
     "showAll": "Show all {count}",
-    "empty": "No ranking yet. Candidates are ranked once the rubric is approved and their evidence is assessed.",
+    "empty": "No ranking yet. Candidates are ranked once the scoring guide is approved and their evidence is assessed.",
     "emptyFiltered": "No candidates match these filters.",
     "loading": "Loading the ranking…",
     "error": "We could not load the ranking. Try again.",
@@ -2143,7 +2144,7 @@
       "reason": "Reason, recorded in the audit log",
       "defaultReason": "Shortlist for the hiring decision",
       "reasonRequired": "Give a reason for adding them",
-      "consequence": "The hiring owner decides from the pack. Nobody is contacted, and everyone else stays in the ranking unchanged.",
+      "consequence": "A decision pack holds these candidates’ scores and sources for the hiring owner to decide on. Nobody is contacted, and everyone else stays in the ranking unchanged.",
       "confirm": "{count, plural, =0 {Nobody to add} one {Add # to the pack} other {Add # to the pack}}",
       "pending": "Adding…",
       "cancel": "Cancel",
@@ -2174,9 +2175,9 @@
     "backToRanking": "Back to the {job} ranking",
     "fitTitle": "Fit for {job}",
     "upTo": "up to {upTo} if {claims, plural, =0 {claims hold} =1 {their one open claim holds} =2 {their two open claims hold} other {their # open claims hold}}",
-    "meetsNeed": "meets the job's need on {meets} of {count} competencies",
+    "meetsNeed": "at the needed level on {meets} of {count} competencies",
     "rank": "rank {rank} of {ranked}",
-    "awaitingRubric": "Jobs without an approved rubric are not assessed.",
+    "awaitingRubric": "Jobs without an approved scoring guide are not assessed.",
     "whyTitle": "Why they are ranked here",
     "withoutAi": "Summary generated without AI",
     "noExplanation": "No explanation is available yet.",
@@ -2190,7 +2191,7 @@
     "checked": "{method}, checked {at, date, short}",
     "newTab": "(opens in a new tab)",
     "limit": "Limit:",
-    "claimLimit": "A claim, not inspected work. It counts zero in the backed score.",
+    "claimLimit": "A claim, not inspected work. It counts zero in the evidence score.",
     "previous": "Previous candidate",
     "next": "Next candidate",
     "index": {
@@ -2230,10 +2231,10 @@
     "failed": "Questions could not be suggested. You can write your own.",
     "strong": "A strong answer shows:",
     "weak": "A weak answer shows:",
-    "rubric": "the job's rubric"
+    "rubric": "the job's scoring guide"
   },
   "interviews": {
-    "intro": "Each interview exists to test specific evidence. Scorecards feed the backed score, with the reason recorded.",
+    "intro": "Each interview exists to test specific evidence. Scorecards feed the evidence score, with the reason recorded. Figures marked Observed are counted from completed interviews.",
     "caption": "Interviews",
     "viewsLabel": "Interview views",
     "views": {
@@ -2330,14 +2331,14 @@
     "saveAndClose": "Save and close",
     "rounds": "Interview rounds",
     "assessed": "Evidence assessed",
-    "assessedOn": "{at, date, ::dMMM} · backed score {score}",
-    "notAssessedYet": "No assessment on this rubric yet",
+    "assessedOn": "{at, date, ::dMMM} · evidence score {score} of 100",
+    "notAssessedYet": "No assessment on this scoring guide yet",
     "current": "Current round",
     "earlier": "Earlier round",
     "later": "If shortlisted",
     "questions": "Evidence-linked questions",
     "noQuestions": "No questions are suggested for this competency yet. Ask your own.",
-    "suggestOnProfile": "Suggest questions on the evidence profile",
+    "suggestOnProfile": "Suggest questions on the candidate profile",
     "ownQuestions": "Your own questions on this competency",
     "question": "Question {number}",
     "marks": {
@@ -2357,7 +2358,7 @@
     "recommendation": "Your recommendation",
     "recommendationGroup": "Next-stage recommendation",
     "recommendations": {
-      "shortlist": "{round, select, structured_screen {Recommend for the Round 2 shortlist} evidence_defence {Recommend for the Round 3 panel} other {Recommend for the next stage}}",
+      "shortlist": "{round, select, structured_screen {Recommend for the Round 2 shortlist} evidence_defence {Recommend for Round 3} other {Recommend for the next stage}}",
       "more_evidence": "Ask for more evidence first",
       "not_recommended": "{round, select, structured_screen {Do not recommend for Round 2} evidence_defence {Do not recommend for Round 3} other {Do not recommend for the next stage}}"
     },
@@ -2380,7 +2381,7 @@
       "incomplete": "Not submitted. Rate at least one competency and write a note for each rating except Not shown, then submit again.",
       "failed": "Not submitted. Your ratings are saved. Try again.",
       "notAssessed": "Not submitted. {name} has no assessment to change yet.",
-      "rubricChanged": "Not submitted. The job's rubric changed after this interview was planned.",
+      "rubricChanged": "Not submitted. The job's scoring guide changed after this interview was planned.",
       "notHeld": "Not submitted. This interview has not been held yet.",
       "closed": "Not submitted. This interview was cancelled."
     },
@@ -2393,15 +2394,15 @@
     "loading": "Loading the scorecard…",
     "error": "We could not load this scorecard. Try again.",
     "effect": {
-      "empty": "Rate {name} to preview how the backed score would change. Nothing is applied until you submit.",
+      "empty": "Rate {name} to preview how the evidence score would change. Nothing is applied until you submit.",
       "pending": "Previewing…",
       "weakened": "Evidence weakened",
       "unchanged": "No change",
       "strengthened": "Evidence strengthened",
       "change": "{name}: {from} to {to}.",
       "stays": "{name} stays at {strength}.",
-      "score": "Backed score {from} to {to}.",
-      "scoreStays": "Backed score stays {score}.",
+      "score": "Evidence score {from} to {to}, out of 100.",
+      "scoreStays": "Evidence score stays {score} of 100.",
       "unavailable": "Preview unavailable. Your rating is kept and will be applied when you submit.",
       "logged": "Every change is logged with your name, the time and your note."
     }
@@ -2428,10 +2429,10 @@
     "lowers": "Lowers the evidence. Include it only if the summary says this was not shown.",
     "reason": "Reason for {name}",
     "reasonNeeded": "Give a reason for each change you include.",
-    "backedScore": "Backed score {from} to {to}",
+    "backedScore": "Evidence score {from} to {to}, out of 100",
     "before": "Before: Observed",
     "after": "After: Projection",
-    "nothingIncluded": "No change is included. The backed score stays as it is.",
+    "nothingIncluded": "No change is included. The evidence score stays as it is.",
     "previewUnavailable": "The assessment cannot be previewed right now. New evidence may still be being scored. Try again shortly.",
     "tryAgain": "Try again",
     "logged": "Each change is logged with your name, the time and your reason.",
@@ -2454,8 +2455,8 @@
   "compare": {
     "title": "Compare candidates",
     "crumb": "Compare",
-    "subtitle": "{job} · rubric v{version}. {count, plural, one {The same competency} other {The same # competencies}}, side by side, each judged against the level the job needs and showing what the assessment rests on.",
-    "awaitingRubric": "{job}. Jobs without an approved rubric are not assessed, so there is nothing to compare yet.",
+    "subtitle": "{job} · scoring guide version {version}. {count, plural, one {The same competency} other {The same # competencies}}, side by side, each judged against the level the job needs and showing what the assessment rests on.",
+    "awaitingRubric": "{job}. Jobs without an approved scoring guide are not assessed, so there is nothing to compare yet.",
     "changeSelection": "Change selection",
     "openPack": "Open decision pack",
     "addToPack": "Add these to a decision pack",
@@ -2469,19 +2470,19 @@
     "competency": "Competency",
     "rowMeta": "Weight {weight}% · job needs {needed} of 5",
     "verdict": {
-      "above": "Above the need · {proven} against {needed}",
-      "meets": "Meets the need · {proven} against {needed}",
-      "below": "Below the need · {proven} against {needed}"
+      "above": "Above the needed level · {proven} against {needed}",
+      "meets": "At the needed level · {proven} against {needed}",
+      "below": "Below the needed level · {proven} against {needed}"
     },
     "tradeoffs": {
-      "title": "The trade-offs",
-      "intro": "Picked by AI from each candidate's snapshot and cited evidence, and shown word for word. It recommends nobody: a person decides.",
+      "title": "How they differ",
+      "intro": "Picked by AI from each candidate's assessment and cited evidence, and shown word for word. It recommends nobody: a person decides.",
       "work": "Cited evidence for {name}:",
-      "write": "Show the trade-offs",
-      "writing": "Finding the trade-offs…",
+      "write": "Show how they differ",
+      "writing": "Finding how they differ…",
       "again": "Try again",
-      "unavailable": "Trade-off summary unavailable. The grid above is complete.",
-      "notScored": "The trade-offs compare scored candidates. Fewer than 2 here are scored.",
+      "unavailable": "How they differ is not available right now. The grid above is complete.",
+      "notScored": "This compares scored candidates. Fewer than 2 here are scored.",
       "notScoredYet": "{name} is not scored yet.",
       "closing": "{points, plural, one {# point separates} other {# points separate}} the {count} {partial, select, true {scored candidates} other {candidates}}.",
       "couldChange": "If the open claims hold, they can change this order."

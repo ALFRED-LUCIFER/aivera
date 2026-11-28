@@ -129,7 +129,7 @@ describe('Scenario: Scorecard shows what to test', () => {
         .getAllByRole('listitem')
         .map((li) => li.textContent),
     ).toEqual([
-      'Evidence assessed12 Nov · backed score 55Observed',
+      'Evidence assessed12 Nov · evidence score 55 of 100Observed',
       'Round 1Current round',
       'Round 2If shortlisted',
       'Round 3If shortlisted',
@@ -142,19 +142,19 @@ describe('Scenario: Scorecard shows what to test', () => {
     // AIV-P1-165 §10/§11: a CV claim shows its stored strength, as on the profile and in Compare, is named a claim in
     // neutral ink, and states its limit once.
     expect(within(retrieval).getByText('Supporting')).toBeTruthy();
-    expect(within(retrieval).getByText('Claim awaiting validation')).toBeTruthy();
+    expect(within(retrieval).getByText('Claim, not yet shown in work')).toBeTruthy();
     // SAFETY: a claim's words are shown plain, never highlighted (AGENTS.md 1.6).
     expect(within(retrieval).getByText('raised answer accuracy from 71% to 88%').closest('mark')).toBeNull();
     expect(
       within(retrieval)
         .getAllByText(/^Limit:/)
         .map((el) => el.parentElement?.textContent),
-    ).toEqual(['Limit: A claim, not inspected work. It counts zero in the backed score.']);
+    ).toEqual(['Limit: A claim, not inspected work. It counts zero in the evidence score.']);
 
     const cost = card('Cost and reliability');
     expect(within(cost).getByRole('heading', { level: 2 }).textContent).toBe('Cost and reliability · weight 15%');
     expect(within(cost).getByText('Medium')).toBeTruthy();
-    expect(within(cost).getByText('Candidate-submitted')).toBeTruthy();
+    expect(within(cost).getByText('Sent by the candidate')).toBeTruthy();
     expect(within(cost).getByText('Incident review, March (PDF)')).toBeTruthy();
     expect(within(cost).getByText('rolled back the index change').closest('mark')).not.toBeNull();
 
@@ -206,7 +206,7 @@ describe('Scenario: Rate and note', () => {
     expect(sent.draft.competencies[1]).toMatchObject({ rating: null, note: '' });
     expect(fake.push).toHaveBeenCalledWith('/app/interviews');
     // The assessment line is as it was: saving a draft changes no score.
-    expect(screen.getByText('12 Nov · backed score 55')).toBeTruthy();
+    expect(screen.getByText('12 Nov · evidence score 55 of 100')).toBeTruthy();
   });
 
   it('a draft that could not be saved says so and stays on the page', async () => {
@@ -287,7 +287,7 @@ describe('Scenario Outline: A competency that was not tested stays a gap', () =>
     const card2 = card('Cost and reliability');
     expect(within(card2).getByText(/^No questions are suggested for this competency yet\./)).toBeTruthy();
     expect(
-      within(card2).getByRole('link', { name: 'Suggest questions on the evidence profile' }).getAttribute('href'),
+      within(card2).getByRole('link', { name: 'Suggest questions on the candidate profile' }).getAttribute('href'),
     ).toBe('/app/candidates/p-daniel?job=j-ai');
     const own = within(card2).getByRole('group', { name: 'Your own questions on this competency' });
     await user.click(within(own).getByRole('button', { name: 'Not asked' }));
@@ -314,7 +314,7 @@ describe('Scenario: Rate only what was tested (AIV-P1-165 §12)', () => {
     await user.click(within(rating('Retrieval and evaluation')).getByRole('radio', { name: 'Clearly shown' }));
     await user.type(within(card('Retrieval and evaluation')).getByLabelText('What you saw or heard'), NOTE);
     // "Submit scorecard" waits for the preview of the ratings (AIV-P2-006).
-    await within(effectCard()).findByText('Backed score 55 to 67.');
+    await within(effectCard()).findByText('Evidence score 55 to 67, out of 100.');
     await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));
     expect(await screen.findByText(UPDATED)).toBeTruthy();
     expect(screen.queryByText(BLOCKED)).toBeNull();
@@ -330,7 +330,7 @@ describe('Scenario: Rate only what was tested (AIV-P1-165 §12)', () => {
     const user = userEvent.setup();
     show();
     await user.click(within(rating('Retrieval and evaluation')).getByRole('radio', { name: 'Not shown' }));
-    await within(effectCard()).findByText('Backed score stays 55.');
+    await within(effectCard()).findByText('Evidence score stays 55 of 100.');
     await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));
     expect(await screen.findByText(UPDATED)).toBeTruthy();
     expect(screen.queryByText(NO_NOTE)).toBeNull();
@@ -402,7 +402,7 @@ describe('beside the meeting summary (AIV-P1-115)', () => {
 
 // AIV-P2-005: "Effect on the assessment", with the assessment's preview faked as it answers for Daniel (55, Supporting).
 const EMPTY =
-  'Rate Retrieval and evaluation to preview how the backed score would change. Nothing is applied until you submit.';
+  'Rate Retrieval and evaluation to preview how the evidence score would change. Nothing is applied until you submit.';
 const UNAVAILABLE = 'Preview unavailable. Your rating is kept and will be applied when you submit.';
 const effectCard = () =>
   screen.getByRole('heading', { level: 2, name: 'Effect on the assessment' }).parentElement as HTMLElement;
@@ -415,7 +415,7 @@ const answer = (from: ReturnType<typeof state>, to: ReturnType<typeof state>, sc
 });
 const supporting = state('supporting');
 const RATED = {
-  // A claim already counts zero: weakening it to Claim only leaves the backed score where it was.
+  // A claim already counts zero: weakening it to Claim only leaves the evidence score where it was.
   'Not shown': answer(supporting, state('claim'), [55, 55]),
   'Partly shown': answer(supporting, supporting, [55, 55]),
   'Clearly shown': answer(supporting, state('medium', 3), [55, 67]),
@@ -436,19 +436,24 @@ describe('Scenario: Before any rating', () => {
 
 describe('Scenario Outline: Rating previews the change', () => {
   it.each([
-    ['Not shown', 'Evidence weakened', 'Retrieval and evaluation: Supporting to Claim only.', 'Backed score stays 55.'],
-    ['Partly shown', 'No change', 'Retrieval and evaluation stays at Supporting.', 'Backed score stays 55.'],
+    [
+      'Not shown',
+      'Evidence weakened',
+      'Retrieval and evaluation: Supporting to Claim only.',
+      'Evidence score stays 55 of 100.',
+    ],
+    ['Partly shown', 'No change', 'Retrieval and evaluation stays at Supporting.', 'Evidence score stays 55 of 100.'],
     [
       'Clearly shown',
       'Evidence strengthened',
       'Retrieval and evaluation: Supporting to Medium.',
-      'Backed score 55 to 67.',
+      'Evidence score 55 to 67, out of 100.',
     ],
     [
       'Strongly shown',
       'Evidence strengthened',
       'Retrieval and evaluation: Supporting to Medium.',
-      'Backed score 55 to 67.',
+      'Evidence score 55 to 67, out of 100.',
     ],
   ] as const)('%s: "%s", "%s", "%s"', async (label, heading, strengthLine, scoreLine) => {
     fake.preview.mockResolvedValue(RATED[label]);
@@ -475,7 +480,7 @@ describe('Scenario Outline: Rating previews the change', () => {
     const group = rating('Retrieval and evaluation');
     await user.click(within(group).getByRole('radio', { name: 'Not shown' }));
     await user.click(within(group).getByRole('radio', { name: 'Clearly shown' }));
-    await within(effectCard()).findByText('Backed score 55 to 67.');
+    await within(effectCard()).findByText('Evidence score 55 to 67, out of 100.');
     expect(fake.preview).toHaveBeenCalledTimes(1);
     expect(fake.preview.mock.calls[0]?.[0].ratings).toEqual([{ competencyId: RETRIEVAL, rating: 'clearly_shown' }]);
     await user.type(within(card('Retrieval and evaluation')).getByLabelText('What you saw or heard'), 'Built the set');
@@ -490,11 +495,11 @@ describe('Scenario Outline: Rating previews the change', () => {
     show();
     const group = rating('Retrieval and evaluation');
     await user.click(within(group).getByRole('radio', { name: 'Clearly shown' }));
-    await within(effectCard()).findByText('Backed score 55 to 67.');
+    await within(effectCard()).findByText('Evidence score 55 to 67, out of 100.');
     await user.click(within(group).getByRole('radio', { name: 'Not shown' }));
     expect(within(effectCard()).getByText('Previewing…')).toBeTruthy();
     expect(within(effectCard()).queryByText('Evidence strengthened')).toBeNull();
-    expect(within(effectCard()).queryByText('Backed score 55 to 67.')).toBeNull();
+    expect(within(effectCard()).queryByText('Evidence score 55 to 67, out of 100.')).toBeNull();
     await waitFor(() => expect(fake.preview).toHaveBeenCalledTimes(2));
     await act(async () => later.resolve(RATED['Not shown']));
     expect(within(effectCard()).getByText('Evidence weakened')).toBeTruthy();
@@ -506,11 +511,11 @@ describe('Scenario Outline: Rating previews the change', () => {
     const user = userEvent.setup();
     show();
     await user.click(within(rating('Retrieval and evaluation')).getByRole('radio', { name: 'Clearly shown' }));
-    await within(effectCard()).findByText('Backed score 55 to 67.');
+    await within(effectCard()).findByText('Evidence score 55 to 67, out of 100.');
     for (const button of within(card('Retrieval and evaluation')).getAllByRole('button', { name: 'Not asked' }))
       await user.click(button);
     expect(within(effectCard()).getByText(EMPTY)).toBeTruthy();
-    expect(within(effectCard()).queryByText('Backed score 55 to 67.')).toBeNull();
+    expect(within(effectCard()).queryByText('Evidence score 55 to 67, out of 100.')).toBeNull();
   });
 });
 
@@ -551,7 +556,7 @@ async function ready(user: ReturnType<typeof userEvent.setup>, note = NOTE) {
   if (note) await user.type(within(card('Retrieval and evaluation')).getByLabelText('What you saw or heard'), note);
   for (const button of within(card('Cost and reliability')).getAllByRole('button', { name: 'Not asked' }))
     await user.click(button);
-  await within(effectCard()).findByText('Backed score 55 to 67.');
+  await within(effectCard()).findByText('Evidence score 55 to 67, out of 100.');
 }
 
 describe('Scenario: Submitting applies the change', () => {
@@ -622,7 +627,7 @@ describe('Scenario: Double submit, and a submit that fails', () => {
     ['failed', FAILED],
     ['changed', 'The assessment changed since this preview. Check the new preview, then submit again.'],
     ['notAssessed', 'Not submitted. Daniel Novak has no assessment to change yet.'],
-    ['rubricChanged', "Not submitted. The job's rubric changed after this interview was planned."],
+    ['rubricChanged', "Not submitted. The job's scoring guide changed after this interview was planned."],
     ['notHeld', 'Not submitted. This interview has not been held yet.'],
     ['closed', 'Not submitted. This interview was cancelled.'],
   ] as const)('"%s" says "%s"', async (outcome, text) => {

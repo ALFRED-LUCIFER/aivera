@@ -19,7 +19,7 @@ import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-165 (section 9, causes found 1): the bulk bar's "Choose for interview" and "Add to decision pack" on a ranking
 // of 30, scrolled as a pilot recruiter scrolls it. This spec has a workspace of its own: Ayesha Perera (admin) and a
-// Senior AI Engineer job with an approved rubric and no hiring owner; Maria Santos and Priya Nair assessed at 55, and 28
+// Senior AI Engineer job with an approved scoring guide and no hiring owner; Maria Santos and Priya Nair assessed at 55, and 28
 // synthetic applicants not yet scored. The bar sits above the table, so a person who ticked rows near the bottom
 // scrolls back up until it shows at the top of the window, and the preview opens above it, out of view: these tests
 // click it there with the mouse, as a person does, not with Playwright's click, which first centres the button. Before

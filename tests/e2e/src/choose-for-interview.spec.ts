@@ -17,7 +17,7 @@ import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-114, a step of J3: the recruiter chooses who to interview from the ranking, after a preview, and finds them on
 // the Interviews page. This spec has a workspace of its own, so a confirmed choice moves nobody another spec reads: a
-// Senior AI Engineer job with an approved rubric, Daniel Novak and Priya Nair assessed from real evidence at 55 (their
+// Senior AI Engineer job with an approved scoring guide, Daniel Novak and Priya Nair assessed from real evidence at 55 (their
 // gaps: Cost and reliability, unproven; Retrieval and evaluation, a claim), and Omar Al Suwaidi and Maria Santos not
 // yet scored. The scores follow the scoring formula, not the ticket's illustrative 55 and 49.
 
@@ -111,7 +111,8 @@ test.beforeAll(async () => {
           rubric: { versionId: rubric.id, competencies: rubric.competencies },
           evidence: await evidence.listEvidenceForCandidate(ctx, personId, job.id),
         });
-        if (snapshot.backedScore !== 55) throw new Error(`Expected a backed score of 55, got ${snapshot.backedScore}.`);
+        if (snapshot.backedScore !== 55)
+          throw new Error(`Expected an evidence score of 55, got ${snapshot.backedScore}.`);
       }
     });
   } finally {
@@ -152,7 +153,9 @@ test('Scenario: Preview, then confirm, by keyboard', async ({ page }) => {
   await expect(preview(page)).toContainText('Nothing changes until you confirm.');
   for (const name of ['Daniel Novak', 'Priya Nair']) {
     const person = preview(page).getByRole('listitem').filter({ hasText: name });
-    await expect(person.getByRole('img', { name: /^55 backed by evidence · up to \d+ if claims hold$/ })).toBeVisible();
+    await expect(
+      person.getByRole('img', { name: /^55 of 100 backed by evidence · up to \d+ if claims hold$/ }),
+    ).toBeVisible();
     await expect(person).toContainText('To investigate: Cost and reliability; Retrieval and evaluation');
   }
   await expect(preview(page)).toContainText('Round 1');

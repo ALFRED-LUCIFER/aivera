@@ -64,7 +64,7 @@ describe('loadPeople', () => {
 
     const data = await loadPeople();
 
-    // A closed job is not read at all; a job on a draft rubric is asked only for its (empty) ranking.
+    // A closed job is not read at all; a job on a draft scoring guide is asked only for its (empty) ranking.
     expect(fake.ranking.mock.calls.map(([, jobId]) => jobId)).toEqual(['j-ai', 'j-be', 'j-draft']);
     expect(fake.list.mock.calls.map(([, jobId]) => jobId)).toEqual(['j-ai', 'j-be']);
     expect(data?.people).toHaveLength(1);

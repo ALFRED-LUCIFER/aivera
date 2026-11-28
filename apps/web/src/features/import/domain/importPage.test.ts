@@ -37,7 +37,7 @@ describe('Bring in candidates (AIV-P1-101)', () => {
       ['approvedVersion', 'Senior AI Engineer'],
       // A newer draft does not unapprove the version in force.
       ['approved', 'QA Automation Engineer'],
-      // Only a version sent for approval is waiting; no rubric, a draft never sent and a returned one say so.
+      // Only a version sent for approval is waiting; no scoring guide, a draft never sent and a returned one say so.
       ['waiting', 'Senior Product Designer'],
       ['none', 'Data Analyst'],
       ['draft', 'Data Engineer'],
@@ -46,7 +46,7 @@ describe('Bring in candidates (AIV-P1-101)', () => {
     expect(view.options[0]?.label.values).toEqual({ title: 'Senior AI Engineer', version: 2 });
   });
 
-  it('Scenario: Importing into a job whose rubric is waiting: it is the value, still "waiting", with no version', () => {
+  it('Scenario: Importing into a job whose scoring guide is waiting: it is the value, still "waiting", with no version', () => {
     const view = importView(jobs, header(SPD, null));
     expect(view.jobId).toBe(SPD);
     expect(view.options.find((o) => o.id === SPD)?.label).toEqual({

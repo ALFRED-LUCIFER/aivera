@@ -10,7 +10,7 @@ import { css, expectAccessible, themes } from './gallery.ts';
 // no model: ai-fixtures.json has no answer for it.
 const AP = 'ap@example.com';
 const NOTE = 'Walked through the 200-question set he built';
-const SCORE = '14 Nov · backed score 55';
+const SCORE = '14 Nov · evidence score 55 of 100';
 const WAITS = 'Submitting needs the preview of your ratings, which is unavailable now.';
 
 /** Opens Daniel's scorecard from the Interviews list. */
@@ -66,17 +66,17 @@ test('Scenario: Scorecard shows what to test', async ({ page }) => {
   await expect(retrieval.getByRole('heading', { level: 2 })).toHaveText('Retrieval and evaluation · weight 20%');
   // AIV-P1-165 §10/§11: a CV claim shows its stored strength, as on the profile and in Compare, named a claim beside it.
   await expect(retrieval.getByText('Supporting', { exact: true })).toBeVisible();
-  await expect(retrieval.getByText('Claim awaiting validation', { exact: true })).toBeVisible();
+  await expect(retrieval.getByText('Claim, not yet shown in work', { exact: true })).toBeVisible();
   // A claim's words are shown plain, never highlighted (AGENTS.md 1.6).
   await expect(retrieval.getByText('raised answer accuracy from 71% to 88%', { exact: true })).toBeVisible();
   await expect(retrieval.locator('mark')).toHaveCount(0);
   await expect(retrieval.getByText(/^Limit:/)).toHaveCount(1);
-  await expect(retrieval.getByText('A claim, not inspected work. It counts zero in the backed score.')).toBeVisible();
+  await expect(retrieval.getByText('A claim, not inspected work. It counts zero in the evidence score.')).toBeVisible();
 
   const cost = card(page, 'Cost and reliability');
   await expect(cost.getByRole('heading', { level: 2 })).toHaveText('Cost and reliability · weight 15%');
   await expect(cost.getByText('Medium', { exact: true })).toBeVisible();
-  await expect(cost.getByText('Candidate-submitted', { exact: true })).toBeVisible();
+  await expect(cost.getByText('Sent by the candidate', { exact: true })).toBeVisible();
   await expect(cost.getByRole('list', { name: 'Sources' })).toHaveText('Incident review, March (PDF)');
   // Inspected work is highlighted.
   await expect(cost.locator('mark')).toHaveText(
@@ -163,7 +163,7 @@ test('Scenario: Rate and note, and a competency that was not tested stays a gap:
   await expect(ratingRadio(page, 'Cost and reliability')).toBeDisabled();
   await expect(card(page, 'Cost and reliability').getByText('Not assessed in this round · stays a gap')).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Recommend for the Round 2 shortlist' })).toBeChecked();
-  // Daniel's backed score is still 55, here and on the ranking; his stage is as it was.
+  // Daniel's evidence score is still 55, here and on the ranking; his stage is as it was.
   await expect(page.getByText(SCORE)).toBeVisible();
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Senior AI Engineer' }).click();
@@ -173,7 +173,7 @@ test('Scenario: Rate and note, and a competency that was not tested stays a gap:
     .filter({ hasText: 'Daniel Novak' });
   // AIV-P2-007: the line under his name is his round, still under way: the scorecard draft changed nothing.
   await expect(ranked).toContainText('Daniel NovakRound 1 in progress');
-  await expect(ranked).toContainText('55up to 78 if claims hold3 of 6');
+  await expect(ranked).toContainText('55 of 100up to 78 if claims hold3 of 6');
 });
 
 // The seeded scores are hand-written (seed.ts), so the assessment cannot preview a rating of Daniel's: it reads them as

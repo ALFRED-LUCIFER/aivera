@@ -61,7 +61,7 @@ describe('questionsView', () => {
   });
 
   // SAFETY: mutation check: `highlighted` set true for every cited item -> this test failed (the CV claim was highlighted)
-  it("highlights inspected work only: a claim's words stay plain, and so does the rubric line (AGENTS.md 1.6)", () => {
+  it("highlights inspected work only: a claim's words stay plain, and so does the scoring guide line (AGENTS.md 1.6)", () => {
     const view = questionsView(
       stored([
         {

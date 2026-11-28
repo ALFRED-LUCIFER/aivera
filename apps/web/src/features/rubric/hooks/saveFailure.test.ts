@@ -5,7 +5,7 @@ import type { ReviewView } from '../domain/rubric.ts';
 import { useRubricDecisionController } from './useRubricDecisionController.ts';
 import { useRubricEditController } from './useRubricEditController.ts';
 
-// AIV-P2-064: a rubric save or decision that throws keeps the edits and says so. Synthetic opaque ids only.
+// AIV-P2-064: a scoring guide save or decision that throws keeps the edits and says so. Synthetic opaque ids only.
 const JOB = '0190d4a2-0000-7000-9000-000000002064';
 const VERSION = '0190d4a2-0000-7000-8000-000000002064';
 const forbidden = Object.assign(new Error('NEXT_HTTP_ERROR_FALLBACK;403'), { digest: 'NEXT_HTTP_ERROR_FALLBACK;403' });

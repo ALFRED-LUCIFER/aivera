@@ -10,7 +10,7 @@ import { expectAccessible, themes } from './gallery.ts';
 // questions for each. Her other competencies are no gap, so nothing is suggested for them.
 const AP = 'ap@example.com';
 const FIT =
-  "68 backed by evidence · up to 84 if their two open claims hold · meets the job's need on 4 of 6 competencies · rank 1 of 8";
+  '68 of 100 backed by evidence · up to 84 if their two open claims hold · at the needed level on 4 of 6 competencies · rank 1 of 8';
 
 /** Opens a candidate's profile from Senior AI Engineer's ranking by keyboard. */
 async function openProfile(page: Page, name: string) {

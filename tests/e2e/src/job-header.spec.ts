@@ -35,7 +35,7 @@ test('Scenario: Senior AI Engineer header', async ({ page }) => {
   await expect(page.getByText('Approved', { exact: true })).toBeVisible();
   await expect(stages(page)).toHaveText([
     'Job descriptionSaved 3 Nov',
-    'Competencies and rubricApproved, version 2',
+    'Competencies and scoring guideApproved, version 2',
     // Intake's count (AIV-P1-101); other specs on this database may add applicants, so any number.
     /^Add CVs(Not started|\d+ imported)$/,
     /^Evidence and ranking(Not started|\d+ assessed)$/,
@@ -50,7 +50,7 @@ test('Scenario: A job waiting for approval', async ({ page }) => {
   await expect(page.getByText('Draft, needs approval', { exact: true })).toBeVisible();
   // People can be brought in before approval (AIV-P1-101); seed.ts gives this job none.
   await expect(stages(page).nth(2)).toHaveText('Add CVsNot started');
-  await expect(stages(page).nth(3)).toHaveText('Evidence and rankingStarts after rubric approval');
+  await expect(stages(page).nth(3)).toHaveText('Evidence and rankingStarts after scoring guide approval');
   // A stage not reached stays reachable and says why it is empty.
   await stages(page).nth(3).click();
   await expect(page).toHaveURL(/\/candidates$/);
@@ -62,7 +62,10 @@ test('Scenario: The current stage is marked, and the stages are keyboard reachab
   await signIn(page, { email: AP });
   const id = await openJob(page, 'Senior Product Designer');
   await expect(page).toHaveURL(`/app/jobs/${id}/rubric`);
-  await expect(page.getByRole('link', { name: /^Competencies and rubric/ })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: /^Competencies and scoring guide/ })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   await expect(stages(page).and(page.locator('[aria-current]'))).toHaveCount(1);
   await stages(page).first().focus();
   await page.keyboard.press('Tab');

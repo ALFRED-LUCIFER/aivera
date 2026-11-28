@@ -66,7 +66,7 @@ describe('toCandidateRows', () => {
   });
 
   // The person id reaches the browser since AIV-P1-043: it is the candidate profile's address, an opaque id.
-  it('names the missing competencies from the rubric and carries the person id for the profile link', () => {
+  it('names the missing competencies from the scoring guide and carries the person id for the profile link', () => {
     expect(rows[0]).toEqual({
       id: 'a1',
       personId: 'p1',
@@ -84,7 +84,7 @@ describe('toCandidateRows', () => {
         assessedAt: at,
       },
     });
-    // An id the rubric does not name is left out, never shown raw.
+    // An id the scoring guide does not name is left out, never shown raw.
     expect(rows[2]?.score?.missing).toEqual(['Retrieval and evaluation']);
     expect(rows[2]?.score?.investigate).toEqual(['Retrieval and evaluation']);
   });
@@ -184,14 +184,14 @@ describe('the row reason', () => {
     expect(reasonOf({ ...ranked(1, 1, 0, 60, []), cited: cited(true) })?.claim).toBe(true);
   });
 
-  it('gives no line when the result cites nothing or the rubric does not name the competency: no raw id is shown', () => {
+  it('gives no line when the result cites nothing or the scoring guide does not name the competency: no raw id is shown', () => {
     expect(reasonOf(ranked(1, 1, 68, 84, []))).toBeUndefined();
     expect(reasonOf({ ...ranked(1, 1, 68, 84, []), cited: cited(false, 'gone') })).toBeUndefined();
   });
 });
 
 describe('the default columns and "Compare top 3"', () => {
-  it('opens on name, backed score, meets need and next action', () => {
+  it('opens on name, evidence score, meets need and next action', () => {
     expect(HIDEABLE_COLUMNS.filter((column) => !HIDDEN_BY_DEFAULT.includes(column))).toEqual([
       'score',
       'meetsNeed',

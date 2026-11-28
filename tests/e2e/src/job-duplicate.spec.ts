@@ -97,7 +97,7 @@ for (const theme of themes) {
     await expect(page.getByLabel('Job type')).toHaveValue('software_engineering');
     await page.getByLabel('Team or client').selectOption({ label: 'Falcon Pay' });
 
-    const source = page.getByLabel('Duplicate an earlier job or rubric');
+    const source = page.getByLabel('Duplicate an earlier job or scoring guide');
     await source.focus();
     await source.selectOption({ label: SOURCE });
     await expectAccessible(page);
@@ -123,7 +123,7 @@ for (const theme of themes) {
     await expect(page.getByRole('button', { name: 'Remove API design' })).toBeVisible();
     await expectAccessible(page);
 
-    const save = page.getByRole('button', { name: 'Save job and rubric' });
+    const save = page.getByRole('button', { name: 'Save job and scoring guide' });
     await save.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByText(/Job saved/).first()).toBeVisible();

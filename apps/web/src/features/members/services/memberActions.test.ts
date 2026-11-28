@@ -3,7 +3,7 @@ import { initialManageState } from '../domain/members.ts';
 import { manageMember } from './memberActions.ts';
 
 // AIV-P2-060: removing a member also takes them off the jobs they own, in the removal's transaction and before it, so
-// no rubric email reaches them. The database side is tests/integration/src/workspaces.test.ts. Synthetic cast.
+// no scoring guide email reaches them. The database side is tests/integration/src/workspaces.test.ts. Synthetic cast.
 
 const HEAD = '0190d4a2-0000-7000-8000-0000000052bb'; // Head of Engineering, hiring owner of Senior AI Engineer
 const calls: string[] = [];
