@@ -20,7 +20,7 @@ import type { QuestionsView } from '../domain/questions.ts';
 // - a line saying the questions are suggestions for a person and change no score, stage or rank (AGENTS.md 1.5);
 // - no "See interviews" button: the interviews page is AIV-P2-007 (#121), and a link to nothing is not shipped;
 // - the card is full width under "Competency by competency", not in a right column: that column's other cards,
-//   "Interview history and score changes" and "Across your roles", are AIV-P1-046 (#110);
+//   "Interview history and score changes" and "Across your roles" (AIV-P1-046), are full width under it too;
 // - a question's cited words are highlighted only when they are inspected work; a claim's words are quoted plain. The
 //   ticket's Gherkin asks for the CV line "raised answer accuracy from 71% to 88%" highlighted, but on this page a
 //   claim is never highlighted, whatever its strength (AGENTS.md 1.6, as the evidence cards above, AIV-P1-045);

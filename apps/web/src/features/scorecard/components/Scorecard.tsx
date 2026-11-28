@@ -72,8 +72,8 @@ import type { ScorecardCompetency, ScorecardData, SubmitOutcome } from '../domai
 //   again.": the catalogue has no semicolons;
 // - a note is at most 1,000 characters, with its count under it: the assessment logs it as the change's reason, which
 //   takes no more;
-// - no "Audit trail" card: the submit's entries are the audit log's (`score.changed`, one per rating), and reading them
-//   back onto this page and the evidence profile ("Interview history and score changes") is AIV-P1-046 (#110);
+// - the "Audit trail" card is a slot (`audit`) under "Your recommendation": the candidate's score history for the job
+//   from the audit log (`score.changed`), the evidence profile's ScoreHistory with who made each change (AIV-P1-046);
 // - the draft saves itself a moment after each change, with "Saving your draft…" and "Draft saved…" beside "Save and
 //   close" (the ticket), which is a button that saves and then opens Interviews, not a plain link;
 // - a member who is not the interviewer or an admin, and anyone once the interview is completed or cancelled, reads the
@@ -139,12 +139,15 @@ export function Scorecard({
   view,
   children,
   effect,
+  audit,
   quietSubmit = false,
 }: {
   view: ScorecardView;
   children?: ReactNode;
   /** "Effect on the assessment" (AIV-P2-005), above "Your recommendation". */
   effect?: ReactNode;
+  /** "Audit trail" (AIV-P1-046), under "Your recommendation". */
+  audit?: ReactNode;
   /** A preview card with its own primary button is open beside the form. */
   quietSubmit?: boolean;
 }) {
@@ -284,6 +287,7 @@ export function Scorecard({
               {view.submitted && !done && <div className="text-body">{ranking}</div>}
             </section>
           </Card>
+          {audit}
         </div>
       </div>
     </div>

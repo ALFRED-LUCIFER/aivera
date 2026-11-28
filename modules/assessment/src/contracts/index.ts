@@ -5,6 +5,7 @@ import type { AssessCandidateInput, JobRanking, StoredAssessment } from '../appl
 import type { RankingExplanation } from '../application/explain.ts';
 import type { SuggestQuestionsResult, SuggestedQuestions } from '../application/questions.ts';
 import type { Tradeoffs } from '../application/tradeoffs.ts';
+import type { HistoryStep } from '../domain/history.ts';
 import type { ApplyScoreChangeInput, ScoreChangeInput, ScoreChangePreview } from '../application/scoreChange.ts';
 
 export { ScoreChangeError } from '../application/scoreChange.ts';
@@ -28,6 +29,7 @@ export type {
 } from '../domain/assess.ts';
 export type { AssessCandidateInput, JobRanking, RankingRow, StoredAssessment } from '../application/assessment.ts';
 export type { RankingExplanation } from '../application/explain.ts';
+export type { HistoryChange, HistoryStep } from '../domain/history.ts';
 export type { CitedLead, ExplanationCitation, ExplanationStatement } from '../domain/explain.ts';
 export type { SuggestQuestionsResult, SuggestedQuestions } from '../application/questions.ts';
 export type { QuestionCitation, SuggestedGap, SuggestedQuestion } from '../domain/questions.ts';
@@ -48,6 +50,14 @@ export interface AssessmentContract {
   assessCandidate(ctx: WorkspaceContext, input: AssessCandidateInput): Promise<StoredAssessment>;
   /** The latest assessment of the candidate for the job, or null. Admins and recruiters; hiring owners and interviewers on a granted job the candidate applied to. */
   getLatestAssessment(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<StoredAssessment | null>;
+  /**
+   * Every change of the candidate's score for the job, newest first (AIV-P1-046), read back from the `score.changed`
+   * audit log: "Evidence assessed" for each stored result (the backed score before, null on the first, and after), and
+   * one step per applied interview with each rated competency's strength before and after and the person's note.
+   * Another job's entries about the same person are left out. Empty with no result. Writes nothing. Access as
+   * `getLatestAssessment`.
+   */
+  scoreHistory(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<HistoryStep[]>;
   /**
    * The competency ids a Round 1 interview should investigate (AIV-P1-114): the gaps of the candidate's latest result
    * on the job's approved rubric version (`selectGaps`: proven below the need, or resting on a claim), heaviest first,
