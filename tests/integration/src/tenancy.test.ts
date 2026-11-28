@@ -451,7 +451,7 @@ async function seed(
     // An evidence request on that claim, sent, so its item and hashed portal token exist (evidence.request*, AIV-P1-037).
     const draft = await evidence.createDraftRequest(ctx, { candidateId: personId, jobId: job.id });
     // This suite checks tenancy of the rows only; the email itself: evidence-requests.test.ts.
-    await evidence.sendRequest(ctx, draft.id, async () => undefined);
+    await evidence.sendRequest(ctx, draft.id, { message: 'Hi, a link please.', followUp: true }, async () => undefined);
     // An assessment result (assessment.result, AIV-P1-030) and its cached explanation (assessment.explanation, AIV-P1-033).
     const scored = await assessment.assessCandidate(ctx, {
       candidateId: personId,
@@ -615,7 +615,7 @@ async function seed(
       sender: { name: 'Layla Haddad', shortName: 'Layla', email: 'layla.haddad@example.com', workspace: name },
       data: {
         jobTitle: 'Senior AI Engineer',
-        items: [{ competency: 'Evaluation design', ask: 'Send a link to the evaluation set.' }],
+        message: 'Hi, could you send a link to the evaluation set?',
         link: 'https://credalent.example/l/9fK2xQ7mT4vB',
         deleteUrl: 'https://credalent.example/l/delete-9fK2xQ',
       },

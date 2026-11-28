@@ -1,6 +1,6 @@
 import { getTranslations } from '@credalent/i18n';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { composeMessage, type DraftPreview, type MessageText } from './request.ts';
+import { composeMessage, sendsTemplateUnedited, templateAsk, type DraftPreview, type MessageText } from './request.ts';
 
 // AIV-P1-038: the message around the model's phrases, or the template. Synthetic cast only.
 let text: MessageText;
@@ -46,5 +46,19 @@ describe('Feature: Drafted evidence request shown as a preview', () => {
   it("a person's saved edit is shown as it is; an unnamed applicant is greeted without a name", () => {
     expect(composeMessage(text, list, sara, draft({ saved: 'Hi Sara, a short note.' }))).toBe('Hi Sara, a short note.');
     expect(composeMessage(text, list, { ...sara, name: null }, draft())).toMatch(/^Hello,\n\n/);
+  });
+});
+
+describe('Feature: Send evidence requests after the preview (AIV-P1-039)', () => {
+  it('the template, as composed or with only its greeting changed, is the unedited template; a rewrite is not', () => {
+    const ask = templateAsk(text, sara.jobTitle, claims);
+    const template = composeMessage(text, list, sara, draft({ drafted: null }));
+    expect(sendsTemplateUnedited(template, ask)).toBe(true);
+    expect(sendsTemplateUnedited(template.replace('Hi Sara,', 'Dear Sara,'), ask)).toBe(true);
+    expect(sendsTemplateUnedited(template.replace('“Cut the cost per request by 40%.”', 'the cost work'), ask)).toBe(
+      false,
+    );
+    // A model draft carries no template ask.
+    expect(sendsTemplateUnedited(composeMessage(text, list, sara, draft()), null)).toBe(false);
   });
 });

@@ -8,7 +8,13 @@ import { AiUnavailable, createAiClient, fakeProvider, memoryTokenBudget, type Ai
 import type { AuditContract } from '@credalent/audit';
 import { createAudit } from '@credalent/audit/composition';
 import { createDb, withWorkspace, type Db } from '@credalent/db';
-import type { EvidenceContract, RecordEvidenceInput, RequestOutcome } from '@credalent/evidence';
+import {
+  EvidenceError,
+  portalPath,
+  type EvidenceContract,
+  type RecordEvidenceInput,
+  type RequestOutcome,
+} from '@credalent/evidence';
 import { createEvidence, createRequestOutcomeRecorder } from '@credalent/evidence/composition';
 import type { WorkspaceContext, WorkspacesContract } from '@credalent/workspaces';
 import { createNotifications } from '@credalent/notifications/composition';
@@ -26,6 +32,10 @@ const SARA = '0190d4a2-0000-7000-8000-00000000c001';
 const HESSA = '0190d4a2-0000-7000-8000-00000000c002';
 const OMAR = '0190d4a2-0000-7000-8000-00000000c003';
 const DANIEL = '0190d4a2-0000-7000-8000-00000000c004';
+const ARJUN = '0190d4a2-0000-7000-8000-00000000c005';
+const LAYLA = '0190d4a2-0000-7000-8000-00000000c006';
+const HUDA = '0190d4a2-0000-7000-8000-00000000c007';
+const LINA = '0190d4a2-0000-7000-8000-00000000a1e2';
 const NOW = new Date('2026-11-20T09:00:00.000Z');
 // Opaque ids of the jobs module: Senior AI Engineer and three of its competencies.
 const JOB = '0190d4a2-0000-7000-8000-000000000b01';
@@ -88,6 +98,8 @@ const notifications = createNotifications({
   now: () => NOW,
 });
 const SARA_EMAIL = 'sara.al.qahtani@example.com';
+/** What a person confirmed in the preview (AIV-P1-039). */
+const SEND = { message: 'Hi, could you share a dashboard export?', followUp: true };
 const emailTo =
   (ctx: WorkspaceContext, to: string) =>
   ({ request, portalToken }: { request: { id: string }; portalToken: string }) =>
@@ -100,9 +112,8 @@ const emailTo =
         sender: { name: 'Alex Recruiter', shortName: 'Alex', email: 'alex@example.com', workspace: 'Demo hiring team' },
         data: {
           jobTitle: 'Senior AI Engineer',
-          items: [{ competency: 'Cost and reliability', ask: 'Send a dashboard export.' }],
-          link: `https://credalent.example/evidence/${portalToken}`,
-          deleteUrl: 'https://credalent.example/delete',
+          message: SEND.message,
+          link: `https://credalent.example${portalPath(portalToken)}`,
         },
       },
     );
@@ -211,7 +222,9 @@ describe('Scenario: Only a person can send', () => {
     expect(await as(w1, (ctx) => evidence.getRequest(ctx, id))).toMatchObject({ status: 'draft', sentAt: null });
     expect(await outboxTypes(w1)).toEqual([]);
 
-    const { request, portalToken } = await as(w1, (ctx) => evidence.sendRequest(ctx, id, emailTo(ctx, SARA_EMAIL)));
+    const { request, portalToken } = await as(w1, (ctx) =>
+      evidence.sendRequest(ctx, id, SEND, emailTo(ctx, SARA_EMAIL)),
+    );
     expect(request).toMatchObject({ status: 'sent', sentAt: NOW });
     expect(await queuedFor(id)).toBe(1);
     const tokens = await withWorkspace(app, w1, (tx) =>
@@ -224,7 +237,7 @@ describe('Scenario: Only a person can send', () => {
       { hash: createHash('sha256').update(portalToken).digest('hex'), expires: '2026-12-20T09:00' },
     ]);
     expect(tokens[0]?.hash).not.toContain(portalToken);
-    await expect(as(w1, (ctx) => evidence.sendRequest(ctx, id, emailTo(ctx, SARA_EMAIL)))).rejects.toThrow(
+    await expect(as(w1, (ctx) => evidence.sendRequest(ctx, id, SEND, emailTo(ctx, SARA_EMAIL)))).rejects.toThrow(
       'This request cannot move to that status',
     );
 
@@ -253,7 +266,7 @@ describe('Scenario: A request is "sent" only when an email is queued (AIV-P2-063
     });
     // The address is refused by the notifications module: the email cannot be queued.
     await expect(
-      as(w1, (ctx) => evidence.sendRequest(ctx, draft.id, emailTo(ctx, 'not-an-address'))),
+      as(w1, (ctx) => evidence.sendRequest(ctx, draft.id, SEND, emailTo(ctx, 'not-an-address'))),
     ).rejects.toThrow();
     expect(await as(w1, (ctx) => evidence.getRequest(ctx, draft.id))).toMatchObject({ status: 'draft', sentAt: null });
     expect(await queuedFor(draft.id)).toBe(0);
@@ -266,7 +279,7 @@ describe('Scenario: A request is "sent" only when an email is queued (AIV-P2-063
     ]);
 
     // The retry: status, token, event, email and audit entry together.
-    await as(w1, (ctx) => evidence.sendRequest(ctx, draft.id, emailTo(ctx, 'omar.al.suwaidi@example.com')));
+    await as(w1, (ctx) => evidence.sendRequest(ctx, draft.id, SEND, emailTo(ctx, 'omar.al.suwaidi@example.com')));
     expect(await as(w1, (ctx) => evidence.getRequest(ctx, draft.id))).toMatchObject({ status: 'sent', sentAt: NOW });
     expect(await queuedFor(draft.id)).toBe(1);
   });
@@ -364,13 +377,105 @@ describe('Feature: Drafted evidence request shown as a preview (AIV-P1-038)', ()
   });
 
   it('a request no longer a draft is neither drafted nor edited', async () => {
-    await as(w1, (ctx) => evidence.sendRequest(ctx, id, emailTo(ctx, 'daniel.novak@example.com')));
+    await as(w1, (ctx) => evidence.sendRequest(ctx, id, SEND, emailTo(ctx, 'daniel.novak@example.com')));
     await expect(as(w1, (ctx) => evidence.saveRequestMessage(ctx, id, 'Later.'))).rejects.toThrow(
       'This request cannot move to that status',
     );
     await expect(as(w1, (ctx) => drafting(model).draftRequestMessage(ctx, id))).rejects.toThrow(
       'This request cannot move to that status',
     );
+  });
+});
+
+// AIV-P1-039: a draft on one open claim, and what the send stored on the request.
+const draftFor = (candidateId: string, claim: string) =>
+  as(w1, async (ctx) => {
+    await evidence.recordEvidence(ctx, record(candidateId, claim, 'claim', COST));
+    return (await evidence.createDraftRequest(ctx, { candidateId, jobId: JOB })).id;
+  });
+const sentRow = async (id: string) =>
+  (
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute<{ message: string; followUps: number }>(
+        sql`select message, follow_up_max_count as "followUps" from evidence.request where id = ${id}`,
+      ),
+    )
+  )[0];
+
+describe('Feature: Send evidence requests after the preview (AIV-P1-039)', () => {
+  it('Scenario: Follow-up turned off: the message is stored as sent, no follow-up is scheduled, and it is audited', async () => {
+    const id = await draftFor(ARJUN, 'reduced p95 latency by half');
+    const message = 'Hi Arjun, could you share the latency dashboard?';
+    await as(w1, (ctx) =>
+      evidence.sendRequest(ctx, id, { message, followUp: false }, emailTo(ctx, 'arjun@example.com')),
+    );
+    expect(await sentRow(id)).toEqual({ message, followUps: 0 });
+    const [sent] = (await audit.listFor(w1, { type: 'evidence_request', id })).filter(
+      (e) => e.action === 'evidence_request.sent',
+    );
+    // Actor and change, never the message (AGENTS.md 1.2, 3.6).
+    expect(sent).toMatchObject({
+      actor: { type: 'user', id: ALEX },
+      before: { status: 'draft' },
+      after: { status: 'sent', followUpMaxCount: 0 },
+    });
+    expect(JSON.stringify(sent)).not.toContain('latency');
+    expect(await queuedFor(id)).toBe(1);
+  });
+
+  // SAFETY: mutation check: dropped eq(request.status, from) from requestStore.setStatus (no compare-and-set) -> this test failed (2 emails)
+  it('Scenario: Double click sends once: two sends racing for one draft queue exactly one email and one token', async () => {
+    const id = await draftFor(LAYLA, 'shipped an Arabic OCR pipeline');
+    // Two connections, so the second send really runs while the first holds the row (the suite's pool has one).
+    const db2 = createDb(urlFor('aivera_app'), { max: 2 });
+    const racing = createEvidence(createWorkspaces(db2, createAudit(db2)), createAudit(db2), () => NOW);
+    const send = (queue: (ctx: WorkspaceContext) => Parameters<EvidenceContract['sendRequest']>[3]) =>
+      createWorkspaces(db2, createAudit(db2)).withWorkspace({ userId: ALEX }, w1, (ctx) =>
+        racing.sendRequest(ctx, id, SEND, queue(ctx)),
+      );
+    const holding = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    try {
+      // The first has moved the row to "sent" and waits, uncommitted; the second reads "draft" and blocks on the row.
+      const first = send((ctx) => async (sent) => {
+        holding.resolve();
+        await release.promise;
+        return emailTo(ctx, 'layla@example.com')(sent);
+      });
+      await holding.promise;
+      const second = send((ctx) => emailTo(ctx, 'layla@example.com'));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      release.resolve();
+      const results = await Promise.allSettled([first, second]);
+      expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+      const [, refused] = results;
+      expect(refused?.status === 'rejected' && refused.reason).toBeInstanceOf(EvidenceError);
+    } finally {
+      await db2.$client.end();
+    }
+    expect(await queuedFor(id)).toBe(1);
+    const tokens = await withWorkspace(app, w1, (tx) =>
+      tx.execute(sql`select 1 from evidence.portal_token where request_id = ${id}`),
+    );
+    expect(tokens).toHaveLength(1);
+    expect((await audit.listFor(w1, { type: 'evidence_request', id })).map((e) => e.action)).toEqual([
+      'evidence_request.created',
+      'evidence_request.sent',
+    ]);
+  });
+
+  it('Scenario: Not allowed: an interviewer sending is refused and nothing is queued', async () => {
+    const id = await draftFor(HUDA, 'ran the vendor evaluation');
+    await admin.execute(
+      sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${w1}, ${LINA}, 'interviewer', 'active')`,
+    );
+    await expect(
+      workspaces.withWorkspace({ userId: LINA }, w1, (ctx) =>
+        evidence.sendRequest(ctx, id, SEND, emailTo(ctx, 'huda@example.com')),
+      ),
+    ).rejects.toThrow('Forbidden');
+    expect(await as(w1, (ctx) => evidence.getRequest(ctx, id))).toMatchObject({ status: 'draft' });
+    expect(await queuedFor(id)).toBe(0);
   });
 });
 

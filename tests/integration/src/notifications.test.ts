@@ -52,13 +52,7 @@ const evidenceRequest = (overrides: Partial<QueueEmailInput<'evidence-request'>>
     sender: { name: 'Layla Haddad', shortName: 'Layla', email: LAYLA, workspace: 'Gulf Talent Partners' },
     data: {
       jobTitle: 'Senior AI Engineer',
-      items: [
-        {
-          competency: 'Cost and reliability',
-          claim: 'I cut cost per request by 40%.',
-          ask: 'Send a dashboard export, or a few lines on what you changed and how it was measured.',
-        },
-      ],
+      message: 'Hi Sara,\n\nCould you share a dashboard export, or a few lines on what you changed?',
       link: 'https://credalent.example/l/9fK2xQ7mT4vB',
       deleteUrl: 'https://credalent.example/l/delete-9fK2xQ',
     },

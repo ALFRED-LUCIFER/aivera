@@ -68,7 +68,7 @@ export type { LinkReadView, RequestLinkReadInput } from '../application/linkRead
 export { LINK_LABEL, LINK_READ_STATUSES } from '../domain/link.ts';
 export type { LinkReadStatus } from '../domain/link.ts';
 export type { CvParseStatus, NoteReason } from '../domain/cv.ts';
-export { DEFAULT_FOLLOW_UP, REQUEST_STATUSES } from '../domain/request.ts';
+export { DEFAULT_FOLLOW_UP, portalPath, REQUEST_STATUSES } from '../domain/request.ts';
 export type { EvidenceGapRow, EvidenceMappingView, MappingRun } from '../application/mapping.ts';
 export { CLAIM_LIMIT } from '../domain/mapping.ts';
 export type { EvidenceGap, GapKind, StoredChange } from '../domain/mapping.ts';
@@ -368,15 +368,17 @@ export interface EvidenceContract {
     input: { candidateId: string; jobId: string },
   ): Promise<EvidenceRequestView>;
   /**
-   * A person sends a draft: status "sent", a portal token issued (stored only as its SHA-256, valid 30 days),
-   * `EvidenceRequestSent.v1` written, and `queueEmail` called with the sent request and the token to queue the
-   * candidate's email in `ctx.tx` (the notifications module's `queueEmail`). All commit together or not at all
-   * (AIV-P2-063): when queuing throws, the request stays a draft, "Not sent", and sending again retries. Audited.
-   * Throws `EvidenceError('request_status')` unless a draft, or what `queueEmail` threw.
+   * A person sends a draft with the message they confirmed (stored as sent) and their follow-up choice (`false`: no
+   * follow-up): status "sent", a portal token issued (stored only as its SHA-256, valid 30 days; its link is
+   * `portalPath`), `EvidenceRequestSent.v1` written, and `queueEmail` called with the sent request and the token to
+   * queue the candidate's email in `ctx.tx` (the notifications module's `queueEmail`). All commit together or not at
+   * all (AIV-P2-063): when queuing throws, the request stays a draft, "Not sent", and sending again retries. Audited.
+   * Throws `EvidenceError('request_status')` unless a draft (so a second send sends nothing), or what `queueEmail` threw.
    */
   sendRequest(
     ctx: WorkspaceContext,
     requestId: string,
+    send: { message: string; followUp: boolean },
     queueEmail: (sent: { request: EvidenceRequestView; portalToken: string }) => Promise<unknown>,
   ): Promise<{ request: EvidenceRequestView; portalToken: string }>;
   /** A person closes the request. Audited. Throws `EvidenceError('request_status')` when already closed. */

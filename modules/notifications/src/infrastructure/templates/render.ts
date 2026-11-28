@@ -61,7 +61,8 @@ export async function renderEmail<T extends TemplateName>(
   const replies = t('emails.layout.repliesGoTo', { name: ctx.sender.name });
   const reason = t(REASONS[template as TemplateName]);
   // Only a candidate's email carries their signed "Ask us to delete your data" link; a member's has none.
-  const deleteData = 'deleteUrl' in data && { label: t('emails.layout.deleteData'), href: data.deleteUrl };
+  const deleteData = 'deleteUrl' in data &&
+    data.deleteUrl && { label: t('emails.layout.deleteData'), href: data.deleteUrl };
   const layout: TemplateContext['layout'] = {
     lang: ctx.locale,
     dir: directionOf(ctx.locale) as Direction,

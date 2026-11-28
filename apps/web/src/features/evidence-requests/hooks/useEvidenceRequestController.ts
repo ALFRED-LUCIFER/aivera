@@ -2,6 +2,7 @@ import { useFormatter, useTranslations } from '@credalent/i18n/react';
 import { useRef, useState } from 'react';
 import {
   composeMessage,
+  templateAsk,
   type Addressee,
   type MessageText,
   type OpenOutcome,
@@ -11,12 +12,15 @@ import * as actions from '../services/evidenceRequest.ts';
 
 /**
  * "Request evidence" for one candidate on one job (AIV-P1-038): opening drafts the message and shows it as a preview;
- * an edit is saved on the draft when the field loses focus; Cancel closes it. Nothing here sends or queues anything:
- * the preview's Send waits for AIV-P1-039.
+ * an edit is saved on the draft when the field loses focus; Cancel closes it. Only the preview's Send sends, with the
+ * message as shown and the follow-up choice (AIV-P1-039).
  */
 export function useEvidenceRequestController(
-  { candidateId, jobId, ...addressee }: { candidateId: string; jobId: string } & Addressee,
-  services: Pick<typeof actions, 'openEvidenceRequest' | 'saveEvidenceRequestMessage'> = actions,
+  { candidateId, jobId, canSend, ...addressee }: { candidateId: string; jobId: string; canSend: boolean } & Addressee,
+  services: Pick<
+    typeof actions,
+    'openEvidenceRequest' | 'saveEvidenceRequestMessage' | 'sendEvidenceRequests'
+  > = actions,
 ): RequestPreviewView & { onOpen: () => Promise<void> } {
   const t = useTranslations('evidenceRequests.message');
   const format = useFormatter();
@@ -24,6 +28,8 @@ export function useEvidenceRequestController(
   const [people, setPeople] = useState<RequestPreviewView['people']>([]);
   const [saved, setSaved] = useState<boolean | null>(null);
   const [opened, setOpened] = useState(0);
+  const [followUp, setFollowUp] = useState(true);
+  const [sendError, setSendError] = useState<RequestPreviewView['sendError']>(null);
   // The text last saved (or first shown) per draft, so leaving an unchanged field saves nothing.
   const kept = useRef(new Map<string, string>());
   // The opening a draft belongs to: one that arrives after Cancel, or after a later opening, is dropped.
@@ -37,11 +43,16 @@ export function useEvidenceRequestController(
     people,
     saved,
     opened,
+    canSend,
+    followUp,
+    sendError,
     async onOpen() {
       if (drafting.current) return;
       drafting.current = true;
       setStatus('drafting');
       setSaved(null);
+      setFollowUp(true);
+      setSendError(null);
       setOpened((n) => n + 1);
       const at = ++current.current;
       const outcome = await services
@@ -62,6 +73,8 @@ export function useEvidenceRequestController(
           message,
           source: draft.saved !== null ? 'saved' : draft.drafted ? 'model' : 'template',
           competencies: draft.claims.length,
+          templateAsk:
+            draft.saved === null && !draft.drafted ? templateAsk(text, addressee.jobTitle, draft.claims) : null,
         },
       ]);
       setStatus('ready');
@@ -74,6 +87,18 @@ export function useEvidenceRequestController(
       const { ok } = await services.saveEvidenceRequestMessage({ requestId, message }).catch(() => ({ ok: false }));
       if (ok) kept.current.set(requestId, message);
       setSaved(ok);
+    },
+    onFollowUpChange: setFollowUp,
+    async onSend() {
+      setSendError(null);
+      const requests = people.map(({ requestId, message }) => ({ requestId, message }));
+      const outcome = await services
+        .sendEvidenceRequests({ requests, followUp })
+        .catch(() => ({ status: 'failed' as const }));
+      if (outcome.status === 'sent') return setStatus('sent');
+      setSendError(outcome.status);
+      // The preview shows why, and Send can be pressed again.
+      throw new Error(outcome.status);
     },
     onCancel() {
       current.current++;
