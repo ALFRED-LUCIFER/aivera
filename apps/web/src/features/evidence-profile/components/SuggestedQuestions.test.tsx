@@ -90,7 +90,7 @@ describe('SuggestedQuestions', () => {
       'cited evidence held-out questions',
     ]);
     expect(first.querySelector('q')?.textContent).toBe('raised answer accuracy from 71% to 88%');
-    expect(second.textContent).toContain("Source: the job's rubric");
+    expect(second.textContent).toContain("Source: the job's scoring guide");
     // Stored for the snapshot: nothing more to ask for.
     expect(screen.queryByRole('button')).toBeNull();
   });

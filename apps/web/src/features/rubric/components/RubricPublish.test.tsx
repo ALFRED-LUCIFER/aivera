@@ -67,12 +67,12 @@ describe('Feature: Publish a job on the candidate site (AIV-P1-015)', () => {
     expect(screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled')).toBe(true);
   });
 
-  it('Scenario: A job without an approved rubric cannot be published', () => {
+  it('Scenario: A job without an approved scoring guide cannot be published', () => {
     show(publication({ approved: false }), controller());
     const button = screen.getByRole('button', { name: 'Publish this job' });
     expect(button.hasAttribute('disabled')).toBe(true);
     expect(button.getAttribute('aria-describedby')).toBeTruthy();
-    expect(screen.getByText('Publish after the rubric is approved.')).toBeTruthy();
+    expect(screen.getByText('Publish after the scoring guide is approved.')).toBeTruthy();
   });
 
   it('published: live, with "View public listing" and "Unpublish"', async () => {

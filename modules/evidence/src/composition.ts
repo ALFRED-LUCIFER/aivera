@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
   BudgetExceeded,
+  ContentFiltered,
   MAP_TO_COMPETENCY_VERSION,
   mapToCompetencyRequest,
   CANDIDATE_PLACEHOLDER,
@@ -369,8 +370,11 @@ async function rescheduleForBudget<P>(
 /** How long a mapping request waits behind a run in flight for the same candidate and job. */
 const MAPPING_BUSY_DELAY_MS = 60_000;
 
-/** An answer a retry cannot fix is dead-lettered on the first delivery (AIV-P1-089). */
+/** An answer a retry cannot fix, or a text the content filter refuses, is dead-lettered on the first delivery (AIV-P1-089). */
+// shortcut: a mapping the content filter refuses reads "Could not assess. Try again", though a retry is refused the same
+// way; give it a status of its own, as the CV parse has (`refused`), when the pilot shows one.
 const permanent = (error: unknown): error is Error =>
+  error instanceof ContentFiltered ||
   error instanceof InvalidCitation ||
   error instanceof SchemaMismatch ||
   error instanceof UncitedOutput ||
@@ -596,6 +600,7 @@ export function createEvidenceMappingHandlers(config: {
       } catch (error) {
         // A rejected answer stores no contradiction and is counted (logMapped); an outage still throws and retries.
         if (
+          error instanceof ContentFiltered ||
           error instanceof InvalidCitation ||
           error instanceof SchemaMismatch ||
           error instanceof UncitedOutput ||

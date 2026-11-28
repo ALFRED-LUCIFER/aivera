@@ -35,6 +35,16 @@ test('nothing replicates or infers outside the region for the pilot', () => {
     });
 });
 
+// SAFETY: mutation check: made gpt-judge's raiPolicyName `env == 'dev' ? contentFilterPolicy : 'Microsoft.Default'` -> this test failed
+test('gpt-main and gpt-judge pin one content-filter policy for every environment (AIV-P1-136)', () => {
+  const ai = read('modules/ai.bicep');
+  assert.match(ai, /^var contentFilterPolicy = 'Microsoft\.DefaultV2'$/m);
+  for (const name of ['gpt-main', 'gpt-judge']) {
+    const body = ai.split(`name: '${name}'`)[1]?.split(/^}$/m)[0] ?? '';
+    assert.match(body, /^\s*raiPolicyName: contentFilterPolicy$/m, name);
+  }
+});
+
 // SAFETY: mutation check: removed `param githubAppId = ''` from pilot.bicepparam -> this test failed
 test('the pilot turns off synthetic-only behaviour and turns on scanning and backups', () => {
   assert.match(pilot, /^param env = 'pilot'$/m);

@@ -1,7 +1,7 @@
 import type { CompetencyResult } from '@credalent/assessment';
 
 // "Against what the job needs" (AIV-P1-044): each competency's proven and claimed level against the level the job
-// needs. Pure. The verdict of one row ("Above the need", "1 short, claimed") is the shared NeedVsProvenBar's
+// needs. Pure. The verdict of one row ("Above the needed level", "1 short, claimed") is the shared NeedVsProvenBar's
 // (@credalent/ui); this file shapes the rows and counts them.
 
 export type NeedRow = { competencyId: string; name: string; proven: number; claimed: number; needed: number };
@@ -27,7 +27,7 @@ export const needRows = (results: readonly CompetencyResult[], names: ReadonlyMa
     });
 
 /**
- * "Meets the need on 4 of 6 competencies" and the footnote's "The two gaps would close if their claims hold". A
+ * "At the needed level on 4 of 6 competencies" and the footnote's "The two gaps would close if their claims hold". A
  * claim counts zero toward meeting the need (AGENTS.md 1.6): a gap only "would close" when the claimed level reaches it.
  */
 export function needSummary(rows: readonly NeedRow[]): { meets: number; gaps: number; closing: number } {

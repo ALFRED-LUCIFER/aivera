@@ -313,7 +313,7 @@ describe('Scenario: A requirements document becomes candidate-submitted evidence
         new Set(['document/submitted']),
       );
     }
-    expect(en.evidence.provenance['submitted']).toBe('Candidate-submitted');
+    expect(en.evidence.provenance['submitted']).toBe('Sent by the candidate');
     // Items of one read share a time; their order is the id's, so compare by page.
     const byPage = requirements.items.toSorted((x, y) => pageOf(x) - pageOf(y));
     expect(byPage.map((i) => [i.excerpt, `${i.source.label}, ${i.excerptSpan}`])).toEqual([

@@ -6,6 +6,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useCvRetryController, useLiveRefresh } from '@/features/evidence-profile';
+import type { HistoryView, RolesView } from '@/features/evidence-profile/domain/history.ts';
 import { CandidateProfile } from '@/features/evidence-profile/components/CandidateProfile.tsx';
 import type { interviewAction, neighbours, primaryAction } from '@/features/evidence-profile/domain/actions.ts';
 import { IN_PROGRESS } from '@/features/evidence-profile/domain/cvStatus.ts';
@@ -44,12 +45,16 @@ export function ProfileLive({
   candidateId,
   linkCandidates,
   next,
+  history,
+  roles,
   children,
 }: {
   profile: ProfileData;
   candidateId: string;
   linkCandidates: boolean;
   next: ProfileNext;
+  history: HistoryView | null;
+  roles: RolesView | null;
   children?: ReactNode;
 }) {
   const t = useTranslations('ranking');
@@ -68,6 +73,8 @@ export function ProfileLive({
     <CandidateProfile
       view={{ status: 'ready', ...profile }}
       linkCandidates={linkCandidates}
+      history={history}
+      roles={roles}
       retry={retry}
       rename={profile.canRename ? rename : undefined}
       actions={{

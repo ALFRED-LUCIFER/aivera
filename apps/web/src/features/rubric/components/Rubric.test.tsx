@@ -26,22 +26,22 @@ describe('Scenario: Loading and error', () => {
     expect(screen.getByRole('table', { name: 'Agreed competencies' }).getAttribute('aria-busy')).toBe('true');
   });
 
-  it('the rubric request fails: "We could not load this rubric. Try again." and a retry', async () => {
+  it('the scoring guide request fails: "We could not load this scoring guide. Try again." and a retry', async () => {
     const onRetry = vi.fn();
     show({ status: 'error', onRetry });
-    expect(screen.getByRole('alert').textContent).toBe('We could not load this rubric. Try again.');
+    expect(screen.getByRole('alert').textContent).toBe('We could not load this scoring guide. Try again.');
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
 });
 
-describe('A job with no rubric', () => {
+describe('A job with no scoring guide', () => {
   it('says so, with no weights total', () => {
     show({
       status: 'ready',
       rubric: { shown: null, history: [], edit: null, review: null, approvable: null, approvedCompetencies: 0 },
     });
-    expect(screen.getByText('No rubric yet.')).toBeTruthy();
+    expect(screen.getByText('No scoring guide yet.')).toBeTruthy();
     expect(screen.queryByText(/Weights total/)).toBeNull();
   });
 });

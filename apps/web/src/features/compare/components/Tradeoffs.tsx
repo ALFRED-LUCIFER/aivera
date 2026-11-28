@@ -9,10 +9,11 @@ import { closingOf, type CompareColumn, type TradeoffsView } from '../domain/com
 // AIV-P1-047: "The trade-offs" of the Compare artboard: for each candidate, what the model picked as worth reading
 // first, shown word for word from its source.
 // Deviations, each for a rule or a recorded shortcut:
+// - titled "How they differ", where the artboard reads "The trade-offs": plain words on the pilot path (AIV-P1-165 §15);
 // - no sentence here is written by the model, where the artboard draws a written paragraph for each candidate: a fact
 //   that compares candidates is written from their snapshots, and what is said of a piece of work is that work's cited
 //   excerpt, whole. Model prose reworded the facts and could carry a comparison or advice (AGENTS.md 1.5, 1.6);
-// - shown when a person asks ("Show the trade-offs"), not with the page: every ask is a model call on the workspace's
+// - shown when a person asks ("Show how they differ"), not with the page: every ask is a model call on the workspace's
 //   AI allowance, and none is stored yet (assessment `compareTradeoffs`, shortcut);
 // - a line under the title says the model picked these and recommends nobody, which the artboard does not draw;
 // - a list for each candidate, every item naming them by their whole name (two candidates may share a first name): a
@@ -23,7 +24,7 @@ import { closingOf, type CompareColumn, type TradeoffsView } from '../domain/com
 //   artboard's "A difference this small is within what Round 2 could change." is "Claims still to check could change
 //   this order.", shown only when a lower candidate's "up to" reaches the highest backed score: no gap is called small
 //   (AGENTS.md 1.7);
-// - printed (AIV-P1-165), "Show the trade-offs" is left out: a printout has no controls;
+// - printed (AIV-P1-165), "Show how they differ" is left out: a printout has no controls;
 // - with someone compared not scored yet, the trade-offs are of the scored candidates and a line names each one who is
 //   not ("Priya Nair is not scored yet."); the artboard draws only three scored candidates (AIV-P1-165 §10).
 

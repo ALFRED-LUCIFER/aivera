@@ -60,7 +60,8 @@ export function auditUseCases({ storeFor, inWorkspace, insertPlatform, readPlatf
       await storeFor(tx).insert(entry);
     },
 
-    listFor(workspaceId: string, subject: Subject): Promise<AuditEntry[]> {
+    listFor(workspaceId: string, subject: Subject, within?: { tx: Tx }): Promise<AuditEntry[]> {
+      if (within) return storeFor(within.tx).listFor(workspaceId, subject);
       return inWorkspace(workspaceId, (store) => store.listFor(workspaceId, subject));
     },
 

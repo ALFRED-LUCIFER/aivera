@@ -1,3 +1,4 @@
+// Deviation (AIV-P1-165 §15): "workspace" is explained in plain words under the company field, which the artboard does not.
 import { Button, Input, Label, Select } from '@credalent/ui';
 import type { CreateWorkspaceState } from '../domain/signup.ts';
 

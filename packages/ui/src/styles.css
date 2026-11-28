@@ -5,6 +5,8 @@
 @source './';
 
 @theme inline {
+  /* The artboards' heading tracking (h1 -0.02em); Tailwind's default tight is -0.025em. */
+  --tracking-tight: -0.02em;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-subtle: var(--surface-subtle);

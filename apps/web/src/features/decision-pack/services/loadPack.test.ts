@@ -95,7 +95,7 @@ const joined = (candidateId: string, backedScore: number, upperBound: number) =>
 });
 
 describe('loadPack', () => {
-  it('the pack with the job, its rubric version, each member by name, and how many others stay in the ranking', async () => {
+  it('the pack with the job, its scoring guide version, each member by name, and how many others stay in the ranking', async () => {
     expect(await loadPack(JOB, PACK)).toEqual({
       jobId: JOB,
       packId: PACK,
@@ -130,8 +130,8 @@ describe('loadPack', () => {
     expect(fake.getUser).toHaveBeenCalledWith(AYESHA);
   });
 
-  // AIV-P1-165 section 13: the cards read in order of backed score, and an agency's pack names the job's client.
-  it('orders the members by backed score, highest first, and names the client of an agency job', async () => {
+  // AIV-P1-165 section 13: the cards read in order of evidence score, and an agency's pack names the job's client.
+  it('orders the members by evidence score, highest first, and names the client of an agency job', async () => {
     const CLIENT = id(9);
     fake.getPack.mockResolvedValue({
       ...stored(),
@@ -201,7 +201,7 @@ describe('loadPack', () => {
     ]);
   });
 
-  it('no rubric version, role or weights once the job has approved another', async () => {
+  it('no scoring guide version, role or weights once the job has approved another', async () => {
     fake.header.mockResolvedValue({ job: { title: 'Senior AI Engineer' }, approved: { id: id(9), version: 3 } });
     fake.approvedRubric.mockResolvedValue({ ...RUBRIC, id: id(9) });
     expect(await loadPack(JOB, PACK)).toMatchObject({ rubricVersion: null, role: null });

@@ -17,7 +17,7 @@ import { expectAccessible, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-165 §9, §10 and §17: the ranking and the comparison as a pilot recruiter reads them, in this spec's own
-// workspace: Ayesha Perera (admin) and a Senior AI Engineer job with an approved rubric, no hiring owner and no decision
+// workspace: Ayesha Perera (admin) and a Senior AI Engineer job with an approved scoring guide, no hiring owner and no decision
 // pack. Seven applicants. Sara Al Qahtani is scored on a checked repository (60), Arjun Menon on a submitted document
 // (36), and Maria Santos on one CV line alone, a claim stored Supporting (0, up to 32). Priya Nair and three synthetic
 // applicants are not scored yet: their CVs are being read or assessed, so the ranking refreshes itself. The model is
@@ -159,7 +159,7 @@ const row = (page: Page, name: string) => table(page).getByRole('row').filter({ 
 const box = (page: Page, name: string) => table(page).getByRole('checkbox', { name: `Select ${name}` });
 const bar = (page: Page) => page.getByRole('region', { name: 'Bulk actions' });
 const grid = (page: Page) => page.getByRole('table', { name: 'Candidates compared by competency' });
-const tradeoffs = (page: Page) => page.getByRole('region', { name: 'The trade-offs' });
+const tradeoffs = (page: Page) => page.getByRole('region', { name: 'How they differ' });
 // A click before the page hydrates is lost; check() does nothing once the box is ticked, so it is safe to repeat.
 const tick = (page: Page, name: string) => expect(() => box(page, name).check({ timeout: 1000 })).toPass();
 
@@ -185,14 +185,14 @@ test('Scenarios: Each row gives a one-line cited reason; Before scoring, one cel
     'Select all 7 shown',
     '#',
     'Candidate',
-    'Backed score',
-    "Meets the job's need",
+    'Evidence score',
+    'At the needed level',
     'Next action',
   ]);
-  // Work behind the rank: the competency that adds most to the backed score, linking to the cited item on the profile.
+  // Work behind the rank: the competency that adds most to the evidence score, linking to the cited item on the profile.
   const sara = row(page, 'Sara Al Qahtani');
-  await expect(sara).toContainText('Largest part of the backed score: LLM systems in production, proven at 5 of 5.');
-  await expect(sara.getByText('Claim awaiting validation')).toHaveCount(0);
+  await expect(sara).toContainText('Largest part of the evidence score: LLM systems in production, proven at 5 of 5.');
+  await expect(sara.getByText('Claim, not yet shown in work')).toHaveCount(0);
   await expect(sara.getByRole('link', { name: 'LLM systems in production' })).toHaveAttribute(
     'href',
     new RegExp(`^/app/candidates/${people['Sara Al Qahtani']}\\?job=${jobId}#evidence-[0-9a-f-]{36}$`),
@@ -200,7 +200,7 @@ test('Scenarios: Each row gives a one-line cited reason; Before scoring, one cel
   // A claim in the line is labelled a claim, and said to count 0 (AGENTS.md 1.6).
   const maria = row(page, 'Maria Santos');
   await expect(maria).toContainText(
-    'Claim awaiting validationNo work inspected yet. Largest claim: Evaluation design, claimed at 4 of 5. A claim counts 0.',
+    'Claim, not yet shown in workNo work inspected yet. Largest claim: Evaluation design, claimed at 4 of 5. A claim counts 0.',
   );
   // Not scored yet: one cell says where the CV is, and no "Not yet available" pill fills the other columns.
   await expect(row(page, 'Priya Nair')).toHaveText('Select Priya NairPriya NairNewAssessing the evidence…');
@@ -312,18 +312,18 @@ test('Scenarios: Claim-only cells are short and honest; The same evidence has th
   await compareTop(page);
   await expect(grid(page).getByRole('columnheader')).toHaveText([
     'Competency',
-    'Sara Al Qahtani60',
-    'Arjun Menon36',
-    // "Claim awaiting validation" once for the column, under the score.
-    'Maria Santos0up to 32 if claims holdClaim awaiting validation',
+    'Sara Al Qahtani60 of 100',
+    'Arjun Menon36 of 100',
+    // "Claim, not yet shown in work" once for the column, under the score.
+    'Maria Santos0 of 100up to 32 if claims holdClaim, not yet shown in work',
   ]);
   const evaluation = grid(page).getByRole('row', { name: /^Evaluation design/ });
   // The quoted CV line first, then one status line: the strength the profile shows, and that the claim counts 0.
   await expect(evaluation.getByRole('cell').nth(2)).toHaveText(`“${CV_LINE}”SupportingClaim. Counts 0 against 3.`);
-  await expect(grid(page).getByText('Claim awaiting validation')).toHaveCount(1);
+  await expect(grid(page).getByText('Claim, not yet shown in work')).toHaveCount(1);
   await expect(grid(page).getByText('Claim only')).toHaveCount(0);
   // Neutral ink: the same colour as the row's weight line, not a status chip.
-  const tag = grid(page).getByText('Claim awaiting validation');
+  const tag = grid(page).getByText('Claim, not yet shown in work');
   const neutral = grid(page).getByText('Weight 40% · job needs 3 of 5');
   expect(await tag.evaluate((el) => getComputedStyle(el).color)).toBe(
     await neutral.evaluate((el) => getComputedStyle(el).color),
@@ -346,7 +346,7 @@ test('Scenario: Trade-offs for whoever is scored', async ({ page }) => {
   await expect(grid(page).getByRole('columnheader').last()).toHaveText('Priya NairNot yet scoredNot yet available');
   // 2 of the 3 are scored: the trade-offs are offered for them, and the third is named.
   await expect(tradeoffs(page).getByText('Priya Nair is not scored yet.')).toBeVisible();
-  await tradeoffs(page).getByRole('button', { name: 'Show the trade-offs' }).click();
+  await tradeoffs(page).getByRole('button', { name: 'Show how they differ' }).click();
   const sara = tradeoffs(page).getByRole('list', { name: 'Sara Al Qahtani' }).getByRole('listitem');
   await expect(sara).toHaveText([
     'Sara Al Qahtani is the only one compared with independently checked work on LLM systems in production.',
@@ -385,7 +385,7 @@ for (const width of [1280, 1440]) {
       await page.keyboard.press('Escape');
       await page.getByRole('link', { name: 'Compare top 3' }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Compare candidates' })).toBeVisible();
-      await expect(grid(page).getByText('Claim awaiting validation')).toHaveCount(1);
+      await expect(grid(page).getByText('Claim, not yet shown in work')).toHaveCount(1);
       await expectAccessible(page);
     });
   }

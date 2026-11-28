@@ -44,7 +44,7 @@ const questionsNotWired = async (): Promise<never> => {
 /** `now` is the injected clock (AGENTS.md 3.9); tests pass a fixed one. */
 export function createAssessment(
   workspaces: Pick<WorkspacesContract, 'authorize'>,
-  audit: Pick<AuditContract, 'record'>,
+  audit: Pick<AuditContract, 'record' | 'listFor'>,
   jobs: Pick<JobsContract, 'getJob' | 'getApprovedRubric'>,
   now: () => Date = () => new Date(),
   // Fails closed: with no resolver a hiring owner or interviewer reads no assessment (intake's resolver, AIV-P1-091).
@@ -72,6 +72,10 @@ export function createAssessment(
       return { resource: { jobId: job.id, clientId: job.clientId }, approvedVersionId: approved?.id ?? null };
     },
     auditScoreChange: auditWith(audit),
+    scoreChanges: async ({ tx, workspaceId }, candidateId) =>
+      (await audit.listFor(workspaceId, { type: 'candidate', id: candidateId }, { tx }))
+        .filter((e) => e.action === 'score.changed')
+        .map((e) => ({ ...e, actorId: e.actor.type === 'system' ? null : e.actor.id })),
     newId: () => uuidv7(),
     now,
   };

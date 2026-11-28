@@ -403,7 +403,7 @@ describe('CandidateProfile: competency by competency', () => {
     const card = cardOf('Retrieval and evaluation');
     expect(card.getByRole('heading', { level: 3 }).textContent).toBe('Retrieval and evaluation · weight 20%');
     expect(card.getByText('Strong')).toBeTruthy();
-    expect(card.getByText('Independently corroborated')).toBeTruthy();
+    expect(card.getByText('Confirmed by a second source')).toBeTruthy();
     expect(marks()).toEqual(['cited evidence authored 412 of 460 commits']);
     expect(
       within(card.getByRole('list', { name: 'Sources' }))
@@ -472,7 +472,7 @@ describe('CandidateProfile: competency by competency', () => {
     expect(card.getByText('Claim only')).toBeTruthy();
     expect(card.getByText('To check in interview')).toBeTruthy();
     expect(card.getByText(/^Limit:/).parentElement?.textContent).toBe(
-      'Limit: A claim, not inspected work. It counts zero in the backed score.',
+      'Limit: A claim, not inspected work. It counts zero in the evidence score.',
     );
     expect(card.getByText('States they built a Gulf Arabic evaluation set.')).toBeTruthy();
     // The one highlighted text on the page is the cited excerpt: not the claim, a limit, a source or the note.
@@ -503,15 +503,17 @@ describe('CandidateProfile: competency by competency', () => {
     const card = cardOf('Retrieval and evaluation');
     const row = (text: string) => within(card.getByText(text).closest('li') ?? document.body);
     // The row's own label is the lead's, once; the two weaker items each say what they are.
-    expect(card.getAllByText('Independently corroborated')).toHaveLength(1);
+    expect(card.getAllByText('Confirmed by a second source')).toHaveLength(1);
     expect(row('authored 412 of 460 commits').queryByText(/Strong|Medium|Supporting/)).toBeNull();
     expect(row('contract tests on every endpoint').getByText('Medium')).toBeTruthy();
-    expect(row('contract tests on every endpoint').getByText('Candidate-submitted')).toBeTruthy();
+    expect(row('contract tests on every endpoint').getByText('Sent by the candidate')).toBeTruthy();
     // AIV-P1-165 §10/§11: a claim shows the strength it is stored with, as Compare does, and is named a claim in neutral
     // ink, never a warning-coloured pill.
     const claim = row('Argued against a fully automatic refund bot.');
     expect(claim.getByText('Supporting')).toBeTruthy();
-    expect(claim.getByText('Claim awaiting validation').className).not.toMatch(/\b(?:bg|text|border)-(?:warn|err|ok)/);
+    expect(claim.getByText('Claim, not yet shown in work').className).not.toMatch(
+      /\b(?:bg|text|border)-(?:warn|err|ok)/,
+    );
     expect(marks()).toEqual([
       'cited evidence authored 412 of 460 commits',
       'cited evidence contract tests on every endpoint',
@@ -542,13 +544,13 @@ describe('CandidateProfile: competency by competency', () => {
     const card = cardOf('Cost and reliability');
     // The same label Compare shows for this line, named a claim once, with no status colour on the row.
     expect(card.getAllByText('Supporting')).toHaveLength(1);
-    expect(card.getAllByText('Claim awaiting validation')).toHaveLength(1);
+    expect(card.getAllByText('Claim, not yet shown in work')).toHaveLength(1);
     expect(card.getByText('Supporting').closest('article')?.innerHTML).not.toMatch(
       /\b(?:bg|text|border)-(?:warn|err|ok)/,
     );
     // One limit line, not two.
     expect(card.getAllByText(/^Limit:/).map((el) => el.parentElement?.textContent)).toEqual([
-      'Limit: A claim, not inspected work. It counts zero in the backed score.',
+      'Limit: A claim, not inspected work. It counts zero in the evidence score.',
     ]);
     expect(marks()).toEqual([]);
   });

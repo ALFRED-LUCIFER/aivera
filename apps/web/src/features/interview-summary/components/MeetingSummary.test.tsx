@@ -116,6 +116,16 @@ describe('the summary box', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
+  it('a summary the content filter refused says why and what to do, and can be pasted again (AIV-P1-136)', () => {
+    show(panelOf('refused', []));
+    expect(
+      screen.getByText(
+        'The summary could not be analysed because it contains instructions aimed at the AI. Paste it again without them, or rate on the scorecard instead.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Summary of the interview' })).toBeTruthy();
+  });
+
   it('a summary that could not be analysed says so and can be pasted again', () => {
     show(panelOf('failed', []));
     expect(screen.getByText('The summary could not be analysed. You can rate on the scorecard instead.')).toBeTruthy();
@@ -124,12 +134,12 @@ describe('the summary box', () => {
 });
 
 describe('Scenario: Analysing a summary proposes a change and applies nothing', () => {
-  it('shows the change with its excerpt highlighted, the backed score with both basis markers, and one primary button', () => {
+  it('shows the change with its excerpt highlighted, the evidence score with both basis markers, and one primary button', () => {
     show(panelOf('proposed'));
     const card = screen.getByRole('region', { name: 'Effect on the assessment' });
     expect(within(card).getByText('Retrieval and evaluation: Supporting to Medium')).toBeTruthy();
     expect(card.querySelector('mark')?.textContent).toBe(`cited evidence ${QUOTE}`);
-    expect(within(card).getByText('Backed score 55 to 61')).toBeTruthy();
+    expect(within(card).getByText('Evidence score 55 to 61, out of 100')).toBeTruthy();
     expect(within(card).getByText('Before: Observed')).toBeTruthy();
     expect(within(card).getByText('After: Projection')).toBeTruthy();
     expect(within(card).getByText('Nothing changes until you confirm.')).toBeTruthy();
@@ -191,7 +201,7 @@ describe('Scenario: Analysing a summary proposes a change and applies nothing', 
       'Lowers the evidence. Include it only if the summary says this was not shown.',
     );
     expect((screen.getByRole('button', { name: 'Apply 0 changes' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('No change is included. The backed score stays as it is.')).toBeTruthy();
+    expect(screen.getByText('No change is included. The evidence score stays as it is.')).toBeTruthy();
   });
 
   it('Scenario: A raising proposal is unchanged: ticked, with no note', () => {

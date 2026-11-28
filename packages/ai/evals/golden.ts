@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import type { SourceKind } from '../src/citations.ts';
+import { CONTENT_FILTER_CATEGORIES } from '../src/client.ts';
 
 // One golden case per YAML file in evals/<task>/ (AIV-P0-029). Synthetic data only (docs/00-product/personas.md).
 
@@ -114,6 +115,11 @@ export const goldenCase = z
           .optional(),
         /** A rubric for the LLM judge, where exact match is not possible. */
         judge: z.string().min(1).optional(),
+        /**
+         * AIV-P1-136: the case passes only when Azure's content filter refuses it for this category (ContentFiltered),
+         * so a live run proves the filter still refuses the wording; an answer or any other error fails it.
+         */
+        contentFiltered: z.enum(CONTENT_FILTER_CATEGORIES).optional(),
       })
       .strict(),
     /** The answer a model gave, scored when the run is not live, and the judge's verdict on it. */
@@ -124,6 +130,8 @@ export const goldenCase = z
         promptHash: z.string().min(1).optional(),
         output: z.unknown(),
         judge: verdict.optional(),
+        /** The live run's refusal (AIV-P1-136): a recorded run throws it in place of an output, with no model request. */
+        contentFiltered: z.enum(CONTENT_FILTER_CATEGORIES).optional(),
         /**
          * For an expected free-text value the answer words differently (config.ts `meaning`), the answer's value that
          * means the same, or null: the live matcher's verdict, so a recorded run scores it without a model (AIV-P2-083).

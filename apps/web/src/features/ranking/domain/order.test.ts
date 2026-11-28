@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { orderBasis } from './order.ts';
 import { toCandidateRows, type CandidateRow } from './ranking.ts';
 
-// AIV-P1-165 §9: when every backed score is 0, one banner says the order rests on claims. Opaque ids only.
+// AIV-P1-165 §9: when every evidence score is 0, one banner says the order rests on claims. Opaque ids only.
 const row = (id: string, score: { backedScore: number; upperBound: number; rank: number } | null): CandidateRow =>
   ({
     id: `a-${id}`,
@@ -21,11 +21,11 @@ const row = (id: string, score: { backedScore: number; upperBound: number; rank:
   }) as CandidateRow;
 
 describe('orderBasis: the rule that ordered the ranking', () => {
-  it('is "claims" when every assessed backed score is 0, whatever the unassessed rows', () => {
+  it('is "claims" when every assessed evidence score is 0, whatever the unassessed rows', () => {
     expect(orderBasis([row('1', { backedScore: 0, upperBound: 69, rank: 1 }), row('2', null)])).toBe('claims');
   });
 
-  it('is "backed" once anyone has a backed score above 0', () => {
+  it('is "backed" once anyone has an evidence score above 0', () => {
     expect(
       orderBasis([
         row('1', { backedScore: 31, upperBound: 69, rank: 1 }),
@@ -39,8 +39,8 @@ describe('orderBasis: the rule that ordered the ranking', () => {
     expect(orderBasis([])).toBe('none');
   });
 
-  // SAFETY: mutation check: made toCandidateRows drop rows whose backed score is 0 -> this test failed (2 rows, not 3)
-  it('keeps every candidate in the list when every backed score is 0 (AGENTS.md 1.5)', () => {
+  // SAFETY: mutation check: made toCandidateRows drop rows whose evidence score is 0 -> this test failed (2 rows, not 3)
+  it('keeps every candidate in the list when every evidence score is 0 (AGENTS.md 1.5)', () => {
     const applicants = ['1', '2', '3'].map((id) => ({
       applicationId: `a-${id}`,
       personId: `p-${id}`,

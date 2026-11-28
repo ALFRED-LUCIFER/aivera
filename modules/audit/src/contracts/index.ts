@@ -37,8 +37,11 @@ export interface AuditContract {
    * values and numbers, never names, contact details or free text about a candidate (AGENTS.md 1.2).
    */
   record(ctx: AuditContext, entry: NewEntry): Promise<void>;
-  /** Every entry about `subject` in the workspace, oldest first. */
-  listFor(workspaceId: string, subject: Subject): Promise<AuditEntry[]>;
+  /**
+   * Every entry about `subject` in the workspace, oldest first. With `within`, read in the caller's `withWorkspace`
+   * transaction for `workspaceId` (no second connection); otherwise in a transaction of its own.
+   */
+  listFor(workspaceId: string, subject: Subject, within?: { tx: Tx }): Promise<AuditEntry[]>;
   /**
    * The operator console's history of one workspace (ADR-012 points 6 and 8): only entries about the workspace itself
    * whose actor is an operator, oldest first, read inside that workspace's scope. Never a member's entry.

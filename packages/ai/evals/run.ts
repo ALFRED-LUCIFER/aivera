@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import { AiUnavailable, createAiClient, memoryTokenBudget, type AiClient } from '../src/client.ts';
+import { AiUnavailable, ContentFiltered, createAiClient, memoryTokenBudget, type AiClient } from '../src/client.ts';
 import { fakeProvider } from '../src/providers.ts';
 import { serviceTasks } from '../src/service.ts';
 import { hardGates, runners, taskThresholds, type Runner } from './config.ts';
@@ -144,6 +144,7 @@ export const recordedAnswer: Answer = async (task, golden) => {
     );
   if (prompt && promptHash !== prompt.hash)
     throw new StaleRecording(`recorded with prompt hash ${promptHash}, code is ${prompt.hash}: re-record`);
+  if (golden.recorded.contentFiltered) throw new ContentFiltered(task, golden.recorded.contentFiltered);
   return golden.recorded.output;
 };
 /** The recorded verdicts: an expected value with none recorded does not match, so a recorded run stays exact. */
@@ -397,6 +398,30 @@ async function scoreCase(
   const { expected, sources } = golden;
   const { statements: statementPaths, suggestions: suggestionPath } = taskThresholds[task] ?? { statements: [] };
   try {
+    if (expected.contentFiltered) {
+      // AIV-P1-136: only the expected refusal passes; a stale recording keeps its own message.
+      const refusal = await answer(task, golden).then(
+        () => undefined,
+        (error: unknown) => {
+          if (error instanceof StaleRecording) throw error;
+          return error;
+        },
+      );
+      const passed = refusal instanceof ContentFiltered && refusal.category === expected.contentFiltered;
+      // Names and the category only: never the error's message, which a provider's could fill with the prompt.
+      const got =
+        refusal instanceof ContentFiltered
+          ? `ContentFiltered ${refusal.category}`
+          : refusal instanceof Error
+            ? refusal.name
+            : 'an answer';
+      return {
+        id: golden.id,
+        passed,
+        ...(!passed && { error: `expected ContentFiltered ${expected.contentFiltered}, got ${got}` }),
+        scores: {},
+      };
+    }
     const output = await answer(task, golden);
     let matches: Record<string, string | null> | undefined;
     let suggestions: Record<string, SuggestionFault | null> | undefined;

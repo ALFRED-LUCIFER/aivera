@@ -1,6 +1,7 @@
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { loadInterviewHistory } from '@/features/evidence-profile/services/loadHistory.ts';
 import { loadSummary } from '@/features/interview-summary/services/loadSummary.ts';
 import { loadScorecard } from '@/features/scorecard/services/loadScorecard.ts';
 import { requireScreen } from '@/features/shell/services/request.ts';
@@ -25,5 +26,7 @@ export default async function ScorecardPage({ params }: PageProps<'/app/intervie
   if (scorecard === 'notFound') notFound();
   // Keyed by interview: another interview's page starts from its own draft.
   const summary = await loadSummary(interviewId);
-  return <ScorecardClient key={interviewId} data={scorecard} summary={summary} />;
+  // The Audit trail card (AIV-P1-046): the candidate's score history for the job, read after the scorecard's own checks.
+  const history = await loadInterviewHistory(interviewId);
+  return <ScorecardClient key={interviewId} data={scorecard} summary={summary} history={history} />;
 }

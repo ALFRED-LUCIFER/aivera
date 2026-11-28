@@ -22,7 +22,7 @@ import { LimitLine, Standing } from './Standing.tsx';
 //   strength and tag beside it, which the artboard, with one item a row, does not draw: no item borrows a stronger
 //   label;
 // - a claim shows its stored strength on the shared StrengthMeter, the label Compare shows for the same line, with
-//   "Claim awaiting validation" as neutral text, not the artboard's warning-coloured pill, which read as a failed
+//   "Claim, not yet shown in work" as neutral text, not the artboard's warning-coloured pill, which read as a failed
 //   check (AIV-P1-165 §10, §11). The row still says it is a claim and that it counts zero (AGENTS.md 1.6);
 // - a row states its limit once: a claim-only row the one claim line, any other row its cited items' limits on one
 //   line, where the artboard and the ticket drew one "Limit:" line per limit (AIV-P1-165 §11);
@@ -40,7 +40,7 @@ import { LimitLine, Standing } from './Standing.tsx';
 //   ticket's deliverable, which the artboard does not draw. Neutral ink, no highlighter, no action. Text hidden in the
 //   file is one line per source with a count and no excerpt, so a layout quirk never reads as an accusation (AIV-P1-165);
 // - the section is full width, not beside a right column: "Needs live verification" sits under it (AIV-P1-113), and
-//   "Interview history and score changes" and "Across your roles" are AIV-P1-046 (#110);
+//   then "Interview history and score changes" and "Across your roles" (AIV-P1-046);
 // - the padding is the shared Card's 16 px, not 20 px, and a competency name is the 16 px card size, not 15 px:
 //   @credalent/ui and the tokens have neither;
 // - AIV-P1-118: a repository Credalent read from the GitHub profile a CV links reads "github.com/…/rag-notebook · from

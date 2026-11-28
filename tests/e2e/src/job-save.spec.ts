@@ -21,10 +21,10 @@ async function draft(page: Page, title: string) {
   await page.getByRole('button', { name: 'Draft competencies' }).click();
   await expect(page.getByRole('heading', { name: 'Missing from your description · 2 suggestions' })).toBeVisible();
 }
-const save = (page: Page) => page.getByRole('button', { name: 'Save job and rubric' });
+const save = (page: Page) => page.getByRole('button', { name: 'Save job and scoring guide' });
 const SAVED =
-  "Job saved. These competencies are now version 1 of this job's own rubric, marked as a draft. Other jobs keep " +
-  'their own rubrics.';
+  "Job saved. These competencies are now version 1 of this job's own scoring guide, marked as a draft. Other jobs keep " +
+  'their own scoring guides.';
 const jobsRow = (page: Page, title: string) =>
   page.getByRole('row').filter({ has: page.getByRole('link', { name: title }) });
 
@@ -51,12 +51,12 @@ for (const theme of themes) {
     await page.keyboard.press('Enter');
     await expect(page.getByText(SAVED)).toBeFocused();
     await expect(
-      page.getByText('Next: approve the rubric on its page. Candidates are assessed only after that.'),
+      page.getByText('Next: approve the scoring guide on its page. Candidates are assessed only after that.'),
     ).toBeVisible();
-    // AIV-P1-165 Scenario: The saved page leads to the rubric: titled "Job saved", with one primary button.
+    // AIV-P1-165 Scenario: The saved page leads to the scoring guide: titled "Job saved", with one primary button.
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Job saved');
-    await expect(primaryButtons(page)).toHaveText(['Review and approve the rubric']);
-    await expect(page.getByRole('link', { name: 'Review and approve the rubric' })).toHaveAttribute(
+    await expect(primaryButtons(page)).toHaveText(['Review and approve the scoring guide']);
+    await expect(page.getByRole('link', { name: 'Review and approve the scoring guide' })).toHaveAttribute(
       'href',
       /^\/app\/jobs\/[0-9a-f-]+\/rubric$/,
     );
@@ -97,7 +97,7 @@ test('Scenario: Validation: a competency with no name blocks saving and nothing 
 
 test('Scenario: Save fails: the edits stay and nothing is half-saved', async ({ page }) => {
   await draft(page, 'Refused AI Engineer');
-  // The server refuses a rubric the page would never send, as it would any failed save.
+  // The server refuses a scoring guide the page would never send, as it would any failed save.
   await page.locator('input[name="rubric"]').evaluate((input: HTMLInputElement) => (input.value = 'not json'));
   await save(page).click();
   await expect(page.getByRole('alert').filter({ hasText: 'could not save' })).toHaveText(

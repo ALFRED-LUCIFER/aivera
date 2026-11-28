@@ -1,3 +1,4 @@
+// Deviation (AIV-P1-165 §15): the sign-in points explain a claim in plain words, which the artboard does not.
 import { Button, Checkbox, Input, Label } from '@credalent/ui';
 import Link from 'next/link';
 import type { ReactNode } from 'react';

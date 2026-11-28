@@ -3,6 +3,7 @@ import type { EvidenceItemView } from '@credalent/evidence';
 import { ForbiddenError, type Action, type JobResource, type WorkspaceContext } from '@credalent/workspaces';
 import { assess, type Assessment, type Confidence, type EvidenceLink, type RubricInput } from '../domain/assess.ts';
 import { citedLead, type CitedLead } from '../domain/explain.ts';
+import { scoreHistory, type HistoryStep, type ScoreEntry } from '../domain/history.ts';
 import { selectGaps } from '../domain/questions.ts';
 import { withInterviewChanges, type InterviewChange } from '../domain/scoreChange.ts';
 import type { InterviewChangeRow } from './scoreChange.ts';
@@ -102,6 +103,8 @@ export type Ports = {
   ): Promise<{ resource: JobResource; approvedVersionId: string | null } | null>;
   /** Writes `score.changed` to the audit log in `scope.tx`: the last statement before commit (AGENTS.md 3.6). */
   auditScoreChange(scope: Scope, change: ScoreChange): Promise<void>;
+  /** The candidate's `score.changed` audit entries in the workspace, every job's, oldest first, read in `scope.tx`. */
+  scoreChanges(scope: Pick<Scope, 'tx' | 'workspaceId'>, candidateId: string): Promise<ScoreEntry[]>;
   /**
    * Who applies to the job now (intake's `candidatesForJob`), so a candidate merged into another (AIV-P1-018) leaves
    * the ranking with their application. Without it every candidate with a result is ranked.
@@ -244,7 +247,7 @@ export function rank(results: readonly StoredAssessment[], versionId: string): R
 }
 
 export function assessmentUseCases(ports: Ports) {
-  const { storeFor, authorize, rankingJob, candidateJob, applicants } = ports;
+  const { storeFor, authorize, rankingJob, candidateJob, applicants, scoreChanges } = ports;
   const currentApplicants = async (ctx: WorkspaceContext, jobId: string) =>
     applicants && new Set(await applicants(ctx.tx, ctx.workspaceId, jobId));
   return {
@@ -262,6 +265,16 @@ export function assessmentUseCases(ports: Ports) {
     async getLatestAssessment(ctx: WorkspaceContext, candidateId: string, jobId: string) {
       await authorize(ctx, 'candidate.view', (await candidateJob(ctx, candidateId, jobId)) ?? undefined);
       return storeFor(ctx.tx).latest(ctx.workspaceId, candidateId, jobId);
+    },
+
+    /** Every change of the candidate's score for the job, newest first, from the audit log (AIV-P1-046). */
+    async scoreHistory(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<HistoryStep[]> {
+      await authorize(ctx, 'candidate.view', (await candidateJob(ctx, candidateId, jobId)) ?? undefined);
+      // shortcut: reads the job's results to know this candidate's; add a result-ids read if a job passes ~500 results.
+      const ids = (await storeFor(ctx.tx).listForJob(ctx.workspaceId, jobId))
+        .filter((r) => r.candidateId === candidateId)
+        .map((r) => r.id);
+      return ids.length === 0 ? [] : scoreHistory(new Set(ids), await scoreChanges(ctx, candidateId));
     },
 
     async interviewGaps(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<string[]> {

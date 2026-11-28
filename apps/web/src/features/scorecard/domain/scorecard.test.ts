@@ -86,7 +86,7 @@ describe('saveDraftInput', () => {
   });
 });
 
-// AIV-P2-005: Daniel Novak's "Retrieval and evaluation" rests on a CV claim stored as Supporting; his backed score is 55.
+// AIV-P2-005: Daniel Novak's "Retrieval and evaluation" rests on a CV claim stored as Supporting; his evidence score is 55.
 // The states are the assessment's own preview (AIV-P1-117); here only how the panel reads them.
 const daniel = [
   {

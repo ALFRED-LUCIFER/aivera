@@ -58,7 +58,7 @@ const contactShaped = (match: string) =>
 export const withoutContacts = (text: string) => text.replace(CONTACT, (m) => (contactShaped(m) ? '…' : m));
 
 export type Verdict = 'above' | 'meets' | 'below';
-/** "Above the need · 5 against 4": the proven level against the level the job needs. A claim counts zero (AGENTS.md 1.6). */
+/** "Above the needed level · 5 against 4": the proven level against the level the job needs. A claim counts zero (AGENTS.md 1.6). */
 export const verdictOf = (proven: number, needed: number): Verdict =>
   proven > needed ? 'above' : proven === needed ? 'meets' : 'below';
 

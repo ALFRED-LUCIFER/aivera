@@ -53,6 +53,8 @@ const S3: Source = {
 };
 const sources = [S1, S2, S3];
 const candidateText = /sara|qahtani|412|460|cost per request|merchant|twenty/i;
+/** An error's stack without its `file:line:column` positions, which can hold 412 or 460 as a line number. */
+const stackText = (error: unknown) => String((error as Error).stack).replaceAll(/:\d+:\d+/g, '');
 
 const schema = z.object({
   strengths: z.array(cited(z.object({ statement: z.string(), weight: z.number(), claim: z.boolean().nullable() }))),
@@ -243,7 +245,7 @@ describe('Scenario: A citation to an unknown source is rejected', () => {
       .run()
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(InvalidCitation);
-    expect(String((error as Error).stack)).not.toMatch(candidateText);
+    expect(stackText(error)).not.toMatch(candidateText);
   });
 });
 
@@ -255,7 +257,7 @@ describe('Scenario: A quote that is not in the source is rejected', () => {
       .run()
       .catch((e: unknown) => e);
     expect(error).toEqual(new InvalidCitation('jobs.draftCompetencies', 'S1', 'quote not in source'));
-    expect(String((error as Error).stack)).not.toMatch(candidateText);
+    expect(stackText(error)).not.toMatch(candidateText);
     // The quote rides on the error for the second attempt only: no serialiser of its own fields carries it.
     // SAFETY: mutation check: made InvalidCitation's `quote` enumerable -> this test failed
     expect(JSON.stringify(error) + Object.keys(error as Error).join()).not.toMatch(candidateText);
@@ -336,7 +338,7 @@ describe('Scenario: Schema mismatch', () => {
       warn.mockRestore();
       expect((error as Error).cause).toBeUndefined();
       expect(prompts).toHaveLength(2);
-      expect(String((error as Error).stack)).not.toMatch(candidateText);
+      expect(stackText(error)).not.toMatch(candidateText);
       const telemetry = spans
         .getFinishedSpans()
         .map((s) => ({ name: s.name, attributes: s.attributes, events: s.events }));

@@ -45,8 +45,8 @@ for (const theme of themes) {
     await expect(draft(page)).toBeFocused();
     // AIV-P1-165 "Save appears only when there is a draft to save": until then Draft is the one primary button.
     // Drafting is job-draft.spec.ts (AIV-P1-008) and saving job-save.spec.ts (AIV-P1-010).
-    await expect(page.getByRole('button', { name: 'Save job and rubric' })).toHaveCount(0);
-    await expect(page.getByText('4. Hiring owner approves')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save job and scoring guide' })).toHaveCount(0);
+    await expect(page.getByText('4. The hiring owner, who signs off the hire, approves')).toBeVisible();
     await expect(page).toHaveURL(/\/app\/jobs\/new$/);
   });
 }
@@ -105,13 +105,17 @@ test('Scenario: The stepper says the recruiter approves (AIV-P1-165), with no hi
   await expect(page.getByRole('navigation', { name: 'Steps' }).getByRole('listitem')).toHaveText([
     '1. Job and description',
     '2. Competencies, drafted and suggested',
-    '3. Save to the job as its rubric',
+    '3. Save to the job as its scoring guide',
     '4. You approve',
   ]);
-  await expect(page.getByText('Hiring owner approves')).toHaveCount(0);
+  await expect(page.getByText('who signs off the hire, approves')).toHaveCount(0);
   // Inviting one is offered, never required: the field is marked optional and says who approves.
   await expect(page.getByText('Hiring ownerOptional')).toBeVisible();
-  await expect(page.getByText('This workspace has no hiring owner, so you approve the rubric yourself.')).toBeVisible();
+  await expect(
+    page.getByText(
+      'This workspace has no hiring owner (the person who signs off the hire), so you approve the scoring guide yourself.',
+    ),
+  ).toBeVisible();
   await expectAccessible(page);
   await expect(page.getByRole('link', { name: 'Invite a hiring owner' })).toHaveAttribute(
     'href',

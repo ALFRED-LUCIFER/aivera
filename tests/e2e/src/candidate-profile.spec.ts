@@ -18,7 +18,7 @@ import { approvedWorkspace } from './workspaces.ts';
 // this spec's own holds a Sara who applied to a job with no approved rubric, so no seeded count changes.
 const AP = 'ap@example.com';
 const FIT =
-  "68 backed by evidence · up to 84 if their two open claims hold · meets the job's need on 4 of 6 competencies · rank 1 of 8";
+  '68 of 100 backed by evidence · up to 84 if their two open claims hold · at the needed level on 4 of 6 competencies · rank 1 of 8';
 
 let creator: string;
 let unassessed: string; // the profile's path in this spec's own workspace
@@ -35,7 +35,7 @@ test.beforeAll(async () => {
     const jobs = createJobs(workspaces, audit);
     const intake = createIntake(workspaces, createCandidates(workspaces), jobs, displayNamesInWorkspace, audit);
     await workspaces.withWorkspace({ userId: creatorUserId }, workspaceId, async (ctx) => {
-      // A draft rubric only: nothing is assessed before a rubric is approved.
+      // A draft rubric only: nothing is assessed before a scoring guide is approved.
       const job = await jobs.createJob(ctx, {
         title: 'Staff Backend Engineer',
         jobType: 'ai_llm_engineering',
@@ -105,11 +105,13 @@ for (const theme of themes) {
     await expect(page.getByText('Senior AI Engineer · New', { exact: true })).toBeVisible();
 
     await expect(page.getByRole('heading', { level: 2, name: 'Fit for Senior AI Engineer' })).toBeVisible();
-    await expect(page.getByText('68', { exact: true })).toBeVisible();
+    await expect(page.locator('section:has(> #fit)').getByText('68', { exact: true })).toBeVisible();
     await expect(page.getByText(FIT, { exact: true })).toBeVisible();
     // The bar's text equivalent is the same line.
     await expect(page.getByRole('img', { name: FIT })).toBeVisible();
-    await expect(page.getByText('Backed scores and needs met are observed from inspected evidence.')).toBeVisible();
+    await expect(
+      page.getByText('Evidence scores and needed levels met are counted from inspected work.'),
+    ).toBeVisible();
 
     // "Why they are ranked here" (AIV-P1-033): numbers from the snapshot, the cited words highlighted with their source.
     await expect(page.getByRole('heading', { level: 3, name: 'Why they are ranked here' })).toBeVisible();
@@ -142,7 +144,9 @@ for (const theme of themes) {
     await expect(page.getByRole('heading', { level: 1, name: 'Sara Al Qahtani' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect(page.getByText('Staff Backend Engineer · New', { exact: true })).toBeVisible();
-    await expect(page.getByText('Jobs without an approved rubric are not assessed.')).toBeVisible();
+    await expect(
+      page.locator('section:has(> #fit)').getByText('Jobs without an approved scoring guide are not assessed.'),
+    ).toBeVisible();
     // No score and no explanation are shown for a job that assesses nobody yet.
     await expect(page.getByText(/backed by evidence/)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Why they are ranked here' })).toHaveCount(0);
@@ -164,7 +168,7 @@ for (const theme of themes) {
     const section = page.getByRole('region', { name: 'Against what the job needs' });
     await expect(section.getByRole('heading', { level: 2, name: 'Against what the job needs' })).toBeVisible();
     await expect(
-      section.getByRole('heading', { level: 3, name: 'Meets the need on 4 of 6 competencies' }),
+      section.getByRole('heading', { level: 3, name: 'At the needed level on 4 of 6 competencies' }),
     ).toBeVisible();
     for (const legend of ['Proven by evidence', 'Claimed', 'What the job needs'])
       await expect(section.getByText(legend, { exact: true })).toBeVisible();
@@ -173,17 +177,27 @@ for (const theme of themes) {
       [
         'LLM systems in production',
         'Proven 5 of 5 · job needs 4',
-        'Above the need',
+        'Above the needed level',
         'proven 5, claimed 5, job needs 4',
       ],
-      ['Retrieval and evaluation', 'Proven 5 of 5 · job needs 4', 'Above the need', 'proven 5, claimed 5, job needs 4'],
+      [
+        'Retrieval and evaluation',
+        'Proven 5 of 5 · job needs 4',
+        'Above the needed level',
+        'proven 5, claimed 5, job needs 4',
+      ],
       [
         'Python service engineering',
         'Proven 3 of 5 · job needs 3',
-        'Meets the need',
+        'At the needed level',
         'proven 3, claimed 3, job needs 3',
       ],
-      ['Cost and reliability', 'Proven 2 of 5 · job needs 2', 'Meets the need', 'proven 2, claimed 2, job needs 2'],
+      [
+        'Cost and reliability',
+        'Proven 2 of 5 · job needs 2',
+        'At the needed level',
+        'proven 2, claimed 2, job needs 2',
+      ],
       ['Product judgement', 'Proven 2 of 5 · job needs 3', '1 short, claimed', 'proven 2, claimed 4, job needs 3'],
       [
         'Arabic and bilingual NLP',
@@ -210,7 +224,7 @@ for (const theme of themes) {
     ).toHaveCount(6);
     await expect(
       section.getByText(
-        'Solid is proven, hatched is claimed, and the upright mark is the level the job needs. The two gaps would close if their claims hold.',
+        'Solid is proven, striped is claimed, and the tall line is the level the job needs. The two gaps would close if their claims hold.',
       ),
     ).toBeVisible();
     // The highlighter marks cited evidence only: none of it here.
@@ -231,7 +245,7 @@ for (const theme of themes) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect(page.getByRole('heading', { level: 2, name: 'Competency by competency' })).toBeVisible();
     await expect(page.getByText('Highlighted text is the exact evidence the assessment rests on.')).toBeVisible();
-    // Ordered by weight; the three at 15% keep the rubric's order.
+    // Ordered by weight; the three at 15% keep the scoring guide's order.
     await expect(page.getByRole('article').getByRole('heading', { level: 3 })).toHaveText([
       'LLM systems in production · weight 25%',
       'Retrieval and evaluation · weight 20%',
@@ -243,7 +257,7 @@ for (const theme of themes) {
 
     const retrieval = page.getByRole('article', { name: /^Retrieval and evaluation/ });
     await expect(retrieval.getByText('Strong', { exact: true })).toBeVisible();
-    await expect(retrieval.getByText('Independently corroborated')).toBeVisible();
+    await expect(retrieval.getByText('Confirmed by a second source')).toBeVisible();
     await expect(retrieval.locator('mark')).toHaveText('cited evidence authored 412 of 460 commits');
     await expect(retrieval.getByRole('list', { name: 'Sources' }).getByRole('listitem')).toHaveText([
       'code.credalent.example/…/llm-eval-harness (opens in a new tab)',
@@ -260,7 +274,7 @@ for (const theme of themes) {
     await expect(arabic.getByText('Claim only', { exact: true })).toBeVisible();
     await expect(arabic.getByText('To check in interview')).toBeVisible();
     await expect(
-      arabic.getByText('Limit: A claim, not inspected work. It counts zero in the backed score.'),
+      arabic.getByText('Limit: A claim, not inspected work. It counts zero in the evidence score.'),
     ).toBeVisible();
     await expect(
       arabic.getByText('States they built a Gulf Arabic evaluation set. Nothing to inspect yet.'),
@@ -271,15 +285,15 @@ for (const theme of themes) {
     // A mixed card, as imported data gives (AGENTS.md 1.6): the row is labelled by its strongest proven item; the
     // submitted repository and the CV claim each carry their own strength and tag, and the claim is not highlighted.
     const product = page.getByRole('article', { name: /^LLM systems in production/ });
-    await expect(product.getByText('Independently corroborated')).toHaveCount(1);
+    await expect(product.getByText('Confirmed by a second source')).toHaveCount(1);
     const submitted = product.getByRole('listitem').filter({ hasText: 'contract tests on every endpoint' });
     await expect(submitted.getByText('Medium', { exact: true })).toBeVisible();
-    await expect(submitted.getByText('Candidate-submitted')).toBeVisible();
+    await expect(submitted.getByText('Sent by the candidate')).toBeVisible();
     await expect(submitted.locator('mark')).toHaveCount(1);
     const cvClaim = product.getByRole('listitem').filter({ hasText: 'Shipped a merchant help assistant.' });
     // AIV-P1-165 §10/§11: a claim shows its stored strength, the label Compare shows, and is named a claim beside it.
     await expect(cvClaim.getByText('Supporting', { exact: true })).toBeVisible();
-    await expect(cvClaim.getByText('Claim awaiting validation', { exact: true })).toBeVisible();
+    await expect(cvClaim.getByText('Claim, not yet shown in work', { exact: true })).toBeVisible();
     // Each competency states its limit once.
     for (const card of await page.getByRole('article').all())
       expect(await card.getByText(/^Limit:/).count()).toBeLessThanOrEqual(1);
@@ -338,7 +352,7 @@ for (const theme of themes) {
     await expect(note.getByRole('button')).toHaveCount(0);
     await expect(note.getByRole('link')).toHaveCount(0);
     // Her score is the seeded one, as the ranking lists it with the note in place (add-applicants.spec.ts).
-    await expect(page.getByText(/^31 backed by evidence · up to 69 /)).toBeVisible();
+    await expect(page.getByText(/^31 of 100 backed by evidence · up to 69 /)).toBeVisible();
     await expectAccessible(page);
   });
 
@@ -366,10 +380,10 @@ for (const theme of themes) {
     ]);
     await expect(retrieval.getByText(/^Limit: Authorship unclear: no GitHub login supplied\. /)).toBeVisible();
     // The chip changes no score, strength or tag: the seeded fit, Medium at most, the read's own provenance.
-    await expect(page.getByText(/^31 backed by evidence · up to 69 if claims hold · /)).toBeVisible();
+    await expect(page.getByText(/^31 of 100 backed by evidence · up to 69 if claims hold · /)).toBeVisible();
     await expect(retrieval.getByText('Medium', { exact: true })).toBeVisible();
     await expect(retrieval.getByText('Strong', { exact: true })).toHaveCount(0);
-    await expect(retrieval.getByText('Candidate-submitted')).toBeVisible();
+    await expect(retrieval.getByText('Sent by the candidate')).toBeVisible();
 
     // Provenance, not cited evidence: never inside a mark, and nothing on the page but a mark (not the suffix, its
     // link or its chip) is painted with the highlighter.

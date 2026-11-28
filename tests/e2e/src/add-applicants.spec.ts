@@ -107,14 +107,16 @@ test('Scenario: The ranking for Senior AI Engineer', async ({ page }) => {
   const table = await openCandidates(page);
   // The URL carries the job's opaque id only.
   expect(new URL(page.url()).pathname).toMatch(/^\/app\/jobs\/[0-9a-f-]{36}\/candidates$/);
-  await expect(page.getByText(/^Ranked by backed score: only evidence that can be inspected counts\./)).toBeVisible();
+  await expect(
+    page.getByText(/^Ranked by evidence score, out of 100: only work that can be inspected counts\./),
+  ).toBeVisible();
   // AP, an admin, may choose people for interview (AIV-P1-114), so each row has a selection box.
   await expect(table.getByRole('columnheader')).toHaveText([
     'Select all 7 shown',
     '#',
     'Candidate',
-    'Backed score',
-    "Meets the job's need",
+    'Evidence score',
+    'At the needed level',
     'Next action',
   ]);
   const rows = bodyRows(table);
@@ -124,14 +126,14 @@ test('Scenario: The ranking for Senior AI Engineer', async ({ page }) => {
   // AIV-P1-165 §9: under the stage, one line on what the rank rests on (ranking-compare-trust.spec.ts reads it word
   // for word); the table opens on four columns, so no "High", missing evidence or date here.
   await expect(rows.nth(0)).toHaveText(
-    /^Select Sara Al Qahtani1Sara Al QahtaniRound 1 completeLargest part of the backed score: [^.]+, proven at \d of 5\.1 duplicate mergedUndo merge68up to 84 if claims hold4 of 6Not yet available$/,
+    /^Select Sara Al Qahtani1Sara Al QahtaniRound 1 completeLargest part of the evidence score: [^.]+, proven at \d of 5\.1 duplicate mergedUndo merge68 of 100up to 84 if claims hold4 of 6Not yet available$/,
   );
   await expect(rows.nth(1)).toHaveText(
     // His seeded Round 2 is three days from today (seed.ts), so its date is a pattern.
-    /^Select Arjun Menon2Arjun MenonRound 2 on \d{1,2} \w{3}(Largest part of the backed score: [^.]+\.)?64up to 76 if claims hold3 of 6/,
+    /^Select Arjun Menon2Arjun MenonRound 2 on \d{1,2} \w{3}(Largest part of the evidence score: [^.]+\.)?64 of 100up to 76 if claims hold3 of 6/,
   );
   await expect(rows.nth(2)).toHaveText(
-    /^Select Tarek Mansour3Tarek MansourNew(Largest part of the backed score: [^.]+\.)?63up to 80 if claims hold/,
+    /^Select Tarek Mansour3Tarek MansourNew(Largest part of the evidence score: [^.]+\.)?63 of 100up to 80 if claims hold/,
   );
   await expect(page.getByText(`8 of 9 assessed. ${FAIRNESS}`)).toBeVisible();
 });
@@ -162,7 +164,7 @@ test('Scenario: Show all', async ({ page }) => {
   const rows = bodyRows(table);
   await expect(rows).toHaveCount(9);
   await expect(rows.nth(7)).toHaveText(
-    /^Select Maria Santos8Maria SantosNewLargest part of the backed score: Retrieval and evaluation, proven at 2 of 5\.31up to 69 if claims hold/,
+    /^Select Maria Santos8Maria SantosNewLargest part of the evidence score: Retrieval and evaluation, proven at 2 of 5\.31 of 100up to 69 if claims hold/,
   );
   // Not assessed yet and still listed: nobody drops out of the ranking (AGENTS.md 1.5).
   await expect(rows.nth(8)).toHaveText(/^Select Youssef AzizYoussef AzizNewNot started: no CV was added/);
@@ -178,21 +180,21 @@ test('Scenario: Filter by missing evidence', async ({ page }) => {
   await expect(bodyRows(table)).toHaveText([/^Select Arjun Menon2Arjun Menon/, /^Select Layla Haddad4Layla Haddad/]);
 });
 
-test('Scenario: Job without an approved rubric, and no applicants', async ({ page }) => {
+test('Scenario: Job without an approved scoring guide, and no applicants', async ({ page }) => {
   await signIn(page, { email: AP });
   await page.goto('/app/jobs');
-  // Senior Product Designer has no applicants (seed.ts); its rubric is a draft, so it opens on the rubric.
+  // Senior Product Designer has no applicants (seed.ts); its scoring guide is a draft, so it opens on the scoring guide.
   await page.getByRole('link', { name: 'Senior Product Designer' }).click();
   await page.getByRole('link', { name: /^Evidence and ranking/ }).click();
   await expect(page).toHaveTitle('Senior Product Designer: Evidence and ranking · Credalent');
   await expect(page.getByRole('table', { name: 'Ranked candidates' })).toContainText(
-    'No ranking yet. Candidates are ranked once the rubric is approved and their evidence is assessed.',
+    'No ranking yet. Candidates are ranked once the scoring guide is approved and their evidence is assessed.',
   );
-  // People can be brought in before the rubric is approved (AIV-P1-101).
+  // People can be brought in before the scoring guide is approved (AIV-P1-101).
   await expect(page.getByRole('button', { name: 'Add CVs' })).toBeVisible();
   // The stage line in the header says it too; this is the page's own notice, with its link.
-  await expect(page.locator('p').filter({ hasText: /^Starts after rubric approval/ })).toBeVisible();
-  await page.getByRole('link', { name: 'Send rubric for approval' }).click();
+  await expect(page.locator('p').filter({ hasText: /^Starts after scoring guide approval/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Send scoring guide for approval' }).click();
   await expect(page).toHaveURL(/\/rubric$/);
 });
 
@@ -229,9 +231,9 @@ test('Scenario: The ranking is keyboard operable: search, the filters and Column
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('checkbox', { name: 'Backed score' })).toBeFocused();
+  await expect(page.getByRole('checkbox', { name: 'Evidence score' })).toBeFocused();
   await page.keyboard.press('Space');
-  await expect(table.getByRole('columnheader', { name: 'Backed score' })).toHaveCount(0);
+  await expect(table.getByRole('columnheader', { name: 'Evidence score' })).toHaveCount(0);
 });
 
 test('Scenario: "Add CVs" opens the dialog over the ranking with Enter (AIV-P1-101, AIV-P1-165)', async ({ page }) => {
@@ -260,14 +262,18 @@ for (const theme of themes) {
     await expectAccessible(page);
   });
 
-  test(`axe passes on the ranking of a job awaiting its rubric (${theme})`, async ({ page, context, baseURL }) => {
+  test(`axe passes on the ranking of a job awaiting its scoring guide (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
     await signIn(page, { email: AP });
     await page.goto('/app/jobs');
     await page.getByRole('link', { name: 'Senior Product Designer' }).click();
     await page.getByRole('link', { name: /^Evidence and ranking/ }).click();
     await expect(page).toHaveTitle('Senior Product Designer: Evidence and ranking · Credalent');
-    await expect(page.getByRole('link', { name: 'Send rubric for approval' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Send scoring guide for approval' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expectAccessible(page);
   });
