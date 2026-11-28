@@ -134,8 +134,10 @@ describe('DecisionPack', () => {
   it('Scenario: A candidate card cites its evidence: score and range, each section, each sentence linked to its item, a claim labelled', () => {
     show(page([member('p1', 'Sara Al Qahtani', { status: 'ready', summary: sara })]));
     const card = screen.getByRole('region', { name: 'Sara Al Qahtani' });
-    expect(within(card).getByRole('img', { name: '68 backed by evidence · up to 84 if claims hold' })).toBeTruthy();
-    expect(within(card).getByRole('list', { name: 'Strengths, backed' }).textContent).toContain(
+    expect(
+      within(card).getByRole('img', { name: '68 of 100 backed by evidence · up to 84 if claims hold' }),
+    ).toBeTruthy();
+    expect(within(card).getByRole('list', { name: 'Strengths shown by evidence' }).textContent).toContain(
       'Checked evidence on the heaviest competencies; 412 of 460 commits in her eval harness.',
     );
     expect(within(card).getByRole('list', { name: 'Outstanding risks' }).textContent).toContain(
@@ -154,7 +156,7 @@ describe('DecisionPack', () => {
     // A quote of her CV is her own word: labelled a claim, never highlighted as cited evidence (AGENTS.md 1.6).
     const claim = within(card).getByText('cut the cost per request by 38%');
     expect(claim.closest('mark')).toBeNull();
-    expect(claim.parentElement?.textContent).toContain('Claim awaiting validation');
+    expect(claim.parentElement?.textContent).toContain('Claim, not yet shown in work');
     // The recommendation rests on the snapshot's facts, which open the profile.
     expect(within(card).getByRole('link', { name: 'Source: the assessment' }).getAttribute('href')).toBe(profile);
   });
@@ -169,7 +171,7 @@ describe('DecisionPack', () => {
     ];
     show(page([member('p1', 'Sara Al Qahtani', { status: 'ready', summary: { ...sara, strengths, round1: null } })]));
     const card = screen.getByRole('region', { name: 'Sara Al Qahtani' });
-    const list = within(card).getByRole('list', { name: 'Strengths, backed' });
+    const list = within(card).getByRole('list', { name: 'Strengths shown by evidence' });
     // Each sentence names its source by number; the same source keeps its number.
     expect(
       within(list)
@@ -191,13 +193,13 @@ describe('DecisionPack', () => {
     ).toEqual(['[1]Source: llm-eval-harness', '[2]Source: Design review notes']);
     // A claim's source carries the claim tag in the numbered list too (AGENTS.md 1.6).
     const risks = within(card).getByRole('list', { name: 'Outstanding risks' }).parentElement as HTMLElement;
-    expect(within(risks).getByRole('list', { name: 'Sources' }).textContent).toContain('Claim awaiting validation');
+    expect(within(risks).getByRole('list', { name: 'Sources' }).textContent).toContain('Claim, not yet shown in work');
     expect(within(card).queryByText('Round 1 finding')).toBeNull();
     expect(card.textContent).not.toContain('None stated in this summary.');
   });
 
   // AIV-P1-165 section 13 "Ordered, summarised and the recruiter's": the page shows members in the order it is given
-  // (loadPack orders them by backed score).
+  // (loadPack orders them by evidence score).
   // SAFETY: mutation check: the `source.claim` line removed from TopSummary -> this test failed (a CV-cited risk read as backed)
   it("Scenario: Ordered, summarised and the recruiter's: the top summary lists each person with scores, one cited strength and one risk, and what separates them", () => {
     show(
@@ -209,19 +211,19 @@ describe('DecisionPack', () => {
       ]),
     );
     const top = screen.getByRole('region', { name: 'Summary' });
-    expect(top.textContent).toContain('In order of backed score, highest first.');
+    expect(top.textContent).toContain('In order of evidence score, highest first.');
     const rows = within(top)
       .getAllByRole('listitem')
       .map((li) => li.textContent);
     expect(rows).toEqual([
-      'Daniel Novak · 55 backed by evidence · up to 78 if claims holdHighest backed score in this pack.Strength: Checked evidence on the heaviest competencies; 412 of 460 commits in her eval harness. · Source: llm-eval-harnessRisk: Cost reduction and Arabic work are claims with nothing to inspect. · Source: CV · Claim awaiting validation',
+      'Daniel Novak · 55 of 100 backed by evidence · up to 78 if claims holdHighest evidence score in this pack.Strength: Checked evidence on the heaviest competencies; 412 of 460 commits in her eval harness. · Source: llm-eval-harnessRisk: Cost reduction and Arabic work are claims with nothing to inspect. · Source: CV · Claim, not yet shown in work',
       expect.stringContaining(
-        'Priya Nair · 49 backed by evidence · up to 77 if claims hold6 points below Daniel Novak on backed score.',
+        'Priya Nair · 49 of 100 backed by evidence · up to 77 if claims hold6 points below Daniel Novak on evidence score.',
       ),
       expect.stringContaining(
-        'Maria Santos · 31 backed by evidence · up to 69 if claims hold18 points below Priya Nair on backed score.',
+        'Maria Santos · 31 of 100 backed by evidence · up to 69 if claims hold18 points below Priya Nair on evidence score.',
       ),
-      'Omar Haddad · 31 backed by evidence · up to 40 if claims holdLevel with Maria Santos on backed score. Listed in the order they joined the pack.Preparing summary',
+      'Omar Haddad · 31 of 100 backed by evidence · up to 40 if claims holdLevel with Maria Santos on evidence score. Listed in the order they joined the pack.Preparing summary',
     ]);
     // The cards follow in the same order; the summary links nowhere, so each name is one link (its card's).
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(
@@ -275,7 +277,9 @@ describe('DecisionPack', () => {
     );
     const card = screen.getByRole('region', { name: 'Arjun Menon' });
     expect(within(card).getByText('Summary unavailable')).toBeTruthy();
-    expect(within(card).getByRole('list', { name: 'Strengths, backed' }).textContent).toContain('Python services');
+    expect(within(card).getByRole('list', { name: 'Strengths shown by evidence' }).textContent).toContain(
+      'Python services',
+    );
     expect(card.textContent).not.toContain('Cost and reliability');
     expect(within(card).queryByText('Your recommendation:')).toBeNull();
   });
@@ -284,12 +288,14 @@ describe('DecisionPack', () => {
     show(page([member('p1', 'Sara Al Qahtani', { status: 'preparing' })]));
     const card = screen.getByRole('region', { name: 'Sara Al Qahtani' });
     expect(within(card).getByRole('status').textContent).toBe('Preparing summary');
-    expect(within(card).getByRole('img', { name: '68 backed by evidence · up to 84 if claims hold' })).toBeTruthy();
+    expect(
+      within(card).getByRole('img', { name: '68 of 100 backed by evidence · up to 84 if claims hold' }),
+    ).toBeTruthy();
     cleanup();
     show(page([]));
     expect(
       screen.getByText(
-        'This pack has no candidates yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.',
+        'A decision pack holds the candidates you put forward, with their scores and sources, for the hiring owner to decide on. This pack has no candidates yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.',
       ),
     ).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Go to ranking' }).getAttribute('href')).toBe(

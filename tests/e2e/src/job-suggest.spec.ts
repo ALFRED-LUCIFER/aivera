@@ -62,9 +62,9 @@ for (const theme of themes) {
     // Scenario: Remove and restore. One button toggles, so focus stays where the recruiter is.
     await page.getByRole('button', { name: 'Remove Product judgement' }).focus();
     await page.keyboard.press('Enter');
-    await expect(rowOf(page, 'Product judgement')).toContainText('Product judgement removed from this rubric.');
+    await expect(rowOf(page, 'Product judgement')).toContainText('Product judgement removed from this scoring guide.');
     // Read out by the step's polite region, which is on the page before the removal.
-    await expect(page.locator('output.sr-only')).toHaveText('Product judgement removed from this rubric.');
+    await expect(page.locator('output.sr-only')).toHaveText('Product judgement removed from this scoring guide.');
     const restore = page.getByRole('button', { name: 'Restore Product judgement' });
     await expect(restore).toBeFocused();
     // AIV-P1-165: the total is stated, as it is.

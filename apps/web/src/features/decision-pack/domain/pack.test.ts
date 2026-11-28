@@ -17,7 +17,7 @@ describe('byNeed', () => {
   });
 });
 
-// AIV-P1-165 section 13: the pack reads in order of backed score, and one line separates each member from the one above.
+// AIV-P1-165 section 13: the pack reads in order of evidence score, and one line separates each member from the one above.
 describe('byBackedScore and standing', () => {
   const [maria, priya, daniel] = [
     { name: 'Maria Santos', backedScore: 31, upperBound: 69 },
@@ -25,7 +25,7 @@ describe('byBackedScore and standing', () => {
     { name: 'Daniel Novak', backedScore: 55, upperBound: 78 },
   ];
 
-  it('orders by backed score, highest first, without changing the pack it was given', () => {
+  it('orders by evidence score, highest first, without changing the pack it was given', () => {
     const joined = [maria, priya, daniel];
     expect(byBackedScore(joined).map((m) => m.name)).toEqual(['Daniel Novak', 'Priya Nair', 'Maria Santos']);
     expect(joined[0]).toBe(maria);

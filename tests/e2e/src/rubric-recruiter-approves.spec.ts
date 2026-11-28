@@ -3,7 +3,7 @@ import { signIn } from './auth.ts';
 import { expectAccessible, pickJobTypeAndTitle, primaryButtons, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
-// AIV-P1-083 (ADR-014): the recruiter on a job approves its rubric. A recruiter alone in a fresh workspace with no
+// AIV-P1-083 (ADR-014): the recruiter on a job approves its scoring guide. A recruiter alone in a fresh workspace with no
 // hiring owner adds a job and approves its draft rubric themselves, from the keyboard, with no
 // "Return with a note" and no one contacted. Drafting answers from tests/e2e/ai-fixtures.json (senior-ai-engineer).
 // What approval writes (RubricApproved.v1, the audit as `recruiter`) is in tests/integration rubric-approval.test.ts.
@@ -22,12 +22,12 @@ async function addJob(page: Page, title: string, withOwner = false) {
   if (withOwner) await page.getByLabel('Hiring owner').selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Draft competencies' }).click();
   await expect(page.getByText('Weights total 100%')).toBeVisible();
-  await page.getByRole('button', { name: 'Save job and rubric' }).click();
+  await page.getByRole('button', { name: 'Save job and scoring guide' }).click();
   await expect(page.getByText(/^Job saved\./)).toBeFocused();
   await expect(
-    page.getByText('Next: approve the rubric on its page. Candidates are assessed only after that.'),
+    page.getByText('Next: approve the scoring guide on its page. Candidates are assessed only after that.'),
   ).toBeVisible();
-  // A job with no approved rubric links straight to its rubric page (jobsList.ts jobHref).
+  // A job with no approved rubric links straight to its scoring guide page (jobsList.ts jobHref).
   await page.goto('/app/jobs');
   return (await page.getByRole('link', { name: title }).getAttribute('href')) ?? '';
 }
@@ -74,28 +74,28 @@ for (const theme of themes) {
     await page.keyboard.press('Enter');
     await expect(claim).toBeVisible();
     await expectAccessible(page);
-    await expect(primaryButtons(page)).toHaveText(['Approve rubric']);
+    await expect(primaryButtons(page)).toHaveText(['Approve scoring guide']);
 
     // SAFETY: mutation check: hid the panel for 'recruiter' approvers (RubricEditable review = rubric.review only) -> this
     // test failed (no "ready for you to approve" heading)
     // AIV-P1-165 "Approving is confirmed and audited": the shared preview-confirm card, from the keyboard.
-    const approve = page.getByRole('button', { name: 'Approve rubric' });
+    const approve = page.getByRole('button', { name: 'Approve scoring guide' });
     await approve.focus();
     await page.keyboard.press('Enter');
-    const card = page.getByRole('dialog', { name: 'Preview: approve rubric version 1' });
+    const card = page.getByRole('dialog', { name: 'Preview: approve scoring guide version 1' });
     await expect(card.getByRole('listitem')).toHaveCount(6);
     await expect(card.getByRole('listitem').first()).toHaveText(/\d+% · Level \d of 5 · (Mandatory|Desirable)$/);
     await expect(card).toContainText('Nothing changes until you confirm.');
     await expect(card.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await expect(card.getByRole('button', { name: 'Confirm approval' })).toBeDisabled();
     await expectAccessible(page);
-    // Cancel: the rubric stays a draft (what cancelling writes, nothing, is the controller's unit test).
+    // Cancel: the scoring guide stays a draft (what cancelling writes, nothing, is the controller's unit test).
     await page.keyboard.press('Enter');
     await expect(card).toBeHidden();
     await expect(approve).toBeFocused();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Version 1 is ready for you to approve' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /^Competencies and rubric/ })).toContainText('Draft, version 1');
+    await expect(page.getByRole('link', { name: /^Competencies and scoring guide/ })).toContainText('Draft, version 1');
 
     // Confirm with a reason.
     await approve.focus();
@@ -109,7 +109,9 @@ for (const theme of themes) {
     ).toBeVisible();
     await expect(card).toBeHidden();
     await expect(approve).toHaveCount(0);
-    await expect(page.getByRole('link', { name: /^Competencies and rubric/ })).toContainText('Approved, version 1');
+    await expect(page.getByRole('link', { name: /^Competencies and scoring guide/ })).toContainText(
+      'Approved, version 1',
+    );
     // AIV-P1-165 "After approval, one next step": "Add CVs" is the page's one primary button.
     await expect(primaryButtons(page)).toHaveText(['Add CVs']);
     await expectAccessible(page);
@@ -117,7 +119,7 @@ for (const theme of themes) {
 }
 
 // Scenario: the hiring owner is contacted only when the recruiter chooses. Tariq (admin of "Approvals Co", whose hiring
-// owner is the Head of Engineering) sends a draft from its rubric page; the email itself is rubricEmails.test.ts.
+// owner is the Head of Engineering) sends a draft from its scoring guide page; the email itself is rubricEmails.test.ts.
 for (const theme of themes)
   test(`Scenario: The recruiter chooses to send a draft to the hiring owner (${theme})`, async ({
     page,
@@ -139,7 +141,7 @@ for (const theme of themes)
     ).toBeVisible();
     // Sent, it waits for the hiring owner; the recruiter may still approve it but never returns it to themselves.
     await expect(page.getByRole('heading', { name: 'Version 1 is with the hiring owner' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Approve rubric' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve scoring guide' })).toBeVisible();
     await expectAccessible(page);
     await expect(page.getByRole('button', { name: 'Return with a note' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Send to the hiring owner' })).toHaveCount(0);

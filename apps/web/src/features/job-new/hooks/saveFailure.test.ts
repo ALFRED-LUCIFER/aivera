@@ -89,7 +89,7 @@ describe('competency draft', () => {
   });
 });
 
-describe('Save job and rubric', () => {
+describe('Save job and scoring guide', () => {
   // SAFETY: mutation check: removed the try/catch around addJob in useNewJobController -> this test failed (the
   // rejection reached the error boundary)
   it.each([

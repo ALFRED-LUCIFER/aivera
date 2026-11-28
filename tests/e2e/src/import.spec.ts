@@ -29,7 +29,7 @@ async function openFromJobs(page: Page, title: string, approved = true) {
   await page.goto('/app/jobs');
   if (approved) await row(page, title).getByRole('link', { name: 'Add CVs' }).click();
   else {
-    // AIV-P1-165: a job whose rubric is not approved has "Approve the rubric" as its row button; Add CVs is its stage.
+    // AIV-P1-165: a job whose scoring guide is not approved has "Approve the scoring guide" as its row button; Add CVs is its stage.
     await row(page, title).getByRole('link', { name: title }).click();
     const stages = page.getByRole('navigation', { name: 'Stages of this job' });
     await stages.getByRole('link', { name: /^Add CVs/ }).click();
@@ -100,7 +100,9 @@ test('Scenario: The page for Senior AI Engineer', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 2, name: 'Add CVs' })).toBeVisible();
   // Demo is not an agency: the intro does not promise the client check.
   await expect(page.getByText(/a client has already seen/)).toHaveCount(0);
-  await expect(picker(page).locator('option:checked')).toHaveText('Senior AI Engineer · rubric approved, version 2');
+  await expect(picker(page).locator('option:checked')).toHaveText(
+    'Senior AI Engineer · scoring guide approved, version 2',
+  );
   await expect(page.getByRole('heading', { level: 3, name: 'From CV files' })).toBeVisible();
   await expect(
     page.getByText(
@@ -114,22 +116,27 @@ test('Scenario: The page for Senior AI Engineer', async ({ page }) => {
   await expect(stages.getByRole('link', { name: /^Add CVs/ })).toHaveText(/^Add CVs(Not started|\d+ imported)$/);
 });
 
-test('Scenario: Importing into a job whose rubric is waiting', async ({ page }) => {
+test('Scenario: Importing into a job whose scoring guide is waiting', async ({ page }) => {
   await signIn(page, { email: creator });
   await openFromJobs(page, 'Platform Engineer', false);
   const from = new URL(page.url()).pathname;
-  await picker(page).selectOption({ label: 'Staff ML Engineer · rubric waiting for approval' });
+  await picker(page).selectOption({ label: 'Staff ML Engineer · scoring guide waiting for approval' });
   await expect(page).toHaveTitle('Staff ML Engineer: Add CVs · Credalent');
   // Scenario: No candidate data in the URL: the opaque job id, nothing else.
   const url = new URL(page.url());
   expect(url.pathname).toMatch(IMPORT_PATH);
   expect(url.pathname).not.toBe(from);
   expect(url.search).toBe('');
-  await expect(picker(page).locator('option:checked')).toHaveText('Staff ML Engineer · rubric waiting for approval');
+  await expect(picker(page).locator('option:checked')).toHaveText(
+    'Staff ML Engineer · scoring guide waiting for approval',
+  );
   await expect(
-    page.getByText('For a job whose rubric is still waiting, people are added now and assessed once it is approved.', {
-      exact: false,
-    }),
+    page.getByText(
+      'For a job whose scoring guide is still waiting, people are added now and assessed once it is approved.',
+      {
+        exact: false,
+      },
+    ),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add CVs' })).toBeVisible();
 });
@@ -160,7 +167,7 @@ test('Scenario: The header button opens the dialog on the job page', async ({ pa
   const stages = page.getByRole('navigation', { name: 'Stages of this job' });
   for (const [stage, title] of [
     [/^Evidence and ranking/, 'Evidence and ranking'],
-    [/^Competencies and rubric/, 'Competencies and rubric'],
+    [/^Competencies and scoring guide/, 'Competencies and scoring guide'],
   ] as const) {
     await stages.getByRole('link', { name: stage }).click();
     await expect(page).toHaveTitle(`Senior AI Engineer: ${title} · Credalent`);
@@ -270,7 +277,7 @@ test('Scenario: A job-scoped member cannot bring candidates in: the message, no 
   // Nor any way in from the job's header.
   await page
     .getByRole('navigation', { name: 'Stages of this job' })
-    .getByRole('link', { name: /^Competencies and rubric/ })
+    .getByRole('link', { name: /^Competencies and scoring guide/ })
     .click();
   await expect(page.getByRole('button', { name: 'Add CVs' })).toHaveCount(0);
 });

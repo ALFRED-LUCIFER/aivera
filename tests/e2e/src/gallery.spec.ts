@@ -78,7 +78,7 @@ for (const theme of themes) {
       await page.keyboard.press('Escape');
 
       await page.getByRole('button', { name: 'Show toast' }).click();
-      const toast = page.getByRole('status').filter({ hasText: 'Rubric saved' });
+      const toast = page.getByRole('status').filter({ hasText: 'Scoring guide saved' });
       await expect(toast).toBeVisible();
       await expectAccessible(page);
       await page.getByRole('button', { name: 'Close' }).click();

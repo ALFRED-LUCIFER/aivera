@@ -39,7 +39,7 @@ import {
 //   word shown is quoted evidence, and the profile has the rest;
 // - a competency resting only on claims shows the quoted line first, then one status line: the strength the profile
 //   shows for the same line (the evidence card's lead, e.g. "Supporting") and "Claim. Counts 0 against N." (AGENTS.md
-//   1.6). "Claim awaiting validation" is said once, under the column's score, in neutral ink, not as a chip in every
+//   1.6). "Claim, not yet shown in work" is said once, under the column's score, in neutral ink, not as a chip in every
 //   cell (AIV-P1-165 §10). The artboard draws such a cell as "Supporting · 1 against 2" with the chip;
 // - "Awaiting live defence" reads "To check in interview", as every provenance tag does (evidence.provenance);
 // - the subtitle counts in figures ("The same 6 competencies"), as every count in the product does, not "six";
@@ -211,6 +211,7 @@ export function Compare({
                           backedLabel={(backed) => t('score.backed', { backed })}
                           captionLabel={(backed, upTo) => t('score.backedUpToCompact', { backed, upTo })}
                           upToLabel={(upTo) => t('score.upToCompact', { upTo })}
+                          scaleLabel={(score) => t('score.ofHundred', { score })}
                           unavailableLabel={t('score.unavailable')}
                         />
                       ) : (
@@ -219,7 +220,7 @@ export function Compare({
                           <ValueBasis basis="not-available" label={t('ranking.notYetAvailable')} />
                         </span>
                       )}
-                      {/* Once per column, in neutral ink: what its claim-only cells are ("Claim awaiting validation",
+                      {/* Once per column, in neutral ink: what its claim-only cells are ("Claim, not yet shown in work",
                           "To check in interview"); each such cell then says only that it counts 0. */}
                       {claimKinds(column).map((provenance) => (
                         <span key={provenance} className="text-meta text-text-2">

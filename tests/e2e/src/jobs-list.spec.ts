@@ -13,10 +13,10 @@ test('Scenario: The seeded workspace shows five jobs', async ({ page }) => {
   await signIn(page, { email: AP });
   await page.goto('/app/jobs');
   // "Needs your action" counts only what is known: the draft rubric. Packs and evidence requests are not built yet.
-  for (const name of ['All 5', 'Needs your action 1', 'Rubric not approved 1'])
+  for (const name of ['All 5', 'Needs your action 1', 'Scoring guide not approved 1'])
     await expect(page.getByRole('radio', { name })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
-  await expect(page.getByText('Every job runs on an approved rubric.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Every job runs on an approved scoring guide:', { exact: false })).toBeVisible();
 
   const sae = row(page, 'Senior AI Engineer');
   await expect(sae).toContainText('Engineering · DIFC, Dubai');
@@ -38,29 +38,28 @@ test('Scenario: The seeded workspace shows five jobs', async ({ page }) => {
   await expect(sae.getByRole('link', { name: 'Add CVs' })).toHaveAttribute('href', /^\/app\/jobs\/[0-9a-f-]+\/import$/);
 });
 
-test('Scenario: A job without an approved rubric is not assessed', async ({ page }) => {
+test('Scenario: A job without an approved scoring guide is not assessed', async ({ page }) => {
   await signIn(page, { email: AP });
   await page.goto('/app/jobs');
   await expect(row(page, 'Senior Product Designer').getByRole('cell')).toHaveText([
     'Senior Product DesignerDesign · Abu Dhabi',
     'Design Director',
-    'Defining rubric',
+    'Writing the scoring guide',
     // AIV-P1-165: a zero count is "0", with no "Observed" chip.
     '0',
-    'Starts after rubric approval',
+    'Starts after scoring guide approval',
     'Draft, needs approval',
-    'Approve the rubric',
+    'Approve the scoring guide',
   ]);
-  await expect(row(page, 'Senior Product Designer').getByRole('link', { name: 'Approve the rubric' })).toHaveAttribute(
-    'href',
-    /\/rubric$/,
-  );
+  await expect(
+    row(page, 'Senior Product Designer').getByRole('link', { name: 'Approve the scoring guide' }),
+  ).toHaveAttribute('href', /\/rubric$/);
   await expect(
     row(page, 'Senior Product Designer').getByRole('link', { name: 'Senior Product Designer' }),
   ).toHaveAttribute('href', /\/rubric$/);
 });
 
-// mutation check: made the rubricNotApproved filter match every row -> this test failed (the tab read "Rubric not approved 5")
+// mutation check: made the rubricNotApproved filter match every row -> this test failed (the tab read "Scoring guide not approved 5")
 test('Scenario: Filter to rubrics not approved, by keyboard, kept in the URL', async ({ page }) => {
   await signIn(page, { email: AP });
   await page.goto('/app/jobs');
@@ -70,14 +69,14 @@ test('Scenario: Filter to rubrics not approved, by keyboard, kept in the URL', a
   await expect(page.getByRole('radio', { name: 'All 5' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: 'Rubric not approved 1' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Scoring guide not approved 1' })).toBeChecked();
   await expect(page).toHaveURL(/\?filter=rubricNotApproved$/);
   const links = page.getByRole('table', { name: 'Jobs' }).getByRole('link');
-  await expect(links).toHaveText(['Senior Product Designer', 'Approve the rubric']);
+  await expect(links).toHaveText(['Senior Product Designer', 'Approve the scoring guide']);
   await page.reload();
-  await expect(links).toHaveText(['Senior Product Designer', 'Approve the rubric']);
+  await expect(links).toHaveText(['Senior Product Designer', 'Approve the scoring guide']);
   // Tab moves on from the tabs into the table, to the job's link.
-  await page.getByRole('radio', { name: 'Rubric not approved 1' }).focus();
+  await page.getByRole('radio', { name: 'Scoring guide not approved 1' }).focus();
   await page.keyboard.press('Tab');
   await expect(links.first()).toBeFocused();
 });

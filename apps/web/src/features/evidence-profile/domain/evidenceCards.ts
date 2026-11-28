@@ -95,7 +95,7 @@ const stronger = (a: EvidenceItemView, b: EvidenceItemView) =>
   STRENGTHS.indexOf(a.strength) - STRENGTHS.indexOf(b.strength);
 
 // SAFETY: an interviewer's word is stored as submitted work but is neither the candidate's nor checked: it never reads
-// "Candidate-submitted" or "Independently corroborated" (AGENTS.md 1.6).
+// "Sent by the candidate" or "Confirmed by a second source" (AGENTS.md 1.6).
 const shown = (i: EvidenceItemView): ShownProvenance =>
   i.source.kind === 'interview_note' && (i.provenance === 'submitted' || i.provenance === 'corroborated')
     ? 'interviewer'
@@ -150,7 +150,7 @@ export function evidenceCards(
         id: i.id,
         excerpt: i.excerpt,
         // SAFETY: the highlighter marks only what the proven level rests on; a claim is never highlighted, whatever
-        // its strength (a CV line is stored as Supporting, "Claim awaiting validation").
+        // its strength (a CV line is stored as Supporting, "Claim, not yet shown in work").
         highlighted: backs && i.provenance !== 'claim',
         own:
           lead && (i.strength !== lead.strength || shown(i) !== shown(lead))

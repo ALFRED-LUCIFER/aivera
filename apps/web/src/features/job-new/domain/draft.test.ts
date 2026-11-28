@@ -45,7 +45,7 @@ describe('excerptOf', () => {
 });
 
 describe('toDraftCompetency', () => {
-  it('keeps the rubric fields and turns each citation into an excerpt', () => {
+  it('keeps the scoring guide fields and turns each citation into an excerpt', () => {
     const start = description.indexOf('ship and run');
     const drafted = toDraftCompetency(description, {
       name: 'LLM systems in production',
@@ -95,7 +95,7 @@ const row = (id: string, change: Partial<DraftRow> = {}): DraftRow => ({
   ...change,
 });
 
-describe('Saving the rubric (AIV-P1-010)', () => {
+describe('Saving the scoring guide (AIV-P1-010)', () => {
   // SAFETY: mutation check: rowErrors skipped the name check -> this test failed (a nameless row could be saved)
   it('names each kept row to fix: no name, or a weight that is not a whole percent from 1 to 100', () => {
     const rows = [
@@ -203,7 +203,7 @@ describe("Scenario: The pack's core competencies are suggested", () => {
     expect(toDetectedIndustry(text, null)).toEqual({ industry: null, regions: [] });
   });
 
-  it('every pack competency and hint passes the rubric the server reads', () => {
+  it('every pack competency and hint passes the scoring guide the server reads', () => {
     for (const key of ['payments_fintech', 'healthcare', 'telecom'] as const) {
       const rows = ids(packCompetencies(CATALOGUE_V1, key, 'software_engineering', ['uae', 'ksa', 'india']));
       expect(parseRubric(rubricJson(rows))).toHaveLength(rows.length);

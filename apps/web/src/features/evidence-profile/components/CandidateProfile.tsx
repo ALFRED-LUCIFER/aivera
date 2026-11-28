@@ -283,7 +283,7 @@ function FitBlock({
         <ValueBasis basis="not-available" label={t('ranking.notYetAvailable')} />
       </p>
     );
-  // "68 backed by evidence · up to 84 if their two open claims hold · meets the job's need on 4 of 6 competencies · rank 1 of 64"
+  // "68 of 100 backed by evidence · up to 84 if their two open claims hold · at the needed level on 4 of 6 competencies · rank 1 of 64"
   const line = (backed: number, upTo?: number) =>
     [
       t('score.backed', { backed }),
@@ -310,6 +310,7 @@ function FitBlock({
             backedLabel={(backed) => line(backed)}
             captionLabel={line}
             upToLabel={(upTo) => t('score.upToCompact', { upTo })}
+            scaleLabel={(score) => t('score.ofHundred', { score })}
             unavailableLabel={t('score.unavailable')}
           />
         </span>
