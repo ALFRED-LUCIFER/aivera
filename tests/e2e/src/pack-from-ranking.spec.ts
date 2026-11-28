@@ -470,7 +470,7 @@ test('AIV-P2-011 Scenarios: the role and its weights, a card citing its evidence
   // says they are level (the order by backed score is proven in pack.test.ts and loadPack.test.ts).
   const top = page.getByRole('region', { name: 'Summary' });
   await expect(top.getByRole('listitem')).toHaveText([
-    /^Sara Al Qahtani · 55 backed by evidence · up to \d+ if claims holdHighest backed score in this pack\.Strength: The candidate authored 301 of 340 commits in rag-service\. · Source: rag-serviceRisk: Retrieval and evaluation rests on a claim with nothing to inspect\. · Source: CV$/,
+    /^Sara Al Qahtani · 55 backed by evidence · up to \d+ if claims holdHighest backed score in this pack\.Strength: The candidate authored 301 of 340 commits in rag-service\. · Source: rag-serviceRisk: Retrieval and evaluation rests on a claim with nothing to inspect\. · Source: CV · Claim awaiting validation$/,
     /^Arjun Menon · 55 backed by evidence · up to \d+ if claims holdLevel with Sara Al Qahtani on backed score\. Listed in the order they joined the pack\.Summary unavailable$/,
     /^Huda Al Mansoori · .*Level with Arjun Menon on backed score\./,
     /^Daniel Novak · .*Level with Huda Al Mansoori on backed score\./,

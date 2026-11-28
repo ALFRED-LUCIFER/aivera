@@ -57,7 +57,7 @@ const withJobs = async <T>(work: (jobs: JobsContract, ctx: WorkspaceContext) => 
 test.beforeAll(async () => {
   const stamp = Date.now();
   creator = `omar.agency+duplicate-${stamp}@example.com`;
-  ({ workspaceId, creatorUserId } = await approvedWorkspace(creator, `Gulf Talent ${stamp}`));
+  ({ workspaceId, creatorUserId } = await approvedWorkspace(creator, `Duplicate Agency ${stamp}`));
   const db = createDb(databaseUrl, { max: 1 });
   try {
     const audit = createAudit(db);
