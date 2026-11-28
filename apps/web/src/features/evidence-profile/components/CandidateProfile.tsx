@@ -20,10 +20,13 @@ import type { ProfileActions } from '../domain/actions.ts';
 import type { CvRetryView, CvView } from '../domain/cvStatus.ts';
 import type { NameView } from '../domain/name.ts';
 import { evidenceAnchor, SECTIONS, type Fit, type ProfileData } from '../domain/profile.ts';
+import type { HistoryView, RolesView } from '../domain/history.ts';
+import { AcrossJobs } from './AcrossJobs.tsx';
 import { AgainstNeed } from './AgainstNeed.tsx';
 import { CorrectName } from './CorrectName.tsx';
 import { CvStatusLine } from './CvStatusLine.tsx';
 import { EvidenceCards } from './EvidenceCards.tsx';
+import { ScoreHistory } from './ScoreHistory.tsx';
 
 // AIV-P1-043: the top of the candidate evidence profile, from the Candidate artboard
 // (docs/01-design/artboards/Candidate.dc.html): breadcrumb, name, subtitle, the fit block and "Why she is ranked here".
@@ -69,7 +72,8 @@ import { EvidenceCards } from './EvidenceCards.tsx';
 //   artboard does not draw;
 // - "Needs live verification" is the page's `children`, SuggestedQuestions (AIV-P1-113), headed "Interview questions"
 //   (AIV-P1-165 §11), with its own deviations;
-// - no "Interview history and score changes" or "Across your roles": AIV-P1-046 (#110);
+// - "Interview history and score changes" (ScoreHistory) and "Across your roles" (AcrossJobs, headed "Across your
+//   jobs") are full-width cards under "Interview questions", not a right column (AIV-P1-046), each with its own deviations;
 // - no Credalent assistant panel or "Ask Credalent": AIV-P2-028 (#142); the sidebar, search and top bar are the shell's.
 
 export type CandidateProfileView =
@@ -83,6 +87,8 @@ export function CandidateProfile({
   rename,
   banner,
   children,
+  history,
+  roles,
 }: {
   view: CandidateProfileView;
   /** The server's answer to whether this member may open Candidates (all jobs). */
@@ -97,6 +103,10 @@ export function CandidateProfile({
   banner?: ReactNode;
   /** "Interview questions"; absent when the candidate has no result on the approved rubric. */
   children?: ReactNode;
+  /** "Interview history and score changes" (AIV-P1-046), newest first; none drawn while it is empty. */
+  history?: HistoryView | null | undefined;
+  /** "Across your jobs" (AIV-P1-046): the jobs the member may see that the person applied to. */
+  roles?: RolesView | null | undefined;
 }) {
   const t = useTranslations();
   if (view.status !== 'ready')
@@ -157,7 +167,9 @@ export function CandidateProfile({
                 section === 'fit' ||
                 (section === 'needs' && view.needs.length > 0) ||
                 (section === 'evidence' && (view.competencies.length > 0 || view.notes.length > 0)) ||
-                (section === 'questions' && Boolean(children)),
+                (section === 'questions' && Boolean(children)) ||
+                (section === 'history' && Boolean(history?.length)) ||
+                (section === 'roles' && Boolean(roles?.jobs.length)),
             ).map((section) => (
               <li key={section}>
                 <a
@@ -213,6 +225,10 @@ export function CandidateProfile({
         <EvidenceCards cards={view.competencies} notes={view.notes} />
       )}
       {children}
+      {history && history.length > 0 && (
+        <ScoreHistory steps={history} title={t('candidateProfile.history.title')} headingId="history" />
+      )}
+      {roles && roles.jobs.length > 0 && <AcrossJobs roles={roles} />}
     </div>
   );
 }

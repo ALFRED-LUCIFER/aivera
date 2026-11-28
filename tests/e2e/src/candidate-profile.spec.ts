@@ -105,7 +105,7 @@ for (const theme of themes) {
     await expect(page.getByText('Senior AI Engineer · New', { exact: true })).toBeVisible();
 
     await expect(page.getByRole('heading', { level: 2, name: 'Fit for Senior AI Engineer' })).toBeVisible();
-    await expect(page.getByText('68', { exact: true })).toBeVisible();
+    await expect(page.locator('section:has(> #fit)').getByText('68', { exact: true })).toBeVisible();
     await expect(page.getByText(FIT, { exact: true })).toBeVisible();
     // The bar's text equivalent is the same line.
     await expect(page.getByRole('img', { name: FIT })).toBeVisible();
@@ -144,7 +144,9 @@ for (const theme of themes) {
     await expect(page.getByRole('heading', { level: 1, name: 'Sara Al Qahtani' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect(page.getByText('Staff Backend Engineer · New', { exact: true })).toBeVisible();
-    await expect(page.getByText('Jobs without an approved scoring guide are not assessed.')).toBeVisible();
+    await expect(
+      page.locator('section:has(> #fit)').getByText('Jobs without an approved scoring guide are not assessed.'),
+    ).toBeVisible();
     // No score and no explanation are shown for a job that assesses nobody yet.
     await expect(page.getByText(/backed by evidence/)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Why they are ranked here' })).toHaveCount(0);

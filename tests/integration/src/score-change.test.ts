@@ -698,3 +698,46 @@ describe('Who may preview and apply', () => {
     expect(table).toEqual({ owner: 'aivera_migrator', rls: true, forced: true });
   });
 });
+
+// The audit log keeps its own clock here (createAudit(app)), so entry times are not NOW.
+describe('Scenario: Score history with reasons (AIV-P1-046)', () => {
+  it('reads the applied interview back as one step, newest first, with each strength, note and the backed score', async () => {
+    const d = await daniel();
+    const changes: [string, Rating][] = [
+      [RETRIEVAL, 'clearly_shown'],
+      [COST, 'strongly_shown'],
+    ];
+    await apply(d, (await preview(d, { changes })).previewId, { changes });
+    expect(await as(LINA, w1, (ctx) => assessment.scoreHistory(ctx, d.candidateId, sae))).toEqual([
+      {
+        kind: 'interview',
+        at: expect.any(Date),
+        actorId: AYESHA,
+        interviewId: d.interviewId,
+        from: 55,
+        to: 82,
+        changes: [
+          { competencyId: RETRIEVAL, from: 'supporting', to: 'medium', note: 'Defended the design in detail' },
+          { competencyId: COST, from: null, to: 'medium', note: 'Defended the design in detail' },
+        ],
+      },
+      { kind: 'assessed', at: expect.any(Date), actorId: AYESHA, from: null, to: 55 },
+    ]);
+  });
+
+  it('Scenario: No history yet: a candidate assessed once has only "Evidence assessed" with the first backed score', async () => {
+    const d = await daniel();
+    expect(await as(AYESHA, w1, (ctx) => assessment.scoreHistory(ctx, d.candidateId, sae))).toEqual([
+      { kind: 'assessed', at: expect.any(Date), actorId: AYESHA, from: null, to: 55 },
+    ]);
+  });
+
+  // SAFETY: mutation check: removed the authorize call from scoreHistory -> this test failed (Noor read the history)
+  it('an interviewer granted only another job is refused, and another workspace reads nothing', async () => {
+    const d = await daniel();
+    await expect(as(NOOR, w1, (ctx) => assessment.scoreHistory(ctx, d.candidateId, sae))).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    expect(await as(AYESHA, w2, (ctx) => assessment.scoreHistory(ctx, d.candidateId, sae))).toEqual([]);
+  });
+});

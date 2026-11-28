@@ -14,7 +14,7 @@ export const evidenceAnchor = (itemId: string) => `evidence-${itemId}`;
  * The profile's sections, in page order: each id is its heading's element id, which "On this page" links to and moves
  * focus to (AIV-P1-165 §11).
  */
-export const SECTIONS = ['fit', 'needs', 'evidence', 'questions'] as const;
+export const SECTIONS = ['fit', 'needs', 'evidence', 'questions', 'history', 'roles'] as const;
 
 /** How the candidate fits the job: nothing is assessed before a rubric is approved, and not everyone is scored yet. */
 export type Fit =

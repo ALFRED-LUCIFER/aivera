@@ -40,7 +40,7 @@ import { LimitLine, Standing } from './Standing.tsx';
 //   ticket's deliverable, which the artboard does not draw. Neutral ink, no highlighter, no action. Text hidden in the
 //   file is one line per source with a count and no excerpt, so a layout quirk never reads as an accusation (AIV-P1-165);
 // - the section is full width, not beside a right column: "Needs live verification" sits under it (AIV-P1-113), and
-//   "Interview history and score changes" and "Across your roles" are AIV-P1-046 (#110);
+//   then "Interview history and score changes" and "Across your roles" (AIV-P1-046);
 // - the padding is the shared Card's 16 px, not 20 px, and a competency name is the 16 px card size, not 15 px:
 //   @credalent/ui and the tokens have neither;
 // - AIV-P1-118: a repository Credalent read from the GitHub profile a CV links reads "github.com/…/rag-notebook · from

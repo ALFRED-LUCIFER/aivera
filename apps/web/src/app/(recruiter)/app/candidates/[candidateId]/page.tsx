@@ -2,6 +2,7 @@ import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n
 import type { Metadata } from 'next';
 import { forbidden, notFound } from 'next/navigation';
 import { interviewAction, neighbours, primaryAction } from '@/features/evidence-profile/domain/actions.ts';
+import { loadHistory, loadRoles } from '@/features/evidence-profile/services/loadHistory.ts';
 import { loadProfile } from '@/features/evidence-profile/services/loadProfile.ts';
 import { loadQuestions } from '@/features/evidence-profile/services/loadQuestions.ts';
 import { loadRanking } from '@/features/ranking/services/loadRanking.ts';
@@ -50,7 +51,15 @@ export default async function CandidateProfilePage({
     ...neighbours(listed?.rows ?? [], candidateId, profile.jobId),
   };
   return (
-    <ProfileLive profile={profile} candidateId={candidateId} linkCandidates={await mayOpen('candidates')} next={next}>
+    <ProfileLive
+      profile={profile}
+      candidateId={candidateId}
+      linkCandidates={await mayOpen('candidates')}
+      next={next}
+      // Read only after the profile's own checks passed (AIV-P1-046); each read authorises its jobs again.
+      history={await loadHistory(candidateId, profile.jobId)}
+      roles={await loadRoles(candidateId)}
+    >
       {questions && (
         // Keyed by candidate and job: another job's profile (only `?job=` changes) starts from its own stored set.
         <ProfileQuestions
