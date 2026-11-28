@@ -267,7 +267,7 @@ describe('Scenario: A shipped product link is read', () => {
     expect(doc.items.map(({ provenance, strength, limit }) => ({ provenance, strength, limit }))).toEqual([
       { provenance: 'submitted', strength: 'medium', limit: `${LABEL} supplied, authorship unverified.` },
     ]);
-    expect(en.evidence.provenance['submitted']).toBe('Candidate-submitted');
+    expect(en.evidence.provenance['submitted']).toBe('Sent by the candidate');
     expect(doc.requests).toEqual([`${PUBLIC} ${SHOP}/robots.txt`, `${PUBLIC} ${SHOP}/merchant-assistant`]);
   });
 });
