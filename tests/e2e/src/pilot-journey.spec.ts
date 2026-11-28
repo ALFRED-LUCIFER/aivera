@@ -144,7 +144,9 @@ async function press(target: ReturnType<Page['getByRole']>, then: () => Promise<
 }
 
 test('The whole pilot path, in light and dark with axe clean, and nothing is sent', async ({ page }) => {
-  test.slow();
+  // 23 states, each axe-scanned in light and dark (46 passes): at 90 s a loaded CI shard stopped it at lines 290 and 325
+  // (run 46193618103). shortcut: 180 s keeps two tries inside the shard's 20-minute cap, until the gallery shards are rebalanced.
+  test.setTimeout(180_000);
   const stamp = Date.now();
   const admin = `ayesha+journey-${stamp}@example.com`;
   const { workspaceId, creatorUserId } = await approvedWorkspace(admin, `Journey ${stamp}`);
