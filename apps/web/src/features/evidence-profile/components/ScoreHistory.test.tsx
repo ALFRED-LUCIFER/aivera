@@ -43,9 +43,9 @@ describe('ScoreHistory', () => {
       'LLM systems in production: Supporting to Medium. Walked through the refusal path.',
     );
     expect(round?.textContent).toContain('Cost and reliability: no change. Could not produce figures in the call.');
-    expect(round?.textContent).toContain('Backed score 55 to 67.');
+    expect(round?.textContent).toContain('Evidence score 55 to 67, out of 100.');
     expect(assessed?.textContent).toContain('Evidence assessed · 10 Nov 2026');
-    expect(assessed?.textContent).toContain('First assessment. Backed score 55.');
+    expect(assessed?.textContent).toContain('First assessment. Evidence score 55 of 100.');
     // The profile names nobody; the Audit trail does.
     expect(screen.queryByText(/by /)).toBeNull();
   });
@@ -107,7 +107,7 @@ describe('AcrossJobs', () => {
       '/app/candidates/c-sara?job=j-backend',
     );
     // Scenario: A role without an approved rubric.
-    expect(design?.textContent).toContain('Not assessed: rubric not approved');
+    expect(design?.textContent).toContain('Not assessed: scoring guide not approved');
   });
 
   it('marks no best fit with one scored job', () => {

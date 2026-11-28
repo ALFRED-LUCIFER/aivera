@@ -198,10 +198,10 @@ for (const theme of themes) {
     await expect(steps).toHaveCount(2);
     await expect(steps.first()).toContainText(/^Round 1 · \d{1,2} \w{3} \d{4}/);
     await expect(steps.first()).toContainText(`Retrieval and evaluation: Supporting to Medium. ${NOTE}`);
-    await expect(steps.first()).toContainText('Backed score 55 to 67.');
+    await expect(steps.first()).toContainText('Evidence score 55 to 67, out of 100.');
     // Scenario: No history yet, as it was before the interview: only "Evidence assessed" with the first backed score.
     await expect(steps.last()).toContainText('Evidence assessed');
-    await expect(steps.last()).toContainText('First assessment. Backed score 55.');
+    await expect(steps.last()).toContainText('First assessment. Evidence score 55 of 100.');
 
     const jobs = region(page, 'Across your jobs');
     await expect(jobs).toContainText('One profile, however many jobs they apply to. They applied to 3 of your 3.');
@@ -211,7 +211,7 @@ for (const theme of themes) {
     await expect(job('Staff Backend Engineer')).toContainText('Staff Backend Engineer · rank 1 of 1');
     await expect(job('Staff Backend Engineer')).not.toContainText('best fit');
     // Scenario: A role without an approved rubric.
-    await expect(job('Senior Product Designer')).toContainText('Not assessed: rubric not approved');
+    await expect(job('Senior Product Designer')).toContainText('Not assessed: scoring guide not approved');
     await expectAccessible(page);
 
     // The scorecard page's Audit trail: the same history, with who made each change.
@@ -221,7 +221,7 @@ for (const theme of themes) {
       /· \d{1,2} \w{3} \d{4}, \d{2}:\d{2} \([^)]+\) · by you/,
     );
     await expect(trail.getByRole('listitem').first()).toContainText(NOTE);
-    await expect(trail.getByRole('listitem').first()).toContainText('Backed score 55 to 67.');
+    await expect(trail.getByRole('listitem').first()).toContainText('Evidence score 55 to 67, out of 100.');
     await expect(trail.getByRole('listitem').last()).toContainText('· by you');
     await expectAccessible(page);
   });

@@ -12,11 +12,11 @@ import type { RolesView } from '../domain/history.ts';
 // - "roles" read "jobs" and "she" reads "they": the catalogue never calls a job a role (packages/i18n/test/copy.test.ts)
 //   and a person's gender is not recorded;
 // - each job's title links to the person's profile for that job, which the artboard does not draw;
-// - "3 of 6 competencies backed" reads "meets the job's need on 3 of 6 competencies", the profile's own line: the
+// - "3 of 6 competencies backed" reads "at the needed level on 3 of 6 competencies", the profile's own line: the
 //   ranking counts competencies at the job's need, not ones with any backing;
 // - "rank 1 of 64" counts the candidates the job's ranking lists, as the profile's fit line does; the numbers are the
 //   formula's, not the artboard's illustrative 68 and 46 (owner decision, #404);
-// - a job without an approved rubric reads "Not assessed: rubric not approved", and an applicant not yet scored "Not
+// - a job without an approved rubric reads "Not assessed: scoring guide not approved" (plain words, AIV-P1-165 §15), and an applicant not yet scored "Not
 //   yet scored" with its basis, which the artboard does not draw (the ticket, AGENTS.md 1.7);
 // - no "Not yet submitted to any client" chip: client submission tracking is AIV-P2-013;
 // - the padding is the shared Card's 16 px, not 20 px: @credalent/ui has no other.
@@ -71,6 +71,7 @@ export function AcrossJobs({ roles }: { roles: RolesView }) {
                     backedLabel={(backed) => t('score.backed', { backed })}
                     captionLabel={(backed, upTo) => t('score.backedUpToCompact', { backed, upTo })}
                     upToLabel={(upTo) => t('score.upToCompact', { upTo })}
+                    scaleLabel={(score) => t('score.ofHundred', { score })}
                     unavailableLabel={t('score.unavailable')}
                   />
                   <span className="text-meta text-text-2 tabular-nums">

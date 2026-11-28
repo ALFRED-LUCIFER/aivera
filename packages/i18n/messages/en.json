@@ -2230,21 +2230,21 @@
       "byYou": "· by you",
       "byMember": "· by {name}",
       "byUnknown": "· by a former member",
-      "first": "First assessment. Backed score {to}.",
-      "moved": "Backed score {from} to {to}.",
-      "unchanged": "Backed score unchanged at {to}.",
+      "first": "First assessment. Evidence score {to} of 100.",
+      "moved": "Evidence score {from} to {to}, out of 100.",
+      "unchanged": "Evidence score unchanged at {to} of 100.",
       "change": "{name}: {from} to {to}.",
       "noChange": "{name}: no change.",
       "noStrength": "No evidence",
-      "unknownCompetency": "A competency no longer in the rubric"
+      "unknownCompetency": "A competency no longer in the scoring guide"
     },
     "roles": {
       "title": "Across your jobs",
       "intro": "One profile, however many jobs they apply to. They applied to {applied} of your {total}.",
       "best": "· best fit, rank {rank} of {ranked}",
       "rank": "· rank {rank} of {ranked}",
-      "notAssessed": "Not assessed: rubric not approved",
-      "footer": "Scores are specific to each job's rubric. Jobs without an approved rubric are not assessed."
+      "notAssessed": "Not assessed: scoring guide not approved",
+      "footer": "Scores are specific to each job's scoring guide. Jobs without an approved scoring guide are not assessed."
     }
   },
   "suggestedQuestions": {
