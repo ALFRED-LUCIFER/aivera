@@ -252,6 +252,26 @@ test('Scenario: "Try again" on a failed CV, by keyboard, reads that CV again', a
 });
 
 for (const theme of themes) {
+  test(`Scenario: the profile of a CV the content filter refused says to read it, with no retry; axe (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email: creator });
+    await page.goto(`/app/candidates/${ids['R']}?job=${jobId}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Unnamed applicant');
+    await expect(
+      page.getByText(
+        'Not read automatically: this CV contains instructions aimed at the AI. Open the CV and review it yourself.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Try again/ })).toHaveCount(0);
+    await expectAccessible(page);
+  });
+}
+
+for (const theme of themes) {
   test(`Scenario: the profile of a CV that could not be assessed offers "Try again"; axe (${theme})`, async ({
     page,
     context,

@@ -579,7 +579,7 @@ export const evidenceGap = evidence
   )
   .enableRLS();
 
-// A CV parse (AIV-P1-025): pending until the worker has read the clean file; then parsed, unreadable, refused or failed.
+// A CV parse (AIV-P1-025): pending until the worker has read the clean file; then waiting, parsed, unreadable, refused or failed.
 export const cvParse = evidence
   .table(
     'cv_parse',

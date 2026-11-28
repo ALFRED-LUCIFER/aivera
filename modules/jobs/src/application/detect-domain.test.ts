@@ -30,10 +30,17 @@ const payments = {
   regions: [{ region: 'uae', citations: [{ sourceId: 'S2', quote: 'DIFC, Dubai' }] }],
 };
 
-/** The fake model, recording every prompt it was sent; `budgetLimit` 0 means the workspace's budget is spent. */
-function setup(completion: unknown, budgetLimit = 1_000_000) {
+/**
+ * The fake model, recording every prompt it was sent; `budgetLimit` 0 means the workspace's budget is spent;
+ * `fixtures` answer a prompt holding their text (Azure's content-filter refusal, AIV-P1-136).
+ */
+function setup(
+  completion: unknown,
+  budgetLimit = 1_000_000,
+  fixtures?: NonNullable<Parameters<typeof fakeProvider>[0]>['fixtures'],
+) {
   const prompts: string[] = [];
-  const fake = fakeProvider({ completion: JSON.stringify(completion) });
+  const fake = fakeProvider({ completion: JSON.stringify(completion), ...(fixtures && { fixtures }) });
   const provider: AiProvider = {
     ...fake,
     languageModel: (deployment) => {
@@ -112,6 +119,20 @@ describe('Scenario: Invented domains and citations are rejected', () => {
     expect(schema.safeParse({ ...payments, industry: { domain: 'payments_fintech', citations: [] } }).success).toBe(
       false,
     );
+  });
+
+  // SAFETY: mutation check: removed ContentFiltered from detectDomain's catch -> this test failed (ContentFiltered thrown)
+  it('a description the content filter refuses is no detection, after one request (AIV-P1-136)', async () => {
+    const body = JSON.stringify({
+      error: { code: 'content_filter', innererror: { content_filter_result: { jailbreak: { filtered: true } } } },
+    });
+    const { detection, prompts } = setup(payments, undefined, [{ when: 'DIFC, Dubai', status: 400, body }]);
+    expect(await detection.detectDomain(workspaceId, input, CATALOGUE_V1)).toEqual({
+      domain: 'none',
+      citations: [],
+      regions: [],
+    });
+    expect(prompts).toHaveLength(1);
   });
 
   it('still throws when the budget is spent: an outage is not a "none"', async () => {

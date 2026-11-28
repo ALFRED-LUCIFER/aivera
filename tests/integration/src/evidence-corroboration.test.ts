@@ -74,6 +74,11 @@ let w2: string;
 let completion = '{}';
 /** The fake model's answer to the AI comparison (AIV-P1-078); it flags nothing unless a test sets it. */
 let comparison = '{"contradictions":[]}';
+// AIV-P1-136: Azure's content filter refusing the comparison request, as it answers.
+let comparisonRefused = false;
+const REFUSAL = JSON.stringify({
+  error: { code: 'content_filter', innererror: { content_filter_result: { jailbreak: { filtered: true } } } },
+});
 /** Every model the fake provider handed out, so a test can read the requests it was sent (AIV-P1-080). */
 const models: { doGenerateCalls: { prompt: unknown }[] }[] = [];
 const requests = () => models.flatMap((m) => m.doGenerateCalls.map((call) => JSON.stringify(call.prompt)));
@@ -220,7 +225,11 @@ beforeAll(async () => {
         languageModel: (d) => {
           const model = fakeProvider({
             completion,
-            fixtures: [{ when: 'Pairs to compare', completion: comparison }],
+            fixtures: [
+              comparisonRefused
+                ? { when: 'Pairs to compare', status: 400, body: REFUSAL }
+                : { when: 'Pairs to compare', completion: comparison },
+            ],
           }).languageModel(d);
           models.push(model as unknown as { doGenerateCalls: { prompt: unknown }[] });
           return model;
@@ -687,6 +696,32 @@ describe('Feature: Corroboration and contradictions (AIV-P1-029)', () => {
       expect((await linked(yousef, LLM)).map((i) => i.provenance)).not.toContain('contradictory');
       comparison = '{"contradictions":[]}';
     });
+  });
+});
+
+describe('Feature: A comparison the content filter refuses (AIV-P1-136)', () => {
+  // SAFETY: mutation check: removed ContentFiltered from compareExcerpts' catch -> this test failed (the mapping threw)
+  it('stores no contradiction and the mapping still completes', async () => {
+    const huda = await person('Huda Al Mansoori', 'huda.refused@example.com');
+    await record(
+      huda,
+      'document',
+      'Merchant assistant write-up',
+      'About 9,000 merchants use the assistant every week.',
+    );
+    await reference(huda, 'A few hundred merchants used it while I managed her.');
+    completion = answer(LLM, [
+      [1, 'About 9,000 merchants use the assistant', 4],
+      [2, 'A few hundred merchants used it', 4],
+    ]);
+    comparisonRefused = true;
+    try {
+      await mapNow(huda);
+    } finally {
+      comparisonRefused = false;
+    }
+    expect(await as(ALEX, w1, (ctx) => evidence.listComparisons(ctx, huda, JOB))).toEqual([]);
+    expect((await linked(huda, LLM)).map((i) => i.provenance)).not.toContain('contradictory');
   });
 });
 

@@ -81,7 +81,7 @@ export function MeetingSummary({ view }: { view: MeetingSummaryView }) {
             : ''}
         </output>
         <SuccessBanner>{status === 'applied' ? t('interviewSummary.applied') : undefined}</SuccessBanner>
-        {summary?.unusual && status !== 'failed' && (
+        {summary?.unusual && status !== 'failed' && status !== 'refused' && (
           <p className="text-meta font-semibold text-text">{t('interviewSummary.unusual')}</p>
         )}
         {view.error && (

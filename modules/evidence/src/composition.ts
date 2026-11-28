@@ -349,6 +349,8 @@ async function rescheduleForBudget<P>(
 const MAPPING_BUSY_DELAY_MS = 60_000;
 
 /** An answer a retry cannot fix, or a text the content filter refuses, is dead-lettered on the first delivery (AIV-P1-089). */
+// shortcut: a mapping the content filter refuses reads "Could not assess. Try again", though a retry is refused the same
+// way; give it a status of its own, as the CV parse has (`refused`), when the pilot shows one.
 const permanent = (error: unknown): error is Error =>
   error instanceof ContentFiltered ||
   error instanceof InvalidCitation ||
