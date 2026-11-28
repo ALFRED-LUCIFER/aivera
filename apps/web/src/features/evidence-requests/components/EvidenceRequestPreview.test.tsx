@@ -19,7 +19,7 @@ const person = (name: string, message: string, over: Partial<PreviewPerson> = {}
   requestId: `r-${name}`,
   name,
   message,
-  drafted: true,
+  source: 'model',
   competencies: 2,
   ...over,
 });
@@ -52,7 +52,7 @@ describe('Feature: Drafted evidence request shown as a preview', () => {
       'Covers the 2 competencies that rest on claims. The candidate sees only this message.',
     );
     expect(card.textContent).toContain('Reminders after 2 days, at most twice. Replies go to you.');
-    // SAFETY: Send is AIV-P1-039: nothing here can send.
+    // Send is AIV-P1-039: nothing here can send.
     expect((within(card).getByRole('button', { name: 'Send request' }) as HTMLButtonElement).disabled).toBe(true);
     await userEvent.type(field, '!');
     expect(v.onMessageChange).toHaveBeenCalledWith('r-Sara Al Qahtani', 'Hi Sara,!');
@@ -89,7 +89,7 @@ describe('Feature: Drafted evidence request shown as a preview', () => {
   });
 
   it('Scenario: Model unavailable: the template is labelled as such, editable, still a preview', () => {
-    show(view([person('Sara Al Qahtani', 'Hello,', { drafted: false })]));
+    show(view([person('Sara Al Qahtani', 'Hello,', { source: 'template' })]));
     const field = screen.getByRole('textbox', { name: 'Message' });
     expect(field.getAttribute('aria-describedby')).toBeTruthy();
     expect(screen.getByText(/could not draft this message/)).toBeTruthy();

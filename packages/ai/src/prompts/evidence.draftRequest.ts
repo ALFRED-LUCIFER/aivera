@@ -12,8 +12,8 @@ import { asksProtectedTrait } from './assessment.suggestQuestions.ts';
 /** Bump with any change to the system prompt, the prompt or the schema. */
 export const DRAFT_REQUEST_VERSION = 'evidence.draftRequest@1';
 
-export const MAX_PHRASE_WORDS = 12;
-export const MAX_EXAMPLE_WORDS = 5;
+const MAX_PHRASE_WORDS = 12;
+const MAX_EXAMPLE_WORDS = 5;
 
 export const DRAFT_REQUEST_SYSTEM = [
   "You help a recruiter ask a job candidate for evidence of their work. Each source is one of the candidate's open",

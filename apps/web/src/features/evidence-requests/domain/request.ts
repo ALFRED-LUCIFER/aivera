@@ -26,8 +26,8 @@ export type PreviewPerson = {
   requestId: string;
   name: string | null;
   message: string;
-  /** Drafted by the model, or saved by a person: false when the template stands in. */
-  drafted: boolean;
+  /** Who wrote the message shown: the model, the template (the model did not), or a person's saved edit. */
+  source: 'model' | 'template' | 'saved';
   /** How many competencies the request covers: one open claim each. */
   competencies: number;
 };
@@ -81,5 +81,7 @@ export function composeMessage(
         t('askTemplate', { jobTitle, count: draft.claims.length }),
         ...numbered(draft.claims.map((text) => t('quoted', { text }))),
       ].join('\n');
+  // shortcut: the template quotes each claim as stored, which is recruiter wording (and may come from interview notes);
+  // fine for a preview a person edits, but AIV-P1-039 must not send an unedited template as it stands.
   return [greeting, ask, t('close')].join('\n\n');
 }

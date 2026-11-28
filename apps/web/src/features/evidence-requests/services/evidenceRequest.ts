@@ -18,20 +18,26 @@ const failed = (area: string, error: unknown) =>
  * recruiters; anyone else gets the 403 page) and audits a new draft. Nothing is sent or queued: sending is a person's
  * confirm (AIV-P1-039).
  */
-// shortcut: the model call (up to 30 s, twice on a rejected answer) runs inside the request's transaction, as the
-// suggested questions' does; move it to a worker if pilot recruiters wait on it or it holds connections.
+// The draft commits (with its audit entry last) before the model is asked, in a transaction of its own, so a slow model
+// never holds the new row's unique-index entry or delays the audit write.
+// shortcut: the model call (up to 30 s, twice on a rejected answer) still holds a connection for its transaction, as
+// the suggested questions' does; move it to a worker if pilot recruiters wait on it or it starves the pool.
 export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> {
   const parsed = openInput.safeParse(input);
   if (!parsed.success) notFound();
   const { candidateId, jobId } = parsed.data;
   try {
-    const result = await inActiveWorkspace(async (ctx): Promise<OpenOutcome> => {
-      const evidence = getEvidence();
-      const open =
+    const evidence = getEvidence();
+    const opened = await inActiveWorkspace(
+      async (ctx) =>
         (await evidence.getOpenRequest(ctx, candidateId, jobId)) ??
-        (await evidence.createDraftRequest(ctx, { candidateId, jobId }));
-      if (open.status !== 'draft') return { status: 'alreadySent' };
-      const { request, drafted } = await evidence.draftRequestMessage(ctx, open.id);
+        (await evidence.createDraftRequest(ctx, { candidateId, jobId })),
+    );
+    if (!opened) forbidden();
+    if (opened.value.status !== 'draft') return { status: 'alreadySent' };
+    const requestId = opened.value.id;
+    const result = await inActiveWorkspace(async (ctx): Promise<OpenOutcome> => {
+      const { request, drafted } = await evidence.draftRequestMessage(ctx, requestId);
       const claims = request.items.map((item) => item.claim);
       return { status: 'ready', draft: { requestId: request.id, saved: request.message, claims, drafted } };
     });

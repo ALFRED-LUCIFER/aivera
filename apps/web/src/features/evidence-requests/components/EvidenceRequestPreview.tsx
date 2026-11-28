@@ -16,7 +16,9 @@ import { MESSAGE_MAX, type PreviewPerson, type RequestPreviewView } from '../dom
 // - "Sends by email from your address" reads "Sends by email, with replies to you": Credalent sends it, as the email
 //   layout says ("Replies go to {name}");
 // - the bulk preview shows each person's own message, so a recruiter reads what each will get before sending;
-// - the template's label is "Message" with a note, never "drafted by Credalent", when the model did not draft it.
+// - the template's label is "Message" with a note, never "drafted by Credalent", when the model did not draft it; a
+//   person's saved edit is "Message" too;
+// - the "Not sent yet" chip sits under the title, not on its row: inside the heading it would join the preview's name.
 
 /** Stable, so it runs once per opening (the card is keyed on `opened`): focus moves into the preview. */
 const focusOnOpen = (element: HTMLElement | null) => element?.focus();
@@ -59,7 +61,9 @@ export function EvidenceRequestPreview({ view }: { view: RequestPreviewView }) {
           <Message
             key={person.requestId}
             person={person}
-            label={one ? t(person.drafted ? 'drafted' : 'template') : t('messageTo', { name: nameOf(person) })}
+            label={
+              one ? t(person.source === 'model' ? 'drafted' : 'template') : t('messageTo', { name: nameOf(person) })
+            }
             first={i === 0}
             view={view}
           />
@@ -91,7 +95,7 @@ function Message({
   return (
     <li className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      {!person.drafted && (
+      {person.source === 'template' && (
         <span id={noteId} className="text-meta text-text-2">
           {t('templateNote')}
         </span>
@@ -99,10 +103,10 @@ function Message({
       <Textarea
         ref={first ? focusOnOpen : undefined}
         id={id}
-        rows={8}
+        rows={6}
         maxLength={MESSAGE_MAX}
         className="resize-y"
-        aria-describedby={person.drafted ? undefined : noteId}
+        aria-describedby={person.source === 'template' ? noteId : undefined}
         value={person.message}
         onChange={(event) => view.onMessageChange(person.requestId, event.target.value)}
         onBlur={() => view.onMessageBlur(person.requestId)}

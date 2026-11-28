@@ -272,6 +272,7 @@ export function createEvidence(
         draftAsks: async (ctx, candidateId, items) => {
           const { identifiers } = await candidateOf(drafting.readPerson, ctx.tx, ctx.workspaceId, candidateId);
           const answer = await drafting.ai.generateStructured({
+            // Every item is a claim in the candidate's own account, so each is redacted as strictly as a CV is.
             ...draftRequestRequest(items.map((i) => ({ id: i.itemId, kind: 'cv' as const, text: i.text }))),
             workspaceId: ctx.workspaceId,
             identifiers,

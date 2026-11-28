@@ -63,12 +63,34 @@ describe('draftRequestMessage', () => {
     expect(logDraftFailed).toHaveBeenCalledWith('r1', 'SyntaxError');
   });
 
-  it('a saved message, or an app with no AI, is not drafted again', async () => {
+  it('a saved message, or an app with no AI, is drafted by nobody', async () => {
     const draftAsks = vi.fn();
     const saved = { ...draft, message: 'Hi Sara,' };
     const store = () => ({ get: async () => saved }) as never;
     expect((await useCases({ draftAsks, requestStoreFor: store }).draftRequestMessage(ctx, 'r1')).drafted).toBeNull();
     expect(draftAsks).not.toHaveBeenCalled();
     expect((await useCases({}).draftRequestMessage(ctx, 'r1')).drafted).toBeNull();
+  });
+});
+
+describe('Only admins and recruiters reach a request (AGENTS.md 1.3)', () => {
+  // SAFETY: mutation check: removed `await authorize(ctx, 'candidate.create')` from getOpenRequest, draftRequestMessage and saveRequestMessage in turn -> this test failed each time
+  it('a refused member (a hiring owner, an interviewer) reads, drafts and saves nothing', async () => {
+    const refused = new Error('Forbidden');
+    const authorize = vi.fn(async () => Promise.reject(refused));
+    const get = vi.fn(async () => draft);
+    const getOpen = vi.fn(async () => draft);
+    const setMessage = vi.fn(async () => true);
+    const draftAsks = vi.fn();
+    const cases = useCases({ authorize, draftAsks, requestStoreFor: () => ({ get, getOpen, setMessage }) as never });
+    await expect(cases.getOpenRequest(ctx, 'sara', 'job')).rejects.toBe(refused);
+    await expect(cases.draftRequestMessage(ctx, 'r1')).rejects.toBe(refused);
+    await expect(cases.saveRequestMessage(ctx, 'r1', 'Hi Sara,')).rejects.toBe(refused);
+    expect(authorize.mock.calls.map((call) => (call as unknown[])[1])).toEqual([
+      'candidate.create',
+      'candidate.create',
+      'candidate.create',
+    ]);
+    for (const read of [get, getOpen, setMessage, draftAsks]) expect(read).not.toHaveBeenCalled();
   });
 });

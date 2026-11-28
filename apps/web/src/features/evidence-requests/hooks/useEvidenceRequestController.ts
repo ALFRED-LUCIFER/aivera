@@ -1,6 +1,12 @@
 import { useFormatter, useTranslations } from '@credalent/i18n/react';
 import { useRef, useState } from 'react';
-import { composeMessage, type Addressee, type MessageText, type RequestPreviewView } from '../domain/request.ts';
+import {
+  composeMessage,
+  type Addressee,
+  type MessageText,
+  type OpenOutcome,
+  type RequestPreviewView,
+} from '../domain/request.ts';
 import * as actions from '../services/evidenceRequest.ts';
 
 /**
@@ -11,7 +17,7 @@ import * as actions from '../services/evidenceRequest.ts';
 export function useEvidenceRequestController(
   { candidateId, jobId, ...addressee }: { candidateId: string; jobId: string } & Addressee,
   services: Pick<typeof actions, 'openEvidenceRequest' | 'saveEvidenceRequestMessage'> = actions,
-): RequestPreviewView & { onOpen: () => void } {
+): RequestPreviewView & { onOpen: () => Promise<void> } {
   const t = useTranslations('evidenceRequests.message');
   const format = useFormatter();
   const [status, setStatus] = useState<RequestPreviewView['status']>('idle');
@@ -30,11 +36,14 @@ export function useEvidenceRequestController(
     saved,
     opened,
     async onOpen() {
+      if (status === 'drafting') return; // a second press would race the first for the same draft
       setStatus('drafting');
       setSaved(null);
       setOpened((n) => n + 1);
       const at = ++current.current;
-      const outcome = await services.openEvidenceRequest({ candidateId, jobId });
+      const outcome = await services
+        .openEvidenceRequest({ candidateId, jobId })
+        .catch((): OpenOutcome => ({ status: 'failed' }));
       if (at !== current.current) return;
       if (outcome.status !== 'ready') return setStatus(outcome.status);
       const { draft } = outcome;
@@ -45,7 +54,7 @@ export function useEvidenceRequestController(
           requestId: draft.requestId,
           name: addressee.name,
           message,
-          drafted: draft.saved !== null || draft.drafted !== null,
+          source: draft.saved !== null ? 'saved' : draft.drafted ? 'model' : 'template',
           competencies: draft.claims.length,
         },
       ]);
@@ -56,7 +65,7 @@ export function useEvidenceRequestController(
     async onMessageBlur(requestId) {
       const message = people.find((p) => p.requestId === requestId)?.message;
       if (message === undefined || message.trim() === '' || message === kept.current.get(requestId)) return;
-      const { ok } = await services.saveEvidenceRequestMessage({ requestId, message });
+      const { ok } = await services.saveEvidenceRequestMessage({ requestId, message }).catch(() => ({ ok: false }));
       if (ok) kept.current.set(requestId, message);
       setSaved(ok);
     },

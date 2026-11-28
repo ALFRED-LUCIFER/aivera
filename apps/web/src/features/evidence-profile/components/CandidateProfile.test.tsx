@@ -72,6 +72,7 @@ const JOB_Q = '?job=0190d4a2-0000-7000-9000-000000001031';
 const actions = (over: Partial<ProfileActions> = {}): ProfileActions => ({
   primary: { kind: 'choose', onOpen: vi.fn() },
   interview: null,
+  requestEvidence: null,
   previous: `/app/candidates/p-before${JOB_Q}`,
   next: `/app/candidates/p-after${JOB_Q}`,
   ...over,
@@ -134,6 +135,20 @@ describe('Scenario: One primary action and next / previous (AIV-P1-165 §11)', (
   it('a member with no action to take sees no primary button', () => {
     show(ready(scored), false, undefined, { actions: actions({ primary: null }) });
     expect(screen.queryByRole('button', { name: /Choose for interview|Add to decision pack/ })).toBeNull();
+  });
+});
+
+describe('Request evidence opens a preview (AIV-P1-038)', () => {
+  it('"Request evidence" is offered when the server allows it, and opens the preview', async () => {
+    const requestEvidence = vi.fn();
+    show(ready(scored), false, undefined, { actions: actions({ requestEvidence }) });
+    await userEvent.click(screen.getByRole('button', { name: 'Request evidence' }));
+    expect(requestEvidence).toHaveBeenCalledOnce();
+  });
+
+  it('a hiring owner or interviewer (no action from the server) sees no "Request evidence"', () => {
+    show(ready(scored), false, undefined, { actions: actions() });
+    expect(screen.queryByRole('button', { name: 'Request evidence' })).toBeNull();
   });
 });
 
