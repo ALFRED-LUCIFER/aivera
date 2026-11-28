@@ -17,12 +17,12 @@ describe('signUpStep', () => {
   it('asks for full name and work type until the account has both', () => {
     expect(signUpStep('u1', null)).toBe('profile');
     expect(signUpStep('u1', { fullName: null, workType: null })).toBe('profile');
-    expect(signUpStep('u1', { fullName: 'Layla Haddad', workType: null })).toBe('profile');
+    expect(signUpStep('u1', { fullName: 'Huda Al Mansoori', workType: null })).toBe('profile');
   });
 
   // Scenario: Someone who already has a candidate account.
   it('sends a signed-up candidate to My applications', () => {
-    expect(signUpStep('u1', { fullName: 'Layla Haddad', workType: 'ai_llm_engineering' })).toBe('done');
+    expect(signUpStep('u1', { fullName: 'Huda Al Mansoori', workType: 'ai_llm_engineering' })).toBe('done');
   });
 });
 
@@ -30,12 +30,12 @@ describe('parseSignUpForm', () => {
   it('accepts a full name (trimmed) and one of the published job types, and reads nothing else', () => {
     expect(
       parseSignUpForm(
-        form({ fullName: '  Layla Haddad ', workType: 'ai_llm_engineering', userId: 'someone-else' }),
+        form({ fullName: '  Huda Al Mansoori ', workType: 'ai_llm_engineering', userId: 'someone-else' }),
         CATALOGUE_V1,
       ),
-    ).toEqual({ input: { fullName: 'Layla Haddad', workType: 'ai_llm_engineering' } });
+    ).toEqual({ input: { fullName: 'Huda Al Mansoori', workType: 'ai_llm_engineering' } });
     for (const { key: workType } of CATALOGUE_V1.jobTypes)
-      expect(parseSignUpForm(form({ fullName: 'Layla Haddad', workType }), CATALOGUE_V1)).toHaveProperty('input');
+      expect(parseSignUpForm(form({ fullName: 'Huda Al Mansoori', workType }), CATALOGUE_V1)).toHaveProperty('input');
   });
 
   // Scenario: Full name is required.

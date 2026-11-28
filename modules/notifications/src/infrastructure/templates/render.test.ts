@@ -9,7 +9,7 @@ const sender: Sender = {
   name: 'Layla Haddad',
   shortName: 'Layla',
   email: 'layla.haddad@example.com',
-  workspace: 'Demo Hiring Co',
+  workspace: 'Gulf Talent Partners',
 };
 const data: EvidenceRequestData = {
   jobTitle: 'Senior AI Engineer',
@@ -53,7 +53,7 @@ describe('evidence-request template', () => {
     expect(html).toContain('<html lang="en" dir="ltr">');
     expect(html).toContain('The recruiter would like to see more of your work.');
     expect(html).toContain('More evidence would help your application');
-    expect(html).toContain('Sent by Layla Haddad at Demo Hiring Co through Credalent');
+    expect(html).toContain('Sent by Layla Haddad at Gulf Talent Partners through Credalent');
     // The highlighter marks the two asks (highlight.test.ts).
     expect(html.match(/class="e-hl"/g)).toHaveLength(2);
     expect(html).toContain(`background-color:${color.light.highlight}`);

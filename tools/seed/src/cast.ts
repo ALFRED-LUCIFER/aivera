@@ -414,7 +414,7 @@ const NAMES: [string, string][] = [
   // Senior AI Engineer
   ['Sara Al Qahtani', 'Dubai'],
   ['Arjun Menon', 'Dubai'],
-  ['Layla Haddad', 'Sharjah'],
+  ['Huda Al Mansoori', 'Sharjah'],
   ['Daniel Novak', 'Dubai'],
   ['Priya Nair', 'Abu Dhabi'],
   ['Omar Al Suwaidi', 'Dubai'],
@@ -438,6 +438,8 @@ const NAMES: [string, string][] = [
   ['Kristine Dela Cruz', 'Dubai'],
   ['Lukas Brandt', 'Munich'],
   ['Noura Al Ketbi', 'Abu Dhabi'],
+  // Senior AI Engineer, added with the canvas of 22 Nov 2026 (AIV-P1-109); last, so every other phone stays as seeded.
+  ['Rana Malik', 'Dubai'],
 ];
 
 /** `firstname.lastname@example.com`, as in the candidates tests. */
@@ -468,6 +470,8 @@ export type CastEvidence = {
   };
   items: {
     competency: string;
+    /** The level (0–5) the item shows for that competency; a claim keeps its claimed level and still counts zero. */
+    level: 1 | 2 | 3 | 4 | 5;
     excerpt: string;
     excerptSpan?: string;
     provenance: Provenance;
@@ -479,9 +483,11 @@ export type CastEvidence = {
 const repo = (handle: string, name: string) => `https://code.credalent.example/${handle}/${name}`;
 
 /**
- * The Senior AI Engineer evidence of the three candidates the Candidate and Compare artboards show (Sara Al Qahtani
- * 68 up to 84, Arjun Menon 64 up to 76, Layla Haddad 61 up to 82), one item per competency the artboards cite. A
- * competency an artboard marks as having nothing stated (Arjun's Arabic NLP, Layla's cost and reliability) has no item.
+ * The Senior AI Engineer evidence of the three candidates the Candidate and Compare artboards show (Sara Al Qahtani,
+ * Arjun Menon, Huda Al Mansoori), one item per competency the artboards cite, and of Rana Malik, the Calibrate
+ * artboard's "#19, backed score 29". A competency an artboard marks as having nothing stated (Arjun's Arabic NLP,
+ * Huda's cost and reliability) has no item. Scores are never written here: assess() computes them from these levels
+ * (owner decision of 20 Nov 2026, AIV-P1-073), so they can differ from the artboards' illustrative numbers.
  * Limits the artboards do not show are synthetic. Deviation (AIV-P1-094): the artboards show short labels; the excerpts
  * here are full synthetic sentences, so the demo reads as quoted evidence.
  */
@@ -498,6 +504,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'LLM systems in production',
+        level: 5,
         excerpt: 'The assistant now handles first-line questions for about 9,000 merchants, in English and Arabic.',
         provenance: 'corroborated',
         strength: 'strong',
@@ -518,6 +525,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'Retrieval and evaluation',
+        level: 5,
         excerpt: "412 of the 460 commits in the repository are mine; the rest are two colleagues' dataset fixes.",
         provenance: 'corroborated',
         strength: 'strong',
@@ -536,6 +544,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'Python service engineering',
+        level: 3,
         excerpt:
           'Every endpoint has a contract test, and deploys go through a blue-green script that rolls back on a failed health check.',
         provenance: 'submitted',
@@ -550,6 +559,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'Product judgement',
+        level: 3,
         excerpt:
           'I argued against a refund bot that acts alone. We shipped suggestions that a support agent confirms with one click.',
         provenance: 'corroborated',
@@ -564,6 +574,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'Cost and reliability',
+        level: 4,
         excerpt:
           'Reduced cost per request by 40% by caching retrieval results and routing simple questions to a smaller model.',
         excerptSpan: 'page 2',
@@ -579,6 +590,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'Arabic and bilingual NLP',
+        level: 4,
         excerpt:
           'I built a 600-question evaluation set in Gulf Arabic, written with native speakers on the support team.',
         provenance: 'awaiting-defence',
@@ -593,6 +605,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'LLM systems in production',
+        level: 4,
         excerpt:
           'The KYC document reader has run in production for 14 months and extracts fields from about 3,000 documents a week.',
         provenance: 'submitted',
@@ -612,6 +625,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'Retrieval and evaluation',
+        level: 3,
         excerpt:
           'This notebook compares four retrieval setups on 250 labelled questions and reports recall at 5 for each.',
         provenance: 'submitted',
@@ -633,6 +647,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'Python service engineering',
+        level: 5,
         excerpt:
           'I have maintained this open-source queue library since 2023 and review every pull request that touches the scheduler.',
         provenance: 'corroborated',
@@ -647,6 +662,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'Cost and reliability',
+        level: 3,
         excerpt: 'Owned the on-call rota for the document service and wrote its runbooks.',
         excerptSpan: 'page 1',
         provenance: 'claim',
@@ -661,6 +677,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'Product judgement',
+        level: 3,
         excerpt:
           'We chose to extract fields first and review exceptions by hand, because a wrong field costs more than a slow one.',
         provenance: 'submitted',
@@ -670,11 +687,12 @@ export const EVIDENCE: CastEvidence[] = [
     ],
   },
   {
-    candidate: 'Layla Haddad',
+    candidate: 'Huda Al Mansoori',
     source: { kind: 'shipped_product', label: 'Support search prototype', capturedOn: '2026-11-10' },
     items: [
       {
         competency: 'LLM systems in production',
+        level: 3,
         excerpt:
           'The prototype has 300 pilot users across two support teams, and their average search time fell from four minutes to one.',
         provenance: 'submitted',
@@ -684,11 +702,11 @@ export const EVIDENCE: CastEvidence[] = [
     ],
   },
   {
-    candidate: 'Layla Haddad',
+    candidate: 'Huda Al Mansoori',
     source: {
       kind: 'repository',
       label: 'retrieval-benchmark',
-      url: repo('layla', 'retrieval-benchmark'),
+      url: repo('huda', 'retrieval-benchmark'),
       capturedOn: '2026-11-10',
       checkedOn: '2026-11-12',
       checkMethod: 'Results reproduced',
@@ -696,6 +714,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'Retrieval and evaluation',
+        level: 4,
         excerpt: 'The benchmark covers 1,200 queries over five document sets, with scripts to reproduce every result.',
         provenance: 'corroborated',
         strength: 'strong',
@@ -704,11 +723,12 @@ export const EVIDENCE: CastEvidence[] = [
     ],
   },
   {
-    candidate: 'Layla Haddad',
+    candidate: 'Huda Al Mansoori',
     source: { kind: 'portal_submission', label: 'Service code sample', capturedOn: '2026-11-10' },
     items: [
       {
         competency: 'Python service engineering',
+        level: 3,
         excerpt:
           'The sample is a small ticket-routing service with unit tests, a Dockerfile and a README that explains each endpoint.',
         provenance: 'submitted',
@@ -718,11 +738,11 @@ export const EVIDENCE: CastEvidence[] = [
     ],
   },
   {
-    candidate: 'Layla Haddad',
+    candidate: 'Huda Al Mansoori',
     source: {
       kind: 'repository',
       label: 'arabic-ocr',
-      url: repo('layla', 'arabic-ocr'),
+      url: repo('huda', 'arabic-ocr'),
       capturedOn: '2026-11-10',
       checkedOn: '2026-11-12',
       checkMethod: 'Commit history',
@@ -730,6 +750,7 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'Arabic and bilingual NLP',
+        level: 5,
         excerpt:
           'The pipeline reads scanned Arabic forms, corrects common letter confusions, and documents its error rate per document type.',
         provenance: 'corroborated',
@@ -739,15 +760,79 @@ export const EVIDENCE: CastEvidence[] = [
     ],
   },
   {
-    candidate: 'Layla Haddad',
+    candidate: 'Huda Al Mansoori',
     source: { kind: 'interview_note', label: 'Round 1 notes', capturedOn: '2026-11-14' },
     items: [
       {
         competency: 'Product judgement',
+        level: 3,
         excerpt: 'I would pick the smaller feature first, because we could measure it within a month.',
         provenance: 'claim',
         strength: 'supporting',
         limit: 'A claim until a document or a reference supports it.',
+      },
+    ],
+  },
+  {
+    candidate: 'Rana Malik',
+    source: { kind: 'reference_call', label: 'Reference call', capturedOn: '2026-11-13', checkedOn: '2026-11-13' },
+    items: [
+      {
+        competency: 'Product judgement',
+        level: 5,
+        excerpt:
+          'She led the decision to drop manual ticket triage for a ranked queue, and first-response time halved within a quarter.',
+        provenance: 'corroborated',
+        strength: 'strong',
+        limit: 'One reference, from her former manager.',
+      },
+    ],
+  },
+  {
+    candidate: 'Rana Malik',
+    source: { kind: 'portal_submission', label: 'Service code sample', capturedOn: '2026-11-13' },
+    items: [
+      {
+        competency: 'Python service engineering',
+        level: 2,
+        excerpt: 'The sample is a small Flask service that tags incoming tickets, with a handful of unit tests.',
+        provenance: 'submitted',
+        strength: 'medium',
+        limit: 'A short sample; no deployment or production code was seen.',
+      },
+    ],
+  },
+  {
+    candidate: 'Rana Malik',
+    source: {
+      kind: 'repository',
+      label: 'search-eval',
+      url: repo('rana', 'search-eval'),
+      capturedOn: '2026-11-13',
+    },
+    items: [
+      {
+        competency: 'Retrieval and evaluation',
+        level: 2,
+        excerpt: 'This notebook scores two search setups on 80 labelled questions and keeps the better one.',
+        provenance: 'submitted',
+        strength: 'medium',
+        limit: 'A small labelled set, and authorship was not checked.',
+      },
+    ],
+  },
+  {
+    candidate: 'Rana Malik',
+    source: { kind: 'cv', label: 'CV', capturedOn: '2026-11-13' },
+    items: [
+      {
+        competency: 'LLM systems in production',
+        level: 3,
+        excerpt: 'Shipped a summarisation feature for support agents, used by the whole support team.',
+        excerptSpan: 'page 1',
+        provenance: 'claim',
+        strength: 'supporting',
+        limit: 'A claim until a document or a second source supports it.',
       },
     ],
   },

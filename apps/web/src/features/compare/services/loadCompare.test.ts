@@ -5,7 +5,7 @@ import { loadCompare } from './loadCompare.ts';
 // runs against PostgreSQL in tests/e2e/src/compare.spec.ts. Synthetic cast and ids only.
 const JOB = '0190d4a2-0000-7000-9000-000000001031';
 const SARA = '0190d4a2-0000-7000-8000-00000000c001';
-const LAYLA = '0190d4a2-0000-7000-8000-00000000c003';
+const HUDA = '0190d4a2-0000-7000-8000-00000000c003';
 const NEW = '0190d4a2-0000-7000-8000-00000000c009';
 // Not among this job's applicants. Another job's applicant and a person nobody has take the same path: the only
 // test is membership of this job's applicant list.
@@ -69,14 +69,14 @@ const item = (id: string, excerpt: string, strength: string, provenance: string)
 });
 const RESULTS: Record<string, unknown[]> = {
   [SARA]: [result('llm', 5, ['i1']), result('arabic', 0, [], ['i2'])],
-  [LAYLA]: [result('llm', 3, ['i3']), result('arabic', 5, ['i4'])],
+  [HUDA]: [result('llm', 3, ['i3']), result('arabic', 5, ['i4'])],
 };
 const EVIDENCE: Record<string, unknown[]> = {
   [SARA]: [
     item('i1', 'Merchant assistant, about 9,000 merchants.', 'strong', 'corroborated'),
     item('i2', 'Describes a Gulf Arabic evaluation set.', 'supporting', 'claim'),
   ],
-  [LAYLA]: [
+  [HUDA]: [
     item('i3', 'Support search prototype with 300 pilot users.', 'medium', 'submitted'),
     item('i4', 'Arabic OCR pipeline, public and documented.', 'strong', 'corroborated'),
   ],
@@ -86,7 +86,7 @@ const assessed = () => {
   fake.job.mockResolvedValue({ id: JOB, title: 'Senior AI Engineer' });
   fake.list.mockResolvedValue([
     applicant(SARA, 'a1', 'Sara Al Qahtani'),
-    applicant(LAYLA, 'a3', 'Layla Haddad'),
+    applicant(HUDA, 'a3', 'Huda Al Mansoori'),
     applicant(NEW, 'a9', 'Huda Rahman'),
   ]);
   fake.ranking.mockResolvedValue({
@@ -94,7 +94,7 @@ const assessed = () => {
     rubricVersionId: VERSION,
     rows: [
       { candidateId: SARA, rank: 1, backedScore: 68, upperBound: 84, missingCritical: [], gaps: [], cited: null },
-      { candidateId: LAYLA, rank: 3, backedScore: 61, upperBound: 82, missingCritical: [], gaps: [], cited: null },
+      { candidateId: HUDA, rank: 3, backedScore: 61, upperBound: 82, missingCritical: [], gaps: [], cited: null },
     ],
   });
   fake.latest.mockImplementation(async (_ctx, id: string) => ({ rubricVersionId: VERSION, competencies: RESULTS[id] }));
@@ -119,7 +119,7 @@ afterEach(() => {
 describe('loadCompare', () => {
   it('Scenario: the candidates in the order ticked, on the scoring guide’s competencies heaviest first', async () => {
     assessed();
-    expect(await loadCompare(JOB, `${SARA},${LAYLA}`)).toEqual({
+    expect(await loadCompare(JOB, `${SARA},${HUDA}`)).toEqual({
       status: 'ready',
       preparedAt: expect.any(Date),
       jobId: JOB,
@@ -129,7 +129,7 @@ describe('loadCompare', () => {
       // No pack yet: a recruiter may add the compared candidates to one (AIV-P1-165 §10).
       hasPack: false,
       pack: {
-        rows: [expect.objectContaining(saraRow), expect.objectContaining({ id: 'a3', personId: LAYLA })],
+        rows: [expect.objectContaining(saraRow), expect.objectContaining({ id: 'a3', personId: HUDA })],
         packs: [],
       },
       rows: [
@@ -158,8 +158,8 @@ describe('loadCompare', () => {
           },
         },
         {
-          candidateId: LAYLA,
-          name: 'Layla Haddad',
+          candidateId: HUDA,
+          name: 'Huda Al Mansoori',
           score: { backed: 61, upTo: 82 },
           cells: {
             llm: {
@@ -182,11 +182,11 @@ describe('loadCompare', () => {
 
   it('Scenario: The print view is a clean, safe hand-off: no email or phone from an excerpt reaches the page', async () => {
     assessed();
-    const contact = 'Support search prototype. Reach me at layla.haddad@example.com or +971 50 123 4567.';
+    const contact = 'Support search prototype. Reach me at huda.almansoori@example.com or +971 50 123 4567.';
     fake.evidence.mockImplementation(async (_ctx, id: string) =>
-      id === LAYLA ? [item('i3', contact, 'medium', 'submitted'), ...(EVIDENCE[LAYLA] ?? []).slice(1)] : EVIDENCE[id],
+      id === HUDA ? [item('i3', contact, 'medium', 'submitted'), ...(EVIDENCE[HUDA] ?? []).slice(1)] : EVIDENCE[id],
     );
-    const compare = await loadCompare(JOB, `${SARA},${LAYLA}`);
+    const compare = await loadCompare(JOB, `${SARA},${HUDA}`);
     // SAFETY: mutation check: summary read as card.items[0].excerpt, without withoutContacts -> this test failed
     expect(compare).toMatchObject({
       columns: [{}, { cells: { llm: { summary: 'Support search prototype. Reach me at … or ….' } } }],
@@ -232,13 +232,13 @@ describe('loadCompare', () => {
   it('shows nothing to compare before a scoring guide version is approved', async () => {
     assessed();
     fake.ranking.mockResolvedValue({ status: 'awaiting_rubric' });
-    expect(await loadCompare(JOB, `${SARA},${LAYLA}`)).toMatchObject({
+    expect(await loadCompare(JOB, `${SARA},${HUDA}`)).toMatchObject({
       status: 'ready',
       rubricVersion: null,
       rows: [],
       columns: [
         { candidateId: SARA, score: null, cells: {} },
-        { candidateId: LAYLA, score: null, cells: {} },
+        { candidateId: HUDA, score: null, cells: {} },
       ],
     });
     expect(fake.rubric).not.toHaveBeenCalled();
@@ -249,39 +249,39 @@ describe('loadCompare', () => {
     assessed();
     fake.packs.mockResolvedValue([
       { id: 'pack-1', name: 'Shortlist', status: 'ready', candidateIds: [SARA] },
-      { id: 'pack-0', name: 'Decided', status: 'decided', candidateIds: [LAYLA] },
+      { id: 'pack-0', name: 'Decided', status: 'decided', candidateIds: [HUDA] },
     ]);
-    expect(await loadCompare(JOB, `${SARA},${LAYLA}`)).toMatchObject({
+    expect(await loadCompare(JOB, `${SARA},${HUDA}`)).toMatchObject({
       hasPack: true,
       pack: { packs: [{ id: 'pack-1', name: 'Shortlist', candidateIds: [SARA] }] },
     });
     fake.packs.mockResolvedValue([{ id: 'pack-2', name: 'Empty', status: 'ready', candidateIds: [] }]);
-    expect(await loadCompare(JOB, `${SARA},${LAYLA}`)).toMatchObject({ hasPack: false });
+    expect(await loadCompare(JOB, `${SARA},${HUDA}`)).toMatchObject({ hasPack: false });
   });
 
   // SAFETY: mutation check: `mayAdd` forced to true in loadCompare -> this test failed (a hiring owner was handed the pack action)
   it('hands no pack action to a hiring owner, and reads no pack for an interviewer', async () => {
     assessed();
     ctx.role = 'hiring_owner';
-    expect(await loadCompare(JOB, `${SARA},${LAYLA}`)).toMatchObject({ hasPack: false, pack: null });
+    expect(await loadCompare(JOB, `${SARA},${HUDA}`)).toMatchObject({ hasPack: false, pack: null });
     ctx.role = 'interviewer';
     fake.packs.mockClear();
-    expect(await loadCompare(JOB, `${SARA},${LAYLA}`)).toMatchObject({ hasPack: false, pack: null });
+    expect(await loadCompare(JOB, `${SARA},${HUDA}`)).toMatchObject({ hasPack: false, pack: null });
     expect(fake.packs).not.toHaveBeenCalled();
   });
 
   it('is not found for a malformed job id or id list, before any read', async () => {
     expect(await loadCompare('senior-ai-engineer', SARA)).toBe('notFound');
-    expect(await loadCompare(JOB, 'sara,layla')).toBe('notFound');
+    expect(await loadCompare(JOB, 'sara,huda')).toBe('notFound');
     expect(fake.job).not.toHaveBeenCalled();
   });
 
   // SAFETY: mutation check: read the applicants before the job check -> this test failed (intake was called)
   it('is forbidden for a hiring owner not granted the job, and not found for a recruiter, reading nothing more', async () => {
     fake.job.mockResolvedValue(null);
-    expect(await loadCompare(JOB, `${SARA},${LAYLA}`)).toBe('notFound');
+    expect(await loadCompare(JOB, `${SARA},${HUDA}`)).toBe('notFound');
     ctx.role = 'hiring_owner';
-    expect(await loadCompare(JOB, `${SARA},${LAYLA}`)).toBe('forbidden');
+    expect(await loadCompare(JOB, `${SARA},${HUDA}`)).toBe('forbidden');
     expect(fake.list).not.toHaveBeenCalled();
   });
 });

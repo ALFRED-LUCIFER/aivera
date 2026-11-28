@@ -368,12 +368,12 @@ describe('Feature: Candidate names and contact details never reach the model', (
 
 // Feature: Protected traits never reach the model (AIV-P2-065, AGENTS.md 1.5). Synthetic people only.
 describe('Feature: Protected traits never reach the model', () => {
-  const layla = { names: ['Layla Haddad'], emails: [], phones: [] };
-  const cvText = (text: string, kind: Source['kind'] = 'cv', names = layla.names) =>
-    redactSources([source(text, kind)], { ...layla, names }, false).sources[0]?.text;
+  const huda = { names: ['Huda Al Mansoori'], emails: [], phones: [] };
+  const cvText = (text: string, kind: Source['kind'] = 'cv', names = huda.names) =>
+    redactSources([source(text, kind)], { ...huda, names }, false).sources[0]?.text;
   const emptyParse = { contact: { emails: [], phones: [] }, workHistory: [], skills: [], statements: [] };
   const traits =
-    'ليلى حداد\nNationality: Egyptian · Date of birth: 14 March 1990 · Marital status: Married\nLed the OCR work.';
+    'هدى المنصوري\nNationality: Egyptian · Date of birth: 14 March 1990 · Marital status: Married\nLed the OCR work.';
 
   // SAFETY: mutation check: dropped the `(?<trait>...)` alternative from patternFor -> every row of this outline failed
   it.each([
@@ -384,8 +384,8 @@ describe('Feature: Protected traits never reach the model', () => {
     ['الجنسية: مصري', 'مصري'],
   ])('Scenario Outline: the labelled line "%s" is removed', async (line, value) => {
     const { ai, requests } = recording(emptyParse);
-    const cv = source(`Layla Haddad\n${line}\nBuilt an Arabic OCR pipeline in Python.`, 'cv');
-    await ai.generateStructured({ ...parseCvRequest([cv]), workspaceId, identifiers: layla });
+    const cv = source(`Huda Al Mansoori\n${line}\nBuilt an Arabic OCR pipeline in Python.`, 'cv');
+    await ai.generateStructured({ ...parseCvRequest([cv]), workspaceId, identifiers: huda });
     expect(requests[0]).toContain('[CANDIDATE]\\n[REMOVED]\\nBuilt an Arabic OCR pipeline in Python.');
     expect(requests[0]).not.toContain(value);
   });
@@ -440,18 +440,18 @@ describe('Feature: Protected traits never reach the model', () => {
   ])('pattern: %s', (text, expected) => expect(cvText(text)).toBe(expected));
 
   // SAFETY: mutation check: dropped the `(?<arabicName>...)` alternative from patternFor -> every row failed; dropped
-  // the two lines-next-to-the-record-name alternatives from arabicNameOf -> the "Layla Haddad\n..." and
-  // "...\nLayla Haddad" rows failed; dropped the name-label alternative -> the two label rows failed;
+  // the two lines-next-to-the-record-name alternatives from arabicNameOf -> the "Huda Al Mansoori\n..." and
+  // "...\nHuda Al Mansoori" rows failed; dropped the name-label alternative -> the two label rows failed;
   // dropped the optional line break after the name label -> the "Name:\n" row failed
   it.each([
-    ['ليلى حداد\nSenior AI Engineer', '[CANDIDATE]\nSenior AI Engineer'],
-    ['Layla Haddad · ليلى حداد · Dubai', '[CANDIDATE] · [CANDIDATE] · Dubai'],
-    ['Layla Haddad\nليلى حداد\nSenior AI Engineer', '[CANDIDATE]\n[CANDIDATE]\nSenior AI Engineer'],
-    ['Curriculum vitae\nليلى حداد\nLayla Haddad · Dubai', 'Curriculum vitae\n[CANDIDATE]\n[CANDIDATE] · Dubai'],
-    ['Senior AI Engineer\nالاسم: ليلى حداد', 'Senior AI Engineer\nالاسم: [CANDIDATE]'],
-    ['Senior AI Engineer\nName:\nليلى حداد\nDubai', 'Senior AI Engineer\nName:\n[CANDIDATE]\nDubai'],
-    ['Senior AI Engineer\nFull name: ليلى حداد · Dubai', 'Senior AI Engineer\nFull name: [CANDIDATE] · Dubai'],
-    ['\u200fليلى حداد\n\u200fالجنسية: مصرية', '\u200f[CANDIDATE]\n\u200f[REMOVED]'],
+    ['هدى المنصوري\nSenior AI Engineer', '[CANDIDATE]\nSenior AI Engineer'],
+    ['Huda Al Mansoori · هدى المنصوري · Dubai', '[CANDIDATE] · [CANDIDATE] · Dubai'],
+    ['Huda Al Mansoori\nهدى المنصوري\nSenior AI Engineer', '[CANDIDATE]\n[CANDIDATE]\nSenior AI Engineer'],
+    ['Curriculum vitae\nهدى المنصوري\nHuda Al Mansoori · Dubai', 'Curriculum vitae\n[CANDIDATE]\n[CANDIDATE] · Dubai'],
+    ['Senior AI Engineer\nالاسم: هدى المنصوري', 'Senior AI Engineer\nالاسم: [CANDIDATE]'],
+    ['Senior AI Engineer\nName:\nهدى المنصوري\nDubai', 'Senior AI Engineer\nName:\n[CANDIDATE]\nDubai'],
+    ['Senior AI Engineer\nFull name: هدى المنصوري · Dubai', 'Senior AI Engineer\nFull name: [CANDIDATE] · Dubai'],
+    ['\u200fهدى المنصوري\n\u200fالجنسية: مصرية', '\u200f[CANDIDATE]\n\u200f[REMOVED]'],
   ])('Scenario: An Arabic-script name on the CV name line is removed: %s', (text, expected) =>
     expect(cvText(text)).toBe(expected),
   );
@@ -467,7 +467,7 @@ describe('Feature: Protected traits never reach the model', () => {
   it('rejects a citation that touches removed trait text, so a trait never comes back as a stored quote', () => {
     const schema = z.object({ items: z.array(cited(z.object({}))) });
     const cv = source('Gender: Female\nBuilt an Arabic OCR pipeline in Python.', 'cv');
-    const redaction = redactSources([cv], layla, false);
+    const redaction = redactSources([cv], huda, false);
     const check = (quote: string) =>
       checkOutput('evidence.parseCv', answer(quote), schema, [cv], undefined, redaction).items[0]?.citations[0]?.quote;
     expect(check('Built an Arabic OCR pipeline')).toBe('Built an Arabic OCR pipeline');
@@ -495,13 +495,13 @@ describe('Feature: Protected traits never reach the model', () => {
   it('redacts a long run of repeated name parts in linear time', () => {
     const arabic = 'ليلى-'.repeat(12_000);
     const started = performance.now();
-    cvText(arabic, 'cv', ['ليلى حداد']);
-    cvText('Layla.'.repeat(10_000), 'document');
+    cvText(arabic, 'cv', ['هدى المنصوري']);
+    cvText('Huda.'.repeat(10_000), 'document');
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
   it('Scenario: An Arabic-script name the record holds is removed anywhere, and a document title stays', () => {
-    expect(cvText('Built it with ليلى حداد and Omar.', 'document', ['Layla Haddad', 'ليلى حداد'])).toBe(
+    expect(cvText('Built it with هدى المنصوري and Omar.', 'document', ['Huda Al Mansoori', 'هدى المنصوري'])).toBe(
       'Built it with [CANDIDATE] and Omar.',
     );
     expect(cvText('خط معالجة النصوص\nThe Arabic OCR pipeline.', 'document')).toBe(
@@ -527,7 +527,7 @@ describe('Feature: Protected traits never reach the model', () => {
     ['evidence.parseCv', () => parseCvRequest([source(traits, 'cv')]), emptyParse],
   ])('Scenario: Redaction cannot be skipped: %s', async (_task, request, output) => {
     const { ai, requests } = recording(output);
-    await ai.generateStructured({ ...request(), workspaceId, identifiers: layla } as never);
+    await ai.generateStructured({ ...request(), workspaceId, identifiers: huda } as never);
     expect(requests[0]).toContain('[CANDIDATE]\\n[REMOVED] · [REMOVED] · [REMOVED]\\nLed the OCR work.');
     expect(requests[0]).not.toMatch(/ليلى|Egyptian|1990|Married/);
   });

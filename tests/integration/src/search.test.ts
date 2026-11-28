@@ -21,11 +21,11 @@ const OMAR = '0190d4a2-0000-7000-8000-00000000a1e2';
 const NOW = new Date('2026-11-20T09:00:00Z');
 
 // Opaque evidence item ids (owned by the evidence module) and their synthetic write-ups (personas.md).
-const LAYLA_OCR = '0190d4a2-0000-7000-8000-0000000e0001';
+const HUDA_OCR = '0190d4a2-0000-7000-8000-0000000e0001';
 const SARA_HARNESS = '0190d4a2-0000-7000-8000-0000000e0002';
 const ARJUN_K8S = '0190d4a2-0000-7000-8000-0000000e0003';
 const MAYA_LEDGER = '0190d4a2-0000-7000-8000-0000000e0004';
-const LAYLA_TEXT = 'Arabic OCR pipeline, public and documented';
+const HUDA_TEXT = 'Arabic OCR pipeline, public and documented';
 const W2_ONLY = '0190d4a2-0000-7000-8000-0000000e00f2'; // the same write-up, indexed in W2 only
 
 /**
@@ -87,13 +87,13 @@ beforeAll(async () => {
     workspaces.createWorkspace({ name, company: name, hiringFocus: 'AI', synthetic: true, creatorUserId });
   w1 = (await create('Demo hiring team', ALEX)).id;
   w2 = (await create('Gulf Talent Partners', OMAR)).id;
-  // The evidence every scenario starts from: W1's, and Layla's write-up again in W2 only.
+  // The evidence every scenario starts from: W1's, and Huda's write-up again in W2 only.
   const search = indexWith(conceptProvider().provider);
-  await search.indexDocument(w1, 'evidence', LAYLA_OCR, LAYLA_TEXT);
+  await search.indexDocument(w1, 'evidence', HUDA_OCR, HUDA_TEXT);
   await search.indexDocument(w1, 'evidence', SARA_HARNESS, 'Eval harness, 412 of 460 commits');
   await search.indexDocument(w1, 'evidence', ARJUN_K8S, 'Kubernetes cluster upgrades');
   await search.indexDocument(w1, 'evidence', MAYA_LEDGER, 'Payments ledger reconciliation');
-  await search.indexDocument(w2, 'evidence', W2_ONLY, LAYLA_TEXT);
+  await search.indexDocument(w2, 'evidence', W2_ONLY, HUDA_TEXT);
 }, 120_000);
 
 afterAll(async () => {
@@ -103,18 +103,18 @@ afterAll(async () => {
 });
 
 describe('Scenario: Indexed evidence can be found by meaning', () => {
-  it('finds Layla Haddad\'s Arabic OCR write-up in the top 3 for "Arabic evaluation work", with its offsets', async () => {
+  it('finds Huda Al Mansoori\'s Arabic OCR write-up in the top 3 for "Arabic evaluation work", with its offsets', async () => {
     const search = indexWith(conceptProvider().provider);
     const hits = await search.searchSimilar(w1, 'Arabic evaluation work', { limit: 3 });
     expect(hits).toHaveLength(3);
     expect(hits).toContainEqual({
       ownerModule: 'evidence',
-      ownerId: LAYLA_OCR,
+      ownerId: HUDA_OCR,
       chunkIndex: 0,
       start: 0,
-      end: LAYLA_TEXT.length,
+      end: HUDA_TEXT.length,
     });
-    expect(hits[0]?.ownerId).toBe(LAYLA_OCR);
+    expect(hits[0]?.ownerId).toBe(HUDA_OCR);
     expect(await search.searchSimilar(w1, 'Arabic evaluation work', { ownerModule: 'documents' })).toEqual([]);
   });
 });
@@ -171,16 +171,16 @@ describe('Scenario: Deleting an owner removes its vectors', () => {
     expect(await owners()).toContain(SARA_HARNESS);
     await indexWith(conceptProvider().provider).removeOwner(w1, 'evidence', SARA_HARNESS);
     expect(await owners()).not.toContain(SARA_HARNESS);
-    expect(await owners()).toContain(LAYLA_OCR);
+    expect(await owners()).toContain(HUDA_OCR);
   });
 });
 
 describe('Scenario: The model is unavailable', () => {
   it('indexing throws AiUnavailable and changes nothing, so search still serves the existing vectors', async () => {
     await expect(
-      indexWith(conceptProvider(true).provider).indexDocument(w1, 'evidence', LAYLA_OCR, 'Rewritten: payments'),
+      indexWith(conceptProvider(true).provider).indexDocument(w1, 'evidence', HUDA_OCR, 'Rewritten: payments'),
     ).rejects.toBeInstanceOf(AiUnavailable);
     const hits = await indexWith(conceptProvider().provider).searchSimilar(w1, 'Arabic evaluation work', { limit: 3 });
-    expect(hits[0]).toMatchObject({ ownerId: LAYLA_OCR, end: LAYLA_TEXT.length });
+    expect(hits[0]).toMatchObject({ ownerId: HUDA_OCR, end: HUDA_TEXT.length });
   });
 });

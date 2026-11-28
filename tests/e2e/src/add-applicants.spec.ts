@@ -177,7 +177,10 @@ test('Scenario: Filter by missing evidence', async ({ page }) => {
   await page
     .getByRole('combobox', { name: 'Missing evidence' })
     .selectOption({ label: 'Missing evidence: Retrieval and evaluation' });
-  await expect(bodyRows(table)).toHaveText([/^Select Arjun Menon2Arjun Menon/, /^Select Layla Haddad4Layla Haddad/]);
+  await expect(bodyRows(table)).toHaveText([
+    /^Select Arjun Menon2Arjun Menon/,
+    /^Select Huda Al Mansoori4Huda Al Mansoori/,
+  ]);
 });
 
 test('Scenario: Job without an approved scoring guide, and no applicants', async ({ page }) => {

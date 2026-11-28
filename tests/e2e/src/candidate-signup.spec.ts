@@ -30,7 +30,7 @@ test('Scenario: Creating a free account after the tenant sign-up, then signing o
   page,
   context,
 }) => {
-  const email = newAddress('layla.haddad');
+  const email = newAddress('huda.almansoori');
   await page.goto('/candidates/signup');
   await expect(page.getByRole('heading', { level: 1, name: 'Create your free account' })).toBeVisible();
   await throughTenant(page, email, 'Create free account');
@@ -55,7 +55,7 @@ test('Scenario: Creating a free account after the tenant sign-up, then signing o
 
   // The keyboard path: type the name, move through the work type to the button, and submit with Enter.
   await fullName(page).focus();
-  await page.keyboard.type('Layla Haddad');
+  await page.keyboard.type('Huda Al Mansoori');
   await page.keyboard.press('Tab');
   await expect(workType(page)).toBeFocused();
   await workType(page).selectOption({ label: 'AI and LLM engineering' });
@@ -91,9 +91,9 @@ test('Scenario: Signing in returns me where I was, for a new candidate who signs
   await page.goto(`/candidates/sign-in?${next}`);
   await page.getByRole('link', { name: 'Create free account' }).click();
   await expect(page).toHaveURL(`/candidates/signup?${next}`);
-  await throughTenant(page, newAddress('layla.haddad'), 'Create free account');
+  await throughTenant(page, newAddress('huda.almansoori'), 'Create free account');
   await expect(page).toHaveURL(`/candidates/signup?${next}`);
-  await fullName(page).fill('Layla Haddad');
+  await fullName(page).fill('Huda Al Mansoori');
   await workType(page).selectOption({ label: 'AI and LLM engineering' });
   await page.getByRole('button', { name: 'Create free account' }).click();
   await expect(page).toHaveURL(apply);

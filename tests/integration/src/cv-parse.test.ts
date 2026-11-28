@@ -929,7 +929,7 @@ const queuedFor = async (candidateId: string) => ({
 
 describe('Feature: A repository link hidden in a CV is not read (AIV-P1-119)', () => {
   const SAGA = 'github.com/tarek-credalent-example/saga-runner';
-  const OCR = 'github.com/layla-credalent-example/arabic-ocr';
+  const OCR = 'github.com/huda-credalent-example/arabic-ocr';
   // SAFETY: mutation check: dropped `...hidden` from the repositoryLinks call in parseCv -> both rows failed (one read queued)
   it.each([
     ['at 1 pt', { tiny: SAGA }],
@@ -954,12 +954,12 @@ describe('Feature: A repository link hidden in a CV is not read (AIV-P1-119)', (
   );
 
   it('Scenario: A repository both visible and hidden is read once', async () => {
-    const layla = await parse(
-      'Layla Haddad',
-      layoutOf([['Layla Haddad', `Code: ${OCR}`, OCR]], { tiny: OCR }),
+    const huda = await parse(
+      'Huda Al Mansoori',
+      layoutOf([['Huda Al Mansoori', `Code: ${OCR}`, OCR]], { tiny: OCR }),
       answer({}),
     );
-    expect(await queuedFor(layla.candidateId)).toEqual({ reads: [`https://${OCR}`], events: 1 });
+    expect(await queuedFor(huda.candidateId)).toEqual({ reads: [`https://${OCR}`], events: 1 });
   });
 
   it('Scenario: A repository inside text aimed at the AI is still left out', async () => {

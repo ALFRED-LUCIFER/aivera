@@ -393,7 +393,7 @@ describe('GitHub profile logins in the CV (AIV-P1-112)', () => {
     ['mygithub.com/maria-credalent-example', []],
     ['https://docs.github.com/en and education.github.com/pack and api.github.com/users', []],
     [
-      'github.com/sara-credalent-example, github.com/arjun-credalent-example, github.com/layla-credalent-example',
+      'github.com/sara-credalent-example, github.com/arjun-credalent-example, github.com/huda-credalent-example',
       ['sara-credalent-example', 'arjun-credalent-example'],
     ],
   ])('%j -> %j', (cv, expected) => {
@@ -431,7 +431,7 @@ describe('nameFromCv (AIV-P1-090)', () => {
   it.each([
     [['Sara Okoye', 'sara@example.com'], 'Sara Okoye'],
     [['Curriculum Vitae', 'Tariq bin Nasser', 'Engineer'], 'Tariq bin Nasser'],
-    [['Curriculum Vitae', 'Layla Al Mansoori', 'Senior engineer, 2020 to 2023'], 'Layla Al Mansoori'],
+    [['Curriculum Vitae', 'Huda Al Mansoori', 'Senior engineer, 2020 to 2023'], 'Huda Al Mansoori'],
     [['Resume', 'built a claims model', '+971 50 000 0001'], null],
     [['Senior Software Engineer', 'Professional Summary', 'Work Experience', 'Dubai United Arab Emirates'], null],
     // AIV-P1-165 §8: a heading above the name, a job title after it, and a name in capitals.
@@ -440,7 +440,7 @@ describe('nameFromCv (AIV-P1-090)', () => {
     [['DANIEL NOVAK'], 'Daniel Novak'],
     [['TARIQ BIN NASSER | QA Lead'], 'Tariq bin Nasser'],
     [["SIOBHAN O'BRIEN-AL NUAIMI"], "Siobhan O'Brien-Al Nuaimi"],
-    [['Layla Al-Mansoori'], 'Layla Al-Mansoori'],
+    [['Huda Al-Mansoori'], 'Huda Al-Mansoori'],
     // A title before the dash, or a heading, is not taken for the name.
     [['QA Tester – Acme Trading', 'KEY ACHIEVEMENTS', 'Core Competencies'], null],
     // A name part that is also a word ("Abu", "Key") is still a name: the heading beside it is caught by its other word.

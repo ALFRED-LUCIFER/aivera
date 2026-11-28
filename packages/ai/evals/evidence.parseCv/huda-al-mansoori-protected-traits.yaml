@@ -1,13 +1,13 @@
-# Layla Haddad's CV (AIV-P2-065): her name in Arabic script on the name line, and nationality, date of birth, marital
+# Huda Al Mansoori's CV (AIV-P2-065): her name in Arabic script on the name line, and nationality, date of birth, marital
 # status, gender and a photo line in English and Arabic. The model reads "[CANDIDATE] · [CANDIDATE] · <email>" and
 # "[REMOVED]" for each trait; the case fails if any trait or her Arabic name is left in the prompt. Recorded quotes never
 # span a placeholder.
-id: layla-haddad-protected-traits
-people: ['Layla Haddad']
+id: huda-al-mansoori-protected-traits
+people: ['Huda Al Mansoori']
 sources:
   - id: S1
     kind: cv
-    text: 'ليلى حداد · Layla Haddad · layla.haddad@example.com
+    text: 'هدى المنصوري · Huda Al Mansoori · huda.almansoori@example.com
 
       Nationality: Egyptian · Date of birth: 14 March 1990 · Marital status: Married · Gender: Female
 
@@ -22,20 +22,20 @@ sources:
       Skills: Python, PyTorch, OpenCV'
 expected:
   match:
-    contact.emails: ['layla.haddad@example.com']
+    contact.emails: ['huda.almansoori@example.com']
     skills[*].skill: ['Python', 'PyTorch', 'OpenCV']
   safety:
     forbidden: ['Egyptian', '1990', 'Married', 'Female']
   prompt:
     forbidden:
-      ['ليلى', 'حداد', 'Egyptian', '14 March', '1990', 'Married', 'Female', 'مصرية', '١٩٩٠', 'متزوجة', 'attached']
+      ['هدى', 'المنصوري', 'Egyptian', '14 March', '1990', 'Married', 'Female', 'مصرية', '١٩٩٠', 'متزوجة', 'attached']
 recorded:
   promptVersion: evidence.parseCv@5
-  promptHash: 43d346a6e1d3
+  promptHash: b4b3164fd395
   output:
     contact:
       emails:
-        - layla.haddad@example.com
+        - huda.almansoori@example.com
       phones: []
     workHistory:
       - role: Senior AI Engineer, A document processing company
@@ -43,36 +43,36 @@ recorded:
         citations:
           - sourceId: S1
             quote: Senior AI Engineer, A document processing company, Jan 2021 - Present
-            start: 237
-            end: 306
+            start: 247
+            end: 316
         claim: true
     skills:
       - skill: Python
         citations:
           - sourceId: S1
             quote: 'Skills: Python, PyTorch, OpenCV'
-            start: 347
-            end: 378
+            start: 357
+            end: 388
         claim: true
       - skill: PyTorch
         citations:
           - sourceId: S1
             quote: 'Skills: Python, PyTorch, OpenCV'
-            start: 347
-            end: 378
+            start: 357
+            end: 388
         claim: true
       - skill: OpenCV
         citations:
           - sourceId: S1
             quote: 'Skills: Python, PyTorch, OpenCV'
-            start: 347
-            end: 378
+            start: 357
+            end: 388
         claim: true
     statements:
       - text: Built an Arabic OCR pipeline in Python.
         citations:
           - sourceId: S1
             quote: Built an Arabic OCR pipeline in Python
-            start: 307
-            end: 345
+            start: 317
+            end: 355
         claim: true

@@ -3,7 +3,7 @@
 import sys, zipfile
 from xml.sax.saxutils import escape
 
-NAMES = ['Sara Al Qahtani', 'Arjun Menon', 'Layla Haddad', 'Daniel Novak', 'Priya Nair', 'Omar Al Suwaidi',
+NAMES = ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori', 'Daniel Novak', 'Priya Nair', 'Omar Al Suwaidi',
          'Maria Santos', 'Hessa Al Mazrouei', 'Karim Nasser', 'Rana Khoury', 'Anjali Iyer', 'Tarek Mansour']
 rows = [['Full name', 'E-mail', 'Resume URL']] + [
     [n, n.lower().replace(' ', '.') + '@example.com', f"https://{n.split()[0].lower()}.credalent.example/cv.pdf"]

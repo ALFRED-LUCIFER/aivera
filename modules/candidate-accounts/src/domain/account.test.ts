@@ -69,13 +69,13 @@ describe('a workspace link needs an open consent', () => {
 
 describe('sign-up (AIV-P3-007)', () => {
   it('stores the full name trimmed and refuses a blank one', () => {
-    expect(signUpName('  Layla Haddad ')).toBe('Layla Haddad');
+    expect(signUpName('  Huda Al Mansoori ')).toBe('Huda Al Mansoori');
     expect(() => signUpName('   ')).toThrow(refused('full_name'));
   });
 
   it('counts an account as signed up only with both full name and work type', () => {
     expect(isSignedUp({ fullName: null, workType: null })).toBe(false);
-    expect(isSignedUp({ fullName: 'Layla Haddad', workType: null })).toBe(false);
-    expect(isSignedUp({ fullName: 'Layla Haddad', workType: 'ai_llm_engineering' })).toBe(true);
+    expect(isSignedUp({ fullName: 'Huda Al Mansoori', workType: null })).toBe(false);
+    expect(isSignedUp({ fullName: 'Huda Al Mansoori', workType: 'ai_llm_engineering' })).toBe(true);
   });
 });

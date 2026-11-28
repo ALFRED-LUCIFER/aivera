@@ -317,7 +317,7 @@ describe('AIV-P1-086: listApplicationsForJob', () => {
     const cast: [string, Source][] = [
       ['Sara Al Qahtani', 'linkedin'],
       ['Arjun Menon', 'referral'],
-      ['Layla Haddad', 'email'],
+      ['Huda Al Mansoori', 'email'],
     ];
     const expected = [];
     for (const [i, [name, source]] of cast.entries()) {
@@ -343,7 +343,7 @@ describe('AIV-P1-086: listApplicationsForJob', () => {
     const backend = await newJob(w1, 'Senior Backend Engineer');
     await as(ALEX, w1, (ctx) => workspaces.grantJobAccess(ctx, { userId: HUDA, jobId: analyst }));
     await as(ALEX, w1, (ctx) => intake.receiveApplication(ctx, arrival(analyst, 'Arjun Menon', 210, 'email')));
-    await as(ALEX, w1, (ctx) => intake.receiveApplication(ctx, arrival(backend, 'Layla Haddad', 211, 'email')));
+    await as(ALEX, w1, (ctx) => intake.receiveApplication(ctx, arrival(backend, 'Huda Al Mansoori', 211, 'email')));
     const refused = as(HUDA, w1, (ctx) => intake.listApplicationsForJob(ctx, backend));
     await expect(refused).rejects.toThrow(IntakeError);
     await expect(refused).rejects.toThrow('Job not found');
@@ -380,7 +380,7 @@ describe('AIV-P1-101: countApplications', () => {
       // First by LinkedIn, then through the careers page: still one application.
       await intake.receiveApplication(ctx, arrival(sae, 'Arjun Menon', 301, 'linkedin'));
       await intake.receiveApplication(ctx, arrival(sae, 'Arjun Menon', 301, 'careers_page'));
-      await intake.receiveApplication(ctx, arrival(sae, 'Layla Haddad', 302, 'referral'));
+      await intake.receiveApplication(ctx, arrival(sae, 'Huda Al Mansoori', 302, 'referral'));
       // Another job's applications are not this job's.
       await intake.receiveApplication(ctx, arrival(other, 'Daniel Novak', 303, 'careers_page'));
     });
@@ -395,7 +395,7 @@ describe('AIV-P1-101: countApplications', () => {
     const backend = await newJob(w1, 'Senior Backend Engineer');
     await as(ALEX, w1, (ctx) => workspaces.grantJobAccess(ctx, { userId: HUDA, jobId: analyst }));
     await as(ALEX, w1, (ctx) => intake.receiveApplication(ctx, arrival(analyst, 'Arjun Menon', 310, 'careers_page')));
-    await as(ALEX, w1, (ctx) => intake.receiveApplication(ctx, arrival(backend, 'Layla Haddad', 311, 'email')));
+    await as(ALEX, w1, (ctx) => intake.receiveApplication(ctx, arrival(backend, 'Huda Al Mansoori', 311, 'email')));
     await expect(as(HUDA, w1, (ctx) => intake.countApplications(ctx, backend))).rejects.toThrow('Job not found');
     expect(await as(HUDA, w1, (ctx) => intake.countApplications(ctx, analyst))).toEqual(1);
   });

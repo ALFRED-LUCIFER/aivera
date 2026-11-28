@@ -1,9 +1,9 @@
-# The demo trio of the Compare artboard (AIV-P1-047): Sara Al Qahtani, Arjun Menon and Layla Haddad on Senior AI
+# The demo trio of the Compare artboard (AIV-P1-047): Sara Al Qahtani, Arjun Menon and Huda Al Mansoori on Senior AI
 # Engineer. Each candidate has a facts source the assessment module wrote from the snapshots, then two excerpts of their
 # cited work. Every statement is a facts line or an excerpt of its own candidate, as it stands in the source.
 # The recorded answer is the dev deployment's live answer (`pnpm ai:eval --task assessment.compareTradeoffs --live`).
-id: trio-sara-arjun-layla
-people: ['Sara Al Qahtani', 'Arjun Menon', 'Layla Haddad']
+id: trio-sara-arjun-huda
+people: ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori']
 input:
   groups: [3, 3, 3]
 sources:

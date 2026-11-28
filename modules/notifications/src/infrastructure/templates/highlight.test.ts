@@ -9,7 +9,7 @@ const sender = (name: string): Sender => ({
   name,
   shortName: name,
   email: 'sender@example.com',
-  workspace: 'Demo Hiring Co',
+  workspace: 'Gulf Talent Partners',
 });
 const ctx = (name: string) => ({
   locale: 'en' as const,

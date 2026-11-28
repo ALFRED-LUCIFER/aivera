@@ -371,7 +371,7 @@ export default async function seed() {
     const cast: [string, Source, ...([number, number, number, string, string[]] | [null])][] = [
       ['Sara Al Qahtani', 'linkedin', 68, 84, 4, 'High', ['Product judgement']],
       ['Arjun Menon', 'referral', 64, 76, 3, 'High', ['Retrieval and evaluation']],
-      ['Layla Haddad', 'email', 61, 82, 3, 'Medium', ['Retrieval and evaluation']],
+      ['Huda Al Mansoori', 'email', 61, 82, 3, 'Medium', ['Retrieval and evaluation']],
       ['Daniel Novak', 'linkedin', 55, 78, 3, 'Medium', ['Product judgement']],
       ['Priya Nair', 'careers_page', 49, 77, 2, 'Medium', ['Python service engineering', 'Product judgement']],
       [
@@ -436,8 +436,8 @@ export default async function seed() {
           ? await saraCompetencies(personId)
           : name === 'Arjun Menon'
             ? await oneCheckedCompetency(personId, 'arjun', 'queue-library', 'Python service engineering')
-            : name === 'Layla Haddad'
-              ? await oneCheckedCompetency(personId, 'layla', 'arabic-ocr', 'Arabic and bilingual NLP')
+            : name === 'Huda Al Mansoori'
+              ? await oneCheckedCompetency(personId, 'huda', 'arabic-ocr', 'Arabic and bilingual NLP')
               : name === 'Maria Santos'
                 ? await mariaProfileRepositories(personId)
                 : (daniel?.results ?? []);
@@ -460,7 +460,7 @@ export default async function seed() {
     }
 
     // AIV-P2-002: the Interviews list, on days counted from this run as tools/seed counts them: Daniel's Round 1 today
-    // and in progress, Priya's in two days, Arjun's Round 2 with the Head of Engineering in three, Layla's two days ago
+    // and in progress, Priya's in two days, Arjun's Round 2 with the Head of Engineering in three, Huda's two days ago
     // with no scorecard ("Scorecard due, 2 days"), and Sara's four days ago, completed. No contract completes an
     // interview until the scorecard (AIV-P2-004), so Sara's status is hand-written, as the scores above are.
     const interviews = createInterviews(workspaces, jobs, createApprovedRubricReads().approvedRubric, findApplication);
@@ -478,7 +478,7 @@ export default async function seed() {
       ],
       ['Priya Nair', 'structured_screen', recruiter, gulfTime(2, '10:30'), ['LLM systems in production'], null],
       ['Arjun Menon', 'evidence_defence', head, gulfTime(3, '11:00'), ['Retrieval and evaluation'], null],
-      ['Layla Haddad', 'structured_screen', recruiter, gulfTime(-2, '11:00'), ['Product judgement'], null],
+      ['Huda Al Mansoori', 'structured_screen', recruiter, gulfTime(-2, '11:00'), ['Product judgement'], null],
       ['Sara Al Qahtani', 'structured_screen', recruiter, gulfTime(-4, '11:00'), ['Product judgement'], 'completed'],
     ] as const) {
       const applicationId = applicationOf.get(name);

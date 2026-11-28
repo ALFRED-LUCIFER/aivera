@@ -19,9 +19,9 @@ beforeAll(async () => {
 
 const JOB = '0190d4a2-0000-7000-9000-000000001031';
 const base = { jobId: JOB, jobTitle: 'Senior AI Engineer', selectionHref: `/app/jobs/${JOB}/candidates?selected=a1` };
-const layla: CompareColumn = {
+const huda: CompareColumn = {
   candidateId: 'p3',
-  name: 'Layla Haddad',
+  name: 'Huda Al Mansoori',
   score: { backed: 61, upTo: 82 },
   cells: {
     arabic: {
@@ -87,14 +87,14 @@ const cellOf = (row: string, column: number) =>
 
 describe('Scenario: Candidates side by side', () => {
   it('heads each column with the name, the evidence score and "up to N if claims hold"', () => {
-    show(ready([sara, layla]));
+    show(ready([sara, huda]));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Compare candidates');
     expect(
       screen.getByText(/^Senior AI Engineer · scoring guide version 2\. The same competency, side by side/),
     ).toBeTruthy();
     const [, first, second] = screen.getAllByRole('columnheader');
     expect(first?.textContent).toBe('Sara Al Qahtani68 of 100up to 84 if claims holdClaim, not yet shown in work');
-    expect(second?.textContent).toBe('Layla Haddad61 of 100up to 82 if claims hold');
+    expect(second?.textContent).toBe('Huda Al Mansoori61 of 100up to 82 if claims hold');
     expect(
       within(first as HTMLElement)
         .getByRole('link')
@@ -103,7 +103,7 @@ describe('Scenario: Candidates side by side', () => {
   });
 
   it("shows the row's weight and need, and a cell's strength, verdict, provenance and cited words", () => {
-    show(ready([sara, layla]));
+    show(ready([sara, huda]));
     expect(screen.getByRole('rowheader').textContent).toBe('Arabic and bilingual NLPWeight 10% · job needs 2 of 5');
     expect(cellOf('Arabic', 1)?.textContent).toBe(
       'StrongAbove the needed level · 5 against 2Confirmed by a second sourceArabic OCR pipeline, public and documented.',
@@ -115,14 +115,14 @@ describe('Scenario: Candidates side by side', () => {
   // SAFETY: mutation check: the claim-only branch removed from Cell -> this test failed (the cell read "Supporting", a
   // verdict and the excerpt, with nothing saying the claim counts 0).
   it('shows a claim-only cell as the quoted line, then one status line saying the claim counts 0', () => {
-    show(ready([sara, layla]));
+    show(ready([sara, huda]));
     expect(cellOf('Arabic', 0)?.textContent).toBe(
       '“Describes a Gulf Arabic evaluation set.”SupportingClaim. Counts 0 against 2.',
     );
   });
 
   it('says "Claim, not yet shown in work" once per column, in neutral ink, and never "Claim only"', () => {
-    show(ready([sara, layla]));
+    show(ready([sara, huda]));
     const tags = screen.getAllByText('Claim, not yet shown in work');
     expect(tags).toHaveLength(1);
     expect(tags[0]?.className).toBe('text-meta text-text-2');
@@ -134,7 +134,7 @@ describe('Scenario: Candidates side by side', () => {
       ...sara,
       cells: { arabic: { ...sara.cells['arabic'], lead: { strength: 'claim', provenance: 'awaiting-defence' } } },
     } as CompareColumn;
-    show(ready([spoken, layla]));
+    show(ready([spoken, huda]));
     expect(screen.getAllByRole('columnheader')[1]?.textContent).toBe(
       'Sara Al Qahtani68 of 100up to 84 if claims holdTo check in interview',
     );
@@ -152,7 +152,7 @@ describe('Scenario: Candidates side by side', () => {
   });
 
   it('offers "Change selection" back to the ranking with the same candidates ticked, and one primary action', () => {
-    show(ready([sara, layla]));
+    show(ready([sara, huda]));
     expect(screen.getByRole('link', { name: 'Change selection' }).getAttribute('href')).toBe(base.selectionHref);
     expect(screen.getByRole('link', { name: 'Open decision pack' }).getAttribute('href')).toBe(`/app/jobs/${JOB}/pack`);
   });
@@ -168,7 +168,7 @@ describe('Scenario: The primary action creates the pack when none exists', () =>
 
   it('offers "Add these to a decision pack" as the primary action, opening its preview for the compared candidates', async () => {
     const onPreview = vi.fn();
-    show(ready([sara, layla], { hasPack: false, pack: adding }), packView(onPreview));
+    show(ready([sara, huda], { hasPack: false, pack: adding }), packView(onPreview));
     expect(screen.queryByRole('link', { name: 'Open decision pack' })).toBeNull();
     const add = screen.getByRole('button', { name: 'Add these to a decision pack' });
     expect(add.className).not.toBe(secondary());
@@ -177,13 +177,13 @@ describe('Scenario: The primary action creates the pack when none exists', () =>
   });
 
   it('shows "Open decision pack" only when a pack with members exists, then as the one primary action', () => {
-    show(ready([sara, layla], { hasPack: true, pack: adding }), packView());
+    show(ready([sara, huda], { hasPack: true, pack: adding }), packView());
     expect(screen.getByRole('link', { name: 'Open decision pack' }).className).not.toBe(secondary());
     expect(screen.getByRole('button', { name: 'Add these to a decision pack' }).className).toBe(secondary());
   });
 
   it('offers no "Add these…" to a member the server gave no pack action', () => {
-    show(ready([sara, layla], { hasPack: false, pack: null }));
+    show(ready([sara, huda], { hasPack: false, pack: null }));
     expect(screen.queryByRole('button', { name: 'Add these to a decision pack' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Open decision pack' })).toBeNull();
   });
@@ -191,7 +191,7 @@ describe('Scenario: The primary action creates the pack when none exists', () =>
 
 describe('Scenario: The print view is a clean, safe hand-off', () => {
   it('prints the job, the date prepared in the workspace time zone and "Confidential", and no breadcrumb or action', () => {
-    const { container } = show(ready([sara, layla]));
+    const { container } = show(ready([sara, huda]));
     // 21:30 UTC on 27 Nov is 28 Nov in Dubai.
     const prepared = screen.getByText('Prepared 28 Nov 2026 · Confidential');
     expect(prepared.className).toMatch(/\bhidden\b.*\bprint:block\b/);
@@ -239,9 +239,9 @@ const work = {
 };
 const writtenWith = (statements: (typeof fact | typeof work)[]): TradeoffsView => ({
   status: 'written',
-  candidates: [{ candidateId: 'p3', name: 'Layla Haddad', profileHref: PROFILE, statements }],
+  candidates: [{ candidateId: 'p3', name: 'Huda Al Mansoori', profileHref: PROFILE, statements }],
 });
-const tradeoffs = (view: TradeoffsView | null, columns = [sara, layla], pending = false) => {
+const tradeoffs = (view: TradeoffsView | null, columns = [sara, huda], pending = false) => {
   const onWrite = vi.fn();
   render(
     <IntlProvider {...intl}>
@@ -261,11 +261,11 @@ describe('Scenario: Trade-offs cite evidence', () => {
 
   it('says a fact of the candidate by name, links each statement to the evidence it rests on, and ends on the gap', () => {
     tradeoffs(writtenWith([fact, work]));
-    const items = within(screen.getByRole('list', { name: 'Layla Haddad' })).getAllByRole('listitem');
-    expect(items[0]?.textContent).toBe(`Layla Haddad ${ONLY}`);
+    const items = within(screen.getByRole('list', { name: 'Huda Al Mansoori' })).getAllByRole('listitem');
+    expect(items[0]?.textContent).toBe(`Huda Al Mansoori ${ONLY}`);
     expect(
       within(items[0] as HTMLElement)
-        .getByRole('link', { name: 'Layla Haddad' })
+        .getByRole('link', { name: 'Huda Al Mansoori' })
         .getAttribute('href'),
     ).toBe(PROFILE);
     const link = within(items[1] as HTMLElement).getByRole('link');
@@ -282,8 +282,8 @@ describe('Scenario: Trade-offs cite evidence', () => {
   // SAFETY: mutation check: removed the "Cited evidence for <name>" label from Tradeoffs -> this test failed (no name on the item)
   it('names the candidate on a statement about their work too, even when it is their only one', () => {
     tradeoffs(writtenWith([work]));
-    const [item] = within(screen.getByRole('list', { name: 'Layla Haddad' })).getAllByRole('listitem');
-    expect(item?.textContent).toMatch(/^Cited evidence for Layla Haddad:/);
+    const [item] = within(screen.getByRole('list', { name: 'Huda Al Mansoori' })).getAllByRole('listitem');
+    expect(item?.textContent).toMatch(/^Cited evidence for Huda Al Mansoori:/);
   });
 
   it('calls no gap small: the order line shows only when claims could change the order', () => {
@@ -314,15 +314,15 @@ describe('Scenario: Trade-offs for whoever is scored', () => {
   const priya: CompareColumn = { candidateId: 'p7', name: 'Priya Nair', score: null, cells: {} };
 
   it('is offered for the 2 scored of 3, and names the one who is not scored yet', async () => {
-    const onWrite = tradeoffs(null, [sara, layla, priya]);
+    const onWrite = tradeoffs(null, [sara, huda, priya]);
     expect(screen.getByText('Priya Nair is not scored yet.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Show how they differ' }));
     expect(onWrite).toHaveBeenCalledOnce();
   });
 
   it('writes the statements for the scored, each citing its evidence, and counts only them', () => {
-    tradeoffs(writtenWith([fact, work]), [sara, layla, priya]);
-    const items = within(screen.getByRole('list', { name: 'Layla Haddad' })).getAllByRole('listitem');
+    tradeoffs(writtenWith([fact, work]), [sara, huda, priya]);
+    const items = within(screen.getByRole('list', { name: 'Huda Al Mansoori' })).getAllByRole('listitem');
     expect(
       within(items[1] as HTMLElement)
         .getByRole('link')

@@ -80,7 +80,7 @@ const scoredRow = (n: number, name: string, backed: number, upTo: number, missin
 const nine = [
   scoredRow(1, 'Sara Al Qahtani', 68, 84, ['Product judgement']),
   scoredRow(2, 'Arjun Menon', 64, 76, ['Retrieval and evaluation']),
-  scoredRow(3, 'Layla Haddad', 61, 82, ['Retrieval and evaluation']),
+  scoredRow(3, 'Huda Al Mansoori', 61, 82, ['Retrieval and evaluation']),
   ...['Daniel Novak', 'Priya Nair', 'Omar Al Suwaidi', 'Maria Santos', 'Youssef Aziz'].map((name, i) =>
     scoredRow(i + 4, name, 50 - i * 5, 60, []),
   ),
@@ -263,7 +263,7 @@ describe('AIV-P1-165 §9: reasons, one cell before scoring, shortcuts and counts
 });
 
 describe('Scenario: Filter by missing evidence', () => {
-  it('"Retrieval and evaluation" lists Arjun and Layla, and Sara is not listed', async () => {
+  it('"Retrieval and evaluation" lists Arjun and Huda, and Sara is not listed', async () => {
     showRanking(nine);
     await userEvent.selectOptions(
       screen.getByRole('combobox', { name: 'Missing evidence' }),
@@ -271,7 +271,7 @@ describe('Scenario: Filter by missing evidence', () => {
     );
     expect(bodyRows().map((r) => within(r).getAllByRole('cell')[1]?.textContent)).toEqual([
       'Arjun MenonNew',
-      'Layla HaddadNew',
+      'Huda Al MansooriNew',
     ]);
   });
 
@@ -285,7 +285,7 @@ describe('Scenario: Filter by missing evidence', () => {
   it('under a search the footer counts the matching rows and says so, never "No one is assessed"', async () => {
     showRanking(nine);
     const search = screen.getByRole('searchbox', { name: 'Search candidates' });
-    await userEvent.type(search, 'Huda');
+    await userEvent.type(search, 'Rahman');
     expect(screen.getByText(/^None of these is assessed yet\. Ranking orders your attention/)).toBeTruthy();
     await userEvent.clear(search);
     await userEvent.type(search, 'Sara');
@@ -488,7 +488,7 @@ describe('Scenario: Compare three (AIV-P1-036)', () => {
   it('three ticked rows show "3 selected", and "Compare" opens the comparison with those three person ids', async () => {
     selectable();
     expect(screen.queryByRole('region', { name: 'Bulk actions' })).toBeNull();
-    for (const name of ['Layla Haddad', 'Sara Al Qahtani', 'Arjun Menon']) await pick(name);
+    for (const name of ['Huda Al Mansoori', 'Sara Al Qahtani', 'Arjun Menon']) await pick(name);
     expect(within(bar()).getByRole('status').textContent).toBe('3 selected');
     expect(bar().textContent).toContain('Bulk actions always show a preview first.');
     // The selection is in the URL as opaque application ids; the comparison gets the person ids in rank order.
@@ -540,7 +540,7 @@ describe('Scenario: Compare takes two or more (AIV-P1-036, AIV-P1-047)', () => {
     expect(one.disabled).toBe(true);
     await userEvent.click(one);
     expect(fake.push).not.toHaveBeenCalled();
-    for (const name of ['Arjun Menon', 'Layla Haddad', 'Daniel Novak']) await pick(name);
+    for (const name of ['Arjun Menon', 'Huda Al Mansoori', 'Daniel Novak']) await pick(name);
     expect(within(bar()).getByRole('status').textContent).toBe('4 selected');
     await userEvent.click(within(bar()).getByRole('button', { name: 'Compare' }));
     expect(fake.push).toHaveBeenCalledExactlyOnceWith(`/app/jobs/${JOB}/compare?ids=p1,p2,p3,p4`);
@@ -725,7 +725,7 @@ describe('Scenario: Preview, then add (AIV-P2-010)', () => {
   it('lists the three with their evidence scores, needs a name for a new pack, and only Confirm sends', async () => {
     fake.pack.mockResolvedValue({ ok: true, packId: PACK, added: 3 });
     packable();
-    await openPack('Sara Al Qahtani', 'Arjun Menon', 'Layla Haddad');
+    await openPack('Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori');
     expect(within(preview()).getByRole('heading').textContent).toBe('Preview: add 3 candidates to a decision pack');
     for (const [backed, upTo] of [
       [68, 84],

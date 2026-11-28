@@ -31,7 +31,7 @@ test('Scenario: Ongoing interviews', async ({ page }) => {
     /^Daniel Novak/,
     /^Priya Nair/,
     /^Arjun Menon/,
-    /^Layla Haddad/,
+    /^Huda Al Mansoori/,
   ]);
   await expect(row(page, 'Daniel Novak').getByRole('cell')).toHaveText([
     'Daniel NovakSenior AI Engineer',
@@ -63,11 +63,11 @@ test('Scenario: Ongoing interviews', async ({ page }) => {
 test('Scenario: Overdue scorecard', async ({ page }) => {
   await signIn(page, { email: AP });
   await page.goto('/app/interviews');
-  const cells = row(page, 'Layla Haddad').getByRole('cell');
+  const cells = row(page, 'Huda Al Mansoori').getByRole('cell');
   await expect(cells.nth(4)).toHaveText('Scorecard due');
-  const { layla } = seededInterviewLabels();
-  await expect(cells.nth(6)).toHaveText(layla);
-  await expect(cells.nth(6).getByRole('link', { name: layla })).toHaveAttribute(
+  const { huda } = seededInterviewLabels();
+  await expect(cells.nth(6)).toHaveText(huda);
+  await expect(cells.nth(6).getByRole('link', { name: huda })).toHaveAttribute(
     'href',
     /^\/app\/interviews\/[0-9a-f-]+$/,
   );
@@ -79,7 +79,7 @@ test('Scenario: Open a scorecard (the link), by keyboard', async ({ page }) => {
   await page.goto('/app/interviews');
   const open = row(page, 'Daniel Novak').getByRole('link', { name: 'Open scorecard' });
   await expect(open).toHaveAttribute('href', /^\/app\/interviews\/[0-9a-f-]{36}$/);
-  // Daniel's "Open scorecard" and Layla's overdue "Scorecard due, 2 days"; Daniel's row is first.
+  // Daniel's "Open scorecard" and Huda's overdue "Scorecard due, 2 days"; Daniel's row is first.
   await expect(page.getByRole('table', { name: 'Interviews' }).getByRole('link')).toHaveCount(2);
   // Tab moves on from the tabs into the table; when the table is wider than its box, the box is a stop on the way.
   await page.getByRole('radio', { name: 'Ongoing 4' }).focus();

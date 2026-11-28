@@ -469,13 +469,8 @@ describe('Scenario: Shared authorship is recorded as shared', () => {
 
 describe('Scenario: A private or missing repository', () => {
   it('a link that answers 404 is "not accessible", with the copy "This repository is private or no longer exists", and nothing is scored', async () => {
-    const layla = await person('Layla Haddad');
-    const { settled, view, items } = await read(
-      layla,
-      'layla-credalent-example',
-      'layla-credalent-example',
-      'arabic-ocr',
-    );
+    const huda = await person('Huda Al Mansoori');
+    const { settled, view, items } = await read(huda, 'huda-credalent-example', 'huda-credalent-example', 'arabic-ocr');
     expect(settled).toEqual(['complete']);
     expect(view).toMatchObject({ status: 'not_accessible', share: null, strengthCap: null, totalCommits: null });
     expect(items).toEqual([]);
@@ -741,14 +736,14 @@ describe('Scenario: Code-level evidence corroborated by a second kind is Strong'
 
 describe('Scenario: No evidence is not evidence of absence', () => {
   it('a complete listing of 212 files with no Docker reads "Not found in the 212 files inspected…"', async () => {
-    const layla = await person('Layla Haddad');
-    repos.set('layla-credalent-example/form-parser', {
+    const huda = await person('Huda Al Mansoori');
+    repos.set('huda-credalent-example/form-parser', {
       paths: ['README.md', ...Array.from({ length: 211 }, (_, i) => `parser/page_${i}.py`)],
       files: { 'README.md': 'A form parser.' },
-      commits: commits(20, { login: 'layla-credalent-example' }),
+      commits: commits(20, { login: 'huda-credalent-example' }),
     });
-    const { sourceId } = await read(layla, 'layla-credalent-example', 'layla-credalent-example', 'form-parser');
-    const docker = gradeFor(await refresh(layla.id), sourceId, 'Docker');
+    const { sourceId } = await read(huda, 'huda-credalent-example', 'huda-credalent-example', 'form-parser');
+    const docker = gradeFor(await refresh(huda.id), sourceId, 'Docker');
     expect(docker).toMatchObject({ grade: 'NO_EVIDENCE', reason: 'not_found', filesInspected: 212, citations: [] });
     expect(copy(docker)).toBe('Not found in the 212 files inspected. This is not evidence the skill is missing.');
     // Nothing else changes: no item is lowered, and the read still stands as read.
