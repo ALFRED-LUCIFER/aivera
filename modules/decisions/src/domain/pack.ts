@@ -24,7 +24,7 @@ export type DecisionPack = {
   preparedBy: string;
   preparedAt: Date;
   status: PackStatus;
-  /** A demo seed's pack (AIV-P2-089): only a workspace whose every pack is synthetic can be purged. */
+  /** Made in a synthetic workspace (AIV-P2-089): only a workspace whose every pack is synthetic can be purged. */
   synthetic?: boolean;
 };
 

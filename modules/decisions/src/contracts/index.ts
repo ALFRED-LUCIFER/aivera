@@ -99,7 +99,7 @@ export interface DecisionsContract {
    * the workspaces purge follows in the same `ctx.tx` and its `workspace.purged` audit entry covers these deletes. The
    * deletes run in `decisions.purge_synthetic_packs`, a `SECURITY DEFINER` function: the app role keeps no `UPDATE` or
    * `DELETE` on members and decisions. Admins. Throws `PackError('not_synthetic')`, deleting nothing, unless the
-   * workspace and every pack in it are synthetic (`createPack` with `synthetic: true`).
+   * workspace and every pack in it are synthetic (`createPack` marks a pack from its workspace's flag).
    */
   purgeSyntheticPacks(ctx: WorkspaceContext): Promise<void>;
 }

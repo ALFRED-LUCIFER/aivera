@@ -90,8 +90,6 @@ export const createPackInputSchema = z.strictObject({
   name: z.string().trim().min(1).max(NAME_MAX),
   members: membersInput,
   reason: reasonInput,
-  /** The demo seed's pack (AIV-P2-089), so its reset may purge it. */
-  synthetic: z.literal(true).optional(),
 });
 export type CreatePackInput = z.input<typeof createPackInputSchema>;
 export type MemberInput = z.input<typeof memberInput>;
@@ -179,7 +177,8 @@ export function packUseCases(ports: Ports) {
         preparedBy: ctx.userId,
         preparedAt: now(),
         status: 'ready',
-        ...(input.synthetic && { synthetic: true }),
+        // From the workspace, never the caller: the demo seed's reset purges only synthetic packs (AIV-P2-089).
+        synthetic: await ports.isSyntheticWorkspace(ctx),
       };
       const members = await snapshot(
         ctx,

@@ -67,6 +67,8 @@ export async function seedDemo(
   const { approvedRubric } = createApprovedRubricReads();
   const intake = createIntake(workspaces, candidates, jobs, displayNamesInWorkspace, audit, () => now);
   const interviews = createInterviews(workspaces, jobs, approvedRubric, findApplication, () => now);
+  // Links audited on the assessment's date, so the log reads links before the scores they make.
+  const linkEvidence = createEvidence(workspaces, createAudit(db, assessedAt));
   const assessment = createAssessment(workspaces, createAudit(db, assessedAt), jobs, assessedAt);
   const decisions = createDecisions(workspaces, jobs, assessment, createAudit(db, preparedAt), preparedAt);
   const userId = async (u: CastUser) =>
@@ -225,7 +227,7 @@ export async function seedDemo(
         const itemId = recorded.find((r) => r.excerpt === i.excerpt)?.id;
         const competencyId = rubric.competencies.find((c) => c.name === i.competency)?.id;
         if (!itemId || !competencyId) throw new Error('A seeded item or its competency is missing');
-        await evidence.linkToCompetency(ctx, itemId, { jobId, competencyId, level: i.level }, 'Demo seed');
+        await linkEvidence.linkToCompetency(ctx, itemId, { jobId, competencyId, level: i.level }, 'Demo seed');
       }
       // No batch: the worker never reads the arrival, so the demo's applications cost no AI call.
       if (!applied.has(name))
@@ -242,9 +244,12 @@ export async function seedDemo(
       await decisions.createPack(ctx, {
         jobId,
         name: PACK.name,
-        members: PACK.members.map((name) => ({ candidateId: people.get(name) ?? '' })),
+        members: PACK.members.map((name) => {
+          const candidateId = people.get(name);
+          if (!candidateId) throw new Error('A pack member is missing from the cast');
+          return { candidateId };
+        }),
         reason: PACK.reason,
-        synthetic: true,
       });
   });
 

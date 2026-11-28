@@ -377,12 +377,16 @@ describe('Scenario: Seeding a fresh database', () => {
 
   // SAFETY: mutation check: removed authorize(ctx, 'workspace.settings') in purgeSyntheticApplications -> this test failed (resolved)
   // SAFETY: mutation check: removed authorize(ctx, 'workspace.settings') in purgeSyntheticInterviews -> this test failed (resolved)
-  it('only an admin may purge the demo applications and interviews: a hiring owner is refused, deleting nothing', async () => {
+  // SAFETY: mutation check: removed authorize(ctx, 'workspace.settings') in purgeSyntheticPacks -> this test failed (resolved)
+  // SAFETY: mutation check: removed authorize(ctx, 'workspace.settings') in purgeSyntheticAssessments -> this test failed (resolved)
+  it('only an admin may purge the demo applications, interviews, scores and packs: a hiring owner is refused, deleting nothing', async () => {
     const audit = createAudit(app);
     const workspaces = createWorkspaces(app, audit);
     const jobs = createJobs(workspaces, audit);
     const intake = createIntake(workspaces, createCandidates(workspaces), jobs, displayNamesInWorkspace, audit);
     const interviews = createInterviews(workspaces, jobs, createApprovedRubricReads().approvedRubric, findApplication);
+    const assessment = createAssessment(workspaces, audit, jobs);
+    const decisions = createDecisions(workspaces, jobs, assessment, audit);
     const [cpo] = await admin.execute<{ id: string }>(
       sql`select id from identity.user where email = 'cpo.payments@example.com'`,
     );
@@ -391,6 +395,12 @@ describe('Scenario: Seeding a fresh database', () => {
       workspaces.withWorkspace({ userId: cpo.id }, workspaceId, fn);
     await expect(asOwner((ctx) => intake.purgeSyntheticApplications(ctx))).rejects.toThrow(ForbiddenError);
     await expect(asOwner((ctx) => interviews.purgeSyntheticInterviews(ctx))).rejects.toThrow(ForbiddenError);
+    await expect(asOwner((ctx) => decisions.purgeSyntheticPacks(ctx))).rejects.toThrow(ForbiddenError);
+    await expect(asOwner((ctx) => assessment.purgeSyntheticAssessments(ctx))).rejects.toThrow(ForbiddenError);
+    expect(await count(sql`select count(*) as n from assessment.result where workspace_id = ${workspaceId}`)).toBe(4);
+    expect(await count(sql`select count(*) as n from decisions.pack_member where workspace_id = ${workspaceId}`)).toBe(
+      3,
+    );
     expect(await count(sql`select count(*) as n from intake.application where workspace_id = ${workspaceId}`)).toBe(9);
     expect(await count(sql`select count(*) as n from interviews.interview where workspace_id = ${workspaceId}`)).toBe(
       5,
@@ -837,7 +847,7 @@ describe('Scenario: Seeding a fresh database', () => {
 
     // SAFETY: mutation check: dropped the isSyntheticWorkspace check from purgeSyntheticPacks and from
     // purgeSyntheticAssessments -> this test failed (no refusal); dropped the "AND NOT synthetic" pack check and the
-    // app.workspace_id check from decisions.purge_synthetic_packs -> this test failed (the members were deleted)
+    // app.workspace_id check from decisions.purge_synthetic_packs -> this test failed (purged: true)
     it('a purge on a workspace that is not synthetic is refused and deletes nothing', async () => {
       const audit = createAudit(app);
       const workspaces = createWorkspaces(app, audit);
