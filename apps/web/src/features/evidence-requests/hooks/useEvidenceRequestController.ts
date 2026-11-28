@@ -28,6 +28,8 @@ export function useEvidenceRequestController(
   const kept = useRef(new Map<string, string>());
   // The opening a draft belongs to: one that arrives after Cancel, or after a later opening, is dropped.
   const current = useRef(0);
+  // A ref, not state: two presses in one tick both see the state from before, and would race for the same draft.
+  const drafting = useRef(false);
   const text: MessageText = (key, values) => t(key, values);
 
   return {
@@ -36,14 +38,18 @@ export function useEvidenceRequestController(
     saved,
     opened,
     async onOpen() {
-      if (status === 'drafting') return; // a second press would race the first for the same draft
+      if (drafting.current) return;
+      drafting.current = true;
       setStatus('drafting');
       setSaved(null);
       setOpened((n) => n + 1);
       const at = ++current.current;
       const outcome = await services
         .openEvidenceRequest({ candidateId, jobId })
-        .catch((): OpenOutcome => ({ status: 'failed' }));
+        .catch((): OpenOutcome => ({ status: 'failed' }))
+        .finally(() => {
+          drafting.current = false;
+        });
       if (at !== current.current) return;
       if (outcome.status !== 'ready') return setStatus(outcome.status);
       const { draft } = outcome;
