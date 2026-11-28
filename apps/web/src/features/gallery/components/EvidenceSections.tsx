@@ -25,6 +25,7 @@ export function useScoreLabels(compact = false) {
     backedLabel: (backed: number) => t('backed', { backed }),
     captionLabel: (backed: number, upTo: number) => t(compact ? 'backedUpToCompact' : 'backedUpTo', { backed, upTo }),
     upToLabel: (upTo: number) => t('upToCompact', { upTo }),
+    scaleLabel: (score: number) => t('ofHundred', { score }),
     unavailableLabel: t('unavailable'),
     compact,
   } satisfies Partial<ComponentProps<typeof ScoreWithUncertainty>>;

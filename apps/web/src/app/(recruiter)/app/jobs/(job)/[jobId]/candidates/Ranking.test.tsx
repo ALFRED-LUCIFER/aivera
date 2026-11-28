@@ -129,8 +129,10 @@ describe('Scenario: The ranking for Senior AI Engineer', () => {
       within(table())
         .getAllByRole('columnheader')
         .map((h) => h.textContent),
-    ).toEqual(['#', 'Candidate', 'Backed score', "Meets the job's need", 'Next action']);
-    expect(bodyRows()[0]?.textContent).toBe('1Sara Al QahtaniNew68up to 84 if claims hold4 of 6Not yet available');
+    ).toEqual(['#', 'Candidate', 'Evidence score', 'At the needed level', 'Next action']);
+    expect(bodyRows()[0]?.textContent).toBe(
+      '1Sara Al QahtaniNew68 of 100up to 84 if claims hold4 of 6Not yet available',
+    );
     // AIV-P1-165 §9: the other three columns are one click away, in the Columns menu.
     await userEvent.click(screen.getByText('Columns'));
     for (const name of ['Weight on Strong evidence', 'Missing critical evidence', 'Last scored'])
@@ -142,22 +144,22 @@ describe('Scenario: The ranking for Senior AI Engineer', () => {
     ).toEqual([
       '#',
       'Candidate',
-      'Backed score',
-      "Meets the job's need",
+      'Evidence score',
+      'At the needed level',
       'Weight on Strong evidence',
       'Missing critical evidence',
       'Last scored (Asia/Dubai)',
       'Next action',
     ]);
     expect(bodyRows()[0]?.textContent).toBe(
-      '1Sara Al QahtaniNew68up to 84 if claims hold4 of 660% or more1 competencyProduct judgement15 NovNot yet available',
+      '1Sara Al QahtaniNew68 of 100up to 84 if claims hold4 of 660% or more1 competencyProduct judgement15 NovNot yet available',
     );
     // AIV-P1-043: the name opens the candidate's profile for this job.
     expect(screen.getByRole('link', { name: 'Sara Al Qahtani' }).getAttribute('href')).toBe(
       `/app/candidates/p1?job=${JOB}`,
     );
     // The bar's text equivalent is the full caption.
-    expect(screen.getByRole('img', { name: '68 backed by evidence · up to 84 if claims hold' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '68 of 100 backed by evidence · up to 84 if claims hold' })).toBeTruthy();
   });
 
   // AIV-P1-165 §7: the footer counts every row, never "8 of 8 assessed" with a ninth row unscored.
@@ -176,7 +178,7 @@ describe('Scenario: The ranking for Senior AI Engineer', () => {
 
   it('a score with no open claims reads only its backed value', async () => {
     showRanking([scoredRow(1, 'Sara Al Qahtani', 72, 72, [])]);
-    expect(screen.getByRole('img', { name: '72 backed by evidence' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '72 of 100 backed by evidence' })).toBeTruthy();
     await userEvent.click(screen.getByText('Columns'));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Missing critical evidence' }));
     expect(bodyRows()[0]?.textContent).toContain('None');
@@ -195,12 +197,12 @@ describe('AIV-P1-165 §9: reasons, one cell before scoring, shortcuts and counts
   it('Scenario: Each row gives a one-line cited reason, linking to the evidence item on the profile', () => {
     showRanking([withReason(scoredRow(1, 'Sara Al Qahtani', 68, 84, []), false)]);
     expect(bodyRows()[0]?.textContent).toContain(
-      'Largest part of the backed score: Evaluation design, proven at 4 of 5.',
+      'Largest part of the evidence score: Evaluation design, proven at 4 of 5.',
     );
     expect(screen.getByRole('link', { name: 'Evaluation design' }).getAttribute('href')).toBe(
       `/app/candidates/p1?job=${JOB}#evidence-item-7`,
     );
-    expect(screen.queryByText('Claim awaiting validation')).toBeNull();
+    expect(screen.queryByText('Claim, not yet shown in work')).toBeNull();
   });
 
   // SAFETY: mutation check: the claim tag and the claim wording removed from ReasonLine -> this test failed.
@@ -208,7 +210,7 @@ describe('AIV-P1-165 §9: reasons, one cell before scoring, shortcuts and counts
     showRanking([withReason(scoredRow(1, 'Maria Santos', 0, 60, []), true)]);
     const cell = within(bodyRows()[0] as HTMLElement).getAllByRole('cell')[1];
     expect(cell?.textContent).toBe(
-      'Maria SantosNewClaim awaiting validationNo work inspected yet. Largest claim: Evaluation design, claimed at 4 of 5. A claim counts 0.',
+      'Maria SantosNewClaim, not yet shown in workNo work inspected yet. Largest claim: Evaluation design, claimed at 4 of 5. A claim counts 0.',
     );
   });
 
@@ -300,11 +302,11 @@ describe('Scenario: Filter by missing evidence', () => {
   });
 });
 
-describe('Scenario: Job without an approved rubric', () => {
-  it('says "Starts after rubric approval" with a link "Send rubric for approval" to the rubric, and keeps applicants listed', () => {
+describe('Scenario: Job without an approved scoring guide', () => {
+  it('says "Starts after scoring guide approval" with a link "Send scoring guide for approval" to the scoring guide, and keeps applicants listed', () => {
     showRanking([{ id: 'a9', personId: 'p9', name: 'Huda Rahman', stage: 'new', score: null }], true);
-    expect(screen.getByText('Starts after rubric approval')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Send rubric for approval' }).getAttribute('href')).toBe(
+    expect(screen.getByText('Starts after scoring guide approval')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Send scoring guide for approval' }).getAttribute('href')).toBe(
       `/app/jobs/${JOB}/rubric`,
     );
     expect(bodyRows()[0]?.textContent).toMatch(/^Huda Rahman/);
@@ -312,7 +314,7 @@ describe('Scenario: Job without an approved rubric', () => {
   });
 });
 
-describe('Scenario: When every backed score is 0, one plain banner says so (AIV-P1-165 §9)', () => {
+describe('Scenario: When every evidence score is 0, one plain banner says so (AIV-P1-165 §9)', () => {
   it('shows the banner and the claims order, and lists every candidate, none hidden', () => {
     showRanking([
       scoredRow(1, 'Daniel Novak', 0, 78, []),
@@ -324,15 +326,15 @@ describe('Scenario: When every backed score is 0, one plain banner says so (AIV-
     ).toHaveLength(1);
     expect(screen.getByText('Not verified')).toBeTruthy();
     expect(screen.getByText(/^Ordered by the "up to" score, which rests on claims/)).toBeTruthy();
-    expect(screen.queryByText(/^Ranked by backed score/)).toBeNull();
+    expect(screen.queryByText(/^Ranked by evidence score/)).toBeNull();
     const names = ['Daniel Novak', 'Priya Nair', 'Maria Santos'];
     expect(bodyRows().map((row) => names.find((name) => row.textContent?.includes(name)))).toEqual(names);
   });
 
-  it('shows no banner once anyone has a backed score', () => {
+  it('shows no banner once anyone has an evidence score', () => {
     showRanking([scoredRow(1, 'Daniel Novak', 55, 78, []), scoredRow(2, 'Priya Nair', 0, 77, [])]);
     expect(screen.queryByText(/^No one has inspected work yet/)).toBeNull();
-    expect(screen.getByText(/^Ranked by backed score/)).toBeTruthy();
+    expect(screen.getByText(/^Ranked by evidence score/)).toBeTruthy();
   });
 });
 
@@ -572,7 +574,7 @@ describe('Scenario: Preview, then confirm (AIV-P1-114)', () => {
     expect(within(preview()).getByRole('heading').textContent).toBe('Preview: 2 people chosen for interview');
     const text = preview().textContent;
     expect(
-      within(preview()).getByRole('img', { name: '68 backed by evidence · up to 84 if claims hold' }),
+      within(preview()).getByRole('img', { name: '68 of 100 backed by evidence · up to 84 if claims hold' }),
     ).toBeTruthy();
     expect(text).toContain('To investigate: Product judgement');
     expect(text).toContain('To investigate: Retrieval and evaluation');
@@ -720,7 +722,7 @@ const openPack = async (...names: string[]) => {
 describe('Scenario: Preview, then add (AIV-P2-010)', () => {
   // SAFETY: mutation check: made canConfirm ignore the pack name -> this test failed (sent with no name)
   // SAFETY: mutation check: dropped .min(1) from addToPackSchema.reason -> this test failed (Confirm enabled with no reason)
-  it('lists the three with their backed scores, needs a name for a new pack, and only Confirm sends', async () => {
+  it('lists the three with their evidence scores, needs a name for a new pack, and only Confirm sends', async () => {
     fake.pack.mockResolvedValue({ ok: true, packId: PACK, added: 3 });
     packable();
     await openPack('Sara Al Qahtani', 'Arjun Menon', 'Layla Haddad');
@@ -731,7 +733,9 @@ describe('Scenario: Preview, then add (AIV-P2-010)', () => {
       [61, 82],
     ])
       expect(
-        within(preview()).getByRole('img', { name: `${backed} backed by evidence · up to ${upTo} if claims hold` }),
+        within(preview()).getByRole('img', {
+          name: `${backed} of 100 backed by evidence · up to ${upTo} if claims hold`,
+        }),
       ).toBeTruthy();
     expect(preview().textContent).toContain('Nothing changes until you confirm.');
     expect(within(preview()).getByRole<HTMLInputElement>('radio', { name: 'New pack' }).checked).toBe(true);

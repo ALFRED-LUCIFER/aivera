@@ -39,8 +39,8 @@ const rowOf = (name: string) => {
 
 describe('Feature: Against what the job needs', () => {
   it.each([
-    ['LLM systems in production', 'Proven 5 of 5 · job needs 4', 'Above the need'],
-    ['Python service engineering', 'Proven 3 of 5 · job needs 3', 'Meets the need'],
+    ['LLM systems in production', 'Proven 5 of 5 · job needs 4', 'Above the needed level'],
+    ['Python service engineering', 'Proven 3 of 5 · job needs 3', 'At the needed level'],
     ['Cost and reliability', 'Proven 1 of 5 · job needs 2', '1 short, claimed'],
     ['Arabic and bilingual NLP', 'Proven 0 of 5 · job needs 2', '2 short, claimed'],
   ])("Scenario Outline: Sara's competencies: %s shows %s and %s", (name, line, verdict) => {
@@ -52,18 +52,18 @@ describe('Feature: Against what the job needs', () => {
     show(SARA);
     const section = screen.getByRole('region', { name: 'Against what the job needs' });
     expect(within(section).getByRole('heading', { level: 3 }).textContent).toBe(
-      'Meets the need on 4 of 6 competencies',
+      'At the needed level on 4 of 6 competencies',
     );
     expect(
       within(section).getByText(
-        'Each competency is judged against the level this job needs, set in the rubric. Where the proven shape falls inside the needed one, there is a gap.',
+        'Each competency (a skill or knowledge the job needs) is judged against the level this job needs, set in the scoring guide. Where the proven shape falls inside the needed one, there is a gap.',
       ),
     ).toBeTruthy();
     for (const legend of ['Proven by evidence', 'Claimed', 'What the job needs'])
       expect(within(section).getByText(legend, { exact: true })).toBeTruthy();
     expect(
       within(section).getByText(
-        'Solid is proven, hatched is claimed, and the upright mark is the level the job needs. The two gaps would close if their claims hold.',
+        'Solid is proven, striped is claimed, and the tall line is the level the job needs. The two gaps would close if their claims hold.',
       ),
     ).toBeTruthy();
   });
@@ -85,7 +85,7 @@ describe('Feature: Against what the job needs', () => {
   it('Scenario: A gap with no claim reads "2 short", and the footnote promises nothing', () => {
     show(rows([['Cost and reliability', 1, 1, 3]]));
     expect(rowOf('Cost and reliability').textContent).toBe('Cost and reliabilityProven 1 of 5 · job needs 32 short');
-    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('Meets the need on 0 of 1 competency');
+    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('At the needed level on 0 of 1 competency');
     expect(screen.queryByText(/would close/)).toBeNull();
     // Fewer than three competencies enclose no shape: no radar, no legend, no "proven shape" sentence.
     expect(screen.getAllByRole('img')).toHaveLength(1);

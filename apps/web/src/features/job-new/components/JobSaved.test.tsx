@@ -20,19 +20,19 @@ const show = (canSend: boolean) =>
   );
 
 describe('Feature: Job saved (AIV-P1-165)', () => {
-  it('Scenario: The saved page leads to the rubric', () => {
+  it('Scenario: The saved page leads to the scoring guide', () => {
     show(false);
-    const review = screen.getByRole('link', { name: 'Review and approve the rubric' });
+    const review = screen.getByRole('link', { name: 'Review and approve the scoring guide' });
     expect(review.getAttribute('href')).toBe('/app/jobs/j1/rubric');
   });
 
   it('Scenario: Nothing on the saved page sends an email in the pilot', () => {
     show(false);
-    expect(screen.queryByRole('button', { name: 'Send rubric for approval' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send scoring guide for approval' })).toBeNull();
   });
 
-  it('where sending is on, "Send rubric for approval" is a secondary choice', () => {
+  it('where sending is on, "Send scoring guide for approval" is a secondary choice', () => {
     show(true);
-    expect(screen.getByRole('button', { name: 'Send rubric for approval' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send scoring guide for approval' })).toBeTruthy();
   });
 });

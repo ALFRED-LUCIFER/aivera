@@ -37,7 +37,7 @@ describe('member-invitation template', () => {
         '',
         'Layla Haddad invited you to Demo Hiring Co as Hiring owner for Senior AI Engineer. Accept the invitation to get started.',
         '',
-        'You can: approve the rubric for Senior AI Engineer, review its shortlist, and record the hiring decision.',
+        'You can: approve the scoring guide for Senior AI Engineer, review its shortlist, and record the hiring decision.',
         '',
         'You cannot: see other jobs or their candidates. Hiring owners see only the jobs they are given.',
         '',

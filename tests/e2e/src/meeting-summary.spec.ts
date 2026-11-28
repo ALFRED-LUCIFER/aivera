@@ -23,7 +23,7 @@ import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-115, a step of J3: a pasted meeting summary becomes proposed evidence changes the recruiter confirms.
 // This spec has a workspace of its own, so applying a change moves no score another spec reads: a Senior AI Engineer
-// job with an approved rubric and one Daniel Novak per theme, each assessed from real evidence at 55 (the seeded Daniel
+// job with an approved scoring guide and one Daniel Novak per theme, each assessed from real evidence at 55 (the seeded Daniel
 // of "Demo" has hand-written scores, which the assessment's preview refuses as not yet scored) with a Round 1
 // interview. The numbers follow the scoring formula: 55 to 67 here, not the artboard's illustrative 55 to 61.
 // The e2e run starts no worker, so `analyse` below plays it: it delivers the page's own MeetingSummarySubmitted.v1 from
@@ -130,7 +130,8 @@ test.beforeAll(async () => {
           rubric: { versionId: rubric.id, competencies: rubric.competencies },
           evidence: await evidence.listEvidenceForCandidate(ctx, personId, job.id),
         });
-        if (snapshot.backedScore !== 55) throw new Error(`Expected a backed score of 55, got ${snapshot.backedScore}.`);
+        if (snapshot.backedScore !== 55)
+          throw new Error(`Expected an evidence score of 55, got ${snapshot.backedScore}.`);
         const { interviewId } = await interviews.createInterview(ctx, {
           applicationId,
           round: 'structured_screen',
@@ -249,7 +250,7 @@ async function downgradeIsOff(page: Page) {
   await expect(
     effect(page).getByRole('checkbox', { name: 'Include this change: Retrieval and evaluation' }),
   ).not.toBeChecked();
-  await expect(effect(page).getByText('No change is included. The backed score stays as it is.')).toBeVisible();
+  await expect(effect(page).getByText('No change is included. The evidence score stays as it is.')).toBeVisible();
   await expect(effect(page).getByRole('button', { name: 'Apply 0 changes' })).toBeDisabled();
   await expectAccessible(page);
 }
@@ -299,7 +300,7 @@ for (const theme of themes) {
     await pasteAndAnalyse(page);
     await expect(effect(page).getByText('Retrieval and evaluation: Supporting to Medium')).toBeVisible();
     await expect(effect(page).locator('mark')).toHaveText(`cited evidence ${QUOTE}`);
-    await expect(effect(page).getByText('Backed score 55 to 67')).toBeVisible();
+    await expect(effect(page).getByText('Evidence score 55 to 67, out of 100')).toBeVisible();
     await expect(effect(page).getByText('Before: Observed')).toBeVisible();
     await expect(effect(page).getByText('After: Projection')).toBeVisible();
     await expect(effect(page).getByText('Nothing changes until you confirm.')).toBeVisible();
@@ -313,7 +314,7 @@ for (const theme of themes) {
     );
     await expectAccessible(page);
     const before = await rankedRow(page, theme);
-    await expect(before.row).toContainText('55up to 71 if claims hold');
+    await expect(before.row).toContainText('55 of 100up to 71 if claims hold');
     await before.tab.close();
 
     if (theme === 'dark') {
@@ -327,7 +328,7 @@ for (const theme of themes) {
       ).toBeVisible();
       await expectAccessible(page);
       const after = await rankedRow(page, theme);
-      await expect(after.row).toContainText('55up to 71 if claims hold');
+      await expect(after.row).toContainText('55 of 100up to 71 if claims hold');
       await after.tab.close();
 
       // Scenario: Including the downgrade is my decision: ticked by keyboard, given a reason, applied.
@@ -337,7 +338,7 @@ for (const theme of themes) {
       await page.keyboard.press('Space');
       await expect(include).toBeChecked();
       await expect(effect(page).getByLabel('Reason for Retrieval and evaluation')).not.toHaveValue('');
-      await expect(effect(page).getByText('Backed score 55 to 55')).toBeVisible();
+      await expect(effect(page).getByText('Evidence score 55 to 55, out of 100')).toBeVisible();
       const apply = effect(page).getByRole('button', { name: 'Apply 1 change' });
       await expect(apply).toBeEnabled();
       await apply.focus();
@@ -348,10 +349,10 @@ for (const theme of themes) {
         ),
       ).toBeVisible();
       await expectAccessible(page);
-      // The row reads the same after the downgrade: a Supporting claim already counted zero in the backed score, and a
+      // The row reads the same after the downgrade: a Supporting claim already counted zero in the evidence score, and a
       // Claim only one still widens the range. The new snapshot the ranking reads is proven in
       // tests/integration/src/meeting-summary.test.ts ("Including the downgrade is my decision and is audited").
-      await expect((await rankedRow(page, theme)).row).toContainText('55up to 71 if claims hold');
+      await expect((await rankedRow(page, theme)).row).toContainText('55 of 100up to 71 if claims hold');
       return;
     }
 
@@ -361,7 +362,7 @@ for (const theme of themes) {
     await page.keyboard.press('Space');
     await expect(effect(page).getByRole('button', { name: 'Apply 0 changes' })).toBeDisabled();
     await page.keyboard.press('Space');
-    await expect(effect(page).getByText('Backed score 55 to 67')).toBeVisible();
+    await expect(effect(page).getByText('Evidence score 55 to 67, out of 100')).toBeVisible();
 
     // Scenario: Confirming applies, records the source and audits each change.
     const apply = effect(page).getByRole('button', { name: 'Apply 1 change' });
@@ -376,11 +377,11 @@ for (const theme of themes) {
     await expectAccessible(page);
     // The new score on the ranking.
     const after = await rankedRow(page, theme);
-    await expect(after.row).toContainText('67up to 71 if claims hold');
+    await expect(after.row).toContainText('67 of 100up to 71 if claims hold');
     // And the summary is a source on his evidence profile for that competency.
     await after.row.getByRole('link', { name: `Daniel Novak ${theme}` }).click();
     await expect(after.tab.getByText("Interviewer's summary", { exact: false }).first()).toBeVisible();
-    // The interviewer's word, never "Candidate-submitted" (AGENTS.md 1.6).
+    // The interviewer's word, never "Sent by the candidate" (AGENTS.md 1.6).
     await expect(after.tab.getByText("Interviewer's word", { exact: true }).first()).toBeVisible();
     await expect(after.tab.getByText(QUOTE).first()).toBeVisible();
   });

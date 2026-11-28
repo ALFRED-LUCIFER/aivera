@@ -10,7 +10,7 @@ const AP = 'ap@example.com';
 async function openRubric(page: Page) {
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Senior AI Engineer' }).click();
-  await page.getByRole('link', { name: /^Competencies and rubric/ }).click();
+  await page.getByRole('link', { name: /^Competencies and scoring guide/ }).click();
   await expect(page).toHaveURL(/\/rubric$/);
   return page.url();
 }
@@ -78,7 +78,7 @@ test('Scenario: Hiring owner can read; an interviewer not on this job gets 403',
 });
 
 for (const theme of themes) {
-  test(`axe passes on the rubric (${theme})`, async ({ page, context, baseURL }) => {
+  test(`axe passes on the scoring guide (${theme})`, async ({ page, context, baseURL }) => {
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
     await signIn(page, { email: AP });
     await openRubric(page);

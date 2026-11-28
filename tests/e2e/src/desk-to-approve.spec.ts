@@ -3,7 +3,7 @@ import { signIn } from './auth.ts';
 import { expectAccessible, pickJobTypeAndTitle, primaryButtons, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
-// AIV-P1-084 (ADR-014): My desk's "Rubrics to approve". A recruiter alone in a fresh workspace sees the
+// AIV-P1-084 (ADR-014): My desk's "Scoring guides to approve". A recruiter alone in a fresh workspace sees the
 // draft she just saved, opens it from the keyboard, approves it, and it leaves the list. A hiring owner never sees the
 // section. Drafting answers from tests/e2e/ai-fixtures.json (senior-ai-engineer). The query, roles and row-level
 // security are in tests/integration jobs.test.ts.
@@ -20,7 +20,7 @@ async function saveDraft(page: Page, title: string) {
   await page.getByLabel('Job description').fill(DESCRIPTION);
   await page.getByRole('button', { name: 'Draft competencies' }).click();
   await expect(page.getByText('Weights total 100%')).toBeVisible();
-  await page.getByRole('button', { name: 'Save job and rubric' }).click();
+  await page.getByRole('button', { name: 'Save job and scoring guide' }).click();
   await expect(page.getByText(/^Job saved\./)).toBeFocused();
 }
 
@@ -45,14 +45,14 @@ for (const theme of themes) {
     await saveDraft(page, title);
 
     await page.goto('/app');
-    await expect(page.getByRole('heading', { level: 2, name: 'Rubrics to approve' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Scoring guides to approve' })).toBeVisible();
     await expect(page.getByText(`${title}, version 1.`)).toBeVisible();
     await expectAccessible(page);
 
     // SAFETY: mutation check: hid DeskToApprove on the desk page (dropped the `desk.toApprove &&` card) -> this test
-    // failed (no "Rubrics to approve" heading)
+    // failed (no "Scoring guides to approve" heading)
     // Tab through the page to the row's link, which shows a focus ring, then open it with Enter.
-    const open = page.getByRole('link', { name: `Open the ${title} rubric` });
+    const open = page.getByRole('link', { name: `Open the ${title} scoring guide` });
     for (let i = 0; i < 80 && !(await open.evaluate((el) => el === document.activeElement)); i++)
       await page.keyboard.press('Tab');
     await expect(open).toBeFocused();
@@ -60,7 +60,7 @@ for (const theme of themes) {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/app\/jobs\/[0-9a-f-]+\/rubric$/);
     // AIV-P1-165: approving is confirmed in the preview card, with a reason.
-    await page.getByRole('button', { name: 'Approve rubric' }).click();
+    await page.getByRole('button', { name: 'Approve scoring guide' }).click();
     await page.getByRole('textbox', { name: 'Reason, recorded in the audit log' }).fill('Matches the job description');
     await page.getByRole('button', { name: 'Confirm approval' }).click();
     await expect(
@@ -78,7 +78,7 @@ test('Scenario Outline: Only members who may approve see the section (hiring own
   // A hiring owner opens the desk (AIV-P1-091) but never sees the recruiters' section.
   await page.goto('/app');
   await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Rubrics to approve' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Scoring guides to approve' })).toHaveCount(0);
   // Nor "Add a job": only admins and recruiters add jobs.
   await expect(page.getByRole('link', { name: 'Add a job' })).toHaveCount(0);
 });

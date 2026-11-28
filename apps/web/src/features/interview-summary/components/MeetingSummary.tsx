@@ -17,7 +17,7 @@ import type { SummaryErrorKey, SummaryPanel, SummaryProposal } from '../domain/s
 
 // AIV-P1-115: the "Meeting summary" panel at the foot of the interview scorecard's left column.
 // The summary box has no artboard (the ticket lists it); the preview is the shared preview-confirm card, and its
-// wording ("<Competency>: Supporting to Medium", "Backed score 55 to 61", "logged with your name, the time and your
+// wording ("<Competency>: Supporting to Medium", "Evidence score 55 to 61, out of 100", "logged with your name, the time and your
 // note") is the Interview artboard's "Effect on the assessment" card (docs/01-design/artboards/Interview.dc.html).
 // Deviations, each for the ticket, a rule or the shared components:
 // - the box, its count, its note and "Analyse summary" are drawn from the scorecard's own note field (Label, Textarea,
@@ -31,7 +31,7 @@ import type { SummaryErrorKey, SummaryPanel, SummaryProposal } from '../domain/s
 //   change that lowers the evidence starts unticked with a note saying so (AIV-P1-138), which the artboard has not;
 // - the quoted excerpt is highlighted only on a proposal that changes something: the highlighter marks the evidence a
 //   change cites, and "no change" cites none (AGENTS.md 4, DESIGN.md);
-// - "Backed score 55 to 61" carries two basis markers, "Before: Observed" and "After: Projection" (AGENTS.md 1.7);
+// - "Evidence score 55 to 61, out of 100" carries two basis markers, "Before: Observed" and "After: Projection" (AGENTS.md 1.7);
 // - the numbers are the assessment's own preview (the scoring formula), not the artboard's illustrative 55 to 61;
 // - Escape does not decline, anywhere in the card: declining discards the proposals for good, so it takes the
 //   "Decline" button (the shared card cancels on Escape, which suits a preview that can simply be opened again);

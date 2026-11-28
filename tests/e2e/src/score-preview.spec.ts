@@ -18,12 +18,12 @@ import { expect, test } from './csp.ts';
 import { expectAccessible, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
-// AIV-P2-005, a step of J3: rating a competency on the scorecard previews how the backed score would move, and applies
+// AIV-P2-005, a step of J3: rating a competency on the scorecard previews how the evidence score would move, and applies
 // nothing. A workspace of its own, set up as meeting-summary.spec.ts sets up its own: a Senior AI Engineer job with an
 // approved rubric and one Daniel Novak per theme, assessed from real evidence at 55, with "Retrieval and evaluation"
 // resting on a CV claim stored as Supporting, and a Round 1 interview. The numbers are the assessment's own preview
 // (AIV-P1-117), not the ticket's illustrative ones: Clearly and Strongly shown both add Medium evidence (never Strong,
-// one interviewer's word is not a second source), 55 to 67; Not shown makes the claim Claim only, and the backed score
+// one interviewer's word is not a second source), 55 to 67; Not shown makes the claim Claim only, and the evidence score
 // stays 55, since a claim already counts zero.
 let creator: string;
 let workspaceId: string;
@@ -118,7 +118,8 @@ test.beforeAll(async () => {
           rubric: { versionId: rubric.id, competencies: rubric.competencies },
           evidence: await evidence.listEvidenceForCandidate(ctx, personId, job.id),
         });
-        if (snapshot.backedScore !== 55) throw new Error(`Expected a backed score of 55, got ${snapshot.backedScore}.`);
+        if (snapshot.backedScore !== 55)
+          throw new Error(`Expected an evidence score of 55, got ${snapshot.backedScore}.`);
         const { interviewId } = await interviews.createInterview(ctx, {
           applicationId,
           round: 'structured_screen',
@@ -155,7 +156,7 @@ async function rankedRow(page: Page, theme: string) {
     .getByRole('table', { name: 'Ranked candidates' })
     .getByRole('row')
     .filter({ hasText: `Daniel Novak ${theme}` });
-  await expect(row).toContainText('55up to 71 if claims hold');
+  await expect(row).toContainText('55 of 100up to 71 if claims hold');
   const text = await row.textContent();
   await tab.close();
   return text;
@@ -195,7 +196,7 @@ for (const theme of themes) {
     // Scenario: Before any rating.
     await expect(
       effect(page).getByText(
-        'Rate Retrieval and evaluation to preview how the backed score would change. Nothing is applied until you submit.',
+        'Rate Retrieval and evaluation to preview how the evidence score would change. Nothing is applied until you submit.',
       ),
     ).toBeVisible();
     await expect(
@@ -206,13 +207,18 @@ for (const theme of themes) {
     // Scenario Outline: Rating previews the change, by keyboard: Space rates, the arrow keys move the rating.
     await radio(page, 'Partly shown').focus();
     await page.keyboard.press('Space');
-    await expectEffect(page, 'No change', 'Retrieval and evaluation stays at Supporting.', 'Backed score stays 55.');
+    await expectEffect(
+      page,
+      'No change',
+      'Retrieval and evaluation stays at Supporting.',
+      'Evidence score stays 55 of 100.',
+    );
     await page.keyboard.press('ArrowRight');
     await expectEffect(
       page,
       'Evidence strengthened',
       'Retrieval and evaluation: Supporting to Medium.',
-      'Backed score 55 to 67.',
+      'Evidence score 55 to 67, out of 100.',
     );
     await expect(effect(page).getByText('Before: Observed')).toBeVisible();
     await expect(effect(page).getByText('After: Projection')).toBeVisible();
@@ -227,7 +233,7 @@ for (const theme of themes) {
       page,
       'Evidence strengthened',
       'Retrieval and evaluation: Supporting to Medium.',
-      'Backed score 55 to 67.',
+      'Evidence score 55 to 67, out of 100.',
     );
     await page.keyboard.press('ArrowRight');
     await expect(radio(page, 'Not shown')).toBeChecked();
@@ -235,7 +241,7 @@ for (const theme of themes) {
       page,
       'Evidence weakened',
       'Retrieval and evaluation: Supporting to Claim only.',
-      'Backed score stays 55.',
+      'Evidence score stays 55 of 100.',
     );
     await expectAccessible(page);
 
@@ -245,11 +251,11 @@ for (const theme of themes) {
     );
     await page.keyboard.press('ArrowLeft');
     await expect(radio(page, 'Strongly shown')).toBeChecked();
-    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Backed score 55 to 67.');
+    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Evidence score 55 to 67, out of 100.');
     await draftSaved;
     await page.reload();
     await expect(radio(page, 'Strongly shown')).toBeChecked();
-    await expect(page.getByRole('list', { name: 'Interview rounds' })).toContainText('backed score 55');
+    await expect(page.getByRole('list', { name: 'Interview rounds' })).toContainText('evidence score 55');
     expect(await rankedRow(page, theme)).toBe(ranked);
     expect(await auditEntries()).toBe(audits);
 

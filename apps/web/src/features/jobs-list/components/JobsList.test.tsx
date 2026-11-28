@@ -176,9 +176,9 @@ describe('AIV-P1-165 Scenario: The next action is the button', () => {
     expect(cells[3]?.textContent).toBe('0');
   });
 
-  it('a rubric to approve: the button is "Approve the rubric", opening the rubric page, and nothing else', () => {
+  it('a scoring guide to approve: the button is "Approve the scoring guide", opening the scoring guide page, and nothing else', () => {
     withImport(true, { rubric: { approved: false, latest: 'draft' }, nextAction: { kind: 'approve_rubric' } });
-    expect(screen.getByRole('link', { name: 'Approve the rubric' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Approve the scoring guide' }).getAttribute('href')).toBe(
       '/app/jobs/0190d4a2-0000-7000-9000-000000001031/rubric',
     );
     expect(screen.queryByRole('link', { name: 'Add CVs' })).toBeNull();

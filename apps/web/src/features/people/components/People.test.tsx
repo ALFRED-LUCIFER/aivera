@@ -77,7 +77,7 @@ describe('People', () => {
     );
     await userEvent.click(within(row).getByText('In 2 jobs'));
     expect(
-      within(row).getByText('Staff Backend Engineer · New · 46 backed by evidence · up to 62 if claims hold'),
+      within(row).getByText('Staff Backend Engineer · New · 46 of 100 backed by evidence · up to 62 if claims hold'),
     ).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'All jobs 1' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Staff Backend Engineer 1' })).toBeTruthy();

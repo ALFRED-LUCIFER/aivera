@@ -48,9 +48,15 @@ export type ScoreWithUncertaintyProps = {
   upToLabel: (upTo: number) => string;
   /** "Score unavailable", shown in production when the values are inconsistent. */
   unavailableLabel: string;
-  /** Table cell: the number, the bar and the "up to" text only. */
-  compact?: boolean;
-};
+} & (
+  | {
+      /** Table cell: the number with its scale, the bar and the "up to" text only. */
+      compact: true;
+      /** The visible number with its scale: "68 of 100", from i18n (AIV-P1-165 §15). */
+      scaleLabel: (backed: number) => string;
+    }
+  | { compact?: false; scaleLabel?: (backed: number) => string }
+);
 
 export function ScoreWithUncertainty({
   backed,
@@ -58,6 +64,7 @@ export function ScoreWithUncertainty({
   backedLabel,
   captionLabel,
   upToLabel,
+  scaleLabel,
   unavailableLabel,
   compact,
 }: ScoreWithUncertaintyProps) {
@@ -69,8 +76,7 @@ export function ScoreWithUncertainty({
     // role="img" makes the children presentational, so the caption is read once, as the accessible name.
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a CSS-drawn bar, not an image file; ARIA img names it
     <span role="img" aria-label={caption} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body">
-      {/* shortcut: Latin digits from the number itself; format through a label when Arabic ships (AIV-P5-007). */}
-      {compact && <span className="font-semibold text-text tabular-nums">{backed}</span>}
+      {compact && <span className="font-semibold text-text tabular-nums">{scaleLabel(backed)}</span>}
       <Track solid={backed} upTo={upTo} />
       {compact ? (
         open && <span className="text-meta text-text-2 tabular-nums">{upToLabel(upTo)}</span>

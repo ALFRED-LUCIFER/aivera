@@ -63,27 +63,27 @@ Text selection uses the highlighter. The marketing site's, the candidate home's 
 
 ## Domain components (all in `@credalent/ui`)
 
-| Component                | Rule                                                                                                                                                                          |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Status chip**          | Subtle ground with its own text and border token, plus an icon and a word: Supported (ok), Needs validation (warn), Contradiction (err), Informational (info).                |
-| **Button**               | 40 px. **One primary per view.** Variants: primary (ink), secondary (outlined), ghost, disabled ("Unavailable").                                                              |
-| **Value-basis marker**   | Every metric carries one: Observed (solid square), Baseline (outlined square), Projection (dashed square), Not yet available (rule).                                          |
-| **Provenance tag**       | Icon and word, never colour alone: Independently corroborated · Candidate-submitted · Interviewer's word · Claim awaiting validation · Contradictory · To check in interview. |
-| **Level meter**          | Five segments in neutral ink and the words "N of 5": the level a job needs, never read as a grade.                                                                            |
-| **Strength meter**       | Three segments in neutral ink, so it is not read as pass or fail: Strong · Medium · Supporting · Claim only.                                                                  |
-| **Score bar**            | Solid fill for the backed score, hatched segment for the range still resting on claims, with the caption "62 backed by evidence · up to 78 if claims hold in interview".      |
-| **Evidence highlight**   | `<mark>` in `--hl` on the exact text the assessment cites (in an email: what the recipient must do), plus an ink underline so it reads without colour (WCAG 1.4.1).           |
-| **Competency row**       | Name, weight and type ("Weight 20% · mandatory"), strength, provenance, source count link.                                                                                    |
-| **Preview-confirm card** | Assistant and bulk actions: title "Preview: …", current versus proposed state, consequence text, Confirm / Edit / Cancel, and "Nothing changes until you confirm."            |
+| Component                | Rule                                                                                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Status chip**          | Subtle ground with its own text and border token, plus an icon and a word: Supported (ok), Needs validation (warn), Contradiction (err), Informational (info).                                                                              |
+| **Button**               | 40 px. **One primary per view.** Variants: primary (ink), secondary (outlined), ghost, disabled ("Unavailable").                                                                                                                            |
+| **Value-basis marker**   | Every metric carries one: Observed (solid square), Baseline (outlined square), Projection (dashed square), Not yet available (rule).                                                                                                        |
+| **Provenance tag**       | Icon and word, never colour alone: Confirmed by a second source · Sent by the candidate · Interviewer's word · Claim, not yet shown in work · Sources disagree · To check in interview.                                                     |
+| **Level meter**          | Five segments in neutral ink and the words "N of 5": the level a job needs, never read as a grade.                                                                                                                                          |
+| **Strength meter**       | Three segments in neutral ink, so it is not read as pass or fail: Strong · Medium · Supporting · Claim only.                                                                                                                                |
+| **Score bar**            | Solid fill for the backed score, hatched segment for the range still resting on claims, with the caption "62 of 100 backed by evidence · up to 78 if claims hold in interview"; in a table cell, "62 of 100" and "up to 78 if claims hold". |
+| **Evidence highlight**   | `<mark>` in `--hl` on the exact text the assessment cites (in an email: what the recipient must do), plus an ink underline so it reads without colour (WCAG 1.4.1).                                                                         |
+| **Competency row**       | Name, weight and type ("Weight 20% · mandatory"), strength, provenance, source count link.                                                                                                                                                  |
+| **Preview-confirm card** | Assistant and bulk actions: title "Preview: …", current versus proposed state, consequence text, Confirm / Edit / Cancel, and "Nothing changes until you confirm."                                                                          |
 
 ## Screen layout
 
 - Recruiter app: left sidebar (My desk, Inbox, Jobs, Candidates, Talent pool, Interviews, Decision packs, Value dashboard; counts as badges), top bar with search, "Synthetic demo data" label, "Ask Credalent" and the account menu; the assistant opens as a side drawer.
-- Job pages share a stage strip: Job description → Competencies and rubric → Evidence and ranking → Interviews → Decision.
+- Job pages share a stage strip: Job description → Competencies and scoring guide → Evidence and ranking → Interviews → Decision.
 - Pages are fluid: max-width container, menus stack and wide tables scroll inside their box at phone width.
 
 ## Voice
 
 Plain, specific, honest about uncertainty. Say what a number rests on ("7 of 9", "4 decisions"). Never "verified" without a second source. Never "rejected"; say "not taken forward". Use the real counts the screen has.
 
-One name per thing: **job** (never "role" for a job; "role" is a member's workspace role), **hiring owner** (never "hiring manager"), **industry pack** (never "domain pack"). A person is an **applicant** until they have an account or are scored, and a **candidate** after. A load failure always reads "We could not load {thing}. Try again." Progress text ends with an ellipsis character ("Loading…", "Saving…"). No semicolons in copy: use a full stop or a comma, as the design canvas does. No year or promise the product cannot back. `packages/i18n/test/copy.test.ts` enforces these on the message catalogue.
+One name per thing: **job** (never "role" for a job; "role" is a member's workspace role), **hiring owner** (never "hiring manager"), **industry pack** (never "domain pack"), **scoring guide** (never "rubric" on screen), **evidence score** (never "backed score" on screen). A person is an **applicant** until they have an account or are scored, and a **candidate** after. A load failure always reads "We could not load {thing}. Try again." Progress text ends with an ellipsis character ("Loading…", "Saving…"). No semicolons in copy: use a full stop or a comma, as the design canvas does. No year or promise the product cannot back. `packages/i18n/test/copy.test.ts` enforces these on the message catalogue.

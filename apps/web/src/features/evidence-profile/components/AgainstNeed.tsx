@@ -5,7 +5,7 @@ import { Card, NeedVsProvenBar } from '@credalent/ui';
 import { needSummary, RADAR, radarLabel, radarPoint, radarShape, type NeedRow } from '../domain/needs.ts';
 
 // AIV-P1-044: "Against what the job needs" of the Candidate artboard (docs/01-design/artboards/Candidate.dc.html): the
-// heading and intro, the radar of proven, claimed and needed levels with its legend, then "Meets the need on 4 of 6
+// heading and intro, the radar of proven, claimed and needed levels with its legend, then "At the needed level on 4 of 6
 // competencies", one need-versus-proven bar per competency and the footnote.
 // Deviations, each for a rule, the data or the shared components:
 // - a row is the shared NeedVsProvenBar (AIV-P0-023), which wraps (name, bar, verdict) where the artboard draws a

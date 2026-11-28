@@ -17,7 +17,7 @@ import { expect, test } from './csp.ts';
 import { expectAccessible, themes } from './gallery.ts';
 import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
-// AIV-P1-165, the pilot path on a fresh job: CVs only, so every backed score is 0 (a claim counts zero, AGENTS.md 1.6),
+// AIV-P1-165, the pilot path on a fresh job: CVs only, so every evidence score is 0 (a claim counts zero, AGENTS.md 1.6),
 // and no hiring owner, so the admin recruiter records the decision herself (owner decision (b)). §9 "When every backed
 // score is 0, one plain banner says so" and §13 "A decision can be recorded on the pilot path". Its own workspace, seeded
 // through the contracts as record-decisions.spec.ts does. Serial: the recording test comes after the ones that need the
@@ -62,7 +62,7 @@ test.beforeAll(async () => {
         sql`insert into workspaces.member (workspace_id, user_id, role, status)
           values (${workspaceId}, ${recruiterId}, 'recruiter', 'active')`,
       );
-      // No hiring owner: the admin approves the rubric as its recruiter (ADR-014).
+      // No hiring owner: the admin approves the scoring guide as its recruiter (ADR-014).
       const job = await jobs.createJob(ctx, {
         title: 'Senior AI Engineer',
         jobType: 'ai_llm_engineering',
@@ -183,9 +183,9 @@ async function openPack(page: Page, email: string) {
 const nameSelf = (page: Page) => page.getByRole('button', { name: 'Record decisions yourself' });
 const record = (page: Page) => page.getByRole('button', { name: 'Record decisions', exact: true });
 
-// SAFETY: mutation check: filtered rows with backed score 0 out of useRankingController's matching rows -> this test
+// SAFETY: mutation check: filtered rows with evidence score 0 out of useRankingController's matching rows -> this test
 // failed (0 of 3 rows listed)
-test('Scenario: When every backed score is 0, one plain banner says so, and every candidate stays visible', async ({
+test('Scenario: When every evidence score is 0, one plain banner says so, and every candidate stays visible', async ({
   page,
 }) => {
   const table = await openRanking(page);

@@ -42,14 +42,14 @@ describe('rubric-approval template (ERubric)', () => {
 
   it('renders the plain text: who sent it, the competencies, what changed, and the link', async () => {
     const { subject, text } = await renderEmail('rubric-approval', data, ctx(layla));
-    expect(subject).toBe('Rubric waiting for your approval: Senior AI Engineer');
+    expect(subject).toBe('Scoring guide waiting for your approval: Senior AI Engineer');
     expect(text).toBe(
       [
         'Sent by Layla Haddad at Demo Hiring Co through Credalent',
         '',
-        'SENIOR AI ENGINEER: VERSION 2 OF THE RUBRIC IS WAITING FOR YOUR APPROVAL',
+        'SENIOR AI ENGINEER: VERSION 2 OF THE SCORING GUIDE IS WAITING FOR YOUR APPROVAL',
         '',
-        'Layla Haddad at Demo Hiring Co sent you version 2 of the rubric. *Approve or return version 2* once you have reviewed the competencies below. If you return it, add a note.',
+        'Layla Haddad at Demo Hiring Co sent you version 2 of the scoring guide. *Approve or return version 2* once you have reviewed the competencies below. If you return it, add a note.',
         '',
         'Competency | Weight | Level needed',
         'LLM systems in production | 25% | 4 of 5',
@@ -92,13 +92,13 @@ describe('rubric-approved template (EApproved)', () => {
   it('says who approved which version and when, with the status icon and word', async () => {
     const data = { jobTitle: 'Senior AI Engineer', version: 2, approvedAt: new Date('2026-11-12T08:00:00Z'), link };
     const { subject, text, html } = await renderEmail('rubric-approved', data, ctx(head));
-    expect(subject).toBe('Rubric approved: Senior AI Engineer');
+    expect(subject).toBe('Scoring guide approved: Senior AI Engineer');
     expect(text.split('\n').slice(0, 9)).toEqual([
       'Sent by Head of Engineering at Demo Hiring Co through Credalent',
       '',
       'Approved · Version 2',
       '',
-      'THE RUBRIC FOR SENIOR AI ENGINEER IS APPROVED',
+      'THE SCORING GUIDE FOR SENIOR AI ENGINEER IS APPROVED',
       '',
       'Head of Engineering approved version 2 · 12 Nov 2026. Assessment can now start for this job.',
       '',
@@ -120,20 +120,20 @@ describe('rubric-returned template (EReturned)', () => {
       link,
     };
     const { subject, text } = await renderEmail('rubric-returned', data, ctx(head));
-    expect(subject).toBe('Rubric returned with a note: Senior AI Engineer');
+    expect(subject).toBe('Scoring guide returned with a note: Senior AI Engineer');
     expect(text.split('\n').slice(2, 15)).toEqual([
       'Returned · Version 3',
       '',
-      'HEAD OF ENGINEERING RETURNED VERSION 3 OF THE RUBRIC',
+      'HEAD OF ENGINEERING RETURNED VERSION 3 OF THE SCORING GUIDE',
       '',
-      'Head of Engineering returned version 3 for Senior AI Engineer with a note. Open the rubric to change it and send it again.',
+      'Head of Engineering returned version 3 for Senior AI Engineer with a note. Open the scoring guide to change it and send it again.',
       '',
       'Note from Head of Engineering',
       '*“Arabic NLP should be desirable”*',
       '',
       'Note: The previously approved version still applies.',
       '',
-      'Open the rubric:',
+      'Open the scoring guide:',
       link,
     ]);
   });

@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getNotifications } from './notifications';
 
-// AIV-P1-165 Scenario Outline: Send actions are off the pilot path. Every email the web app queues (the rubric's
-// approval request and decision, on Job saved, the rubric page and a hiring-owner change, and the Members invitation)
+// AIV-P1-165 Scenario Outline: Send actions are off the pilot path. Every email the web app queues (the scoring guide's
+// approval request and decision, on Job saved, the scoring guide page and a hiring-owner change, and the Members invitation)
 // comes from getNotifications, so where OUTBOUND is off none reaches the notifications outbox.
 
 let outbound: 'on' | 'off' = 'off';

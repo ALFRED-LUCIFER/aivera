@@ -20,7 +20,7 @@ import { approvedWorkspace } from './workspaces.ts';
 // AIV-P1-165 §8, §11 and §12, steps of J2 and J3: from one candidate's evidence profile the recruiter moves through the
 // ranking, chooses for interview, starts the interview, rates only what was tested, adds to a decision pack and
 // corrects a name. A workspace of its own, so nothing here moves anybody another spec reads: a Senior AI Engineer job
-// with an approved rubric of six competencies (so the radar has labels on every side); "Maria Santo" (her name read
+// with an approved scoring guide of six competencies (so the radar has labels on every side); "Maria Santo" (her name read
 // one letter short), Daniel Novak and Priya Nair assessed from real evidence to the same score, ranked in that order
 // (the first assessed leads a tie), each with "Retrieval and evaluation" resting on a CV claim and the rest unproven;
 // and Omar Al Suwaidi, not yet scored.
@@ -112,7 +112,7 @@ test.beforeAll(async () => {
                 excerpt: kind === 'cv' ? 'raised answer accuracy from 71% to 88%' : 'authored 301 of 340 commits',
                 excerptSpan: null,
                 provenance: kind === 'cv' ? 'claim' : 'corroborated',
-                // As the CV parse and mapping store a CV line: Supporting, "Claim awaiting validation".
+                // As the CV parse and mapping store a CV line: Supporting, "Claim, not yet shown in work".
                 strength: kind === 'cv' ? 'supporting' : 'strong',
                 limit: kind === 'cv' ? 'CV statement only; nothing to inspect yet.' : 'Shows the code, not its use.',
                 competencies: [{ jobId: job.id, competencyId: idOf(competencyName), level }],
@@ -208,9 +208,9 @@ for (const theme of themes) {
       // Scenario: Calm evidence cards. A claim is called a claim, in neutral ink, and each card states its limit once.
       const claim = page.getByRole('article', { name: /^Retrieval and evaluation/ });
       await expect(claim.getByText('Supporting', { exact: true })).toBeVisible();
-      await expect(claim.getByText('Claim awaiting validation', { exact: true })).toHaveCount(1);
+      await expect(claim.getByText('Claim, not yet shown in work', { exact: true })).toHaveCount(1);
       await expect(claim.getByText(/^Limit:/)).toHaveCount(1);
-      await expect(claim.getByText('A claim, not inspected work. It counts zero in the backed score.')).toBeVisible();
+      await expect(claim.getByText('A claim, not inspected work. It counts zero in the evidence score.')).toBeVisible();
       // SAFETY: a claim's words are never highlighted (AGENTS.md 1.6).
       await expect(claim.locator('mark')).toHaveCount(0);
       for (const card of await page.getByRole('article').all())
@@ -319,8 +319,8 @@ test('Scenario: Choose for interview from the profile, then schedule and start t
     await page.keyboard.press('Space');
     await expect(notShown).toBeChecked({ timeout: 500 });
   }).toPass();
-  // A claim already counts zero, so weakening it leaves the backed score where it was.
-  await expect(page.getByText(/^Backed score stays \d+\.$/)).toBeVisible();
+  // A claim already counts zero, so weakening it leaves the evidence score where it was.
+  await expect(page.getByText(/^Evidence score stays \d+ of 100\.$/)).toBeVisible();
   const submit = page.getByRole('button', { name: 'Submit scorecard' });
   await expect(submit).toBeEnabled();
   await submit.click();

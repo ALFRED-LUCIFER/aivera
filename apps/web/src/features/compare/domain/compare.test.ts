@@ -60,7 +60,7 @@ describe('a cell’s verdict', () => {
 const column = (backed: number, upTo: number) => ({ score: { backed, upTo } });
 
 describe('the closing line', () => {
-  it('counts the points between the highest and lowest backed score', () => {
+  it('counts the points between the highest and lowest evidence score', () => {
     expect(closingOf([column(68, 84), column(64, 76), column(61, 82)])).toEqual({
       points: 7,
       count: 3,
@@ -70,7 +70,7 @@ describe('the closing line', () => {
   });
 
   // SAFETY: mutation check: couldChange set to true always -> this test failed
-  it('says the order could change only when a lower candidate’s "up to" reaches the highest backed score', () => {
+  it('says the order could change only when a lower candidate’s "up to" reaches the highest evidence score', () => {
     expect(closingOf([column(80, 90), column(40, 60)])?.couldChange).toBe(false);
     expect(closingOf([column(70, 70), column(70, 70)])?.couldChange).toBe(false);
   });

@@ -121,8 +121,8 @@ describe('evidenceCards', () => {
   });
 
   // SAFETY: mutation check: `shown` returned the stored provenance (no interview_note case) -> this test failed (the
-  // summary's item read "submitted", Candidate-submitted)
-  it("an interviewer's summary reads \"Interviewer's word\", never Candidate-submitted, and a candidate's item beside it keeps its own tag", () => {
+  // summary's item read "submitted", Sent by the candidate)
+  it("an interviewer's summary reads \"Interviewer's word\", never Sent by the candidate, and a candidate's item beside it keeps its own tag", () => {
     const summary = item('summary', 'walked through the set he built', 'medium', 'submitted', {
       kind: 'interview_note',
       label: "Interviewer's summary, 24 Nov",
@@ -135,7 +135,7 @@ describe('evidenceCards', () => {
     ]);
   });
 
-  it('cards are ordered by weight, heaviest first, and equal weights keep the rubric order', () => {
+  it('cards are ordered by weight, heaviest first, and equal weights keep the scoring guide order', () => {
     const cards = evidenceCards(
       [result('arabic', 10, []), result('cost', 15, []), result('retrieval', 20, []), result('llm', 25, [])],
       new Map([...names, ['python', 'Python service engineering']]),
@@ -154,9 +154,9 @@ describe('evidenceCards', () => {
   });
 
   // A mixed card as imported data gives: a submitted document, a checked repository, and a CV line stored as the CV
-  // parse stores a claim (Supporting, "Claim awaiting validation").
+  // parse stores a claim (Supporting, "Claim, not yet shown in work").
   // SAFETY: mutation check: `highlighted: backs && i.provenance !== 'claim'` replaced by `i.strength !== 'claim'` -> this test failed (the CV claim was highlighted)
-  // SAFETY: mutation check: `own` always null -> this test failed (the submitted item and the claim read under "Strong, Independently corroborated")
+  // SAFETY: mutation check: `own` always null -> this test failed (the submitted item and the claim read under "Strong, Confirmed by a second source")
   it('a mixed card: only proven items are highlighted, and an item weaker than the lead carries its own strength and provenance', () => {
     const [mixed, empty] = evidenceCards(
       [result('llm', 25, ['review', 'harness'], ['cost']), result('cost', 15, [])],

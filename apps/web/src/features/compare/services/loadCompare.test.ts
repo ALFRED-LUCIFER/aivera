@@ -117,7 +117,7 @@ afterEach(() => {
 });
 
 describe('loadCompare', () => {
-  it('Scenario: the candidates in the order ticked, on the rubric’s competencies heaviest first', async () => {
+  it('Scenario: the candidates in the order ticked, on the scoring guide’s competencies heaviest first', async () => {
     assessed();
     expect(await loadCompare(JOB, `${SARA},${LAYLA}`)).toEqual({
       status: 'ready',
@@ -229,7 +229,7 @@ describe('loadCompare', () => {
     expect(fake.ranking).not.toHaveBeenCalled();
   });
 
-  it('shows nothing to compare before a rubric version is approved', async () => {
+  it('shows nothing to compare before a scoring guide version is approved', async () => {
     assessed();
     fake.ranking.mockResolvedValue({ status: 'awaiting_rubric' });
     expect(await loadCompare(JOB, `${SARA},${LAYLA}`)).toMatchObject({

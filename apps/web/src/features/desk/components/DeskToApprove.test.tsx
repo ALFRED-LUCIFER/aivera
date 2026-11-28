@@ -5,7 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { DeskToApprove } from './DeskToApprove.tsx';
 
-// AIV-P1-084 (ADR-014): My desk's "Rubrics to approve". Synthetic job titles.
+// AIV-P1-084 (ADR-014): My desk's "Scoring guides to approve". Synthetic job titles.
 
 afterEach(cleanup);
 
@@ -20,17 +20,17 @@ const show = (items: Parameters<typeof DeskToApprove>[0]['items']) =>
     </IntlProvider>,
   );
 
-describe('Rubrics to approve', () => {
-  it('lists each job and version, each opening its rubric page by an opaque job id', () => {
+describe('Scoring guides to approve', () => {
+  it('lists each job and version, each opening its scoring guide page by an opaque job id', () => {
     show([
       { jobId: 'j1', job: 'Senior Backend Engineer', version: 1, returned: false },
       { jobId: 'j2', job: 'Platform Engineer', version: 2, returned: true },
     ]);
-    expect(screen.getByRole('heading', { name: 'Rubrics to approve' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Scoring guides to approve' })).toBeTruthy();
     expect(screen.getByText('Senior Backend Engineer, version 1.')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Open the Senior Backend Engineer rubric' }).getAttribute('href')).toBe(
-      '/app/jobs/j1/rubric',
-    );
+    expect(
+      screen.getByRole('link', { name: 'Open the Senior Backend Engineer scoring guide' }).getAttribute('href'),
+    ).toBe('/app/jobs/j1/rubric');
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
   });
 
@@ -41,7 +41,7 @@ describe('Rubrics to approve', () => {
 
   it('nothing waiting says so', () => {
     show([]);
-    expect(screen.getByText('No rubrics are waiting for you')).toBeTruthy();
+    expect(screen.getByText('No scoring guides are waiting for you')).toBeTruthy();
     expect(screen.queryByRole('listitem')).toBeNull();
   });
 });

@@ -44,7 +44,7 @@ test('Scenarios: add clients, pick one on Add a job with a hiring owner, archive
   await page.getByLabel('Hiring owner').selectOption({ label: 'Faisal Client' });
   await page.getByRole('button', { name: 'Draft competencies' }).click();
   await expect(page.getByRole('heading', { name: 'Missing from your description · 2 suggestions' })).toBeVisible();
-  await page.getByRole('button', { name: 'Save job and rubric' }).click();
+  await page.getByRole('button', { name: 'Save job and scoring guide' }).click();
   await page.getByRole('link', { name: 'Back to Jobs' }).click();
   const jobRow = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Staff Backend Engineer' }) });
   await expect(jobRow.getByRole('cell').nth(1)).toHaveText('Dune Logistics');

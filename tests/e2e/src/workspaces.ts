@@ -12,7 +12,7 @@ import { signIn } from './auth.ts';
 
 export const PIA = 'pia.platform@example.com';
 export const WAITING =
-  'A Credalent operator reviews every new workspace before it opens. You can sign out and come back once it is ' +
+  'A Credalent operator reviews every new workspace (your company’s private space in Credalent) before it opens. You can sign out and come back once it is ' +
   'approved: your desk opens when you sign in.';
 
 /** A new synthetic address signs in, creates workspace `name` and lands on its waiting page; its own browser context. */

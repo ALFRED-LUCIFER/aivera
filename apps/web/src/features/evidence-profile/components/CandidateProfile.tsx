@@ -1,4 +1,6 @@
 'use client';
+// Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
+// plain words, "N of 100"), not the artboard's terms.
 
 import { useTranslations } from '@credalent/i18n/react';
 import {
@@ -283,7 +285,7 @@ function FitBlock({
         <ValueBasis basis="not-available" label={t('ranking.notYetAvailable')} />
       </p>
     );
-  // "68 backed by evidence · up to 84 if their two open claims hold · meets the job's need on 4 of 6 competencies · rank 1 of 64"
+  // "68 of 100 backed by evidence · up to 84 if their two open claims hold · at the needed level on 4 of 6 competencies · rank 1 of 64"
   const line = (backed: number, upTo?: number) =>
     [
       t('score.backed', { backed }),

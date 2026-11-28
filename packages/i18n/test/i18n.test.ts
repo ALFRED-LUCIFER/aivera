@@ -95,16 +95,20 @@ describe('a missing translation falls back to English', () => {
 // AIV-P0-023: the score components take this wording through props.
 describe('score and competency wording', () => {
   it.each([
-    ['score.backed', { backed: 72 }, '72 backed by evidence'],
-    ['score.backedUpTo', { backed: 62, upTo: 78 }, '62 backed by evidence · up to 78 if claims hold in interview'],
-    ['score.backedUpToCompact', { backed: 68, upTo: 84 }, '68 backed by evidence · up to 84 if claims hold'],
+    ['score.backed', { backed: 72 }, '72 of 100 backed by evidence'],
+    [
+      'score.backedUpTo',
+      { backed: 62, upTo: 78 },
+      '62 of 100 backed by evidence · up to 78 if claims hold in interview',
+    ],
+    ['score.backedUpToCompact', { backed: 68, upTo: 84 }, '68 of 100 backed by evidence · up to 84 if claims hold'],
     ['score.upTo', { upTo: 78 }, 'up to 78 if claims hold in interview'],
     ['score.upToCompact', { upTo: 84 }, 'up to 84 if claims hold'],
     ['score.unavailable', {}, 'Score cannot be shown'],
     ['score.level', { proven: 1, levels: 5, needed: 2 }, 'Proven 1 of 5 · job needs 2'],
     ['score.levelBar', { proven: 1, claimed: 4, needed: 2, levels: 5 }, 'Proven 1 of 5, claimed 4, the job needs 2'],
-    ['score.aboveNeed', {}, 'Above the need'],
-    ['score.meetsNeed', {}, 'Meets the need'],
+    ['score.aboveNeed', {}, 'Above the needed level'],
+    ['score.meetsNeed', {}, 'At the needed level'],
     ['score.short', { short: 2 }, '2 short'],
     ['score.shortClaimed', { short: 1 }, '1 short, claimed'],
     ['competency.weight', { weight: formatPercent(0.1, 'en') }, 'Weight 10%'],

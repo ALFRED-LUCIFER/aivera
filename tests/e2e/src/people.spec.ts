@@ -10,7 +10,7 @@ const AP = 'ap@example.com';
 const personRow = (page: Page, name: string) =>
   page.getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) });
 
-test('Scenario: All jobs: opened from the sidebar, Sara appears once with her backed score', async ({ page }) => {
+test('Scenario: All jobs: opened from the sidebar, Sara appears once with her evidence score', async ({ page }) => {
   await signIn(page, { email: AP });
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Candidates' }).click();
   await expect(page).toHaveURL(/\/app\/candidates$/);

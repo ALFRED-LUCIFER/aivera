@@ -3,15 +3,15 @@ import { signIn } from './auth.ts';
 import { expectAccessible, themes } from './gallery.ts';
 
 // AIV-P1-015 J1 step: Tariq (admin of "Approvals Co", seed.ts) previews, publishes, views and unpublishes Senior AI
-// Engineer (approved rubric, AED 35,000 to 48,000) from its rubric page; Senior Product Designer has only a draft. Its
+// Engineer (approved rubric, AED 35,000 to 48,000) from its scoring guide page; Senior Product Designer has only a draft. Its
 // own project, apart from the candidate site's specs, which count the listed jobs (playwright.config.ts). What
 // the listing holds (the allow-list), the audit and the events are tests/integration jobs.test.ts.
 
 async function openRubric(page: Page, title: string) {
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: title, exact: true }).click();
-  await page.getByRole('link', { name: /^Competencies and rubric/ }).click();
-  await expect(page).toHaveTitle(`${title}: Competencies and rubric · Credalent`);
+  await page.getByRole('link', { name: /^Competencies and scoring guide/ }).click();
+  await expect(page).toHaveTitle(`${title}: Competencies and scoring guide · Credalent`);
 }
 
 const publishThis = (page: Page) => page.getByRole('button', { name: 'Publish this job' });
@@ -23,10 +23,10 @@ test('Scenarios: preview, cancel, publish, view the listing, unpublish', async (
   test.setTimeout(90_000);
   await signIn(page, { email: 'tariq@example.com' });
 
-  // Scenario: A job without an approved rubric cannot be published.
+  // Scenario: A job without an approved scoring guide cannot be published.
   await openRubric(page, 'Senior Product Designer');
   await expect(publishThis(page)).toBeDisabled();
-  await expect(page.getByText('Publish after the rubric is approved.')).toBeVisible();
+  await expect(page.getByText('Publish after the scoring guide is approved.')).toBeVisible();
 
   // Scenario: Preview before publishing, then Cancel: still unpublished.
   await openRubric(page, 'Senior AI Engineer');
