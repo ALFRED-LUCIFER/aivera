@@ -82,6 +82,13 @@ export interface AssessmentContract {
    */
   countAssessed(ctx: WorkspaceContext, jobIds: readonly string[]): Promise<Record<string, number>>;
   /**
+   * Deletes every assessment result of the workspace, with its cached explanations, suggested questions and
+   * interview-based changes, for the demo seed's reset (AIV-P2-089); the workspaces purge follows in the same `ctx.tx`
+   * and its `workspace.purged` audit entry covers these deletes. Admins. Throws `ForbiddenError`, deleting nothing,
+   * unless the workspace is flagged synthetic.
+   */
+  purgeSyntheticAssessments(ctx: WorkspaceContext): Promise<void>;
+  /**
    * Why the candidate ranks where they do (AIV-P1-033): up to three statements on the latest snapshot, each citing a
    * snapshot fact or an evidence item, with every number filled from the snapshot and none written by the model. A
    * statement with no citation is dropped; when the model is unavailable or its answer is rejected, a template from the

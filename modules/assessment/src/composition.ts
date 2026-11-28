@@ -43,7 +43,7 @@ const questionsNotWired = async (): Promise<never> => {
 
 /** `now` is the injected clock (AGENTS.md 3.9); tests pass a fixed one. */
 export function createAssessment(
-  workspaces: Pick<WorkspacesContract, 'authorize'>,
+  workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace'>,
   audit: Pick<AuditContract, 'record' | 'listFor'>,
   jobs: Pick<JobsContract, 'getJob' | 'getApprovedRubric'>,
   now: () => Date = () => new Date(),
@@ -63,6 +63,7 @@ export function createAssessment(
   const base: Ports = {
     storeFor: assessmentStore,
     authorize: (ctx, action, resource) => workspaces.authorize(ctx, action, resource),
+    isSyntheticWorkspace: async (ctx) => (await workspaces.getWorkspace(ctx))?.synthetic === true,
     candidateJob,
     ...(applicants && { applicants }),
     rankingJob: async (ctx, jobId) => {

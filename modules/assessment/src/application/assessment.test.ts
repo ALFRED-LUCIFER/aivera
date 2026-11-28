@@ -1,7 +1,7 @@
 import type { EvidenceItemView } from '@credalent/evidence';
 import { describe, expect, it } from 'vitest';
 import { assess, type RubricInput } from '../domain/assess.ts';
-import type { WorkspaceContext } from '@credalent/workspaces';
+import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import { assessmentUseCases, rank, toLinks, type Ports, type StoredAssessment } from './assessment.ts';
 
 const JOB = 'job-sae';
@@ -218,5 +218,33 @@ describe('The competencies a Round 1 interview should investigate (AIV-P1-114)',
   it('none from a result on another rubric version, and none without a result', async () => {
     expect(await gaps(maria('rubric-v1'))).toEqual([]);
     expect(await gaps(null)).toEqual([]);
+  });
+});
+
+describe('purgeSyntheticAssessments (AIV-P2-089)', () => {
+  const ctx = { userId: 'ap', workspaceId: 'w1', role: 'admin', tx: {} } as unknown as WorkspaceContext;
+  const purge = async (synthetic: boolean) => {
+    const deleted: string[] = [];
+    const useCases = assessmentUseCases({
+      storeFor: () => ({ deleteAll: async (workspaceId: string) => void deleted.push(workspaceId) }) as never,
+      authorize: async () => {},
+      isSyntheticWorkspace: async () => synthetic,
+    } as unknown as Ports);
+    const outcome = await useCases.purgeSyntheticAssessments(ctx).then(
+      () => 'purged',
+      (error: unknown) => error,
+    );
+    return { outcome, deleted };
+  };
+
+  // SAFETY: mutation check: dropped the isSyntheticWorkspace check from purgeSyntheticAssessments -> this test failed (purged)
+  it('a purge on a workspace that is not synthetic is refused and deletes nothing', async () => {
+    const { outcome, deleted } = await purge(false);
+    expect(outcome).toBeInstanceOf(ForbiddenError);
+    expect(deleted).toEqual([]);
+  });
+
+  it("deletes the synthetic workspace's results", async () => {
+    expect(await purge(true)).toEqual({ outcome: 'purged', deleted: ['w1'] });
   });
 });

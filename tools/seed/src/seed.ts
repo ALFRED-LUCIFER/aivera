@@ -1,7 +1,9 @@
 // pnpm db:seed (AIV-P0-031): the synthetic demo workspace, written through each module's contract, never raw SQL.
+import { createAssessment } from '@credalent/assessment/composition';
 import { createAudit } from '@credalent/audit/composition';
 import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates/composition';
 import type { Db } from '@credalent/db/client';
+import { createDecisions } from '@credalent/decisions/composition';
 import { createEvidence } from '@credalent/evidence/composition';
 import { createIdentity } from '@credalent/identity/composition';
 import { createIntake, findApplication, markInterviewStageForSeed } from '@credalent/intake/composition';
@@ -13,6 +15,7 @@ import { createWorkspaces } from '@credalent/workspaces/composition';
 import {
   CANDIDATES,
   EVIDENCE,
+  PACK,
   HIRING_OWNERS,
   INDUSTRY_JOBS,
   industryRubric,
@@ -31,6 +34,10 @@ export const SEED_ISSUER = 'https://seed.aivera.example';
 
 /** The APP_ENV values that hold synthetic data only (apps/web/src/server/env.ts); anything else, unset too, is refused. */
 const SYNTHETIC_ENVS = ['local', 'dev'];
+
+// AIV-P2-089: the demo is assessed and its pack prepared on the cast's own dates, so a reseed writes the same timeline.
+const assessedAt = () => new Date(PACK.assessedAt);
+const preparedAt = () => new Date(PACK.preparedAt);
 
 export class SeedRefused extends Error {
   constructor() {
@@ -60,6 +67,8 @@ export async function seedDemo(
   const { approvedRubric } = createApprovedRubricReads();
   const intake = createIntake(workspaces, candidates, jobs, displayNamesInWorkspace, audit, () => now);
   const interviews = createInterviews(workspaces, jobs, approvedRubric, findApplication, () => now);
+  const assessment = createAssessment(workspaces, createAudit(db, assessedAt), jobs, assessedAt);
+  const decisions = createDecisions(workspaces, jobs, assessment, createAudit(db, preparedAt), preparedAt);
   const userId = async (u: CastUser) =>
     (
       await identity.upsertUserFromIdToken({
@@ -78,12 +87,10 @@ export async function seedDemo(
   let workspaceId = await workspaces.activeWorkspace(recruiter);
   if (workspaceId && reset) {
     await workspaces.withWorkspace(session, workspaceId, async (ctx) => {
-      // Interviews and applications first: no foreign key across modules would stop them outliving their people and jobs.
-      // shortcut: assessment.* has no purge; if a worker assessed the demo's applicants (a rubric approved again on
-      // dev), their results outlive the reset under the old workspace id. Add purgeSyntheticAssessments when the seed
-      // adds scores (AIV-P1-030).
-      // shortcut: decisions.* has no purge either (and its members and decisions cannot be deleted by the app role);
-      // the seed writes no pack, so only packs made by hand on dev outlive the reset. Add a purge with the seeded pack.
+      // Packs, scores, interviews and applications first: no foreign key across modules would stop them outliving their
+      // people and jobs.
+      await decisions.purgeSyntheticPacks(ctx);
+      await assessment.purgeSyntheticAssessments(ctx);
       await interviews.purgeSyntheticInterviews(ctx);
       await intake.purgeSyntheticApplications(ctx);
       await evidence.purgeSyntheticEvidence(ctx);
@@ -176,39 +183,69 @@ export async function seedDemo(
   }
 
   // AIV-P1-024: the design candidates' Senior AI Engineer evidence; a rerun skips a candidate who has some.
-  // shortcut: items are not linked to rubric competencies (cast.ts names each one) because the jobs contract does not
-  // expose competency ids yet; link them, with a level each, in AIV-P1-027, then assess with @credalent/assessment
-  // (AIV-P1-030), which scores Sara 63 up to 83, not the design's illustrative 68 up to 84.
+  // AIV-P2-089: then each item linked to the competency the cast names on the approved rubric, at the level the cast
+  // records (a CV line stays a claim: linked at its claimed level, it counts zero), each candidate's application to the
+  // job, and their assessment, which assess() computes from the links: the seed writes no score. A rerun links at the
+  // same levels (nothing audited), finds the applications and stores no new result, since nothing changed.
   await asRecruiter(async (ctx) => {
     const people = new Map((await candidates.listPeople(ctx)).map((p) => [p.displayName, p.id]));
     const jobId = (await jobs.listJobs(ctx)).find((j) => j.title === 'Senior AI Engineer')?.id;
     if (!jobId) throw new Error('No Senior AI Engineer job');
+    const rubric = await approvedRubric(ctx.tx, ctx.workspaceId, jobId);
+    if (!rubric) throw new Error('The Senior AI Engineer job has no approved rubric');
+    const applied = new Set((await intake.listApplicationsForJob(ctx, jobId)).map((a) => a.displayName));
     for (const name of new Set(EVIDENCE.map((e) => e.candidate))) {
       const candidateId = people.get(name);
-      if (!candidateId) throw new Error('A design candidate with evidence is missing from the cast');
-      if ((await evidence.listEvidenceForCandidate(ctx, candidateId, jobId)).length > 0) continue;
-      for (const { source, items } of EVIDENCE.filter((e) => e.candidate === name))
-        await evidence.recordEvidence(ctx, {
-          candidateId,
-          source: {
-            kind: source.kind,
-            label: source.label,
-            url: source.url ?? null,
-            blobFileId: null,
-            capturedAt: day(source.capturedOn),
-            checkedAt: source.checkedOn ? day(source.checkedOn) : null,
-            checkMethod: source.checkMethod ?? null,
-          },
-          items: items.map((i) => ({
-            excerpt: i.excerpt,
-            excerptSpan: i.excerptSpan ?? null,
-            provenance: i.provenance,
-            strength: i.strength,
-            limit: i.limit,
-          })),
-          synthetic: true,
-        });
+      const candidate = CANDIDATES.find((c) => c.displayName === name);
+      if (!candidateId || !candidate) throw new Error('A design candidate with evidence is missing from the cast');
+      if ((await evidence.listEvidenceForCandidate(ctx, candidateId, jobId)).length === 0)
+        for (const { source, items } of EVIDENCE.filter((e) => e.candidate === name))
+          await evidence.recordEvidence(ctx, {
+            candidateId,
+            source: {
+              kind: source.kind,
+              label: source.label,
+              url: source.url ?? null,
+              blobFileId: null,
+              capturedAt: day(source.capturedOn),
+              checkedAt: source.checkedOn ? day(source.checkedOn) : null,
+              checkMethod: source.checkMethod ?? null,
+            },
+            items: items.map((i) => ({
+              excerpt: i.excerpt,
+              excerptSpan: i.excerptSpan ?? null,
+              provenance: i.provenance,
+              strength: i.strength,
+              limit: i.limit,
+            })),
+            synthetic: true,
+          });
+      const recorded = await evidence.listEvidenceForCandidate(ctx, candidateId, jobId);
+      for (const i of EVIDENCE.filter((e) => e.candidate === name).flatMap((e) => e.items)) {
+        const itemId = recorded.find((r) => r.excerpt === i.excerpt)?.id;
+        const competencyId = rubric.competencies.find((c) => c.name === i.competency)?.id;
+        if (!itemId || !competencyId) throw new Error('A seeded item or its competency is missing');
+        await evidence.linkToCompetency(ctx, itemId, { jobId, competencyId, level: i.level }, 'Demo seed');
+      }
+      // No batch: the worker never reads the arrival, so the demo's applications cost no AI call.
+      if (!applied.has(name))
+        await intake.receiveApplication(ctx, { jobId, person: personOf(candidate), source: 'linkedin' });
+      await assessment.assessCandidate(ctx, {
+        candidateId,
+        jobId,
+        rubric: { versionId: rubric.id, competencies: rubric.competencies },
+        evidence: await evidence.listEvidenceForCandidate(ctx, candidateId, jobId),
+      });
     }
+    // The pack: prepared by the recruiter, nobody decided, no stage moved and nobody contacted (AGENTS.md 1.5).
+    if (!(await decisions.listPacks(ctx, jobId)).some((p) => p.name === PACK.name))
+      await decisions.createPack(ctx, {
+        jobId,
+        name: PACK.name,
+        members: PACK.members.map((name) => ({ candidateId: people.get(name) ?? '' })),
+        reason: PACK.reason,
+        synthetic: true,
+      });
   });
 
   // AIV-P2-001: the Interviews artboard's five ongoing interviews, each on its candidate's application to the job. A

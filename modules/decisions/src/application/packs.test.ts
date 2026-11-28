@@ -54,6 +54,7 @@ function setup(over: Partial<Ports> = {}, stored: DecisionPack | null = pack(), 
     ]),
     listSummaries: vi.fn<PackStore['listSummaries']>(async () => []),
     insertSummary: vi.fn<PackStore['insertSummary']>(async () => undefined),
+    purgeSynthetic: vi.fn<PackStore['purgeSynthetic']>(async () => true),
   };
   const ports: Ports = {
     storeFor: () => store,
@@ -61,6 +62,7 @@ function setup(over: Partial<Ports> = {}, stored: DecisionPack | null = pack(), 
     publishMembersAdded: vi.fn(async () => undefined),
     publishDecisionsRecorded: vi.fn(async () => undefined),
     authorize: vi.fn(async () => undefined),
+    isSyntheticWorkspace: async () => true,
     job: async (_ctx, jobId) => (jobId === JOB.jobId ? JOB : null),
     ranking: async () => ({ rubricVersionId: V2, candidateIds: [SARA, ARJUN, HUDA] }),
     latestAssessment: vi.fn(async (_ctx, candidateId: string) => ({
@@ -93,6 +95,28 @@ const advanceAll = (candidates: readonly string[] = [SARA, ARJUN, HUDA]) => ({
     decision: 'advance' as const,
     note: 'Strong on the two heaviest competencies.',
   })),
+});
+
+describe('purgeSyntheticPacks (AIV-P2-089)', () => {
+  // SAFETY: mutation check: dropped the isSyntheticWorkspace check from purgeSyntheticPacks -> this test failed (purged)
+  it('a purge on a workspace that is not synthetic is refused and deletes nothing', async () => {
+    const { useCases, store } = setup({ isSyntheticWorkspace: async () => false });
+    await expect(useCases.purgeSyntheticPacks(ctxAs('admin'))).rejects.toMatchObject({ code: 'not_synthetic' });
+    expect(store.purgeSynthetic).not.toHaveBeenCalled();
+  });
+
+  it('is refused when the database finds a pack that is not synthetic', async () => {
+    const { useCases, store } = setup();
+    store.purgeSynthetic.mockResolvedValueOnce(false);
+    await expect(useCases.purgeSyntheticPacks(ctxAs('admin'))).rejects.toMatchObject({ code: 'not_synthetic' });
+  });
+
+  it('marks a pack created with synthetic: true, and no other', async () => {
+    const { useCases, store } = setup();
+    await useCases.createPack(ctxAs('recruiter'), shortlist({ synthetic: true }));
+    await useCases.createPack(ctxAs('recruiter'), shortlist());
+    expect(store.insertPack.mock.calls.map(([p]) => p.synthetic)).toEqual([true, undefined]);
+  });
 });
 
 describe('createPack', () => {

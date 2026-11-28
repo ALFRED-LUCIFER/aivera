@@ -30,6 +30,12 @@ export type PackStore = {
   listDecisions(workspaceId: string, packId: string): Promise<Decision[]>;
   /** The job's packs, newest first, each with its members' candidate ids in pack order. */
   listForJob(workspaceId: string, jobId: string): Promise<PackSummary[]>;
+  /**
+   * Deletes the workspace's packs with their members, decisions and summaries (AIV-P2-089) through
+   * `decisions.purge_synthetic_packs`, which the app role may run but whose deletes it may not make itself. False,
+   * deleting nothing, when any pack of the workspace is not synthetic.
+   */
+  purgeSynthetic(workspaceId: string): Promise<boolean>;
   /** The members' summaries written so far (AIV-P2-011), in no particular order. */
   listSummaries(workspaceId: string, packId: string): Promise<StoredMemberSummary[]>;
   /** Written once per member: a second write for the same member is ignored. */
@@ -51,6 +57,8 @@ export type Ports = {
   /** Writes one `DecisionsRecorded.v1` for the pack to the outbox in `tx`. */
   publishDecisionsRecorded(tx: Tx, pack: DecisionPack, at: Date): Promise<void>;
   authorize(ctx: WorkspaceContext, action: Action, resource?: JobResource): Promise<void>;
+  /** Whether the context's workspace is flagged synthetic (the workspaces contract), for the demo seed's reset. */
+  isSyntheticWorkspace(ctx: WorkspaceContext): Promise<boolean>;
   /** The job, or null when the context cannot see it (the jobs contract's `getJob`, under RLS). */
   job(ctx: WorkspaceContext, jobId: string): Promise<PackJob | null>;
   /** The job's approved rubric version and the candidates ranked on it, or null while none is approved. */
@@ -82,6 +90,8 @@ export const createPackInputSchema = z.strictObject({
   name: z.string().trim().min(1).max(NAME_MAX),
   members: membersInput,
   reason: reasonInput,
+  /** The demo seed's pack (AIV-P2-089), so its reset may purge it. */
+  synthetic: z.literal(true).optional(),
 });
 export type CreatePackInput = z.input<typeof createPackInputSchema>;
 export type MemberInput = z.input<typeof memberInput>;
@@ -169,6 +179,7 @@ export function packUseCases(ports: Ports) {
         preparedBy: ctx.userId,
         preparedAt: now(),
         status: 'ready',
+        ...(input.synthetic && { synthetic: true }),
       };
       const members = await snapshot(
         ctx,
@@ -185,6 +196,13 @@ export function packUseCases(ports: Ports) {
       await ports.auditPackCreated(ctx, pack, input.reason);
       for (const member of members) await ports.auditMemberAdded(ctx, pack.jobId, member, input.reason);
       return { packId: pack.id };
+    },
+
+    /** The demo seed's reset (AIV-P2-089): admins; refuses, deleting nothing, a workspace that is not synthetic. */
+    async purgeSyntheticPacks(ctx: WorkspaceContext): Promise<void> {
+      await authorize(ctx, 'workspace.settings');
+      if (!(await ports.isSyntheticWorkspace(ctx))) throw new PackError('not_synthetic');
+      if (!(await storeFor(ctx.tx).purgeSynthetic(ctx.workspaceId))) throw new PackError('not_synthetic');
     },
 
     async addMembers(

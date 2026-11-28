@@ -2,6 +2,7 @@ import { inboxTable, outboxTable } from '@credalent/db/outbox';
 import { tenantPolicy } from '@credalent/db/tenant-policy';
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   foreignKey,
   integer,
@@ -33,6 +34,8 @@ export const pack = decisions
       // From the injected clock (AGENTS.md 3.9).
       preparedAt: timestamp('prepared_at', { withTimezone: true }).notNull(),
       status: text({ enum: STATUSES }).notNull(),
+      // The demo seed's packs (AIV-P2-089); the app role may update `status` only, so this never flips.
+      synthetic: boolean().notNull().default(false),
     },
     (t) => [
       unique('pack_workspace_id_key').on(t.workspaceId, t.id),

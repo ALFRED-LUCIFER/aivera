@@ -24,6 +24,8 @@ export type DecisionPack = {
   preparedBy: string;
   preparedAt: Date;
   status: PackStatus;
+  /** A demo seed's pack (AIV-P2-089): only a workspace whose every pack is synthetic can be purged. */
+  synthetic?: boolean;
 };
 
 /** One candidate in a pack. Written once and never changed: the scores are those in front of the hiring owner. */
@@ -85,6 +87,7 @@ const MESSAGES = {
   pack_decided: 'The decisions on this pack are already recorded.',
   pack_not_ready: 'This pack is not ready for decisions.',
   decisions_incomplete: 'Record one decision for every candidate in the pack.',
+  not_synthetic: 'Only a synthetic workspace can be purged.',
 } as const;
 
 export type PackErrorCode = keyof typeof MESSAGES;
