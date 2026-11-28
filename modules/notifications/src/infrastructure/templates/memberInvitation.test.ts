@@ -8,7 +8,7 @@ const sender: Sender = {
   name: 'Layla Haddad',
   shortName: 'Layla',
   email: 'layla.haddad@example.com',
-  workspace: 'Demo Hiring Co',
+  workspace: 'Gulf Talent Partners',
 };
 const data: MemberInvitationData = {
   role: 'hiring_owner',
@@ -28,14 +28,14 @@ const ctx = {
 describe('member-invitation template', () => {
   it('renders the EInvite plain-text version, with no delete-data link (a member, not a candidate)', async () => {
     const { subject, text } = await renderEmail('member-invitation', data, ctx);
-    expect(subject).toBe('You are invited to Demo Hiring Co on Credalent');
+    expect(subject).toBe('You are invited to Gulf Talent Partners on Credalent');
     expect(text).toBe(
       [
-        'Sent by Layla Haddad at Demo Hiring Co through Credalent',
+        'Sent by Layla Haddad at Gulf Talent Partners through Credalent',
         '',
-        'LAYLA HADDAD INVITED YOU TO DEMO HIRING CO',
+        'LAYLA HADDAD INVITED YOU TO GULF TALENT PARTNERS',
         '',
-        'Layla Haddad invited you to Demo Hiring Co as Hiring owner for Senior AI Engineer. Accept the invitation to get started.',
+        'Layla Haddad invited you to Gulf Talent Partners as Hiring owner for Senior AI Engineer. Accept the invitation to get started.',
         '',
         'You can: approve the scoring guide for Senior AI Engineer, review its shortlist, and record the hiring decision.',
         '',
@@ -47,7 +47,7 @@ describe('member-invitation template', () => {
         'https://credalent.example/l/9fK2xQ7mT4vB',
         '',
         '--',
-        'Demo Hiring Co',
+        'Gulf Talent Partners',
         'You are receiving this because a member of this workspace invited you.',
         'Replies go to Layla Haddad.',
         'Privacy: https://credalent.example/privacy',
@@ -76,7 +76,7 @@ describe('member-invitation template', () => {
   ] as const)('the %s variant (ERoles)', async (role, intro, scopeLine) => {
     const scope = role === 'interviewer' ? 'Senior AI Engineer' : null;
     const { subject, text } = await renderEmail('member-invitation', { ...data, role, scope }, ctx);
-    expect(subject).toBe('You are invited to Demo Hiring Co on Credalent');
+    expect(subject).toBe('You are invited to Gulf Talent Partners on Credalent');
     expect(text).toContain(intro);
     expect(text).toContain(scopeLine);
   });

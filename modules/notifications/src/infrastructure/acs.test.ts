@@ -6,7 +6,12 @@ import { createAcsSender } from './acs.ts';
 
 const email: SealedEmail = {
   to: 'sara.alqahtani@example.com',
-  replyTo: { name: 'Layla Haddad', shortName: 'Layla', email: 'layla.haddad@example.com', workspace: 'Demo Hiring Co' },
+  replyTo: {
+    name: 'Layla Haddad',
+    shortName: 'Layla',
+    email: 'layla.haddad@example.com',
+    workspace: 'Gulf Talent Partners',
+  },
   subject: 'A request about your application: Senior AI Engineer',
   html: '<p>…</p>',
   text: '…',

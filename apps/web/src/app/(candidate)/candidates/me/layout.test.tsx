@@ -41,7 +41,7 @@ describe('CandidateMeLayout', () => {
 
   it('renders the page for a signed-up candidate', async () => {
     session.userId = 'candidate-user';
-    account.fullName = 'Layla Haddad';
+    account.fullName = 'Huda Al Mansoori';
     account.workType = 'ai_llm_engineering';
     await expect(CandidateMeLayout({ children: 'My applications' })).resolves.toBe('My applications');
   });

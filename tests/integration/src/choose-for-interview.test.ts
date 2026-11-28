@@ -196,7 +196,7 @@ beforeAll(async () => {
     await apply(w1, seniorAi, name);
   await apply(w1, qa, 'Sara Al Qahtani', 'Sara on QA');
   w2Job = await newJob(w2, 'Senior AI Engineer');
-  await apply(w2, w2Job, 'Layla Haddad', 'Layla in W2');
+  await apply(w2, w2Job, 'Huda Al Mansoori', 'Huda in W2');
 });
 
 afterAll(async () => {
@@ -336,22 +336,22 @@ describe('Scenario Outline: Only recruiters and admins on the job choose', () =>
 
 describe('Tenancy', () => {
   it("another workspace's application is not this job's, and RLS alone hides it with the repository filter removed", async () => {
-    await expect(choose(ZAID, w1, seniorAi, ['Layla in W2'])).rejects.toMatchObject({ code: 'not_on_job' });
-    expect(await stageOf('Layla in W2')).toBe('new');
+    await expect(choose(ZAID, w1, seniorAi, ['Huda in W2'])).rejects.toMatchObject({ code: 'not_on_job' });
+    expect(await stageOf('Huda in W2')).toBe('new');
     // W2 has an interview of its own, so the unfiltered read below has something to hide.
     const noGaps = intakeWith({
       createInterview: (ctx, input) => interviews.createInterview(ctx, input),
       interviewGaps: async () => [],
     });
-    await choose(AYESHA, w2, w2Job, ['Layla in W2'], noGaps);
-    expect(await interviewsOf('Layla in W2')).toHaveLength(1);
+    await choose(AYESHA, w2, w2Job, ['Huda in W2'], noGaps);
+    expect(await interviewsOf('Huda in W2')).toHaveLength(1);
     // SAFETY: mutation check: ran the select below with RLS disabled on interviews.interview (`alter table ... no force row level security; disable row level security`) -> this test failed (W2's interview came back)
     // No WHERE clause, as the app role in W1: only W1's applications and interviews come back.
     const seen = await withWorkspace(app, w1, async (tx) => ({
       applications: await tx.execute<{ id: string }>(sql`select id from intake.application`),
       interviews: await tx.execute<{ w: string }>(sql`select workspace_id as w from interviews.interview`),
     }));
-    expect(seen.applications.map((r) => r.id)).not.toContain(idOf('Layla in W2'));
+    expect(seen.applications.map((r) => r.id)).not.toContain(idOf('Huda in W2'));
     expect(new Set(seen.interviews.map((r) => r.w))).toEqual(new Set([w1]));
   });
 });

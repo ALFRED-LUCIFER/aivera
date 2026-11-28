@@ -22,7 +22,7 @@ const dayAndMonth = new Intl.DateTimeFormat('en-AE', { timeZone: defaultTimeZone
 
 /**
  * What the app says at `now` about two interviews seed.ts planned at `seededAt`: Daniel Novak's at 14:00 that Gulf day
- * (the "When" of the list and the scorecard), and Layla Haddad's two Gulf days before it (the list's action).
+ * (the "When" of the list and the scorecard), and Huda Al Mansoori's two Gulf days before it (the list's action).
  */
 export function seededInterviewLabels(
   now = new Date(),
@@ -32,6 +32,6 @@ export function seededInterviewLabels(
   const daysOn = (gulfDay(now) - gulfDay(seededAt)) / 86_400_000;
   return {
     daniel: `${daysOn === 0 ? 'Today' : dayAndMonth.format(seededAt)}, 14:00`,
-    layla: `Scorecard due, ${2 + daysOn} days`,
+    huda: `Scorecard due, ${2 + daysOn} days`,
   };
 }

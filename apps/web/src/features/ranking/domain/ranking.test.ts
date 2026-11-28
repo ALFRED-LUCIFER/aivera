@@ -40,9 +40,9 @@ const ranked = (n: number, rank: number, backed: number, upTo: number, missing: 
 });
 const names: Record<string, string> = { c4: 'Retrieval and evaluation', c5: 'Product judgement' };
 
-// Intake lists newest first: Layla, Omar (not assessed), Arjun, Sara.
+// Intake lists newest first: Huda, Omar (not assessed), Arjun, Sara.
 const applicants = [
-  applicant(3, 'Layla Haddad', 'in_process'),
+  applicant(3, 'Huda Al Mansoori', 'in_process'),
   applicant(4, 'Omar Al Suwaidi'),
   applicant(2, 'Arjun Menon'),
   applicant(1, 'Sara Al Qahtani'),
@@ -60,7 +60,7 @@ describe('toCandidateRows', () => {
     expect(rows.map((r) => [r.name, r.score?.rank ?? null])).toEqual([
       ['Sara Al Qahtani', 1],
       ['Arjun Menon', 2],
-      ['Layla Haddad', 3],
+      ['Huda Al Mansoori', 3],
       ['Omar Al Suwaidi', null],
     ]);
   });
@@ -91,16 +91,16 @@ describe('toCandidateRows', () => {
 });
 
 describe('filterRows', () => {
-  it('Scenario: Filter by missing evidence: "Retrieval and evaluation" lists Arjun and Layla, not Sara', () => {
+  it('Scenario: Filter by missing evidence: "Retrieval and evaluation" lists Arjun and Huda, not Sara', () => {
     expect(filterRows(rows, { ...NO_FILTERS, missing: 'Retrieval and evaluation' }).map((r) => r.name)).toEqual([
       'Arjun Menon',
-      'Layla Haddad',
+      'Huda Al Mansoori',
     ]);
   });
 
   it('searches names without case, and filters by stage', () => {
     expect(filterRows(rows, { ...NO_FILTERS, query: '  menon ' }).map((r) => r.name)).toEqual(['Arjun Menon']);
-    expect(filterRows(rows, { ...NO_FILTERS, stage: 'in_process' }).map((r) => r.name)).toEqual(['Layla Haddad']);
+    expect(filterRows(rows, { ...NO_FILTERS, stage: 'in_process' }).map((r) => r.name)).toEqual(['Huda Al Mansoori']);
     expect(filterRows(rows, NO_FILTERS)).toHaveLength(4);
   });
 

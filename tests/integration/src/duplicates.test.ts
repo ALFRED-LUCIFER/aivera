@@ -270,9 +270,9 @@ describe('Scenario: A likely duplicate needs a person', () => {
 describe('Scenario: Merge preview, confirm and undo', () => {
   let job: string;
   let other: string;
-  let layla: Awaited<ReturnType<typeof arrive>>;
+  let huda: Awaited<ReturnType<typeof arrive>>;
   let dup: Awaited<ReturnType<typeof arrive>>;
-  let laylaSources: string[];
+  let hudaSources: string[];
   let dupSources: string[];
   let mergeId: string;
 
@@ -280,12 +280,12 @@ describe('Scenario: Merge preview, confirm and undo', () => {
     clock = NOW;
     job = await newJob('QA Automation Engineer');
     other = await newJob('Senior Product Manager, Payments');
-    layla = await arrive(job, 'Layla Haddad', 'referral', { cv: 21 });
-    dup = await arrive(other, 'Layla  Haddad', 'whatsapp', { cv: 22 });
-    laylaSources = [(await repository(layla.personId, 'layla-tests')).sourceId];
-    dupSources = [(await repository(dup.personId, 'layla-checkout')).sourceId];
+    huda = await arrive(job, 'Huda Al Mansoori', 'referral', { cv: 21 });
+    dup = await arrive(other, 'Huda Al  Mansoori', 'whatsapp', { cv: 22 });
+    hudaSources = [(await repository(huda.personId, 'huda-tests')).sourceId];
+    dupSources = [(await repository(dup.personId, 'huda-checkout')).sourceId];
     // The same link on both: the duplicate's read of it stays with her, as the survivor already holds that link.
-    for (const candidateId of [layla.personId, dup.personId])
+    for (const candidateId of [huda.personId, dup.personId])
       await as(ALEX, w1, (ctx) =>
         evidence.requestLinkRead(ctx, {
           candidateId,
@@ -297,17 +297,17 @@ describe('Scenario: Merge preview, confirm and undo', () => {
   });
 
   it('the preview lists which applications, at which stage, sources and evidence combine; nothing changes until confirmed', async () => {
-    const preview = await as(MARIA, w1, (ctx) => candidates.previewMerge(ctx, layla.personId, dup.personId));
+    const preview = await as(MARIA, w1, (ctx) => candidates.previewMerge(ctx, huda.personId, dup.personId));
     expect(preview).toEqual({
       survivor: {
-        personId: layla.personId,
-        displayName: 'Layla Haddad',
+        personId: huda.personId,
+        displayName: 'Huda Al Mansoori',
         applications: [{ jobId: job, stage: 'new', sources: ['referral'] }],
         evidenceSources: 2,
       },
       merged: {
         personId: dup.personId,
-        displayName: 'Layla  Haddad',
+        displayName: 'Huda Al  Mansoori',
         applications: [{ jobId: other, stage: 'new', sources: ['whatsapp'] }],
         evidenceSources: 2,
       },
@@ -319,19 +319,19 @@ describe('Scenario: Merge preview, confirm and undo', () => {
   it('confirming moves the applications and evidence, keeps the duplicate as merged, and records who, when and why', async () => {
     clock = NOW;
     ({ mergeId } = await as(MARIA, w1, (ctx) =>
-      candidates.mergePeople(ctx, layla.personId, dup.personId, 'Same person, two CVs'),
+      candidates.mergePeople(ctx, huda.personId, dup.personId, 'Same person, two CVs'),
     ));
-    expect((await as(ALEX, w1, (ctx) => candidates.getPerson(ctx, dup.personId)))?.mergedIntoId).toBe(layla.personId);
-    expect((await applicationsOf(layla.personId)).map((a) => a.id).toSorted()).toEqual(
-      [layla.applicationId, dup.applicationId].toSorted(),
+    expect((await as(ALEX, w1, (ctx) => candidates.getPerson(ctx, dup.personId)))?.mergedIntoId).toBe(huda.personId);
+    expect((await applicationsOf(huda.personId)).map((a) => a.id).toSorted()).toEqual(
+      [huda.applicationId, dup.applicationId].toSorted(),
     );
     // Her repository and link, and the duplicate's repository.
-    expect(await sourcesOf(layla.personId)).toEqual(expect.arrayContaining([...laylaSources, ...dupSources]));
-    expect(await sourcesOf(layla.personId)).toHaveLength(3);
+    expect(await sourcesOf(huda.personId)).toEqual(expect.arrayContaining([...hudaSources, ...dupSources]));
+    expect(await sourcesOf(huda.personId)).toHaveLength(3);
     // The duplicate's items follow their source (ON UPDATE CASCADE).
     expect(
       await rows(
-        sql`select 1 from evidence.item where source_id = ${dupSources[0] ?? ''} and candidate_id = ${layla.personId}`,
+        sql`select 1 from evidence.item where source_id = ${dupSources[0] ?? ''} and candidate_id = ${huda.personId}`,
       ),
     ).toHaveLength(1);
     // Her read of the link both sent stays with her; nothing is deleted.
@@ -347,7 +347,7 @@ describe('Scenario: Merge preview, confirm and undo', () => {
     ]);
     // Merging her again, or into someone merged, is refused.
     await expect(
-      as(MARIA, w1, (ctx) => candidates.mergePeople(ctx, layla.personId, dup.personId, 'again')),
+      as(MARIA, w1, (ctx) => candidates.mergePeople(ctx, huda.personId, dup.personId, 'again')),
     ).rejects.toThrow(CandidateError);
   });
 
@@ -360,16 +360,16 @@ describe('Scenario: Merge preview, confirm and undo', () => {
 
   it('Scenario: Undo a merge made 3 days ago restores both people and their original applications, audited', async () => {
     clock = new Date(NOW.getTime() + 3 * DAY);
-    const before = await sourcesOf(layla.personId);
+    const before = await sourcesOf(huda.personId);
     await as(ALEX, w1, (ctx) => candidates.unmergePeople(ctx, mergeId, 'Two different people'));
     expect((await as(ALEX, w1, (ctx) => candidates.getPerson(ctx, dup.personId)))?.mergedIntoId).toBeNull();
-    expect(await applicationsOf(layla.personId)).toEqual([
-      { id: layla.applicationId, job_id: job, sources: ['referral'] },
+    expect(await applicationsOf(huda.personId)).toEqual([
+      { id: huda.applicationId, job_id: job, sources: ['referral'] },
     ]);
     expect(await applicationsOf(dup.personId)).toEqual([
       { id: dup.applicationId, job_id: other, sources: ['whatsapp'] },
     ]);
-    expect(await sourcesOf(layla.personId)).toEqual(before.filter((s) => !dupSources.includes(s)));
+    expect(await sourcesOf(huda.personId)).toEqual(before.filter((s) => !dupSources.includes(s)));
     expect(await sourcesOf(dup.personId)).toEqual(expect.arrayContaining(dupSources));
     expect(await sourcesOf(dup.personId)).toHaveLength(2);
     expect((await auditFor(dup.personId)).at(-1)).toEqual({
@@ -387,7 +387,7 @@ describe('Scenario: Merge preview, confirm and undo', () => {
   it('after the 30-day window an undo is refused', async () => {
     clock = NOW;
     const { mergeId: late } = await as(MARIA, w1, (ctx) =>
-      candidates.mergePeople(ctx, layla.personId, dup.personId, 'Same person after all'),
+      candidates.mergePeople(ctx, huda.personId, dup.personId, 'Same person after all'),
     );
     clock = new Date(NOW.getTime() + 30 * DAY);
     await expect(as(ALEX, w1, (ctx) => candidates.unmergePeople(ctx, late, 'Too late'))).rejects.toMatchObject({

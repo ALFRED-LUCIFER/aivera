@@ -13,6 +13,7 @@
     "catalogue:v1": "node src/catalogue-v1.ts"
   },
   "dependencies": {
+    "@credalent/assessment": "workspace:*",
     "@credalent/audit": "workspace:*",
     "@credalent/candidates": "workspace:*",
     "@credalent/db": "workspace:*",

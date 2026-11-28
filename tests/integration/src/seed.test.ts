@@ -152,13 +152,13 @@ describe('Scenario: Seeding a fresh database', () => {
     ]);
   });
 
-  it('every person is synthetic and on example.com, and Sara is among the 23 candidates', async () => {
+  it('every person is synthetic and on example.com, and Sara is among the 24 candidates', async () => {
     const people = await admin.execute<{ display_name: string; synthetic: boolean; emails: string[] }>(
       sql`select display_name, synthetic, emails from candidates.person where workspace_id = ${workspaceId}`,
     );
-    expect(people).toHaveLength(23);
+    expect(people).toHaveLength(24);
     expect(people.map((p) => p.display_name)).toEqual(
-      expect.arrayContaining(['Sara Al Qahtani', 'Arjun Menon', 'Layla Haddad', 'Daniel Novak']),
+      expect.arrayContaining(['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori', 'Daniel Novak', 'Rana Malik']),
     );
     for (const p of people) {
       expect(p.synthetic).toBe(true);
@@ -171,7 +171,7 @@ describe('Scenario: Seeding a fresh database', () => {
     expect(users.every((u) => u.email.endsWith('@example.com'))).toBe(true);
   });
 
-  it("AIV-P1-024: records Sara's, Arjun's and Layla's evidence, every source and item synthetic", async () => {
+  it("AIV-P1-024: records Sara's, Arjun's, Huda's and Rana's evidence, every source and item synthetic", async () => {
     const rows = await admin.execute<{ name: string; items: string; strong: string; synthetic: boolean }>(sql`
       select p.display_name as name, count(*) as items, count(*) filter (where i.strength = 'strong') as strong,
         bool_and(i.synthetic and s.synthetic) as synthetic
@@ -179,7 +179,8 @@ describe('Scenario: Seeding a fresh database', () => {
       where i.workspace_id = ${workspaceId} group by p.display_name order by p.display_name`);
     expect([...rows]).toEqual([
       { name: 'Arjun Menon', items: '5', strong: '2', synthetic: true },
-      { name: 'Layla Haddad', items: '5', strong: '2', synthetic: true },
+      { name: 'Huda Al Mansoori', items: '5', strong: '2', synthetic: true },
+      { name: 'Rana Malik', items: '4', strong: '1', synthetic: true },
       { name: 'Sara Al Qahtani', items: '6', strong: '2', synthetic: true },
     ]);
     const [source] = await admin.execute<{ check_method: string; checked: string }>(sql`select check_method,
@@ -269,13 +270,13 @@ describe('Scenario: Seeding a fresh database', () => {
         ['Prioritisation'],
       ],
     ]);
-    // The applications reuse the cast's people: still 23, and no arrival carries a batch for the worker to read.
+    // The applications reuse the cast's people: still 24, and no arrival carries a batch for the worker to read.
     expect(await count(sql`select count(*) as n from intake.application where workspace_id = ${workspaceId}`)).toBe(5);
     expect(
       await count(sql`select count(*) as n from intake.application_source where workspace_id = ${workspaceId}
         and batch_id is null`),
     ).toBe(5);
-    expect(await count(sql`select count(*) as n from candidates.person where workspace_id = ${workspaceId}`)).toBe(23);
+    expect(await count(sql`select count(*) as n from candidates.person where workspace_id = ${workspaceId}`)).toBe(24);
   });
 
   // AIV-P2-002: the Interviews list's query on the seed, on its day (18 Nov), through the contract the page calls.
@@ -601,9 +602,9 @@ describe('Scenario: Seeding a fresh database', () => {
         'interviews.interview',
       ])
         expect(await left(t)).toBe(0);
-      expect(await count(sql`select count(*) as n from candidates.person where workspace_id = ${reseeded}`)).toBe(23);
+      expect(await count(sql`select count(*) as n from candidates.person where workspace_id = ${reseeded}`)).toBe(24);
       expect(await count(sql`select count(*) as n from jobs.job where workspace_id = ${reseeded}`)).toBe(10);
-      expect(await count(sql`select count(*) as n from evidence.item where workspace_id = ${reseeded}`)).toBe(16);
+      expect(await count(sql`select count(*) as n from evidence.item where workspace_id = ${reseeded}`)).toBe(20);
       expect(await count(sql`select count(*) as n from intake.application where workspace_id = ${reseeded}`)).toBe(5);
       expect(await count(sql`select count(*) as n from interviews.interview where workspace_id = ${reseeded}`)).toBe(5);
       expect([...(await facts(reseeded))]).toEqual(seeded);
@@ -613,7 +614,7 @@ describe('Scenario: Seeding a fresh database', () => {
       );
       expect(last?.action).toBe('workspace.purged');
       // The outbox keeps them too (ids only; aivera_app cannot delete events): consumers accept a person that is gone (AIV-P0-015).
-      expect(await left('candidates.outbox')).toBe(23);
+      expect(await left('candidates.outbox')).toBe(24);
       expect(await realRows()).toBe(1);
       expect(await rowsOf(real.id)).toEqual(realBefore);
     });

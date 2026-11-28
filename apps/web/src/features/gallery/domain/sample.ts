@@ -7,7 +7,7 @@ export type SampleRow = { id: string; name: string; job: string; backed: number;
 export const rows: SampleRow[] = [
   { id: 'c1', name: 'Sara Al Qahtani', job: 'Senior AI Engineer', backed: 68, upTo: 84 },
   { id: 'c2', name: 'Arjun Menon', job: 'Senior AI Engineer', backed: 64, upTo: 76 },
-  { id: 'c3', name: 'Layla Haddad', job: 'Senior AI Engineer', backed: 61, upTo: 82 },
+  { id: 'c3', name: 'Huda Al Mansoori', job: 'Senior AI Engineer', backed: 61, upTo: 82 },
 ];
 
 export const evidenceText =

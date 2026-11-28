@@ -4,10 +4,10 @@ import { expect, test } from './csp.ts';
 import { css, expectAccessible, themes } from './gallery.ts';
 
 // AIV-P1-047, the J2 step: compare the candidates ticked on the ranking, side by side, with the trade-offs. In AP's
-// workspace "Demo" (seed.ts) Sara Al Qahtani (68 up to 84), Arjun Menon (64 up to 76) and Layla Haddad (61 up to 82,
+// workspace "Demo" (seed.ts) Sara Al Qahtani (68 up to 84), Arjun Menon (64 up to 76) and Huda Al Mansoori (61 up to 82,
 // the candidate the canvas calls Huda) are scored on Senior AI Engineer, each with a competency a checked repository
 // proves. The model is stubbed at the port: ai-fixtures.json answers the trio's trade-offs prompt, and fails the
-// prompt for Arjun and Layla alone with a 503.
+// prompt for Arjun and Huda alone with a 503.
 const AP = 'ap@example.com';
 
 /** Ticks the named candidates on Senior AI Engineer's ranking and opens their comparison from the bulk bar. */
@@ -25,7 +25,7 @@ async function compare(page: Page, names: string[]) {
 }
 const grid = (page: Page) => page.getByRole('table', { name: 'Candidates compared by competency' });
 const tradeoffs = (page: Page) => page.getByRole('region', { name: 'How they differ' });
-const TRIO = ['Sara Al Qahtani', 'Arjun Menon', 'Layla Haddad'];
+const TRIO = ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori'];
 
 test('Scenario: Three candidates', async ({ page }) => {
   await compare(page, TRIO);
@@ -38,7 +38,7 @@ test('Scenario: Three candidates', async ({ page }) => {
     // Her Arabic rests on what she said in Round 1: said once for the column, in neutral ink (AIV-P1-165 §10).
     'Sara Al Qahtani68 of 100up to 84 if claims holdTo check in interview',
     'Arjun Menon64 of 100up to 76 if claims hold',
-    'Layla Haddad61 of 100up to 82 if claims hold',
+    'Huda Al Mansoori61 of 100up to 82 if claims hold',
   ]);
   // Heaviest competency first, each with its weight and the level the job needs.
   await expect(grid(page).getByRole('rowheader').first()).toHaveText(
@@ -65,13 +65,13 @@ test('Scenario: Trade-offs cite evidence, asked for by keyboard', async ({ page 
   await expect(tradeoffs(page).getByRole('listitem')).toHaveCount(0);
   await tradeoffs(page).getByRole('button', { name: 'Show how they differ' }).focus();
   await page.keyboard.press('Enter');
-  const layla = tradeoffs(page).getByRole('list', { name: 'Layla Haddad' }).getByRole('listitem');
+  const huda = tradeoffs(page).getByRole('list', { name: 'Huda Al Mansoori' }).getByRole('listitem');
   // The model only picks: the fixture quotes part of the line and part of the excerpt, and each is shown whole.
-  await expect(layla).toHaveText([
-    'Layla Haddad is the only one compared with independently checked work on Arabic and bilingual NLP.',
-    /^Cited evidence for Layla Haddad:.*arabic-ocr: public and documented, with most commits their own\.Source: /,
+  await expect(huda).toHaveText([
+    'Huda Al Mansoori is the only one compared with independently checked work on Arabic and bilingual NLP.',
+    /^Cited evidence for Huda Al Mansoori:.*arabic-ocr: public and documented, with most commits their own\.Source: /,
   ]);
-  await expect(layla.first().getByRole('link', { name: 'Layla Haddad' })).toHaveAttribute(
+  await expect(huda.first().getByRole('link', { name: 'Huda Al Mansoori' })).toHaveAttribute(
     'href',
     /^\/app\/candidates\/[0-9a-f-]{36}\?job=[0-9a-f-]{36}$/,
   );
@@ -89,7 +89,7 @@ test('Scenario: Trade-offs cite evidence, asked for by keyboard', async ({ page 
 });
 
 test('Scenario: Trade-offs unavailable', async ({ page }) => {
-  await compare(page, ['Arjun Menon', 'Layla Haddad']);
+  await compare(page, ['Arjun Menon', 'Huda Al Mansoori']);
   await tradeoffs(page).getByRole('button', { name: 'Show how they differ' }).click();
   await expect(tradeoffs(page)).toContainText(
     'How they differ is not available right now. The grid above is complete.',
@@ -167,8 +167,10 @@ for (const theme of themes) {
     // Every candidate, the trade-offs, and every citation and value-basis marker shown on screen.
     for (const name of TRIO)
       await expect(grid(page).getByRole('columnheader', { name: new RegExp(`^${name}`) })).toBeVisible();
-    await expect(tradeoffs(page).getByRole('list', { name: 'Layla Haddad' }).getByRole('listitem').first()).toHaveText(
-      'Layla Haddad is the only one compared with independently checked work on Arabic and bilingual NLP.',
+    await expect(
+      tradeoffs(page).getByRole('list', { name: 'Huda Al Mansoori' }).getByRole('listitem').first(),
+    ).toHaveText(
+      'Huda Al Mansoori is the only one compared with independently checked work on Arabic and bilingual NLP.',
     );
     await expect(page.locator('main mark:visible')).toHaveCount(marks);
     await expect(page.locator('main').getByText('Observed', { exact: true }).filter({ visible: true })).toHaveCount(

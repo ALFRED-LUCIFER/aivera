@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { assess } from '@credalent/assessment';
 import { packForJobType, type CatalogueVersion } from '@credalent/jobs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -30,11 +31,15 @@ describe('the demo cast (AIV-P0-031)', () => {
     for (const c of CANDIDATES) expect(c.phone).toMatch(/^\+447700900\d{3}$/);
   });
 
-  it('holds the 23 candidates of the design, each with their own email and phone', () => {
-    expect(CANDIDATES).toHaveLength(23);
+  it('holds the 24 candidates of the design, each with their own email and phone', () => {
+    expect(CANDIDATES).toHaveLength(24);
     const names = CANDIDATES.map((c) => c.displayName);
-    expect(names).toEqual(expect.arrayContaining(['Sara Al Qahtani', 'Arjun Menon', 'Layla Haddad', 'Daniel Novak']));
+    expect(names).toEqual(
+      expect.arrayContaining(['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori', 'Daniel Novak', 'Rana Malik']),
+    );
+    expect(names).not.toContain('Layla Haddad');
     expect(CANDIDATES.find((c) => c.displayName === 'Sara Al Qahtani')?.email).toBe('sara.alqahtani@example.com');
+    expect(CANDIDATES.find((c) => c.displayName === 'Huda Al Mansoori')?.email).toBe('huda.almansoori@example.com');
     expect(new Set(people.map((p) => p.email)).size).toBe(people.length);
     expect(new Set(CANDIDATES.map((c) => c.phone)).size).toBe(CANDIDATES.length);
   });
@@ -120,9 +125,14 @@ describe('the industry demo jobs (AIV-P1-065)', () => {
     }
   });
 
-  it('AIV-P1-024: the design evidence belongs to Sara, Arjun and Layla and names Senior AI Engineer competencies', () => {
+  it('AIV-P1-024: the design evidence belongs to Sara, Arjun, Huda and Rana and names Senior AI Engineer competencies', () => {
     const competencies = JOBS.find((j) => j.title === 'Senior AI Engineer')?.rubric.competencies.map((c) => c.name);
-    expect([...new Set(EVIDENCE.map((e) => e.candidate))]).toEqual(['Sara Al Qahtani', 'Arjun Menon', 'Layla Haddad']);
+    expect([...new Set(EVIDENCE.map((e) => e.candidate))]).toEqual([
+      'Sara Al Qahtani',
+      'Arjun Menon',
+      'Huda Al Mansoori',
+      'Rana Malik',
+    ]);
     for (const { source, items } of EVIDENCE) {
       expect(source.url ?? 'https://code.credalent.example/').toMatch(/^https:\/\/code\.credalent\.example\//);
       for (const item of items) expect(competencies).toContain(item.competency);
@@ -132,6 +142,38 @@ describe('the industry demo jobs (AIV-P1-065)', () => {
       e.items.map((i) => i.competency),
     );
     expect(sara.toSorted()).toEqual(competencies?.toSorted());
+  });
+});
+
+describe('the seeded evidence scores what the formula says (AIV-P1-109)', () => {
+  // Rubric v2 by competency name; assess() is the assessment module's own formula, so no score is typed in here.
+  const rubric = {
+    versionId: 'v2',
+    competencies: (JOBS.find((j) => j.title === 'Senior AI Engineer')?.rubric.competencies ?? []).map((c) => ({
+      id: c.name,
+      weightPercent: c.weight,
+      levelNeeded: c.level,
+      type: c.type,
+    })),
+  };
+  const scoreOf = (candidate: string) => {
+    const links = EVIDENCE.filter((e) => e.candidate === candidate).flatMap((e, s) =>
+      e.items.map((i, n) => ({ itemId: `${s}-${n}`, competencyId: i.competency, ...i })),
+    );
+    const { backedScore, upperBound } = assess(rubric, links);
+    return [backedScore, upperBound];
+  };
+
+  it('Rana Malik, the Calibrate artboard\'s "#19", has backed score 29', () => {
+    expect(scoreOf('Rana Malik')[0]).toBe(29);
+  });
+
+  it("Sara and Arjun score the owner's computed numbers (63 up to 83, 56 up to 65); Huda and Rana as personas.md says", () => {
+    expect(scoreOf('Sara Al Qahtani')).toEqual([63, 83]);
+    expect(scoreOf('Arjun Menon')).toEqual([56, 65]);
+    // Not the design's 61 up to 82: she has nothing on Cost and reliability (AIV-P1-073 corrects the table).
+    expect(scoreOf('Huda Al Mansoori')).toEqual([50, 59]);
+    expect(scoreOf('Rana Malik')).toEqual([29, 44]);
   });
 });
 

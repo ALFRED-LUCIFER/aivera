@@ -26,7 +26,7 @@ import { approvedWorkspace } from './workspaces.ts';
 const NAMES = [
   'Sara Al Qahtani',
   'Arjun Menon',
-  'Layla Haddad',
+  'Huda Al Mansoori',
   'Daniel Novak',
   'Priya Nair',
   'Omar Al Suwaidi',

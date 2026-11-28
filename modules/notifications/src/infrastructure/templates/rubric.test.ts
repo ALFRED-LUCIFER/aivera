@@ -10,13 +10,13 @@ const layla: Sender = {
   name: 'Layla Haddad',
   shortName: 'Layla',
   email: 'layla.haddad@example.com',
-  workspace: 'Demo Hiring Co',
+  workspace: 'Gulf Talent Partners',
 };
 const head: Sender = {
   name: 'Head of Engineering',
   shortName: 'Head of Engineering',
   email: 'head.of.engineering@example.com',
-  workspace: 'Demo Hiring Co',
+  workspace: 'Gulf Talent Partners',
 };
 const ctx = (sender: Sender) => ({
   locale: 'en' as const,
@@ -26,7 +26,7 @@ const ctx = (sender: Sender) => ({
   sender,
 });
 const link = 'https://credalent.example/app/jobs/0190d4a2/rubric?version=0190d4a3&revision=2';
-const footer = ['', '--', 'Demo Hiring Co', 'You are receiving this because you are a member of this workspace.'];
+const footer = ['', '--', 'Gulf Talent Partners', 'You are receiving this because you are a member of this workspace.'];
 
 describe('rubric-approval template (ERubric)', () => {
   const data = {
@@ -45,11 +45,11 @@ describe('rubric-approval template (ERubric)', () => {
     expect(subject).toBe('Scoring guide waiting for your approval: Senior AI Engineer');
     expect(text).toBe(
       [
-        'Sent by Layla Haddad at Demo Hiring Co through Credalent',
+        'Sent by Layla Haddad at Gulf Talent Partners through Credalent',
         '',
         'SENIOR AI ENGINEER: VERSION 2 OF THE SCORING GUIDE IS WAITING FOR YOUR APPROVAL',
         '',
-        'Layla Haddad at Demo Hiring Co sent you version 2 of the scoring guide. *Approve or return version 2* once you have reviewed the competencies below. If you return it, add a note.',
+        'Layla Haddad at Gulf Talent Partners sent you version 2 of the scoring guide. *Approve or return version 2* once you have reviewed the competencies below. If you return it, add a note.',
         '',
         'Competency | Weight | Level needed',
         'LLM systems in production | 25% | 4 of 5',
@@ -94,7 +94,7 @@ describe('rubric-approved template (EApproved)', () => {
     const { subject, text, html } = await renderEmail('rubric-approved', data, ctx(head));
     expect(subject).toBe('Scoring guide approved: Senior AI Engineer');
     expect(text.split('\n').slice(0, 9)).toEqual([
-      'Sent by Head of Engineering at Demo Hiring Co through Credalent',
+      'Sent by Head of Engineering at Gulf Talent Partners through Credalent',
       '',
       'Approved · Version 2',
       '',

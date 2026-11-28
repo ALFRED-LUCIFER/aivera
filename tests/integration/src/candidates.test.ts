@@ -247,7 +247,7 @@ describe('Scenario: People are isolated by workspace', () => {
 describe('Scenario: Synthetic people are marked', () => {
   it('the demo cast is created with synthetic = true on every person', async () => {
     const cast = await newWorkspace('Demo cast');
-    for (const name of ['Arjun Menon', 'Layla Haddad', 'Daniel Novak', 'Hessa Al Mazrouei'])
+    for (const name of ['Arjun Menon', 'Huda Al Mansoori', 'Daniel Novak', 'Hessa Al Mazrouei'])
       await as(ALEX, cast, (ctx) =>
         candidates.findOrCreatePerson(ctx, {
           displayName: name,
@@ -258,7 +258,7 @@ describe('Scenario: Synthetic people are marked', () => {
     const people = await as(ALEX, cast, (ctx) => candidates.listPeople(ctx));
     expect(people.map((p) => [p.displayName, p.synthetic])).toEqual([
       ['Arjun Menon', true],
-      ['Layla Haddad', true],
+      ['Huda Al Mansoori', true],
       ['Daniel Novak', true],
       ['Hessa Al Mazrouei', true],
     ]);

@@ -399,32 +399,32 @@ describe('Scenario: Repository links never reach logs or telemetry', () => {
       return true;
     });
     try {
-      const layla = await as(AP, demo, (ctx) =>
+      const huda = await as(AP, demo, (ctx) =>
         receiveConfirmed(
           intake,
           ctx,
           arrival(
             sae,
-            'Layla Haddad',
-            ['https://github.com/layla-credalent-example/merchant-assistant'],
-            'layla-credalent-example',
+            'Huda Al Mansoori',
+            ['https://github.com/huda-credalent-example/merchant-assistant'],
+            'huda-credalent-example',
           ),
         ),
       );
       failNextArrival = true;
       expect(await relayAndConsume()).toEqual(['abandon', 'complete']);
       await as(AP, demo, (ctx) =>
-        intake.addLink(ctx, layla.applicationId, 'https://gitlab.com/layla-credalent-example/x'),
+        intake.addLink(ctx, huda.applicationId, 'https://gitlab.com/huda-credalent-example/x'),
       );
       await relayAndConsume();
-      await as(RAMI, demo, (ctx) => intake.addLink(ctx, layla.applicationId, SARA_REPO)).catch(() => undefined);
+      await as(RAMI, demo, (ctx) => intake.addLink(ctx, huda.applicationId, SARA_REPO)).catch(() => undefined);
       const all = lines.join('');
       for (const value of ['github.com', 'gitlab.com', 'merchant-assistant', 'credalent-example', '@example.com'])
         expect(all).not.toContain(value);
-      const [read] = await reads(layla.personId);
+      const [read] = await reads(huda.personId);
       const queued = lines.find((line) => line.includes('"repository read queued"'));
       expect(queued).toContain(read?.source_id);
-      expect(queued).toContain(layla.personId);
+      expect(queued).toContain(huda.personId);
       expect(lines.some((line) => line.includes('"message handler failed"'))).toBe(true);
     } finally {
       write.mockRestore();

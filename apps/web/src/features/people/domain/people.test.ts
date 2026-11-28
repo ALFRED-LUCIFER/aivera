@@ -77,7 +77,7 @@ describe('toPeople', () => {
           row('hessa', 'Hessa Al Mazrouei', 72),
           { ...row('omar', 'Omar Al Suwaidi', 0), score: null },
           row('priya', 'Priya Nair', 49, { stage: 'in_pool' }),
-          row('layla', 'Layla Haddad', 61, { stage: 'withdrawn' }),
+          row('huda', 'Huda Al Mansoori', 61, { stage: 'withdrawn' }),
         ],
       },
     ]);

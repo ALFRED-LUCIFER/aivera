@@ -884,11 +884,11 @@ describe("Feature: A person's linked interview summary is never mapped again (AI
   // failed (the unlinked notes were never sent, so nothing linked them to Arabic)
   it('Scenario: An unlinked interview note is mapped like any source, a linked summary is left as the person linked it', async () => {
     approved = { [JOB]: V2 };
-    const layla = await newCandidate('Layla Haddad', 'layla.haddad@example.com');
+    const huda = await newCandidate('Huda Al Mansoori', 'huda.almansoori@example.com');
     const notes = 'built the Arabic OCR pipeline and its 300-page test set';
     await as(ALEX, w1, (ctx) =>
       evidence.recordEvidence(ctx, {
-        candidateId: layla,
+        candidateId: huda,
         source: {
           kind: 'interview_note',
           label: 'Round 1 notes',
@@ -905,7 +905,7 @@ describe("Feature: A person's linked interview summary is never mapped again (AI
     const summary = 'walked through the retrieval eval set she graded';
     const { itemIds } = await as(ALEX, w1, (ctx) =>
       evidence.recordInterviewSummary(ctx, {
-        candidateId: layla,
+        candidateId: huda,
         jobId: JOB,
         writtenAt: NOW,
         items: [{ competencyId: RETRIEVAL, excerpt: summary, strength: 'medium', level: 3 }],
@@ -926,9 +926,9 @@ describe("Feature: A person's linked interview summary is never mapped again (AI
       ],
       changes: [],
     });
-    await mapNow(w1, layla, JOB);
+    await mapNow(w1, huda, JOB);
 
-    const listed = await as(ALEX, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, layla, JOB));
+    const listed = await as(ALEX, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, huda, JOB));
     expect(listed.filter((i) => i.excerpt === notes).flatMap((i) => i.competencies)).toEqual([
       { jobId: JOB, competencyId: ARABIC, level: 2 },
     ]);

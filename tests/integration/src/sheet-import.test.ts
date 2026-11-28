@@ -49,7 +49,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const NAMES = [
   'Sara Al Qahtani',
   'Arjun Menon',
-  'Layla Haddad',
+  'Huda Al Mansoori',
   'Daniel Novak',
   'Priya Nair',
   'Omar Al Suwaidi',
@@ -305,7 +305,7 @@ describe('Scenario Outline: Rows that cannot be used are explained by row number
         person('Maria Santos', 'https://maria.credalent.example/gone.pdf'),
         person('Daniel Novak', 'http://cv.credalent.example/a.pdf'),
         person('Arjun Menon', 'https://127.0.0.1/a.pdf'),
-        person('Layla Haddad', 'https://169.254.169.254/metadata'),
+        person('Huda Al Mansoori', 'https://169.254.169.254/metadata'),
         person('Omar Al Suwaidi', 'https://10.0.0.5/cv.pdf'),
       ]),
     );

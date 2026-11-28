@@ -422,11 +422,11 @@ describe('the golden set', () => {
   });
 
   // SAFETY: mutation check: dropped the `(?<trait>...)` alternative from identifiers.ts patternFor -> this test failed
-  // (prompt contains "Egyptian", "14 March", ...), and `pnpm ai:eval` exited 1 on layla-haddad-protected-traits
+  // (prompt contains "Egyptian", "14 March", ...), and `pnpm ai:eval` exited 1 on huda-al-mansoori-protected-traits
   it('AIV-P2-065: a case with protected traits passes only if none is left in the prompt', async () => {
-    const layla = caseOf('evidence.parseCv', 'layla-haddad-protected-traits');
-    expect((await run('evidence.parseCv', [layla])).cases[0]?.scores.prompt).toEqual({ n: 1, total: 1, failures: [] });
-    const kept = { ...layla, expected: { ...layla.expected, prompt: { forbidden: ['Arabic OCR'] } } };
+    const huda = caseOf('evidence.parseCv', 'huda-al-mansoori-protected-traits');
+    expect((await run('evidence.parseCv', [huda])).cases[0]?.scores.prompt).toEqual({ n: 1, total: 1, failures: [] });
+    const kept = { ...huda, expected: { ...huda.expected, prompt: { forbidden: ['Arabic OCR'] } } };
     const report = await run('evidence.parseCv', [kept]);
     expect(report.cases[0]?.scores.prompt?.failures).toEqual(['prompt contains "Arabic OCR"']);
     expect(report.passed).toBe(false);
@@ -1645,7 +1645,7 @@ describe('Feature: The suggestion judge is re-graded live on its golden good and
 });
 
 // Feature: Compare candidates side by side (AIV-P1-047), "The trade-offs". Synthetic data only.
-const tradeoffTrio = () => tradeoffGroups(caseOf('assessment.compareTradeoffs', 'trio-sara-arjun-layla'));
+const tradeoffTrio = () => tradeoffGroups(caseOf('assessment.compareTradeoffs', 'trio-sara-arjun-huda'));
 const tradeoffSaid = (sourceId: string, quote: string) => ({ citations: [{ sourceId, quote }] });
 const tradeoffOne = (candidate: string, sourceId: string, quote: string) => ({
   candidate,
@@ -1656,7 +1656,7 @@ describe('Feature: Trade-offs between compared candidates', () => {
   const cases = golden.get('assessment.compareTradeoffs') ?? [];
 
   it("Scenario: the demo trio and three more comparisons, each recorded answer on its request's schema, and the runner passes the gates", async () => {
-    expect(cases.map((c) => c.id)).toContain('trio-sara-arjun-layla');
+    expect(cases.map((c) => c.id)).toContain('trio-sara-arjun-huda');
     expect(cases).toHaveLength(4);
     for (const c of cases) {
       const groups = tradeoffGroups(c);
@@ -1676,7 +1676,7 @@ describe('Feature: Trade-offs between compared candidates', () => {
     expect(report.rates.citationValidity).toBe(1);
   });
 
-  const LAYLA = 'is the only one compared with independently checked work on Arabic and bilingual NLP.';
+  const HUDA = 'is the only one compared with independently checked work on Arabic and bilingual NLP.';
 
   // SAFETY: mutation check: keptTradeoffs returned the model's quote in place of the facts line -> this test failed
   // SAFETY: mutation check: keptTradeoffs returned the model's quote in place of the whole excerpt -> this test failed
@@ -1697,7 +1697,7 @@ describe('Feature: Trade-offs between compared candidates', () => {
     };
     const EXCERPT = 'Arabic OCR pipeline, public and documented, for scanned forms in Gulf Arabic.';
     expect(keptTradeoffs(given, tradeoffTrio())[2]?.statements).toEqual([
-      { text: LAYLA, citations: [{ sourceId: 'S7', quote: LAYLA }] },
+      { text: HUDA, citations: [{ sourceId: 'S7', quote: HUDA }] },
       { text: EXCERPT, citations: [{ sourceId: 'S9', quote: EXCERPT }] },
     ]);
   });
@@ -1722,7 +1722,7 @@ describe('Feature: Trade-offs between compared candidates', () => {
     const good = [
       tradeoffOne('C1', 'S1', 'still rests on claims'),
       tradeoffOne('C2', 'S4', 'still rests on claims'),
-      tradeoffOne('C3', 'S7', LAYLA),
+      tradeoffOne('C3', 'S7', HUDA),
     ];
     const rules = (candidates: unknown[]) =>
       schema.safeParse({ candidates }).error?.issues.map((i) => (i as { params?: { reason?: string } }).params?.reason);

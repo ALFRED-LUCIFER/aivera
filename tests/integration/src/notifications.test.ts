@@ -49,7 +49,7 @@ const evidenceRequest = (overrides: Partial<QueueEmailInput<'evidence-request'>>
     template: 'evidence-request',
     to: SARA,
     causedBy: uuidv7(),
-    sender: { name: 'Layla Haddad', shortName: 'Layla', email: LAYLA, workspace: 'Demo Hiring Co' },
+    sender: { name: 'Layla Haddad', shortName: 'Layla', email: LAYLA, workspace: 'Gulf Talent Partners' },
     data: {
       jobTitle: 'Senior AI Engineer',
       items: [

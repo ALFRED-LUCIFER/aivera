@@ -456,8 +456,8 @@ describe('Feature: Read the repositories behind a GitHub profile link in a CV', 
     // SAFETY: mutation check: removed the excluded-spans filter from profileLogins -> this test failed (one stored)
     // SAFETY: mutation check: dropped `...hidden` from the profileLogins call in parseCv -> this test failed (one stored)
     it('a profile named only in text hidden in the file (1 pt) is not stored', async () => {
-      users.set('layla-credalent-example', { type: 'User', repos: active('layla', 3) });
-      const hidden = 'github.com/layla-credalent-example';
+      users.set('huda-credalent-example', { type: 'User', repos: active('huda', 3) });
+      const hidden = 'github.com/huda-credalent-example';
       const candidate = await apply('Tarek Mansour', ['Code: none', hidden], hidden);
       expect(await expansionsOf(candidate)).toEqual([]);
       expect(await readsOf(candidate)).toEqual([]);
