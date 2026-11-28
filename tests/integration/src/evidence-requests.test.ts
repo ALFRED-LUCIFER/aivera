@@ -38,6 +38,8 @@ const HUDA = '0190d4a2-0000-7000-8000-00000000c007';
 const LINA = '0190d4a2-0000-7000-8000-00000000a1e2';
 const PRIYA = '0190d4a2-0000-7000-8000-00000000c008';
 const YOUSSEF = '0190d4a2-0000-7000-8000-00000000c009';
+const MARIA = '0190d4a2-0000-7000-8000-00000000c00a';
+const PAOLO = '0190d4a2-0000-7000-8000-00000000c00b';
 const NOW = new Date('2026-11-20T09:00:00.000Z');
 // Opaque ids of the jobs module: Senior AI Engineer and three of its competencies.
 const JOB = '0190d4a2-0000-7000-8000-000000000b01';
@@ -494,6 +496,34 @@ describe('Feature: Send evidence requests after the preview (AIV-P1-039)', () =>
       expect((await audit.listFor(w1, { type: 'evidence_request', id })).map((e) => e.action)).toContain(
         'evidence_request.sent',
       );
+    }
+  });
+
+  // SAFETY: mutation check: caught and skipped a failing send inside sendAll's loop (per-request catch) -> this test failed
+  it('a bulk send is all or none: when the second email cannot be queued, the first request is not sent either', async () => {
+    const [first, second] = [
+      await draftFor(MARIA, 'built retrieval pipelines'),
+      await draftFor(PAOLO, 'led the event sourcing move'),
+    ];
+    await expect(
+      as(w1, (ctx) =>
+        evidence.sendRequests(ctx, [
+          { requestId: first, ...SEND, queueEmail: emailTo(ctx, 'maria@example.com') },
+          // Refused by the notifications module: the email cannot be queued.
+          { requestId: second, ...SEND, queueEmail: emailTo(ctx, 'not-an-address') },
+        ]),
+      ),
+    ).rejects.toThrow();
+    for (const id of [first, second]) {
+      expect(await as(w1, (ctx) => evidence.getRequest(ctx, id))).toMatchObject({ status: 'draft', sentAt: null });
+      expect(await queuedFor(id)).toBe(0);
+      const tokens = await withWorkspace(app, w1, (tx) =>
+        tx.execute(sql`select 1 from evidence.portal_token where request_id = ${id}`),
+      );
+      expect(tokens).toHaveLength(0);
+      expect((await audit.listFor(w1, { type: 'evidence_request', id })).map((e) => e.action)).toEqual([
+        'evidence_request.created',
+      ]);
     }
   });
 

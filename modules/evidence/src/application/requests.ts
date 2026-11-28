@@ -39,14 +39,14 @@ export type DraftedAsks = { phrases: string[]; examples: string[] };
  * A draft request and its message's parts: `drafted` null when the template stands in (no model, a refusal, a
  * rejected answer) or a message is already saved on the draft, which is then the message.
  */
-/** Queues the candidate's email for a sent request, in the send's transaction. */
-export type QueueRequestEmail = (sent: { request: EvidenceRequestView; portalToken: string }) => Promise<unknown>;
-/** One draft a person sends: the message they confirmed, their follow-up choice, and its email. */
-export type RequestSend = { requestId: string; message: string; followUp: boolean; queueEmail: QueueRequestEmail };
+export type RequestDraft = { request: EvidenceRequestView; drafted: DraftedAsks | null };
+
 /** A sent request and its portal token, returned once (only its SHA-256 is stored). */
 export type SentRequest = { request: EvidenceRequestView; portalToken: string };
-
-export type RequestDraft = { request: EvidenceRequestView; drafted: DraftedAsks | null };
+/** Queues the candidate's email for a sent request, in the send's transaction. */
+export type QueueRequestEmail = (sent: SentRequest) => Promise<unknown>;
+/** One draft a person sends: the message they confirmed, their follow-up choice, and its email. */
+export type RequestSend = { requestId: string; message: string; followUp: boolean; queueEmail: QueueRequestEmail };
 
 /** The outcomes the system records after a person sent the request; "sent" is never one of them. */
 export type RequestOutcome = 'opened' | 'answered' | 'quiet';
@@ -215,6 +215,7 @@ export function requestUseCases(ports: RequestPorts) {
       queueEmail: QueueRequestEmail,
     ): Promise<SentRequest> {
       const [sent] = await sendAll(ctx, [{ requestId, ...choice, queueEmail }]);
+      // Unreachable: sendAll returns one result per send or throws; this only narrows the type.
       if (!sent) throw new EvidenceError('request_status');
       return sent;
     },

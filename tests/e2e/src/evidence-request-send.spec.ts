@@ -73,11 +73,14 @@ test('Scenario: Send one request: the template is rewritten, follow-up turned of
   await expect(page.getByRole('heading', { level: 1, name: DANIEL })).toBeVisible();
   const url = new URL(page.url());
   const ids = [url.pathname.split('/').at(-1) ?? '', url.searchParams.get('job') ?? ''] as const;
-  // Retry-safe: a request an earlier attempt sent is closed, so this attempt opens a fresh draft.
-  await inDemo((tx) =>
-    tx.execute(sql`update evidence.request set status = 'closed'
-      where candidate_id = ${ids[0]} and job_id = ${ids[1]} and status <> 'draft'`),
-  );
+  // Retry-safe: a request an earlier attempt sent is closed, and an open draft loses any message it saved, so this
+  // attempt starts from the template.
+  await inDemo(async (tx) => {
+    await tx.execute(sql`update evidence.request set status = 'closed'
+      where candidate_id = ${ids[0]} and job_id = ${ids[1]} and status <> 'draft'`);
+    await tx.execute(sql`update evidence.request set message = null
+      where candidate_id = ${ids[0]} and job_id = ${ids[1]} and status = 'draft'`);
+  });
 
   for (const theme of ['light', 'dark'] as const) {
     if (theme === 'dark') {

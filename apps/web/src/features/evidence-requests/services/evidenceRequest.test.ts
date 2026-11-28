@@ -17,7 +17,6 @@ const evidence = vi.hoisted(() => ({
   createDraftRequest: vi.fn(),
   draftRequestMessage: vi.fn(),
   saveRequestMessage: vi.fn(),
-  sendRequest: vi.fn(),
   sendRequests: vi.fn(),
   getRequest: vi.fn(),
 }));
@@ -76,7 +75,7 @@ beforeEach(() => {
 });
 
 describe('openEvidenceRequest', () => {
-  // SAFETY: mutation check: called evidence.sendRequest after drafting in openEvidenceRequest -> this test failed
+  // SAFETY: mutation check: called evidence.sendRequests after drafting in openEvidenceRequest -> this test failed
   it('creates a draft when none is open, and drafts its message without sending it', async () => {
     evidence.getOpenRequest.mockResolvedValue(null);
     evidence.createDraftRequest.mockResolvedValue(draft);
@@ -85,7 +84,7 @@ describe('openEvidenceRequest', () => {
       draft: { requestId: REQUEST, saved: null, claims: ['Cut the cost per request by 40%.'], drafted: null },
     });
     expect(evidence.createDraftRequest).toHaveBeenCalledWith(ctx, { candidateId: CANDIDATE, jobId: JOB });
-    expect(evidence.sendRequest).not.toHaveBeenCalled();
+    expect(evidence.sendRequests).not.toHaveBeenCalled();
   });
 
   it('reuses the open draft, and says so when the open request was sent already', async () => {
