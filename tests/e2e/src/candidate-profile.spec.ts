@@ -123,8 +123,8 @@ for (const theme of themes) {
     await expect(cited.locator('mark')).toHaveText('cited evidence authored 412 of 460 commits');
     await expect(cited).toContainText('Source: llm-eval-harness');
     await expect(page.getByText('Summary generated without AI')).toBeVisible();
-    // Later tickets' actions are not shipped as dead buttons.
-    await expect(page.getByRole('button', { name: /Compare|Request evidence|Open decision pack/ })).toHaveCount(0);
+    // Later tickets' actions are not shipped as dead buttons; "Request evidence" opens its preview (AIV-P1-038).
+    await expect(page.getByRole('button', { name: /Compare|Open decision pack/ })).toHaveCount(0);
     await expectAccessible(page);
 
     // Keyboard path back: the breadcrumb's link returns to the ranking.

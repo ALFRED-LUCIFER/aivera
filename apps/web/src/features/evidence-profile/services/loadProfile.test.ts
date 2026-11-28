@@ -177,6 +177,7 @@ describe('loadProfile', () => {
       name: 'Sara Al Qahtani',
       stage: 'new',
       canRename: true,
+      canRequestEvidence: true,
       fit: {
         status: 'scored',
         rank: 1,

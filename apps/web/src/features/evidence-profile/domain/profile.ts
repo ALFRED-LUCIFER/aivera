@@ -55,6 +55,8 @@ export type ProfileData = {
   fileName: string | null;
   /** Whether this member may correct the candidate's name (admins and recruiters, AIV-P1-165 §8); the server decides. */
   canRename: boolean;
+  /** Whether this member may request evidence (admins and recruiters, AIV-P1-038); the server decides. */
+  canRequestEvidence: boolean;
   /** Lines of the CV the newest mapping could not cite, so did not map (AIV-P1-156): a count, never the lines. */
   uncitedLinkCount: number;
 };

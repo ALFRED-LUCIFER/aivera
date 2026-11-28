@@ -13,6 +13,7 @@ import {
   mapToCompetencyRequest,
   mapToCompetencySchema,
 } from './evidence.mapToCompetency.ts';
+import { draftRequestRequest, draftRequestSchema } from './evidence.draftRequest.ts';
 import { parseCvSchema } from './evidence.parseCv.ts';
 import { mapSummarySchema } from './interviews.mapSummary.ts';
 import { summariseMemberSchema } from './decisions.summariseMember.ts';
@@ -51,6 +52,7 @@ const SCHEMAS: [string, z.ZodType][] = [
   ['evidence.parseCv', parseCvSchema],
   ['evidence.mapToCompetency', mapToCompetencySchema],
   ['evidence.compareExcerpts', compareExcerptsSchema],
+  ['evidence.draftRequest', draftRequestSchema(2)],
   ['assistant.answer', assistantAnswerSchema],
   ['assessment.explainRanking', explainRankingSchema],
   ['assessment.compareTradeoffs', compareTradeoffsSchema],
@@ -279,5 +281,57 @@ describe('assessment.suggestQuestions schema (AIV-P1-113)', () => {
     expect(rulesOf(suggested({ text: 'What does your religion mean for working hours?' }))).toEqual([
       'gaps.0.questions.0.text:protected_trait',
     ]);
+  });
+});
+
+// Feature: Drafted evidence request (AIV-P1-038): the model sees only the request's items, and every ask cites its own.
+const ask = (phrase: string, sourceId: string, quote: string) => ({ phrase, citations: [{ sourceId, quote }] });
+describe('evidence.draftRequest (AIV-P1-038)', () => {
+  const items = [
+    { id: 'item-arabic', kind: 'cv' as const, text: 'States they built a Gulf Arabic evaluation set.' },
+    { id: 'item-cost', kind: 'cv' as const, text: 'Cut the cost per request by 40%.' },
+  ];
+  const arabic = ask('the Gulf Arabic evaluation set you described', 'S1', 'Gulf Arabic evaluation set');
+  const cost = ask('the cost-per-request reduction', 'S2', 'cost per request');
+  const good = { asks: [arabic, cost], examples: ['a dashboard export', 'a document', 'a short write-up'] };
+  const check = (output: object) =>
+    checkOutput('evidence.draftRequest', JSON.stringify(output), draftRequestRequest(items).schema, items);
+
+  it('Scenario: the prompt holds no candidate text: the items go only as sources, named by their item ids', () => {
+    const request = draftRequestRequest(items);
+    expect(request.prompt).toBe('Draft the asks of an evidence request for the 2 open claims below.');
+    expect(request.sources.map((s) => s.id)).toEqual(['item-arabic', 'item-cost']);
+  });
+
+  it('Scenario: each ask cites its own item, mapped back to the item id', () => {
+    expect(check(good).asks.map((a) => a.citations.map((c) => c.sourceId))).toEqual([['item-arabic'], ['item-cost']]);
+  });
+
+  // SAFETY: mutation check: removed the `citation_not_item` issue in draftRequestSchema -> the swapped row failed
+  it.each([
+    [
+      'an ask citing the other item',
+      { ...good, asks: [cost, arabic] },
+      'asks.0.citations.0.sourceId:citation_not_item',
+    ],
+    ['an item left out', { ...good, asks: [arabic] }, 'asks:ask_count'],
+    [
+      'a placeholder',
+      { ...good, asks: [ask('the set [CANDIDATE] built', 'S1', 'Gulf Arabic'), cost] },
+      'asks.0.phrase:placeholder',
+    ],
+    [
+      'a judgement',
+      { ...good, asks: [ask('the verified evaluation set', 'S1', 'Gulf Arabic'), cost] },
+      'asks.0.phrase:judgement',
+    ],
+    ['an example that is not a thing', { ...good, examples: [':[', 'a document'] }, 'examples.0:not_a_thing'],
+  ])('Scenario: %s is rejected whole', (_, output, rule) => {
+    expect(() => check(output)).toThrow(SchemaMismatch);
+    try {
+      check(output);
+    } catch (error) {
+      expect((error as SchemaMismatch).rules).toContain(rule);
+    }
   });
 });

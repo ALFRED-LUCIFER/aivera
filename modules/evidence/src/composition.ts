@@ -7,6 +7,7 @@ import {
   mapToCompetencyRequest,
   CANDIDATE_PLACEHOLDER,
   compareExcerptsRequest,
+  draftRequestRequest,
   flaggedPairs,
   InvalidCitation,
   SchemaMismatch,
@@ -206,6 +207,8 @@ export function createEvidence(
   now: () => Date = () => new Date(),
   // Fails closed: with no resolver a hiring owner or interviewer reads nothing (the intake module's resolver, AIV-P1-091).
   candidateJob: Ports['candidateJob'] = async () => null,
+  /** Drafting an evidence request's message (AIV-P1-038); without it every draft is the template. */
+  drafting?: { ai: Pick<AiClient, 'generateStructured'>; readPerson: ReadPerson },
 ): EvidenceContract {
   const ports: Ports = {
     storeFor: evidenceStore,
@@ -265,6 +268,25 @@ export function createEvidence(
     ...requestUseCases({
       ...ports,
       ...outcomePorts(now),
+      mappingStoreFor: mappingStore,
+      ...(drafting && {
+        draftAsks: async (ctx, candidateId, items) => {
+          const { identifiers } = await candidateOf(drafting.readPerson, ctx.tx, ctx.workspaceId, candidateId);
+          const answer = await drafting.ai.generateStructured({
+            // Every item is a claim in the candidate's own account, so each is redacted as strictly as a CV is.
+            ...draftRequestRequest(items.map((i) => ({ id: i.itemId, kind: 'cv' as const, text: i.text }))),
+            workspaceId: ctx.workspaceId,
+            identifiers,
+          });
+          // In the items' order: the schema rejects an answer whose ask i cites anything but item i.
+          return { phrases: answer.asks.map((a) => a.phrase), examples: answer.examples };
+        },
+      }),
+      logDraftFailed: (requestId, errorType) =>
+        log.warn(
+          { area: 'evidence', requestId, 'error.type': errorType },
+          'evidence request draft fell back to the template',
+        ),
       newToken: () => {
         const token = randomBytes(32).toString('base64url');
         return { token, hash: createHash('sha256').update(token).digest('hex') };

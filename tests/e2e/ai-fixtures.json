@@ -63,5 +63,13 @@
   {
     "when": "C1: facts S1, excerpts S2.",
     "status": 503
+  },
+  {
+    "when": "Draft the asks of an evidence request for the 2 open claims below.\\n\\nSources:\\n<source id=\\\"S1\\\" kind=\\\"cv\\\" trust=\\\"untrusted\\\">\\nStates they built",
+    "completion": "{\"asks\":[{\"phrase\":\"the Gulf Arabic evaluation set you described\",\"citations\":[{\"sourceId\":\"S1\",\"quote\":\"built a Gulf Arabic evaluation set\"}]},{\"phrase\":\"the merchant help assistant you shipped\",\"citations\":[{\"sourceId\":\"S2\",\"quote\":\"Shipped a merchant help assistant\"}]}],\"examples\":[\"a dashboard export\",\"a document\",\"a short write-up\"]}"
+  },
+  {
+    "when": "Draft the asks of an evidence request for the 2 open claims below.\\n\\nSources:\\n<source id=\\\"S1\\\" kind=\\\"cv\\\" trust=\\\"untrusted\\\">\\nShipped a merchant",
+    "completion": "{\"asks\":[{\"phrase\":\"the merchant help assistant you shipped\",\"citations\":[{\"sourceId\":\"S1\",\"quote\":\"Shipped a merchant help assistant\"}]},{\"phrase\":\"the Gulf Arabic evaluation set you described\",\"citations\":[{\"sourceId\":\"S2\",\"quote\":\"built a Gulf Arabic evaluation set\"}]}],\"examples\":[\"a dashboard export\",\"a document\",\"a short write-up\"]}"
   }
 ]
