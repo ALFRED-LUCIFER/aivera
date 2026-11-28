@@ -44,6 +44,7 @@ const ready = (
   name: 'Sara Al Qahtani',
   stage: 'new',
   canRename: false,
+  canRequestEvidence: false,
   fit,
   explanation,
   competencies: [],

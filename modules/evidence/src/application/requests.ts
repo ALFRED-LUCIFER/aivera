@@ -11,6 +11,7 @@ import {
   type RequestStatus,
 } from '../domain/request.ts';
 import type { EvidenceStore } from './evidence.ts';
+import type { MappingStore } from './mapping.ts';
 
 export type EvidenceRequest = {
   id: string;
@@ -28,6 +29,18 @@ export type EvidenceRequest = {
 
 export type EvidenceRequestView = EvidenceRequest & { items: OpenClaim[] };
 
+/** One request item as `evidence.draftRequest` reads it: its claim and, when the mapping named one, what would show it. */
+export type DraftSource = { itemId: string; text: string };
+
+/** What the model wrote for a draft (AIV-P1-038): one phrase per item, in the items' order, and two or three examples. */
+export type DraftedAsks = { phrases: string[]; examples: string[] };
+
+/**
+ * A draft request and its message's parts: `drafted` null when the template stands in (no model, a refusal, a
+ * rejected answer) or a message is already saved on the draft, which is then the message.
+ */
+export type RequestDraft = { request: EvidenceRequestView; drafted: DraftedAsks | null };
+
 /** The outcomes the system records after a person sent the request; "sent" is never one of them. */
 export type RequestOutcome = 'opened' | 'answered' | 'quiet';
 
@@ -43,6 +56,10 @@ export type RequestStore = {
     to: RequestStatus,
     sentAt?: Date,
   ): Promise<boolean>;
+  /** The candidate's open (not closed) request for the job, or null. */
+  getOpen(workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
+  /** Saves the message on a draft; false when the request is no longer a draft. */
+  setMessage(workspaceId: string, requestId: string, message: string): Promise<boolean>;
   insertToken(
     workspaceId: string,
     requestId: string,
@@ -64,6 +81,14 @@ export type RequestPorts = {
   newToken(): { token: string; hash: string };
   newId(): string;
   now(): Date;
+  mappingStoreFor(tx: Tx): Pick<MappingStore, 'newest'>;
+  /**
+   * The `evidence.draftRequest` call through `@credalent/ai`, with the candidate's identifiers redacted; absent when the
+   * app has no AI, and the template is used. Throws on anything but a checked answer.
+   */
+  draftAsks?: (ctx: WorkspaceContext, candidateId: string, sources: DraftSource[]) => Promise<DraftedAsks>;
+  /** Ids and the error's name only (AGENTS.md 1.2). */
+  logDraftFailed(requestId: string, errorType: string): void;
 };
 
 const DAY_MS = 86_400_000;
@@ -72,6 +97,13 @@ const DAY_MS = 86_400_000;
 // and interviewers reach them through an application's job once the inbox screens use them (AIV-P1-039).
 export function requestUseCases(ports: RequestPorts) {
   const { storeFor, requestStoreFor, authorize, audit, publishRequestEvent, newToken, newId, now } = ports;
+  const { mappingStoreFor, draftAsks, logDraftFailed } = ports;
+
+  const loadDraft = async (ctx: WorkspaceContext, requestId: string) => {
+    const found = await load(ctx, requestId);
+    if (found.status !== 'draft') throw new EvidenceError('request_status');
+    return found;
+  };
 
   const load = async (ctx: WorkspaceContext, requestId: string) => {
     const found = await requestStoreFor(ctx.tx).get(ctx.workspaceId, requestId);
@@ -169,6 +201,55 @@ export function requestUseCases(ports: RequestPorts) {
         subject: { type: 'evidence_request', id: requestId },
         before: { status: found.status },
         after: { status: 'closed' },
+      });
+    },
+
+    /** The candidate's open request for the job, whatever its status but closed, or null. Admins and recruiters. */
+    async getOpenRequest(ctx: WorkspaceContext, candidateId: string, jobId: string) {
+      await authorize(ctx, 'candidate.create');
+      return requestStoreFor(ctx.tx).getOpen(ctx.workspaceId, candidateId, jobId);
+    },
+
+    /**
+     * The parts of a draft's message (AIV-P1-038): the model's phrase for each item and its examples, from the items
+     * and, for each, the mapping's "What would change this" for its competency (AIV-P1-027). Nothing else about the
+     * candidate reaches the model. `drafted` is null, and the caller shows its template, when a message is already saved
+     * on the draft or the model is unavailable, refuses or answers off the contract. Nothing is saved or sent.
+     * Throws `EvidenceError('request_status')` unless a draft.
+     */
+    async draftRequestMessage(ctx: WorkspaceContext, requestId: string): Promise<RequestDraft> {
+      await authorize(ctx, 'candidate.create');
+      const request = await loadDraft(ctx, requestId);
+      if (request.message !== null || !draftAsks) return { request, drafted: null };
+      const mapping = await mappingStoreFor(ctx.tx).newest(ctx.workspaceId, request.candidateId, request.jobId);
+      const sources = request.items.map((item) => {
+        const shows = mapping?.changes.find((c) => c.competencyId === item.competencyId && c.text)?.text;
+        return {
+          itemId: item.itemId,
+          text: shows ? `${item.claim}\nEvidence that would show it: ${shows}` : item.claim,
+        };
+      });
+      try {
+        return { request, drafted: await draftAsks(ctx, request.candidateId, sources) };
+      } catch (error) {
+        logDraftFailed(requestId, error instanceof Error ? error.name : 'unknown');
+        return { request, drafted: null };
+      }
+    },
+
+    /**
+     * A person's edit of a draft's message, saved on the draft; nothing is sent. Audited with the actor and time, never
+     * the text. Throws `EvidenceError('request_status')` unless a draft.
+     */
+    async saveRequestMessage(ctx: WorkspaceContext, requestId: string, message: string): Promise<void> {
+      await authorize(ctx, 'candidate.create');
+      await loadDraft(ctx, requestId);
+      if (!(await requestStoreFor(ctx.tx).setMessage(ctx.workspaceId, requestId, message)))
+        throw new EvidenceError('request_status');
+      await audit(ctx, {
+        action: 'evidence_request.edited',
+        subject: { type: 'evidence_request', id: requestId },
+        after: { status: 'draft' },
       });
     },
 

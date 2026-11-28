@@ -1,5 +1,5 @@
 import { DbQueryError, type Tx } from '@credalent/db/client';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, ne } from 'drizzle-orm';
 import { EvidenceError } from '../domain/evidence.ts';
 import type { RequestStore } from '../application/requests.ts';
 import { portalToken, request, requestItem } from './schema.ts';
@@ -9,6 +9,14 @@ import { portalToken, request, requestItem } from './schema.ts';
  * row-level security on the transaction's `app.workspace_id` is the second (ADR-005).
  */
 export function requestStore(tx: Tx): RequestStore {
+  const withItems = async (row: typeof request.$inferSelect) => {
+    const items = await tx
+      .select({ competencyId: requestItem.competencyId, itemId: requestItem.itemId, claim: requestItem.claim })
+      .from(requestItem)
+      .where(and(eq(requestItem.workspaceId, row.workspaceId), eq(requestItem.requestId, row.id)))
+      .orderBy(asc(requestItem.competencyId));
+    return { ...row, items };
+  };
   return {
     async insert(row, items) {
       // The partial unique index keeps one open request per candidate and job, even when two drafts race.
@@ -29,13 +37,30 @@ export function requestStore(tx: Tx): RequestStore {
         .select()
         .from(request)
         .where(and(eq(request.workspaceId, workspaceId), eq(request.id, requestId)));
-      if (!row) return null;
-      const items = await tx
-        .select({ competencyId: requestItem.competencyId, itemId: requestItem.itemId, claim: requestItem.claim })
-        .from(requestItem)
-        .where(and(eq(requestItem.workspaceId, workspaceId), eq(requestItem.requestId, requestId)))
-        .orderBy(asc(requestItem.competencyId));
-      return { ...row, items };
+      return row ? withItems(row) : null;
+    },
+    async getOpen(workspaceId, candidateId, jobId) {
+      // The partial unique index `request_open_key` keeps at most one.
+      const [row] = await tx
+        .select()
+        .from(request)
+        .where(
+          and(
+            eq(request.workspaceId, workspaceId),
+            eq(request.candidateId, candidateId),
+            eq(request.jobId, jobId),
+            ne(request.status, 'closed'),
+          ),
+        );
+      return row ? withItems(row) : null;
+    },
+    async setMessage(workspaceId, requestId, message) {
+      const changed = await tx
+        .update(request)
+        .set({ message })
+        .where(and(eq(request.workspaceId, workspaceId), eq(request.id, requestId), eq(request.status, 'draft')))
+        .returning({ id: request.id });
+      return changed.length === 1;
     },
     async setStatus(workspaceId, requestId, from, to, sentAt) {
       // Compare-and-set: the move applies only if the status is still `from`, so racing moves cannot skip the table.

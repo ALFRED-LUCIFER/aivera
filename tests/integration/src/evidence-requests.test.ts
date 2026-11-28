@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { AiUnavailable, createAiClient, fakeProvider, memoryTokenBudget, type AiClient } from '@credalent/ai';
 import type { AuditContract } from '@credalent/audit';
 import { createAudit } from '@credalent/audit/composition';
 import { createDb, withWorkspace, type Db } from '@credalent/db';
@@ -24,6 +25,7 @@ const ALEX = '0190d4a2-0000-7000-8000-00000000a1e1';
 const SARA = '0190d4a2-0000-7000-8000-00000000c001';
 const HESSA = '0190d4a2-0000-7000-8000-00000000c002';
 const OMAR = '0190d4a2-0000-7000-8000-00000000c003';
+const DANIEL = '0190d4a2-0000-7000-8000-00000000c004';
 const NOW = new Date('2026-11-20T09:00:00.000Z');
 // Opaque ids of the jobs module: Senior AI Engineer and three of its competencies.
 const JOB = '0190d4a2-0000-7000-8000-000000000b01';
@@ -267,6 +269,108 @@ describe('Scenario: A request is "sent" only when an email is queued (AIV-P2-063
     await as(w1, (ctx) => evidence.sendRequest(ctx, draft.id, emailTo(ctx, 'omar.al.suwaidi@example.com')));
     expect(await as(w1, (ctx) => evidence.getRequest(ctx, draft.id))).toMatchObject({ status: 'sent', sentAt: NOW });
     expect(await queuedFor(draft.id)).toBe(1);
+  });
+});
+
+describe('Feature: Drafted evidence request shown as a preview (AIV-P1-038)', () => {
+  // Daniel's two open claims, Cost and reliability (…0e02) before Arabic NLP (…0e03): the order the items are read in.
+  const answer = {
+    asks: [
+      { phrase: 'the onboarding time cut', citations: [{ sourceId: 'S1', quote: 'cut onboarding time by 30%' }] },
+      {
+        phrase: 'the Arabic intent model you described',
+        citations: [{ sourceId: 'S2', quote: 'Arabic intent model' }],
+      },
+    ],
+    examples: ['a dashboard export', 'a short write-up'],
+  };
+  const sent: Parameters<AiClient['generateStructured']>[0][] = [];
+  const drafting = (ai: Pick<AiClient, 'generateStructured'>) =>
+    createEvidence(workspaces, audit, () => NOW, undefined, {
+      ai: {
+        generateStructured: (input) => {
+          sent.push(input);
+          return ai.generateStructured(input);
+        },
+      },
+      readPerson: async () => ({ displayName: 'Daniel Novak', unnamed: false, emails: [], phones: [] }),
+    });
+  const model = createAiClient({
+    provider: fakeProvider({ completion: JSON.stringify(answer) }),
+    budget: memoryTokenBudget(),
+  });
+  let id: string;
+
+  beforeAll(async () => {
+    id = (
+      await as(w1, async (ctx) => {
+        await evidence.recordEvidence(ctx, record(DANIEL, 'cut onboarding time by 30%', 'claim', COST));
+        await evidence.recordEvidence(ctx, record(DANIEL, 'built an Arabic intent model', 'claim', ARABIC));
+        return evidence.createDraftRequest(ctx, { candidateId: DANIEL, jobId: JOB });
+      })
+    ).id;
+  });
+
+  it("Scenario: Only her own claims: the model is sent only the request's items, redacted, and each phrase cites its item", async () => {
+    const draft = await as(w1, (ctx) => drafting(model).draftRequestMessage(ctx, id));
+    expect(draft.drafted).toEqual({
+      phrases: ['the onboarding time cut', 'the Arabic intent model you described'],
+      examples: ['a dashboard export', 'a short write-up'],
+    });
+    expect(sent.at(-1)?.sources.map((s) => s.text)).toEqual([
+      'cut onboarding time by 30%',
+      'built an Arabic intent model',
+    ]);
+    expect(sent.at(-1)?.identifiers?.names).toEqual(['Daniel Novak']);
+    expect(sent.at(-1)?.prompt).not.toMatch(/Daniel|Novak|onboarding|Arabic/);
+    // Drafting is a preview: nothing is saved, queued or sent.
+    expect(draft.request).toMatchObject({ status: 'draft', message: null });
+    expect(await queuedFor(id)).toBe(0);
+  });
+
+  it('Scenario: Model unavailable: the template stands in, still a draft', async () => {
+    const down = { generateStructured: async () => Promise.reject(new AiUnavailable('evidence.draftRequest', 'down')) };
+    const draft = await as(w1, (ctx) => drafting(down).draftRequestMessage(ctx, id));
+    expect(draft.drafted).toBeNull();
+    expect(draft.request.items.map((i) => i.claim)).toEqual([
+      'cut onboarding time by 30%',
+      'built an Arabic intent model',
+    ]);
+    // A wrong answer is the same: rejected, never patched (AGENTS.md 3.7).
+    const wrong = createAiClient({
+      provider: fakeProvider({ completion: JSON.stringify({ ...answer, asks: [answer.asks[1], answer.asks[0]] }) }),
+      budget: memoryTokenBudget(),
+    });
+    expect((await as(w1, (ctx) => drafting(wrong).draftRequestMessage(ctx, id))).drafted).toBeNull();
+  });
+
+  it("A person's edit is saved on the draft and audited without its text; the saved message is not redrafted", async () => {
+    const message = 'Hi Daniel, could you share a dashboard export of the onboarding time?';
+    await as(w1, (ctx) => evidence.saveRequestMessage(ctx, id, message));
+    expect(await as(w1, (ctx) => evidence.getOpenRequest(ctx, DANIEL, JOB))).toMatchObject({ id, message });
+    const entries = await audit.listFor(w1, { type: 'evidence_request', id });
+    expect(entries.map((e) => [e.action, e.after])).toEqual([
+      ['evidence_request.created', { candidateId: DANIEL, jobId: JOB, items: 2 }],
+      ['evidence_request.edited', { status: 'draft' }],
+    ]);
+    const calls = sent.length;
+    expect((await as(w1, (ctx) => drafting(model).draftRequestMessage(ctx, id))).drafted).toBeNull();
+    expect(sent).toHaveLength(calls);
+    const events = await withWorkspace(app, w1, (tx) =>
+      tx.execute(sql`select 1 from evidence.outbox where payload->>'requestId' = ${id}`),
+    );
+    expect([...events]).toEqual([]);
+    expect(await queuedFor(id)).toBe(0);
+  });
+
+  it('a request no longer a draft is neither drafted nor edited', async () => {
+    await as(w1, (ctx) => evidence.sendRequest(ctx, id, emailTo(ctx, 'daniel.novak@example.com')));
+    await expect(as(w1, (ctx) => evidence.saveRequestMessage(ctx, id, 'Later.'))).rejects.toThrow(
+      'This request cannot move to that status',
+    );
+    await expect(as(w1, (ctx) => drafting(model).draftRequestMessage(ctx, id))).rejects.toThrow(
+      'This request cannot move to that status',
+    );
   });
 });
 

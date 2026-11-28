@@ -3,7 +3,7 @@ import type { Messages, formats } from './index.ts';
 
 // Client components: wrap in <IntlProvider {...await intlConfig(locale, timeZone)}> from a Server Component (the same
 // config getTranslations uses, so server and client print the same text), then call useTranslations().
-export { IntlProvider, useTranslations } from 'use-intl';
+export { IntlProvider, useFormatter, useTranslations } from 'use-intl';
 
 /** The provider's time zone, to state beside dates it formats. intlConfig always sets one; a provider without it throws. */
 export function useTimeZone(): string {

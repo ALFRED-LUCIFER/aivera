@@ -56,6 +56,8 @@ export type ProfileActions = {
   primary: { kind: 'choose' | 'pack'; onOpen: () => void } | null;
   /** "Start interview" (a button: it marks the interview started) or "Open scorecard" (a link). */
   interview: { kind: 'start'; pending: boolean; onStart: () => void } | { kind: 'open'; href: string } | null;
+  /** "Request evidence" (AIV-P1-038), for admins and recruiters; it opens the request's preview, which sends nothing. */
+  requestEvidence?: (() => void) | null;
   previous: string | null;
   next: string | null;
 };

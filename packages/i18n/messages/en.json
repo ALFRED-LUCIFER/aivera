@@ -2486,5 +2486,39 @@
       "closing": "{points, plural, one {# point separates} other {# points separate}} the {count} {partial, select, true {scored candidates} other {candidates}}.",
       "couldChange": "If the open claims hold, they can change this order."
     }
+  },
+  "evidenceRequests": {
+    "open": "Request evidence",
+    "drafting": "Drafting the message…",
+    "titleOne": "Preview: evidence request to {name}",
+    "titleMany": "Preview: evidence request to {count} people",
+    "unnamed": "the unnamed applicant",
+    "notSent": "Not sent yet",
+    "drafted": "Message, drafted by Credalent",
+    "template": "Message",
+    "templateNote": "Credalent could not draft this message, so it lists the open claims as they were recorded. Edit it as you need.",
+    "messageTo": "Message to {name}",
+    "consequenceOne": "Sends by email, with replies to you. Covers the {count, plural, one {competency that rests on a claim} other {# competencies that rest on claims}}. The candidate sees only this message.",
+    "consequenceMany": "{names} each get a message naming only their own open claims, with a link to a two-minute upload page.",
+    "followUp": "Reminders after 2 days, at most twice. Replies go to you.",
+    "send": "{count, plural, one {Send request} other {Send # requests}}",
+    "sending": "Sending…",
+    "cancel": "Cancel",
+    "footer": "Nothing is sent until you choose Send request, and sending is not switched on yet: nothing leaves Credalent.",
+    "failed": "That did not go through. Nothing was sent.",
+    "saved": "Your edit is saved on the draft.",
+    "saveFailed": "Your edit could not be saved. Nothing was sent.",
+    "nothing": "Nothing rests on a claim for this job, so there is nothing to request.",
+    "alreadySent": "An evidence request to this candidate is already on its way for this job.",
+    "openFailed": "The request could not be drafted. Nothing was sent.",
+    "message": {
+      "greeting": "Hi {firstName},",
+      "greetingUnnamed": "Hello,",
+      "ask": "To complete your assessment for {jobTitle}, could you share anything that shows {asks}, for example {examples}?",
+      "askTemplate": "To complete your assessment for {jobTitle}, could you share anything that shows the work behind {count, plural, one {this point} other {these points}}?",
+      "numbered": "({n}) {text}",
+      "quoted": "“{text}”",
+      "close": "A link or file is fine. Please remove anything confidential to your employer."
+    }
   }
 }

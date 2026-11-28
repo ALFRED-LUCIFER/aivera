@@ -14,7 +14,7 @@ import type {
 } from '../application/evidence.ts';
 import type { Comparison } from '../domain/corroboration.ts';
 import type { EvidenceMappingView } from '../application/mapping.ts';
-import type { EvidenceRequestView } from '../application/requests.ts';
+import type { EvidenceRequestView, RequestDraft } from '../application/requests.ts';
 import type { RepositoryReadView, RequestRepositoryReadInput, SkillGradeView } from '../application/repositoryRead.ts';
 import type { CompetencyLink } from '../domain/evidence.ts';
 import type { DuplicateFlag, DuplicateResolution } from '../domain/fingerprint.ts';
@@ -52,7 +52,13 @@ export { COVERAGE_GAPS, GRADE_REASONS, SKILL_GRADES } from '../domain/skill-sign
 export type { Citation, CoverageGap, GradeReason, SkillGrade } from '../domain/skill-signals/classify.ts';
 export { parseRepositoryUrl } from '../domain/repository.ts';
 export type { AuthorshipClass, RepositoryReadStatus } from '../domain/repository.ts';
-export type { EvidenceRequest, EvidenceRequestView, RequestOutcome } from '../application/requests.ts';
+export type {
+  DraftedAsks,
+  EvidenceRequest,
+  EvidenceRequestView,
+  RequestDraft,
+  RequestOutcome,
+} from '../application/requests.ts';
 export type { CvParseView, CvStatusView, RequestCvParseInput } from '../application/cvParse.ts';
 export { CV_PARSE_STATUSES, NOTE_REASONS } from '../domain/cv.ts';
 export type { DocumentReadView, RequestDocumentReadInput } from '../application/documentRead.ts';
@@ -377,6 +383,23 @@ export interface EvidenceContract {
   closeRequest(ctx: WorkspaceContext, requestId: string): Promise<void>;
   /** The request with its items, or null when the workspace has none. Admins and recruiters. */
   getRequest(ctx: WorkspaceContext, requestId: string): Promise<EvidenceRequestView | null>;
+  /** The candidate's open (not closed) request for the job, or null. Admins and recruiters. */
+  getOpenRequest(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
+  /**
+   * The parts of a draft's message (AIV-P1-038), from `evidence.draftRequest`: one phrase per item, in the items'
+   * order, citing that item, and two or three things the candidate could share. The model sees only the items (each
+   * claim, and what would show it from "What would change this"), redacted: never the candidate's name, another
+   * candidate or competency. `drafted` is null, for the caller's template, when a message is saved on the draft or the
+   * model is unavailable or answers off the contract. Nothing is saved or sent. Admins and recruiters. Throws
+   * `EvidenceError('request_status')` unless a draft.
+   */
+  draftRequestMessage(ctx: WorkspaceContext, requestId: string): Promise<RequestDraft>;
+  /**
+   * A person's edit of a draft's message, saved on the draft (AIV-P1-038); nothing is sent. Audited
+   * (`evidence_request.edited`, never the text). Admins and recruiters. Throws `EvidenceError('request_status')` unless
+   * a draft.
+   */
+  saveRequestMessage(ctx: WorkspaceContext, requestId: string, message: string): Promise<void>;
   /**
    * Queues `RepositoryRefreshRequested.v1`: the worker re-reads the candidate's repository sources that are stale (last
    * checked more than 30 days ago, or pushed to since) and grades every read source's skill signals against the job's

@@ -39,6 +39,7 @@ export const ACTIONS = [
   'evidence_request.created',
   'evidence_request.sent',
   'evidence_request.closed',
+  'evidence_request.edited',
   'evidence.contradiction_resolved',
   'candidate.renamed',
   'job.hiring_owner_changed',

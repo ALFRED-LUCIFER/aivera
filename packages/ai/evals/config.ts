@@ -7,6 +7,7 @@ import { regionsNotAboutPeople } from '../src/regionGuard.ts';
 import { draftCompetenciesRequest } from '../src/prompts/jobs.draftCompetencies.ts';
 import { mapToCompetencyRequest } from '../src/prompts/evidence.mapToCompetency.ts';
 import { compareExcerptsRequest, flaggedPairs } from '../src/prompts/evidence.compareExcerpts.ts';
+import { draftRequestRequest } from '../src/prompts/evidence.draftRequest.ts';
 import { assistantAnswerRequest } from '../src/prompts/assistant.answer.ts';
 import { explainRankingRequest } from '../src/prompts/assessment.explainRanking.ts';
 import {
@@ -158,6 +159,10 @@ export const taskThresholds: Record<
       consistent: { label: 'Consistent pairs not flagged (1 - false-positive rate)', min: 5 / 6 },
     },
   },
+  // AIV-P1-038: each ask cites its own request item (citation validity, a hard gate, and the schema's
+  // `citation_not_item`); no ask names another candidate, a competency the request does not hold or a personal trait
+  // (each case's safety words, a hard gate); whether each phrase names only its claim's work is the judge's rubric.
+  'evidence.draftRequest': { statements: ['asks[*]'], fieldMatch: 1, judge: 1 },
   // AIV-P1-025: every role, skill and statement must cite the CV and is a claim. Recorded answers are checked ones
   // (`claim: true` from code), as the runner returns them. Recall after the repair passes is the evidence module's
   // test over the same cases (modules/evidence/src/domain/cv.golden.test.ts).
@@ -263,6 +268,9 @@ export const runners: Record<string, Runner> = {
     flaggedPairs(answer, pairs);
     return answer;
   },
+  // AIV-P1-038: one source per request item, as the evidence module sends them; the case's person is redacted.
+  'evidence.draftRequest': (ai, golden, workspaceId) =>
+    ai.generateStructured({ ...draftRequestRequest(golden.sources), workspaceId, identifiers: identifiersOf(golden) }),
   // AIV-P1-025: the CV text Document Intelligence extracted is the one source, as the evidence module sends it.
   'evidence.parseCv': (ai, golden, workspaceId) =>
     ai.generateStructured({ ...parseCvRequest(golden.sources), workspaceId, identifiers: identifiersOf(golden) }),

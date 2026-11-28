@@ -9,6 +9,8 @@ import { useCvRetryController, useLiveRefresh } from '@/features/evidence-profil
 import { CandidateProfile } from '@/features/evidence-profile/components/CandidateProfile.tsx';
 import type { interviewAction, neighbours, primaryAction } from '@/features/evidence-profile/domain/actions.ts';
 import { IN_PROGRESS } from '@/features/evidence-profile/domain/cvStatus.ts';
+import { EvidenceRequestPreview } from '@/features/evidence-requests/components/EvidenceRequestPreview.tsx';
+import { useEvidenceRequestController } from '@/features/evidence-requests/hooks/useEvidenceRequestController.ts';
 import type { ProfileData } from '@/features/evidence-profile/domain/profile.ts';
 import { useNameController } from '@/features/evidence-profile/hooks/useNameController.ts';
 import { scorecardHref } from '@/features/interviews/domain/interviews.ts';
@@ -35,7 +37,7 @@ const nothing = () => {};
  * The profile with its CV's "Try again" (AIV-P1-134), refreshing itself while the CV is read or assessed, so it shows
  * the name and scores once scoring finishes, without a reload (AIV-P1-165 §7, §11). Its one primary action opens the
  * ranking's own preview of "Choose for interview" or "Add to decision pack" for this one candidate: nothing changes
- * until a person confirms (AGENTS.md 1.5).
+ * until a person confirms (AGENTS.md 1.5). "Request evidence" opens the request's preview (AIV-P1-038), which sends nothing.
  */
 export function ProfileLive({
   profile,
@@ -59,6 +61,7 @@ export function ProfileLive({
   const pack = usePackController({ jobId, rows, packs: next.packs }, t('pack.defaultReason'), nothing);
   const start = useStartController();
   const rename = useNameController({ candidateId, jobId }, profile.name ?? '');
+  const request = useEvidenceRequestController({ candidateId, jobId, name: profile.name, jobTitle: profile.jobTitle });
   const open = next.primary === 'choose' ? choose.onPreview : pack.onPreview;
   const { row, interview } = next;
   return (
@@ -76,6 +79,7 @@ export function ProfileLive({
             : { kind: 'open', href: scorecardHref(interview.interviewId) }),
         previous: next.previous,
         next: next.next,
+        requestEvidence: profile.canRequestEvidence ? request.onOpen : null,
       }}
       banner={
         <>
@@ -93,6 +97,7 @@ export function ProfileLive({
             )}
           </SuccessBanner>
           <AddToPack view={pack} />
+          <EvidenceRequestPreview view={request} />
         </>
       }
     >
