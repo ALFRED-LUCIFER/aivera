@@ -1,8 +1,6 @@
 'use client';
-// Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
-// plain words, "N of 100"), not the artboard's terms.
-
 // Built from docs/01-design/artboards/Interviews.dc.html (AIV-P2-002). Deviations:
+// - Copy follows the plain-words pass (AIV-P1-165 §15), not the artboard's terms.
 // - "Guide ready" is not shown: the interview guide does not exist until AIV-P2-003. A scheduled interview says
 //   "No guide yet" instead, which is true of every one today (AGENTS.md 1.6: nothing is claimed that cannot be opened).
 // - The tabs are the shared FilterTabs (a radio group over one table), not two page links; its count sits in a pill.

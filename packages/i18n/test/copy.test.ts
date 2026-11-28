@@ -83,8 +83,7 @@ describe('the message catalogue', () => {
     "meets the job's need",
     'trade-off',
     'snapshot',
-    // The jargon was "the Round 3 panel"; a filters panel is ordinary UI.
-    'round 3 panel',
+    'panel',
     'evidence profile',
     'confidence',
     'needs live verification',

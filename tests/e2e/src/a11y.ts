@@ -29,9 +29,11 @@ export async function expectAccessibleInBothThemes(page: Page) {
 
 /**
  * Tab from the top of the page reaches every visible action (links, buttons, form fields, summaries, tabindex stops),
- * and each element Tab focuses shows the house focus ring (`:focus-visible` outline, packages/ui/src/styles.css). Elements a modal hides (aria-hidden, inert) and roving tabindex=-1 items are not
- * Tab stops, so they are not counted. Fails naming what was missed or ringless.
- * Mutation checks: focus styles removed on /sign-in -> failed "ringless"; a button that blurs on focus -> failed "missed".
+ * and each element Tab focuses shows the house focus ring (`:focus-visible` outline, packages/ui/src/styles.css; a
+ * visually hidden radio shows it on its label). Elements a modal hides (aria-hidden, inert) and roving tabindex=-1
+ * items are not Tab stops, so they are not counted. Fails naming what was missed or ringless.
+ * Mutation checks: focus styles removed on /sign-in -> failed "ringless"; a button that blurs on focus -> failed "missed";
+ * SegmentedControl's label ring removed (packages/ui/src/RadioGroup.tsx) -> the scorecard failed "ringless".
  */
 export async function expectKeyboardPath(page: Page) {
   const count = await page.evaluate(() => {
@@ -42,7 +44,7 @@ export async function expectKeyboardPath(page: Page) {
       const group = [
         ...document.querySelectorAll<HTMLInputElement>(`input[type=radio][name="${CSS.escape(el.name)}"]`),
       ];
-      return el === (group.find((r) => r.checked) ?? group[0]);
+      return el === (group.find((r) => r.checked) ?? group.find((r) => !r.disabled));
     };
     for (const el of document.querySelectorAll('[data-kbd]')) el.removeAttribute('data-kbd');
     const actions = [
@@ -53,7 +55,7 @@ export async function expectKeyboardPath(page: Page) {
       (el) =>
         !el.matches(':disabled') &&
         el.tabIndex >= 0 &&
-        !el.closest('[aria-hidden="true"], [inert], nextjs-portal') &&
+        !el.closest('[aria-hidden="true"], [inert]') &&
         el.checkVisibility({ visibilityProperty: true }) &&
         radioTabStop(el),
     );
@@ -70,7 +72,8 @@ export async function expectKeyboardPath(page: Page) {
     const at = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
       if (!el || el === document.body || el.closest('nextjs-portal')) return null;
-      const style = getComputedStyle(el);
+      // A visually hidden radio (SegmentedControl, FilterTabs) draws its ring on its label: read that.
+      const style = getComputedStyle(el.matches('.sr-only') ? (el.closest('label') ?? el) : el);
       // Outline only: a resting box-shadow would pass an element that shows no focus at all.
       const ring = style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0;
       const name = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 60);
