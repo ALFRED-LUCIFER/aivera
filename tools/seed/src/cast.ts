@@ -470,7 +470,7 @@ export type CastEvidence = {
   };
   items: {
     competency: string;
-    /** The level (0–5) the item shows for that competency; a claim keeps its claimed level and still counts zero. */
+    /** The level (1–5) the item shows for that competency; a claim keeps its claimed level and still counts zero. */
     level: 1 | 2 | 3 | 4 | 5;
     excerpt: string;
     excerptSpan?: string;
