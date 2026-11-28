@@ -217,7 +217,9 @@ for (const theme of themes) {
     // The scorecard page's Audit trail: the same history, with who made each change.
     await page.goto(`/app/interviews/${interviewId}`);
     const trail = region(page, 'Audit trail');
-    await expect(trail.getByRole('listitem').first()).toContainText(/· \d{1,2} \w{3} \d{4}, \d{2}:\d{2} · by you/);
+    await expect(trail.getByRole('listitem').first()).toContainText(
+      /· \d{1,2} \w{3} \d{4}, \d{2}:\d{2} \([^)]+\) · by you/,
+    );
     await expect(trail.getByRole('listitem').first()).toContainText(NOTE);
     await expect(trail.getByRole('listitem').first()).toContainText('Backed score 55 to 67.');
     await expect(trail.getByRole('listitem').last()).toContainText('· by you');

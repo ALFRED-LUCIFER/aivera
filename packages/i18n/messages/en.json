@@ -2225,7 +2225,7 @@
       "assessed": "Evidence assessed",
       "interview": "Interview",
       "at": "· {at, date, short}",
-      "atTime": "· {at, date, short}, {at, time, ::HHmm}",
+      "atTime": "· {at, date, short}, {at, time, ::HHmm} ({timeZone})",
       "byCredalent": "· by Credalent",
       "byYou": "· by you",
       "byMember": "· by {name}",

@@ -1,7 +1,7 @@
 'use client';
 
 import type { Strength } from '@credalent/evidence';
-import { useTranslations } from '@credalent/i18n/react';
+import { useTimeZone, useTranslations } from '@credalent/i18n/react';
 import { Card } from '@credalent/ui';
 import type { Actor, HistoryView } from '../domain/history.ts';
 
@@ -20,7 +20,7 @@ import type { Actor, HistoryView } from '../domain/history.ts';
 // - an interview step is headed "Round 1", not "Round 1, structured screen": rounds use plain words (AIV-P1-165 §12);
 //   one the member may not open (an interviewer sees only their own) reads "Interview";
 // - the date carries its year ("14 Nov 2026"), the catalogue's one short date format; the Audit trail adds the time
-//   ("14 Nov 2026, 13:00", the workspace's time zone);
+//   ("14 Nov 2026, 13:00 (Asia/Dubai)", in the workspace's time zone, named);
 // - the Audit trail card draws this layout, with "· by you", "· by Credalent" or the member's name after the date, in
 //   place of the artboard's one-line entries; "Round 1 guide generated from 2 evidence gaps" is not listed: guides are
 //   AIV-P2-003 (#117), and suggested questions are not audited (AGENTS.md 1.5, they change nothing);
@@ -49,6 +49,7 @@ export function ScoreHistory({
           : t('byUnknown');
   const score = (from: number | null, to: number) =>
     from === null ? t('first', { to }) : from === to ? t('unchanged', { to }) : t('moved', { from, to });
+  const timeZone = useTimeZone();
   const tRubric = useTranslations('rubric');
   const tInterviews = useTranslations('interviews');
   const strength = (value: Strength | null) => (value ? tRubric(`strength.${value}`) : t('noStrength'));
@@ -72,7 +73,7 @@ export function ScoreHistory({
                     ? tInterviews(`round.${step.round}`)
                     : t('interview')}{' '}
                 <span className="font-normal text-text-2 tabular-nums">
-                  {t(withActor ? 'atTime' : 'at', { at: new Date(step.at) })}
+                  {withActor ? t('atTime', { at: new Date(step.at), timeZone }) : t('at', { at: new Date(step.at) })}
                   {withActor && <> {by(step.actor)}</>}
                 </span>
               </span>

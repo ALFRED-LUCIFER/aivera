@@ -17,22 +17,22 @@ beforeAll(async () => {
 });
 const wrap = (node: React.ReactNode) => render(<IntlProvider {...intl}>{node}</IntlProvider>);
 
+const INTERVIEW: Extract<HistoryView[number], { kind: 'interview' }> = {
+  kind: 'interview',
+  at: '2026-11-14T09:00:00.000Z',
+  actor: { kind: 'member', name: 'Lina Haddad' },
+  round: 'structured_screen',
+  from: 55,
+  to: 67,
+  changes: [
+    { name: 'LLM systems in production', from: 'supporting', to: 'medium', note: 'Walked through the refusal path.' },
+    { name: 'Cost and reliability', from: 'medium', to: 'medium', note: 'Could not produce figures in the call.' },
+  ],
+};
 const HISTORY: HistoryView = [
-  {
-    kind: 'interview',
-    at: '2026-11-14T09:00:00.000Z',
-    actor: { kind: 'member', name: 'Lina Haddad' },
-    round: 'structured_screen',
-    from: 55,
-    to: 67,
-    changes: [
-      { name: 'LLM systems in production', from: 'supporting', to: 'medium', note: 'Walked through the refusal path.' },
-      { name: 'Cost and reliability', from: 'medium', to: 'medium', note: 'Could not produce figures in the call.' },
-    ],
-  },
+  INTERVIEW,
   { kind: 'assessed', at: '2026-11-10T09:00:00.000Z', actor: { kind: 'credalent' }, from: null, to: 55 },
 ];
-
 describe('ScoreHistory', () => {
   it('Scenario: Score history with reasons: the round, each change with its note, and the backed score', () => {
     wrap(<ScoreHistory steps={HISTORY} title="Interview history and score changes" headingId="history" />);
@@ -53,21 +53,21 @@ describe('ScoreHistory', () => {
   it('Audit trail: says who made each change', () => {
     wrap(<ScoreHistory steps={HISTORY} title="Audit trail" headingId="audit-trail" withActor />);
     const [round, assessed] = screen.getAllByRole('listitem');
-    expect(round?.textContent).toContain('· 14 Nov 2026, 13:00 · by Lina Haddad');
+    expect(round?.textContent).toContain('· 14 Nov 2026, 13:00 (Asia/Dubai) · by Lina Haddad');
     expect(assessed?.textContent).toContain('· by Credalent');
   });
-});
 
-it('an interview the member may not open reads "Interview", and a member no longer known "a former member"', () => {
-  wrap(
-    <ScoreHistory
-      steps={[{ ...HISTORY[0], actor: { kind: 'member', name: '' }, round: null } as HistoryView[number]]}
-      title="Audit trail"
-      headingId="audit-trail"
-      withActor
-    />,
-  );
-  expect(screen.getByRole('listitem').textContent).toMatch(/^Interview · .* · by a former member/);
+  it('an interview the member may not open reads "Interview", and a member no longer known "a former member"', () => {
+    wrap(
+      <ScoreHistory
+        steps={[{ ...INTERVIEW, actor: { kind: 'member', name: '' }, round: null }]}
+        title="Audit trail"
+        headingId="audit-trail"
+        withActor
+      />,
+    );
+    expect(screen.getByRole('listitem').textContent).toMatch(/^Interview · .* · by a former member/);
+  });
 });
 
 describe('AcrossJobs', () => {
