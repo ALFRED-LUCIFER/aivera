@@ -83,8 +83,13 @@ describe('the message catalogue', () => {
     "meets the job's need",
     'trade-off',
     'snapshot',
-    'panel',
+    // The jargon was "the Round 3 panel"; a filters panel is ordinary UI.
+    'round 3 panel',
     'evidence profile',
+    'confidence',
+    'needs live verification',
+    'structured screen',
+    'evidence defence',
   ])('the recruiter app never says "%s"', (phrase) => {
     expect(RECRUITER.filter(([, text]) => text.toLowerCase().includes(phrase)).map(([key]) => key)).toEqual([]);
   });

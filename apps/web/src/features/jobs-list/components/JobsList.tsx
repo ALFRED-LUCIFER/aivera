@@ -1,4 +1,6 @@
 'use client';
+// Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
+// plain words, "N of 100"), not the artboard's terms.
 
 import type { Messages } from '@credalent/i18n';
 import { useTranslations } from '@credalent/i18n/react';

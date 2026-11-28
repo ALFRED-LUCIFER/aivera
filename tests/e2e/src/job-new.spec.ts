@@ -113,7 +113,7 @@ test('Scenario: The stepper says the recruiter approves (AIV-P1-165), with no hi
   await expect(page.getByText('Hiring ownerOptional')).toBeVisible();
   await expect(
     page.getByText(
-      'This workspace has no hiring owner (the person who approves the scoring guide and decides the hire), so you approve the scoring guide yourself.',
+      'This workspace has no hiring owner (the person who signs off the hire), so you approve the scoring guide yourself.',
     ),
   ).toBeVisible();
   await expectAccessible(page);

@@ -1,3 +1,5 @@
+// Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
+// plain words, "N of 100"), not the artboard's terms.
 import { Button, Checkbox, Input, Label } from '@credalent/ui';
 import Link from 'next/link';
 import type { ReactNode } from 'react';

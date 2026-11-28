@@ -131,7 +131,6 @@ export function EvidenceCard({ backed, upTo, evidence, citations, labels: l }: E
             backedLabel={() => l.backed}
             captionLabel={() => l.caption}
             upToLabel={() => l.upTo}
-            scaleLabel={() => l.backed}
             unavailableLabel={l.unavailable}
           />
         </span>

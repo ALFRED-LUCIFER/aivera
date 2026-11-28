@@ -488,7 +488,7 @@
     "optional": "Optional",
     "hiringOwner": "Hiring owner",
     "notChosen": "Not chosen yet",
-    "noHiringOwner": "This workspace has no hiring owner (the person who approves the scoring guide and decides the hire), so you approve the scoring guide yourself.",
+    "noHiringOwner": "This workspace has no hiring owner (the person who signs off the hire), so you approve the scoring guide yourself.",
     "inviteHiringOwner": "Invite a hiring owner",
     "editDetails": "Edit job details",
     "submit": "Draft competencies",

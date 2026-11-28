@@ -16,7 +16,7 @@ test('Add a job offers no "Invite a hiring owner" to a workspace with no hiring 
   await page.goto('/app/jobs/new');
   await expect(
     page.getByText(
-      'This workspace has no hiring owner (the person who approves the scoring guide and decides the hire), so you approve the scoring guide yourself.',
+      'This workspace has no hiring owner (the person who signs off the hire), so you approve the scoring guide yourself.',
     ),
   ).toBeVisible();
   await expect(page.getByRole('link', { name: 'Invite a hiring owner' })).toHaveCount(0);

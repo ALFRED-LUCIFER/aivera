@@ -1,3 +1,5 @@
+// Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
+// plain words, "N of 100"), not the artboard's terms.
 import { Button, Input, Label, Select } from '@credalent/ui';
 import type { CreateWorkspaceState } from '../domain/signup.ts';
 

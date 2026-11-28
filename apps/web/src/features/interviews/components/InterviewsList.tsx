@@ -1,4 +1,6 @@
 'use client';
+// Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
+// plain words, "N of 100"), not the artboard's terms.
 
 // Built from docs/01-design/artboards/Interviews.dc.html (AIV-P2-002). Deviations:
 // - "Guide ready" is not shown: the interview guide does not exist until AIV-P2-003. A scheduled interview says

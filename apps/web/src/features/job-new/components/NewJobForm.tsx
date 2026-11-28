@@ -1,3 +1,5 @@
+// Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
+// plain words, "N of 100"), not the artboard's terms.
 // Deviations from the RoleNew artboard:
 // - Re-drafting over edited competencies first shows the shared preview-confirm card listing what will be replaced
 //   (AIV-P2-064, AGENTS.md 1.5).

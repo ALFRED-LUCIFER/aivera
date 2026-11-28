@@ -23,9 +23,9 @@ import { approvedWorkspace } from './workspaces.ts';
 // outbox and messages stay empty for the whole journey. Ayesha is the admin of a fresh approved workspace (made through
 // the contracts as workspaces.ts makes one; ops-approvals.spec.ts proves those screens) with no hiring owner, so she
 // approves the rubric and records the decision herself, as the pilot runs it. The rubric comes from the fake model
-// (ai-fixtures.json, senior-ai-engineer). This harness has no Blob storage, so the Add CVs dialog cannot store a file
-// (add-applicants.spec.ts): the CVs then arrive through intake's contract, and their reads and assessments are written
-// as the worker leaves them (cv-status.spec.ts).
+// (ai-fixtures.json, senior-ai-engineer). Reads and assessments are written as the worker leaves them (cv-status.spec.ts).
+// shortcut: CVs arrive through intake's contract because the harness has no Blob storage (add-applicants.spec.ts);
+// drive the Add CVs dialog when e2e gets Azurite.
 
 const DESCRIPTION =
   'You will ship and run LLM assistants and retrieval systems that real merchants use every day. You will build ' +
@@ -332,5 +332,6 @@ test('The whole pilot path, in light and dark with axe clean, and nothing is sen
   await expect(shortlist.getByRole('region', { name: ASSESSED[0] })).toBeVisible();
 
   // Nothing was queued or sent to anyone across the whole journey (AIV-P1-165 §16), with sending on in this app.
+  // SAFETY: mutation check: queueDecisionEmail emailing the approver of a draft never sent -> this test failed (1 and 1)
   expect(await sent(workspaceId)).toEqual({ messages: 0, outbox: 0 });
 });
