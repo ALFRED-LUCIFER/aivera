@@ -72,12 +72,16 @@ export function MeetingSummary({ view }: { view: MeetingSummaryView }) {
         </div>
         {/* Stays mounted so a change of its text is announced. */}
         <output className="text-body text-text">
-          {status === 'analysing' || status === 'waiting' || status === 'failed' || status === 'declined'
+          {status === 'analysing' ||
+          status === 'waiting' ||
+          status === 'failed' ||
+          status === 'refused' ||
+          status === 'declined'
             ? t(`interviewSummary.${status}`)
             : ''}
         </output>
         <SuccessBanner>{status === 'applied' ? t('interviewSummary.applied') : undefined}</SuccessBanner>
-        {summary?.unusual && status !== 'failed' && (
+        {summary?.unusual && status !== 'failed' && status !== 'refused' && (
           <p className="text-meta font-semibold text-text">{t('interviewSummary.unusual')}</p>
         )}
         {view.error && (

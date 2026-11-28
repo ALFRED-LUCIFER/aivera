@@ -70,6 +70,11 @@ let repositorySource: string;
 // What the stubbed reads and the fake model answer; each test sets what it needs.
 let approved: Record<string, string | null> = {};
 let completion = '{}';
+// AIV-P1-136: Azure's content filter refusing every mapping request, as it answers.
+let refused = false;
+const REFUSAL = JSON.stringify({
+  error: { code: 'content_filter', innererror: { content_filter_result: { jailbreak: { filtered: true } } } },
+});
 let failures: number[] = [];
 let budgetSpent = false;
 const scheduled: { queue: string; type: string; at: Date }[] = [];
@@ -132,7 +137,15 @@ beforeAll(async () => {
     db: app,
     ai: createAiClient({
       // Read per call, so each test's answer and failures apply.
-      provider: { ...fake, languageModel: (d) => fakeProvider({ completion, failures }).languageModel(d) },
+      provider: {
+        ...fake,
+        languageModel: (d) =>
+          fakeProvider({
+            completion,
+            failures,
+            ...(refused && { fixtures: [{ when: 'S1', status: 400, body: REFUSAL }] }),
+          }).languageModel(d),
+      },
       budget: {
         spentToday: async () => ({ spent: budgetSpent ? 10_000_000 : 0, limit: 10_000_000 }),
         add: async () => {},
@@ -425,6 +438,16 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
       await expect(mapNow(w1, sara, JOB)).rejects.toBeInstanceOf(PermanentFailure);
     } finally {
       completion = '{}';
+    }
+  });
+
+  // SAFETY: mutation check: removed ContentFiltered from `permanent` -> this test failed (ContentFiltered rethrown)
+  it('Scenario: A mapping the content filter refuses is dead-lettered on the first delivery, not retried (AIV-P1-136)', async () => {
+    refused = true;
+    try {
+      await expect(mapNow(w1, sara, JOB)).rejects.toBeInstanceOf(PermanentFailure);
+    } finally {
+      refused = false;
     }
   });
 

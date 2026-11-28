@@ -2,6 +2,7 @@ import {
   AiUnavailable,
   BudgetExceeded,
   CANDIDATE_PLACEHOLDER,
+  ContentFiltered,
   EXPLAIN_RANKING_VERSION,
   InvalidCitation,
   MissingIdentifiers,
@@ -78,6 +79,7 @@ export const KIND: Record<EvidenceItemView['source']['kind'], Source['kind']> = 
 // still throws. Errors carry the task and a reason, never output or candidate values (AGENTS.md 1.2).
 export const unusable = (error: unknown): error is Error =>
   error instanceof AiUnavailable ||
+  error instanceof ContentFiltered ||
   error instanceof BudgetExceeded ||
   error instanceof SourceTooLong ||
   error instanceof MissingIdentifiers ||

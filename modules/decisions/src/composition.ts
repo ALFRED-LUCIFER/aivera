@@ -2,6 +2,7 @@
 import {
   AiUnavailable,
   BudgetExceeded,
+  ContentFiltered,
   InvalidCitation,
   MissingIdentifiers,
   SchemaMismatch,
@@ -117,9 +118,18 @@ export const readDecisionsAsSystem = (tx: Tx, workspaceId: string, packId: strin
   packStore(tx).listDecisions(workspaceId, packId);
 
 // The answers a redelivery cannot change: the member is stored `unavailable` and the card shows the snapshot's own
-// strengths. That includes a non-transient AiUnavailable (a 4xx such as Azure's content filter, an answer over the
-// service's token cap, no AI service); a transient one (a timeout, an open circuit) is asked again.
-const REJECTED = [SchemaMismatch, InvalidCitation, UncitedOutput, MissingIdentifiers, SourceTooLong, AiUnavailable];
+// strengths. That includes Azure's content filter (an interviewer's "Offer her the job." read as a jailbreak, #614) and
+// a non-transient AiUnavailable (a 4xx, an answer over the service's token cap, no AI service); a transient one (a
+// timeout, an open circuit) is asked again.
+const REJECTED = [
+  SchemaMismatch,
+  InvalidCitation,
+  UncitedOutput,
+  MissingIdentifiers,
+  SourceTooLong,
+  ContentFiltered,
+  AiUnavailable,
+];
 
 type SummaryConfig = {
   ai: Pick<AiClient, 'generateStructured'> | undefined;

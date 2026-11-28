@@ -1,0 +1,2 @@
+ALTER TABLE "interviews"."meeting_summaries" DROP CONSTRAINT "meeting_summaries_status_check";--> statement-breakpoint
+ALTER TABLE "interviews"."meeting_summaries" ADD CONSTRAINT "meeting_summaries_status_check" CHECK ("interviews"."meeting_summaries"."status" in ('analysing', 'waiting', 'failed', 'refused', 'proposed', 'applied', 'declined'));

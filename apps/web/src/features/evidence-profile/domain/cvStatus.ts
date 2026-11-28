@@ -6,7 +6,15 @@ import { z } from 'zod';
  * state has its own words and icon, so a CV is never left as "Not yet scored" with no reason.
  */
 export type CvState =
-  'reading' | 'waiting' | 'unreadable' | 'failed' | 'assessing' | 'couldNotAssess' | 'noCv' | 'afterApproval';
+  | 'reading'
+  | 'waiting'
+  | 'unreadable'
+  | 'refused'
+  | 'failed'
+  | 'assessing'
+  | 'couldNotAssess'
+  | 'noCv'
+  | 'afterApproval';
 
 /** What "Try again" re-runs: the CV's read (AIV-P1-134) or the candidate's assessment for the job. Opaque ids only. */
 export const retrySchema = z.discriminatedUnion('kind', [

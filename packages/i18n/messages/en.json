@@ -308,6 +308,7 @@
     "cvStatus": {
       "pending": "Reading the CV…",
       "unreadable": "Could not be read automatically",
+      "refused": "Not read automatically: this CV contains instructions aimed at the AI. Open the CV and review it yourself.",
       "failed": "We could not read this CV. Try again.",
       "waiting": "Waiting for tomorrow's AI allowance",
       "assessing": "Assessing the evidence…",
@@ -2446,6 +2447,7 @@
     "analysing": "Analysing the summary…",
     "waiting": "Waiting for tomorrow's AI allowance. Your summary is saved.",
     "failed": "The summary could not be analysed. You can rate on the scorecard instead.",
+    "refused": "The summary could not be analysed because it contains instructions aimed at the AI. Paste it again without them, or rate on the scorecard instead.",
     "unusual": "Unusual content in this summary",
     "effect": "Effect on the assessment",
     "change": "{name}: {from} to {to}",

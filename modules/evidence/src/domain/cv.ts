@@ -7,8 +7,11 @@ import type { UnusualContent } from '@credalent/ai';
 import type { EvidenceItem } from './evidence.ts';
 import { isGitHubLogin, parseRepositoryUrl } from './repository.ts';
 
-/** `waiting`: the workspace's daily AI budget is spent and the parse is scheduled for the next UTC day (AIV-P1-089). */
-export const CV_PARSE_STATUSES = ['pending', 'waiting', 'parsed', 'unreadable', 'failed'] as const;
+/**
+ * `waiting`: the workspace's daily AI budget is spent and the parse is scheduled for the next UTC day (AIV-P1-089).
+ * `refused`: Azure's content filter refused the CV's text, so a person reads it (AIV-P1-136).
+ */
+export const CV_PARSE_STATUSES = ['pending', 'waiting', 'parsed', 'unreadable', 'refused', 'failed'] as const;
 export type CvParseStatus = (typeof CV_PARSE_STATUSES)[number];
 /**
  * A parse still `pending` this long after it was asked for lost its last delivery (only the last one writes `failed`),

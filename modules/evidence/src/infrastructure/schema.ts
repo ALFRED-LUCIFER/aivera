@@ -579,7 +579,7 @@ export const evidenceGap = evidence
   )
   .enableRLS();
 
-// A CV parse (AIV-P1-025): pending until the worker has read the clean file; then parsed, unreadable or failed.
+// A CV parse (AIV-P1-025): pending until the worker has read the clean file; then waiting, parsed, unreadable, refused or failed.
 export const cvParse = evidence
   .table(
     'cv_parse',
@@ -599,7 +599,10 @@ export const cvParse = evidence
         foreignColumns: [source.workspaceId, source.id, source.candidateId],
       }).onUpdate('cascade'),
       // Must list exactly CV_PARSE_STATUSES (domain/cv.ts); changing it needs a new migration.
-      check('cv_parse_status_check', sql`${t.status} in ('pending', 'waiting', 'parsed', 'unreadable', 'failed')`),
+      check(
+        'cv_parse_status_check',
+        sql`${t.status} in ('pending', 'waiting', 'parsed', 'unreadable', 'refused', 'failed')`,
+      ),
       tenantPolicy('cv_parse_tenant_isolation', t.workspaceId),
     ],
   )

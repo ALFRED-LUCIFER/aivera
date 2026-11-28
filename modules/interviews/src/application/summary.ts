@@ -401,14 +401,14 @@ export type AnalysisPorts = Pick<SummaryPorts, 'storeFor' | 'summariesFor' | 'ru
    * `interviews.mapSummary` through `@credalent/ai`, which replaces the identifiers, wraps the summary as an untrusted
    * source, charges the budget and checks every excerpt is the summary's own words. `budget_exceeded` when the
    * workspace's daily budget is spent (no request made); `failed` when the answer was rejected twice or the model is
-   * unavailable.
+   * unavailable; `refused` when the content filter refused the summary (AIV-P1-136).
    */
   mapSummary(input: {
     workspaceId: string;
     competencies: { id: string; name: string; meaning: string }[];
     text: string;
     identifiers: { names: string[]; emails: string[]; phones: string[]; others: string[] };
-  }): Promise<{ promptVersion: string; answer: MapSummaryAnswer } | 'budget_exceeded' | 'failed'>;
+  }): Promise<{ promptVersion: string; answer: MapSummaryAnswer } | 'budget_exceeded' | 'failed' | 'refused'>;
   /** The candidate's name, emails and phones (the candidates module's record), or null when there is no such person. */
   identifiersOf(
     tx: Tx,
@@ -449,7 +449,7 @@ export async function analyseSummary(ports: AnalysisPorts, tx: Tx, workspaceId: 
     text: summary.text,
     identifiers: { ...candidate, others: others.filter((name) => name !== null) },
   });
-  if (result === 'failed') return void (await end('failed'));
+  if (result === 'failed' || result === 'refused') return void (await end(result));
   if (result === 'budget_exceeded') {
     await end('waiting');
     return ports.retryAt(workspaceId, { summaryId, interviewId: interview.id }, budgetResetAt(ports.now()));
