@@ -72,7 +72,11 @@ export function MeetingSummary({ view }: { view: MeetingSummaryView }) {
         </div>
         {/* Stays mounted so a change of its text is announced. */}
         <output className="text-body text-text">
-          {status === 'analysing' || status === 'waiting' || status === 'failed' || status === 'declined'
+          {status === 'analysing' ||
+          status === 'waiting' ||
+          status === 'failed' ||
+          status === 'refused' ||
+          status === 'declined'
             ? t(`interviewSummary.${status}`)
             : ''}
         </output>

@@ -13,6 +13,7 @@ const WORDS = {
   reading: 'pending',
   waiting: 'waiting',
   unreadable: 'unreadable',
+  refused: 'refused',
   failed: 'failed',
   assessing: 'assessing',
   couldNotAssess: 'couldNotAssess',
@@ -27,6 +28,7 @@ const BADGE: Record<CvState, StatusBadgeStatus> = {
   noCv: 'informational',
   afterApproval: 'informational',
   unreadable: 'needsValidation',
+  refused: 'needsValidation',
   failed: 'needsValidation',
   couldNotAssess: 'needsValidation',
 };

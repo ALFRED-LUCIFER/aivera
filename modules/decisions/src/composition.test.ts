@@ -1,6 +1,7 @@
 import {
   AiUnavailable,
   BudgetExceeded,
+  ContentFiltered,
   InvalidCitation,
   MissingIdentifiers,
   SchemaMismatch,
@@ -50,7 +51,7 @@ describe('packSummaryPorts: each model outcome', () => {
 
   // SAFETY: mutation check: summarise treated every AiUnavailable as transient -> this test failed (rescheduled)
   it.each([
-    new AiUnavailable(TASK, 'http 400'), // Azure's content filter: the same request is refused every time (#614)
+    new AiUnavailable(TASK, 'http 400'),
     new AiUnavailable(TASK, 'http 401'),
     new AiUnavailable(TASK, 'over token cap'), // charged already: asking again would spend the budget again
     new AiUnavailable(TASK, 'no ai service'),
@@ -68,6 +69,8 @@ describe('packSummaryPorts: each model outcome', () => {
     new UncitedOutput(TASK),
     new SourceTooLong(TASK),
     new MissingIdentifiers(TASK),
+    // Azure's content filter (an interviewer's "Offer her the job." read as a jailbreak, #614): refused every time.
+    new ContentFiltered(TASK, 'jailbreak'),
   ])('an answer a redelivery cannot change ($name) is stored unavailable', async (error) => {
     expect(await ports(error).summarise()).toBe('failed');
   });

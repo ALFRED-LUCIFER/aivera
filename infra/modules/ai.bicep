@@ -31,6 +31,10 @@ resource account 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
 // Capacity is thousands of tokens per minute and costs nothing on (Global) Standard: tokens are billed. A rubric draft
 // reserves prompt + 4,000 output tokens against it. Quota on 19 Nov 2026: 200 (gpt-4.1-mini), 350 (embedding).
 // shortcut: NoAutoUpgrade pins the model for evals; the deployment stops when Azure retires the version, recheck then.
+// The content-filter policy is pinned so dev and the pilot refuse the same text (AIV-P1-136): dev reported
+// Microsoft.DefaultV2 on 28 Nov 2026. Changing or relaxing it is an owner decision under ADR-006.
+var contentFilterPolicy = 'Microsoft.DefaultV2'
+
 resource gptMain 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
   parent: account
   name: 'gpt-main'
@@ -40,6 +44,7 @@ resource gptMain 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' =
   properties: {
     model: { format: 'OpenAI', name: 'gpt-4.1-mini', version: '2025-04-14' }
     versionUpgradeOption: 'NoAutoUpgrade'
+    raiPolicyName: contentFilterPolicy
   }
 }
 
@@ -66,6 +71,7 @@ resource gptJudge 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' 
   properties: {
     model: { format: 'OpenAI', name: env == 'dev' ? 'gpt-4.1' : 'gpt-4.1-mini', version: '2025-04-14' }
     versionUpgradeOption: 'NoAutoUpgrade'
+    raiPolicyName: contentFilterPolicy
   }
   dependsOn: [embeddingMain] // Azure rejects concurrent deployment writes on one account.
 }

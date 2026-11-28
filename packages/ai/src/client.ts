@@ -1,6 +1,6 @@
 import { annotateSpan, log, withSpan } from '@credalent/observability';
 import { APICallError, embed as sdkEmbed, generateText, Output } from 'ai';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { checkOutput, formatSources, InvalidCitation, SchemaMismatch, type Checked, type Source } from './citations.ts';
 import {
   circuitBreaker,
@@ -30,8 +30,8 @@ export class UnknownAiTask extends Error {
 /**
  * The model could not answer. Callers show "Credalent could not draft this right now." `transient` is true when asking
  * again later may succeed (a timeout, a retryable status, an open circuit, the budget store), and false when it never
- * will for the same request (a 4xx such as Azure's content filter, an answer over the service's token cap, no AI
- * service configured), so a worker knows whether to reschedule (AIV-P2-011).
+ * will for the same request (another 4xx, an answer over the service's token cap, no AI service configured); Azure's
+ * content filter is `ContentFiltered` instead, so a worker knows whether to reschedule (AIV-P2-011).
  */
 export class AiUnavailable extends Error {
   override name = 'AiUnavailable';
@@ -40,6 +40,57 @@ export class AiUnavailable extends Error {
     super(`AI task ${task} unavailable: ${reason}`);
     this.transient = transient;
   }
+}
+
+/** What Azure's content filter says it refused a prompt for: one of these, else `unknown` (never the provider's own word). */
+export const CONTENT_FILTER_CATEGORIES = [
+  'jailbreak',
+  'indirect_attack',
+  'hate',
+  'sexual',
+  'violence',
+  'self_harm',
+] as const;
+export type ContentFilterCategory = (typeof CONTENT_FILTER_CATEGORIES)[number] | 'unknown';
+
+/**
+ * Azure's content filter refused the request before the model saw it (HTTP 400, code `content_filter`), such as a
+ * source line Prompt Shields reads as a jailbreak (AIV-P1-136). The same text is refused every time: never retried,
+ * nothing charged. It is about the text, never a mark against the candidate (AGENTS.md 1.5).
+ */
+export class ContentFiltered extends Error {
+  override name = 'ContentFiltered';
+  readonly category: ContentFilterCategory;
+  constructor(task: string, category: ContentFilterCategory) {
+    super(`AI task ${task} refused by the content filter: ${category}`);
+    this.category = category;
+  }
+}
+
+const filterRefusal = z.object({
+  error: z.object({
+    code: z.literal('content_filter'),
+    innererror: z
+      .object({ content_filter_result: z.record(z.string(), z.unknown()) })
+      .partial()
+      .nullish(),
+  }),
+});
+const filtered = z.object({ filtered: z.literal(true) });
+
+/** The category of a content-filter refusal, or undefined for any other error; the body is read, never kept. */
+function contentFilterCategory(error: unknown): ContentFilterCategory | undefined {
+  if (!APICallError.isInstance(error) || error.statusCode !== 400 || !error.responseBody) return undefined;
+  let body: unknown;
+  try {
+    body = JSON.parse(error.responseBody);
+  } catch {
+    return undefined;
+  }
+  const refusal = filterRefusal.safeParse(body);
+  if (!refusal.success) return undefined;
+  const result = refusal.data.error.innererror?.content_filter_result ?? {};
+  return CONTENT_FILTER_CATEGORIES.find((c) => filtered.safeParse(result[c]).success) ?? 'unknown';
 }
 
 /** The workspace has spent its daily token budget; no request was sent. */
@@ -202,6 +253,12 @@ export function createAiClient(options: {
         try {
           result = await attempt(AbortSignal.timeout(settings.timeoutMs), limit - spent);
         } catch (error) {
+          // Not an outage: the breaker is left as it was, and nothing is charged (AIV-P1-136).
+          const category = contentFilterCategory(error);
+          if (category) {
+            outcome('content_filtered', { 'credalent.ai.attempts': attempts, 'error.type': category });
+            throw new ContentFiltered(task, category);
+          }
           const status = APICallError.isInstance(error) ? error.statusCode : undefined;
           const timedOut = error instanceof Error && error.name === 'TimeoutError';
           const reason = status ? `http ${status}` : timedOut ? 'timeout' : 'error';
@@ -210,8 +267,6 @@ export function createAiClient(options: {
           // at the threshold, so one more transient failure reopens it (half-open).
           if (!transient) Object.assign(breaker, { failures: 0, openUntil: 0 });
           else if (++breaker.failures >= circuitBreaker.failures) breaker.openUntil = now() + circuitBreaker.openMs;
-          // shortcut: Azure's content filter (HTTP 400 content_filter, e.g. a jailbreak line in a source) is reported as
-          // unavailable too, so retrying never helps; report it as its own outcome (AIV-P1-136, #614).
           if (!transient || attempts >= maxAttempts || breaker.openUntil > now()) {
             outcome('unavailable', { 'credalent.ai.attempts': attempts, 'error.type': reason });
             throw new AiUnavailable(task, reason, transient);

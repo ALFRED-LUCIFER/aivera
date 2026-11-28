@@ -14,10 +14,18 @@ export type Finding = (typeof FINDINGS)[number];
 
 /**
  * `analysing` until the worker stores the proposals (`proposed`), `waiting` while the workspace's daily AI budget is
- * spent, `failed` when the model's answer was rejected twice or the model is unavailable; then a person applies or
- * declines, once.
+ * spent, `failed` when the model's answer was rejected twice or the model is unavailable, `refused` when Azure's content
+ * filter refused the text (AIV-P1-136); then a person applies or declines, once.
  */
-export const SUMMARY_STATUSES = ['analysing', 'waiting', 'failed', 'proposed', 'applied', 'declined'] as const;
+export const SUMMARY_STATUSES = [
+  'analysing',
+  'waiting',
+  'failed',
+  'refused',
+  'proposed',
+  'applied',
+  'declined',
+] as const;
 export type SummaryStatus = (typeof SUMMARY_STATUSES)[number];
 
 export const PROPOSAL_STATUSES = ['proposed', 'applied', 'declined'] as const;

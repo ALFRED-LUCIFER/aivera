@@ -122,16 +122,28 @@ const snapshot = (id: string, items = EVIDENCE): StoredAssessment => ({
 
 const ctx = { userId: 'ap', workspaceId: 'w1', role: 'recruiter', tx: {} } as unknown as WorkspaceContext;
 
-/** The explanation over in-memory ports; `answer` is the model's raw output, `failure` a provider status for every attempt. */
+// Azure's answer to a prompt its content filter refuses (AIV-P1-136), synthetic.
+const REFUSAL = JSON.stringify({
+  error: {
+    code: 'content_filter',
+    innererror: { content_filter_result: { jailbreak: { filtered: true, detected: true } } },
+  },
+});
+/**
+ * The explanation over in-memory ports; `answer` is the model's raw output, `failure` a provider status for every
+ * attempt, `refused` the content filter's refusal of every request.
+ */
 function setup(
   answer: unknown,
   {
     failure,
+    refused = false,
     evidence = EVIDENCE,
     names = NAMES,
     latest = snapshot('r1', evidence),
   }: {
     failure?: number;
+    refused?: boolean;
     latest?: StoredAssessment | null;
     evidence?: EvidenceItemView[];
     names?: [string, string, number][];
@@ -146,6 +158,7 @@ function setup(
   const provider = fakeProvider({
     completion: JSON.stringify(answer),
     ...(failure && { failures: [failure, failure, failure] }),
+    ...(refused && { fixtures: [{ when: 'S1', status: 400, body: REFUSAL }] }),
   });
   const real = createAiClient({ provider, budget: memoryTokenBudget(), sleep: async () => {} });
   const ai: ExplainPorts['ai'] = { generateStructured: (input) => (calls.model++, real.generateStructured(input)) };
@@ -411,6 +424,16 @@ describe('Scenario: Model unavailable', () => {
       'Two competencies carrying 25% of the weight still rest on claims: Cost and reliability, and Arabic NLP.',
     ]);
     expect(explained?.statements.every((s) => s.citations.length > 0)).toBe(true);
+  });
+});
+
+describe('Scenario Outline: Tasks with a fallback keep it (AIV-P1-136)', () => {
+  // SAFETY: mutation check: removed ContentFiltered from unusable -> this test failed (the refusal threw)
+  it('a request the content filter refuses shows the template, as an outage does, after one request', async () => {
+    const { useCases, calls } = setup(GOOD, { refused: true });
+    const explained = await useCases.explainRanking(ctx, 'sara', JOB);
+    expect(explained?.source).toBe('template');
+    expect(calls.model).toBe(1);
   });
 });
 

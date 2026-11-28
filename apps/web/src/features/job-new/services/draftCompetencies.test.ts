@@ -1,4 +1,4 @@
-import { AiUnavailable, BudgetExceeded, SchemaMismatch, UncitedOutput } from '@credalent/ai';
+import { AiUnavailable, BudgetExceeded, ContentFiltered, SchemaMismatch, UncitedOutput } from '@credalent/ai';
 import { ForbiddenError, type Role } from '@credalent/workspaces';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { draftCompetencies } from './draftCompetencies.ts';
@@ -170,6 +170,11 @@ describe('draftCompetencies (server action)', () => {
   it.each([
     ['the AI service fails', new AiUnavailable('jobs.draftCompetencies', 'http 500'), 'failed'],
     ['the answer is rejected twice', new UncitedOutput('jobs.draftCompetencies'), 'failed'],
+    [
+      'the content filter refuses the description',
+      new ContentFiltered('jobs.draftCompetencies', 'jailbreak'),
+      'failed',
+    ],
     ['the daily budget is used', new BudgetExceeded('jobs.draftCompetencies', 'w1'), 'budget'],
   ])('when %s, shows a recoverable state and logs no description', async (_case, error, status) => {
     const log = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);

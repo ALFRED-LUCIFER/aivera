@@ -2,6 +2,7 @@
 import {
   AiUnavailable,
   BudgetExceeded,
+  ContentFiltered,
   detectUnusualContent,
   InvalidCitation,
   mapSummaryRequest,
@@ -171,10 +172,11 @@ export function createSummaryHandlers(config: {
         return { promptVersion: request.promptVersion, answer };
       } catch (error) {
         if (error instanceof BudgetExceeded) return 'budget_exceeded';
-        if (!REJECTED.some((kind) => error instanceof kind)) throw error;
+        const refused = error instanceof ContentFiltered;
+        if (!refused && !REJECTED.some((kind) => error instanceof kind)) throw error;
         // The error's name only: never the summary, the prompt or the answer (AGENTS.md 1.2).
         log.warn({ 'workspace.id': workspaceId, 'error.type': (error as Error).name }, 'meeting summary not analysed');
-        return 'failed';
+        return refused ? 'refused' : 'failed';
       }
     },
     retryAt: async (workspaceId, payload, at) => {

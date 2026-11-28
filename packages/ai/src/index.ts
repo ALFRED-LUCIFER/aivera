@@ -2,6 +2,7 @@
 export {
   AiUnavailable,
   BudgetExceeded,
+  ContentFiltered,
   createAiClient,
   memoryTokenBudget,
   MAX_CALL_SOURCE_CHARS,

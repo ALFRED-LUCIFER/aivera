@@ -135,6 +135,13 @@ const GOOD = {
   ],
 };
 
+// Azure's answer to a prompt its content filter refuses (AIV-P1-136), synthetic.
+const REFUSAL = JSON.stringify({
+  error: {
+    code: 'content_filter',
+    innererror: { content_filter_result: { jailbreak: { filtered: true, detected: true } } },
+  },
+});
 /** The use cases over in-memory ports; `answer` is the model's raw output for every attempt. */
 function setup(
   answer: unknown,
@@ -155,7 +162,7 @@ function setup(
     names?: string[];
     job?: { title: string; domainPack: string | null };
     rubricRows?: [string, string, number, string][];
-    fixtures?: { when: string; completion: string }[];
+    fixtures?: NonNullable<Parameters<typeof fakeProvider>[0]>['fixtures'];
     changes?: { competencyId: string; text: string | null }[];
     authorize?: QuestionPorts['authorize'];
   } = {},
@@ -550,6 +557,16 @@ describe('Scenario: Candidate text cannot steer the questions, and no question t
     };
     const { useCases, rows } = setup(asked);
     expect(await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB)).toEqual({ status: 'failed' });
+    expect(rows.size).toBe(0);
+  });
+});
+
+describe('Scenario Outline: Tasks with a fallback keep it (AIV-P1-136)', () => {
+  it('a request the content filter refuses says the questions could not be suggested, after one request', async () => {
+    vi.spyOn(log, 'warn').mockImplementation(() => {});
+    const { useCases, state, rows } = setup(GOOD, { fixtures: [{ when: 'S1', status: 400, body: REFUSAL }] });
+    expect(await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB)).toEqual({ status: 'failed' });
+    expect(state.modelRequests).toBe(1);
     expect(rows.size).toBe(0);
   });
 });

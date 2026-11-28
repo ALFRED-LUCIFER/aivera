@@ -34,12 +34,13 @@ export function azureProvider(options: {
 
 /**
  * A canned answer for every prompt whose JSON text contains `when` (`"Title: Senior AI Engineer"`): a completion, or an
- * HTTP status every attempt fails with. The first match wins. End-to-end tests load them from `AI_FAKE_FIXTURES`.
+ * HTTP status every attempt fails with, and its response body (Azure's content filter refusal, AIV-P1-136). The first
+ * match wins. End-to-end tests load them from `AI_FAKE_FIXTURES`.
  */
 const fakeFixtures = z.array(
   z.union([
     z.object({ when: z.string().min(1), completion: z.string() }),
-    z.object({ when: z.string().min(1), status: z.number().int().min(400).max(599) }),
+    z.object({ when: z.string().min(1), status: z.number().int().min(400).max(599), body: z.string().optional() }),
   ]),
 );
 type FakeFixture = z.infer<typeof fakeFixtures>[number];
@@ -47,12 +48,13 @@ type FakeFixture = z.infer<typeof fakeFixtures>[number];
 const FAKE_DIMENSIONS = 3072; // text-embedding-3-large
 const tokens = (text: string) => Math.ceil(text.length / 4);
 
-const fakeError = (statusCode: number) =>
+const fakeError = (statusCode: number, responseBody?: string) =>
   new APICallError({
     message: `fake ${statusCode}`,
     url: 'https://fake.credalent.example',
     requestBodyValues: {},
     statusCode,
+    ...(responseBody !== undefined && { responseBody }),
   });
 
 /**
@@ -77,7 +79,7 @@ export function fakeProvider(
           failNext();
           const asked = JSON.stringify(prompt);
           const fixture = options.fixtures?.find((f) => asked.includes(f.when));
-          if (fixture && 'status' in fixture) throw fakeError(fixture.status);
+          if (fixture && 'status' in fixture) throw fakeError(fixture.status, fixture.body);
           const text = fixture?.completion ?? options.completion ?? '{}'; // callers pass output that matches their schema
           return {
             content: [{ type: 'text', text }],

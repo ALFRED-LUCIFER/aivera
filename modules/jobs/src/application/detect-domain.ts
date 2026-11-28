@@ -1,4 +1,5 @@
 import {
+  ContentFiltered,
   detectDomainRequest,
   InvalidCitation,
   SchemaMismatch,
@@ -63,8 +64,14 @@ export function domainDetection(ai: Pick<AiClient, 'generateStructured'>) {
           regions: regionsNotAboutPeople(answer.regions),
         };
       } catch (error) {
-        // An answer the contract rejected twice (an invented domain or quote) is no detection; outages still throw.
-        if (error instanceof SchemaMismatch || error instanceof UncitedOutput || error instanceof InvalidCitation)
+        // An answer the contract rejected twice (an invented domain or quote), or a description the content filter
+        // refuses, is no detection; outages still throw.
+        if (
+          error instanceof ContentFiltered ||
+          error instanceof SchemaMismatch ||
+          error instanceof UncitedOutput ||
+          error instanceof InvalidCitation
+        )
           return NONE;
         throw error;
       }

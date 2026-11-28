@@ -1,6 +1,7 @@
 import {
   AiUnavailable,
   BudgetExceeded,
+  ContentFiltered,
   detectUnusualContent,
   InvalidCitation,
   SchemaMismatch,
@@ -290,9 +291,12 @@ export type ParsePorts = Pick<CvPorts, 'cvStoreFor' | 'newId' | 'now'> &
     ): Promise<void>;
   };
 
-/** Answers a redelivery cannot change: the source shows "Could not be read automatically" and the message completes. */
+/**
+ * Answers a redelivery cannot change: the source shows "Could not be read automatically" (or, for the content filter,
+ * that a person should read it) and the message completes.
+ */
 // A CV over the source cap (AIV-P2-062) is one: never truncated, it is not read automatically.
-const PERMANENT_AI_FAILURES = [SchemaMismatch, UncitedOutput, InvalidCitation, SourceTooLong];
+const PERMANENT_AI_FAILURES = [SchemaMismatch, UncitedOutput, InvalidCitation, SourceTooLong, ContentFiltered];
 
 /**
  * A failure worth another delivery (a timeout, throttling, an outage): the worker records "We could not read this CV. Try again." in its
@@ -369,7 +373,8 @@ export async function parseCv(
   } catch (error) {
     // The daily budget is spent: the handler schedules the parse for the next UTC day (AIV-P1-089).
     if (error instanceof BudgetExceeded) return end('waiting');
-    if (PERMANENT_AI_FAILURES.some((kind) => error instanceof kind)) return end('unreadable');
+    if (PERMANENT_AI_FAILURES.some((kind) => error instanceof kind))
+      return end(error instanceof ContentFiltered ? 'refused' : 'unreadable');
     throw error;
   }
   const { claims, contact } = cvClaims(extraction, layout, instructions);
