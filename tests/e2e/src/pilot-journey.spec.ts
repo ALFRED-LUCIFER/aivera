@@ -129,11 +129,16 @@ async function addCvs(workspaceId: string, userId: string, jobId: string) {
 const table = (page: Page) => page.getByRole('table', { name: t('ranking.caption') });
 const row = (page: Page, name: string) => table(page).getByRole('row').filter({ hasText: name });
 const preview = (page: Page) => page.getByRole('region', { name: /^Preview: / });
-/** Presses Enter on `target` until `then` holds: a key press before the page hydrates is lost. */
+/**
+ * Presses Enter on `target` until `then` holds: a key press before the page hydrates is lost. A slow action may land
+ * after the attempt gave up, taking `target` away (a save that navigates), so a retry presses only while it is there.
+ */
 async function press(target: ReturnType<Page['getByRole']>, then: () => Promise<void>) {
   await expect(async () => {
-    await target.focus();
-    await target.page().keyboard.press('Enter');
+    if (await target.isVisible()) {
+      await target.focus();
+      await target.page().keyboard.press('Enter');
+    }
     await then();
   }).toPass();
 }
