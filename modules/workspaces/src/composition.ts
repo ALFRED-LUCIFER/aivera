@@ -4,6 +4,7 @@ import type { AuditContract } from '@credalent/audit';
 import type { Db, Tx } from '@credalent/db/client';
 import { uuidv7 } from '@credalent/db/uuidv7';
 import { withWorkspace } from '@credalent/db/with-workspace';
+import { brandingUseCases } from './application/branding.ts';
 import { clientsUseCases } from './application/clients.ts';
 import { directoryUseCases } from './application/directory.ts';
 import { settingsUseCases } from './application/settings.ts';
@@ -64,6 +65,7 @@ export function createWorkspaces(db: Db, audit: AuditContract, now: () => Date =
     }),
     ...syntheticUseCases({ storeFor, authorize: context.authorize }),
     ...settingsUseCases({ storeFor, authorize: context.authorize }),
+    ...brandingUseCases({ storeFor, authorize: context.authorize }),
     ...statusUseCases({ inWorkspace }),
   };
 }

@@ -1,7 +1,8 @@
 // Upload limits, statuses and blob naming (AIV-P0-016). Pure: no I/O.
 
 // `candidate_sheet`: a CSV or Excel file of candidates a recruiter imports (AIV-P1-103), read by the worker only.
-export const PURPOSES = ['cv', 'evidence', 'portal', 'candidate_sheet'] as const;
+// `workspace_logo`: a workspace's logo, uploaded by an admin in Settings (AIV-P2-077, ADR-016 point 2).
+export const PURPOSES = ['cv', 'evidence', 'portal', 'candidate_sheet', 'workspace_logo'] as const;
 export type Purpose = (typeof PURPOSES)[number];
 
 export const FILE_STATUSES = ['pending', 'clean', 'infected', 'rejected'] as const;
@@ -20,6 +21,8 @@ export const CONTENT_TYPES = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   // shortcut: Windows with Excel installed reports a .csv as application/vnd.ms-excel and is refused; accept that type too if pilot recruiters hit it.
   csv: 'text/csv',
+  // A logo only (ADR-016 point 2): shown through <img> and served with a sandboxing CSP, so its scripts never run.
+  svg: 'image/svg+xml',
 } as const;
 export type Extension = keyof typeof CONTENT_TYPES;
 
@@ -34,6 +37,7 @@ export const UPLOAD_LIMITS = {
   evidence: { ...documents, message: 'limits.evidence' },
   portal: { ...documents, message: 'limits.evidence' },
   candidate_sheet: { extensions: ['csv', 'xlsx'], maxBytes: 2 * MB, message: 'limits.sheet' },
+  workspace_logo: { extensions: ['png', 'svg'], maxBytes: 1 * MB, message: 'limits.logo' },
 } as const satisfies Record<Purpose, { extensions: readonly Extension[]; maxBytes: number; message: string }>;
 export type LimitMessage = (typeof UPLOAD_LIMITS)[Purpose]['message'];
 
@@ -57,7 +61,9 @@ export function checkUpload({ purpose, fileName, contentType, size }: UploadRequ
 /** Where every upload lands first; nothing reads from it but the scan and the move. */
 export const QUARANTINE = 'uploads-quarantine';
 /**
- * The container a clean file is moved to. `cvs`: Blob container names take 3 to 63 characters, so not `cv`. A candidate
+ * The container a clean file is moved to.
+ * shortcut: a workspace logo is kept in the private evidence container and served by the app; move it when ADR-016
+ * point 2's email decision picks where logos are read from (AIV-P2-078). `cvs`: Blob container names take 3 to 63 characters, so not `cv`. A candidate
  * sheet is a list of candidates, so it is kept with the CVs.
  */
 export const finalContainer = (purpose: Purpose) =>

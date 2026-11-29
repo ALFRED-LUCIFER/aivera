@@ -17,6 +17,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { ACCENTS } from '../domain/branding.ts';
 import { MEMBER_STATUSES, ROLES, WORKSPACE_STATUSES, WORKSPACE_TYPES } from '../domain/workspace.ts';
 
 export const workspaces = pgSchema('workspaces');
@@ -237,6 +238,29 @@ export const settings = workspaces
     (t) => [
       check('settings_value_check', sql`jsonb_typeof(${t.value}) = 'object'`),
       tenantPolicy('settings_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// A workspace's branding (AIV-P2-077, ADR-016): one row, written on the first save; no row means the default accent and
+// no logo. The name is the workspace's own (workspace.name). The logo is an opaque files-module id, never a foreign key.
+export const branding = workspaces
+  .table(
+    'branding',
+    {
+      workspaceId: uuid('workspace_id')
+        .primaryKey()
+        .references(() => workspace.id),
+      accent: text({ enum: ACCENTS }).notNull(),
+      logoFileId: uuid('logo_file_id'),
+      updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+      // Opaque id of the identity module's user who last saved it.
+      updatedBy: uuid('updated_by').notNull(),
+    },
+    (t) => [
+      // Must list exactly ACCENTS (domain/branding.ts); changing them needs a new migration.
+      check('branding_accent_check', sql`${t.accent} in ('teal', 'ink', 'mulberry', 'amber')`),
+      tenantPolicy('branding_tenant_isolation', t.workspaceId),
     ],
   )
   .enableRLS();

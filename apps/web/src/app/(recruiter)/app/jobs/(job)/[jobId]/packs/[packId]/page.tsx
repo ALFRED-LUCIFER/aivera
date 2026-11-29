@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { BrandBar, loadBranding } from '@/features/branding';
 import { loadPack } from '@/features/decision-pack/services/loadPack.ts';
 import { jobPageMetadata } from '../../metadata.ts';
 import { PackClient } from './PackClient.tsx';
@@ -10,9 +11,15 @@ export const generateMetadata = jobPageMetadata('pack');
 // scope itself.
 export default async function PackPage({ params }: PageProps<'/app/jobs/[jobId]/packs/[packId]'>) {
   const { jobId, packId } = await params;
-  const pack = await loadPack(jobId, packId);
+  const [pack, branding] = await Promise.all([loadPack(jobId, packId), loadBranding()]);
   // No workspace: the recruiter layout shows the create-workspace page instead.
-  if (!pack) return null;
+  if (!pack || !branding) return null;
   if (pack === 'notFound') notFound();
-  return <PackClient pack={pack} />;
+  // AIV-P2-077: the workspace's branding heads the pack, as the hiring owner sees it.
+  return (
+    <div className="flex flex-col gap-4 self-stretch">
+      <BrandBar branding={branding} />
+      <PackClient pack={pack} />
+    </div>
+  );
 }

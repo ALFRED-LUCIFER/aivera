@@ -6,6 +6,7 @@ import type { Action, JobResource } from '../domain/permissions.ts';
 import type { GrantJobAccessInput, SetJobOwnerInput } from '../application/clients.ts';
 import type { DirectorySearch, PendingApproval } from '../application/directory.ts';
 import type { ChangeStatusInput } from '../application/status.ts';
+import type { Branding } from '../domain/branding.ts';
 import type { SettingsPatch, WorkspaceSettings } from '../domain/settings.ts';
 import type { InvitationView, InviteMemberInput, JobAccess } from '../application/invitations.ts';
 import type { Invitation } from '../domain/invitation.ts';
@@ -59,6 +60,8 @@ export {
   settingsSchema,
 } from '../domain/settings.ts';
 export type { NumberSetting, SettingsPatch, WorkspaceSettings } from '../domain/settings.ts';
+export { ACCENTS, DEFAULT_ACCENT, brandingSchema } from '../domain/branding.ts';
+export type { Accent, Branding } from '../domain/branding.ts';
 export { ForbiddenError, grantsCover, JOB_SCOPED_ROLES, WorkspacePausedError } from '../domain/permissions.ts';
 export type { Action, JobResource } from '../domain/permissions.ts';
 export type { Session } from '../application/context.ts';
@@ -175,6 +178,15 @@ export interface WorkspacesContract {
    * new value, last. Returns the settings now in force; a patch that changes nothing writes nothing.
    */
   updateSettings(ctx: WorkspaceContext, patch: SettingsPatch): Promise<WorkspaceSettings>;
+  // Workspace branding (AIV-P2-077, ADR-016).
+  /** Every member: the workspace's name, its logo's file id (null: none) and its accent token name (`ink` by default). */
+  getBranding(ctx: WorkspaceContext): Promise<Branding>;
+  /**
+   * Admins (`ForbiddenError` otherwise). Validates (`SettingsError`, nothing saved or audited), saves the name, accent and
+   * logo, and audits `workspace.settings_changed` with each changed key's old and new value, last. A save that changes
+   * nothing writes nothing. The caller checks first that `logoFileId` is a clean `workspace_logo` file of this workspace.
+   */
+  saveBranding(ctx: WorkspaceContext, branding: Branding): Promise<Branding>;
   // Invitations and membership (AIV-P1-003, ADR-009). Each takes the request context except the two the invitee uses
   // before they are a member; every write is audited in the same transaction.
   /**

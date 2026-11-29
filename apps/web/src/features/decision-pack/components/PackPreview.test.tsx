@@ -3,6 +3,7 @@ import { intlConfig } from '@credalent/i18n';
 import { IntlProvider } from '@credalent/i18n/react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { BrandingView } from '@/features/branding/domain/branding.ts';
 import type { PackPreview as Preview } from '../domain/pack.ts';
 import { PackPreview } from './PackPreview.tsx';
 
@@ -81,15 +82,45 @@ const preview: Preview = {
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 const PHONE = /\+?\d[\d\s().-]{7,}\d/;
 
-function renderPreview(client: string | null = null) {
+const NO_BRANDING: BrandingView = { name: 'Gulf Talent Partners', logoSrc: null, accent: 'ink' };
+
+function renderPreview(client: string | null = null, branding = NO_BRANDING) {
   return render(
     <IntlProvider {...intl}>
-      <PackPreview jobId={id(30)} packId={id(31)} preview={{ ...preview, client }} />
+      <PackPreview jobId={id(30)} packId={id(31)} preview={{ ...preview, client }} branding={branding} />
     </IntlProvider>,
   );
 }
 
 describe('PackPreview', () => {
+  // AIV-P2-077 "No branding set": the initials tile on the default accent, and "Powered by Credalent".
+  it('Scenario: No branding set: the "GT" tile on the default ink accent', () => {
+    const { container } = renderPreview();
+    const tile = screen.getByRole('img', { name: 'Gulf Talent Partners logo' });
+    expect(tile.textContent).toBe('GT');
+    expect(tile.className).toContain('bg-accent-ink');
+    expect(container.querySelector('article > div[aria-hidden="true"]')?.className).toContain('bg-accent-ink');
+    expect(screen.getByText('Powered by Credalent')).toBeTruthy();
+  });
+
+  // AIV-P2-077 "The decision pack carries the workspace's branding" and "The accent never stands in for the highlighter".
+  it('Scenario: the saved logo and accent head the preview; cited evidence keeps the highlighter only', () => {
+    const { container } = renderPreview(null, {
+      ...NO_BRANDING,
+      logoSrc: `/api/branding/logo?v=${id(40)}`,
+      accent: 'amber',
+    });
+    const logo = screen.getByRole('img', { name: 'Gulf Talent Partners logo' });
+    expect(logo.tagName).toBe('IMG');
+    expect(logo.getAttribute('src')).toBe(`/api/branding/logo?v=${id(40)}`);
+    expect(container.querySelector('article > div[aria-hidden="true"]')?.className).toContain('bg-accent-amber');
+    const accented = [...container.querySelectorAll('[class*="accent-"]')];
+    expect(accented.every((el) => !el.closest('section'))).toBe(true);
+    const marks = [...container.querySelectorAll('section mark')];
+    expect(marks.length).toBeGreaterThan(0);
+    for (const m of marks) expect(m.className).toMatch(/\bbg-hl\b/);
+  });
+
   it('Scenario: Open the preview: each name, score with its range and basis, the cited strengths, risks and recommendation', () => {
     renderPreview();
     expect(screen.getByRole('heading', { level: 2, name: 'Round 2 shortlist: Senior AI Engineer' })).toBeTruthy();

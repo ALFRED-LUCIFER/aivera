@@ -15,6 +15,7 @@ import {
 import {
   activeWorkspace,
   aiTokenUsage,
+  branding,
   client,
   directory,
   invitation,
@@ -145,6 +146,7 @@ export function workspaceStore(tx: Tx, audit: AuditContract): WorkspaceStore {
       // Children first: grants reference members and clients, and every table references the workspace.
       await tx.delete(aiTokenUsage).where(eq(aiTokenUsage.workspaceId, workspaceId));
       await tx.delete(settings).where(eq(settings.workspaceId, workspaceId));
+      await tx.delete(branding).where(eq(branding.workspaceId, workspaceId));
       await tx.delete(jobGrant).where(eq(jobGrant.workspaceId, workspaceId));
       await tx.delete(invitation).where(eq(invitation.workspaceId, workspaceId));
       await tx.delete(client).where(eq(client.workspaceId, workspaceId));
@@ -195,6 +197,24 @@ export function workspaceStore(tx: Tx, audit: AuditContract): WorkspaceStore {
         .where(and(eq(client.workspaceId, workspaceId), eq(client.id, clientId)))
         .returning({ id: client.id });
       return rows.length > 0;
+    },
+    async readBranding(workspaceId) {
+      const [row] = await tx
+        .select({ accent: branding.accent, logoFileId: branding.logoFileId })
+        .from(branding)
+        .where(eq(branding.workspaceId, workspaceId));
+      return row ?? null;
+    },
+    async writeBranding(workspaceId, { name, accent, logoFileId }, updatedBy) {
+      await tx.update(workspace).set({ name }).where(eq(workspace.id, workspaceId));
+      await tx
+        .insert(branding)
+        .values({ workspaceId, accent, logoFileId, updatedBy })
+        // shortcut: the database clock, like every timestamp in this module; move to the Clock port when it has one.
+        .onConflictDoUpdate({
+          target: branding.workspaceId,
+          set: { accent, logoFileId, updatedBy, updatedAt: sql`now()` },
+        });
     },
     async readSettings(workspaceId) {
       const [row] = await tx

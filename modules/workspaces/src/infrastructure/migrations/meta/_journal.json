@@ -120,6 +120,20 @@
       "when": 1795262176631,
       "tag": "0016_member_own_read",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795932628364,
+      "tag": "0017_branding",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795932638115,
+      "tag": "0018_force_rls_branding",
+      "breakpoints": true
     }
   ]
 }

@@ -1243,6 +1243,47 @@
       }
     }
   },
+  "branding": {
+    "title": "Branding",
+    "intro": "How your workspace appears to candidates and clients. Credalent stays in small type as \"powered by\".",
+    "readOnly": "Only an admin can change the branding.",
+    "name": {
+      "label": "Workspace name",
+      "help": "Shown in emails, the candidate pages and decision packs.",
+      "required": "Enter the workspace name."
+    },
+    "logo": {
+      "label": "Logo",
+      "help": "Square, at least 256 px. PNG or SVG.",
+      "upload": "Upload logo",
+      "replace": "Replace",
+      "alt": "{name} logo",
+      "type": "Use a PNG or SVG file.",
+      "shape": "Use a square logo of at least 256 px."
+    },
+    "accent": {
+      "label": "Accent colour",
+      "help": "Used for your logo tile and links on candidate pages. Checked for contrast before saving."
+    },
+    "accents": {
+      "teal": "Deep teal",
+      "ink": "Ink",
+      "mulberry": "Mulberry",
+      "amber": "Amber"
+    },
+    "preview": {
+      "label": "Preview: what a candidate sees",
+      "poweredBy": "powered by Credalent",
+      "job": "Senior AI Engineer",
+      "where": "Falcon Pay · DIFC, Dubai",
+      "apply": "Apply"
+    },
+    "poweredBy": "Powered by Credalent",
+    "save": "Save branding",
+    "saving": "Saving branding…",
+    "saved": "Branding saved.",
+    "failed": "Branding was not saved. Try again."
+  },
   "settings": {
     "intro": "Timings and limits Credalent uses in this workspace.",
     "readOnly": "Only an admin can change these settings",
@@ -1316,6 +1357,7 @@
         "help": "Applies to Credalent Plus members. A person still makes every decision."
       }
     },
+    "brandingLink": "Branding",
     "clientsLink": "Clients",
     "membersLink": "Members",
     "sections": "Settings sections"
@@ -1749,7 +1791,8 @@
     "limits": {
       "cv": "PDF or Word, up to 10 MB.",
       "evidence": "PDF, image or document, up to 20 MB.",
-      "sheet": "Use a CSV or Excel file up to 2 MB."
+      "sheet": "Use a CSV or Excel file up to 2 MB.",
+      "logo": "Use a PNG or SVG file up to 1 MB."
     },
     "uploading": "Uploading… {percent}%",
     "notAccepted": "We cannot use this file. Try a different file.",

@@ -353,6 +353,7 @@ async function seed(
   return workspaces.withWorkspace({ userId: creator }, workspaceId, async (ctx) => {
     await workspaces.setWorkspaceType(ctx, 'agency');
     await workspaces.updateSettings(ctx, { clientShareLinkDays: 7 });
+    await workspaces.saveBranding(ctx, { name, accent: 'teal', logoFileId: null });
     const client = await workspaces.addClient(ctx, `${name} client`);
     const job = await jobs.createJob(ctx, {
       title: 'Senior AI Engineer',
