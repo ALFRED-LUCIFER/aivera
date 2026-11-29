@@ -88,7 +88,7 @@ for (const theme of themes) {
 }
 
 // AIV-P1-095: the search field and the assistant return with their tickets (AIV-P1-049, AIV-P2-E06).
-test('the shell shows built sections only, the search, and no Ask button', async ({ page }) => {
+test("the shell shows the artboard's sections, the search, and no Ask button", async ({ page }) => {
   await page.goto('/app');
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText([
     'Credalent',
@@ -119,10 +119,23 @@ test('Talent pool, Decision packs and Value dashboard open their placeholder pag
     ['pool', 'Talent pool'],
     ['packs', 'Decision packs'],
     ['value', 'Value dashboard'],
-  ]) {
+  ] as const) {
     expect((await page.goto(`/app/${section}`))?.status(), section).toBe(200);
     await expect(page.getByRole('heading', { level: 1, name: title }), section).toBeVisible();
     await expect(page.getByText('This page is not available yet.'), section).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: title }),
+      section,
+    ).toHaveAttribute('aria-current', 'page');
     await expectAccessible(page);
   }
 });
+
+for (const theme of themes) {
+  test(`axe passes on a placeholder section (${theme})`, async ({ page, context }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: 'http://localhost:3200' }]);
+    await page.goto('/app/value');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expectAccessible(page);
+  });
+}

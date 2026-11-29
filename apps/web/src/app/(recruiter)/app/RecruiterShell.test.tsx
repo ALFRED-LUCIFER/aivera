@@ -65,7 +65,7 @@ const sectionNames = () =>
 
 describe('Recruiter app shell', () => {
   // SAFETY: mutation check: aria-current compared against undefined -> this test failed
-  it('Scenario: The sidebar shows the built sections, and a count only where one is supplied (AIV-P2-002)', () => {
+  it("Scenario: The sidebar shows the artboard's sections, and a count only where one is supplied (AIV-P2-002)", () => {
     renderShell();
     expect(sectionNames()).toEqual([
       'Credalent',

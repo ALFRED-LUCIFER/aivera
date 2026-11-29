@@ -38,6 +38,19 @@ describe('requireScreen', () => {
       await expect(requireScreen('settings')).rejects.toThrow('NEXT_NOT_FOUND');
     }
   });
+
+  // AIV-P1-188: with no flag left on these three, the recruiter capability is the only server-side control.
+  // SAFETY: mutation check: changed the pool entry's capability to member -> this test failed (pool opened for a hiring owner)
+  it('Talent pool, Decision packs and Value dashboard open for a recruiter and 404 for a member-only role', async () => {
+    for (const screen of ['pool', 'packs', 'value'] as const) {
+      membership.mockResolvedValueOnce({ name: 'Alex Recruiter', role: 'recruiter', synthetic: true });
+      expect(await requireScreen(screen)).toMatchObject({ initials: 'AR' });
+      for (const role of ['hiring_owner', 'interviewer'] as const) {
+        membership.mockResolvedValueOnce({ name: 'Lina Panel', role, synthetic: true });
+        await expect(requireScreen(screen), `${screen} ${role}`).rejects.toThrow('NEXT_NOT_FOUND');
+      }
+    }
+  });
 });
 
 describe('mayOpen', () => {
