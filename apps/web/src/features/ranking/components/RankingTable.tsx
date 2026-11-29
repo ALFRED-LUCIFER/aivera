@@ -299,8 +299,11 @@ export function RankingTable({
             selectedIds: selection.selectedIds,
             onSelectedIdsChange: selection.onSelectedIdsChange,
             allLabel: t('bulk.selectAll', { count: ready?.rows.length ?? 0 }),
+            // An unread row adds its file name, so several unread rows' checkboxes stay distinguishable.
             rowLabel: (row: CandidateRow) =>
-              t('bulk.selectRow', { name: rowName(row, t('unnamed'), t('nameNotRead')) }),
+              row.fileName
+                ? t('bulk.selectUnreadRow', { file: row.fileName })
+                : t('bulk.selectRow', { name: rowName(row, t('unnamed'), t('nameNotRead')) }),
           },
         })}
         emptyMessage={ready && ready.total > 0 ? t('emptyFiltered') : t('empty')}
