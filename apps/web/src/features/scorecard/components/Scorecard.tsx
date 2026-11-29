@@ -147,6 +147,7 @@ export function Scorecard({
   audit,
   quietSubmit = false,
   liveHref,
+  leaveBlocked = false,
 }: {
   view: ScorecardView;
   children?: ReactNode;
@@ -158,6 +159,8 @@ export function Scorecard({
   quietSubmit?: boolean;
   /** The live interview page (AIV-P1-196), for a video round still open; absent otherwise. */
   liveHref?: string;
+  /** A sibling panel is still changing the draft (a meeting-summary fill): leaving waits for it. */
+  leaveBlocked?: boolean;
 }) {
   const t = useTranslations();
   if (view.status !== 'ready')
@@ -216,11 +219,11 @@ export function Scorecard({
               </output>
               {liveHref && !submitted && (
                 // A button, not a link: the live page reads the draft, so it is saved first.
-                <Button disabled={view.saving === 'saving'} onClick={() => view.onSaveAndGo(liveHref)}>
+                <Button disabled={view.saving === 'saving' || leaveBlocked} onClick={() => view.onSaveAndGo(liveHref)}>
                   {t('scorecard.startLive')}
                 </Button>
               )}
-              <Button disabled={view.saving === 'saving'} onClick={view.onSaveAndClose}>
+              <Button disabled={view.saving === 'saving' || leaveBlocked} onClick={view.onSaveAndClose}>
                 {t('scorecard.saveAndClose')}
               </Button>
             </div>

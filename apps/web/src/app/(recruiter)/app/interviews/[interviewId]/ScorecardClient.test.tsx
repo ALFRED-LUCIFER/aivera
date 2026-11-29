@@ -425,6 +425,22 @@ describe('beside the meeting summary (AIV-P1-115, AIV-P2-097)', () => {
     expect(primary('Submit scorecard')).toBe(true);
   });
 
+  // SAFETY: mutation check: dropped `|| leaveBlocked` from "Start video interview" -> this test failed
+  it('waits for a running fill before it leaves for the live page or the list (AIV-P1-196)', async () => {
+    const user = userEvent.setup();
+    const filling = Promise.withResolvers<{ panel: ReturnType<typeof summary>; draft: null }>();
+    fake.fill.mockReturnValue(filling.promise);
+    withSummary('proposed');
+    await user.click(screen.getByRole('button', { name: 'Fill the scorecard' }));
+    const start = screen.getByRole('button', { name: 'Start video interview' }) as HTMLButtonElement;
+    const close = screen.getByRole('button', { name: 'Save and close' }) as HTMLButtonElement;
+    await waitFor(() => expect(start.disabled).toBe(true));
+    expect(close.disabled).toBe(true);
+    filling.resolve({ panel: summary('filled'), draft: null });
+    await waitFor(() => expect(start.disabled).toBe(false));
+    expect(close.disabled).toBe(false);
+  });
+
   it('is not shown to a member who cannot change the scorecard', () => {
     withSummary('proposed', { canEdit: false });
     expect(screen.queryByRole('heading', { name: 'Meeting summary' })).toBeNull();
