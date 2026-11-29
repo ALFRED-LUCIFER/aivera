@@ -24,7 +24,9 @@ const stored = (over: Partial<Interview> = {}): Interview => ({
   applicationId: APPLICATION,
   jobId: JOB.jobId,
   candidateId: DANIEL,
-  round: 'structured_screen',
+  round: 1,
+  roundName: null,
+  roundFormat: null,
   interviewerUserId: LINA,
   scheduledAt: new Date('2026-11-18T10:00:00.000Z'),
   status: 'scheduled',
@@ -53,6 +55,9 @@ function setup(over: Partial<Ports> = {}, rows: Interview[] = [stored()]) {
     findDraft: vi.fn<InterviewStore['findDraft']>(async () => DRAFT),
     saveDraft: vi.fn<InterviewStore['saveDraft']>(async () => undefined),
     deleteAll: vi.fn<InterviewStore['deleteAll']>(async () => undefined),
+    findPlan: vi.fn<InterviewStore['findPlan']>(async () => null),
+    savePlan: vi.fn<InterviewStore['savePlan']>(async () => undefined),
+    highestRound: vi.fn<InterviewStore['highestRound']>(async () => 0),
   };
   const ports: Ports = {
     storeFor: () => store,
@@ -73,7 +78,7 @@ function setup(over: Partial<Ports> = {}, rows: Interview[] = [stored()]) {
 
 const round1 = (over: Record<string, unknown> = {}) => ({
   applicationId: APPLICATION,
-  round: 'structured_screen' as const,
+  round: 1,
   interviewerUserId: AYESHA,
   scheduledAt: new Date('2026-11-18T10:00:00.000Z'),
   competencyIds: [RETRIEVAL, COST],
@@ -229,8 +234,116 @@ describe('createInterview', () => {
 
   it('a malformed input is refused before anything is read', async () => {
     const { useCases, store } = setup();
-    await expect(useCases.createInterview(ctxAs('recruiter'), round1({ round: 'final' }))).rejects.toThrow();
+    await expect(
+      useCases.createInterview(ctxAs('recruiter'), round1({ round: 'structured_screen' })),
+    ).rejects.toThrow();
     expect(store.insert).not.toHaveBeenCalled();
+  });
+});
+
+describe('round plans (AIV-P2-095)', () => {
+  const TECHNICAL = { name: 'Technical', format: 'in_person' as const, competencyIds: [COST, id(99)] };
+  const SCREEN = { name: 'Screen', format: 'phone' as const, competencyIds: [] };
+  const GAPS = { name: null, format: 'video_call' as const, competencyIds: null };
+
+  it('a job with no plan uses the workspace default, else the built-in three rounds', async () => {
+    const { useCases, store } = setup();
+    expect(await useCases.getRoundPlan(ctxAs('interviewer', LINA), JOB.jobId)).toMatchObject({ source: 'built_in' });
+    store.findPlan.mockImplementation(async (_w, jobId) => (jobId ? null : [SCREEN]));
+    expect(await useCases.getRoundPlan(ctxAs('recruiter'), JOB.jobId)).toEqual({
+      rounds: [SCREEN],
+      source: 'workspace',
+    });
+    store.findPlan.mockImplementation(async (_w, jobId) => (jobId ? [GAPS, TECHNICAL] : [SCREEN]));
+    expect(await useCases.getRoundPlan(ctxAs('recruiter'), JOB.jobId)).toMatchObject({ source: 'job' });
+    expect(await useCases.getRoundPlan(ctxAs('recruiter'), id(77))).toBeNull();
+  });
+
+  it("plans a round from the job's plan: its name, format and competencies still in the approved rubric", async () => {
+    const { useCases, store } = setup();
+    store.findPlan.mockImplementation(async (_w, jobId) => (jobId ? [SCREEN, TECHNICAL] : null));
+    await useCases.createInterview(ctxAs('recruiter'), round1({ round: 2, competencyIds: undefined }));
+    expect(store.insert.mock.calls[0]?.[0]).toMatchObject({
+      round: 2,
+      roundName: 'Technical',
+      roundFormat: 'in_person',
+      competencyIds: [COST],
+    });
+    await useCases.createInterview(ctxAs('recruiter'), round1({ competencyIds: undefined }));
+    expect(store.insert.mock.calls[1]?.[0]).toMatchObject({ round: 1, roundName: 'Screen', competencyIds: [] });
+  });
+
+  it("a round that names no competencies tests the candidate's evidence gaps", async () => {
+    const interviewGaps = vi.fn(async () => [RETRIEVAL]);
+    const { useCases, store } = setup({ interviewGaps });
+    await useCases.createInterview(ctxAs('recruiter'), round1({ competencyIds: undefined }));
+    expect(interviewGaps).toHaveBeenCalledWith(ctxAs('recruiter'), DANIEL, JOB.jobId);
+    expect(store.insert.mock.calls[0]?.[0]).toMatchObject({ round: 1, roundName: null, competencyIds: [RETRIEVAL] });
+  });
+
+  it('a round past the end of the plan is refused and nothing is stored', async () => {
+    const { useCases, store } = setup();
+    await expect(useCases.createInterview(ctxAs('recruiter'), round1({ round: 4 }))).rejects.toMatchObject({
+      code: 'round_not_in_plan',
+    });
+    expect(store.insert).not.toHaveBeenCalled();
+  });
+
+  it("saves a job's plan for a recruiter on the job, trimming names and keeping an empty one as none", async () => {
+    const { useCases, store, ports } = setup();
+    await useCases.saveRoundPlan(ctxAs('recruiter'), JOB.jobId, [
+      { ...SCREEN, name: '  ' },
+      { ...TECHNICAL, competencyIds: [COST] },
+    ]);
+    expect(ports.authorize).toHaveBeenCalledWith(ctxAs('recruiter'), 'interview.schedule', JOB);
+    expect(store.savePlan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jobId: JOB.jobId,
+        rounds: [
+          { ...SCREEN, name: null },
+          { ...TECHNICAL, competencyIds: [COST] },
+        ],
+        updatedBy: AYESHA,
+        updatedAt: NOW,
+      }),
+    );
+  });
+
+  // SAFETY: mutation check: removed the rubric check from saveRoundPlan -> this test failed (plan stored)
+  it('a competency outside the approved rubric, or any on the workspace default, is refused', async () => {
+    const { useCases, store } = setup();
+    await expect(useCases.saveRoundPlan(ctxAs('recruiter'), JOB.jobId, [TECHNICAL])).rejects.toMatchObject({
+      code: 'competency_not_in_rubric',
+    });
+    await expect(
+      useCases.saveRoundPlan(ctxAs('admin'), null, [{ ...TECHNICAL, competencyIds: [COST] }]),
+    ).rejects.toMatchObject({ code: 'competency_not_in_rubric' });
+    expect(store.savePlan).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: removed the highestRound check -> this test failed (a used round was dropped)
+  it('never drops a round that already has interviews', async () => {
+    const { useCases, store } = setup();
+    store.highestRound.mockResolvedValue(2);
+    await expect(useCases.saveRoundPlan(ctxAs('recruiter'), JOB.jobId, [SCREEN])).rejects.toMatchObject({
+      code: 'round_in_use',
+    });
+    await useCases.saveRoundPlan(ctxAs('recruiter'), JOB.jobId, [SCREEN, GAPS]);
+    expect(store.savePlan).toHaveBeenCalledOnce();
+    // The default carries every job with no plan of its own: it never drops below their interviews either.
+    await expect(useCases.saveRoundPlan(ctxAs('admin'), null, [SCREEN])).rejects.toMatchObject({
+      code: 'round_in_use',
+    });
+    expect(store.highestRound).toHaveBeenLastCalledWith('w1', null);
+  });
+
+  it('the workspace default is an admin setting', async () => {
+    const { useCases, ports } = setup();
+    await useCases.saveRoundPlan(ctxAs('admin'), null, [SCREEN, GAPS]);
+    expect(ports.authorize).toHaveBeenCalledWith(ctxAs('admin'), 'workspace.settings');
+    const refused = setup({ authorize: async () => Promise.reject(new ForbiddenError()) });
+    await expect(refused.useCases.saveRoundPlan(ctxAs('recruiter'), null, [SCREEN])).rejects.toThrow(ForbiddenError);
+    expect(refused.store.savePlan).not.toHaveBeenCalled();
   });
 });
 

@@ -180,7 +180,7 @@ function setupChoose(stored: Application[], authorize: Ports['authorize'] = asyn
     authorize,
     auditBatchConfirmed: vi.fn(),
     auditStageChanged,
-    interviews: { createInterview, interviewGaps: async (_ctx, personId) => [`gap-of-${personId}`] },
+    interviews: { createInterview },
     findOrCreatePerson: vi.fn(),
     displayNames: vi.fn(),
     jobResource: async (_ctx, jobId) => (jobId === JOB.jobId ? JOB : null),
@@ -192,7 +192,7 @@ function setupChoose(stored: Application[], authorize: Ports['authorize'] = asyn
 }
 
 describe('chooseForInterview', () => {
-  it('moves each to interview with a Round 1 interview, the member as interviewer and their gaps, and audits last', async () => {
+  it("moves each to interview with a plan's Round 1 interview, the member as interviewer, and audits last", async () => {
     const { useCases, calls, createInterview, auditStageChanged, publishApplicationReceived } = setupChoose([
       app(1),
       app(2, 'new'),
@@ -211,9 +211,8 @@ describe('chooseForInterview', () => {
     });
     expect(createInterview).toHaveBeenCalledWith(recruiter, {
       applicationId: id(1),
-      round: 'structured_screen',
+      round: 1,
       interviewerUserId: 'u1',
-      competencyIds: ['gap-of-p1'],
     });
     // SAFETY: mutation check: audited before createInterview -> this test failed (order)
     expect(calls).toEqual([

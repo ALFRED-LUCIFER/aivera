@@ -289,7 +289,9 @@ describe('loadRanking', () => {
     const round1 = {
       id: 'i1',
       applicationId: 'a1',
-      round: 'structured_screen',
+      round: 1,
+      roundName: null,
+      roundFormat: null,
       status: 'scheduled',
       scheduledAt: new Date('2099-11-20T10:00:00.000Z'),
       createdAt: at,
@@ -298,7 +300,8 @@ describe('loadRanking', () => {
     const data = await loadRanking(JOB);
     expect(data !== 'notFound' && data?.rows[0]?.interview).toEqual({
       id: 'i1',
-      round: 'structured_screen',
+      round: 1,
+      roundName: null,
       status: 'scheduled',
       scheduledAt: '2099-11-20T10:00:00.000Z',
       today: false,

@@ -2247,11 +2247,7 @@
       "round2_shortlist": "Round 2 shortlist",
       "not_advanced": "Not advanced"
     },
-    "roundShort": {
-      "structured_screen": "Round 1",
-      "evidence_defence": "Round 2",
-      "panel": "Round 3"
-    },
+    "roundNumber": "Round {n}",
     "roundLine": {
       "to_schedule": "{round}, not scheduled yet",
       "scheduled": "{round} on {at, date, ::dMMM}",
@@ -2476,11 +2472,7 @@
     "loading": "Loading interviews…",
     "error": "We could not load the interviews. Try again.",
     "retry": "Try again",
-    "round": {
-      "structured_screen": "Round 1",
-      "evidence_defence": "Round 2",
-      "panel": "Round 3"
-    },
+    "roundNumber": "Round {n}",
     "status": {
       "to_schedule": "Not scheduled yet",
       "scheduled": "Scheduled",
@@ -2520,16 +2512,8 @@
   },
   "scorecard": {
     "pageTitle": "Interview scorecard",
-    "title": {
-      "structured_screen": "Round 1 scorecard: {name}",
-      "evidence_defence": "Round 2 scorecard: {name}",
-      "panel": "Round 3 scorecard: {name}"
-    },
-    "crumb": {
-      "structured_screen": "{name}, Round 1",
-      "evidence_defence": "{name}, Round 2",
-      "panel": "{name}, Round 3"
-    },
+    "title": "{round} scorecard: {name}",
+    "crumb": "{name}, {round}",
     "interviewer": "interviewer: {name}",
     "interviewerYou": "interviewer: you",
     "saveAndClose": "Save and close",
@@ -2563,9 +2547,9 @@
     "auditTitle": "Audit trail",
     "recommendationGroup": "Next-stage recommendation",
     "recommendations": {
-      "shortlist": "{round, select, structured_screen {Recommend for the Round 2 shortlist} evidence_defence {Recommend for Round 3} other {Recommend for the next stage}}",
+      "shortlist": "{round, plural, =1 {Recommend for the Round 2 shortlist} other {Recommend for the next stage}}",
       "more_evidence": "Ask for more evidence first",
-      "not_recommended": "{round, select, structured_screen {Do not recommend for Round 2} evidence_defence {Do not recommend for Round 3} other {Do not recommend for the next stage}}"
+      "not_recommended": "{round, plural, =1 {Do not recommend for Round 2} other {Do not recommend for the next stage}}"
     },
     "notADecision": "A recommendation, not a decision. The hiring owner decides in the decision pack.",
     "submit": "Submit scorecard",

@@ -147,7 +147,7 @@ test.beforeAll(async () => {
         )?.id ?? '';
       ({ interviewId } = await interviews.createInterview(ctx, {
         applicationId: sae.applicationId,
-        round: 'structured_screen',
+        round: 1,
         interviewerUserId: made.creatorUserId,
         competencyIds: [retrieval],
       }));

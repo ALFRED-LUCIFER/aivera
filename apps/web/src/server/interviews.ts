@@ -23,6 +23,8 @@ export const getInterviews = (): InterviewsContract =>
       previewScoreChange: (ctx, input) => getAssessment().previewScoreChange(ctx, input),
       applyScoreChange: (ctx, input) => getAssessment().applyScoreChange(ctx, input),
       recordSummaryEvidence: (ctx, input) => getEvidence().recordInterviewSummary(ctx, input),
+      // A round whose plan names no competencies tests the candidate's evidence gaps (AIV-P2-095).
+      interviewGaps: (ctx, candidateId, jobId) => getAssessment().interviewGaps(ctx, candidateId, jobId),
       // A submitted scorecard (AIV-P2-006) is judged on the questions its page shows, read as the page reads them.
       suggestedQuestions: async (ctx, candidateId, jobId, rubricVersionId) => {
         const latest = await getAssessment().getLatestAssessment(ctx, candidateId, jobId);

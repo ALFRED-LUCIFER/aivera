@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type {
   CreateInterviewInput,
   InterviewFilter,
+  RoundPlanView,
   ScheduleInterviewInput,
   ScheduleResult,
   Scorecard,
@@ -12,10 +13,20 @@ import type {
 import type { SubmitScorecardInput, SubmittedScorecard } from '../application/submit.ts';
 import type { ApplySummaryInput, MeetingSummaryView, ScorePreview, SummaryPreview } from '../application/summary.ts';
 import type { Interview } from '../domain/interview.ts';
+import type { RoundPlan } from '../domain/roundPlan.ts';
 import type { ScorecardDraft, ScorecardRatings } from '../domain/scorecard.ts';
 
 export { InterviewError, scorecardDueDays } from '../domain/interview.ts';
-export type { Interview, InterviewErrorCode, InterviewStatus, Round } from '../domain/interview.ts';
+export type { Interview, InterviewErrorCode, InterviewStatus } from '../domain/interview.ts';
+export {
+  MAX_ROUNDS,
+  ROUND_FORMATS,
+  ROUND_NAME_MAX,
+  roundPlanSchema,
+  type PlanRound,
+  type RoundFormat,
+  type RoundPlan,
+} from '../domain/roundPlan.ts';
 export type {
   ApplySummaryInput,
   MeetingSummaryView,
@@ -34,6 +45,7 @@ export type { Finding, ProposalStatus, ProposedStrength, SummaryStatus } from '.
 export type {
   CreateInterviewInput,
   InterviewFilter,
+  RoundPlanView,
   ScheduleInterviewInput,
   ScheduleResult,
   Scorecard,
@@ -97,13 +109,29 @@ export const MeetingSummarySubmittedV1 = {
 export interface InterviewsContract {
   /**
    * An interview of one application on the job it belongs to, for a round, with an interviewer and the competencies to
-   * investigate. With `scheduledAt` it is `scheduled` and writes `InterviewScheduled.v1`; without, it is `to_schedule`
-   * ("Not scheduled yet"). Admins and recruiters on the job (`interview.schedule`). Throws, writing nothing:
+   * investigate. The round is a number on the job's plan, and its name and format are copied from it; with no
+   * `competencyIds`, the round's own, or the candidate's evidence gaps. With `scheduledAt` it is `scheduled` and
+   * writes `InterviewScheduled.v1`; without, it is `to_schedule` ("Not scheduled yet"). Admins and recruiters on the job (`interview.schedule`). Throws, writing nothing:
    * `InterviewError` `application_not_found` (unknown, or its job hidden from the context), `rubric_not_approved`,
    * `competency_not_in_rubric` (a competency not in the approved version), `interviewer_not_on_job` (not an active
-   * member who can see the job); `ForbiddenError` for any other role; a zod error for a malformed input.
+   * member who can see the job), `round_not_in_plan` (past the plan's last round); `ForbiddenError` for any other role;
+   * a zod error for a malformed input; a plain `Error` when the round needs the candidate's gaps and the app wired no
+   * `interviewGaps`.
    */
   createInterview(ctx: WorkspaceContext, input: CreateInterviewInput): Promise<{ interviewId: string }>;
+  /**
+   * A job's interview rounds (AIV-P2-095): its own plan, else the workspace default, else three built-in rounds. For
+   * anyone who may see the job's interviews (`interview.view`); null for a job the context cannot see. With `jobId`
+   * null, the workspace default, for admins (`workspace.settings`).
+   */
+  getRoundPlan(ctx: WorkspaceContext, jobId: string | null): Promise<RoundPlanView | null>;
+  /**
+   * Replaces a job's rounds (admins and recruiters on the job) or, with `jobId` null, the workspace default (admins).
+   * Throws `InterviewError` `job_not_found`, `competency_not_in_rubric` (not in the job's approved rubric, or any
+   * competency on the default), `round_in_use` (fewer rounds than the job's interviews are in, or for the default, those
+   * of the jobs with no plan of their own); `ForbiddenError`.
+   */
+  saveRoundPlan(ctx: WorkspaceContext, jobId: string | null, rounds: RoundPlan): Promise<void>;
   /**
    * Gives a `to_schedule` interview its time and interviewer, and writes `InterviewScheduled.v1` (AIV-P2-007). Contacts
    * nobody. When the interviewer has another scheduled or running interview within the hour it returns `clash` and

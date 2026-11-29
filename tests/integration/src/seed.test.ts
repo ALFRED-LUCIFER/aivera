@@ -420,19 +420,11 @@ describe('Scenario: Seeding a fresh database', () => {
     const pm = 'Senior Product Manager, Payments';
     expect([...rows].map((r) => Object.values(r))).toEqual([
       // Stored as scheduled: "Scorecard due" is computed from the time, never written.
-      [
-        'Anjali Iyer',
-        pm,
-        'structured_screen',
-        'scheduled',
-        '16 Nov 11:00',
-        'ap@example.com',
-        ['Working with engineering and design'],
-      ],
+      ['Anjali Iyer', pm, 1, 'scheduled', '16 Nov 11:00', 'ap@example.com', ['Working with engineering and design']],
       [
         'Daniel Novak',
         'Senior AI Engineer',
-        'structured_screen',
+        1,
         'in_progress',
         '18 Nov 14:00',
         'ap@example.com',
@@ -441,30 +433,14 @@ describe('Scenario: Seeding a fresh database', () => {
       [
         'Priya Nair',
         'Senior AI Engineer',
-        'structured_screen',
+        1,
         'scheduled',
         '20 Nov 10:30',
         'ap@example.com',
         ['LLM systems in production'],
       ],
-      [
-        'Rana Khoury',
-        pm,
-        'structured_screen',
-        'scheduled',
-        '20 Nov 15:00',
-        'ap@example.com',
-        ['Outcomes with metrics'],
-      ],
-      [
-        'Karim Nasser',
-        pm,
-        'evidence_defence',
-        'scheduled',
-        '21 Nov 11:00',
-        'cpo.payments@example.com',
-        ['Prioritisation'],
-      ],
+      ['Rana Khoury', pm, 1, 'scheduled', '20 Nov 15:00', 'ap@example.com', ['Outcomes with metrics']],
+      ['Karim Nasser', pm, 2, 'scheduled', '21 Nov 11:00', 'cpo.payments@example.com', ['Prioritisation']],
     ]);
     // The applications reuse the cast's people: still 24, and no arrival carries a batch for the worker to read.
     // Nine: the five interviews' and the four assessed Senior AI Engineer candidates' (AIV-P2-089).
@@ -1029,7 +1005,7 @@ describe('Scenario: Seeding a fresh database', () => {
       await admin.execute(sql`insert into interviews.interview (id, workspace_id, application_id, job_id, candidate_id,
           round, interviewer_user_id, status, rubric_version_id, competency_ids, created_by, created_at)
         values (gen_random_uuid(), ${real.id}, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
-          'structured_screen', ${ALEX}, 'to_schedule', gen_random_uuid(), '{}', ${ALEX}, now())`);
+          1, ${ALEX}, 'to_schedule', gen_random_uuid(), '{}', ${ALEX}, now())`);
       await expect(
         workspaces.withWorkspace({ userId: ALEX }, real.id, (ctx) => intake.purgeSyntheticApplications(ctx)),
       ).rejects.toThrow(IntakeError);

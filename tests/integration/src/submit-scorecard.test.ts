@@ -142,7 +142,7 @@ const daniel = async () => {
   const { interviewId } = await as(AYESHA, w1, (ctx) =>
     interviews.createInterview(ctx, {
       applicationId,
-      round: 'structured_screen',
+      round: 1,
       interviewerUserId: LINA,
       competencyIds: [RETRIEVAL, COST],
     }),

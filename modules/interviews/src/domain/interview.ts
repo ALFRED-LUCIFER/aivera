@@ -1,9 +1,6 @@
 // An interview tests specific evidence: one candidate's application on one job, one round, one interviewer, and the
 // competencies of the job's approved rubric it must investigate (AIV-P2-001).
-
-/** Labels: `interviews.round.*` in packages/i18n (Round 1, Round 2, Round 3: plain words, AIV-P1-165 §12). */
-export const ROUNDS = ['structured_screen', 'evidence_defence', 'panel'] as const;
-export type Round = (typeof ROUNDS)[number];
+import type { RoundFormat } from './roundPlan.ts';
 
 /**
  * `to_schedule` is an interview with no time yet (owner decision, 24 Nov 2026: the pilot does not schedule).
@@ -34,7 +31,11 @@ export type Interview = {
   applicationId: string;
   jobId: string;
   candidateId: string;
-  round: Round;
+  /** The round's number on the job's plan (AIV-P2-095), from 1. */
+  round: number;
+  /** The round's name and format copied from the plan when planned; null for one planned before plans existed. */
+  roundName: string | null;
+  roundFormat: RoundFormat | null;
   interviewerUserId: string;
   /** Null while `to_schedule`. */
   scheduledAt: Date | null;
@@ -81,9 +82,13 @@ export const scorecardDueDays = (scheduledAt: Date, now: Date, timeZone: string)
 
 const MESSAGES = {
   application_not_found: 'Application not found',
+  job_not_found: 'Job not found',
   interview_not_found: 'Interview not found',
   rubric_not_approved: "Approve the job's rubric before planning interviews.",
   competency_not_in_rubric: "This competency is not in the job's approved rubric",
+  // Round plans (AIV-P2-095).
+  round_not_in_plan: "This round is not in the job's interview plan.",
+  round_in_use: 'A round that already has interviews cannot be removed from the plan.',
   interviewer_not_on_job: 'The interviewer must be an active member who can see this job.',
   status_move: 'This interview cannot move to that status.',
   // Scheduling (AIV-P2-007).

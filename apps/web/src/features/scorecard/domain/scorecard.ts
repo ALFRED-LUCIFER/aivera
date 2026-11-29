@@ -4,7 +4,6 @@ import {
   rebuildDraft,
   scorecardDraftSchema,
   scorecardRatingsSchema,
-  type Round,
   type ScorecardDraft,
   type ScorePreview,
 } from '@credalent/interviews';
@@ -128,7 +127,11 @@ export type ScorecardData = {
   /** Null: the person has no name yet. */
   candidate: string | null;
   job: string;
-  round: Round;
+  round: number;
+  /** This interview's round name, else null ("Round N"). */
+  roundName: string | null;
+  /** The job's plan, a name per round (null: "Round N"), for the round steps (AIV-P2-095). */
+  plan: (string | null)[];
   /** ISO time; null while the interview has no time. */
   scheduledAt: string | null;
   today: boolean;
