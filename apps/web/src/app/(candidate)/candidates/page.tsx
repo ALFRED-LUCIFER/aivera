@@ -1,8 +1,6 @@
-import { defaultLocale, defaultTimeZone, formatMoney, getTranslations } from '@credalent/i18n';
 import { jobTypeLabel } from '@credalent/jobs';
 import { log } from '@credalent/observability';
 import { newJobs } from '@/features/candidate-home/domain/new-jobs.ts';
-import { PLUS_MONTHLY_PRICE } from '@/features/candidate-shell/domain/plus.ts';
 import { postedDaysAgo } from '@/features/public-jobs/domain/jobs-list.ts';
 import { getCatalogue } from '@/server/jobs';
 import { getPublicJobs } from '@/server/publicJobs';
@@ -13,7 +11,6 @@ import '../../(marketing)/marketing.css';
 // Public: the candidate home page (AIV-P3-003), server-rendered. If the jobs cannot be read the rest still renders and
 // "New this week" says so; the log carries a code only.
 export default async function CandidateHome() {
-  const t = await getTranslations(defaultLocale, defaultTimeZone);
   const read = await Promise.all([getPublicJobs().listPublicJobs(), getCatalogue().getPublishedCatalogue()]).catch(
     (error: unknown) => {
       log.error(
@@ -43,7 +40,6 @@ export default async function CandidateHome() {
           postedDays: postedDaysAgo(postedAt, now),
         }))
       }
-      plusPrice={t('money.monthly', { amount: formatMoney(PLUS_MONTHLY_PRICE, defaultLocale) })}
     />
   );
 }
