@@ -14,8 +14,11 @@ import { isGitHubLogin, parseRepositoryUrl } from './repository.ts';
 export const CV_PARSE_STATUSES = ['pending', 'waiting', 'parsed', 'unreadable', 'refused', 'failed'] as const;
 export type CvParseStatus = (typeof CV_PARSE_STATUSES)[number];
 /**
- * A parse still `pending` this long after it was asked for lost its last delivery (only the last one writes `failed`),
- * so it is shown as failed and may be retried (AIV-P1-165). Well past a scan's wait and a delivery's ten tries.
+ * A parse still `pending` this long after it was asked for is shown as failed and may be retried (AIV-P1-165, 10 minutes
+ * since AIV-P1-172): usually its last delivery was lost, since only the last one writes `failed`.
+ * shortcut: ten slow deliveries (each up to the 2.5-minute analysis limit, plus back-off) or a long scan can outlast it,
+ * so "Try again" may be offered while a delivery is still in flight; the status guards make the second read a no-op
+ * (cv-parse.test.ts). Store each delivery's start and time out from the last one if pilot recruiters see it.
  */
 export const PARSE_GIVE_UP_MS = 10 * 60_000;
 

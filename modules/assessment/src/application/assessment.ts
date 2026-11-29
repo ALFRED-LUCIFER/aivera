@@ -76,6 +76,9 @@ export type ScoreSummary = Record<string, string | number | null>;
  * Why the worker assessed again (AIV-P1-172), with the opaque id of what changed: new or moved evidence (the evidence
  * mapping run; a duplicate merge and a new source both arrive as one), a person's resolution of a contradiction, or a
  * newly approved rubric version. An interview-based change names its interview instead.
+ * shortcut: a duplicate merge is audited as `evidence` (its mapping run): the merge reaches the assessment only through
+ * EvidenceRecorded.v1 → EvidenceMappingRequested.v1 → EvidenceMapped.v1, none of which says why; carry a `cause` on
+ * those three events (a v2 of each) to name `merge` here if the score history must tell a merge apart.
  */
 export type ScoreCause = { cause: 'evidence' | 'contradiction' | 'rubric'; causeId: string };
 

@@ -111,8 +111,8 @@ export function createDocumentIntelligence(config: DocumentIntelligenceConfig): 
     async analyze(data, contentType) {
       const token = await config.token();
       const analyze = new URL('/documentintelligence/documentModels/prebuilt-layout:analyze', base);
-      // Add-on features are PDF and images only: with a DOCX the service refuses the request (AIV-P1-172, the dev
-      // dry run's 4 stuck DOCX CVs).
+      // The service takes add-on features for PDF and images only; this adapter sees PDF and DOCX (`looksLike`), and with
+      // a DOCX the request is refused (AIV-P1-172, the dev dry run's 4 stuck DOCX CVs).
       // shortcut: a DOCX gets no font colours, so white-on-white text in it is not flagged; read the
       // DOCX's own run colours if pilot CVs hide text that way.
       analyze.search = new URLSearchParams({

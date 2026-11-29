@@ -971,6 +971,37 @@ describe('Feature: Retry a CV that failed to parse (AIV-P1-134)', () => {
     });
   });
 
+  // SAFETY: mutation check: parseCv took a 'parsed' parse as open and cvParseStore.finish dropped its status guard -> this
+  // test failed (two sets of claims)
+  it('Scenario: "Try again" while a slow delivery is still in flight reads the CV once (AIV-P1-172)', async () => {
+    const statement = answer({ statements: ['Built the claims triage model'] });
+    const daniel = await parse('Daniel Novak', 'unavailable', statement);
+    expect(daniel.view?.status).toBe('pending');
+    const inFlight = lastSent.filter(
+      (e) => e.type === CvParseRequestedV1.type && JSON.stringify(e).includes(daniel.sourceId),
+    );
+    // Past the limit it reads failed, so "Try again" is offered and queues a second read of the same source.
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute(sql`update evidence.cv_parse set requested_at = ${new Date(NOW.getTime() - 11 * 60_000).toISOString()}
+        where source_id = ${daniel.sourceId}`),
+    );
+    await as(w1, (ctx) => evidence.retryCvParse(ctx, daniel.sourceId));
+    // The delivery in flight then reads it.
+    const marker = [...layouts.entries()].findLast(([, v]) => v === 'unavailable')?.[0] ?? '';
+    layouts.set(marker, layoutOf([['Daniel Novak', 'Built the claims triage model.']]));
+    expect(await consume(inFlight, statement, 2)).toEqual(['complete']);
+    // The retry's read arrives after: it finds the CV parsed and writes nothing.
+    expect(await relayAndConsume(statement)).toContain('complete');
+    const after = await read(daniel.candidateId, daniel.sourceId);
+    expect(after.view?.status).toBe('parsed');
+    expect(after.items.map((i) => i.excerpt)).toEqual(['Built the claims triage model']);
+    const [recorded] = await withWorkspace(app, w1, async (tx) => [
+      ...(await tx.execute(sql`select count(*)::int as n from evidence.outbox where type = 'EvidenceRecorded.v1'
+        and payload->>'sourceId' = ${daniel.sourceId}`)),
+    ]);
+    expect(recorded).toEqual({ n: 1 });
+  });
+
   // SAFETY: mutation check: retryCvParse also set the application's stage to 'not_advanced' -> this test failed (stage)
   // SAFETY: mutation check: retryCvParse also inserted a lower assessment.result -> this test failed (assessment.result)
   // SAFETY: mutation check: retryCvParse logged the candidate's display_name -> this test failed (telemetry held the name)
