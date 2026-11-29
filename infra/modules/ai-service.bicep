@@ -6,7 +6,6 @@
 // shortcut: the environment's subnet can still reach PostgreSQL; the service holds no credential for it. Give the
 // service its own environment and subnet with no route to the database if a task ever needs untrusted code or tools.
 param env string
-@description('aivera on dev (its live names), credalent elsewhere: the prefix of every name (main.bicep).')
 param brand string
 param location string
 param tags object

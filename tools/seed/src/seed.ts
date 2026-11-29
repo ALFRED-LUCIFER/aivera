@@ -33,7 +33,7 @@ import {
 export const SEED_ISSUER = 'https://seed.aivera.example';
 
 /** The APP_ENV values that hold synthetic data only (apps/web/src/server/env.ts); anything else, unset too, is refused. */
-const SYNTHETIC_ENVS = ['local', 'dev'];
+const SYNTHETIC_ENVS = ['local', 'dev', 'test'];
 
 // AIV-P2-089: the demo is assessed and its pack prepared on the cast's own dates, so a reseed writes the same timeline.
 const assessedAt = () => new Date(PACK.assessedAt);

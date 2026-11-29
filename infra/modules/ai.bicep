@@ -1,9 +1,9 @@
-// AIV-P0-034: the dev AI resource that @credalent/ai calls (ADR-006, ADR-011). Deployed into Credalent's own resource group
-// in UAE North (rg-aivera-ai-dev): Central India offers these models only as provisioned throughput, and Medvya's group
-// allows only Indian regions. Pay per token; no keys: the web app signs in with its managed identity. The pilot's sits in
-// the pilot's own resource group (AIV-P1-096).
+// AIV-P0-034: the AI resource that @credalent/ai calls (ADR-006, ADR-011, ADR-017 point 4), in UAE North. Non-prod's is
+// shared by dev and test (both deployments declare it identically, each adding its own identities' roles); the pilot's is
+// its own (AIV-P1-096). Pay per token; no keys: the apps sign in with their managed identities.
 param env string
-@description('aivera on dev (its live names), credalent elsewhere: the prefix of every name (main.bicep).')
+@description('nonprod or pilot: the account is named after the group, not the environment.')
+param group string
 param brand string
 param tags object
 param appIdentityPrincipalId string
@@ -13,7 +13,7 @@ param aiServiceIdentityPrincipalId string = ''
 
 var location = 'uaenorth' // ADR-011: explicit, so a group created elsewhere cannot move the account.
 // The subdomain must equal the name: @ai-sdk/azure builds <AZURE_OPENAI_RESOURCE_NAME>.openai.azure.com.
-var name = 'ai-${brand}-${env}-${take(uniqueString(resourceGroup().id), 6)}'
+var name = 'ai-${brand}-${group}-${take(uniqueString(resourceGroup().id), 6)}'
 
 resource account 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
   name: name
@@ -40,8 +40,11 @@ resource gptMain 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' =
   name: 'gpt-main'
   // ADR-011: GlobalStandard may run inference outside UAE North, so dev only (synthetic data). The pilot asks for regional
   // Standard, in UAE North; until Azure offers this model there, its apply stops here (docs/runbooks/pilot-environment.md).
-  sku: { name: env == 'dev' ? 'GlobalStandard' : 'Standard', capacity: 100 }
+  sku: { name: env != 'pilot' ? 'GlobalStandard' : 'Standard', capacity: 100 }
   properties: {
+    // gpt-5.6-luna was tried on 29 Nov 2026 and failed the live eval set (AGENTS.md 3.12): AiUnavailable on 6 of the
+    // long parseCv and mapToCompetency cases, a draftRequest naming another person, 4 of 5 suggestQuestions judged off
+    // the cited work. Its reasoning tokens need their own limits before another try (ADR-017).
     model: { format: 'OpenAI', name: 'gpt-4.1-mini', version: '2025-04-14' }
     versionUpgradeOption: 'NoAutoUpgrade'
     raiPolicyName: contentFilterPolicy
@@ -60,16 +63,17 @@ resource embeddingMain 'Microsoft.CognitiveServices/accounts/deployments@2024-10
 }
 
 // The eval harness's LLM judge, matcher and suggestion judge (task evals.judge), never a recruiter-facing answer: on
-// gpt-main the live judge missed a limit its sources contradict (AIV-P2-084 case contradicted-limit). Dev runs gpt-4.1
-// on Global Standard (ADR-011, synthetic data only). Quota on 25 Nov 2026: 1,000 (gpt-4.1), unused.
-// shortcut: the pilot must infer in UAE North, where gpt-4.1 has no regional Standard yet, so its judge is gpt-4.1-mini
-// like gpt-main; move the pilot to gpt-4.1 when UAE North offers it on Standard.
+// gpt-4.1-mini the live judge passes answers built to fail: on 29 Nov 2026 it missed 4 of 16 judge cases
+// (contradicted-limit, match-narrowed-skill, praise, summary-arjun-invented-work), so non-prod's judge stays gpt-4.1.
+// It costs only when an eval runs (at most liveTokenCap tokens a run): limit the runs, not the judge.
+// shortcut: the pilot must infer in UAE North, where gpt-4.1 has no regional Standard yet, so its judge is gpt-4.1-mini;
+// move the pilot to gpt-4.1 when UAE North offers it on Standard.
 resource gptJudge 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
   parent: account
   name: 'gpt-judge'
-  sku: { name: env == 'dev' ? 'GlobalStandard' : 'Standard', capacity: 50 }
+  sku: { name: env != 'pilot' ? 'GlobalStandard' : 'Standard', capacity: 50 }
   properties: {
-    model: { format: 'OpenAI', name: env == 'dev' ? 'gpt-4.1' : 'gpt-4.1-mini', version: '2025-04-14' }
+    model: { format: 'OpenAI', name: env != 'pilot' ? 'gpt-4.1' : 'gpt-4.1-mini', version: '2025-04-14' }
     versionUpgradeOption: 'NoAutoUpgrade'
     raiPolicyName: contentFilterPolicy
   }

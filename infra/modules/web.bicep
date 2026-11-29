@@ -1,7 +1,6 @@
-// AIV-P0-005: the Credalent web app in Credalent's external environment cae-aivera-dev (ADR-008). Consumption, scale to zero.
+// AIV-P0-005: the Credalent web app in its environment's external Container Apps environment cae-credalent-<env> (ADR-017). Consumption, scale to zero.
 // shortcut: no Front Door and no custom domain in dev; the public default FQDN serves it. Front Door, a dev host and portfolio subdomains come with the launch epic AIV-P5-E03 (#34)
 param env string
-@description('aivera on dev (its live names), credalent elsewhere: the prefix of every name (main.bicep).')
 param brand string
 param location string
 param tags object
@@ -127,10 +126,10 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = {
             // pilot turns off synthetic-only behaviour (the email band, fake AI) and requires sign-in and scanning.
             { name: 'APP_ENV', value: env }
             { name: 'COMMIT_SHA', value: commitSha }
-            // No password: packages/db signs in as aivera_app with the identity's Entra token.
+            // No password: packages/db signs in as credalent_<env>_app with the identity's Entra token, as aivera_app (ADR-017 point 5).
             {
               name: 'DATABASE_URL'
-              value: 'postgres://aivera_app@${databaseHost}:5432/${databaseName}?sslmode=verify-full'
+              value: 'postgres://${databaseName}_app@${databaseHost}:5432/${databaseName}?sslmode=verify-full&role=aivera_app'
             }
             { name: 'AZURE_CLIENT_ID', value: appIdentityClientId }
             // @credalent/ai calls https://<name>.openai.azure.com with the identity's token (AIV-P0-034).

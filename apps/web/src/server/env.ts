@@ -39,7 +39,7 @@ export function parseOperatorEmails(value: string | undefined): ReadonlySet<stri
 
 const webEnvSchema = z
   .object({
-    APP_ENV: z.enum(['local', 'dev', 'pilot', 'prod']),
+    APP_ENV: z.enum(['local', 'dev', 'test', 'pilot', 'prod']),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     COMMIT_SHA: z.string().min(1).optional(),
     APPLICATIONINSIGHTS_CONNECTION_STRING: z.string().min(1).optional(),
@@ -84,7 +84,7 @@ const webEnvSchema = z
   // Deployed environments must say which commit runs (health and the deploy smoke test rely on it).
   .refine((e) => e.APP_ENV === 'local' || e.COMMIT_SHA, { path: ['COMMIT_SHA'] })
   // SAFETY: an upload is never marked clean without Defender's scan where real candidate files live.
-  .refine((e) => e.MALWARE_SCANNING === 'on' || e.APP_ENV === 'local' || e.APP_ENV === 'dev', {
+  .refine((e) => e.MALWARE_SCANNING === 'on' || ['local', 'dev', 'test'].includes(e.APP_ENV), {
     path: ['MALWARE_SCANNING'],
   })
   // Sending on needs what every send needs, so no confirmed action goes through with its email silently dropped.

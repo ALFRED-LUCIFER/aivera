@@ -118,9 +118,9 @@ export function fakeProvider(
  */
 export function providerFromEnv(env: Record<string, string | undefined>, credential?: TokenCredential): AiProvider {
   if (env['AI_PROVIDER'] === 'fake') {
-    // A fake completion must never reach a real recruiter: allow it only where APP_ENV says local or dev.
-    if (env['APP_ENV'] !== 'local' && env['APP_ENV'] !== 'dev')
-      throw new Error('AI_PROVIDER=fake is local and dev only');
+    // A fake completion must never reach a real recruiter: allow it only where APP_ENV says local, dev or test (synthetic only).
+    if (!['local', 'dev', 'test'].includes(env['APP_ENV'] ?? ''))
+      throw new Error('AI_PROVIDER=fake is local, dev and test only');
     const file = env['AI_FAKE_FIXTURES'];
     return fakeProvider(file ? { fixtures: fakeFixtures.parse(JSON.parse(readFileSync(file, 'utf8'))) } : {});
   }

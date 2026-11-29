@@ -1,9 +1,11 @@
 name: deploy-dev
-# AIV-P0-006: a manual run from main (Actions > deploy-dev > Run workflow, or `gh workflow run deploy-dev --ref main`)
-# builds the images to ghcr.io, migrates, deploys the web app to Azure dev and smoke-tests its public URL; a failed or cancelled smoke test rolls the web app and the worker back. OIDC only:
-# no Azure secret in GitHub. Every action is pinned to a commit SHA because this workflow can mint Azure tokens.
-# The deploy job waits for the owner to set repository variables AZURE_CLIENT_ID (id-aivera-cicd-dev), AZURE_TENANT_ID
-# and AZURE_SUBSCRIPTION_ID after the first Bicep apply (infra/README.md); until then only the images are built.
+# AIV-P0-006, ADR-017: a manual run from main (Actions > deploy-dev > Run workflow, or `gh workflow run deploy-dev --ref main`)
+# builds the images to ghcr.io once, then deploys the same images to dev and, only if dev's smoke test passed, to test:
+# migrate, web, worker, AI service, smoke test of the public URL; a failed or cancelled smoke test rolls that
+# environment's apps back. OIDC only: no Azure secret in GitHub. Every action is pinned to a commit SHA because this
+# workflow can mint Azure tokens. Each environment signs in from its own GitHub environment ("dev", "test"), whose
+# variable AZURE_CLIENT_ID is its id-credalent-cicd-<env>; AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID are repository
+# variables. Until the owner sets them after the first Bicep apply (infra/README.md), only the images are built.
 # Manual only (owner, 20 Nov 2026): main merges many small PRs a day, so dev is deployed when the owner chooses.
 on:
   workflow_dispatch:
@@ -17,11 +19,7 @@ concurrency:
 
 env:
   IMAGES: ghcr.io/alfred-lucifer/credalent
-  RG: rg-medvya-dev-in
-  WEB: ca-aivera-web-dev
-  WORKER: ca-aivera-worker-dev
-  AI_SERVICE: ca-aivera-ai-dev
-  JOB: job-aivera-migrate-dev
+  RG: rg-credalent-nonprod
 
 jobs:
   # AIV-P1-093: only a commit whose pr run (the required checks) succeeded is deployed. Stops before building.
@@ -72,7 +70,20 @@ jobs:
 
   deploy:
     needs: images
-    if: github.ref == 'refs/heads/main' && vars.AZURE_CLIENT_ID != ''
+    # Environment variables are not visible to a job's `if`: the repository-level one stands for the first apply.
+    if: github.ref == 'refs/heads/main' && vars.AZURE_SUBSCRIPTION_ID != ''
+    # Dev first; fail-fast cancels test when dev fails, so test only ever runs what dev's smoke test passed.
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        target: [dev, test]
+    environment: ${{ matrix.target }}
+    env:
+      WEB: ca-credalent-web-${{ matrix.target }}
+      WORKER: ca-credalent-worker-${{ matrix.target }}
+      AI_SERVICE: ca-credalent-ai-${{ matrix.target }}
+      JOB: job-credalent-migrate-${{ matrix.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -161,7 +172,7 @@ jobs:
       - name: summary
         run: |
           {
-            echo "Deployed commit $GITHUB_SHA to Azure dev"
+            echo "Deployed commit $GITHUB_SHA to Azure ${{ matrix.target }}"
             echo "- web: $IMAGES/web:$GITHUB_SHA"
             echo "- worker: $IMAGES/worker:$GITHUB_SHA"
             echo "- ai-service: $IMAGES/ai-service:$GITHUB_SHA (if created)"

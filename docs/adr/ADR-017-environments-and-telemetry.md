@@ -1,6 +1,6 @@
 # ADR-017: Credalent's own environments in UAE North: non-prod (dev and test on one PostgreSQL server) and pilot
 
-- **Status:** Accepted, 29 Nov 2026, with the owner's written approval on #715. The owner decided the shape that day: one Credalent footprint, everything in UAE North, dev and test sharing one PostgreSQL server, the cheapest tiers, the old dev deleted rather than migrated. The owner's answers to the open questions and the build are AIV-P1-121 (#716).
+- **Status:** Accepted, 29 Nov 2026, with the owner's written approval on #715. The owner decided the shape that day: one Credalent footprint, everything in UAE North, dev and test sharing one PostgreSQL server, the cheapest tiers, the old dev deleted rather than migrated, and answered the open questions (the last section). Built in AIV-P1-121 (#716).
 - **Ticket:** AIV-P1-120 (#579), epic AIV-P1-E12 (#578).
 - **Supersedes:** [ADR-008](ADR-008-dev-environment-shares-medvya-dev.md) in full. **Revisits:** [ADR-011](ADR-011-dev-ai-in-uae-north-global.md) (point 4).
 
@@ -40,10 +40,10 @@ Dev holds synthetic data only (AGENTS.md 1.1), so nothing in it needs moving: th
 5. **One PostgreSQL server for dev and test.** Burstable B1ms, PostgreSQL 17 (ADR-001), 32 GB, private access through the VNet, Entra sign-in only, geo-redundancy off. Databases `credalent_dev` and `credalent_test`.
    - Applied migrations name the roles `aivera_migrator`, `aivera_app`, `aivera_relay` and `aivera_public`, and PostgreSQL roles are server-wide. So those four become **NOLOGIN group roles**, and each environment gets its own **login** roles mapped to its own managed identities (`credalent_dev_app`, `credalent_dev_migrator`, `credalent_dev_relay`, and the `credalent_test_*` set). Each login role is a member of its group role with `SET`, and each connection switches to the group role at start, so policies, grants and `current_user = 'aivera_public'` checks behave as today.
    - **`CONNECT` on each database is granted to that environment's login roles only, and is revoked from `PUBLIC`.** That grant is the isolation boundary between dev and test; the bootstrap prints, for every role, which databases it can reach.
-   - Per-role `CONNECTION LIMIT`s add up to less than B1ms's `max_connections` (50, minus Azure's reserved connections).
+   - Per-role `CONNECTION LIMIT`s add up to less than the server's `max_connections`: 70 on `Standard_B2ats_v2`, set in Bicep (the default is 25, 15 of them reserved for Azure), so each environment gets 23 app, 2 relay and 2 migrator connections.
    - Risks, accepted for synthetic data: one outage, one CPU-credit pool and one storage limit for both environments; a server restart or upgrade hits both; a wrong `GRANT CONNECT` to a group role breaks isolation (the bootstrap check catches it).
 
-6. **Per environment** (dev and test each): a Container Apps environment (workload-profiles type with the Consumption profile only, on a /27 subnet: a consumption-only environment needs a /23; no dedicated profile, so no management charge is expected; check that on the invoice of today's dev, which is the same type), web, worker, AI service and migrate job, managed identities, Key Vault, Application Insights, Service Bus Basic, a storage account, Communication Services email and the alerts. **Shared by both:** the VNet `vnet-credalent-nonprod` (subnets `snet-credalent-dev`, `snet-credalent-test`, `snet-credalent-nonprod-psql`), the PostgreSQL server, one Log Analytics workspace `log-credalent-nonprod` and the AI resource.
+6. **Per environment** (dev and test each): web, worker, AI service and migrate job, managed identities, Key Vault, Application Insights, Service Bus Basic, a storage account, Communication Services email and the alerts. **Shared by both:** one Container Apps environment `cae-credalent-nonprod` (workload profiles, Consumption only, on a /27; answer 8), the VNet `vnet-credalent-nonprod` (subnets `snet-credalent-nonprod`, `snet-credalent-nonprod-psql`), the PostgreSQL server, one Log Analytics workspace `log-credalent-nonprod` and the AI resource.
 
 7. **Cheapest tiers.** The web app and AI service scale to zero. Test's worker runs at `minReplicas 0` and is started by the test stage, so only dev's worker runs all month. Log Analytics has a daily cap of 0.15 GB, which keeps the month under the 5 GB free allowance. A monthly budget alert at $40 goes to the owner: below the always-on estimate on purpose, so drift towards it is noticed.
 
@@ -81,15 +81,26 @@ Nothing here can be free: a PostgreSQL server is the one fixed cost, and this su
 - Credalent pays for its own server, VNet and logs: about $18–30 a month instead of $8–13 on Medvya's.
 - The new environments come up first; the old dev is deleted only after (the runbook's preconditions), so dev is never down. The address changes, so the Entra and Google redirect URIs and `AUTH_URL` change with it.
 - Fresh secrets everywhere: `auth-secret`, `notifications-encryption-key` and `acs-webhook-key` are generated again, the Entra and Google client secrets and the GitHub App key are issued again at their source. Nothing encrypted under the old keys survives, which is fine: the data is reseeded.
-- Migrations stay PostgreSQL 16-compatible while any server runs 16: the old dev server until it is gone, and the pilot server, which `infra/modules/network.bicep` sets to 16, until it is upgraded.
+- Every new server, the pilot's too, is PostgreSQL 17 (`infra/modules/network.bicep`); migrations stay PostgreSQL 16-compatible only until the old dev server is gone.
+- B1ms is not offered for new servers in UAE North on this subscription (refused twice, 29 Nov 2026), so non-prod's server is `Standard_B2ats_v2` (2 burstable vCores at $0.02574 each an hour): about $38 a month instead of $15, which moves the totals above to about $40–60 always on and $30–40 on the cheapest setup.
 - In the same PR as acceptance, and only with the owner's written approval on it: AGENTS.md 1.10's exception names non-prod (dev and test) and this ADR; CLAUDE.md's "Current priority" no longer mentions Medvya dev; ADR-008's status becomes "Superseded by ADR-017"; ADR-011's status records the outcome of point 4.
 
-## Open questions for the owner
+## Owner's answers, 29 Nov 2026
 
-1. **AI deployment type for non-prod:** option (b), GlobalStandard (recommended), or (a) or (c) from point 4?
-2. **Who pays and which subscription:** the same Pay-As-You-Go "Subscription 1", or a new Credalent subscription (a clean bill, its own budget)?
-3. **Scheduled database stop:** stop nights and weekends (saves about $10 a month; Azure restarts a stopped server after 7 days, and CI and seed runs must start it first), or always on?
-4. **Service Bus:** one namespace per environment (as above) or one shared namespace with per-environment queues?
-5. **Test sign-in tenant:** test shares dev's new External ID tenant with its own app registration (as above), or a tenant of its own?
-6. **Tenant name:** a new `credalentdev` External ID tenant (as above), or keep `aiveradev` and delete only the Azure resources?
-7. **The pilot's sign-in tenant:** an External ID tenant for country AE keeps its directory data in Europe. The pilot's tenant holds real recruiter and candidate accounts (AGENTS.md 1.10), so it needs its own decision before the pilot is applied: a recorded exception, or another identity option.
+The owner delegated these ("choose best") and asked for nothing named aivera and for test to double as the demo. Built in AIV-P1-121 (#580).
+
+1. **AI:** option (b), GlobalStandard, one resource shared by dev and test. Claude models were checked the same day: Microsoft Foundry offers them only outside UAE North (East US 2, Sweden Central, global deployments). Claude Haiku 5.5 is about a quarter of gpt-4.1-mini's token price and Claude Sonnet 5.5 about five times it; a switch is its own ticket, with the eval set passing first (AGENTS.md 3.12).
+2. **Subscription:** the same Pay-As-You-Go "Subscription 1"; the budget alert watches non-prod.
+3. **Database stop:** none; always on, so CI, seeding and demos never wait for a start.
+4. **Service Bus:** one Basic namespace per environment (no base fee).
+5. **Test's tenant and worker:** test shares dev's sign-in tenant with its own redirect URI; test's worker stays on (one replica) because test is the demo, so uploads are processed while someone is watching. That replaces point 7's on-demand test worker and adds about $5–14 a month.
+6. **Tenant name:** a new External ID tenant `credalentdev`; `aiveradev` is deleted with the rest.
+7. **The pilot's tenant:** still open; decided before the pilot is applied.
+8. **One Container Apps environment for dev and test** (`cae-credalent-nonprod`), chosen the same day: every VNet-integrated environment brings a load balancer and an IP of its own, about $22 a month each, which the cost table above leaves out. Each environment's apps, identities, vault and database stay its own.
+9. **Models, tried the same day with the live eval set** (`pnpm ai:eval --live`, at most `liveTokenCap` tokens a run):
+   - `gpt-main` on **gpt-5.6-luna** (half gpt-4.1-mini's price) **failed**: `AiUnavailable` on 6 long `parseCv` and `mapToCompetency` cases (its reasoning tokens exceed limits set for gpt-4.1-mini), a `draftRequest` naming another person, and 4 of 5 `suggestQuestions` judged off the cited work. `gpt-main` stays gpt-4.1-mini.
+   - `gpt-judge` on **gpt-4.1-mini** (the owner's first choice for cost) passed answers built to fail on 4 of 16 judge cases, so non-prod's judge stays **gpt-4.1**: it costs only when an eval runs, so the runs are what to limit.
+   - gpt-5.6-terra and o3 for the comparison tasks, and Claude models (outside UAE North on Azure), are later tickets, each through the eval set first.
+10. **Budget:** $80 a month on the group (Bicep `budgetAmount`), emailing at 80% spent and at a forecast above 100%.
+
+Not renamed: the database group roles `aivera_app`, `aivera_migrator`, `aivera_relay` and `aivera_public`. Applied migrations, policies and grants name them; they are never shown to anyone. Renaming them is its own migration ticket.
