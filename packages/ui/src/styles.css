@@ -36,6 +36,12 @@
   --color-info-bg: var(--info-bg);
   --color-info-text: var(--info-text);
   --color-info-border: var(--info-border);
+  /* A workspace's accent (ADR-016): its logo tile and links only, never scores, evidence or status. */
+  --color-accent-teal: var(--accent-teal);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-mulberry: var(--accent-mulberry);
+  --color-accent-amber: var(--accent-amber);
+  --color-on-accent: var(--on-accent);
 
   --radius-tag: var(--radius-tag);
   --radius-control: var(--radius-control);

@@ -33,8 +33,11 @@ export type CandidateStore = {
   nameUnnamed(workspaceId: string, personId: string, name: string): Promise<boolean>;
   /** Sets the name of a person not merged into another; false, with nothing written, when there is no such person. */
   rename(workspaceId: string, personId: string, name: string): Promise<boolean>;
-  /** Each listed person's id and display name; ids the workspace does not have are left out. */
-  displayNames(workspaceId: string, personIds: string[]): Promise<{ id: string; displayName: string }[]>;
+  /** Each listed person's id, display name and emails; ids the workspace does not have are left out. */
+  displayNames(
+    workspaceId: string,
+    personIds: string[],
+  ): Promise<{ id: string; displayName: string; emails: string[] }[]>;
   /** Deletes every merge, person and identifier in the workspace; false, with nothing deleted, if any person is not synthetic. */
   deleteSyntheticPeople(workspaceId: string): Promise<boolean>;
 };

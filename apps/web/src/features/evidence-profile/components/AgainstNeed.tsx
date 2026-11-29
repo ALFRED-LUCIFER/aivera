@@ -2,7 +2,15 @@
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Card, NeedVsProvenBar } from '@credalent/ui';
-import { needSummary, RADAR, radarLabel, radarPoint, radarShape, type NeedRow } from '../domain/needs.ts';
+import {
+  claimedLevels,
+  needSummary,
+  RADAR,
+  radarLabel,
+  radarPoint,
+  radarShape,
+  type NeedRow,
+} from '../domain/needs.ts';
 
 // AIV-P1-044: "Against what the job needs" of the Candidate artboard (docs/01-design/artboards/Candidate.dc.html): the
 // heading and intro, the radar of proven, claimed and needed levels with its legend, then "At the needed level on 4 of 6
@@ -14,10 +22,13 @@ import { needSummary, RADAR, radarLabel, radarPoint, radarShape, type NeedRow } 
 //   artboard's "Proven 1 of 5, claimed 4, the job needs 2": it names its competency, so it reads alone;
 // - the rows and the radar's axes are in the order of "Competency by competency" (heaviest first, the rubric's order
 //   between equal weights), so the artboard's "Product judgement" before "Cost and reliability" can come out reversed;
-// - the radar's axis labels are the rubric's competency names on one or two lines of 18 characters, in ink, not the
+// - the radar's axis labels are the rubric's competency names on up to three lines of 18 characters, in ink, not the
 //   artboard's hand-shortened "LLM in production" or "Arabic NLP" in muted grey: nothing stores a short name, and a
-//   label must stay whole inside the chart in light and dark (AIV-P1-165 §11). A name too long for two lines ends in
-//   "…"; the full names are in the rows beside it and in the radar's text equivalent;
+//   label must stay whole inside the chart in light and dark (AIV-P1-165 §11, AIV-P1-172). The box is 20 taller than
+//   the artboard's to hold three lines. Each label is a tab stop with a title and accessible name in full (only a name
+//   too long for three lines ends in "…"), so the chart is a labelled group, not one image;
+// - the dashed "Claimed" outline is drawn at max(proven, claimed) on every axis, with a dot where the claim is above
+//   what is proven (AIV-P1-172): the artboard draws only claims above proven, so it has no dots;
 // - the radar's text equivalent says "6 competencies", not "six target competencies", and names each competency with
 //   all three of its levels, not three separate lists: one message that reads right for any number of them;
 // - with fewer than three competencies there is no radar, legend or "proven shape" sentence: two axes enclose no
@@ -39,7 +50,9 @@ function Radar({ rows }: { rows: readonly NeedRow[] }) {
   return (
     <svg
       viewBox={`0 0 ${RADAR.width} ${RADAR.height}`}
-      role="img"
+      // A group, not an image: its axis labels are tab stops (AIV-P1-172). The label still names every competency.
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG chart has no HTML grouping tag
+      role="group"
       aria-label={t('radar', { count: n, levels: rows.map((row) => t('bar', row)).join('; ') })}
       className="block h-auto w-full max-w-130"
     >
@@ -74,7 +87,7 @@ function Radar({ rows }: { rows: readonly NeedRow[] }) {
         className="stroke-text-3"
       />
       <polygon
-        points={radarShape(rows.map((row) => row.claimed))}
+        points={radarShape(claimedLevels(rows))}
         fill="none"
         strokeWidth="1.5"
         strokeDasharray="4 4"
@@ -87,27 +100,43 @@ function Radar({ rows }: { rows: readonly NeedRow[] }) {
         className="fill-text/12 stroke-text"
       />
       {rows.map((row, i) => {
+        if (row.claimed <= row.proven) return null;
+        const [x, y] = radarPoint(i, n, (row.claimed / RADAR.levels) * RADAR.r);
+        return <circle key={row.competencyId} cx={x} cy={y} r="3.5" className="fill-text-2" />;
+      })}
+      {rows.map((row, i) => {
         // 24 past the outer ring, and 5 down so the text's middle, not its baseline, sits on the axis.
         const [x, y] = radarPoint(i, n, RADAR.r + 24);
         const side = Math.round(x - RADAR.cx);
         const lines = radarLabel(row.name);
-        // Two lines are centred on the axis, 16 apart; above the centre they grow upward, away from the rings.
+        // Lines are 16 apart and centred on the axis; above the centre they grow upward, away from the rings.
         const first = y + 5 - (lines.length - 1) * (y < RADAR.cy ? 16 : y > RADAR.cy ? 0 : 8);
+        const anchor = side === 0 ? 'middle' : side > 0 ? 'start' : 'end';
         return (
-          <text
+          <g
             key={row.competencyId}
-            // Logical anchors would flip with the page's direction; the chart's geometry does not.
-            textAnchor={side === 0 ? 'middle' : side > 0 ? 'start' : 'end'}
-            direction="ltr"
-            fontSize="13"
-            className="fill-text"
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG label has no HTML tag; ARIA img names it
+            role="img"
+            aria-label={row.name}
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the axis label is reachable so its full name is announced (AIV-P1-172)
+            tabIndex={0}
+            className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
-            {lines.map((line, at) => (
-              <tspan key={`${at}:${line}`} x={x} y={first + at * 16}>
-                {line}
-              </tspan>
-            ))}
-          </text>
+            <title>{row.name}</title>
+            <text
+              // Logical anchors would flip with the page's direction; the chart's geometry does not.
+              textAnchor={anchor}
+              direction="ltr"
+              fontSize="13"
+              className="fill-text"
+            >
+              {lines.map((line, at) => (
+                <tspan key={`${at}:${line}`} x={x} y={first + at * 16}>
+                  {line}
+                </tspan>
+              ))}
+            </text>
+          </g>
         );
       })}
     </svg>
@@ -164,6 +193,7 @@ export function AgainstNeed({ rows }: { rows: readonly NeedRow[] }) {
                   aboveLabel={t('score.aboveNeed')}
                   meetsLabel={t('score.meetsNeed')}
                   shortLabel={(short, claimed) => t(claimed ? 'score.shortClaimed' : 'score.short', { short })}
+                  partlyLabel={(short) => t('score.shortPartlyClaimed', { short })}
                   unavailableLabel={t('score.unavailable')}
                 />
               </li>

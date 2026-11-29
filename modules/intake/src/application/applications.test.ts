@@ -16,7 +16,9 @@ function setup(authorize: Ports['authorize']) {
     { applicationId: 'a2', personId: 'p2', stage: 'new', receivedAt: at, source: 'email' },
     { applicationId: 'a1', personId: 'p1', stage: 'new', receivedAt: at, source: 'linkedin' },
   ]);
-  const displayNames = vi.fn<Ports['displayNames']>(async () => [{ id: 'p1', displayName: 'Sara Al Qahtani' }]);
+  const displayNames = vi.fn<Ports['displayNames']>(async () => [
+    { id: 'p1', displayName: 'Sara Al Qahtani', emails: [] },
+  ]);
   const useCases = applicationUseCases({
     storeFor: () => ({ listForJob }) as unknown as IntakeStore,
     publishApplicationReceived: vi.fn(),

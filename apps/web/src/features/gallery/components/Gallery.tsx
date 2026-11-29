@@ -22,6 +22,7 @@ import {
 import { sample } from '../domain/sample.ts';
 import { Section } from './Section.tsx';
 import { EvidenceSections } from './EvidenceSections.tsx';
+import { BrandSection } from './BrandSection.tsx';
 import { UploadSection } from './UploadSection.tsx';
 import { WorkflowSections, type WorkflowProps } from './WorkflowSections.tsx';
 
@@ -210,6 +211,7 @@ export function Gallery({ theme, onThemeChange, toastOpen, onToastOpenChange, ..
         <EvidenceSections />
         <WorkflowSections {...workflow} />
         <UploadSection />
+        <BrandSection />
       </main>
     </ToastProvider>
   );

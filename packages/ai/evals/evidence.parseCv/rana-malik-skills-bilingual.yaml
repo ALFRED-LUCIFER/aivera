@@ -1,0 +1,70 @@
+# Rana Malik's skills list ends with the single word "bilingual" (AIV-P1-172, from the 29 Nov dev dry run). A one-word
+# skills-list token is a skill mention, never a statement: the evidence module keeps skills as mentions that are never
+# mapped to a competency (CV_SKILL_LIMIT), so it never becomes a claim for "Arabic language proficiency" or an evidence
+# request item. Synthetic.
+id: rana-malik-skills-bilingual
+people: ['Rana Malik']
+sources:
+  - id: S1
+    kind: cv
+    text: 'Rana Malik
+
+      Product Engineer, A travel marketplace, Feb 2021 - Present
+
+      Led the switch to a smaller support model and measured a 30% drop in handling time.
+
+      Skills: Python, SQL, bilingual'
+expected:
+  match:
+    skills[*].skill: [Python, SQL]
+  text:
+    - path: statements[*].text
+      none: [bilingual]
+    - path: workHistory[*].role
+      none: [bilingual]
+recorded:
+  promptVersion: evidence.parseCv@5
+  promptHash: c0401b236306
+  output:
+    contact:
+      emails: []
+      phones: []
+    workHistory:
+      - role: Product Engineer, A travel marketplace
+        dates: Feb 2021 - Present
+        citations:
+          - sourceId: S1
+            quote: Product Engineer, A travel marketplace, Feb 2021 - Present
+            start: 11
+            end: 69
+        claim: true
+    skills:
+      - skill: Python
+        citations:
+          - sourceId: S1
+            quote: 'Skills: Python, SQL, bilingual'
+            start: 154
+            end: 184
+        claim: true
+      - skill: SQL
+        citations:
+          - sourceId: S1
+            quote: 'Skills: Python, SQL, bilingual'
+            start: 154
+            end: 184
+        claim: true
+      - skill: bilingual
+        citations:
+          - sourceId: S1
+            quote: 'Skills: Python, SQL, bilingual'
+            start: 154
+            end: 184
+        claim: true
+    statements:
+      - text: Led the switch to a smaller support model and measured a 30% drop in handling time.
+        citations:
+          - sourceId: S1
+            quote: Led the switch to a smaller support model and measured a 30% drop in handling time
+            start: 70
+            end: 152
+        claim: true

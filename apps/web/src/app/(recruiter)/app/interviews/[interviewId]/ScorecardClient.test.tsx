@@ -316,6 +316,17 @@ describe('Scenario: Rate only what was tested (AIV-P1-165 §12)', () => {
     // "Submit scorecard" waits for the preview of the ratings (AIV-P2-006).
     await within(effectCard()).findByText('Evidence score 55 to 67, out of 100.');
     await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));
+    // AIV-P1-172 "A scorecard with unrated competencies asks first": nothing is submitted until "Submit anyway".
+    // SAFETY: mutation check: dropped the unrated check from submit -> this test failed (submitted without asking)
+    expect(screen.getByRole('alert').textContent).toBe(
+      '1 of 2 competencies is not rated. Submit anyway?Rate themSubmit anyway',
+    );
+    expect(fake.submit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Rate them' }));
+    expect(screen.queryByText(/not rated/)).toBeNull();
+    expect(fake.submit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));
+    await user.click(screen.getByRole('button', { name: 'Submit anyway' }));
     expect(await screen.findByText(UPDATED)).toBeTruthy();
     expect(screen.queryByText(BLOCKED)).toBeNull();
     expect(fake.submit).toHaveBeenCalledWith({ interviewId: data().interviewId, previewId: 'p-medium' });
@@ -332,6 +343,7 @@ describe('Scenario: Rate only what was tested (AIV-P1-165 §12)', () => {
     await user.click(within(rating('Retrieval and evaluation')).getByRole('radio', { name: 'Not shown' }));
     await within(effectCard()).findByText('Evidence score stays 55 of 100.');
     await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));
+    await user.click(screen.getByRole('button', { name: 'Submit anyway' }));
     expect(await screen.findByText(UPDATED)).toBeTruthy();
     expect(screen.queryByText(NO_NOTE)).toBeNull();
   });

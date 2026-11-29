@@ -219,7 +219,7 @@ for (const theme of themes) {
       // The radar's labels are whole inside the chart: none cut off at its edge, none shortened.
       // SAFETY: mutation check: `LABEL_LINE` raised to 60, so no label wraps -> this check failed ("Evaluation design
       // and measurement" ran past the chart's right edge).
-      const radar = page.getByRole('img', { name: /^Radar of 6 competencies/ });
+      const radar = page.getByRole('group', { name: /^Radar of 6 competencies/ });
       await expect(radar).toBeVisible();
       const outside = await radar.evaluate((svg) => {
         const box = svg.getBoundingClientRect();
@@ -324,6 +324,8 @@ test('Scenario: Choose for interview from the profile, then schedule and start t
   const submit = page.getByRole('button', { name: 'Submit scorecard' });
   await expect(submit).toBeEnabled();
   await submit.click();
+  // "Cost and reliability" stays a gap: the person confirms that (AIV-P1-172).
+  await page.getByRole('button', { name: 'Submit anyway' }).click();
   await expect(page.getByText('This scorecard is submitted. It can no longer change.')).toBeVisible();
   await expect(page.getByText(/^Write what you saw or heard before submitting/)).toHaveCount(0);
   expect(await messagesQueued()).toBe(queued);

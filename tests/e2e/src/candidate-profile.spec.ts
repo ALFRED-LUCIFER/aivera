@@ -215,7 +215,7 @@ for (const theme of themes) {
     }
     // The radar says the same in words, and the verdict is never colour alone: each chip carries an icon.
     await expect(
-      section.getByRole('img', {
+      section.getByRole('group', {
         name: `Radar of 6 competencies. ${rows.map(([n, , , b]) => `${n}: ${b}`).join('; ')}`,
       }),
     ).toBeVisible();

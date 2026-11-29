@@ -40,20 +40,22 @@ export default async function SettingsPage() {
     <>
       <PageHeader title={t('shell.nav.settings')} />
       <p className="-mt-3 mb-6 max-w-prose text-body text-text-2">{t('settings.intro')}</p>
-      {(agency || members) && (
-        <nav aria-label={t('settings.sections')} className="mb-6 flex gap-4">
-          {members && (
-            <Link href="/app/settings/members" className="font-semibold text-text underline underline-offset-2">
-              {t('settings.membersLink')}
-            </Link>
-          )}
-          {agency && (
-            <Link href="/app/settings/clients" className="font-semibold text-text underline underline-offset-2">
-              {t('settings.clientsLink')}
-            </Link>
-          )}
-        </nav>
-      )}
+      <nav aria-label={t('settings.sections')} className="mb-6 flex gap-4">
+        {/* AIV-P2-077: every member reads the branding; only an admin changes it. */}
+        <Link href="/app/settings/branding" className="font-semibold text-text underline underline-offset-2">
+          {t('settings.brandingLink')}
+        </Link>
+        {members && (
+          <Link href="/app/settings/members" className="font-semibold text-text underline underline-offset-2">
+            {t('settings.membersLink')}
+          </Link>
+        )}
+        {agency && (
+          <Link href="/app/settings/clients" className="font-semibold text-text underline underline-offset-2">
+            {t('settings.clientsLink')}
+          </Link>
+        )}
+      </nav>
       <SettingsClient {...form} />
     </>
   );

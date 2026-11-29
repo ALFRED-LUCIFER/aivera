@@ -104,6 +104,10 @@ export type ScorecardHandlers = {
   onRecommend: (recommendation: Recommendation) => void;
   onSaveAndClose: () => void;
   onSubmit: () => void;
+  /** "3 of 7 competencies are not rated. Submit anyway?" while it waits for the person (AIV-P1-172); null otherwise. */
+  unrated: { count: number; of: number } | null;
+  onRateThem: () => void;
+  onSubmitAnyway: () => void;
 };
 
 export type ScorecardView =
@@ -264,6 +268,20 @@ export function Scorecard({
                     <p role="alert" className="text-body font-medium text-text">
                       {t('scorecard.rateOrMark')}
                     </p>
+                  )}
+                  {view.unrated && (
+                    // Nothing is submitted until "Submit anyway": an unrated competency stays a gap (AIV-P1-172).
+                    <div role="alert" className="flex flex-col gap-2.5 rounded-control border border-border-strong p-3">
+                      <p className="text-body font-medium text-text">{t('scorecard.unrated.ask', view.unrated)}</p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button variant="secondary" onClick={view.onRateThem}>
+                          {t('scorecard.unrated.rateThem')}
+                        </Button>
+                        <Button variant="ghost" onClick={view.onSubmitAnyway}>
+                          {t('scorecard.unrated.submitAnyway')}
+                        </Button>
+                      </div>
+                    </div>
                   )}
                   {view.previewBlock && (
                     <p id="submit-waits" className="text-meta text-text">

@@ -67,3 +67,13 @@ Sign in with MFA (`az login`, then `az account set -s <subscription>`).
 ## Later deploys
 
 Run `deploy-dev` for the commit first (it builds the images), then `deploy-pilot` from `main` and approve. Re-apply the Bicep only when `infra/` changes, with `IMAGE_TAG` set to the commit running now (`az containerapp show -g rg-credalent-pilot -n ca-credalent-web-pilot --query 'properties.template.containers[0].image' -o tsv`), so the apply moves nothing.
+
+## Workspace branding and sending domains (ADR-016)
+
+Every step here is the owner's: DNS, Key Vault and Bicep are never run by an agent (CLAUDE.md 7). None is needed for what AIV-P2-077 built (the name, logo and accent in Settings and on the decision pack): logos use the existing private storage and the existing app routes. The steps below wait on the open decisions in [ADR-016](../adr/ADR-016-workspace-branding.md) points 2, 4, 5 and 6; do each only once its decision is recorded on #519.
+
+1. **Platform sending domain (point 4).** Bicep: add a `CustomerManaged` domain beside `AzureManagedDomain` in `infra/modules/communication.bicep`, link it in `linkedDomains`, and add its sender username. DNS (the platform's zone): the ownership TXT, SPF TXT and both DKIM CNAME records the portal shows for the domain, then a `_dmarc` TXT record with `p=quarantine` or stricter. Verify each record in the portal, then change the worker's `emailSender` output to the new address and re-apply.
+2. **Logo in emails (point 2).** Bicep, depending on the option chosen: a public read-only `logos` container (and `allowBlobPublicAccess` on the account) or a separate logos-only storage account in UAE North, or nothing for the app-route and attachment options. No Key Vault secret: the app identity writes with its role.
+3. **A workspace's own sending domain (point 5).** Per customer: Bicep adds the domain under the Email Communication Service and links it; the customer's DNS administrator adds the ownership TXT, SPF TXT, two DKIM CNAME and `_dmarc` records; the owner verifies them in the portal. Until verified, that workspace sends from the platform domain.
+4. **Candidate page address (point 6).** Subdomains: a wildcard DNS record to the web app and a wildcard certificate imported into Key Vault and bound in `infra/modules/web.bicep`. Paths: nothing.
+5. **A customer's own domain (point 6).** Per customer: the customer adds a CNAME to the web app's FQDN and the `asuid.<host>` TXT record with the app's verification id; Bicep adds the hostname to the web app's ingress with a managed certificate.

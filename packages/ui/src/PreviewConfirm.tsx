@@ -31,7 +31,8 @@ export type PreviewConfirmProps = {
   /**
    * The only path that applies the change. Called at most once until it rejects; after it resolves the preview stays
    * pending until the caller closes or replaces it. It must settle: reject on a timeout, or the preview cannot be
-   * dismissed.
+   * dismissed. Resolving to `false` means nothing was tried (the body is not complete, such as a required reason left
+   * empty, which the caller now shows): the card is ready again at once, with no error (AIV-P1-172).
    */
   onConfirm: () => unknown;
   onEdit?: () => void;
@@ -62,8 +63,11 @@ function usePreviewConfirm(onConfirm: () => unknown, active = true) {
     try {
       // shortcut: callers must reject on timeout; otherwise the card stays pending and cannot be dismissed. Add a
       // timeout here if a caller cannot guarantee one.
-      await onConfirm();
       // Stays pending on success, so the change cannot be sent twice; the caller closes or replaces the card.
+      if ((await onConfirm()) === false) {
+        busy.current = false;
+        setPending(false);
+      }
     } catch {
       busy.current = false;
       setPending(false);

@@ -255,6 +255,13 @@ test('Scenario: A decision can be recorded on the pilot path, by keyboard, and n
   }).toPass();
   await expect(naming).toContainText('Nothing changes until you confirm.');
   await expect(naming.getByRole('textbox', { name: /^Reason/ })).toBeFocused();
+  // AIV-P1-172 "Give a reason waits for the person": none on opening, and only after choosing Confirm with it empty.
+  await expect(naming.getByText('Give a reason', { exact: true })).toHaveCount(0);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(naming.getByRole('alert')).toHaveText('Give a reason');
+  await page.keyboard.press('Shift+Tab');
+  await expect(naming.getByRole('textbox', { name: /^Reason/ })).toBeFocused();
   await page.keyboard.type(NAMING);
   await page.keyboard.press('Tab');
   await expect(naming.getByRole('button', { name: 'Become hiring owner' })).toBeFocused();

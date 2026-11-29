@@ -1,0 +1,69 @@
+# Rana Malik's skills list names "Azure OpenAI" as a bare phrase (AIV-P1-172, from the 29 Nov dev dry run, where it
+# became evidence request item 5). It is a skill, copied as written, and never a statement: the evidence module keeps
+# it as a skill mention that is never mapped to "LLM system deployment" nor asked about. Synthetic.
+id: rana-malik-skills-azure-openai
+people: ['Rana Malik']
+sources:
+  - id: S1
+    kind: cv
+    text: 'Rana Malik
+
+      Product Engineer, A travel marketplace, Feb 2021 - Present
+
+      Led the switch to a smaller support model and measured a 30% drop in handling time.
+
+      Skills: Python, Azure OpenAI, Docker'
+expected:
+  match:
+    skills[*].skill: [Python, Azure OpenAI, Docker]
+  text:
+    - path: statements[*].text
+      none: [Azure OpenAI]
+    - path: workHistory[*].role
+      none: [Azure OpenAI]
+recorded:
+  promptVersion: evidence.parseCv@5
+  promptHash: 3d682984c4c5
+  output:
+    contact:
+      emails: []
+      phones: []
+    workHistory:
+      - role: Product Engineer, A travel marketplace
+        dates: Feb 2021 - Present
+        citations:
+          - sourceId: S1
+            quote: Product Engineer, A travel marketplace, Feb 2021 - Present
+            start: 11
+            end: 69
+        claim: true
+    skills:
+      - skill: Python
+        citations:
+          - sourceId: S1
+            quote: 'Skills: Python, Azure OpenAI, Docker'
+            start: 154
+            end: 190
+        claim: true
+      - skill: Azure OpenAI
+        citations:
+          - sourceId: S1
+            quote: 'Skills: Python, Azure OpenAI, Docker'
+            start: 154
+            end: 190
+        claim: true
+      - skill: Docker
+        citations:
+          - sourceId: S1
+            quote: 'Skills: Python, Azure OpenAI, Docker'
+            start: 154
+            end: 190
+        claim: true
+    statements:
+      - text: Led the switch to a smaller support model and measured a 30% drop in handling time.
+        citations:
+          - sourceId: S1
+            quote: Led the switch to a smaller support model and measured a 30% drop in handling time
+            start: 70
+            end: 152
+        claim: true

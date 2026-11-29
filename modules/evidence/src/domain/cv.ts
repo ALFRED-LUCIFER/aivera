@@ -14,62 +14,107 @@ import { isGitHubLogin, parseRepositoryUrl } from './repository.ts';
 export const CV_PARSE_STATUSES = ['pending', 'waiting', 'parsed', 'unreadable', 'refused', 'failed'] as const;
 export type CvParseStatus = (typeof CV_PARSE_STATUSES)[number];
 /**
- * A parse still `pending` this long after it was asked for lost its last delivery (only the last one writes `failed`),
- * so it is shown as failed and may be retried (AIV-P1-165). Well past a scan's wait and a delivery's ten tries.
+ * A parse still `pending` this long after it was asked for is shown as failed and may be retried (AIV-P1-165, 10 minutes
+ * since AIV-P1-172): usually its last delivery was lost, since only the last one writes `failed`.
+ * shortcut: ten slow deliveries (each up to the 2.5-minute analysis limit, plus back-off) or a long scan can outlast it,
+ * so "Try again" may be offered while a delivery is still in flight; the status guards make the second read a no-op
+ * (cv-parse.test.ts). Store each delivery's start and time out from the last one if pilot recruiters see it.
  */
-export const PARSE_GIVE_UP_MS = 30 * 60_000;
+export const PARSE_GIVE_UP_MS = 10 * 60_000;
 
 // Heading and title words that are never part of a name. Words that are also real name parts ("Key", "Work", "Abu")
 // stay out: a two-word heading is caught by its other word ("Key Achievements", "Work History", "Abu Dhabi").
 const NOT_A_NAME =
   /\b(curriculum|vitae|resume|résumé|cv|profile|summary|contact|about|personal|experience|education|skills|objective|engineer|developer|manager|designer|analyst|scientist|consultant|architect|director|lead|senior|junior|intern|specialist|officer|tester|qa|software|product|project|technical|professional|career|employment|history|achievements|competencies|qualifications|certifications|projects|languages|references|details|united|emirates|arab|saudi|kingdom|dubai|riyadh|dhabi)\b/iu;
-const PARTICLE = /^(?:bin|bint|ben|ibn|van|von|de|del|da|di|al|el)$/u;
+const PARTICLE = /^(?:bin|bint|ben|ibn|van|von|de|del|da|di|al|el|abu)$/u;
 const NAME_WORD = /^(?!\p{Ll})\p{L}[\p{L}\p{M}'’.-]*$/u;
 
-/** What may follow the name on its line, after a spaced dash, bar or dot: "Priya Nair – Senior AI Engineer". */
-const AFTER_NAME = /\s+[–—|·•-]\s+/u;
-/** Particles that stay in lower case when a name written in capitals is put in name case: "TARIQ BIN NASSER". */
+/**
+ * What may follow the name on its line: a spaced dash, bar or dot ("Priya Nair – Senior AI Engineer"), a comma ("Sara
+ * Al Qahtani, Senior AI Engineer"), or a tab or wide gap, as a table or header row reads ("Sara Al Qahtani   sara@…").
+ */
+const AFTER_NAME = /\s+[–—|·•-]\s+|,|\t|\s{2,}/u;
+/** A note in brackets beside the name, such as pronouns: "Sara Al Qahtani (she/her)". */
+const BRACKETED = /\s*\([^)]*\)/gu;
+/** Lines read for the name: a header of address and contact lines can come first. */
+const NAME_LINES = 8;
+/** Particles that stay in lower case inside a name: "TARIQ BIN NASSER" -> "Tariq bin Nasser". */
 const LOWER_PARTICLE = /^(?:bin|bint|ben|ibn|van|von|de|del|da|di)$/u;
+/** Particles that keep only their first letter capitalised inside a name: "Sara AL Qahtani" -> "Sara Al Qahtani". */
+const CAPITAL_PARTICLE = /^(?:al|el|abu)$/u;
 
-/** "MARIA SANTOS" -> "Maria Santos", "O'BRIEN-AL NUAIMI" -> "O'Brien-Al Nuaimi"; a name not all in capitals is kept. */
-// shortcut: capitals inside a part are lost ("MCDONALD" -> "Mcdonald"); the recruiter corrects the name on the profile.
-const nameCase = (name: string) =>
-  name === name.toUpperCase()
-    ? name
-        .toLowerCase()
-        .split(' ')
-        .map((word) => (LOWER_PARTICLE.test(word) ? word : word.replace(/(^|[-'’])\p{L}/gu, (c) => c.toUpperCase())))
-        .join(' ')
-    : name;
+const capitalise = (word: string) => word.toLowerCase().replace(/(^|[-'’])\p{L}/gu, (c) => c.toUpperCase());
 
 /**
- * The applicant's name, read locally from the first lines of the CV (two to four words of letters, none starting in
- * lower case), so it is known before any text goes to the model (AIV-P1-090). A section heading is never the name, what
+ * "MARIA SANTOS" -> "Maria Santos", "huda al mansoori" -> "Huda Al Mansoori", "O'BRIEN-AL NUAIMI" -> "O'Brien-Al
+ * Nuaimi"; a name in mixed case keeps its words, but a particle between its first and last word is put in particle
+ * case wherever it is (AIV-P1-172: "Sara AL Qahtani" -> "Sara Al Qahtani").
+ */
+// shortcut: capitals inside a part are lost ("MCDONALD" -> "Mcdonald"); the recruiter corrects the name on the profile.
+const nameCase = (name: string) => {
+  const recase = name === name.toUpperCase() || name === name.toLowerCase();
+  return name
+    .split(' ')
+    .map((word, i, words) => {
+      const lower = word.toLowerCase();
+      if (i > 0 && i < words.length - 1 && LOWER_PARTICLE.test(lower)) return lower;
+      if (i > 0 && i < words.length - 1 && CAPITAL_PARTICLE.test(lower)) return capitalise(lower);
+      return recase ? (LOWER_PARTICLE.test(lower) ? lower : capitalise(word)) : word;
+    })
+    .join(' ');
+};
+
+/**
+ * The words of a line before its first heading or title word, so a name with its title beside it on one line, as a
+ * layout read can join them ("Sara Al Qahtani Senior AI Engineer"), is still the name; a heading alone leaves nothing.
+ */
+const beforeTitle = (line: string) => {
+  const words = line.split(/\s+/);
+  const at = words.findIndex((w) => NOT_A_NAME.test(w));
+  return (at < 0 ? words : words.slice(0, at)).join(' ');
+};
+
+/**
+ * The applicant's name, read locally from the first lines of the CV (two to five words of letters, none starting in
+ * lower case, before any title, contact detail or bracketed note on the line, AIV-P1-172), so it is known before any text goes to the model (AIV-P1-090). A section heading is never the name, what
  * follows the name on its line after a spaced dash or bar is cut, and a name in capitals is put in name case
  * (AIV-P1-165 §8). Null when no line looks like a name.
  */
-// shortcut: a name that does not start one of the first six lines is not found (the parse then fails closed), and a
-// non-name line of two to four capitalised words that avoids the deny list above can be taken for one (it then renames the
-// applicant and redacts the wrong words; the recruiter corrects it on the profile, AIV-P1-165); upgrade to
+// shortcut: a name that does not start one of the first eight lines is not found (the parse then fails closed), and a
+// non-name line of two to five capitalised words that avoids the deny list above can be taken for one (it then renames the
+// applicant and redacts the wrong words; the recruiter corrects it on the profile, AIV-P1-165), as can a first line in
+// lower case of two to four words (AIV-P1-172); upgrade to
 // corroborating the name with the CV's email address, or a name-only pass, if pilot CVs show either.
 export function nameFromCv(text: string): string | null {
   const lines = text
     .split('\n')
-    .map((l) => l.trim().split(AFTER_NAME)[0] ?? '')
+    .map((l) => l.trim())
     .filter(Boolean)
-    .slice(0, 6);
-  const line = lines.find((l) => {
+    .slice(0, NAME_LINES);
+  // A line in lower case is taken only as the CV's first line ("huda al mansoori"): lower down it is more often a
+  // sentence than a name (AIV-P1-172).
+  const cased = lines.map((raw, i) => {
+    const l = beforeTitle(
+      raw
+        .replace(/^[#*\s]+|\*+$/gu, '')
+        .replace(BRACKETED, '')
+        .trim()
+        .split(AFTER_NAME)[0] ?? '',
+    );
+    return i > 0 && l === l.toLowerCase() ? l : nameCase(l.split(/\s+/).join(' '));
+  });
+  const line = cased.find((l) => {
     const words = l.split(/\s+/);
     return (
       words.length >= 2 &&
-      words.length <= 4 &&
+      words.length <= 5 &&
       !NOT_A_NAME.test(l) &&
       NAME_WORD.test(words[0] ?? '') &&
       NAME_WORD.test(words.at(-1) ?? '') &&
       words.every((w) => NAME_WORD.test(w) || PARTICLE.test(w))
     );
   });
-  return line ? nameCase(line.split(/\s+/).join(' ')) : null;
+  return line ?? null;
 }
 
 /** Why a note was raised: `detectUnusualContent`'s reasons and `hidden_text` (below). */
@@ -79,6 +124,17 @@ export type NoteReason = UnusualContent['reason'];
 /** The citation label of a CV source; an item's span reads "page N", so the screen shows "CV, page N". */
 export const CV_LABEL = 'CV';
 export const CV_LIMIT = 'CV statement only; nothing to inspect yet.';
+/**
+ * A skills-list token ("bilingual", "Azure OpenAI"): a skill mention, not a claim to prove (AIV-P1-172). It is kept on
+ * the profile but never mapped to a competency (`isSkillMention`), so it never widens a claimed range or becomes an
+ * evidence request item.
+ */
+// Stored discriminator: never reword. `isSkillMention` compares stored items' limit with it, so a new wording would map
+// every skill stored before it again (domain/cv.test.ts pins it).
+// shortcut: the skill flag is the limit text, not a column; add an item kind column if another kind needs one.
+export const CV_SKILL_LIMIT = 'Skill listed on the CV; a mention, not a claim to prove.';
+/** True for a CV item that is a skills-list token: the mapping leaves it out (AIV-P1-172). */
+export const isSkillMention = (item: { limit: string }) => item.limit === CV_SKILL_LIMIT;
 
 type Span = { offset: number; length: number };
 
@@ -363,7 +419,7 @@ export function cvClaims(
     phones: extraction.contact.phones.filter((p) => p && text.includes(p)),
   };
   const contacts = [...contact.emails, ...contact.phones];
-  const found: Located[] = [];
+  const found: (Located & { skill?: true })[] = [];
   // A statement repeating the CV's own contact is dropped whole: contact goes to the candidate record only (AIV-P1-080).
   for (const s of extraction.statements.filter((statement) => !contacts.some((c) => statement.text.includes(c))))
     for (const c of s.citations.slice(0, 1)) found.push({ value: c.quote, ...c });
@@ -377,13 +433,14 @@ export function cvClaims(
   const skills = extraction.skills.flatMap((s) =>
     s.citations.slice(0, 1).flatMap((c) => inSource(text, s.skill, c.start, c.end) ?? []),
   );
-  found.push(
+  const mentions = [
     ...skills,
     ...restoreSkills(
       text,
       skills.map((s) => s.value),
     ),
-  );
+  ].map((m) => ({ ...m, skill: true as const }));
+  found.push(...mentions);
 
   const seen = new Set<string>();
   const claims = found
@@ -396,7 +453,7 @@ export function cvClaims(
       excerptSpan: pageSpan(layout, f.start),
       provenance: 'claim',
       strength: 'claim',
-      limit: CV_LIMIT,
+      limit: f.skill ? CV_SKILL_LIMIT : CV_LIMIT,
     }));
   return { claims, contact };
 }

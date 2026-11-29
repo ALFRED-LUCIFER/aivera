@@ -120,7 +120,8 @@ export interface IntakeContract {
   startSheetImport(ctx: WorkspaceContext, input: { jobId: string; fileId: string }): Promise<{ sheetImportId: string }>;
   /**
    * The member's own sheet import: its status, header row, the mapping (proposed until confirmed) and, once checked,
-   * its rows (a person, or a row number and its problem with no value). Another member's, or another workspace's, is
+   * its rows (a person, or a row number and its problem with no value; `on_job` for a row whose email, ignoring case, is
+   * already a person with an application on this job, AIV-P1-172). Another member's, or another workspace's, is
    * `IntakeError('sheet_not_found')`.
    */
   getSheetImport(ctx: WorkspaceContext, sheetImportId: string): Promise<SheetImportView>;
@@ -131,7 +132,8 @@ export interface IntakeContract {
    */
   confirmSheetMapping(ctx: WorkspaceContext, input: { sheetImportId: string; mapping: SheetMapping }): Promise<void>;
   /**
-   * "Add N people to this job": every row with a name and a valid email, with source `spreadsheet`, under one batch and
+   * "Add N people to this job": every row with a name and a valid email whose person is not already on the job (checked
+   * again here, AIV-P1-172), with source `spreadsheet`, under one batch and
    * its confirmation (`receiveBatch`, audited last). Throws `IntakeError` `sheet_not_ready` (not checked yet, already
    * added, or nobody to add) and `receiveBatch`'s refusals, writing nothing.
    */

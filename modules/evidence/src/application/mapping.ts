@@ -14,6 +14,7 @@ import {
   type RuleLink,
 } from '../domain/corroboration.ts';
 import type { EvidenceItem, SourceKind } from '../domain/evidence.ts';
+import { isSkillMention } from '../domain/cv.ts';
 import { groupOrigins } from '../domain/fingerprint.ts';
 import {
   findGaps,
@@ -255,11 +256,15 @@ export async function mapEvidence(
   const grades = await reads.listGrades(workspaceId, candidateId, rubric.id);
 
   const bySource = new Map<string, EvidenceItemView[]>();
+  // shortcut: every run maps all the candidate's sources again, so a new source (a repository the CV links, a merge)
+  // can move a CV claim's level by the model's answer alone (the dev dry run's "up to 49" to 42, AIV-P1-172; audited as
+  // `cause: evidence`); keep earlier links for unchanged sources if pilot recruiters see scores move this way.
   for (const i of await ports.storeFor(tx).list(workspaceId, { candidateId, unmapped: true }, null))
     // SAFETY: an interviewer's summary is linked by the person who confirmed it (AIV-P1-115); mapped again, the model
     // could link it to a competency nobody confirmed and re-score with no preview or audit (AGENTS.md 1.5). An
     // interview note recorded with no link (the dev seed's "Round 1 notes") is mapped like any other source.
-    if (i.source.kind !== 'interview_note' || i.competencies.length === 0)
+    // A skills-list token is a skill mention, not a claim to prove: never mapped (AIV-P1-172).
+    if ((i.source.kind !== 'interview_note' || i.competencies.length === 0) && !isSkillMention(i))
       bySource.set(i.sourceId, [...(bySource.get(i.sourceId) ?? []), i]);
   const mapSources: MapSource[] = [];
   const originSources: OriginSource[] = [];

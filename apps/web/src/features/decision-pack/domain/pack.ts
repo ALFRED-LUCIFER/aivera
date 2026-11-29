@@ -135,10 +135,13 @@ export type NameSelfView = {
   onCancel: () => void;
   reason: string;
   onReasonChange: (reason: string) => void;
-  reasonValid: boolean;
+  /** Leaving the field: an emptied reason then says "Give a reason" (AIV-P1-172). */
+  onReasonBlur: () => void;
+  /** "Give a reason", shown only once the person confirmed with it empty or emptied it (AIV-P1-172). */
+  reasonError: boolean;
   error: 'taken' | 'failed' | null;
-  /** Rejects when nothing was saved, so the card shows "Nothing was changed". */
-  onConfirm: () => Promise<void>;
+  /** Rejects when nothing was saved, so the card shows "Nothing was changed"; false when the reason is empty. */
+  onConfirm: () => Promise<boolean>;
 };
 
 /** The members with no decision chosen, in pack order: "Choose a decision for Huda Al Mansoori". */
@@ -159,10 +162,14 @@ export type RecordView = {
   previewing: boolean;
   reason: string;
   onReasonChange: (reason: string) => void;
-  reasonValid: boolean;
+  /** Leaving the field: an emptied reason then says "Give a reason for these decisions" (AIV-P1-172). */
+  onReasonBlur: () => void;
+  /** The reason's error, shown only once the person confirmed with it empty or emptied it (AIV-P1-172). */
+  reasonError: boolean;
   error: 'decided' | 'failed' | null;
   /** When this person recorded the decisions on this page; from then on the choices are read-only. */
   recordedAt: Date | null;
-  onConfirm: () => Promise<void>;
+  /** Rejects when nothing was recorded; false, and nothing sent, when the reason is empty. */
+  onConfirm: () => Promise<boolean>;
   onCancel: () => void;
 };

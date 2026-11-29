@@ -2,8 +2,10 @@ import { detectUnusualContent } from '@credalent/ai';
 import { describe, expect, it } from 'vitest';
 import {
   cvClaims,
+  CV_SKILL_LIMIT,
   hiddenText,
   inSource,
+  isSkillMention,
   looksLike,
   mergeNotes,
   nameFromCv,
@@ -183,6 +185,15 @@ describe('skill repair', () => {
   });
 });
 
+describe('the skill mention discriminator (AIV-P1-172)', () => {
+  // Stored with every skill item and compared by the mapping: changing it would map stored skills again.
+  it('is pinned, and only it marks a skill mention', () => {
+    expect(CV_SKILL_LIMIT).toBe('Skill listed on the CV; a mention, not a claim to prove.');
+    expect(isSkillMention({ limit: CV_SKILL_LIMIT })).toBe(true);
+    expect(isSkillMention({ limit: 'CV statement only; nothing to inspect yet.' })).toBe(false);
+  });
+});
+
 describe('claims from the extraction', () => {
   it('records every statement as a cited claim, never above Supporting, on its page', () => {
     const { claims } = cvClaims(
@@ -215,14 +226,22 @@ describe('claims from the extraction', () => {
       SARA_CV,
       [],
     );
-    expect(claims.map((c) => [c.excerpt, c.excerptSpan, c.provenance, c.strength])).toEqual([
-      ['Python', 'page 1', 'claim', 'claim'],
-      ['TypeScript', 'page 1', 'claim', 'claim'],
-      ['PyTorch', 'page 1', 'claim', 'claim'],
-      ['LangGraph', 'page 1', 'claim', 'claim'],
-      ['PostgreSQL', 'page 1', 'claim', 'claim'],
-      ['Azure OpenAI', 'page 1', 'claim', 'claim'],
-      ['Senior AI Engineer, Gulf Payments\nJun 2020 - Aug 2023', 'page 2', 'claim', 'claim'],
+    // AIV-P1-172: each skills-list token, extracted or restored, is a skill mention (never mapped); a role is a claim.
+    const skill = 'Skill listed on the CV; a mention, not a claim to prove.';
+    expect(claims.map((c) => [c.excerpt, c.excerptSpan, c.provenance, c.strength, c.limit])).toEqual([
+      ['Python', 'page 1', 'claim', 'claim', skill],
+      ['TypeScript', 'page 1', 'claim', 'claim', skill],
+      ['PyTorch', 'page 1', 'claim', 'claim', skill],
+      ['LangGraph', 'page 1', 'claim', 'claim', skill],
+      ['PostgreSQL', 'page 1', 'claim', 'claim', skill],
+      ['Azure OpenAI', 'page 1', 'claim', 'claim', skill],
+      [
+        'Senior AI Engineer, Gulf Payments\nJun 2020 - Aug 2023',
+        'page 2',
+        'claim',
+        'claim',
+        'CV statement only; nothing to inspect yet.',
+      ],
     ]);
   });
 
@@ -446,6 +465,37 @@ describe('nameFromCv (AIV-P1-090)', () => {
     // A name part that is also a word ("Abu", "Key") is still a name: the heading beside it is caught by its other word.
     [['Ahmed Abu Bakr', 'Abu Dhabi'], 'Ahmed Abu Bakr'],
     [['WORK HISTORY', 'Mei Key'], 'Mei Key'],
+    // AIV-P1-172 "Name particles are cased right": a particle in any case reads as a particle.
+    [['SARA AL QAHTANI'], 'Sara Al Qahtani'],
+    [['huda al mansoori'], 'Huda Al Mansoori'],
+    [['Arjun Menon'], 'Arjun Menon'],
+    [['Sara AL Qahtani'], 'Sara Al Qahtani'],
+    [['Tariq BIN Nasser'], 'Tariq bin Nasser'],
+    [['omar abu khalil'], 'Omar Abu Khalil'],
+    [['Lukas VAN Dijk'], 'Lukas van Dijk'],
+    // AIV-P1-172: dev PDFs ended "no name in the CV" with the name beside a title, contact detail or note, in a
+    // heading, or under a header of contact lines.
+    [['Sara Al Qahtani, Senior AI Engineer'], 'Sara Al Qahtani'],
+    [['Huda Al Mansoori\tsara.example@example.com\t+971 50 000 0001'], 'Huda Al Mansoori'],
+    [['Arjun Menon     Dubai, UAE'], 'Arjun Menon'],
+    [['Rana Malik (she/her)'], 'Rana Malik'],
+    [['Rana Malik Senior AI Engineer'], 'Rana Malik'],
+    [['# Priya Nair'], 'Priya Nair'],
+    [['**Daniel Novak**'], 'Daniel Novak'],
+    [['Mohammed bin Rashid Al Nuaimi'], 'Mohammed bin Rashid Al Nuaimi'],
+    [
+      [
+        'Curriculum Vitae',
+        'Dubai, UAE',
+        '+971 50 000 0001',
+        'arjun.menon@example.com',
+        'linkedin.com/in/x',
+        'Arjun Menon',
+      ],
+      'Arjun Menon',
+    ],
+    // Lower case lower down is a sentence, not a name.
+    [['Curriculum Vitae', 'huda al mansoori'], null],
   ])('%j -> %j', (lines, expected) => {
     expect(nameFromCv(lines.join('\n'))).toBe(expected);
   });

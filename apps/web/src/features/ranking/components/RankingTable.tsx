@@ -31,6 +31,7 @@ import type { CvRetryView } from '@/features/evidence-profile/domain/cvStatus.ts
 import {
   HIDEABLE_COLUMNS,
   TOP_COMPARED,
+  labelName,
   rowName,
   type CandidateRow,
   type CandidateScore,
@@ -299,7 +300,10 @@ export function RankingTable({
             selectedIds: selection.selectedIds,
             onSelectedIdsChange: selection.onSelectedIdsChange,
             allLabel: t('bulk.selectAll', { count: ready?.rows.length ?? 0 }),
-            rowLabel: (row: CandidateRow) => t('bulk.selectRow', { name: rowName(row, t('unnamed')) }),
+            rowLabel: (row: CandidateRow) =>
+              t('bulk.selectRow', {
+                name: labelName(row, t('unnamed'), t('nameNotReadFile', { file: row.fileName ?? '' })),
+              }),
           },
         })}
         emptyMessage={ready && ready.total > 0 ? t('emptyFiltered') : t('empty')}
@@ -470,7 +474,8 @@ function NameCell({
   duplicates?: DuplicatesView | undefined;
 }) {
   const t = useTranslations('ranking');
-  const name = rowName(row, t('unnamed'));
+  // An unread CV's file name is not a person's name (AIV-P1-172): it is the secondary line, on the page only.
+  const name = rowName(row, t('unnamed'), t('nameNotRead'));
   return (
     <>
       {jobId ? (
@@ -484,6 +489,7 @@ function NameCell({
       ) : (
         <span className="font-semibold">{name}</span>
       )}
+      {row.fileName && <span className="block text-meta text-text-2">{row.fileName}</span>}
       <span className="block text-meta text-text-2">
         <StageLine row={row} />
       </span>

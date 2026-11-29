@@ -6,7 +6,7 @@ import { BlobServiceClient, StorageSharedKeyCredential } from '@azure/storage-bl
 import { AzuriteContainer, type StartedAzuriteContainer } from '@testcontainers/azurite';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { createAudit } from '@credalent/audit/composition';
-import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates/composition';
+import { createCandidates, createContactRecorder, displayNamesInWorkspace } from '@credalent/candidates/composition';
 import { createDb, withWorkspace, type Db } from '@credalent/db';
 import { createConsumer, type Delivery } from '@credalent/db/consumer';
 import type { FilesContract } from '@credalent/files';
@@ -77,6 +77,8 @@ let intake: IntakeContract;
 let w1: string;
 let w2: string;
 let jobId: string;
+/** A new job for the scenarios after the first, whose 12 people are on `jobId` from then on. */
+let newJob: () => Promise<string>;
 
 const resolve: Resolve = async (host) => (host.endsWith('.credalent.example') ? [{ address: PUBLIC, family: 4 }] : []);
 const server = setupServer(
@@ -216,16 +218,18 @@ beforeAll(async () => {
     tx.execute(sql`insert into workspaces.member (workspace_id, user_id, role, status)
       values (${w1}, ${SARA}, 'recruiter', 'active')`),
   );
-  jobId = (
-    await as(ALEX, (ctx) =>
-      jobs.createJob(ctx, {
-        title: 'Senior AI Engineer',
-        jobType: 'ai_llm_engineering',
-        description: 'Senior AI Engineer, synthetic.',
-        synthetic: true,
-      }),
-    )
-  ).id;
+  newJob = async () =>
+    (
+      await as(ALEX, (ctx) =>
+        jobs.createJob(ctx, {
+          title: 'Senior AI Engineer',
+          jobType: 'ai_llm_engineering',
+          description: 'Senior AI Engineer, synthetic.',
+          synthetic: true,
+        }),
+      )
+    ).id;
+  jobId = await newJob();
 });
 
 afterAll(async () => {
@@ -284,6 +288,7 @@ describe('Scenario: Map the columns and import', () => {
   });
 
   it('Scenario: Excel works the same way: the same 12 rows as an .xlsx give the same mapping and check', async () => {
+    jobId = await newJob();
     const { mapping, check } = await importToCheck(readFileSync(xlsxFixture), XLSX, 'candidates.xlsx');
     expect(mapping.mapping).toEqual({ name: 0, email: 1, cvLink: 2, phone: null });
     expect(check.rows).toEqual(csvCheck.rows);
@@ -292,6 +297,7 @@ describe('Scenario: Map the columns and import', () => {
 
 describe('Scenario Outline: Rows that cannot be used are explained by row number', () => {
   it('row 4 missing email, row 7 email not valid, row 9 a 404 link, and links not HTTPS to a public host', async () => {
+    jobId = await newJob();
     const { check } = await importToCheck(
       csvOf([
         ['Full name', 'E-mail', 'Resume URL'],
@@ -323,6 +329,60 @@ describe('Scenario Outline: Rows that cannot be used are explained by row number
     const id = await startImport(await uploadSheet(csvOf([['Full name', 'E-mail', 'Resume URL'], ...rows])));
     await runWorker();
     expect(await view(id)).toMatchObject({ status: 'unreadable', problem: 'too_many_rows', headers: [] });
+  });
+});
+
+describe('Scenario: People already on the job are flagged, not added twice (AIV-P1-172)', () => {
+  // SAFETY: mutation check: removed the emailsOnJob filter from addSheetImport and getSheetImport -> this test failed
+  // (12 people to add, and a second application for the CV-only applicant)
+  it('a row whose email, in any case, is on the record of someone on the job reads "Already on this job" and adds nobody', async () => {
+    jobId = await newJob();
+    // Sara applied with her email; Rana came from a CV upload, so her address is on her record only as CV contact.
+    const sara = await as(ALEX, (ctx) =>
+      intake.receiveApplication(ctx, {
+        jobId,
+        person: {
+          displayName: 'Sara Al Qahtani',
+          identifiers: [{ type: 'email', value: emailOf('Sara Al Qahtani') }],
+          synthetic: true,
+        },
+        source: 'recruiter',
+      }),
+    );
+    const rana = await as(ALEX, (ctx) =>
+      intake.receiveApplication(ctx, {
+        jobId,
+        person: {
+          displayName: 'Rana Khoury',
+          identifiers: [{ type: 'cv_hash', value: 'a'.repeat(64) }],
+          synthetic: true,
+        },
+        source: 'recruiter',
+      }),
+    );
+    await withWorkspace(app, w1, (tx) =>
+      createContactRecorder()(tx, w1, rana.personId, { emails: [emailOf('Rana Khoury')], phones: [] }),
+    );
+    const rows = NAMES.map((n) => [n, n === 'Sara Al Qahtani' ? emailOf(n).toUpperCase() : emailOf(n), '']);
+    const { id, check } = await importToCheck(csvOf([['Full name', 'E-mail', 'Resume URL'], ...rows]));
+    expect(check.rows.filter((r) => r.problem === 'on_job').map((r) => r.row)).toEqual([2, 11]);
+    expect(peopleOf(check)).toHaveLength(10);
+    expect(await applicationsOnJob()).toBe(2);
+
+    await addPeople(id);
+    expect(await applicationsOnJob()).toBe(12);
+    // Neither has a second application, nor a spreadsheet source on the one they have.
+    const theirs = await admin.execute<{ person_id: string; sources: number }>(
+      sql`select a.person_id, count(s.id)::int as sources from intake.application a
+        join intake.application_source s on s.application_id = a.id
+        where a.job_id = ${jobId} and a.person_id in (${sara.personId}, ${rana.personId}) group by a.person_id`,
+    );
+    expect(theirs.map((r) => r.sources)).toEqual([1, 1]);
+    const people = await admin.execute<{ n: number }>(
+      sql`select count(*)::int as n from intake.application where job_id = ${jobId}
+        and person_id not in (${sara.personId}, ${rana.personId})`,
+    );
+    expect(people[0]?.n).toBe(10);
   });
 });
 
@@ -373,6 +433,7 @@ describe('Scenario: The sheet never leaves the database and Blob', () => {
       vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void out.push(JSON.stringify(args))),
     );
     const errors: string[] = [];
+    jobId = await newJob();
     try {
       const { id } = await importToCheck(TWELVE);
       await addPeople(id).catch((error: unknown) => errors.push(String(error)));

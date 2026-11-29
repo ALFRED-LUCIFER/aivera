@@ -24,6 +24,7 @@ export default async function JobLayout({ children, params }: LayoutProps<'/app/
             loaded.imported,
             loaded.shortlistReady,
             loaded.client,
+            loaded.submitted,
           )}
           canImport={loaded.canImport}
         />

@@ -1,7 +1,7 @@
 import type { Tx } from '@credalent/db';
 import type { EvidenceItemView } from '@credalent/evidence';
 import type { RubricCompetency } from '../domain/assess.ts';
-import { recordAssessment, type Ports } from './assessment.ts';
+import { recordAssessment, type Ports, type ScoreCause } from './assessment.ts';
 
 /** The worker's reads, in the consumer's workspace-scoped transaction; the worker's composition root wires them. */
 export type WorkerPorts = Pick<Ports, 'storeFor' | 'auditScoreChange' | 'newId' | 'now'> & {
@@ -27,6 +27,7 @@ export async function assessForJob(
   workspaceId: string,
   jobId: string,
   candidateIds: readonly string[],
+  cause: ScoreCause,
   mappedVersionId?: string,
 ): Promise<void> {
   const approved = await ports.approvedRubric(tx, workspaceId, jobId);
@@ -41,6 +42,6 @@ export async function assessForJob(
     const evidence = await ports.evidenceForJob(tx, workspaceId, candidateId, jobId);
     // shortcut: no `assessment.changed` event: nothing consumes one yet; its first consumer, the score history on the
     // profile (AIV-P1-046), publishes it here with the before and after backed score when recordAssessment is `changed`.
-    await recordAssessment(ports, { tx, workspaceId, userId: null }, { candidateId, jobId, rubric, evidence });
+    await recordAssessment(ports, { tx, workspaceId, userId: null }, { candidateId, jobId, rubric, evidence, cause });
   }
 }

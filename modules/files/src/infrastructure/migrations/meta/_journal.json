@@ -29,6 +29,13 @@
       "when": 1795843812400,
       "tag": "0003_friendly_nicolaos",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795932631130,
+      "tag": "0004_workspace_logo",
+      "breakpoints": true
     }
   ]
 }

@@ -10,7 +10,7 @@ import {
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import type { ScorecardData, SubmitOutcome } from '../domain/scorecard.ts';
+import { unratedCount, type ScorecardData, type SubmitOutcome } from '../domain/scorecard.ts';
 import { saveScorecardDraft } from '../services/saveDraft.ts';
 import { submitScorecard } from '../services/submitScorecard.ts';
 
@@ -33,6 +33,8 @@ export function useScorecardController(data: ScorecardData) {
   // "Submit scorecard" was chosen: from then on the form says what still blocks it.
   const [checked, setChecked] = useState(false);
   const [outcome, setOutcome] = useState<SubmitOutcome | 'submitting' | null>(null);
+  // "3 of 7 competencies are not rated. Submit anyway?": the preview id to submit with once confirmed (AIV-P1-172).
+  const [unratedAsk, setUnratedAsk] = useState<{ previewId: string | null } | null>(null);
   const latest = useRef(draft);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -97,17 +99,28 @@ export function useScorecardController(data: ScorecardData) {
     onSaveAndClose: async () => {
       if (await save()) router.push('/app/interviews' as Route);
     },
+    /** "N of M competencies are not rated. Submit anyway?" while it waits for the person; null otherwise. */
+    unrated: unratedAsk && { count: unratedCount(draft), of: draft.competencies.length },
+    /** "Rate them": back to the form, nothing submitted. */
+    onRateThem: () => setUnratedAsk(null),
+    /** "Submit anyway": submits with the preview shown when "Submit scorecard" was chosen. */
+    onSubmitAnyway: () => submit(unratedAsk?.previewId ?? null, true),
     /** `previewId`: the preview shown for the ratings now, null with none rated (or none shown yet). */
-    onSubmit: async (previewId: string | null) => {
-      setChecked(true);
-      if (nothingAssessed(latest.current) || unexplained(latest.current).length > 0) return setOutcome(null);
-      setOutcome('submitting');
-      // Saved first, in its own transaction: a submit that fails leaves the ratings saved ("try again").
-      if (!(await save())) return setOutcome((now) => (now === 'already' || now === 'closed' ? now : null));
-      const ended = await submitScorecard({ interviewId: data.interviewId, previewId }).catch(() => 'failed' as const);
-      setOutcome(ended);
-      // Submitted (or already): the page reads the completed interview; changed: it re-reads the new snapshot to preview.
-      if (['updated', 'unchanged', 'already', 'changed'].includes(ended)) router.refresh();
-    },
+    onSubmit: (previewId: string | null) => submit(previewId, false),
   };
+
+  async function submit(previewId: string | null, unratedConfirmed: boolean) {
+    setChecked(true);
+    setUnratedAsk(null);
+    if (nothingAssessed(latest.current) || unexplained(latest.current).length > 0) return setOutcome(null);
+    // SAFETY: a competency left unrated stays a gap; nothing is submitted until the person confirms that.
+    if (!unratedConfirmed && unratedCount(latest.current) > 0) return setUnratedAsk({ previewId });
+    setOutcome('submitting');
+    // Saved first, in its own transaction: a submit that fails leaves the ratings saved ("try again").
+    if (!(await save())) return setOutcome((now) => (now === 'already' || now === 'closed' ? now : null));
+    const ended = await submitScorecard({ interviewId: data.interviewId, previewId }).catch(() => 'failed' as const);
+    setOutcome(ended);
+    // Submitted (or already): the page reads the completed interview; changed: it re-reads the new snapshot to preview.
+    if (['updated', 'unchanged', 'already', 'changed'].includes(ended)) router.refresh();
+  }
 }

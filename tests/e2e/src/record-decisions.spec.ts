@@ -187,6 +187,52 @@ test('Scenario: Only the authorised hiring owner: the recruiter sees the choices
   await expect(record(page)).toHaveCount(0);
 });
 
+// AIV-P1-172 "The current step looks the same on every job page": a pack's own page is under Decision.
+test("a pack's own page marks Decision as the current step, with the same outline as the job's Decision page", async ({
+  page,
+}) => {
+  await openPack(page, recruiter);
+  const current = page
+    .getByRole('navigation', { name: 'Stages of this job' })
+    .getByRole('link')
+    .and(page.locator('[aria-current="page"]'));
+  await expect(current).toHaveCount(1);
+  await expect(current).toHaveText(/^Decision/);
+  const look = () =>
+    current.evaluate((el) => [getComputedStyle(el).borderTopColor, getComputedStyle(el).backgroundColor]);
+  const onPack = await look();
+  await page.goto(packPath.replace(/\/packs\/.*$/, '/pack'));
+  await expect(current).toHaveText(/^Decision/);
+  expect(await look()).toEqual(onPack);
+});
+
+for (const theme of themes) {
+  test(`axe passes on the decisions preview with "Give a reason" shown (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await openPack(page, owner);
+    // Space chooses the focused option, repeated until the page has hydrated.
+    for (const name of NAMES) {
+      const hold = group(page, name).getByRole('radio', { name: 'Hold' });
+      await expect(async () => {
+        await hold.focus();
+        await page.keyboard.press('Space');
+        await expect(hold).toBeChecked({ timeout: 250 });
+      }).toPass();
+    }
+    await record(page).click();
+    const preview = page.getByRole('region', { name: 'Preview: record 3 decisions' });
+    await expect(preview.getByText('Give a reason for these decisions')).toHaveCount(0);
+    await preview.getByRole('button', { name: 'Record 3 decisions' }).click();
+    await expect(preview.getByRole('alert')).toHaveText('Give a reason for these decisions');
+    expect((await stored()).decisions).toBe(0);
+    await expectAccessible(page);
+  });
+}
+
 test('a hiring owner granted only another job gets the 403 page, not the pack', async ({ page }) => {
   await signIn(page, { email: otherOwner });
   await page.goto(packPath);
@@ -243,7 +289,17 @@ test('Scenarios: Record decisions, Every candidate needs a choice, No candidate 
   await expect(preview).toContainText('Nothing changes until you confirm.');
   // Focus moved to the required reason; Tab reaches Confirm.
   await expect(preview.getByRole('textbox', { name: /^Reason/ })).toBeFocused();
+  // AIV-P1-172 "Give a reason waits for the person": none on opening; Confirm with it empty says so and records nothing.
+  await expect(preview.getByText('Give a reason for these decisions')).toHaveCount(0);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(preview.getByRole('alert')).toHaveText('Give a reason for these decisions');
+  expect((await stored()).decisions).toBe(0);
+  await expectAccessible(page);
+  await page.keyboard.press('Shift+Tab');
+  await expect(preview.getByRole('textbox', { name: /^Reason/ })).toBeFocused();
   await page.keyboard.type(WHY);
+  await expect(preview.getByText('Give a reason for these decisions')).toHaveCount(0);
   await page.keyboard.press('Tab');
   await expect(preview.getByRole('button', { name: 'Record 3 decisions' })).toBeFocused();
   await page.keyboard.press('Enter');

@@ -203,6 +203,22 @@ for (const theme of themes) {
     await expect(submit).toBeEnabled();
     await submit.focus();
     await page.keyboard.press('Enter');
+    // AIV-P1-172 "A scorecard with unrated competencies asks first": nothing is sent until "Submit anyway".
+    const ask = page.getByRole('alert').filter({ hasText: '1 of 2 competencies is not rated. Submit anyway?' });
+    await expect(ask).toBeVisible();
+    await expectAccessible(page);
+    // "Rate them" goes back to the form and sends nothing; the keyboard reaches both answers after Submit.
+    await page.keyboard.press('Tab');
+    await expect(ask.getByRole('button', { name: 'Rate them' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(ask).toHaveCount(0);
+    await expect(page.getByText('This scorecard is submitted. It can no longer change.')).toHaveCount(0);
+    await submit.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(ask.getByRole('button', { name: 'Submit anyway' })).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(page.getByText('Not submitted. Your ratings are saved. Try again.')).toBeVisible();
     await expect(submit).toBeEnabled();
     // Its fade back from disabled reads as low contrast to axe until it ends.
@@ -212,6 +228,8 @@ for (const theme of themes) {
     // Scenario: Submitting applies the change: tried again.
     await page.unrouteAll();
     await submit.focus();
+    await page.keyboard.press('Enter');
+    await ask.getByRole('button', { name: 'Submit anyway' }).focus();
     await page.keyboard.press('Enter');
     // The artboard's ok note: a status region with its tick, its words and "See the ranking" inline.
     const confirmed = page

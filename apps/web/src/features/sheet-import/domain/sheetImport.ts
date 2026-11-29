@@ -45,5 +45,18 @@ export const completeMapping = (mapping: SheetImportView['mapping']): SheetMappi
     ? null
     : { name: mapping.name, email: mapping.email, cvLink: mapping.cvLink, phone: mapping.phone };
 
-/** The people the check would add: every row with a name and a valid email. */
+/** The people the check would add: every row with a name and a valid email, not already on the job. */
 export const peopleOf = (view: SheetImportView) => view.rows.filter((r) => r.problem === null);
+
+/** Rows the check left out because the person already has an application on this job (AIV-P1-172). */
+export const onJobOf = (view: SheetImportView) => view.rows.filter((r) => r.problem === 'on_job').length;
+
+/** What the add did: how many people, and how many of their CVs Credalent reads next. */
+export type Added = { count: number; read: number };
+export const addedOf = (view: SheetImportView): Added => {
+  const people = peopleOf(view);
+  return { count: people.length, read: people.filter((r) => r.problem === null && r.cv === 'attached').length };
+};
+
+/** The success line's key: every CV read next, some, or none of their links could be read. */
+export const addedKey = ({ count, read }: Added) => (read === count ? 'added' : read === 0 ? 'addedNone' : 'addedSome');

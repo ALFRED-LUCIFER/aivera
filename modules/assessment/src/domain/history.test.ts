@@ -18,10 +18,16 @@ const rating = (competencyId: string, from: string, to: string, note: string, af
   after: { resultId: after, competencyId, strength: to, backedScore: 67, rating: 'clearly_shown', interviewId: 'i-1' },
 });
 
+const withCause = (cause: string): ScoreEntry => ({
+  ...assessed(16, 'r3', 61, { resultId: 'r1', backedScore: 55 }),
+  after: { resultId: 'r3', backedScore: 61, cause, causeId: 'm-1' },
+});
+const causeOf = (cause: string) => scoreHistory(new Set(['r3']), [withCause(cause)])[0];
+
 describe('scoreHistory', () => {
   it('a candidate assessed once has only "Evidence assessed" with the first backed score', () => {
     expect(scoreHistory(new Set(['r1']), [assessed(10, 'r1', 55)])).toEqual([
-      { kind: 'assessed', at: day(10), actorId: null, from: null, to: 55 },
+      { kind: 'assessed', at: day(10), actorId: null, from: null, to: 55, cause: null },
     ]);
   });
 
@@ -44,7 +50,7 @@ describe('scoreHistory', () => {
           { competencyId: 'c-cost', from: 'medium', to: 'medium', note: 'Could not produce figures.' },
         ],
       },
-      { kind: 'assessed', at: day(10), actorId: null, from: null, to: 55 },
+      { kind: 'assessed', at: day(10), actorId: null, from: null, to: 55, cause: null },
     ]);
   });
 
@@ -57,6 +63,13 @@ describe('scoreHistory', () => {
         rating('c', 'claim', 'medium', 'n', 'x'),
       ]),
     ).toHaveLength(1);
+  });
+
+  it('names the cause the worker audited, and none for an entry from before causes were recorded (AIV-P1-172)', () => {
+    expect(causeOf('evidence')).toMatchObject({ kind: 'assessed', cause: 'evidence' });
+    expect(causeOf('rubric')).toMatchObject({ cause: 'rubric' });
+    expect(causeOf('contradiction')).toMatchObject({ cause: 'contradiction' });
+    expect(causeOf('anything else')).toMatchObject({ cause: null });
   });
 
   it('a later assessment states the score before and after', () => {

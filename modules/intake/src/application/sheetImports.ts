@@ -49,6 +49,8 @@ export type SheetPorts = {
   jobResource(ctx: WorkspaceContext, jobId: string): Promise<JobResource | null>;
   /** Intake's own `receiveBatch`: one confirmation, audited last. */
   receiveBatch(ctx: WorkspaceContext, input: ReceiveBatchInput): Promise<{ batchId: string }>;
+  /** Every email, lower-cased, of the people with an application on the job (the candidates module's record). */
+  emailsOnJob(ctx: WorkspaceContext, jobId: string): Promise<Set<string>>;
   isSyntheticWorkspace(ctx: WorkspaceContext): Promise<boolean>;
   newId(): string;
   now(): Date;
@@ -65,7 +67,7 @@ export type SheetWorkerPorts = {
 
 /** One row of the check before adding: a person (with what became of their CV link) or a row number and its problem. */
 export type SheetRowView =
-  | { row: number; problem: 'missing_name' | 'missing_email' | 'invalid_email' }
+  | { row: number; problem: 'missing_name' | 'missing_email' | 'invalid_email' | 'on_job' }
   | { row: number; problem: null; name: string; email: string; cv: 'attached' | 'unreadable' | 'none' };
 
 export type SheetImportView = {
@@ -127,6 +129,7 @@ export function sheetImportUseCases(p: SheetPorts) {
     async getSheetImport(ctx: WorkspaceContext, id: string): Promise<SheetImportView> {
       const sheet = await own(ctx, id);
       const headers = sheet.headers ?? [];
+      const onJob = sheet.rows ? await p.emailsOnJob(ctx, sheet.jobId) : new Set<string>();
       return {
         id: sheet.id,
         jobId: sheet.jobId,
@@ -135,15 +138,17 @@ export function sheetImportUseCases(p: SheetPorts) {
         headers,
         mapping: sheet.mapping ?? proposeMapping(headers),
         rows: (sheet.rows ?? []).map((r) =>
-          r.problem === null
-            ? {
-                row: r.row,
-                problem: null,
-                name: r.name,
-                email: r.email,
-                cv: typeof r.cv === 'object' ? 'attached' : r.cv,
-              }
-            : { row: r.row, problem: r.problem },
+          r.problem === null && onJob.has(r.email)
+            ? { row: r.row, problem: 'on_job' as const }
+            : r.problem === null
+              ? {
+                  row: r.row,
+                  problem: null,
+                  name: r.name,
+                  email: r.email,
+                  cv: typeof r.cv === 'object' ? 'attached' : r.cv,
+                }
+              : { row: r.row, problem: r.problem },
         ),
       };
     },
@@ -162,7 +167,7 @@ export function sheetImportUseCases(p: SheetPorts) {
     },
 
     /**
-     * "Add N people to this job": every row with a name and a valid email becomes an application with source
+     * "Add N people to this job": every row with a name and a valid email, not already on the job, becomes an application with source
      * `spreadsheet`, under one batch and its confirmation, audited last (AIV-P1-104). A row whose CV was fetched brings
      * it; the evidence pipeline waits for its scan as for an upload. Throws `sheet_not_ready` unless the check is
      * ready and has someone to add, and intake's `confirmation_required` without the tick.
@@ -172,7 +177,11 @@ export function sheetImportUseCases(p: SheetPorts) {
       input: { sheetImportId: string; rightToProcessConfirmed: true; wordingKey: string },
     ) {
       const sheet = await own(ctx, input.sheetImportId);
-      const people = (sheet.rows ?? []).filter((r) => r.problem === null);
+      // SAFETY: someone already on the job is never added again, however the page was read (AIV-P1-172).
+      const onJob = await p.emailsOnJob(ctx, sheet.jobId);
+      const people = (sheet.rows ?? []).filter(
+        (r): r is Extract<SheetRow, { problem: null }> => r.problem === null && !onJob.has(r.email),
+      );
       if (sheet.status !== 'ready' || people.length === 0) throw new IntakeError('sheet_not_ready');
       // Moved first, so a second confirm (another tab) adds nobody twice; a refused batch rolls this back too. The rows
       // (names, emails, phones, links) are dropped with it: the applications now hold what was added (AGENTS.md 1.9).

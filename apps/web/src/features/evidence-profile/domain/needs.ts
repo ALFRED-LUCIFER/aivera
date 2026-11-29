@@ -39,18 +39,25 @@ export function needSummary(rows: readonly NeedRow[]): { meets: number; gaps: nu
   };
 }
 
-/** The radar's geometry, as the Candidate artboard draws it: a 540 by 340 box, level 5 at 110 from the centre. */
-export const RADAR = { width: 540, height: 340, cx: 270, cy: 170, r: 110, levels: 5 } as const;
+/**
+ * The radar's geometry, as the Candidate artboard draws it (level 5 at 110 from the centre), in a 540 by 360 box: 20
+ * taller than the artboard's, so a label of three lines stays inside it (AIV-P1-172).
+ */
+export const RADAR = { width: 540, height: 360, cx: 270, cy: 180, r: 110, levels: 5 } as const;
 
 /** Characters of a competency name one line of an axis label has room for beside the radar, at the label's 13 px. */
 export const LABEL_LINE = 18;
 
+/** Lines an axis label may take: three hold the rubric's names whole ("LLM system deployment and reliability"). */
+const LABEL_LINES = 3;
+
 const cut = (line: string) => (line.length > LABEL_LINE ? `${line.slice(0, LABEL_LINE - 1).trimEnd()}…` : line);
 
 /**
- * An axis label as one or two lines of at most `LABEL_LINE` characters, broken between words, so the whole label
- * stays inside the chart's box (AIV-P1-165 §11). A name too long for two lines ends in "…"; the rows beside the radar
- * and its text equivalent carry every name in full.
+ * An axis label as up to three lines of at most `LABEL_LINE` characters, broken between words, so the whole label
+ * stays inside the chart's box (AIV-P1-165 §11, AIV-P1-172). Only a name too long for three lines, or one word longer
+ * than a line, ends in "…": the label's own title and accessible name, the rows beside the radar and its text
+ * equivalent carry every name in full.
  */
 export function radarLabel(name: string): string[] {
   const lines: string[] = [];
@@ -59,10 +66,16 @@ export function radarLabel(name: string): string[] {
     if (last !== undefined && `${last} ${word}`.length <= LABEL_LINE) lines[lines.length - 1] = `${last} ${word}`;
     else lines.push(word);
   }
-  const [first = '', second, ...rest] = lines;
-  if (second === undefined) return [cut(first)];
-  return [cut(first), cut(rest.length > 0 ? `${second} ${rest.join(' ')}` : second)];
+  const kept = lines.slice(0, LABEL_LINES - 1);
+  const rest = lines.slice(LABEL_LINES - 1).join(' ');
+  return [...kept, ...(rest ? [rest] : [])].map(cut);
 }
+
+/**
+ * The claimed outline's level on each axis: never below the proven level, so it is one closed shape that never lies
+ * inside the proven one (AIV-P1-172), whatever the stored claimed level is.
+ */
+export const claimedLevels = (rows: readonly NeedRow[]) => rows.map((row) => Math.max(row.proven, row.claimed));
 
 const round = (v: number) => Math.round(v * 10) / 10;
 

@@ -8,9 +8,16 @@ import type { OwnerChange } from './hiringOwner.ts';
 export const JOB_PAGES = ['description', 'rubric', 'import', 'candidates', 'interviews', 'pack'] as const;
 export type JobPage = (typeof JOB_PAGES)[number];
 
-/** The stage a route segment belongs to; a pack's own page (`packs/[packId]`, AIV-P2-010) is under the Decision stage. */
+/**
+ * The stage a route segment belongs to; a pack's own page (`packs/[packId]`, AIV-P2-010) is under the Decision stage,
+ * and an evidence request's preview (`requests/[requestId]`) under Evidence and ranking, so every job page has one.
+ */
 export const parseJobPage = (segment: string | null): JobPage | null =>
-  segment === 'packs' ? 'pack' : (JOB_PAGES.find((page) => page === segment) ?? null);
+  segment === 'packs'
+    ? 'pack'
+    : segment === 'requests'
+      ? 'candidates'
+      : (JOB_PAGES.find((page) => page === segment) ?? null);
 
 export const jobPageHref = (jobId: string, page: JobPage) => `/app/jobs/${jobId}/${page}`;
 
@@ -27,7 +34,7 @@ export const addCvsIsNext = (rubric: RubricState, current: JobPage | null) =>
 export type StageLine =
   | { key: 'saved'; values: { date: Date } }
   | { key: 'approved' | 'draft' | 'awaiting_approval' | 'returned'; values: { version: number } }
-  | { key: 'assessed' | 'imported'; values: { count: number } }
+  | { key: 'assessed' | 'imported' | 'submitted'; values: { count: number } }
   | { key: 'afterApproval' | 'notStarted' | 'shortlistReady' };
 
 /** The header as the layout hands it to the browser: plain data, only what it shows. */
@@ -56,6 +63,8 @@ export function jobHeaderView(
   /** The job has an undecided decision pack (AIV-P2-011): "Shortlist ready". */
   shortlistReady: boolean,
   client: string | null = null,
+  /** The job's submitted scorecards (interviews `completed`, AIV-P1-172): "1 scorecard submitted". */
+  submitted = 0,
 ): JobHeaderView {
   const lines: Record<JobPage, StageLine> = {
     // shortcut: a job is not edited after it is added yet, so "Saved" is when it was added; the job edit ticket adds
@@ -74,8 +83,7 @@ export function jobHeaderView(
       : assessed === 0
         ? { key: 'notStarted' }
         : { key: 'assessed', values: { count: assessed } },
-    // shortcut: the interviews (AIV-P2-002) report no stage line yet; their list ticket adds one here.
-    interviews: { key: 'notStarted' },
+    interviews: submitted === 0 ? { key: 'notStarted' } : { key: 'submitted', values: { count: submitted } },
     pack: shortlistReady ? { key: 'shortlistReady' } : { key: 'notStarted' },
   };
   return {
@@ -88,15 +96,19 @@ export function jobHeaderView(
     assessed,
     ownerChange,
     rubric: { approved: approved !== null, latest: latest?.status ?? null },
-    // Reached: the description always, the rubric once a version is approved, and "Bring in candidates" and "Assess
-    // evidence" once every application is assessed (AIV-P1-165 §7 "Job stages tick").
+    // A step is done once its line reports something (AIV-P1-172 "Done steps are ticked"): the description always,
+    // the scoring guide once a version is approved, people in, one assessed, one scorecard submitted, a pack ready.
     stages: JOB_PAGES.map((page) => ({
       page,
       line: lines[page],
-      done:
-        page === 'description' ||
-        (page === 'rubric' && approved !== null) ||
-        ((page === 'import' || page === 'candidates') && approved !== null && imported > 0 && assessed >= imported),
+      done: {
+        description: true,
+        rubric: approved !== null,
+        import: imported > 0,
+        candidates: approved !== null && assessed > 0,
+        interviews: submitted > 0,
+        pack: shortlistReady,
+      }[page],
     })),
   };
 }

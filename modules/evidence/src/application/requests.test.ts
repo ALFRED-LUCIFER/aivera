@@ -54,6 +54,30 @@ describe('draftRequestMessage', () => {
     expect(result.drafted).toEqual({ phrases: ['a', 'b'], examples: ['a document', 'a write-up'] });
   });
 
+  // AIV-P1-172 "A claim that maps to two competencies is asked once".
+  it('a claim on two competencies is one source, with what would show it for each', async () => {
+    const twice = {
+      ...draft,
+      items: [
+        { competencyId: 'c-cost', itemId: 'i-rag', claim: 'Built and run the retrieval-augmented support assistant.' },
+        { competencyId: 'c-arabic', itemId: 'i-arabic', claim: 'States they built a Gulf Arabic evaluation set.' },
+        { competencyId: 'c-rag', itemId: 'i-rag', claim: 'Built and run the retrieval-augmented support assistant.' },
+      ],
+    };
+    const draftAsks = vi.fn(async () => ({ phrases: ['a', 'b'], examples: ['a document'] }));
+    await useCases({ draftAsks, requestStoreFor: () => ({ get: async () => twice }) as never }).draftRequestMessage(
+      ctx,
+      'r1',
+    );
+    expect(draftAsks).toHaveBeenCalledWith(ctx, 'sara', [
+      {
+        itemId: 'i-rag',
+        text: 'Built and run the retrieval-augmented support assistant.\nEvidence that would show it: A billing export from before and after.',
+      },
+      { itemId: 'i-arabic', text: 'States they built a Gulf Arabic evaluation set.' },
+    ]);
+  });
+
   // SAFETY: mutation check: rethrew the model's error in draftRequestMessage -> this test failed
   it('a failed call is the template, logged with the request id and the error name only', async () => {
     const logDraftFailed = vi.fn();

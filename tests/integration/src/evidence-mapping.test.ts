@@ -12,6 +12,7 @@ import { newEnvelope, type Envelope } from '@credalent/db/outbox';
 import { PermanentFailure, type Handler } from '@credalent/db/consumer';
 import {
   CLAIM_LIMIT,
+  CV_SKILL_LIMIT,
   EvidenceMappingRequestedV1,
   EvidenceRecordedV1,
   type EvidenceContract,
@@ -937,4 +938,67 @@ describe("Feature: A person's linked interview summary is never mapped again (AI
       [itemIds[0], [{ jobId: JOB, competencyId: RETRIEVAL, level: 3 }]],
     ]);
   });
+});
+
+/** A CV claim link from the fake model, on the one source S1. */
+const skillCaseLink = (competencyId: string, quote: string) => ({
+  competencyId,
+  strength: 'supporting',
+  label: 'claim',
+  level: 2,
+  limit: 'On her CV only.',
+  citations: cite('S1', quote),
+});
+
+describe('Feature: A bare skills-list word is not a claim to prove (AIV-P1-172)', () => {
+  // SAFETY: mutation check: removed `!isSkillMention(i)` from mapEvidence -> this test failed (the skill lines were sent
+  // as S1, so the fake model's links to "bilingual" and "Azure OpenAI" were stored and the request asked about them)
+  it.each([
+    ['bilingual', ARABIC],
+    ['Azure OpenAI', RETRIEVAL],
+  ])(
+    'Scenario Outline: "%s" stays a skill mention, never mapped and never in an evidence request',
+    async (token, competencyId) => {
+      approved = { [JOB]: V2 };
+      const rana = await newCandidate('Rana Malik', `rana.malik.${competencyId.slice(-4)}@example.com`);
+      const statement = 'kept p95 latency of the support assistant under 300 ms';
+      await as(ALEX, w1, (ctx) =>
+        evidence.recordEvidence(ctx, {
+          candidateId: rana,
+          source: {
+            kind: 'cv',
+            label: 'CV',
+            url: null,
+            blobFileId: null,
+            capturedAt: NOW,
+            checkedAt: null,
+            checkMethod: null,
+          },
+          items: [
+            { excerpt: statement, excerptSpan: null, provenance: 'claim', strength: 'claim', limit: CLAIM_LIMIT },
+            { excerpt: token, excerptSpan: null, provenance: 'claim', strength: 'claim', limit: CV_SKILL_LIMIT },
+          ],
+          synthetic: true,
+        }),
+      );
+      // A model that maps the bare word anyway, as the dev dry run saw ("bilingual" -> Arabic language proficiency).
+      completion = JSON.stringify({
+        links: [skillCaseLink(COST, statement), skillCaseLink(competencyId, token)],
+        changes: [],
+      });
+      await mapNow(w1, rana, JOB);
+
+      const listed = await as(ALEX, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, rana, JOB));
+      // Kept on the record as a skill mention, with no competency.
+      expect(listed.filter((i) => i.excerpt === token).map((i) => [i.limit, i.competencies])).toEqual([
+        [CV_SKILL_LIMIT, []],
+      ]);
+      // The statement beside it is mapped as before; the link to the bare word is dropped as uncited, since it was never sent.
+      expect(listed.filter((i) => i.excerpt === statement).flatMap((i) => i.competencies)).toEqual([
+        { jobId: JOB, competencyId: COST, level: 2 },
+      ]);
+      const request = await as(ALEX, w1, (ctx) => evidence.createDraftRequest(ctx, { candidateId: rana, jobId: JOB }));
+      expect(request.items.map((i) => i.claim)).toEqual([statement]);
+    },
+  );
 });

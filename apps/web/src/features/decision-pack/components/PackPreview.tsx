@@ -3,10 +3,11 @@
 // plain words, "N of 100"), not the artboard's terms.
 
 import { useTranslations } from '@credalent/i18n/react';
-import { Card, ScoreWithUncertainty, ValueBasis, buttonClassName } from '@credalent/ui';
+import { BrandStrip, BrandTile, Card, ScoreWithUncertainty, ValueBasis, buttonClassName } from '@credalent/ui';
 import type { Route } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
+import type { BrandingView } from '@/features/branding/domain/branding.ts';
 import { packHref } from '@/features/ranking/domain/pack.ts';
 import { initials } from '@/features/shell/domain/shell.ts';
 import type { PackPreview as Preview } from '../domain/pack.ts';
@@ -27,10 +28,9 @@ import { TopSummary } from './TopSummary.tsx';
 //   #127) renders it on its own. So the title is an h2 and each name an h3, under the job header's h1, and the title
 //   keeps the 28 px title size where the artboard draws clamp(28px, 4vw, 36px): a larger h2 would outrank the job
 //   header's 28 px h1;
-// - the logo is the workspace's initials on the default ink accent, as ELayout draws it, beside the workspace's name.
-//   The name is the body font at 18 px bold, as ELayout draws it;
-//   shortcut: no agency logo or accent, so every workspace has the default header; show the stored logo once
-//   AIV-P2-077 (#520) stores it;
+// - the header is the workspace's branding (AIV-P2-077, ADR-016): the accent strip, then its stored logo, or its
+//   initials on its accent (ink when none is saved), shown once, beside the workspace's name. The name is the body
+//   font at 18 px bold, as ELayout draws it;
 // - the header's line reads "Prepared <date> · Confidential" (the ticket's wording), not "Shared with you by your
 //   recruiter · <date>": nothing is shared yet. ELayout's "Sent by … through Credalent" line and workspace footer
 //   block are left out: they belong to emails (AIV-P2-077, #521);
@@ -52,7 +52,17 @@ import { TopSummary } from './TopSummary.tsx';
 // - printed (AIV-P1-165), the line above the frame and "Back to the pack" are left out: the printout is the frame, with
 //   its "Prepared <date> · Confidential", the job in its title, and every card. The browser prints it; nothing is sent.
 
-export function PackPreview({ jobId, packId, preview }: { jobId: string; packId: string; preview: Preview }) {
+export function PackPreview({
+  jobId,
+  packId,
+  preview,
+  branding,
+}: {
+  jobId: string;
+  packId: string;
+  preview: Preview;
+  branding: BrandingView;
+}) {
   const t = useTranslations();
   return (
     <div className="flex flex-col gap-4 self-stretch">
@@ -67,16 +77,17 @@ export function PackPreview({ jobId, packId, preview }: { jobId: string; packId:
         aria-labelledby="preview-title"
         className="overflow-hidden rounded-card border border-border bg-bg shadow-1"
       >
-        <div aria-hidden="true" className="h-1 bg-action" />
+        <BrandStrip accent={branding.accent} />
         <header className="border-b border-border bg-surface">
           <div className="mx-auto flex max-w-240 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3.5 sm:px-10">
             <span className="flex items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className="grid size-8 flex-none place-items-center rounded-control bg-action text-meta font-bold text-on-action"
-              >
-                {initials(preview.workspace)}
-              </span>
+              <BrandTile
+                size="sm"
+                label={t('branding.logo.alt', { name: preview.workspace })}
+                initials={initials(preview.workspace)}
+                logoSrc={branding.logoSrc}
+                accent={branding.accent}
+              />
               <span className="text-section font-bold text-text">{preview.workspace}</span>
             </span>
             <span className="text-meta text-text-2">

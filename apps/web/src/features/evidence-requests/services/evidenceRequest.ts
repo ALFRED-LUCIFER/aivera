@@ -1,6 +1,6 @@
 'use server';
 
-import { EvidenceError, portalPath, type RequestSend } from '@credalent/evidence';
+import { claimGroups, EvidenceError, portalPath, type RequestSend } from '@credalent/evidence';
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { log } from '@credalent/observability';
 import { ForbiddenError } from '@credalent/workspaces';
@@ -53,7 +53,7 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
     const requestId = opened.value.id;
     const result = await inActiveWorkspace(async (ctx): Promise<OpenOutcome> => {
       const { request, drafted } = await evidence.draftRequestMessage(ctx, requestId);
-      const claims = request.items.map((item) => item.claim);
+      const claims = claimGroups(request.items).map((group) => group.claim);
       return { status: 'ready', draft: { requestId: request.id, saved: request.message, claims, drafted } };
     });
     if (!result) forbidden();
@@ -113,7 +113,7 @@ const send = workspaceAction(
       const person = await getCandidates().getPerson(ctx, request.candidateId);
       if (!job || !person) throw new Refused('failed');
       // SAFETY: the template quotes each claim as recorded (recruiter wording, maybe interview notes): never sent as it stands.
-      const claims = request.items.map((item) => item.claim);
+      const claims = claimGroups(request.items).map((group) => group.claim);
       if (sendsTemplateUnedited(message, templateAsk(text, job.title, claims))) throw new Refused('unedited');
       // shortcut: the first email on record; let the recruiter choose when a pilot candidate has several.
       const to = person.emails[0];

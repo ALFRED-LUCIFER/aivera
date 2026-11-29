@@ -1,5 +1,6 @@
 import type { Strength } from '@credalent/evidence';
 import {
+  notAssessed,
   rebuildDraft,
   scorecardDraftSchema,
   scorecardRatingsSchema,
@@ -160,3 +161,10 @@ export const startingDraft = (
     competencies.map(({ competencyId, questions }) => ({ competencyId, questions: questions.map((q) => q.text) })),
     stored,
   );
+
+/**
+ * Competencies with no rating and not marked as untested: "3 of 7 competencies are not rated. Submit anyway?"
+ * (AIV-P1-172). They stay gaps once submitted; the person confirms that is meant.
+ */
+export const unratedCount = (draft: ScorecardDraft) =>
+  draft.competencies.filter((c) => !c.rating && !notAssessed(c)).length;

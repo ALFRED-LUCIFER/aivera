@@ -28,5 +28,6 @@ Rules live in [`../AGENTS.md`](../AGENTS.md); product in [`../PRODUCT.md`](../PR
 | [ADR-013](adr/ADR-013-catalogue-in-the-database.md)         | The catalogue in the database: drafts, immutable published versions, eval gate, audit on publish, regions open worldwide                                                                            |
 | [ADR-014](adr/ADR-014-recruiters-approve-rubrics.md)        | Recruiters approve their jobs' rubrics; the hiring owner's sign-off is optional and only on the recruiter's choice                                                                                  |
 | [ADR-015](adr/ADR-015-python-ai-service.md)                 | A Python AI service behind `@credalent/ai` (prompting only; redaction, budget and citations stay in TypeScript); worker moves to `apps/backend/worker`; the AI service is `apps/backend/ai-service` |
+| [ADR-016](adr/ADR-016-workspace-branding.md)                | Workspace branding: four accent tokens tested for contrast, the logo through `@credalent/files`, "Powered by Credalent" always; senders, sending domains and custom domains wait on owner decisions |
 
 A new decision gets the next number, `Status: Proposed`, and is accepted in the PR that implements it.

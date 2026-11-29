@@ -77,6 +77,10 @@ export function ScoreHistory({
                   {withActor && <> {by(step.actor)}</>}
                 </span>
               </span>
+              {step.kind === 'assessed' && step.cause && (
+                // A score moves only with a cause the audit log names (AIV-P1-172).
+                <span className="text-body text-text-2">{t(`cause.${step.cause}`)}</span>
+              )}
               {step.kind === 'interview' &&
                 step.changes.map((change, j) => (
                   <span key={j} className="text-body text-text-2">

@@ -1,5 +1,4 @@
 import {
-  AiUnavailable,
   BudgetExceeded,
   ContentFiltered,
   detectUnusualContent,
@@ -41,11 +40,14 @@ export class DocumentUnreadable extends Error {
   }
 }
 
-/** Document Intelligence timed out, was throttled or failed (5xx); worth another attempt. */
+/** Document Intelligence timed out, refused the token (401, 403), was throttled or failed (5xx); worth another attempt. */
 export class DocumentIntelligenceUnavailable extends Error {
   override name = 'DocumentIntelligenceUnavailable';
-  constructor(reason: string) {
+  /** The HTTP status when the service answered one; logged, never the service's message. */
+  readonly status: number | undefined;
+  constructor(reason: string, status?: number) {
     super(`Document Intelligence unavailable: ${reason}`);
+    this.status = status;
   }
 }
 
@@ -299,17 +301,10 @@ export type ParsePorts = Pick<CvPorts, 'cvStoreFor' | 'newId' | 'now'> &
 const PERMANENT_AI_FAILURES = [SchemaMismatch, UncitedOutput, InvalidCitation, SourceTooLong, ContentFiltered];
 
 /**
- * A failure worth another delivery (a timeout, throttling, an outage): the worker records "We could not read this CV. Try again." in its
- * own transaction and rethrows, so the consumer backs off, redelivers and dead-letters after its last delivery.
- */
-export const isTransient = (error: unknown) =>
-  error instanceof DocumentIntelligenceUnavailable || error instanceof AiUnavailable;
-
-/**
  * The worker job `evidence.cv.parse`: reads the clean CV, extracts its text and layout with Document Intelligence,
  * asks the model for its statements under the citation contract, and stores every statement as a claim with the CV's
  * "Unusual content in this source" notes, all in `tx`. A file still in quarantine leaves the parse pending (FileClean.v1
- * runs it again). A `failed` parse runs again on a redelivery, and a `waiting` one when its scheduled time comes. Throws the transient errors (`isTransient`). Returns the
+ * runs it again). A `failed` parse runs again on a redelivery, and a `waiting` one when its scheduled time comes. Throws what another delivery may fix (a timeout, throttling, an outage); on the last one the worker records "We could not read this CV. Try again.". Returns the
  * status and the number of notes, or null when there was nothing to do.
  */
 // shortcut: Document Intelligence and the model run inside the consumer's workspace transaction and message lock, as the

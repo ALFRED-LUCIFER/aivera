@@ -180,6 +180,7 @@ export function Needs({ title, rows, empty }: { title: string; rows: NeedRow[]; 
                 aboveLabel={t('score.aboveNeed')}
                 meetsLabel={t('score.meetsNeed')}
                 shortLabel={(short, claimed) => t(claimed ? 'score.shortClaimed' : 'score.short', { short })}
+                partlyLabel={(short) => t('score.shortPartlyClaimed', { short })}
                 unavailableLabel={t('score.unavailable')}
               />
             </li>

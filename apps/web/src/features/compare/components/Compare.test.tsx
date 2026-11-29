@@ -5,7 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PackView } from '@/features/ranking/domain/pack.ts';
-import type { CompareColumn, CompareData, TradeoffsView } from '../domain/compare.ts';
+import type { CompareCell, CompareColumn, CompareData, TradeoffsView } from '../domain/compare.ts';
 import { Compare, type CompareView } from './Compare.tsx';
 import { Tradeoffs } from './Tradeoffs.tsx';
 
@@ -93,8 +93,10 @@ describe('Scenario: Candidates side by side', () => {
       screen.getByText(/^Senior AI Engineer · scoring guide version 2\. The same competency, side by side/),
     ).toBeTruthy();
     const [, first, second] = screen.getAllByRole('columnheader');
-    expect(first?.textContent).toBe('Sara Al Qahtani68 of 100up to 84 if claims holdClaim, not yet shown in work');
-    expect(second?.textContent).toBe('Huda Al Mansoori61 of 100up to 82 if claims hold');
+    expect(first?.textContent).toBe(
+      'Sara Al Qahtani68 of 100up to 84 if claims hold1 competency rests on a claim only. It counts 0.',
+    );
+    expect(second?.textContent).toBe('Huda Al Mansoori61 of 100up to 82 if claims holdConfirmed by a second source');
     expect(
       within(first as HTMLElement)
         .getByRole('link')
@@ -121,22 +123,53 @@ describe('Scenario: Candidates side by side', () => {
     );
   });
 
-  it('says "Claim, not yet shown in work" once per column, in neutral ink, and never "Claim only"', () => {
-    show(ready([sara, huda]));
-    const tags = screen.getAllByText('Claim, not yet shown in work');
-    expect(tags).toHaveLength(1);
-    expect(tags[0]?.className).toBe('text-meta text-text-2');
-    expect(screen.queryByText('Claim only')).toBeNull();
+  // AIV-P1-172 "The header names the strongest provenance": a column whose points rest on a scorecard reads so, and
+  // its claim-only competencies are counted, never named as the whole column's provenance.
+  it('names the strongest backed provenance with the shared tag, and counts the claim-only competencies', () => {
+    const scored: CompareColumn = {
+      ...sara,
+      cells: {
+        ...sara.cells,
+        llm: {
+          proven: 3,
+          lead: { strength: 'strong', provenance: 'interviewer' },
+          claimOnly: false,
+          summary: 'Round 1.',
+        },
+        rag: {
+          proven: 1,
+          lead: { strength: 'supporting', provenance: 'contradictory' },
+          claimOnly: false,
+          summary: null,
+        },
+      },
+    };
+    show(ready([scored, huda]));
+    const header = screen.getAllByRole('columnheader')[1] as HTMLElement;
+    expect(header.textContent).toBe(
+      "Sara Al Qahtani68 of 100up to 84 if claims holdInterviewer's word1 competency rests on a claim only. It counts 0.",
+    );
+    expect(within(header).queryByText('Claim, not yet shown in work')).toBeNull();
+    expect(within(header).getByText('1 competency rests on a claim only. It counts 0.').className).toBe(
+      'text-meta text-text-2',
+    );
   });
 
-  it('says what a column\'s claim-only cells are, whatever kind of claim: "To check in interview" for a note awaiting defence', () => {
+  it('pluralises the claim note, and never says "Claim only" in the header', () => {
+    const two = { ...sara, cells: { ...sara.cells, rag: { ...(sara.cells['arabic'] as CompareCell) } } };
+    show(ready([two, huda]));
+    expect(screen.getByText('2 competencies rest on a claim only. They count 0.')).toBeTruthy();
+    expect(within(screen.getAllByRole('columnheader')[1] as HTMLElement).queryByText('Claim only')).toBeNull();
+  });
+
+  it('a claim-only cell awaiting defence counts in the note, and reads "Claim only" in its cell', () => {
     const spoken = {
       ...sara,
       cells: { arabic: { ...sara.cells['arabic'], lead: { strength: 'claim', provenance: 'awaiting-defence' } } },
     } as CompareColumn;
     show(ready([spoken, huda]));
     expect(screen.getAllByRole('columnheader')[1]?.textContent).toBe(
-      'Sara Al Qahtani68 of 100up to 84 if claims holdTo check in interview',
+      'Sara Al Qahtani68 of 100up to 84 if claims hold1 competency rests on a claim only. It counts 0.',
     );
     expect(cellOf('Arabic', 0)?.textContent).toBe(
       '“Describes a Gulf Arabic evaluation set.”Claim onlyClaim. Counts 0 against 2.',

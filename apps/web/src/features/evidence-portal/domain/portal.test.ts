@@ -12,10 +12,10 @@ const page = {
     {
       competencyId: C1,
       itemId: 'item-1',
-      name: 'Arabic and bilingual NLP',
+      names: ['Arabic and bilingual NLP'],
       claim: 'I built a Gulf Arabic evaluation set.',
     },
-    { competencyId: C2, itemId: 'item-2', name: 'Cost and reliability', claim: 'I cut cost per request by 40%.' },
+    { competencyId: C2, itemId: 'item-2', names: ['Cost and reliability'], claim: 'I cut cost per request by 40%.' },
   ],
   answers: [{ competencyId: C2, link: 'https://work.credalent.example/cost', fileId: null, interview: false }],
 };

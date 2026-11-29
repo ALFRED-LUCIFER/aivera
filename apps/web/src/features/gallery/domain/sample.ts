@@ -44,8 +44,15 @@ export const sample = {
     preview: 'Preview and confirm',
     assistant: 'Assistant drawer',
     upload: 'File picker',
+    brand: 'Workspace logo tile and accents',
   },
   uploadStates: { resting: 'Resting', uploading: 'Uploading', refused: 'Refused after the scan' },
+  brand: {
+    workspace: 'Gulf Talent Partners',
+    initials: 'GT',
+    logo: 'With a stored logo',
+    accents: 'No logo: the initials on each accent',
+  },
   colourTable: { light: 'Light theme', dark: 'Dark theme', token: 'Token', value: 'Value', swatch: 'Swatch' },
   type: {
     title: 'Title 28 · Senior AI Engineer',

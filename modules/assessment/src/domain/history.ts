@@ -15,9 +15,20 @@ export type ScoreEntry = {
 /** One rated competency of an interview step: its strength before and after, and the person's reason. */
 export type HistoryChange = { competencyId: string; from: Strength | null; to: Strength | null; note: string | null };
 
-/** "Evidence assessed" (`from` null on the first) or one submitted interview, with the backed score before and after. */
+/**
+ * "Evidence assessed" (`from` null on the first) or one submitted interview, with the backed score before and after.
+ * `cause` is why the worker assessed (`ScoreCause`, AIV-P1-172): `evidence`, `contradiction` or `rubric`; null on an
+ * entry from before causes were recorded, or a member's own assessment.
+ */
 export type HistoryStep =
-  | { kind: 'assessed'; at: Date; actorId: string | null; from: number | null; to: number }
+  | {
+      kind: 'assessed';
+      at: Date;
+      actorId: string | null;
+      from: number | null;
+      to: number;
+      cause: 'evidence' | 'contradiction' | 'rubric' | null;
+    }
   | {
       kind: 'interview';
       at: Date;
@@ -29,6 +40,7 @@ export type HistoryStep =
     };
 
 const strength = (v: unknown): Strength | null => STRENGTHS.find((s) => s === v) ?? null;
+const CAUSES = ['evidence', 'contradiction', 'rubric'] as const;
 const score = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 
 /**
@@ -45,7 +57,7 @@ export function scoreHistory(resultIds: ReadonlySet<string>, entries: readonly S
     const from = score(before?.['backedScore']);
     const interviewId = after['interviewId'];
     if (typeof interviewId !== 'string') {
-      steps.push({ kind: 'assessed', at, actorId, from, to });
+      steps.push({ kind: 'assessed', at, actorId, from, to, cause: CAUSES.find((c) => c === after['cause']) ?? null });
       continue;
     }
     const key = [interviewId, before?.['resultId'], after['resultId'], actorId].join(':');

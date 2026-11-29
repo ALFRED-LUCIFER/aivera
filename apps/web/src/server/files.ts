@@ -1,6 +1,6 @@
 import { createAudit } from '@credalent/audit/composition';
 import type { FilesContract } from '@credalent/files';
-import { createBlobStore, createFiles } from '@credalent/files/composition';
+import { createBlobStore, createCleanFileReader, createFiles } from '@credalent/files/composition';
 import { getDb } from './db';
 import { env } from './env';
 import { getWorkspaces } from './workspace';
@@ -24,4 +24,17 @@ export function getFiles(): { files: FilesContract; malwareScanning: boolean } |
     malwareScanning,
   });
   return { files, malwareScanning };
+}
+
+let logoReader: ReturnType<typeof createCleanFileReader> | undefined;
+
+/**
+ * Reads a clean file's bytes in the request's workspace-scoped transaction (AIV-P2-077): the workspace logo, checked
+ * before a save and served by /api/branding/logo. Null when this environment has no storage account.
+ */
+export function getCleanFileReader() {
+  const { AZURE_STORAGE_BLOB_URL: url } = env();
+  if (!url) return null;
+  logoReader ??= createCleanFileReader(createBlobStore({ url }));
+  return logoReader;
 }

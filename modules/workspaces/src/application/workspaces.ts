@@ -1,4 +1,5 @@
 import type { NewEntry, PlatformAction } from '@credalent/audit';
+import type { Branding } from '../domain/branding.ts';
 import type { Invitation } from '../domain/invitation.ts';
 import { JOB_SCOPED_ROLES } from '../domain/permissions.ts';
 import {
@@ -62,6 +63,10 @@ export type WorkspaceStore = {
   archiveClient(workspaceId: string, clientId: string): Promise<boolean>;
   /** The stored settings value (AIV-P1-051), or null when the workspace has never changed one. */
   readSettings(workspaceId: string): Promise<Record<string, unknown> | null>;
+  /** The stored accent and logo; null when the workspace never saved its branding. */
+  readBranding(workspaceId: string): Promise<Pick<Branding, 'accent' | 'logoFileId'> | null>;
+  /** Sets the workspace's name and its branding row, in the caller's transaction. */
+  writeBranding(workspaceId: string, value: Branding, updatedBy: string): Promise<void>;
   writeSettings(workspaceId: string, value: Record<string, unknown>, updatedBy: string): Promise<void>;
   /** Every grant in the workspace, or only one member's. */
   listGrants(workspaceId: string, userId?: string): Promise<JobGrant[]>;

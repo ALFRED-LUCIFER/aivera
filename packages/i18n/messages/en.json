@@ -351,6 +351,7 @@
     "meetsNeed": "At the needed level",
     "short": "{short, plural, other {# short}}",
     "shortClaimed": "{short, plural, other {# short, claimed}}",
+    "shortPartlyClaimed": "{short, plural, other {# short, partly claimed}}",
     "ofHundred": "{score} of 100"
   },
   "againstNeed": {
@@ -530,7 +531,7 @@
   },
   "jobDraft": {
     "heading": "Competencies",
-    "before": "Choose Draft competencies. Competencies are the skills and knowledge the job needs. Credalent reads the description for a {title}, drafts the competencies it states, and suggests the ones it leaves out, such as knowledge of your industry or market.",
+    "before": "Choose Draft competencies. Competencies are the skills and knowledge the job needs. Credalent reads the description for {title}, drafts the competencies it states, and suggests the ones it leaves out, such as knowledge of your industry or market.",
     "beforeUntitled": "Choose Draft competencies. Competencies are the skills and knowledge the job needs. Credalent reads the description for this job, drafts the competencies it states, and suggests the ones it leaves out, such as knowledge of your industry or market.",
     "fromDescription": "From your job description · {count, plural, one {# competency} other {# competencies}}",
     "caption": "Drafted competencies",
@@ -1242,6 +1243,47 @@
       }
     }
   },
+  "branding": {
+    "title": "Branding",
+    "intro": "How your workspace appears to candidates and clients. Credalent stays in small type as \"powered by\".",
+    "readOnly": "Only an admin can change the branding.",
+    "name": {
+      "label": "Workspace name",
+      "help": "Shown in emails, the candidate pages and decision packs.",
+      "required": "Enter the workspace name."
+    },
+    "logo": {
+      "label": "Logo",
+      "help": "Square, at least 256 px. PNG or SVG.",
+      "upload": "Upload logo",
+      "replace": "Replace",
+      "alt": "{name} logo",
+      "type": "Use a PNG or SVG file.",
+      "shape": "Use a square logo of at least 256 px."
+    },
+    "accent": {
+      "label": "Accent colour",
+      "help": "Used for your logo tile and links on candidate pages. Checked for contrast before saving."
+    },
+    "accents": {
+      "teal": "Deep teal",
+      "ink": "Ink",
+      "mulberry": "Mulberry",
+      "amber": "Amber"
+    },
+    "preview": {
+      "label": "Preview: what a candidate sees",
+      "poweredBy": "powered by Credalent",
+      "job": "Senior AI Engineer",
+      "where": "Falcon Pay · DIFC, Dubai",
+      "apply": "Apply"
+    },
+    "poweredBy": "Powered by Credalent",
+    "save": "Save branding",
+    "saving": "Saving branding…",
+    "saved": "Branding saved.",
+    "failed": "Branding was not saved. Try again."
+  },
   "settings": {
     "intro": "Timings and limits Credalent uses in this workspace.",
     "readOnly": "Only an admin can change these settings",
@@ -1315,6 +1357,7 @@
         "help": "Applies to Credalent Plus members. A person still makes every decision."
       }
     },
+    "brandingLink": "Branding",
     "clientsLink": "Clients",
     "membersLink": "Members",
     "sections": "Settings sections"
@@ -1382,10 +1425,12 @@
       "done": "Hiring owner changed."
     },
     "assessed": "{count, plural, one {# candidate assessed} other {# candidates assessed}}",
+    "addCvs": "Add CVs",
+    "done": "Done",
     "stages": {
       "description": "Job description",
       "rubric": "Competencies and scoring guide",
-      "import": "Add CVs",
+      "import": "Candidates in",
       "candidates": "Evidence and ranking",
       "interviews": "Interviews",
       "pack": "Decision"
@@ -1398,6 +1443,7 @@
       "returned": "Returned, version {version}",
       "assessed": "{count, number} assessed",
       "imported": "{count, number} imported",
+      "submitted": "{count, plural, one {# scorecard submitted} other {# scorecards submitted}}",
       "afterApproval": "Starts after scoring guide approval",
       "notStarted": "Not started",
       "shortlistReady": "Shortlist ready"
@@ -1745,7 +1791,8 @@
     "limits": {
       "cv": "PDF or Word, up to 10 MB.",
       "evidence": "PDF, image or document, up to 20 MB.",
-      "sheet": "Use a CSV or Excel file up to 2 MB."
+      "sheet": "Use a CSV or Excel file up to 2 MB.",
+      "logo": "Use a PNG or SVG file up to 1 MB."
     },
     "uploading": "Uploading… {percent}%",
     "notAccepted": "We cannot use this file. Try a different file.",
@@ -1833,6 +1880,8 @@
     "another": "Choose another file",
     "spreadsheet": "Spreadsheet",
     "added": "{count, plural, one {# person added to {title}.} other {# people added to {title}.}} Credalent reads each CV next.",
+    "addedSome": "{count, plural, one {# person added to {title}.} other {# people added to {title}.}} Credalent reads {read, plural, one {# CV} other {# CVs}} next. {missing, plural, one {# has} other {# have}} no CV yet.",
+    "addedNone": "{count, plural, one {# person added to {title}.} other {# people added to {title}.}} None of their CV links could be read. Add their CVs.",
     "toCandidates": "See the candidates",
     "mapping": {
       "title": "Match the columns",
@@ -1852,6 +1901,7 @@
     "check": {
       "title": "Check before adding",
       "caption": "{count, plural, one {# person to add} other {# people to add}}",
+      "captionOnJob": "{count, plural, one {# person to add} other {# people to add}} · {onJob} already on this job",
       "row": "Row",
       "name": "Name",
       "email": "Email",
@@ -1875,6 +1925,7 @@
       "missing_name": "Not added: missing name",
       "missing_email": "Not added: missing email",
       "invalid_email": "Not added: email not valid",
+      "on_job": "Already on this job",
       "cv_unreadable": "CV link could not be read"
     },
     "errors": {
@@ -2064,6 +2115,8 @@
     },
     "lastScoredIn": "Last scored ({timeZone})",
     "unnamed": "Unnamed applicant",
+    "nameNotRead": "Name not read yet",
+    "nameNotReadFile": "Name not read yet, {file}",
     "stages": {
       "new": "New",
       "first_pass_done": "First pass done",
@@ -2235,7 +2288,12 @@
       "change": "{name}: {from} to {to}.",
       "noChange": "{name}: no change.",
       "noStrength": "No evidence",
-      "unknownCompetency": "A competency no longer in the scoring guide"
+      "unknownCompetency": "A competency no longer in the scoring guide",
+      "cause": {
+        "evidence": "Why: new evidence was mapped to the scoring guide.",
+        "contradiction": "Why: two sources were compared.",
+        "rubric": "Why: a new scoring guide version was approved."
+      }
     },
     "roles": {
       "title": "Across your jobs",
@@ -2399,6 +2457,11 @@
     },
     "noteCount": "{count, number} of {max, number} characters",
     "rateOrMark": "Rate at least one competency before submitting, or mark its questions Not asked or Not answered. Leave the rest unrated: they stay gaps.",
+    "unrated": {
+      "ask": "{count, plural, one {# of {of} competencies is not rated} other {# of {of} competencies are not rated}}. Submit anyway?",
+      "rateThem": "Rate them",
+      "submitAnyway": "Submit anyway"
+    },
     "addNote": "Write what you saw or heard before submitting: it is kept with your rating, and logged with any change it makes. Not shown needs no note.",
     "outcome": {
       "submitting": "Submitting your scorecard…",
@@ -2491,6 +2554,7 @@
     "addToPack": "Add these to a decision pack",
     "quote": "“{text}”",
     "claimStatus": "Claim. Counts 0 against {needed}.",
+    "claimOnlyNote": "{count, plural, one {# competency rests on a claim only. It counts 0.} other {# competencies rest on a claim only. They count 0.}}",
     "tooFew": "Choose {min} to {max} candidates to compare",
     "notOnJob": "These candidates are not all on this job",
     "loading": "Loading the comparison…",

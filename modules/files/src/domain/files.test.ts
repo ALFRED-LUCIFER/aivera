@@ -11,6 +11,8 @@ const TYPES: Record<string, string> = {
   csv: 'text/csv',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   numbers: 'application/x-iwork-numbers-sffnumbers',
+  svg: 'image/svg+xml',
+  gif: 'image/gif',
 };
 const result = (purpose: Purpose, type: string, sizeMb: number) => {
   const refused = checkUpload({
@@ -34,6 +36,12 @@ describe('Scenario Outline: Size and type limits are enforced before upload', ()
     ['candidate_sheet', 'xlsx', 2, 'allowed'],
     ['candidate_sheet', 'csv', 5, 'Use a CSV or Excel file up to 2 MB.'],
     ['candidate_sheet', 'numbers', 1, 'Use a CSV or Excel file up to 2 MB.'],
+    // AIV-P2-077: a workspace logo is a PNG or an SVG up to 1 MB; an SVG is nothing else's.
+    ['workspace_logo', 'png', 1, 'allowed'],
+    ['workspace_logo', 'svg', 1, 'allowed'],
+    ['workspace_logo', 'gif', 1, 'Use a PNG or SVG file up to 1 MB.'],
+    ['workspace_logo', 'png', 2, 'Use a PNG or SVG file up to 1 MB.'],
+    ['evidence', 'svg', 1, 'PDF, image or document, up to 20 MB.'],
   ] as const)('purpose %s, type %s, %i MB: %s', (purpose, type, size, expected) => {
     expect(result(purpose, type, size)).toBe(expected);
   });

@@ -55,7 +55,7 @@ const env = z
 // Before the other imports, so their instrumentation is patched (packages/observability/src/init.ts).
 initTelemetry('worker', env.APPLICATIONINSIGHTS_CONNECTION_STRING);
 
-const { DefaultAzureCredential } = await import('@azure/identity');
+const { credentialFor } = await import('./credentials.ts');
 const { ServiceBusClient } = await import('@azure/service-bus');
 const { PersonCreatedV1 } = await import('@credalent/candidates');
 const { createAiClient, providerFromEnv } = await import('@credalent/ai');
@@ -220,13 +220,11 @@ const relayDb = createDb(env.RELAY_DATABASE_URL, {
   ...(env.RELAY_CLIENT_ID && { clientId: env.RELAY_CLIENT_ID }),
 });
 // Two identities: Data Sender for the relay's, Data Receiver for the app's (infra/modules/messaging.bicep).
-const credential = (clientId: string | undefined) =>
-  new DefaultAzureCredential(clientId ? { managedIdentityClientId: clientId } : {});
 // One quick try per send: the relay retries with its own back-off, and a long SDK retry would hold the claimed rows.
-const relayBus = new ServiceBusClient(env.AZURE_SERVICE_BUS_NAMESPACE, credential(env.RELAY_CLIENT_ID), {
+const relayBus = new ServiceBusClient(env.AZURE_SERVICE_BUS_NAMESPACE, credentialFor(env.RELAY_CLIENT_ID), {
   retryOptions: { maxRetries: 0, timeoutInMs: 10_000 },
 });
-const appCredential = credential(env.AZURE_CLIENT_ID);
+const appCredential = credentialFor(env.AZURE_CLIENT_ID);
 const appBus = new ServiceBusClient(env.AZURE_SERVICE_BUS_NAMESPACE, appCredential);
 
 const senders = new Map<string, ReturnType<typeof relayBus.createSender>>();
@@ -272,7 +270,7 @@ if (catalogueEval)
       now,
       evaluate: async (keys, tokensLeftToday) => {
         const budget = runBudget(tokensLeftToday);
-        const ai = createAiClient({ provider: providerFromEnv(process.env), budget });
+        const ai = createAiClient({ provider: providerFromEnv(process.env, appCredential), budget });
         return { ...(await evaluateCatalogue(ai, keys)), tokens: budget.used() };
       },
     }),
@@ -288,7 +286,7 @@ const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display n
 (CONSUMERS[SUMMARY_QUEUE] ??= []).push(
   ...createSummaryHandlers({
     ai: model
-      ? createAiClient({ provider: providerFromEnv(process.env), budget: createAiTokenBudget(appDb) })
+      ? createAiClient({ provider: providerFromEnv(process.env, appCredential), budget: createAiTokenBudget(appDb) })
       : undefined,
     ...createApprovedRubricReads(),
     identifiersOf: async (tx, workspaceId, candidateId) => {
@@ -308,7 +306,7 @@ const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display n
 (CONSUMERS[PACK_SUMMARY_QUEUE] ??= []).push(
   ...createPackSummaryHandlers({
     ai: model
-      ? createAiClient({ provider: providerFromEnv(process.env), budget: createAiTokenBudget(appDb) })
+      ? createAiClient({ provider: providerFromEnv(process.env, appCredential), budget: createAiTokenBudget(appDb) })
       : undefined,
     ...createApprovedRubricReads(),
     snapshot: readAssessmentAsSystem,
@@ -335,7 +333,7 @@ const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display n
 // The sheet import's steps (AIV-P1-103): its header row, then its rows and their CV links, each fetched behind the SSRF
 // guard into quarantine for Defender's scan. Nothing is added to a job here; the recruiter confirms that.
 if (env.AZURE_STORAGE_BLOB_URL) {
-  const blobs = createBlobStore({ url: env.AZURE_STORAGE_BLOB_URL, clientId: env.AZURE_CLIENT_ID });
+  const blobs = createBlobStore({ url: env.AZURE_STORAGE_BLOB_URL, credential: appCredential });
   (CONSUMERS[PACK_SUMMARY_QUEUE] ??= []).push(
     createSheetImportHandler({
       readCleanFile: createCleanFileReader(blobs),
@@ -347,7 +345,7 @@ if (mapping)
   evidenceHandlers.push(
     ...createEvidenceMappingHandlers({
       db: appDb,
-      ai: createAiClient({ provider: providerFromEnv(process.env), budget: createAiTokenBudget(appDb) }),
+      ai: createAiClient({ provider: providerFromEnv(process.env, appCredential), budget: createAiTokenBudget(appDb) }),
       ...createApprovedRubricReads(),
       applications: createApplicationReads(),
       readPerson: readPersonAsSystem,
@@ -384,7 +382,10 @@ if (env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY && env.GITHUB_APP_INSTALLATI
 // outboxes until the owner provisions the app and its Key Vault secrets (AIV-P1-074).
 else log.warn('GitHub App not configured: repository reads are not consumed');
 if (fileReading && env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT && env.AZURE_STORAGE_BLOB_URL) {
-  const ai = createAiClient({ provider: providerFromEnv(process.env), budget: createAiTokenBudget(appDb) });
+  const ai = createAiClient({
+    provider: providerFromEnv(process.env, appCredential),
+    budget: createAiTokenBudget(appDb),
+  });
   evidenceHandlers.push(
     ...createFileReadHandlers({
       db: appDb,
@@ -399,7 +400,7 @@ if (fileReading && env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT && env.AZURE_STORAGE
       },
       ai,
       readCleanFile: createCleanFileReader(
-        createBlobStore({ url: env.AZURE_STORAGE_BLOB_URL, clientId: env.AZURE_CLIENT_ID }),
+        createBlobStore({ url: env.AZURE_STORAGE_BLOB_URL, credential: appCredential }),
       ),
       recordContact: createContactRecorder(),
       readPerson: readPersonAsSystem,
@@ -428,7 +429,7 @@ const scanResults =
           // Scan results carry no member: every request-context call is refused here.
           workspaces: { authorize: () => Promise.reject(new Error('no request context in the worker')) },
           audit: createAudit(appDb, now),
-          blobs: createBlobStore({ url: env.AZURE_STORAGE_BLOB_URL, clientId: env.AZURE_CLIENT_ID }),
+          blobs: createBlobStore({ url: env.AZURE_STORAGE_BLOB_URL, credential: appCredential }),
           malwareScanning: true,
           now,
         });

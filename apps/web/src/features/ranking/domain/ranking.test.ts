@@ -8,11 +8,14 @@ import {
   HIDEABLE_COLUMNS,
   NO_FILTERS,
   filterRows,
+  labelName,
+  rowName,
   missingOptions,
   roundLabelKey,
   stageOptions,
   toCandidateRows,
   topRanked,
+  type CandidateRow,
 } from './ranking.ts';
 
 // AIV-P1-034. Synthetic cast only (docs/00-product/personas.md).
@@ -202,5 +205,34 @@ describe('the default columns and "Compare top 3"', () => {
   it('compares the three highest ranked, and is not offered until three are scored', () => {
     expect(topRanked(rows)).toEqual(['p1', 'p2', 'p3']);
     expect(topRanked(rows.filter((row) => row.personId !== 'p2'))).toBeNull();
+  });
+});
+
+// AIV-P1-172 "An unread CV does not show its file name as the person's name": one rule for every place a row is named.
+describe('rowName', () => {
+  it.each([
+    [{ name: 'Unnamed applicant', fileName: 'sara-cv.docx' }, 'Name not read yet'],
+    [{ name: 'Sara Al Qahtani' }, 'Sara Al Qahtani'],
+    [{ name: null }, 'Unnamed applicant'],
+  ])('%j -> %s', (row, shown) => {
+    expect(rowName(row, 'Unnamed applicant', 'Name not read yet')).toBe(shown);
+  });
+
+  it('the search still finds an unread row by its file name', () => {
+    const unread = { ...(rows[0] as CandidateRow), name: 'Unnamed applicant', fileName: 'sara-cv.docx' };
+    expect(filterRows([unread], { ...NO_FILTERS, query: 'sara-cv' })).toHaveLength(1);
+  });
+});
+
+const label = (row: { name: string | null; fileName?: string }) =>
+  labelName(row, 'Unnamed applicant', `Name not read yet, ${row.fileName ?? ''}`);
+
+// Several unread rows: their checkbox and "Try again" labels must differ (WCAG 2.4.6).
+describe('labelName', () => {
+  it('names an unread row by its file, a read one by its name', () => {
+    expect(label({ name: 'Unnamed applicant', fileName: 'sara-cv.docx' })).toBe('Name not read yet, sara-cv.docx');
+    expect(label({ name: 'Unnamed applicant', fileName: 'rana-cv.pdf' })).toBe('Name not read yet, rana-cv.pdf');
+    expect(label({ name: 'Sara Al Qahtani' })).toBe('Sara Al Qahtani');
+    expect(label({ name: null })).toBe('Unnamed applicant');
   });
 });

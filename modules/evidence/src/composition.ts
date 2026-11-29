@@ -30,7 +30,7 @@ import { FileCleanV1, FileRejectedV1 } from '@credalent/files';
 import { annotateSpan, log, withSpan } from '@credalent/observability';
 import { eq, sql } from 'drizzle-orm';
 import { budgetResetAt } from './domain/budget.ts';
-import { cvParseUseCases, isTransient, parseCv, type CvPorts, type ParsePorts } from './application/cvParse.ts';
+import { cvParseUseCases, parseCv, type CvPorts, type ParsePorts } from './application/cvParse.ts';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { documentReadUseCases, readDocument, type ReadPorts } from './application/documentRead.ts';
 import { evidenceUseCases, type Ports } from './application/evidence.ts';
@@ -773,9 +773,10 @@ export function createEvidenceMappingHandlers(config: {
 }
 
 /**
- * Runs one read in its span. A transient failure on the last delivery is written as `failed` in its own transaction,
- * since the delivery's rolls back on the rethrow; before that the read stays pending ("Reading the CV…", no retry
- * offered, AIV-P1-134) while the consumer backs off and redelivers, and the last delivery dead-letters.
+ * Runs one read in its span. Any failure on the last delivery is written as `failed` in its own transaction (AIV-P1-172:
+ * not only a transient one), since the delivery's rolls back on the rethrow; before that the read stays pending
+ * ("Reading the CV…", no retry offered, AIV-P1-134) while the consumer backs off and redelivers, and the last delivery
+ * dead-letters. Logged with the source id, the error's type and the service's HTTP status only.
  */
 const tracedRead =
   (db: Db) =>
@@ -792,21 +793,30 @@ const tracedRead =
       try {
         result = await run();
       } catch (error) {
-        if (!isTransient(error)) throw error;
+        const status = (error as { status?: unknown }).status;
+        const fields = {
+          'evidence.source_id': sourceId,
+          'error.type': error instanceof Error ? error.name : 'unknown',
+          ...(typeof status === 'number' && { 'http.response.status_code': status }),
+        };
         if (!last) {
-          log.warn(
-            { 'evidence.source_id': sourceId, 'error.type': (error as Error).name },
-            `${name} failed, will retry`,
-          );
+          log.warn(fields, `${name} failed, will retry`);
           throw error;
         }
-        // The transient failure comes before the read's row is written, so this never waits on the delivery's locks.
+        // A transient failure comes before the read's row is written, so this never waits on the delivery's locks. A
+        // failure after it (a database error storing the claims) waits for lock_timeout and is logged; the read then
+        // stays pending and reads as failed after PARSE_GIVE_UP_MS.
         // shortcut: a second pooled connection while the delivery holds one. Four receivers share the worker's pool of 10
         // (up to 16 deliveries), but only the evidence receiver's take a second connection (this write, the AI budget):
         // 4 x 2 = 8. The sheet import's CV fetches, which also commit while their delivery holds one, have their own pool
         // (apps/backend/worker main.ts). Give any other receiver that takes a second connection a pool of its own too.
-        await withWorkspace(db, workspaceId, fail);
-        log.warn({ 'evidence.source_id': sourceId, 'error.type': (error as Error).name }, `${name} failed`);
+        await withWorkspace(db, workspaceId, fail).catch((failed: unknown) =>
+          log.warn(
+            { ...fields, 'error.type': failed instanceof Error ? failed.name : 'unknown' },
+            `${name} not marked failed`,
+          ),
+        );
+        log.warn(fields, `${name} failed`);
         throw error;
       }
       // SAFETY: the count only; a note's reason and excerpt quote the source and stay in the database (AGENTS.md 1.2).

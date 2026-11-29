@@ -86,6 +86,22 @@ export const cellOf = (proven: number, card: EvidenceCard | undefined): CompareC
   summary: card?.items[0] ? withoutContacts(card.items[0].excerpt) : null,
 });
 
+// Strongest first; a claim is left out: it backs nothing, and the claim note under the score counts those cells.
+const PROVENANCE_ORDER = ['corroborated', 'submitted', 'interviewer', 'awaiting-defence', 'contradictory'] as const;
+
+/**
+ * The provenance a column's header names (AIV-P1-172): the strongest one among the cells that back a level, so a
+ * column whose points rest on a scorecard never reads as a claim. Null when nothing in the column backs a level.
+ */
+export const strongestProvenance = (column: Pick<CompareColumn, 'cells'>) => {
+  const backed = Object.values(column.cells).filter((cell) => !cell.claimOnly);
+  return PROVENANCE_ORDER.find((p) => backed.some((cell) => cell.lead?.provenance === p)) ?? null;
+};
+
+/** How many of a column's competencies rest on a claim only: "1 competency rests on a claim only. It counts 0." */
+export const claimOnlyCount = (column: Pick<CompareColumn, 'cells'>) =>
+  Object.values(column.cells).filter((cell) => cell.claimOnly).length;
+
 export type CompareColumn = {
   candidateId: string;
   /** Null only if the person record is gone. */
