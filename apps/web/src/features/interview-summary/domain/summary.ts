@@ -1,9 +1,4 @@
-import {
-  includedByDefault as included,
-  SUMMARY_MAX_CHARS,
-  type Finding,
-  type SummaryStatus,
-} from '@credalent/interviews';
+import { includedByDefault as included, type Finding, type SummaryStatus } from '@credalent/interviews';
 import { z } from 'zod';
 
 // The meeting-summary panel on the interview page (AIV-P1-115, AIV-P2-097) as the server hands it to the browser.
@@ -85,8 +80,12 @@ export function vttToText(vtt: string): string {
     .join('\n');
 }
 
-/** The largest transcript file read: a 60,000-character text in UTF-8 is at most four bytes a character. */
-export const TRANSCRIPT_MAX_BYTES = 4 * SUMMARY_MAX_CHARS;
+/**
+ * The largest transcript file read, only so a huge file cannot freeze the tab: a WebVTT export is mostly cue ids,
+ * timings and voice tags, so an hour-long call's file runs past 240 KB while its text fits 60,000 characters, which
+ * `summaryTextSchema` checks on the text itself.
+ */
+export const TRANSCRIPT_MAX_BYTES = 2_000_000;
 
 // What the browser sends, checked again in the interviews module (AGENTS.md 3.7). The text's bound is the module's
 // `summaryTextSchema`; here it is only kept from being unbounded.
