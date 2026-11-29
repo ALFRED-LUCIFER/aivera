@@ -4,11 +4,10 @@
 // (between send and commit) is dropped by the consumer's inbox on the message id (AIV-P0-015). Move to Standard and set
 // requiresDuplicateDetection on each queue for the pilot (AIV-P5-E03, #34), or earlier if a consumer needs topics.
 param env string
-@description('aivera on dev (its live names), credalent elsewhere: the prefix of every name (main.bicep).')
 param brand string
 param location string
 param tags object
-@description('The app identity (id-aivera-dev): the worker consumers receive with it (AIV-P0-015).')
+@description('The app identity (id-credalent-<env>): the worker consumers receive with it (AIV-P0-015).')
 param appIdentityPrincipalId string
 
 // The outbox relay signs in to PostgreSQL as aivera_relay (infra/sql/bootstrap-roles.sql) and sends to Service Bus.

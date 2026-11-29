@@ -1,10 +1,9 @@
 // AIV-P0-015: the worker host in Credalent's environment: the outbox relay and the queue consumers (apps/backend/worker).
-// No ingress; the probes reach its internal port. Two identities: id-aivera-dev (aivera_app, Service Bus receive)
-// and id-aivera-relay-dev (aivera_relay, Service Bus send).
+// No ingress; the probes reach its internal port. Two identities: id-credalent-<env> (aivera_app, Service Bus receive)
+// and id-credalent-relay-<env> (aivera_relay, Service Bus send).
 // shortcut: one replica always on, because the relay polls the outbox every second (smallest size, about $5 to $10 a
 // month beyond the free grant); move the relay to PostgreSQL LISTEN/NOTIFY or a KEDA-scaled job if cost matters (AIV-P5-E03, #34)
 param env string
-@description('aivera on dev (its live names), credalent elsewhere: the prefix of every name (main.bicep).')
 param brand string
 param location string
 param tags object
@@ -84,8 +83,9 @@ resource worker 'Microsoft.App/containerApps@2024-03-01' = {
           image: workerImage
           env: concat([
             // No passwords: packages/db signs in with each identity's Entra token.
-            { name: 'DATABASE_URL', value: 'postgres://aivera_app@${database}' }
-            { name: 'RELAY_DATABASE_URL', value: 'postgres://aivera_relay@${database}' }
+            // Each signs in as the environment's own login and runs as the shared role (ADR-017 point 5).
+            { name: 'DATABASE_URL', value: 'postgres://${databaseName}_app@${database}&role=aivera_app' }
+            { name: 'RELAY_DATABASE_URL', value: 'postgres://${databaseName}_relay@${database}&role=aivera_relay' }
             { name: 'AZURE_CLIENT_ID', value: appIdentityClientId }
             { name: 'RELAY_CLIENT_ID', value: relayIdentityClientId }
             { name: 'AZURE_SERVICE_BUS_NAMESPACE', value: serviceBusNamespace }

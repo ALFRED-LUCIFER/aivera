@@ -1,8 +1,7 @@
-// AIV-P0-006: what GitHub Actions (id-aivera-cicd-dev, OIDC) may do, and nothing more. Every assignment is scoped to
+// AIV-P0-006: what GitHub Actions (id-credalent-cicd-<env>, OIDC) may do, and nothing more. Every assignment is scoped to
 // one Credalent resource (the web and worker apps, the job, Credalent's own environment, Credalent's identities): never the resource group,
-// never a Medvya resource.
+// never the resource group.
 param env string
-@description('aivera on dev (its live names), credalent elsewhere: the prefix of every name (main.bicep).')
 param brand string
 param cicdPrincipalId string
 param containerAppsEnvName string

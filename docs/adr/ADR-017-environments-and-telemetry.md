@@ -84,12 +84,16 @@ Nothing here can be free: a PostgreSQL server is the one fixed cost, and this su
 - Migrations stay PostgreSQL 16-compatible while any server runs 16: the old dev server until it is gone, and the pilot server, which `infra/modules/network.bicep` sets to 16, until it is upgraded.
 - In the same PR as acceptance, and only with the owner's written approval on it: AGENTS.md 1.10's exception names non-prod (dev and test) and this ADR; CLAUDE.md's "Current priority" no longer mentions Medvya dev; ADR-008's status becomes "Superseded by ADR-017"; ADR-011's status records the outcome of point 4.
 
-## Open questions for the owner
+## Owner's answers, 29 Nov 2026
 
-1. **AI deployment type for non-prod:** option (b), GlobalStandard (recommended), or (a) or (c) from point 4?
-2. **Who pays and which subscription:** the same Pay-As-You-Go "Subscription 1", or a new Credalent subscription (a clean bill, its own budget)?
-3. **Scheduled database stop:** stop nights and weekends (saves about $10 a month; Azure restarts a stopped server after 7 days, and CI and seed runs must start it first), or always on?
-4. **Service Bus:** one namespace per environment (as above) or one shared namespace with per-environment queues?
-5. **Test sign-in tenant:** test shares dev's new External ID tenant with its own app registration (as above), or a tenant of its own?
-6. **Tenant name:** a new `credalentdev` External ID tenant (as above), or keep `aiveradev` and delete only the Azure resources?
-7. **The pilot's sign-in tenant:** an External ID tenant for country AE keeps its directory data in Europe. The pilot's tenant holds real recruiter and candidate accounts (AGENTS.md 1.10), so it needs its own decision before the pilot is applied: a recorded exception, or another identity option.
+The owner delegated these ("choose best") and asked for nothing named aivera and for test to double as the demo. Built in AIV-P1-121 (#580).
+
+1. **AI:** option (b), GlobalStandard, one resource shared by dev and test. Claude models were checked the same day: Microsoft Foundry offers them only outside UAE North (East US 2, Sweden Central, global deployments). Claude Haiku 5.5 is about a quarter of gpt-4.1-mini's token price and Claude Sonnet 5.5 about five times it; a switch is its own ticket, with the eval set passing first (AGENTS.md 3.12).
+2. **Subscription:** the same Pay-As-You-Go "Subscription 1"; the budget alert watches non-prod.
+3. **Database stop:** none; always on, so CI, seeding and demos never wait for a start.
+4. **Service Bus:** one Basic namespace per environment (no base fee).
+5. **Test's tenant and worker:** test shares dev's sign-in tenant with its own redirect URI; test's worker stays on (one replica) because test is the demo, so uploads are processed while someone is watching. That replaces point 7's on-demand test worker and adds about $5–14 a month.
+6. **Tenant name:** a new External ID tenant `credalentdev`; `aiveradev` is deleted with the rest.
+7. **The pilot's tenant:** still open; decided before the pilot is applied.
+
+Not renamed: the database group roles `aivera_app`, `aivera_migrator`, `aivera_relay` and `aivera_public`. Applied migrations, policies and grants name them; they are never shown to anyone. Renaming them is its own migration ticket.

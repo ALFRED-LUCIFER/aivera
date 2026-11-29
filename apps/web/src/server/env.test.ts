@@ -45,7 +45,7 @@ describe('parseWebEnv malware scanning (AIV-P0-016)', () => {
     );
   });
 
-  it.each(['local', 'dev'])('%s may turn it off; unset, it is on', (APP_ENV) => {
+  it.each(['local', 'dev', 'test'])('%s may turn it off; unset, it is on', (APP_ENV) => {
     expect(parseWebEnv({ ...valid, APP_ENV, MALWARE_SCANNING: 'off' }).MALWARE_SCANNING).toBe('off');
     expect(parseWebEnv({ ...valid, APP_ENV }).MALWARE_SCANNING).toBe('on');
   });

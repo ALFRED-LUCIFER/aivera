@@ -4,8 +4,9 @@
 # (the owner is a server Entra admin), so no Credalent identity ever becomes a server admin. Run after
 # `az deployment group create` (infra/README.md, docs/runbooks/pilot-environment.md).
 # Usage: sh infra/scripts/bootstrap-db.sh <resource group> <env> <postgres server> [sql file, default infra/sql/bootstrap-roles.sql]
-#   dev:   sh infra/scripts/bootstrap-db.sh rg-medvya-dev-in dev psql-medvya-dev-3afs7i
-#   pilot: the server name is the deployment's postgresServerName output.
+#   dev:   sh infra/scripts/bootstrap-db.sh rg-credalent-nonprod dev <postgresServerName output>
+#   test:  sh infra/scripts/bootstrap-db.sh rg-credalent-nonprod test <the same server>
+#   pilot: sh infra/scripts/bootstrap-db.sh rg-credalent-pilot pilot <its postgresServerName output>
 # The token never appears in the execution template: it is a job secret (write-only in ARM, referenced by secretRef)
 # that the trap removes as soon as the execution ends, success or not.
 # shortcut: while the execution runs (about a minute) a principal with listSecrets on the job (the owner, and the CI/CD identity's Contributor) could read the token, which expires within about an hour; accepted for the one-off dev and pilot bootstraps (the pilot's CI/CD identity signs in only from owner-approved runs), revisit before production
@@ -14,8 +15,7 @@ set -eu
 rg=$1
 env=$2
 server=$3
-# Dev keeps its live "aivera" names; every other environment is named after the product (main.bicep, brand).
-brand=aivera; [ "$env" = dev ] || brand=credalent
+brand=credalent
 job=job-$brand-migrate-$env
 here=$(dirname "$0")
 sql_file=${4:-$here/../sql/bootstrap-roles.sql}
@@ -43,8 +43,8 @@ az containerapp job secret set -g "$rg" -n "$job" -o none \
 
 # A job execution template (JSON is valid YAML for --yaml): the SQL travels as an environment variable.
 jq -n --arg sql "$(cat "$sql_file")" --arg host "$host" --arg user "$admin" \
-  --arg app "$app_oid" --arg cicd "$cicd_oid" --arg relay "$relay_oid" --arg db "$brand" '{containers: [{
-    name: "bootstrap", image: "postgres:16-alpine",
+  --arg app "$app_oid" --arg cicd "$cicd_oid" --arg relay "$relay_oid" --arg db "${brand}_$env" '{containers: [{
+    name: "bootstrap", image: "postgres:17-alpine",
     command: ["sh", "-c", "printf %s \"$SQL\" | psql -v ON_ERROR_STOP=1 -v app_oid=\"$APP_OID\" -v cicd_oid=\"$CICD_OID\" -v relay_oid=\"$RELAY_OID\" -v db=\"$DB\""],
     env: [
       {name: "SQL", value: $sql}, {name: "APP_OID", value: $app}, {name: "CICD_OID", value: $cicd}, {name: "RELAY_OID", value: $relay}, {name: "DB", value: $db},

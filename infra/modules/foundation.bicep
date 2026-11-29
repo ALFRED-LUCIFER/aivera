@@ -1,7 +1,6 @@
-// AIV-P0-003: Credalent's own identities, Key Vault and Application Insights inside the shared Medvya dev resource group
-// (ADR-008). Log Analytics is Medvya's workspace, referenced, not created (the pilot's own: modules/network.bicep).
+// AIV-P0-003: the environment's own identities, Key Vault and Application Insights (ADR-017). Log Analytics is the group's
+// workspace (modules/network.bicep), referenced here.
 param env string
-@description('aivera on dev (its live names), credalent elsewhere: the prefix of every name (main.bicep).')
 param brand string
 param location string
 param tags object
@@ -24,12 +23,12 @@ resource cicdIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-
   location: location
   tags: tags
 
-  // Dev trusts main (deploy-dev.yml); the pilot trusts only the owner-approved "pilot" environment (deploy-pilot.yml).
+  // Each trusts only its own GitHub environment: "dev" and "test" (deploy-dev.yml), the owner-approved "pilot" (deploy-pilot.yml).
   resource github 'federatedIdentityCredentials' = {
-    name: env == 'dev' ? 'github-main' : 'github-${env}'
+    name: 'github-${env}'
     properties: {
       issuer: 'https://token.actions.githubusercontent.com'
-      subject: env == 'dev' ? 'repo:${githubOidcRepo}:ref:refs/heads/main' : 'repo:${githubOidcRepo}:environment:${env}'
+      subject: 'repo:${githubOidcRepo}:environment:${env}'
       audiences: ['api://AzureADTokenExchange']
     }
   }
@@ -76,7 +75,7 @@ var keyVaultSecretsUser = subscriptionResourceId(
   '4633458b-17de-408a-b874-0445c86b69e6'
 )
 
-// Vault scope is Credalent-only: this vault holds nothing of Medvya's.
+// Vault scope is this environment only: dev's identities cannot read test's vault, nor the reverse.
 resource appReadsSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(keyVault.id, appIdentity.id, keyVaultSecretsUser)
   scope: keyVault
