@@ -9,8 +9,8 @@ import { matchesFolded } from '../fold.ts';
 // changes anything (AGENTS.md 1.5, AIV-P2-097).
 // shortcut: the prompt and its eval set are written for a summary; since AIV-P2-097 a call transcript is analysed too,
 // where an interviewer's own question can name the work. Add transcript cases (the interviewer names the work, the
-// candidate does not; an hour-long transcript), record them live on dev, and change the prompt if they fail, before
-// the pilot relies on transcripts.
+// candidate does not; an hour-long transcript), record them live on dev, and change the prompt if they fail:
+// AIV-P2-105 (#764), before the pilot relies on transcripts.
 
 // AIV-P1-137: @3 could quote the sentence beside the work its finding rests on, and a reason could name the work in
 // the competency's words ("evaluation of retrieval quality" for a comparison of answer quality); the eval checks both.
