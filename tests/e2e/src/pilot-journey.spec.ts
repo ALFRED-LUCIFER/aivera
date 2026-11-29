@@ -268,6 +268,10 @@ test('The whole pilot path, in light and dark with axe clean, and nothing is sen
   await expect(submit).toBeEnabled();
   await submit.click();
   const submitted = page.getByRole('status').filter({ hasText: t('scorecard.outcome.updated', { name: ASSESSED[0] }) });
+  // Competencies left unrated stay gaps once the person confirms it (AIV-P1-172).
+  const anyway = page.getByRole('button', { name: t('scorecard.unrated.submitAnyway') });
+  await expect(anyway.or(submitted)).toBeVisible();
+  if (await anyway.isVisible()) await anyway.click();
   await expect(submitted).toBeVisible();
   await expectAccessibleInBothThemes(page);
 

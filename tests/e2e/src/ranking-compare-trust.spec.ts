@@ -306,24 +306,34 @@ test('Scenario: The ranking fits 1280 and keeps fast ticks', async ({ page }) =>
   expect(new URL(page.url()).searchParams.get('selected')?.split(',')).toHaveLength(3);
 });
 
+// SAFETY: mutation check: `counts` in modules/assessment/src/domain/assess.ts made a claim count in the backed score ->
+// this test failed (Maria's header lost its claim note and her cell read a verdict)
 test('Scenarios: Claim-only cells are short and honest; The same evidence has the same strength label everywhere', async ({
   page,
 }) => {
   await compareTop(page);
+  // AIV-P1-172 "The header names the strongest provenance": each column's strongest backed source (the shared
+  // ProvenanceTag), and how many competencies rest on a claim only, never the claim as the whole column's provenance.
   await expect(grid(page).getByRole('columnheader')).toHaveText([
     'Competency',
-    'Sara Al Qahtani60 of 100',
-    'Arjun Menon36 of 100',
-    // "Claim, not yet shown in work" once for the column, under the score.
-    'Maria Santos0 of 100up to 32 if claims holdClaim, not yet shown in work',
+    'Sara Al Qahtani60 of 100Confirmed by a second source',
+    'Arjun Menon36 of 100Sent by the candidate',
+    'Maria Santos0 of 100up to 32 if claims hold1 competency rests on a claim only. It counts 0.',
   ]);
+  // "Header columns are top-aligned": Maria's extra line does not lift her name above the others.
+  const nameTops = await grid(page)
+    .getByRole('columnheader')
+    .getByRole('link')
+    .evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)));
+  expect(nameTops).toHaveLength(3);
+  expect(new Set(nameTops).size).toBe(1);
   const evaluation = grid(page).getByRole('row', { name: /^Evaluation design/ });
   // The quoted CV line first, then one status line: the strength the profile shows, and that the claim counts 0.
   await expect(evaluation.getByRole('cell').nth(2)).toHaveText(`“${CV_LINE}”SupportingClaim. Counts 0 against 3.`);
-  await expect(grid(page).getByText('Claim, not yet shown in work')).toHaveCount(1);
-  await expect(grid(page).getByText('Claim only')).toHaveCount(0);
+  await expect(grid(page).getByText('Claim, not yet shown in work')).toHaveCount(0);
+  await expect(grid(page).getByText('Claim only', { exact: true })).toHaveCount(0);
   // Neutral ink: the same colour as the row's weight line, not a status chip.
-  const tag = grid(page).getByText('Claim, not yet shown in work');
+  const tag = grid(page).getByText('1 competency rests on a claim only. It counts 0.');
   const neutral = grid(page).getByText('Weight 40% · job needs 3 of 5');
   expect(await tag.evaluate((el) => getComputedStyle(el).color)).toBe(
     await neutral.evaluate((el) => getComputedStyle(el).color),
@@ -385,7 +395,7 @@ for (const width of [1280, 1440]) {
       await page.keyboard.press('Escape');
       await page.getByRole('link', { name: 'Compare top 3' }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Compare candidates' })).toBeVisible();
-      await expect(grid(page).getByText('Claim, not yet shown in work')).toHaveCount(1);
+      await expect(grid(page).getByText('1 competency rests on a claim only. It counts 0.')).toHaveCount(1);
       await expectAccessible(page);
     });
   }

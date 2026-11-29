@@ -33,14 +33,16 @@ test('Scenario: Senior AI Engineer header', async ({ page }) => {
     page.getByText(/^Engineering · DIFC, Dubai · Hiring owner: Head of Engineering · \d+ candidates? assessed$/),
   ).toBeVisible();
   await expect(page.getByText('Approved', { exact: true })).toBeVisible();
+  // A done step says so to a screen reader ("Done", AIV-P1-172); other specs on this database may add applicants,
+  // assess them, submit scorecards or build packs, so those lines take any count.
   await expect(stages(page)).toHaveText([
-    'Job descriptionSaved 3 Nov',
-    'Competencies and scoring guideApproved, version 2',
-    // Intake's count (AIV-P1-101); other specs on this database may add applicants, so any number.
-    /^Add CVs(Not started|\d+ imported)$/,
-    /^Evidence and ranking(Not started|\d+ assessed)$/,
-    'InterviewsNot started',
-    'DecisionNot started',
+    'Job descriptionSaved 3 NovDone',
+    'Competencies and scoring guideApproved, version 2Done',
+    /^Candidates in(Not started|\d+ importedDone)$/,
+    /^Evidence and ranking(Not started|\d+ assessedDone)$/,
+    // Sara's Round 1 scorecard is in (seed.ts).
+    /^Interviews\d+ scorecards? submittedDone$/,
+    /^Decision(Not started|Shortlist readyDone)$/,
   ]);
 });
 
@@ -49,7 +51,7 @@ test('Scenario: A job waiting for approval', async ({ page }) => {
   await openJob(page, 'Senior Product Designer');
   await expect(page.getByText('Draft, needs approval', { exact: true })).toBeVisible();
   // People can be brought in before approval (AIV-P1-101); seed.ts gives this job none.
-  await expect(stages(page).nth(2)).toHaveText('Add CVsNot started');
+  await expect(stages(page).nth(2)).toHaveText('Candidates inNot started');
   await expect(stages(page).nth(3)).toHaveText('Evidence and rankingStarts after scoring guide approval');
   // A stage not reached stays reachable and says why it is empty.
   await stages(page).nth(3).click();
@@ -169,4 +171,87 @@ test('Scenario: Assigning a hiring owner does not nag a solo recruiter', async (
   const header = await page.getByRole('heading', { level: 1, name: 'Solo AI Engineer' }).locator('..').boundingBox();
   expect((await assign.boundingBox())?.width ?? 0).toBeLessThan((header?.width ?? 0) / 2);
   await expectAccessible(page);
+});
+
+// AIV-P1-172 "Done steps are ticked", "Six cards share one height and alignment", "The current step looks the same on
+// every job page". The tick is drawn by the circle and announced by the "Done" the link's text ends with.
+test('Scenario: Done steps are ticked, announced as done', async ({ page }) => {
+  await signIn(page, { email: AP });
+  await openJob(page, 'Senior AI Engineer');
+  const interviews = stages(page).nth(4);
+  await expect(interviews).toHaveText(/^Interviews\d+ scorecards? submittedDone$/);
+  await expect(interviews.locator('svg')).toHaveCount(1);
+  await expect(stages(page).nth(1)).toHaveAccessibleName('Competencies and scoring guide Approved, version 2 Done');
+});
+
+test('Scenario: Six cards share one height and alignment, labels whole at 1440 px and at 200 % zoom', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, { email: AP });
+  await openJob(page, 'Senior AI Engineer');
+  const boxes = await Promise.all((await stages(page).all()).map((link) => link.boundingBox()));
+  expect(boxes).toHaveLength(6);
+  const [first] = boxes;
+  for (const box of boxes) {
+    // One row, one height, one top.
+    expect(box?.height).toBeCloseTo(first?.height ?? 0, 0);
+    expect(box?.y).toBeCloseTo(first?.y ?? 0, 0);
+  }
+  // Circles and labels start at the same height in every card.
+  const tops = (selector: string) =>
+    stages(page)
+      .locator(selector)
+      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+  expect(new Set(await tops(':scope > span:first-child')).size).toBe(1);
+  expect(new Set(await tops(':scope > span:nth-child(2) > span:first-child')).size).toBe(1);
+  // Whole, never cut: the label's text fits its own box.
+  const label = page.getByText('Competencies and scoring guide', { exact: true });
+  const fits = () => label.evaluate((el) => el.scrollWidth <= el.clientWidth && !el.textContent.includes('…'));
+  expect(await fits()).toBe(true);
+  // 200 % zoom: the same CSS width at half the viewport; every label still whole.
+  await page.setViewportSize({ width: 720, height: 900 });
+  const whole = await stages(page)
+    .locator(':scope > span:nth-child(2) > span:first-child')
+    .evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth));
+  expect(whole).toBe(true);
+});
+
+test('Scenario: The current step looks the same on every job page', async ({ page }) => {
+  await signIn(page, { email: AP });
+  const id = await openJob(page, 'Senior AI Engineer');
+  // The header's button and the step never share words.
+  await page.goto(`/app/jobs/${id}/candidates`);
+  await expect(page.getByRole('button', { name: 'Add CVs' })).toBeVisible();
+  await expect(stages(page).filter({ hasText: 'Add CVs' })).toHaveCount(0);
+  const pages: [string, RegExp][] = [
+    ['description', /^Job description/],
+    ['rubric', /^Competencies and scoring guide/],
+    ['import', /^Candidates in/],
+    ['candidates', /^Evidence and ranking/],
+    ['interviews', /^Interviews/],
+    ['pack', /^Decision/],
+  ];
+  const outline = async () =>
+    stages(page)
+      .and(page.locator('[aria-current="page"]'))
+      .evaluate((el) => {
+        const style = getComputedStyle(el);
+        return [style.borderTopColor, style.backgroundColor].join(' ');
+      });
+  let look = '';
+  for (const [segment, name] of pages) {
+    await page.goto(`/app/jobs/${id}/${segment}`);
+    await expect(stages(page).and(page.locator('[aria-current="page"]'))).toHaveCount(1);
+    await expect(stages(page).and(page.locator('[aria-current="page"]'))).toHaveText(name);
+    look ||= await outline();
+    expect(await outline()).toBe(look);
+  }
+  // A pack's own page is record-decisions.spec.ts, which has a pack of its own.
+  // The keyboard reaches the steps in order.
+  await stages(page).first().focus();
+  for (let i = 1; i < 6; i++) {
+    await page.keyboard.press('Tab');
+    await expect(stages(page).nth(i)).toBeFocused();
+  }
 });

@@ -35,10 +35,11 @@ test('Scenario: Three candidates', async ({ page }) => {
   ).toBeVisible();
   await expect(grid(page).getByRole('columnheader')).toHaveText([
     'Competency',
-    // Her Arabic rests on what she said in Round 1: said once for the column, in neutral ink (AIV-P1-165 §10).
-    'Sara Al Qahtani68 of 100up to 84 if claims holdTo check in interview',
-    'Arjun Menon64 of 100up to 76 if claims hold',
-    'Huda Al Mansoori61 of 100up to 82 if claims hold',
+    // AIV-P1-172: the strongest source behind each column, then, once and in neutral ink, how many competencies rest
+    // on a claim only (her Arabic rests on what she said in Round 1).
+    'Sara Al Qahtani68 of 100up to 84 if claims holdConfirmed by a second source1 competency rests on a claim only. It counts 0.',
+    'Arjun Menon64 of 100up to 76 if claims holdConfirmed by a second source',
+    'Huda Al Mansoori61 of 100up to 82 if claims holdConfirmed by a second source',
   ]);
   // Heaviest competency first, each with its weight and the level the job needs.
   await expect(grid(page).getByRole('rowheader').first()).toHaveText(
