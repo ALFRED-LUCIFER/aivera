@@ -1,6 +1,13 @@
 import type { Tx } from '@credalent/db';
 import { EvidenceError } from '../domain/evidence.ts';
-import { answeredAll, answersFor, portalOpen, type PortalAnswer } from '../domain/request.ts';
+import {
+  answeredAll,
+  answersFor,
+  claimGroups,
+  portalOpen,
+  spreadAnswers,
+  type PortalAnswer,
+} from '../domain/request.ts';
 import { recordRequestOutcome, type EvidenceRequestView, type OutcomePorts } from './requests.ts';
 
 /** What the portal page shows for one request, and nothing else: no recruiter, score or other candidate. */
@@ -8,8 +15,12 @@ export type PortalView = {
   jobTitle: string;
   /** The candidate's name as recorded; null for an applicant still unnamed. */
   candidateName: string | null;
-  /** The request's items in its order, each with its competency's name (null when the rubric no longer has it). */
-  items: { competencyId: string; itemId: string; name: string | null; claim: string }[];
+  /**
+   * The request's asks in its order, one per claim sentence (AIV-P1-172), each with the names of the competencies it
+   * rests on (a competency the rubric no longer has is left out). An answer is given against `competencyId`, the
+   * claim's first competency, and saved for all of them.
+   */
+  items: { competencyId: string; itemId: string; names: string[]; claim: string }[];
   /** What the candidate saved so far. */
   answers: PortalAnswer[];
 };
@@ -82,10 +93,10 @@ export function portalUseCases(p: PortalPorts) {
 
   async function viewOf(tx: Tx, request: EvidenceRequestView, answers: PortalAnswer[]): Promise<PortalView> {
     const { jobTitle, candidateName, competencyNames } = await p.describe(tx, request);
-    const items = request.items.map(({ competencyId, itemId, claim }) => ({
-      competencyId,
+    const items = claimGroups(request.items).map(({ competencyIds, itemId, claim }) => ({
+      competencyId: competencyIds[0] as string,
       itemId,
-      name: competencyNames.get(competencyId) ?? null,
+      names: competencyIds.flatMap((id) => competencyNames.get(id) ?? []),
       claim,
     }));
     return { jobTitle, candidateName, items, answers };
@@ -93,7 +104,7 @@ export function portalUseCases(p: PortalPorts) {
 
   /** Answers that name only this request's items, with only its own clean uploads; null otherwise. */
   async function checked({ tx, workspaceId, request }: PortalScope, answers: PortalAnswer[]) {
-    const kept = answersFor(request.items, answers);
+    const kept = answersFor(request.items, spreadAnswers(request.items, answers));
     if (!kept) return null;
     for (const { fileId } of kept)
       if (fileId !== null && !(await p.cleanPortalFile(tx, workspaceId, request.id, fileId))) return null;

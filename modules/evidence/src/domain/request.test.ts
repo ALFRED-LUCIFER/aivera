@@ -3,10 +3,12 @@ import {
   answeredAll,
   answersFor,
   canMove,
+  claimGroups,
   DEFAULT_FOLLOW_UP,
   openClaims,
   portalOpen,
   REQUEST_STATUSES,
+  spreadAnswers,
   type PortalAnswer,
 } from './request.ts';
 
@@ -71,6 +73,45 @@ describe('Scenario: A draft names only open claims', () => {
 
   it('Hessa, with no open claims, has nothing to request', () => {
     expect(openClaims(JOB, [item('checkout', 'corroborated', 'c-tests')])).toEqual([]);
+  });
+});
+
+describe('Scenario: A claim that maps to two competencies is asked once (AIV-P1-172)', () => {
+  const RAG = 'Built and run the retrieval-augmented support assistant…';
+  const items = [
+    { competencyId: 'c-llm', itemId: 'huda-rag', claim: RAG },
+    { competencyId: 'c-arabic', itemId: 'huda-arabic', claim: 'Bilingual Arabic evaluation.' },
+    { competencyId: 'c-search', itemId: 'huda-rag', claim: RAG },
+  ];
+
+  it('one item per claim sentence, naming every competency, in the request order', () => {
+    expect(claimGroups(items)).toEqual([
+      { itemId: 'huda-rag', claim: RAG, competencyIds: ['c-llm', 'c-search'] },
+      { itemId: 'huda-arabic', claim: 'Bilingual Arabic evaluation.', competencyIds: ['c-arabic'] },
+    ]);
+    // Two stored items with the same sentence are still one ask.
+    expect(
+      claimGroups([
+        { competencyId: 'c-llm', itemId: 'huda-rag', claim: RAG },
+        { competencyId: 'c-search', itemId: 'other', claim: RAG },
+      ]),
+    ).toHaveLength(1);
+  });
+
+  it("the candidate's one answer is saved for each of the claim's competencies, so the request is answered whole", () => {
+    const given = [
+      answer('c-llm', { link: 'https://work.credalent.example/rag' }),
+      answer('c-arabic', { interview: true }),
+    ];
+    const spread = spreadAnswers(items, given);
+    expect(spread.map((a) => [a.competencyId, a.link])).toEqual([
+      ['c-llm', 'https://work.credalent.example/rag'],
+      ['c-search', 'https://work.credalent.example/rag'],
+      ['c-arabic', null],
+    ]);
+    expect(answeredAll(items, spread)).toBe(true);
+    // An answer against a claim's second competency is not spread: answersFor refuses it given twice.
+    expect(answersFor(items, spreadAnswers(items, [...given, answer('c-search')]))).toBeNull();
   });
 });
 

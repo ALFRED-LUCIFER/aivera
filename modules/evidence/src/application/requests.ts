@@ -5,6 +5,7 @@ import { EvidenceError } from '../domain/evidence.ts';
 import {
   canMove,
   DEFAULT_FOLLOW_UP,
+  claimGroups,
   openClaims,
   PORTAL_TOKEN_DAYS,
   type OpenClaim,
@@ -260,11 +261,14 @@ export function requestUseCases(ports: RequestPorts) {
       const request = await loadDraft(ctx, requestId);
       if (request.message !== null || !draftAsks) return { request, drafted: null };
       const mapping = await mappingStoreFor(ctx.tx).newest(ctx.workspaceId, request.candidateId, request.jobId);
-      const sources = request.items.map((item) => {
-        const shows = mapping?.changes.find((c) => c.competencyId === item.competencyId && c.text)?.text;
+      // One source per claim sentence (AIV-P1-172): a claim on two competencies is asked once.
+      const sources = claimGroups(request.items).map((group) => {
+        const shows = group.competencyIds.flatMap(
+          (id) => mapping?.changes.find((c) => c.competencyId === id && c.text)?.text ?? [],
+        );
         return {
-          itemId: item.itemId,
-          text: shows ? `${item.claim}\nEvidence that would show it: ${shows}` : item.claim,
+          itemId: group.itemId,
+          text: [group.claim, ...shows.map((text) => `Evidence that would show it: ${text}`)].join('\n'),
         };
       });
       try {

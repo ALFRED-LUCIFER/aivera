@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from '@credalent/i18n/react';
+import { useFormatter, useTranslations } from '@credalent/i18n/react';
 import { Button, Checkbox, EvidenceHighlight, FilePicker, Input, Label, SuccessBanner } from '@credalent/ui';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -145,6 +145,7 @@ function Item({
   model: PortalModel;
 }) {
   const t = useTranslations();
+  const format = useFormatter();
   const id = useId();
   const disabled = model.preview;
   const { upload } = state;
@@ -163,7 +164,10 @@ function Item({
       className="flex flex-col gap-3.5 rounded-card border border-border bg-surface p-6 shadow-1"
     >
       <h2 id={`${id}-title`} className="font-display text-section text-text">
-        {item.name ? t('portal.item', { n, name: item.name }) : t('portal.itemUnnamed', { n })}
+        {/* A claim on two competencies is one item naming both (AIV-P1-172). */}
+        {item.names.length
+          ? t('portal.item', { n, name: format.list(item.names, { type: 'conjunction' }) })
+          : t('portal.itemUnnamed', { n })}
       </h2>
       <p>
         <span className="text-text-2">{t('portal.toldUs')}</span>{' '}

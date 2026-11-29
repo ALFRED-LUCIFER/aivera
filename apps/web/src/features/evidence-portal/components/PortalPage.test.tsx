@@ -19,7 +19,7 @@ const page = {
   jobTitle: 'Senior AI Engineer',
   candidateName: 'Youssef Aziz',
   items: [
-    { competencyId: C1, itemId: 'item-1', name: 'Cost and reliability', claim: 'I cut cost per request by 40%.' },
+    { competencyId: C1, itemId: 'item-1', names: ['Cost and reliability'], claim: 'I cut cost per request by 40%.' },
   ],
   answers: [],
 };

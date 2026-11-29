@@ -14,6 +14,7 @@ import {
   type RuleLink,
 } from '../domain/corroboration.ts';
 import type { EvidenceItem, SourceKind } from '../domain/evidence.ts';
+import { isSkillMention } from '../domain/cv.ts';
 import { groupOrigins } from '../domain/fingerprint.ts';
 import {
   findGaps,
@@ -262,7 +263,8 @@ export async function mapEvidence(
     // SAFETY: an interviewer's summary is linked by the person who confirmed it (AIV-P1-115); mapped again, the model
     // could link it to a competency nobody confirmed and re-score with no preview or audit (AGENTS.md 1.5). An
     // interview note recorded with no link (the dev seed's "Round 1 notes") is mapped like any other source.
-    if (i.source.kind !== 'interview_note' || i.competencies.length === 0)
+    // A skills-list token is a skill mention, not a claim to prove: never mapped (AIV-P1-172).
+    if ((i.source.kind !== 'interview_note' || i.competencies.length === 0) && !isSkillMention(i))
       bySource.set(i.sourceId, [...(bySource.get(i.sourceId) ?? []), i]);
   const mapSources: MapSource[] = [];
   const originSources: OriginSource[] = [];

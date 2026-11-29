@@ -29,6 +29,7 @@ const OMAR = '0190d4a2-0000-7000-8000-00000000c003';
 const DANIEL = '0190d4a2-0000-7000-8000-00000000c004';
 const YOUSSEF = '0190d4a2-0000-7000-8000-00000000c005';
 const SARA_CAP = '0190d4a2-0000-7000-8000-00000000c006';
+const HUDA = '0190d4a2-0000-7000-8000-00000000c007';
 const NOW = new Date('2026-11-20T09:00:00.000Z');
 const JOB = '0190d4a2-0000-7000-8000-000000000b01';
 const COST = '0190d4a2-0000-7000-8000-0000000c0e02';
@@ -213,13 +214,13 @@ describe('Feature: Candidate evidence upload portal', () => {
         {
           competencyId: COST,
           itemId: expect.any(String),
-          name: 'Cost and reliability',
+          names: ['Cost and reliability'],
           claim: 'cut cost per request by 40%',
         },
         {
           competencyId: ARABIC,
           itemId: expect.any(String),
-          name: 'Arabic language evaluation',
+          names: ['Arabic language evaluation'],
           claim: 'built a Gulf Arabic evaluation set',
         },
       ].toSorted((a, b) => a.competencyId.localeCompare(b.competencyId)),
@@ -385,5 +386,39 @@ describe('Feature: Candidate evidence upload portal', () => {
     await admin.execute(sql`update workspaces.workspace set status = 'suspended' where id = ${w3}`);
     expect(await portal().openPortal(token)).toBeNull();
     expect(await portal().saveAnswers(token, [answer(COST, { interview: true })], true)).toBeNull();
+  });
+});
+
+// Last: its answers would change the row counts the isolation test above reads.
+describe('Feature: One ask per claim (AIV-P1-172)', () => {
+  // AIV-P1-172 "A claim that maps to two competencies is asked once".
+  // SAFETY: mutation check: dropped spreadAnswers from the portal's answer check -> this test failed (incomplete)
+  it("Scenario: a claim on two competencies is one item naming both, and Huda's one answer covers both", async () => {
+    clock = NOW;
+    const rag = 'built and ran the retrieval-augmented support assistant';
+    const input = claim(HUDA, rag, COST);
+    await as(w1, (ctx) =>
+      evidence.recordEvidence(ctx, {
+        ...input,
+        items: input.items.map((item) => ({
+          ...item,
+          competencies: [...(item.competencies ?? []), { jobId: JOB, competencyId: ARABIC, level: 4 }],
+        })),
+      }),
+    );
+    const { requestId, token } = await sent(w1, HUDA);
+    const view = await portal().openPortal(token);
+    expect(view?.items).toEqual([
+      {
+        competencyId: expect.any(String),
+        itemId: expect.any(String),
+        names: expect.arrayContaining(['Cost and reliability', 'Arabic language evaluation']),
+        claim: rag,
+      },
+    ]);
+    const first = view?.items[0]?.competencyId ?? '';
+    const link = 'https://work.credalent.example/huda/assistant';
+    expect(await portal().saveAnswers(token, [answer(first, { link })], true)).toBe('sent');
+    expect(await statusOf(w1, requestId)).toBe('answered');
   });
 });

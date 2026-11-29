@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { detectUnusualContent } from '@credalent/ai';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { cvClaims, type CvExtraction, type CvLayout } from './cv.ts';
+import { cvClaims, isSkillMention, type CvExtraction, type CvLayout } from './cv.ts';
 
 // AIV-P1-025: the repair passes over the eval golden set's recorded parses (packages/ai/evals/evidence.parseCv/), as
 // the worker runs them after the citation contract. Synthetic CVs only.
@@ -47,6 +47,19 @@ const claimsOf = (golden: Golden) => {
 };
 
 describe('repair passes over the golden set', () => {
+  // AIV-P1-172 "A bare skills-list word is not a claim to prove": over the live-recorded parses, the token is a skill
+  // mention, which the mapping never sends (tests/integration/src/evidence-mapping.test.ts proves that half).
+  it.each([
+    ['rana-malik-skills-bilingual', 'bilingual'],
+    ['rana-malik-skills-azure-openai', 'Azure OpenAI'],
+  ])('%s: "%s" is kept as a skill mention only', (id, token) => {
+    const golden = cases.find((c) => c.id === id);
+    if (!golden) throw new Error(`no ${id} case`);
+    const claims = claimsOf(golden).filter((c) => c.excerpt.includes(token));
+    expect(claims.length).toBeGreaterThan(0);
+    for (const claim of claims) expect(isSkillMention(claim)).toBe(true);
+  });
+
   it('Sara: skill and date recall after repair is 100%', () => {
     const sara = cases.find((c) => c.id === 'sara-al-qahtani-long-skills');
     if (!sara) throw new Error('no Sara case');

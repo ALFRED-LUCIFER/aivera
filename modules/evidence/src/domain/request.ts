@@ -59,6 +59,35 @@ export function openClaims(
   return [...byCompetency.values()];
 }
 
+/** One ask of a request: a claim sentence, once, with every competency it rests on (AIV-P1-172). */
+export type ClaimGroup = { itemId: string; claim: string; competencyIds: string[] };
+
+/**
+ * A request's items grouped by claim sentence, in the request's order: a claim that maps to two competencies is asked
+ * once, naming both. The request keeps one stored item per competency; only the asking is grouped.
+ */
+export function claimGroups(items: readonly OpenClaim[]): ClaimGroup[] {
+  const groups = new Map<string, ClaimGroup>();
+  for (const { competencyId, itemId, claim } of items) {
+    const group = groups.get(claim);
+    if (group) group.competencyIds.push(competencyId);
+    else groups.set(claim, { itemId, claim, competencyIds: [competencyId] });
+  }
+  return [...groups.values()];
+}
+
+/**
+ * The portal's answers with each one given against a group's first competency copied to the group's other
+ * competencies, so every stored item of the claim carries the candidate's one answer. Other answers pass unchanged
+ * (`answersFor` then refuses any that name something else, or twice).
+ */
+export const spreadAnswers = (items: readonly OpenClaim[], answers: readonly PortalAnswer[]): PortalAnswer[] => {
+  const groups = new Map(claimGroups(items).map((g) => [g.competencyIds[0], g.competencyIds]));
+  return answers.flatMap((a) =>
+    (groups.get(a.competencyId) ?? [a.competencyId]).map((id) => ({ ...a, competencyId: id })),
+  );
+};
+
 /**
  * A candidate's answer to one request item on the upload portal (AIV-P1-041): a link, an uploaded file, or "I would
  * rather walk through it in the interview". Kept against the request as a draft until it is sent.
