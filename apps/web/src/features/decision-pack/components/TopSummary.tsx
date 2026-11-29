@@ -3,7 +3,9 @@
 import type { CitedStatement } from '@credalent/decisions';
 import { useTranslations } from '@credalent/i18n/react';
 import { Card } from '@credalent/ui';
-import { standing, type PackPreview } from '../domain/pack.ts';
+import { standing, type PackPage } from '../domain/pack.ts';
+
+type Row = Pick<PackPage['members'][number], 'candidateId' | 'name' | 'backedScore' | 'upperBound' | 'summary'>;
 
 // AIV-P1-165 section 13: the pack's top summary, on the pack page and the hiring owner's preview. One line per person,
 // in the pack's order (highest backed score first): name, backed score and "up to", what separates them from the one
@@ -11,9 +13,9 @@ import { standing, type PackPreview } from '../domain/pack.ts';
 // ClientPack artboard: the ticket adds it so the pack can be read and decided on without the recruiter in the room.
 // Plain text, no links: each card below carries the linked sources, and the preview links nowhere (AGENTS.md 1.9).
 
-export function TopSummary({ members }: { members: PackPreview['members'] }) {
+export function TopSummary({ members }: { members: readonly Row[] }) {
   const t = useTranslations();
-  const nameOf = (m: PackPreview['members'][number] | undefined) => m?.name ?? t('ranking.unnamed');
+  const nameOf = (m: Row | undefined) => m?.name ?? t('ranking.unnamed');
   const cited = (key: 'strength' | 'risk', statement: CitedStatement | undefined) => {
     const source = statement?.citations[0];
     return (

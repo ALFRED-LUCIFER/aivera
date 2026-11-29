@@ -605,7 +605,7 @@ test('AIV-P1-116 Scenario: Open the preview, by keyboard: each person, score and
   await expect(view.getByText('Prepared for Falcon Pay', { exact: true })).toBeVisible();
   await expect(view.getByRole('region', { name: 'Summary' }).getByRole('listitem')).toHaveCount(4);
   await expect(view.getByText('Powered by Credalent')).toBeVisible();
-  await expect(view.getByText('Observed', { exact: true })).toBeVisible();
+  await expect(view.getByText('Observed', { exact: true }).last()).toBeVisible();
   for (const name of ASSESSED) {
     const card = view.getByRole('region', { name });
     await expect(
@@ -692,8 +692,9 @@ for (const theme of themes) {
     await expect(app.getByRole('link')).toHaveCount(0);
     await expect(page.getByText('This is how the hiring owner will see this pack.', { exact: false })).toBeHidden();
     // The job, the date prepared and "Confidential", in ink.
+    await expect(shortlist(page).getByText('Shortlist · Senior AI Engineer', { exact: true })).toBeVisible();
     const title = shortlist(page).getByRole('heading', { level: 2 });
-    await expect(title).toHaveText('Round 2 shortlist: Senior AI Engineer');
+    await expect(title).toHaveText('Who should you interview?');
     expect(await css(title, 'color')).toBe('rgb(27, 23, 32)');
     await expect(shortlist(page).getByText(/^Prepared \d{1,2} [A-Z][a-z]{2} \d{4} · Confidential$/)).toBeVisible();
     // The top summary and each card, with every citation and value-basis marker shown on screen.
@@ -703,7 +704,7 @@ for (const theme of themes) {
     for (const name of ASSESSED) await expect(shortlist(page).getByRole('region', { name })).toBeVisible();
     await expect(shortlist(page).locator('mark:visible')).toHaveCount(marks);
     await expect(shortlist(page).getByText(/^Source: /)).toHaveCount(sources);
-    await expect(shortlist(page).getByText('Observed', { exact: true })).toBeVisible();
+    await expect(shortlist(page).getByText('Observed', { exact: true }).last()).toBeVisible();
     // No email, phone or other contact detail.
     const text = await page.locator('body').innerText();
     expect(text).not.toContain(SARA_EMAIL);
@@ -714,6 +715,77 @@ for (const theme of themes) {
     expect(sent).toEqual([]);
     expect(downloads).toBe(0);
     expect(await sentAndStored()).toEqual(before);
+  });
+}
+
+// AIV-P1-175: the top of the shortlist on this spec's agency job: three competencies (Python service engineering needs
+// 4, Cost and reliability 3, Retrieval and evaluation 3), each member proven at 5 on the first and claimed at 4 on the
+// last, so 1 of 3 is met and the claim never counts.
+test('AIV-P1-175 Scenarios: header, tiles and the side-by-side table; Tab to a bar shows its detail', async ({
+  page,
+}) => {
+  await openPreview(page);
+  const view = shortlist(page);
+  const header = view.locator('header');
+  await expect(header.getByText('Prepared for Falcon Pay', { exact: true })).toBeVisible();
+  await expect(
+    header.getByText('Not shared yet. The link and how long it works are set when you share.', { exact: true }),
+  ).toBeVisible();
+  await expect(view.getByRole('heading', { level: 2 })).toHaveText('Who should you interview?');
+  await expect(
+    view.getByText(/^4 candidates, scored out of 100 against the 3 competencies you approved\./),
+  ).toBeVisible();
+  const glance = view.getByRole('region', { name: 'At a glance' });
+  await expect(glance.getByText('Observed', { exact: true })).toHaveCount(4);
+  await expect(glance.getByText(/^55$/)).toBeVisible();
+  await expect(glance.getByText('1 of 3', { exact: true })).toBeVisible();
+  await expect(glance.getByRole('listitem').filter({ hasText: /^In this pack 4$/ })).toHaveCount(1);
+  const table = view.getByRole('table', { name: 'Side by side, competency by competency' });
+  await expect(table.getByRole('columnheader')).toHaveText(['Competency', ...ASSESSED.map(() => /\S/)]);
+  await expect(table.getByRole('rowheader')).toHaveText([
+    'Python service engineering55% of the score · needs 4',
+    'Cost and reliability25% of the score · needs 3',
+    'Retrieval and evaluation20% of the score · needs 3',
+  ]);
+  const claimed = 'Proven 0 of 5. Up to 4 if claims hold. The job needs 3: 3 short.';
+  const claimedBar = table.getByRole('img', { name: claimed }).first();
+  await expect(claimedBar).toHaveText('0 / 4');
+  // Keyboard: Tab from the top reaches the first bar, scrolling it into view, and its sentence opens and stays.
+  const first = table.getByRole('img').first();
+  await expect(async () => {
+    await page.keyboard.press('Tab');
+    await expect(first).toBeFocused({ timeout: 250 });
+  }).toPass();
+  await expect(page.getByRole('tooltip')).toHaveText(
+    'Proven 5 of 5. Up to 5 if claims hold. The job needs 4: above the level needed.',
+  );
+  // The 4 Python and 4 Cost cells, then the first Retrieval one: the claimed bar.
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Tab');
+  await expect(claimedBar).toBeFocused();
+  await expect(page.getByRole('tooltip')).toHaveText(claimed);
+  expect(await css(claimedBar, 'outline-style')).toBe('solid');
+  await expect(view.getByText(/ is proven at the level needed on 1 of 3: Python service engineering\.$/)).toBeVisible();
+});
+
+for (const theme of themes) {
+  test(`AIV-P1-175 Scenario: Accent contrast and dark mode: axe passes with the tiles and table, no page scroll at 200 % (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await openPreview(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    // Hover shows a bar's sentence as focus and tap do; Escape closes it, and axe runs on the page itself.
+    const firstBar = shortlist(page).getByRole('table').getByRole('img').first();
+    await firstBar.hover();
+    await expect(page.getByRole('tooltip')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await expectAccessible(page);
+    // 200 % zoom: half the CSS width; the table scrolls in its own frame, the page does not.
+    await page.setViewportSize({ width: 640, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
 

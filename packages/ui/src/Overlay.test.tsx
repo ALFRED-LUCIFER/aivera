@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { Button } from './Button.tsx';
@@ -38,6 +38,44 @@ describe('Tooltip', () => {
     expect((await screen.findByRole('tooltip')).textContent).toBe('Copy link');
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  // SAFETY: mutation check: dropped the openOnTap click handler -> this test failed (no tooltip on tap)
+  it('openOnTap: a tap on a chart value shows it, where touch has no hover or focus (AIV-P1-175)', async () => {
+    render(
+      <Tooltip openOnTap content="Proven 1 of 5">
+        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-tabindex -- a stand-in for NeedLevelBar: a chart value a keyboard reaches for its detail */}
+        <span role="img" aria-label="Proven 1 of 5" tabIndex={0}>
+          1 / 3
+        </span>
+      </Tooltip>,
+    );
+    await userEvent.pointer({ keys: '[TouchA]', target: screen.getByRole('img'), pointerName: 'touch' });
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Proven 1 of 5');
+  });
+
+  // SAFETY: mutation check: onOpenChange passed `next` straight to setOpen -> this test failed (closed on the scroll)
+  it('openOnTap: stays open on focus while the page scrolls the value into view; Escape still closes it', async () => {
+    render(
+      <Tooltip openOnTap content="Proven 1 of 5">
+        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-tabindex -- a stand-in for NeedLevelBar: a chart value a keyboard reaches for its detail */}
+        <span role="img" aria-label="Proven 1 of 5" tabIndex={0}>
+          1 / 3
+        </span>
+      </Tooltip>,
+    );
+    await userEvent.tab();
+    await screen.findByRole('tooltip');
+    fireEvent.scroll(document);
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    // Focus leaving closes it.
+    await userEvent.tab({ shift: true });
+    await userEvent.tab();
+    await screen.findByRole('tooltip');
+    screen.getByRole('img').blur();
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
   });
 });
 

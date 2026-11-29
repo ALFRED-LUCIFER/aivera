@@ -10,8 +10,9 @@ import Link from 'next/link';
 import type { BrandingView } from '@/features/branding/domain/branding.ts';
 import { packHref } from '@/features/ranking/domain/pack.ts';
 import { initials } from '@/features/shell/domain/shell.ts';
-import type { PackPreview as Preview } from '../domain/pack.ts';
+import type { PackPreview as Preview, ShareDates } from '../domain/pack.ts';
 import { Needs, SummaryText } from './CardSummary.tsx';
+import { PackOverview } from './PackOverview.tsx';
 import { TopSummary } from './TopSummary.tsx';
 
 // AIV-P1-116: the decision pack as the hiring owner will see it, in the workspace's branding, from the client view of
@@ -28,14 +29,16 @@ import { TopSummary } from './TopSummary.tsx';
 //   #127) renders it on its own. So the title is an h2 and each name an h3, under the job header's h1, and the title
 //   keeps the 28 px title size where the artboard draws clamp(28px, 4vw, 36px): a larger h2 would outrank the job
 //   header's 28 px h1;
-// - the header is the workspace's branding (AIV-P2-077, ADR-016): the accent strip, then its stored logo, or its
-//   initials on its accent (ink when none is saved), shown once, beside the workspace's name. The name is the body
-//   font at 18 px bold, as ELayout draws it;
-// - the header's line reads "Prepared <date> · Confidential" (the ticket's wording), not "Shared with you by your
-//   recruiter · <date>": nothing is shared yet. ELayout's "Sent by … through Credalent" line and workspace footer
-//   block are left out: they belong to emails (AIV-P2-077, #521);
-// - the title is the pack's name and job ("Round 2 shortlist: Senior AI Engineer"), not "Senior AI Engineer: who should
-//   we interview in Round 2?": the question is not stored;
+// - the header is a band in the workspace's accent (AIV-P1-175 on AIV-P2-077, ADR-016): its stored logo, or its
+//   initials on its accent (ink when none is saved) ringed in the band's text colour, the workspace's name and
+//   "Prepared for <client>" (an agency job) or "<hiring owner>" (in-house). Text on the band is `--on-accent`, 4.5:1
+//   on every accent in both themes (packages/tokens accents.test.ts); a workspace cannot store any other colour, so
+//   the ticket's "#FFE873" accent cannot occur. The name is the body font at 18 px bold, as ELayout draws it;
+// - the header's end reads "Prepared <date> · Confidential" and "Not shared yet…", or with `share` (AIV-P2-013)
+//   "Shared <date> · Confidential" and "Link works until <date>, for you only". ELayout's "Sent by … through
+//   Credalent" line and workspace footer block are left out: they belong to emails (AIV-P2-077, #521);
+// - the headline is "Who should you interview?" (AIV-P1-175) under "Shortlist · <job>"; the article is named by the
+//   pack and job ("Round 2 shortlist: Senior AI Engineer"), so the frame keeps a name that tells packs apart;
 // - a source names its item but links nowhere: the hiring owner sees summaries and sources, not the candidate's
 //   profile or files (AGENTS.md 1.9). A card whose summary is unavailable lists the competencies that meet the job's
 //   need and those short of it on the shared NeedVsProvenBar instead, from the assessment the member joined with;
@@ -47,8 +50,9 @@ import { TopSummary } from './TopSummary.tsx';
 // - the cards' padding is the shared Card's 16 px, not 24 px, and "Powered by Credalent" the 13 px meta size, not 12 px:
 //   @credalent/ui and the tokens have neither;
 // - AIV-P1-165 section 13 adds: the top summary (TopSummary.tsx) above the cards, which come in order of backed score;
-//   "Prepared for <client>" under the title on an agency's job, and nothing about a client in-house; and the
-//   recommendation as the workspace's ("<workspace> recommends:"), marked "Prepared with Credalent";
+//   and the recommendation as the workspace's ("<workspace> recommends:"), marked "Prepared with Credalent";
+// - AIV-P1-175 adds, between the title and the top summary, the recruiter's note, four tiles and "Side by side"
+//   (PackOverview.tsx, which lists its own deviations);
 // - printed (AIV-P1-165), the line above the frame and "Back to the pack" are left out: the printout is the frame, with
 //   its "Prepared <date> · Confidential", the job in its title, and every card. The browser prints it; nothing is sent.
 
@@ -57,11 +61,14 @@ export function PackPreview({
   packId,
   preview,
   branding,
+  share,
 }: {
   jobId: string;
   packId: string;
   preview: Preview;
   branding: BrandingView;
+  /** Only the shared link's page (AIV-P2-013) passes it: "Shared <date>" and until when the link works. */
+  share?: ShareDates;
 }) {
   const t = useTranslations();
   return (
@@ -74,42 +81,46 @@ export function PackPreview({
         </Link>
       </div>
       <article
-        aria-labelledby="preview-title"
+        aria-label={t('decisionPack.title', { name: preview.name, job: preview.job })}
         className="overflow-hidden rounded-card border border-border bg-bg shadow-1"
       >
-        <BrandStrip accent={branding.accent} />
-        <header className="border-b border-border bg-surface">
-          <div className="mx-auto flex max-w-240 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3.5 sm:px-10">
-            <span className="flex items-center gap-2.5">
-              <BrandTile
-                size="sm"
-                label={t('branding.logo.alt', { name: preview.workspace })}
-                initials={initials(preview.workspace)}
-                logoSrc={branding.logoSrc}
-                accent={branding.accent}
-              />
-              <span className="text-section font-bold text-text">{preview.workspace}</span>
+        <BrandStrip accent={branding.accent}>
+          <header className="mx-auto flex max-w-240 flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4 sm:px-10">
+            <span className="flex items-center gap-3">
+              {/* The tile is on the band's own accent: the ring keeps its edge. */}
+              <span className="rounded-control ring-2 ring-on-accent">
+                <BrandTile
+                  size="sm"
+                  label={t('branding.logo.alt', { name: preview.workspace })}
+                  initials={initials(preview.workspace)}
+                  logoSrc={branding.logoSrc}
+                  accent={branding.accent}
+                />
+              </span>
+              <span className="flex flex-col">
+                <span className="text-section font-bold">{preview.workspace}</span>
+                {preview.preparedFor && (
+                  <span className="text-meta">{t('decisionPack.preparedFor', { client: preview.preparedFor })}</span>
+                )}
+              </span>
             </span>
-            <span className="text-meta text-text-2">
-              {t('decisionPack.preview.prepared', { date: preview.preparedAt })}
+            <span className="flex max-w-90 flex-col gap-0.5 text-meta sm:text-end">
+              <span className="font-semibold">
+                {share
+                  ? t('decisionPack.preview.sharedOn', { date: share.sharedAt })
+                  : t('decisionPack.preview.prepared', { date: preview.preparedAt })}
+              </span>
+              <span>
+                {share
+                  ? t('decisionPack.preview.expires', { date: share.expiresAt })
+                  : t('decisionPack.preview.notShared')}
+              </span>
             </span>
-          </div>
-        </header>
+          </header>
+        </BrandStrip>
         <div className="mx-auto flex max-w-240 flex-col gap-6 px-5 pt-[clamp(28px,5vw,56px)] pb-16 sm:px-10">
-          <div className="flex flex-col gap-2.5">
-            <h2 id="preview-title" className="font-display text-title tracking-tight text-text">
-              {t('decisionPack.title', { name: preview.name, job: preview.job })}
-            </h2>
-            {preview.client && (
-              <p className="text-body font-semibold text-text">
-                {t('decisionPack.preparedFor', { client: preview.client })}
-              </p>
-            )}
-            <p className="max-w-[66ch] text-[16px] leading-6 text-text-2">
-              {t('decisionPack.preview.lead', { count: preview.members.length })}
-            </p>
-          </div>
-          <TopSummary members={preview.members} />
+          <PackOverview preview={preview} />
+          {preview.members.length > 0 && <TopSummary members={preview.members} />}
           {preview.members.map((m) => (
             <Member key={m.candidateId} member={m} workspace={preview.workspace} />
           ))}

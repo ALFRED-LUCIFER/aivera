@@ -3,10 +3,11 @@ import { IntakeError } from '@credalent/intake';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import { forbidden } from 'next/navigation';
 import { z } from 'zod';
-import { needRows } from '@/features/evidence-profile/domain/needs.ts';
-import { readSnapshotAsSystem } from '@/server/assessment';
+import { needRows, type NeedRow } from '@/features/evidence-profile/domain/needs.ts';
+import { getAssessment, readSnapshotAsSystem } from '@/server/assessment';
 import { getIdentity } from '@/server/auth';
 import { getDecisions } from '@/server/decisions';
+import { getEvidence } from '@/server/evidence';
 import { getIntake } from '@/server/intake';
 import { getApprovedRubricReads, getJobs } from '@/server/jobs';
 import { clientName, getWorkspaces, inActiveWorkspace } from '@/server/workspace';
@@ -33,19 +34,39 @@ export const loadPack = (jobId: string, packId: string): Promise<PackPage | 'not
 
 /**
  * The pack as the hiring owner will see it (AIV-P1-116), with `loadPack`'s access, answers and card text. Never a
- * contact detail, CV or evidence file (AGENTS.md 1.9): none is read here. Sends nothing and creates no file.
+ * contact detail, CV or evidence file (AGENTS.md 1.9): none is read here. Sends nothing and creates no file. AIV-P1-175
+ * adds who it is prepared for, the job's counts as of now, and each member's levels from the assessment they joined
+ * with, through the assessment and evidence contracts, which check the job for the member again.
  */
 export const loadPackPreview = (jobId: string, packId: string): Promise<PackPreview | 'notFound' | null> =>
-  withPack(jobId, packId, async (ctx, page) => {
+  withPack(jobId, packId, async (ctx, page, { pack, header, rubric, applicants }) => {
     const workspace = await getWorkspaces().getWorkspace(ctx);
+    // In-house only: an agency job is prepared for its client, never the client's hiring owner by name.
+    const ownerId = !header?.job.clientId && header?.job.hiringOwnerUserId;
+    const owner = ownerId ? await getIdentity().getUser(ownerId) : null;
+    const assessment = getAssessment();
+    const statuses = await getEvidence().listCvStatuses(ctx, jobId, [...new Set(applicants.map((a) => a.personId))]);
+    const assessed = (await assessment.countAssessed(ctx, [jobId]))[jobId] ?? 0;
+    const names = new Map(rubric?.competencies.map((c) => [c.id, c.name] as const) ?? []);
+    const levels = new Map<string, NeedRow[] | null>();
+    for (const m of pack.members) {
+      const latest = rubric ? await latestOf(ctx, m.candidateId, jobId) : null;
+      // SAFETY: only the assessment the member joined with; once a newer one replaced it, "Not yet available".
+      levels.set(m.candidateId, latest && latest.id === m.assessmentId ? needRows(latest.competencies, names) : null);
+    }
     return {
       workspace: workspace?.name ?? '',
       name: page.name,
       job: page.job,
-      client: page.client,
+      preparedFor: page.client ?? (owner ? (owner.displayName ?? owner.email) : null),
       preparedAt: page.preparedAt,
-      // What the recruiter knows, for AIV-P1-175 and AIV-P1-176 to show as not checked by Credalent.
       note: page.note,
+      competencies:
+        rubric?.competencies
+          .toSorted((a, b) => b.weightPercent - a.weightPercent)
+          .map((c) => ({ competencyId: c.id, name: c.name, weightPercent: c.weightPercent, needed: c.levelNeeded })) ??
+        null,
+      counts: { cvsRead: statuses.filter((s) => s.cv?.status === 'parsed').length, assessed, asOf: new Date() },
       members: page.members.map(({ candidateId, name, backedScore, upperBound, summary, facts }) => ({
         candidateId,
         name,
@@ -53,9 +74,20 @@ export const loadPackPreview = (jobId: string, packId: string): Promise<PackPrev
         upperBound,
         summary,
         facts,
+        levels: levels.get(candidateId) ?? null,
       })),
     };
   });
+
+/** The member's latest assessment for the job, or null when the reader may no longer see it (a merged person). */
+async function latestOf(ctx: WorkspaceContext, candidateId: string, jobId: string) {
+  try {
+    return await getAssessment().getLatestAssessment(ctx, candidateId, jobId);
+  } catch (error) {
+    if (error instanceof ForbiddenError) return null;
+    throw error;
+  }
+}
 
 /**
  * A member's card text: the stored summary, or while none is stored "Preparing summary". An unavailable one carries the
@@ -75,11 +107,20 @@ async function cardOf(
   return { status: 'unavailable', strengths: rows?.strengths ?? [], risks: rows?.risks ?? [] };
 }
 
+/** What `withPack` read on the way, for a reader that needs more than the page: the stored pack, the job, its rubric. */
+type Opened = {
+  pack: PackView;
+  header: Awaited<ReturnType<ReturnType<typeof getJobs>['getJobHeader']>>;
+  /** The approved rubric version, only while it is the pack's. */
+  rubric: Awaited<ReturnType<ReturnType<typeof getApprovedRubricReads>['approvedRubric']>>;
+  applicants: Awaited<ReturnType<ReturnType<typeof getIntake>['listApplicationsForJob']>>;
+};
+
 /** Opens the job's pack for the member as `loadPack` describes, then `read`s from it in the same context. */
 async function withPack<T>(
   jobId: string,
   packId: string,
-  read: (ctx: WorkspaceContext, page: PackPage) => Promise<T>,
+  read: (ctx: WorkspaceContext, page: PackPage, opened: Opened) => Promise<T>,
 ): Promise<T | 'notFound' | null> {
   if (!isId(jobId) || !isId(packId)) return 'notFound';
   try {
@@ -125,30 +166,34 @@ async function withPack<T>(
           facts: facts.get(m.candidateId) ?? null,
         });
       }
-      return read(ctx, {
-        jobId,
-        packId,
-        name: pack.name,
-        job: header?.job.title ?? '',
-        client: await clientName(ctx, header?.job.clientId ?? null),
-        preparedAt: pack.preparedAt,
-        rubricVersion: header?.approved?.id === pack.rubricVersionId ? header.approved.version : null,
-        role: onPack && {
-          successStatement: header?.approved?.successStatement ?? '',
-          competencies: onPack.competencies.map(({ name, weightPercent }) => ({ name, weightPercent })),
+      return read(
+        ctx,
+        {
+          jobId,
+          packId,
+          name: pack.name,
+          job: header?.job.title ?? '',
+          client: await clientName(ctx, header?.job.clientId ?? null),
+          preparedAt: pack.preparedAt,
+          rubricVersion: header?.approved?.id === pack.rubricVersionId ? header.approved.version : null,
+          role: onPack && {
+            successStatement: header?.approved?.successStatement ?? '',
+            competencies: onPack.competencies.map(({ name, weightPercent }) => ({ name, weightPercent })),
+          },
+          members,
+          note: pack.note,
+          mayPrepare: pack.mayPrepare,
+          others: new Set(applicants.map((a) => a.personId)).size - pack.members.length,
+          mayDecide: pack.mayDecide,
+          // Owner decision (b): an admin may decide once named; offered only while the job has no hiring owner.
+          mayNameSelf: !pack.mayDecide && ctx.role === 'admin' && !header?.job.hiringOwnerUserId,
+          // One record decides the whole pack: every decision has the same author and time.
+          decided: pack.decisions[0]
+            ? { by: (decidedBy && adders.get(decidedBy)) ?? null, at: pack.decisions[0].decidedAt }
+            : null,
         },
-        members,
-        note: pack.note,
-        mayPrepare: pack.mayPrepare,
-        others: new Set(applicants.map((a) => a.personId)).size - pack.members.length,
-        mayDecide: pack.mayDecide,
-        // Owner decision (b): an admin may decide once named; offered only while the job has no hiring owner.
-        mayNameSelf: !pack.mayDecide && ctx.role === 'admin' && !header?.job.hiringOwnerUserId,
-        // One record decides the whole pack: every decision has the same author and time.
-        decided: pack.decisions[0]
-          ? { by: (decidedBy && adders.get(decidedBy)) ?? null, at: pack.decisions[0].decidedAt }
-          : null,
-      });
+        { pack, header, rubric: onPack, applicants },
+      );
     });
     return result ? result.value : null;
   } catch (error) {

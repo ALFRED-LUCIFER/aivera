@@ -2,6 +2,7 @@
 import { intlConfig } from '@credalent/i18n';
 import { IntlProvider } from '@credalent/i18n/react';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { BrandingView } from '@/features/branding/domain/branding.ts';
 import type { PackPreview as Preview } from '../domain/pack.ts';
@@ -27,7 +28,9 @@ const preview: Preview = {
   workspace: 'Gulf Talent Partners',
   name: 'Round 2 shortlist',
   job: 'Senior AI Engineer',
-  client: null,
+  preparedFor: null,
+  competencies: null,
+  counts: { cvsRead: 12, assessed: 4, asOf: new Date('2026-11-17T08:00:00.000Z') },
   // 21:30 UTC is 17 Nov in Dubai.
   preparedAt: new Date('2026-11-16T21:30:00.000Z'),
   note: null,
@@ -38,6 +41,7 @@ const preview: Preview = {
       backedScore: 68,
       upperBound: 84,
       facts: null,
+      levels: null,
       summary: {
         status: 'ready',
         summary: {
@@ -72,6 +76,7 @@ const preview: Preview = {
       backedScore: 64,
       upperBound: 76,
       facts: null,
+      levels: null,
       summary: {
         status: 'unavailable',
         strengths: [row(id(10), 'LLM systems in production', 4, 4, 3)],
@@ -84,6 +89,7 @@ const preview: Preview = {
       backedScore: 61,
       upperBound: 82,
       facts: null,
+      levels: null,
       summary: { status: 'preparing' },
     },
   ],
@@ -94,10 +100,10 @@ const PHONE = /\+?\d[\d\s().-]{7,}\d/;
 
 const NO_BRANDING: BrandingView = { name: 'Gulf Talent Partners', logoSrc: null, accent: 'ink' };
 
-function renderPreview(client: string | null = null, branding = NO_BRANDING) {
+function renderPreview(preparedFor: string | null = null, branding = NO_BRANDING) {
   return render(
     <IntlProvider {...intl}>
-      <PackPreview jobId={id(30)} packId={id(31)} preview={{ ...preview, client }} branding={branding} />
+      <PackPreview jobId={id(30)} packId={id(31)} preview={{ ...preview, preparedFor }} branding={branding} />
     </IntlProvider>,
   );
 }
@@ -109,7 +115,7 @@ describe('PackPreview', () => {
     const tile = screen.getByRole('img', { name: 'Gulf Talent Partners logo' });
     expect(tile.textContent).toBe('GT');
     expect(tile.className).toContain('bg-accent-ink');
-    expect(container.querySelector('article > div[aria-hidden="true"]')?.className).toContain('bg-accent-ink');
+    expect(container.querySelector('article > div')?.className).toContain('bg-accent-ink');
     expect(screen.getByText('Powered by Credalent')).toBeTruthy();
   });
 
@@ -123,7 +129,7 @@ describe('PackPreview', () => {
     const logo = screen.getByRole('img', { name: 'Gulf Talent Partners logo' });
     expect(logo.tagName).toBe('IMG');
     expect(logo.getAttribute('src')).toBe(`/api/branding/logo?v=${id(40)}`);
-    expect(container.querySelector('article > div[aria-hidden="true"]')?.className).toContain('bg-accent-amber');
+    expect(container.querySelector('article > div')?.className).toContain('bg-accent-amber');
     const accented = [...container.querySelectorAll('[class*="accent-"]')];
     expect(accented.every((el) => !el.closest('section'))).toBe(true);
     const marks = [...container.querySelectorAll('section mark')];
@@ -133,7 +139,8 @@ describe('PackPreview', () => {
 
   it('Scenario: Open the preview: each name, score with its range and basis, the cited strengths, risks and recommendation', () => {
     renderPreview();
-    expect(screen.getByRole('heading', { level: 2, name: 'Round 2 shortlist: Senior AI Engineer' })).toBeTruthy();
+    expect(screen.getByRole('article', { name: 'Round 2 shortlist: Senior AI Engineer' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Who should you interview?' })).toBeTruthy();
     const sara = screen.getByRole('region', { name: 'Sara Al Qahtani' });
     expect(
       within(sara).getByRole('img', { name: '68 of 100 backed by evidence · up to 84 if claims hold' }),
@@ -167,7 +174,7 @@ describe('PackPreview', () => {
     );
     const huda = screen.getByRole('region', { name: 'Huda Al Mansoori' });
     expect(within(huda).getByRole('status').textContent).toBe('Preparing summary');
-    expect(screen.getByText('Observed')).toBeTruthy();
+    expect(screen.getAllByText('Observed').length).toBeGreaterThan(0);
     expect(screen.getByText('Powered by Credalent')).toBeTruthy();
     expect(screen.getByText('Prepared 17 Nov 2026 · Confidential')).toBeTruthy();
   });
@@ -192,10 +199,15 @@ describe('PackPreview', () => {
   });
 
   it('Scenario: Neutral copy for an in-house team: the hiring owner is named, with no client wording', () => {
-    const { container } = renderPreview();
+    const { container } = renderPreview('Hassan Barakat');
     expect(screen.getByText(/^This is how the hiring owner will see this pack\./)).toBeTruthy();
-    expect(screen.queryByText(/^Prepared for/)).toBeNull();
+    expect(container.querySelector('article header')?.textContent).toContain('Prepared for Hassan Barakat');
     expect(container.textContent).not.toMatch(/client/i);
+  });
+
+  it('neither a client nor a hiring owner: no "Prepared for" line', () => {
+    renderPreview();
+    expect(screen.queryByText(/^Prepared for/)).toBeNull();
   });
 
   it('Scenario: Branding: the header shows the workspace name and its mark', () => {
@@ -215,5 +227,227 @@ describe('PackPreview', () => {
     expect(screen.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['Back to the pack', `/app/jobs/${id(30)}/packs/${id(31)}`],
     ]);
+  });
+});
+
+// AIV-P1-175: the top of the hiring owner's shortlist. The Background of its Gherkin: Meridian Talent, in-house
+// "Senior AI Engineer" for Hassan Barakat, 5 competencies, 20 CVs read and 2 assessed, Sara and Arjun in the pack.
+const COMPETENCIES = ['Retrieval', 'Evaluation', 'LLM application engineering', 'Production MLOps', 'Arabic NLP'].map(
+  (name, i) => ({ competencyId: id(50 + i), name, weightPercent: 30 - i * 5, needed: 3 }),
+);
+/** [proven, claimed] per competency, in COMPETENCIES order; each needs 3. */
+const levels = (...pairs: [number, number][]) =>
+  pairs.map(([proven, claimed], i) => row(id(50 + i), COMPETENCIES[i]?.name ?? '', proven, claimed, 3));
+const meridian: Preview = {
+  workspace: 'Meridian Talent',
+  name: 'Round 2 shortlist',
+  job: 'Senior AI Engineer',
+  preparedFor: 'Hassan Barakat',
+  preparedAt: new Date('2026-11-29T08:00:00.000Z'),
+  note: 'Sara and Arjun are both free next week.',
+  competencies: COMPETENCIES,
+  counts: { cvsRead: 20, assessed: 2, asOf: new Date('2026-11-29T08:00:00.000Z') },
+  members: [
+    {
+      candidateId: id(1),
+      name: 'Sara Al Qahtani',
+      backedScore: 16,
+      upperBound: 41,
+      // What the recruiter knows: never in a tile or the table.
+      facts: {
+        notice: 30,
+        salary: { minMinor: 3_500_000, maxMinor: 4_500_000, currency: 'AED' },
+        location: 'Dubai',
+        languages: ['English', 'Arabic'],
+        availability: 'Weekdays after 4 pm',
+      },
+      summary: { status: 'preparing' },
+      levels: levels([1, 3], [1, 2], [0, 2], [0, 1], [0, 0]),
+    },
+    {
+      candidateId: id(2),
+      name: 'Arjun Menon',
+      backedScore: 12,
+      upperBound: 38,
+      facts: null,
+      summary: { status: 'preparing' },
+      // "Claims never count as met": claimed at 4 and proven at 2 on LLM application engineering, which needs 3.
+      levels: levels([0, 2], [0, 1], [2, 4], [0, 0], [0, 1]),
+    },
+  ],
+};
+const MERIDIAN: BrandingView = { name: 'Meridian Talent', logoSrc: null, accent: 'teal' };
+const show = (p: Partial<Preview> = {}, share?: { sharedAt: Date; expiresAt: Date }) =>
+  render(
+    <IntlProvider {...intl}>
+      <PackPreview
+        jobId={id(30)}
+        packId={id(31)}
+        preview={{ ...meridian, ...p }}
+        branding={MERIDIAN}
+        {...(share && { share })}
+      />
+    </IntlProvider>,
+  );
+const tile = (label: string) => screen.getByText(label, { selector: 'p, h3' }).parentElement as HTMLElement;
+
+describe('PackPreview: the top of the shortlist (AIV-P1-175)', () => {
+  it('Scenario: Header and title block', () => {
+    const { container } = show();
+    const band = container.querySelector('article > div');
+    expect(band?.className).toContain('bg-accent-teal');
+    expect(band?.className).toContain('text-on-accent');
+    expect(within(band as HTMLElement).getByRole('img', { name: 'Meridian Talent logo' }).textContent).toBe('MT');
+    const header = within(container.querySelector('article header') as HTMLElement);
+    expect(header.getByText('Meridian Talent')).toBeTruthy();
+    expect(header.getByText('Prepared for Hassan Barakat')).toBeTruthy();
+    expect(header.getByText('Prepared 29 Nov 2026 · Confidential')).toBeTruthy();
+    expect(header.getByText('Not shared yet. The link and how long it works are set when you share.')).toBeTruthy();
+    expect(screen.getByText('Shortlist · Senior AI Engineer')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Who should you interview?');
+    const lead = screen.getByText(/^2 candidates, scored out of 100 against the 5 competencies you approved\./);
+    expect(lead.textContent).toMatch(/Raw CVs stay with the recruiter\.$/);
+  });
+
+  it("Scenario: The shared link's header", () => {
+    const { container } = show(
+      {},
+      {
+        sharedAt: new Date('2026-12-01T08:00:00.000Z'),
+        expiresAt: new Date('2026-12-15T08:00:00.000Z'),
+      },
+    );
+    const header = within(container.querySelector('article header') as HTMLElement);
+    expect(header.getByText('Shared 1 Dec 2026 · Confidential')).toBeTruthy();
+    expect(header.getByText('Link works until 15 Dec 2026, for you only')).toBeTruthy();
+    expect(header.queryByText(/^Prepared \d/)).toBeNull();
+  });
+
+  it('header variants: an agency job names its client; neither names no one', () => {
+    show({ preparedFor: 'Falcon Pay' });
+    expect(screen.getByText('Prepared for Falcon Pay')).toBeTruthy();
+    cleanup();
+    show({ preparedFor: null });
+    expect(screen.queryByText(/^Prepared for/)).toBeNull();
+  });
+
+  it("Scenario: The recruiter's note, signed; no note, no card", () => {
+    show();
+    const note = screen.getByRole('region', { name: 'Recruiter’s note' });
+    expect(within(note).getByText('Sara and Arjun are both free next week.')).toBeTruthy();
+    expect(within(note).getByText('Your recruiter at Meridian Talent')).toBeTruthy();
+    cleanup();
+    show({ note: null });
+    expect(screen.queryByRole('region', { name: 'Recruiter’s note' })).toBeNull();
+  });
+
+  // SAFETY: mutation check: removed the ValueBasis marker from "How this shortlist was formed" -> this test failed
+  it('Scenario: Four tiles, each with its basis', () => {
+    show();
+    const tiles = within(screen.getByRole('region', { name: 'At a glance' }));
+    const items = tiles.getAllByRole('listitem').filter((li) => li.parentElement?.parentElement?.tagName === 'SECTION');
+    expect(items).toHaveLength(4);
+    expect(tile('Top proven score').textContent).toBe('Top proven score16ObservedSara Al Qahtani, out of 100');
+    expect(tile('Competencies met').textContent).toBe(
+      'Competencies met0 of 5ObservedNo one is proven at the level needed yet',
+    );
+    expect(tile('Assessed in depth').textContent).toBe(
+      'Assessed in depth2 of 20ObservedChosen from 20 CVs by the recruiter',
+    );
+    const formed = tile('How this shortlist was formed');
+    expect(
+      within(formed)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['CVs read 20', 'Assessed in depth 2', 'In this pack 2']);
+    for (const item of items) expect(within(item).getByText('Observed')).toBeTruthy();
+    // No amount, salary or contact detail: the recruiter's facts stay out of the tiles.
+    const text = screen.getByRole('region', { name: 'At a glance' }).textContent ?? '';
+    expect(text).not.toMatch(/AED|35,000|45,000|Dubai|Weekdays/);
+    expect(text).not.toMatch(EMAIL);
+    expect(text).not.toMatch(PHONE);
+    expect(screen.getByText('Counts as of 29 Nov 2026.')).toBeTruthy();
+  });
+
+  it('Scenario: Side by side, with the numbers for every input method', async () => {
+    show();
+    const table = screen.getByRole('table', { name: 'Side by side, competency by competency' });
+    const [head, ...rows] = within(table).getAllByRole('row');
+    expect(
+      within(head as HTMLElement)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Competency', 'Sara Al Qahtani', 'Arjun Menon']);
+    expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual([
+      'Retrieval30% of the score · needs 3',
+      'Evaluation25% of the score · needs 3',
+      'LLM application engineering20% of the score · needs 3',
+      'Production MLOps15% of the score · needs 3',
+      'Arabic NLP10% of the score · needs 3',
+    ]);
+    const sentence = 'Proven 1 of 5. Up to 3 if claims hold. The job needs 3: 2 short.';
+    const [saraRetrieval] = within(rows[0] as HTMLElement).getAllByRole('img');
+    expect(saraRetrieval?.textContent).toBe('1 / 3');
+    expect(saraRetrieval?.getAttribute('aria-label')).toBe(sentence);
+    // Past "Back to the pack", Tab reaches the first bar; its sentence opens (tap: the shared Tooltip's own test).
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(saraRetrieval);
+    expect((await screen.findByRole('tooltip')).textContent).toBe(sentence);
+    expect(screen.getByText(/^Proven by work Credalent inspected$/)).toBeTruthy();
+    expect(screen.getByText('Still their word')).toBeTruthy();
+    expect(screen.getByText('Level the job needs')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Nobody is proven at the level needed on any competency yet. Sara comes closest on Retrieval and Evaluation.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('Scenario: Claims never count as met: Arjun claimed at 4, proven at 2, needing 3', () => {
+    show();
+    expect(tile('Competencies met').textContent).toContain('0 of 5');
+    const line = screen.getByText(/^Nobody is proven at the level needed/);
+    expect(line.textContent).not.toMatch(/Arjun/);
+  });
+
+  it('a competency met: the line names the leader and what they meet', () => {
+    const [sara, arjun] = meridian.members as [Preview['members'][number], Preview['members'][number]];
+    show({ members: [sara, { ...arjun, levels: levels([0, 2], [0, 1], [3, 4], [0, 0], [0, 1]) }] });
+    expect(tile('Competencies met').textContent).toContain('1 of 5');
+    expect(
+      screen.getByText('Arjun is proven at the level needed on 1 of 5: LLM application engineering.'),
+    ).toBeTruthy();
+  });
+
+  it('Scenario Outline: the pack has no members', () => {
+    show({ members: [] });
+    expect(screen.getByText('This pack has no candidates yet.')).toBeTruthy();
+    const glance = within(screen.getByRole('region', { name: 'At a glance' }));
+    expect(glance.getAllByText('Not yet available')).toHaveLength(4);
+    expect(glance.queryByText('Observed')).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it("Scenario Outline: every member's backed score is 0", () => {
+    show({ members: meridian.members.map((m) => ({ ...m, backedScore: 0 })) });
+    expect(tile('Top proven score').textContent).toBe(
+      'Top proven score0ObservedNo one in this pack has inspected work yet. That is a gap to close, not a reason to pass.',
+    );
+  });
+
+  // SAFETY: mutation check: a member with no levels was given the first member's levels in Cell -> this test failed
+  it("Scenario Outline: Arjun's assessment was replaced after he joined", () => {
+    const [sara, arjun] = meridian.members as [Preview['members'][number], Preview['members'][number]];
+    show({ members: [sara, { ...arjun, levels: null }] });
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    for (const r of rows) expect(within(r).getAllByRole('cell')[1]?.textContent).toBe('Not yet available');
+    expect(screen.getByText(/^Nobody is proven at the level needed/).textContent).not.toMatch(/Arjun/);
+  });
+
+  it('every assessment replaced: "Competencies met" is not yet available, never an observed 0', () => {
+    // SAFETY: mutation check: dropped the members.some((m) => m.levels) guard in PackOverview -> this test failed
+    show({ members: meridian.members.map((m) => ({ ...m, levels: null })) });
+    expect(tile('Competencies met').textContent).not.toMatch(/0 of 5|Observed/);
   });
 });

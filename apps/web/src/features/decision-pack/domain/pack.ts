@@ -10,6 +10,7 @@ import {
 } from '@credalent/decisions';
 import { z } from 'zod';
 import type { NeedRow } from '@/features/evidence-profile/domain/needs.ts';
+import type { OverviewCompetency } from './overview.ts';
 
 export { DECISIONS, NOTE_MAX, type DecisionValue };
 
@@ -72,13 +73,25 @@ export type PackPage = {
  * The pack as the hiring owner will see it (AIV-P1-116): summaries and sources only, never a contact detail, a CV or an
  * evidence file (AGENTS.md 1.9). `workspace` is the workspace's name, for the branded header.
  */
-export type PackPreview = Pick<PackPage, 'name' | 'job' | 'client' | 'preparedAt' | 'note'> & {
+export type PackPreview = Pick<PackPage, 'name' | 'job' | 'preparedAt' | 'note'> & {
   workspace: string;
-  members: Pick<
+  /** "Prepared for": an agency job's client, an in-house job's hiring owner as named on the job, or null (AIV-P1-175). */
+  preparedFor: string | null;
+  /** The pack's rubric competencies, heaviest first; null once the job's approved version has moved on. */
+  competencies: OverviewCompetency[] | null;
+  /** The job's CVs read and candidates assessed on its approved version, read when the page loads (`asOf`). */
+  counts: { cvsRead: number; assessed: number; asOf: Date };
+  members: (Pick<
     PackPage['members'][number],
     'candidateId' | 'name' | 'backedScore' | 'upperBound' | 'summary' | 'facts'
-  >[];
+  > & {
+    /** The levels of the assessment the member joined with; null once a newer one replaced it ("Not yet available"). */
+    levels: NeedRow[] | null;
+  })[];
 };
+
+/** The shared link's dates (AIV-P2-013); only `/share/[token]` passes them. */
+export type ShareDates = { sharedAt: Date; expiresAt: Date };
 
 /** "Backed by evidence" and "Still to test in the interview": a competency proven at the level the job needs, or not. */
 export const byNeed = (rows: readonly NeedRow[]) => ({

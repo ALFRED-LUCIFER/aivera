@@ -52,6 +52,7 @@ export const sample = {
     initials: 'GT',
     logo: 'With a stored logo',
     accents: 'No logo: the initials on each accent',
+    band: 'A header band on each accent (the shortlist header)',
   },
   colourTable: { light: 'Light theme', dark: 'Dark theme', token: 'Token', value: 'Value', swatch: 'Swatch' },
   type: {

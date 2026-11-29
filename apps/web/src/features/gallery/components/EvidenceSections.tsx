@@ -5,6 +5,7 @@ import {
   CompetencyRow,
   EvidenceHighlight,
   LevelMeter,
+  NeedLevelBar,
   NeedVsProvenBar,
   ProvenanceTag,
   ScoreWithUncertainty,
@@ -145,6 +146,26 @@ export function EvidenceSections() {
           {need(retrieval ?? '', 2, 3, 3)}
           {need(arabic ?? '', 1, 1, 3)}
           {need(production ?? '', 4, 4, 3)}
+        </div>
+        {/* AIV-P1-175: the bar alone, as a cell of the shortlist's "Side by side" table. */}
+        <div className="flex flex-wrap gap-6">
+          {(
+            [
+              [1, 3, 3],
+              [2, 4, 3],
+              [4, 4, 3],
+            ] as const
+          ).map(([proven, claimed, needed]) => (
+            <NeedLevelBar
+              key={`${proven}-${claimed}`}
+              proven={proven}
+              claimed={claimed}
+              needed={needed}
+              text={t('decisionPack.overview.cell', { proven, upTo: claimed })}
+              label={t('score.levelBar', { proven, claimed, needed, levels: 5 })}
+              unavailableLabel={t('score.unavailable')}
+            />
+          ))}
         </div>
       </Section>
 
