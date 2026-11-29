@@ -68,9 +68,9 @@ describe('Scenario Outline: The success line says what happens to the CVs', () =
         title: 'Applied AI Engineer',
       });
     expect(line(12, 12)).toBe('12 people added to Applied AI Engineer. Credalent reads each CV next.');
-    expect(line(12, 9)).toBe('12 people added to Applied AI Engineer. Credalent reads 9 CVs next; 3 have no CV yet.');
+    expect(line(12, 9)).toBe('12 people added to Applied AI Engineer. Credalent reads 9 CVs next. 3 have no CV yet.');
     expect(line(12, 0)).toBe(
-      '12 people added to Applied AI Engineer. None of their CV links could be read; add their CVs.',
+      '12 people added to Applied AI Engineer. None of their CV links could be read. Add their CVs.',
     );
     expect(t('sheetImport.check.captionOnJob', { count: 11, onJob: 1 })).toBe(
       '11 people to add · 1 already on this job',

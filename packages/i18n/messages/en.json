@@ -1880,8 +1880,8 @@
     "another": "Choose another file",
     "spreadsheet": "Spreadsheet",
     "added": "{count, plural, one {# person added to {title}.} other {# people added to {title}.}} Credalent reads each CV next.",
-    "addedSome": "{count, plural, one {# person added to {title}.} other {# people added to {title}.}} Credalent reads {read, plural, one {# CV} other {# CVs}} next; {missing, plural, one {# has} other {# have}} no CV yet.",
-    "addedNone": "{count, plural, one {# person added to {title}.} other {# people added to {title}.}} None of their CV links could be read; add their CVs.",
+    "addedSome": "{count, plural, one {# person added to {title}.} other {# people added to {title}.}} Credalent reads {read, plural, one {# CV} other {# CVs}} next. {missing, plural, one {# has} other {# have}} no CV yet.",
+    "addedNone": "{count, plural, one {# person added to {title}.} other {# people added to {title}.}} None of their CV links could be read. Add their CVs.",
     "toCandidates": "See the candidates",
     "mapping": {
       "title": "Match the columns",
