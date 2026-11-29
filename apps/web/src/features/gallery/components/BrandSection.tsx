@@ -29,6 +29,15 @@ export function BrandSection() {
           ))}
         </div>
       </State>
+      <State title={sample.brand.band}>
+        <div className="flex flex-col gap-2">
+          {ACCENTS.map((accent) => (
+            <BrandStrip key={accent} accent={accent}>
+              <p className="px-4 py-3 text-body font-semibold">{workspace}</p>
+            </BrandStrip>
+          ))}
+        </div>
+      </State>
       <State title={sample.brand.logo}>
         <BrandTile label={label} initials={initials} logoSrc="/brand/credalent-mark.png" accent="teal" />
       </State>

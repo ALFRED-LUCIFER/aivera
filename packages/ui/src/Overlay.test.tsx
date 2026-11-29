@@ -39,6 +39,20 @@ describe('Tooltip', () => {
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
+
+  // SAFETY: mutation check: dropped the openOnTap click handler -> this test failed (no tooltip on tap)
+  it('openOnTap: a tap on a chart value shows it, where touch has no hover or focus (AIV-P1-175)', async () => {
+    render(
+      <Tooltip openOnTap content="Proven 1 of 5">
+        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-tabindex -- a stand-in for NeedLevelBar: a chart value a keyboard reaches for its detail */}
+        <span role="img" aria-label="Proven 1 of 5" tabIndex={0}>
+          1 / 3
+        </span>
+      </Tooltip>,
+    );
+    await userEvent.pointer({ keys: '[TouchA]', target: screen.getByRole('img'), pointerName: 'touch' });
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Proven 1 of 5');
+  });
 });
 
 describe('Card', () => {

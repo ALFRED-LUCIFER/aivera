@@ -1988,13 +1988,16 @@
       "note": "This is how the hiring owner will see this pack. Nothing is sent or downloaded from this page.",
       "back": "Back to the pack",
       "prepared": "Prepared {date, date, ::d MMM yyyy} · Confidential",
-      "lead": "{count, plural, one {# candidate} other {# candidates}}, scored out of 100 against the competencies you approved. The solid bar is what their work proves. The striped part is what still rests on their word. You see summaries and sources, not candidates' raw files.",
+      "lead": "{count, plural, one {# candidate} other {# candidates}}, scored out of 100 against the {competencies, plural, =0 {competencies} one {# competency} other {# competencies}} you approved. You see what their work proves, what still rests on their word, and what the recruiter knows about them. Raw CVs stay with the recruiter.",
       "strengths": "Backed by evidence",
       "risks": "Still to test in the interview",
       "noStrengths": "No competency reaches the needed level on inspected work yet.",
       "noRisks": "Every competency reaches the needed level on inspected work.",
       "recommends": "{workspace} recommends:",
-      "poweredBy": "Powered by Credalent"
+      "poweredBy": "Powered by Credalent",
+      "sharedOn": "Shared {date, date, ::d MMM yyyy} · Confidential",
+      "notShared": "Not shared yet. The link and how long it works are set when you share.",
+      "expires": "Link works until {date, date, ::d MMM yyyy}, for you only"
     },
     "record": {
       "title": "Record the decision",
@@ -2090,6 +2093,41 @@
       "availability": {
         "max": "Keep this to 120 characters."
       }
+    },
+    "overview": {
+      "eyebrow": "Shortlist · {job}",
+      "title": "Who should you interview?",
+      "note": "Recruiter’s note",
+      "signed": "Your recruiter at {workspace}",
+      "empty": "This pack has no candidates yet.",
+      "tiles": "At a glance",
+      "asOf": "Counts as of {date, date, ::d MMM yyyy}.",
+      "top": "Top proven score",
+      "topDetail": "{name}, out of 100",
+      "topNone": "No one in this pack has inspected work yet. That is a gap to close, not a reason to pass.",
+      "met": "Competencies met",
+      "metValue": "{met} of {total}",
+      "metNone": "No one is proven at the level needed yet",
+      "assessed": "Assessed in depth",
+      "assessedValue": "{assessed} of {read}",
+      "assessedDetail": "Chosen from {read, plural, one {# CV} other {# CVs}} by the recruiter",
+      "formed": "How this shortlist was formed",
+      "formedRead": "CVs read",
+      "formedAssessed": "Assessed in depth",
+      "formedPack": "In this pack",
+      "table": "Side by side, competency by competency",
+      "levels": "Levels 0 to 5. The tick is what the job needs.",
+      "legendProven": "Proven by work Credalent inspected",
+      "legendClaimed": "Still their word",
+      "legendNeeded": "Level the job needs",
+      "competency": "Competency",
+      "weight": "{weight}% of the score · needs {needed}",
+      "cell": "{proven} / {upTo}",
+      "detail": "Proven {proven} of 5. Up to {upTo} if claims hold. The job needs {needed}: {state, select, above {above the level needed} meets {at the level needed} other {{short} short}}.",
+      "notAvailable": "Not yet available",
+      "none": "Nobody is proven at the level needed on any competency yet.",
+      "closest": "Nobody is proven at the level needed on any competency yet. {name} comes closest on {list}.",
+      "metLine": "{name} is proven at the level needed on {count} of {total}: {list}."
     }
   },
   "ranking": {

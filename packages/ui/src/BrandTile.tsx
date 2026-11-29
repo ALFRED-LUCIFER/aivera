@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 // AIV-P2-077: a workspace's logo tile (Settings artboard, Branding: 40 px tile, 10 px radius, the initials in the
 // display font on the accent; ELayout: the same tile in the email and pack header). ADR-016: the accent is one of four
 // tokens and appears on the tile and the brand strip only, never on scores, evidence or status. Deviation: the 40 px
@@ -41,7 +43,11 @@ export function BrandTile({ label, initials, logoSrc, accent, size = 'md' }: Bra
   );
 }
 
-/** The accent as a strip across the top of a branded header (ELayout's 4 px rule). Decorative. */
-export function BrandStrip({ accent }: { accent: BrandAccent }) {
-  return <div aria-hidden="true" className={`h-1 ${GROUND[accent]}`} />;
+/**
+ * The accent as a strip across the top of a branded header (ELayout's 4 px rule), decorative; with `children`, a band
+ * in the accent whose text takes `--on-accent`, 4.5:1 on every accent in both themes (accents.test.ts; AIV-P1-175).
+ */
+export function BrandStrip({ accent, children }: { accent: BrandAccent; children?: ReactNode }) {
+  if (children === undefined) return <div aria-hidden="true" className={`h-1 ${GROUND[accent]}`} />;
+  return <div className={`${GROUND[accent]} text-on-accent`}>{children}</div>;
 }

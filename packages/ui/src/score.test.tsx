@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { contrast, resolveColour, stylesCss, tokens, type Theme } from '../test/theme.ts';
 import { CompetencyRow } from './CompetencyRow.tsx';
-import { NeedVsProvenBar, ScoreWithUncertainty, type NeedLevels } from './ScoreBar.tsx';
+import { NeedLevelBar, NeedVsProvenBar, ScoreWithUncertainty, type NeedLevels } from './ScoreBar.tsx';
 
 const themes: Theme[] = ['light', 'dark'];
 const classesOf = (el: Element) => (el.getAttribute('class') ?? '').split(' ');
@@ -283,5 +283,28 @@ describe('Scenario: Hatching is visible in dark theme and in forced colours', ()
     expect(c('text-text-2', 'bg-surface')).toBeGreaterThanOrEqual(4.5);
     expect(c('text-ok-text', 'bg-ok-bg')).toBeGreaterThanOrEqual(4.5);
     expect(c('text-warn-text', 'bg-warn-bg')).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('NeedLevelBar (AIV-P1-175)', () => {
+  const props = {
+    text: '1 / 3',
+    label: 'Proven 1 of 5. Up to 3 if claims hold.',
+    unavailableLabel: 'Score cannot be shown',
+  };
+  it('the solid bar to the proven level, hatched to the claimed one, the tick at the need, named by its sentence', () => {
+    const { container } = render(<NeedLevelBar proven={1} claimed={3} needed={3} tabIndex={0} {...props} />);
+    const bar = screen.getByRole('img', { name: props.label });
+    expect(bar.textContent).toBe('1 / 3');
+    expect(bar.tabIndex).toBe(0);
+    expect(solidOf(container)?.style.width).toBe('20%');
+    expect(part(container, 'claimed')?.style.width).toBe('40%');
+    expect(part(container, 'need')?.style.insetInlineStart).toBe('60%');
+  });
+
+  it('refuses a proven level above the claimed one', () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    expect(() => render(<NeedLevelBar proven={3} claimed={1} needed={3} {...props} />)).toThrow(/out of range/);
+    vi.unstubAllEnvs();
   });
 });

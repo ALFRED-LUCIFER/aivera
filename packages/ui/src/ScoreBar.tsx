@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { Chip } from './Chip.tsx';
 import { cx } from './cx.ts';
 
@@ -186,5 +187,53 @@ export function NeedVsProvenBar(p: NeedVsProvenBarProps) {
         {outcome.label}
       </Chip>
     </div>
+  );
+}
+
+export type NeedLevelBarProps = Omit<ComponentProps<'span'>, 'children' | 'role' | 'aria-label'> & {
+  /** Level backed by evidence, 0 to claimed. */
+  proven: number;
+  /** Level the candidate claims, proven to 5. */
+  claimed: number;
+  /** Level the job needs, from the rubric. */
+  needed: number;
+  /** The visible levels: "1 / 3" (proven / if claims hold), from i18n. */
+  text: string;
+  /** The accessible name: "Proven 1 of 5. Up to 3 if claims hold. The job needs 3: 2 short.", from i18n. */
+  label: string;
+  unavailableLabel: string;
+};
+
+/**
+ * NeedVsProvenBar's bar and levels alone, for a table cell (AIV-P1-175 "Side by side"): the row names the competency,
+ * the column the person. Other span props (tabIndex, a Tooltip's handlers) reach the bar itself.
+ */
+const isLevel = (n: number) => Number.isInteger(n) && n >= 0 && n <= LEVELS;
+const levelPct = (n: number) => (n / LEVELS) * 100;
+
+export function NeedLevelBar({
+  proven,
+  claimed,
+  needed,
+  text,
+  label,
+  unavailableLabel,
+  className,
+  ...span
+}: NeedLevelBarProps) {
+  if (!(isLevel(proven) && isLevel(claimed) && isLevel(needed) && proven <= claimed)) {
+    return refuse('NeedLevelBar', unavailableLabel);
+  }
+  return (
+    <span
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a CSS-drawn bar, not an image file; ARIA img names it
+      role="img"
+      aria-label={label}
+      {...span}
+      className={cx('flex min-w-32 items-center gap-2.5 rounded-control py-2 text-meta', className)}
+    >
+      <Track solid={levelPct(proven)} upTo={levelPct(claimed)} mark={levelPct(needed)} />
+      <span className="text-text tabular-nums">{text}</span>
+    </span>
   );
 }

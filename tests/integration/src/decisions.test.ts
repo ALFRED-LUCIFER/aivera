@@ -22,7 +22,7 @@ import { createDecisions, createPackSummaryHandlers, PACK_SUMMARY_QUEUE } from '
 import type { EvidenceContract } from '@credalent/evidence';
 import { createEvidence, readEvidenceForJobAsSystem } from '@credalent/evidence/composition';
 import type { IntakeContract } from '@credalent/intake';
-import { createIntake } from '@credalent/intake/composition';
+import { createCandidateJobResolver, createIntake } from '@credalent/intake/composition';
 import type { Competency, JobsContract } from '@credalent/jobs';
 import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
 import { ForbiddenError, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
@@ -605,6 +605,47 @@ describe('Job scope: hiring owners and interviewers reach only granted jobs', ()
     // The owner of Staff Backend Engineer decides on its pack.
     await as(FAISAL, w1, (ctx) => decisions.recordDecisions(ctx, advance(other, [rana])));
     expect((await as(ZAID, w1, (ctx) => decisions.getPack(ctx, other)))?.status).toBe('decided');
+  });
+});
+
+// AIV-P1-175: the reads of the shortlist preview's top (loadPackPreview in apps/web, unit-tested there; a test package
+// may not import the app, so its steps are repeated here): the job's counts and each member's levels, only from the
+// assessment they joined with, and only for a reader the job is granted to.
+describe("AIV-P1-175: the preview's counts and levels", () => {
+  // SAFETY: mutation check: countAssessed skipped a job hidden from the reader instead of refusing it -> this test failed (Faisal got a count)
+  it("Hassan reads his job's counts and each member's levels, Sara's replaced since she joined; Faisal is refused", async () => {
+    // Wired as the app's composition root wires them (apps/web/src/server): a job-scoped reader's candidates resolve.
+    const resolver = createCandidateJobResolver(jobs);
+    const cvReads = createEvidence(workspaces, audit, () => NOW, resolver);
+    const reads = createAssessment(workspaces, audit, jobs, () => NOW, resolver);
+    const read = await as(HASSAN, w1, async (ctx) => {
+      const pack = await decisions.getPack(ctx, shortlist);
+      const members = [];
+      for (const m of pack?.members ?? []) {
+        const latest = await reads.getLatestAssessment(ctx, m.candidateId, seniorAi.jobId);
+        members.push([m.candidateId, latest?.id === m.assessmentId, latest?.jobId]);
+      }
+      return {
+        members,
+        assessed: await reads.countAssessed(ctx, [seniorAi.jobId]),
+        cvs: (await cvReads.listCvStatuses(ctx, seniorAi.jobId, [sara, arjun, huda])).map((c) => c.cv),
+      };
+    });
+    // Sara was assessed again after she joined: her column reads "Not yet available".
+    expect(read.members).toEqual([
+      [sara, false, seniorAi.jobId],
+      [arjun, true, seniorAi.jobId],
+      [huda, true, seniorAi.jobId],
+    ]);
+    expect(read.assessed).toEqual({ [seniorAi.jobId]: 3 });
+    // No CV was uploaded in this fixture: none is read.
+    expect(read.cvs).toEqual([null, null, null]);
+    await as(FAISAL, w1, async (ctx) => {
+      expect(await decisions.getPack(ctx, shortlist)).toBeNull();
+      await expect(reads.countAssessed(ctx, [seniorAi.jobId])).rejects.toThrow(ForbiddenError);
+      await expect(reads.getLatestAssessment(ctx, sara, seniorAi.jobId)).rejects.toThrow(ForbiddenError);
+      await expect(cvReads.listCvStatuses(ctx, seniorAi.jobId, [sara])).rejects.toThrow(ForbiddenError);
+    });
   });
 });
 

@@ -1,13 +1,18 @@
 'use client';
 
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
-import type { ReactElement, ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 
 export type TooltipProps = {
   content: ReactNode;
   /** One focusable element, e.g. a Button; it shows the tooltip on hover and on keyboard focus. */
   children: ReactElement;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  /**
+   * A tap (or click) opens it too, for a trigger that does nothing else, such as a chart value (AIV-P1-175). Never on a
+   * control with an action: the click is taken by the tooltip.
+   */
+  openOnTap?: boolean;
 };
 
 /**
@@ -16,11 +21,25 @@ export type TooltipProps = {
  * Radix shows it on focus and hover, hides it on Escape and links it with aria-describedby (WCAG 1.4.13).
  */
 // shortcut: Radix sides are physical (left/right), so side="left"/"right" does not flip in RTL; map start/end when Arabic ships
-export function Tooltip({ content, children, side = 'top' }: TooltipProps) {
+export function Tooltip({ content, children, side = 'top', openOnTap = false }: TooltipProps) {
+  const [open, setOpen] = useState(false);
   return (
     <TooltipPrimitive.Provider delayDuration={300}>
-      <TooltipPrimitive.Root>
-        <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
+      <TooltipPrimitive.Root open={open} onOpenChange={setOpen}>
+        <TooltipPrimitive.Trigger
+          asChild
+          // Radix closes a tooltip on click; the default prevented, it stays open (touch has no hover or focus).
+          onClick={
+            openOnTap
+              ? (event) => {
+                  event.preventDefault();
+                  setOpen(true);
+                }
+              : undefined
+          }
+        >
+          {children}
+        </TooltipPrimitive.Trigger>
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Content
             side={side}

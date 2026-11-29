@@ -20,6 +20,9 @@ const fake = vi.hoisted(() => ({
   clientName: vi.fn(),
   approvedRubric: vi.fn(),
   snapshot: vi.fn(),
+  latest: vi.fn(),
+  countAssessed: vi.fn(),
+  cvStatuses: vi.fn(),
 }));
 vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: async (fn: (c: object) => Promise<unknown>) =>
@@ -32,7 +35,11 @@ vi.mock('@/server/jobs', () => ({
   getJobs: () => ({ getJobHeader: fake.header }),
   getApprovedRubricReads: () => ({ approvedRubric: fake.approvedRubric }),
 }));
-vi.mock('@/server/assessment', () => ({ readSnapshotAsSystem: fake.snapshot }));
+vi.mock('@/server/assessment', () => ({
+  readSnapshotAsSystem: fake.snapshot,
+  getAssessment: () => ({ getLatestAssessment: fake.latest, countAssessed: fake.countAssessed }),
+}));
+vi.mock('@/server/evidence', () => ({ getEvidence: () => ({ listCvStatuses: fake.cvStatuses }) }));
 vi.mock('@/server/auth', () => ({ getIdentity: () => ({ getUser: fake.getUser }) }));
 vi.mock('@/server/intake', () => ({ getIntake: () => ({ listApplicationsForJob: fake.applicants }) }));
 vi.mock('next/navigation', () => ({
@@ -67,8 +74,8 @@ const [LLM, COST] = [id(10), id(11)];
 const RUBRIC = {
   id: V2,
   competencies: [
-    { id: LLM, name: 'LLM systems in production', weightPercent: 60 },
-    { id: COST, name: 'Cost and reliability', weightPercent: 40 },
+    { id: LLM, name: 'LLM systems in production', weightPercent: 60, levelNeeded: 3 },
+    { id: COST, name: 'Cost and reliability', weightPercent: 40, levelNeeded: 2 },
   ],
 };
 
@@ -87,6 +94,9 @@ beforeEach(() => {
   ]);
   fake.approvedRubric.mockResolvedValue(RUBRIC);
   fake.clientName.mockResolvedValue(null);
+  fake.latest.mockResolvedValue(null);
+  fake.countAssessed.mockResolvedValue({ [JOB]: 2 });
+  fake.cvStatuses.mockResolvedValue([]);
 });
 
 /** Whether `loadPack` offers "Record decisions yourself" to a member of `role` on a job with this hiring owner. */
@@ -161,7 +171,7 @@ describe('loadPack', () => {
     expect(page.members.map((m) => m.candidateId)).toEqual(['daniel', 'priya', 'maria']);
     expect(page.client).toBe('Falcon Pay');
     expect(fake.clientName).toHaveBeenCalledWith(fake.ctx, CLIENT);
-    expect((await loadPackPreview(JOB, PACK)) as object).toMatchObject({ client: 'Falcon Pay' });
+    expect((await loadPackPreview(JOB, PACK)) as object).toMatchObject({ preparedFor: 'Falcon Pay' });
   });
 
   // AIV-P1-165, owner decision (b): only an admin, only on a job with no hiring owner, may name themselves to decide.
@@ -292,17 +302,34 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
       id: assessmentId,
       competencies: [result(4, 4, 3, LLM, 60), result(1, 4, 2, COST, 40)],
     }));
+    // Sara's latest result is the one she joined with; Arjun has been assessed again since.
+    fake.latest.mockImplementation(async (_ctx: object, candidateId: string) => ({
+      id: candidateId === 'p1' ? SNAP_SARA : id(14),
+      competencies: [result(4, 4, 3, LLM, 60), result(1, 4, 2, COST, 40)],
+    }));
+    fake.cvStatuses.mockResolvedValue([
+      { candidateId: 'p1', cv: { sourceId: id(16), fileId: null, status: 'parsed' }, mappingFailed: false },
+      { candidateId: 'p2', cv: { sourceId: id(17), fileId: null, status: 'parsed' }, mappingFailed: true },
+      { candidateId: 'p3', cv: { sourceId: id(18), fileId: null, status: 'pending' }, mappingFailed: false },
+      { candidateId: 'p4', cv: null, mappingFailed: false },
+    ]);
   });
 
+  // SAFETY: mutation check: kept the latest result's levels without comparing its id to the member's -> this test failed
   it("the workspace's name, the pack, and per member the stored cited summary, or the assessment's own levels when it is unavailable; no model is called", async () => {
     const preview = await loadPackPreview(JOB, PACK);
     expect(preview).toEqual({
       workspace: 'Gulf Talent Partners',
       name: 'Round 2 shortlist',
       job: 'Senior AI Engineer',
-      client: null,
+      preparedFor: null,
       preparedAt: at,
       note: 'Huda needs a Sunday slot.',
+      competencies: [
+        { competencyId: LLM, name: 'LLM systems in production', weightPercent: 60, needed: 3 },
+        { competencyId: COST, name: 'Cost and reliability', weightPercent: 40, needed: 2 },
+      ],
+      counts: { cvsRead: 2, assessed: 2, asOf: expect.any(Date) },
       members: [
         {
           candidateId: 'p1',
@@ -311,6 +338,10 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
           upperBound: 84,
           summary: { status: 'ready', summary },
           facts: SARA_FACTS,
+          levels: [
+            { competencyId: LLM, name: 'LLM systems in production', proven: 4, claimed: 4, needed: 3 },
+            { competencyId: COST, name: 'Cost and reliability', proven: 1, claimed: 4, needed: 2 },
+          ],
         },
         {
           candidateId: 'p2',
@@ -323,11 +354,49 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
             strengths: [{ competencyId: LLM, name: 'LLM systems in production', proven: 4, claimed: 4, needed: 3 }],
             risks: [{ competencyId: COST, name: 'Cost and reliability', proven: 1, claimed: 4, needed: 2 }],
           },
+          // Assessed again since he joined: "Not yet available" in his column.
+          levels: null,
         },
       ],
     });
+    // The counts and levels are this job's, for the pack's members only.
+    expect(fake.countAssessed).toHaveBeenCalledWith(fake.ctx, [JOB]);
+    expect(fake.cvStatuses).toHaveBeenCalledWith(fake.ctx, JOB, ['p1', 'p2']);
+    expect(fake.latest.mock.calls.map(([, c, j]) => [c, j])).toEqual([
+      ['p1', JOB],
+      ['p2', JOB],
+    ]);
     // Only the unavailable member's snapshot is read, by the id it joined with, for its levels.
     expect(fake.snapshot.mock.calls.map(([, assessmentId]) => assessmentId)).toEqual([SNAP_ARJUN]);
+  });
+
+  it("a replaced member's levels are not shown, nor a member the reader may no longer see, nor any once the rubric moved on", async () => {
+    fake.latest.mockImplementation(async (_ctx: object, candidateId: string) => {
+      if (candidateId === 'p2') throw new ForbiddenError();
+      return { id: SNAP_SARA, competencies: [result(4, 4, 3, LLM, 60)] };
+    });
+    const preview = await loadPackPreview(JOB, PACK);
+    expect(preview !== 'notFound' && preview?.members.map((m) => m.levels?.length ?? null)).toEqual([1, null]);
+    fake.approvedRubric.mockResolvedValue({ ...RUBRIC, id: id(15) });
+    fake.latest.mockClear();
+    const moved = await loadPackPreview(JOB, PACK);
+    expect(moved !== 'notFound' && [moved?.competencies, moved?.members.map((m) => m.levels)]).toEqual([
+      null,
+      [null, null],
+    ]);
+    expect(fake.latest).not.toHaveBeenCalled();
+  });
+
+  it('"Prepared for": an in-house job names its hiring owner; an agency job its client, never its owner', async () => {
+    const HASSAN = id(8);
+    fake.header.mockResolvedValue({ job: { title: 'Senior AI Engineer', hiringOwnerUserId: HASSAN }, approved: null });
+    fake.getUser.mockResolvedValue({ id: HASSAN, email: 'hassan@example.com', displayName: 'Hassan Barakat' });
+    expect(await loadPackPreview(JOB, PACK)).toMatchObject({ preparedFor: 'Hassan Barakat' });
+    fake.header.mockResolvedValue({
+      job: { title: 'Senior AI Engineer', hiringOwnerUserId: HASSAN, clientId: id(9) },
+      approved: null,
+    });
+    expect(await loadPackPreview(JOB, PACK)).toMatchObject({ preparedFor: null });
   });
 
   it('a member with no summary stored yet is "preparing", and nothing is read for it', async () => {
