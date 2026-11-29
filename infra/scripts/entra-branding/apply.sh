@@ -9,8 +9,12 @@ set -euo pipefail
 tenant="${1:?usage: apply.sh <tenant-id>}"
 here="$(cd "$(dirname "$0")" && pwd)"
 api="https://graph.microsoft.com/v1.0/organization/$tenant/branding"
-wrong_password_key='SignIn_InvalidEmailOrPassword_Error'
-wrong_password_text='That email and password do not match.'
+# Language-file keys Microsoft does not document (from a Microsoft Q&A answer): check the page after a run.
+# SignIn_Description replaces "Sign in to access <app name>" under the title with the SignIn artboard's lead line.
+strings_ours='{
+  "SignIn_InvalidEmailOrPassword_Error": "That email and password do not match.",
+  "SignIn_Description": "Welcome back. Pick up where your roles left off."
+}'
 
 # Tools and Entra's limits (Graph organizationalBranding): check before touching the tenant.
 command -v az >/dev/null && command -v jq >/dev/null || { echo 'apply.sh needs az and jq.' >&2; exit 1; }
@@ -55,7 +59,7 @@ echo 'Text and layout'
 graph PATCH "$api" -H 'Content-Type: application/json' -d @- <<'JSON'
 {
   "backgroundColor": "#1B1720",
-  "signInPageText": "Welcome back. Pick up where your roles left off.",
+  "signInPageText": "",
   "usernameHintText": "you@company.com",
   "loginPageLayoutConfiguration": { "layoutTemplateType": "verticalSplit", "isHeaderShown": false, "isFooterShown": true }
 }
@@ -69,16 +73,16 @@ for pair in bannerLogo:assets/banner-logo.png squareLogo:assets/square-logo.png 
   graph PUT "$api/localizations/0/$prop" -H "Content-Type: $type" --data-binary "@$here/$file"
 done
 
-# The wrong-password string lives in the user flow's language file (contentCustomization.attributeCollection).
-# Replace only our key and keep every other string. Graph returns the strings as a file on its CDN (the inline list
-# comes back empty, 29 Nov 2026), so read that file; read-only *RelativeUrl fields are not sent back.
-echo "Wrong-password text ($wrong_password_key)"
+# Our strings live in the user flow's language file (contentCustomization.attributeCollection). Replace only our
+# keys and keep every other string. Graph returns the strings as a file on its CDN (the inline list comes back
+# empty, 29 Nov 2026), so read that file; read-only *RelativeUrl fields are not sent back.
+echo "Language strings: $(echo "$strings_ours" | jq -r 'keys | join(", ")')"
 branding="$(graph GET "$api?\$select=cdnList,contentCustomization")"
 file_url="$(echo "$branding" | jq -r 'if .contentCustomization.attributeCollectionRelativeUrl then "https://\(.cdnList[0])/\(.contentCustomization.attributeCollectionRelativeUrl)" else empty end')"
 strings='[]'; [ -n "$file_url" ] && strings="$(curl -sS --fail-with-body "$file_url")"
-echo "$branding" | jq --argjson s "$strings" --arg k "$wrong_password_key" --arg v "$wrong_password_text" \
+echo "$branding" | jq --argjson s "$strings" --argjson o "$strings_ours" \
   '.contentCustomization // {} | with_entries(select(.key | endswith("RelativeUrl") | not)) |
-   {contentCustomization: (. + {attributeCollection: (($s | map(select(.key != $k))) + [{key: $k, value: $v}])})}' |
+   {contentCustomization: (. + {attributeCollection: (($s | map(select(.key as $k | $o | has($k) | not))) + ($o | to_entries | map({key, value})))})}' |
   graph PATCH "$api" -H 'Content-Type: application/json' -d @-
 
 echo 'Now set:'

@@ -29,6 +29,14 @@ a:focus:hover {
   border-radius: 6px;
 }
 
+/* Microsoft styles its own links ("No account? Create one") through .ext-link, not a:link. */
+.ext-link,
+.ext-link:hover {
+  color: #1b1720;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .ext-vertical-split-main-section {
   background-color: #f6f4f1;
 }
@@ -84,6 +92,7 @@ a:focus:hover {
 
 .ext-button.ext-primary,
 .ext-button.ext-secondary {
+  width: 100%; /* the artboard's primary button spans the form */
   min-height: 48px;
   border-radius: 8px;
   font-size: 15px;

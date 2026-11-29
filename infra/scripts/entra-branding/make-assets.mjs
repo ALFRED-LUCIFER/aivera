@@ -13,9 +13,7 @@ const mark = `data:image/png;base64,${readFileSync(join(here, '../../../apps/web
 const fonts =
   '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400&family=Bricolage+Grotesque:wght@700&display=block">';
 // Logo artboard: ink tile, corner radius a quarter of the tile; wordmark Bricolage 700 at 72% of the tile height.
-// ring: the SignIn artboard outlines the tile so it reads on the ink panel.
-const tile = (px, ring = 'none') =>
-  `<img src="${mark}" width="${px}" height="${px}" style="display:block;border-radius:${px / 4}px;box-shadow:${ring}">`;
+const tile = (px) => `<img src="${mark}" width="${px}" height="${px}" style="display:block;border-radius:${px / 4}px">`;
 const tick =
   '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFE873" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
@@ -29,14 +27,14 @@ const assets = [
   { file: 'square-logo.png', w: 200, h: 200, html: tile(200) }, // 200, not Entra's 240 maximum: 240 px is over its 10 KB cap
   { file: 'favicon.png', w: 32, h: 32, html: tile(32) },
   {
-    // The SignIn artboard's ink panel. Content sits in the left 860 px so the split layout's crop keeps it.
+    // The SignIn artboard's ink panel, centred: Entra crops the image equally from both sides (seen 29 Nov 2026).
+    // No wordmark: the banner logo already heads the sign-in box.
     file: 'background.png',
     w: 1920,
     h: 1080,
     opaque: true,
-    html: `<div style="width:1920px;height:1080px;background:#1B1720;color:#F4F1F6;box-sizing:border-box;padding:64px;display:flex;flex-direction:column">
-      <div style="display:flex;align-items:center;gap:12px">${tile(40, '0 0 0 1px #4A4355')}<span style="font:700 24px/1 'Bricolage Grotesque';letter-spacing:-0.01em">Credalent</span></div>
-      <div style="margin:auto 0;max-width:760px;display:flex;flex-direction:column;gap:32px">
+    html: `<div style="width:1920px;height:1080px;background:#1B1720;color:#F4F1F6;display:flex;align-items:center;justify-content:center">
+      <div style="width:640px;display:flex;flex-direction:column;gap:32px">
         <p style="margin:0;font:700 64px/1.08 'Bricolage Grotesque';letter-spacing:-0.03em;max-width:14ch">Hire on <mark style="background:#FFE873;color:#1B1720;padding:0 8px;border-radius:6px">evidence</mark>, not claims.</p>
         <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:18px;font:400 22px/32px 'Hanken Grotesk';color:#D9D3E0">
           ${[
@@ -50,7 +48,8 @@ const assets = [
             )
             .join('')}
         </ul>
-      </div></div>`,
+      </div>
+    </div>`,
   },
 ];
 
