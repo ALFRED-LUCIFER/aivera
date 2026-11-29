@@ -6,7 +6,8 @@ import { enqueue } from '@credalent/db/outbox';
 import { uuidv7 } from '@credalent/db/uuidv7';
 import { withCandidateAccount, withWorkspace } from '@credalent/db/with-workspace';
 import type { WorkspacesContract } from '@credalent/workspaces';
-import { filesUseCases, readCleanFile, type BlobStore } from './application/files.ts';
+import { filesUseCases, readCleanFile, type BlobStore, type Uploader } from './application/files.ts';
+import { FileError, type UploadRequest } from './domain/files.ts';
 import { FileCleanV1, FileRejectedV1, type FilesContract } from './contracts/index.ts';
 import { createCvFetcher, type Resolve } from './infrastructure/cvFetch.ts';
 import { cvContentType } from './domain/fetchGuard.ts';
@@ -35,7 +36,8 @@ export function createFiles(config: {
   malwareScanning: boolean;
   now?: () => Date;
 }): FilesContract {
-  const useCases = buildUseCases(config);
+  // Never on the contract: the uploader's calls are unauthorised (createPortalUploads).
+  const { uploader: _uploader, ...useCases } = buildUseCases(config);
   return {
     ...useCases,
     async handleScanResult(body) {
@@ -68,6 +70,34 @@ function buildUseCases(config: Parameters<typeof createFiles>[0]) {
     newId: uuidv7,
     now,
   });
+}
+
+/**
+ * Uploads through the evidence portal (AIV-P1-041), where the token, not a member, authorised the call: the evidence
+ * request's id is the uploader, in the token's workspace-scoped transaction. Only `portal` files, at most 20 MB
+ * (`checkUpload`, again on the stored blob when it settles). The caller checks the token first; nothing here does.
+ */
+export function createPortalUploads(config: { db: Db; blobs: BlobStore; malwareScanning: boolean; now?: () => Date }) {
+  const { uploader } = buildUseCases({
+    ...config,
+    // No member: nothing here authorises or audits; the files module's member calls are not offered.
+    workspaces: { authorize: () => Promise.reject(new Error('no member on the portal')) },
+    audit: { record: () => Promise.reject(new Error('no member on the portal')) },
+  });
+  return {
+    /** Refused with `FileError('too_many')` once this uploader has `max` files, so one link cannot fill storage. */
+    async requestUpload(u: Uploader, input: Omit<UploadRequest, 'purpose'>, max: number) {
+      // The caller holds the request row's lock (the portal's withToken), so the count and the insert cannot race.
+      if ((await uploader.countUploads(u)) >= max) throw new FileError('too_many');
+      return uploader.requestUpload(u, { ...input, purpose: 'portal' });
+    },
+    getStatus: uploader.getStatus,
+    /** Dev only, as `markCleanWithoutScan`; with scanning on, the status the scan left. */
+    complete: (u: Uploader, fileId: string) =>
+      config.malwareScanning ? uploader.getStatus(u, fileId) : uploader.markCleanWithoutScan(u, fileId),
+    /** True only for a clean `portal` file of this uploader. */
+    isClean: async (u: Uploader, fileId: string) => (await uploader.findCleanUpload(u, fileId))?.purpose === 'portal',
+  };
 }
 
 /**

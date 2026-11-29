@@ -45,6 +45,7 @@ function setup(malwareScanning: boolean, uploaded: Stored, moved: Stored = null)
   } satisfies BlobStore;
   const store = {
     insert: vi.fn(),
+    countUploads: vi.fn(async () => 0),
     names: vi.fn(async () => new Map<string, string>()),
     find: vi.fn(async () => row),
     settle: vi.fn(

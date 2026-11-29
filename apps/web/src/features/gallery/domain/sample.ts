@@ -181,6 +181,8 @@ export const sample = {
     bulk: 'Preview: request evidence from 2 candidates',
     bulkBody: 'Not sent yet: Sara Al Qahtani, Arjun Menon.',
     bulkConfirm: 'Send 2 requests',
+    // AIV-P1-041: the preview's link beside Confirm (secondaryAction).
+    secondary: 'See what they will see',
     bulkPending: 'Sending…',
     followUp: 'Send a reminder after three days',
     success: '2 evidence requests sent. Candidates have 7 days to reply.',

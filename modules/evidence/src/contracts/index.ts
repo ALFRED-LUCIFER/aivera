@@ -21,6 +21,7 @@ import type {
   RequestSend,
   SentRequest,
 } from '../application/requests.ts';
+import type { portalUseCases } from '../application/portal.ts';
 import type { RepositoryReadView, RequestRepositoryReadInput, SkillGradeView } from '../application/repositoryRead.ts';
 import type { CompetencyLink } from '../domain/evidence.ts';
 import type { DuplicateFlag, DuplicateResolution } from '../domain/fingerprint.ts';
@@ -81,7 +82,10 @@ export { DEFAULT_FOLLOW_UP, portalPath, REQUEST_STATUSES } from '../domain/reque
 export type { EvidenceGapRow, EvidenceMappingView, MappingRun } from '../application/mapping.ts';
 export { CLAIM_LIMIT } from '../domain/mapping.ts';
 export type { EvidenceGap, GapKind, StoredChange } from '../domain/mapping.ts';
-export type { OpenClaim, RequestStatus } from '../domain/request.ts';
+export type { OpenClaim, PortalAnswer, RequestStatus } from '../domain/request.ts';
+export type { PortalScope, PortalView, SaveOutcome } from '../application/portal.ts';
+/** The candidate upload portal (AIV-P1-041), built by `createEvidencePortal` in the composition. */
+export type EvidencePortal = ReturnType<typeof portalUseCases>;
 
 const requestEvent = <T extends string>(type: T) =>
   ({
