@@ -59,7 +59,7 @@ echo 'Text and layout'
 graph PATCH "$api" -H 'Content-Type: application/json' -d @- <<'JSON'
 {
   "backgroundColor": "#1B1720",
-  "signInPageText": "",
+  "signInPageText": null,
   "usernameHintText": "you@company.com",
   "loginPageLayoutConfiguration": { "layoutTemplateType": "verticalSplit", "isHeaderShown": false, "isFooterShown": true }
 }
