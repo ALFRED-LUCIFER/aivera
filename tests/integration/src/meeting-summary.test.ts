@@ -502,7 +502,7 @@ describe('Scenario Outline: Input limits and failures', () => {
     expect(await as(AYESHA, w1, (ctx) => interviews.getMeetingSummary(ctx, d.interviewId))).toEqual({ summary: null });
   });
 
-  // SAFETY: mutation check: set migration 0007's text check back to 12000 -> this test failed
+  // SAFETY: mutation check: set migration 0009's text check back to 12000 -> this test failed
   // (the database refused the transcript)
   it("an hour-long call's transcript, 60,000 characters, is stored for analysis (AIV-P2-097)", async () => {
     const d = await daniel();
