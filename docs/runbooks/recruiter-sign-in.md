@@ -94,7 +94,7 @@ It checks Entra's size limits, creates the default branding if the tenant has no
 
 - **Assets** are generated from the Logo and SignIn artboards by `make-assets.mjs` and committed; re-run it only when the brand changes. The square logo is 200 px, not 240: Entra caps it at 10 KB.
 - **Wrong-password key, unverified:** Microsoft does not document the string id. The script writes `SignIn_InvalidEmailOrPassword_Error` (from a Microsoft Q&A answer) into `contentCustomization.attributeCollection`, keeping every other string. After the run, download the defaults under User flows → `recruiter-signup-signin-v2` → Languages → English to confirm the key exists, then try a wrong password and record the result in the owner checks above.
-- **Tenant display name:** the banner logo replaces the tenant name ("CREDALENT DEV" or "AIVERA DEV") on the page. Renaming the tenant itself (Overview → Properties → Name) is a separate portal step, if the name should also drop "Dev" in emails.
+- **Tenant display name:** the banner logo replaces the tenant name ("CREDALENT DEV") on the page. Renaming the tenant itself (Overview → Properties → Name) is a separate portal step, if the name should also drop "Dev" in emails.
 - **Not done:** no privacy and terms footer links until those pages exist (`customPrivacyAndCookiesUrl`, `customTermsOfUseUrl`); no custom domain (`login.credalent…` needs Azure Front Door on External ID, a cost the owner declined); the app drawing the whole sign-in itself (Entra native authentication) is a code and security change for its own ticket.
 
 **What the hosted page cannot match from the SignIn artboard:**
