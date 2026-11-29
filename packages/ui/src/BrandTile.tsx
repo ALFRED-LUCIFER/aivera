@@ -17,7 +17,7 @@ const GROUND: Record<BrandAccent, string> = {
 const TILE = 'grid flex-none place-items-center font-display font-bold text-on-accent';
 const SIZE = { sm: 'size-8 rounded-control text-meta', md: 'size-10 rounded-card text-card' } as const;
 
-export type BrandTileProps = {
+type BrandTileProps = {
   /** The image's text alternative, e.g. "Gulf Talent Partners logo", from i18n. */
   label: string;
   /** Shown on the accent when there is no logo, e.g. "GT". */

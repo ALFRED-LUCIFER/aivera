@@ -66,4 +66,4 @@ export { UploadIcon } from './UploadIcon.tsx';
 
 // AIV-P2-077: a workspace's logo tile and accent strip (ADR-016)
 export { BrandStrip, BrandTile } from './BrandTile.tsx';
-export type { BrandAccent, BrandTileProps } from './BrandTile.tsx';
+export type { BrandAccent } from './BrandTile.tsx';

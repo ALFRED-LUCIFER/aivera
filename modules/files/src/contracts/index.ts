@@ -32,6 +32,7 @@ export interface FilesContract {
   /**
    * Checks the purpose's limits (`FileError('limits.cv' | 'limits.evidence')`, the uploader's message), records a
    * pending file and returns a SAS URL that may create that one blob in uploads-quarantine, once and never overwrite it, for 10 minutes.
+   * A `workspace_logo` is for admins only (`workspace.settings`, AIV-P2-077): anyone else gets `ForbiddenError`.
    */
   requestUpload(ctx: WorkspaceContext, input: UploadRequest): Promise<UploadTicket>;
   /**

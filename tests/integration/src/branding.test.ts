@@ -192,6 +192,37 @@ describe('AIV-P2-077: workspace branding', () => {
     expect(await as(ALEX, w1, (ctx) => workspaces.getBranding(ctx))).toEqual(before);
   });
 
+  // SAFETY: mutation check: removed the workspace_logo admin check from requestUpload -> this test failed (the recruiter got a ticket)
+  it('only an admin may upload a workspace logo: a recruiter asking for a logo upload gets 403 and nothing is recorded', async () => {
+    const files = createFiles({
+      db: app,
+      workspaces,
+      audit,
+      blobs: createBlobStore({ url: azurite.getBlobEndpoint() }),
+      malwareScanning: false,
+    });
+    const count = async () =>
+      Number(
+        (
+          await withWorkspace(app, w1, (tx) =>
+            tx.execute<{ n: number }>(sql`select count(*)::int as n from files.file`),
+          )
+        )[0]?.n,
+      );
+    const before = await count();
+    await expect(
+      as(ZAID, w1, (ctx) =>
+        files.requestUpload(ctx, {
+          purpose: 'workspace_logo',
+          fileName: 'logo.png',
+          contentType: 'image/png',
+          size: 64,
+        }),
+      ),
+    ).rejects.toThrow(ForbiddenError);
+    expect(await count()).toBe(before);
+  });
+
   // SAFETY: mutation check: wrote the audit entry before writeBranding and swallowed its failure -> this test failed (saved with nothing on record)
   it('the audit write is last in its transaction: when it fails, the branding is not saved', async () => {
     const failing = createWorkspaces(app, { ...audit, record: async () => Promise.reject(new Error('audit down')) });

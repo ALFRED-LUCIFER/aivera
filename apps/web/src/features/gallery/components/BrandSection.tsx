@@ -1,11 +1,10 @@
 'use client';
 
 import { useTranslations } from '@credalent/i18n/react';
-import { BrandStrip, BrandTile, type BrandAccent } from '@credalent/ui';
+import { BrandStrip, BrandTile } from '@credalent/ui';
+import { ACCENTS } from '@/features/branding/domain/branding.ts';
 import { sample } from '../domain/sample.ts';
 import { Section, State } from './Section.tsx';
-
-const ACCENTS: BrandAccent[] = ['teal', 'ink', 'mulberry', 'amber'];
 
 /** A workspace's logo tile and accent strip (AIV-P2-077, ADR-016): each accent, and a stored logo. */
 export function BrandSection() {

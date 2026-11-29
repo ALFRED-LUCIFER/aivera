@@ -203,7 +203,11 @@ export function filesUseCases(p: Ports) {
 
   return {
     uploader,
-    requestUpload: asMember(uploader.requestUpload),
+    async requestUpload(ctx: WorkspaceContext, input: UploadRequest): Promise<UploadTicket> {
+      // A workspace logo is for an admin only: only an admin saves the branding it is for (AIV-P2-077).
+      if (input.purpose === 'workspace_logo') await p.authorize(ctx, 'workspace.settings');
+      return asMember(uploader.requestUpload)(ctx, input);
+    },
     getStatus: asMember(uploader.getStatus),
     findCleanUpload: asMember(uploader.findCleanUpload),
     markCleanWithoutScan: asMember(uploader.markCleanWithoutScan),

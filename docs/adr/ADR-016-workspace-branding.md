@@ -1,6 +1,6 @@
 # ADR-016: Workspace branding, senders and sending domains
 
-- **Status:** Accepted for points 1, 2, 3 and 7, 29 Nov 2026 (built in AIV-P2-077). Points 4, 5 and 6 are proposed: each "Decision for the owner" below is open until the owner answers it on #519, and nothing in them is built.
+- **Status:** Proposed, 29 Nov 2026, until the owner accepts it on #519. Points 1, 2, 3 and 7 are built in AIV-P2-077; each "Decision for the owner" in points 2, 4, 5 and 6 is open, and nothing in those is built.
 - **Ticket:** AIV-P2-076 (#519). Built by AIV-P2-077 (#520, Settings and the decision pack); emails AIV-P2-078 (#521); candidate pages AIV-P2-079; domains AIV-P5-021; plans AIV-P5-013 (#230).
 - **Amends:** [DESIGN.md](../../DESIGN.md) ("Ink does the work": the workspace accent exception) and [AGENTS.md](../../AGENTS.md) section 4 (no raw hex: the accent is a token, never a hex value).
 
@@ -37,14 +37,14 @@ The light values are the Settings artboard's swatches. The dark values are light
 
 - **The workspace stores the name** (`teal`, `ink`, `mulberry`, `amber`), never a hex value. A workspace with none saved gets `ink`, the default ELayout draws.
 - **Contrast is checked at build time, so no saved accent can fail.** A unit test in `packages/tokens` checks, in both themes, that `--on-accent` on each accent and each accent on `--surface`, `--surface-raised`, `--surface-subtle` and `--bg` reach 4.5:1 (WCAG 2.2 AA for text). The server accepts only a name from that tested list. That is what Settings means by "Checked for contrast before saving".
-- **Where an accent may appear:** the workspace's logo tile (the initials ground, when there is no logo), and its links and primary button on candidate-facing pages (AIV-P2-079); the logo tile and button in its emails (AIV-P2-078); the logo tile in the branded header of the decision pack and its hiring-owner preview (AIV-P2-077); the Branding section's own swatches and preview.
+- **Where an accent may appear:** the workspace's logo tile (the initials ground, when there is no logo), and its links and primary button on candidate-facing pages (AIV-P2-079); the logo tile and button in its emails (AIV-P2-078); the logo tile and the branded header's 4 px accent strip on the decision pack and its hiring-owner preview (AIV-P2-077); the Branding section's own swatches and preview.
 - **Where it never appears:** scores, score ranges, evidence, provenance and strength, the highlighter, status colour, value-basis markers, and the rest of the recruiter app (shell, navigation, buttons, focus ring). Cited evidence is marked with `--hl` only, on every branded page and email: the accent never stands in for it.
 
 ### 2. The logo goes through `@credalent/files`
 
 - Purpose `workspace_logo`: PNG or SVG, at most 1 MB, uploaded by an admin from Settings, scanned like every upload. It must be **square and at least 256 px** (an SVG: square by its `width` and `height`, or its `viewBox`; a vector has no pixel minimum). The browser checks before uploading, so the refusal is immediate ("Use a square logo of at least 256 px.", "Use a PNG or SVG file."); the server checks the clean file's bytes again before saving the branding (AGENTS.md 3.7).
 - **SVG is neutralised before anyone sees it.** It is only ever shown through `<img>` (a script in an image never runs) and served by the app with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` and `X-Content-Type-Options: nosniff`, so opening the file directly runs nothing either.
-- **Where it is read:** the web app serves the active workspace's logo to its signed-in members from a route that reads the clean file in the workspace's scoped transaction (`/app/branding/logo`), never with a storage URL. `shortcut:` the logo sits in the private `evidence` container, which every clean non-CV upload uses; it moves when point 2's email decision lands.
+- **Where it is read:** the web app serves the active workspace's logo to its signed-in members from a route that reads the clean file in the workspace's scoped transaction (`/api/branding/logo`), never with a storage URL. `shortcut:` the logo sits in the private `evidence` container, which every clean non-CV upload uses; it moves when point 2's email decision lands.
 - **Decision for the owner: how an email shows the logo** (needed by AIV-P2-078, not before). An email client fetches the image without signing in, so it needs a public URL or an attachment. Options:
   1. A public, read-only `logos` container in the UAE North storage account, holding only rasterised logos at opaque paths. Needs `allowBlobPublicAccess: true` on the account, which today refuses public access for every container: a posture change on the account that holds CVs.
   2. A separate storage account in UAE North for logos only, with public read. Keeps the CV account closed; one more resource.
