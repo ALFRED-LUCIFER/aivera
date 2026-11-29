@@ -70,13 +70,15 @@ for pair in bannerLogo:assets/banner-logo.png squareLogo:assets/square-logo.png 
 done
 
 # The wrong-password string lives in the user flow's language file (contentCustomization.attributeCollection).
-# Read it and replace only our key, keeping the strings it returns; read-only *RelativeUrl fields are not sent back.
-# If the tenant returns the strings only by URL, check the portal's language file after the run (runbook).
+# Replace only our key and keep every other string. Graph returns the strings as a file on its CDN (the inline list
+# comes back empty, 29 Nov 2026), so read that file; read-only *RelativeUrl fields are not sent back.
 echo "Wrong-password text ($wrong_password_key)"
-current="$(graph GET "$api?\$select=contentCustomization" |
-  jq '.contentCustomization // {} | with_entries(select(.key | endswith("RelativeUrl") | not))')"
-echo "$current" | jq --arg k "$wrong_password_key" --arg v "$wrong_password_text" \
-  '{contentCustomization: (. + {attributeCollection: (((.attributeCollection // []) | map(select(.key != $k))) + [{key: $k, value: $v}])})}' |
+branding="$(graph GET "$api?\$select=cdnList,contentCustomization")"
+file_url="$(echo "$branding" | jq -r 'if .contentCustomization.attributeCollectionRelativeUrl then "https://\(.cdnList[0])/\(.contentCustomization.attributeCollectionRelativeUrl)" else empty end')"
+strings='[]'; [ -n "$file_url" ] && strings="$(curl -sS --fail-with-body "$file_url")"
+echo "$branding" | jq --argjson s "$strings" --arg k "$wrong_password_key" --arg v "$wrong_password_text" \
+  '.contentCustomization // {} | with_entries(select(.key | endswith("RelativeUrl") | not)) |
+   {contentCustomization: (. + {attributeCollection: (($s | map(select(.key != $k))) + [{key: $k, value: $v}])})}' |
   graph PATCH "$api" -H 'Content-Type: application/json' -d @-
 
 echo 'Now set:'
