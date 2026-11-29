@@ -62,14 +62,15 @@ test('the pilot turns off synthetic-only behaviour and turns on scanning and bac
 // applied migrations name them (aivera_app, aivera_migrator, aivera_relay, aivera_public).
 // SAFETY: mutation check: wrote 'id-aivera-cicd-${env}' into foundation.bicep -> this test failed
 test('no resource name contains "aivera"', () => {
-  const roles = /aivera_(app|migrator|relay|public)\b/g;
+  const roles = ['aivera_app', 'aivera_migrator', 'aivera_relay', 'aivera_public'];
+  const withoutRoles = (text) => roles.reduce((t, role) => t.replaceAll(role, ''), text);
   for (const { path, lines } of bicep)
     lines.forEach((line, i) => {
-      const code = line.replace(/\/\/.*/, '').replace(roles, '');
+      const code = withoutRoles(line.replace(/\/\/.*/, ''));
       assert.doesNotMatch(code, /aivera/, `${path}:${i + 1}`);
     });
   for (const wf of ['deploy-dev.yml', 'deploy-pilot.yml'])
-    assert.doesNotMatch(read(`../.github/workflows/${wf}`).replace(roles, ''), /aivera/, wf);
+    assert.doesNotMatch(withoutRoles(read(`../.github/workflows/${wf}`)), /aivera/, wf);
 });
 
 test('the pilot parameter file holds no id, address or secret', () => {

@@ -5,7 +5,7 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // AIV-P1-121 (ADR-017 point 5): dev and test share one PostgreSQL server. infra/sql/bootstrap-roles.sql, run here as
-// on Azure, makes aivera_* NOLOGIN group roles and gives each environment its own logins, which may connect to their
+// on Azure, makes aivera_app, aivera_migrator, aivera_relay and aivera_public NOLOGIN group roles and gives each environment its own logins, which may connect to their
 // own database only and run as the group role through `?role=` in their URL. Azure's
 // pgaadauth_create_principal_with_oid is stood in for by a function that creates a password login.
 

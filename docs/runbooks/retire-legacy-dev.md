@@ -22,7 +22,7 @@ Record each on #588 before step 1. If one is missing, **stop: preconditions not 
 
 Kept here so the new environment can be rebuilt without the old one. Secret **names** only; no value is kept anywhere (AGENTS.md 1.11).
 
-**Resource groups.** `rg-medvya-dev-in` (Medvya's, Central India) held the Credalent resources below. `rg-aivera-ai-dev` (UAE North) held the AI resource, `rg-aivera-identity-dev` (UAE North) the External ID tenant. Azure's managed group for `cae-aivera-dev` (`ME_…`) went with the environment.
+**Resource groups.** `rg-medvya-dev-in` (Medvya's, Central India) held the Credalent resources below. `rg-aivera-ai-dev` (UAE North) held the AI resource, `rg-aivera-identity-dev` (UAE North) the External ID tenant. the `ME_…` group Azure made for `cae-aivera-dev` was Azure's managed group for the Container Apps environment.
 
 **Apps** (images on ghcr.io under the repository's old name, built by CI, nothing to keep):
 
@@ -73,7 +73,7 @@ for a in ca-aivera-web-dev ca-aivera-worker-dev ca-aivera-ai-dev; do az containe
 # 3. Medvya-side, with Medvya's agreement: Credalent's database. Only "aivera"; never "medvya" or "postgres".
 az postgres flexible-server db delete -g $rg -s psql-medvya-dev-3afs7i -d aivera --yes
 
-# 4. The four aivera_* roles stay on Medvya's server: their managed identities are deleted (step 10, or by the owner on
+# 4. The four group roles (aivera_app, aivera_migrator, aivera_relay, aivera_public) stay on Medvya's server: their managed identities are deleted (step 10, or by the owner on
 #    29 Nov 2026), so nobody can get a token to sign in as them, and they own nothing once step 3 dropped the database.
 #    Dropping them needs a SQL session inside Medvya's VNet; ask Medvya to run DROP ROLE for the four if they want them gone.
 
