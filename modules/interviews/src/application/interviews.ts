@@ -16,7 +16,7 @@ import {
   type Interview,
   type InterviewStatus,
 } from '../domain/interview.ts';
-import { effectivePlan, MAX_ROUNDS, roundCompetencies, roundPlanSchema, type RoundPlan } from '../domain/roundPlan.ts';
+import { BUILT_IN_PLAN, MAX_ROUNDS, roundCompetencies, roundPlanSchema, type RoundPlan } from '../domain/roundPlan.ts';
 import { scorecardDraftSchema, type ScorecardDraft } from '../domain/scorecard.ts';
 
 /** The store over one workspace-scoped transaction. Every method filters by `workspaceId`. */
@@ -54,8 +54,11 @@ export type InterviewStore = {
     updatedBy: string;
     updatedAt: Date;
   }): Promise<void>;
-  /** The highest round any interview of the job is in; 0 with none. */
-  highestRound(workspaceId: string, jobId: string): Promise<number>;
+  /**
+   * The highest round any interview of the job is in, or with `jobId` null any interview of a job with no plan of its
+   * own (those run on the default); 0 with none.
+   */
+  highestRound(workspaceId: string, jobId: string | null): Promise<number>;
   /** Deletes every interview of the workspace, and with each its scorecard draft. */
   deleteAll(workspaceId: string): Promise<void>;
 };
@@ -173,13 +176,16 @@ export function interviewUseCases(ports: Ports) {
     return job && { interview, job };
   }
 
-  /** The plan a job uses (`effectivePlan`), read in the caller's transaction; the caller has authorised the job. */
-  async function planFor(ctx: WorkspaceContext, jobId: string): Promise<RoundPlanView> {
+  /**
+   * The plan a job uses: its own, else the workspace default, else the built-in one; with `jobId` null, the default.
+   * Read in the caller's transaction; the caller has authorised it.
+   */
+  async function planFor(ctx: WorkspaceContext, jobId: string | null): Promise<RoundPlanView> {
     const store = storeFor(ctx.tx);
-    const own = await store.findPlan(ctx.workspaceId, jobId);
+    const own = jobId && (await store.findPlan(ctx.workspaceId, jobId));
     if (own) return { rounds: own, source: 'job' };
     const workspace = await store.findPlan(ctx.workspaceId, null);
-    return { rounds: effectivePlan(null, workspace), source: workspace ? 'workspace' : 'built_in' };
+    return workspace ? { rounds: workspace, source: 'workspace' } : { rounds: BUILT_IN_PLAN, source: 'built_in' };
   }
 
   return {
@@ -190,8 +196,7 @@ export function interviewUseCases(ports: Ports) {
     async getRoundPlan(ctx: WorkspaceContext, jobId: string | null): Promise<RoundPlanView | null> {
       if (jobId === null) {
         await authorize(ctx, 'workspace.settings');
-        const workspace = await storeFor(ctx.tx).findPlan(ctx.workspaceId, null);
-        return { rounds: effectivePlan(null, workspace), source: workspace ? 'workspace' : 'built_in' };
+        return planFor(ctx, null);
       }
       const job = await jobResource(ctx, jobId);
       if (!job) return null;
@@ -202,7 +207,8 @@ export function interviewUseCases(ports: Ports) {
     /**
      * Replaces a job's rounds (admins and recruiters on the job, `interview.schedule`), or with `jobId` null the
      * workspace default (admins). A job's chosen competencies must be in its approved rubric; the default names none, as
-     * it belongs to no rubric. A round that already has interviews stays: the plan never shrinks below it. Interviews
+     * it belongs to no rubric. A round that already has interviews stays: a job's plan never shrinks below its own
+     * interviews, nor the default below those of the jobs that use it. Interviews
      * already planned keep the name and format they were planned with. Contacts nobody and changes no score or stage.
      */
     async saveRoundPlan(ctx: WorkspaceContext, jobId: string | null, raw: RoundPlan): Promise<void> {
@@ -221,9 +227,11 @@ export function interviewUseCases(ports: Ports) {
           const inRubric = new Set(rubric?.competencies.map((c) => c.id));
           if (!chosen.every((id) => inRubric.has(id))) throw new InterviewError('competency_not_in_rubric');
         }
-        if (rounds.length < (await store.highestRound(ctx.workspaceId, jobId)))
-          throw new InterviewError('round_in_use');
       }
+      // SAFETY: with no job, the interviews of every job with no plan of its own, which run on the default.
+      // shortcut: the highest round is read before the plan is written (read committed), so an interview planned in a
+      // round removed at the same moment can outlive it; take an advisory lock on the job in both paths if it is seen.
+      if (rounds.length < (await store.highestRound(ctx.workspaceId, jobId))) throw new InterviewError('round_in_use');
       await store.savePlan({
         id: ports.newId(),
         workspaceId: ctx.workspaceId,
@@ -280,7 +288,7 @@ export function interviewUseCases(ports: Ports) {
       if (!planned) throw new InterviewError('round_not_in_plan');
       const chosen =
         input.competencyIds ??
-        (await roundCompetencies(plan, input.round, inRubric, () => {
+        (await roundCompetencies(planned, inRubric, () => {
           if (!ports.interviewGaps) throw new Error('Evidence gaps are not wired in this app');
           return ports.interviewGaps(ctx, application.personId, job.jobId);
         }));

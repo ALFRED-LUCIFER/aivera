@@ -36,22 +36,11 @@ export const BUILT_IN_PLAN: RoundPlan = [1, 2, 3].map(() => ({
   competencyIds: null,
 }));
 
-/** The plan a job uses: its own, else the workspace default, else the built-in one. */
-export const effectivePlan = (job: RoundPlan | null, workspace: RoundPlan | null): RoundPlan =>
-  job ?? workspace ?? BUILT_IN_PLAN;
-
 /**
- * The competencies an interview of `round` tests: the round's chosen ones still in the approved rubric (a re-approved
- * rubric has new ids), or the candidate's gaps when the round names none. Null when the plan has no such round.
+ * The competencies an interview of a planned round tests: the round's chosen ones still in the approved rubric (a
+ * re-approved rubric has new ids), or the candidate's gaps when the round names none.
  */
-export function roundCompetencies(
-  plan: RoundPlan,
-  round: number,
-  inRubric: Set<string>,
-  gaps: () => Promise<string[]>,
-) {
-  const planned = plan[round - 1];
-  if (!planned) return null;
+export function roundCompetencies(planned: PlanRound, inRubric: Set<string>, gaps: () => Promise<string[]>) {
   // shortcut: after a rubric is re-approved, a round's chosen competencies drop out (new ids) until the recruiter
   // picks them again; carry them across versions when jobs keeps a competency's identity between versions.
   return planned.competencyIds === null

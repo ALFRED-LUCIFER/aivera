@@ -109,12 +109,14 @@ export const MeetingSummarySubmittedV1 = {
 export interface InterviewsContract {
   /**
    * An interview of one application on the job it belongs to, for a round, with an interviewer and the competencies to
-   * investigate. The round is a number on the job's plan (`round_not_in_plan` past its last), and its name and format
-   * are copied from it; with no `competencyIds`, the round's own, or the candidate's evidence gaps. With `scheduledAt` it is `scheduled` and writes `InterviewScheduled.v1`; without, it is `to_schedule`
+   * investigate. The round is a number on the job's plan, and its name and format are copied from it; with no
+   * `competencyIds`, the round's own, or the candidate's evidence gaps. With `scheduledAt` it is `scheduled` and writes `InterviewScheduled.v1`; without, it is `to_schedule`
    * ("Not scheduled yet"). Admins and recruiters on the job (`interview.schedule`). Throws, writing nothing:
    * `InterviewError` `application_not_found` (unknown, or its job hidden from the context), `rubric_not_approved`,
    * `competency_not_in_rubric` (a competency not in the approved version), `interviewer_not_on_job` (not an active
-   * member who can see the job); `ForbiddenError` for any other role; a zod error for a malformed input.
+   * member who can see the job), `round_not_in_plan` (past the plan's last round); `ForbiddenError` for any other role;
+   * a zod error for a malformed input; a plain `Error` when the round needs the candidate's gaps and the app wired no
+   * `interviewGaps`.
    */
   createInterview(ctx: WorkspaceContext, input: CreateInterviewInput): Promise<{ interviewId: string }>;
   /**
@@ -126,7 +128,8 @@ export interface InterviewsContract {
   /**
    * Replaces a job's rounds (admins and recruiters on the job) or, with `jobId` null, the workspace default (admins).
    * Throws `InterviewError` `job_not_found`, `competency_not_in_rubric` (not in the job's approved rubric, or any
-   * competency on the default), `round_in_use` (fewer rounds than the job's interviews are in); `ForbiddenError`.
+   * competency on the default), `round_in_use` (fewer rounds than the job's interviews are in, or for the default, those
+   * of the jobs with no plan of their own); `ForbiddenError`.
    */
   saveRoundPlan(ctx: WorkspaceContext, jobId: string | null, rounds: RoundPlan): Promise<void>;
   /**

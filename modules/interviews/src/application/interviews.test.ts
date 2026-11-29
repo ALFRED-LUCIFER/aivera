@@ -330,6 +330,11 @@ describe('round plans (AIV-P2-095)', () => {
     });
     await useCases.saveRoundPlan(ctxAs('recruiter'), JOB.jobId, [SCREEN, GAPS]);
     expect(store.savePlan).toHaveBeenCalledOnce();
+    // The default carries every job with no plan of its own: it never drops below their interviews either.
+    await expect(useCases.saveRoundPlan(ctxAs('admin'), null, [SCREEN])).rejects.toMatchObject({
+      code: 'round_in_use',
+    });
+    expect(store.highestRound).toHaveBeenLastCalledWith('w1', null);
   });
 
   it('the workspace default is an admin setting', async () => {

@@ -296,6 +296,18 @@ describe('Round plans (AIV-P2-095)', () => {
       source: 'workspace',
       rounds: [SCREEN, { name: 'Panel', competencyIds: null }, SCREEN],
     });
+    // Scenario: the default never drops a round its jobs' interviews are in, and a job with its own plan leaves it free.
+    await as(AYESHA, w1, (ctx) =>
+      interviews.createInterview(ctx, {
+        applicationId: danielApplication,
+        round: 2,
+        interviewerUserId: AYESHA,
+        competencyIds: [],
+      }),
+    );
+    await expect(as(AYESHA, w1, (ctx) => interviews.saveRoundPlan(ctx, null, [SCREEN]))).rejects.toEqual(
+      new InterviewError('round_in_use'),
+    );
     const technical = {
       name: 'Technical',
       format: 'video_call' as const,
@@ -311,6 +323,15 @@ describe('Round plans (AIV-P2-095)', () => {
       roundFormat: 'video_call',
       competencyIds: [idOf('Cost and reliability')],
     });
+    // Renaming the round later leaves the interview as it was planned.
+    await as(AYESHA, w1, (ctx) =>
+      interviews.saveRoundPlan(ctx, seniorAi.jobId, [SCREEN, { ...technical, name: 'Systems' }, SCREEN]),
+    );
+    expect((await as(AYESHA, w1, (ctx) => interviews.getInterview(ctx, interviewId)))?.roundName).toBe('Technical');
+    // SAFETY: mutation check: highestRound with no job counted every job's interviews -> this test failed (round_in_use)
+    // Senior AI Engineer has its own plan now, so the default may shrink below its interviews; then it is put back.
+    await as(AYESHA, w1, (ctx) => interviews.saveRoundPlan(ctx, null, [SCREEN]));
+    await as(AYESHA, w1, (ctx) => interviews.saveRoundPlan(ctx, null, [SCREEN, SCREEN, SCREEN]));
     expect([...(await plans(w1))]).toEqual([
       { job_id: null, n: 3 },
       { job_id: seniorAi.jobId, n: 3 },

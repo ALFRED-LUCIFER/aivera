@@ -13,7 +13,7 @@ ALTER TABLE "interviews"."round_plans" ENABLE ROW LEVEL SECURITY;--> statement-b
 ALTER TABLE "interviews"."interview" DROP CONSTRAINT "interview_round_check";--> statement-breakpoint
 -- Hand-edited (AIV-P2-095): the three fixed rounds become numbers on the job's plan. A type rewrite, not an UPDATE, so
 -- row-level security never has to be lifted to convert existing rows (AGENTS.md 1.4).
-ALTER TABLE "interviews"."interview" ALTER COLUMN "round" SET DATA TYPE integer USING (CASE "round" WHEN 'structured_screen' THEN 1 WHEN 'evidence_defence' THEN 2 ELSE 3 END);--> statement-breakpoint
+ALTER TABLE "interviews"."interview" ALTER COLUMN "round" SET DATA TYPE integer USING (CASE "round" WHEN 'structured_screen' THEN 1 WHEN 'evidence_defence' THEN 2 WHEN 'panel' THEN 3 END);--> statement-breakpoint
 ALTER TABLE "interviews"."interview" ADD COLUMN "round_name" text;--> statement-breakpoint
 ALTER TABLE "interviews"."interview" ADD COLUMN "round_format" text;--> statement-breakpoint
 ALTER TABLE "interviews"."interview" ADD CONSTRAINT "interview_round_format_check" CHECK ("interviews"."interview"."round_format" in ('video_call', 'phone', 'in_person'));--> statement-breakpoint
