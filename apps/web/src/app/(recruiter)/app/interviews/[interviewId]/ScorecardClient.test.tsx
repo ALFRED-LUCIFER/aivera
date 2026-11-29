@@ -105,6 +105,7 @@ const data = (over: Partial<ScorecardData> = {}): ScorecardData => ({
   interviewer: null,
   profileHref: '/app/candidates/p-daniel?job=j-ai',
   rankingHref: '/app/jobs/j-ai/candidates',
+  video: true,
   submitted: false,
   assessed: { at: '2026-11-12T08:00:00.000Z', backedScore: 55 },
   competencies,
@@ -422,6 +423,22 @@ describe('beside the meeting summary (AIV-P1-115, AIV-P2-097)', () => {
     cleanup();
     withSummary('filled');
     expect(primary('Submit scorecard')).toBe(true);
+  });
+
+  // SAFETY: mutation check: dropped `|| leaveBlocked` from "Start video interview" -> this test failed
+  it('waits for a running fill before it leaves for the live page or the list (AIV-P1-196)', async () => {
+    const user = userEvent.setup();
+    const filling = Promise.withResolvers<{ panel: ReturnType<typeof summary>; draft: null }>();
+    fake.fill.mockReturnValue(filling.promise);
+    withSummary('proposed');
+    await user.click(screen.getByRole('button', { name: 'Fill the scorecard' }));
+    const start = screen.getByRole('button', { name: 'Start video interview' }) as HTMLButtonElement;
+    const close = screen.getByRole('button', { name: 'Save and close' }) as HTMLButtonElement;
+    await waitFor(() => expect(start.disabled).toBe(true));
+    expect(close.disabled).toBe(true);
+    filling.resolve({ panel: summary('filled'), draft: null });
+    await waitFor(() => expect(start.disabled).toBe(false));
+    expect(close.disabled).toBe(false);
   });
 
   it('is not shown to a member who cannot change the scorecard', () => {
@@ -767,5 +784,25 @@ describe('the note limit', () => {
     expect(note.getAttribute('maxlength')).toBe('1000');
     await user.type(note, 'Built it');
     expect(within(card('Retrieval and evaluation')).getByText('8 of 1,000 characters')).toBeTruthy();
+  });
+});
+
+describe('Scenario: A video round offers the live interview page (AIV-P1-196)', () => {
+  it('offers "Start video interview" for an open video round only, saving the draft before it opens the page', async () => {
+    const saving = Promise.withResolvers<boolean>();
+    fake.save.mockReturnValue(saving.promise);
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'Start video interview' }));
+    // SAFETY: mutation check: pushed before awaiting the save in saveAndGo -> this test failed
+    expect(fake.push).not.toHaveBeenCalled();
+    saving.resolve(true);
+    await waitFor(() => expect(fake.push).toHaveBeenCalledWith(`/app/interviews/${data().interviewId}/live`));
+    cleanup();
+    // In person or by phone (AIV-P2-095): no call, so no live page.
+    show({ video: false });
+    expect(screen.queryByRole('button', { name: 'Start video interview' })).toBeNull();
+    cleanup();
+    show({ submitted: true, canEdit: false });
+    expect(screen.queryByRole('button', { name: 'Start video interview' })).toBeNull();
   });
 });

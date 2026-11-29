@@ -110,9 +110,9 @@ export function useScorecardController(data: ScorecardData) {
           return from ? { ...c, rating: from.rating, note: from.note } : c;
         }),
       }),
-    onSaveAndClose: async () => {
-      if (await save()) router.push('/app/interviews' as Route);
-    },
+    onSaveAndClose: () => saveAndGo('/app/interviews'),
+    /** Saves, then opens `href` (AIV-P1-196): the next page reads the draft, so the last change is in it first. */
+    onSaveAndGo: saveAndGo,
     /** "N of M competencies are not rated. Submit anyway?" while it waits for the person; null otherwise. */
     unrated: unratedAsk && { count: unratedCount(draft), of: draft.competencies.length },
     /** "Rate them": back to the form, nothing submitted. */
@@ -122,6 +122,16 @@ export function useScorecardController(data: ScorecardData) {
     /** `previewId`: the preview shown for the ratings now, null with none rated (or none shown yet). */
     onSubmit: (previewId: string | null) => submit(previewId, false),
   };
+
+  async function saveAndGo(href: string) {
+    // A page that read the draft before this save would autosave its older copy over it, so a change made while the
+    // save ran is saved too before leaving.
+    for (;;) {
+      const sent = latest.current;
+      if (!(await save())) return;
+      if (latest.current === sent) return router.push(href as Route);
+    }
+  }
 
   async function submit(previewId: string | null, unratedConfirmed: boolean) {
     setChecked(true);

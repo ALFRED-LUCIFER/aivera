@@ -103,6 +103,8 @@ export type ScorecardHandlers = {
   onMark: (competencyId: string, index: number, mark: Mark) => void;
   onRecommend: (recommendation: Recommendation) => void;
   onSaveAndClose: () => void;
+  /** Saves the draft, then opens the page (the live page and back, AIV-P1-196). */
+  onSaveAndGo: (href: string) => void;
   onSubmit: () => void;
   /** "3 of 7 competencies are not rated. Submit anyway?" while it waits for the person (AIV-P1-172); null otherwise. */
   unrated: { count: number; of: number } | null;
@@ -144,6 +146,8 @@ export function Scorecard({
   effect,
   audit,
   quietSubmit = false,
+  liveHref,
+  leaveBlocked = false,
 }: {
   view: ScorecardView;
   children?: ReactNode;
@@ -153,6 +157,10 @@ export function Scorecard({
   audit?: ReactNode;
   /** A preview card with its own primary button is open beside the form. */
   quietSubmit?: boolean;
+  /** The live interview page (AIV-P1-196), for a video round still open; absent otherwise. */
+  liveHref?: string;
+  /** A sibling panel is still changing the draft (a meeting-summary fill): leaving waits for it. */
+  leaveBlocked?: boolean;
 }) {
   const t = useTranslations();
   if (view.status !== 'ready')
@@ -209,7 +217,13 @@ export function Scorecard({
               <output className="text-meta text-text-2">
                 {view.saving === 'idle' ? '' : t(`scorecard.${view.saving}`)}
               </output>
-              <Button disabled={view.saving === 'saving'} onClick={view.onSaveAndClose}>
+              {liveHref && !submitted && (
+                // A button, not a link: the live page reads the draft, so it is saved first.
+                <Button disabled={view.saving === 'saving' || leaveBlocked} onClick={() => view.onSaveAndGo(liveHref)}>
+                  {t('scorecard.startLive')}
+                </Button>
+              )}
+              <Button disabled={view.saving === 'saving' || leaveBlocked} onClick={view.onSaveAndClose}>
                 {t('scorecard.saveAndClose')}
               </Button>
             </div>
@@ -360,7 +374,7 @@ function Rounds({ view }: { view: Ready }) {
   );
 }
 
-function Competency({ competency, view }: { competency: ScorecardCompetency; view: Ready }) {
+export function Competency({ competency, view }: { competency: ScorecardCompetency; view: Ready }) {
   const t = useTranslations();
   const { competencyId: id, name, evidence } = competency;
   const draft = view.draft.competencies.find((c) => c.competencyId === id);

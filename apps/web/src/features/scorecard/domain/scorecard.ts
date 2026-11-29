@@ -141,6 +141,8 @@ export type ScorecardData = {
   profileHref: string;
   /** The job's ranking, which a submitted scorecard updates. */
   rankingHref: string;
+  /** The round is held by video call, so the live page is offered; one planned before round plans existed is (AIV-P2-095). */
+  video: boolean;
   /** The scorecard was submitted: the interview is completed (AIV-P2-006). */
   submitted: boolean;
   /** The latest assessment on the interview's rubric version: basis "observed". Null: not yet available. */
@@ -171,3 +173,18 @@ export const startingDraft = (
  */
 export const unratedCount = (draft: ScorecardDraft) =>
   draft.competencies.filter((c) => !c.rating && !notAssessed(c)).length;
+
+/**
+ * The live page's coverage (AIV-P1-196): competencies rated (one marked as not tested is not), and the suggested
+ * questions marked "Not asked" or "Not answered". A competency's unnamed entry for the interviewer's own questions is
+ * not a question to count.
+ */
+export const liveCoverage = (draft: ScorecardDraft) => {
+  const questions = draft.competencies.flatMap((c) => c.questions.filter((q) => q.text));
+  return {
+    rated: draft.competencies.filter((c) => c.rating !== null && !notAssessed(c)).length,
+    competencies: draft.competencies.length,
+    marked: questions.filter((q) => q.mark !== null).length,
+    questions: questions.length,
+  };
+};

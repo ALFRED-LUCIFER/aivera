@@ -29,6 +29,8 @@ export function ScorecardClient({
 }) {
   const t = useTranslations('scorecard');
   const [proposalsOpen, setProposalsOpen] = useState(summary?.summary?.status === 'proposed');
+  // A fill still running would land after leaving: the live page could autosave its older copy over it.
+  const [summaryBusy, setSummaryBusy] = useState(false);
   const scorecard = useScorecardController(data);
   const effect = useScoreEffectController(data, scorecard.draft);
   const [first] = data.competencies;
@@ -48,6 +50,8 @@ export function ScorecardClient({
         onSubmit: () => void scorecard.onSubmit(effect.status === 'ready' ? effect.previewId : null),
       }}
       quietSubmit={proposalsOpen}
+      leaveBlocked={summaryBusy}
+      {...(data.video && { liveHref: `/app/interviews/${data.interviewId}/live` })}
       effect={data.canEdit && first && <ScoreEffect state={effect} first={first.name} />}
       audit={
         history &&
@@ -59,6 +63,7 @@ export function ScorecardClient({
           data={summary}
           scorecard={{ rated, onFilled: scorecard.onFilled }}
           onProposalsOpen={setProposalsOpen}
+          onBusy={setSummaryBusy}
         />
       )}
     </Scorecard>
