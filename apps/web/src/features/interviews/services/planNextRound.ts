@@ -1,7 +1,6 @@
 'use server';
 
 import { InterviewError } from '@credalent/interviews';
-import type { PlanNextOutcome } from '../domain/interviews.ts';
 import { log } from '@credalent/observability';
 import { ForbiddenError } from '@credalent/workspaces';
 import { revalidatePath } from 'next/cache';
@@ -9,6 +8,7 @@ import { forbidden, notFound, unstable_rethrow } from 'next/navigation';
 import { z } from 'zod';
 import { getInterviews } from '@/server/interviews';
 import { inActiveWorkspace } from '@/server/workspace';
+import type { PlanNextOutcome } from '../domain/interviews.ts';
 
 /**
  * "Plan the next round" (AIV-P2-096): the round after a completed interview on its job's plan, for the same candidate,

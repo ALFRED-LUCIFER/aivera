@@ -15,10 +15,13 @@ import { saveRoundPlan } from '../services/saveRoundPlan.ts';
  * The round plan editor (AIV-P2-096): the rounds as edited, saved together. Nothing is stored until "Save rounds".
  * Each round has a key of its own while it is edited, so a moved round keeps its fields and the focus follows it.
  */
-const keyed = (round: PlanRound) => ({ key: crypto.randomUUID(), round });
+// Rounds the page loaded get their place as key, the same on the server and in the browser (their ids are in the
+// server HTML); only a round added here gets a new one.
+const loaded = (round: PlanRound, index: number) => ({ key: `loaded-${index}`, round });
+const added = (round: PlanRound) => ({ key: crypto.randomUUID(), round });
 
 export function useRoundPlanController(data: RoundPlanData): RoundPlanView {
-  const [items, setItems] = useState(() => data.rounds.map(keyed));
+  const [items, setItems] = useState(() => data.rounds.map(loaded));
   const [outcome, setOutcome] = useState<SaveOutcome | null>(null);
   // The control to focus once the list has changed under the keyboard: a moved round's, or "Add a round". Read after
   // every render, so it lands once the moved round is in its new place.
@@ -48,7 +51,7 @@ export function useRoundPlanController(data: RoundPlanData): RoundPlanView {
     canAdd: data.canEdit && canAdd(rounds),
     saving,
     outcome,
-    onAdd: () => change([...items, keyed(blankRound())]),
+    onAdd: () => change([...items, added(blankRound())]),
     onRemove: (index) => {
       focus.current = roundControlId('add');
       change(items.filter((_, i) => i !== index));

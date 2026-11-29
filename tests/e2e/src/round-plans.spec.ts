@@ -127,6 +127,14 @@ for (const theme of themes) {
     await round(page, 2).getByLabel('How it is held').selectOption('In person');
     await round(page, 2).getByRole('radio', { name: 'Competencies I choose' }).check();
     await round(page, 2).getByRole('checkbox', { name: 'Debugging' }).uncheck();
+    // A round the page loaded, moved by keyboard: the focus follows it (its ids came from the server's HTML).
+    await round(page, 3).getByRole('button', { name: 'Move up, Round 3' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(round(page, 2).getByRole('button', { name: 'Move up, Round 2' })).toBeDisabled();
+    await expect(round(page, 2).getByRole('button', { name: 'Move down, Round 2' })).toBeFocused();
+    await expect(round(page, 3).getByLabel('Name')).toHaveValue('Technical');
+    await page.keyboard.press('Enter');
+    await expect(round(page, 2).getByLabel('Name')).toHaveValue('Technical');
     await editor.getByRole('button', { name: 'Add a round' }).click();
     await expect(editor.getByRole('listitem')).toHaveCount(4);
     await round(page, 4).getByLabel('Name').fill('Panel');

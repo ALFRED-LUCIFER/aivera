@@ -22,7 +22,7 @@ export async function saveRoundPlan(jobId: unknown, rounds: unknown): Promise<Sa
   try {
     const result = await inActiveWorkspace((ctx) => getInterviews().saveRoundPlan(ctx, id.data, plan.data));
     // No workspace: nothing to save into.
-    if (!result) return 'invalid';
+    if (!result) notFound();
     log.info({ area: 'interviews', jobId: id.data }, 'round plan saved');
     revalidatePath('/app', 'layout');
     return 'saved';
