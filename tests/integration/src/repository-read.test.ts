@@ -446,6 +446,26 @@ describe('AIV-P1-112: a repository reached through a GitHub profile in a CV', ()
     expect(items[0]?.source).toMatchObject({ kind: 'repository', label: 'rag-notebook', via: 'cv_profile' });
     for (const personal of ['githubLogin', 'emails']) expect(items[0]?.source).not.toHaveProperty(personal);
   });
+
+  it('turns all-owner commits that match no email into Medium, not Supporting, and never searches pull requests by the owner (AIV-P1-180)', async () => {
+    const maria = await person('Maria Santos');
+    repos.set('maria-credalent-example/qa-suite', { commits: commits(8, { login: 'maria-credalent-example' }) });
+    repos.set('orbit-credalent-example/saga', { commits: [] });
+    pulls.set('maria-credalent-example', [
+      { owner: 'orbit-credalent-example', name: 'saga', number: 77, mergedBy: 'orbit-credalent-example' },
+    ]);
+    try {
+      const { view, items } = await read(maria, null, 'maria-credalent-example', 'qa-suite', 'cv_profile');
+      // SAFETY: mutation check: `commitIdentityOf(read, repo.owner)` replaced by `who` in readSource -> this test
+      // failed (authoredCommits 0, item 'supporting').
+      expect(view).toMatchObject({ authoredCommits: 8, totalCommits: 8, authorship: 'clear', strengthCap: 'medium' });
+      expect(items).toMatchObject([{ strength: 'medium' }]);
+      // SAFETY: mutation check: `mergedElsewhere` given `commitIdentityOf(read, repo.owner).login` -> this failed.
+      expect(await mergedPullRequests(maria.id)).toEqual([]);
+    } finally {
+      pulls.delete('maria-credalent-example');
+    }
+  });
 });
 
 describe('Scenario: Shared authorship is recorded as shared', () => {
