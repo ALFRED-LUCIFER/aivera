@@ -54,7 +54,7 @@ Azure dev also sets `AUTH_URL` to the app's public origin (built from the enviro
 0. **Google OAuth client (AIV-P0-928).** In Google Cloud console → APIs & Services → Credentials, create an OAuth client ID (type Web application) or reuse the tenant's one, and add the authorised redirect URIs `https://ca-aivera-web-dev.greenground-7c8cb7a4.centralindia.azurecontainerapps.io/api/auth/callback/google` and, for local work, `http://localhost:3000/api/auth/callback/google`. Write its secret to Key Vault as `google-client-secret`, then apply `infra/main.bicep` with `googleClientId` set. The OAuth consent screen must be published (or list the testers' Google accounts) for anyone outside the project to sign in.
 
 1. **Apply `infra/main.bicep`.** It gives the web app the five settings and `AUTH_URL`; the app identity already has Key Vault Secrets User. `deploy-dev.yml` updates only the image, so the settings arrive with the apply. Both Key Vault secrets exist.
-2. **Wrong-password copy.** The password page belongs to the tenant. `infra/scripts/entra-branding/apply.sh` sets its error text to "That email and password do not match." ([Company branding](#company-branding-owner)); the tenant's email step, before it, does say when an address has no account, which the owner accepted on 24 Nov 2026 (below). Raise the password minimum to 12 characters, per the SignUp copy, if the tenant allows it.
+2. **Wrong-password copy.** The password page belongs to the tenant. `infra/scripts/entra-branding/apply.sh` writes "That email and password do not match." as its error text, under a key Microsoft does not document, so confirm it took effect ([Company branding](#company-branding-owner)); the tenant's email step, before it, does say when an address has no account, which the owner accepted on 24 Nov 2026 (below). Raise the password minimum to 12 characters, per the SignUp copy, if the tenant allows it.
 3. **Run the owner checks below** and record the results.
 
 ## Owner checks (AIV-P1-002)
@@ -83,27 +83,33 @@ The password page is Microsoft's hosted page for the tenant; the app does not dr
 
 ```sh
 az login --tenant <tenant-id> --allow-no-subscriptions   # an Organizational Branding Administrator (or Global Administrator)
-bash infra/scripts/entra-branding/apply.sh <tenant-id>    # credalentdev: 4d44c5c3-9997-4061-95d6-df97363f7f3a
+bash infra/scripts/entra-branding/apply.sh <tenant-id>    # needs az and jq
 ```
 
-It checks Entra's size limits, creates the default branding if the tenant has none, then sets the "Partial-screen background" layout (`verticalSplit`), the ink background colour, the SignIn artboard's lead line and email placeholder, the banner and square logos, favicon, background image and `branding.css` (Case file light tokens, 44 px fields, 48 px buttons), and the wrong-password text. It ends by printing what the tenant now holds. Re-running it sets the same values. A 403 means the signed-in account lacks the branding role, or the Azure CLI's Graph token does not cover branding writes; then use an app registration granted `OrganizationalBranding.ReadWrite.All`.
+It checks Entra's size limits, creates the default branding if the tenant has none, then sets the "Partial-screen background" layout (`verticalSplit`), the ink background colour, the SignIn artboard's lead line and email placeholder, the banner and square logos, favicon, background image and `branding.css` (Case file light tokens, 44 px fields, 48 px buttons), and the wrong-password text. It ends by printing what the tenant now holds. Re-running it sets the same values. A 403 means the signed-in account lacks the branding role, or the Azure CLI's Graph token does not cover branding writes. Then register an app in the tenant, grant it the application permission `OrganizationalBranding.ReadWrite.All` with admin consent, sign in as it (`az login --service-principal -u <appId> -p <secret> --tenant <tenant-id> --allow-no-subscriptions`) and run the script again.
+
+**Which tenant:** the table at the top still records `aiveradev` (`88c795fc-…`), which `infra/main.bicep` points dev at; the owner named `credalentdev` (`4d44c5c3-9997-4061-95d6-df97363f7f3a`) on 29 Nov 2026 as the tenant whose page reads "CREDALENT DEV". Brand the tenant the app's `AUTH_ENTRA_TENANT_ID` names, and update that table when dev moves to `credalentdev`.
 
 - **Assets** are generated from the Logo and SignIn artboards by `make-assets.mjs` and committed; re-run it only when the brand changes. The square logo is 200 px, not 240: Entra caps it at 10 KB.
 - **Wrong-password key, unverified:** Microsoft does not document the string id. The script writes `SignIn_InvalidEmailOrPassword_Error` (from a Microsoft Q&A answer) into `contentCustomization.attributeCollection`, keeping every other string. After the run, download the defaults under User flows → `recruiter-signup-signin-v2` → Languages → English to confirm the key exists, then try a wrong password and record the result in the owner checks above.
-- **Tenant display name:** the banner logo replaces the "CREDALENT DEV" text on the page. Renaming the tenant itself (Overview → Properties → Name) is a separate portal step, if the name should also drop "Dev" in emails.
+- **Tenant display name:** the banner logo replaces the tenant name ("CREDALENT DEV" or "AIVERA DEV") on the page. Renaming the tenant itself (Overview → Properties → Name) is a separate portal step, if the name should also drop "Dev" in emails.
 - **Not done:** no privacy and terms footer links until those pages exist (`customPrivacyAndCookiesUrl`, `customTermsOfUseUrl`); no custom domain (`login.credalent…` needs Azure Front Door on External ID, a cost the owner declined); the app drawing the whole sign-in itself (Entra native authentication) is a code and security change for its own ticket.
 
 **What the hosted page cannot match from the SignIn artboard:**
 
-| Artboard                                             | Hosted page                                                                                                                            |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Ink panel headline and three promises as text        | Drawn into the background image: not read by screen readers, and cropped or dropped on narrow windows (check on a phone after the run) |
-| Bricolage Grotesque and Hanken Grotesk               | System font (Segoe UI, San Francisco): the CSS cannot load web fonts; the artboard fonts show only where installed                     |
-| Email and password on one form, "Keep me signed in"  | Two steps (email, then password), Microsoft's layout; "Keep me signed in" is chosen on Credalent's own `/sign-in` before the redirect  |
-| "Continue with single sign-on", "Create a workspace" | The tenant's "Sign in with Google" and "Sign up" (company SSO is AIV-P1-057)                                                           |
-| Title and copy exactly as drawn                      | Microsoft's "Sign in" title and button text; only the lead line, email placeholder and error strings are ours                          |
-| Light and dark themes                                | Light only: Company branding has no dark-mode CSS                                                                                      |
-| Focus ring, hover and sizes everywhere               | Only on Entra's documented `.ext-*` selectors; anything Microsoft draws outside them keeps its own style                               |
+| Artboard                                                   | Hosted page                                                                                                                              |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Ink panel headline and three promises as text              | Drawn into the background image: not read by screen readers, and cropped or dropped on narrow windows (check on a phone after the run)   |
+| Bricolage Grotesque and Hanken Grotesk                     | System font (Segoe UI, San Francisco): the CSS cannot load web fonts; the artboard fonts show only where installed                       |
+| Email and password on one form, "Keep me signed in"        | Two steps (email, then password), Microsoft's layout; "Keep me signed in" is chosen on Credalent's own `/sign-in` before the redirect    |
+| "Continue with single sign-on", "Create a workspace"       | The tenant's "Sign in with Google" and "Sign up" (company SSO is AIV-P1-057)                                                             |
+| Title and copy exactly as drawn                            | Microsoft's "Sign in" title and button text; only the lead line, email placeholder and error strings are ours                            |
+| Light and dark themes                                      | Light only: Company branding has no dark-mode CSS                                                                                        |
+| Focus ring, hover and sizes everywhere                     | Only on Entra's documented `.ext-*` selectors; anything Microsoft draws outside them keeps its own style                                 |
+| Ink panel type: 48 px headline, 16 px promises, 34 px tile | About a third larger in the 1920 px image (64 px, 22 px, 40 px), because Entra scales the image down to half the window                  |
+| Form straight on the stone page, no card                   | A white bordered card (Microsoft's sign-in box cannot be removed, so it is styled as the Case file card)                                 |
+| No footer                                                  | Microsoft's footer (terms, privacy, "…" menu) stays shown: hiding it would also hide the privacy links the page should carry             |
+| Ink panel on the left                                      | Entra places and crops the image; the content sits in its left 860 px on the assumption that Entra anchors it left (check after the run) |
 
 ## Microsoft accounts
 
