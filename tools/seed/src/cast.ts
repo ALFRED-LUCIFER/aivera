@@ -485,9 +485,11 @@ const repo = (handle: string, name: string) => `https://code.credalent.example/$
 /**
  * The Senior AI Engineer evidence of the three candidates the Candidate and Compare artboards show (Sara Al Qahtani,
  * Arjun Menon, Huda Al Mansoori), one item per competency the artboards cite, and of Rana Malik, the Calibrate
- * artboard's "#19, backed score 29". A competency an artboard marks as having nothing stated (Arjun's Arabic NLP,
- * Huda's cost and reliability) has no item. Scores are never written here: assess() computes them from these levels
- * (owner decision of 20 Nov 2026, AIV-P1-073), so they can differ from the artboards' illustrative numbers.
+ * artboard's "#19, backed score 29". A competency an artboard marks as having nothing stated (Arjun's Arabic NLP)
+ * has no item. Scores are never written here: assess() computes them from these levels (owner decision of 20 Nov
+ * 2026, AIV-P1-073), so they can differ from the artboards' illustrative numbers. Huda's levels are set so assess()
+ * gives the design's 61 up to 82 (owner decision of 29 Nov 2026, AIV-P1-109); her cost and reliability is a CV claim,
+ * so it stays unproven, and she ranks above Arjun's computed 56.
  * Limits the artboards do not show are synthetic. Deviation (AIV-P1-094): the artboards show short labels; the excerpts
  * here are full synthetic sentences, so the demo reads as quoted evidence.
  */
@@ -692,12 +694,12 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'LLM systems in production',
-        level: 3,
+        level: 4,
         excerpt:
-          'The prototype has 300 pilot users across two support teams, and their average search time fell from four minutes to one.',
+          'The search tool runs in production for 300 agents across two support teams, and their average search time fell from four minutes to one.',
         provenance: 'submitted',
         strength: 'medium',
-        limit: 'A prototype with pilot users; production scale is unproven.',
+        limit: 'Her own account of two teams; scale beyond them is unproven.',
       },
     ],
   },
@@ -728,9 +730,9 @@ export const EVIDENCE: CastEvidence[] = [
     items: [
       {
         competency: 'Python service engineering',
-        level: 3,
+        level: 5,
         excerpt:
-          'The sample is a small ticket-routing service with unit tests, a Dockerfile and a README that explains each endpoint.',
+          'The sample is the ticket-routing service her team runs, with unit and contract tests, a deploy pipeline and a README that explains each endpoint.',
         provenance: 'submitted',
         strength: 'medium',
         limit: 'A sample she chose; the rest of her code was not seen.',
@@ -756,6 +758,21 @@ export const EVIDENCE: CastEvidence[] = [
         provenance: 'corroborated',
         strength: 'strong',
         limit: 'OCR work, not conversational Arabic.',
+      },
+    ],
+  },
+  {
+    candidate: 'Huda Al Mansoori',
+    source: { kind: 'cv', label: 'CV', capturedOn: '2026-11-10' },
+    items: [
+      {
+        competency: 'Cost and reliability',
+        level: 4,
+        excerpt: 'Kept search answers under two seconds and cut cost per search by a third by caching embeddings.',
+        excerptSpan: 'page 1',
+        provenance: 'claim',
+        strength: 'supporting',
+        limit: 'A claim until a document or a second source supports it.',
       },
     ],
   },

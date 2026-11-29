@@ -171,8 +171,7 @@ describe('the seeded evidence scores what the formula says (AIV-P1-109)', () => 
   it("Sara and Arjun score the owner's computed numbers (63 up to 83, 56 up to 65); Huda and Rana as personas.md says", () => {
     expect(scoreOf('Sara Al Qahtani')).toEqual([63, 83]);
     expect(scoreOf('Arjun Menon')).toEqual([56, 65]);
-    // Not the design's 61 up to 82: she has nothing on Cost and reliability (AIV-P1-073 corrects the table).
-    expect(scoreOf('Huda Al Mansoori')).toEqual([50, 59]);
+    expect(scoreOf('Huda Al Mansoori')).toEqual([61, 82]);
     expect(scoreOf('Rana Malik')).toEqual([29, 44]);
   });
 });
