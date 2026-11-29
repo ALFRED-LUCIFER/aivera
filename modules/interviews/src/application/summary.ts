@@ -1,15 +1,21 @@
-// A pasted meeting summary to proposed evidence changes a person confirms (AIV-P1-115). Submitting stores the text and
-// queues the analysis; the worker stores proposals; reading previews them; only `applySummaryProposals` changes a
-// score, through the assessment's own apply command, and only for what a person sent back (AGENTS.md 1.5).
+// A pasted meeting summary or call transcript to a filled scorecard draft (AIV-P1-115, AIV-P2-097). Submitting stores
+// the text and queues the analysis; the worker stores proposals; filling writes the ones a person ticked into the
+// interviewer's draft. Nothing here changes a score, evidence or stage: the scorecard submit is the one path that
+// scores an interview (AGENTS.md 1.5).
 import type { Tx } from '@credalent/db';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
 import { effectiveStatus, InterviewError, type Interview, type InterviewErrorCode } from '../domain/interview.ts';
-import { scorecardRatingsSchema, type Rating, type ScorecardRatings } from '../domain/scorecard.ts';
+import {
+  scorecardRatingsSchema,
+  type Rating,
+  type ScorecardDraft,
+  type ScorecardRatings,
+} from '../domain/scorecard.ts';
 import {
   budgetResetAt,
-  changedByScorecard,
-  includedByDefault,
+  fillDraft,
+  fillNote,
   ratingOf,
   shownStatus,
   summaryTextSchema,
@@ -21,8 +27,8 @@ import {
   type SummaryFinding,
   type SummaryStatus,
 } from '../domain/summary.ts';
-import { recordAndApply, refusedByAssessment } from './decision.ts';
-import { scorecardHolder, type Ports } from './interviews.ts';
+import { refusedByAssessment } from './decision.ts';
+import { draftOpen, scorecardHolder, type Ports } from './interviews.ts';
 
 /** The summaries store over one workspace-scoped transaction. Every method filters by `workspaceId`. */
 export type SummaryStore = {
@@ -48,8 +54,6 @@ export type SummaryStore = {
     competencyIds: readonly string[],
     others?: boolean,
   ): Promise<void>;
-  /** The competencies an applied summary proposal of the interview has changed. */
-  appliedCompetencies(workspaceId: string, interviewId: string): Promise<string[]>;
 };
 
 type State = { strength: 'strong' | 'medium' | 'supporting' | 'claim' | null; provenLevel: number };
@@ -108,7 +112,7 @@ export type DecisionPorts = {
       candidateId: string;
       jobId: string;
       writtenAt: Date;
-      /** `scorecard`: a submitted scorecard's notes (AIV-P2-006); otherwise a meeting summary. */
+      /** `scorecard`: a submitted scorecard's notes (AIV-P2-006); a meeting summary applied before AIV-P2-097 had none. */
       from?: 'scorecard';
       items: { competencyId: string; excerpt: string; strength: ProposedStrength; level: number }[];
       synthetic: boolean;
@@ -116,118 +120,38 @@ export type DecisionPorts = {
   ): Promise<{ itemIds: string[] }>;
 };
 
-export type ProposalView = Proposal & {
-  /** The competency's strength and proven level before and after; null when the proposal changes nothing or no preview could be made. */
-  change: { from: State; to: State } | null;
-  /** "Already changed by the scorecard": excluded by default. */
-  alreadyChanged: boolean;
-};
-
-export type SummaryPreview = {
-  /** Send it back to `applySummaryProposals`: it names exactly this result. */
-  previewId: string;
-  /** The competencies previewed. */
-  competencyIds: string[];
-  backedScore: { from: number; to: number };
-};
-
 export type MeetingSummaryView = {
   summaryId: string;
   status: SummaryStatus;
   unusual: boolean;
   createdAt: Date;
-  proposals: ProposalView[];
-  /** The proposals included by default, previewed; null with none, or when the assessment cannot be previewed now. */
-  preview: SummaryPreview | null;
-  /** The proposals wait, but the assessment cannot be previewed now (new evidence still being scored, or none yet). */
-  previewUnavailable: boolean;
+  proposals: Proposal[];
 };
 
-const applyInput = z.strictObject({
-  previewId: z.string().min(1),
-  changes: z
-    .array(z.strictObject({ competencyId: z.uuid(), reason: z.string().trim().min(1).max(1000) }))
-    .min(1)
-    .max(50)
-    .refine((cs) => new Set(cs.map((c) => c.competencyId)).size === cs.length, 'One change per competency'),
-});
-export type ApplySummaryInput = z.input<typeof applyInput>;
+const fillInput = z
+  .array(z.uuid())
+  .min(1)
+  .max(50)
+  .refine((ids) => new Set(ids).size === ids.length, 'One fill per competency');
 
 // shortcut: `to_schedule` counts as held, as the assessment's score change reads it (the pilot does not schedule).
 const held = (interview: Interview, now: Date) => !['scheduled', 'cancelled'].includes(effectiveStatus(interview, now));
 
-// SAFETY: only the people on the interview: its interviewer, or an admin or recruiter. A hiring owner who is not the
-// interviewer, and any other interviewer, is refused, whatever grant they hold.
-const onInterview = (ctx: WorkspaceContext, interview: Interview) =>
-  ctx.role === 'admin' || ctx.role === 'recruiter' || interview.interviewerUserId === ctx.userId;
-
 const PENDING: readonly SummaryStatus[] = ['analysing', 'waiting', 'proposed'];
 
-/** The ratings of the proposals for `competencyIds`; `proposal_not_found` for one that proposes no change. */
-const ratingsOf = (proposals: readonly Proposal[], competencyIds: readonly string[]) =>
-  competencyIds.map((competencyId) => {
-    const proposal = proposals.find((p) => p.competencyId === competencyId);
-    const rating = proposal && ratingOf(proposal.finding);
-    if (!proposal || !rating) throw new InterviewError('proposal_not_found');
-    return { competencyId, rating, proposal };
-  });
-
-const shown = ({ previewId, backedScore }: ScorePreview, competencyIds: string[]): SummaryPreview => ({
-  previewId,
-  competencyIds,
-  backedScore,
-});
-
 export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
-  const { storeFor, summariesFor, authorize, jobResource, now } = ports;
+  const { storeFor, summariesFor, now } = ports;
 
-  /** The interview and its job for a member who may act on its summary; throws for anyone else, writing nothing. */
-  async function acting(ctx: WorkspaceContext, interviewId: string) {
-    const interview = await storeFor(ctx.tx).find(ctx.workspaceId, interviewId);
-    if (!interview) throw new InterviewError('interview_not_found');
-    if (!onInterview(ctx, interview)) throw new ForbiddenError();
-    // The job comes from the stored interview, never the request; one the member cannot reach is refused.
-    const job = await jobResource(ctx, interview.jobId);
-    if (!job) throw new ForbiddenError();
-    await authorize(ctx, 'scorecard.submit', job);
-    return interview;
-  }
-
+  // SAFETY: a summary fills the interviewer's own draft, so only who holds the scorecard acts on it (`scorecardHolder`:
+  // its interviewer or a workspace admin, on a job they can reach); a recruiter or hiring owner who is not its
+  // interviewer, and any other interviewer, is refused, whatever grant they hold.
   async function proposed(ctx: WorkspaceContext, summaryId: string) {
     const summary = await summariesFor(ctx.tx).find(ctx.workspaceId, summaryId);
     if (!summary) throw new InterviewError('summary_not_found');
-    const interview = await acting(ctx, summary.interviewId);
+    const interview = await scorecardHolder(ports, ctx, summary.interviewId);
     if (summary.status !== 'proposed') throw new InterviewError('summary_decided');
-    return { summary, interview, proposals: await summariesFor(ctx.tx).proposals(ctx.workspaceId, summaryId) };
+    return { interview, proposals: await summariesFor(ctx.tx).proposals(ctx.workspaceId, summaryId) };
   }
-
-  /** The assessment's preview of `changes` on the interview's latest snapshot. Writes nothing. */
-  async function previewRatings(
-    ctx: WorkspaceContext,
-    interview: Interview,
-    changes: ScoreChange['changes'],
-  ): Promise<ScorePreview> {
-    const latest = await ports.latestAssessment(ctx, interview.candidateId, interview.jobId);
-    if (!latest) throw new InterviewError('not_assessed');
-    try {
-      return await ports.previewScoreChange(ctx, { assessmentId: latest.id, interviewId: interview.id, changes });
-    } catch (error) {
-      if (refusedByAssessment(error)) throw new InterviewError('preview_changed');
-      throw error;
-    }
-  }
-
-  const preview = (
-    ctx: WorkspaceContext,
-    interview: Interview,
-    proposals: readonly Proposal[],
-    competencyIds: readonly string[],
-  ) =>
-    previewRatings(
-      ctx,
-      interview,
-      ratingsOf(proposals, competencyIds).map(({ competencyId, rating }) => ({ competencyId, rating })),
-    );
 
   return {
     async previewScorecardRatings(
@@ -235,8 +159,16 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
       interviewId: string,
       raw: ScorecardRatings,
     ): Promise<ScorePreview> {
-      const ratings = scorecardRatingsSchema.parse(raw);
-      return previewRatings(ctx, await scorecardHolder(ports, ctx, interviewId), ratings);
+      const changes = scorecardRatingsSchema.parse(raw);
+      const interview = await scorecardHolder(ports, ctx, interviewId);
+      const latest = await ports.latestAssessment(ctx, interview.candidateId, interview.jobId);
+      if (!latest) throw new InterviewError('not_assessed');
+      try {
+        return await ports.previewScoreChange(ctx, { assessmentId: latest.id, interviewId: interview.id, changes });
+      } catch (error) {
+        if (refusedByAssessment(error)) throw new InterviewError('preview_changed');
+        throw error;
+      }
     },
 
     async submitMeetingSummary(
@@ -246,7 +178,8 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
     ): Promise<{ summaryId: string }> {
       const text = summaryTextSchema.safeParse(raw);
       if (!text.success) throw new InterviewError(text.error.issues[0]?.message as InterviewErrorCode);
-      const interview = await acting(ctx, interviewId);
+      const interview = await scorecardHolder(ports, ctx, interviewId);
+      draftOpen(interview);
       if (!held(interview, now())) throw new InterviewError('interview_not_held');
       const store = summariesFor(ctx.tx);
       const earlier = await store.latest(ctx.workspaceId, interviewId);
@@ -275,105 +208,57 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
       ctx: WorkspaceContext,
       interviewId: string,
     ): Promise<{ summary: MeetingSummaryView | null } | null> {
-      const interview = await storeFor(ctx.tx).find(ctx.workspaceId, interviewId);
-      if (!interview || !onInterview(ctx, interview)) return null;
-      const job = await jobResource(ctx, interview.jobId);
-      if (!job) return null;
-      await authorize(ctx, 'interview.view', job);
+      // Null, not a throw, for an interview that is not found or a member who does not hold its scorecard.
+      const interview = await scorecardHolder(ports, ctx, interviewId).catch((error: unknown) => {
+        if (error instanceof InterviewError || error instanceof ForbiddenError) return null;
+        throw error;
+      });
+      if (!interview) return null;
       const store = summariesFor(ctx.tx);
       const summary = await store.latest(ctx.workspaceId, interviewId);
       if (!summary) return { summary: null };
-      const proposals = await store.proposals(ctx.workspaceId, summary.id);
-      const view: MeetingSummaryView = {
-        summaryId: summary.id,
-        status: shownStatus(summary, now()),
-        unusual: summary.unusual,
-        createdAt: summary.createdAt,
-        proposals: proposals.map((p) => ({ ...p, change: null, alreadyChanged: false })),
-        preview: null,
-        previewUnavailable: false,
+      return {
+        summary: {
+          summaryId: summary.id,
+          status: shownStatus(summary, now()),
+          unusual: summary.unusual,
+          createdAt: summary.createdAt,
+          proposals: await store.proposals(ctx.workspaceId, summary.id),
+        },
       };
-      const rated = proposals.filter((p) => ratingOf(p.finding)).map((p) => p.competencyId);
-      if (summary.status !== 'proposed' || rated.length === 0) return { summary: view };
-      try {
-        const all = await preview(ctx, interview, proposals, rated);
-        const bySummary = new Set(await store.appliedCompetencies(ctx.workspaceId, interviewId));
-        view.proposals = proposals.map((p) => {
-          const change = all.changes.find((c) => c.competencyId === p.competencyId);
-          return {
-            ...p,
-            change: change ? { from: change.from, to: change.to } : null,
-            alreadyChanged: !!change && changedByScorecard(change.replaces, bySummary.has(p.competencyId)),
-          };
-        });
-        const included = view.proposals.filter(includedByDefault).map((p) => p.competencyId);
-        if (included.length === rated.length) view.preview = shown(all, included);
-        else if (included.length) view.preview = shown(await preview(ctx, interview, proposals, included), included);
-      } catch (error) {
-        if (!(error instanceof InterviewError)) throw error;
-        view.previewUnavailable = true;
-      }
-      return { summary: view };
     },
 
-    async previewSummaryProposals(
+    async fillScorecardFromSummary(
       ctx: WorkspaceContext,
       summaryId: string,
       competencyIds: readonly string[],
-    ): Promise<SummaryPreview> {
-      const ids = z.array(z.uuid()).min(1).max(50).parse(competencyIds);
+    ): Promise<ScorecardDraft> {
+      const ids = fillInput.parse(competencyIds);
       const { interview, proposals } = await proposed(ctx, summaryId);
-      return shown(await preview(ctx, interview, proposals, ids), ids);
-    },
-
-    async applySummaryProposals(ctx: WorkspaceContext, summaryId: string, raw: ApplySummaryInput): Promise<void> {
-      const input = applyInput.parse(raw);
-      const { summary, interview, proposals } = await proposed(ctx, summaryId);
-      const ids = input.changes.map((c) => c.competencyId);
-      const rated = ratingsOf(proposals, ids);
-      const latest = await ports.latestAssessment(ctx, interview.candidateId, interview.jobId);
-      if (!latest) throw new InterviewError('not_assessed');
-      const rubric = await ports.rubric(ctx.tx, ctx.workspaceId, interview.jobId);
+      draftOpen(interview);
+      const fills = ids.map((competencyId) => {
+        const proposal = proposals.find((p) => p.competencyId === competencyId);
+        const rating = proposal && ratingOf(proposal.finding);
+        if (!rating || !proposal.excerpt || !interview.competencyIds.includes(competencyId))
+          throw new InterviewError('proposal_not_found');
+        return { competencyId, rating, note: fillNote(proposal.excerpt) };
+      });
       const store = summariesFor(ctx.tx);
-      // Decided once: a second apply, or a decline racing this one, finds the summary no longer `proposed`.
-      if (!(await store.move(ctx.workspaceId, summaryId, ['proposed'], 'applied')))
+      // Decided once: a second fill, or a decline racing this one, finds the summary no longer `proposed`.
+      if (!(await store.move(ctx.workspaceId, summaryId, ['proposed'], 'filled')))
         throw new InterviewError('summary_decided');
       await store.markProposals(ctx.workspaceId, summaryId, 'applied', ids);
       await store.markProposals(ctx.workspaceId, summaryId, 'declined', ids, true);
-      // The summary as the source of each applied change, citing its excerpt (AGENTS.md 1.6); last, the assessment
-      // stores the snapshot and the changes, then one audit entry per change (AGENTS.md 3.6).
-      await recordAndApply(
-        ports,
-        ctx,
-        {
-          candidateId: interview.candidateId,
-          jobId: interview.jobId,
-          writtenAt: summary.createdAt,
-          items: rated.map(({ competencyId, proposal }) => {
-            const level = rubric?.competencies.find((c) => c.id === competencyId)?.levelNeeded;
-            if (rubric?.id !== interview.rubricVersionId || level === undefined)
-              throw new InterviewError('competency_not_in_rubric');
-            const strength = proposal.proposedStrength ?? 'claim';
-            // The level the job needs, as the interview's own change backs; a weakening shows no level.
-            return {
-              competencyId,
-              excerpt: proposal.excerpt ?? '',
-              strength,
-              level: strength === 'medium' ? level : 0,
-            };
-          }),
-          synthetic: await ports.isSyntheticWorkspace(ctx),
-        },
-        {
-          assessmentId: latest.id,
-          interviewId: interview.id,
-          changes: rated.map(({ competencyId, rating }) => ({ competencyId, rating })),
-          previewId: input.previewId,
-          reason: input.changes[0]?.reason ?? '',
-          reasons: Object.fromEntries(input.changes.map((c) => [c.competencyId, c.reason])),
-          idempotencyKey: summaryId,
-        },
-      );
+      const drafts = storeFor(ctx.tx);
+      const draft = fillDraft(interview.competencyIds, await drafts.findDraft(ctx.workspaceId, interview.id), fills);
+      await drafts.saveDraft({
+        ...draft,
+        workspaceId: ctx.workspaceId,
+        interviewId: interview.id,
+        updatedBy: ctx.userId,
+        updatedAt: now(),
+      });
+      return draft;
     },
 
     async declineSummaryProposals(ctx: WorkspaceContext, summaryId: string): Promise<void> {

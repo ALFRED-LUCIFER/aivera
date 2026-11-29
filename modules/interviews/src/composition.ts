@@ -130,8 +130,7 @@ export function createInterviews(
           previewScorecardRatings: notWired,
           submitMeetingSummary: notWired,
           getMeetingSummary: notWired,
-          previewSummaryProposals: notWired,
-          applySummaryProposals: notWired,
+          fillScorecardFromSummary: notWired,
           declineSummaryProposals: notWired,
         }),
   };

@@ -133,9 +133,9 @@ export const meetingSummaries = interviews
       // Must list exactly SUMMARY_STATUSES (domain/summary.ts); changing it needs a migration.
       check(
         'meeting_summaries_status_check',
-        sql`${t.status} in ('analysing', 'waiting', 'failed', 'refused', 'proposed', 'applied', 'declined')`,
+        sql`${t.status} in ('analysing', 'waiting', 'failed', 'refused', 'proposed', 'applied', 'filled', 'declined')`,
       ),
-      check('meeting_summaries_text_check', sql`char_length(${t.text}) between 1 and 12000`),
+      check('meeting_summaries_text_check', sql`char_length(${t.text}) between 1 and 60000`),
       tenantPolicy('meeting_summaries_tenant_isolation', t.workspaceId),
     ],
   )

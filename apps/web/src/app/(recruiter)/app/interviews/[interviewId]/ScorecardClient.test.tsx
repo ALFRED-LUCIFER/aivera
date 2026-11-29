@@ -9,12 +9,19 @@ import { ScorecardClient } from './ScorecardClient.tsx';
 
 // AIV-P2-004: the scorecard form with its controller, the server action and the router faked. Daniel Novak's Round 1
 // on Senior AI Engineer, as the Interview artboard draws it (synthetic cast, personas.md).
-const fake = vi.hoisted(() => ({ save: vi.fn(), push: vi.fn(), preview: vi.fn(), submit: vi.fn(), refresh: vi.fn() }));
+const fake = vi.hoisted(() => ({
+  save: vi.fn(),
+  push: vi.fn(),
+  preview: vi.fn(),
+  submit: vi.fn(),
+  refresh: vi.fn(),
+  fill: vi.fn(),
+}));
 vi.mock('@/features/scorecard/services/saveDraft.ts', () => ({ saveScorecardDraft: fake.save }));
 vi.mock('@/features/scorecard/services/submitScorecard.ts', () => ({ submitScorecard: fake.submit }));
 vi.mock('@/features/scorecard/services/previewEffect.ts', () => ({ previewScorecardRatings: fake.preview }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: fake.push, refresh: fake.refresh }) }));
-vi.mock('@/features/interview-summary/services/summaryActions.ts', () => ({}));
+vi.mock('@/features/interview-summary/services/summaryActions.ts', () => ({ fillScorecard: fake.fill }));
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>
@@ -390,27 +397,84 @@ describe('a member who may not change the scorecard', () => {
   });
 });
 
-const summary = (status: 'proposed' | 'applied') => ({
+const PROPOSALS = [
+  { competencyId: RETRIEVAL, name: 'Retrieval and evaluation', finding: 'clearly_shown' as const, excerpt: NOTE },
+  { competencyId: COST, name: 'Cost and reliability', finding: 'partly_shown' as const, excerpt: 'rolled it back' },
+];
+const summary = (status: 'proposed' | 'filled') => ({
   interviewId: '0190d4a2-0000-7000-9000-000000000060',
-  summary: { summaryId: 's-1', status, unusual: false, proposals: [], preview: null, previewUnavailable: false },
+  summary: { summaryId: 's-1', status, unusual: false, proposals: status === 'proposed' ? PROPOSALS : [] },
 });
 const primary = (name: string) => screen.getByRole('button', { name }).className.includes('bg-action');
-const withSummary = (status: 'proposed' | 'applied') =>
+const withSummary = (status: 'proposed' | 'filled', over: Partial<ScorecardData> = {}) =>
   render(
     <IntlProvider {...intl}>
-      <ScorecardClient data={data()} summary={summary(status)} />
+      <ScorecardClient data={data(over)} summary={summary(status)} />
     </IntlProvider>,
   );
 
-describe('beside the meeting summary (AIV-P1-115)', () => {
+describe('beside the meeting summary (AIV-P1-115, AIV-P2-097)', () => {
   // Mutation check: "Submit scorecard" stayed primary whatever `quietSubmit` said -> this test failed.
   it('"Submit scorecard" is not a primary button while the preview card is open, so the view has one', () => {
     withSummary('proposed');
     expect(primary('Submit scorecard')).toBe(false);
-    expect(primary('Apply 0 changes')).toBe(true);
+    expect(primary('Fill the scorecard')).toBe(true);
     cleanup();
-    withSummary('applied');
+    withSummary('filled');
     expect(primary('Submit scorecard')).toBe(true);
+  });
+
+  it('is not shown to a member who cannot change the scorecard', () => {
+    withSummary('proposed', { canEdit: false });
+    expect(screen.queryByRole('heading', { name: 'Meeting summary' })).toBeNull();
+  });
+
+  // SAFETY: mutation check: `onFilled` took every competency from the filled draft, not only the ticked ones -> this
+  // test failed (Cost and reliability lost its unsaved rating and note)
+  it('filling writes the ticked ratings and notes into the form, keeps the rest, and it saves itself', async () => {
+    const user = userEvent.setup();
+    const draft = startingDraft(competencies, null);
+    const [first, second] = draft.competencies;
+    if (!first || !second) throw new Error('two competencies expected');
+    const own = { ...second, rating: 'strongly_shown' as const, note: 'My own note.' };
+    const filledNote = `“${NOTE}”`;
+    fake.fill.mockResolvedValue({
+      panel: summary('filled'),
+      // The stored draft the server filled is behind the form: Lina's rating of cost is not saved yet.
+      draft: { ...draft, competencies: [{ ...first, rating: 'clearly_shown', note: filledNote }, second] },
+    });
+    withSummary('proposed', { draft: { ...draft, competencies: [first, own] } });
+    // Cost and reliability is already rated: unticked by default, so the fill leaves it alone.
+    expect(
+      (screen.getByRole('checkbox', { name: 'Fill this competency: Cost and reliability' }) as HTMLInputElement)
+        .checked,
+    ).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Fill the scorecard' }));
+    expect(fake.fill).toHaveBeenCalledWith({
+      interviewId: '0190d4a2-0000-7000-9000-000000000060',
+      summaryId: 's-1',
+      competencyIds: [RETRIEVAL],
+    });
+    await waitFor(() =>
+      expect(
+        (within(rating('Retrieval and evaluation')).getByRole('radio', { name: 'Clearly shown' }) as HTMLInputElement)
+          .checked,
+      ).toBe(true),
+    );
+    const notes = screen.getAllByLabelText('What you saw or heard') as HTMLTextAreaElement[];
+    expect(notes.map((n) => n.value)).toEqual([filledNote, 'My own note.']);
+    expect(
+      (within(rating('Cost and reliability')).getByRole('radio', { name: 'Strongly shown' }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    expect(
+      screen.getByText(
+        'Your scorecard is filled from the summary. Check each rating and note, then submit the scorecard.',
+      ),
+    ).toBeTruthy();
+    // Nothing was submitted: the interviewer still submits the scorecard (AGENTS.md 1.5).
+    expect(fake.submit).not.toHaveBeenCalled();
+    await waitFor(() => expect(fake.save).toHaveBeenCalled(), { timeout: 3000 });
   });
 });
 

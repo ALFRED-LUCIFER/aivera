@@ -64,25 +64,5 @@ export function summaryStore(tx: Tx): SummaryStore {
         : inArray(summaryProposals.competencyId, [...competencyIds]);
       await tx.update(summaryProposals).set({ status }).where(and(scope, which));
     },
-    async appliedCompetencies(workspaceId, interviewId) {
-      const rows = await tx
-        .selectDistinct({ competencyId: summaryProposals.competencyId })
-        .from(summaryProposals)
-        .innerJoin(
-          meetingSummaries,
-          and(
-            eq(meetingSummaries.id, summaryProposals.summaryId),
-            eq(meetingSummaries.workspaceId, summaryProposals.workspaceId),
-          ),
-        )
-        .where(
-          and(
-            eq(summaryProposals.workspaceId, workspaceId),
-            eq(meetingSummaries.interviewId, interviewId),
-            eq(summaryProposals.status, 'applied'),
-          ),
-        );
-      return rows.map((r) => r.competencyId);
-    },
   };
 }

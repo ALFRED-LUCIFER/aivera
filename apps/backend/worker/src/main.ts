@@ -280,7 +280,8 @@ const evidenceHandlers: NonNullable<(typeof CONSUMERS)[string]> = [];
 // Rate-limited reads and AI work held back by the daily budget are scheduled with the relay's sender: the worker-only
 // identity holding Data Sender (infra/modules/messaging.bicep); the app identity, shared with the web app, stays receive-only.
 const scheduler = createScheduler(senderFor);
-// The meeting-summary analysis (AIV-P1-115) proposes evidence changes for a person to confirm; it applies nothing.
+// The meeting-summary analysis (AIV-P1-115, AIV-P2-097) proposes ratings a person may fill the scorecard draft with; it
+// applies nothing.
 // Names are read only to remove them from the summary before the model sees it.
 const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display names only' });
 (CONSUMERS[SUMMARY_QUEUE] ??= []).push(

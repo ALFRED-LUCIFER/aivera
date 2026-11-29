@@ -1,42 +1,39 @@
 'use client';
 
 import { useTranslations } from '@credalent/i18n/react';
-import { SUMMARY_MAX_CHARS, type SummaryPreview } from '@credalent/interviews';
+import { lowersEvidence, SUMMARY_MAX_CHARS } from '@credalent/interviews';
 import {
   Button,
   Card,
   Checkbox,
   EvidenceHighlight,
+  FilePicker,
   Label,
   PreviewBanner,
   SuccessBanner,
   Textarea,
-  ValueBasis,
 } from '@credalent/ui';
 import type { SummaryErrorKey, SummaryPanel, SummaryProposal } from '../domain/summary.ts';
 
-// AIV-P1-115: the "Meeting summary" panel at the foot of the interview scorecard's left column.
-// The summary box has no artboard (the ticket lists it); the preview is the shared preview-confirm card, and its
-// wording ("<Competency>: Supporting to Medium", "Evidence score 55 to 61, out of 100", "logged with your name, the time and your
-// note") is the Interview artboard's "Effect on the assessment" card (docs/01-design/artboards/Interview.dc.html).
-// Deviations, each for the ticket, a rule or the shared components:
-// - the box, its count, its note and "Analyse summary" are drawn from the scorecard's own note field (Label, Textarea,
-//   meta text): there is no artboard to port;
+// AIV-P1-115, AIV-P2-097: the "Meeting summary" panel at the foot of the interview scorecard's left column. A pasted
+// summary or an uploaded call transcript fills the scorecard draft, which the interviewer edits and submits: the one
+// path that scores an interview. The panel has no artboard (the tickets list it); the proposals sit in the shared
+// preview-confirm card. Deviations, each for the ticket, a rule or the shared components:
+// - the box, its count, its note, the upload and "Analyse summary" are drawn from the scorecard's own note field (Label,
+//   Textarea, meta text) and the shared FilePicker: there is no artboard to port;
 // - "Analyse summary" is a default button, not a primary one: the page's primary button is "Submit scorecard", and
-//   while the preview card is open its "Apply" is, with "Submit scorecard" a default button (one primary button per
-//   view, DESIGN.md);
-// - "Effect on the assessment" is the preview card's title, inline at the foot of the left column, not a card in the
-//   right column: the right column is the scorecard's (its live preview is AIV-P2-005, #119);
-// - each change has an include checkbox and its own reason field (the ticket), which the artboard's card has not; a
-//   change that lowers the evidence starts unticked with a note saying so (AIV-P1-138), which the artboard has not;
-// - the quoted excerpt is highlighted only on a proposal that changes something: the highlighter marks the evidence a
-//   change cites, and "no change" cites none (AGENTS.md 4, DESIGN.md);
-// - "Evidence score 55 to 61, out of 100" carries two basis markers, "Before: Observed" and "After: Projection" (AGENTS.md 1.7);
-// - the numbers are the assessment's own preview (the scoring formula), not the artboard's illustrative 55 to 61;
+//   while the preview card is open its "Fill the scorecard" is, with "Submit scorecard" a default button (one primary
+//   button per view, DESIGN.md);
+// - each competency has an include checkbox: one that lowers the evidence, or that the interviewer already rated, starts
+//   unticked with a note saying so (AIV-P1-138, AIV-P2-097);
+// - the quoted excerpt is highlighted only for a competency the summary covers: the highlighter marks the words a
+//   rating cites, and "not covered" cites none (AGENTS.md 4, DESIGN.md);
 // - Escape does not decline, anywhere in the card: declining discards the proposals for good, so it takes the
 //   "Decline" button (the shared card cancels on Escape, which suits a preview that can simply be opened again);
 // - "Analysing the summary…", "Waiting for tomorrow's AI allowance…", "The summary could not be analysed…" and
-//   "Unusual content in this summary" are the ticket's states; the artboard draws none.
+//   "Unusual content in this summary" are the ticket's states.
+// shortcut: a .docx transcript is not read (Teams, Zoom and Meet all export .vtt or .txt); add it if pilot
+// interviewers ask, with a parser on the server.
 
 export type MeetingSummaryView = {
   panel: SummaryPanel;
@@ -44,16 +41,13 @@ export type MeetingSummaryView = {
   error: SummaryErrorKey | null;
   busy: boolean;
   included: string[];
-  reasons: Record<string, string>;
-  preview: SummaryPreview | null;
-  reasonMissing: boolean;
+  rated: ReadonlySet<string>;
   onText: (text: string) => void;
+  onFile: (file: File) => void;
   onAnalyse: () => void;
   onInclude: (competencyId: string, on: boolean) => void;
-  onReason: (competencyId: string, reason: string) => void;
-  onApply: () => Promise<void>;
+  onFill: () => Promise<void>;
   onDecline: () => void;
-  onRetryPreview: () => void;
 };
 
 export function MeetingSummary({ view }: { view: MeetingSummaryView }) {
@@ -80,7 +74,9 @@ export function MeetingSummary({ view }: { view: MeetingSummaryView }) {
             ? t(`interviewSummary.${status}`)
             : ''}
         </output>
-        <SuccessBanner>{status === 'applied' ? t('interviewSummary.applied') : undefined}</SuccessBanner>
+        <SuccessBanner>
+          {status === 'filled' || status === 'applied' ? t(`interviewSummary.${status}`) : undefined}
+        </SuccessBanner>
         {summary?.unusual && status !== 'failed' && status !== 'refused' && (
           <p className="text-meta font-semibold text-text">{t('interviewSummary.unusual')}</p>
         )}
@@ -90,7 +86,7 @@ export function MeetingSummary({ view }: { view: MeetingSummaryView }) {
           </p>
         )}
         {status === 'proposed' && summary ? (
-          <Proposals view={view} proposals={summary.proposals} unavailable={summary.previewUnavailable} />
+          <Proposals view={view} proposals={summary.proposals} />
         ) : (
           !waitingOnWorker && <SummaryBox view={view} />
         )}
@@ -104,6 +100,13 @@ function SummaryBox({ view }: { view: MeetingSummaryView }) {
   const over = view.text.trim().length > SUMMARY_MAX_CHARS;
   return (
     <div className="flex flex-col gap-2">
+      <FilePicker
+        label={t('interviewSummary.upload')}
+        hint={t('interviewSummary.uploadHint')}
+        accept=".txt,.vtt,text/plain,text/vtt"
+        disabled={view.busy}
+        onSelect={([file]) => file && view.onFile(file)}
+      />
       <Label htmlFor="meeting-summary-text">{t('interviewSummary.label')}</Label>
       <Textarea
         id="meeting-summary-text"
@@ -114,7 +117,7 @@ function SummaryBox({ view }: { view: MeetingSummaryView }) {
         onChange={(event) => view.onText(event.target.value)}
       />
       <p id="meeting-summary-count" className="text-meta text-text-2 tabular-nums">
-        {t('interviewSummary.count', { count: view.text.trim().length })}
+        {t('interviewSummary.count', { count: view.text.trim().length, max: SUMMARY_MAX_CHARS })}
       </p>
       <p id="meeting-summary-note" className="text-meta text-text-2">
         {t('interviewSummary.redacted')}
@@ -128,18 +131,9 @@ function SummaryBox({ view }: { view: MeetingSummaryView }) {
   );
 }
 
-function Proposals({
-  view,
-  proposals,
-  unavailable,
-}: {
-  view: MeetingSummaryView;
-  proposals: SummaryProposal[];
-  unavailable: boolean;
-}) {
+function Proposals({ view, proposals }: { view: MeetingSummaryView; proposals: SummaryProposal[] }) {
   const t = useTranslations();
   const count = view.included.length;
-  const { preview } = view;
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- takes no input: it only keeps Escape from the card, where it would decline
     <div
@@ -148,15 +142,15 @@ function Proposals({
       }}
     >
       <PreviewBanner
-        title={t('interviewSummary.effect')}
-        consequence={t('interviewSummary.logged')}
-        confirmLabel={t('interviewSummary.apply', { count })}
-        pendingLabel={t('interviewSummary.applying')}
-        confirmDisabled={count === 0 || !preview || view.reasonMissing || view.busy}
+        title={t('interviewSummary.fillTitle')}
+        consequence={t('interviewSummary.fillConsequence')}
+        confirmLabel={t('interviewSummary.fill')}
+        pendingLabel={t('interviewSummary.filling')}
+        confirmDisabled={count === 0 || view.busy}
         cancelLabel={t('interviewSummary.decline')}
         footer={t('interviewSummary.footer')}
-        errorMessage={t('interviewSummary.notApplied')}
-        onConfirm={view.onApply}
+        errorMessage={t('interviewSummary.notFilled')}
+        onConfirm={view.onFill}
         onCancel={view.onDecline}
       >
         <ul className="flex flex-col gap-4">
@@ -166,27 +160,7 @@ function Proposals({
             </li>
           ))}
         </ul>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {unavailable ? (
-            <>
-              <span>{t('interviewSummary.previewUnavailable')}</span>
-              <Button size="compact" disabled={view.busy} onClick={view.onRetryPreview}>
-                {t('interviewSummary.tryAgain')}
-              </Button>
-            </>
-          ) : preview && count > 0 ? (
-            <>
-              <span className="font-semibold tabular-nums">
-                {t('interviewSummary.backedScore', preview.backedScore)}
-              </span>
-              <ValueBasis basis="observed" label={t('interviewSummary.before')} />
-              <ValueBasis basis="projection" label={t('interviewSummary.after')} />
-            </>
-          ) : (
-            count === 0 && <span className="text-text-2">{t('interviewSummary.nothingIncluded')}</span>
-          )}
-        </div>
-        {view.reasonMissing && <p className="mt-2 text-meta text-text">{t('interviewSummary.reasonNeeded')}</p>}
+        {count === 0 && <p className="mt-4 text-text-2">{t('interviewSummary.nothingIncluded')}</p>}
       </PreviewBanner>
     </div>
   );
@@ -194,65 +168,38 @@ function Proposals({
 
 function Proposal({ view, proposal }: { view: MeetingSummaryView; proposal: SummaryProposal }) {
   const t = useTranslations();
-  const { competencyId, name, change, excerpt } = proposal;
-  if (!change)
-    return (
-      <>
-        <span>
-          {t(proposal.finding === 'not_mentioned' ? 'interviewSummary.notCovered' : 'interviewSummary.noChange', {
-            name,
-          })}
-        </span>
-        {excerpt && <q className="text-meta text-text-2">{excerpt}</q>}
-      </>
-    );
-  const strength = (value: typeof change.from) =>
-    value ? t(`rubric.strength.${value}`) : t('interviewSummary.noEvidence');
-  const included = view.included.includes(competencyId);
-  const reasonId = `summary-reason-${competencyId}`;
-  const lowersId = `summary-lowers-${competencyId}`;
+  const { competencyId, name, finding, excerpt } = proposal;
+  if (finding === 'not_mentioned' || !excerpt) return <span>{t('interviewSummary.notCovered', { name })}</span>;
+  const lowers = lowersEvidence(finding);
+  const rated = view.rated.has(competencyId);
+  const noteId = `summary-note-${competencyId}`;
   return (
     <div className="flex flex-col gap-2">
       <span className="font-semibold">
-        {change.from === change.to
-          ? t('interviewSummary.stays', { name, strength: strength(change.to) })
-          : t('interviewSummary.change', { name, from: strength(change.from), to: strength(change.to) })}
+        {t('interviewSummary.rating', { name, rating: t(`scorecard.ratings.${finding}`) })}
       </span>
-      {excerpt && (
-        <q className="text-body text-text">
-          <EvidenceHighlight
-            text={excerpt}
-            citations={[{ start: 0, end: excerpt.length, sourceId: competencyId }]}
-            markLabel={t('candidateProfile.markLabel')}
-          />
-        </q>
-      )}
-      {proposal.alreadyChanged && <span className="text-meta text-text-2">{t('interviewSummary.alreadyChanged')}</span>}
-      {proposal.lowers && (
-        <span id={lowersId} className="text-meta text-text">
-          {t('interviewSummary.lowers')}
+      <q className="text-body text-text">
+        <EvidenceHighlight
+          text={excerpt}
+          citations={[{ start: 0, end: excerpt.length, sourceId: competencyId }]}
+          markLabel={t('candidateProfile.markLabel')}
+        />
+      </q>
+      {(lowers || rated) && (
+        <span id={noteId} className="text-meta text-text">
+          {[lowers && t('interviewSummary.lowers'), rated && t('interviewSummary.alreadyRated')]
+            .filter(Boolean)
+            .join(' ')}
         </span>
       )}
       <Checkbox
         label={t('interviewSummary.include')}
         aria-label={`${t('interviewSummary.include')}: ${name}`}
-        aria-describedby={proposal.lowers ? lowersId : undefined}
-        checked={included}
+        aria-describedby={lowers || rated ? noteId : undefined}
+        checked={view.included.includes(competencyId)}
         disabled={view.busy}
         onChange={(event) => view.onInclude(competencyId, event.target.checked)}
       />
-      {included && (
-        <>
-          <Label htmlFor={reasonId}>{t('interviewSummary.reason', { name })}</Label>
-          <Textarea
-            id={reasonId}
-            rows={2}
-            maxLength={1000}
-            value={view.reasons[competencyId] ?? ''}
-            onChange={(event) => view.onReason(competencyId, event.target.value)}
-          />
-        </>
-      )}
     </div>
   );
 }

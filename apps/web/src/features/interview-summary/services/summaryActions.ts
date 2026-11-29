@@ -1,6 +1,6 @@
 'use server';
 
-import { InterviewError, summaryTextSchema, type SummaryPreview } from '@credalent/interviews';
+import { InterviewError, summaryTextSchema, type ScorecardDraft } from '@credalent/interviews';
 import { log } from '@credalent/observability';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { forbidden, notFound, unstable_rethrow } from 'next/navigation';
@@ -8,19 +8,19 @@ import { z } from 'zod';
 import { getInterviews } from '@/server/interviews';
 import { inActiveWorkspace } from '@/server/workspace';
 import {
-  applyInput,
   declineInput,
   errorKey,
-  previewInput,
+  fillInput,
   submitInput,
   type SummaryErrorKey,
   type SummaryOutcome,
+  type SummaryPanel,
 } from '../domain/summary.ts';
 import { panelOf } from './loadSummary.ts';
 
-// The meeting-summary panel's actions (AIV-P1-115). The interviews module authorises each on the stored interview's
-// job: its interviewer, or an admin or recruiter; anyone else gets the 403 page and nothing is stored or applied. An
-// interview or summary the workspace does not have, or a malformed input, is not found.
+// The meeting-summary panel's actions (AIV-P1-115, AIV-P2-097). The interviews module authorises each on the stored
+// interview's job: who holds its scorecard (its interviewer or an admin); anyone else gets the 403 page and nothing is
+// stored or filled. An interview or summary the workspace does not have, or a malformed input, is not found.
 
 const NOT_FOUND = ['interview_not_found', 'summary_not_found'];
 
@@ -56,7 +56,7 @@ const panelAfter = async (ctx: WorkspaceContext, interviewId: string): Promise<S
 
 /**
  * Stores the pasted summary and queues its analysis on the worker. It changes no score, evidence or stage: the worker
- * only proposes, and nothing applies until a person confirms (AGENTS.md 1.5).
+ * only proposes, and nothing is filled until a person confirms (AGENTS.md 1.5).
  */
 export async function submitSummary(input: unknown): Promise<SummaryOutcome> {
   const parsed = submitInput.safeParse(input);
@@ -80,36 +80,31 @@ export async function refreshSummary(input: unknown): Promise<SummaryOutcome | n
   });
 }
 
-/** The backed score before and after for the ticked changes. Writes nothing. */
-export async function previewSummary(
+/**
+ * Writes the ticked proposals into the interviewer's scorecard draft (AIV-P2-097) and answers the draft as stored with
+ * the panel; the draft is null when the summary was already decided, and nothing was written. It changes no score, evidence or stage: the scorecard submit is what scores (AGENTS.md 1.5).
+ */
+export async function fillScorecard(
   input: unknown,
-): Promise<{ preview: SummaryPreview } | { error: SummaryErrorKey }> {
-  const parsed = previewInput.safeParse(input);
+): Promise<{ panel: SummaryPanel; draft: ScorecardDraft | null } | { error: SummaryErrorKey }> {
+  const parsed = fillInput.safeParse(input);
   if (!parsed.success) notFound();
-  const { summaryId, competencyIds } = parsed.data;
-  return run('preview meeting summary', async (ctx) => ({
-    preview: await getInterviews().previewSummaryProposals(ctx, summaryId, competencyIds),
-  }));
-}
-
-/** Applies the changes the person confirmed, each with their reason: the only action here that changes a score. */
-export async function applySummary(input: unknown): Promise<SummaryOutcome> {
-  const parsed = applyInput.safeParse(input);
-  if (!parsed.success) notFound();
-  const { interviewId, summaryId, previewId, changes } = parsed.data;
-  return run('apply meeting summary', async (ctx) => {
-    await getInterviews()
-      .applySummaryProposals(ctx, summaryId, { previewId, changes })
+  const { interviewId, summaryId, competencyIds } = parsed.data;
+  return run('fill scorecard from meeting summary', async (ctx) => {
+    const draft = await getInterviews()
+      .fillScorecardFromSummary(ctx, summaryId, competencyIds)
       .catch((error: unknown) => {
-        // Already decided (a retry after the apply committed, or a decline in another tab): show the panel as stored.
+        // Already decided (a fill in another tab, or a decline): show the panel as stored and leave the form alone.
         // Thrown before anything is written, so the transaction is still good to read in.
         if (!(error instanceof InterviewError && error.code === 'summary_decided')) throw error;
+        return null;
       });
-    return panelAfter(ctx, interviewId);
+    const after = await panelAfter(ctx, interviewId);
+    return 'panel' in after ? { ...after, draft } : after;
   });
 }
 
-/** Declines every proposal: nothing is applied and the summary stays on the interview. */
+/** Declines every proposal: nothing is filled and the summary stays on the interview. */
 export async function declineSummary(input: unknown): Promise<SummaryOutcome> {
   const parsed = declineInput.safeParse(input);
   if (!parsed.success) notFound();

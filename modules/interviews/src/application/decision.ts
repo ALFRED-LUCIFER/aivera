@@ -6,7 +6,7 @@ import type { DecisionPorts } from './summary.ts';
 export const refusedByAssessment = (error: unknown) => error instanceof Error && error.name === 'ScoreChangeError';
 
 /**
- * How a person's confirmed word on an interview ends, a meeting summary's (AIV-P1-115) or a scorecard's (AIV-P2-006):
+ * How a submitted scorecard ends (AIV-P2-006; a meeting summary fills the draft and no longer applies, AIV-P2-097):
  * its write-up recorded as evidence (none to record, nothing recorded), then the previewed ratings applied through
  * the assessment's audited command, whose snapshot and audit entries are the transaction's last statements (AGENTS.md
  * 3.6). The snapshot it leaves; the assessment's refusal is "Preview the change again".
