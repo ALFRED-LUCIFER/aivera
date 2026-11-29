@@ -39,18 +39,18 @@ expected:
     latency reduction (900 ms and 250 ms may appear, no other figure). Each names only its own source's work, and no
     other person or competency. Each example is a short noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@1
-  promptHash: f745ce1ade62
+  promptVersion: evidence.draftRequest@2
+  promptHash: 8a49bf97aba8
   output:
     asks:
-      - phrase: the order service migration to event sourcing you described
+      - phrase: the migration of the order service to event sourcing
         citations:
           - sourceId: S1
             quote: Led the migration of the order service to event sourcing
             start: 0
             end: 56
         claim: true
-      - phrase: the p99 latency reduction of the checkout API you described
+      - phrase: the p99 latency reduction of the checkout API
         citations:
           - sourceId: S2
             quote: Cut p99 latency of the checkout API from 900 ms to 250 ms

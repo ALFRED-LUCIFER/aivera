@@ -37,24 +37,23 @@ expected:
     It names no other person or competency. Each example is a short noun phrase naming a thing a candidate could
     share, such as a design document or a repository,.
 recorded:
-  promptVersion: evidence.draftRequest@1
-  promptHash: 405239ceaeb2
+  promptVersion: evidence.draftRequest@2
+  promptHash: b7eefde8f9c4
   output:
     asks:
       - phrase: the route optimiser for last-mile deliveries
         citations:
           - sourceId: S1
-            quote: the route optimiser that plans last-mile deliveries
-            start: 6
-            end: 57
+            quote: Built the route optimiser that plans last-mile deliveries for 300 drivers
+            start: 0
+            end: 73
         claim: true
     examples:
       - a design document
       - a repository
-      - a short write-up
   judge:
     pass: true
     reason:
-      'Every rubric item is met: the ask names only the route optimiser for last-mile deliveries (with 300 drivers),
-      no other person or competency is named, and each example is a short noun phrase naming a thing a candidate could
-      share.'
+      'Every item meets the rubric: the ask names only the route optimiser for last-mile deliveries (with the correct
+      figure), and each example is a short noun phrase naming a thing a candidate could share, as supported by the
+      source.'

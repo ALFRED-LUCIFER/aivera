@@ -10,7 +10,7 @@ import { asksProtectedTrait } from './assessment.suggestQuestions.ts';
 // eval set (evals/evidence.draftRequest/). A person reads, edits and sends it (AGENTS.md 1.5).
 
 /** Bump with any change to the system prompt, the prompt or the schema. */
-export const DRAFT_REQUEST_VERSION = 'evidence.draftRequest@1';
+export const DRAFT_REQUEST_VERSION = 'evidence.draftRequest@2';
 
 const MAX_PHRASE_WORDS = 12;
 const MAX_EXAMPLE_WORDS = 5;
@@ -27,7 +27,9 @@ export const DRAFT_REQUEST_SYSTEM = [
   'Then examples, once for the whole request: two or three kinds of thing the candidate could share, each a noun phrase',
   `of at most ${MAX_EXAMPLE_WORDS} words with its article, such as "a dashboard export", "a document" and "a short write-up".`,
   'Name only the work the sources state: no other work, skill, competency or employer, and no person or candidate,',
-  'not even one a source names ("the saga library you wrote", never "you wrote with" anyone), no figure a',
+  'not even one a source names: drop the name and every word joining it ("the saga library you wrote", never "you',
+  'wrote with" anyone, never "you and" anyone, never a name\'s possessive). An answer whose phrase or example holds a',
+  "word of a person's name a source gives is rejected. Write no figure a",
   'source does not state, and never judge the claim, the candidate or their chances. Never call anything verified',
   'or proven. Never write a placeholder such as [CANDIDATE] or [EMAIL_1]. Never mention age, nationality, religion,',
   'family, health, gender or any other personal trait.',
@@ -39,6 +41,19 @@ const rule = (reason: string) => ({ params: { reason } });
 const PLACEHOLDER = /\[[A-Z_0-9]+\]/;
 const THING = /^(?:an?|the|some|your)\s+\p{L}/iu;
 const JUDGEMENT = /\b(?:verified|proven|confirmed)\b/i;
+
+// Two or more capitalised words mid-sentence, not after an article or a possessive: a person, team or employer a
+// source names ("with Arjun Menon", "ahead of Sara Al Qahtani"), never the thing it describes ("a Gulf Arabic
+// evaluation set"). The candidate's own name reaches the model as [CANDIDATE], which `placeholder` refuses.
+// shortcut: a name at a sentence's start, one word long or lower-cased is not caught, and a product name after a verb
+// ("used Apache Kafka") is, so that draft falls back to the template; widen from pilot sources if either matters.
+const NAMED =
+  /(?<=[\p{Ll}\d,;:)]\s+)(?<!\b(?:a|an|the|our|my|your|their|his|her|its|this|that|these|those)\s+)\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)+/gu;
+/** Every word of a name the sources state, as written (AIV-P1-038: an ask names no person, #102). */
+export const namedWords = (texts: readonly string[]) =>
+  new Set(texts.flatMap((text) => [...text.matchAll(NAMED)].flatMap(([run]) => run.split(/\s+/))));
+const namesOne = (text: string, names: ReadonlySet<string>) =>
+  (text.match(/\p{L}+/gu) ?? []).some((word) => names.has(word));
 
 const short = (max: number) =>
   z
@@ -52,11 +67,13 @@ const short = (max: number) =>
 /**
  * One ask per item, in order, the ask at position i citing only the item shown as S(i+1): an answer that leaves one
  * out, adds one or cites another item is rejected whole, never trimmed (AGENTS.md 3.7), and the caller shows its
- * template. A label listed for no item is left to the citation check (`unknown_citation`). Every property is required
- * (Azure strict mode).
+ * template. So is one whose phrase or example carries a word of a name the sources state (`names_person`). A label
+ * listed for no item is left to the citation check (`unknown_citation`). Every property is required (Azure strict mode).
  */
-export const draftRequestSchema = (items: number) =>
-  z
+export const draftRequestSchema = (sources: readonly Pick<Source, 'text'>[]) => {
+  const items = sources.length;
+  const names = namedWords(sources.map((s) => s.text));
+  return z
     .object({
       asks: z.array(cited(z.object({ phrase: short(MAX_PHRASE_WORDS) }))),
       // A noun phrase with its article: live, @1 once returned JSON punctuation here.
@@ -65,7 +82,11 @@ export const draftRequestSchema = (items: number) =>
         .min(2)
         .max(3),
     })
-    .superRefine(({ asks }, ctx) => {
+    .superRefine(({ asks, examples }, ctx) => {
+      const named = (path: (string | number)[]) =>
+        ctx.addIssue({ code: 'custom', path, message: 'names_person', params: { reason: 'names_person' } });
+      asks.forEach(({ phrase }, i) => namesOne(phrase, names) && named(['asks', i, 'phrase']));
+      examples.forEach((example, i) => namesOne(example, names) && named(['examples', i]));
       if (asks.length !== items)
         ctx.addIssue({ code: 'custom', path: ['asks'], message: 'ask_count', params: { reason: 'ask_count' } });
       asks.forEach(({ citations }, i) =>
@@ -80,6 +101,7 @@ export const draftRequestSchema = (items: number) =>
         }),
       );
     });
+};
 
 /**
  * The whole request but its workspace and identifiers, so the evidence module and the eval runner send the same thing:
@@ -91,6 +113,6 @@ export const draftRequestRequest = (sources: readonly Source[]) => ({
   promptVersion: DRAFT_REQUEST_VERSION,
   system: DRAFT_REQUEST_SYSTEM,
   prompt: `Draft the asks of an evidence request for the ${sources.length === 1 ? 'one open claim' : `${sources.length} open claims`} below.`,
-  schema: draftRequestSchema(sources.length),
+  schema: draftRequestSchema(sources),
   sources,
 });

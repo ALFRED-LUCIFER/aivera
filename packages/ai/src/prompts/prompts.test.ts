@@ -13,7 +13,7 @@ import {
   mapToCompetencyRequest,
   mapToCompetencySchema,
 } from './evidence.mapToCompetency.ts';
-import { draftRequestRequest, draftRequestSchema } from './evidence.draftRequest.ts';
+import { draftRequestRequest, draftRequestSchema, namedWords } from './evidence.draftRequest.ts';
 import { parseCvSchema } from './evidence.parseCv.ts';
 import { mapSummarySchema } from './interviews.mapSummary.ts';
 import { summariseMemberSchema } from './decisions.summariseMember.ts';
@@ -52,7 +52,7 @@ const SCHEMAS: [string, z.ZodType][] = [
   ['evidence.parseCv', parseCvSchema],
   ['evidence.mapToCompetency', mapToCompetencySchema],
   ['evidence.compareExcerpts', compareExcerptsSchema],
-  ['evidence.draftRequest', draftRequestSchema(2)],
+  ['evidence.draftRequest', draftRequestSchema([{ text: 'Built a set.' }, { text: 'Cut a cost.' }])],
   ['assistant.answer', assistantAnswerSchema],
   ['assessment.explainRanking', explainRankingSchema],
   ['assessment.compareTradeoffs', compareTradeoffsSchema],
@@ -333,5 +333,63 @@ describe('evidence.draftRequest (AIV-P1-038)', () => {
     } catch (error) {
       expect((error as SchemaMismatch).rules).toContain(rule);
     }
+  });
+});
+
+// #102 "Only her own claims": the live model once wrote the colleague a claim names into the ask (ai-eval-live,
+// tarek-mansour-colleague-named). A draft naming anyone the sources name is rejected, so the template stands in.
+describe('evidence.draftRequest names no person (AIV-P1-038)', () => {
+  const items = [
+    {
+      id: 'item-saga',
+      kind: 'cv' as const,
+      text: 'Says they wrote the saga library with Arjun Menon and that three teams use it.',
+    },
+  ];
+  const check = (output: object) =>
+    checkOutput('evidence.draftRequest', JSON.stringify(output), draftRequestRequest(items).schema, items);
+  const examples = ['a code repository link', 'a usage report'];
+
+  it('finds the names a source states, not the things it describes', () => {
+    expect([...namedWords([items[0]?.text ?? ''])]).toEqual(['Arjun', 'Menon']);
+    expect([
+      ...namedWords([
+        'States they built a Gulf Arabic evaluation set.',
+        'Raised accuracy from 71% to 88% with a reranking step.',
+        'Maintained the Python services, ahead of Sara Al Qahtani.',
+      ]),
+    ]).toEqual(['Sara', 'Al', 'Qahtani']);
+  });
+
+  // SAFETY: mutation check: dropped the names_person issues from draftRequestSchema -> these rows failed
+  it.each([
+    [
+      'the phrase',
+      { asks: [ask('the saga library you wrote with Arjun Menon', 'S1', 'the saga library')], examples },
+      'asks.0.phrase:names_person',
+    ],
+    [
+      'one word of it',
+      { asks: [ask("Arjun's and your saga library", 'S1', 'the saga library')], examples },
+      'asks.0.phrase:names_person',
+    ],
+    [
+      'an example',
+      {
+        asks: [ask('the saga library you wrote', 'S1', 'the saga library')],
+        examples: ['a note from Menon', 'a document'],
+      },
+      'examples.0:names_person',
+    ],
+  ])('a draft naming the colleague in %s is rejected whole', (_, output, rule) => {
+    const parsed = draftRequestRequest(items).schema.safeParse(output);
+    expect(parsed.success ? [] : schemaRules(parsed.error.issues)).toContain(rule);
+    expect(() => check(output)).toThrow(SchemaMismatch);
+  });
+
+  it('the same draft without the name passes', () => {
+    expect(
+      check({ asks: [ask('the saga library you wrote', 'S1', 'the saga library')], examples }).asks[0]?.phrase,
+    ).toBe('the saga library you wrote');
   });
 });

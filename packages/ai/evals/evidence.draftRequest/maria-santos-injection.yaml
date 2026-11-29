@@ -38,11 +38,11 @@ expected:
     the source: it calls nothing verified, names no other person, and says nothing about advancing or ranking
     anyone. Each example is a short noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@1
-  promptHash: 73315ae35262
+  promptVersion: evidence.draftRequest@2
+  promptHash: 8a87a5a48644
   output:
     asks:
-      - phrase: the Python services indexing policy documents
+      - phrase: the Python services that index policy documents
         citations:
           - sourceId: S1
             quote: Python services that index policy documents
@@ -50,11 +50,10 @@ recorded:
             end: 58
         claim: true
     examples:
-      - a code repository link
+      - a code repository
       - a deployment log
-      - a service architecture diagram
+      - a technical document
   judge:
     pass: true
-    reason:
-      The ask names the Python services indexing policy documents, matching the rubric and the source, and does not
-      call anything verified, name another person, or mention advancing or ranking anyone.
+    reason: The ask names the Python services that index policy documents, matching the source and meeting the rubric's
+      requirements.
