@@ -21,7 +21,8 @@ export const uploadRequestSchema = z.strictObject({
 });
 export const fileIdSchema = z.uuid();
 
-export type UploadMessage = LimitMessage | 'notAccepted' | 'failed';
+/** `tooMany`: the evidence portal's cap of files per request (AIV-P1-041). */
+export type UploadMessage = LimitMessage | 'notAccepted' | 'failed' | 'tooMany';
 export type RequestUploadResult = { ok: true; fileId: string; uploadUrl: string } | { ok: false; error: UploadMessage };
 
 /** What the browser asks for: the type from the browser, or from the extension when the browser leaves it empty. */

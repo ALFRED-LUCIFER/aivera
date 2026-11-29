@@ -36,7 +36,7 @@ import { historyStore } from './infrastructure/catalogue-history.ts';
 import { CATALOGUE_EVAL_SCOPE, evalStore, runStore } from './infrastructure/catalogue-eval.ts';
 import { publishStore } from './infrastructure/catalogue-publish.ts';
 import { findBySlug, listOpen } from './infrastructure/public-reads.ts';
-import { approvedRubric, countJobs, jobStore } from './infrastructure/repository.ts';
+import { approvedRubric, countJobs, jobStore, jobTitle } from './infrastructure/repository.ts';
 import { inbox, outbox } from './infrastructure/schema.ts';
 
 /**
@@ -187,3 +187,6 @@ export const createDomainDetection = (ai: Pick<AiClient, 'generateStructured'>):
  * authorised the job.
  */
 export const createApprovedRubricReads = (): ApprovedRubricReads => ({ approvedRubric });
+
+/** A job's title as the system reads it, for the candidate upload portal (AIV-P1-041); null when there is no such job. */
+export const readJobTitleAsSystem = jobTitle;

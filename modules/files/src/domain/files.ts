@@ -85,7 +85,8 @@ export function parseQuarantineUrl(url: string): { owner: Owner; fileId: string 
   return { owner: kind === 'w' ? { workspaceId: ownerId } : { candidateAccountId: ownerId }, fileId };
 }
 
-export type FileErrorCode = LimitMessage | 'scanning_required' | 'not_found';
+/** `too_many`: the uploader reached its cap of files (the evidence portal's per request, AIV-P1-041). */
+export type FileErrorCode = LimitMessage | 'scanning_required' | 'not_found' | 'too_many';
 
 /** A refused file operation; `limits.*` codes are the uploader's message keys. Never carries the file's name. */
 export class FileError extends Error {

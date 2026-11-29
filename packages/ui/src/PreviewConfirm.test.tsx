@@ -269,6 +269,16 @@ describe('PreviewBanner', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it('a secondary action sits between Confirm and Cancel, and keyboard order follows it', async () => {
+    render(<Bulk secondaryAction={<a href="#portal">See what they will see</a>} />);
+    const region = screen.getByRole('region', { name: 'Preview: evidence request to 3 people' });
+    const order = [...region.querySelectorAll('button, a')].map((e) => e.textContent);
+    expect(order).toEqual(['Send 3 requests', 'See what they will see', 'Cancel']);
+    screen.getByRole('button', { name: 'Send 3 requests' }).focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'See what they will see' }));
+  });
+
   it('its title is an h3, or an h2 when the page has no h2 above it', () => {
     render(<Bulk />);
     expect(screen.getByRole('heading', { level: 3, name: 'Preview: evidence request to 3 people' })).toBeTruthy();

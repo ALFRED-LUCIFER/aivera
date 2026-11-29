@@ -1,5 +1,5 @@
 import type { Tx } from '@credalent/db/client';
-import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, count, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { FileRecord, FileStore } from '../application/files.ts';
 import type { Owner } from '../domain/files.ts';
 import { file } from './schema.ts';
@@ -13,6 +13,13 @@ const ownedBy = (owner: Owner) =>
 export function fileStore(tx: Tx): FileStore {
   return {
     insert: async (record) => void (await tx.insert(file).values(record)),
+    async countUploads(owner, uploadedBy) {
+      const [found] = await tx
+        .select({ n: count() })
+        .from(file)
+        .where(and(ownedBy(owner), eq(file.uploadedBy, uploadedBy)));
+      return found?.n ?? 0;
+    },
     async names(owner, ids) {
       if (!ids.length) return new Map();
       const rows = await tx

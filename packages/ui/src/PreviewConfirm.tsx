@@ -21,6 +21,8 @@ export type PreviewConfirmProps = {
   confirmDisabled?: boolean;
   /** Omit to hide Edit. */
   editLabel?: string;
+  /** A link beside Confirm, such as "See what Sara will see" (the Candidate artboard); it changes nothing. */
+  secondaryAction?: ReactNode;
   cancelLabel: string;
   /** "Nothing changes until you confirm." */
   footer: ReactNode;
@@ -108,6 +110,7 @@ function PreviewBody({ cancelRef, ...p }: BodyProps) {
             {p.editLabel}
           </Button>
         )}
+        {p.secondaryAction}
         <Button ref={cancelRef} variant="ghost" disabled={p.pending} onClick={p.onCancel}>
           {p.cancelLabel}
         </Button>

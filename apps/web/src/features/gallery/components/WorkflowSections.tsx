@@ -4,6 +4,7 @@ import {
   AssistantDrawer,
   BulkActionBar,
   Button,
+  buttonClassName,
   Checkbox,
   DataTable,
   FilterTabs,
@@ -146,6 +147,11 @@ export function WorkflowSections(c: WorkflowProps) {
             errorMessage={p.error}
             onConfirm={c.onBannerConfirm}
             onCancel={noop}
+            secondaryAction={
+              <a href="#preview" className={buttonClassName()}>
+                {p.secondary}
+              </a>
+            }
           >
             {p.bulkBody}
             <Checkbox label={p.followUp} defaultChecked />

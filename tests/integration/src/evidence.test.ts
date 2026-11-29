@@ -160,6 +160,7 @@ describe('Migrations', () => {
         'repository_skill_grade',
         'repository_skill_signal',
         'request',
+        'request_answer',
         'request_item',
         'source',
         'source_note',

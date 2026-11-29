@@ -1750,7 +1750,8 @@
     "uploading": "Uploading… {percent}%",
     "notAccepted": "We cannot use this file. Try a different file.",
     "failed": "The upload did not finish. Try again.",
-    "stillChecking": "Still checking this file…"
+    "stillChecking": "Still checking this file…",
+    "tooMany": "This request has taken as many files as it can. Share a link instead."
   },
   "addApplicants": {
     "open": "Add CVs",
@@ -2531,6 +2532,7 @@
     "consequenceMany": "{names} each get a message naming only their own open claims, with a link to a two-minute upload page.",
     "followUp": "Follow up automatically after 2 days, at most twice",
     "send": "{count, plural, one {Send request} other {Send # requests}}",
+    "seeWhat": "{named, select, yes {See what {firstName} will see} other {See what they will see}}",
     "sending": "Sending…",
     "cancel": "Cancel",
     "footer": "Nothing is sent until you choose Send request. Replies go to you.",
@@ -2557,5 +2559,37 @@
       "quoted": "“{text}”",
       "close": "A link or file is fine. Please remove anything confidential to your employer."
     }
+  },
+  "portal": {
+    "pageTitle": "Evidence request",
+    "header": "Evidence request · {jobTitle}",
+    "heading": "{named, select, yes {{firstName}, show us} other {Show us}} the work behind {count, plural, =1 {one thing} =2 {two things} =3 {three things} =4 {four things} =5 {five things} other {# things}} you told us",
+    "lead": "Anything you share is weighed as evidence for {jobTitle}. Sharing nothing does not remove you from consideration. Those points are simply discussed in the interview.",
+    "item": "{n}. {name}",
+    "itemUnnamed": "Item {n}",
+    "toldUs": "What you told us:",
+    "claimMark": "in your words",
+    "guidance": "A link to the work, a sample of it, or a short note on how you did it and what it changed.",
+    "link": "Link to the work",
+    "linkPlaceholder": "https://",
+    "tooLarge": "Files can be up to 20 MB.",
+    "checking": "Checking the file…",
+    "uploaded": "File uploaded.",
+    "interview": "I cannot share this. I would rather walk through it in the interview.",
+    "confidential": "Please remove anything confidential to your employer. Only the hiring team for this job sees what you share, and you can ask for it to be deleted.",
+    "send": "Send to the hiring team",
+    "sending": "Sending…",
+    "save": "Save and finish later",
+    "saving": "Saving…",
+    "saved": "Saved. Open the link in the email again to finish.",
+    "incomplete": "For each item, add a link or a file, or tick that you would rather walk through it in the interview.",
+    "invalid": "Something here could not be used. Check that each link starts with https:// and try again.",
+    "failed": "That did not go through. Try again in a moment.",
+    "limited": "Too many tries from here. Wait a minute, then try again.",
+    "gone": "This link has expired. Reply to the email and the recruiter will send a new one.",
+    "done": "{named, select, yes {Thank you, {firstName}.} other {Thank you.}} Your evidence has gone to the hiring team for {jobTitle}.",
+    "doneNext": "You will hear from the recruiter about next steps. You do not need to do anything else.",
+    "previewNote": "{named, select, yes {Preview: the page {firstName} sees from the link in the email.} other {Preview: the page the candidate sees from the link in the email.}} Nothing here is sent or saved.",
+    "answered": "Your evidence has already gone to the hiring team. You do not need to send it again."
   }
 }
