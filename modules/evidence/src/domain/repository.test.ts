@@ -4,6 +4,7 @@ import {
   authorshipExcerpt,
   authorshipShare,
   classifyAuthorship,
+  commitIdentityOf,
   detectTestsAndCi,
   isAuthoredBy,
   isGeneratedOnly,
@@ -203,5 +204,38 @@ describe('chooseProfileRepositories (AIV-P1-112)', () => {
         ownedRepo('not a repository name', 8),
       ]),
     ).toEqual(['newest', 'older']);
+  });
+});
+
+describe('commitIdentityOf (AIV-P1-180)', () => {
+  const byOwner: Commit = { sha: 'a1', authorLogin: 'Sara-Credalent-Example', authorEmail: null, message: 'test: add' };
+  const profileRead = { githubLogin: null, emails: [], via: 'cv_profile' as const };
+  const allTheirs = {
+    totalCommits: 8,
+    authoredCommits: 8,
+    generatedOnlyCommits: 0,
+    generatedChecked: 8,
+    truncated: false,
+  };
+
+  it("measures a repository the CV's GitHub profile led to against its owner, and keeps the cap at Medium", () => {
+    const who = commitIdentityOf(profileRead, 'Sara-Credalent-Example');
+    expect(who).toEqual({ login: 'sara-credalent-example', emails: [] });
+    expect(isAuthoredBy(byOwner, who)).toBe(true);
+    // The stored login stays null (tests/integration github-profile-expansion asserts it), so mapping's `hasLogin` is
+    // false and all-theirs authorship still caps at Medium.
+    expect(strengthCapOf(classifyAuthorship(allTheirs), profileRead.githubLogin !== null)).toBe('medium');
+  });
+
+  it('uses the login the candidate supplied over the owner', () => {
+    const who = commitIdentityOf({ ...profileRead, githubLogin: 'omar-credalent-example' }, 'sara-credalent-example');
+    expect(who.login).toBe('omar-credalent-example');
+  });
+
+  it('never uses the owner for a repository linked directly with no login: only the emails match', () => {
+    // SAFETY: mutation check: `read.via === 'cv_profile' &&` removed (owner always used) -> this test failed.
+    const who = commitIdentityOf({ ...profileRead, via: null }, 'sara-credalent-example');
+    expect(who.login).toBeNull();
+    expect(isAuthoredBy(byOwner, who)).toBe(false);
   });
 });

@@ -431,14 +431,14 @@ describe('Scenario: No GitHub login supplied', () => {
 });
 
 describe('AIV-P1-112: a repository reached through a GitHub profile in a CV', () => {
-  it('stays "Authorship unclear" and capped at Medium; the owner login never counts as hers', async () => {
+  it("counts the profile owner's commits as hers (AIV-P1-180), yet stays capped at Medium", async () => {
     const maria = await person('Maria Santos');
     repos.set('maria-credalent-example/rag-notebook', {
       commits: [...commits(30, { email: maria.email }), ...commits(5, { login: 'maria-credalent-example' })],
     });
     const { view, items } = await read(maria, null, 'maria-credalent-example', 'rag-notebook', 'cv_profile');
     // SAFETY: mutation check: `strengthCapOf(cls, githubLogin !== null || read.via !== null)` in getRepositoryRead -> "stays 'Authorship unclear' and capped at Medium" failed (view.strengthCap was 'strong')
-    expect(view).toMatchObject({ via: 'cv_profile', authoredCommits: 30, totalCommits: 35, strengthCap: 'medium' });
+    expect(view).toMatchObject({ via: 'cv_profile', authoredCommits: 35, totalCommits: 35, strengthCap: 'medium' });
     expect(items).toMatchObject([{ strength: 'medium' }]);
     expect(items[0]?.limit).toMatch(/^Authorship unclear: no GitHub login supplied\. /);
     // AIV-P1-118: the profile's evidence read says how the repository was reached, for its source chip, and carries
