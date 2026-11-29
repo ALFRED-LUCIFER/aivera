@@ -13,18 +13,8 @@ const sender: Sender = {
 };
 const data: EvidenceRequestData = {
   jobTitle: 'Senior AI Engineer',
-  items: [
-    {
-      competency: 'Arabic and bilingual NLP',
-      claim: 'I built a Gulf Arabic evaluation set.',
-      ask: 'Send a link, a sample, or a short note on how you built it.',
-    },
-    {
-      competency: 'Cost and reliability',
-      claim: 'I cut cost per request by 40%.',
-      ask: 'Send a dashboard export, or a few lines on what you changed and how it was measured.',
-    },
-  ],
+  message:
+    'Hi Sara,\n\nCould you share anything that shows (1) the Gulf Arabic evaluation set you described and (2) the cost cut?\nA link or file is fine.',
   link: 'https://credalent.example/l/9fK2xQ7mT4vB',
   deleteUrl: 'https://credalent.example/l/delete-9fK2xQ',
 };
@@ -47,16 +37,17 @@ describe('evidence-request template', () => {
     await expect(text).toMatchFileSnapshot('__snapshots__/evidence-request.txt');
   });
 
-  it('renders the HTML: preheader, heading, the asks highlighted, one button with its copy link, footer', async () => {
+  it('renders the HTML: preheader, heading, the confirmed message, one button with its copy link, footer', async () => {
     const { html } = await renderEmail('evidence-request', data, ctx(false));
     expect(html).toMatch(/^<!DOCTYPE html/);
     expect(html).toContain('<html lang="en" dir="ltr">');
     expect(html).toContain('The recruiter would like to see more of your work.');
     expect(html).toContain('More evidence would help your application');
     expect(html).toContain('Sent by Layla Haddad at Gulf Talent Partners through Credalent');
-    // The highlighter marks the two asks (highlight.test.ts).
-    expect(html.match(/class="e-hl"/g)).toHaveLength(2);
-    expect(html).toContain(`background-color:${color.light.highlight}`);
+    // The message as confirmed, a paragraph per block and a line break per line; nothing in it highlighted.
+    expect(html).toContain('Hi Sara,');
+    expect(html).toContain('the cost cut?<br/>A link or file is fine.');
+    expect(html).not.toMatch(/<span class="e-hl"/);
     expect(html.match(/class="e-button"/g)).toHaveLength(1);
     expect(html.match(/href="https:\/\/credalent.example\/l\/9fK2xQ7mT4vB"/g)).toHaveLength(1);
     expect(html).toContain('Button not working? Copy this link:');
@@ -81,14 +72,11 @@ describe('evidence-request template', () => {
     expect(text.split('\n')[0]).toBe('Practice data: nothing here is a real person');
   });
 
-  it('leaves out "You said" for a competency without a claim', async () => {
-    const { text } = await renderEmail(
-      'evidence-request',
-      { ...data, items: [{ competency: 'Cost and reliability', ask: 'Send a dashboard export.' }] },
-      ctx(false),
-    );
-    expect(text).toContain('- Cost and reliability. *Send a dashboard export.*');
-    expect(text).not.toContain('You said');
+  it('leaves out the delete-data link until it exists (AIV-P2-090)', async () => {
+    const { deleteUrl: _none, ...withoutDelete } = data;
+    const { html, text } = await renderEmail('evidence-request', withoutDelete, ctx(false));
+    expect(html).not.toContain('Ask us to delete your data');
+    expect(text).not.toContain('Ask us to delete your data');
   });
 });
 
@@ -100,8 +88,8 @@ describe('evidence-request data schema', () => {
     expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual(['jobTitle']);
   });
 
-  it('refuses a link that is not https and an empty list', () => {
-    expect(evidenceRequestData.safeParse({ ...data, link: 'http://credalent.example/l/x' }).success).toBe(false);
-    expect(evidenceRequestData.safeParse({ ...data, items: [] }).success).toBe(false);
+  it('refuses a link that is not http(s) and an empty message', () => {
+    expect(evidenceRequestData.safeParse({ ...data, link: 'ftp://credalent.example/l/x' }).success).toBe(false);
+    expect(evidenceRequestData.safeParse({ ...data, message: '  ' }).success).toBe(false);
   });
 });

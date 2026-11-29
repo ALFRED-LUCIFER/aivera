@@ -41,6 +41,13 @@ export type DraftedAsks = { phrases: string[]; examples: string[] };
  */
 export type RequestDraft = { request: EvidenceRequestView; drafted: DraftedAsks | null };
 
+/** A sent request and its portal token, returned once (only its SHA-256 is stored). */
+export type SentRequest = { request: EvidenceRequestView; portalToken: string };
+/** Queues the candidate's email for a sent request, in the send's transaction. */
+export type QueueRequestEmail = (sent: SentRequest) => Promise<unknown>;
+/** One draft a person sends: the message they confirmed, their follow-up choice, and its email. */
+export type RequestSend = { requestId: string; message: string; followUp: boolean; queueEmail: QueueRequestEmail };
+
 /** The outcomes the system records after a person sent the request; "sent" is never one of them. */
 export type RequestOutcome = 'opened' | 'answered' | 'quiet';
 
@@ -48,13 +55,16 @@ export type RequestOutcome = 'opened' | 'answered' | 'quiet';
 export type RequestStore = {
   insert(request: EvidenceRequest, items: OpenClaim[]): Promise<void>;
   get(workspaceId: string, requestId: string): Promise<EvidenceRequestView | null>;
-  /** Moves `from` → `to` only if the status is still `from`; false when it changed meanwhile. */
+  /**
+   * Moves `from` → `to` only if the status is still `from`; false when it changed meanwhile. `sent` also stores what a
+   * person sent: the time, the message as shown and the follow-up count.
+   */
   setStatus(
     workspaceId: string,
     requestId: string,
     from: RequestStatus,
     to: RequestStatus,
-    sentAt?: Date,
+    sent?: { sentAt: Date; message: string; followUpMaxCount: number },
   ): Promise<boolean>;
   /** The candidate's open (not closed) request for the job, or null. */
   getOpen(workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
@@ -94,7 +104,7 @@ export type RequestPorts = {
 const DAY_MS = 86_400_000;
 
 // shortcut: requests are open to admins and recruiters (`candidate.create`), as evidence recording is; hiring owners
-// and interviewers reach them through an application's job once the inbox screens use them (AIV-P1-039).
+// and interviewers reach them through an application's job once the inbox screens use them (AIV-P1-021).
 export function requestUseCases(ports: RequestPorts) {
   const { storeFor, requestStoreFor, authorize, audit, publishRequestEvent, newToken, newId, now } = ports;
   const { mappingStoreFor, draftAsks, logDraftFailed } = ports;
@@ -109,6 +119,46 @@ export function requestUseCases(ports: RequestPorts) {
     const found = await requestStoreFor(ctx.tx).get(ctx.workspaceId, requestId);
     if (!found) throw new EvidenceError('request_not_found');
     return found;
+  };
+
+  const sendAll = async (ctx: WorkspaceContext, sends: RequestSend[]): Promise<SentRequest[]> => {
+    await authorize(ctx, 'candidate.create');
+    const requests = requestStoreFor(ctx.tx);
+    const done: { sent: SentRequest; entry: NewEntry }[] = [];
+    for (const { requestId, message, followUp, queueEmail } of sends) {
+      const found = await load(ctx, requestId);
+      if (!canMove(found.status, 'sent', 'user')) throw new EvidenceError('request_status');
+      const sentAt = now();
+      const { token, hash } = newToken();
+      const followUpMaxCount = followUp ? found.followUpMaxCount : 0;
+      // Compare-and-set from draft: of two racing sends only one moves the row, so only one email is queued.
+      if (
+        !(await requests.setStatus(ctx.workspaceId, requestId, 'draft', 'sent', { sentAt, message, followUpMaxCount }))
+      )
+        throw new EvidenceError('request_status');
+      await requests.insertToken(
+        ctx.workspaceId,
+        requestId,
+        hash,
+        new Date(sentAt.getTime() + PORTAL_TOKEN_DAYS * DAY_MS),
+        sentAt,
+      );
+      const request = { ...found, status: 'sent' as const, sentAt, message, followUpMaxCount };
+      await publishRequestEvent(ctx.tx, request, 'sent');
+      // SAFETY: "sent" only with its email queued in the same transaction; a failure here rolls the send back.
+      await queueEmail({ request, portalToken: token });
+      done.push({
+        sent: { request, portalToken: token },
+        entry: {
+          action: 'evidence_request.sent',
+          subject: { type: 'evidence_request', id: requestId },
+          before: { status: found.status },
+          after: { status: 'sent', followUpMaxCount },
+        },
+      });
+    }
+    for (const { entry } of done) await audit(ctx, entry);
+    return done.map(({ sent }) => sent);
   };
 
   return {
@@ -151,43 +201,30 @@ export function requestUseCases(ports: RequestPorts) {
     },
 
     /**
-     * A person sends the draft: it becomes "sent", a portal token is issued (stored hashed, valid 30 days) and
+     * A person sends the draft with the message they confirmed (stored as sent) and their follow-up choice (`false`:
+     * none, AIV-P1-040 reads it): it becomes "sent", a portal token is issued (stored hashed, valid 30 days) and
      * returned once, `EvidenceRequestSent.v1` is written, and `queueEmail` queues the candidate's email in `ctx.tx`.
      * They commit together: when queuing throws, nothing is saved and the request stays a draft, "Not sent", to send
-     * again (AIV-P2-063). Throws `EvidenceError('request_status')` for anything but a draft.
+     * again (AIV-P2-063). Throws `EvidenceError('request_status')` for anything but a draft, so a second send of the
+     * same request (a double click, a retry) sends nothing.
      */
     async sendRequest(
       ctx: WorkspaceContext,
       requestId: string,
-      queueEmail: (sent: { request: EvidenceRequestView; portalToken: string }) => Promise<unknown>,
-    ): Promise<{ request: EvidenceRequestView; portalToken: string }> {
-      await authorize(ctx, 'candidate.create');
-      const found = await load(ctx, requestId);
-      if (!canMove(found.status, 'sent', 'user')) throw new EvidenceError('request_status');
-      const sentAt = now();
-      const { token, hash } = newToken();
-      const requests = requestStoreFor(ctx.tx);
-      if (!(await requests.setStatus(ctx.workspaceId, requestId, 'draft', 'sent', sentAt)))
-        throw new EvidenceError('request_status');
-      await requests.insertToken(
-        ctx.workspaceId,
-        requestId,
-        hash,
-        new Date(sentAt.getTime() + PORTAL_TOKEN_DAYS * DAY_MS),
-        sentAt,
-      );
-      const request = { ...found, status: 'sent' as const, sentAt };
-      await publishRequestEvent(ctx.tx, request, 'sent');
-      // SAFETY: "sent" only with its email queued in the same transaction; a failure here rolls the send back.
-      await queueEmail({ request, portalToken: token });
-      await audit(ctx, {
-        action: 'evidence_request.sent',
-        subject: { type: 'evidence_request', id: requestId },
-        before: { status: found.status },
-        after: { status: 'sent' },
-      });
-      return { request, portalToken: token };
+      choice: { message: string; followUp: boolean },
+      queueEmail: QueueRequestEmail,
+    ): Promise<SentRequest> {
+      const [sent] = await sendAll(ctx, [{ requestId, ...choice, queueEmail }]);
+      // Unreachable: sendAll returns one result per send or throws; this only narrows the type.
+      if (!sent) throw new EvidenceError('request_status');
+      return sent;
     },
+
+    /**
+     * Several drafts sent in one transaction, each as `sendRequest` does, all or none: every audit entry is written
+     * after every other write, the last statements before commit (AGENTS.md 3.6).
+     */
+    sendRequests: (ctx: WorkspaceContext, sends: RequestSend[]): Promise<SentRequest[]> => sendAll(ctx, sends),
 
     /** A person closes the request. Audited. Throws `EvidenceError('request_status')` when it is already closed. */
     async closeRequest(ctx: WorkspaceContext, requestId: string): Promise<void> {

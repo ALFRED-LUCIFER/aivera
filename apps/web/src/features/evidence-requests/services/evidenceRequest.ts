@@ -1,12 +1,27 @@
 'use server';
 
-import { EvidenceError } from '@credalent/evidence';
+import { EvidenceError, portalPath, type RequestSend } from '@credalent/evidence';
+import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { log } from '@credalent/observability';
 import { ForbiddenError } from '@credalent/workspaces';
 import { forbidden, notFound, unstable_rethrow } from 'next/navigation';
 import { getEvidence } from '@/server/evidence';
-import { inActiveWorkspace } from '@/server/workspace';
-import { openInput, saveInput, type OpenOutcome, type SaveOutcome } from '../domain/request.ts';
+import { getJobs } from '@/server/jobs';
+import { getNotifications, senderFor } from '@/server/notifications';
+import { getCandidates } from '@/server/people';
+import { inActiveWorkspace, workspaceAction } from '@/server/workspace';
+import {
+  openInput,
+  saveInput,
+  sendInput,
+  sendsTemplateUnedited,
+  templateAsk,
+  type MessageText,
+  type OpenOutcome,
+  type SaveOutcome,
+  type SendInput,
+  type SendOutcome,
+} from '../domain/request.ts';
 
 const failed = (area: string, error: unknown) =>
   // The name only: an error's detail could repeat a claim or the message (AGENTS.md 1.2).
@@ -67,5 +82,82 @@ export async function saveEvidenceRequestMessage(input: unknown): Promise<SaveOu
     if (error instanceof ForbiddenError) forbidden();
     failed('evidence request edit failed', error);
     return { ok: false };
+  }
+}
+
+/** Thrown inside the send's transaction, so a refusal of any one request rolls back every request sent before it. */
+class Refused extends Error {
+  readonly outcome: Exclude<SendOutcome['status'], 'sent'>;
+  constructor(outcome: Refused['outcome']) {
+    super(outcome);
+    this.outcome = outcome;
+  }
+}
+
+const send = workspaceAction(
+  'candidate.create',
+  async (ctx, { requests, followUp }: SendInput): Promise<SendOutcome> => {
+    const email = getNotifications();
+    // Sending is off here (OUTBOUND, AIV-P1-165): the preview's Send is disabled, and the server queues nothing.
+    if (!email) throw new Refused('failed');
+    // The same strings the preview composed the template from, so the server sees what the person saw.
+    const t = await getTranslations(defaultLocale, defaultTimeZone);
+    const text: MessageText = (key, values) => t(`evidenceRequests.message.${key}`, values);
+    const sender = await senderFor(ctx);
+    const sends: RequestSend[] = [];
+    for (const { requestId, message } of requests) {
+      const request = await getEvidence().getRequest(ctx, requestId);
+      if (!request) throw new Refused('failed');
+      if (request.status !== 'draft') throw new Refused('alreadySent');
+      const job = await getJobs().getJob(ctx, request.jobId);
+      const person = await getCandidates().getPerson(ctx, request.candidateId);
+      if (!job || !person) throw new Refused('failed');
+      // SAFETY: the template quotes each claim as recorded (recruiter wording, maybe interview notes): never sent as it stands.
+      const claims = request.items.map((item) => item.claim);
+      if (sendsTemplateUnedited(message, templateAsk(text, job.title, claims))) throw new Refused('unedited');
+      // shortcut: the first email on record; let the recruiter choose when a pilot candidate has several.
+      const to = person.emails[0];
+      if (!to) throw new Refused('noEmail');
+      sends.push({
+        requestId,
+        message,
+        followUp,
+        queueEmail: ({ request: sent, portalToken }) =>
+          email.notifications.queueEmail(
+            { tx: ctx.tx, workspaceId: ctx.workspaceId },
+            {
+              template: 'evidence-request',
+              to,
+              causedBy: sent.id,
+              sender,
+              data: { jobTitle: job.title, message, link: `${email.origin}${portalPath(portalToken)}` },
+            },
+          ),
+      });
+    }
+    // One call, so every audit entry comes after every request's writes (AGENTS.md 3.6).
+    await getEvidence().sendRequests(ctx, sends);
+    return { status: 'sent', count: requests.length };
+  },
+  { input: sendInput },
+);
+
+/**
+ * "Send request" / "Send N requests" (AIV-P1-039), only from a person's confirm in the preview (AGENTS.md 1.5): each
+ * draft is sent with the message shown, its email queued through the outbox in the same transaction, and audited by the
+ * evidence module. All or none: one refusal sends nothing. A draft already sent (a double click, a retry) is never sent
+ * again. Admins and recruiters; anyone else gets the 403 page and nothing is queued.
+ */
+export async function sendEvidenceRequests(input: SendInput): Promise<SendOutcome> {
+  try {
+    return await send(input);
+  } catch (error) {
+    unstable_rethrow(error);
+    if (error instanceof Refused) return { status: error.outcome };
+    if (error instanceof ForbiddenError) forbidden();
+    // Two sends racing for one draft: the second finds it sent and sends nothing.
+    if (error instanceof EvidenceError && error.code === 'request_status') return { status: 'alreadySent' };
+    failed('evidence request send failed', error);
+    return { status: 'failed' };
   }
 }

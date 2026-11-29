@@ -6,21 +6,14 @@ import { z } from 'zod';
 /** The evidence request a recruiter confirmed (EEvidence artboard). Every field is shown to the candidate only. */
 export const evidenceRequestData = z.strictObject({
   jobTitle: z.string().min(1),
-  items: z
-    .array(
-      z.strictObject({
-        competency: z.string().min(1),
-        /** The candidate's own claim, quoted and highlighted as the cited evidence; optional. */
-        claim: z.string().min(1).optional(),
-        /** What would show it, in the recruiter's words. */
-        ask: z.string().min(1),
-      }),
-    )
-    .min(1),
-  /** The candidate's upload page: an opaque id and a signed token only (AGENTS.md 1.2). */
-  link: z.url({ protocol: /^https$/ }),
+  /** The message exactly as the recruiter confirmed it in the preview (AIV-P1-039): the candidate sees only this. */
+  message: z.string().trim().min(1).max(5000),
+  /** The candidate's upload page: an opaque token only (AGENTS.md 1.2). http only for a local or end-to-end origin. */
+  link: z.url({ protocol: /^https?$/ }),
   /** The signed "Ask us to delete your data" link. */
-  deleteUrl: z.url({ protocol: /^https$/ }),
+  // shortcut: optional until the signed delete-data link exists (AIV-P2-090, #660); until then the candidate replies to
+  // the recruiter to ask, and the footer leaves the link out. Make it required when that link is built.
+  deleteUrl: z.url({ protocol: /^https$/ }).optional(),
 });
 export type EvidenceRequestData = z.infer<typeof evidenceRequestData>;
 

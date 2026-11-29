@@ -1,19 +1,11 @@
 import type { EvidenceRequestData } from '../../domain/email.ts';
-import {
-  Button,
-  Callout,
-  CopyLink,
-  EmailLayout,
-  Heading,
-  Required,
-  requiredText,
-  Text,
-  type LayoutCopy,
-} from './components.tsx';
+import { Button, Callout, CopyLink, EmailLayout, Heading, Text, type LayoutCopy } from './components.tsx';
 import type { TemplateContext } from './render.ts';
 
-// The "Email: evidence request" artboard (docs/01-design/artboards/EEvidence.dc.html), HTML and plain text. The
-// highlighter marks each ask, what the candidate must provide, never their own claim quoted back (DESIGN.md).
+// The "Email: evidence request" artboard (docs/01-design/artboards/EEvidence.dc.html), HTML and plain text.
+// Deviation (AIV-P1-039): the artboard's "What to send, by competency" list, with each ask highlighted, is the message
+// the recruiter confirmed in the preview, one paragraph per blank-line block: the preview promises the candidate sees
+// only that message. Its free text may quote the candidate's own claim, so nothing in it is highlighted (DESIGN.md).
 
 export function evidenceRequest(data: EvidenceRequestData, { t, layout, sender }: TemplateContext) {
   const dir = layout.dir;
@@ -28,31 +20,20 @@ export function evidenceRequest(data: EvidenceRequestData, { t, layout, sender }
     jobTitle: data.jobTitle,
   });
   const questions = t('emails.evidenceRequest.questions', { name: sender.shortName });
-  const youSaid = t('emails.evidenceRequest.youSaid');
-  const quoted = (claim: string) => t('emails.evidenceRequest.quoted', { claim });
+  const paragraphs = data.message
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
 
   const element = (
     <EmailLayout copy={copy}>
       <Heading dir={dir}>{t('emails.evidenceRequest.heading')}</Heading>
       <Text dir={dir}>{intro}</Text>
-      <Text dir={dir}>
-        <strong>{t('emails.evidenceRequest.whatToSend')}</strong>
-      </Text>
-      <Text dir={dir}>
-        <ul style={{ margin: 0, paddingInlineStart: '20px' }}>
-          {data.items.map((item) => (
-            <li key={item.competency} style={{ marginBottom: '8px' }}>
-              <strong>{item.competency}.</strong>{' '}
-              {item.claim && (
-                <>
-                  {youSaid} {quoted(item.claim)}{' '}
-                </>
-              )}
-              <Required>{item.ask}</Required>
-            </li>
-          ))}
-        </ul>
-      </Text>
+      {paragraphs.map((paragraph, i) => (
+        <Text key={i} dir={dir}>
+          {paragraph.split('\n').flatMap((line, j) => (j === 0 ? [line] : [<br key={j} />, line]))}
+        </Text>
+      ))}
       <Callout dir={dir}>{t('emails.evidenceRequest.callout')}</Callout>
       <Button dir={dir} href={data.link}>
         {t('emails.evidenceRequest.button')}
@@ -70,13 +51,7 @@ export function evidenceRequest(data: EvidenceRequestData, { t, layout, sender }
     '',
     intro,
     '',
-    t('emails.evidenceRequest.whatToSend'),
-    '',
-    ...data.items.map(
-      (item) =>
-        `- ${item.competency}. ${item.claim ? `${youSaid} ${quoted(item.claim)} ` : ''}${requiredText(item.ask)}`,
-    ),
-    '',
+    ...paragraphs.flatMap((paragraph) => [paragraph, '']),
     `${layout.noteLabel} ${t('emails.evidenceRequest.callout')}`,
     '',
     `${t('emails.evidenceRequest.button')}:`,

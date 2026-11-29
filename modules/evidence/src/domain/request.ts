@@ -13,6 +13,9 @@ export type RequestActor = 'user' | 'system';
 export const DEFAULT_FOLLOW_UP = { afterDays: 2, maxCount: 2 } as const;
 export const PORTAL_TOKEN_DAYS = 30;
 
+/** The candidate's upload page for a request (AIV-P1-041): the opaque, URL-safe portal token only (AGENTS.md 1.2). */
+export const portalPath = (token: string) => `/r/${token}`;
+
 const TRANSITIONS: Record<RequestStatus, Partial<Record<RequestStatus, RequestActor>>> = {
   // Sending is a person's decision; nothing else can make the first contact.
   draft: { sent: 'user', closed: 'user' },

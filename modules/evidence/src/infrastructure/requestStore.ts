@@ -62,11 +62,11 @@ export function requestStore(tx: Tx): RequestStore {
         .returning({ id: request.id });
       return changed.length === 1;
     },
-    async setStatus(workspaceId, requestId, from, to, sentAt) {
+    async setStatus(workspaceId, requestId, from, to, sent) {
       // Compare-and-set: the move applies only if the status is still `from`, so racing moves cannot skip the table.
       const changed = await tx
         .update(request)
-        .set(sentAt ? { status: to, sentAt } : { status: to })
+        .set({ status: to, ...sent })
         .where(and(eq(request.workspaceId, workspaceId), eq(request.id, requestId), eq(request.status, from)))
         .returning({ id: request.id });
       return changed.length === 1;

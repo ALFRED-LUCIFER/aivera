@@ -14,7 +14,13 @@ import type {
 } from '../application/evidence.ts';
 import type { Comparison } from '../domain/corroboration.ts';
 import type { EvidenceMappingView } from '../application/mapping.ts';
-import type { EvidenceRequestView, RequestDraft } from '../application/requests.ts';
+import type {
+  EvidenceRequestView,
+  QueueRequestEmail,
+  RequestDraft,
+  RequestSend,
+  SentRequest,
+} from '../application/requests.ts';
 import type { RepositoryReadView, RequestRepositoryReadInput, SkillGradeView } from '../application/repositoryRead.ts';
 import type { CompetencyLink } from '../domain/evidence.ts';
 import type { DuplicateFlag, DuplicateResolution } from '../domain/fingerprint.ts';
@@ -56,8 +62,11 @@ export type {
   DraftedAsks,
   EvidenceRequest,
   EvidenceRequestView,
+  QueueRequestEmail,
   RequestDraft,
   RequestOutcome,
+  RequestSend,
+  SentRequest,
 } from '../application/requests.ts';
 export type { CvParseView, CvStatusView, RequestCvParseInput } from '../application/cvParse.ts';
 export { CV_PARSE_STATUSES, NOTE_REASONS } from '../domain/cv.ts';
@@ -68,7 +77,7 @@ export type { LinkReadView, RequestLinkReadInput } from '../application/linkRead
 export { LINK_LABEL, LINK_READ_STATUSES } from '../domain/link.ts';
 export type { LinkReadStatus } from '../domain/link.ts';
 export type { CvParseStatus, NoteReason } from '../domain/cv.ts';
-export { DEFAULT_FOLLOW_UP, REQUEST_STATUSES } from '../domain/request.ts';
+export { DEFAULT_FOLLOW_UP, portalPath, REQUEST_STATUSES } from '../domain/request.ts';
 export type { EvidenceGapRow, EvidenceMappingView, MappingRun } from '../application/mapping.ts';
 export { CLAIM_LIMIT } from '../domain/mapping.ts';
 export type { EvidenceGap, GapKind, StoredChange } from '../domain/mapping.ts';
@@ -368,17 +377,24 @@ export interface EvidenceContract {
     input: { candidateId: string; jobId: string },
   ): Promise<EvidenceRequestView>;
   /**
-   * A person sends a draft: status "sent", a portal token issued (stored only as its SHA-256, valid 30 days),
-   * `EvidenceRequestSent.v1` written, and `queueEmail` called with the sent request and the token to queue the
-   * candidate's email in `ctx.tx` (the notifications module's `queueEmail`). All commit together or not at all
-   * (AIV-P2-063): when queuing throws, the request stays a draft, "Not sent", and sending again retries. Audited.
-   * Throws `EvidenceError('request_status')` unless a draft, or what `queueEmail` threw.
+   * A person sends a draft with the message they confirmed (stored as sent) and their follow-up choice (`false`: no
+   * follow-up): status "sent", a portal token issued (stored only as its SHA-256, valid 30 days; its link is
+   * `portalPath`), `EvidenceRequestSent.v1` written, and `queueEmail` called with the sent request and the token to
+   * queue the candidate's email in `ctx.tx` (the notifications module's `queueEmail`). All commit together or not at
+   * all (AIV-P2-063): when queuing throws, the request stays a draft, "Not sent", and sending again retries. Audited.
+   * Throws `EvidenceError('request_status')` unless a draft (so a second send sends nothing), or what `queueEmail` threw.
    */
   sendRequest(
     ctx: WorkspaceContext,
     requestId: string,
-    queueEmail: (sent: { request: EvidenceRequestView; portalToken: string }) => Promise<unknown>,
-  ): Promise<{ request: EvidenceRequestView; portalToken: string }>;
+    send: { message: string; followUp: boolean },
+    queueEmail: QueueRequestEmail,
+  ): Promise<SentRequest>;
+  /**
+   * Several drafts sent in one transaction, each as `sendRequest`, all or none (a bulk send, AIV-P1-039): every audit
+   * entry comes after every other write. Throws as `sendRequest` does, and nothing is saved.
+   */
+  sendRequests(ctx: WorkspaceContext, sends: RequestSend[]): Promise<SentRequest[]>;
   /** A person closes the request. Audited. Throws `EvidenceError('request_status')` when already closed. */
   closeRequest(ctx: WorkspaceContext, requestId: string): Promise<void>;
   /** The request with its items, or null when the workspace has none. Admins and recruiters. */

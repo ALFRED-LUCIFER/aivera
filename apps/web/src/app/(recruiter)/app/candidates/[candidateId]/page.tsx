@@ -7,6 +7,7 @@ import { loadProfile } from '@/features/evidence-profile/services/loadProfile.ts
 import { loadQuestions } from '@/features/evidence-profile/services/loadQuestions.ts';
 import { loadRanking } from '@/features/ranking/services/loadRanking.ts';
 import { mayOpen } from '@/features/shell/services/request.ts';
+import { outboundOn } from '@/server/notifications';
 import { ProfileLive, type ProfileNext } from './ProfileLive.tsx';
 import { ProfileQuestions } from './ProfileQuestions.tsx';
 
@@ -55,6 +56,7 @@ export default async function CandidateProfilePage({
       profile={profile}
       candidateId={candidateId}
       linkCandidates={await mayOpen('candidates')}
+      canSendEvidence={outboundOn()}
       next={next}
       // Read only after the profile's own checks passed (AIV-P1-046); each read authorises its jobs again.
       history={await loadHistory(candidateId, profile.jobId)}

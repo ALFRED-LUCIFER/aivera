@@ -4,7 +4,7 @@ import { IntlProvider } from '@credalent/i18n/react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import type { DraftPreview, OpenOutcome } from '../domain/request.ts';
+import type { DraftPreview, OpenOutcome, SendOutcome } from '../domain/request.ts';
 import { useEvidenceRequestController } from './useEvidenceRequestController.ts';
 
 // AIV-P1-038: opening, editing and cancelling the evidence request preview. Server actions are stubbed; synthetic cast.
@@ -25,17 +25,21 @@ const draft = (over: Partial<DraftPreview> = {}): DraftPreview => ({
 });
 const ready = (over?: Partial<DraftPreview>): OpenOutcome => ({ status: 'ready', draft: draft(over) });
 
-function setup(open: () => Promise<OpenOutcome>, save = vi.fn(async () => ({ ok: true }))) {
+function setup(
+  open: () => Promise<OpenOutcome>,
+  save = vi.fn(async () => ({ ok: true })),
+  send = vi.fn(async (): Promise<SendOutcome> => ({ status: 'sent', count: 1 })),
+) {
   const openEvidenceRequest = vi.fn(open);
   const { result } = renderHook(
     () =>
       useEvidenceRequestController(
-        { candidateId: 'sara', jobId: 'job', name: 'Sara Al Qahtani', jobTitle: 'Senior AI Engineer' },
-        { openEvidenceRequest, saveEvidenceRequestMessage: save } as never,
+        { candidateId: 'sara', jobId: 'job', name: 'Sara Al Qahtani', jobTitle: 'Senior AI Engineer', canSend: true },
+        { openEvidenceRequest, saveEvidenceRequestMessage: save, sendEvidenceRequests: send } as never,
       ),
     { wrapper },
   );
-  return { result, openEvidenceRequest, save };
+  return { result, openEvidenceRequest, save, send };
 }
 
 describe('useEvidenceRequestController', () => {
@@ -95,5 +99,45 @@ describe('useEvidenceRequestController', () => {
     act(() => result.current.onMessageChange('r1', 'Hi Sara, edited.'));
     await act(() => result.current.onMessageBlur('r1'));
     await waitFor(() => expect(result.current.saved).toBe(false));
+  });
+
+  it('Send sends the message as shown and the follow-up choice, then shows it sent; a refusal says why', async () => {
+    const { result, send } = setup(async () => ready());
+    await act(() => result.current.onOpen());
+    act(() => result.current.onMessageChange('r1', 'Hi Sara, the dashboard please.'));
+    act(() => result.current.onFollowUpChange(false));
+    await act(() => result.current.onSend());
+    expect(send).toHaveBeenCalledWith({
+      requests: [{ requestId: 'r1', message: 'Hi Sara, the dashboard please.' }],
+      followUp: false,
+    });
+    expect(result.current.status).toBe('sent');
+    const refused = setup(
+      async () => ready(),
+      undefined,
+      vi.fn(async (): Promise<SendOutcome> => ({ status: 'noEmail' })),
+    );
+    await act(() => refused.result.current.onOpen());
+    await act(() => expect(refused.result.current.onSend()).rejects.toThrow('noEmail'));
+    expect(refused.result.current.sendError).toBe('noEmail');
+    expect(refused.result.current.status).toBe('ready');
+  });
+
+  it("the template's ask is kept for the unedited check; a model draft has none", async () => {
+    const template = setup(async () => ready({ drafted: null }));
+    await act(() => template.result.current.onOpen());
+    expect(template.result.current.people[0]?.templateAsk).toContain('(1) “Cut the cost per request by 40%.”');
+    const drafted = setup(async () => ready());
+    await act(() => drafted.result.current.onOpen());
+    expect(drafted.result.current.people[0]?.templateAsk).toBeNull();
+  });
+
+  // SAFETY: mutation check: computed templateAsk only when draft.saved === null -> this test failed
+  it('a saved edit of the template that changed only the greeting keeps its ask, so Send stays off as on the server', async () => {
+    const saved = setup(async () => ready({ drafted: null, saved: 'Dear Sara,' }));
+    await act(() => saved.result.current.onOpen());
+    expect(saved.result.current.people[0]?.source).toBe('saved');
+    expect(saved.result.current.people[0]?.templateAsk).toContain('(1) “Cut the cost per request by 40%.”');
+    expect(saved.result.current.people[0]?.templateAsk).toContain('shows the work behind this point?');
   });
 });

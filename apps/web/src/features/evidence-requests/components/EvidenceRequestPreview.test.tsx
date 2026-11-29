@@ -7,7 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PreviewPerson, RequestPreviewView } from '../domain/request.ts';
 import { EvidenceRequestPreview } from './EvidenceRequestPreview.tsx';
 
-// AIV-P1-038: the evidence request preview, for one person and for several. Synthetic cast only.
+// AIV-P1-038, AIV-P1-039: the evidence request preview, for one person and for several, and its send. Synthetic cast only.
 afterEach(cleanup);
 
 let intl: Awaited<ReturnType<typeof intlConfig>>;
@@ -21,6 +21,7 @@ const person = (name: string, message: string, over: Partial<PreviewPerson> = {}
   message,
   source: 'model',
   competencies: 2,
+  templateAsk: null,
   ...over,
 });
 const view = (people: PreviewPerson[], over: Partial<RequestPreviewView> = {}): RequestPreviewView => ({
@@ -28,8 +29,13 @@ const view = (people: PreviewPerson[], over: Partial<RequestPreviewView> = {}): 
   people,
   saved: null,
   opened: 1,
+  canSend: true,
+  followUp: true,
+  sendError: null,
   onMessageChange: vi.fn(),
   onMessageBlur: vi.fn(),
+  onFollowUpChange: vi.fn(),
+  onSend: vi.fn(async () => undefined),
   onCancel: vi.fn(),
   ...over,
 });
@@ -41,8 +47,8 @@ const show = (v: RequestPreviewView) =>
   );
 
 describe('Feature: Drafted evidence request shown as a preview', () => {
-  it("Scenario: Sara's preview: not sent yet, her drafted message editable, and Send off", async () => {
-    const v = view([person('Sara Al Qahtani', 'Hi Sara,')]);
+  it("Scenario: Sara's preview: not sent yet, her drafted message editable, and Send off where sending is off", async () => {
+    const v = view([person('Sara Al Qahtani', 'Hi Sara,')], { canSend: false });
     show(v);
     const card = screen.getByRole('region', { name: 'Preview: evidence request to Sara Al Qahtani' });
     expect(within(card).getByText('Not sent yet')).toBeTruthy();
@@ -51,8 +57,8 @@ describe('Feature: Drafted evidence request shown as a preview', () => {
     expect(card.textContent).toContain(
       'Covers the 2 competencies that rest on claims. The candidate sees only this message.',
     );
-    expect(card.textContent).toContain('Reminders after 2 days, at most twice. Replies go to you.');
-    // Send is AIV-P1-039: nothing here can send.
+    expect(card.textContent).toContain('sending is not switched on yet: nothing leaves Credalent.');
+    // Sending is off here (OUTBOUND): nothing can send.
     expect((within(card).getByRole('button', { name: 'Send request' }) as HTMLButtonElement).disabled).toBe(true);
     await userEvent.type(field, '!');
     expect(v.onMessageChange).toHaveBeenCalledWith('r-Sara Al Qahtani', 'Hi Sara,!');
@@ -103,7 +109,85 @@ describe('Feature: Drafted evidence request shown as a preview', () => {
     ['failed', 'The request could not be drafted. Nothing was sent.'],
   ] as const)('the %s state says so, with no preview', (status, text) => {
     show(view([], { status }));
-    expect(screen.getByRole('status').textContent).toBe(text);
+    expect(screen.getByText(text).tagName).toBe('OUTPUT');
     expect(screen.queryByRole('region')).toBeNull();
+  });
+});
+
+describe('Feature: Send evidence requests after the preview', () => {
+  it('Scenario: Send one request: only "Send request" sends, with the follow-up choice, then the sent line', async () => {
+    const v = view([person('Sara Al Qahtani', 'Hi Sara,')]);
+    const { rerender } = show(v);
+    expect(v.onSend).not.toHaveBeenCalled();
+    const box = screen.getByRole('checkbox', { name: 'Follow up automatically after 2 days, at most twice' });
+    expect((box as HTMLInputElement).checked).toBe(true);
+    await userEvent.click(box);
+    expect(v.onFollowUpChange).toHaveBeenCalledWith(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    expect(v.onSend).toHaveBeenCalledOnce();
+    rerender(
+      <IntlProvider {...intl}>
+        <EvidenceRequestPreview view={{ ...v, status: 'sent' }} />
+      </IntlProvider>,
+    );
+    expect(screen.getByRole('status').textContent).toBe(
+      'Evidence request sent to Sara Al Qahtani. Their assessment updates when they reply. Nothing else changed.',
+    );
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('Scenario: Send in bulk: "Send 3 requests", then "3 evidence requests sent."', () => {
+    const people = ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori'].map((name) => person(name, `Hi ${name},`));
+    show(view(people, { status: 'sent' }));
+    expect(screen.getByRole('status').textContent).toBe('3 evidence requests sent. Nothing else changed.');
+  });
+
+  it('Scenario: Double click sends once: a second press while sending is a no-op', async () => {
+    const pending = Promise.withResolvers<void>();
+    const v = view([person('Sara Al Qahtani', 'Hi Sara,')], { onSend: vi.fn(() => pending.promise) });
+    show(v);
+    const send = screen.getByRole('button', { name: 'Send request' });
+    await userEvent.dblClick(send);
+    expect(v.onSend).toHaveBeenCalledOnce();
+    pending.resolve();
+  });
+
+  // SAFETY: mutation check: dropped `|| unedited` from confirmDisabled in EvidenceRequestPreview.tsx -> this test failed
+  it('the unedited template cannot be sent; once its quoted claims are rewritten it can', () => {
+    const ask = 'could you share anything that shows the work behind this point?\n(1) “Cut cost by 40%.”';
+    const template = person('Sara Al Qahtani', `Hello,\n\nTo complete … ${ask}`, {
+      source: 'template',
+      templateAsk: ask,
+    });
+    const { rerender } = show(view([template]));
+    expect((screen.getByRole('button', { name: 'Send request' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/it cannot be sent as it stands/)).toBeTruthy();
+    rerender(
+      <IntlProvider {...intl}>
+        <EvidenceRequestPreview view={view([{ ...template, message: 'Hello, could you share the cost dashboard?' }])} />
+      </IntlProvider>,
+    );
+    expect((screen.getByRole('button', { name: 'Send request' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('a saved edit that changed only the greeting is still the template: Send off, the note shown', () => {
+    const ask = 'could you share anything that shows the work behind this point?\n(1) “Cut cost by 40%.”';
+    show(view([person('Sara Al Qahtani', `Dear Sara,\n\n${ask}`, { source: 'saved', templateAsk: ask })]));
+    expect((screen.getByRole('button', { name: 'Send request' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/it cannot be sent as it stands/)).toBeTruthy();
+  });
+
+  it.each([
+    ['alreadySent', 'This request was sent already. Nothing was sent again.'],
+    ['noEmail', 'There is no email address on file for this candidate. Nothing was sent.'],
+    ['failed', 'That did not go through. Nothing was sent.'],
+  ] as const)('a refused send (%s) says why, and Send can be pressed again', async (sendError, text) => {
+    const v = view([person('Sara Al Qahtani', 'Hi Sara,')], {
+      sendError,
+      onSend: vi.fn(async () => Promise.reject(new Error(sendError))),
+    });
+    show(v);
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(text);
   });
 });

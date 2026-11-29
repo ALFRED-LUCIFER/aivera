@@ -44,7 +44,8 @@ async function openPreview(page: Page) {
   await expect(card).toContainText(
     'Covers the 2 competencies that rest on claims. The candidate sees only this message.',
   );
-  await expect(card.getByRole('button', { name: 'Send request' })).toBeDisabled();
+  // Sending is on here (OUTBOUND): only a press sends (evidence-request-send.spec.ts).
+  await expect(card.getByRole('button', { name: 'Send request' })).toBeEnabled();
   return card;
 }
 
