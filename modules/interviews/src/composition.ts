@@ -55,7 +55,7 @@ const notWired = async (): Promise<never> => {
  * `now` is the injected clock (AGENTS.md 3.9); tests pass a fixed one. `decisions` are the assessment's and the
  * evidence contract's commands a meeting summary (AIV-P1-115) and a submitted scorecard (AIV-P2-006) end in, as
  * functions for the same reason; without them those commands throw. The submit also needs `suggestedQuestions`, the
- * questions its page shows.
+ * questions its page shows; planning a round whose plan names no competencies needs `interviewGaps` (AIV-P2-095).
  */
 export function createInterviews(
   workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace' | 'listMembers' | 'listJobGrants'>,
@@ -63,7 +63,7 @@ export function createInterviews(
   approvedRubric: ApprovedRubricReads['approvedRubric'],
   findApplication: Ports['findApplication'],
   now: () => Date = () => new Date(),
-  decisions?: DecisionPorts & Partial<Pick<SubmitPorts, 'suggestedQuestions'>>,
+  decisions?: DecisionPorts & Partial<Pick<SubmitPorts, 'suggestedQuestions'> & Pick<Ports, 'interviewGaps'>>,
 ): InterviewsContract {
   const ports: Ports = {
     storeFor: interviewStore,
@@ -90,6 +90,7 @@ export function createInterviews(
       return grantsCover(grants, job);
     },
     isSyntheticWorkspace: async (ctx) => (await workspaces.getWorkspace(ctx))?.synthetic === true,
+    ...(decisions?.interviewGaps && { interviewGaps: decisions.interviewGaps }),
     newId: () => uuidv7(),
     now,
   };

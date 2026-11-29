@@ -127,8 +127,8 @@ beforeAll(async () => {
     () => NOW,
   );
   intake = intakeWith({
-    createInterview: (ctx, input) => interviews.createInterview(ctx, input),
-    interviewGaps: async () => [retrieval],
+    // The gaps a plan round with no competencies of its own would test (AIV-P2-095).
+    createInterview: (ctx, input) => interviews.createInterview(ctx, { ...input, competencyIds: [retrieval] }),
   });
   const newWorkspace = async (name: string) =>
     (
@@ -238,7 +238,7 @@ describe('Scenario: Preview, then confirm', () => {
       const [interview, ...more] = await interviewsOf(name);
       expect(more).toEqual([]);
       expect(interview).toMatchObject({
-        round: 'structured_screen',
+        round: 1,
         status: 'to_schedule',
         interviewer: ZAID,
         competencies: [retrieval],
@@ -302,9 +302,9 @@ describe('Scenario: An application from another job is refused', () => {
 describe('Rollback', () => {
   it('when the interview insert fails, the stage, the interview and the audit entry all roll back', async () => {
     const failing = intakeWith({
-      createInterview: (ctx, input) => interviews.createInterview(ctx, input),
       // Not a competency of the approved rubric: createInterview refuses after the stage has moved.
-      interviewGaps: async () => ['0190d4a2-0000-7000-9000-00000000dead'],
+      createInterview: (ctx, input) =>
+        interviews.createInterview(ctx, { ...input, competencyIds: ['0190d4a2-0000-7000-9000-00000000dead'] }),
     });
     await expect(choose(ZAID, w1, seniorAi, ['Maria Santos'], failing)).rejects.toMatchObject({
       code: 'competency_not_in_rubric',
@@ -340,8 +340,7 @@ describe('Tenancy', () => {
     expect(await stageOf('Huda in W2')).toBe('new');
     // W2 has an interview of its own, so the unfiltered read below has something to hide.
     const noGaps = intakeWith({
-      createInterview: (ctx, input) => interviews.createInterview(ctx, input),
-      interviewGaps: async () => [],
+      createInterview: (ctx, input) => interviews.createInterview(ctx, { ...input, competencyIds: [] }),
     });
     await choose(AYESHA, w2, w2Job, ['Huda in W2'], noGaps);
     expect(await interviewsOf('Huda in W2')).toHaveLength(1);
@@ -353,5 +352,19 @@ describe('Tenancy', () => {
     }));
     expect(seen.applications.map((r) => r.id)).not.toContain(idOf('Huda in W2'));
     expect(new Set(seen.interviews.map((r) => r.w))).toEqual(new Set([w1]));
+  });
+});
+
+describe("Scenario: Round 1 comes from the job's plan (AIV-P2-095)", () => {
+  it("plans the plan's round 1, with its name, format and competencies, when intake passes none", async () => {
+    await as(ZAID, w1, (ctx) =>
+      interviews.saveRoundPlan(ctx, seniorAi, [{ name: 'Phone screen', format: 'phone', competencyIds: [retrieval] }]),
+    );
+    const fromPlan = intakeWith({ createInterview: (ctx, input) => interviews.createInterview(ctx, input) });
+    await choose(ZAID, w1, seniorAi, ['Maria Santos'], fromPlan);
+    const [interview] = await interviewsOf('Maria Santos');
+    expect(interview).toMatchObject({ round: 1, competencies: [retrieval] });
+    const stored = interview && (await as(ZAID, w1, (ctx) => interviews.getInterview(ctx, interview.id)));
+    expect(stored).toMatchObject({ roundName: 'Phone screen', roundFormat: 'phone' });
   });
 });

@@ -471,16 +471,16 @@ export default async function seed() {
     for (const [name, round, interviewerUserId, at, tests, state] of [
       [
         'Daniel Novak',
-        'structured_screen',
+        1,
         recruiter,
         gulfTime(0, '14:00'),
         ['Retrieval and evaluation', 'Cost and reliability'],
         'started',
       ],
-      ['Priya Nair', 'structured_screen', recruiter, gulfTime(2, '10:30'), ['LLM systems in production'], null],
-      ['Arjun Menon', 'evidence_defence', head, gulfTime(3, '11:00'), ['Retrieval and evaluation'], null],
-      ['Huda Al Mansoori', 'structured_screen', recruiter, gulfTime(-2, '11:00'), ['Product judgement'], null],
-      ['Sara Al Qahtani', 'structured_screen', recruiter, gulfTime(-4, '11:00'), ['Product judgement'], 'completed'],
+      ['Priya Nair', 1, recruiter, gulfTime(2, '10:30'), ['LLM systems in production'], null],
+      ['Arjun Menon', 2, head, gulfTime(3, '11:00'), ['Retrieval and evaluation'], null],
+      ['Huda Al Mansoori', 1, recruiter, gulfTime(-2, '11:00'), ['Product judgement'], null],
+      ['Sara Al Qahtani', 1, recruiter, gulfTime(-4, '11:00'), ['Product judgement'], 'completed'],
     ] as const) {
       const applicationId = applicationOf.get(name);
       if (!applicationId) throw new Error(`${name} has no Senior AI Engineer application.`);

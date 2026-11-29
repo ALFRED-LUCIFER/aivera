@@ -586,7 +586,7 @@ export function NextActionCell({ row }: { row: CandidateRow }) {
   if (interview?.status === 'to_schedule')
     return (
       <Link href="/app/interviews" className="font-semibold text-text underline underline-offset-2">
-        {t('scheduleRound', { round: t(`roundShort.${interview.round}`) })}
+        {t('scheduleRound', { round: interview.roundName ?? t('roundNumber', { n: interview.round }) })}
       </Link>
     );
   // Chosen for interview, or past Round 1 by the hiring owner's decision (AIV-P2-012): the stage is the next action's state.

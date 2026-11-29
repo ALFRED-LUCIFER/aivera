@@ -15,7 +15,8 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { ROUNDS, STATUSES } from '../domain/interview.ts';
+import { STATUSES } from '../domain/interview.ts';
+import { MAX_ROUNDS, ROUND_FORMATS, type RoundPlan } from '../domain/roundPlan.ts';
 import { RECOMMENDATIONS, type ScorecardDraft } from '../domain/scorecard.ts';
 import { FINDINGS, PROPOSAL_STATUSES, SUMMARY_STATUSES } from '../domain/summary.ts';
 
@@ -35,7 +36,11 @@ export const interview = interviews
       // (AIV-P1-018) leaves the merged person's id here, and, when both applied to the job, the emptied application's id.
       // Move both in the merge, as evidence's records are, when interviews show names (AIV-P2-002).
       candidateId: uuid('candidate_id').notNull(),
-      round: text({ enum: ROUNDS }).notNull(),
+      // The round's number on the job's plan (AIV-P2-095); name and format are copied from the plan when planned, null
+      // for an interview planned before plans existed (it reads "Round N").
+      round: integer().notNull(),
+      roundName: text('round_name'),
+      roundFormat: text('round_format', { enum: ROUND_FORMATS }),
       interviewerUserId: uuid('interviewer_user_id').notNull(),
       scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
       status: text({ enum: STATUSES }).notNull(),
@@ -49,8 +54,10 @@ export const interview = interviews
       unique('interview_workspace_id_key').on(t.workspaceId, t.id),
       // No one-per-application-and-round constraint: a panel round can hold several interviews, one per interviewer.
       index('interview_status_idx').on(t.workspaceId, t.status, t.scheduledAt),
-      // Must list exactly ROUNDS and STATUSES (domain/interview.ts); changing either needs a migration.
-      check('interview_round_check', sql`${t.round} in ('structured_screen', 'evidence_defence', 'panel')`),
+      // Must match MAX_ROUNDS and ROUND_FORMATS (domain/roundPlan.ts) and STATUSES (domain/interview.ts); changing any
+      // needs a migration.
+      check('interview_round_check', sql`${t.round} between 1 and ${sql.raw(String(MAX_ROUNDS))}`),
+      check('interview_round_format_check', sql`${t.roundFormat} in ('video_call', 'phone', 'in_person')`),
       check(
         'interview_status_check',
         sql`${t.status} in ('to_schedule', 'scheduled', 'in_progress', 'scorecard_due', 'completed', 'cancelled')`,
@@ -175,6 +182,32 @@ export const summaryProposals = interviews
   .enableRLS();
 
 // Events written in the same transaction as the change; the relay sends them to Service Bus (AIV-P0-014).
+// A job's interview rounds (AIV-P2-095), or the workspace default every job's plan starts from (`job_id` null). A job
+// with no row uses the default; a workspace with no default uses BUILT_IN_PLAN. `job_id` is the jobs module's opaque id.
+export const roundPlans = interviews
+  .table(
+    'round_plans',
+    {
+      id: uuid().primaryKey(),
+      workspaceId: uuid('workspace_id').notNull(),
+      jobId: uuid('job_id'),
+      rounds: jsonb().$type<RoundPlan>().notNull(),
+      updatedBy: uuid('updated_by').notNull(),
+      // From the injected clock (AGENTS.md 3.9).
+      updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      // One plan per job and one default per workspace.
+      unique('round_plans_job_key').on(t.workspaceId, t.jobId).nullsNotDistinct(),
+      check(
+        'round_plans_rounds_check',
+        sql`jsonb_typeof(${t.rounds}) = 'array' and jsonb_array_length(${t.rounds}) between 1 and ${sql.raw(String(MAX_ROUNDS))}`,
+      ),
+      tenantPolicy('round_plans_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
 export const outbox = outboxTable(interviews);
 
 // Handled message ids of the summary analysis consumer (AIV-P0-015).

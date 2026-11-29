@@ -1,6 +1,9 @@
 import type { HistoryStep } from '@credalent/assessment';
 import type { Strength } from '@credalent/evidence';
-import type { Round } from '@credalent/interviews';
+import type { Interview } from '@credalent/interviews';
+
+/** An interview's round as the history names it: the plan's name, else "Round N" (AIV-P2-095). */
+export type RoundRef = Pick<Interview, 'round' | 'roundName'>;
 import { z } from 'zod';
 import { profileHref } from './profile.ts';
 
@@ -28,7 +31,7 @@ export type HistoryView = (
       at: string;
       actor: Actor;
       /** Null for an interview the member may not open (an interviewer sees only their own). */
-      round: Round | null;
+      round: RoundRef | null;
       from: number;
       to: number;
       changes: { name: string | null; from: Strength | null; to: Strength | null; note: string | null }[];
@@ -40,7 +43,7 @@ export function historyView(
   steps: readonly HistoryStep[],
   lookups: {
     names: ReadonlyMap<string, string>;
-    rounds: ReadonlyMap<string, Round>;
+    rounds: ReadonlyMap<string, RoundRef>;
     members: ReadonlyMap<string, string>;
     you: string;
   },

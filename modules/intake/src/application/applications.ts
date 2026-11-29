@@ -65,13 +65,14 @@ export type StageChange = {
  * assessment package; without them `chooseForInterview` throws.
  */
 export type InterviewPorts = {
-  /** The interviews contract's `createInterview`, in `ctx.tx`; it authorises `interview.schedule` on the job itself. */
+  /**
+   * The interviews contract's `createInterview`, in `ctx.tx`; it authorises `interview.schedule` on the job itself and
+   * takes the round's competencies from the job's plan, or the candidate's evidence gaps (AIV-P2-095).
+   */
   createInterview(
     ctx: WorkspaceContext,
-    input: { applicationId: string; round: 'structured_screen'; interviewerUserId: string; competencyIds: string[] },
+    input: { applicationId: string; round: 1; interviewerUserId: string },
   ): Promise<{ interviewId: string }>;
-  /** The competencies to investigate: the gaps of the candidate's latest assessment for the job; none without one. */
-  interviewGaps(ctx: WorkspaceContext, personId: string, jobId: string): Promise<string[]>;
 };
 
 export type Ports = {
@@ -319,9 +320,8 @@ export function applicationUseCases({
         }
         const { interviewId } = await interviews.createInterview(ctx, {
           applicationId: application.id,
-          round: 'structured_screen',
+          round: 1,
           interviewerUserId: ctx.userId,
-          competencyIds: await interviews.interviewGaps(ctx, application.personId, job.jobId),
         });
         changes.push({
           applicationId: application.id,

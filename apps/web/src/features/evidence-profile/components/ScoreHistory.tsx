@@ -70,7 +70,7 @@ export function ScoreHistory({
                 {step.kind === 'assessed'
                   ? t('assessed')
                   : step.round
-                    ? tInterviews(`round.${step.round}`)
+                    ? (step.round.roundName ?? tInterviews('roundNumber', { n: step.round.round }))
                     : t('interview')}{' '}
                 <span className="font-normal text-text-2 tabular-nums">
                   {withActor ? t('atTime', { at: new Date(step.at), timeZone }) : t('at', { at: new Date(step.at) })}

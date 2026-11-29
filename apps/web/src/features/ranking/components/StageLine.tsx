@@ -12,7 +12,7 @@ export function StageLine({ row }: { row: Pick<CandidateRow, 'stage' | 'intervie
   const { interview } = row;
   if (!interview) return t(`stages.${row.stage}`);
   return t(`roundLine.${roundLabelKey(interview)}`, {
-    round: t(`roundShort.${interview.round}`),
+    round: interview.roundName ?? t('roundNumber', { n: interview.round }),
     // Unused by the lines with no time.
     at: new Date(interview.scheduledAt ?? 0),
   });

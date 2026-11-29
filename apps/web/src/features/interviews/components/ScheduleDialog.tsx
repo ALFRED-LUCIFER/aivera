@@ -24,7 +24,7 @@ export function ScheduleDialog({ view }: { view: ScheduleView }) {
       onOpenChange={(open) => {
         if (!open) view.onClose();
       }}
-      title={row ? t('schedule.title', { round: t(`round.${row.round}`) }) : ''}
+      title={row ? t('schedule.title', { round: row.roundName ?? t('roundNumber', { n: row.round }) }) : ''}
       description={row ? t('schedule.description', { name: row.candidate ?? t('unnamed'), job: row.job }) : undefined}
       closeLabel={t('schedule.close')}
       closeDisabled={view.pending}

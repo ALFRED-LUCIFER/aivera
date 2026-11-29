@@ -182,7 +182,7 @@ function CandidateCell({ row }: { row: InterviewRow }) {
 
 function RoundCell({ row }: { row: InterviewRow }) {
   const t = useTranslations('interviews');
-  return <span className="whitespace-nowrap">{t(`round.${row.round}`)}</span>;
+  return <span className="whitespace-nowrap">{row.roundName ?? t('roundNumber', { n: row.round })}</span>;
 }
 
 function InterviewerCell({ row }: { row: InterviewRow }) {

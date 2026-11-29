@@ -119,7 +119,9 @@ const held = (over: Partial<Interview>): Interview => ({
   applicationId: 'a-sara',
   jobId: 'j-ai',
   candidateId: 'p-sara',
-  round: 'structured_screen',
+  round: 1,
+  roundName: null,
+  roundFormat: null,
   interviewerUserId: 'u1',
   scheduledAt: new Date('2026-11-14T10:00:00.000Z'),
   status: 'completed',
@@ -134,7 +136,8 @@ describe('current interviews and their round line (AIV-P2-007)', () => {
   it('prefers the open round over a held one, the latest held round otherwise, and never a cancelled one', () => {
     const round2 = held({
       id: 'i2',
-      round: 'evidence_defence',
+      round: 2,
+      roundName: 'Technical',
       status: 'scheduled',
       scheduledAt: new Date('2026-11-21T07:00:00.000Z'),
       createdAt: new Date('2026-11-15T08:00:00.000Z'),
@@ -144,13 +147,14 @@ describe('current interviews and their round line (AIV-P2-007)', () => {
     const arjun2 = held({
       id: 'i5',
       applicationId: 'a-arjun',
-      round: 'evidence_defence',
+      round: 2,
       createdAt: new Date('2026-11-16T08:00:00.000Z'),
     });
     const current = currentInterviews([round2, held({}), daniel, arjun2, arjun1], () => false);
     expect(current.get('a-sara')).toEqual({
       id: 'i2',
-      round: 'evidence_defence',
+      round: 2,
+      roundName: 'Technical',
       status: 'scheduled',
       scheduledAt: '2026-11-21T07:00:00.000Z',
       today: false,
