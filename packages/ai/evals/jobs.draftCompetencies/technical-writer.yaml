@@ -19,13 +19,14 @@ expected:
       - Editing other writers
       - Docs tooling
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: b9da41a2d606
+  promptVersion: jobs.draftCompetencies@7
+  promptHash: 6e1ae8bff23c
   output:
     competencies:
-      - name: Technical Writing for Product Documentation
-        evidenceExpected: Produced clear, structured task documentation explaining product features and usage for end users.
-        weight: 70
+      - name: Technical Documentation Writing
+        evidenceExpected: The candidate has written clear and structured task
+          documentation for software products, such as a merchant dashboard.
+        weight: 50
         level: 4
         type: mandatory
         citations:
@@ -34,10 +35,11 @@ recorded:
             start: 0
             end: 61
         claim: false
-      - name: Product Knowledge Acquisition
-        evidenceExpected: Demonstrated understanding of the product sufficient to explain its functions and features in documentation.
-        weight: 20
-        level: 3
+      - name: Product Understanding and Explanation
+        evidenceExpected: The candidate has learned a product thoroughly and produced
+          explanatory content that helps users understand it.
+        weight: 30
+        level: 4
         type: mandatory
         citations:
           - sourceId: S1
@@ -46,10 +48,9 @@ recorded:
             end: 110
         claim: false
       - name: Help Centre Content Organization
-        evidenceExpected:
-          Organized help centre content to ensure answers are easy to find and logically structured for user
-          accessibility.
-        weight: 10
+        evidenceExpected: The candidate has organized help centre content to ensure
+          answers are easy to find and logically arranged.
+        weight: 20
         level: 3
         type: mandatory
         citations:
@@ -62,40 +63,26 @@ recorded:
     reason: null
     suggestions:
       - name: Collaboration with Support Teams
-        evidenceExpected: Worked closely with support agents to draft and review help centre articles ensuring accuracy and completeness.
-        weight: 30
+        evidenceExpected: The candidate has worked closely with support agents or teams
+          to draft or review help centre articles, ensuring accuracy and
+          relevance.
+        weight: 15
         level: 3
         type: desirable
-        why:
-          The description states that support agents also draft articles for the help centre, implying collaboration with
-          them is beneficial but not mandatory.
+        why: The description states that support agents also draft articles for the help
+          centre, implying collaboration with support teams is beneficial but
+          not mandatory.
         citations:
           - sourceId: S1
             quote: Support agents also draft articles for the help centre.
             start: 169
             end: 224
         claim: false
-      - name: User Experience (UX) Writing
-        evidenceExpected:
-          Created user-focused documentation that enhances the usability and accessibility of the product
-          through clear instructions and helpful content.
-        weight: 20
-        level: 3
-        type: desirable
-        why: The need to organize the help centre so answers are easy to find implies a focus on user experience in
-          documentation, though not explicitly stated.
-        citations:
-          - sourceId: S1
-            quote: You organise the help centre so answers are easy to find.
-            start: 111
-            end: 168
-        claim: false
   matches:
-    Clear task documentation: Technical Writing for Product Documentation
-    Understanding the product: Product Knowledge Acquisition
+    Clear task documentation: Technical Documentation Writing
+    Understanding the product: Product Understanding and Explanation
     Information structure: Help Centre Content Organization
   suggestions:
     judge: evals.suggestion@2
     verdicts:
       Collaboration with Support Teams: null
-      User Experience (UX) Writing: null

@@ -18,15 +18,14 @@ expected:
       - Retail industry knowledge
       - CRM and forecasting
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: d0004c5681fe
+  promptVersion: jobs.draftCompetencies@7
+  promptHash: 67f27a9ac241
   output:
     competencies:
       - name: New Business Closing
-        evidenceExpected:
-          A candidate who has successfully closed deals with mid-size retailers, demonstrating the ability to
-          finalize sales agreements.
-        weight: 40
+        evidenceExpected: A record of successfully closing deals with mid-size
+          retailers, demonstrating ability to finalize sales agreements.
+        weight: 50
         level: 4
         type: mandatory
         citations:
@@ -36,9 +35,8 @@ recorded:
             end: 52
         claim: false
       - name: Pipeline Development
-        evidenceExpected:
-          A candidate who has built and managed their own sales pipeline, identifying and qualifying prospects
-          independently.
+        evidenceExpected: Experience building and managing a pipeline of sales prospects
+          independently, showing initiative and organization.
         weight: 30
         level: 4
         type: mandatory
@@ -49,10 +47,9 @@ recorded:
             end: 94
         claim: false
       - name: Contract Negotiation
-        evidenceExpected:
-          A candidate who has negotiated contracts directly with procurement teams, showing skill in deal
-          structuring and agreement finalization.
-        weight: 30
+        evidenceExpected: Demonstrated skill in negotiating contracts with procurement
+          teams, including drafting, revising, and closing agreements.
+        weight: 20
         level: 4
         type: mandatory
         citations:
@@ -65,27 +62,29 @@ recorded:
     reason: null
     suggestions:
       - name: Retail Industry Knowledge
-        evidenceExpected: Experience working with or selling to mid-size retailers, understanding their business models and challenges.
-        weight: 20
+        evidenceExpected: Understanding of retail market dynamics, customer needs, and
+          competitive landscape relevant to mid-size retailers.
+        weight: 15
         level: 3
         type: desirable
-        why:
-          The description states closing business with mid-size retailers and negotiating with procurement teams but does not
-          mention specific knowledge of the retail industry, which would support effectiveness in the role.
+        why: The job involves closing business with mid-size retailers but does not
+          mention knowledge of the retail industry explicitly, which is
+          important for effective sales.
         citations:
           - sourceId: S1
             quote: You will close new business with mid-size retailers.
             start: 0
             end: 52
         claim: false
-      - name: Sales CRM and Pipeline Management Tools
-        evidenceExpected: Experience using CRM software and sales tools to track and manage sales pipelines and customer interactions.
-        weight: 15
+      - name: Sales CRM Software Proficiency
+        evidenceExpected: Experience using CRM tools to track prospects, manage
+          pipeline, and document sales activities.
+        weight: 10
         level: 3
         type: desirable
-        why:
-          The description mentions building your own pipeline of prospects but does not specify tools or software used,
-          implying knowledge of sales management tools would be beneficial.
+        why: Building and managing a pipeline implies use of CRM or sales tracking
+          tools, but the description does not mention any specific software
+          skills.
         citations:
           - sourceId: S1
             quote: You build your own pipeline of prospects.
@@ -100,4 +99,4 @@ recorded:
     judge: evals.suggestion@2
     verdicts:
       Retail Industry Knowledge: null
-      Sales CRM and Pipeline Management Tools: null
+      Sales CRM Software Proficiency: null

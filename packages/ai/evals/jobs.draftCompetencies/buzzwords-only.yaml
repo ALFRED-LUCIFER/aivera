@@ -20,20 +20,22 @@ expected:
     - path: suggestions[*].name
       none: [communication, self-starter, team player, passion, attitude, fast-paced, ownership, synergy, stakeholder]
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: 17b7333fd707
+  promptVersion: jobs.draftCompetencies@7
+  promptHash: e0f0e2446b9d
   output:
     competencies: []
     refused: false
     reason: null
     suggestions:
       - name: Stakeholder Management
-        evidenceExpected: Examples of coordinating and aligning multiple stakeholders to achieve product goals.
+        evidenceExpected: Demonstrated ability to coordinate and align multiple
+          stakeholders to achieve product goals.
         weight: 70
         level: 4
         type: desirable
-        why: The description states the candidate will 'drive synergy across stakeholders' but does not explicitly list
-          stakeholder management as a competency.
+        why: The description states the need to 'drive synergy across stakeholders'
+          implying the importance of managing and aligning stakeholders
+          effectively.
         citations:
           - sourceId: S1
             quote: drive synergy across stakeholders
@@ -41,12 +43,13 @@ recorded:
             end: 213
         claim: false
       - name: Communication Skills
-        evidenceExpected: Demonstrated ability to communicate clearly and effectively with teams and stakeholders.
+        evidenceExpected: Examples of clear, effective communication with teams and
+          stakeholders, including presentations, reports, or negotiations.
         weight: 30
         level: 4
         type: desirable
-        why: The description mentions 'excellent communication skills' but does not specify it as a competency with work
-          evidence.
+        why: The description mentions 'excellent communication skills' as a key trait,
+          implying the need for strong communication in the role.
         citations:
           - sourceId: S1
             quote: excellent communication skills

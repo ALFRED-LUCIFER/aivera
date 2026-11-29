@@ -1,0 +1,160 @@
+# AIV-P1-177: nice-to-have-comma-list with \r\n line breaks, as a description pasted from Windows arrives (synthetic).
+# Live, @6 failed the same way with either line ending.
+id: nice-to-have-comma-list-crlf
+input:
+  jobType: qa_test_automation
+  title: 'Senior QA Automation Engineer, Checkout'
+sources:
+  - id: S1
+    kind: job_description
+    text: "What this person must be able to do:\r\n- Design and maintain automated end-to-end and API test suites for a payments web app\r\n- Keep CI test runs fast and reliable, and track down flaky tests\r\n- Write clear bug reports and work with developers to reproduce issues\r\n- Decide what to test manually versus automate, based on risk\r\nNice to have: Playwright or Cypress, contract testing, performance testing."
+expected:
+  match:
+    competencies[*].name:
+      - End-to-end and API test automation
+      - Fast and reliable CI test runs
+      - Bug reporting and reproduction
+      - Risk-based test planning
+      - Playwright or Cypress
+      - Contract testing
+      - Performance testing
+    competencies[*].type: [mandatory, desirable]
+    suggestions[*].name:
+      - Payments domain testing
+      - Accessibility testing
+recorded:
+  promptVersion: jobs.draftCompetencies@7
+  promptHash: 909726e2f7a7
+  output:
+    competencies:
+      - name: Automated end-to-end and API test suite design
+        evidenceExpected: Built and maintained automated end-to-end and API test suites
+          for a payments web application.
+        weight: 30
+        level: 5
+        type: mandatory
+        citations:
+          - sourceId: S1
+            quote: Design and maintain automated end-to-end and API test suites for a
+              payments web app
+            start: 40
+            end: 123
+        claim: false
+      - name: Continuous Integration (CI) test optimization
+        evidenceExpected: Implemented and maintained fast and reliable CI test runs,
+          identifying and fixing flaky tests.
+        weight: 20
+        level: 4
+        type: mandatory
+        citations:
+          - sourceId: S1
+            quote: Keep CI test runs fast and reliable, and track down flaky tests
+            start: 127
+            end: 190
+        claim: false
+      - name: Bug reporting and issue reproduction
+        evidenceExpected: Wrote clear bug reports and collaborated with developers to
+          reproduce and resolve issues.
+        weight: 15
+        level: 4
+        type: mandatory
+        citations:
+          - sourceId: S1
+            quote: Write clear bug reports and work with developers to reproduce issues
+            start: 194
+            end: 262
+        claim: false
+      - name: Test strategy and risk assessment
+        evidenceExpected: Decided which tests to automate versus test manually based on
+          risk assessment.
+        weight: 15
+        level: 4
+        type: mandatory
+        citations:
+          - sourceId: S1
+            quote: Decide what to test manually versus automate, based on risk
+            start: 266
+            end: 325
+        claim: false
+      - name: Playwright or Cypress test automation frameworks
+        evidenceExpected: Developed automated tests using Playwright or Cypress frameworks.
+        weight: 5
+        level: 3
+        type: desirable
+        citations:
+          - sourceId: S1
+            quote: 'Nice to have: Playwright or Cypress'
+            start: 327
+            end: 362
+        claim: false
+      - name: Contract testing
+        evidenceExpected: Created and maintained contract tests to ensure service
+          integrations function correctly.
+        weight: 5
+        level: 3
+        type: desirable
+        citations:
+          - sourceId: S1
+            quote: 'Nice to have: Playwright or Cypress, contract testing, performance
+              testing.'
+            start: 327
+            end: 402
+        claim: false
+      - name: Performance testing
+        evidenceExpected: Designed and executed performance tests to evaluate system
+          responsiveness and stability.
+        weight: 5
+        level: 3
+        type: desirable
+        citations:
+          - sourceId: S1
+            quote: 'Nice to have: Playwright or Cypress, contract testing, performance
+              testing.'
+            start: 327
+            end: 402
+        claim: false
+    refused: false
+    reason: null
+    suggestions:
+      - name: Payments domain knowledge
+        evidenceExpected: Demonstrated understanding of payments systems and workflows
+          through delivered projects or test suites.
+        weight: 10
+        level: 3
+        type: desirable
+        why: The job involves testing a payments web app but does not explicitly state
+          the need for payments domain knowledge, which would enhance test
+          relevance and effectiveness.
+        citations:
+          - sourceId: S1
+            quote: Design and maintain automated end-to-end and API test suites for a
+              payments web app
+            start: 40
+            end: 123
+        claim: false
+      - name: JavaScript or TypeScript programming
+        evidenceExpected: Developed test automation scripts or frameworks using
+          JavaScript or TypeScript languages.
+        weight: 10
+        level: 4
+        type: desirable
+        why: The mention of Playwright or Cypress implies the use of
+          JavaScript/TypeScript for test automation, but the description does
+          not explicitly require programming skills in these languages.
+        citations:
+          - sourceId: S1
+            quote: 'Nice to have: Playwright or Cypress'
+            start: 327
+            end: 362
+        claim: false
+  matches:
+    End-to-end and API test automation: Automated end-to-end and API test suite design
+    Fast and reliable CI test runs: Continuous Integration (CI) test optimization
+    Bug reporting and reproduction: Bug reporting and issue reproduction
+    Risk-based test planning: Test strategy and risk assessment
+    Playwright or Cypress: Playwright or Cypress test automation frameworks
+  suggestions:
+    judge: evals.suggestion@2
+    verdicts:
+      Payments domain knowledge: null
+      JavaScript or TypeScript programming: null
