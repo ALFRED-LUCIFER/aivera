@@ -488,8 +488,10 @@ const repo = (handle: string, name: string) => `https://code.credalent.example/$
  * artboard's "#19, backed score 29". A competency an artboard marks as having nothing stated (Arjun's Arabic NLP)
  * has no item. Scores are never written here: assess() computes them from these levels (owner decision of 20 Nov
  * 2026, AIV-P1-073), so they can differ from the artboards' illustrative numbers. Huda's levels are set so assess()
- * gives the design's 61 up to 82 (owner decision of 29 Nov 2026, AIV-P1-109); her cost and reliability is a CV claim,
- * so it stays unproven, and she ranks above Arjun's computed 56.
+ * gives the design's 61 up to 82 (owner decision of 29 Nov 2026, AIV-P1-109). Deviations from the Compare artboard,
+ * for that reason: LLM systems in production 4 (artboard 3, a prototype), Python service engineering 5 (artboard 3),
+ * and a CV claim on cost and reliability (artboard: no evidence), which stays unproven and counts zero. She ranks above
+ * Arjun's computed 56.
  * Limits the artboards do not show are synthetic. Deviation (AIV-P1-094): the artboards show short labels; the excerpts
  * here are full synthetic sentences, so the demo reads as quoted evidence.
  */
@@ -690,7 +692,7 @@ export const EVIDENCE: CastEvidence[] = [
   },
   {
     candidate: 'Huda Al Mansoori',
-    source: { kind: 'shipped_product', label: 'Support search prototype', capturedOn: '2026-11-10' },
+    source: { kind: 'shipped_product', label: 'Support search tool', capturedOn: '2026-11-10' },
     items: [
       {
         competency: 'LLM systems in production',
