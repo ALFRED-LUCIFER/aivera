@@ -367,6 +367,13 @@ describe('evidence.draftRequest names no person (AIV-P1-038)', () => {
       'omar',
       'khalid',
     ]);
+    // A join word at a sentence's or bullet's start.
+    expect([...namedWords(['Reported to Layla Haddad.'])]).toEqual(['layla', 'haddad']);
+    expect([...namedWords(['Mentored by Dr Layla Haddad.'])]).toEqual(['dr', 'layla', 'haddad']);
+    expect([...namedWords(['With Omar, I shipped the release.'])]).toEqual(['omar']);
+    // A person named twice is still a person.
+    expect([...namedWords(['Wrote it with Arjun Menon; Arjun Menon reviewed it.'])]).toEqual(['arjun', 'menon']);
+    expect([...namedWords(['Paired with Omar on the release.', 'Omar owned the rollback plan.'])]).toEqual(['omar']);
     // The dev seed's pilot claim (tools/seed/src/cast.ts), a product, a place, and a word used again as a thing.
     expect([
       ...namedWords([
