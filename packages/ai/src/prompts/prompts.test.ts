@@ -371,6 +371,12 @@ describe('evidence.draftRequest names no person (AIV-P1-038)', () => {
     expect([...namedWords(['Reported to Layla Haddad.'])]).toEqual(['layla', 'haddad']);
     expect([...namedWords(['Mentored by Dr Layla Haddad.'])]).toEqual(['dr', 'layla', 'haddad']);
     expect([...namedWords(['With Omar, I shipped the release.'])]).toEqual(['omar']);
+    // SAFETY: mutation check: dropped the blanking of joins before THING_USE in namedWords -> these four rows failed
+    // A join after a determiner is still a person, not a thing.
+    expect([...namedWords(['Worked with my colleague Tarek on billing.'])]).toEqual(['tarek']);
+    expect([...namedWords(['Reported to our manager Layla Haddad.'])]).toEqual(['layla', 'haddad']);
+    expect([...namedWords(['Built it with the mentor Arjun Menon.'])]).toEqual(['arjun', 'menon']);
+    expect([...namedWords(['Paired with his teammate Omar.'])]).toEqual(['omar']);
     // A person named twice is still a person.
     expect([...namedWords(['Wrote it with Arjun Menon; Arjun Menon reviewed it.'])]).toEqual(['arjun', 'menon']);
     expect([...namedWords(['Paired with Omar on the release.', 'Omar owned the rollback plan.'])]).toEqual(['omar']);

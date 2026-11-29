@@ -52,9 +52,9 @@ const JUDGEMENT = /\b(?:verified|proven|confirmed)\b/i;
 // shortcut: not caught: a name with no join word ("Arjun Menon reviewed it", "built by Arjun"), "with the help of
 // Arjun Menon", a name right after a full stop, in Arabic script (no capitals), in lower case or ALL CAPS ("with ARJUN
 // MENON"); a hyphenated surname matches only its first part, which still refuses the ask. Refused though not a person:
-// a product or place after a join word ("with Azure OpenAI", never used as a thing), and, compared ignoring case, a
-// common word taken from one ("web", "next"); both only refuse, so that draft falls back to the template. Widen from
-// pilot sources.
+// a product or place after a join word ("with Azure OpenAI", never used as a thing); compared ignoring case, a common
+// word taken from one ("web", "next"); and a title such as "Dr". All only refuse, so that draft falls back to the
+// template. Widen from pilot sources.
 const NAME = String.raw`\p{Lu}\p{Ll}+(?:\s+(?:\p{Lu}\p{Ll}+|al|el|bin|bint|ibn|abu|de|van|von))*`;
 // Only the join words ignore case: with a global `i`, \p{Lu} would match lower case too.
 const JOINED = [
@@ -70,9 +70,13 @@ export const namedWords = (texts: readonly string[]) => {
   const named = new Set<string>();
   const things = new Set<string>();
   for (const text of texts) {
-    for (const pattern of JOINED)
+    let rest = text;
+    for (const pattern of JOINED) {
       for (const match of text.matchAll(pattern)) for (const word of lettersOf(match[1] ?? '')) named.add(word);
-    for (const match of text.matchAll(THING_USE)) for (const word of lettersOf(match[1] ?? '')) things.add(word);
+      // Every join blanked out, so "with my colleague Tarek" never reads Tarek as a thing after "my".
+      rest = rest.replace(pattern, (joined) => ' '.repeat(joined.length));
+    }
+    for (const match of rest.matchAll(THING_USE)) for (const word of lettersOf(match[1] ?? '')) things.add(word);
   }
   return new Set([...named].filter((word) => !things.has(word) && !PARTICLES.has(word)));
 };
