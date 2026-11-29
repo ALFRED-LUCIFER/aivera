@@ -649,6 +649,46 @@ describe("AIV-P1-175: the preview's counts and levels", () => {
   });
 });
 
+// AIV-P1-176: the preview's "Questions worth asking", as loadPackPreview reads them: each pack member's stored set for
+// their latest snapshot on this job, read only (no model, nothing written), for a reader granted the job. RLS on
+// assessment.suggested_questions with the filter removed is proven in assessment.test.ts.
+const unused = async (): Promise<never> => {
+  throw new Error('The preview asks no model and reads no mapping change.');
+};
+describe("AIV-P1-176: the preview's questions", () => {
+  // SAFETY: mutation check: getSuggestedQuestions skipped its candidate.view check -> this test failed (Faisal got a set)
+  it("Hassan reads each member's stored questions for this job; Faisal, not granted it, is refused", async () => {
+    const resolver = createCandidateJobResolver(jobs);
+    const reads = createAssessment(workspaces, audit, jobs, () => NOW, resolver, undefined, undefined, undefined, {
+      ai: { generateStructured: unused },
+      approvedRubric: createApprovedRubricReads().approvedRubric,
+      evidence: unused,
+      identifiersOf: unused,
+      changes: unused,
+      jobOf: unused,
+    });
+    const read = await as(HASSAN, w1, async (ctx) => {
+      const pack = await decisions.getPack(ctx, shortlist);
+      const shown = [];
+      for (const m of pack?.members ?? []) {
+        const questions = await reads.getSuggestedQuestions(ctx, m.candidateId, seniorAi.jobId);
+        const latest = await reads.getLatestAssessment(ctx, m.candidateId, seniorAi.jobId);
+        shown.push([m.candidateId, questions?.status, questions?.resultId === latest?.id]);
+      }
+      return shown;
+    });
+    // None asked for yet in this fixture; each is the member's latest snapshot on this job.
+    expect(read.map(([candidateId]) => candidateId)).toEqual([sara, arjun, huda]);
+    for (const [, status, latest] of read) {
+      expect(['not_suggested', 'no_gaps']).toContain(status);
+      expect(latest).toBe(true);
+    }
+    await as(FAISAL, w1, async (ctx) => {
+      await expect(reads.getSuggestedQuestions(ctx, sara, seniorAi.jobId)).rejects.toThrow(ForbiddenError);
+    });
+  });
+});
+
 describe('Scenario: Workspace isolation', () => {
   let w2Pack: string;
   let w2Job: JobSetup;

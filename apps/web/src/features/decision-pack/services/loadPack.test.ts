@@ -23,6 +23,8 @@ const fake = vi.hoisted(() => ({
   latest: vi.fn(),
   countAssessed: vi.fn(),
   cvStatuses: vi.fn(),
+  questions: vi.fn(),
+  evidence: vi.fn(),
 }));
 vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: async (fn: (c: object) => Promise<unknown>) =>
@@ -37,9 +39,15 @@ vi.mock('@/server/jobs', () => ({
 }));
 vi.mock('@/server/assessment', () => ({
   readSnapshotAsSystem: fake.snapshot,
-  getAssessment: () => ({ getLatestAssessment: fake.latest, countAssessed: fake.countAssessed }),
+  getAssessment: () => ({
+    getLatestAssessment: fake.latest,
+    countAssessed: fake.countAssessed,
+    getSuggestedQuestions: fake.questions,
+  }),
 }));
-vi.mock('@/server/evidence', () => ({ getEvidence: () => ({ listCvStatuses: fake.cvStatuses }) }));
+vi.mock('@/server/evidence', () => ({
+  getEvidence: () => ({ listCvStatuses: fake.cvStatuses, listEvidenceForCandidate: fake.evidence }),
+}));
 vi.mock('@/server/auth', () => ({ getIdentity: () => ({ getUser: fake.getUser }) }));
 vi.mock('@/server/intake', () => ({ getIntake: () => ({ listApplicationsForJob: fake.applicants }) }));
 vi.mock('next/navigation', () => ({
@@ -97,6 +105,8 @@ beforeEach(() => {
   fake.latest.mockResolvedValue(null);
   fake.countAssessed.mockResolvedValue({ [JOB]: 2 });
   fake.cvStatuses.mockResolvedValue([]);
+  fake.questions.mockResolvedValue(null);
+  fake.evidence.mockResolvedValue([]);
 });
 
 /** Whether `loadPack` offers "Record decisions yourself" to a member of `role` on a job with this hiring owner. */
@@ -255,6 +265,14 @@ describe('loadPack', () => {
   });
 });
 
+/** A stored suggested question citing `itemId` (null: the job's scoring guide). */
+const question = (text: string, itemId: string | null) => ({
+  text,
+  strongAnswer: 'Names the eval set.',
+  weakAnswer: 'Stays general.',
+  citations: [{ itemId, quote: 'raised answer accuracy' }],
+});
+
 describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
   const [SNAP_SARA, SNAP_ARJUN] = [id(12), id(13)];
   const result = (proven: number, claimed: number, needed: number, competencyId: string, weightPercent: number) => ({
@@ -342,6 +360,7 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
             { competencyId: LLM, name: 'LLM systems in production', proven: 4, claimed: 4, needed: 3 },
             { competencyId: COST, name: 'Cost and reliability', proven: 1, claimed: 4, needed: 2 },
           ],
+          questions: { status: 'not_suggested' },
         },
         {
           candidateId: 'p2',
@@ -356,6 +375,7 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
           },
           // Assessed again since he joined: "Not yet available" in his column.
           levels: null,
+          questions: { status: 'not_suggested' },
         },
       ],
     });
@@ -385,6 +405,51 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
       [null, null],
     ]);
     expect(fake.latest).not.toHaveBeenCalled();
+  });
+
+  it("AIV-P1-176: each member's stored questions, read only, up to 3 with their sources' names; stale ones not shown", async () => {
+    fake.questions.mockImplementation(async (_ctx: object, candidateId: string) =>
+      candidateId === 'p1'
+        ? {
+            status: 'suggested',
+            resultId: SNAP_SARA,
+            stale: false,
+            suggestedAt: at,
+            gaps: [
+              { competencyId: COST, questions: [question('How did you cut cost?', id(21)), question('And?', null)] },
+              { competencyId: LLM, questions: [question('Which model?', id(21)), question('Fourth?', id(21))] },
+            ],
+          }
+        : { status: 'suggested', resultId: id(14), stale: true, suggestedAt: at, gaps: [] },
+    );
+    fake.evidence.mockResolvedValue([
+      { id: id(21), source: { kind: 'cv', label: 'CV', url: null }, excerptSpan: 'page 1', strength: 'claim' },
+    ]);
+    const preview = await loadPackPreview(JOB, PACK);
+    expect(preview !== 'notFound' && preview?.members.map((m) => m.questions)).toEqual([
+      {
+        status: 'suggested',
+        questions: [
+          { text: 'How did you cut cost?', sources: ['CV, page 1'] },
+          { text: 'And?', sources: [null] },
+          { text: 'Which model?', sources: ['CV, page 1'] },
+        ],
+      },
+      { status: 'stale' },
+    ]);
+    // For this job, for the pack's members only; the evidence only for the current set, never a model call.
+    expect(fake.questions.mock.calls.map(([, c, j]) => [c, j])).toEqual([
+      ['p1', JOB],
+      ['p2', JOB],
+    ]);
+    expect(fake.evidence.mock.calls.map(([, c, j]) => [c, j])).toEqual([['p1', JOB]]);
+    // A member the reader may no longer see: none asked for yet, as with no snapshot.
+    fake.questions.mockRejectedValue(new ForbiddenError());
+    const hidden = await loadPackPreview(JOB, PACK);
+    expect(hidden !== 'notFound' && hidden?.members.map((m) => m.questions.status)).toEqual([
+      'not_suggested',
+      'not_suggested',
+    ]);
   });
 
   it('"Prepared for": an in-house job names its hiring owner; an agency job its client, never its owner', async () => {

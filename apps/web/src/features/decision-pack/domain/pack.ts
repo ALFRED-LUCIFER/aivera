@@ -10,6 +10,7 @@ import {
 } from '@credalent/decisions';
 import { z } from 'zod';
 import type { NeedRow } from '@/features/evidence-profile/domain/needs.ts';
+import type { QuestionsView } from '@/features/evidence-profile/domain/questions.ts';
 import type { OverviewCompetency } from './overview.ts';
 
 export { DECISIONS, NOTE_MAX, type DecisionValue };
@@ -87,8 +88,35 @@ export type PackPreview = Pick<PackPage, 'name' | 'job' | 'preparedAt' | 'note'>
   > & {
     /** The levels of the assessment the member joined with; null once a newer one replaced it ("Not yet available"). */
     levels: NeedRow[] | null;
+    /** "Questions worth asking" (AIV-P1-176): the stored suggestions for the member's latest snapshot. */
+    questions: PackQuestions;
   })[];
 };
+
+/** A suggested question as a card shows it: its text and the sources it cites (null: the job's scoring guide). */
+export type PackQuestion = { text: string; sources: (string | null)[] };
+
+/** "Questions worth asking": up to `QUESTIONS_SHOWN`, or why there are none. */
+export type PackQuestions =
+  { status: 'not_suggested' | 'no_gaps' | 'stale' } | { status: 'suggested'; questions: PackQuestion[] };
+
+export const QUESTIONS_SHOWN = 3;
+
+/**
+ * The card's questions from the stored set (null: no snapshot on the approved version, so none asked for yet). Stale
+ * questions are not shown: they were written for evidence that has changed. Only the text and each source's name leave
+ * the server; the cited quotes, and the strong and weak answers, stay on the profile.
+ */
+export function packQuestions(view: QuestionsView | null): PackQuestions {
+  if (!view || view.status === 'not_suggested') return { status: 'not_suggested' };
+  if (view.status === 'no_gaps') return { status: 'no_gaps' };
+  if (view.stale) return { status: 'stale' };
+  const questions = view.gaps
+    .flatMap((g) => g.questions)
+    .slice(0, QUESTIONS_SHOWN)
+    .map((q) => ({ text: q.text, sources: [...new Set(q.citations.map((c) => c.label))] }));
+  return questions.length > 0 ? { status: 'suggested', questions } : { status: 'not_suggested' };
+}
 
 /** The shared link's dates (AIV-P2-013); only `/share/[token]` passes them. */
 export type ShareDates = { sharedAt: Date; expiresAt: Date };

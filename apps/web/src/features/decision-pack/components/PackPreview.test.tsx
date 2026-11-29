@@ -3,7 +3,7 @@ import { intlConfig } from '@credalent/i18n';
 import { IntlProvider } from '@credalent/i18n/react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BrandingView } from '@/features/branding/domain/branding.ts';
 import type { PackPreview as Preview } from '../domain/pack.ts';
 import { PackPreview } from './PackPreview.tsx';
@@ -42,6 +42,7 @@ const preview: Preview = {
       upperBound: 84,
       facts: null,
       levels: null,
+      questions: { status: 'not_suggested' },
       summary: {
         status: 'ready',
         summary: {
@@ -77,6 +78,7 @@ const preview: Preview = {
       upperBound: 76,
       facts: null,
       levels: null,
+      questions: { status: 'not_suggested' },
       summary: {
         status: 'unavailable',
         strengths: [row(id(10), 'LLM systems in production', 4, 4, 3)],
@@ -90,6 +92,7 @@ const preview: Preview = {
       upperBound: 82,
       facts: null,
       levels: null,
+      questions: { status: 'not_suggested' },
       summary: { status: 'preparing' },
     },
   ],
@@ -145,10 +148,10 @@ describe('PackPreview', () => {
     expect(
       within(sara).getByRole('img', { name: '68 of 100 backed by evidence · up to 84 if claims hold' }),
     ).toBeTruthy();
-    expect(within(sara).getByRole('list', { name: 'Backed by evidence' }).textContent).toContain(
+    expect(within(sara).getByRole('list', { name: 'Proven by their work' }).textContent).toContain(
       'The candidate authored 412 of 460 commits in llm-eval-harness.',
     );
-    expect(within(sara).getByRole('list', { name: 'Still to test in the interview' }).textContent).toContain(
+    expect(within(sara).getByRole('list', { name: 'Still their word: test in the interview' }).textContent).toContain(
       'Cost and reliability is a claim with nothing to inspect.',
     );
     expect(within(sara).getByText('authored 412 of 460 commits').closest('mark')).toBeTruthy();
@@ -166,10 +169,10 @@ describe('PackPreview', () => {
       within(arjun).getByRole('img', { name: '64 of 100 backed by evidence · up to 76 if claims hold' }),
     ).toBeTruthy();
     expect(within(arjun).getByText('Summary unavailable')).toBeTruthy();
-    expect(within(arjun).getByRole('list', { name: 'Backed by evidence' }).textContent).toContain(
+    expect(within(arjun).getByRole('list', { name: 'Proven by their work' }).textContent).toContain(
       'LLM systems in production',
     );
-    expect(within(arjun).getByRole('list', { name: 'Still to test in the interview' }).textContent).toContain(
+    expect(within(arjun).getByRole('list', { name: 'Still their word: test in the interview' }).textContent).toContain(
       'Cost and reliability',
     );
     const huda = screen.getByRole('region', { name: 'Huda Al Mansoori' });
@@ -222,7 +225,8 @@ describe('PackPreview', () => {
     const { container } = renderPreview();
     expect(container.textContent).not.toMatch(EMAIL);
     expect(container.textContent).not.toMatch(PHONE);
-    expect(screen.queryAllByRole('button')).toEqual([]);
+    // Only the hiring owner's choices, disabled: nothing here records, sends or downloads (AIV-P1-176).
+    expect(screen.queryAllByRole('button').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
     // The only way out is back to the pack: no file, download, mail or share link.
     expect(screen.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['Back to the pack', `/app/jobs/${id(30)}/packs/${id(31)}`],
@@ -263,6 +267,7 @@ const meridian: Preview = {
       },
       summary: { status: 'preparing' },
       levels: levels([1, 3], [1, 2], [0, 2], [0, 1], [0, 0]),
+      questions: { status: 'not_suggested' },
     },
     {
       candidateId: id(2),
@@ -273,6 +278,7 @@ const meridian: Preview = {
       summary: { status: 'preparing' },
       // "Claims never count as met": claimed at 4 and proven at 2 on LLM application engineering, which needs 3.
       levels: levels([0, 2], [0, 1], [2, 4], [0, 0], [0, 1]),
+      questions: { status: 'not_suggested' },
     },
   ],
 };
@@ -441,7 +447,8 @@ describe('PackPreview: the top of the shortlist (AIV-P1-175)', () => {
     const [sara, arjun] = meridian.members as [Preview['members'][number], Preview['members'][number]];
     show({ members: [sara, { ...arjun, levels: null }] });
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
-    for (const r of rows) expect(within(r).getAllByRole('cell')[1]?.textContent).toBe('Not yet available');
+    // The cell names its member for the phone layout (AIV-P1-176), then "Not yet available".
+    for (const r of rows) expect(within(r).getAllByRole('cell')[1]?.textContent).toBe('Arjun MenonNot yet available');
     expect(screen.getByText(/^Nobody is proven at the level needed/).textContent).not.toMatch(/Arjun/);
   });
 
@@ -449,5 +456,232 @@ describe('PackPreview: the top of the shortlist (AIV-P1-175)', () => {
     // SAFETY: mutation check: dropped the members.some((m) => m.levels) guard in PackOverview -> this test failed
     show({ members: meridian.members.map((m) => ({ ...m, levels: null })) });
     expect(tile('Competencies met').textContent).not.toMatch(/0 of 5|Observed/);
+  });
+});
+
+// AIV-P1-176: the candidate cards. The Background of its Gherkin: Meridian Talent's pack with Sara Al Qahtani (16, up to
+// 41) and Arjun Menon (12, up to 38), Sara's facts as the recruiter gave them.
+const cited = (text: string, itemId: string | null, label: string, quote: string, claim: boolean) => ({
+  text,
+  citations: [{ itemId, label, quote, claim }],
+});
+const READY: Preview['members'][number]['summary'] = {
+  status: 'ready',
+  summary: {
+    strengths: [
+      cited('Built the retrieval service end to end.', id(60), 'rag-service', 'authored 301 of 340 commits', false),
+    ],
+    risks: [cited('Evaluation rests on her CV.', id(61), 'CV', 'raised answer accuracy from 71% to 88%', true)],
+    round1: null,
+    recommendation: {
+      action: 'advance',
+      focus: 'Evaluation',
+      citations: [{ itemId: null, label: 'Assessment', quote: 'Work meets the need', claim: false }],
+    },
+  },
+};
+const [SARA, ARJUN] = meridian.members as [Preview['members'][number], Preview['members'][number]];
+const cards = (p: Partial<Preview> = {}) => {
+  show({
+    members: [
+      { ...SARA, summary: READY },
+      { ...ARJUN, summary: READY },
+    ],
+    ...p,
+  });
+  return within(screen.getByRole('region', { name: 'The candidates' }));
+};
+const column = (card: HTMLElement, title: string) =>
+  within(card).getByText(title, { selector: 'span' }).parentElement as HTMLElement;
+
+/** Sara's "Questions worth asking" with `questions` stored. */
+const asked = (questions: Preview['members'][number]['questions']) => {
+  cleanup();
+  cards({ members: [{ ...SARA, summary: READY, questions }] });
+  return column(screen.getByRole('region', { name: 'Sara Al Qahtani' }), 'Questions worth asking');
+};
+/** What the pack scores and ranks: identical with or without the recruiter's facts. */
+const scored = () => ({
+  scores: screen.getAllByRole('img', { name: /backed by evidence/ }).map((i) => i.getAttribute('aria-label')),
+  glance: screen.getByRole('region', { name: 'At a glance' }).textContent,
+  table: screen.getByRole('table').textContent,
+  order: screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent),
+});
+
+describe('PackPreview: the candidate cards (AIV-P1-176)', () => {
+  // SAFETY: mutation check: Sources showed a claim's quote through EvidenceHighlight (`shown.claim` read as false) -> this test failed
+  it('Scenario: A card in proven-score order with cited, highlighted evidence', () => {
+    const list = cards();
+    expect(list.getByText('In order of proven score. A claim counts zero until someone can inspect it.')).toBeTruthy();
+    const [sara, arjun] = list.getAllByRole('region');
+    if (!sara || !arjun) throw new Error('two cards');
+    expect(sara.textContent).toMatch(/^1Sara Al QahtaniHighest proven score in this pack/);
+    expect(
+      within(sara).getByRole('img', { name: '16 of 100 backed by evidence · up to 41 if claims hold' }),
+    ).toBeTruthy();
+    expect(arjun.textContent).toMatch(/^2Arjun Menon4 below Sara Al Qahtani/);
+    const proven = column(sara, 'Proven by their work');
+    expect(within(sara).getByRole('list', { name: 'Proven by their work' }).textContent).toBe(
+      'Built the retrieval service end to end. [1]',
+    );
+    expect(within(proven).getByText('authored 301 of 340 commits').closest('mark')?.className).toMatch(/\bbg-hl\b/);
+    expect(within(proven).getByText('Source: rag-service')).toBeTruthy();
+    const word = column(sara, 'Still their word: test in the interview');
+    expect(word.querySelector('mark')).toBeNull();
+    expect(within(word).getByText('raised answer accuracy from 71% to 88%').closest('mark')).toBeNull();
+    expect(within(word).getAllByText('Claim, not yet shown in work').length).toBeGreaterThan(0);
+    // No source is a link, and no contact detail, CV or evidence file is shown.
+    expect(within(sara).queryAllByRole('link')).toEqual([]);
+    const text = screen.getByRole('region', { name: 'The candidates' }).textContent ?? '';
+    expect(text).not.toMatch(EMAIL);
+    expect(text).not.toMatch(PHONE);
+  });
+
+  it('Scenario Outline: Questions worth asking, in each state; nothing asks a model', () => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    const suggested = asked({
+      status: 'suggested',
+      questions: [
+        { text: 'Walk me through how you measured answer accuracy.', sources: ['CV, page 1'] },
+        { text: 'Which evaluation set did you build?', sources: [null] },
+      ],
+    });
+    expect(
+      within(suggested)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      'Walk me through how you measured answer accuracy.Source: CV, page 1',
+      "Which evaluation set did you build?Source: the job's scoring guide",
+    ]);
+    expect(within(suggested).queryAllByRole('link')).toEqual([]);
+    expect(asked({ status: 'not_suggested' }).textContent).toContain('No questions suggested yet.');
+    expect(asked({ status: 'stale' }).textContent).toContain('Questions are being updated for the latest evidence.');
+    expect(asked({ status: 'no_gaps' }).textContent).toContain('Nothing here needs testing live.');
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockRestore();
+  });
+
+  // SAFETY: mutation check: the card's backed score added 1 when a salary was given -> this test failed
+  it('Scenario: What the recruiter knows, labelled as not checked, and never in a score, rank, tile or table', () => {
+    const list = cards();
+    const sara = list.getByRole('region', { name: 'Sara Al Qahtani' });
+    const box = within(sara).getByText('From the recruiter · not checked by Credalent').parentElement as HTMLElement;
+    expect(
+      within(box)
+        .getAllByRole('definition')
+        // Intl puts a no-break space between the currency and the amount.
+        .map((dd) => dd.parentElement?.textContent?.replaceAll('\u00a0', ' ')),
+    ).toEqual([
+      'Notice period 30 days',
+      'Salary expectation AED 35,000 to 45,000 a month',
+      'Location Dubai',
+      'Languages English, Arabic',
+      'Free for interview Weekdays after 4 pm',
+    ]);
+    const arjun = list.getByRole('region', { name: 'Arjun Menon' });
+    expect(within(arjun).getByText('Nothing added by the recruiter yet.')).toBeTruthy();
+    // The same pack with no facts at all reads the same everywhere but the box.
+    const withFacts = scored();
+    cleanup();
+    cards({
+      members: [
+        { ...SARA, summary: READY, facts: null },
+        { ...ARJUN, summary: READY },
+      ],
+    });
+    expect(scored()).toEqual(withFacts);
+  });
+
+  it('a field not given reads "Not given"; no notice reads "Available now"', () => {
+    cards({
+      members: [{ ...SARA, facts: { notice: 0, salary: null, location: null, languages: [], availability: null } }],
+    });
+    const box = within(screen.getByRole('region', { name: 'Sara Al Qahtani' })).getByText(
+      'From the recruiter · not checked by Credalent',
+    ).parentElement as HTMLElement;
+    expect(box.textContent).toContain('Notice period Available now');
+    expect(within(box).getAllByText('Not given')).toHaveLength(4);
+  });
+
+  // SAFETY: mutation check: gave the Interview button onClick={() => fetch('/api/decisions')} and dropped disabled -> this test failed
+  it('Scenario: The choice is shown but records nothing in the preview', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    cards();
+    for (const name of ['Sara Al Qahtani', 'Arjun Menon']) {
+      const card = within(screen.getByRole('region', { name }));
+      const group = card.getByRole('group', { name: `The hiring owner’s choice for ${name}` });
+      for (const label of ['Interview', 'Hold', 'Pass']) {
+        const button = within(group).getByRole('button', { name: label }) as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        // No handler at all: nothing could record a choice even if the button were enabled.
+        const props = Object.entries(button).find(([k]) => k.startsWith('__reactProps'))?.[1] as object;
+        expect(Object.keys(props).filter((k) => /^on[A-Z]/.test(k))).toEqual([]);
+        await userEvent.click(button);
+      }
+      const note = within(group).getByRole('textbox', { name: 'Note for the recruiter (optional)' });
+      expect((note as HTMLTextAreaElement).disabled).toBe(true);
+      expect(group.getAttribute('aria-describedby')).toBeTruthy();
+      expect(card.getByText('The hiring owner chooses here. Nothing is recorded in this preview.').id).toBe(
+        group.getAttribute('aria-describedby'),
+      );
+    }
+    // The keyboard never reaches them: Tab goes from "Back to the pack" to the table's first bar.
+    await userEvent.tab();
+    expect(document.activeElement?.textContent).toBe('Back to the pack');
+    await userEvent.keyboard('{Enter}');
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockRestore();
+  });
+
+  // SAFETY: mutation check: passed a backed score of 0 the summary's strengths unchanged -> this test failed
+  it('Scenario: Thin evidence is a gap, never a reason to pass', () => {
+    const list = cards({
+      members: [
+        { ...SARA, summary: READY },
+        { ...ARJUN, backedScore: 0, summary: READY },
+      ],
+    });
+    const arjun = list.getByRole('region', { name: 'Arjun Menon' });
+    const proven = column(arjun, 'Proven by their work');
+    expect(proven.textContent).toBe('Proven by their workNo inspected work yet. A gap to close, not a reason to pass.');
+    expect(proven.querySelector('mark')).toBeNull();
+    expect(list.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual([
+      'Sara Al Qahtani',
+      'Arjun Menon',
+    ]);
+  });
+
+  it('Scenario Outline: Summary states: preparing in a live region; unavailable with the competencies met and short', () => {
+    const list = cards({
+      members: [
+        { ...SARA, summary: { status: 'preparing' } },
+        {
+          ...ARJUN,
+          summary: {
+            status: 'unavailable',
+            strengths: [row(id(50), 'Retrieval', 3, 3, 3)],
+            risks: [row(id(51), 'Evaluation', 1, 3, 3)],
+          },
+        },
+      ],
+    });
+    const sara = list.getByRole('region', { name: 'Sara Al Qahtani' });
+    expect(within(sara).getByRole('status').textContent).toBe('Preparing summary');
+    const arjun = list.getByRole('region', { name: 'Arjun Menon' });
+    expect(within(arjun).getByText('Summary unavailable')).toBeTruthy();
+    expect(within(arjun).getByRole('list', { name: 'Proven by their work' }).textContent).toContain('Retrieval');
+    expect(within(arjun).getByRole('list', { name: 'Still their word: test in the interview' }).textContent).toContain(
+      'Evaluation',
+    );
+    expect(within(arjun).getByText('Questions worth asking')).toBeTruthy();
+  });
+
+  it('print and phone: the cards are never split, and the choices are left out of the printout', () => {
+    cards();
+    for (const card of screen.getByRole('region', { name: 'The candidates' }).querySelectorAll('section'))
+      expect(card.className).toContain('break-inside-avoid');
+    for (const group of screen.getAllByRole('group', { name: /^The hiring owner’s choice for / }))
+      expect(group.className).toContain('print:hidden');
   });
 });

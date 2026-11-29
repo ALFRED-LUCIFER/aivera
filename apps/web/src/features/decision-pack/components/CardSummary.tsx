@@ -3,7 +3,7 @@
 import type { CitedStatement, MemberSummary } from '@credalent/decisions';
 import { useTranslations } from '@credalent/i18n/react';
 import { EvidenceHighlight, NeedVsProvenBar, ProvenanceTag } from '@credalent/ui';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { NeedRow } from '@/features/evidence-profile/domain/needs.ts';
 import { numberedSources } from '../domain/pack.ts';
 
@@ -109,26 +109,35 @@ export function Statements({
 }
 
 /**
- * Strengths, risks and the Round 1 finding (left out when the interview gave none), side by side as the Pack artboard
- * draws them, then the recommendation: the recruiter's to give, so `labels.recommendation` says whose it is, marked
- * "Prepared with Credalent".
+ * Strengths, risks, any `children` (the preview's questions) and the Round 1 finding (left out when the interview gave
+ * none), side by side as the Pack artboard draws them, then the recommendation: the recruiter's to give, so
+ * `labels.recommendation` says whose it is, marked "Prepared with Credalent". `labels.noStrengths` replaces the strengths
+ * when there are none.
  */
 export function SummaryText({
   summary,
   labels,
   hrefFor,
+  children,
 }: {
   summary: MemberSummary;
-  labels: { strengths: string; risks: string; recommendation: string };
+  labels: { strengths: string; risks: string; recommendation: string; noStrengths?: string };
   hrefFor: HrefFor;
+  children?: ReactNode;
 }) {
   const t = useTranslations('decisionPack.summary');
   const { recommendation } = summary;
   return (
     <>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-x-8 gap-y-4">
-        <Statements title={labels.strengths} statements={summary.strengths} empty={t('none')} hrefFor={hrefFor} />
+        <Statements
+          title={labels.strengths}
+          statements={summary.strengths}
+          empty={labels.noStrengths ?? t('none')}
+          hrefFor={hrefFor}
+        />
         <Statements title={labels.risks} statements={summary.risks} empty={t('none')} hrefFor={hrefFor} />
+        {children}
         {summary.round1 && (
           <Statements title={t('round1')} statements={[summary.round1]} empty={t('none')} hrefFor={hrefFor} />
         )}

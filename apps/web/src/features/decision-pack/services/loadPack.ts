@@ -4,6 +4,7 @@ import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import { forbidden } from 'next/navigation';
 import { z } from 'zod';
 import { needRows, type NeedRow } from '@/features/evidence-profile/domain/needs.ts';
+import { questionsView } from '@/features/evidence-profile/domain/questions.ts';
 import { getAssessment, readSnapshotAsSystem } from '@/server/assessment';
 import { getIdentity } from '@/server/auth';
 import { getDecisions } from '@/server/decisions';
@@ -16,8 +17,10 @@ import {
   byNeed,
   type CardSummary,
   type PackLink,
+  packQuestions,
   type PackPage,
   type PackPreview,
+  type PackQuestions,
 } from '../domain/pack.ts';
 
 const isId = (id: string) => z.uuid().safeParse(id).success;
@@ -36,7 +39,8 @@ export const loadPack = (jobId: string, packId: string): Promise<PackPage | 'not
  * The pack as the hiring owner will see it (AIV-P1-116), with `loadPack`'s access, answers and card text. Never a
  * contact detail, CV or evidence file (AGENTS.md 1.9): none is read here. Sends nothing and creates no file. AIV-P1-175
  * adds who it is prepared for, the job's counts as of now, and each member's levels from the assessment they joined
- * with, through the assessment and evidence contracts, which check the job for the member again.
+ * with, through the assessment and evidence contracts, which check the job for the member again. AIV-P1-176 adds each
+ * member's stored suggested questions, read only: no model is called.
  */
 export const loadPackPreview = (jobId: string, packId: string): Promise<PackPreview | 'notFound' | null> =>
   withPack(jobId, packId, async (ctx, page, { pack, header, rubric, applicants }) => {
@@ -49,10 +53,16 @@ export const loadPackPreview = (jobId: string, packId: string): Promise<PackPrev
     const assessed = (await assessment.countAssessed(ctx, [jobId]))[jobId] ?? 0;
     const names = new Map(rubric?.competencies.map((c) => [c.id, c.name] as const) ?? []);
     const levels = new Map<string, NeedRow[] | null>();
+    const questions = new Map<string, PackQuestions>();
     for (const m of pack.members) {
-      const latest = rubric ? await latestOf(ctx, m.candidateId, jobId) : null;
+      const latest = rubric ? await visible(() => assessment.getLatestAssessment(ctx, m.candidateId, jobId)) : null;
       // SAFETY: only the assessment the member joined with; once a newer one replaced it, "Not yet available".
       levels.set(m.candidateId, latest && latest.id === m.assessmentId ? needRows(latest.competencies, names) : null);
+      const stored = rubric ? await visible(() => assessment.getSuggestedQuestions(ctx, m.candidateId, jobId)) : null;
+      // The evidence names the sources; stale questions are not shown, so it is read only for a current set.
+      const fresh = stored?.status === 'suggested' && !stored.stale;
+      const evidence = fresh ? await getEvidence().listEvidenceForCandidate(ctx, m.candidateId, jobId) : [];
+      questions.set(m.candidateId, packQuestions(stored && questionsView(stored, names, evidence)));
     }
     return {
       workspace: workspace?.name ?? '',
@@ -75,14 +85,15 @@ export const loadPackPreview = (jobId: string, packId: string): Promise<PackPrev
         summary,
         facts,
         levels: levels.get(candidateId) ?? null,
+        questions: questions.get(candidateId) ?? { status: 'not_suggested' },
       })),
     };
   });
 
-/** The member's latest assessment for the job, or null when the reader may no longer see it (a merged person). */
-async function latestOf(ctx: WorkspaceContext, candidateId: string, jobId: string) {
+/** A read of a member's assessment, or null when the reader may no longer see the member (a merged person). */
+async function visible<T>(read: () => Promise<T>): Promise<T | null> {
   try {
-    return await getAssessment().getLatestAssessment(ctx, candidateId, jobId);
+    return await read();
   } catch (error) {
     if (error instanceof ForbiddenError) return null;
     throw error;
