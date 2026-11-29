@@ -351,6 +351,7 @@
     "meetsNeed": "At the needed level",
     "short": "{short, plural, other {# short}}",
     "shortClaimed": "{short, plural, other {# short, claimed}}",
+    "shortPartlyClaimed": "{short, plural, other {# short, partly claimed}}",
     "ofHundred": "{score} of 100"
   },
   "againstNeed": {
@@ -530,7 +531,7 @@
   },
   "jobDraft": {
     "heading": "Competencies",
-    "before": "Choose Draft competencies. Competencies are the skills and knowledge the job needs. Credalent reads the description for a {title}, drafts the competencies it states, and suggests the ones it leaves out, such as knowledge of your industry or market.",
+    "before": "Choose Draft competencies. Competencies are the skills and knowledge the job needs. Credalent reads the description for {title}, drafts the competencies it states, and suggests the ones it leaves out, such as knowledge of your industry or market.",
     "beforeUntitled": "Choose Draft competencies. Competencies are the skills and knowledge the job needs. Credalent reads the description for this job, drafts the competencies it states, and suggests the ones it leaves out, such as knowledge of your industry or market.",
     "fromDescription": "From your job description · {count, plural, one {# competency} other {# competencies}}",
     "caption": "Drafted competencies",
@@ -1382,10 +1383,12 @@
       "done": "Hiring owner changed."
     },
     "assessed": "{count, plural, one {# candidate assessed} other {# candidates assessed}}",
+    "addCvs": "Add CVs",
+    "done": "Done",
     "stages": {
       "description": "Job description",
       "rubric": "Competencies and scoring guide",
-      "import": "Add CVs",
+      "import": "Candidates in",
       "candidates": "Evidence and ranking",
       "interviews": "Interviews",
       "pack": "Decision"
@@ -1398,6 +1401,7 @@
       "returned": "Returned, version {version}",
       "assessed": "{count, number} assessed",
       "imported": "{count, number} imported",
+      "submitted": "{count, plural, one {# scorecard submitted} other {# scorecards submitted}}",
       "afterApproval": "Starts after scoring guide approval",
       "notStarted": "Not started",
       "shortlistReady": "Shortlist ready"
@@ -2068,6 +2072,7 @@
     },
     "lastScoredIn": "Last scored ({timeZone})",
     "unnamed": "Unnamed applicant",
+    "nameNotRead": "Name not read yet",
     "stages": {
       "new": "New",
       "first_pass_done": "First pass done",
@@ -2403,6 +2408,11 @@
     },
     "noteCount": "{count, number} of {max, number} characters",
     "rateOrMark": "Rate at least one competency before submitting, or mark its questions Not asked or Not answered. Leave the rest unrated: they stay gaps.",
+    "unrated": {
+      "ask": "{count, plural, one {# of {of} competencies is not rated} other {# of {of} competencies are not rated}}. Submit anyway?",
+      "rateThem": "Rate them",
+      "submitAnyway": "Submit anyway"
+    },
     "addNote": "Write what you saw or heard before submitting: it is kept with your rating, and logged with any change it makes. Not shown needs no note.",
     "outcome": {
       "submitting": "Submitting your scorecard…",
@@ -2495,6 +2505,7 @@
     "addToPack": "Add these to a decision pack",
     "quote": "“{text}”",
     "claimStatus": "Claim. Counts 0 against {needed}.",
+    "claimOnlyNote": "{count, plural, one {# competency rests on a claim only. It counts 0.} other {# competencies rest on a claim only. They count 0.}}",
     "tooFew": "Choose {min} to {max} candidates to compare",
     "notOnJob": "These candidates are not all on this job",
     "loading": "Loading the comparison…",

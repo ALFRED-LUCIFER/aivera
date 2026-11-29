@@ -136,6 +136,18 @@ describe('PreviewConfirmCard', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  // AIV-P1-172: a confirm that tried nothing (a required reason left empty) leaves the card ready, with no error.
+  it('a confirm that resolves to false is ready again at once and shows no error', async () => {
+    const onConfirm = vi.fn(async () => false);
+    await openPreview({ onConfirm });
+    const confirm = screen.getByRole('button', { name: 'Confirm move' });
+    await userEvent.click(confirm);
+    expect(confirm.textContent).toBe('Confirm move');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(confirm);
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps Confirm disabled while confirmDisabled is set', async () => {
     const onConfirm = vi.fn();
     await openPreview({ onConfirm, confirmDisabled: true });

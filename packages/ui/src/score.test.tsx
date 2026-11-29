@@ -139,6 +139,7 @@ const needLabels = {
   aboveLabel: 'Above the need',
   meetsLabel: 'Meets the need',
   shortLabel: (n: number, claimed: boolean) => `${n} short${claimed ? ', claimed' : ''}`,
+  partlyLabel: (n: number) => `${n} short, partly claimed`,
   unavailableLabel: 'Score cannot be shown',
 };
 const renderNeed = (proven: number, claimed: number, needed: number) =>
@@ -156,6 +157,12 @@ describe('Scenario Outline: Need versus proven', () => {
     [0, 3, 2, '2 short, claimed', 'warn'],
     [1, 2, 2, '1 short, claimed', 'warn'],
     [1, 1, 3, '2 short', 'warn'],
+    // AIV-P1-172 "The badge matches the striped bar".
+    // SAFETY: mutation check: `claimed > proven &&` removed from the partly branch -> the proven 1, claimed 1, needed 4 row failed
+    [1, 1, 4, '3 short', 'warn'],
+    [1, 3, 4, '3 short, partly claimed', 'warn'],
+    [1, 4, 4, '3 short, claimed', 'warn'],
+    [4, 4, 4, 'Meets the need', 'ok'],
   ])('proven %i, claimed %i, needed %i reads "%s" with an icon', (proven, claimed, needed, outcome, tone) => {
     const { container } = renderNeed(proven, claimed, needed);
     expect(screen.getByText(`Proven ${proven} of 5 · job needs ${needed}`)).toBeTruthy();

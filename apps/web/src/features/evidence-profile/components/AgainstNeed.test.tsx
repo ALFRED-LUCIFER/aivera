@@ -3,7 +3,7 @@ import { intlConfig } from '@credalent/i18n';
 import { IntlProvider } from '@credalent/i18n/react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { NeedRow } from '../domain/needs.ts';
+import { radarShape, type NeedRow } from '../domain/needs.ts';
 import { AgainstNeed } from './AgainstNeed.tsx';
 
 // AIV-P1-044: the ticket's scenarios on Sara as the Candidate artboard draws her; the e2e seed gives her other levels.
@@ -70,7 +70,11 @@ describe('Feature: Against what the job needs', () => {
 
   it('Scenario: Screen reader text: every bar and the radar have a text equivalent that names the competency', () => {
     show(SARA);
-    const [radar, ...bars] = screen.getAllByRole('img').map((img) => img.getAttribute('aria-label'));
+    const radar = screen.getByRole('group', { name: /^Radar of 6 competencies/ }).getAttribute('aria-label');
+    const bars = screen
+      .getAllByRole('img')
+      .filter((img) => img.tagName === 'SPAN')
+      .map((img) => img.getAttribute('aria-label'));
     expect(bars).toEqual([
       'LLM systems in production: proven 5, claimed 5, job needs 4',
       'Retrieval and evaluation: proven 5, claimed 5, job needs 4',
@@ -106,13 +110,49 @@ describe('Feature: Against what the job needs', () => {
 
   it('the radar breaks a long competency name over two lines on its axis and keeps it whole in its row', () => {
     show(SARA);
-    const radar = screen.getAllByRole('img')[0];
-    const label = [...(radar?.querySelectorAll('text') ?? [])].find((text) => text.textContent?.startsWith('Python'));
+    const radar = screen.getByRole('group', { name: /^Radar of/ });
+    const label = [...radar.querySelectorAll('text')].find((text) => text.textContent.startsWith('Python'));
     // AIV-P1-165 §11: every word is on the axis, never cut off at the chart's edge.
     expect([...(label?.querySelectorAll('tspan') ?? [])].map((line) => line.textContent)).toEqual([
       'Python service',
       'engineering',
     ]);
     expect(rowOf('Python service engineering')).toBeTruthy();
+  });
+
+  // AIV-P1-172 "Axis labels give the full name": each label is a tab stop with a title and accessible name in full.
+  it('Scenario: Axis labels give the full name, focusable, and the radar names every competency in full', () => {
+    const long = rows([
+      ['LLM system deployment and reliability', 1, 3, 4],
+      ['Cloud infrastructure management', 2, 2, 3],
+      ['Retrieval and search', 0, 0, 2],
+    ]);
+    show(long);
+    const radar = screen.getByRole('group', { name: /^Radar of 3 competencies/ });
+    const label = within(radar).getByRole('img', { name: 'LLM system deployment and reliability' });
+    expect(label.getAttribute('tabindex')).toBe('0');
+    expect(label.querySelector('title')?.textContent).toBe('LLM system deployment and reliability');
+    expect([...label.querySelectorAll('tspan')].map((line) => line.textContent)).toEqual([
+      'LLM system',
+      'deployment and',
+      'reliability',
+    ]);
+    expect(radar.textContent).not.toContain('…');
+    for (const { name } of long) expect(radar.getAttribute('aria-label')).toContain(name);
+  });
+
+  // AIV-P1-172 "The claimed outline is a whole shape".
+  it('Scenario: The claimed outline is one closed shape through max(proven, claimed), with a dot where a claim is above', () => {
+    const sara = rows(
+      [1, 2, 0, 3, 1, 2].map((proven, i) => [`Competency ${i + 1}`, proven, [3, 2, 0, 3, 4, 2][i] ?? 0, 3]),
+    );
+    show(sara);
+    const radar = screen.getByRole('group', { name: /^Radar of/ });
+    const claimed = radar.querySelector('polygon[stroke-dasharray]');
+    expect(claimed?.getAttribute('points')).toBe(radarShape([3, 2, 0, 3, 4, 2]));
+    // Claims above proven on the first and fifth axes only.
+    expect([...radar.querySelectorAll('circle')].map((c) => `${c.getAttribute('cx')},${c.getAttribute('cy')}`)).toEqual(
+      [radarShape([3, 0, 0, 0, 0, 0]).split(' ')[0], radarShape([0, 0, 0, 0, 4, 0]).split(' ')[4]],
+    );
   });
 });

@@ -23,6 +23,8 @@ import { packHref, type PackView } from '@/features/ranking/domain/pack.ts';
 import {
   MAX_COMPARE,
   MIN_COMPARE,
+  claimOnlyCount,
+  strongestProvenance,
   verdictOf,
   type CompareCell,
   type CompareColumn,
@@ -41,8 +43,9 @@ import {
 //   word shown is quoted evidence, and the profile has the rest;
 // - a competency resting only on claims shows the quoted line first, then one status line: the strength the profile
 //   shows for the same line (the evidence card's lead, e.g. "Supporting") and "Claim. Counts 0 against N." (AGENTS.md
-//   1.6). "Claim, not yet shown in work" is said once, under the column's score, in neutral ink, not as a chip in every
-//   cell (AIV-P1-165 §10). The artboard draws such a cell as "Supporting · 1 against 2" with the chip;
+//   1.6). Under the column's score, once: the strongest provenance its backed cells rest on (the shared ProvenanceTag),
+//   and in neutral ink how many competencies rest on a claim only (AIV-P1-165 §10, AIV-P1-172), not a chip in every
+//   cell. The artboard draws such a cell as "Supporting · 1 against 2" with the chip;
 // - "Awaiting live defence" reads "To check in interview", as every provenance tag does (evidence.provenance);
 // - the subtitle counts in figures ("The same 6 competencies"), as every count in the product does, not "six";
 // - every candidate's name links to their profile, not only the first, and a nameless applicant reads "Unnamed applicant";
@@ -188,7 +191,7 @@ export function Compare({
               <tr>
                 <th
                   scope="col"
-                  className="sticky start-0 z-10 min-w-45 border-b border-border bg-surface px-4 py-2.5 text-start align-bottom text-meta font-semibold text-text-2"
+                  className="sticky start-0 z-10 min-w-45 border-b border-border bg-surface px-4 py-2.5 text-start align-top text-meta font-semibold text-text-2"
                 >
                   {t('compare.competency')}
                 </th>
@@ -196,7 +199,7 @@ export function Compare({
                   <th
                     key={column.candidateId}
                     scope="col"
-                    className="min-w-58 border-b border-border px-3 py-2.5 text-start align-bottom font-normal last:pe-4"
+                    className="min-w-58 border-b border-border px-3 py-2.5 text-start align-top font-normal last:pe-4"
                   >
                     <div className="flex flex-col gap-1.5">
                       <Link
@@ -222,13 +225,7 @@ export function Compare({
                           <ValueBasis basis="not-available" label={t('ranking.notYetAvailable')} />
                         </span>
                       )}
-                      {/* Once per column, in neutral ink: what its claim-only cells are ("Claim, not yet shown in work",
-                          "To check in interview"); each such cell then says only that it counts 0. */}
-                      {claimKinds(column).map((provenance) => (
-                        <span key={provenance} className="text-meta text-text-2">
-                          {t(`evidence.provenance.${provenance}`)}
-                        </span>
-                      ))}
+                      <ColumnBasis column={column} />
                     </div>
                   </th>
                 ))}
@@ -269,12 +266,22 @@ export function Compare({
   );
 }
 
-/** The provenances of a column's claim-only cells, each once: the column says them, not every cell. */
-const claimKinds = (column: CompareColumn) => [
-  ...new Set(
-    Object.values(column.cells).flatMap((cell) => (cell.claimOnly && cell.lead ? [cell.lead.provenance] : [])),
-  ),
-];
+/** Once per column: the strongest provenance its backed cells rest on, and how many rest on a claim only (counting 0). */
+function ColumnBasis({ column }: { column: CompareColumn }) {
+  const t = useTranslations();
+  const strongest = strongestProvenance(column);
+  const claims = claimOnlyCount(column);
+  return (
+    <>
+      {strongest && (
+        <span className="self-start">
+          <ProvenanceTag provenance={strongest} label={t(`evidence.provenance.${strongest}`)} />
+        </span>
+      )}
+      {claims > 0 && <span className="text-meta text-text-2">{t('compare.claimOnlyNote', { count: claims })}</span>}
+    </>
+  );
+}
 
 function Cell({ cell, needed }: { cell: CompareCell | undefined; needed: number }) {
   const t = useTranslations();

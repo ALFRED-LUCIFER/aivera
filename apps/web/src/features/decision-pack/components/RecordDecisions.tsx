@@ -140,7 +140,6 @@ export function RecordSection({
                   consequence={t('preview.consequence')}
                   confirmLabel={t('preview.confirm', { count: pack.members.length })}
                   pendingLabel={t('preview.pending')}
-                  confirmDisabled={!record.reasonValid}
                   cancelLabel={t('preview.cancel')}
                   footer={t('preview.footer')}
                   errorMessage={t(record.error === 'decided' ? 'preview.decided' : 'preview.failed')}
@@ -178,13 +177,14 @@ export function RecordSection({
                       required
                       rows={2}
                       maxLength={NOTE_MAX}
-                      aria-invalid={!record.reasonValid || undefined}
-                      aria-describedby={record.reasonValid ? undefined : reasonErrorId}
+                      aria-invalid={record.reasonError || undefined}
+                      aria-describedby={record.reasonError ? reasonErrorId : undefined}
                       value={record.reason}
                       onChange={(event) => record.onReasonChange(event.target.value)}
+                      onBlur={record.onReasonBlur}
                     />
-                    {!record.reasonValid && (
-                      <span id={reasonErrorId} className="text-meta text-err-text">
+                    {record.reasonError && (
+                      <span id={reasonErrorId} role="alert" className="text-meta text-err-text">
                         {t('preview.reasonRequired')}
                       </span>
                     )}
@@ -222,7 +222,6 @@ function NameSelf({ view }: { view: NameSelfView }) {
       consequence={t('consequence')}
       confirmLabel={t('confirm')}
       pendingLabel={t('pending')}
-      confirmDisabled={!view.reasonValid}
       cancelLabel={t('cancel')}
       footer={t('footer')}
       errorMessage={t(view.error === 'taken' ? 'taken' : 'failed')}
@@ -237,13 +236,14 @@ function NameSelf({ view }: { view: NameSelfView }) {
           required
           rows={2}
           maxLength={NOTE_MAX}
-          aria-invalid={!view.reasonValid || undefined}
-          aria-describedby={view.reasonValid ? undefined : errorId}
+          aria-invalid={view.reasonError || undefined}
+          aria-describedby={view.reasonError ? errorId : undefined}
           value={view.reason}
           onChange={(event) => view.onReasonChange(event.target.value)}
+          onBlur={view.onReasonBlur}
         />
-        {!view.reasonValid && (
-          <span id={errorId} className="text-meta text-err-text">
+        {view.reasonError && (
+          <span id={errorId} role="alert" className="text-meta text-err-text">
             {t('reasonRequired')}
           </span>
         )}

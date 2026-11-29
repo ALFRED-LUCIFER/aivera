@@ -3,6 +3,7 @@ import { getAssessment } from '@/server/assessment';
 import { getIdentity } from '@/server/auth';
 import { getDecisions } from '@/server/decisions';
 import { getIntake } from '@/server/intake';
+import { getInterviews } from '@/server/interviews';
 import { getJobs } from '@/server/jobs';
 import { clientName, getWorkspaces, inActiveWorkspace } from '@/server/workspace';
 
@@ -22,6 +23,12 @@ export async function loadJobHeader(id: string) {
     const assessed = header ? ((await getAssessment().countAssessed(ctx, [id]))[id] ?? 0) : 0;
     // Intake's count, composed here for the same reason (AIV-P1-101): jobs never imports intake.
     const imported = header ? await getIntake().countApplications(ctx, id) : 0;
+    // Submitted scorecards: a completed interview is one whose scorecard is in (AIV-P1-172); every role may list them,
+    // an interviewer only their own. shortcut: lists the workspace's completed interviews; add a per-job count to the
+    // interviews contract when a workspace holds thousands.
+    const submitted = header
+      ? (await getInterviews().listInterviews(ctx, 'completed')).filter((i) => i.jobId === id).length
+      : 0;
     // The picker is the admin's alone (`job.change_owner`); their members are read here, in the same transaction.
     const members =
       header && ctx.role === 'admin'
@@ -39,12 +46,13 @@ export async function loadJobHeader(id: string) {
       assessed,
       imported,
       shortlistReady,
+      submitted,
       members,
       jobScoped: ctx.role !== 'admin' && ctx.role !== 'recruiter',
     };
   });
   if (!result) return null;
-  const { header, client, assessed, imported, shortlistReady, members, jobScoped } = result.value;
+  const { header, client, assessed, imported, shortlistReady, submitted, members, jobScoped } = result.value;
   if (!header) return { missing: jobScoped ? ('forbidden' as const) : ('notFound' as const) };
   const owner = header.job.hiringOwnerUserId && (await getIdentity().getUser(header.job.hiringOwnerUserId));
   // shortcut: one identity read per hiring-owner member, as the members screen does; batch it with identity.
@@ -63,6 +71,7 @@ export async function loadJobHeader(id: string) {
     assessed,
     imported,
     shortlistReady,
+    submitted,
     ownerChange,
     hiringOwner: owner ? (owner.displayName ?? owner.email) : null,
     // Adding candidates is `candidate.create`: admins and recruiters; the action checks it again (AIV-P1-019).

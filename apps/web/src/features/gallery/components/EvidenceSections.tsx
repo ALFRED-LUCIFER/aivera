@@ -48,6 +48,7 @@ export function EvidenceSections() {
       aboveLabel={t('score.aboveNeed')}
       meetsLabel={t('score.meetsNeed')}
       shortLabel={(short, claimedToo) => t(claimedToo ? 'score.shortClaimed' : 'score.short', { short })}
+      partlyLabel={(short) => t('score.shortPartlyClaimed', { short })}
       unavailableLabel={t('score.unavailable')}
     />
   );

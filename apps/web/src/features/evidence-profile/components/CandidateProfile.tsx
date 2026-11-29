@@ -127,7 +127,9 @@ export function CandidateProfile({
     );
   const name = view.fileName ?? view.name ?? t('ranking.unnamed');
   return (
-    <div className="flex flex-col gap-6 self-stretch">
+    // An empty success banner is a live region waiting for its words: taken out of the flow, it adds no gap above the
+    // Fit card, as the artboard spaces it (AIV-P1-172), and is still in place to announce them.
+    <div className="flex flex-col gap-6 self-stretch [&>output:empty]:absolute">
       <div className="flex flex-col gap-2.5">
         <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
           {linkCandidates ? (

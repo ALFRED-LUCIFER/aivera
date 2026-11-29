@@ -1,6 +1,6 @@
 import type { CompetencyResult } from '@credalent/assessment';
 import { describe, expect, it } from 'vitest';
-import { LABEL_LINE, needRows, needSummary, radarLabel, radarShape, type NeedRow } from './needs.ts';
+import { claimedLevels, LABEL_LINE, needRows, needSummary, radarLabel, radarShape, type NeedRow } from './needs.ts';
 
 // AIV-P1-044. Sara as the Candidate artboard draws her: [name, weight, proven, claimed, needed].
 const SARA: [string, number, number, number, number][] = [
@@ -63,9 +63,19 @@ describe('needSummary', () => {
   });
 });
 
+const levels = (proven: number[], claimed: number[]) =>
+  claimedLevels(proven.map((p, i) => ({ ...row(p, claimed[i] ?? 0, 3), competencyId: `c${i}` })));
+
 describe('radarShape', () => {
   it("draws the artboard's proven shape for Sara's six levels", () => {
-    expect(radarShape([5, 5, 3, 3, 1, 0])).toBe('270,60 365.3,115 327.2,203 270,236 250.9,181 270,170');
+    expect(radarShape([5, 5, 3, 3, 1, 0])).toBe('270,70 365.3,125 327.2,213 270,246 250.9,191 270,180');
+  });
+
+  // AIV-P1-172 "The claimed outline is a whole shape".
+  it('plots the claimed outline at max(proven, claimed), one closed shape never inside the proven one', () => {
+    expect(levels([1, 2, 0, 3, 1, 2], [3, 2, 0, 3, 4, 2])).toEqual([3, 2, 0, 3, 4, 2]);
+    // A stored claimed level below the proven one (no claim on record) still follows the proven shape.
+    expect(levels([1, 2, 3], [0, 0, 4])).toEqual([1, 2, 4]);
   });
 });
 
@@ -73,8 +83,12 @@ describe('radarLabel (AIV-P1-165 §11)', () => {
   it.each([
     ['Arabic NLP', ['Arabic NLP']],
     ['Retrieval and evaluation', ['Retrieval and', 'evaluation']],
-    ['Working with engineering and design', ['Working with', 'engineering and d…']],
+    // AIV-P1-172: three lines, so the rubric's names stay whole.
+    ['Working with engineering and design', ['Working with', 'engineering and', 'design']],
+    ['LLM system deployment and reliability', ['LLM system', 'deployment and', 'reliability']],
+    ['Cloud infrastructure management', ['Cloud', 'infrastructure', 'management']],
     ['Internationalisation', ['Internationalisat…']],
+    ['Working with engineering, design and research teams', ['Working with', 'engineering,', 'design and resear…']],
   ])('%s -> %j', (name, lines) => {
     expect(radarLabel(name)).toEqual(lines);
   });

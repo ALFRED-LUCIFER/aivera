@@ -25,7 +25,7 @@ export function AddCvsButton({ primary, ...props }: ButtonProps & { primary: boo
   return (
     <Button {...props} variant={primary ? 'primary' : 'secondary'}>
       <UploadIcon />
-      {t('stages.import')}
+      {t('addCvs')}
     </Button>
   );
 }
@@ -82,11 +82,11 @@ export function JobHeader({
           {view.stages.map(({ page, line, done }) => {
             const isCurrent = page === current;
             return (
-              <li key={page} className="min-w-0 flex-[1_1_150px]">
+              <li key={page} className="flex min-w-0 flex-[1_1_150px]">
                 <Link
                   href={jobPageHref(view.jobId, page) as Route}
                   aria-current={isCurrent ? 'page' : undefined}
-                  className={`flex min-h-14 items-center gap-2.5 rounded-control border px-3 py-2 text-text transition-colors duration-120 ease-case motion-reduce:transition-none hover:border-text-3 ${isCurrent ? 'border-text bg-surface' : 'border-border'}`}
+                  className={`flex min-h-14 w-full items-start gap-2.5 rounded-control border px-3 py-2 text-text transition-colors duration-120 ease-case motion-reduce:transition-none hover:border-text-3 ${isCurrent ? 'border-text bg-surface' : 'border-border'}`}
                 >
                   <span
                     aria-hidden="true"
@@ -94,13 +94,15 @@ export function JobHeader({
                   >
                     {done && check}
                   </span>
-                  <span className="flex min-w-0 flex-col">
+                  {/* Labels wrap (never truncate) and every card in the row stretches to the tallest (AIV-P1-172). */}
+                  <span className="flex min-w-0 flex-col break-words">
                     <span className={isCurrent ? 'font-semibold' : 'font-medium'}>{t(`jobHeader.stages.${page}`)}</span>
                     <span className="text-meta text-text-2">
                       {'values' in line
                         ? t(`jobHeader.status.${line.key}`, line.values)
                         : t(`jobHeader.status.${line.key}`)}
                     </span>
+                    {done && <span className="sr-only">{t('jobHeader.done')}</span>}
                   </span>
                 </Link>
               </li>

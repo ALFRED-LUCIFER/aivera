@@ -34,7 +34,7 @@ describe('Job header stage lines (AIV-P1-011)', () => {
       interviews: { key: 'notStarted' },
       pack: { key: 'notStarted' },
     });
-    expect(view.stages.filter((s) => s.done).map((s) => s.page)).toEqual(['description', 'rubric']);
+    expect(view.stages.filter((s) => s.done).map((s) => s.page)).toEqual(['description', 'rubric', 'candidates']);
   });
 
   it('an approved version stays the scoring guide line while a newer one waits for approval', () => {
@@ -59,22 +59,44 @@ describe('Job header stage lines (AIV-P1-011)', () => {
     expect(lines(header({}))).toMatchObject({ rubric: { key: 'notStarted' }, candidates: { key: 'afterApproval' } });
   });
 
-  it('AIV-P1-101: "Bring in candidates" counts applications from every source, before the scoring guide is approved too', () => {
+  it('AIV-P1-101: "Candidates in" counts applications from every source, before the scoring guide is approved too', () => {
     const draft = header({ latest: version(1, 'draft') });
     const line = (imported: number) => jobHeaderView(draft, null, 0, null, imported, false).stages[2];
-    expect(line(212)).toEqual({ page: 'import', line: { key: 'imported', values: { count: 212 } }, done: false });
+    expect(line(212)).toEqual({ page: 'import', line: { key: 'imported', values: { count: 212 } }, done: true });
     expect(line(0)?.line).toEqual({ key: 'notStarted' });
   });
 
-  it('AIV-P1-165: "Bring in candidates" and "Assess evidence" tick once every application is assessed', () => {
-    const approved = header({ approved: version(2, 'approved') });
-    const done = (assessed: number, imported: number) =>
-      jobHeaderView(approved, null, assessed, null, imported, false)
-        .stages.filter((s) => s.done)
-        .map((s) => s.page);
-    expect(done(6, 6)).toEqual(['description', 'rubric', 'import', 'candidates']);
-    expect(done(5, 6)).toEqual(['description', 'rubric']);
-    expect(done(0, 0)).toEqual(['description', 'rubric']);
+  // AIV-P1-172 "Done steps are ticked": a step is done once its line reports something; one assessed is enough.
+  it.each([
+    ['20 people were imported', { imported: 20 }, 'import', { key: 'imported', values: { count: 20 } }],
+    ['2 people are assessed', { imported: 20, assessed: 2 }, 'candidates', { key: 'assessed', values: { count: 2 } }],
+    ['a Round 1 scorecard is in', { submitted: 1 }, 'interviews', { key: 'submitted', values: { count: 1 } }],
+    ['the decision pack is ready', { shortlistReady: true }, 'pack', { key: 'shortlistReady' }],
+    ['version 1 of the scoring guide is approved', {}, 'rubric', { key: 'approved', values: { version: 1 } }],
+  ] as const)('%s: its step is done with its line', (_, state, page, line) => {
+    const s: { imported?: number; assessed?: number; submitted?: number; shortlistReady?: boolean } = state;
+    const view = jobHeaderView(
+      header({ approved: version(1, 'approved') }),
+      null,
+      s.assessed ?? 0,
+      null,
+      s.imported ?? 0,
+      s.shortlistReady ?? false,
+      null,
+      s.submitted ?? 0,
+    );
+    expect(view.stages.find((stage) => stage.page === page)).toEqual({ page, line, done: true });
+  });
+
+  it('nothing in yet: only the description and the approved scoring guide are done', () => {
+    const view = jobHeaderView(header({ approved: version(2, 'approved') }), null, 0, null, 0, false);
+    expect(view.stages.filter((s) => s.done).map((s) => s.page)).toEqual(['description', 'rubric']);
+    expect(view.stages.find((s) => s.page === 'interviews')?.line).toEqual({ key: 'notStarted' });
+  });
+
+  it('assessed people on a job whose scoring guide is no longer approved do not tick Evidence and ranking', () => {
+    const view = jobHeaderView(header({ latest: version(1, 'draft') }), null, 3, null, 3, false);
+    expect(view.stages.filter((s) => s.done).map((s) => s.page)).toEqual(['description', 'import']);
   });
 
   it('AIV-P2-011: the Decision stage reads "Shortlist ready" while the job has an undecided pack', () => {
@@ -93,6 +115,8 @@ describe('Job header stage lines (AIV-P1-011)', () => {
     expect(parseJobPage('rubric')).toBe('rubric');
     // A pack's own page sits under the Decision stage (AIV-P2-010).
     expect(parseJobPage('packs')).toBe('pack');
+    // An evidence request's preview sits under Evidence and ranking (AIV-P1-172).
+    expect(parseJobPage('requests')).toBe('candidates');
     expect(parseJobPage('settings')).toBeNull();
     expect(parseJobPage(null)).toBeNull();
   });

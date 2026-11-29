@@ -26,6 +26,10 @@ export function useRecordDecisionsController(
   const [reason, setReason] = useState('');
   const [error, setError] = useState<RecordView['error']>(null);
   const [recordedAt, setRecordedAt] = useState<Date | null>(null);
+  // The reason's error waits for the person: a confirm with it empty, or leaving it emptied (AIV-P1-172).
+  const [edited, setEdited] = useState(false);
+  const [reasonChecked, setReasonChecked] = useState(false);
+  const reasonValid = recordDecisionsSchema.shape.reason.safeParse(reason).success;
   const missing = checked ? undecided(members, choices) : [];
 
   return {
@@ -35,15 +39,25 @@ export function useRecordDecisionsController(
     onRecord() {
       setChecked(true);
       setError(null);
+      setReasonChecked(false);
+      setEdited(false);
       setPreviewing(undecided(members, choices).length === 0);
     },
     previewing,
     reason,
-    onReasonChange: setReason,
-    reasonValid: recordDecisionsSchema.shape.reason.safeParse(reason).success,
+    onReasonChange(next) {
+      setReason(next);
+      setEdited(true);
+    },
+    onReasonBlur: () => setReasonChecked((now) => now || edited),
+    reasonError: reasonChecked && !reasonValid,
     error,
     recordedAt,
     async onConfirm() {
+      if (!reasonValid) {
+        setReasonChecked(true);
+        return false;
+      }
       const result = await services.recordDecisions({
         packId,
         decisions: members.map((m) => ({ candidateId: m.candidateId, decision: choices[m.candidateId] })),
@@ -57,6 +71,7 @@ export function useRecordDecisionsController(
       setPreviewing(false);
       setRecordedAt(result.decidedAt);
       router.refresh();
+      return true;
     },
     onCancel: () => setPreviewing(false),
   };

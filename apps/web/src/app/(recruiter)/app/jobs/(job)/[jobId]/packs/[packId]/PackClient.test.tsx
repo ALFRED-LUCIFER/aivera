@@ -115,8 +115,14 @@ describe('Scenario: Record decisions', () => {
     // One primary button in view: "Record decisions" gives way to the preview's Confirm.
     expect(screen.queryByRole('button', { name: 'Record decisions' })).toBeNull();
     const confirm = within(preview).getByRole('button', { name: 'Record 3 decisions' });
-    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    // AIV-P1-172 "Give a reason waits for the person": no error on opening; Confirm with it empty records nothing.
+    // SAFETY: mutation check: dropped the empty-reason return from onConfirm -> this test failed (recorded with no reason)
+    expect(within(preview).queryByText('Give a reason for these decisions')).toBeNull();
+    await userEvent.click(confirm);
+    expect(within(preview).getByRole('alert').textContent).toBe('Give a reason for these decisions');
+    expect(fake.record).not.toHaveBeenCalled();
     await userEvent.type(within(preview).getByRole('textbox', { name: /^Reason/ }), WHY);
+    expect(within(preview).queryByText('Give a reason for these decisions')).toBeNull();
     await userEvent.click(confirm);
     expect(fake.record).toHaveBeenCalledTimes(1);
     expect(fake.record).toHaveBeenCalledWith({
@@ -196,7 +202,12 @@ describe('Scenario: A decision can be recorded on the pilot path (AIV-P1-165 §1
     const preview = screen.getByRole('region', { name: "Preview: become this job's hiring owner" });
     expect(preview.textContent).toContain('Nobody is contacted.');
     const confirm = within(preview).getByRole('button', { name: 'Become hiring owner' });
-    expect(confirm.matches(':disabled')).toBe(true);
+    // AIV-P1-172: "Give a reason" shows only after a confirm with it empty, and nothing is saved.
+    // SAFETY: mutation check: dropped the empty-reason return from onConfirm -> this test failed (saved with no reason)
+    expect(within(preview).queryByText('Give a reason')).toBeNull();
+    await userEvent.click(confirm);
+    expect(within(preview).getByRole('alert').textContent).toBe('Give a reason');
+    expect(fake.nameSelf).not.toHaveBeenCalled();
     await userEvent.type(
       within(preview).getByRole('textbox', { name: 'Reason, recorded in the audit log' }),
       'Solo recruiter',

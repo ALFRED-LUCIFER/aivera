@@ -470,7 +470,8 @@ function NameCell({
   duplicates?: DuplicatesView | undefined;
 }) {
   const t = useTranslations('ranking');
-  const name = rowName(row, t('unnamed'));
+  // An unread CV's file name is not a person's name (AIV-P1-172): it is the secondary line, on the page only.
+  const name = row.fileName ? t('nameNotRead') : rowName(row, t('unnamed'));
   return (
     <>
       {jobId ? (
@@ -484,6 +485,7 @@ function NameCell({
       ) : (
         <span className="font-semibold">{name}</span>
       )}
+      {row.fileName && <span className="block text-meta text-text-2">{row.fileName}</span>}
       <span className="block text-meta text-text-2">
         <StageLine row={row} />
       </span>

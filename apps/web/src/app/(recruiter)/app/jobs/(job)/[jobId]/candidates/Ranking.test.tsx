@@ -216,7 +216,7 @@ describe('AIV-P1-165 §9: reasons, one cell before scoring, shortcuts and counts
 
   it('Scenario: Before scoring, one cell: an unscored row says where its CV is and nothing else', () => {
     showRanking(six);
-    expect(bodyRows()[5]?.textContent).toBe('cv-f.pdfNewAssessing the evidence…');
+    expect(bodyRows()[5]?.textContent).toBe('Name not read yetcv-f.pdfNewAssessing the evidence…');
     for (const row of bodyRows().slice(1)) expect(row.textContent).not.toContain('Not yet available');
   });
 
@@ -851,7 +851,7 @@ describe('Scenario: No selection (AIV-P2-010)', () => {
 });
 
 describe('Feature: CV reading status (AIV-P1-165 §7)', () => {
-  it('each row says its own status with an icon and a word, and the file name stands in for the name', () => {
+  it('each row says its own status with an icon and a word, and "Name not read yet" over the file name', () => {
     showRanking(six);
     const words = bodyRows().map((r) => within(r).getAllByRole('cell')[2]?.textContent);
     expect(words).toEqual([
@@ -865,7 +865,12 @@ describe('Feature: CV reading status (AIV-P1-165 §7)', () => {
     // An icon beside every word: colour never says it alone.
     for (const row of bodyRows().slice(1))
       expect(within(row).getAllByRole('cell')[2]?.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'cv-a.pdf' })).toBeTruthy();
+    // AIV-P1-172 "An unread CV does not show its file name as the person's name": the file name is the secondary line.
+    const [first] = screen.getAllByRole('link', { name: 'Name not read yet' });
+    expect(first?.nextElementSibling?.textContent).toBe('cv-a.pdf');
+    expect(screen.queryByRole('link', { name: 'cv-a.pdf' })).toBeNull();
+    // The file name is on the page only, never in an address.
+    for (const link of screen.getAllByRole('link')) expect(link.getAttribute('href')).not.toMatch(/cv-[a-f]\.pdf/);
     expect(screen.queryByText('Unnamed applicant')).toBeNull();
     expect(screen.queryByText('Not yet scored')).toBeNull();
   });
