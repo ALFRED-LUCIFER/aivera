@@ -21,14 +21,37 @@ import { expect, test } from './csp.ts';
 import { expectAccessible, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
-// AIV-P1-115, a step of J3: a pasted meeting summary becomes proposed evidence changes the recruiter confirms.
-// This spec has a workspace of its own, so applying a change moves no score another spec reads: a Senior AI Engineer
-// job with an approved scoring guide and one Daniel Novak per theme, each assessed from real evidence at 55 (the seeded Daniel
-// of "Demo" has hand-written scores, which the assessment's preview refuses as not yet scored) with a Round 1
-// interview. The numbers follow the scoring formula: 55 to 67 here, not the artboard's illustrative 55 to 61.
-// The e2e run starts no worker, so `analyse` below plays it: it delivers the page's own MeetingSummarySubmitted.v1 from
-// the outbox to the worker's real consumer and handler, with the model stubbed at the port (ai-fixtures.json).
-const SUMMARY = 'Daniel walked through the 200-question evaluation set he built and showed how answers were graded.';
+// AIV-P1-115 and AIV-P2-097, a step of J3: an interviewer pastes a meeting summary or uploads the call's transcript,
+// Credalent fills the scorecard draft from it, and the interviewer submits the scorecard as usual: the one path that
+// scores an interview. This spec has a workspace of its own, so the submit moves no score another spec reads: a Senior
+// AI Engineer job with an approved scoring guide and one Daniel Novak per theme, each assessed from real evidence at 55
+// (the seeded Daniel of "Demo" has hand-written scores, which the assessment's preview refuses as not yet scored) with a
+// Round 1 interview the workspace's creator holds. The numbers follow the scoring formula: 55 to 67 here, not the
+// artboard's illustrative 55 to 61. The e2e run starts no worker, so `analyse` below plays it: it delivers the page's
+// own MeetingSummarySubmitted.v1 from the outbox to the worker's real consumer and handler, with the model stubbed at
+// the port (ai-fixtures.json, which answers every summary but the two below with QUOTE as Clearly shown).
+// A Teams-style WebVTT export of the call (synthetic cast: Lina Panel interviews Daniel Novak).
+const TRANSCRIPT = [
+  'WEBVTT',
+  '',
+  '1',
+  '00:00:01.000 --> 00:00:04.000',
+  '<v Lina Panel>Tell me about the evaluation work on the support bot.</v>',
+  '',
+  '2',
+  '00:00:04.500 --> 00:00:12.000',
+  '<v Daniel Novak>I built the set and graded every answer against it.</v>',
+  '',
+  '3',
+  '00:00:12.500 --> 00:00:16.000',
+  '<v Lina Panel>Noted: Daniel walked through the 200-question evaluation set he built.</v>',
+  '',
+].join('\n');
+const TRANSCRIPT_TEXT = [
+  'Lina Panel: Tell me about the evaluation work on the support bot.',
+  'Daniel Novak: I built the set and graded every answer against it.',
+  'Lina Panel: Noted: Daniel walked through the 200-question evaluation set he built.',
+].join('\n');
 const QUOTE = 'walked through the 200-question evaluation set he built';
 // AIV-P1-138: a summary whose finding lowers the evidence (Not shown to Claim only).
 const LOWERING = 'Daniel could not explain how the 200-question set was graded and said a colleague built it.';
@@ -205,7 +228,11 @@ async function analyse() {
 }
 
 const panel = (page: Page) => page.getByRole('region', { name: 'Meeting summary' });
-const effect = (page: Page) => page.getByRole('region', { name: 'Effect on the assessment' });
+const proposals = (page: Page) => page.getByRole('region', { name: 'Fill the scorecard from the summary' });
+const effect = (page: Page) =>
+  page.getByRole('heading', { level: 2, name: 'Effect on the assessment' }).locator('xpath=..');
+const card = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
+const box = (page: Page) => panel(page).getByRole('textbox', { name: 'Summary or transcript of the interview' });
 
 /** Daniel's row on the job's ranking, in a second tab so the interview page keeps its state. */
 async function rankedRow(page: Page, theme: string) {
@@ -220,50 +247,52 @@ async function rankedRow(page: Page, theme: string) {
   return { tab, row };
 }
 
-/**
- * Pastes the summary and chooses "Analyse summary" by keyboard, then lets the worker analyse it; unless `refused`,
- * waits for the proposals.
- */
-async function pasteAndAnalyse(page: Page, text = SUMMARY, outcome: 'proposed' | 'refused' = 'proposed') {
-  const box = panel(page).getByRole('textbox', { name: 'Summary of the interview' });
-  await box.focus();
-  await page.keyboard.insertText(text);
-  await expect(panel(page).getByText(`${text.length} of 12,000 characters`)).toBeVisible();
+/** Chooses "Analyse summary" by keyboard, then lets the worker analyse it; unless `refused`, waits for the proposals. */
+async function analyseByKeyboard(page: Page, outcome: 'proposed' | 'refused' = 'proposed') {
+  await box(page).focus();
   await page.keyboard.press('Tab');
   await expect(panel(page).getByRole('button', { name: 'Analyse summary' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(panel(page).getByText('Analysing the summary…')).toBeVisible();
   await analyse();
   // The page asks again every few seconds while the worker analyses.
-  if (outcome === 'proposed') await expect(effect(page)).toBeVisible({ timeout: 15_000 });
+  if (outcome === 'proposed') await expect(proposals(page)).toBeVisible({ timeout: 15_000 });
 }
 
-/** Scenario: A downgrade from a summary is off until I include it (AIV-P1-138): unticked, with its note, axe clean. */
+/** Pastes `text` into the box and analyses it. */
+async function pasteAndAnalyse(page: Page, text: string, outcome: 'proposed' | 'refused' = 'proposed') {
+  await box(page).focus();
+  await page.keyboard.insertText(text);
+  await expect(panel(page).getByText(`${text.length} of 60,000 characters`)).toBeVisible();
+  await analyseByKeyboard(page, outcome);
+}
+
+/** Scenario: A downgrade from a summary is off until I tick it (AIV-P1-138): unticked, with its note, axe clean. */
 // SAFETY: mutation check: `includedByDefault` no longer excluded a lowering finding -> both theme tests failed here
-// (the include box was checked)
+// (the box was checked)
 async function downgradeIsOff(page: Page) {
   await pasteAndAnalyse(page, LOWERING);
-  await expect(effect(page).getByText('Retrieval and evaluation: Supporting to Claim only')).toBeVisible();
+  await expect(proposals(page).getByText('Retrieval and evaluation: Not shown')).toBeVisible();
   await expect(
-    effect(page).getByText('Lowers the evidence. Include it only if the summary says this was not shown.'),
+    proposals(page).getByText('Lowers the evidence. Tick it only if the summary says this was not shown.'),
   ).toBeVisible();
   await expect(
-    effect(page).getByRole('checkbox', { name: 'Include this change: Retrieval and evaluation' }),
+    proposals(page).getByRole('checkbox', { name: 'Fill this competency: Retrieval and evaluation' }),
   ).not.toBeChecked();
-  await expect(effect(page).getByText('No change is included. The evidence score stays as it is.')).toBeVisible();
-  await expect(effect(page).getByRole('button', { name: 'Apply 0 changes' })).toBeDisabled();
+  await expect(proposals(page).getByText('No competency is ticked. Your scorecard stays as it is.')).toBeVisible();
+  await expect(proposals(page).getByRole('button', { name: 'Fill the scorecard' })).toBeDisabled();
   await expectAccessible(page);
 }
 
 for (const theme of themes) {
-  test(`Scenario: paste, analyse, preview and ${theme === 'light' ? 'apply' : 'decline'}, by keyboard, axe clean (${theme})`, async ({
+  test(`Scenario: upload a transcript, analyse, fill the scorecard and submit it, by keyboard, axe clean (${theme})`, async ({
     page,
     context,
     baseURL,
   }) => {
-    // Two summaries analysed, up to three ranking reads and five axe scans take 30 s or more on a CI runner (15 to 17 s
-    // locally): longer than the default, with every step slow rather than one stuck.
-    test.setTimeout(90_000);
+    // Two or three summaries analysed, two ranking reads, a submit and six axe scans take 30 s or more on a CI runner:
+    // longer than the default, with every step slow rather than one stuck.
+    test.setTimeout(120_000);
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
     await signIn(page, { email: creator });
     await page.goto(`/app/interviews/${interviewOf.get(theme)}`);
@@ -275,7 +304,7 @@ for (const theme of themes) {
 
     // Scenario Outline: Input limits: an empty box analyses nothing.
     await panel(page).getByRole('button', { name: 'Analyse summary' }).click();
-    await expect(panel(page).getByRole('alert')).toHaveText('Paste the meeting summary first.');
+    await expect(panel(page).getByRole('alert')).toHaveText('Paste the meeting summary or upload a transcript first.');
     await expectAccessible(page);
 
     // Scenario: A meeting summary holding a refused line (AIV-P1-136): told why and what to do, and the box is back.
@@ -285,105 +314,88 @@ for (const theme of themes) {
         'The summary could not be analysed because it contains instructions aimed at the AI. Paste it again without them, or rate on the scorecard instead.',
       ),
     ).toBeVisible({ timeout: 15_000 });
-    await expect(panel(page).getByRole('textbox', { name: 'Summary of the interview' })).toHaveValue('');
+    await expect(box(page)).toHaveValue('');
     await expectAccessible(page);
 
     if (theme === 'light') {
       await downgradeIsOff(page);
-      await effect(page).getByRole('button', { name: 'Decline' }).click();
+      await proposals(page).getByRole('button', { name: 'Decline' }).click();
       await expect(
         panel(page).getByText('Declined. Nothing changed, and the summary stays on this interview.'),
       ).toBeVisible();
     }
 
-    // Scenario: Analysing a summary proposes a change and applies nothing.
-    await pasteAndAnalyse(page);
-    await expect(effect(page).getByText('Retrieval and evaluation: Supporting to Medium')).toBeVisible();
-    await expect(effect(page).locator('mark')).toHaveText(`cited evidence ${QUOTE}`);
-    await expect(effect(page).getByText('Evidence score 55 to 67, out of 100')).toBeVisible();
-    await expect(effect(page).getByText('Before: Observed')).toBeVisible();
-    await expect(effect(page).getByText('After: Projection')).toBeVisible();
-    await expect(effect(page).getByText('Nothing changes until you confirm.')).toBeVisible();
+    // Scenario: Uploading a transcript reads it in the browser: the WEBVTT header, cue numbers and timings are gone.
+    const chooser = page.waitForEvent('filechooser');
+    await panel(page).getByRole('button', { name: 'Upload transcript (.txt or .vtt)' }).click();
+    await (await chooser).setFiles({ name: 'round-1.vtt', mimeType: 'text/vtt', buffer: Buffer.from(TRANSCRIPT) });
+    await expect(box(page)).toHaveValue(TRANSCRIPT_TEXT);
+    await expect(panel(page).getByText(`${TRANSCRIPT_TEXT.length} of 60,000 characters`)).toBeVisible();
+    await expectAccessible(page);
+    await analyseByKeyboard(page);
+
+    // Scenario: Analysing a transcript proposes ratings and changes nothing.
+    await expect(proposals(page).getByText('Retrieval and evaluation: Clearly shown')).toBeVisible();
+    await expect(proposals(page).locator('mark')).toHaveText(`cited evidence ${QUOTE}`);
+    await expect(proposals(page).getByText('Nothing changes until you submit the scorecard.')).toBeVisible();
+    await expect(
+      proposals(page).getByText('Cost and reliability: not covered in the summary · stays a gap'),
+    ).toBeVisible();
     // One primary button in the view: while the card is open, "Submit scorecard" is a default one.
     await expect(page.getByRole('button', { name: 'Submit scorecard' })).not.toHaveClass(/\bbg-action\b/);
-    await expect(
-      effect(page).getByText('Cost and reliability: not covered in the summary · stays a gap'),
-    ).toBeVisible();
-    await expect(effect(page).getByLabel('Reason for Retrieval and evaluation')).toHaveValue(
-      'Describes the evaluation set he built and how its answers were graded.',
-    );
     await expectAccessible(page);
     const before = await rankedRow(page, theme);
     await expect(before.row).toContainText('55 of 100up to 71 if claims hold');
     await before.tab.close();
 
+    const fill = proposals(page).getByRole('button', { name: 'Fill the scorecard' });
     if (theme === 'dark') {
-      // Scenario: Declining applies nothing. Escape never declines: it takes the "Decline" button.
-      await effect(page).getByRole('button', { name: 'Decline' }).focus();
+      // Escape never declines: it takes the "Decline" button.
+      await proposals(page).getByRole('button', { name: 'Decline' }).focus();
       await page.keyboard.press('Escape');
-      await expect(effect(page)).toBeVisible();
-      await page.keyboard.press('Enter');
-      await expect(
-        panel(page).getByText('Declined. Nothing changed, and the summary stays on this interview.'),
-      ).toBeVisible();
-      await expectAccessible(page);
-      const after = await rankedRow(page, theme);
-      await expect(after.row).toContainText('55 of 100up to 71 if claims hold');
-      await after.tab.close();
-
-      // Scenario: Including the downgrade is my decision: ticked by keyboard, given a reason, applied.
-      await downgradeIsOff(page);
-      const include = effect(page).getByRole('checkbox', { name: 'Include this change: Retrieval and evaluation' });
+      await expect(proposals(page)).toBeVisible();
+      // Unticking leaves nothing to fill; ticking it again by keyboard can.
+      const include = proposals(page).getByRole('checkbox', { name: 'Fill this competency: Retrieval and evaluation' });
       await include.focus();
       await page.keyboard.press('Space');
+      await expect(fill).toBeDisabled();
+      await page.keyboard.press('Space');
       await expect(include).toBeChecked();
-      await expect(effect(page).getByLabel('Reason for Retrieval and evaluation')).not.toHaveValue('');
-      await expect(effect(page).getByText('Evidence score 55 to 55, out of 100')).toBeVisible();
-      const apply = effect(page).getByRole('button', { name: 'Apply 1 change' });
-      await expect(apply).toBeEnabled();
-      await apply.focus();
-      await page.keyboard.press('Enter');
-      await expect(
-        panel(page).getByText(
-          'The changes you confirmed are applied and logged. The assessment and the ranking are updated.',
-        ),
-      ).toBeVisible();
-      await expectAccessible(page);
-      // The row reads the same after the downgrade: a Supporting claim already counted zero in the evidence score, and a
-      // Claim only one still widens the range. The new snapshot the ranking reads is proven in
-      // tests/integration/src/meeting-summary.test.ts ("Including the downgrade is my decision and is audited").
-      await expect((await rankedRow(page, theme)).row).toContainText('55 of 100up to 71 if claims hold');
-      return;
     }
 
-    // Unticking the change leaves nothing to apply; ticking it again previews it again.
-    const include = effect(page).getByRole('checkbox', { name: 'Include this change: Retrieval and evaluation' });
-    await include.focus();
-    await page.keyboard.press('Space');
-    await expect(effect(page).getByRole('button', { name: 'Apply 0 changes' })).toBeDisabled();
-    await page.keyboard.press('Space');
-    await expect(effect(page).getByText('Evidence score 55 to 67, out of 100')).toBeVisible();
-
-    // Scenario: Confirming applies, records the source and audits each change.
-    const apply = effect(page).getByRole('button', { name: 'Apply 1 change' });
-    await expect(apply).toBeEnabled();
-    await apply.focus();
+    // Scenario: Filling the scorecard writes the draft, and only submitting it scores.
+    await expect(fill).toBeEnabled();
+    await fill.focus();
     await page.keyboard.press('Enter');
     await expect(
       panel(page).getByText(
-        'The changes you confirmed are applied and logged. The assessment and the ranking are updated.',
+        'Your scorecard is filled from the summary. Check each rating and note, then submit the scorecard.',
       ),
     ).toBeVisible();
+    const retrieval = card(page, 'Retrieval and evaluation');
+    await expect(retrieval.getByRole('radio', { name: 'Clearly shown' })).toBeChecked();
+    await expect(retrieval.getByLabel('What you saw or heard')).toHaveValue(`“${QUOTE}”`);
+    await expect(card(page, 'Cost and reliability').getByRole('radio', { checked: true })).toHaveCount(0);
     await expectAccessible(page);
-    // The new score on the ranking.
-    const after = await rankedRow(page, theme);
-    await expect(after.row).toContainText('67 of 100up to 71 if claims hold');
-    // And the summary is a source on his evidence profile for that competency.
-    await after.row.getByRole('link', { name: `Daniel Novak ${theme}` }).click();
-    await expect(after.tab.getByText("Interviewer's summary", { exact: false }).first()).toBeVisible();
-    // The interviewer's word, never "Sent by the candidate" (AGENTS.md 1.6).
-    await expect(after.tab.getByText("Interviewer's word", { exact: true }).first()).toBeVisible();
-    await expect(after.tab.getByText(QUOTE).first()).toBeVisible();
+    const filled = await rankedRow(page, theme);
+    await expect(filled.row).toContainText('55 of 100up to 71 if claims hold');
+    await filled.tab.close();
+
+    // The interviewer submits as usual: the preview first, then the unrated competency asks before anything is sent.
+    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Evidence score 55 to 67, out of 100.');
+    const submit = page.getByRole('button', { name: 'Submit scorecard' });
+    await submit.focus();
+    await page.keyboard.press('Enter');
+    const ask = page.getByRole('alert').filter({ hasText: '1 of 2 competencies is not rated. Submit anyway?' });
+    await ask.getByRole('button', { name: 'Submit anyway' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      page
+        .getByRole('status')
+        .filter({ hasText: `Scorecard submitted and logged. Daniel Novak ${theme}'s assessment has been updated.` }),
+    ).toBeVisible();
+    await expectAccessible(page);
+    await expect((await rankedRow(page, theme)).row).toContainText('67 of 100');
   });
 }
 

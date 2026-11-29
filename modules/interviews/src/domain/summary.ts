@@ -1,11 +1,13 @@
-// A pasted meeting summary and what it proposes (AIV-P1-115). Pure: the model only says what the summary shows for a
-// competency; these rules decide what is proposed, and nothing is applied until a person confirms (AGENTS.md 1.5).
+// A pasted meeting summary or call transcript and what it proposes (AIV-P1-115, AIV-P2-097). Pure: the model only says
+// what the text shows for a competency; these rules decide what fills the scorecard draft, which the interviewer edits
+// and submits: only the submit scores (AGENTS.md 1.5).
 import { z } from 'zod';
-import type { Rating } from './scorecard.ts';
+import { NOTE_MAX, type DraftCompetency, type Rating, type ScorecardDraft } from './scorecard.ts';
 
-export const SUMMARY_MAX_CHARS = 12_000;
+/** An hour-long call's transcript fits; the same as `MAX_SOURCE_CHARS` of `@credalent/ai`, which reads it. */
+export const SUMMARY_MAX_CHARS = 60_000;
 
-/** Plain text, 1 to 12,000 characters once trimmed. The messages are `InterviewError` codes. */
+/** Plain text, 1 to 60,000 characters once trimmed. The messages are `InterviewError` codes. */
 export const summaryTextSchema = z.string().trim().min(1, 'summary_empty').max(SUMMARY_MAX_CHARS, 'summary_too_long');
 
 /** What the summary shows for a competency: the scorecard's ratings, and `not_mentioned` when it says nothing. */
@@ -15,7 +17,8 @@ export type Finding = (typeof FINDINGS)[number];
 /**
  * `analysing` until the worker stores the proposals (`proposed`), `waiting` while the workspace's daily AI budget is
  * spent, `failed` when the model's answer was rejected twice or the model is unavailable, `refused` when Azure's content
- * filter refused the text (AIV-P1-136); then a person applies or declines, once.
+ * filter refused the text (AIV-P1-136); then a person fills the scorecard draft from it (`filled`, AIV-P2-097) or
+ * declines, once. `applied` is a summary applied straight to the assessment before AIV-P2-097: no longer written.
  */
 export const SUMMARY_STATUSES = [
   'analysing',
@@ -24,10 +27,12 @@ export const SUMMARY_STATUSES = [
   'refused',
   'proposed',
   'applied',
+  'filled',
   'declined',
 ] as const;
 export type SummaryStatus = (typeof SUMMARY_STATUSES)[number];
 
+/** `applied`: taken into the scorecard draft (or, before AIV-P2-097, applied to the assessment). */
 export const PROPOSAL_STATUSES = ['proposed', 'applied', 'declined'] as const;
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
 
@@ -50,15 +55,45 @@ export const proposedStrength = (finding: Finding): ProposedStrength | null => P
 export const lowersEvidence = (finding: Finding) => PROPOSED[finding] === 'claim';
 
 /**
- * Ticked when the proposals first show: a change the scorecard has not already made that does not lower the evidence.
+ * Ticked when the proposals first show: a finding the summary covers, for a competency the interviewer has not rated in
+ * the draft yet (`rated`), that does not lower the evidence.
  */
-// SAFETY: a lowering change waits for a person to include it: the model may read silence as "not shown", and silence
-// is a gap to close, never a reason to lower (AGENTS.md 1.6). Decided on the finding, not the model's text.
-export const includedByDefault = (p: { finding: Finding; change: unknown; alreadyChanged: boolean }) =>
-  !!p.change && !p.alreadyChanged && !lowersEvidence(p.finding);
+// SAFETY: a lowering finding waits for a person to include it: the model may read silence as "not shown", and silence
+// is a gap to close, never a reason to lower (AGENTS.md 1.6). Decided on the finding, not the model's text. And the
+// interviewer's own rating is never replaced unless they tick it.
+export const includedByDefault = (p: { finding: Finding }, rated: boolean) =>
+  p.finding !== 'not_mentioned' && !lowersEvidence(p.finding) && !rated;
 
-/** The rating the shared score change takes for a finding that proposes a change; null when it proposes none. */
-export const ratingOf = (finding: Finding): Rating | null => (PROPOSED[finding] ? (finding as Rating) : null);
+/** The scorecard rating a finding fills in: the same scale; null when the summary does not cover the competency. */
+export const ratingOf = (finding: Finding): Rating | null => (finding === 'not_mentioned' ? null : finding);
+
+/** The note a filled competency starts with: the summary's own words, quoted, within `NOTE_MAX`. */
+export const fillNote = (excerpt: string) =>
+  excerpt.length + 2 <= NOTE_MAX ? `“${excerpt}”` : `“${excerpt.slice(0, NOTE_MAX - 3)}…”`;
+
+/**
+ * The stored draft with `fills` written in: each filled competency's rating and note replaced, its questions and marks
+ * kept, every other competency and the recommendation as they were. A competency with no stored entry starts empty.
+ */
+export function fillDraft(
+  competencyIds: readonly string[],
+  stored: ScorecardDraft | null,
+  fills: readonly { competencyId: string; rating: Rating; note: string }[],
+): ScorecardDraft {
+  return {
+    competencies: competencyIds.map((competencyId): DraftCompetency => {
+      const saved = stored?.competencies.find((c) => c.competencyId === competencyId) ?? {
+        competencyId,
+        rating: null,
+        note: '',
+        questions: [],
+      };
+      const fill = fills.find((f) => f.competencyId === competencyId);
+      return fill ? { ...saved, rating: fill.rating, note: fill.note } : saved;
+    }),
+    recommendation: stored?.recommendation ?? null,
+  };
+}
 
 export type MeetingSummary = {
   id: string;
@@ -134,13 +169,6 @@ export function toProposals(
     };
   });
 }
-
-/**
- * "Already changed by the scorecard": the interview has rated the competency before (`replaces`, from the assessment's
- * stored interview changes) and no applied summary of this interview did it. Such a proposal is excluded by default.
- */
-export const changedByScorecard = (replaces: Rating | null, appliedBySummary: boolean) =>
-  replaces !== null && !appliedBySummary;
 
 /**
  * How long an analysis may run: well past the worker's last delivery (10 deliveries, at most 30 s apart) and the

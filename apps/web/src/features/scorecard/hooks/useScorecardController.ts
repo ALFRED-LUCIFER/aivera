@@ -96,6 +96,20 @@ export function useScorecardController(data: ScorecardData) {
         questions: c.questions.map((q, i) => (i === index ? { ...q, mark: q.mark === mark ? null : mark } : q)),
       })),
     onRecommend: (recommendation: Recommendation) => change({ ...latest.current, recommendation }),
+    /**
+     * The meeting summary filled `competencyIds` (AIV-P2-097): their rating and note from the stored `filled` draft, the
+     * form's own questions, marks and unsaved edits kept; then it saves itself as after any change.
+     */
+    onFilled: (filled: ScorecardDraft, competencyIds: readonly string[]) =>
+      change({
+        ...latest.current,
+        competencies: latest.current.competencies.map((c) => {
+          const from = competencyIds.includes(c.competencyId)
+            ? filled.competencies.find((f) => f.competencyId === c.competencyId)
+            : undefined;
+          return from ? { ...c, rating: from.rating, note: from.note } : c;
+        }),
+      }),
     onSaveAndClose: async () => {
       if (await save()) router.push('/app/interviews' as Route);
     },

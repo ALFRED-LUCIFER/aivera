@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@credalent/i18n/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ScoreHistory } from '@/features/evidence-profile/components/ScoreHistory.tsx';
 import type { HistoryView } from '@/features/evidence-profile/domain/history.ts';
 import type { SummaryPanel } from '@/features/interview-summary/domain/summary.ts';
@@ -14,8 +14,9 @@ import { MeetingSummaryClient } from './MeetingSummaryClient.tsx';
 
 /**
  * The scorecard form with its draft (AIV-P2-004), the live preview of its ratings for whoever fills it in (AIV-P2-005),
- * which "Submit scorecard" applies (AIV-P2-006), and, for the people who may act on it, the meeting-summary panel under the competencies (AIV-P1-115). While the
- * panel's preview card is open, its "Apply" is the view's one primary button.
+ * which "Submit scorecard" applies (AIV-P2-006), and, for who may fill it in, the meeting-summary panel under the
+ * competencies (AIV-P1-115), which fills this draft from a summary or transcript (AIV-P2-097). While the panel's preview
+ * card is open, its "Fill the scorecard" is the view's one primary button.
  */
 export function ScorecardClient({
   data,
@@ -31,6 +32,10 @@ export function ScorecardClient({
   const scorecard = useScorecardController(data);
   const effect = useScoreEffectController(data, scorecard.draft);
   const [first] = data.competencies;
+  const rated = useMemo(
+    () => new Set(scorecard.draft.competencies.filter((c) => c.rating).map((c) => c.competencyId)),
+    [scorecard.draft],
+  );
   return (
     <Scorecard
       view={{
@@ -49,7 +54,13 @@ export function ScorecardClient({
         history.length > 0 && <ScoreHistory steps={history} title={t('auditTitle')} headingId="audit-trail" withActor />
       }
     >
-      {summary && <MeetingSummaryClient data={summary} onProposalsOpen={setProposalsOpen} />}
+      {summary && data.canEdit && (
+        <MeetingSummaryClient
+          data={summary}
+          scorecard={{ rated, onFilled: scorecard.onFilled }}
+          onProposalsOpen={setProposalsOpen}
+        />
+      )}
     </Scorecard>
   );
 }

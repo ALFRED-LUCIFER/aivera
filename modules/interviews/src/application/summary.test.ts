@@ -1,6 +1,7 @@
 import { ForbiddenError, type Role, type WorkspaceContext } from '@credalent/workspaces';
 import { describe, expect, it, vi } from 'vitest';
 import type { Interview } from '../domain/interview.ts';
+import type { ScorecardDraft } from '../domain/scorecard.ts';
 import type { MeetingSummary, Proposal } from '../domain/summary.ts';
 import {
   analyseSummary,
@@ -12,7 +13,7 @@ import {
   type SummaryStore,
 } from './summary.ts';
 
-// AIV-P1-115: the meeting-summary use cases over faked ports; the database scenarios are in
+// AIV-P1-115, AIV-P2-097: the meeting-summary use cases over faked ports; the database scenarios are in
 // tests/integration/src/meeting-summary.test.ts. Synthetic cast and opaque ids only.
 const id = (n: number) => `0190d4a2-0000-7000-9000-${String(n).padStart(12, '0')}`;
 const AYESHA = id(1); // recruiter on the job
@@ -84,17 +85,18 @@ function setup(interview = INTERVIEW) {
     async markProposals(_w, summaryId, status, ids, others = false) {
       for (const p of proposals.get(summaryId) ?? []) if (ids.includes(p.competencyId) !== others) p.status = status;
     },
-    appliedCompetencies: async (_w, interviewId) =>
-      summaries
-        .filter((s) => s.interviewId === interviewId)
-        .flatMap((s) => (proposals.get(s.id) ?? []).filter((p) => p.status === 'applied'))
-        .map((p) => p.competencyId),
   };
+  const drafts: { draft: ScorecardDraft | null } = { draft: null };
   let next = 70;
   const clock = { now: NOW };
   const shared = {
     storeFor: () => ({
       find: async (_w: string, interviewId: string) => (interviewId === interview.id ? interview : null),
+      findDraft: async () => drafts.draft,
+      saveDraft: async ({ competencies, recommendation }: ScorecardDraft) => {
+        calls.push('draft');
+        drafts.draft = { competencies, recommendation };
+      },
     }),
     summariesFor: () => store,
     rubric: async () => RUBRIC,
@@ -141,7 +143,7 @@ function setup(interview = INTERVIEW) {
     retryAt: vi.fn<AnalysisPorts['retryAt']>(async () => undefined),
   };
   const submit = async (text = TEXT) =>
-    (await useCases.submitMeetingSummary(ctxAs('recruiter'), interview.id, text)).summaryId;
+    (await useCases.submitMeetingSummary(ctxAs('interviewer', LINA), interview.id, text)).summaryId;
   const analyse = (summaryId: string) => analyseSummary(analysis, {} as never, 'w1', summaryId);
   return {
     useCases,
@@ -155,6 +157,7 @@ function setup(interview = INTERVIEW) {
     analyse,
     clock,
     store,
+    drafts,
   };
 }
 
@@ -162,7 +165,7 @@ describe('Scenario: Analysing a summary proposes a change and applies nothing', 
   it('stores the summary as analysing, queues the analysis with ids only, and the analysis stores one proposal a competency', async () => {
     const s = setup();
     const summaryId = await s.submit(`  ${TEXT}\n`);
-    expect(s.summaries[0]).toMatchObject({ text: TEXT, status: 'analysing', authorUserId: AYESHA, unusual: false });
+    expect(s.summaries[0]).toMatchObject({ text: TEXT, status: 'analysing', authorUserId: LINA, unusual: false });
     expect(s.publishSubmitted).toHaveBeenCalledOnce();
     await s.analyse(summaryId);
     expect(s.summaries[0]).toMatchObject({ status: 'proposed', promptVersion: 'interviews.mapSummary@1' });
@@ -174,22 +177,16 @@ describe('Scenario: Analysing a summary proposes a change and applies nothing', 
     for (const port of Object.values(s.decisions)) expect(port).not.toHaveBeenCalled();
   });
 
-  it('reading the proposals previews them and still applies nothing', async () => {
+  it('reading the proposals reads no assessment and never the text', async () => {
     const s = setup();
     const summaryId = await s.submit();
     await s.analyse(summaryId);
-    const read = await s.useCases.getMeetingSummary(ctxAs('recruiter'), INTERVIEW.id);
-    expect(read?.summary?.preview).toEqual({
-      previewId: 'p-1',
-      competencyIds: [RETRIEVAL],
-      backedScore: { from: 55, to: 71 },
-    });
-    expect(read?.summary?.proposals[0]?.change).toEqual({
-      from: { strength: 'supporting', provenLevel: 0 },
-      to: { strength: 'medium', provenLevel: 4 },
-    });
-    expect(s.decisions.applyScoreChange).not.toHaveBeenCalled();
-    expect(s.decisions.recordSummaryEvidence).not.toHaveBeenCalled();
+    const read = await s.useCases.getMeetingSummary(ctxAs('interviewer', LINA), INTERVIEW.id);
+    expect(read?.summary?.proposals.map((p) => [p.competencyId, p.finding, p.excerpt])).toEqual([
+      [RETRIEVAL, 'clearly_shown', QUOTE],
+      [COST, 'not_mentioned', null],
+    ]);
+    for (const port of Object.values(s.decisions)) expect(port).not.toHaveBeenCalled();
     // The summary's own text never comes back in the view.
     expect(JSON.stringify(read)).not.toContain('showed how answers were graded');
   });
@@ -204,7 +201,8 @@ describe('Scenario: Analysing a summary proposes a change and applies nothing', 
 
   it("the model is given labels for the competencies, and the candidate's and the interviewer's names to replace", async () => {
     const s = setup();
-    await s.analyse(await s.submit());
+    // Pasted by an admin, so the author's name differs from the interviewer's.
+    await s.analyse((await s.useCases.submitMeetingSummary(ctxAs('admin'), INTERVIEW.id, TEXT)).summaryId);
     expect(s.analysis.mapSummary).toHaveBeenCalledWith({
       workspaceId: 'w1',
       competencies: [
@@ -225,7 +223,7 @@ describe('Scenario: Analysing a summary proposes a change and applies nothing', 
 describe('Scenario Outline: Input limits and failures', () => {
   it.each([
     ['', 'summary_empty'],
-    ['a'.repeat(12_001), 'summary_too_long'],
+    ['a'.repeat(60_001), 'summary_too_long'],
   ])('refuses the text and stores nothing: %#', async (text, code) => {
     const s = setup();
     await expect(s.submit(text)).rejects.toMatchObject({ code });
@@ -258,7 +256,7 @@ describe('Scenario Outline: Input limits and failures', () => {
     await expect(s.submit()).resolves.toBeTypeOf('string');
   });
 
-  it('a second summary waits until the first is applied or declined', async () => {
+  it('a second summary waits until the first fills the scorecard or is declined', async () => {
     const s = setup();
     await s.submit();
     await expect(s.submit()).rejects.toMatchObject({ code: 'summary_pending' });
@@ -270,9 +268,13 @@ describe('Scenario Outline: Input limits and failures', () => {
     const s = setup();
     const stalled = await s.submit();
     s.clock.now = new Date(NOW.getTime() + 15 * 60_000);
-    expect((await s.useCases.getMeetingSummary(ctxAs('recruiter'), INTERVIEW.id))?.summary?.status).toBe('analysing');
+    expect((await s.useCases.getMeetingSummary(ctxAs('interviewer', LINA), INTERVIEW.id))?.summary?.status).toBe(
+      'analysing',
+    );
     s.clock.now = new Date(NOW.getTime() + 15 * 60_000 + 1);
-    expect((await s.useCases.getMeetingSummary(ctxAs('recruiter'), INTERVIEW.id))?.summary?.status).toBe('failed');
+    expect((await s.useCases.getMeetingSummary(ctxAs('interviewer', LINA), INTERVIEW.id))?.summary?.status).toBe(
+      'failed',
+    );
     const next = await s.submit();
     expect(s.summaries.map((x) => [x.id, x.status])).toEqual([
       [stalled, 'failed'],
@@ -302,56 +304,62 @@ describe('Scenario Outline: Input limits and failures', () => {
   });
 });
 
-describe('Scenario: Confirming applies, records the source and audits each change', () => {
-  it('marks the decision, records the evidence, then applies the score change last, with each reason and the write-up items', async () => {
+describe('Scenario: Filling the scorecard from the summary (AIV-P2-097)', () => {
+  // SAFETY: mutation check: fillScorecardFromSummary called ports.applyScoreChange after saving the draft -> this test
+  // failed (a decision port was called)
+  it('writes the ticked rating and the quoted excerpt into the draft, keeps the rest, and scores nothing', async () => {
     const s = setup();
     const summaryId = await s.submit();
     await s.analyse(summaryId);
-    await s.useCases.applySummaryProposals(ctxAs('recruiter'), summaryId, {
-      previewId: 'p-1',
-      changes: [{ competencyId: RETRIEVAL, reason: 'He built and graded the set himself.' }],
+    const question = { text: 'How did you grade it?', mark: null };
+    s.drafts.draft = {
+      competencies: [{ competencyId: COST, rating: 'partly_shown', note: 'My note.', questions: [question] }],
+      recommendation: 'more_evidence',
+    };
+    const filled = await s.useCases.fillScorecardFromSummary(ctxAs('interviewer', LINA), summaryId, [RETRIEVAL]);
+    expect(filled).toEqual({
+      competencies: [
+        { competencyId: RETRIEVAL, rating: 'clearly_shown', note: `“${QUOTE}”`, questions: [] },
+        { competencyId: COST, rating: 'partly_shown', note: 'My note.', questions: [question] },
+      ],
+      recommendation: 'more_evidence',
     });
-    // The assessment's apply audits as its last statements, so nothing of this module may follow it (AGENTS.md 3.6).
-    expect(s.calls.slice(-3)).toEqual(['status:applied', 'evidence', 'apply']);
-    expect(s.decisions.recordSummaryEvidence).toHaveBeenCalledWith(expect.anything(), {
-      candidateId: DANIEL,
-      jobId: JOB.jobId,
-      writtenAt: NOW,
-      items: [{ competencyId: RETRIEVAL, excerpt: QUOTE, strength: 'medium', level: 4 }],
-      synthetic: true,
-    });
-    expect(s.decisions.applyScoreChange).toHaveBeenCalledWith(expect.anything(), {
-      assessmentId: id(90),
-      interviewId: INTERVIEW.id,
-      changes: [{ competencyId: RETRIEVAL, rating: 'clearly_shown' }],
-      previewId: 'p-1',
-      reason: 'He built and graded the set himself.',
-      reasons: { [RETRIEVAL]: 'He built and graded the set himself.' },
-      idempotencyKey: summaryId,
-      writeUpItemIds: [id(95)],
-    });
+    expect(s.drafts.draft).toEqual(filled);
+    expect(s.calls.slice(-2)).toEqual(['status:filled', 'draft']);
     expect(s.proposals.get(summaryId)?.map((p) => p.status)).toEqual(['applied', 'declined']);
+    // A draft only: no score, evidence or assessment read; the scorecard submit is what scores (AGENTS.md 1.5).
+    for (const port of Object.values(s.decisions)) expect(port).not.toHaveBeenCalled();
+    // Fills once.
     await expect(
-      s.useCases.applySummaryProposals(ctxAs('recruiter'), summaryId, {
-        previewId: 'p-1',
-        changes: [{ competencyId: RETRIEVAL, reason: 'Again' }],
-      }),
+      s.useCases.fillScorecardFromSummary(ctxAs('interviewer', LINA), summaryId, [RETRIEVAL]),
     ).rejects.toMatchObject({ code: 'summary_decided' });
-    expect(s.decisions.applyScoreChange).toHaveBeenCalledOnce();
   });
 
-  it('refuses a competency the summary proposes no change for, and an assessment that moved since the preview', async () => {
+  it('refuses a competency the summary does not cover, and a submitted or cancelled scorecard, writing nothing', async () => {
     const s = setup();
     const summaryId = await s.submit();
     await s.analyse(summaryId);
-    const apply = (competencyId: string) =>
-      s.useCases.applySummaryProposals(ctxAs('recruiter'), summaryId, {
-        previewId: 'p-1',
-        changes: [{ competencyId, reason: 'Reason' }],
+    const lina = ctxAs('interviewer', LINA);
+    await expect(s.useCases.fillScorecardFromSummary(lina, summaryId, [COST])).rejects.toMatchObject({
+      code: 'proposal_not_found',
+    });
+    await expect(s.useCases.fillScorecardFromSummary(lina, summaryId, [])).rejects.toThrow();
+    expect(s.drafts.draft).toBeNull();
+    expect(s.summaries[0]?.status).toBe('proposed');
+    for (const [status, code] of [
+      ['completed', 'scorecard_submitted'],
+      ['cancelled', 'scorecard_closed'],
+    ] as const) {
+      const interview = { ...INTERVIEW };
+      const closed = setup(interview);
+      const closedId = await closed.submit();
+      await closed.analyse(closedId);
+      interview.status = status;
+      await expect(closed.useCases.fillScorecardFromSummary(lina, closedId, [RETRIEVAL])).rejects.toMatchObject({
+        code,
       });
-    await expect(apply(COST)).rejects.toMatchObject({ code: 'proposal_not_found' });
-    s.decisions.applyScoreChange.mockRejectedValueOnce(Object.assign(new Error('stale'), { name: 'ScoreChangeError' }));
-    await expect(apply(RETRIEVAL)).rejects.toMatchObject({ code: 'preview_changed' });
+      expect(closed.drafts.draft).toBeNull();
+    }
   });
 });
 
@@ -360,7 +368,7 @@ describe('Scenario: Declining applies nothing', () => {
     const s = setup();
     const summaryId = await s.submit();
     await s.analyse(summaryId);
-    await s.useCases.declineSummaryProposals(ctxAs('recruiter'), summaryId);
+    await s.useCases.declineSummaryProposals(ctxAs('interviewer', LINA), summaryId);
     expect(s.summaries[0]?.status).toBe('declined');
     expect(s.proposals.get(summaryId)?.map((p) => p.status)).toEqual(['declined', 'declined']);
     for (const port of Object.values(s.decisions)) expect(port).not.toHaveBeenCalled();
@@ -368,67 +376,46 @@ describe('Scenario: Declining applies nothing', () => {
   });
 });
 
-describe('"Already changed by the scorecard"', () => {
-  it('a competency the interview already rated is excluded by default, so nothing is previewed for it', async () => {
-    const s = setup();
-    const summaryId = await s.submit();
-    await s.analyse(summaryId);
-    s.decisions.previewScoreChange.mockResolvedValue({
-      ...PREVIEW,
-      changes: PREVIEW.changes.map((c) => ({ ...c, replaces: 'partly_shown' as const })),
-    });
-    const read = await s.useCases.getMeetingSummary(ctxAs('recruiter'), INTERVIEW.id);
-    expect(read?.summary?.proposals[0]).toMatchObject({ alreadyChanged: true });
-    expect(read?.summary?.preview).toBeNull();
-    // A person may still include it: the preview for it is theirs to ask for.
-    await expect(s.useCases.previewSummaryProposals(ctxAs('recruiter'), summaryId, [RETRIEVAL])).resolves.toMatchObject(
-      { previewId: 'p-1' },
-    );
-  });
-});
-
-describe('Scenario Outline: Only people on the interview analyse or apply', () => {
-  // SAFETY: mutation check: removed the `onInterview` check in `acting` -> the two refusals below failed (both stored a summary)
+describe('Scenario Outline: Only who holds the scorecard pastes, fills or declines', () => {
+  // SAFETY: mutation check: removed the holdsScorecard check from scorecardHolder -> the refusals below failed (a
+  // summary stored and a draft filled)
   it.each([
     ['an interviewer not assigned to this interview', 'interviewer', NOOR],
     ['a hiring owner who is not its interviewer', 'hiring_owner', HASSAN],
-  ] as const)('%s is refused, and nothing is stored or applied', async (_who, role, userId) => {
+    ['a recruiter who is not its interviewer', 'recruiter', AYESHA],
+  ] as const)('%s is refused, and nothing is stored or filled', async (_who, role, userId) => {
     const s = setup();
     const ctx = ctxAs(role, userId);
     await expect(s.useCases.submitMeetingSummary(ctx, INTERVIEW.id, TEXT)).rejects.toBeInstanceOf(ForbiddenError);
     expect(s.summaries).toEqual([]);
     const summaryId = await s.submit();
     await s.analyse(summaryId);
-    const change = { previewId: 'p-1', changes: [{ competencyId: RETRIEVAL, reason: 'Reason' }] };
-    await expect(s.useCases.applySummaryProposals(ctx, summaryId, change)).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(s.useCases.previewSummaryProposals(ctx, summaryId, [RETRIEVAL])).rejects.toBeInstanceOf(
+    await expect(s.useCases.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL])).rejects.toBeInstanceOf(
       ForbiddenError,
     );
     await expect(s.useCases.declineSummaryProposals(ctx, summaryId)).rejects.toBeInstanceOf(ForbiddenError);
     await expect(s.useCases.getMeetingSummary(ctx, INTERVIEW.id)).resolves.toBeNull();
     expect(s.summaries[0]?.status).toBe('proposed');
-    expect(s.decisions.applyScoreChange).not.toHaveBeenCalled();
+    expect(s.drafts.draft).toBeNull();
   });
 
-  it('the assigned interviewer and a recruiter may; an interview the workspace does not have is not found', async () => {
+  it('the assigned interviewer and an admin may; an interview or summary the workspace does not have is not found', async () => {
     const s = setup();
-    await expect(
-      s.useCases.submitMeetingSummary(ctxAs('interviewer', LINA), INTERVIEW.id, TEXT),
-    ).resolves.toBeDefined();
-    await expect(s.useCases.submitMeetingSummary(ctxAs('recruiter'), id(999), TEXT)).rejects.toMatchObject({
+    await expect(s.useCases.submitMeetingSummary(ctxAs('admin'), INTERVIEW.id, TEXT)).resolves.toBeDefined();
+    await expect(s.useCases.submitMeetingSummary(ctxAs('admin'), id(999), TEXT)).rejects.toMatchObject({
       code: 'interview_not_found',
     });
+    await expect(s.useCases.getMeetingSummary(ctxAs('admin'), id(999))).resolves.toBeNull();
     await expect(
-      s.useCases.applySummaryProposals(ctxAs('recruiter'), id(998), {
-        previewId: 'p',
-        changes: [{ competencyId: RETRIEVAL, reason: 'r' }],
-      }),
+      s.useCases.fillScorecardFromSummary(ctxAs('interviewer', LINA), id(998), [RETRIEVAL]),
     ).rejects.toMatchObject({ code: 'summary_not_found' });
   });
 
-  it('an interview still scheduled or cancelled takes no summary', async () => {
-    const s = setup({ ...INTERVIEW, status: 'cancelled' });
-    await expect(s.submit()).rejects.toMatchObject({ code: 'interview_not_held' });
+  it('an interview still scheduled takes no summary, nor a cancelled one', async () => {
+    const scheduled = setup({ ...INTERVIEW, status: 'scheduled', scheduledAt: new Date('2026-12-01T09:00:00.000Z') });
+    await expect(scheduled.submit()).rejects.toMatchObject({ code: 'interview_not_held' });
+    const cancelled = setup({ ...INTERVIEW, status: 'cancelled' });
+    await expect(cancelled.submit()).rejects.toMatchObject({ code: 'scorecard_closed' });
   });
 });
 

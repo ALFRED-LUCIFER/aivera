@@ -11,7 +11,7 @@ import type {
   Scorecard,
 } from '../application/interviews.ts';
 import type { SubmitScorecardInput, SubmittedScorecard } from '../application/submit.ts';
-import type { ApplySummaryInput, MeetingSummaryView, ScorePreview, SummaryPreview } from '../application/summary.ts';
+import type { MeetingSummaryView, ScorePreview } from '../application/summary.ts';
 import type { Interview } from '../domain/interview.ts';
 import type { RoundPlan } from '../domain/roundPlan.ts';
 import type { ScorecardDraft, ScorecardRatings } from '../domain/scorecard.ts';
@@ -27,13 +27,7 @@ export {
   type RoundFormat,
   type RoundPlan,
 } from '../domain/roundPlan.ts';
-export type {
-  ApplySummaryInput,
-  MeetingSummaryView,
-  ProposalView,
-  ScorePreview,
-  SummaryPreview,
-} from '../application/summary.ts';
+export type { MeetingSummaryView, ScorePreview } from '../application/summary.ts';
 export {
   FINDINGS,
   includedByDefault,
@@ -41,7 +35,7 @@ export {
   SUMMARY_MAX_CHARS,
   summaryTextSchema,
 } from '../domain/summary.ts';
-export type { Finding, ProposalStatus, ProposedStrength, SummaryStatus } from '../domain/summary.ts';
+export type { Finding, Proposal, ProposalStatus, ProposedStrength, SummaryStatus } from '../domain/summary.ts';
 export type {
   CreateInterviewInput,
   InterviewFilter,
@@ -203,50 +197,37 @@ export interface InterviewsContract {
    */
   submitScorecard(ctx: WorkspaceContext, interviewId: string, input: SubmitScorecardInput): Promise<SubmittedScorecard>;
   /**
-   * Stores a pasted meeting summary on the interview (plain text, 1 to 12,000 characters) and writes
-   * `MeetingSummarySubmitted.v1`, so the worker proposes evidence changes from it. It changes no score, evidence or
-   * stage and is not audited: nothing has been decided (AGENTS.md 1.5). Only the people on the interview: its
-   * interviewer, or an admin or recruiter, each on a job they can reach (`scorecard.submit`); `ForbiddenError`, storing
-   * nothing, for another interviewer or a hiring owner who is not its interviewer. Throws `InterviewError`
-   * `summary_empty`, `summary_too_long`, `interview_not_found` (another workspace's too), `interview_not_held` (still
-   * scheduled, or cancelled) and `summary_pending` (an earlier summary is being analysed or waits for a decision).
+   * Stores a pasted meeting summary or call transcript on the interview (plain text, 1 to 60,000 characters) and writes
+   * `MeetingSummarySubmitted.v1`, so the worker proposes what it shows per competency. It changes no score, evidence
+   * or stage and is not audited: nothing has been decided (AGENTS.md 1.5). Who as `saveScorecardDraft`
+   * (`scorecardHolder`): its interviewer or a workspace admin, on a job they can reach; `ForbiddenError`, storing
+   * nothing, for anyone else. Throws `InterviewError` `summary_empty`, `summary_too_long`, `interview_not_found`
+   * (another workspace's too), `scorecard_submitted`, `scorecard_closed`, `interview_not_held` (still scheduled) and
+   * `summary_pending` (an earlier summary is being analysed or waits for a decision).
    */
   submitMeetingSummary(ctx: WorkspaceContext, interviewId: string, text: string): Promise<{ summaryId: string }>;
   /**
-   * The interview's newest meeting summary for the people who may act on it (as `submitMeetingSummary`; null for
-   * anyone else): its status, "Unusual content in this summary", and one proposal per competency the interview tests
-   * (finding, the quoted excerpt, the reason, the proposed strength: Claim only, Medium, or none). While `proposed`,
-   * each proposal that changes something carries the competency's strength and proven level before and after, from the
-   * assessment's own preview, and `alreadyChanged` when the interview's scorecard already changed that competency
-   * (excluded by default); a proposal that lowers the evidence (Not shown to Claim only) is excluded by default too
-   * (`includedByDefault`); `preview` is the backed score before and after for the proposals included by default.
-   * `previewUnavailable` when the assessment cannot be previewed now. Never the summary's text. Writes nothing.
+   * The interview's newest meeting summary for who holds its scorecard (null for anyone else): its status, "Unusual
+   * content in this summary", and one proposal per competency the interview tests (finding, the quoted excerpt, the
+   * reason). Never the summary's text. Writes nothing.
    */
   getMeetingSummary(ctx: WorkspaceContext, interviewId: string): Promise<{ summary: MeetingSummaryView | null } | null>;
   /**
-   * The backed score before and after for the proposals of `competencyIds`, and the `previewId` to apply them with.
-   * Writes nothing. Who and refusals as `applySummaryProposals`.
+   * Fills the interviewer's scorecard draft from the proposals of `competencyIds` (AIV-P2-097): each one's rating and
+   * its excerpt, quoted, as the note; the draft's other competencies, marks and recommendation stay. The summary is
+   * `filled` (the others' proposals declined), so it fills once. No score, evidence, stage or audit entry: the
+   * scorecard submit is what scores. Returns the draft as stored. Who as `submitMeetingSummary`. Throws
+   * `InterviewError` `summary_not_found`, `summary_decided` (not waiting for a decision), `proposal_not_found` (a
+   * competency the summary does not cover), `scorecard_submitted`, `scorecard_closed`; anything thrown stores nothing.
    */
-  previewSummaryProposals(
+  fillScorecardFromSummary(
     ctx: WorkspaceContext,
     summaryId: string,
     competencyIds: readonly string[],
-  ): Promise<SummaryPreview>;
+  ): Promise<ScorecardDraft>;
   /**
-   * Applies the proposals a person confirmed, each with their reason, in the caller's transaction: the summary and
-   * its proposals are marked (the others declined), the summary is recorded as an `interview_note` evidence source
-   * ("Interviewer's summary, 24 Nov") with one item per change citing its excerpt, never Strong and never
-   * corroborated, and the assessment's score change stores one new snapshot and audits each change (`score.changed`:
-   * actor, time, competency, strength and backed score before and after, the reason) as the last statements. Who as
-   * `submitMeetingSummary`. Throws `InterviewError` `summary_not_found`, `summary_decided` (not waiting for a
-   * decision), `proposal_not_found` (a competency the summary proposes no change for), `not_assessed`,
-   * `competency_not_in_rubric` (the job's rubric changed since the interview) and `preview_changed` (the assessment is
-   * not the one previewed: "Preview the change again"); anything thrown stores nothing.
-   */
-  applySummaryProposals(ctx: WorkspaceContext, summaryId: string, input: ApplySummaryInput): Promise<void>;
-  /**
-   * Declines every proposal: no score, evidence or audit entry is written, and the summary stays on the interview.
-   * Who as `submitMeetingSummary`. Throws `summary_not_found`, `summary_decided`.
+   * Declines every proposal: no draft, score, evidence or audit entry is written, and the summary stays on the
+   * interview. Who as `submitMeetingSummary`. Throws `summary_not_found`, `summary_decided`.
    */
   declineSummaryProposals(ctx: WorkspaceContext, summaryId: string): Promise<void>;
   /**
