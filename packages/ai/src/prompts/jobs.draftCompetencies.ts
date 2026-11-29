@@ -6,7 +6,7 @@ import { cited, type Source } from '../citations.ts';
 // the eval runner calls the same.
 
 /** Bump with any change to the system prompt, the prompt or the schema; it goes on telemetry and the eval results. */
-// @7 (AIV-P1-177): @6 joined a list label to a list item ("Nice to have: performance testing"); @7 quotes the item alone.
+// @7 (AIV-P1-177): @6 joined a list label to a list item ("Nice to have: performance testing"); @7 quotes the item or the list, without the label.
 export const DRAFT_COMPETENCIES_VERSION = 'jobs.draftCompetencies@7';
 
 /** The most competencies one draft lists (AIV-P1-145): the prompt and the schema both read it, so they cannot drift. */
