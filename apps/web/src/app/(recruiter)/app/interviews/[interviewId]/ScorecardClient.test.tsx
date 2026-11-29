@@ -772,17 +772,21 @@ describe('the note limit', () => {
 });
 
 describe('Scenario: A video round offers the live interview page (AIV-P1-196)', () => {
-  it('links "Start video interview" for an open video round only', () => {
+  it('offers "Start video interview" for an open video round only, saving the draft before it opens the page', async () => {
+    const saving = Promise.withResolvers<boolean>();
+    fake.save.mockReturnValue(saving.promise);
     show();
-    expect(screen.getByRole('link', { name: 'Start video interview' }).getAttribute('href')).toBe(
-      `/app/interviews/${data().interviewId}/live`,
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Start video interview' }));
+    // SAFETY: mutation check: pushed before awaiting the save in saveAndGo -> this test failed
+    expect(fake.push).not.toHaveBeenCalled();
+    saving.resolve(true);
+    await waitFor(() => expect(fake.push).toHaveBeenCalledWith(`/app/interviews/${data().interviewId}/live`));
     cleanup();
     // In person or by phone (AIV-P2-095): no call, so no live page.
     show({ video: false });
-    expect(screen.queryByRole('link', { name: 'Start video interview' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start video interview' })).toBeNull();
     cleanup();
     show({ submitted: true, canEdit: false });
-    expect(screen.queryByRole('link', { name: 'Start video interview' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start video interview' })).toBeNull();
   });
 });

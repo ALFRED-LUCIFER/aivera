@@ -77,10 +77,7 @@ describe('Scenario: The live page lays out the scorecard for the call', () => {
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'Round 1 with Daniel Novak' })).toBeTruthy();
     expect(screen.getByText('Live view')).toBeTruthy();
-    // The one primary action ends the live view on the scorecard, where submitting happens (AGENTS.md 1.5).
-    expect(screen.getByRole('link', { name: 'End interview and review' }).getAttribute('href')).toBe(
-      `/app/interviews/${data().interviewId}`,
-    );
+    expect(screen.getByRole('button', { name: 'End interview and review' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Video call' }).textContent).toContain('The Teams call will open here');
     expect(screen.queryByRole('button', { name: 'Submit scorecard' })).toBeNull();
   });
@@ -97,13 +94,28 @@ describe('Scenario: The live page lays out the scorecard for the call', () => {
     expect(saved.draft.competencies[0]?.rating).toBe('clearly_shown');
   });
 
-  it('counts a question marked "Not asked" as marked', async () => {
+  it('counts a question marked "Not asked" as marked, and its untested competency as not rated', async () => {
     show();
     const card = screen.getByRole('region', { name: /^Cost and reliability/ });
     await userEvent.click(within(card).getByRole('button', { name: 'Not asked' }));
     expect(screen.getByText('1 of 2 questions marked')).toBeTruthy();
-    // Its only question not asked: the competency stays a gap, so it counts as covered.
-    expect(screen.getByText('1 of 2 competencies rated')).toBeTruthy();
+    expect(screen.getByText('0 of 2 competencies rated')).toBeTruthy();
+    expect(within(card).getByText('Not assessed in this round · stays a gap')).toBeTruthy();
+  });
+
+  it('ends the interview on the scorecard only once the last change is saved', async () => {
+    show();
+    const card = screen.getByRole('region', { name: /^Retrieval and evaluation/ });
+    await userEvent.click(within(card).getByRole('radio', { name: 'Clearly shown' }));
+    const saving = Promise.withResolvers<boolean>();
+    fake.save.mockReturnValue(saving.promise);
+    await userEvent.click(screen.getByRole('button', { name: 'End interview and review' }));
+    // SAFETY: mutation check: pushed before awaiting the save in saveAndGo -> this test failed
+    expect(fake.push).not.toHaveBeenCalled();
+    const sent = fake.save.mock.calls.at(-1)?.[0] as { draft: ScorecardData['draft'] };
+    expect(sent.draft.competencies[0]?.rating).toBe('clearly_shown');
+    saving.resolve(true);
+    await waitFor(() => expect(fake.push).toHaveBeenCalledWith(`/app/interviews/${data().interviewId}`));
   });
 
   it('reads only, with a line saying why, for someone who may not fill it in', () => {

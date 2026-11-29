@@ -6,18 +6,25 @@
 //   page would state a time nobody recorded (AGENTS.md 1.7);
 // - each competency is the scorecard's own card (evidence, questions with "Not asked" and "Not answered", rating, note),
 //   not the artboard's tick boxes: the draft records why a question tested nothing, not that it was asked;
-// - the coverage bar counts competencies rated or marked as not tested, and questions marked "Not asked" or "Not
-//   answered"; the artboard's "minutes left" needs a length the interview does not hold;
+// - the coverage bar counts competencies rated and questions marked "Not asked" or "Not answered" ("questions marked",
+//   not the artboard's "evidence-linked questions asked": the draft records no "asked"); "about 38 minutes left" needs
+//   a length the interview does not hold; each card keeps the scorecard's header, without the artboard's "Covered" or
+//   "0 of 2 asked" status;
+// - the subtitle is the scorecard's (job · time · interviewer); the artboard's "structured screen" and co-interviewer
+//   are not in the data (AIV-P1-165 §12 dropped round types from the copy);
+// - an interviewer with no grant gets the scorecard's 404 (the [interviewId] layout's `seesInterview`), not a 403: the
+//   page must not say the interview exists;
+// - it lives in features/scorecard, not a features/live-interview folder: it is the scorecard's draft and cards;
 // - the scorecard links here as "Start video interview" (the owner's words), shown for a video round only (AIV-P2-095),
 //   where the ticket says "Start live view"; a viewer who may not edit reads the scorecard's own read-only line;
 // - "Transcribing", the live challenges and the timeline are later tickets of the live-interview epic;
 // - no Credalent assistant panel: AIV-P2-028 (#142).
 
 import { useTranslations } from '@credalent/i18n/react';
-import { buttonClassName, Card, StatusBadge } from '@credalent/ui';
+import { Button, buttonClassName, Card, StatusBadge } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
-import { unratedCount } from '../domain/scorecard.ts';
+import { liveCoverage } from '../domain/scorecard.ts';
 import { Competency, type ScorecardView } from './Scorecard.tsx';
 
 type Ready = Extract<ScorecardView, { status: 'ready' }>;
@@ -26,13 +33,15 @@ export function LiveInterview({ view, scorecardHref }: { view: Ready; scorecardH
   const t = useTranslations();
   const name = view.candidate ?? t('interviews.unnamed');
   const round = view.roundName ?? t('interviews.roundNumber', { n: view.round });
-  const of = view.draft.competencies.length;
-  const covered = of - unratedCount(view.draft);
-  // A competency with no suggested question holds one unnamed entry for the interviewer's own: not a question to count.
-  const questions = view.draft.competencies.flatMap((c) => c.questions.filter((q) => q.text));
-  const marked = questions.filter((q) => q.mark !== null).length;
+  const coverage = liveCoverage(view.draft);
   // scorecardHref builds the path from an opaque id, which typed routes cannot check.
   const scorecard = scorecardHref as Route;
+  const at = view.scheduledAt && new Date(view.scheduledAt);
+  const subtitle = [
+    view.job,
+    at ? t(view.today ? 'interviews.when.today' : 'interviews.when.at', { at }) : t('interviews.when.none'),
+    view.interviewer === null ? t('scorecard.interviewerYou') : t('scorecard.interviewer', { name: view.interviewer }),
+  ].join(' · ');
   return (
     <div className="flex flex-col gap-6 self-stretch">
       <div className="flex flex-col gap-2.5">
@@ -50,7 +59,7 @@ export function LiveInterview({ view, scorecardHref }: { view: Ready; scorecardH
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1.5">
             <h1 className="font-display text-title tracking-tight">{t('scorecard.live.title', { name, round })}</h1>
-            <p className="text-body text-text-2">{view.job}</p>
+            <p className="text-body text-text-2">{subtitle}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status="informational" label={t('scorecard.live.status')} />
@@ -58,9 +67,20 @@ export function LiveInterview({ view, scorecardHref }: { view: Ready; scorecardH
             <output className="text-meta text-text-2">
               {view.saving === 'idle' ? '' : t(`scorecard.${view.saving}`)}
             </output>
-            <Link href={scorecard} className={buttonClassName('primary')}>
-              {t('scorecard.live.end')}
-            </Link>
+            {view.canEdit ? (
+              // A button, not a link: the scorecard reads the draft, so the last change is saved first.
+              <Button
+                variant="primary"
+                disabled={view.saving === 'saving'}
+                onClick={() => view.onSaveAndGo(scorecardHref)}
+              >
+                {t('scorecard.live.end')}
+              </Button>
+            ) : (
+              <Link href={scorecard} className={buttonClassName('primary')}>
+                {t('scorecard.live.end')}
+              </Link>
+            )}
           </div>
         </div>
         {!view.canEdit && (
@@ -91,9 +111,11 @@ export function LiveInterview({ view, scorecardHref }: { view: Ready; scorecardH
                   {t('scorecard.live.coverageTitle')}
                 </h2>
                 <span className="flex flex-col items-end text-text tabular-nums">
-                  <span className="font-semibold">{t('scorecard.live.coverage', { covered, of })}</span>
+                  <span className="font-semibold">
+                    {t('scorecard.live.coverage', { covered: coverage.rated, of: coverage.competencies })}
+                  </span>
                   <span className="text-meta text-text-2">
-                    {t('scorecard.live.questionsMarked', { marked, of: questions.length })}
+                    {t('scorecard.live.questionsMarked', { marked: coverage.marked, of: coverage.questions })}
                   </span>
                 </span>
               </div>
@@ -102,7 +124,10 @@ export function LiveInterview({ view, scorecardHref }: { view: Ready; scorecardH
                 aria-hidden="true"
                 className="h-2 overflow-hidden rounded-full bg-surface-subtle ring-1 ring-border ring-inset"
               >
-                <div className="h-full bg-action" style={{ width: `${of ? (covered / of) * 100 : 0}%` }} />
+                <div
+                  className="h-full bg-action"
+                  style={{ width: `${coverage.competencies ? (coverage.rated / coverage.competencies) * 100 : 0}%` }}
+                />
               </div>
               <p className="text-meta text-text-2">{t('scorecard.live.coverageHelp')}</p>
             </section>

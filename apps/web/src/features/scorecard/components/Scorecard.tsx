@@ -16,7 +16,6 @@ import {
 } from '@credalent/interviews';
 import {
   Button,
-  buttonClassName,
   Card,
   EvidenceHighlight,
   Label,
@@ -104,6 +103,8 @@ export type ScorecardHandlers = {
   onMark: (competencyId: string, index: number, mark: Mark) => void;
   onRecommend: (recommendation: Recommendation) => void;
   onSaveAndClose: () => void;
+  /** Saves the draft, then opens the page (the live page and back, AIV-P1-196). */
+  onSaveAndGo: (href: string) => void;
   onSubmit: () => void;
   /** "3 of 7 competencies are not rated. Submit anyway?" while it waits for the person (AIV-P1-172); null otherwise. */
   unrated: { count: number; of: number } | null;
@@ -214,10 +215,10 @@ export function Scorecard({
                 {view.saving === 'idle' ? '' : t(`scorecard.${view.saving}`)}
               </output>
               {liveHref && !submitted && (
-                // liveHref builds the path from an opaque id, which typed routes cannot check.
-                <Link href={liveHref as Route} className={buttonClassName('secondary')}>
+                // A button, not a link: the live page reads the draft, so it is saved first.
+                <Button disabled={view.saving === 'saving'} onClick={() => view.onSaveAndGo(liveHref)}>
                   {t('scorecard.startLive')}
-                </Link>
+                </Button>
               )}
               <Button disabled={view.saving === 'saving'} onClick={view.onSaveAndClose}>
                 {t('scorecard.saveAndClose')}

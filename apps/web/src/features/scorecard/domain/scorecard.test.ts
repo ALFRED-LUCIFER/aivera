@@ -3,6 +3,7 @@ import { RATINGS, type ScorecardDraft } from '@credalent/interviews';
 import { describe, expect, it } from 'vitest';
 import {
   effectLines,
+  liveCoverage,
   previewInput,
   saveDraftInput,
   shownQuestions,
@@ -197,5 +198,27 @@ describe('shownQuestions (AIV-P2-006)', () => {
   it('shows none while nothing is suggested', () => {
     expect(shownQuestions(true, { status: 'not_suggested' })).toEqual(new Map());
     expect(shownQuestions(true, null)).toEqual(new Map());
+  });
+});
+
+describe('liveCoverage (AIV-P1-196)', () => {
+  it('counts rated competencies and marked suggested questions, never the unnamed own-questions entry', () => {
+    const draft: ScorecardDraft = {
+      competencies: [
+        {
+          competencyId: RETRIEVAL,
+          rating: 'clearly_shown',
+          note: 'Walked through the set',
+          questions: [
+            { text: 'How was the 71% measured?', mark: null },
+            { text: 'What changed?', mark: 'not_answered' },
+          ],
+        },
+        // Every question marked: not tested, so not rated whatever its stored rating.
+        { competencyId: COST, rating: 'partly_shown', note: '', questions: [{ text: '', mark: 'not_asked' }] },
+      ],
+      recommendation: null,
+    };
+    expect(liveCoverage(draft)).toEqual({ rated: 1, competencies: 2, marked: 1, questions: 2 });
   });
 });

@@ -46,3 +46,35 @@ for (const theme of themes) {
     await expect(page.getByRole('heading', { level: 1, name: 'Round 1 scorecard: Daniel Novak' })).toBeVisible();
   });
 }
+
+// Priya Nair's Round 1 (seed.ts) is AP's too and no other spec opens its scorecard, so this test writes to its draft.
+test('Scenario: A rating and note on the live page are on the scorecard after "End interview and review"', async ({
+  page,
+}) => {
+  const NOTE = 'Explained the refusal path and how it was evaluated';
+  await signIn(page, { email: AP });
+  await page.goto('/app/interviews');
+  await page.getByRole('row').filter({ hasText: 'Priya Nair' }).getByRole('link', { name: 'Open scorecard' }).click();
+  await page.getByRole('button', { name: 'Start video interview' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Round 1 with Priya Nair' })).toBeVisible();
+
+  const card = page.getByRole('region', { name: /^LLM systems in production/ });
+  // By keyboard: focus the rating, arrow to "Clearly shown", Tab to the note.
+  const ratingGroup = card.getByRole('radiogroup', { name: /^Your assessment/ });
+  await ratingGroup.getByRole('radio', { name: 'Not shown' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(ratingGroup.getByRole('radio', { name: 'Clearly shown' })).toBeChecked();
+  await page.keyboard.press('Tab');
+  await expect(card.getByLabel('What you saw or heard')).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type(NOTE);
+  await expect(page.getByText('1 of 1 competency rated')).toBeVisible();
+
+  // Ended at once, inside the autosave delay: the button saves before the scorecard reads the draft.
+  await page.getByRole('button', { name: 'End interview and review' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Round 1 scorecard: Priya Nair' })).toBeVisible();
+  const scorecardCard = page.getByRole('region', { name: /^LLM systems in production/ });
+  await expect(scorecardCard.getByRole('radio', { name: 'Clearly shown' })).toBeChecked();
+  await expect(scorecardCard.getByLabel('What you saw or heard')).toHaveValue(NOTE);
+});
