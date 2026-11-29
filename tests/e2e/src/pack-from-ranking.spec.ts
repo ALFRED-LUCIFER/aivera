@@ -420,11 +420,15 @@ test('Scenario: Preview, then add, by keyboard; then add to the existing pack', 
       card.getByRole('img', { name: /^55 of 100 backed by evidence · up to \d+ if claims hold$/ }),
     ).toBeVisible();
   }
-  // The Decision stage is current on the pack's page, and its tab lists the pack.
-  await expect(page.getByRole('link', { name: /^Decision/ })).toHaveAttribute('aria-current', 'page');
+  // The Decision stage is current on the pack's page, and its tab lists the pack. Scoped to the job's stages: the
+  // sidebar has a "Decision packs" link too (AIV-P1-188).
+  const decision = page
+    .getByRole('navigation', { name: 'Stages of this job' })
+    .getByRole('link', { name: /^Decision/ });
+  await expect(decision).toHaveAttribute('aria-current', 'page');
   // AIV-P2-011: the Decision stage reports the undecided pack.
-  await expect(page.getByRole('link', { name: /^Decision/ })).toContainText('Shortlist ready');
-  await page.getByRole('link', { name: /^Decision/ }).click();
+  await expect(decision).toContainText('Shortlist ready');
+  await decision.click();
   await page.getByRole('link', { name: 'Round 2 shortlist' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Round 2 shortlist: Senior AI Engineer' })).toBeVisible();
   await page.getByRole('link', { name: 'Back to ranking' }).click();

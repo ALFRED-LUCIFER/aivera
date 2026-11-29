@@ -15,17 +15,19 @@ export type Screen = {
 };
 
 // A section whose screen is not built carries its own flag, off until that ticket ships: it leaves the sidebar and its
-// route answers 404 (AIV-P1-095, docs/01-design/screens.md). The screen's ticket removes its flag.
+// route answers 404 (AIV-P1-095, docs/01-design/screens.md). The screen's ticket removes its flag. Inbox is the one
+// flagged section left; Talent pool, Decision packs and Value dashboard show their placeholder on the owner's word
+// (30 Nov 2026, AIV-P1-188).
 export const navigation = [
   { id: 'desk', path: '/app', capability: 'member', flag: null },
   { id: 'inbox', path: '/app/inbox', capability: 'recruiter', flag: 'inbox' },
   { id: 'jobs', path: '/app/jobs', capability: 'member', flag: null },
   { id: 'candidates', path: '/app/candidates', capability: 'recruiter', flag: null },
-  { id: 'pool', path: '/app/pool', capability: 'recruiter', flag: 'pool' },
+  { id: 'pool', path: '/app/pool', capability: 'recruiter', flag: null },
   // AIV-P2-002: every role; the interviews contract lists only granted jobs and, to an interviewer, their own.
   { id: 'interviews', path: '/app/interviews', capability: 'member', flag: null },
-  { id: 'packs', path: '/app/packs', capability: 'recruiter', flag: 'packs' },
-  { id: 'value', path: '/app/value', capability: 'recruiter', flag: 'value' },
+  { id: 'packs', path: '/app/packs', capability: 'recruiter', flag: null },
+  { id: 'value', path: '/app/value', capability: 'recruiter', flag: null },
   // AIV-P1-052: every recruiter reads; only an admin saves.
   { id: 'settings', path: '/app/settings', capability: 'recruiter', flag: null, foot: true },
 ] as const satisfies readonly Screen[];

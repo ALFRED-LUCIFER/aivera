@@ -101,9 +101,19 @@ const ids = (flags: string[]) =>
   navigation.filter((entry) => canOpen(entry, ['member', 'recruiter'], new Set(flags))).map(({ id }) => id);
 
 describe('unbuilt sections (AIV-P1-095)', () => {
-  it('stay out of the sidebar until their flag is on', () => {
-    expect(ids([])).toEqual(['desk', 'jobs', 'candidates', 'interviews', 'settings']);
-    expect(ids(['pool'])).toEqual(['desk', 'jobs', 'candidates', 'pool', 'interviews', 'settings']);
+  it('Inbox stays out of the sidebar until its flag is on', () => {
+    expect(ids([])).toEqual(['desk', 'jobs', 'candidates', 'pool', 'interviews', 'packs', 'value', 'settings']);
+    expect(ids(['inbox'])).toEqual([
+      'desk',
+      'inbox',
+      'jobs',
+      'candidates',
+      'pool',
+      'interviews',
+      'packs',
+      'value',
+      'settings',
+    ]);
   });
 
   // The route half (404 while off, opens when on) is tested against requireScreen in services/request.test.ts.
