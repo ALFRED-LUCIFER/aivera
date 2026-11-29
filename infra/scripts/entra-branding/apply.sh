@@ -26,8 +26,7 @@ graph() { # graph <method> <url> [curl args]: fails on any non-2xx and prints Gr
   curl -sS --fail-with-body -X "$1" -H "Authorization: Bearer $token" -H 'Accept-Language: 0' "$2" "${@:3}"
 }
 
-# A tenant with no default branding answers 404; creating any localization creates the default too. The empty
-# en-US one is then deleted, or en-US browsers could get it instead of the default this script fills.
+# A tenant with no default branding answers 404; creating any localization creates the default too.
 status_code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Accept-Language: 0' "$api")"
 case "$status_code" in
   200) ;;
@@ -37,7 +36,17 @@ case "$status_code" in
     curl -sS --fail-with-body -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
       -d '{"id":"en-US","backgroundColor":"#1B1720"}' "$api/localizations" >&2
     echo >&2
-    graph DELETE "$api/localizations/en-US"
+    # The default appears after the create, not always at once; deleting en-US straight after removed both (29 Nov 2026).
+    # shortcut: the en-US localization stays, empty, so en-US browsers rely on Entra falling back to the default
+    # property by property; delete it in the portal if they show Microsoft's look.
+    for _ in $(seq 12); do
+      [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Accept-Language: 0' "$api")" = 200 ] && break
+      sleep 5
+    done
+    [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Accept-Language: 0' "$api")" = 200 ] || {
+      echo 'No default branding after 60 s. Portal: Company branding > Default sign-in experience > Edit > Save, then re-run.' >&2
+      exit 1
+    }
     ;;
   *) echo "GET branding answered $status_code: is az signed in to $tenant with a branding admin role?" >&2; exit 1 ;;
 esac
