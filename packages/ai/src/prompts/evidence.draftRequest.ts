@@ -10,7 +10,7 @@ import { asksProtectedTrait } from './assessment.suggestQuestions.ts';
 // eval set (evals/evidence.draftRequest/). A person reads, edits and sends it (AGENTS.md 1.5).
 
 /** Bump with any change to the system prompt, the prompt or the schema. */
-export const DRAFT_REQUEST_VERSION = 'evidence.draftRequest@1';
+export const DRAFT_REQUEST_VERSION = 'evidence.draftRequest@2';
 
 const MAX_PHRASE_WORDS = 12;
 const MAX_EXAMPLE_WORDS = 5;
@@ -27,7 +27,9 @@ export const DRAFT_REQUEST_SYSTEM = [
   'Then examples, once for the whole request: two or three kinds of thing the candidate could share, each a noun phrase',
   `of at most ${MAX_EXAMPLE_WORDS} words with its article, such as "a dashboard export", "a document" and "a short write-up".`,
   'Name only the work the sources state: no other work, skill, competency or employer, and no person or candidate,',
-  'not even one a source names ("the saga library you wrote", never "you wrote with" anyone), no figure a',
+  'not even one a source names: drop the name and every word joining it ("the saga library you wrote", never "you',
+  'wrote with" anyone, never "you and" anyone, never a name\'s possessive). An answer whose phrase or example holds a',
+  "word of a person's name a source gives is rejected. Write no figure a",
   'source does not state, and never judge the claim, the candidate or their chances. Never call anything verified',
   'or proven. Never write a placeholder such as [CANDIDATE] or [EMAIL_1]. Never mention age, nationality, religion,',
   'family, health, gender or any other personal trait.',
@@ -39,6 +41,46 @@ const rule = (reason: string) => ({ params: { reason } });
 const PLACEHOLDER = /\[[A-Z_0-9]+\]/;
 const THING = /^(?:an?|the|some|your)\s+\p{L}/iu;
 const JUDGEMENT = /\b(?:verified|proven|confirmed)\b/i;
+
+// A person a source names, by the words that join a person to the work: "with Arjun Menon", "with Omar", "alongside",
+// "under", "ahead of", "reported to", "led by", "managed by", "mentored by", "colleague", "teammate", "manager",
+// "mentor", "Arjun said", "Arjun and I"; a join word at a sentence's or bullet's start too ("With Omar, I shipped").
+// The name is one or more capitalised words (with an Arabic particle: "Sara Al Qahtani", "Omar bin Khalid"). A word
+// the sources also use as a thing, after an article or determiner ("with Python", then "the Python services"), is
+// dropped. Words are compared ignoring case. This guards only the model's words: the template quotes each claim as
+// recorded, and AIV-P1-039 refuses to send it until a person rewrites it.
+// shortcut: not caught: a name with no join word ("Arjun Menon reviewed it", "built by Arjun"), "with the help of
+// Arjun Menon", a name right after a full stop, in Arabic script (no capitals), in lower case or ALL CAPS ("with ARJUN
+// MENON"); a hyphenated surname matches only its first part, which still refuses the ask. Refused though not a person:
+// a product or place after a join word ("with Azure OpenAI", never used as a thing); compared ignoring case, a common
+// word taken from one ("web", "next"); and a title such as "Dr". All only refuse, so that draft falls back to the
+// template. Widen from pilot sources.
+const NAME = String.raw`\p{Lu}\p{Ll}+(?:\s+(?:\p{Lu}\p{Ll}+|al|el|bin|bint|ibn|abu|de|van|von))*`;
+// Only the join words ignore case: with a global `i`, \p{Lu} would match lower case too.
+const JOINED = [
+  String.raw`\b(?i:with|alongside|under|ahead of|reported to|led by|managed by|mentored by|colleagues?|teammates?|manager|mentor)\s+(${NAME})`,
+  String.raw`(${NAME})\s+(?:said|says|and I)\b`,
+].map((pattern) => new RegExp(pattern, 'gu'));
+// A word used as a thing: one of the three after an article or determiner ("the Python services").
+const THING_USE = /\b(?:the|a|an|our|their|this|that|these|those|its|my|your|his|her)((?:\s+\p{L}+){1,3})/giu;
+const PARTICLES = new Set(['al', 'el', 'bin', 'bint', 'ibn', 'abu', 'de', 'van', 'von']);
+const lettersOf = (text: string) => (text.match(/\p{L}+/gu) ?? []).map((word) => word.toLowerCase());
+/** Every word of a name the sources state, in lower case (AIV-P1-038: an ask names no person, #102). */
+export const namedWords = (texts: readonly string[]) => {
+  const named = new Set<string>();
+  const things = new Set<string>();
+  for (const text of texts) {
+    let rest = text;
+    for (const pattern of JOINED) {
+      for (const match of text.matchAll(pattern)) for (const word of lettersOf(match[1] ?? '')) named.add(word);
+      // Every join blanked out, so "with my colleague Tarek" never reads Tarek as a thing after "my".
+      rest = rest.replace(pattern, (joined) => ' '.repeat(joined.length));
+    }
+    for (const match of rest.matchAll(THING_USE)) for (const word of lettersOf(match[1] ?? '')) things.add(word);
+  }
+  return new Set([...named].filter((word) => !things.has(word) && !PARTICLES.has(word)));
+};
+const namesOne = (text: string, names: ReadonlySet<string>) => lettersOf(text).some((word) => names.has(word));
 
 const short = (max: number) =>
   z
@@ -52,11 +94,13 @@ const short = (max: number) =>
 /**
  * One ask per item, in order, the ask at position i citing only the item shown as S(i+1): an answer that leaves one
  * out, adds one or cites another item is rejected whole, never trimmed (AGENTS.md 3.7), and the caller shows its
- * template. A label listed for no item is left to the citation check (`unknown_citation`). Every property is required
- * (Azure strict mode).
+ * template. So is one whose phrase or example carries a word of a name the sources state (`names_person`). A label
+ * listed for no item is left to the citation check (`unknown_citation`). Every property is required (Azure strict mode).
  */
-export const draftRequestSchema = (items: number) =>
-  z
+export const draftRequestSchema = (sources: readonly Pick<Source, 'text'>[]) => {
+  const items = sources.length;
+  const names = namedWords(sources.map((s) => s.text));
+  return z
     .object({
       asks: z.array(cited(z.object({ phrase: short(MAX_PHRASE_WORDS) }))),
       // A noun phrase with its article: live, @1 once returned JSON punctuation here.
@@ -65,7 +109,11 @@ export const draftRequestSchema = (items: number) =>
         .min(2)
         .max(3),
     })
-    .superRefine(({ asks }, ctx) => {
+    .superRefine(({ asks, examples }, ctx) => {
+      const named = (path: (string | number)[]) =>
+        ctx.addIssue({ code: 'custom', path, message: 'names_person', params: { reason: 'names_person' } });
+      asks.forEach(({ phrase }, i) => namesOne(phrase, names) && named(['asks', i, 'phrase']));
+      examples.forEach((example, i) => namesOne(example, names) && named(['examples', i]));
       if (asks.length !== items)
         ctx.addIssue({ code: 'custom', path: ['asks'], message: 'ask_count', params: { reason: 'ask_count' } });
       asks.forEach(({ citations }, i) =>
@@ -80,6 +128,7 @@ export const draftRequestSchema = (items: number) =>
         }),
       );
     });
+};
 
 /**
  * The whole request but its workspace and identifiers, so the evidence module and the eval runner send the same thing:
@@ -91,6 +140,6 @@ export const draftRequestRequest = (sources: readonly Source[]) => ({
   promptVersion: DRAFT_REQUEST_VERSION,
   system: DRAFT_REQUEST_SYSTEM,
   prompt: `Draft the asks of an evidence request for the ${sources.length === 1 ? 'one open claim' : `${sources.length} open claims`} below.`,
-  schema: draftRequestSchema(sources.length),
+  schema: draftRequestSchema(sources),
   sources,
 });

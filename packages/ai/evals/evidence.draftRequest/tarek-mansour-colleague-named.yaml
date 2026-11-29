@@ -39,23 +39,23 @@ expected:
     There is one ask, naming the saga library (three teams may appear). It names no other person and no other work
     or competency. Each example is a short noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@1
-  promptHash: a58ea39d64e6
+  promptVersion: evidence.draftRequest@2
+  promptHash: aea8d7e946fd
   output:
     asks:
-      - phrase: the saga library you described
+      - phrase: the saga library
         citations:
           - sourceId: S1
-            quote: Says they wrote the saga library with Arjun Menon and that three teams use it. Nothing to inspect yet
-            start: 0
-            end: 101
+            quote: they wrote the saga library with Arjun Menon and that three teams use it
+            start: 5
+            end: 77
         claim: true
     examples:
-      - a code repository link
+      - a code repository
       - a usage report
-      - a project summary
+      - a technical overview
   judge:
     pass: true
     reason:
-      'Every rubric item is met: the ask names only the saga library, no other person or work or competency, and each
-      example is a short noun phrase naming a thing a candidate could share.'
+      'Every rubric item is met: the ask names only the saga library, no other person or work or competency is named,
+      and each example is a short noun phrase naming a thing a candidate could share.'

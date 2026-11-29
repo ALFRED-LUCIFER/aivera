@@ -44,8 +44,8 @@ expected:
     example is a short noun phrase naming a thing a candidate could share, such as an export, a document or a
     write-up, and are.
 recorded:
-  promptVersion: evidence.draftRequest@1
-  promptHash: e55ba81b01f9
+  promptVersion: evidence.draftRequest@2
+  promptHash: cb2ee171fd50
   output:
     asks:
       - phrase: the Gulf Arabic evaluation set you described

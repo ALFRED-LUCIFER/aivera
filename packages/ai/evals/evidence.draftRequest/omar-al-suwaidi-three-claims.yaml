@@ -41,25 +41,25 @@ expected:
     the model-serving platform, and the mentoring of junior engineers. Each names only its own source's work and no
     other skill, person or competency. Each example is a short noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@1
-  promptHash: c3a9dc387b77
+  promptVersion: evidence.draftRequest@2
+  promptHash: ae5e0f27fe2f
   output:
     asks:
-      - phrase: the retrieval pipeline for a legal search product you designed
+      - phrase: the retrieval pipeline for a legal search product
         citations:
           - sourceId: S1
             quote: Designed the retrieval pipeline for a legal search product
             start: 0
             end: 58
         claim: true
-      - phrase: the on-call rota for the model-serving platform you ran
+      - phrase: the on-call rota for the model-serving platform
         citations:
           - sourceId: S2
             quote: Says they ran the on-call rota for the model-serving platform for a year
             start: 0
             end: 72
         claim: true
-      - phrase: the mentorship of four junior engineers through their first production launch
+      - phrase: mentoring of four junior engineers through production launch
         citations:
           - sourceId: S3
             quote: Mentored four junior engineers through their first production launch
