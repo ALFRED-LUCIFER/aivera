@@ -35,7 +35,8 @@ var contributor = subscriptionResourceId('Microsoft.Authorization/roleDefinition
 resource deployerRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
   name: guid(resourceGroup().id, '${brand}-${env}-deployer')
   properties: {
-    roleName: 'Credalent ${env} deployer'
+    // Role names are unique across the tenant: the group keeps non-prod's apart from the old dev's and the pilot's.
+    roleName: 'Credalent ${env} deployer (${resourceGroup().name})'
     description: 'Join the Credalent ${env} Container Apps environment and assign Credalent identities when deploying Credalent ${env}.'
     type: 'CustomRole'
     assignableScopes: [resourceGroup().id]
