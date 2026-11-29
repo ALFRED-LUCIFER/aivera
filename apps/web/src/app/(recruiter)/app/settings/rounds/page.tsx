@@ -1,7 +1,6 @@
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
-import { ForbiddenError } from '@credalent/workspaces';
 import type { Metadata } from 'next';
-import { forbidden, notFound, unstable_rethrow } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { loadRoundPlan } from '@/features/round-plan/services/loadRoundPlan.ts';
 import { PageHeader } from '@/features/shell/components/PageHeader.tsx';
 import { requireScreen } from '@/features/shell/services/request.ts';
@@ -15,11 +14,7 @@ export const generateMetadata = async (): Promise<Metadata> => ({
 // module refuses anyone else (`workspace.settings`), which shows the 403 page. Deviation: no artboard draws it.
 export default async function RoundsSettingsPage() {
   await requireScreen('settings');
-  const data = await loadRoundPlan(null).catch((error: unknown) => {
-    unstable_rethrow(error);
-    if (error instanceof ForbiddenError) forbidden();
-    throw error;
-  });
+  const data = await loadRoundPlan(null);
   if (!data) notFound();
   const t = await getTranslations(defaultLocale, defaultTimeZone);
   return (

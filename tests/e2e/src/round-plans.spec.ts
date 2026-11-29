@@ -130,6 +130,15 @@ for (const theme of themes) {
     await editor.getByRole('button', { name: 'Add a round' }).click();
     await expect(editor.getByRole('listitem')).toHaveCount(4);
     await round(page, 4).getByLabel('Name').fill('Panel');
+    // Moved up by keyboard: the focus follows the round, so the next press moves it again.
+    await round(page, 4).getByRole('button', { name: 'Move up, Round 4' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(round(page, 3).getByLabel('Name')).toHaveValue('Panel');
+    await expect(round(page, 3).getByRole('button', { name: 'Move up, Round 3' })).toBeFocused();
+    // Round 1 already has an interview, so it stays in its place.
+    await expect(round(page, 1)).toContainText('Has interviews, so it stays in this place.');
+    await expect(round(page, 1).getByRole('button', { name: 'Remove Round 1' })).toBeDisabled();
+    await expect(round(page, 2).getByRole('button', { name: 'Move up, Round 2' })).toBeDisabled();
     await expectAccessible(page);
 
     // Saved by keyboard; it decides nothing and contacts nobody.
@@ -156,13 +165,11 @@ for (const theme of themes) {
     await expect(plan).toHaveCount(0);
     await expectAccessible(page);
 
-    // Scenario: A round that already has interviews cannot be removed: Round 2 has one now.
-    for (const n of [4, 3, 2])
-      await round(page, n)
-        .getByRole('button', { name: `Remove Round ${n}` })
-        .click();
-    await editor.getByRole('button', { name: 'Save rounds' }).click();
-    await expect(editor.getByRole('status')).toHaveText('Keep every round that already has interviews.');
+    // Scenario: A round that already has interviews cannot be removed or moved: Round 2 has one now.
+    await page.reload();
+    await expect(round(page, 2).getByRole('button', { name: 'Remove Round 2' })).toBeDisabled();
+    await expect(round(page, 3).getByRole('button', { name: 'Move up, Round 3' })).toBeDisabled();
+    await expect(round(page, 4).getByRole('button', { name: 'Remove Round 4' })).toBeEnabled();
   });
 }
 

@@ -6,7 +6,7 @@
 import { useTranslations } from '@credalent/i18n/react';
 import { ROUND_FORMATS, ROUND_NAME_MAX, type RoundFormat } from '@credalent/interviews';
 import { Button, Card, Checkbox, Input, Label, RadioGroup, Select } from '@credalent/ui';
-import { testsOf, type RoundPlanView, type Tests } from '../domain/roundPlan.ts';
+import { fixed, roundControlId, testsOf, type RoundPlanView, type Tests } from '../domain/roundPlan.ts';
 
 export function RoundPlanEditor({ view }: { view: RoundPlanView }) {
   const t = useTranslations('roundPlan');
@@ -27,29 +27,36 @@ export function RoundPlanEditor({ view }: { view: RoundPlanView }) {
           {view.rounds.map((round, i) => {
             const label = t('roundNumber', { n: i + 1 });
             const shown = testsOf(round, choosable);
+            const key = view.keys[i] ?? String(i);
+            const inUse = fixed(i, view.roundsInUse);
             return (
-              // Rounds have no identity of their own: their place in the plan is what they are.
-              <li key={i} className="flex flex-col gap-3 rounded-control border border-border p-3.5">
+              <li key={key} className="flex flex-col gap-3 rounded-control border border-border p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-semibold text-text">{label}</h3>
+                  <span className="flex flex-col">
+                    <h3 className="font-semibold text-text">{label}</h3>
+                    {/* Held interviews are numbered by their round's place, so it stays where it is. */}
+                    {inUse && <span className="text-meta text-text-2">{t('inUse')}</span>}
+                  </span>
                   {view.canEdit && (
                     <span className="flex flex-wrap gap-2">
                       <Button
-                        disabled={i === 0}
+                        id={roundControlId(key, 'up')}
+                        disabled={i === 0 || i <= view.roundsInUse}
                         onClick={() => view.onMove(i, i - 1)}
                         aria-label={t('moveUp', { round: label })}
                       >
                         {t('up')}
                       </Button>
                       <Button
-                        disabled={i === view.rounds.length - 1}
+                        id={roundControlId(key, 'down')}
+                        disabled={i === view.rounds.length - 1 || inUse}
                         onClick={() => view.onMove(i, i + 1)}
                         aria-label={t('moveDown', { round: label })}
                       >
                         {t('down')}
                       </Button>
                       <Button
-                        disabled={view.rounds.length === 1}
+                        disabled={view.rounds.length === 1 || inUse}
                         onClick={() => view.onRemove(i)}
                         aria-label={t('removeRound', { round: label })}
                       >
@@ -60,9 +67,9 @@ export function RoundPlanEditor({ view }: { view: RoundPlanView }) {
                 </div>
                 <div className="flex flex-wrap gap-4">
                   <div className="flex min-w-0 flex-[2_1_240px] flex-col gap-1.5">
-                    <Label htmlFor={`round-${i}-name`}>{t('name')}</Label>
+                    <Label htmlFor={`round-${key}-name`}>{t('name')}</Label>
                     <Input
-                      id={`round-${i}-name`}
+                      id={`round-${key}-name`}
                       value={round.name ?? ''}
                       maxLength={ROUND_NAME_MAX}
                       placeholder={label}
@@ -71,9 +78,9 @@ export function RoundPlanEditor({ view }: { view: RoundPlanView }) {
                     />
                   </div>
                   <div className="flex min-w-0 flex-[1_1_180px] flex-col gap-1.5">
-                    <Label htmlFor={`round-${i}-format`}>{t('format')}</Label>
+                    <Label htmlFor={`round-${key}-format`}>{t('format')}</Label>
                     <Select
-                      id={`round-${i}-format`}
+                      id={`round-${key}-format`}
                       value={round.format}
                       disabled={!view.canEdit}
                       onChange={(e) => view.onFormat(i, e.target.value as RoundFormat)}
@@ -88,7 +95,7 @@ export function RoundPlanEditor({ view }: { view: RoundPlanView }) {
                 </div>
                 <RadioGroup
                   legend={t('tests', { round: label })}
-                  name={`round-${i}-tests`}
+                  name={`round-${key}-tests`}
                   options={tests.map((value) => ({ value, label: t(`testsOptions.${value}`) }))}
                   value={shown}
                   disabled={!view.canEdit}
@@ -114,7 +121,7 @@ export function RoundPlanEditor({ view }: { view: RoundPlanView }) {
         </ol>
         {view.canEdit && (
           <div className="flex flex-wrap items-center gap-3">
-            <Button disabled={!view.canAdd} onClick={view.onAdd}>
+            <Button id={roundControlId('add')} disabled={!view.canAdd} onClick={view.onAdd}>
               {t('add')}
             </Button>
             <Button disabled={view.saving} onClick={view.onSave}>

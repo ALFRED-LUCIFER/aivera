@@ -170,6 +170,12 @@ export function InterviewsList({ view, empty }: { view: InterviewsListView; empt
         />
       </RowActions>
       {schedule && <ScheduleDialog view={schedule} />}
+      {/* "Plan the next round" (AIV-P2-096): stays mounted so its outcome is announced. */}
+      {ready && (
+        <output className="text-meta text-text-2">
+          {view.planNext.outcome ? t(`planNextOutcome.${view.planNext.outcome}`) : ''}
+        </output>
+      )}
       {ready && view.counts.completed > 0 && (
         <p className="flex flex-wrap items-center gap-2 text-meta text-text-2">
           {t('summary', { count: view.counts.completed, people: view.people, jobs: view.jobs })}

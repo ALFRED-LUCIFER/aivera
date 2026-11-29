@@ -254,10 +254,14 @@ describe('round plans (AIV-P2-095)', () => {
     expect(await useCases.getRoundPlan(ctxAs('recruiter'), JOB.jobId)).toEqual({
       rounds: [SCREEN],
       source: 'workspace',
+      roundsInUse: 0,
     });
     store.findPlan.mockImplementation(async (_w, jobId) => (jobId ? [GAPS, TECHNICAL] : [SCREEN]));
     expect(await useCases.getRoundPlan(ctxAs('recruiter'), JOB.jobId)).toMatchObject({ source: 'job' });
     expect(await useCases.getRoundPlan(ctxAs('recruiter'), id(77))).toBeNull();
+    // AIV-P2-096: the rounds the job's interviews are in stay where they are in the editor.
+    store.highestRound.mockResolvedValue(2);
+    expect(await useCases.getRoundPlan(ctxAs('recruiter'), JOB.jobId)).toMatchObject({ roundsInUse: 2 });
   });
 
   it("plans a round from the job's plan: its name, format and competencies still in the approved rubric", async () => {

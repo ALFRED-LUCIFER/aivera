@@ -20,7 +20,6 @@ export const generateMetadata = jobPageMetadata('interviews');
 export default async function JobInterviewsPage({ params }: PageProps<'/app/jobs/[jobId]/interviews'>) {
   const { jobId } = await params;
   const [t, data] = await Promise.all([getTranslations(defaultLocale, defaultTimeZone), loadInterviews(jobId)]);
-  // After the list: both read in the request's one transaction, one after the other.
   const plan = data && (await loadRoundPlan(jobId));
   if (!data || !plan) notFound();
   return (

@@ -40,8 +40,17 @@ export const parseView = (value: unknown): InterviewView => (value === 'complete
 /** "Start interview": the controller hook builds it and the list only renders it. */
 export type StartView = { pending: boolean; onStart: (interviewId: string) => void };
 
+/** What "Plan the next round" did, as the list says it (AIV-P2-096). */
+export type PlanNextOutcome =
+  'planned' | 'next_round_planned' | 'round_not_in_plan' | 'rubric_not_approved' | 'refused';
+
 /** "Plan the next round" (AIV-P2-096): the controller hook builds it and the list only renders it. */
-export type PlanNextView = { pending: boolean; onPlan: (interviewId: string) => void };
+export type PlanNextView = {
+  pending: boolean;
+  /** The last one's outcome; null before any. */
+  outcome: PlanNextOutcome | null;
+  onPlan: (interviewId: string) => void;
+};
 
 /**
  * Each completed row's next round on its job's plan (`plans`, round names by job), unless the same application has an

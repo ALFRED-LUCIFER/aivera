@@ -51,7 +51,7 @@ function Harness({ schedule }: { schedule: (input: unknown) => Promise<ScheduleR
         jobs: 0,
         schedule: view,
         start: { pending: false, onStart: () => {} },
-        planNext: { pending: false, onPlan: () => {} },
+        planNext: { pending: false, outcome: null, onPlan: () => {} },
       }}
     />
   );

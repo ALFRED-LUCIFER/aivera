@@ -75,7 +75,7 @@ const ready = (over: Partial<Extract<InterviewsListView, { status: 'ready' }>> =
   jobs: 0,
   schedule: null,
   start: { pending: false, onStart: () => {} },
-  planNext: { pending: false, onPlan: () => {} },
+  planNext: { pending: false, outcome: null, onPlan: () => {} },
   ...over,
 });
 
@@ -231,7 +231,7 @@ describe('Scenario: Plan the next round (AIV-P2-096)', () => {
       ready({
         view: 'completed',
         rows: [held, { ...anjali, status: 'completed' }],
-        planNext: { pending: false, onPlan },
+        planNext: { pending: false, outcome: null, onPlan },
       }),
     );
     await userEvent.click(screen.getByRole('button', { name: 'Plan Technical for Daniel Novak' }));

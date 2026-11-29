@@ -122,7 +122,8 @@ export interface InterviewsContract {
   /**
    * A job's interview rounds (AIV-P2-095): its own plan, else the workspace default, else three built-in rounds. For
    * anyone who may see the job's interviews (`interview.view`); null for a job the context cannot see. With `jobId`
-   * null, the workspace default, for admins (`workspace.settings`).
+   * null, the workspace default, for admins (`workspace.settings`). `roundsInUse`: the highest round the job's interviews
+   * are in (for the default, those of jobs with no plan of their own), the rounds the editor keeps in place (AIV-P2-096).
    */
   getRoundPlan(ctx: WorkspaceContext, jobId: string | null): Promise<RoundPlanView | null>;
   /**

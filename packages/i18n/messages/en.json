@@ -2476,6 +2476,13 @@
     "roundNumber": "Round {n}",
     "planNext": "Plan {round}",
     "planNextFor": "Plan {round} for {name}",
+    "planNextOutcome": {
+      "planned": "Next round planned, not scheduled yet. Nobody has been contacted.",
+      "next_round_planned": "The next round is already planned for this candidate.",
+      "round_not_in_plan": "This was the job's last round. Add a round to the job's plan first.",
+      "rubric_not_approved": "Approve the job's scoring guide before planning interviews.",
+      "refused": "The next round could not be planned. Refresh the page and try again."
+    },
     "status": {
       "to_schedule": "Not scheduled yet",
       "scheduled": "Scheduled",
@@ -2523,6 +2530,7 @@
       "built_in": "Three standard rounds until you change them."
     },
     "roundNumber": "Round {n}",
+    "inUse": "Has interviews, so it stays in this place. You can still rename or change it.",
     "name": "Name",
     "format": "How it is held",
     "formats": {
@@ -2550,8 +2558,7 @@
       "saved": "Rounds saved.",
       "round_in_use": "Keep every round that already has interviews.",
       "competency_not_in_rubric": "Choose competencies from the job's approved scoring guide.",
-      "invalid": "Give each round a name of 60 characters or fewer, and keep 1 to 10 rounds.",
-      "forbidden": "Only admins and recruiters on this job can change its rounds."
+      "invalid": "Give each round a name of 60 characters or fewer, and keep 1 to 10 rounds."
     },
     "changesNothing": "Changing the rounds leaves interviews already planned, scores and stages as they are, and contacts nobody."
   },
