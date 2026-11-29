@@ -84,6 +84,8 @@ done
 
 ### Database roles (once per environment, after its first apply)
 
+Restart the server once after its first apply (`az postgres flexible-server restart -g rg-credalent-nonprod -n <postgresServerName>`): `max_connections` is a static parameter, and `bootstrap-db.sh` sizes each environment's connection limits from the configured value, which the running server only uses after a restart.
+
 The server has password sign-in off and no public access, so the roles are created from inside the VNet by a server Entra admin. `bootstrap-db.sh` borrows one execution of the environment's migrate job with a `postgres:17-alpine` container and the owner's short-lived Entra token (a job secret for the length of the execution, removed when it ends), runs `infra/sql/bootstrap-roles.sql`, and prints each role's flags and the databases it can connect to. Expect `rolsuper`, `rolbypassrls` and `rolcreaterole` false everywhere, each `credalent_<env>_*` login able to connect to its own database (and `postgres`) only, and no group role (`aivera_app`, `aivera_migrator`, `aivera_relay`, `aivera_public`) able to connect to either. Rerunning is safe. It also creates `vector` in the environment's database (`vector` is allow-listed in `azure.extensions` by `modules/network.bicep`; only an Entra admin may create it).
 
 The login roles are mapped to the identities' object ids: if an identity is deleted and recreated, drop its stale login role and rerun the script.

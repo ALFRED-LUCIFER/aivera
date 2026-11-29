@@ -22,7 +22,7 @@ Record each on #588 before step 1. If one is missing, **stop: preconditions not 
 
 Kept here so the new environment can be rebuilt without the old one. Secret **names** only; no value is kept anywhere (AGENTS.md 1.11).
 
-**Resource groups.** `rg-medvya-dev-in` (Medvya's, Central India) held the Credalent resources below. `rg-aivera-ai-dev` (UAE North) held the AI resource, `rg-aivera-identity-dev` (UAE North) the External ID tenant. the `ME_…` group Azure made for `cae-aivera-dev` was Azure's managed group for the Container Apps environment.
+**Resource groups.** `rg-medvya-dev-in` (Medvya's, Central India) held the Credalent resources below. `rg-aivera-ai-dev` (UAE North) held the AI resource, `rg-aivera-identity-dev` (UAE North) the External ID tenant. Azure's managed group for `cae-aivera-dev` (`ME_…`) went with the environment.
 
 **Apps** (images on ghcr.io under the repository's old name, built by CI, nothing to keep):
 

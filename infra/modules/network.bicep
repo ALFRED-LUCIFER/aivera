@@ -95,12 +95,13 @@ resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   dependsOn: [dnsZone::link]
 }
 
-// The burstable default is 25 connections, 15 of them reserved for Azure, which leaves dev and test 5 each; 60 leaves
-// them about 22 each (infra/scripts/bootstrap-db.sh splits it). A static parameter: it applies after a server restart.
+// The burstable default is 25 connections, 15 of them reserved for Azure, which leaves dev and test 5 each; 70 leaves
+// them 27 each: 23 for the app's pools (10 per web replica, 12 in the worker), 2 relay, 2 migrator
+// (infra/scripts/bootstrap-db.sh splits it). A static parameter: it applies after a server restart.
 resource maxConnections 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2024-08-01' = {
   parent: server
   name: 'max_connections'
-  properties: { value: '60', source: 'user-override' }
+  properties: { value: '70', source: 'user-override' }
   dependsOn: [extensions] // one parameter write at a time on a server
 }
 
