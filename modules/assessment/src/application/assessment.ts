@@ -72,6 +72,13 @@ export type Scope = { tx: Tx; workspaceId: string; userId: string | null };
 /** The audited summary of a stored result: ids, levels and numbers only (AGENTS.md 1.2). */
 export type ScoreSummary = Record<string, string | number | null>;
 
+/**
+ * Why the worker assessed again (AIV-P1-172), with the opaque id of what changed: new or moved evidence (the evidence
+ * mapping run; a duplicate merge and a new source both arrive as one), a person's resolution of a contradiction, or a
+ * newly approved rubric version. An interview-based change names its interview instead.
+ */
+export type ScoreCause = { cause: 'evidence' | 'contradiction' | 'rubric'; causeId: string };
+
 /** `note` is a person's reason (an interview-based change); without one the entry says it was assessed from the evidence. */
 export type ScoreChange = { candidateId: string; before: ScoreSummary | null; after: ScoreSummary; note?: string };
 
@@ -124,6 +131,8 @@ export type AssessCandidateInput = {
   jobId: string;
   rubric: RubricInput;
   evidence: readonly EvidenceItemView[];
+  /** What made the worker assess; audited with the change. */
+  cause?: ScoreCause;
 };
 
 /**
@@ -208,7 +217,7 @@ export async function recordAssessment(
     candidateId: input.candidateId,
     // The stored result ids tell entries apart when only the citations changed.
     before: previous && { resultId: previous.id, ...summarise(pickAssessment(previous)) },
-    after: { resultId: row.id, ...summarise(next) },
+    after: { resultId: row.id, ...summarise(next), ...input.cause },
   });
   return { stored: row, changed: true };
 }

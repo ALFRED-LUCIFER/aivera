@@ -142,36 +142,56 @@ export function createAssessmentHandlers(config: {
       event: EvidenceMappedV1,
       inbox,
       consumer: 'assessment.evidence-mapped',
-      handle: (tx, { candidateId, jobId, rubricVersionId }, envelope) =>
-        assessForJob(ports, tx, envelope.workspaceId, jobId, [candidateId], rubricVersionId),
+      handle: (tx, { candidateId, jobId, rubricVersionId, mappingId }, envelope) =>
+        assessForJob(
+          ports,
+          tx,
+          envelope.workspaceId,
+          jobId,
+          [candidateId],
+          { cause: 'evidence', causeId: mappingId },
+          rubricVersionId,
+        ),
     } satisfies Handler<{ candidateId: string; jobId: string; rubricVersionId: string; mappingId: string }>,
     {
       event: ContradictionResolvedV1,
       inbox,
       consumer: 'assessment.contradiction-resolved',
-      handle: (tx, { candidateId, jobId, rubricVersionId }, envelope) =>
-        assessForJob(ports, tx, envelope.workspaceId, jobId, [candidateId], rubricVersionId),
+      handle: (tx, { candidateId, jobId, rubricVersionId, comparisonId }, envelope) =>
+        assessForJob(
+          ports,
+          tx,
+          envelope.workspaceId,
+          jobId,
+          [candidateId],
+          { cause: 'contradiction', causeId: comparisonId },
+          rubricVersionId,
+        ),
     } satisfies Handler<{ candidateId: string; jobId: string; rubricVersionId: string; comparisonId: string }>,
     {
       event: RubricApprovedV1,
       inbox,
       consumer: 'assessment.rubric-approved',
-      handle: async (tx, { jobId }, envelope) =>
+      handle: async (tx, { jobId, rubricVersionId }, envelope) =>
         assessForJob(
           ports,
           tx,
           envelope.workspaceId,
           jobId,
           await config.applications.candidatesForJob(tx, envelope.workspaceId, jobId),
+          { cause: 'rubric', causeId: rubricVersionId },
         ),
     } satisfies Handler<{ jobId: string; rubricVersionId: string; supersededVersionId: string | null }>,
     {
       event: EvidenceRecordedV1,
       inbox,
       consumer: 'assessment.evidence-recorded',
-      async handle(tx, { candidateId }, envelope) {
+      async handle(tx, { candidateId, sourceId }, envelope) {
         for (const jobId of await config.applications.jobsForCandidate(tx, envelope.workspaceId, candidateId))
-          await assessForJob(ports, tx, envelope.workspaceId, jobId, [candidateId]);
+          await assessForJob(ports, tx, envelope.workspaceId, jobId, [candidateId], {
+            cause: 'evidence',
+            causeId: sourceId,
+          });
       },
     } satisfies Handler<{ candidateId: string; sourceId: string; itemIds: string[] }>,
   ];

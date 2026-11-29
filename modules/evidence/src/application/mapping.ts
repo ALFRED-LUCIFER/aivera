@@ -255,6 +255,9 @@ export async function mapEvidence(
   const grades = await reads.listGrades(workspaceId, candidateId, rubric.id);
 
   const bySource = new Map<string, EvidenceItemView[]>();
+  // shortcut: every run maps all the candidate's sources again, so a new source (a repository the CV links, a merge)
+  // can move a CV claim's level by the model's answer alone (the dev dry run's "up to 49" to 42, AIV-P1-172; audited as
+  // `cause: evidence`); keep earlier links for unchanged sources if pilot recruiters see scores move this way.
   for (const i of await ports.storeFor(tx).list(workspaceId, { candidateId, unmapped: true }, null))
     // SAFETY: an interviewer's summary is linked by the person who confirmed it (AIV-P1-115); mapped again, the model
     // could link it to a competency nobody confirmed and re-score with no preview or audit (AGENTS.md 1.5). An

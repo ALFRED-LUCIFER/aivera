@@ -721,14 +721,14 @@ describe('Scenario: Score history with reasons (AIV-P1-046)', () => {
           { competencyId: COST, from: null, to: 'medium', note: 'Defended the design in detail' },
         ],
       },
-      { kind: 'assessed', at: expect.any(Date), actorId: AYESHA, from: null, to: 55 },
+      { kind: 'assessed', at: expect.any(Date), actorId: AYESHA, from: null, to: 55, cause: null },
     ]);
   });
 
   it('Scenario: No history yet: a candidate assessed once has only "Evidence assessed" with the first backed score', async () => {
     const d = await daniel();
     expect(await as(AYESHA, w1, (ctx) => assessment.scoreHistory(ctx, d.candidateId, sae))).toEqual([
-      { kind: 'assessed', at: expect.any(Date), actorId: AYESHA, from: null, to: 55 },
+      { kind: 'assessed', at: expect.any(Date), actorId: AYESHA, from: null, to: 55, cause: null },
     ]);
   });
 

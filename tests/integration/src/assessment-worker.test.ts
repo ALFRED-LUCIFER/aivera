@@ -297,7 +297,8 @@ describe('Scenario: New evidence updates the ranking', () => {
     await work(w1, SARA, sae, first as string, 5);
     await work(w1, DANIEL, sae, first as string, 3);
 
-    expect(await deliver(mapped(w1, SARA, sae, versions['sae2'] as string))).toEqual(['complete']);
+    const saraMapped = mapped(w1, SARA, sae, versions['sae2'] as string);
+    expect(await deliver(saraMapped)).toEqual(['complete']);
     expect(await ranks(sae)).toEqual({ rubricVersionId: versions['sae2'], rows: [[1, SARA, 50]] });
 
     await deliver(mapped(w1, DANIEL, sae, versions['sae2'] as string));
@@ -314,6 +315,20 @@ describe('Scenario: New evidence updates the ranking', () => {
     ]);
     const [entry] = await audit.listFor(w1, { type: 'candidate', id: SARA });
     expect([entry?.action, entry?.actor]).toEqual(['score.changed', { type: 'system' }]);
+    // AIV-P1-172: the entry names its cause, the mapping run that brought the evidence.
+    // SAFETY: mutation check: dropped `...input.cause` from recordAssessment's audit -> this test failed (no cause)
+    expect(entry?.after).toMatchObject({
+      cause: 'evidence',
+      causeId: (saraMapped.payload as { mappingId: string }).mappingId,
+    });
+  });
+
+  it('Scenario: one score per candidate, the same everywhere: the ranking row is the latest stored result (AIV-P1-172)', async () => {
+    const latest = await as(RANA, w1, (ctx) => assessment.getLatestAssessment(ctx, SARA, sae));
+    const ranked = await ranking(RANA, w1, sae);
+    const row = ranked.status === 'ranked' ? ranked.rows.find((r) => r.candidateId === SARA) : undefined;
+    // The ranking, the profile, Compare and the decision pack's live view all read this row (RankingRow).
+    expect(row && [row.backedScore, row.upperBound]).toEqual([latest?.backedScore, latest?.upperBound]);
   });
 });
 
@@ -376,6 +391,9 @@ describe('Scenario: An edited rubric does not change rankings until approved', (
       occurredAt: NOW,
     });
     expect(await deliver(approved)).toEqual(['complete']);
+    // AIV-P1-172: the re-assessment names the rubric version that caused it.
+    const [rescored] = (await audit.listFor(w1, { type: 'candidate', id: SARA })).toReversed();
+    expect(rescored?.after).toMatchObject({ cause: 'rubric', causeId: v3.id });
 
     // Daniel has nothing mapped to version 3 yet: he scores 0 and stays visible, a gap to close, never a rejection.
     expect(await ranks(sae)).toEqual({
