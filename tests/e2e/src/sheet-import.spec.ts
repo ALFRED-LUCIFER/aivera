@@ -198,6 +198,66 @@ for (const theme of themes) {
   });
 }
 
+for (const theme of themes) {
+  test(`Scenario: Columns are proposed once the file is read, and someone already on the job is not added twice (AIV-P1-172, ${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const jobId = await newJob(`Applied AI Engineer ${theme}`);
+    await as((ctx) =>
+      intake.receiveApplication(ctx, {
+        jobId,
+        person: {
+          displayName: 'Sara Al Qahtani',
+          identifiers: [{ type: 'email', value: emailOf('Sara Al Qahtani') }],
+          synthetic: true,
+        },
+        source: 'recruiter',
+      }),
+    );
+    const rows = NAMES.map((n) => [n, n === 'Sara Al Qahtani' ? emailOf(n).toUpperCase() : emailOf(n), linkOf(n)]);
+    const sheetImportId = await startImport(jobId, csvOf([HEADER, ...rows]));
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email: creator });
+    // Opened while the worker is still reading: the proposal must follow the header row when it arrives.
+    await openImport(page, jobId, sheetImportId);
+    await expect(page.getByText('Reading the file…')).toBeVisible();
+    await runWorker();
+    await expect(page.getByRole('heading', { name: 'Match the columns' })).toBeVisible();
+    await expect(selected(page, 'Name')).toHaveText('Full name');
+    await expect(selected(page, 'Email')).toHaveText('E-mail');
+    await expect(selected(page, 'CV link')).toHaveText('Resume URL');
+    await expect(page.getByRole('button', { name: 'Use these columns' })).toBeEnabled();
+
+    await page.getByRole('button', { name: 'Use these columns' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Checking each row and reading the CV links…')).toBeVisible();
+    await runWorker();
+    const table = page.getByRole('table', { name: '11 people to add · 1 already on this job' });
+    await expect(table).toBeVisible();
+    await expect(table.getByRole('row')).toHaveCount(12);
+    await expect(table.getByText('Sara Al Qahtani')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Rows to look at' }).getByRole('listitem')).toHaveText([
+      'Row 2: Already on this job',
+    ]);
+    await expectAccessible(page);
+
+    await page
+      .getByRole('checkbox', {
+        name: `I am responsible for having the right to process these CVs for Applied AI Engineer ${theme}.`,
+      })
+      .check();
+    await page.getByRole('button', { name: 'Add 11 people to this job' }).click();
+    await expect(
+      page.getByText(`11 people added to Applied AI Engineer ${theme}. Credalent reads each CV next.`),
+    ).toBeVisible();
+    // Sara keeps her one application: 1 + 11.
+    expect(await applicationsOn(jobId)).toBe(12);
+    await expectAccessible(page);
+  });
+}
+
 test('Scenario Outline: Rows that cannot be used are explained by row number, without their values', async ({
   page,
 }) => {
