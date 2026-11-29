@@ -41,7 +41,7 @@ const three: NonNullable<CandidateHomeProps['newJobs']> = [
 const renderHome = (newJobs: CandidateHomeProps['newJobs'] = three) =>
   render(
     <IntlProvider {...intl}>
-      <CandidateHome newJobs={newJobs} plusPrice="AED 49 a month" />
+      <CandidateHome newJobs={newJobs} />
     </IntlProvider>,
   );
 const newSection = () => within(screen.getByRole('region', { name: 'New this week' }));
@@ -112,9 +112,10 @@ describe('CandidateHome (AIV-P3-003)', () => {
     expect(screen.getByRole('heading', { name: 'Want help showing your best work?' })).toBeDefined();
   });
 
-  it('the Plus teaser shows the price, links nowhere until Plans is built, and promises no rank', () => {
+  it('the Plus teaser shows no price, links nowhere until Plans is built, and promises no rank', () => {
     renderHome();
-    expect(screen.getByText(/before you apply\. AED 49 a month\.$/)).toBeDefined();
+    expect(screen.getByText(/before you apply\. Pricing is coming soon\.$/)).toBeDefined();
+    expect(document.body.textContent).not.toMatch(/AED/);
     expect(screen.queryByRole('link', { name: 'See what Plus adds' })).toBeNull();
     expect(document.body.textContent).not.toMatch(/rank higher|top of the list|boost/i);
   });

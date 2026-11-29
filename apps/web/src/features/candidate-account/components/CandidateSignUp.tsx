@@ -15,8 +15,6 @@ export type CandidateSignUpProps = {
   workTypes: readonly { value: string; label: string }[];
   /** Shows "Create account and start Plus" (feature flag, until AIV-P4-004). */
   plusEnabled: boolean;
-  /** The Plus price, already formatted. */
-  plusPrice: string;
   /** The profile form's posted action, its last result and whether it is running. */
   action: (form: FormData) => void;
   state: SignUpState;
@@ -25,6 +23,7 @@ export type CandidateSignUpProps = {
 
 const PERKS = ['jobs', 'applications', 'cvCheck', 'requests'] as const;
 
+// Deviation from the CSignUp artboard: the Plus button carries no price ("AED 49 a month") until AIV-P4-004.
 // The CSignUp artboard: the form on the start side, "What you get, free" beside it (stacked when narrow). Email,
 // password and verification are on the tenant's page, so the app shows no email or password field.
 export function CandidateSignUp(props: CandidateSignUpProps) {
@@ -86,7 +85,7 @@ function Start({ startAction, next }: CandidateSignUpProps) {
   );
 }
 
-function Profile({ next, workTypes, plusEnabled, plusPrice, action, state, pending }: CandidateSignUpProps) {
+function Profile({ next, workTypes, plusEnabled, action, state, pending }: CandidateSignUpProps) {
   const t = useTranslations();
   const error = (field: keyof SignUpState['errors']) => {
     const key = state.errors[field];
@@ -153,7 +152,7 @@ function Profile({ next, workTypes, plusEnabled, plusPrice, action, state, pendi
         {/* shortcut: submits the same free sign-up; AIV-P4-004 sends it on to payment before its flag is turned on. */}
         {plusEnabled && (
           <Button type="submit" disabled={pending}>
-            {t('candidate.signup.createWithPlus', { price: plusPrice })}
+            {t('candidate.signup.createWithPlus')}
           </Button>
         )}
       </form>

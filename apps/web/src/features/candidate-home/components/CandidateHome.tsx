@@ -5,12 +5,11 @@ import { useId, type CSSProperties, type ReactNode } from 'react';
 import type { JobCardData } from '@/features/public-jobs/index.ts';
 
 // Deviation from the CHome artboard: no "Check my CV, free" button until the CV check is built (AIV-P1-095).
+// Deviation from the CHome artboard: no Plus price ("AED 49 a month") until Plans and billing own it (AIV-P4-003).
 // Deviation: the sample card shows a visible "Example:" label, so sighted users see it is a sample (AIV-P2-066).
 export type CandidateHomeProps = {
   /** Up to three newest open jobs; null when the jobs could not be read (the rest of the page still renders). */
   newJobs: JobCardData[] | null;
-  /** "AED 49 a month", formatted on the server. */
-  plusPrice: string;
 };
 
 // The sample card's rows (artboard CHome): what the Senior AI Engineer listing shows, as an example, not live data.
@@ -45,7 +44,7 @@ const arrow = (
 );
 
 /** The candidate home page (artboard CHome): hero and sample job, principles, New this week and the Plus teaser. */
-export function CandidateHome({ newJobs, plusPrice }: CandidateHomeProps) {
+export function CandidateHome({ newJobs }: CandidateHomeProps) {
   const t = useTranslations();
   const searchId = useId();
   return (
@@ -206,9 +205,7 @@ export function CandidateHome({ newJobs, plusPrice }: CandidateHomeProps) {
           <h2 id="plus" className={`${display} text-[clamp(26px,3vw,36px)] leading-[1.15]`}>
             {t('candidate.home.plusTitle')}
           </h2>
-          <p className="max-w-[56ch] text-[17px] leading-6.5 text-text-2">
-            {t('candidate.home.plusBody', { price: plusPrice })}
-          </p>
+          <p className="max-w-[56ch] text-[17px] leading-6.5 text-text-2">{t('candidate.home.plusBody')}</p>
         </div>
         {/* Deviation from the CHome artboard: no "See what Plus adds" call to action until Plans is built (AIV-P1-095). */}
       </section>

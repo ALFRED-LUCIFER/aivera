@@ -212,7 +212,7 @@
       "noNew": "No new jobs this week. Check back soon.",
       "allJobs": "All jobs",
       "plusTitle": "Want help showing your best work?",
-      "plusBody": "Credalent Plus gives you a portfolio page at your own address, a CV tailored to each job, and a gap report that shows what to prove before you apply. {price}."
+      "plusBody": "Credalent Plus gives you a portfolio page at your own address, a CV tailored to each job, and a gap report that shows what to prove before you apply. Pricing is coming soon."
     },
     "signup": {
       "title": "Create your free account",
@@ -226,7 +226,7 @@
       "workType": "What kind of work do you do?",
       "workTypeHint": "Used to show you jobs that fit.",
       "choose": "Choose one",
-      "createWithPlus": "Create account and start Plus, {price}",
+      "createWithPlus": "Create account and start Plus",
       "perks": {
         "title": "What you get, free",
         "jobs": "Every job, with what it needs shown before you apply.",
