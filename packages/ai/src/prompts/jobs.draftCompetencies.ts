@@ -6,7 +6,8 @@ import { cited, type Source } from '../citations.ts';
 // the eval runner calls the same.
 
 /** Bump with any change to the system prompt, the prompt or the schema; it goes on telemetry and the eval results. */
-export const DRAFT_COMPETENCIES_VERSION = 'jobs.draftCompetencies@6';
+// @7 (AIV-P1-177): @6 joined a list label to a list item ("Nice to have: performance testing"); @7 quotes the item or the list, without the label.
+export const DRAFT_COMPETENCIES_VERSION = 'jobs.draftCompetencies@7';
 
 /** The most competencies one draft lists (AIV-P1-145): the prompt and the schema both read it, so they cannot drift. */
 const MAX_DRAFTED = 12;
@@ -51,8 +52,11 @@ export const DRAFT_COMPETENCIES_SYSTEM = [
   'is at most one sentence: when more sentences imply it, give each its own citation. A heading or label before a',
   'line ("Bonus:", "Must have:", "Duties:") is not part of the line under it: quote the line without it.',
   'In "Bonus: Kafka. Go in production." the second need is quoted as "Go in production.", never as "Bonus: Go in',
-  'production.". Two competencies from one sentence each quote that whole sentence, never a part of it',
-  'with words left out.',
+  'production.". From a list after a label (items split by commas, "or" or bullets), a need quotes the whole list',
+  'without the label or its own item exactly as written, never the label joined to an item and never two items',
+  'joined: in "Plus: Go, gRPC, load tests." the third need is quoted as "load tests" or "Go, gRPC, load tests.",',
+  'never as "Plus: load tests". Otherwise two competencies from one sentence each quote that whole sentence, never',
+  'a part of it with words left out.',
   'The title and job type are not',
   'part of the description and are never quoted: a quote of the title fails the whole draft. Check every quote is',
   'word for word in the description before you answer.',

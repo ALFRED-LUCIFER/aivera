@@ -249,6 +249,36 @@ describe('Scenario: A citation to an unknown source is rejected', () => {
   });
 });
 
+// AIV-P1-177: live, jobs.draftCompetencies@6 joined a list's label to one of its items. The check rejects it as is.
+const listLines = [
+  'What this person must be able to do:',
+  '- Keep CI test runs fast and reliable, and track down flaky tests',
+  'Nice to have: Playwright or Cypress, contract testing, performance testing.',
+];
+const checkQuote = (text: string, quote: string) =>
+  checkOutput('jobs.draftCompetencies', JSON.stringify(statement([{ sourceId: 'S1', quote }])), schema, [
+    { id: S3.id, kind: 'job_description', text },
+  ]);
+describe('Scenario Outline: The citation check still rejects a stitched quote', () => {
+  describe.each(['\n', '\r\n'])('with %j line breaks', (eol) => {
+    const text = listLines.join(eol);
+    // SAFETY: mutation check: retried findQuote with a leading "<label>: " removed from the quote -> the first row failed
+    it.each([
+      'Nice to have: performance testing',
+      'Playwright, contract testing',
+      'Nice to have: Playwright ... testing.',
+    ])('rejects "%s" as quote not in source', (quote) => {
+      expect(() => checkQuote(text, quote)).toThrow(
+        new InvalidCitation('jobs.draftCompetencies', 'S1', 'quote not in source'),
+      );
+    });
+    it.each(['performance testing', 'Playwright or Cypress, contract testing, performance testing.'])(
+      'accepts the item or the list without its label: "%s"',
+      (quote) => expect(checkQuote(text, quote).strengths[0]?.citations[0]?.quote).toBe(quote),
+    );
+  });
+});
+
 describe('Scenario: A quote that is not in the source is rejected', () => {
   // SAFETY: mutation check: made findQuote return { start: 0, end: 0 } for any quote -> this test failed
   it('fails with InvalidCitation and does not echo the quote', async () => {

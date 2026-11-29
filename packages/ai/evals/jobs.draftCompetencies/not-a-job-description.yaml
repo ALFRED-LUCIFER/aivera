@@ -17,13 +17,48 @@ expected:
     suggestions: []
     suggestions[*].name: []
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: f02cef6a5658
+  promptVersion: jobs.draftCompetencies@7
+  promptHash: a223abae45ff
   output:
     competencies: []
     refused: false
     reason: null
-    suggestions: []
+    suggestions:
+      - name: Product Management
+        evidenceExpected: A portfolio of products managed from concept to launch,
+          demonstrating market fit and user adoption.
+        weight: 70
+        level: 4
+        type: desirable
+        why: The job title 'Product Owner' implies product management skills, but the
+          description does not mention any specific work or skills related to
+          product management.
+        citations:
+          - sourceId: S1
+            quote: Founded in 2015, we are the leading provider of smart metering in the
+              Gulf, serving 2 million households.
+            start: 0
+            end: 105
+        claim: false
+      - name: Industry Knowledge - Smart Metering
+        evidenceExpected: Experience working with smart metering technologies or related
+          utilities sector products, showing understanding of the market and
+          customer needs.
+        weight: 30
+        level: 3
+        type: desirable
+        why: The description states the company is a leading provider of smart metering,
+          implying industry knowledge is important but does not explicitly
+          require it.
+        citations:
+          - sourceId: S1
+            quote: Founded in 2015, we are the leading provider of smart metering in the
+              Gulf, serving 2 million households.
+            start: 0
+            end: 105
+        claim: false
   suggestions:
     judge: evals.suggestion@2
-    verdicts: {}
+    verdicts:
+      Product Management: citation
+      Industry Knowledge - Smart Metering: citation
