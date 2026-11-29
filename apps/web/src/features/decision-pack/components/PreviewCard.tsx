@@ -1,5 +1,6 @@
 'use client';
 
+import { defaultLocale, formatAmount, formatMoney } from '@credalent/i18n';
 import { useFormatter, useTranslations } from '@credalent/i18n/react';
 import { Button, Card, Label, ScoreWithUncertainty, Textarea } from '@credalent/ui';
 import { useId } from 'react';
@@ -15,7 +16,8 @@ import { Needs, SummaryText } from './CardSummary.tsx';
 // - Interview, Hold, Pass and the note are disabled and have no handler: in the recruiter's preview nothing is recorded
 //   (AGENTS.md 1.5); AIV-P2-014 (#128) enables them on the shared link. They are left out of the printout;
 // - a question names its sources as text and links nowhere; its quotes and the strong and weak answers stay on the
-//   candidate's profile (AIV-P1-113), and stale questions are not shown (AGENTS.md 1.9);
+//   candidate's profile (AIV-P1-113), and stale questions are not shown: they were written for evidence that has
+//   changed since (domain/pack.ts `packQuestions`);
 // - a member with a backed score of 0 shows "No inspected work yet…" under "Proven by their work", whatever the
 //   summary states: nothing proven may sit under that heading (AGENTS.md 1.6);
 // - the recruiter's box is the subtle surface with no icon: it states no status, so it needs none (DESIGN.md);
@@ -79,7 +81,8 @@ export function PreviewCard({
               labels={{
                 ...labels,
                 recommendation: t('decisionPack.preview.recommends', { workspace }),
-                noStrengths: t('decisionPack.preview.noProven'),
+                // SAFETY: only a backed score of 0 is "no inspected work"; otherwise no strengths reads as no strengths.
+                ...(member.backedScore === 0 && { noStrengths: t('decisionPack.preview.noProven') }),
               }}
               hrefFor={undefined}
             >
@@ -158,14 +161,6 @@ function Facts({ facts }: { facts: Member['facts'] }) {
   const format = useFormatter();
   const titleId = useId();
   const notGiven = t('notGiven');
-  // Salary currencies (AED, SAR) have two minor digits (AGENTS.md 3.8).
-  const amount = (minor: number, currency?: string) =>
-    format.number(minor / 100, {
-      ...(currency ? { style: 'currency', currency } : {}),
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-      trailingZeroDisplay: 'stripIfInteger',
-    });
   const given =
     facts &&
     (facts.notice !== null || facts.salary || facts.location || facts.languages.length > 0 || facts.availability);
@@ -176,8 +171,15 @@ function Facts({ facts }: { facts: Member['facts'] }) {
           t('salary'),
           facts.salary
             ? tAll('money.monthlyRange', {
-                min: amount(facts.salary.minMinor, facts.salary.currency),
-                max: amount(facts.salary.maxMinor),
+                // Money from integer minor units, as the candidate site prints a pay band (AGENTS.md 3.8).
+                min: formatMoney(
+                  { amountMinor: facts.salary.minMinor, currency: facts.salary.currency },
+                  defaultLocale,
+                ),
+                max: formatAmount(
+                  { amountMinor: facts.salary.maxMinor, currency: facts.salary.currency },
+                  defaultLocale,
+                ),
               })
             : notGiven,
         ],

@@ -629,6 +629,8 @@ describe('PackPreview: the candidate cards (AIV-P1-176)', () => {
     // The keyboard never reaches them: Tab goes from "Back to the pack" to the table's first bar.
     await userEvent.tab();
     expect(document.activeElement?.textContent).toBe('Back to the pack');
+    await userEvent.tab();
+    expect(document.activeElement).toBe(within(screen.getByRole('table')).getAllByRole('img')[0]);
     await userEvent.keyboard('{Enter}');
     expect(fetch).not.toHaveBeenCalled();
     fetch.mockRestore();
@@ -650,6 +652,16 @@ describe('PackPreview: the candidate cards (AIV-P1-176)', () => {
       'Sara Al Qahtani',
       'Arjun Menon',
     ]);
+  });
+
+  // SAFETY: mutation check: passed noStrengths "No inspected work yet…" whatever the backed score -> this test failed
+  it('a backed score above 0 with no strengths stated never reads "No inspected work yet"', () => {
+    const none = { ...READY.summary, strengths: [] };
+    const list = cards({
+      members: [{ ...SARA, backedScore: 40, summary: { status: 'ready', summary: none } }],
+    });
+    const proven = column(list.getByRole('region', { name: 'Sara Al Qahtani' }), 'Proven by their work');
+    expect(proven.textContent).toBe('Proven by their workNone stated in this summary.');
   });
 
   it('Scenario Outline: Summary states: preparing in a live region; unavailable with the competencies met and short', () => {

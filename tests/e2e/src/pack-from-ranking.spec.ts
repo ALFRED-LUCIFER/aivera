@@ -863,6 +863,9 @@ test.describe('AIV-P1-176 Scenario: A phone layout for the hiring owner', () => 
     expect(await css(first, 'display')).toBe('block');
     await expect(first.locator('td')).toHaveCount(4);
     await expect(first.locator('td').first()).toHaveText(/^\S.+\d \/ \d$/);
+    // The explicit roles keep it a table for assistive technology as blocks; axe passes at this width.
+    await expect(table.getByRole('rowheader')).toHaveCount(3);
+    await expectAccessible(page);
     const sara = candidates(page).getByRole('region', { name: 'Sara Al Qahtani' });
     const tops = await Promise.all(
       ['Proven by their work', 'Still their word: test in the interview', 'Questions worth asking'].map(

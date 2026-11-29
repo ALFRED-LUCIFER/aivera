@@ -113,6 +113,8 @@ export function packQuestions(view: QuestionsView | null): PackQuestions {
   if (view.stale) return { status: 'stale' };
   const questions = view.gaps
     .flatMap((g) => g.questions)
+    // A question whose every cited item is no longer listed names no source: it is left out.
+    .filter((q) => q.citations.length > 0)
     .slice(0, QUESTIONS_SHOWN)
     .map((q) => ({ text: q.text, sources: [...new Set(q.citations.map((c) => c.label))] }));
   return questions.length > 0 ? { status: 'suggested', questions } : { status: 'not_suggested' };

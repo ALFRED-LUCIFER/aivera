@@ -86,7 +86,11 @@ describe('packQuestions', () => {
         status: 'suggested',
         stale: false,
         gaps: [
-          { competencyId: 'c1', name: 'Retrieval', questions: [twice, q('B?', null)] },
+          {
+            competencyId: 'c1',
+            name: 'Retrieval',
+            questions: [twice, { ...q('X?', 'CV'), citations: [] }, q('B?', null)],
+          },
           { competencyId: 'c2', name: 'Evaluation', questions: [q('C?', 'CV'), q('D?', 'CV')] },
         ],
       }),
