@@ -225,7 +225,7 @@ describe('Scenario: Seeding a fresh database', () => {
       where i.workspace_id = ${workspaceId} group by p.display_name order by p.display_name`);
     expect([...rows]).toEqual([
       { name: 'Arjun Menon', items: '5', strong: '2', synthetic: true },
-      { name: 'Huda Al Mansoori', items: '5', strong: '2', synthetic: true },
+      { name: 'Huda Al Mansoori', items: '6', strong: '2', synthetic: true },
       { name: 'Rana Malik', items: '4', strong: '1', synthetic: true },
       { name: 'Sara Al Qahtani', items: '6', strong: '2', synthetic: true },
     ]);
@@ -366,8 +366,8 @@ describe('Scenario: Seeding a fresh database', () => {
       const nameOf = (id: string) => candidates.find((c) => c.id === id)?.name;
       expect(ranking.rows.map((r) => [r.rank, nameOf(r.candidateId), r.backedScore, r.upperBound])).toEqual([
         [1, 'Sara Al Qahtani', 63, 83],
-        [2, 'Arjun Menon', 56, 65],
-        [3, 'Huda Al Mansoori', 50, 59],
+        [2, 'Huda Al Mansoori', 61, 82],
+        [3, 'Arjun Menon', 56, 65],
         [4, 'Rana Malik', 29, 44],
       ]);
       const sara = candidates.find((c) => c.name === 'Sara Al Qahtani');
@@ -534,7 +534,7 @@ describe('Scenario: Seeding a fresh database', () => {
       // The five demo interviews' applications, moved to `interview` as choosing for interview would (AIV-P1-114).
       { action: 'application.stage_changed', n: '5' },
       // AIV-P2-089: each seeded item linked at its cast level, then one result per assessed candidate and the pack.
-      { action: 'evidence.level_changed', n: '20' },
+      { action: 'evidence.level_changed', n: '21' },
       { action: 'job_access.granted', n: '10' },
       { action: 'job.created', n: '10' },
       { action: 'job.stage_changed', n: '4' },
@@ -812,7 +812,7 @@ describe('Scenario: Seeding a fresh database', () => {
         expect(await left(t)).toBe(0);
       expect(await count(sql`select count(*) as n from candidates.person where workspace_id = ${reseeded}`)).toBe(24);
       expect(await count(sql`select count(*) as n from jobs.job where workspace_id = ${reseeded}`)).toBe(10);
-      expect(await count(sql`select count(*) as n from evidence.item where workspace_id = ${reseeded}`)).toBe(20);
+      expect(await count(sql`select count(*) as n from evidence.item where workspace_id = ${reseeded}`)).toBe(21);
       expect(await count(sql`select count(*) as n from intake.application where workspace_id = ${reseeded}`)).toBe(9);
       expect(await count(sql`select count(*) as n from assessment.result where workspace_id = ${reseeded}`)).toBe(4);
       expect(await count(sql`select count(*) as n from decisions.pack_member where workspace_id = ${reseeded}`)).toBe(
