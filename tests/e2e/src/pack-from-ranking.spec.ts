@@ -614,18 +614,18 @@ test('AIV-P1-116 Scenario: Open the preview, by keyboard: each person, score and
     // AIV-P2-011: the pack's own cited text, stored when the member joined; Arjun's was rejected, so his levels show.
     if (name === 'Arjun Menon') {
       await expect(card.getByText('Summary unavailable')).toBeVisible();
-      await expect(card.getByRole('list', { name: 'Backed by evidence' }).getByRole('listitem')).toHaveText([
+      await expect(card.getByRole('list', { name: 'Proven by their work' }).getByRole('listitem')).toHaveText([
         /^Python service engineering/,
       ]);
-      await expect(card.getByRole('list', { name: 'Still to test in the interview' }).getByRole('listitem')).toHaveText(
-        [/^Cost and reliability.*3 short$/, /^Retrieval and evaluation.*3 short, claimed$/],
-      );
+      await expect(
+        card.getByRole('list', { name: 'Still their word: test in the interview' }).getByRole('listitem'),
+      ).toHaveText([/^Cost and reliability.*3 short$/, /^Retrieval and evaluation.*3 short, claimed$/]);
       continue;
     }
-    await expect(card.getByRole('list', { name: 'Backed by evidence' })).toContainText(
+    await expect(card.getByRole('list', { name: 'Proven by their work' })).toContainText(
       'The candidate authored 301 of 340 commits in rag-service.',
     );
-    await expect(card.getByRole('list', { name: 'Still to test in the interview' })).toContainText(
+    await expect(card.getByRole('list', { name: 'Still their word: test in the interview' })).toContainText(
       'Retrieval and evaluation rests on a claim with nothing to inspect.',
     );
     await expect(card.locator('mark').filter({ hasText: 'authored 301 of 340 commits' })).toBeVisible();
@@ -654,7 +654,8 @@ test('AIV-P1-116 Scenarios: No private data is shown, and Nothing leaves Credale
   await expect(page.locator('a[href*="/files"], a[href^="mailto:"], a[href^="tel:"], a[download]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /download|send|share|export|copy|print|email/i })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /download|send|share|export|copy|print|email/i })).toHaveCount(0);
-  await expect(shortlist(page).getByRole('button')).toHaveCount(0);
+  // Only the hiring owner's choices, disabled in this preview (AIV-P1-176).
+  await expect(shortlist(page).getByRole('button', { disabled: false })).toHaveCount(0);
   await expect(shortlist(page).getByRole('link')).toHaveCount(0);
   expect(await sentAndStored()).toEqual(before);
 });
@@ -766,6 +767,163 @@ test('AIV-P1-175 Scenarios: header, tiles and the side-by-side table; Tab to a b
   expect(await css(claimedBar, 'outline-style')).toBe('solid');
   await expect(view.getByText(/ is proven at the level needed on 1 of 3: Python service engineering\.$/)).toBeVisible();
 });
+
+// AIV-P1-176: the candidate cards on this spec's pack: all four at 55, so one leads and the others are level; what the
+// recruiter knows about Sara, typed on the pack page; no questions asked for yet.
+const SARA_KNOWN = [
+  'Notice period 30 days',
+  'Salary expectation AED 35,000 to 45,000 a month',
+  'Location Dubai',
+  'Languages English, Arabic',
+  'Free for interview Weekdays after 4 pm',
+];
+async function knowSara(page: Page) {
+  await signIn(page, { email: creator });
+  await page.goto(packPath);
+  const dialog = page.getByRole('dialog', { name: 'What you know about Sara Al Qahtani' });
+  await expect(async () => {
+    await page.getByRole('button', { name: /^(Add|Edit) what you know about Sara Al Qahtani$/ }).click();
+    await expect(dialog).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await dialog.getByRole('textbox', { name: 'Notice period, in days' }).fill('30');
+  await dialog.getByRole('textbox', { name: 'From' }).fill('35000');
+  await dialog.getByRole('textbox', { name: 'To' }).fill('45000');
+  await dialog.getByRole('textbox', { name: 'Location' }).fill('Dubai');
+  await dialog.getByRole('textbox', { name: 'Languages' }).fill('English, Arabic');
+  await dialog.getByRole('textbox', { name: 'Free for interview' }).fill('Weekdays after 4 pm');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+}
+const candidates = (page: Page) => shortlist(page).getByRole('region', { name: 'The candidates' });
+
+test('AIV-P1-176 Scenarios: cards in order with cited evidence, the recruiter box, and the choice recording nothing', async ({
+  page,
+}) => {
+  await knowSara(page);
+  await openPreview(page);
+  const list = candidates(page);
+  await expect(
+    list.getByText('In order of proven score. A claim counts zero until someone can inspect it.'),
+  ).toBeVisible();
+  const cards = list.getByRole('region');
+  await expect(cards).toHaveCount(4);
+  await expect(cards.first()).toContainText(/^1.+Highest proven score in this pack/);
+  for (const i of [1, 2, 3]) await expect(cards.nth(i)).toContainText(new RegExp(`^${i + 1}.+Level with `));
+  const sara = list.getByRole('region', { name: 'Sara Al Qahtani' });
+  await expect(
+    sara.getByRole('img', { name: /^55 of 100 backed by evidence · up to \d+ if claims hold$/ }),
+  ).toBeVisible();
+  // Proven: the repository's excerpt highlighted; their word: the CV's quote plain under the Claim tag.
+  await expect(sara.getByRole('list', { name: 'Proven by their work' })).toContainText(/\[1\]$/);
+  await expect(sara.locator('mark').filter({ hasText: 'authored 301 of 340 commits' })).toBeVisible();
+  const word = sara.getByRole('list', { name: 'Still their word: test in the interview' }).locator('..');
+  await expect(word.locator('mark')).toHaveCount(0);
+  await expect(word.getByText('Claim, not yet shown in work').first()).toBeVisible();
+  await expect(sara.getByText('Questions worth asking')).toBeVisible();
+  await expect(sara.getByText(/^(No questions suggested yet\.|Nothing here needs testing live\.)$/)).toBeVisible();
+  // What the recruiter knows, as typed, and nothing for the others.
+  const known = sara.getByText('From the recruiter · not checked by Credalent').locator('..');
+  await expect(known.locator('dl > div')).toHaveText(SARA_KNOWN);
+  await expect(list.getByRole('region', { name: 'Arjun Menon' })).toContainText('Nothing added by the recruiter yet.');
+  // The facts reach no score, tile or table: the tiles and table read as before any facts.
+  await expect(shortlist(page).getByRole('region', { name: 'At a glance' })).not.toContainText(/AED|Dubai|Weekdays/);
+  await expect(shortlist(page).getByRole('table')).not.toContainText(/AED|Dubai|Weekdays/);
+  // The choice: shown, disabled on every card, out of the keyboard's reach, and pressing it sends nothing.
+  await expect(list.getByText('The hiring owner chooses here. Nothing is recorded in this preview.')).toHaveCount(4);
+  for (const label of ['Interview', 'Hold', 'Pass'])
+    await expect(list.getByRole('button', { name: label })).toHaveCount(4);
+  await expect(list.getByRole('button', { disabled: false })).toHaveCount(0);
+  await expect(list.getByRole('textbox', { name: 'Note for the recruiter (optional)', disabled: true })).toHaveCount(4);
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') sent.push(request.method());
+  });
+  const before = await sentAndStored();
+  const interview = sara.getByRole('button', { name: 'Interview' });
+  await interview.focus();
+  await expect(interview).not.toBeFocused();
+  await page.keyboard.press('Enter');
+  await interview.click({ force: true });
+  await expect(page).toHaveURL((url) => url.pathname === `${packPath}/preview`);
+  expect(sent).toEqual([]);
+  expect(await sentAndStored()).toEqual(before);
+});
+
+test.describe('AIV-P1-176 Scenario: A phone layout for the hiring owner', () => {
+  test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  test('375 px: no sideways scroll, the table as one block per competency, columns stacked, 44 px controls', async ({
+    page,
+  }) => {
+    await openPreview(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const table = shortlist(page).getByRole('table');
+    // No column headers: each competency's block names every member beside their "proven / if claims hold".
+    await expect(table.locator('thead')).toBeHidden();
+    const first = table.locator('tbody tr').first();
+    expect(await css(first, 'display')).toBe('block');
+    await expect(first.locator('td')).toHaveCount(4);
+    await expect(first.locator('td').first()).toHaveText(/^\S.+\d \/ \d$/);
+    // The explicit roles keep it a table for assistive technology as blocks; axe passes at this width.
+    await expect(table.getByRole('rowheader')).toHaveCount(3);
+    await expectAccessible(page);
+    const sara = candidates(page).getByRole('region', { name: 'Sara Al Qahtani' });
+    const tops = await Promise.all(
+      ['Proven by their work', 'Still their word: test in the interview', 'Questions worth asking'].map(
+        async (title) => (await sara.getByText(title, { exact: true }).boundingBox())?.y ?? 0,
+      ),
+    );
+    expect(tops).toEqual([...tops].toSorted((a, b) => a - b));
+    expect(new Set(tops).size).toBe(3);
+    // The preview's own controls; the job header above it is not this page's (its inline links are text links).
+    const short = [];
+    const controls = [
+      page.getByRole('link', { name: 'Back to the pack' }),
+      ...(await shortlist(page).locator(':is(a, button, textarea):visible').all()),
+    ];
+    expect(controls.length).toBeGreaterThan(12);
+    for (const control of controls) {
+      const height = (await control.boundingBox())?.height ?? 0;
+      if (height < 44) short.push([await control.evaluate((el) => el.outerHTML.slice(0, 160)), height]);
+    }
+    expect(short).toEqual([]);
+  });
+});
+
+for (const theme of themes) {
+  test(`AIV-P1-176 Scenario: Print matches the screen: band, tiles, table and every card, unsplit, no controls (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await openPreview(page);
+    const names = await candidates(page).getByRole('heading', { level: 4 }).allTextContents();
+    await page.emulateMedia({ media: 'print' });
+    const band = shortlist(page).locator(':scope > div').first();
+    expect(await css(band, 'background-color')).not.toBe('rgba(0, 0, 0, 0)');
+    await expect(band.locator('header')).toContainText('Confidential');
+    await expect(
+      shortlist(page).getByRole('region', { name: 'At a glance' }).getByText('Observed', { exact: true }),
+    ).toHaveCount(4);
+    const table = shortlist(page).getByRole('table');
+    await expect(table.locator('thead')).toBeVisible();
+    await expect(table.getByRole('img').first()).toHaveText(/^\d \/ \d$/);
+    await expect(table.locator('.score-hatch:visible').first()).toBeAttached();
+    // Every card, in screen order, none split across pages.
+    await expect(candidates(page).getByRole('heading', { level: 4 })).toHaveText(names);
+    for (const card of await candidates(page).getByRole('region').all())
+      expect(await css(card, 'break-inside')).toBe('avoid');
+    // Left out: the line above the frame, "Back to the pack" and the disabled choices.
+    await expect(page.getByText('This is how the hiring owner will see this pack.', { exact: false })).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Back to the pack' })).toBeHidden();
+    await expect(page.getByText('The hiring owner chooses here. Nothing is recorded in this preview.')).toHaveCount(4);
+    for (const hint of await page
+      .getByText('The hiring owner chooses here. Nothing is recorded in this preview.')
+      .all())
+      await expect(hint).toBeHidden();
+    await expect(candidates(page).getByRole('button')).toHaveCount(0);
+  });
+}
 
 for (const theme of themes) {
   test(`AIV-P1-175 Scenario: Accent contrast and dark mode: axe passes with the tiles and table, no page scroll at 200 % (${theme})`, async ({

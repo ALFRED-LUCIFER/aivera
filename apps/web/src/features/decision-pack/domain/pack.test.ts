@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byBackedScore, byNeed, numberedSources, standing } from './pack.ts';
+import { byBackedScore, byNeed, numberedSources, packQuestions, standing } from './pack.ts';
 
 // AIV-P1-116: "Backed by evidence" and "Still to test in the interview" in the hiring owner's preview.
 const row = (competencyId: string, proven: number, needed: number) => ({
@@ -63,5 +63,44 @@ describe('numberedSources', () => {
   it('numbers each source once, in the order first cited, the facts included', () => {
     const [repo, facts, again] = [cite('repo', 'a'), cite(null, 'b'), cite('repo', 'c')];
     expect(numberedSources([repo, facts, again, cite(null, 'd')])).toEqual([repo, facts]);
+  });
+});
+
+// AIV-P1-176: "Questions worth asking" on the hiring owner's cards.
+const q = (text: string, label: string | null) => ({
+  text,
+  strongAnswer: '',
+  weakAnswer: '',
+  citations: [{ key: text, quote: '', label, highlighted: false }],
+});
+describe('packQuestions', () => {
+  it('maps each stored state, keeps at most 3 questions, and names each source once', () => {
+    expect(packQuestions(null)).toEqual({ status: 'not_suggested' });
+    expect(packQuestions({ status: 'not_suggested' })).toEqual({ status: 'not_suggested' });
+    expect(packQuestions({ status: 'no_gaps' })).toEqual({ status: 'no_gaps' });
+    expect(packQuestions({ status: 'suggested', stale: true, gaps: [] })).toEqual({ status: 'stale' });
+    expect(packQuestions({ status: 'suggested', stale: false, gaps: [] })).toEqual({ status: 'not_suggested' });
+    const twice = { ...q('A?', 'CV'), citations: [...q('A?', 'CV').citations, ...q('A?', 'CV').citations] };
+    expect(
+      packQuestions({
+        status: 'suggested',
+        stale: false,
+        gaps: [
+          {
+            competencyId: 'c1',
+            name: 'Retrieval',
+            questions: [twice, { ...q('X?', 'CV'), citations: [] }, q('B?', null)],
+          },
+          { competencyId: 'c2', name: 'Evaluation', questions: [q('C?', 'CV'), q('D?', 'CV')] },
+        ],
+      }),
+    ).toEqual({
+      status: 'suggested',
+      questions: [
+        { text: 'A?', sources: ['CV'] },
+        { text: 'B?', sources: [null] },
+        { text: 'C?', sources: ['CV'] },
+      ],
+    });
   });
 });

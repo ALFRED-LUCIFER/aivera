@@ -15,7 +15,8 @@ import type { PackPreview } from '../domain/pack.ts';
 //   same frame, as StatTile has no list. Every tile carries its value-basis marker (AGENTS.md 1.7);
 // - the numbers of every bar are visible text ("1 / 3"), and the sentence opens on hover, focus and tap and is the
 //   bar's accessible name: the design's hover-only detail would hide them from keyboard, touch and screen readers;
-// - the table scrolls inside its own frame when it is wider than the page (many members, 200% zoom).
+// - the table scrolls inside its own frame when it is wider than the page (many members, 200% zoom); at phone width
+//   (AIV-P1-176) it becomes one block per competency, each member's name beside their "proven / if claims hold".
 // shortcut: Radix closes a tooltip when its trigger's frame scrolls, so where the table scrolls (six or more members, a
 // phone, 200% zoom) focusing a bar that is out of view scrolls it in and the sentence closes; the bar's numbers stay
 // visible and the sentence stays its accessible name. Upgrade if pilot hiring owners read packs that wide.
@@ -183,30 +184,59 @@ function SideBySide({
         </li>
       </ul>
       <div className="overflow-x-auto rounded-card border border-border bg-surface shadow-1">
-        <table aria-labelledby="pack-side-by-side" className="w-full border-collapse text-start text-body">
-          <thead>
-            <tr className="border-b border-border">
-              <th scope="col" className="px-4 py-2.5 text-start text-meta font-semibold text-text-2">
+        {/* oxlint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role -- explicit
+            table roles: WebKit and Firefox drop the semantics of a table laid out as blocks (the phone layout). */}
+        <table
+          role="table"
+          aria-labelledby="pack-side-by-side"
+          className="w-full border-collapse text-start text-body max-sm:block"
+        >
+          {/* At phone width each cell names its member instead (AIV-P1-176). */}
+          <thead role="rowgroup" className="max-sm:hidden">
+            <tr role="row" className="border-b border-border">
+              <th
+                role="columnheader"
+                scope="col"
+                className="px-4 py-2.5 text-start text-meta font-semibold text-text-2"
+              >
                 {t('competency')}
               </th>
               {members.map((m) => (
-                <th key={m.candidateId} scope="col" className="px-4 py-2.5 text-start font-semibold text-text">
+                <th
+                  key={m.candidateId}
+                  role="columnheader"
+                  scope="col"
+                  className="px-4 py-2.5 text-start font-semibold text-text"
+                >
                   {nameOf(m)}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup" className="max-sm:block">
             {competencies.map((c) => (
-              <tr key={c.competencyId} className="border-b border-border last:border-b-0">
-                <th scope="row" className="min-w-40 px-4 py-2 text-start font-medium text-text">
+              <tr
+                key={c.competencyId}
+                role="row"
+                className="border-b border-border last:border-b-0 max-sm:block max-sm:py-2"
+              >
+                <th
+                  role="rowheader"
+                  scope="row"
+                  className="min-w-40 px-4 py-2 text-start font-medium text-text max-sm:block"
+                >
                   {c.name}
                   <span className="block text-meta font-normal text-text-2 tabular-nums">
                     {t('weight', { weight: c.weightPercent, needed: c.needed })}
                   </span>
                 </th>
                 {members.map((m) => (
-                  <td key={m.candidateId} className="px-4 py-1">
+                  <td
+                    role="cell"
+                    key={m.candidateId}
+                    className="px-4 py-1 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:justify-between max-sm:gap-x-3"
+                  >
+                    <span className="text-meta text-text-2 sm:hidden">{nameOf(m)}</span>
                     <Cell row={m.levels?.find((r) => r.competencyId === c.competencyId)} />
                   </td>
                 ))}
@@ -214,6 +244,7 @@ function SideBySide({
             ))}
           </tbody>
         </table>
+        {/* oxlint-enable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role */}
       </div>
       {line && (
         <p className="text-body text-text">
