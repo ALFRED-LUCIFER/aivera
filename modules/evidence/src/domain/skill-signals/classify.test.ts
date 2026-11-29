@@ -6,6 +6,8 @@ import {
   cleanDetail,
   configSignals,
   type Coverage,
+  fileSignals,
+  gradeTargets,
   isDetectable,
   isIgnoredPath,
   isWeakPath,
@@ -43,6 +45,14 @@ const conf = (skill: string, path = 'docker-compose.yml'): SkillSignal => ({
   weight: 'code',
   detail: 'image',
 });
+
+/** Skill → grade for one competency of that name, from one repository's signals. */
+const gradesFor = (name: string, signals: SkillSignal[]) =>
+  Object.fromEntries(
+    gradeTargets(targetSkills([{ id: 'c', name, evidenceExpected: 'Work the candidate did.' }]), signals, FULL).map(
+      (g) => [g.skill, g.grade],
+    ),
+  );
 
 describe('paths', () => {
   it('ignores vendored, built, hidden and minified paths, but not .github', () => {
@@ -193,7 +203,7 @@ describe('pathSignals', () => {
     expect(skills(signals).toSorted()).toEqual(['Docker', 'GitHub Actions', 'Python', 'TypeScript', 'TypeScript']);
   });
 
-  // SAFETY: mutation check: drop the isWeakPath check in signal() -> "test-folder code is declaration" failed
+  // SAFETY: mutation check: `&& demoted(name, path)` removed from signal() -> "test-folder code is declaration" failed
   it('test-folder code is declaration', () => {
     expect(signals.find((s) => s.skill === 'Python')).toMatchObject({ weight: 'declaration', path: 'test/c.py' });
     expect(pathSignals(['examples/Dockerfile'])).toMatchObject([{ skill: 'Docker', weight: 'declaration' }]);
@@ -340,10 +350,181 @@ describe('targetSkills', () => {
         { id: 'c4', name: 'Stakeholder communication', evidenceExpected: 'A written decision record.' },
       ]),
     ).toEqual([
-      { competencyId: 'c1', skill: 'Python' },
-      { competencyId: 'c2', skill: 'RAG' },
-      { competencyId: 'c2', skill: 'LLMs' },
-      { competencyId: 'c3', skill: 'NLP' },
+      { competencyId: 'c1', skill: 'Python', implied: false },
+      { competencyId: 'c2', skill: 'RAG', implied: false },
+      { competencyId: 'c2', skill: 'LLMs', implied: false },
+      { competencyId: 'c3', skill: 'NLP', implied: false },
     ]);
+  });
+});
+
+// AIV-P1-180: a QA automation repository used to yield JavaScript and TypeScript only, and every competency scored 0.
+describe('a QA automation repository (example-qa-suite)', () => {
+  const listing = [
+    'README.md',
+    'package.json',
+    'playwright.config.ts',
+    'Dockerfile',
+    'docker-compose.yml',
+    'docs/test-plan.md',
+    'pages/checkout.page.ts',
+    'tests/api/orders.spec.ts',
+    'tests/e2e/checkout.spec.ts',
+    'tests/hybrid/refund.spec.ts',
+    'k6/scenarios/checkout-load.js',
+    'k6/scenarios/orders-spike.js',
+    '.github/workflows/ci.yml',
+    '.github/workflows/perf.yml',
+  ];
+  const manifest = JSON.stringify({
+    devDependencies: { '@playwright/test': 'github:example/playwright#v1', '@axe-core/playwright': '4.10.0' },
+  });
+  const signals = [...pathSignals(listing), ...fileSignals('package.json', manifest)];
+  const graded = (name: string) => gradesFor(name, signals);
+
+  it('grades Playwright, k6, GitHub Actions and Docker STRONG from the config, specs, scripts and workflows', () => {
+    expect(classifySkill('Playwright', signals, FULL)).toMatchObject({
+      grade: 'STRONG',
+      reason: 'code_corroborated',
+      citations: [
+        { path: 'playwright.config.ts', kind: 'config', weight: 'code' },
+        { path: 'tests/api/orders.spec.ts', kind: 'path', weight: 'code' },
+        { path: 'tests/e2e/checkout.spec.ts', kind: 'path', weight: 'code' },
+        { path: 'package.json', kind: 'manifest', weight: 'declaration' },
+      ],
+    });
+    for (const skill of ['k6', 'GitHub Actions', 'Docker']) expect(gradeOf(skill, signals), skill).toBe('STRONG');
+    expect(gradeOf('axe-core', signals)).toBe('PARTIAL');
+  });
+
+  it('grades each competency on the tools its wording implies, and only those the repository shows', () => {
+    expect(graded('Automated end-to-end and API test design')).toEqual({ Playwright: 'STRONG' });
+    expect(graded('Continuous Integration test management')).toEqual({ 'GitHub Actions': 'STRONG' });
+    expect(graded('Performance testing')).toEqual({ k6: 'STRONG' });
+    expect(graded('Playwright or Cypress test automation tools')).toEqual({
+      Playwright: 'STRONG',
+      Cypress: 'NO_EVIDENCE',
+    });
+    // Named languages are the ones asked for: "programming" adds no other language.
+    expect(Object.keys(graded('JavaScript or TypeScript programming'))).toEqual(['JavaScript', 'TypeScript']);
+  });
+
+  // SAFETY: mutation check: `!implied ||` filter removed in gradeTargets (every implied skill graded) -> this test failed
+  it('never grades an implied skill the repository does not show, and credits nothing without a signal', () => {
+    expect(graded('Contract testing')).toEqual({});
+    expect(graded('Payment certification and test cards')).toEqual({});
+    expect(graded('Test strategy and risk assessment')).toEqual({});
+    expect(gradesFor('Performance testing', [])).toEqual({});
+  });
+
+  // SAFETY: mutation check: `TEST_TOOLS.has(skill) &&` removed in demoted() (no skill demoted under tests/) -> this test failed
+  it('a language under tests/ is still declaration-level; only the test tool counts there', () => {
+    const ts = signals.filter((s) => s.skill === 'TypeScript' && s.path.startsWith('tests/'));
+    expect(ts).toMatchObject([{ weight: 'declaration', detail: '3 .ts files (test or example paths only)' }]);
+    expect(gradeOf('TypeScript', pathSignals(['tests/a.spec.ts', 'tests/b.spec.ts']))).toBe('PARTIAL');
+  });
+
+  it('a test tool under an example or fixture folder stays declaration-level', () => {
+    const demo = pathSignals(['examples/playwright.config.ts', 'examples/tests/a.spec.ts']);
+    expect(demo.filter((s) => s.skill === 'Playwright').map((s) => s.weight)).toEqual(['declaration', 'declaration']);
+  });
+
+  it('credits a spec file to a runner only when one runner is configured', () => {
+    const two = pathSignals(['playwright.config.ts', 'vitest.config.ts', 'tests/a.spec.ts', 'src/b.test.ts']);
+    expect(two.filter((s) => s.kind === 'path' && s.skill !== 'TypeScript')).toEqual([]);
+    expect(skills(pathSignals(['tests/a.spec.ts']))).toEqual(['TypeScript']);
+  });
+
+  // SAFETY: mutation check: `!(runners.size > 1 && isSpecCredit(s))` removed in classifySkill -> this test failed
+  it.each([
+    ['a devDependency', { devDependencies: { jest: '29.7.0', '@playwright/test': '1.48.0' } }],
+    ['a "jest" key', { jest: { testEnvironment: 'node' }, devDependencies: { '@playwright/test': '1.48.0' } }],
+    ['Mocha, which has no visible config file', { devDependencies: { mocha: '10.7.0' } }],
+  ])('a second runner configured by %s takes the spec credit away from Playwright', (_how, packageJson) => {
+    const unitTests = [
+      ...pathSignals(['playwright.config.ts', 'src/cart.test.ts', 'src/price.test.ts']),
+      ...fileSignals('package.json', JSON.stringify(packageJson)),
+    ];
+    const playwright = classifySkill('Playwright', unitTests, FULL);
+    expect(playwright.citations.filter((c) => c.kind === 'path')).toEqual([]);
+    expect(playwright.citations[0]).toMatchObject({ path: 'playwright.config.ts', kind: 'config' });
+  });
+
+  it('a README naming another runner does not take the credit away', () => {
+    const suite = [...pathSignals(['playwright.config.ts', 'tests/a.spec.ts']), readme('Jest')];
+    expect(classifySkill('Playwright', suite, FULL).citations.map((c) => c.kind)).toEqual(['config', 'path']);
+  });
+
+  it('cites each file as what it is: a Cypress config is a config, a Cypress spec a path', () => {
+    const cypress = pathSignals(['cypress.config.ts', 'cypress/e2e/login.cy.ts', 'cypress/e2e/pay.cy.ts']);
+    expect(cypress.filter((s) => s.skill === 'Cypress').map((s) => [s.path, s.kind, s.detail])).toEqual([
+      ['cypress.config.ts', 'config', 'Cypress config'],
+      ['cypress/e2e/login.cy.ts', 'path', 'Cypress spec'],
+    ]);
+    expect(classifySkill('Cypress', cypress, FULL)).toMatchObject({ grade: 'STRONG', reason: 'code_corroborated' });
+  });
+
+  it('a Kubernetes manifest under docs/ is not one that is deployed', () => {
+    expect(skills(pathSignals(['docs/k8s/example.yaml']))).toEqual([]);
+    expect(skills(pathSignals(['packages/web/docs/k8s/example.yaml']))).toEqual([]);
+    expect(skills(pathSignals(['deploy/k8s/api.yaml']))).toEqual(['Kubernetes']);
+  });
+
+  it('GitLab CI and CircleCI live in hidden paths the scan never reads: Unable to verify, never No evidence', () => {
+    for (const skill of ['GitLab CI', 'CircleCI'])
+      expect(classifySkill(skill, signals, FULL), skill).toMatchObject({
+        grade: 'UNABLE_TO_VERIFY',
+        reason: 'not_detectable',
+      });
+    expect(gradeOf('GitLab CI', [readme('GitLab CI')])).toBe('PARTIAL');
+  });
+
+  // SAFETY: mutation check: `if (named.size) return implied;` removed in impliedSkills -> this test failed
+  it('a competency that names a skill is graded on that skill alone, whatever else its wording implies', () => {
+    const jestRepo = [
+      ...pathSignals(['jest.config.js', 'src/cart.test.js', 'src/price.test.js']),
+      ...fileSignals('package.json', JSON.stringify({ devDependencies: { jest: '29.7.0' } })),
+    ];
+    expect(gradeOf('Jest', jestRepo)).toBe('STRONG');
+    // NO_EVIDENCE alone: guardLinks drops a link for the competency from this repository (no_evidence_grade).
+    expect(gradesFor('Unit testing in C#', jestRepo)).toEqual({ 'C#': 'NO_EVIDENCE' });
+    expect(gradesFor('Unit testing', jestRepo)).toEqual({ Jest: 'STRONG' });
+    expect(gradesFor('Python backend development', pathSignals(['package.json']))).toEqual({ Python: 'NO_EVIDENCE' });
+  });
+
+  it('"CI/CD", which no file shows by that name, is graded on the CI tools the repository shows', () => {
+    expect(gradesFor('CI/CD pipelines', signals)).toEqual({ 'CI/CD': 'NO_EVIDENCE', 'GitHub Actions': 'STRONG' });
+    expect(gradesFor('CI/CD with Jenkins', signals)).toEqual({ 'CI/CD': 'NO_EVIDENCE', Jenkins: 'NO_EVIDENCE' });
+  });
+
+  it('reads k6 only from its folder and suffix conventions, and cites two files per tool', () => {
+    expect(skills(pathSignals(['src/k6.js', 'src/k6helpers/a.js'])).includes('k6')).toBe(false);
+    expect(skills(pathSignals(['perf/login.k6.js'])).includes('k6')).toBe(true);
+    const many = pathSignals(Array.from({ length: 9 }, (_, i) => `.github/workflows/w${i}.yml`));
+    expect(many).toHaveLength(2);
+  });
+});
+
+describe('competency wording beyond QA (AIV-P1-180)', () => {
+  it('"Machine learning model development" is graded on the model libraries a manifest declares', () => {
+    const signals = [
+      ...manifestSignals('requirements.txt', 'torch==2.4\nscikit-learn>=1.5\npandas\npytest-playwright\n'),
+      ...pathSignals(['notebooks/train.ipynb', 'notebooks/evaluate.ipynb']),
+    ];
+    expect(gradesFor('Machine learning model development', signals)).toEqual({
+      PyTorch: 'PARTIAL',
+      'scikit-learn': 'PARTIAL',
+      Pandas: 'PARTIAL',
+      Jupyter: 'STRONG',
+    });
+  });
+
+  it('"Infrastructure as code and container orchestration" is graded on Terraform, Docker and Kubernetes files', () => {
+    const signals = pathSignals(['infra/main.tf', 'infra/network.tf', 'Dockerfile', 'k8s/deployment.yaml']);
+    expect(gradesFor('Infrastructure as code and container orchestration', signals)).toEqual({
+      Terraform: 'STRONG',
+      Docker: 'PARTIAL',
+      Kubernetes: 'PARTIAL',
+    });
   });
 });

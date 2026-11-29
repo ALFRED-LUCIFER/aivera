@@ -8,9 +8,23 @@ export type RepositoryReadStatus = (typeof REPOSITORY_READ_STATUSES)[number];
 
 /**
  * Who the commits are matched to: the login and the emails the candidate supplied, lower case. Never derived from a
- * name, an email or the repository owner (AIV-P1-076): with no login supplied, only the emails match.
+ * name or an email (AIV-P1-076); the repository owner only for a read the CV's own GitHub profile led to (AIV-P1-180).
  */
 export type CommitIdentity = { login: string | null; emails: readonly string[] };
+
+/**
+ * The identity a read's commits are measured against. A repository found through the GitHub profile the CV links is
+ * that profile's own, so its owner's commits count as the candidate's (AIV-P1-180). The login stays unsupplied: the
+ * strength cap (`strengthCapOf`, `hasLogin` false) keeps such a read at Medium at most, as the CV is the candidate's
+ * own unverified statement.
+ */
+export const commitIdentityOf = (
+  read: { githubLogin: string | null; emails: readonly string[]; via: RepositoryVia | null },
+  owner: string | null,
+): CommitIdentity => ({
+  login: read.githubLogin ?? (read.via === 'cv_profile' && owner ? normaliseLogin(owner) : null),
+  emails: read.emails,
+});
 
 /** One commit on the default branch as the reader sees it. The message is read for trailers only, never stored. */
 export type Commit = { sha: string; authorLogin: string | null; authorEmail: string | null; message: string };

@@ -7,6 +7,7 @@ import {
   authorshipShare,
   classifyAuthorship,
   COMMIT_LIST_CAP,
+  commitIdentityOf,
   detectTestsAndCi,
   GENERATED_CHECK_CAP,
   isAuthoredBy,
@@ -24,12 +25,13 @@ import {
   type RepositoryVia,
   type AuthorshipClass,
   type Commit,
+  type CommitIdentity,
   type MergedPullRequest,
   isStale,
   type RepositoryReadStatus,
 } from '../domain/repository.ts';
 import {
-  classifySkill,
+  gradeTargets,
   COVERAGE_GAPS,
   type Citation,
   type Coverage,
@@ -500,12 +502,7 @@ export async function gradeSources(
 ): Promise<void> {
   const targets = targetSkills(rubric.competencies);
   for (const { sourceId, coverage, signals } of await store.skillInputs(workspaceId, candidateId))
-    await store.replaceGrades(
-      workspaceId,
-      sourceId,
-      rubric.id,
-      targets.map(({ competencyId, skill }) => ({ competencyId, ...classifySkill(skill, signals, coverage) })),
-    );
+    await store.replaceGrades(workspaceId, sourceId, rubric.id, gradeTargets(targets, signals, coverage));
 }
 
 /** Reads one repository source, pending or (on a refresh) stale; `known` is its metadata when the caller has it. */
@@ -524,7 +521,10 @@ async function readSource(
   const meta = known !== undefined ? known : repo && (await github.repository(repo.owner, repo.name));
   // A fork or an inaccessible repository is never measured; the candidate's work counts there only through pull
   // requests merged upstream, which are read whatever this repository turns out to be.
-  const measured = repo && meta && !meta.private && !meta.fork ? await measure(github, repo, meta, who) : null;
+  const measured =
+    repo && meta && !meta.private && !meta.fork
+      ? await measure(github, repo, meta, commitIdentityOf(read, repo.owner))
+      : null;
   // Pull requests are found by their author's login: with none supplied there is nothing to search by.
   const pulls = who.login
     ? await mergedElsewhere(github, who.login, await store.knownPullRequests(workspaceId, read.candidateId))
@@ -670,7 +670,7 @@ async function measure(
   github: GitHubPort,
   repo: { owner: string; name: string },
   meta: GitHubRepository,
-  who: { login: string | null; emails: string[] },
+  who: CommitIdentity,
 ) {
   const [languages, tree, { commits, truncated }] = await Promise.all([
     github.languages(repo.owner, repo.name),
