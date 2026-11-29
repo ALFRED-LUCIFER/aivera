@@ -14,10 +14,10 @@ param env string = 'dev'
 param location string = resourceGroup().location
 
 @description('GitHub repository allowed to deploy with OIDC from main.')
-param githubRepo string = 'ALFRED-LUCIFER/aivera'
+param githubRepo string = 'ALFRED-LUCIFER/credalent'
 
 @description('GitHub now puts immutable ids in the OIDC subject: owner@ownerId/repo@repoId. Must match exactly or azure/login fails with AADSTS700213.')
-param githubOidcRepo string = 'ALFRED-LUCIFER@95878204/aivera@1462479700'
+param githubOidcRepo string = 'ALFRED-LUCIFER@95878204/credalent@1462479700'
 
 @description('Email address of the team that receives dev alerts (AIV-P0-018). Not a candidate\'s address.')
 param alertEmail string

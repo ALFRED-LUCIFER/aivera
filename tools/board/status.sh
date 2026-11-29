@@ -9,7 +9,7 @@ fields=$(gh project field-list $project --owner $owner --format json)
 items=$(gh project item-list $project --owner $owner --format json --limit 1000 --jq '.items[]|[.content.number,.id]|@tsv')
 for n in "$@"; do
   item=$(printf '%s\n' "$items" | awk -F'\t' -v n="$n" '$1==n{print $2}')
-  [ -n "$item" ] || item=$(gh project item-add $project --owner $owner --url "https://github.com/$owner/aivera/issues/$n" --format json --jq .id)
+  [ -n "$item" ] || item=$(gh project item-add $project --owner $owner --url "https://github.com/$owner/credalent/issues/$n" --format json --jq .id)
   if [ "$status" = "-" ]; then
     fid=$(printf '%s' "$fields" | jq -r --arg f "$FIELD" '.fields[]|select(.name==$f).id')
     gh project item-edit --project-id $project_id --id "$item" --field-id "$fid" --text "$TEXT" >/dev/null

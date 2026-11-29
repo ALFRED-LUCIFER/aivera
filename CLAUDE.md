@@ -8,7 +8,7 @@
 
 Rank every task by whether it moves a pilot recruiter closer to that flow safely. The candidate site and Plus come after the pilot gate.
 
-The trial runs on the existing dev, with synthetic data only ([ADR-008](docs/adr/ADR-008-dev-environment-shares-medvya-dev.md)). The Azure rebuild (epic #578, tickets #579 to #590) and the repository rename (#591) wait until the pilot trial completes (owner, 24 Nov 2026): do not start them. Never delete anything in `rg-medvya-dev-in`; Medvya's resources live there.
+The trial runs on the existing dev, with synthetic data only ([ADR-008](docs/adr/ADR-008-dev-environment-shares-medvya-dev.md)). The Azure rebuild (epic #578, tickets #579 to #590) waits until the pilot trial completes (owner, 24 Nov 2026): do not start it. The repository is `ALFRED-LUCIFER/credalent` (renamed from `aivera` on the owner's word, 29 Nov 2026, #591). Never delete anything in `rg-medvya-dev-in`; Medvya's resources live there.
 
 ## Claude-specific rules
 
