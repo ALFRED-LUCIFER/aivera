@@ -106,6 +106,21 @@ export function createDecisions(
           after: { packId: m.packId, jobId, assessmentId: m.assessmentId, position: m.position },
         },
       ),
+    auditNoteUpdated: (ctx, pack) =>
+      audit.record(
+        { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+        { action: 'pack.note.updated', subject: { type: 'pack', id: pack.id }, after: { jobId: pack.jobId } },
+      ),
+    auditFactsUpdated: (ctx, pack, candidateId, fields) =>
+      audit.record(
+        { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+        {
+          action: 'pack.member.facts.updated',
+          subject: { type: 'candidate', id: candidateId },
+          // The changed fields' names only: their values are candidate personal data (AGENTS.md 1.2).
+          after: { packId: pack.id, jobId: pack.jobId, fields: fields.join(',') },
+        },
+      ),
     newId: () => uuidv7(),
     now,
   });

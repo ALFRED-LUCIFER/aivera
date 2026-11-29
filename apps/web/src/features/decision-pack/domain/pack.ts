@@ -1,4 +1,13 @@
-import { DECISIONS, NOTE_MAX, type CitedStatement, type DecisionValue, type MemberSummary } from '@credalent/decisions';
+import {
+  DECISIONS,
+  memberFactsSchema,
+  NOTE_MAX,
+  packNoteSchema,
+  type CitedStatement,
+  type DecisionValue,
+  type MemberFacts,
+  type MemberSummary,
+} from '@credalent/decisions';
 import { z } from 'zod';
 import type { NeedRow } from '@/features/evidence-profile/domain/needs.ts';
 
@@ -39,7 +48,13 @@ export type PackPage = {
     summary: CardSummary;
     /** The hiring owner's recorded decision (AIV-P2-012), or null while none is recorded. */
     decision: DecisionValue | null;
+    /** What the recruiter knows about the member and Credalent has not checked (AIV-P1-174), or null when none. */
+    facts: MemberFacts | null;
   }[];
+  /** The recruiter's note for the hiring owner (AIV-P1-174), or null. */
+  note: string | null;
+  /** Whether the reader may write the note and the facts: admins and recruiters (`pack.prepare`). */
+  mayPrepare: boolean;
   /** The job's other applicants: they stay in the ranking and can be added to a later pack. */
   others: number;
   /** Whether the reader is the member named as the job's hiring owner, who alone records the decisions (AIV-P2-012). */
@@ -57,9 +72,12 @@ export type PackPage = {
  * The pack as the hiring owner will see it (AIV-P1-116): summaries and sources only, never a contact detail, a CV or an
  * evidence file (AGENTS.md 1.9). `workspace` is the workspace's name, for the branded header.
  */
-export type PackPreview = Pick<PackPage, 'name' | 'job' | 'client' | 'preparedAt'> & {
+export type PackPreview = Pick<PackPage, 'name' | 'job' | 'client' | 'preparedAt' | 'note'> & {
   workspace: string;
-  members: Pick<PackPage['members'][number], 'candidateId' | 'name' | 'backedScore' | 'upperBound' | 'summary'>[];
+  members: Pick<
+    PackPage['members'][number],
+    'candidateId' | 'name' | 'backedScore' | 'upperBound' | 'summary' | 'facts'
+  >[];
 };
 
 /** "Backed by evidence" and "Still to test in the interview": a competency proven at the level the job needs, or not. */
@@ -172,4 +190,99 @@ export type RecordView = {
   /** Rejects when nothing was recorded; false, and nothing sent, when the reason is empty. */
   onConfirm: () => Promise<boolean>;
   onCancel: () => void;
+};
+
+// AIV-P1-174: the recruiter's note for the hiring owner and what they know about each member. The server actions
+// validate with these schemas and the decisions module checks them again (AGENTS.md 3.7).
+export const packNoteInputSchema = z.strictObject({ packId: z.uuid(), note: packNoteSchema });
+export const memberFactsInputSchema = z.strictObject({
+  packId: z.uuid(),
+  candidateId: z.uuid(),
+  facts: memberFactsSchema,
+});
+
+/**
+ * A refused save names the field and its message's i18n key (`decisionPack.facts.salary.range`), never the value; 'failed'
+ * is anything else: nothing was saved.
+ */
+export type SaveResult =
+  { ok: true } | { ok: false; error: 'invalid'; field: string; message: string } | { ok: false; error: 'failed' };
+
+/** The first refusal of a zod parse as the field and message key, or null when it passed. */
+export function refusal(result: z.ZodSafeParseResult<unknown>): { field: string; message: string } | null {
+  const issue = result.error?.issues[0];
+  return issue ? { field: issue.path.join('.'), message: issue.message } : null;
+}
+
+/** Each refused field of the facts, by its name (`salary`), with its message key. */
+export const factErrors = (facts: unknown): Record<string, string> =>
+  Object.fromEntries(
+    (memberFactsSchema.safeParse(facts).error?.issues ?? []).map((i) => [String(i.path[0]), i.message] as const),
+  );
+
+/** The facts dialog's fields as typed: amounts in major units ("35000"), languages separated by commas. */
+export type FactsForm = {
+  notice: string;
+  salaryMin: string;
+  salaryMax: string;
+  currency: 'AED' | 'SAR';
+  location: string;
+  languages: string;
+  availability: string;
+};
+
+/** The stored facts as the dialog shows them, empty where not given. */
+export const factsForm = (facts: MemberFacts | null): FactsForm => ({
+  notice: facts?.notice?.toString() ?? '',
+  salaryMin: facts?.salary ? String(facts.salary.minMinor / 100) : '',
+  salaryMax: facts?.salary ? String(facts.salary.maxMinor / 100) : '',
+  currency: facts?.salary?.currency ?? 'AED',
+  location: facts?.location ?? '',
+  languages: facts?.languages.join(', ') ?? '',
+  availability: facts?.availability ?? '',
+});
+
+const number = (typed: string) => (typed.trim() === '' ? null : Number(typed));
+// Major to minor units; more than two decimals stays fractional, so the schema refuses it (AGENTS.md 3.8).
+const minor = (typed: string) => (typed.trim() === '' ? null : Number((Number(typed) * 100).toFixed(6)));
+
+/** What the dialog sends: both amounts empty is no salary expectation; one alone is refused by the schema. */
+export const factsOf = (form: FactsForm) => ({
+  notice: number(form.notice),
+  salary:
+    form.salaryMin.trim() === '' && form.salaryMax.trim() === ''
+      ? null
+      : { minMinor: minor(form.salaryMin), maxMinor: minor(form.salaryMax), currency: form.currency },
+  location: form.location,
+  languages: form.languages
+    .split(',')
+    .map((l) => l.trim())
+    .filter(Boolean),
+  availability: form.availability,
+});
+
+/** "Note for the hiring owner"; its controller hook builds it. */
+export type NoteView = {
+  note: string;
+  onNoteChange: (note: string) => void;
+  onSave: () => void;
+  pending: boolean;
+  /** The refused limit's message key, or 'failed' when the save did not go through; what was typed stays. */
+  error: string | null;
+  saved: boolean;
+};
+
+/** "Add what you know" / "Edit what you know" on each member; one controller for the pack's dialogs. */
+export type FactsView = {
+  /** The member whose dialog is open, or null. */
+  openFor: string | null;
+  onOpenChange: (candidateId: string, open: boolean) => void;
+  form: FactsForm;
+  onFieldChange: <K extends keyof FactsForm>(field: K, value: FactsForm[K]) => void;
+  /** Per field (`notice`, `salary`, `languages`, `location`, `availability`), the refused limit's message key. */
+  errors: Readonly<Record<string, string>>;
+  /** The save did not go through: the dialog stays open with what was typed. */
+  failed: boolean;
+  pending: boolean;
+  onSave: () => void;
 };

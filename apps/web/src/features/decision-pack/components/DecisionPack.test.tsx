@@ -4,7 +4,7 @@ import { intlConfig } from '@credalent/i18n';
 import { IntlProvider } from '@credalent/i18n/react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { CardSummary, PackPage } from '../domain/pack.ts';
+import { factsForm, type CardSummary, type FactsView, type NoteView, type PackPage } from '../domain/pack.ts';
 import { DecisionPack } from './DecisionPack.tsx';
 
 // AIV-P1-139 and AIV-P2-011: the pack page. Synthetic cast and ids only.
@@ -55,7 +55,7 @@ const member = (
   name: string,
   summary: CardSummary,
   added: PackPage['members'][number]['added'] = null,
-) => ({ candidateId, name, backedScore: 68, upperBound: 84, added, summary, decision: null });
+) => ({ candidateId, name, backedScore: 68, upperBound: 84, added, summary, decision: null, facts: null });
 const page = (members: PackPage['members'], client: string | null = null): PackPage => ({
   jobId: JOB,
   packId: PACK,
@@ -80,6 +80,8 @@ const page = (members: PackPage['members'], client: string | null = null): PackP
   mayDecide: false,
   mayNameSelf: false,
   decided: null,
+  note: null,
+  mayPrepare: false,
 });
 const show = (pack: PackPage) =>
   render(
@@ -331,5 +333,41 @@ describe('DecisionPack: Open comparison', () => {
   it.each([1, 11])('has no comparison for a pack of %i: one comparison holds 2 to 10', (count) => {
     show(packOf(count));
     expect(screen.queryByRole('link', { name: 'Open comparison' })).toBeNull();
+  });
+
+  // AIV-P1-174 Scenario Outline "Only the job's recruiters and admins may write": the page offers the forms only to them.
+  it('shows "Note for the hiring owner" and "Add what you know" only when the reader may prepare the pack', () => {
+    const note: NoteView = {
+      note: '',
+      onNoteChange: () => {},
+      onSave: () => {},
+      pending: false,
+      error: null,
+      saved: false,
+    };
+    const factsView: FactsView = {
+      openFor: null,
+      onOpenChange: () => {},
+      form: factsForm(null),
+      onFieldChange: () => {},
+      errors: {},
+      failed: false,
+      pending: false,
+      onSave: () => {},
+    };
+    const members = [member(id(30), 'Sara Al Qahtani', { status: 'preparing' })];
+    const withForms = (pack: PackPage) =>
+      render(
+        <IntlProvider {...intl}>
+          <DecisionPack view={{ status: 'ready', pack }} note={note} facts={factsView} />
+        </IntlProvider>,
+      );
+    withForms({ ...page(members), mayPrepare: false });
+    expect(screen.queryByLabelText('Note for the hiring owner')).toBeNull();
+    expect(screen.queryByRole('button', { name: /what you know/ })).toBeNull();
+    cleanup();
+    withForms({ ...page(members), mayPrepare: true });
+    expect(screen.getByLabelText('Note for the hiring owner')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add what you know about Sara Al Qahtani' })).toBeTruthy();
   });
 });

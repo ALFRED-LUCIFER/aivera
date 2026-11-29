@@ -52,6 +52,9 @@ export const ACTIONS = [
   'pack.member_added',
   // AIV-P1-165: a person asked for a failed CV read or evidence mapping to run again.
   'evidence.retried',
+  // AIV-P1-174: the recruiter's pack note and what they know about a member; the changed fields' names, never values.
+  'pack.note.updated',
+  'pack.member.facts.updated',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

@@ -2,7 +2,23 @@ import type { Tx } from '@credalent/db/client';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { PackStore } from '../application/packs.ts';
 import { memberSummary as summaryRow } from '../domain/summary.ts';
-import { decision, memberSummary, pack, packMember } from './schema.ts';
+import type { MemberFacts } from '../domain/facts.ts';
+import { decision, memberFacts, memberSummary, pack, packMember, packNote } from './schema.ts';
+
+type FactsRow = typeof memberFacts.$inferSelect;
+
+/** A stored row as the domain reads it; the salary's keys in `salarySchema` order, for `changedFields`. */
+const factsOf = (r: FactsRow): MemberFacts & { candidateId: string } => ({
+  candidateId: r.candidateId,
+  notice: r.noticeDays,
+  salary:
+    r.salaryMinMinor === null || r.salaryMaxMinor === null || r.salaryCurrency === null
+      ? null
+      : { minMinor: r.salaryMinMinor, maxMinor: r.salaryMaxMinor, currency: r.salaryCurrency as 'AED' | 'SAR' },
+  location: r.location,
+  languages: r.languages,
+  availability: r.availability,
+});
 
 /**
  * The decisions store over a workspace-scoped transaction. The `workspace_id` filter here is the first layer;
@@ -84,6 +100,47 @@ export function packStore(tx: Tx): PackStore {
     },
     async insertSummary(row) {
       await tx.insert(memberSummary).values(row).onConflictDoNothing();
+    },
+    async findNote(workspaceId, packId) {
+      const [row] = await tx
+        .select({ note: packNote.note })
+        .from(packNote)
+        .where(and(eq(packNote.workspaceId, workspaceId), eq(packNote.packId, packId)));
+      return row ? row.note : null;
+    },
+    async saveNote({ workspaceId, packId, note, updatedBy, updatedAt }) {
+      const values = { workspaceId, packId, note, updatedBy, updatedAt };
+      await tx
+        .insert(packNote)
+        .values(values)
+        .onConflictDoUpdate({ target: [packNote.workspaceId, packNote.packId], set: { note, updatedBy, updatedAt } });
+    },
+    async listFacts(workspaceId, packId) {
+      const rows = await tx
+        .select()
+        .from(memberFacts)
+        .where(and(eq(memberFacts.workspaceId, workspaceId), eq(memberFacts.packId, packId)));
+      return rows.map(factsOf);
+    },
+    async saveFacts({ workspaceId, packId, candidateId, facts, updatedBy, updatedAt }) {
+      const set = {
+        noticeDays: facts.notice,
+        salaryMinMinor: facts.salary?.minMinor ?? null,
+        salaryMaxMinor: facts.salary?.maxMinor ?? null,
+        salaryCurrency: facts.salary?.currency ?? null,
+        location: facts.location,
+        languages: facts.languages,
+        availability: facts.availability,
+        updatedBy,
+        updatedAt,
+      };
+      await tx
+        .insert(memberFacts)
+        .values({ workspaceId, packId, candidateId, ...set })
+        .onConflictDoUpdate({
+          target: [memberFacts.workspaceId, memberFacts.packId, memberFacts.candidateId],
+          set,
+        });
     },
     listDecisions(workspaceId, packId) {
       return tx

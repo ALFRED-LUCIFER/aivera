@@ -2,6 +2,15 @@ import type { Tx } from '@credalent/db';
 import { ForbiddenError, type Action, type JobResource, type WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
 import {
+  changedFields,
+  memberFactsSchema,
+  NO_FACTS,
+  packNoteSchema,
+  type FactField,
+  type MemberFacts,
+  type MemberFactsInput,
+} from '../domain/facts.ts';
+import {
   coversMembers,
   DECISIONS,
   mayDecide,
@@ -40,7 +49,31 @@ export type PackStore = {
   listSummaries(workspaceId: string, packId: string): Promise<StoredMemberSummary[]>;
   /** Written once per member: a second write for the same member is ignored. */
   insertSummary(summary: StoredMemberSummary): Promise<void>;
+  /** The recruiter's note on the pack (AIV-P1-174), or null when none was written or it was cleared. */
+  findNote(workspaceId: string, packId: string): Promise<string | null>;
+  /** Inserts or replaces the pack's note. */
+  saveNote(row: {
+    workspaceId: string;
+    packId: string;
+    note: string | null;
+    updatedBy: string;
+    updatedAt: Date;
+  }): Promise<void>;
+  /** What the recruiter knows about each member, for the members with any stored. */
+  listFacts(workspaceId: string, packId: string): Promise<StoredFacts[]>;
+  /** Inserts or replaces one member's facts. */
+  saveFacts(row: {
+    workspaceId: string;
+    packId: string;
+    candidateId: string;
+    facts: MemberFacts;
+    updatedBy: string;
+    updatedAt: Date;
+  }): Promise<void>;
 };
+
+/** One member's facts as stored: what the recruiter knows and Credalent has not checked (AIV-P1-174). */
+export type StoredFacts = MemberFacts & { candidateId: string };
 
 /** A pack as the ranking needs it (AIV-P2-010): which packs the job has and who is in each. */
 export type PackSummary = Pick<DecisionPack, 'id' | 'name' | 'status'> & { candidateIds: string[] };
@@ -75,6 +108,10 @@ export type Ports = {
   auditPackCreated(ctx: WorkspaceContext, pack: DecisionPack, reason: string): Promise<void>;
   /** Writes `pack.member_added` for one member, with the reason, to the audit log in `ctx.tx`, after the pack's other writes. */
   auditMemberAdded(ctx: WorkspaceContext, jobId: string, member: PackMember, reason: string): Promise<void>;
+  /** Writes `pack.note.updated` (the pack and its job, never the note) to the audit log in `ctx.tx`, last. */
+  auditNoteUpdated(ctx: WorkspaceContext, pack: DecisionPack): Promise<void>;
+  /** Writes `pack.member.facts.updated` with the changed fields' names, never their values, in `ctx.tx`, last. */
+  auditFactsUpdated(ctx: WorkspaceContext, pack: DecisionPack, candidateId: string, fields: FactField[]): Promise<void>;
   newId(): string;
   now(): Date;
 };
@@ -119,6 +156,12 @@ export type PackView = DecisionPack & {
   summaries: StoredMemberSummary[];
   /** Whether the reader may record the pack's decisions (`mayDecide`), so the page shows the controls read-only otherwise. */
   mayDecide: boolean;
+  /** The recruiter's note for the hiring owner (AIV-P1-174), or null. */
+  note: string | null;
+  /** What the recruiter knows about each member who has any stored (AIV-P1-174). */
+  facts: StoredFacts[];
+  /** Whether the reader may write the note and the facts (`pack.prepare` on the job), so the page offers the forms. */
+  mayPrepare: boolean;
 };
 
 export function packUseCases(ports: Ports) {
@@ -129,6 +172,14 @@ export function packUseCases(ports: Ports) {
     const pack = await storeFor(ctx.tx).findPack(ctx.workspaceId, packId, lock);
     const job = pack && (await ports.job(ctx, pack.jobId));
     return pack && job ? { pack, job } : null;
+  }
+
+  /** The pack, locked until commit, when the context may see it and prepare packs on its job (`pack.prepare`). */
+  async function preparing(ctx: WorkspaceContext, packId: string) {
+    const found = z.uuid().safeParse(packId).success ? await visible(ctx, packId, true) : null;
+    if (!found) throw new PackError('pack_not_found');
+    await authorize(ctx, 'pack.prepare', found.job);
+    return found;
   }
 
   /** A member per candidate, each with the scores of their latest assessment on the pack's rubric version, read now. */
@@ -253,7 +304,55 @@ export function packUseCases(ports: Ports) {
         decisions: await store.listDecisions(ctx.workspaceId, packId),
         summaries: await store.listSummaries(ctx.workspaceId, packId),
         mayDecide: mayDecide(ctx, found.job),
+        note: await store.findNote(ctx.workspaceId, packId),
+        facts: await store.listFacts(ctx.workspaceId, packId),
+        mayPrepare: await authorize(ctx, 'pack.prepare', found.job).then(
+          () => true,
+          (error: unknown) => (error instanceof ForbiddenError ? false : Promise.reject(error)),
+        ),
       };
+    },
+
+    /** The note for the hiring owner (AIV-P1-174); null or empty clears it. Unchanged, nothing is written or audited. */
+    async setPackNote(ctx: WorkspaceContext, packId: string, raw: string | null): Promise<void> {
+      const note = packNoteSchema.parse(raw);
+      const { pack } = await preparing(ctx, packId);
+      const store = storeFor(ctx.tx);
+      if ((await store.findNote(ctx.workspaceId, pack.id)) === note) return;
+      await store.saveNote({
+        workspaceId: ctx.workspaceId,
+        packId: pack.id,
+        note,
+        updatedBy: ctx.userId,
+        updatedAt: now(),
+      });
+      await ports.auditNoteUpdated(ctx, pack);
+    },
+
+    /** One member's facts (AIV-P1-174), replacing what was stored. Unchanged, nothing is written or audited. */
+    async setMemberFacts(
+      ctx: WorkspaceContext,
+      packId: string,
+      candidateId: string,
+      raw: MemberFactsInput,
+    ): Promise<void> {
+      const facts = memberFactsSchema.parse(raw);
+      const { pack } = await preparing(ctx, packId);
+      const store = storeFor(ctx.tx);
+      if (!(await store.listMembers(ctx.workspaceId, pack.id)).some((m) => m.candidateId === candidateId))
+        throw new PackError('not_a_member');
+      const before = (await store.listFacts(ctx.workspaceId, pack.id)).find((f) => f.candidateId === candidateId);
+      const fields = changedFields(before ?? NO_FACTS, facts);
+      if (fields.length === 0) return;
+      await store.saveFacts({
+        workspaceId: ctx.workspaceId,
+        packId: pack.id,
+        candidateId,
+        facts,
+        updatedBy: ctx.userId,
+        updatedAt: now(),
+      });
+      await ports.auditFactsUpdated(ctx, pack, candidateId, fields);
     },
 
     /** Stores the decisions and one event. It moves no stage and contacts nobody (AGENTS.md 1.5). */

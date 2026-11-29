@@ -9,6 +9,7 @@ import type {
   PackView,
   RecordDecisionsInput,
 } from '../application/packs.ts';
+import type { MemberFactsInput } from '../domain/facts.ts';
 
 export { PackError } from '../domain/pack.ts';
 export type { Decision, DecisionPack, DecisionValue, PackMember, PackStatus } from '../domain/pack.ts';
@@ -19,7 +20,19 @@ export type {
   PackSummary,
   PackView,
   RecordDecisionsInput,
+  StoredFacts,
 } from '../application/packs.ts';
+export type { FactField, MemberFacts, MemberFactsInput } from '../domain/facts.ts';
+export {
+  AVAILABILITY_MAX,
+  LANGUAGE_MAX,
+  LANGUAGES_MAX,
+  LOCATION_MAX,
+  memberFactsSchema,
+  NOTICE_MAX_DAYS,
+  packNoteSchema,
+  SALARY_CURRENCIES,
+} from '../domain/facts.ts';
 export { DECISIONS, NAME_MAX, NOTE_MAX } from '../domain/pack.ts';
 
 const packEvent = z.strictObject({ packId: z.uuid(), jobId: z.uuid() });
@@ -82,7 +95,8 @@ export interface DecisionsContract {
    * The pack, its members in order, its decisions and the members' summaries written so far (AIV-P2-011: a member with
    * none is still being prepared; `unavailable` when no usable cited answer came), or null when it does not exist or
    * its job is hidden from the context, and whether the reader may record its decisions (`mayDecide`, AIV-P2-012).
-   * Admins, recruiters and hiring owners on the job (`pack.view`); `ForbiddenError` for an interviewer.
+   * Admins, recruiters and hiring owners on the job (`pack.view`); `ForbiddenError` for an interviewer. With the
+   * recruiter's note and each member's facts (AIV-P1-174), and whether the reader may write them (`mayPrepare`).
    */
   getPack(ctx: WorkspaceContext, packId: string): Promise<PackView | null>;
   /**
@@ -94,6 +108,21 @@ export interface DecisionsContract {
    * recorded, for the page's confirmation.
    */
   recordDecisions(ctx: WorkspaceContext, input: RecordDecisionsInput): Promise<{ decidedAt: Date }>;
+  /**
+   * Stores the recruiter's note for the hiring owner on the pack (AIV-P1-174), not checked by Credalent: trimmed, 1 to
+   * 1,000 characters, or null (or empty) to clear it. Audits `pack.note.updated` (the pack, never the note) last; an
+   * unchanged note writes nothing. Admins and recruiters on the job (`pack.prepare`): `ForbiddenError` otherwise.
+   * Throws, writing nothing: `PackError('pack_not_found')`; a zod error whose message is the i18n key of the refused
+   * limit (`decisionPack.note.max`), never the value.
+   */
+  setPackNote(ctx: WorkspaceContext, packId: string, note: string | null): Promise<void>;
+  /**
+   * Replaces what the recruiter knows about one member (AIV-P1-174): notice period, salary expectation, location,
+   * languages and interview availability, each optional (`memberFactsSchema`). Audits `pack.member.facts.updated`
+   * with the names of the changed fields, never their values, last; unchanged, nothing is written. Access as
+   * `setPackNote`. Throws, writing nothing: `PackError` `pack_not_found`, `not_a_member`; a zod error as `setPackNote`.
+   */
+  setMemberFacts(ctx: WorkspaceContext, packId: string, candidateId: string, facts: MemberFactsInput): Promise<void>;
   /**
    * Deletes the workspace's packs with their members, decisions and summaries, for the demo seed's reset (AIV-P2-089);
    * the workspaces purge follows in the same `ctx.tx` and its `workspace.purged` audit entry covers these deletes. The

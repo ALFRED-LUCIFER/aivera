@@ -44,12 +44,15 @@ export const loadPackPreview = (jobId: string, packId: string): Promise<PackPrev
       job: page.job,
       client: page.client,
       preparedAt: page.preparedAt,
-      members: page.members.map(({ candidateId, name, backedScore, upperBound, summary }) => ({
+      // What the recruiter knows, for AIV-P1-175 and AIV-P1-176 to show as not checked by Credalent.
+      note: page.note,
+      members: page.members.map(({ candidateId, name, backedScore, upperBound, summary, facts }) => ({
         candidateId,
         name,
         backedScore,
         upperBound,
         summary,
+        facts,
       })),
     };
   });
@@ -106,6 +109,7 @@ async function withPack<T>(
       const competencies = new Map(onPack?.competencies.map((c) => [c.id, c.name] as const) ?? []);
       const summaries = new Map(pack.summaries.map((s) => [s.candidateId, s] as const));
       const decisions = new Map(pack.decisions.map((d) => [d.candidateId, d.decision] as const));
+      const facts = new Map(pack.facts.map(({ candidateId, ...known }) => [candidateId, known] as const));
       const members: PackPage['members'] = [];
       // In reading order: highest backed score first (AIV-P1-165).
       for (const m of byBackedScore(pack.members)) {
@@ -118,6 +122,7 @@ async function withPack<T>(
           added: by && m.addedAt ? { by, at: m.addedAt } : null,
           summary: await cardOf(ctx, m, summaries.get(m.candidateId), competencies),
           decision: decisions.get(m.candidateId) ?? null,
+          facts: facts.get(m.candidateId) ?? null,
         });
       }
       return read(ctx, {
@@ -133,6 +138,8 @@ async function withPack<T>(
           competencies: onPack.competencies.map(({ name, weightPercent }) => ({ name, weightPercent })),
         },
         members,
+        note: pack.note,
+        mayPrepare: pack.mayPrepare,
         others: new Set(applicants.map((a) => a.personId)).size - pack.members.length,
         mayDecide: pack.mayDecide,
         // Owner decision (b): an admin may decide once named; offered only while the job has no hiring owner.

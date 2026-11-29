@@ -41,6 +41,13 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
+const SARA_FACTS = {
+  notice: 30,
+  salary: { minMinor: 3_500_000, maxMinor: 4_500_000, currency: 'AED' as const },
+  location: 'Dubai',
+  languages: ['English', 'Arabic'],
+  availability: 'Weekdays after 4 pm',
+};
 const stored = (jobId = JOB) => ({
   id: PACK,
   jobId,
@@ -51,6 +58,10 @@ const stored = (jobId = JOB) => ({
   summaries: [],
   decisions: [] as { candidateId: string; decision: string; decidedBy: string; decidedAt: Date }[],
   mayDecide: false,
+  // AIV-P1-174: what the recruiter knows, by member.
+  note: 'Huda needs a Sunday slot.',
+  facts: [{ candidateId: 'p1', ...SARA_FACTS }],
+  mayPrepare: true,
 });
 const [LLM, COST] = [id(10), id(11)];
 const RUBRIC = {
@@ -120,8 +131,11 @@ describe('loadPack', () => {
           added: { by: 'Ayesha Perera', at },
           summary: { status: 'preparing' },
           decision: null,
+          facts: SARA_FACTS,
         },
       ],
+      note: 'Huda needs a Sunday slot.',
+      mayPrepare: true,
       others: 1,
       mayDecide: false,
       mayNameSelf: false,
@@ -288,6 +302,7 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
       job: 'Senior AI Engineer',
       client: null,
       preparedAt: at,
+      note: 'Huda needs a Sunday slot.',
       members: [
         {
           candidateId: 'p1',
@@ -295,12 +310,14 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
           backedScore: 68,
           upperBound: 84,
           summary: { status: 'ready', summary },
+          facts: SARA_FACTS,
         },
         {
           candidateId: 'p2',
           name: 'Arjun Menon',
           backedScore: 64,
           upperBound: 76,
+          facts: null,
           summary: {
             status: 'unavailable',
             strengths: [{ competencyId: LLM, name: 'LLM systems in production', proven: 4, claimed: 4, needed: 3 }],

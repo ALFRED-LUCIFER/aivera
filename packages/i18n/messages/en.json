@@ -2040,6 +2040,56 @@
         "failed": "That did not go through. Nothing was recorded. Try again.",
         "decided": "The decisions on this pack are already recorded. Nothing was changed."
       }
+    },
+    "note": {
+      "label": "Note for the hiring owner",
+      "hint": "Shown to the hiring owner as not checked by Credalent.",
+      "save": "Save note",
+      "saving": "Saving…",
+      "saved": "Note saved.",
+      "failed": "Could not save. Try again.",
+      "max": "Keep the note to 1,000 characters."
+    },
+    "facts": {
+      "add": "Add what you know",
+      "edit": "Edit what you know",
+      "openFor": "{label} about {name}",
+      "title": "What you know about {name}",
+      "hint": "Shown to the hiring owner as not checked by Credalent.",
+      "fields": {
+        "notice": "Notice period, in days",
+        "noticeHint": "0 reads “Available now”.",
+        "salary": "Salary expectation, a month",
+        "salaryMin": "From",
+        "salaryMax": "To",
+        "currency": "Currency",
+        "location": "Location",
+        "languages": "Languages",
+        "languagesHint": "Separate languages with commas.",
+        "availability": "Free for interview"
+      },
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "close": "Close",
+      "failed": "Could not save. Try again.",
+      "notice": {
+        "range": "Give whole days from 0 to 180."
+      },
+      "salary": {
+        "range": "Give both amounts, more than 0, the lower one first, to at most two decimal places.",
+        "currency": "Choose AED or SAR."
+      },
+      "languages": {
+        "max": "Give up to 6 languages.",
+        "length": "Keep each language to 40 characters."
+      },
+      "location": {
+        "max": "Keep the location to 80 characters."
+      },
+      "availability": {
+        "max": "Keep this to 120 characters."
+      }
     }
   },
   "ranking": {

@@ -11,8 +11,9 @@ import { evidenceAnchor, profileHref } from '@/features/evidence-profile/domain/
 import { MAX_COMPARE, MIN_COMPARE, compareHref } from '@/features/compare/domain/compare.ts';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import { packHref } from '@/features/ranking/domain/pack.ts';
-import type { DecisionPackView, NameSelfView, PackPage, RecordView } from '../domain/pack.ts';
+import type { DecisionPackView, FactsView, NameSelfView, NoteView, PackPage, RecordView } from '../domain/pack.ts';
 import { Needs, SummaryText } from './CardSummary.tsx';
+import { MemberFacts, PackNote } from './PackFacts.tsx';
 import { DecisionChoice, RecordSection } from './RecordDecisions.tsx';
 import { TopSummary } from './TopSummary.tsx';
 
@@ -51,17 +52,26 @@ import { TopSummary } from './TopSummary.tsx';
 //   preview inside Credalent; sharing it is AIV-P2-013 (#127);
 // - the cards' padding is the shared Card's 16 px, not 24 px;
 // - no "Decision packs" sidebar count: that item waits behind its flag for the packs list (AIV-P2-E02, #19);
-// - no Credalent assistant panel: the assistant is AIV-P2-028 (#142).
+// - no Credalent assistant panel: the assistant is AIV-P2-028 (#142);
+// - "Note for the hiring owner" above the members and "Add what you know" on each, for admins and recruiters
+//   (AIV-P1-174), are not on the artboard: PackFacts.tsx lists their deviations.
 
-/** `record`: the hiring owner's choices and "Record decisions" (AIV-P2-012); without it the choices are read-only. */
+/**
+ * `record`: the hiring owner's choices and "Record decisions" (AIV-P2-012); without it the choices are read-only.
+ * `note` and `facts`: the recruiter's forms (AIV-P1-174), shown only when the pack says the reader may write them.
+ */
 export function DecisionPack({
   view,
   record,
   nameSelf,
+  note,
+  facts,
 }: {
   view: DecisionPackView;
   record?: RecordView;
   nameSelf?: NameSelfView;
+  note?: NoteView;
+  facts?: FactsView;
 }) {
   const t = useTranslations();
   if (view.status === 'loading')
@@ -79,17 +89,21 @@ export function DecisionPack({
         <Button onClick={view.onRetry}>{t('ranking.retry')}</Button>
       </div>
     );
-  return <Pack pack={view.pack} record={record} nameSelf={nameSelf} />;
+  return <Pack pack={view.pack} record={record} nameSelf={nameSelf} note={note} facts={facts} />;
 }
 
 function Pack({
   pack,
   record,
   nameSelf,
+  note,
+  facts,
 }: {
   pack: PackPage;
   record: RecordView | undefined;
   nameSelf: NameSelfView | undefined;
+  note: NoteView | undefined;
+  facts: FactsView | undefined;
 }) {
   const t = useTranslations();
   const names = new Map(pack.members.map((m) => [m.candidateId, m.name ?? t('ranking.unnamed')] as const));
@@ -163,8 +177,12 @@ function Pack({
       ) : (
         <>
           <TopSummary members={pack.members} />
+          {pack.mayPrepare && note && <PackNote view={note} />}
           {pack.members.map((m) => (
             <Member key={m.candidateId} jobId={pack.jobId} member={m}>
+              {pack.mayPrepare && facts && (
+                <MemberFacts view={facts} member={m} name={names.get(m.candidateId) ?? ''} />
+              )}
               <DecisionChoice member={m} name={names.get(m.candidateId) ?? ''} record={record} readOnly={readOnly} />
             </Member>
           ))}

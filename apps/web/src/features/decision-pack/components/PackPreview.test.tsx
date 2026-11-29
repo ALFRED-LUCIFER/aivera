@@ -30,12 +30,14 @@ const preview: Preview = {
   client: null,
   // 21:30 UTC is 17 Nov in Dubai.
   preparedAt: new Date('2026-11-16T21:30:00.000Z'),
+  note: null,
   members: [
     {
       candidateId: id(1),
       name: 'Sara Al Qahtani',
       backedScore: 68,
       upperBound: 84,
+      facts: null,
       summary: {
         status: 'ready',
         summary: {
@@ -69,13 +71,21 @@ const preview: Preview = {
       name: 'Arjun Menon',
       backedScore: 64,
       upperBound: 76,
+      facts: null,
       summary: {
         status: 'unavailable',
         strengths: [row(id(10), 'LLM systems in production', 4, 4, 3)],
         risks: [row(id(11), 'Cost and reliability', 1, 4, 2)],
       },
     },
-    { candidateId: id(3), name: 'Huda Al Mansoori', backedScore: 61, upperBound: 82, summary: { status: 'preparing' } },
+    {
+      candidateId: id(3),
+      name: 'Huda Al Mansoori',
+      backedScore: 61,
+      upperBound: 82,
+      facts: null,
+      summary: { status: 'preparing' },
+    },
   ],
 };
 
