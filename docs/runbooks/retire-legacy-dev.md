@@ -10,7 +10,7 @@ Record each on #588 before step 1. If one is missing, **stop: preconditions not 
 
 1. **The new non-prod environment is live:** applied from AIV-P1-121 (#580), migrated, seeded, and its smoke test (`/api/ready`) green. Recommended: green for 5 working days. The owner may shorten that in writing on #588, since dev holds synthetic data only.
 2. **The pilot trial no longer needs the old dev:** the owner signs it off on #588 (CLAUDE.md "Current priority").
-3. **Medvya's recorded agreement** (a comment on #588) for the three steps that change Medvya resources: dropping the `aivera` database, dropping the four `aivera_*` roles, and removing the subnet `snet-aivera-dev`. Ask at the same time whether `VECTOR` stays in the server's `azure.extensions` allow-list (Credalent added it, AIV-P0-030); remove it only if Medvya says so.
+3. **Medvya's recorded agreement** (a comment on #588) for the three steps that change Medvya resources: dropping the `aivera` database, dropping the four group roles (`aivera_app`, `aivera_migrator`, `aivera_relay`, `aivera_public`), and removing the subnet `snet-aivera-dev`. Ask at the same time whether `VECTOR` stays in the server's `azure.extensions` allow-list (Credalent added it, AIV-P0-030); remove it only if Medvya says so.
 4. **Inventory taken** (read-only), saved on #588, so section 3 can compare:
 
    ```sh
@@ -22,9 +22,9 @@ Record each on #588 before step 1. If one is missing, **stop: preconditions not 
 
 Kept here so the new environment can be rebuilt without the old one. Secret **names** only; no value is kept anywhere (AGENTS.md 1.11).
 
-**Resource groups.** `rg-medvya-dev-in` (Medvya's, Central India) held the Credalent resources below. `rg-aivera-ai-dev` (UAE North) held the AI resource, `rg-aivera-identity-dev` (UAE North) the External ID tenant. `ME_cae-aivera-dev_rg-medvya-dev-in_centralindia` was Azure's managed group for the Container Apps environment.
+**Resource groups.** `rg-medvya-dev-in` (Medvya's, Central India) held the Credalent resources below. `rg-aivera-ai-dev` (UAE North) held the AI resource, `rg-aivera-identity-dev` (UAE North) the External ID tenant. Azure's managed group for `cae-aivera-dev` (`ME_…`) went with the environment.
 
-**Apps** (images `ghcr.io/alfred-lucifer/aivera/<web|worker|ai-service>:<sha>`, built by CI, nothing to keep):
+**Apps** (images on ghcr.io under the repository's old name, built by CI, nothing to keep):
 
 | App                      | Size                           | Scale       | Settings it needed (secrets as `secretref:`)                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------ | ------------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -67,22 +67,22 @@ for v in AZURE_CLIENT_ID AI_EVAL_CLIENT_ID AI_EVAL_RESOURCE_NAME; do gh variable
 # The pilot sets its own AZURE_CLIENT_ID on its "pilot" environment (deploy-pilot.yml); the repository-level one goes here.
 # (AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID stay if the new environment uses the same subscription; set the rest from its outputs.)
 
-# 2. The apps, so nothing holds a database connection. Keep job-aivera-migrate-dev: step 4 borrows it.
+# 2. The apps, so nothing holds a database connection.
 for a in ca-aivera-web-dev ca-aivera-worker-dev ca-aivera-ai-dev; do az containerapp delete -g $rg -n $a --yes; done
 
 # 3. Medvya-side, with Medvya's agreement: Credalent's database. Only "aivera"; never "medvya" or "postgres".
 az postgres flexible-server db delete -g $rg -s psql-medvya-dev-3afs7i -d aivera --yes
 
-# 4. Medvya-side, with Medvya's agreement: the four aivera_* roles. Borrows the migrate job with the owner's Entra token,
-#    exactly as the bootstrap did; its output (expect zero rows) is in Log Analytics for that execution.
-sh infra/scripts/bootstrap-db.sh $rg dev psql-medvya-dev-3afs7i infra/sql/drop-aivera-roles.sql
+# 4. The four group roles (aivera_app, aivera_migrator, aivera_relay, aivera_public) stay on Medvya's server: their managed identities are deleted (step 10, or by the owner on
+#    29 Nov 2026), so nobody can get a token to sign in as them, and they own nothing once step 3 dropped the database.
+#    Dropping them needs a SQL session inside Medvya's VNet; ask Medvya to run DROP ROLE for the four if they want them gone.
 
-# 5. Jobs. Check job-seed-load-tmp is Credalent's first: its image must be ghcr.io/alfred-lucifer/aivera/...
+# 5. Jobs. Check job-seed-load-tmp is Credalent's first: its image must be one of Credalent's ghcr.io images (the repository's old name)
 az containerapp job show -g $rg -n job-seed-load-tmp --query "properties.template.containers[0].image" -o tsv
 az containerapp job delete -g $rg -n job-seed-load-tmp --yes   # only if the image above is Credalent's
 az containerapp job delete -g $rg -n job-aivera-migrate-dev --yes
 
-# 6. The Container Apps environment (Azure removes ME_cae-aivera-dev_... with it), then, Medvya-side, its subnet.
+# 6. The Container Apps environment (Azure removes its managed ME_ group with it), then, Medvya-side, its subnet.
 #    The subnet delete can fail with InUseSubnetCannotBeDeleted for a few minutes while Azure releases it: retry.
 az containerapp env delete -g $rg -n cae-aivera-dev --yes
 az network vnet subnet delete -g $rg --vnet-name vnet-medvya-dev-3afs7i -n snet-aivera-dev
