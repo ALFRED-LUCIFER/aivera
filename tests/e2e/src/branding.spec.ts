@@ -168,14 +168,15 @@ async function open(page: Page, context: BrowserContext, baseURL: string | undef
   await signIn(page, { email });
 }
 
-/** The pack and its preview each show the tile on `accent`, the accent strip and "Powered by Credalent". */
+/** The pack and its preview each show the tile on `accent`, the accent strip or band and "Powered by Credalent". */
 async function expectPackBranding(page: Page, accent: Accent) {
   for (const path of [packPath, `${packPath}/preview`]) {
     await page.goto(path);
     await expect(tile(page)).toHaveText('GT');
     await expect(tile(page)).toHaveClass(new RegExp(`\\bbg-accent-${accent}\\b`));
     await expect(page.getByText(/^Powered by Credalent$/)).toBeVisible();
-    await expect(page.locator(`div[aria-hidden="true"].bg-accent-${accent}`)).toHaveCount(1);
+    // The pack's accent strip, or the preview's header band in the accent (AIV-P1-175).
+    await expect(page.locator(`div.bg-accent-${accent}`)).toHaveCount(1);
   }
 }
 

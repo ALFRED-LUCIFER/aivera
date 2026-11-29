@@ -16,6 +16,9 @@ import type { PackPreview } from '../domain/pack.ts';
 // - the numbers of every bar are visible text ("1 / 3"), and the sentence opens on hover, focus and tap and is the
 //   bar's accessible name: the design's hover-only detail would hide them from keyboard, touch and screen readers;
 // - the table scrolls inside its own frame when it is wider than the page (many members, 200% zoom).
+// shortcut: Radix closes a tooltip when its trigger's frame scrolls, so where the table scrolls (six or more members, a
+// phone, 200% zoom) focusing a bar that is out of view scrolls it in and the sentence closes; the bar's numbers stay
+// visible and the sentence stays its accessible name. Upgrade if pilot hiring owners read packs that wide.
 
 type Member = PackPreview['members'][number];
 
@@ -68,6 +71,8 @@ function Tiles({ preview }: { preview: PackPreview }) {
     ['formedAssessed', counts.assessed],
     ['formedPack', members.length],
   ] as const;
+  // Relative to the widest step: an assessment can rest on evidence other than a read CV.
+  const widest = Math.max(...steps.map(([, n]) => n));
   return (
     <section aria-label={t('decisionPack.overview.tiles')}>
       <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-4">
@@ -123,7 +128,7 @@ function Tiles({ preview }: { preview: PackPreview }) {
                       <span aria-hidden="true" className="block h-1.5 rounded-full bg-surface-subtle">
                         <span
                           className="block h-full rounded-full bg-text"
-                          style={{ width: `${counts.cvsRead ? Math.min(100, (n / counts.cvsRead) * 100) : 0}%` }}
+                          style={{ width: `${widest ? (n / widest) * 100 : 0}%` }}
                         />
                       </span>
                     </li>
@@ -193,14 +198,14 @@ function SideBySide({
           <tbody>
             {competencies.map((c) => (
               <tr key={c.competencyId} className="border-b border-border last:border-b-0">
-                <th scope="row" className="min-w-44 px-4 py-2 text-start font-medium text-text">
+                <th scope="row" className="min-w-40 px-4 py-2 text-start font-medium text-text">
                   {c.name}
                   <span className="block text-meta font-normal text-text-2 tabular-nums">
                     {t('weight', { weight: c.weightPercent, needed: c.needed })}
                   </span>
                 </th>
                 {members.map((m) => (
-                  <td key={m.candidateId} className="min-w-36 px-4 py-1">
+                  <td key={m.candidateId} className="px-4 py-1">
                     <Cell row={m.levels?.find((r) => r.competencyId === c.competencyId)} />
                   </td>
                 ))}

@@ -230,7 +230,7 @@ export function NeedLevelBar({
       role="img"
       aria-label={label}
       {...span}
-      className={cx('flex min-w-32 items-center gap-2.5 rounded-control py-2 text-meta', className)}
+      className={cx('flex min-w-28 items-center gap-2.5 rounded-control py-2 text-meta', className)}
     >
       <Track solid={levelPct(proven)} upTo={levelPct(claimed)} mark={levelPct(needed)} />
       <span className="text-text tabular-nums">{text}</span>
