@@ -42,6 +42,9 @@ resource gptMain 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' =
   // Standard, in UAE North; until Azure offers this model there, its apply stops here (docs/runbooks/pilot-environment.md).
   sku: { name: env != 'pilot' ? 'GlobalStandard' : 'Standard', capacity: 100 }
   properties: {
+    // gpt-5.6-luna was tried on 29 Nov 2026 and failed the live eval set (AGENTS.md 3.12): AiUnavailable on 6 of the
+    // long parseCv and mapToCompetency cases, a draftRequest naming another person, 4 of 5 suggestQuestions judged off
+    // the cited work. Its reasoning tokens need their own limits before another try (ADR-017).
     model: { format: 'OpenAI', name: 'gpt-4.1-mini', version: '2025-04-14' }
     versionUpgradeOption: 'NoAutoUpgrade'
     raiPolicyName: contentFilterPolicy
@@ -60,10 +63,11 @@ resource embeddingMain 'Microsoft.CognitiveServices/accounts/deployments@2024-10
 }
 
 // The eval harness's LLM judge, matcher and suggestion judge (task evals.judge), never a recruiter-facing answer: on
-// gpt-main the live judge missed a limit its sources contradict (AIV-P2-084 case contradicted-limit). Dev runs gpt-4.1
-// on Global Standard (ADR-011, synthetic data only). Quota on 25 Nov 2026: 1,000 (gpt-4.1), unused.
-// shortcut: the pilot must infer in UAE North, where gpt-4.1 has no regional Standard yet, so its judge is gpt-4.1-mini
-// like gpt-main; move the pilot to gpt-4.1 when UAE North offers it on Standard.
+// gpt-4.1-mini the live judge passes answers built to fail: on 29 Nov 2026 it missed 4 of 16 judge cases
+// (contradicted-limit, match-narrowed-skill, praise, summary-arjun-invented-work), so non-prod's judge stays gpt-4.1.
+// It costs only when an eval runs (at most liveTokenCap tokens a run): limit the runs, not the judge.
+// shortcut: the pilot must infer in UAE North, where gpt-4.1 has no regional Standard yet, so its judge is gpt-4.1-mini;
+// move the pilot to gpt-4.1 when UAE North offers it on Standard.
 resource gptJudge 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
   parent: account
   name: 'gpt-judge'

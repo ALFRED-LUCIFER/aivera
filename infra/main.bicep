@@ -47,6 +47,9 @@ param githubAppInstallationId string = '185974423'
 @description('The AI service\'s app registration, as api://<client id> (AIV-P2-068, infra/README.md); empty leaves the service out.')
 param aiServiceAudience string = ''
 
+@description('Monthly budget for the whole resource group, in USD: an email to alertEmail at 80% spent and at a forecast over 100%.')
+param budgetAmount int = 80
+
 @description('Address space of the group\'s VNet: non-prod\'s holds dev and test, the pilot\'s its own.')
 param vnetPrefix string = '10.50.0.0/16'
 @description('The PostgreSQL server\'s Burstable size. B1ms is not offered for new servers in UAE North (29 Nov 2026).')
@@ -79,7 +82,6 @@ module network 'modules/network.bicep' = {
   params: {
     location: location
     tags: sharedTags
-    envs: nonprod ? ['dev', 'test'] : [env]
     brand: brand
     group: group
     logAnalyticsName: shared.logAnalytics
@@ -107,12 +109,12 @@ module foundation 'modules/foundation.bicep' = {
 
 // The environment's subnet is declared in modules/network.bicep.
 module environment 'modules/environment.bicep' = {
-  name: '${brand}-environment-${env}'
+  name: '${brand}-environment'
   params: {
-    env: env
     brand: brand
+    group: group
     location: location
-    tags: tags
+    tags: sharedTags
     vnetName: shared.vnet
     logAnalyticsName: shared.logAnalytics
   }
@@ -287,6 +289,34 @@ module alerts 'modules/alerts.bicep' = {
     appInsightsId: foundation.outputs.appInsightsId
     alertEmail: alertEmail
     serviceBusNamespaceId: messaging.outputs.namespaceId
+  }
+}
+
+// The group's budget (ADR-017): both non-prod deployments declare it identically. Budgets start on a month's first day;
+// a fixed date keeps every re-apply a no-op.
+resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
+  name: 'budget-${brand}-${group}'
+  properties: {
+    category: 'Cost'
+    amount: budgetAmount
+    timeGrain: 'Monthly'
+    timePeriod: { startDate: '2026-11-01' }
+    notifications: {
+      actual80: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 80
+        thresholdType: 'Actual'
+        contactEmails: [alertEmail]
+      }
+      forecast100: {
+        enabled: true
+        operator: 'GreaterThan'
+        threshold: 100
+        thresholdType: 'Forecasted'
+        contactEmails: [alertEmail]
+      }
+    }
   }
 }
 

@@ -3,14 +3,12 @@
 // deployment in the group declares it identically, and every subnet is inline, so no apply removes another's subnet.
 param location string
 param tags object
-@description('The environments whose Container Apps subnets this VNet holds, in a fixed order: [dev, test] or [pilot].')
-param envs array
 param brand string
 @description('nonprod or pilot: the name of what the group shares.')
 param group string
 param logAnalyticsName string
 param vnetName string
-@description('The VNet address space, a /16: a /27 per environment from its start, then PostgreSQL\'s /28 at x.x.1.0.')
+@description('The VNet address space, a /16: the Container Apps /27 at its start, then PostgreSQL\'s /28 at x.x.1.0.')
 param vnetPrefix string
 param postgresServerName string
 param postgresSku string
@@ -36,17 +34,17 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   tags: tags
   properties: {
     addressSpace: { addressPrefixes: [vnetPrefix] }
-    // One /27 per environment (the workload-profiles minimum), then PostgreSQL's /28 at 10.x.1.0, clear of them.
-    subnets: concat(
-      map(range(0, length(envs)), i => {
-        name: 'snet-${brand}-${envs[i]}'
+    // The group's one Container Apps environment (dev and test share it: each VNet-integrated environment brings its own
+    // load balancer and IP, about $22 a month) on a /27, the workload-profiles minimum; PostgreSQL's /28 at x.x.1.0.
+    subnets: [
+      {
+        name: 'snet-${brand}-${group}'
         properties: {
-          addressPrefix: cidrSubnet(vnetPrefix, 27, i)
+          addressPrefix: cidrSubnet(vnetPrefix, 27, 0)
           privateEndpointNetworkPolicies: 'Disabled'
           delegations: [{ name: 'containerapps', properties: { serviceName: 'Microsoft.App/environments' } }]
         }
-      }),
-      [
+      }
       {
         name: 'snet-${brand}-${group}-psql'
         properties: {
@@ -56,8 +54,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
           ]
         }
       }
-      ]
-    )
+    ]
   }
 }
 
