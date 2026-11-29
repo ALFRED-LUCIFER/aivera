@@ -60,7 +60,8 @@ function Tiles({ preview }: { preview: PackPreview }) {
   const t = useTranslations();
   const { members, competencies, counts } = preview;
   const [top] = members;
-  const met = competencies && metCompetencies(competencies, members).length;
+  // No member's levels to read (every assessment replaced): nothing was observed, so the tile is not yet available.
+  const met = competencies && members.some((m) => m.levels) ? metCompetencies(competencies, members).length : null;
   const basis = {
     basis: 'observed',
     basisLabel: t('ranking.observed'),
@@ -156,7 +157,7 @@ function SideBySide({
   const unnamed = useTranslations('ranking')('unnamed');
   const format = useFormatter();
   const nameOf = (m: Member | undefined) => m?.name ?? unnamed;
-  const firstName = (m: Member | undefined) => nameOf(m).split(' ')[0] ?? '';
+  const firstName = (m: Member | undefined) => (m?.name ? (m.name.split(' ')[0] ?? m.name) : unnamed);
   const line = overviewLine(competencies, members);
   const list = (names: string[]) => format.list(names, { type: 'conjunction' });
   return (

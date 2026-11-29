@@ -444,4 +444,10 @@ describe('PackPreview: the top of the shortlist (AIV-P1-175)', () => {
     for (const r of rows) expect(within(r).getAllByRole('cell')[1]?.textContent).toBe('Not yet available');
     expect(screen.getByText(/^Nobody is proven at the level needed/).textContent).not.toMatch(/Arjun/);
   });
+
+  it('every assessment replaced: "Competencies met" is not yet available, never an observed 0', () => {
+    // SAFETY: mutation check: dropped the members.some((m) => m.levels) guard in PackOverview -> this test failed
+    show({ members: meridian.members.map((m) => ({ ...m, levels: null })) });
+    expect(tile('Competencies met').textContent).not.toMatch(/0 of 5|Observed/);
+  });
 });
