@@ -42,18 +42,39 @@ const PLACEHOLDER = /\[[A-Z_0-9]+\]/;
 const THING = /^(?:an?|the|some|your)\s+\p{L}/iu;
 const JUDGEMENT = /\b(?:verified|proven|confirmed)\b/i;
 
-// Two or more capitalised words mid-sentence, not after an article or a possessive: a person, team or employer a
-// source names ("with Arjun Menon", "ahead of Sara Al Qahtani"), never the thing it describes ("a Gulf Arabic
-// evaluation set"). The candidate's own name reaches the model as [CANDIDATE], which `placeholder` refuses.
-// shortcut: a name at a sentence's start, one word long or lower-cased is not caught, and a product name after a verb
-// ("used Apache Kafka") is, so that draft falls back to the template; widen from pilot sources if either matters.
-const NAMED =
-  /(?<=[\p{Ll}\d,;:)]\s+)(?<!\b(?:a|an|the|our|my|your|their|his|her|its|this|that|these|those)\s+)\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)+/gu;
-/** Every word of a name the sources state, as written (AIV-P1-038: an ask names no person, #102). */
-export const namedWords = (texts: readonly string[]) =>
-  new Set(texts.flatMap((text) => [...text.matchAll(NAMED)].flatMap(([run]) => run.split(/\s+/))));
-const namesOne = (text: string, names: ReadonlySet<string>) =>
-  (text.match(/\p{L}+/gu) ?? []).some((word) => names.has(word));
+// A person a source names, by the words that join a person to the work: "with Arjun Menon", "with Omar", "alongside",
+// "under", "ahead of", "reported to", "led by", "managed by", "mentored by", "colleague", "teammate", "manager",
+// "mentor", "Arjun said", "Arjun and I". The name is one or more capitalised words (with an Arabic particle: "Sara Al
+// Qahtani", "Omar bin Khalid"). A word the sources also use away from such a join ("with Python", then "the Python
+// services") is a thing, not a person, and is dropped. Words are compared ignoring case. This guards only the model's
+// words: the template quotes each claim as recorded, and AIV-P1-039 refuses to send it until a person rewrites it.
+// shortcut: a name with no join word ("Arjun Menon reviewed it", "built by Arjun"), one right after a full stop, one in
+// Arabic script (no capitals) or written in lower case is not caught; and a product or place after a join word ("with
+// Azure OpenAI", once in the sources) is refused, so that draft falls back to the template. Widen from pilot sources.
+const NAME = String.raw`\p{Lu}\p{Ll}+(?:\s+(?:\p{Lu}\p{Ll}+|al|el|bin|bint|ibn|abu|de|van|von))*`;
+const JOINED = [
+  String.raw`\b(?:with|alongside|under|ahead of|reported to|led by|managed by|mentored by|colleagues?|teammates?|manager|mentor)\s+(${NAME})`,
+  String.raw`(${NAME})\s+(?:said|says|and I)\b`,
+].map((pattern) => new RegExp(pattern, 'gu'));
+const PARTICLES = new Set(['al', 'el', 'bin', 'bint', 'ibn', 'abu', 'de', 'van', 'von']);
+const lettersOf = (text: string) => (text.match(/\p{L}+/gu) ?? []).map((word) => word.toLowerCase());
+/** Every word of a name the sources state, in lower case (AIV-P1-038: an ask names no person, #102). */
+export const namedWords = (texts: readonly string[]) => {
+  const named = new Set<string>();
+  const elsewhere = new Set<string>();
+  for (const text of texts) {
+    let rest = text;
+    for (const pattern of JOINED)
+      for (const match of text.matchAll(pattern)) {
+        const run = match[1] ?? '';
+        for (const word of lettersOf(run)) named.add(word);
+        rest = rest.replace(run, ' ');
+      }
+    for (const word of lettersOf(rest)) elsewhere.add(word);
+  }
+  return new Set([...named].filter((word) => !elsewhere.has(word) && !PARTICLES.has(word)));
+};
+const namesOne = (text: string, names: ReadonlySet<string>) => lettersOf(text).some((word) => names.has(word));
 
 const short = (max: number) =>
   z
