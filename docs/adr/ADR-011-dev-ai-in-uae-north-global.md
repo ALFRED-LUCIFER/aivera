@@ -1,6 +1,6 @@
 # ADR-011: Dev AI runs in UAE North, with gpt-main on Global Standard
 
-- **Status:** Accepted, 19 Nov 2026
+- **Status:** Accepted, 19 Nov 2026. Amended by [ADR-017](ADR-017-environments-and-telemetry.md) (non-prod), 29 Nov 2026: the Global Standard exception covers non-prod (dev and test), synthetic data only
 - **Ticket:** AIV-P0-034
 
 ## Context
