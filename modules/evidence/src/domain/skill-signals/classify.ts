@@ -230,32 +230,38 @@ function signal(skill: string, path: string, kind: SignalKind, weight: SignalWei
 }
 
 const JS = '[cm]?[jt]s';
-/** File names that belong to one tool by convention: [pattern, skill, detail]. */
-const PATH_SKILLS: [RegExp, string, string][] = [
-  [/^\.github\/workflows\/[^/]+\.ya?ml$/i, 'GitHub Actions', 'GitHub Actions workflow'],
-  [/^\.github\/workflows\/codeql[^/]*\.ya?ml$/i, 'CodeQL', 'CodeQL workflow'],
-  [/^\.github\/dependabot\.ya?ml$/i, 'Dependabot', 'Dependabot config'],
-  [/(?:^|\/)Jenkinsfile$/, 'Jenkins', 'Jenkinsfile'],
-  [/^azure-pipelines\.ya?ml$/i, 'Azure Pipelines', 'Azure Pipelines definition'],
-  [/(?:^|\/)Chart\.yaml$/, 'Helm', 'Helm chart'],
-  [/(?:^|\/)(?:k8s|kubernetes)\/.+\.ya?ml$/i, 'Kubernetes', 'Kubernetes manifest'],
-  [/(?:^|\/)sonar-project\.properties$/i, 'SonarQube', 'SonarQube project file'],
-  [/(?:^|\/)pubspec\.yaml$/i, 'Flutter', 'Flutter project file'],
-  [new RegExp(`(?:^|/)playwright\\.config\\.${JS}$`, 'i'), 'Playwright', 'Playwright config'],
-  [new RegExp(`(?:^|/)cypress\\.config\\.${JS}$`, 'i'), 'Cypress', 'Cypress config'],
-  [new RegExp(`\\.cy\\.${JS}x?$`, 'i'), 'Cypress', 'Cypress spec'],
-  [new RegExp(`(?:^|/)jest\\.config\\.(?:${JS}|json)$`, 'i'), 'Jest', 'Jest config'],
-  [new RegExp(`(?:^|/)vitest\\.config\\.${JS}$`, 'i'), 'Vitest', 'Vitest config'],
-  [new RegExp(`(?:^|/)wdio\\.conf\\.${JS}$`, 'i'), 'WebdriverIO', 'WebdriverIO config'],
+/** File names that belong to one tool by convention: [pattern, skill, kind, detail]; a tool's own config is `config`. */
+const PATH_SKILLS: [RegExp, string, SignalKind, string][] = [
+  [/^\.github\/workflows\/[^/]+\.ya?ml$/i, 'GitHub Actions', 'config', 'GitHub Actions workflow'],
+  [/^\.github\/workflows\/codeql[^/]*\.ya?ml$/i, 'CodeQL', 'config', 'CodeQL workflow'],
+  [/^\.github\/dependabot\.ya?ml$/i, 'Dependabot', 'config', 'Dependabot config'],
+  [/(?:^|\/)Jenkinsfile$/, 'Jenkins', 'config', 'Jenkinsfile'],
+  [/^azure-pipelines\.ya?ml$/i, 'Azure Pipelines', 'config', 'Azure Pipelines definition'],
+  [/(?:^|\/)Chart\.yaml$/, 'Helm', 'config', 'Helm chart'],
+  // Not under docs/: a manifest quoted in documentation is not one that is deployed.
+  [/^(?!docs?\/)(?:.*\/)?(?:k8s|kubernetes)\/.+\.ya?ml$/i, 'Kubernetes', 'config', 'Kubernetes manifest'],
+  [/(?:^|\/)sonar-project\.properties$/i, 'SonarQube', 'config', 'SonarQube project file'],
+  [new RegExp(`(?:^|/)playwright\\.config\\.${JS}$`, 'i'), 'Playwright', 'config', 'Playwright config'],
+  [new RegExp(`(?:^|/)cypress\\.config\\.${JS}$`, 'i'), 'Cypress', 'config', 'Cypress config'],
+  [new RegExp(`\\.cy\\.${JS}x?$`, 'i'), 'Cypress', 'path', 'Cypress spec'],
+  [new RegExp(`(?:^|/)jest\\.config\\.(?:${JS}|json)$`, 'i'), 'Jest', 'config', 'Jest config'],
+  [new RegExp(`(?:^|/)vitest\\.config\\.${JS}$`, 'i'), 'Vitest', 'config', 'Vitest config'],
+  [new RegExp(`(?:^|/)wdio\\.conf\\.${JS}$`, 'i'), 'WebdriverIO', 'config', 'WebdriverIO config'],
   // A k6 script cannot be told by its imports here, so only the folder and suffix conventions count.
-  [new RegExp(`(?:^|/)k6/.+\\.${JS}$|\\.k6\\.${JS}$`, 'i'), 'k6', 'k6 script'],
-  [/(?:^|\/)(?:conftest\.py|pytest\.ini)$/i, 'pytest', 'pytest config'],
-  [/(?:^|\/)locustfile\.py$/i, 'Locust', 'Locust file'],
-  [/\.jmx$/i, 'JMeter', 'JMeter test plan'],
+  [new RegExp(`(?:^|/)k6/.+\\.${JS}$|\\.k6\\.${JS}$`, 'i'), 'k6', 'path', 'k6 script'],
+  [/(?:^|\/)(?:conftest\.py|pytest\.ini)$/i, 'pytest', 'config', 'pytest config'],
+  [/(?:^|\/)locustfile\.py$/i, 'Locust', 'path', 'Locust file'],
+  [/\.jmx$/i, 'JMeter', 'path', 'JMeter test plan'],
 ];
-/** Runners whose spec files share the `.spec`/`.test` suffix: a spec is credited only when one of them is configured. */
-const SPEC_RUNNERS = new Set(['Playwright', 'Jest', 'Vitest', 'WebdriverIO']);
+/**
+ * Runners whose spec files share the `.spec`/`.test` suffix. `pathSignals` credits a spec to the one runner with a
+ * config file; `classifySkill` drops that credit when a manifest or config shows a second runner (Mocha has no visible
+ * config file, so it is only ever the second).
+ */
+const SPEC_RUNNERS = new Set(['Playwright', 'Jest', 'Vitest', 'WebdriverIO', 'Mocha']);
 const SPEC_FILE = new RegExp(`\\.(?:spec|test)\\.${JS}x?$`, 'i');
+/** A runner's spec signal: the only `path` signal a spec runner gets. */
+const isSpecCredit = (s: SkillSignal) => s.kind === 'path' && SPEC_RUNNERS.has(s.skill);
 /** Files cited per language or per tool, so a large repository stores a handful of signals, not one per file. */
 const MAX_PATHS_PER_SKILL = 2;
 const byDepth = (a: string, b: string) => depth(a) - depth(b) || a.localeCompare(b);
@@ -268,15 +274,18 @@ const byDepth = (a: string, b: string) => depth(a) - depth(b) || a.localeCompare
 export function pathSignals(paths: readonly string[]): SkillSignal[] {
   const groups = new Map<string, { lang: string; weak: boolean; paths: string[] }>();
   const out: SkillSignal[] = [];
-  const byTool = new Map<string, { detail: string; paths: string[] }>();
+  const byTool = new Map<string, { path: string; kind: SignalKind; detail: string }[]>();
   const specs: string[] = [];
   for (const path of paths) {
     if (isIgnoredPath(path)) continue;
     const file = basename(path);
     if (DOCKERFILE.test(file)) out.push(signal('Docker', path, 'config', 'code', 'Dockerfile'));
     else if (COMPOSE.test(file)) out.push(signal('Docker', path, 'config', 'code', 'Compose file'));
-    for (const [pattern, skill, detail] of PATH_SKILLS)
-      if (pattern.test(path)) byTool.set(skill, { detail, paths: [...(byTool.get(skill)?.paths ?? []), path] });
+    for (const [pattern, skill, kind, detail] of PATH_SKILLS) {
+      const found = byTool.get(skill) ?? [];
+      // One signal per file and tool: the first pattern that matches says what the file is.
+      if (pattern.test(path) && found.at(-1)?.path !== path) byTool.set(skill, [...found, { path, kind, detail }]);
+    }
     if (SPEC_FILE.test(file)) specs.push(path);
     const dot = file.lastIndexOf('.');
     const lang = dot > 0 ? EXTENSION_SKILLS.get(file.slice(dot + 1).toLowerCase()) : undefined;
@@ -287,14 +296,16 @@ export function pathSignals(paths: readonly string[]): SkillSignal[] {
     group.paths.push(path);
     groups.set(key, group);
   }
-  for (const [skill, { detail, paths: files }] of byTool)
-    for (const file of files.toSorted(byDepth).slice(0, MAX_PATHS_PER_SKILL))
-      out.push(signal(skill, file, 'config', 'code', detail));
+  for (const [skill, files] of byTool)
+    for (const { path, kind, detail } of files
+      .toSorted((a, b) => byDepth(a.path, b.path))
+      .slice(0, MAX_PATHS_PER_SKILL))
+      out.push(signal(skill, path, kind, 'code', detail));
   // With two runners configured a spec's runner cannot be told from its name, so none is credited.
   const runners = [...byTool.keys()].filter((skill) => SPEC_RUNNERS.has(skill));
   const [runner] = runners;
   if (runner && runners.length === 1) {
-    const detail = `${specs.length} spec file${specs.length === 1 ? '' : 's'}, ${runner} the only test runner configured`;
+    const detail = `${specs.length} spec file${specs.length === 1 ? '' : 's'}; ${runner} is the only runner with a config file`;
     for (const file of specs.toSorted(byDepth).slice(0, MAX_PATHS_PER_SKILL))
       out.push(signal(runner, file, 'path', 'code', detail));
   }
@@ -501,6 +512,7 @@ export function manifestSignals(path: string, text: string): SkillSignal[] {
       }
     }
     if (file === 'package.json') {
+      if (isRecord(json['jest'])) add('Jest', 'jest config key');
       const engines = json['engines'];
       const engine = isRecord(engines) && typeof engines['node'] === 'string' ? engines['node'] : null;
       const scripts = isRecord(json['scripts']) ? Object.values(json['scripts']) : [];
@@ -623,16 +635,23 @@ const RULE_SKILLS = new Set(
   ].map(canonicalize),
 );
 
+// shortcut: `.gitlab-ci.yml` and `.circleci/` are hidden paths, which are never read, so a scan that finds neither tool
+// says nothing; they grade UNABLE TO VERIFY unless a README names them. Read those two paths if a pilot job asks for them.
+const HIDDEN_CONFIG_SKILLS = new Set(['GitLab CI', 'CircleCI']);
+
 /** Whether a file scan could ever find evidence for the skill. */
 export function isDetectable(skill: string): boolean {
   const name = canonicalize(skill);
-  return RULE_SKILLS.has(name) || extractSkills(name).has(name);
+  return !HIDDEN_CONFIG_SKILLS.has(name) && (RULE_SKILLS.has(name) || extractSkills(name).has(name));
 }
 
 /** The repository's grade for one target skill, citing up to six signals, code-level first. */
 export function classifySkill(skill: string, signals: readonly SkillSignal[], coverage: Coverage): SkillClassification {
   const name = canonicalize(skill);
-  const relevant = signals.filter((s) => s.skill === name);
+  // A spec file is credited to a runner by its name alone, so the credit holds only while no manifest or config shows
+  // a second runner the spec could belong to (unit tests under Jest beside a Playwright suite).
+  const runners = new Set(signals.filter((s) => SPEC_RUNNERS.has(s.skill) && s.kind !== 'readme').map((s) => s.skill));
+  const relevant = signals.filter((s) => s.skill === name && !(runners.size > 1 && isSpecCredit(s)));
   const code = relevant.filter((s) => s.weight === 'code');
   const kinds = new Set(relevant.map((s) => s.kind));
   const codeFiles = new Set(code.map((s) => s.path));

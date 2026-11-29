@@ -161,6 +161,7 @@ const LANGUAGES = [
   'JavaScript', 'TypeScript', 'Python', 'Java', 'Go', 'Rust', 'Ruby', 'PHP', 'Kotlin', 'Swift', 'Scala', 'Elixir',
   'C++', 'C#',
 ];
+const CI_SKILLS = ['GitHub Actions', 'GitLab CI', 'Jenkins', 'CircleCI', 'Azure Pipelines'];
 
 /**
  * What a competency's wording asks for when it names a kind of work and no tool (AIV-P1-180): phrase → the vocabulary
@@ -181,22 +182,24 @@ export const COMPETENCY_SKILLS: [RegExp, string[]][] = [
   [/\bmobile\b[^.\n]{0,30}\btest/i, ['Appium']],
   // DevOps, SRE and cloud
   [/\bcontinuous (?:integration|delivery|deployment)\b|\bci\b|\b(?:build|deployment|release) pipelines?\b/i,
-    ['GitHub Actions', 'GitLab CI', 'Jenkins', 'CircleCI', 'Azure Pipelines']],
+    CI_SKILLS],
   [/\binfrastructure[- ]as[- ]code\b|\biac\b|\bprovisioning\b/i,
     ['Terraform', 'Bicep', 'Pulumi', 'CloudFormation', 'Ansible']],
-  [/\bcontainer/i, ['Docker', 'Kubernetes', 'Helm']],
+  [/\bcontaineri[sz]|\bcontainers?\b[^.\n]{0,30}\b(?:orchestration|images?|runtimes?|platforms?|deploy\w*)\b/i,
+    ['Docker', 'Kubernetes', 'Helm']],
   [/\bmonitoring\b|\bobservability\b|\balerting\b/i,
     ['Prometheus', 'Grafana', 'Datadog', 'OpenTelemetry', 'ELK', 'Splunk', 'CloudWatch']],
   [/\bcloud\b/i, ['AWS', 'GCP', 'Azure']],
   // Security
-  [/\bsecurity\b|\bvulnerabilit|\bsast\b|\bdast\b/i,
+  [/\b(?:application|software|code|cloud|api|web) security\b|\bsecure coding\b|\bvulnerabilit|\bsast\b|\bdast\b|\bdevsecops\b/i,
     ['Snyk', 'Trivy', 'SonarQube', 'Semgrep', 'CodeQL', 'Dependabot', 'OWASP ZAP']],
   // Back end
   [/\bback[- ]?end\b|\bmicroservices?\b|\b(?:rest|web) apis?\b|\bapi (?:design|development)\b/i,
     ['Node.js', 'NestJS', 'Django', 'Flask', 'FastAPI', 'Spring', 'Rails', 'Laravel', '.NET', 'GraphQL', 'gRPC']],
   [/\bdatabases?\b|\bdata model/i,
     ['PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'SQL', 'DynamoDB', 'Cassandra', 'Elasticsearch']],
-  [/\bmessag(?:e|ing) (?:queue|broker)|\bevent[- ]driven\b|\bstreaming\b/i, ['Kafka', 'RabbitMQ']],
+  [/\bmessag(?:e|ing) (?:queue|broker)|\bevent[- ]driven\b|\bevent streaming\b|\bstream processing\b/i,
+    ['Kafka', 'RabbitMQ']],
   // Front end and mobile
   [/\bfront[- ]?end\b|\bweb (?:ui|interface|application)s?\b|\buser interfaces?\b/i,
     ['React', 'Angular', 'Vue.js', 'Svelte', 'Next.js', 'TypeScript', 'JavaScript']],
@@ -207,21 +210,23 @@ export const COMPETENCY_SKILLS: [RegExp, string[]][] = [
   // ML and AI engineering
   [/\bmachine learning\b|\bml\b|\bdeep learning\b|\bmodel (?:training|development)\b|\bdata science\b/i,
     ['PyTorch', 'TensorFlow', 'scikit-learn', 'Pandas', 'NumPy', 'Jupyter', 'MLflow', 'Hugging Face']],
-  [/\bllms?\b|\bgenerative ai\b|\bgen ?ai\b|\bai (?:engineering|agents?|applications?)\b|\blanguage models?\b|\bprompt/i,
+  [/\bllms?\b|\bgenerative ai\b|\bgen ?ai\b|\bai (?:engineering|agents?|applications?)\b|\blanguage models?\b|\bprompt(?:s|ing)?\b/i,
     ['LangChain', 'LlamaIndex', 'OpenAI', 'Hugging Face', 'PyTorch']],
   // General software work
-  [/\bprogramming\b|\bcoding\b|\bsoftware (?:development|engineering)\b|\bcode quality\b/i, LANGUAGES],
+  [/\bprogramming\b|\bhands[- ]on coding\b|\bcoding (?:skills?|ability|proficiency)\b|\bsoftware (?:development|engineering)\b/i,
+    LANGUAGES],
 ];
 
 /**
- * The skills a competency's wording implies without naming them. A phrase whose skills the text already names adds
- * nothing: "JavaScript or TypeScript programming" asks for those two, not every language.
+ * The skills a competency's wording implies without naming them. A text that names any skill implies none: "Unit
+ * testing in C#" asks for C#, and a Jest suite is not evidence of it (AGENTS.md 1.6). The one exception is the `CI/CD`
+ * token, which no file shows by that name: it stands for the CI tools unless the text names one of them.
  */
 export function impliedSkills(text: string): Set<string> {
   const named = extractSkills(text);
   const implied = new Set<string>();
-  for (const [phrase, skills] of COMPETENCY_SKILLS)
-    if (phrase.test(text) && !skills.some((s) => named.has(s))) for (const s of skills) implied.add(s);
-  for (const s of named) implied.delete(s);
+  if (named.delete('CI/CD') && !CI_SKILLS.some((s) => named.has(s))) for (const s of CI_SKILLS) implied.add(s);
+  if (named.size) return implied;
+  for (const [phrase, skills] of COMPETENCY_SKILLS) if (phrase.test(text)) for (const s of skills) implied.add(s);
   return implied;
 }

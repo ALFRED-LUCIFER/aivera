@@ -120,8 +120,42 @@ describe('impliedSkills (AIV-P1-180)', () => {
       expect([...impliedSkills(name)], name).toEqual([]);
   });
 
-  it('a phrase whose skills the text names adds none: the named ones are what is asked for', () => {
-    expect([...impliedSkills('JavaScript or TypeScript programming')]).toEqual([]);
-    expect([...impliedSkills('Performance testing with k6')]).toEqual([]);
+  it('a text that names a skill implies none: the named ones are what is asked for', () => {
+    for (const name of [
+      'JavaScript or TypeScript programming',
+      'Performance testing with k6',
+      'Unit testing in C#',
+      'Python backend development',
+    ])
+      expect([...impliedSkills(name)], name).toEqual([]);
+  });
+
+  it('"CI/CD" stands for the CI tools, unless the text names one', () => {
+    expect([...impliedSkills('CI/CD pipelines for Python services')]).toEqual(
+      expect.arrayContaining(['GitHub Actions', 'Jenkins']),
+    );
+    expect([...impliedSkills('CI/CD with Jenkins')]).toEqual([]);
+  });
+
+  it.each([
+    'Responds promptly to incidents',
+    'Container yard and port logistics',
+    'Security clearance and site access',
+    'Live streaming and video production',
+    'Code quality and coding standards',
+    'Medical coding accuracy',
+  ])('implies nothing from everyday wording: %s', (name) => {
+    expect([...impliedSkills(name)]).toEqual([]);
+  });
+
+  it.each([
+    ['Prompting and evaluation of language models', 'LangChain'],
+    ['Container orchestration', 'Kubernetes'],
+    ['Containerised deployments', 'Docker'],
+    ['Secure coding and vulnerability management', 'Snyk'],
+    ['Event streaming and stream processing', 'Kafka'],
+    ['Hands-on coding', 'Python'],
+  ])('still reads the software sense: %s implies %s', (name, skill) => {
+    expect(impliedSkills(name).has(skill)).toBe(true);
   });
 });

@@ -203,7 +203,7 @@ describe('pathSignals', () => {
     expect(skills(signals).toSorted()).toEqual(['Docker', 'GitHub Actions', 'Python', 'TypeScript', 'TypeScript']);
   });
 
-  // SAFETY: mutation check: drop the isWeakPath check in signal() -> "test-folder code is declaration" failed
+  // SAFETY: mutation check: `&& demoted(name, path)` removed from signal() -> "test-folder code is declaration" failed
   it('test-folder code is declaration', () => {
     expect(signals.find((s) => s.skill === 'Python')).toMatchObject({ weight: 'declaration', path: 'test/c.py' });
     expect(pathSignals(['examples/Dockerfile'])).toMatchObject([{ skill: 'Docker', weight: 'declaration' }]);
@@ -353,11 +353,6 @@ describe('targetSkills', () => {
       { competencyId: 'c1', skill: 'Python', implied: false },
       { competencyId: 'c2', skill: 'RAG', implied: false },
       { competencyId: 'c2', skill: 'LLMs', implied: false },
-      ...['LangChain', 'LlamaIndex', 'OpenAI', 'Hugging Face', 'PyTorch'].map((skill) => ({
-        competencyId: 'c2',
-        skill,
-        implied: true,
-      })),
       { competencyId: 'c3', skill: 'NLP', implied: false },
     ]);
   });
@@ -414,7 +409,7 @@ describe('a QA automation repository (example-qa-suite)', () => {
     expect(Object.keys(graded('JavaScript or TypeScript programming'))).toEqual(['JavaScript', 'TypeScript']);
   });
 
-  // SAFETY: mutation check: grade implied skills the repository does not show -> this test failed
+  // SAFETY: mutation check: `!implied ||` filter removed in gradeTargets (every implied skill graded) -> this test failed
   it('never grades an implied skill the repository does not show, and credits nothing without a signal', () => {
     expect(graded('Contract testing')).toEqual({});
     expect(graded('Payment certification and test cards')).toEqual({});
@@ -422,7 +417,7 @@ describe('a QA automation repository (example-qa-suite)', () => {
     expect(gradesFor('Performance testing', [])).toEqual({});
   });
 
-  // SAFETY: mutation check: skip the demotion for every skill under tests/ -> this test failed
+  // SAFETY: mutation check: `TEST_TOOLS.has(skill) &&` removed in demoted() (no skill demoted under tests/) -> this test failed
   it('a language under tests/ is still declaration-level; only the test tool counts there', () => {
     const ts = signals.filter((s) => s.skill === 'TypeScript' && s.path.startsWith('tests/'));
     expect(ts).toMatchObject([{ weight: 'declaration', detail: '3 .ts files (test or example paths only)' }]);
@@ -438,6 +433,67 @@ describe('a QA automation repository (example-qa-suite)', () => {
     const two = pathSignals(['playwright.config.ts', 'vitest.config.ts', 'tests/a.spec.ts', 'src/b.test.ts']);
     expect(two.filter((s) => s.kind === 'path' && s.skill !== 'TypeScript')).toEqual([]);
     expect(skills(pathSignals(['tests/a.spec.ts']))).toEqual(['TypeScript']);
+  });
+
+  // SAFETY: mutation check: `!(runners.size > 1 && isSpecCredit(s))` removed in classifySkill -> this test failed
+  it.each([
+    ['a devDependency', { devDependencies: { jest: '29.7.0', '@playwright/test': '1.48.0' } }],
+    ['a "jest" key', { jest: { testEnvironment: 'node' }, devDependencies: { '@playwright/test': '1.48.0' } }],
+    ['Mocha, which has no visible config file', { devDependencies: { mocha: '10.7.0' } }],
+  ])('a second runner configured by %s takes the spec credit away from Playwright', (_how, packageJson) => {
+    const unitTests = [
+      ...pathSignals(['playwright.config.ts', 'src/cart.test.ts', 'src/price.test.ts']),
+      ...fileSignals('package.json', JSON.stringify(packageJson)),
+    ];
+    const playwright = classifySkill('Playwright', unitTests, FULL);
+    expect(playwright.citations.filter((c) => c.kind === 'path')).toEqual([]);
+    expect(playwright.citations[0]).toMatchObject({ path: 'playwright.config.ts', kind: 'config' });
+  });
+
+  it('a README naming another runner does not take the credit away', () => {
+    const suite = [...pathSignals(['playwright.config.ts', 'tests/a.spec.ts']), readme('Jest')];
+    expect(classifySkill('Playwright', suite, FULL).citations.map((c) => c.kind)).toEqual(['config', 'path']);
+  });
+
+  it('cites each file as what it is: a Cypress config is a config, a Cypress spec a path', () => {
+    const cypress = pathSignals(['cypress.config.ts', 'cypress/e2e/login.cy.ts', 'cypress/e2e/pay.cy.ts']);
+    expect(cypress.filter((s) => s.skill === 'Cypress').map((s) => [s.path, s.kind, s.detail])).toEqual([
+      ['cypress.config.ts', 'config', 'Cypress config'],
+      ['cypress/e2e/login.cy.ts', 'path', 'Cypress spec'],
+    ]);
+    expect(classifySkill('Cypress', cypress, FULL)).toMatchObject({ grade: 'STRONG', reason: 'code_corroborated' });
+  });
+
+  it('a Kubernetes manifest under docs/ is not one that is deployed', () => {
+    expect(skills(pathSignals(['docs/k8s/example.yaml']))).toEqual([]);
+    expect(skills(pathSignals(['deploy/k8s/api.yaml']))).toEqual(['Kubernetes']);
+  });
+
+  it('GitLab CI and CircleCI live in hidden paths the scan never reads: Unable to verify, never No evidence', () => {
+    for (const skill of ['GitLab CI', 'CircleCI'])
+      expect(classifySkill(skill, signals, FULL), skill).toMatchObject({
+        grade: 'UNABLE_TO_VERIFY',
+        reason: 'not_detectable',
+      });
+    expect(gradeOf('GitLab CI', [readme('GitLab CI')])).toBe('PARTIAL');
+  });
+
+  // SAFETY: mutation check: `if (named.size) return implied;` removed in impliedSkills -> this test failed
+  it('a competency that names a skill is graded on that skill alone, whatever else its wording implies', () => {
+    const jestRepo = [
+      ...pathSignals(['jest.config.js', 'src/cart.test.js', 'src/price.test.js']),
+      ...fileSignals('package.json', JSON.stringify({ devDependencies: { jest: '29.7.0' } })),
+    ];
+    expect(gradeOf('Jest', jestRepo)).toBe('STRONG');
+    // NO_EVIDENCE alone: guardLinks drops a link for the competency from this repository (no_evidence_grade).
+    expect(gradesFor('Unit testing in C#', jestRepo)).toEqual({ 'C#': 'NO_EVIDENCE' });
+    expect(gradesFor('Unit testing', jestRepo)).toEqual({ Jest: 'STRONG' });
+    expect(gradesFor('Python backend development', pathSignals(['package.json']))).toEqual({ Python: 'NO_EVIDENCE' });
+  });
+
+  it('"CI/CD", which no file shows by that name, is graded on the CI tools the repository shows', () => {
+    expect(gradesFor('CI/CD pipelines', signals)).toEqual({ 'CI/CD': 'NO_EVIDENCE', 'GitHub Actions': 'STRONG' });
+    expect(gradesFor('CI/CD with Jenkins', signals)).toEqual({ 'CI/CD': 'NO_EVIDENCE', Jenkins: 'NO_EVIDENCE' });
   });
 
   it('reads k6 only from its folder and suffix conventions, and cites two files per tool', () => {
