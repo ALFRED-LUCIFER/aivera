@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalizeToken, extractSkills } from './vocabulary.ts';
+import { canonicalizeToken, COMPETENCY_SKILLS, extractSkills, impliedSkills } from './vocabulary.ts';
 
 const has = (text: string, ...skills: string[]) =>
   expect([...extractSkills(text)]).toEqual(expect.arrayContaining(skills));
@@ -79,5 +79,49 @@ describe('canonicalizeToken', () => {
   it('reads Object.prototype names as unknown tokens', () => {
     expect(canonicalizeToken('constructor')).toBe('constructor');
     expect(canonicalizeToken('toString')).toBe('toString');
+  });
+});
+
+describe('impliedSkills (AIV-P1-180)', () => {
+  it('implies only skills the vocabulary knows under that exact name', () => {
+    for (const skill of COMPETENCY_SKILLS.flatMap(([, skills]) => skills))
+      expect([...extractSkills(skill)], skill).toEqual([skill]);
+  });
+
+  it('reads the QA tokens, and "k6" only as a token of its own', () => {
+    expect(extractSkills('Load tests in k6 and JMeter; contracts in Pact')).toEqual(new Set(['k6', 'JMeter', 'Pact']));
+    expect(extractSkills('sku k60, mk6, k6s and the impact of a compact design')).toEqual(new Set());
+    expect(extractSkills('Azure Pipelines')).toEqual(new Set(['Azure Pipelines']));
+  });
+
+  it.each([
+    ['Automated end-to-end and API test design', ['Playwright', 'Cypress', 'Postman']],
+    ['Continuous Integration test management', ['GitHub Actions', 'Jenkins']],
+    ['Performance testing', ['k6', 'JMeter', 'Gatling', 'Locust']],
+    ['Contract testing', ['Pact']],
+    ['Backend API development', ['Node.js', 'FastAPI', 'Spring']],
+    ['Frontend engineering', ['React', 'Vue.js']],
+    ['Mobile app development', ['React Native', 'Swift', 'Kotlin']],
+    ['Data pipelines and ETL', ['Airflow', 'dbt', 'Spark']],
+    ['Machine learning model development', ['PyTorch', 'scikit-learn', 'Jupyter']],
+    ['Cloud infrastructure and monitoring', ['AWS', 'Prometheus']],
+    ['Application security', ['Snyk', 'CodeQL']],
+    ['Software development', ['Python', 'Go', 'TypeScript']],
+  ])('%s implies %j', (name, skills) => {
+    expect([...impliedSkills(name)]).toEqual(expect.arrayContaining(skills));
+  });
+
+  it('implies nothing from wording about people, payments or plans', () => {
+    for (const name of [
+      'Stakeholder communication',
+      'Payment certification and test cards',
+      'Test strategy and risk assessment',
+    ])
+      expect([...impliedSkills(name)], name).toEqual([]);
+  });
+
+  it('a phrase whose skills the text names adds none: the named ones are what is asked for', () => {
+    expect([...impliedSkills('JavaScript or TypeScript programming')]).toEqual([]);
+    expect([...impliedSkills('Performance testing with k6')]).toEqual([]);
   });
 });

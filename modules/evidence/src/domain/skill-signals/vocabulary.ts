@@ -1,8 +1,9 @@
 // Adapted from MIT-licensed code, © 2026 Santiago Fernández de Valderrama. Licence text: THIRD_PARTY_NOTICES.md.
 //
 // The engineering skill vocabulary and its canonical names (AIV-P1-072). Exact aliases only: no umbrella alias, so
-// "cloud" never means AWS. Certifications and marketing terms are left out on purpose: a repository file scan cannot
-// detect them, so they grade UNABLE TO VERIFY.
+// "cloud" in a README never means AWS. Certifications and marketing terms are left out on purpose: a repository file
+// scan cannot detect them, so they grade UNABLE TO VERIFY. What a competency's wording asks for without naming a tool
+// ("Performance testing") is COMPETENCY_SKILLS below, kept apart from the spellings.
 
 // prettier-ignore
 const SKILL_TOKENS = [
@@ -12,28 +13,32 @@ const SKILL_TOKENS = [
   // Frameworks
   'React Native', 'React', 'Angular', 'Vue\\.?js', 'Svelte', 'Next\\.?js',
   'Django', 'Flask', 'FastAPI', 'Rails', 'Laravel', 'Symfony', 'Spring',
-  'Node\\.?js', 'NodeJS',
+  'Node\\.?js', 'NodeJS', 'NestJS', 'Flutter',
   // Data stores
   'MongoDB', 'MySQL', 'PostgreSQL', 'Postgres', 'Redis', 'Elasticsearch',
   'Snowflake', 'BigQuery', 'Databricks', 'DynamoDB', 'Cassandra',
   // APIs and messaging
   'GraphQL', 'gRPC', 'Kafka', 'RabbitMQ',
   // Cloud and infrastructure
-  'AWS', 'GCP', 'Azure', 'Docker', 'Kubernetes', 'k8s', 'Terraform',
-  'Ansible', 'Helm', 'Jenkins', 'GitHub Actions', 'GitLab CI', 'CI/CD',
+  'AWS', 'GCP', 'Azure Pipelines', 'Azure', 'Docker', 'Kubernetes', 'k8s', 'Terraform',
+  'Bicep', 'Pulumi', 'CloudFormation',
+  'Ansible', 'Helm', 'Jenkins', 'GitHub Actions', 'GitLab CI', 'CircleCI', 'CI/CD',
   'Prometheus', 'Grafana', 'Datadog', 'Supabase', 'Inngest',
   // Data, ML and AI
   'PyTorch', 'TensorFlow', 'scikit-learn', 'Pandas', 'NumPy', 'Spark',
   'Airflow', 'dbt', 'MLOps', 'MLflow', 'LangChain', 'LlamaIndex',
   'Hugging Face', 'RAG', 'LLMs?', 'Prompt Engineering',
   'Computer Vision', 'NLP', 'Function Calling', 'Tool Calling',
-  'HuggingFace', 'sklearn',
+  'HuggingFace', 'sklearn', 'OpenAI', 'Jupyter',
   'Retrieval-Augmented Generation', 'Retrieval Augmented Generation',
   'Large Language Models?', 'Natural Language Processing',
   // Testing
   'JUnit', 'TestNG', 'NUnit', 'xUnit', 'MSTest', 'Cucumber', 'Mockito',
   'Jest', 'pytest', 'Selenium', 'Playwright', 'Cypress', 'Karate', 'Postman',
-  'TDD', 'BDD',
+  'TDD', 'BDD', 'Vitest', 'Mocha', 'WebdriverIO', 'Appium', 'k6', 'JMeter', 'Gatling',
+  'Locust', 'Pact', 'REST Assured', 'SuperTest', 'axe-core',
+  // Security scanning
+  'Snyk', 'Trivy', 'SonarQube', 'Semgrep', 'CodeQL', 'Dependabot', 'OWASP ZAP',
   // Observability
   'OpenTelemetry', 'OTel', 'ELK', 'Splunk', 'CloudWatch',
 ];
@@ -149,4 +154,74 @@ export function extractSkills(text: string | null | undefined): Set<string> {
   if (GO_PATTERN.test(text)) found.add('Go');
   if (mentionsFineTuning(text)) found.add('Fine-tuning');
   return found;
+}
+
+// prettier-ignore
+const LANGUAGES = [
+  'JavaScript', 'TypeScript', 'Python', 'Java', 'Go', 'Rust', 'Ruby', 'PHP', 'Kotlin', 'Swift', 'Scala', 'Elixir',
+  'C++', 'C#',
+];
+
+/**
+ * What a competency's wording asks for when it names a kind of work and no tool (AIV-P1-180): phrase → the vocabulary
+ * skills that would show it. It only chooses which skills to look for; a grade still rests on what the repository's
+ * files show, and an implied skill the repository does not show is not graded at all.
+ */
+// prettier-ignore
+export const COMPETENCY_SKILLS: [RegExp, string[]][] = [
+  // QA and test automation
+  [/\b(?:end[- ]to[- ]end|e2e|ui|browser|regression)\b[^.\n]{0,40}\btest|\btest automation\b|\bautomated test/i,
+    ['Playwright', 'Cypress', 'Selenium', 'WebdriverIO']],
+  [/\bapi[- ](?:test|automation)|\btest(?:ing|s)? (?:of |for )?(?:rest )?apis?\b/i,
+    ['Playwright', 'Postman', 'REST Assured', 'SuperTest', 'Karate']],
+  [/\bunit[- ]test|\btest[- ]driven\b/i, ['Jest', 'Vitest', 'Mocha', 'pytest', 'JUnit', 'TestNG', 'NUnit', 'xUnit']],
+  [/\b(?:performance|load|stress)[- ]test/i, ['k6', 'JMeter', 'Gatling', 'Locust']],
+  [/\bcontract[- ]test/i, ['Pact']],
+  [/\baccessibility\b|\ba11y\b|\bwcag\b/i, ['axe-core']],
+  [/\bmobile\b[^.\n]{0,30}\btest/i, ['Appium']],
+  // DevOps, SRE and cloud
+  [/\bcontinuous (?:integration|delivery|deployment)\b|\bci\b|\b(?:build|deployment|release) pipelines?\b/i,
+    ['GitHub Actions', 'GitLab CI', 'Jenkins', 'CircleCI', 'Azure Pipelines']],
+  [/\binfrastructure[- ]as[- ]code\b|\biac\b|\bprovisioning\b/i,
+    ['Terraform', 'Bicep', 'Pulumi', 'CloudFormation', 'Ansible']],
+  [/\bcontainer/i, ['Docker', 'Kubernetes', 'Helm']],
+  [/\bmonitoring\b|\bobservability\b|\balerting\b/i,
+    ['Prometheus', 'Grafana', 'Datadog', 'OpenTelemetry', 'ELK', 'Splunk', 'CloudWatch']],
+  [/\bcloud\b/i, ['AWS', 'GCP', 'Azure']],
+  // Security
+  [/\bsecurity\b|\bvulnerabilit|\bsast\b|\bdast\b/i,
+    ['Snyk', 'Trivy', 'SonarQube', 'Semgrep', 'CodeQL', 'Dependabot', 'OWASP ZAP']],
+  // Back end
+  [/\bback[- ]?end\b|\bmicroservices?\b|\b(?:rest|web) apis?\b|\bapi (?:design|development)\b/i,
+    ['Node.js', 'NestJS', 'Django', 'Flask', 'FastAPI', 'Spring', 'Rails', 'Laravel', '.NET', 'GraphQL', 'gRPC']],
+  [/\bdatabases?\b|\bdata model/i,
+    ['PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'SQL', 'DynamoDB', 'Cassandra', 'Elasticsearch']],
+  [/\bmessag(?:e|ing) (?:queue|broker)|\bevent[- ]driven\b|\bstreaming\b/i, ['Kafka', 'RabbitMQ']],
+  // Front end and mobile
+  [/\bfront[- ]?end\b|\bweb (?:ui|interface|application)s?\b|\buser interfaces?\b/i,
+    ['React', 'Angular', 'Vue.js', 'Svelte', 'Next.js', 'TypeScript', 'JavaScript']],
+  [/\bmobile\b|\bios\b|\bandroid\b/i, ['React Native', 'Flutter', 'Swift', 'Kotlin']],
+  // Data engineering
+  [/\bdata (?:engineering|pipelines?|warehous\w*|transformation)\b|\betl\b|\belt\b/i,
+    ['Spark', 'Airflow', 'dbt', 'Kafka', 'Snowflake', 'BigQuery', 'Databricks', 'SQL', 'Pandas']],
+  // ML and AI engineering
+  [/\bmachine learning\b|\bml\b|\bdeep learning\b|\bmodel (?:training|development)\b|\bdata science\b/i,
+    ['PyTorch', 'TensorFlow', 'scikit-learn', 'Pandas', 'NumPy', 'Jupyter', 'MLflow', 'Hugging Face']],
+  [/\bllms?\b|\bgenerative ai\b|\bgen ?ai\b|\bai (?:engineering|agents?|applications?)\b|\blanguage models?\b|\bprompt/i,
+    ['LangChain', 'LlamaIndex', 'OpenAI', 'Hugging Face', 'PyTorch']],
+  // General software work
+  [/\bprogramming\b|\bcoding\b|\bsoftware (?:development|engineering)\b|\bcode quality\b/i, LANGUAGES],
+];
+
+/**
+ * The skills a competency's wording implies without naming them. A phrase whose skills the text already names adds
+ * nothing: "JavaScript or TypeScript programming" asks for those two, not every language.
+ */
+export function impliedSkills(text: string): Set<string> {
+  const named = extractSkills(text);
+  const implied = new Set<string>();
+  for (const [phrase, skills] of COMPETENCY_SKILLS)
+    if (phrase.test(text) && !skills.some((s) => named.has(s))) for (const s of skills) implied.add(s);
+  for (const s of named) implied.delete(s);
+  return implied;
 }

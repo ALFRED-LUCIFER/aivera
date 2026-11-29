@@ -3,13 +3,13 @@
 // Which skills a repository's files show (AIV-P1-072). Pure: the reader hands in the file listing and a bounded set of
 // small files, and this turns them into per-skill signals and a grade per target skill:
 //   STRONG            code-level evidence corroborated by a second signal kind or a second code-level file
-//   PARTIAL           declaration-level evidence only (a manifest, a README, code under test or example folders), or
-//                     one uncorroborated code-level file
+//   PARTIAL           declaration-level evidence only (a manifest, a README, code under test or example folders,
+//                     except a test tool's own files under a test folder), or one uncorroborated code-level file
 //   NO_EVIDENCE       the listing was read completely and nothing was found: never evidence the skill is missing
 //   UNABLE_TO_VERIFY  the skill is not detectable by a file scan, or coverage was incomplete
 // Repository text is untrusted data: it is only matched against fixed patterns, so nothing it says can change a grade
 // except by matching one.
-import { canonicalizeToken, extractSkills } from './vocabulary.ts';
+import { canonicalizeToken, extractSkills, impliedSkills } from './vocabulary.ts';
 
 export const SKILL_GRADES = ['STRONG', 'PARTIAL', 'NO_EVIDENCE', 'UNABLE_TO_VERIFY'] as const;
 export type SkillGrade = (typeof SKILL_GRADES)[number];
@@ -76,6 +76,14 @@ const IGNORED_DIRS = new Set([
 /** Code here says little about day-to-day use. */
 const WEAK_DIRS =
   /^(?:tests?|__tests__|spec|specs|fixtures?|test-fixtures|examples?|samples?|demo|demos|mocks?|testdata)$/i;
+/** The weak folders where a test tool is at work: its files there are use of the tool, though not of the language. */
+const TEST_DIRS = /^(?:tests?|__tests__|specs?)$/i;
+// prettier-ignore
+const TEST_TOOLS = new Set([
+  'Playwright', 'Cypress', 'Selenium', 'WebdriverIO', 'Appium', 'Jest', 'Vitest', 'Mocha', 'pytest', 'JUnit', 'TestNG',
+  'NUnit', 'xUnit', 'MSTest', 'Cucumber', 'Mockito', 'Karate', 'Postman', 'k6', 'JMeter', 'Gatling', 'Locust', 'Pact',
+  'REST Assured', 'SuperTest', 'axe-core',
+]);
 
 const segments = (path: string) => path.split('/');
 const basename = (path: string) => segments(path).at(-1) ?? '';
@@ -194,6 +202,8 @@ const EXTENSION_SKILLS = new Map(
     hpp: 'C++',
     sql: 'SQL',
     tf: 'Terraform',
+    bicep: 'Bicep',
+    ipynb: 'Jupyter',
     vue: 'Vue.js',
     svelte: 'Svelte',
   }),
@@ -201,29 +211,73 @@ const EXTENSION_SKILLS = new Map(
 
 export const canonicalize = (token: string) => canonicalizeToken(token.trim(), (key) => EXTENSION_SKILLS.get(key));
 
-// Code under a weak path is only ever declaration-level, whichever reader found it.
-const signal = (skill: string, path: string, kind: SignalKind, weight: SignalWeight, detail: string): SkillSignal => ({
-  skill: canonicalize(skill),
-  path,
-  kind,
-  weight: weight === 'code' && isWeakPath(path) ? 'declaration' : weight,
-  detail: cleanDetail(detail),
-});
+// Code under a weak path is only ever declaration-level, whichever reader found it; a test tool's files under a test
+// folder are the exception, since that is where the tool is used (AIV-P1-180).
+const demoted = (skill: string, path: string) =>
+  segments(path)
+    .slice(0, -1)
+    .some((dir) => WEAK_DIRS.test(dir) && !(TEST_TOOLS.has(skill) && TEST_DIRS.test(dir)));
+
+function signal(skill: string, path: string, kind: SignalKind, weight: SignalWeight, detail: string): SkillSignal {
+  const name = canonicalize(skill);
+  return {
+    skill: name,
+    path,
+    kind,
+    weight: weight === 'code' && demoted(name, path) ? 'declaration' : weight,
+    detail: cleanDetail(detail),
+  };
+}
+
+const JS = '[cm]?[jt]s';
+/** File names that belong to one tool by convention: [pattern, skill, detail]. */
+const PATH_SKILLS: [RegExp, string, string][] = [
+  [/^\.github\/workflows\/[^/]+\.ya?ml$/i, 'GitHub Actions', 'GitHub Actions workflow'],
+  [/^\.github\/workflows\/codeql[^/]*\.ya?ml$/i, 'CodeQL', 'CodeQL workflow'],
+  [/^\.github\/dependabot\.ya?ml$/i, 'Dependabot', 'Dependabot config'],
+  [/(?:^|\/)Jenkinsfile$/, 'Jenkins', 'Jenkinsfile'],
+  [/^azure-pipelines\.ya?ml$/i, 'Azure Pipelines', 'Azure Pipelines definition'],
+  [/(?:^|\/)Chart\.yaml$/, 'Helm', 'Helm chart'],
+  [/(?:^|\/)(?:k8s|kubernetes)\/.+\.ya?ml$/i, 'Kubernetes', 'Kubernetes manifest'],
+  [/(?:^|\/)sonar-project\.properties$/i, 'SonarQube', 'SonarQube project file'],
+  [/(?:^|\/)pubspec\.yaml$/i, 'Flutter', 'Flutter project file'],
+  [new RegExp(`(?:^|/)playwright\\.config\\.${JS}$`, 'i'), 'Playwright', 'Playwright config'],
+  [new RegExp(`(?:^|/)cypress\\.config\\.${JS}$`, 'i'), 'Cypress', 'Cypress config'],
+  [new RegExp(`\\.cy\\.${JS}x?$`, 'i'), 'Cypress', 'Cypress spec'],
+  [new RegExp(`(?:^|/)jest\\.config\\.(?:${JS}|json)$`, 'i'), 'Jest', 'Jest config'],
+  [new RegExp(`(?:^|/)vitest\\.config\\.${JS}$`, 'i'), 'Vitest', 'Vitest config'],
+  [new RegExp(`(?:^|/)wdio\\.conf\\.${JS}$`, 'i'), 'WebdriverIO', 'WebdriverIO config'],
+  // A k6 script cannot be told by its imports here, so only the folder and suffix conventions count.
+  [new RegExp(`(?:^|/)k6/.+\\.${JS}$|\\.k6\\.${JS}$`, 'i'), 'k6', 'k6 script'],
+  [/(?:^|\/)(?:conftest\.py|pytest\.ini)$/i, 'pytest', 'pytest config'],
+  [/(?:^|\/)locustfile\.py$/i, 'Locust', 'Locust file'],
+  [/\.jmx$/i, 'JMeter', 'JMeter test plan'],
+];
+/** Runners whose spec files share the `.spec`/`.test` suffix: a spec is credited only when one of them is configured. */
+const SPEC_RUNNERS = new Set(['Playwright', 'Jest', 'Vitest', 'WebdriverIO']);
+const SPEC_FILE = new RegExp(`\\.(?:spec|test)\\.${JS}x?$`, 'i');
+/** Files cited per language or per tool, so a large repository stores a handful of signals, not one per file. */
+const MAX_PATHS_PER_SKILL = 2;
+const byDepth = (a: string, b: string) => depth(a) - depth(b) || a.localeCompare(b);
 
 /**
  * Signals from file names alone: source files by extension (two files cited per language, test and example files
- * apart and declaration-level), Dockerfiles, compose files and GitHub Actions workflows.
+ * apart and declaration-level), Dockerfiles, compose files, and the files a tool names by convention (CI workflows,
+ * test runner configs and their spec files, k6 scripts), two cited per tool.
  */
 export function pathSignals(paths: readonly string[]): SkillSignal[] {
   const groups = new Map<string, { lang: string; weak: boolean; paths: string[] }>();
   const out: SkillSignal[] = [];
+  const byTool = new Map<string, { detail: string; paths: string[] }>();
+  const specs: string[] = [];
   for (const path of paths) {
     if (isIgnoredPath(path)) continue;
     const file = basename(path);
     if (DOCKERFILE.test(file)) out.push(signal('Docker', path, 'config', 'code', 'Dockerfile'));
     else if (COMPOSE.test(file)) out.push(signal('Docker', path, 'config', 'code', 'Compose file'));
-    if (/^\.github\/workflows\/[^/]+\.ya?ml$/i.test(path))
-      out.push(signal('GitHub Actions', path, 'config', 'code', 'GitHub Actions workflow'));
+    for (const [pattern, skill, detail] of PATH_SKILLS)
+      if (pattern.test(path)) byTool.set(skill, { detail, paths: [...(byTool.get(skill)?.paths ?? []), path] });
+    if (SPEC_FILE.test(file)) specs.push(path);
     const dot = file.lastIndexOf('.');
     const lang = dot > 0 ? EXTENSION_SKILLS.get(file.slice(dot + 1).toLowerCase()) : undefined;
     if (!lang) continue;
@@ -233,14 +287,25 @@ export function pathSignals(paths: readonly string[]): SkillSignal[] {
     group.paths.push(path);
     groups.set(key, group);
   }
+  for (const [skill, { detail, paths: files }] of byTool)
+    for (const file of files.toSorted(byDepth).slice(0, MAX_PATHS_PER_SKILL))
+      out.push(signal(skill, file, 'config', 'code', detail));
+  // With two runners configured a spec's runner cannot be told from its name, so none is credited.
+  const runners = [...byTool.keys()].filter((skill) => SPEC_RUNNERS.has(skill));
+  const [runner] = runners;
+  if (runner && runners.length === 1) {
+    const detail = `${specs.length} spec file${specs.length === 1 ? '' : 's'}, ${runner} the only test runner configured`;
+    for (const file of specs.toSorted(byDepth).slice(0, MAX_PATHS_PER_SKILL))
+      out.push(signal(runner, file, 'path', 'code', detail));
+  }
   for (const { lang, weak, paths: files } of groups.values()) {
-    files.sort((a, b) => depth(a) - depth(b) || a.localeCompare(b));
+    files.sort(byDepth);
     const ext = basename(files[0] ?? '')
       .split('.')
       .pop();
     const detail = `${files.length} .${ext} file${files.length === 1 ? '' : 's'}${weak ? ' (test or example paths only)' : ''}`;
     // A .d.ts outside test folders is declaration-level too, so it says so itself rather than through the path.
-    for (const file of files.slice(0, weak ? 1 : 2))
+    for (const file of files.slice(0, weak ? 1 : MAX_PATHS_PER_SKILL))
       out.push(signal(lang, file, 'path', /\.d\.[cm]?ts$/i.test(file) ? 'declaration' : 'code', detail));
   }
   return out;
@@ -272,6 +337,32 @@ const PACKAGE_SKILLS: Record<string, Record<string, string>> = {
     '@elastic/elasticsearch': 'Elasticsearch',
     '@tensorflow/tfjs': 'TensorFlow',
     '@grpc/grpc-js': 'gRPC',
+    '@nestjs/core': 'NestJS',
+    openai: 'OpenAI',
+    langchain: 'LangChain',
+    '@langchain/core': 'LangChain',
+    llamaindex: 'LlamaIndex',
+    '@playwright/test': 'Playwright',
+    playwright: 'Playwright',
+    'playwright-core': 'Playwright',
+    cypress: 'Cypress',
+    jest: 'Jest',
+    'ts-jest': 'Jest',
+    vitest: 'Vitest',
+    mocha: 'Mocha',
+    webdriverio: 'WebdriverIO',
+    '@wdio/cli': 'WebdriverIO',
+    'selenium-webdriver': 'Selenium',
+    appium: 'Appium',
+    supertest: 'SuperTest',
+    newman: 'Postman',
+    '@cucumber/cucumber': 'Cucumber',
+    '@pact-foundation/pact': 'Pact',
+    '@types/k6': 'k6',
+    'axe-core': 'axe-core',
+    '@axe-core/playwright': 'axe-core',
+    'cypress-axe': 'axe-core',
+    'jest-axe': 'axe-core',
   },
   python: {
     psycopg2: 'PostgreSQL',
@@ -292,6 +383,25 @@ const PACKAGE_SKILLS: Record<string, Record<string, string>> = {
     mysqlclient: 'MySQL',
     pymysql: 'MySQL',
     grpcio: 'gRPC',
+    pandas: 'Pandas',
+    numpy: 'NumPy',
+    'scikit-learn': 'scikit-learn',
+    pyspark: 'Spark',
+    'apache-airflow': 'Airflow',
+    'dbt-core': 'dbt',
+    mlflow: 'MLflow',
+    transformers: 'Hugging Face',
+    langchain: 'LangChain',
+    'llama-index': 'LlamaIndex',
+    openai: 'OpenAI',
+    jupyter: 'Jupyter',
+    pytest: 'pytest',
+    playwright: 'Playwright',
+    'pytest-playwright': 'Playwright',
+    selenium: 'Selenium',
+    locust: 'Locust',
+    'pact-python': 'Pact',
+    'appium-python-client': 'Appium',
   },
   go: {
     'github.com/lib/pq': 'PostgreSQL',
@@ -313,6 +423,15 @@ const PACKAGE_SKILLS: Record<string, Record<string, string>> = {
     'spring-core': 'Spring',
     jedis: 'Redis',
     'kafka-clients': 'Kafka',
+    junit: 'JUnit',
+    'junit-jupiter': 'JUnit',
+    testng: 'TestNG',
+    'mockito-core': 'Mockito',
+    'selenium-java': 'Selenium',
+    'rest-assured': 'REST Assured',
+    'cucumber-java': 'Cucumber',
+    'gatling-core': 'Gatling',
+    'gatling-charts-highcharts': 'Gatling',
   },
 };
 
@@ -498,8 +617,8 @@ const RULE_SKILLS = new Set(
     ...EXTENSION_SKILLS.values(),
     ...IMAGE_SKILLS.map(([, s]) => s),
     'Docker',
-    'GitHub Actions',
     'Node.js',
+    ...PATH_SKILLS.map(([, s]) => s),
     ...Object.values(PACKAGE_SKILLS).flatMap((t) => Object.values(t)),
   ].map(canonicalize),
 );
@@ -532,14 +651,36 @@ export function classifySkill(skill: string, signals: readonly SkillSignal[], co
   return graded('NO_EVIDENCE', 'not_found');
 }
 
+export type TargetSkill = { competencyId: string; skill: string; implied: boolean };
+
 /**
  * The skills a rubric's competencies ask for: vocabulary skills named in each competency's name or evidence expected,
- * each tied to its competency, once per competency.
+ * then the skills its wording implies without naming them (`implied`), each tied to its competency, once per
+ * competency.
  */
 export function targetSkills(
   competencies: readonly { id: string; name: string; evidenceExpected: string }[],
-): { competencyId: string; skill: string }[] {
-  return competencies.flatMap(({ id, name, evidenceExpected }) =>
-    [...extractSkills(`${name}\n${evidenceExpected}`)].map((skill) => ({ competencyId: id, skill })),
-  );
+): TargetSkill[] {
+  return competencies.flatMap(({ id, name, evidenceExpected }) => {
+    const text = `${name}\n${evidenceExpected}`;
+    return [
+      ...[...extractSkills(text)].map((skill) => ({ competencyId: id, skill, implied: false })),
+      ...[...impliedSkills(text)].map((skill) => ({ competencyId: id, skill, implied: true })),
+    ];
+  });
+}
+
+/**
+ * One repository's grades for the target skills. A named skill is always graded; an implied one only when the
+ * repository shows it, so "Performance testing" never records "no evidence of JMeter" against a k6 suite.
+ */
+export function gradeTargets(
+  targets: readonly TargetSkill[],
+  signals: readonly SkillSignal[],
+  coverage: Coverage,
+): ({ competencyId: string } & SkillClassification)[] {
+  const shown = new Set(signals.map((s) => s.skill));
+  return targets
+    .filter(({ skill, implied }) => !implied || shown.has(canonicalize(skill)))
+    .map(({ competencyId, skill }) => ({ competencyId, ...classifySkill(skill, signals, coverage) }));
 }

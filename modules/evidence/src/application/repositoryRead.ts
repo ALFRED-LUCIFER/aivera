@@ -31,7 +31,7 @@ import {
   type RepositoryReadStatus,
 } from '../domain/repository.ts';
 import {
-  classifySkill,
+  gradeTargets,
   COVERAGE_GAPS,
   type Citation,
   type Coverage,
@@ -502,12 +502,7 @@ export async function gradeSources(
 ): Promise<void> {
   const targets = targetSkills(rubric.competencies);
   for (const { sourceId, coverage, signals } of await store.skillInputs(workspaceId, candidateId))
-    await store.replaceGrades(
-      workspaceId,
-      sourceId,
-      rubric.id,
-      targets.map(({ competencyId, skill }) => ({ competencyId, ...classifySkill(skill, signals, coverage) })),
-    );
+    await store.replaceGrades(workspaceId, sourceId, rubric.id, gradeTargets(targets, signals, coverage));
 }
 
 /** Reads one repository source, pending or (on a refresh) stale; `known` is its metadata when the caller has it. */

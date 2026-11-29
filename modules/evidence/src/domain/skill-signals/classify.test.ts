@@ -6,6 +6,8 @@ import {
   cleanDetail,
   configSignals,
   type Coverage,
+  fileSignals,
+  gradeTargets,
   isDetectable,
   isIgnoredPath,
   isWeakPath,
@@ -43,6 +45,14 @@ const conf = (skill: string, path = 'docker-compose.yml'): SkillSignal => ({
   weight: 'code',
   detail: 'image',
 });
+
+/** Skill → grade for one competency of that name, from one repository's signals. */
+const gradesFor = (name: string, signals: SkillSignal[]) =>
+  Object.fromEntries(
+    gradeTargets(targetSkills([{ id: 'c', name, evidenceExpected: 'Work the candidate did.' }]), signals, FULL).map(
+      (g) => [g.skill, g.grade],
+    ),
+  );
 
 describe('paths', () => {
   it('ignores vendored, built, hidden and minified paths, but not .github', () => {
@@ -340,10 +350,124 @@ describe('targetSkills', () => {
         { id: 'c4', name: 'Stakeholder communication', evidenceExpected: 'A written decision record.' },
       ]),
     ).toEqual([
-      { competencyId: 'c1', skill: 'Python' },
-      { competencyId: 'c2', skill: 'RAG' },
-      { competencyId: 'c2', skill: 'LLMs' },
-      { competencyId: 'c3', skill: 'NLP' },
+      { competencyId: 'c1', skill: 'Python', implied: false },
+      { competencyId: 'c2', skill: 'RAG', implied: false },
+      { competencyId: 'c2', skill: 'LLMs', implied: false },
+      ...['LangChain', 'LlamaIndex', 'OpenAI', 'Hugging Face', 'PyTorch'].map((skill) => ({
+        competencyId: 'c2',
+        skill,
+        implied: true,
+      })),
+      { competencyId: 'c3', skill: 'NLP', implied: false },
     ]);
+  });
+});
+
+// AIV-P1-180: a QA automation repository used to yield JavaScript and TypeScript only, and every competency scored 0.
+describe('a QA automation repository (example-qa-suite)', () => {
+  const listing = [
+    'README.md',
+    'package.json',
+    'playwright.config.ts',
+    'Dockerfile',
+    'docker-compose.yml',
+    'docs/test-plan.md',
+    'pages/checkout.page.ts',
+    'tests/api/orders.spec.ts',
+    'tests/e2e/checkout.spec.ts',
+    'tests/hybrid/refund.spec.ts',
+    'k6/scenarios/checkout-load.js',
+    'k6/scenarios/orders-spike.js',
+    '.github/workflows/ci.yml',
+    '.github/workflows/perf.yml',
+  ];
+  const manifest = JSON.stringify({
+    devDependencies: { '@playwright/test': 'github:example/playwright#v1', '@axe-core/playwright': '4.10.0' },
+  });
+  const signals = [...pathSignals(listing), ...fileSignals('package.json', manifest)];
+  const graded = (name: string) => gradesFor(name, signals);
+
+  it('grades Playwright, k6, GitHub Actions and Docker STRONG from the config, specs, scripts and workflows', () => {
+    expect(classifySkill('Playwright', signals, FULL)).toMatchObject({
+      grade: 'STRONG',
+      reason: 'code_corroborated',
+      citations: [
+        { path: 'playwright.config.ts', kind: 'config', weight: 'code' },
+        { path: 'tests/api/orders.spec.ts', kind: 'path', weight: 'code' },
+        { path: 'tests/e2e/checkout.spec.ts', kind: 'path', weight: 'code' },
+        { path: 'package.json', kind: 'manifest', weight: 'declaration' },
+      ],
+    });
+    for (const skill of ['k6', 'GitHub Actions', 'Docker']) expect(gradeOf(skill, signals), skill).toBe('STRONG');
+    expect(gradeOf('axe-core', signals)).toBe('PARTIAL');
+  });
+
+  it('grades each competency on the tools its wording implies, and only those the repository shows', () => {
+    expect(graded('Automated end-to-end and API test design')).toEqual({ Playwright: 'STRONG' });
+    expect(graded('Continuous Integration test management')).toEqual({ 'GitHub Actions': 'STRONG' });
+    expect(graded('Performance testing')).toEqual({ k6: 'STRONG' });
+    expect(graded('Playwright or Cypress test automation tools')).toEqual({
+      Playwright: 'STRONG',
+      Cypress: 'NO_EVIDENCE',
+    });
+    // Named languages are the ones asked for: "programming" adds no other language.
+    expect(Object.keys(graded('JavaScript or TypeScript programming'))).toEqual(['JavaScript', 'TypeScript']);
+  });
+
+  // SAFETY: mutation check: grade implied skills the repository does not show -> this test failed
+  it('never grades an implied skill the repository does not show, and credits nothing without a signal', () => {
+    expect(graded('Contract testing')).toEqual({});
+    expect(graded('Payment certification and test cards')).toEqual({});
+    expect(graded('Test strategy and risk assessment')).toEqual({});
+    expect(gradesFor('Performance testing', [])).toEqual({});
+  });
+
+  // SAFETY: mutation check: skip the demotion for every skill under tests/ -> this test failed
+  it('a language under tests/ is still declaration-level; only the test tool counts there', () => {
+    const ts = signals.filter((s) => s.skill === 'TypeScript' && s.path.startsWith('tests/'));
+    expect(ts).toMatchObject([{ weight: 'declaration', detail: '3 .ts files (test or example paths only)' }]);
+    expect(gradeOf('TypeScript', pathSignals(['tests/a.spec.ts', 'tests/b.spec.ts']))).toBe('PARTIAL');
+  });
+
+  it('a test tool under an example or fixture folder stays declaration-level', () => {
+    const demo = pathSignals(['examples/playwright.config.ts', 'examples/tests/a.spec.ts']);
+    expect(demo.filter((s) => s.skill === 'Playwright').map((s) => s.weight)).toEqual(['declaration', 'declaration']);
+  });
+
+  it('credits a spec file to a runner only when one runner is configured', () => {
+    const two = pathSignals(['playwright.config.ts', 'vitest.config.ts', 'tests/a.spec.ts', 'src/b.test.ts']);
+    expect(two.filter((s) => s.kind === 'path' && s.skill !== 'TypeScript')).toEqual([]);
+    expect(skills(pathSignals(['tests/a.spec.ts']))).toEqual(['TypeScript']);
+  });
+
+  it('reads k6 only from its folder and suffix conventions, and cites two files per tool', () => {
+    expect(skills(pathSignals(['src/k6.js', 'src/k6helpers/a.js'])).includes('k6')).toBe(false);
+    expect(skills(pathSignals(['perf/login.k6.js'])).includes('k6')).toBe(true);
+    const many = pathSignals(Array.from({ length: 9 }, (_, i) => `.github/workflows/w${i}.yml`));
+    expect(many).toHaveLength(2);
+  });
+});
+
+describe('competency wording beyond QA (AIV-P1-180)', () => {
+  it('"Machine learning model development" is graded on the model libraries a manifest declares', () => {
+    const signals = [
+      ...manifestSignals('requirements.txt', 'torch==2.4\nscikit-learn>=1.5\npandas\npytest-playwright\n'),
+      ...pathSignals(['notebooks/train.ipynb', 'notebooks/evaluate.ipynb']),
+    ];
+    expect(gradesFor('Machine learning model development', signals)).toEqual({
+      PyTorch: 'PARTIAL',
+      'scikit-learn': 'PARTIAL',
+      Pandas: 'PARTIAL',
+      Jupyter: 'STRONG',
+    });
+  });
+
+  it('"Infrastructure as code and container orchestration" is graded on Terraform, Docker and Kubernetes files', () => {
+    const signals = pathSignals(['infra/main.tf', 'infra/network.tf', 'Dockerfile', 'k8s/deployment.yaml']);
+    expect(gradesFor('Infrastructure as code and container orchestration', signals)).toEqual({
+      Terraform: 'STRONG',
+      Docker: 'PARTIAL',
+      Kubernetes: 'PARTIAL',
+    });
   });
 });
