@@ -354,3 +354,17 @@ describe('Tenancy', () => {
     expect(new Set(seen.interviews.map((r) => r.w))).toEqual(new Set([w1]));
   });
 });
+
+describe("Scenario: Round 1 comes from the job's plan (AIV-P2-095)", () => {
+  it("plans the plan's round 1, with its name, format and competencies, when intake passes none", async () => {
+    await as(ZAID, w1, (ctx) =>
+      interviews.saveRoundPlan(ctx, seniorAi, [{ name: 'Phone screen', format: 'phone', competencyIds: [retrieval] }]),
+    );
+    const fromPlan = intakeWith({ createInterview: (ctx, input) => interviews.createInterview(ctx, input) });
+    await choose(ZAID, w1, seniorAi, ['Maria Santos'], fromPlan);
+    const [interview] = await interviewsOf('Maria Santos');
+    expect(interview).toMatchObject({ round: 1, competencies: [retrieval] });
+    const stored = interview && (await as(ZAID, w1, (ctx) => interviews.getInterview(ctx, interview.id)));
+    expect(stored).toMatchObject({ roundName: 'Phone screen', roundFormat: 'phone' });
+  });
+});

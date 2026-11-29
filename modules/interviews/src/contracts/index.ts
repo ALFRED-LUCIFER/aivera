@@ -110,8 +110,8 @@ export interface InterviewsContract {
   /**
    * An interview of one application on the job it belongs to, for a round, with an interviewer and the competencies to
    * investigate. The round is a number on the job's plan, and its name and format are copied from it; with no
-   * `competencyIds`, the round's own, or the candidate's evidence gaps. With `scheduledAt` it is `scheduled` and writes `InterviewScheduled.v1`; without, it is `to_schedule`
-   * ("Not scheduled yet"). Admins and recruiters on the job (`interview.schedule`). Throws, writing nothing:
+   * `competencyIds`, the round's own, or the candidate's evidence gaps. With `scheduledAt` it is `scheduled` and
+   * writes `InterviewScheduled.v1`; without, it is `to_schedule` ("Not scheduled yet"). Admins and recruiters on the job (`interview.schedule`). Throws, writing nothing:
    * `InterviewError` `application_not_found` (unknown, or its job hidden from the context), `rubric_not_approved`,
    * `competency_not_in_rubric` (a competency not in the approved version), `interviewer_not_on_job` (not an active
    * member who can see the job), `round_not_in_plan` (past the plan's last round); `ForbiddenError` for any other role;
