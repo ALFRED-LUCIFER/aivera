@@ -26,7 +26,9 @@ export const packNoteSchema = optionalText(NOTE_MAX, 'decisionPack.note.max');
 const minor = z
   .number({ error: 'decisionPack.facts.salary.range' })
   .int('decisionPack.facts.salary.range')
-  .positive('decisionPack.facts.salary.range');
+  .positive('decisionPack.facts.salary.range')
+  // The columns are int4: a larger amount would fail in the database as a generic error, not this field's message.
+  .max(2_147_483_647, 'decisionPack.facts.salary.range');
 
 /** A monthly range in integer minor units (AGENTS.md 3.8): `0 < minMinor <= maxMinor`. */
 export const salarySchema = z

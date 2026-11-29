@@ -32,6 +32,7 @@ describe('memberFactsSchema', () => {
     [{ minMinor: 3_500_000, maxMinor: 4_500_000, currency: 'EUR' }, 'decisionPack.facts.salary.currency'],
     [{ minMinor: 3_500_000.5, maxMinor: 4_500_000, currency: 'AED' }, 'decisionPack.facts.salary.range'],
     [{ minMinor: 0, maxMinor: 4_500_000, currency: 'SAR' }, 'decisionPack.facts.salary.range'],
+    [{ minMinor: 3_500_000, maxMinor: 2_147_483_648, currency: 'AED' }, 'decisionPack.facts.salary.range'],
   ])('refuses the salary %o with %s', (salary, message) => {
     expect(refusal({ ...SARA, salary })).toEqual([message]);
   });
