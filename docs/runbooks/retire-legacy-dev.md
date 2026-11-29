@@ -1,8 +1,22 @@
-# Retire the old dev environment (aivera, inside Medvya's resource group)
+# Retire the legacy dev environment (aivera, inside Medvya's resource group)
 
-Owner only (AIV-P1-129, #588; decision: [ADR-017](../adr/ADR-017-environments-and-telemetry.md)). The owner decided on 29 Nov 2026 to delete the old dev and build Credalent's environments from scratch in UAE North. Dev held synthetic data only, so **nothing is migrated**: the new environments are seeded from `tools/seed`.
+Owner only (AIV-P1-129, #588; decision: [ADR-017](../adr/ADR-017-environments-and-telemetry.md)). The owner decided on 29 Nov 2026 to build Credalent's environments from scratch in UAE North and then delete the old dev. Dev held synthetic data only, so **nothing is migrated**: the new environments are seeded from `tools/seed`.
 
 **Never delete the resource group `rg-medvya-dev-in`, the server `psql-medvya-dev-3afs7i`, the VNet `vnet-medvya-dev-3afs7i` or anything not listed here: they are Medvya's.** Every command below names one Credalent resource exactly.
+
+## 0 · Preconditions: stop if any is missing
+
+Record each on #588 before step 1. If one is missing, **stop: preconditions not met**, and name the missing one on the issue.
+
+1. **The new non-prod environment is live:** applied from AIV-P1-121 (#580), migrated, seeded, and its smoke test (`/api/ready`) green. Recommended: green for 5 working days. The owner may shorten that in writing on #588, since dev holds synthetic data only.
+2. **The pilot trial no longer needs the old dev:** the owner signs it off on #588 (CLAUDE.md "Current priority").
+3. **Medvya's recorded agreement** (a comment on #588) for the three steps that change Medvya resources: dropping the `aivera` database, dropping the four `aivera_*` roles, and removing the subnet `snet-aivera-dev`. Ask at the same time whether `VECTOR` stays in the server's `azure.extensions` allow-list (Credalent added it, AIV-P0-030); remove it only if Medvya says so.
+4. **Inventory taken** (read-only), saved on #588, so section 3 can compare:
+
+   ```sh
+   az resource list -g rg-medvya-dev-in --query "sort_by([], &name)[].name" -o tsv > before.txt
+   wc -l < before.txt
+   ```
 
 ## 1 · What existed (snapshot, 29 Nov 2026)
 
@@ -42,69 +56,86 @@ Kept here so the new environment can be rebuilt without the old one. Secret **na
 
 ## 2 · Delete, in this order
 
-Each step waits for the one before. Run from the repository root, signed in with `az login` as the owner.
+Each step waits for the one before. Run from the repository root, signed in with `az login` as the owner. Steps 3 and 4 are the Medvya-side steps: run them only with precondition 3 recorded.
 
 ```sh
 rg=rg-medvya-dev-in
 
-# 0. Stop deploys to the old environment.
+# 1. Stop CI from reaching the old environment: the deploy and the post-merge live AI eval.
 gh workflow disable deploy-dev
+for v in AZURE_CLIENT_ID AI_EVAL_CLIENT_ID AI_EVAL_RESOURCE_NAME; do gh variable delete $v; done
+# (AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID stay if the new environment uses the same subscription; set the rest from its outputs.)
 
-# 1. Apps and jobs. Check job-seed-load-tmp is Credalent's first: its image must be ghcr.io/alfred-lucifer/aivera/...
-az containerapp job show -g $rg -n job-seed-load-tmp --query "properties.template.containers[0].image" -o tsv
+# 2. The apps, so nothing holds a database connection. Keep job-aivera-migrate-dev: step 4 borrows it.
 for a in ca-aivera-web-dev ca-aivera-worker-dev ca-aivera-ai-dev; do az containerapp delete -g $rg -n $a --yes; done
-az containerapp job delete -g $rg -n job-aivera-migrate-dev --yes
-az containerapp job delete -g $rg -n job-seed-load-tmp --yes   # only if the image above is Credalent's
 
-# 2. The Container Apps environment (Azure removes ME_cae-aivera-dev_... with it), then its subnet.
+# 3. Medvya-side, with Medvya's agreement: Credalent's database. Only "aivera"; never "medvya" or "postgres".
+az postgres flexible-server db delete -g $rg -s psql-medvya-dev-3afs7i -d aivera --yes
+
+# 4. Medvya-side, with Medvya's agreement: the four aivera_* roles. Borrows the migrate job with the owner's Entra token,
+#    exactly as the bootstrap did; its output (expect zero rows) is in Log Analytics for that execution.
+sh infra/scripts/bootstrap-db.sh $rg dev psql-medvya-dev-3afs7i infra/sql/drop-aivera-roles.sql
+
+# 5. Jobs. Check job-seed-load-tmp is Credalent's first: its image must be ghcr.io/alfred-lucifer/aivera/...
+az containerapp job show -g $rg -n job-seed-load-tmp --query "properties.template.containers[0].image" -o tsv
+az containerapp job delete -g $rg -n job-seed-load-tmp --yes   # only if the image above is Credalent's
+az containerapp job delete -g $rg -n job-aivera-migrate-dev --yes
+
+# 6. The Container Apps environment (Azure removes ME_cae-aivera-dev_... with it), then, Medvya-side, its subnet.
+#    The subnet delete can fail with InUseSubnetCannotBeDeleted for a few minutes while Azure releases it: retry.
 az containerapp env delete -g $rg -n cae-aivera-dev --yes
 az network vnet subnet delete -g $rg --vnet-name vnet-medvya-dev-3afs7i -n snet-aivera-dev
 
-# 3. Credalent's database on Medvya's server. Only "aivera"; never "medvya" or "postgres".
-az postgres flexible-server db delete -g $rg -s psql-medvya-dev-3afs7i -d aivera --yes
-
-# 4. Alerts and monitoring.
+# 7. Alerts and monitoring. Old telemetry stays in Medvya's log-medvya-dev-3afs7i until its retention ends (synthetic only).
 az monitor scheduled-query delete -g $rg -n alert-aivera-web-readiness-dev --yes
 az monitor scheduled-query delete -g $rg -n alert-aivera-web-5xx-dev --yes
 az monitor metrics alert delete -g $rg -n alert-aivera-dead-letters-dev
 az monitor action-group delete -g $rg -n ag-aivera-dev
 az monitor app-insights component delete -g $rg -a appi-aivera-dev
 
-# 5. Email, queues, storage.
+# 8. Email, queues, storage.
 az eventgrid system-topic delete -g $rg -n evgt-aivera-acs-dev --yes
 az communication delete -g $rg -n acs-aivera-dev --yes
+az communication email domain delete -g $rg --email-service-name acs-email-aivera-dev -n AzureManagedDomain --yes
 az communication email delete -g $rg -n acs-email-aivera-dev --yes
 az servicebus namespace delete -g $rg -n sb-aivera-dev-3afs7i
 az storage account delete -g $rg -n stcredalentdev3afs7i --yes
 
-# 6. Key Vault, then purge it so nothing lingers in soft-delete.
+# 9. Key Vault. Purge protection is on (infra/modules/foundation.bicep), so it cannot be purged: it stays soft-deleted
+#    for its retention period and then disappears. Harmless: the new vaults have new names.
 az keyvault delete -g $rg -n kv-aivera-dev-3afs7i
-az keyvault purge -n kv-aivera-dev-3afs7i
 
-# 7. Identities. After this, the leftover aivera_* PostgreSQL roles can never sign in again (no identity can get a token for them).
+# 10. Identities, then the custom role. The role is assignable only at the resource-group scope, so name that scope.
 for i in id-aivera-dev id-aivera-cicd-dev id-aivera-relay-dev id-aivera-ai-dev id-aivera-ai-eval-dev; do az identity delete -g $rg -n $i; done
+az role definition delete --name "Credalent dev deployer" --scope "$(az group show -n $rg --query id -o tsv)"
 
-# 8. The custom role (Azure refuses while any assignment still uses it; step 7 removed them).
-az role definition delete --name "Credalent dev deployer"
-
-# 9. Credalent's own resource groups: the AI resource (then purge it), then the app registration.
-az group delete -n rg-aivera-ai-dev --yes
+# 11. Credalent's own groups: the AI resource (purge it so its name is free), then the AI service's app registration.
+az cognitiveservices account delete -g rg-aivera-ai-dev -n ai-aivera-dev-qmwb53
 az cognitiveservices account purge -l uaenorth -g rg-aivera-ai-dev -n ai-aivera-dev-qmwb53
-az ad app delete --id "$(az ad app list --display-name credalent-ai-service-dev --query '[0].appId' -o tsv)"
+az group delete -n rg-aivera-ai-dev --yes
+az ad app delete --id "$(az ad app list --filter "displayName eq 'credalent-ai-service-dev'" --query '[0].appId' -o tsv)"
 ```
 
-**10. The External ID tenant** (portal only, last). Sign in to `aiveradev.onmicrosoft.com` in the Entra admin centre, delete its app registrations, user flows and users, then **Manage tenants → Delete**. After that, `az group delete -n rg-aivera-identity-dev --yes`. Skip this step if ADR-017 open question 6 keeps the tenant.
+**12. The External ID tenant** (portal only, last). Sign in to `aiveradev.onmicrosoft.com` in the Entra admin centre, delete its app registrations, user flows and users, then **Manage tenants → Delete**. After that, `az group delete -n rg-aivera-identity-dev --yes`. Skip this step if ADR-017 open question 6 keeps the tenant.
 
-## 3 · Check that nothing is left
+## 3 · Check that nothing of Credalent's is left, and nothing of Medvya's changed
 
 ```sh
-az resource list --query "[?tags.product=='aivera'].{n:name,g:resourceGroup}" -o table   # expect nothing
+az resource list -g rg-medvya-dev-in --query "sort_by([], &name)[].name" -o tsv > after.txt
+comm -13 after.txt before.txt   # what went: Credalent's names only
+comm -23 after.txt before.txt   # what is new: expect nothing
+grep -i -E 'aivera|credalent' after.txt   # expect nothing
+az resource list --query "[?tags.product=='aivera'].name" -o tsv   # expect nothing (the new environments are tagged product=credalent)
 az postgres flexible-server db list -g rg-medvya-dev-in -s psql-medvya-dev-3afs7i --query "[].name" -o tsv   # no "aivera"
 az group list --query "[?contains(name,'aivera')].name" -o tsv   # expect nothing
 ```
 
-Medvya's resources must all still be there: `az resource list -g rg-medvya-dev-in --query "[?tags.app=='medvya'] | length(@)"` returns the same count as before step 1 (26 on 29 Nov 2026).
+If anything of Medvya's is in the "what went" list, stop and tell Medvya on #588.
 
-## 4 · Afterwards
+## 4 · Rollback
 
-The new non-prod environment is built by AIV-P1-121 (#580) and deployed by AIV-P1-122 (#581). Its runbook (AIV-P1-130, #589) replaces the dev sections of `infra/README.md`.
+There is no restore: the data was synthetic and the new non-prod environment (precondition 1) already replaces this one. If a step fails half-way, fix its cause and rerun it; every step names one resource and is safe to repeat once the resource is gone. If the new environment turns out not to work before step 2, stop there: re-enable `deploy-dev` and set the variables back from the snapshot above.
+
+## 5 · Afterwards
+
+Close #588 when section 3 passes. The new environment's runbook (AIV-P1-130, #589) replaces the dev sections of `infra/README.md`. Still open on #588: the read-only inventory script and its test (the commands in precondition 4 stand in for it).
