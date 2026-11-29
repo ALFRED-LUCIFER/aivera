@@ -112,9 +112,6 @@ function Radar({ rows }: { rows: readonly NeedRow[] }) {
         // Lines are 16 apart and centred on the axis; above the centre they grow upward, away from the rings.
         const first = y + 5 - (lines.length - 1) * (y < RADAR.cy ? 16 : y > RADAR.cy ? 0 : 8);
         const anchor = side === 0 ? 'middle' : side > 0 ? 'start' : 'end';
-        // The focus ring's box, from the lines' length at the label's 13 px (about 7.2 px a character).
-        const width = Math.max(...lines.map((line) => line.length)) * 7.2 + 8;
-        const left = anchor === 'middle' ? x - width / 2 : anchor === 'start' ? x - 4 : x - width + 4;
         return (
           <g
             key={row.competencyId}
@@ -123,19 +120,9 @@ function Radar({ rows }: { rows: readonly NeedRow[] }) {
             aria-label={row.name}
             // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the axis label is reachable so its full name is announced (AIV-P1-172)
             tabIndex={0}
-            className="group outline-none"
+            className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
             <title>{row.name}</title>
-            <rect
-              x={left}
-              y={first - 14}
-              width={width}
-              height={lines.length * 16 + 6}
-              rx="4"
-              fill="none"
-              strokeWidth="2"
-              className="stroke-transparent group-focus-visible:stroke-focus"
-            />
             <text
               // Logical anchors would flip with the page's direction; the chart's geometry does not.
               textAnchor={anchor}
