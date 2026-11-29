@@ -34,7 +34,7 @@ var alerts = [
     name: 'alert-${brand}-web-readiness-${env}'
     description: 'Web readiness probe failing (/api/ready answered 5xx)'
     severity: 1
-    // Fifteen-minute evaluation, about $0.50 a month. The app scales to zero, so no replica means no probe and no alert.
+    // Fifteen-minute evaluation, about $0.50 a month. One web replica always runs (AIV-P1-189), so a missing probe signal means the app is down.
     frequency: 'PT15M'
     query: 'requests | where name == "GET /api/ready" and toint(resultCode) >= 500'
   }

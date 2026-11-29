@@ -1,4 +1,4 @@
-// AIV-P0-005: the Credalent web app in its environment's external Container Apps environment cae-credalent-<env> (ADR-017). Consumption, scale to zero.
+// AIV-P0-005: the Credalent web app in its environment's external Container Apps environment cae-credalent-<env> (ADR-017). Consumption, one replica always on (AIV-P1-189).
 // shortcut: no Front Door and no custom domain in dev; the public default FQDN serves it. Front Door, a dev host and portfolio subdomains come with the launch epic AIV-P5-E03 (#34)
 param env string
 param brand string
@@ -157,7 +157,8 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = {
           ]
         }
       ]
-      scale: { minReplicas: 0, maxReplicas: 1 }
+      // One replica always runs: scaling to zero made the first click after 5 idle minutes wait on a cold start (owner, 30 Nov 2026).
+      scale: { minReplicas: 1, maxReplicas: 1 }
     }
   }
 }
