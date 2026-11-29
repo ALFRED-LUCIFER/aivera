@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { inListOrder, parseView, rowAction, sameDay, startable, type InterviewRow } from './interviews.ts';
+import {
+  inListOrder,
+  parseView,
+  rowAction,
+  sameDay,
+  startable,
+  withNextRounds,
+  type InterviewRow,
+} from './interviews.ts';
 
 describe('rowAction (AIV-P2-002: action per status)', () => {
   it('an interview in progress opens its scorecard', () => {
@@ -23,6 +31,35 @@ describe('rowAction (AIV-P2-002: action per status)', () => {
 
   it.each(['to_schedule', 'completed', 'cancelled'] as const)('%s offers nothing', (status) => {
     expect(rowAction({ id: 'i1', status, dueDays: null })).toBeNull();
+  });
+});
+
+/** A completed row of the job "j1" (AIV-P2-096). */
+const held = (over: Partial<InterviewRow>) =>
+  ({
+    id: 'i1',
+    applicationId: 'a1',
+    jobId: 'j1',
+    round: 1,
+    status: 'completed',
+    nextRound: null,
+    ...over,
+  }) as InterviewRow;
+
+describe('withNextRounds (AIV-P2-096)', () => {
+  it("offers the plan's next round by name, unless that round or a later one is planned, or the plan ends", () => {
+    const plans = new Map([['j1', ['Screen', null, 'Panel']]]);
+    const first = held({});
+    const last = held({ id: 'i3', applicationId: 'a3', round: 3 });
+    const planned = held({ id: 'i4', applicationId: 'a4' });
+    const rows = [first, last, planned, held({ id: 'i5', applicationId: 'a4', round: 2, status: 'to_schedule' })];
+    expect(withNextRounds([first, last, planned], rows, plans).map((r) => r.nextRound)).toEqual([
+      { round: 2, name: null },
+      null,
+      null,
+    ]);
+    // No plan read (a member who cannot plan rounds): nothing is offered.
+    expect(withNextRounds([first], [first], new Map())[0]?.nextRound).toBeNull();
   });
 });
 

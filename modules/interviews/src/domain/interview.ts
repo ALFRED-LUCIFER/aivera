@@ -89,6 +89,7 @@ const MESSAGES = {
   // Round plans (AIV-P2-095).
   round_not_in_plan: "This round is not in the job's interview plan.",
   round_in_use: 'A round that already has interviews cannot be removed from the plan.',
+  next_round_planned: 'The next round is already planned for this candidate.',
   interviewer_not_on_job: 'The interviewer must be an active member who can see this job.',
   status_move: 'This interview cannot move to that status.',
   // Scheduling (AIV-P2-007).

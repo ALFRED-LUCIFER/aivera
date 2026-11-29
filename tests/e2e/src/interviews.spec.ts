@@ -98,7 +98,8 @@ test('Scenario: Completed tab and summary, by keyboard', async ({ page }) => {
   await expect(table.locator('tbody tr')).toHaveCount(1);
   const cells = row(page, 'Sara Al Qahtani').getByRole('cell');
   await expect(cells.nth(4)).toHaveText('Completed');
-  await expect(cells.nth(6)).toHaveText('');
+  // AIV-P2-096: AP plans interviews, and the job's plan has a Round 2.
+  await expect(cells.nth(6)).toHaveText('Plan Round 2');
   // The count states its basis (AGENTS.md 1.7).
   await expect(page.getByText('1 interview completed with 1 person across 1 job so far.')).toContainText('Observed');
 });

@@ -356,6 +356,32 @@ describe('Round plans (AIV-P2-095)', () => {
     );
   });
 
+  it('plans the next round of a held interview once, from the job plan (AIV-P2-096)', async () => {
+    const rana = await apply(w1, seniorAi.jobId, 'Rana Khoury');
+    const { interviewId: held } = await as(AYESHA, w1, (ctx) =>
+      interviews.createInterview(ctx, { applicationId: rana, round: 1, interviewerUserId: AYESHA, competencyIds: [] }),
+    );
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute(sql`update interviews.interview set status = 'completed' where id = ${held}`),
+    );
+    const { interviewId: next } = await as(AYESHA, w1, (ctx) => interviews.planNextRound(ctx, held));
+    expect(await as(AYESHA, w1, (ctx) => interviews.getInterview(ctx, next))).toMatchObject({
+      applicationId: rana,
+      round: 2,
+      roundName: 'Systems',
+      status: 'to_schedule',
+      competencyIds: [idOf('Cost and reliability')],
+    });
+    await expect(as(AYESHA, w1, (ctx) => interviews.planNextRound(ctx, held))).rejects.toEqual(
+      new InterviewError('next_round_planned'),
+    );
+    await expect(as(LINA, w1, (ctx) => interviews.planNextRound(ctx, held))).rejects.toThrow(ForbiddenError);
+    // Later scenarios read W1 with no completed interview.
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute(sql`update interviews.interview set status = 'cancelled' where id = ${held}`),
+    );
+  });
+
   // SAFETY: mutation check: ran the select below with RLS disabled on interviews.round_plans (`alter table ... no force row level security; disable row level security`) -> this test failed (W1's plans came back)
   it("RLS alone: W2 reads none of W1's plans with no WHERE clause, and W1's job is not found from W2", async () => {
     expect([...(await plans(w2))]).toEqual([]);

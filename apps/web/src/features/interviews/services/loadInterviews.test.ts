@@ -20,7 +20,13 @@ vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: (fn: (c: typeof ctx) => Promise<unknown>) => fake.workspace(fn),
   getWorkspaces: () => ({ getMembership: fake.membership, listMembers: fake.members }),
 }));
-vi.mock('@/server/interviews', () => ({ getInterviews: () => ({ listInterviews: fake.list }) }));
+vi.mock('@/server/interviews', () => ({
+  getInterviews: () => ({
+    listInterviews: fake.list,
+    // AIV-P2-096: every job plans two rounds, the second named.
+    getRoundPlan: async () => ({ rounds: [{ name: null }, { name: 'Technical' }], source: 'job' }),
+  }),
+}));
 vi.mock('@/server/intake', () => ({ getIntake: () => ({ listApplicationsForJob: fake.applicants }) }));
 vi.mock('@/server/jobs', () => ({
   getApprovedRubricReads: () => ({ approvedRubric: fake.rubric }),
@@ -132,6 +138,9 @@ describe('loadInterviews', () => {
         status: 'in_progress',
         dueDays: null,
         competencies: ['Retrieval and evaluation', 'Cost and reliability'],
+        applicationId: 'a-daniel',
+        jobId: 'j-ai',
+        nextRound: null,
       },
       {
         id: 'i2',
@@ -146,6 +155,9 @@ describe('loadInterviews', () => {
         status: 'scorecard_due',
         dueDays: 2,
         competencies: [],
+        applicationId: 'a-anjali',
+        jobId: 'j-ai',
+        nextRound: null,
       },
     ]);
     expect(data).toMatchObject({ completed: [], people: 0, jobs: 0 });

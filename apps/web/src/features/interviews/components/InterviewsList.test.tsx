@@ -36,6 +36,9 @@ const row = (over: Partial<InterviewRow>): InterviewRow => ({
   status: 'in_progress',
   dueDays: null,
   competencies: ['Retrieval and evaluation', 'Cost and reliability'],
+  nextRound: null,
+  applicationId: 'a1',
+  jobId: 'j1',
   ...over,
 });
 const daniel = row({});
@@ -72,6 +75,7 @@ const ready = (over: Partial<Extract<InterviewsListView, { status: 'ready' }>> =
   jobs: 0,
   schedule: null,
   start: { pending: false, onStart: () => {} },
+  planNext: { pending: false, outcome: null, onPlan: () => {} },
   ...over,
 });
 
@@ -216,6 +220,24 @@ describe('Scenario: Completed tab and summary', () => {
     cleanup();
     show(ready());
     expect(screen.queryByText(/so far\.$/)).toBeNull();
+  });
+});
+
+describe('Scenario: Plan the next round (AIV-P2-096)', () => {
+  it('a completed interview with a next round on the plan offers it by name, and reports which', async () => {
+    const onPlan = vi.fn();
+    const held = row({ status: 'completed', nextRound: { round: 2, name: 'Technical' } });
+    show(
+      ready({
+        view: 'completed',
+        rows: [held, { ...anjali, status: 'completed' }],
+        planNext: { pending: false, outcome: null, onPlan },
+      }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Plan Technical for Daniel Novak' }));
+    expect(onPlan).toHaveBeenCalledWith('i1');
+    // None on the plan, or already planned: nothing is offered.
+    expect(screen.getAllByRole('button', { name: /^Plan / })).toHaveLength(1);
   });
 });
 

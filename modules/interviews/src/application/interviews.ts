@@ -54,6 +54,8 @@ export type InterviewStore = {
     updatedBy: string;
     updatedAt: Date;
   }): Promise<void>;
+  /** Every interview of one application, any status. */
+  forApplication(workspaceId: string, applicationId: string): Promise<Interview[]>;
   /**
    * The highest round any interview of the job is in, or with `jobId` null any interview of a job with no plan of its
    * own (those run on the default); 0 with none.
@@ -122,7 +124,13 @@ export type ScheduleResult = { status: 'scheduled' } | { status: 'clash'; clashA
 export type InterviewFilter = 'ongoing' | 'completed';
 
 /** A job's plan or the workspace default, and where it comes from: its own row, the workspace default or built in. */
-export type RoundPlanView = { rounds: RoundPlan; source: 'job' | 'workspace' | 'built_in' };
+type PlanSource = { rounds: RoundPlan; source: 'job' | 'workspace' | 'built_in' };
+
+/**
+ * A job's plan or the workspace default, where it comes from, and how many of its first rounds already have
+ * interviews (AIV-P2-096): those rounds' places are what held interviews are numbered by, so the editor keeps them.
+ */
+export type RoundPlanView = PlanSource & { roundsInUse: number };
 
 /** An interview with its scorecard draft, for a member who may see the interview. */
 export type Scorecard = {
@@ -180,7 +188,7 @@ export function interviewUseCases(ports: Ports) {
    * The plan a job uses: its own, else the workspace default, else the built-in one; with `jobId` null, the default.
    * Read in the caller's transaction; the caller has authorised it.
    */
-  async function planFor(ctx: WorkspaceContext, jobId: string | null): Promise<RoundPlanView> {
+  async function planFor(ctx: WorkspaceContext, jobId: string | null): Promise<PlanSource> {
     const store = storeFor(ctx.tx);
     const own = jobId && (await store.findPlan(ctx.workspaceId, jobId));
     if (own) return { rounds: own, source: 'job' };
@@ -188,7 +196,7 @@ export function interviewUseCases(ports: Ports) {
     return workspace ? { rounds: workspace, source: 'workspace' } : { rounds: BUILT_IN_PLAN, source: 'built_in' };
   }
 
-  return {
+  const useCases = {
     /**
      * A job's interview rounds (AIV-P2-095) for anyone who may see its interviews; with `jobId` null the workspace
      * default, for admins (`workspace.settings`). Null for a job the context cannot see.
@@ -196,12 +204,15 @@ export function interviewUseCases(ports: Ports) {
     async getRoundPlan(ctx: WorkspaceContext, jobId: string | null): Promise<RoundPlanView | null> {
       if (jobId === null) {
         await authorize(ctx, 'workspace.settings');
-        return planFor(ctx, null);
+      } else {
+        const job = await jobResource(ctx, jobId);
+        if (!job) return null;
+        await authorize(ctx, 'interview.view', job);
       }
-      const job = await jobResource(ctx, jobId);
-      if (!job) return null;
-      await authorize(ctx, 'interview.view', job);
-      return planFor(ctx, jobId);
+      return {
+        ...(await planFor(ctx, jobId)),
+        roundsInUse: await storeFor(ctx.tx).highestRound(ctx.workspaceId, jobId),
+      };
     },
 
     /**
@@ -228,6 +239,8 @@ export function interviewUseCases(ports: Ports) {
           if (!chosen.every((id) => inRubric.has(id))) throw new InterviewError('competency_not_in_rubric');
         }
       }
+      // shortcut: a round is its place in the plan, so only the count of rounds in use is checked here; the editor offers
+      // no Remove or Move on those rounds (`roundsInUse`). Give rounds an identity if a client other than the editor saves.
       // SAFETY: with no job, the interviews of every job with no plan of its own, which run on the default.
       // shortcut: the highest round is read before the plan is written (read committed), so an interview planned in a
       // round removed at the same moment can outlive it; take an advisory lock on the job in both paths if it is seen.
@@ -239,6 +252,34 @@ export function interviewUseCases(ports: Ports) {
         rounds,
         updatedBy: ctx.userId,
         updatedAt: now(),
+      });
+    },
+
+    /**
+     * The next round of a held interview (AIV-P2-096): the same application in the round after it on the job's plan,
+     * with the member as interviewer until it is scheduled and the round's competencies (`createInterview`). Admins
+     * and recruiters on the job. Refused once the application has an interview in that round or a later one, so a
+     * double click plans one. Contacts nobody and changes no stage: the hiring owner's decision does (AGENTS.md 1.5).
+     */
+    async planNextRound(ctx: WorkspaceContext, interviewId: string): Promise<{ interviewId: string }> {
+      const interview = await storeFor(ctx.tx).find(ctx.workspaceId, interviewId);
+      const job = interview && (await jobResource(ctx, interview.jobId));
+      if (!interview || !job) throw new InterviewError('interview_not_found');
+      await authorize(ctx, 'interview.schedule', job);
+      if (interview.status !== 'completed') throw new InterviewError('interview_not_held');
+      // shortcut: an application the hiring owner has decided on (not advanced, or past this round) can still be
+      // planned a round; nobody is contacted, so it only adds work. Read intake's stage here when a decision closes one.
+      const next = interview.round + 1;
+      // shortcut: two concurrent requests can both pass this read and plan the round twice; lock the application's
+      // interviews (or add a unique index once panel rounds of several interviewers are modelled) if that is seen.
+      const later = (await storeFor(ctx.tx).forApplication(ctx.workspaceId, interview.applicationId)).some(
+        (other) => other.status !== 'cancelled' && other.round >= next,
+      );
+      if (later) throw new InterviewError('next_round_planned');
+      return useCases.createInterview(ctx, {
+        applicationId: interview.applicationId,
+        round: next,
+        interviewerUserId: ctx.userId,
       });
     },
 
@@ -409,4 +450,5 @@ export function interviewUseCases(ports: Ports) {
       await storeFor(ctx.tx).deleteAll(ctx.workspaceId);
     },
   };
+  return useCases;
 }

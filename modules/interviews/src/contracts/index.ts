@@ -122,7 +122,8 @@ export interface InterviewsContract {
   /**
    * A job's interview rounds (AIV-P2-095): its own plan, else the workspace default, else three built-in rounds. For
    * anyone who may see the job's interviews (`interview.view`); null for a job the context cannot see. With `jobId`
-   * null, the workspace default, for admins (`workspace.settings`).
+   * null, the workspace default, for admins (`workspace.settings`). `roundsInUse`: the highest round the job's interviews
+   * are in (for the default, those of jobs with no plan of their own), the rounds the editor keeps in place (AIV-P2-096).
    */
   getRoundPlan(ctx: WorkspaceContext, jobId: string | null): Promise<RoundPlanView | null>;
   /**
@@ -132,6 +133,13 @@ export interface InterviewsContract {
    * of the jobs with no plan of their own); `ForbiddenError`.
    */
   saveRoundPlan(ctx: WorkspaceContext, jobId: string | null, rounds: RoundPlan): Promise<void>;
+  /**
+   * Plans the round after a completed interview, on the job's plan, for the same application (AIV-P2-096), with the
+   * member as interviewer and no time. Admins and recruiters on the job. Throws `InterviewError` `interview_not_found`,
+   * `interview_not_held` (not completed), `next_round_planned` (that round or a later one exists), `round_not_in_plan`
+   * (it was the plan's last round); `ForbiddenError`.
+   */
+  planNextRound(ctx: WorkspaceContext, interviewId: string): Promise<{ interviewId: string }>;
   /**
    * Gives a `to_schedule` interview its time and interviewer, and writes `InterviewScheduled.v1` (AIV-P2-007). Contacts
    * nobody. When the interviewer has another scheduled or running interview within the hour it returns `clash` and
