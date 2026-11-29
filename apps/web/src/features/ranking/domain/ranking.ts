@@ -46,9 +46,12 @@ export type CandidateRow = {
   fileName?: string;
 };
 
-/** The name a row shows: the person's, else the CV's file name until a name is read, else `unnamed`. */
-export const rowName = (row: Pick<CandidateRow, 'name' | 'fileName'>, unnamed: string) =>
-  row.fileName ?? row.name ?? unnamed;
+/**
+ * The name a row shows: `notRead` ("Name not read yet") while its CV's name is unread, never the file name, which is
+ * the row's secondary line only (AIV-P1-172); else the person's, else `unnamed`.
+ */
+export const rowName = (row: Pick<CandidateRow, 'name' | 'fileName'>, unnamed: string, notRead: string) =>
+  row.fileName ? notRead : (row.name ?? unnamed);
 
 /** Rows whose CV is being read or assessed: "Assessing N CVs", and the page refreshes itself meanwhile. */
 export const inProgress = (rows: CandidateRow[]) =>
@@ -185,7 +188,8 @@ export function filterRows(rows: CandidateRow[], { query, stage, missing }: Rank
   const q = query.trim().toLocaleLowerCase();
   return rows.filter(
     (row) =>
-      (!q || rowName(row, '').toLocaleLowerCase().includes(q)) &&
+      // The file name stands in for an unread name in the search, as on the row's secondary line.
+      (!q || (row.fileName ?? row.name ?? '').toLocaleLowerCase().includes(q)) &&
       (!stage || row.stage === stage) &&
       (!missing || (row.score?.missing.includes(missing) ?? false)),
   );

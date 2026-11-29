@@ -897,7 +897,7 @@ describe('Feature: CV reading status (AIV-P1-165 §7)', () => {
   it('"Try again" re-runs that CV only, then refreshes the page', async () => {
     fake.retry.mockResolvedValueOnce({ ok: true });
     showRanking(six);
-    await userEvent.click(screen.getByRole('button', { name: 'Try again for cv-c.pdf' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again for Name not read yet' }));
     expect(fake.retry).toHaveBeenCalledWith({ kind: 'cv', sourceId: SOURCE });
     expect(fake.refresh).toHaveBeenCalled();
   });

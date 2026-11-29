@@ -158,7 +158,7 @@ describe('Scenario Outline: Need versus proven', () => {
     [1, 2, 2, '1 short, claimed', 'warn'],
     [1, 1, 3, '2 short', 'warn'],
     // AIV-P1-172 "The badge matches the striped bar".
-    // SAFETY: mutation check: `claimed > proven &&` removed from the partly branch -> the proven 1, claimed 1, needed 4 row failed
+    // SAFETY: mutation check: `claimed > proven` check removed from the partly branch -> the proven 1, claimed 1, needed 4 row failed
     [1, 1, 4, '3 short', 'warn'],
     [1, 3, 4, '3 short, partly claimed', 'warn'],
     [1, 4, 4, '3 short, claimed', 'warn'],

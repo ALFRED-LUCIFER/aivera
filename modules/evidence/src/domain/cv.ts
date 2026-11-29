@@ -129,6 +129,9 @@ export const CV_LIMIT = 'CV statement only; nothing to inspect yet.';
  * the profile but never mapped to a competency (`isSkillMention`), so it never widens a claimed range or becomes an
  * evidence request item.
  */
+// Stored discriminator: never reword. `isSkillMention` compares stored items' limit with it, so a new wording would map
+// every skill stored before it again (domain/cv.test.ts pins it).
+// shortcut: the skill flag is the limit text, not a column; add an item kind column if another kind needs one.
 export const CV_SKILL_LIMIT = 'Skill listed on the CV; a mention, not a claim to prove.';
 /** True for a CV item that is a skills-list token: the mapping leaves it out (AIV-P1-172). */
 export const isSkillMention = (item: { limit: string }) => item.limit === CV_SKILL_LIMIT;

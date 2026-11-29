@@ -299,7 +299,8 @@ export function RankingTable({
             selectedIds: selection.selectedIds,
             onSelectedIdsChange: selection.onSelectedIdsChange,
             allLabel: t('bulk.selectAll', { count: ready?.rows.length ?? 0 }),
-            rowLabel: (row: CandidateRow) => t('bulk.selectRow', { name: rowName(row, t('unnamed')) }),
+            rowLabel: (row: CandidateRow) =>
+              t('bulk.selectRow', { name: rowName(row, t('unnamed'), t('nameNotRead')) }),
           },
         })}
         emptyMessage={ready && ready.total > 0 ? t('emptyFiltered') : t('empty')}
@@ -471,7 +472,7 @@ function NameCell({
 }) {
   const t = useTranslations('ranking');
   // An unread CV's file name is not a person's name (AIV-P1-172): it is the secondary line, on the page only.
-  const name = row.fileName ? t('nameNotRead') : rowName(row, t('unnamed'));
+  const name = rowName(row, t('unnamed'), t('nameNotRead'));
   return (
     <>
       {jobId ? (

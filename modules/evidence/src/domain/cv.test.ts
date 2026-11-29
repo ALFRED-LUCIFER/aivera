@@ -2,8 +2,10 @@ import { detectUnusualContent } from '@credalent/ai';
 import { describe, expect, it } from 'vitest';
 import {
   cvClaims,
+  CV_SKILL_LIMIT,
   hiddenText,
   inSource,
+  isSkillMention,
   looksLike,
   mergeNotes,
   nameFromCv,
@@ -180,6 +182,15 @@ describe('skill repair', () => {
     expect(restoreSkills('Built services with Python, Go, and Rust for payments', ['Python', 'Go'])).toEqual([]);
     expect(restoreSkills(text, ['Python', 'PyTorch']).map((s) => s.value)).not.toContain('Arabic');
     expect(restoreSkills('Python, Rust and Go', ['Python', 'Rust']).map((s) => s.value)).toEqual(['Go']);
+  });
+});
+
+describe('the skill mention discriminator (AIV-P1-172)', () => {
+  // Stored with every skill item and compared by the mapping: changing it would map stored skills again.
+  it('is pinned, and only it marks a skill mention', () => {
+    expect(CV_SKILL_LIMIT).toBe('Skill listed on the CV; a mention, not a claim to prove.');
+    expect(isSkillMention({ limit: CV_SKILL_LIMIT })).toBe(true);
+    expect(isSkillMention({ limit: 'CV statement only; nothing to inspect yet.' })).toBe(false);
   });
 });
 

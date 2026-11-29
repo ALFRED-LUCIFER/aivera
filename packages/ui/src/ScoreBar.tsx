@@ -111,9 +111,9 @@ export type NeedVsProvenBarProps = {
   shortLabel: (short: number, claimed: boolean) => string;
   /**
    * "3 short, partly claimed" when claims narrow the gap without closing it, from i18n (AIV-P1-172), so the badge
-   * matches the striped bar. Without it such a row reads as `shortLabel(short, false)`.
+   * matches the striped bar.
    */
-  partlyLabel?: (short: number) => string;
+  partlyLabel: (short: number) => string;
   unavailableLabel: string;
 };
 
@@ -146,7 +146,7 @@ export function NeedVsProvenBar(p: NeedVsProvenBarProps) {
         ? { ok: true, icon: check, label: p.meetsLabel }
         : claimed >= needed
           ? { ok: false, icon: clock, label: p.shortLabel(short, true) }
-          : claimed > proven && p.partlyLabel
+          : claimed > proven
             ? { ok: false, icon: gap, label: p.partlyLabel(short) }
             : { ok: false, icon: gap, label: p.shortLabel(short, false) };
   const pct = (n: number) => (n / LEVELS) * 100;

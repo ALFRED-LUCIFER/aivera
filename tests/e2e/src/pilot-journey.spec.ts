@@ -266,12 +266,15 @@ test('The whole pilot path, in light and dark with axe clean, and nothing is sen
   const submit = page.getByRole('button', { name: t('scorecard.submit') });
   // The autosave disables Submit while it saves.
   await expect(submit).toBeEnabled();
+  // One competency rated of the job's scoring guide: the rest stay gaps once the person confirms it (AIV-P1-172).
+  const competencies = await page.getByRole('radiogroup', { name: /^Your assessment/ }).count();
+  expect(competencies).toBeGreaterThan(1);
   await submit.click();
+  await expect(page.getByRole('alert').filter({ hasText: t('scorecard.unrated.submitAnyway') })).toContainText(
+    t('scorecard.unrated.ask', { count: competencies - 1, of: competencies }),
+  );
+  await page.getByRole('button', { name: t('scorecard.unrated.submitAnyway') }).click();
   const submitted = page.getByRole('status').filter({ hasText: t('scorecard.outcome.updated', { name: ASSESSED[0] }) });
-  // Competencies left unrated stay gaps once the person confirms it (AIV-P1-172).
-  const anyway = page.getByRole('button', { name: t('scorecard.unrated.submitAnyway') });
-  await expect(anyway.or(submitted)).toBeVisible();
-  if (await anyway.isVisible()) await anyway.click();
   await expect(submitted).toBeVisible();
   await expectAccessibleInBothThemes(page);
 
