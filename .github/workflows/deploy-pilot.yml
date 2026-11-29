@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGES: ghcr.io/alfred-lucifer/aivera
+  IMAGES: ghcr.io/alfred-lucifer/credalent
   RG: rg-credalent-pilot
   WEB: ca-credalent-web-pilot
   WORKER: ca-credalent-worker-pilot

@@ -38,11 +38,11 @@ The back end is a modular monolith ([ADR-002](../adr/ADR-002-repository-layout.m
 - **The candidate-account link lives in `candidate-accounts`.** The account belongs to the person; recruiter-side modules (`candidates`, `intake`, `evidence`) never store an account id. Erasure reaches each linked workspace as an event carrying opaque workspace and candidate ids.
 - Only apps import `@credalent/<m>/composition`.
 
-## Tracing across the outbox ([AIV-P0-018](https://github.com/ALFRED-LUCIFER/aivera/issues/50))
+## Tracing across the outbox ([AIV-P0-018](https://github.com/ALFRED-LUCIFER/credalent/issues/50))
 
 Each worker message is handled in a trace of its own, linked to the span that wrote it (AIV-P1-165). The outbox envelope carries `correlationId`: the W3C `traceparent` of the span active when the event is written (`propagation.inject`). The relay starts its span with it as parent (`propagation.extract`), so the send belongs to the trace that wrote the event; the worker handler starts a new trace with it as a span link, so one message's log lines share a trace id with no other message's, and the server action or handler that caused it is one link away. It holds trace and span ids only, never personal data. Built and tested: the outbox half in `tests/integration/src/outbox.test.ts` (AIV-P0-014), the worker handler half in `tests/integration/src/worker.test.ts` (AIV-P0-015).
 
-## Events through the outbox ([AIV-P0-014](https://github.com/ALFRED-LUCIFER/aivera/issues/46))
+## Events through the outbox ([AIV-P0-014](https://github.com/ALFRED-LUCIFER/credalent/issues/46))
 
 - **Publish.** The module defines its event in its contracts as `{ type: 'Name.v1', payload: z.strictObject({ …ids }) }` (`EventDefinition` from `@credalent/db`). Strict, so a field the schema does not name, such as an email, is refused. It calls `enqueue(tx, outbox, event, { workspaceId, payload, dedupeKey, occurredAt })` in the same transaction as the change, so a rollback leaves no event. The same `dedupeKey` in a workspace is written once.
 - **Each module owns `<m>.outbox`.** Export `outboxTable(<m>)` from the module's `schema.ts`, generate the migration, and add the custom migration that `outboxTable` documents (FORCE row-level security and the grants below). See `modules/candidates` (migrations 0002 and 0003).
@@ -51,7 +51,7 @@ Each worker message is handled in a trace of its own, linked to the span that wr
 - **Delivery is at least once.** A relay that crashes after a send and before its commit sends the event again with the same message id. Dev runs Service Bus Basic, which has no duplicate detection, so consumers deduplicate on the message id in their inbox (AIV-P0-015).
 - **The relay's own role, `aivera_relay`.** The relay reads every workspace's events, so it cannot run as `aivera_app` under the tenant policy. A role that bypasses RLS is ruled out (ADR-005 point 4), and so is `SET ROLE` from the app role, which would let the web app do the same. Each outbox therefore carries two named policies for `aivera_relay` only: `outbox_relay_read` (SELECT) and `outbox_relay_mark` (UPDATE). The role is granted `SELECT` and `UPDATE (attempts, next_attempt_at, sent_at)` on outbox tables and nothing else: it cannot read a person or change a payload. `aivera_app` loses `UPDATE` and `DELETE` on the outbox, so app code cannot suppress an event. In Azure the role maps to its own managed identity, `id-aivera-relay-dev`.
 
-## Consumers in the worker host ([AIV-P0-015](https://github.com/ALFRED-LUCIFER/aivera/issues/47))
+## Consumers in the worker host ([AIV-P0-015](https://github.com/ALFRED-LUCIFER/credalent/issues/47))
 
 - **Handlers.** A consuming module exports a `Handler` (`@credalent/db/consumer`) per event type from its infrastructure: `{ event, inbox, consumer, handle(tx, payload, envelope) }`. `apps/backend/worker/src/main.ts` lists each queue's handlers in `CONSUMERS`.
 - **Each consuming module owns `<m>.inbox`.** Export `inboxTable(<m>)` from its `schema.ts`, generate the migration, and add a custom one with `FORCE ROW LEVEL SECURITY`. The wrapper inserts `(consumer, message id)` in the envelope's workspace transaction, before the handler; a duplicate delivery finds the row and is completed without work, and a failed handler rolls the row back with its work.

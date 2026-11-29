@@ -22,7 +22,6 @@ export const KEPT: readonly (readonly [RegExp, string])[] = [
     'live Bicep deployment, action group, Entra app registration, secret description or role-id seed on dev',
   ],
   [/^aivera(?:dev|recruiters)$/, 'live Entra External ID tenant subdomain'],
-  [/^(?:ALFRED-LUCIFER|alfred-lucifer|owner)\/aivera$/i, 'GitHub repository and container registry path (owner-owned)'],
   [/^seed\.aivera\.example$/, 'seed issuer: seeded identities on dev are keyed by it'],
   [
     /^aivera notifications (?:seal|recipient hash) v1$/,
@@ -78,5 +77,17 @@ describe('Scenario: No user-visible "Aivera" remains (AIV-P0-035)', () => {
 
   it('every kept entry states its reason', () => {
     for (const [, reason] of KEPT) expect(reason.length).toBeGreaterThan(20);
+  });
+});
+
+describe('Scenario: No stale repository name in tracked files (AIV-P5-029)', () => {
+  // SAFETY: mutation check: set IMAGES back to ghcr.io/alfred-lucifer/aivera in deploy-dev.yml -> this test failed
+  it('nothing outside the ADRs names the old ALFRED-LUCIFER/aivera repository or its OIDC subject', () => {
+    const stale = tracked()
+      .filter((file) => !file.startsWith('docs/adr/') && !SKIP.some((p) => p.test(file)))
+      .filter((file) =>
+        /(?:alfred-lucifer|\$owner)\/aivera|\/aivera@1462479700/i.test(readFileSync(join(repoRoot, file), 'utf8')),
+      );
+    expect(stale).toEqual([]);
   });
 });
