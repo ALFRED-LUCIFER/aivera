@@ -4,10 +4,11 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useDirectUpload } from '@/features/files';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import {
+  addedOf,
   completeMapping,
   isWaiting,
-  peopleOf,
   POLL_MS,
+  type Added,
   type SheetActionError,
   type SheetField,
   type SheetImportView,
@@ -25,16 +26,19 @@ export function useSheetImportController(jobId: string, view: SheetImportView | 
   const router = useRouter();
   const started = useRef<string | null>(null);
   const [mapping, setMapping] = useState(view?.mapping ?? null);
-  const [mappingOf, setMappingOf] = useState(view?.id);
+  // The import and its step: the header row arrives with `mapping` after `reading` (AIV-P1-172), so a step change on a
+  // refresh reseeds the proposal too, not only another import.
+  const step = view && `${view.id}:${view.status}`;
+  const [mappingOf, setMappingOf] = useState(step);
   const [confirmed, setConfirmed] = useState(false);
   // Counted before adding: once added, the stored import no longer holds its rows (AGENTS.md 1.9).
-  const [added, setAdded] = useState<number | null>(null);
+  const [added, setAdded] = useState<Added | null>(null);
   const [error, setError] = useState<SheetActionError | null>(null);
   const [pending, startTransition] = useTransition();
 
-  // Another import (or the first read of one) arrived: start from its proposed mapping and an unticked box.
-  if (view?.id !== mappingOf) {
-    setMappingOf(view?.id);
+  // Another import, or another step of this one, arrived: start from its mapping and an unticked box.
+  if (step !== mappingOf) {
+    setMappingOf(step);
     setMapping(view?.mapping ?? null);
     setConfirmed(false);
   }
@@ -90,10 +94,10 @@ export function useSheetImportController(jobId: string, view: SheetImportView | 
     /** The preview's confirm: rejects on a refusal, so the preview says nothing changed. */
     async onAdd() {
       if (!view) return;
-      const count = peopleOf(view).length;
+      const outcome = addedOf(view);
       const result = await services.addSheetImport({ sheetImportId: view.id, rightToProcessConfirmed: true });
       if (!result.ok) throw new Error(result.error);
-      setAdded(count);
+      setAdded(outcome);
       router.refresh();
     },
     added,

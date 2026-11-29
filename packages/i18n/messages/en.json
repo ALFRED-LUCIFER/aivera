@@ -1833,6 +1833,8 @@
     "another": "Choose another file",
     "spreadsheet": "Spreadsheet",
     "added": "{count, plural, one {# person added to {title}.} other {# people added to {title}.}} Credalent reads each CV next.",
+    "addedSome": "{count, plural, one {# person added to {title}.} other {# people added to {title}.}} Credalent reads {read, plural, one {# CV} other {# CVs}} next; {missing, plural, one {# has} other {# have}} no CV yet.",
+    "addedNone": "{count, plural, one {# person added to {title}.} other {# people added to {title}.}} None of their CV links could be read; add their CVs.",
     "toCandidates": "See the candidates",
     "mapping": {
       "title": "Match the columns",
@@ -1852,6 +1854,7 @@
     "check": {
       "title": "Check before adding",
       "caption": "{count, plural, one {# person to add} other {# people to add}}",
+      "captionOnJob": "{count, plural, one {# person to add} other {# people to add}} · {onJob} already on this job",
       "row": "Row",
       "name": "Name",
       "email": "Email",
@@ -1875,6 +1878,7 @@
       "missing_name": "Not added: missing name",
       "missing_email": "Not added: missing email",
       "invalid_email": "Not added: email not valid",
+      "on_job": "Already on this job",
       "cv_unreadable": "CV link could not be read"
     },
     "errors": {

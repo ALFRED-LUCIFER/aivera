@@ -20,8 +20,11 @@ import { RIGHT_TO_PROCESS_KEY } from '@/features/add-applicants/domain/addApplic
 import type { DirectUpload } from '@/features/files';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import {
+  addedKey,
   FIELDS,
+  onJobOf,
   peopleOf,
+  type Added,
   type SheetActionError,
   type SheetField,
   type SheetImportView,
@@ -34,6 +37,7 @@ import {
 // - the card's entry on the Bring in candidates page is the session lead's (it links here); this page repeats its copy;
 // - the check before adding is this ticket's part of AIV-P1-102: the people to add with source "Spreadsheet" and each
 //   unusable row by its number only; duplicate merging and "already submitted to this client" stay with AIV-P1-102;
+// - a row whose person is already on this job (AIV-P1-172) is one of those rows, "Already on this job", not a table row;
 // - the confirmation above the add button is AIV-P1-104's, as in "Add applicants".
 
 /** The page's state and handlers, from useSheetImportController. */
@@ -51,8 +55,8 @@ export type SheetImportStepProps = {
   onConfirmedChange: (confirmed: boolean) => void;
   /** Rejects on a refusal, so the preview says nothing changed. */
   onAdd: () => Promise<void>;
-  /** How many people the add just added; null until then (and on a reload: the added import keeps no rows). */
-  added: number | null;
+  /** How many people the add just added, and how many of their CVs are read next; null until then (and on a reload). */
+  added: Added | null;
   onStartOver: () => void;
   pending: boolean;
   error: SheetActionError | null;
@@ -81,7 +85,15 @@ function Step(p: Exclude<Props, { readOnly: true }>) {
   return (
     <>
       {/* Mounted empty on every step, so the message is announced when it arrives (SuccessBanner). */}
-      <SuccessBanner>{added !== null && t('added', { count: added, title: p.jobTitle })}</SuccessBanner>
+      <SuccessBanner>
+        {added !== null &&
+          t(addedKey(added), {
+            count: added.count,
+            read: added.read,
+            missing: added.count - added.read,
+            title: p.jobTitle,
+          })}
+      </SuccessBanner>
       {!view ? (
         <Choose {...p} />
       ) : view.status === 'reading' || view.status === 'fetching' ? (
@@ -195,6 +207,7 @@ function Check(p: Exclude<Props, { readOnly: true }> & { view: SheetImportView }
   const tSheet = useTranslations('sheetImport');
   const tc = useTranslations();
   const people = peopleOf(p.view) as Person[];
+  const onJob = onJobOf(p.view);
   const notes = p.view.rows.flatMap((r): { row: number; message: ReactNode }[] =>
     r.problem !== null
       ? [{ row: r.row, message: tSheet(`problems.${r.problem}`) }]
@@ -213,7 +226,7 @@ function Check(p: Exclude<Props, { readOnly: true }> & { view: SheetImportView }
     <div className="flex flex-col gap-4">
       <h3 className="text-card text-text">{t('title')}</h3>
       <DataTable
-        caption={t('caption', { count: people.length })}
+        caption={onJob ? t('captionOnJob', { count: people.length, onJob }) : t('caption', { count: people.length })}
         columns={columns}
         rows={people}
         getRowId={(r) => String(r.row)}

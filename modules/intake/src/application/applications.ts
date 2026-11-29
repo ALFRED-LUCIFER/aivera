@@ -87,10 +87,15 @@ export type Ports = {
   /** The candidates contract's `findOrCreatePerson`. */
   findOrCreatePerson(ctx: WorkspaceContext, input: FindOrCreatePersonInput): Promise<{ personId: string }>;
   /**
-   * The candidates composition's `displayNamesInWorkspace`: unauthorised, so only `listApplicationsForJob` calls it,
-   * after it authorised the job, with that job's applicants alone.
+   * The candidates composition's `displayNamesInWorkspace`: unauthorised, so only `listApplicationsForJob` and the
+   * sheet import's duplicate check (its emails, AIV-P1-172) call it, after they authorised the job or the member's own
+   * import, with that job's applicants alone.
    */
-  displayNames(tx: Tx, workspaceId: string, personIds: string[]): Promise<{ id: string; displayName: string }[]>;
+  displayNames(
+    tx: Tx,
+    workspaceId: string,
+    personIds: string[],
+  ): Promise<{ id: string; displayName: string; emails: string[] }[]>;
   /** The job and its client, or null when the context cannot see it (the jobs contract's `getJob`, under RLS). */
   jobResource(ctx: WorkspaceContext, jobId: string): Promise<JobResource | null>;
   isSyntheticWorkspace(ctx: WorkspaceContext): Promise<boolean>;

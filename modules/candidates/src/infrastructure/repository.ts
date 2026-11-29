@@ -182,7 +182,7 @@ export function candidateStore(tx: Tx): CandidateStore & MergeStore {
     },
     displayNames(workspaceId, personIds) {
       return tx
-        .select({ id: person.id, displayName: person.displayName })
+        .select({ id: person.id, displayName: person.displayName, emails: person.emails })
         .from(person)
         .where(and(eq(person.workspaceId, workspaceId), inArray(person.id, personIds)));
     },

@@ -101,6 +101,12 @@ export function createIntake(
     authorize,
     jobResource,
     receiveBatch: applications.receiveBatch,
+    // Every address on the record, typed or read from a CV: an applicant from a CV upload has no email identifier.
+    emailsOnJob: async (ctx, jobId) => {
+      const personIds = (await intakeStore(ctx.tx).listForJob(ctx.workspaceId, jobId)).map((r) => r.personId);
+      const people = await displayNames(ctx.tx, ctx.workspaceId, [...new Set(personIds)]);
+      return new Set(people.flatMap((person) => person.emails.map((email) => email.toLowerCase())));
+    },
     isSyntheticWorkspace,
     newId: () => uuidv7(),
     now,
