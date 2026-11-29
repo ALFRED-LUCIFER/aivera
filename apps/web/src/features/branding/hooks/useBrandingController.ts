@@ -46,13 +46,16 @@ export function useBrandingController(saved: Branding, save = saveBranding): Bra
     },
     onLogo(file) {
       edited();
-      void file.arrayBuffer().then((bytes) => {
-        const problem = logoProblem(new Uint8Array(bytes), file.type);
-        setLogoError(problem);
-        if (problem) return upload.reset();
-        setChosen(URL.createObjectURL(file));
-        return upload.onSelect(file);
-      });
+      void file.arrayBuffer().then(
+        (bytes) => {
+          const problem = logoProblem(new Uint8Array(bytes), file.type);
+          setLogoError(problem);
+          if (problem) return upload.reset();
+          setChosen(URL.createObjectURL(file));
+          return upload.onSelect(file);
+        },
+        () => setLogoError('type'),
+      );
     },
     async onSave() {
       if (!name.trim()) return setNameMissing(true);
