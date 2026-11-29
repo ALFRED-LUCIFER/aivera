@@ -29,6 +29,11 @@ me=$(az ad signed-in-user show --query id -o tsv)
 admin=$(az postgres flexible-server microsoft-entra-admin list -g "$rg" -s "$server" --query "[?objectId=='$me'].principalName | [0]" -o tsv)
 [ -n "$admin" ] || { echo "The signed-in user is not a Microsoft Entra admin on $server." >&2; exit 1; }
 host=$(az postgres flexible-server show -g "$rg" -n "$server" --query fullyQualifiedDomainName -o tsv)
+# Each of two environments may use half of what the server lets non-admins open, less 4 for its relay and migrator.
+param() { az postgres flexible-server parameter show -g "$rg" -s "$server" -n "$1" --query value -o tsv; }
+usable=$(( $(param max_connections) - $(param superuser_reserved_connections) - $(param reserved_connections) ))
+app_limit=$(( usable / 2 - 4 ))
+[ "$app_limit" -ge 5 ] || { echo "max_connections leaves only $usable for Credalent: raise the server size." >&2; exit 1; }
 
 template=$(mktemp)
 cleanup() {
@@ -43,11 +48,11 @@ az containerapp job secret set -g "$rg" -n "$job" -o none \
 
 # A job execution template (JSON is valid YAML for --yaml): the SQL travels as an environment variable.
 jq -n --arg sql "$(cat "$sql_file")" --arg host "$host" --arg user "$admin" \
-  --arg app "$app_oid" --arg cicd "$cicd_oid" --arg relay "$relay_oid" --arg db "${brand}_$env" '{containers: [{
+  --arg app "$app_oid" --arg cicd "$cicd_oid" --arg relay "$relay_oid" --arg db "${brand}_$env" --arg limit "$app_limit" '{containers: [{
     name: "bootstrap", image: "postgres:17-alpine",
-    command: ["sh", "-c", "printf %s \"$SQL\" | psql -v ON_ERROR_STOP=1 -v app_oid=\"$APP_OID\" -v cicd_oid=\"$CICD_OID\" -v relay_oid=\"$RELAY_OID\" -v db=\"$DB\""],
+    command: ["sh", "-c", "printf %s \"$SQL\" | psql -v ON_ERROR_STOP=1 -v app_oid=\"$APP_OID\" -v cicd_oid=\"$CICD_OID\" -v relay_oid=\"$RELAY_OID\" -v db=\"$DB\" -v app_limit=\"$APP_LIMIT\""],
     env: [
-      {name: "SQL", value: $sql}, {name: "APP_OID", value: $app}, {name: "CICD_OID", value: $cicd}, {name: "RELAY_OID", value: $relay}, {name: "DB", value: $db},
+      {name: "SQL", value: $sql}, {name: "APP_OID", value: $app}, {name: "CICD_OID", value: $cicd}, {name: "RELAY_OID", value: $relay}, {name: "DB", value: $db}, {name: "APP_LIMIT", value: $limit},
       {name: "PGHOST", value: $host}, {name: "PGUSER", value: $user}, {name: "PGDATABASE", value: "postgres"},
       {name: "PGSSLMODE", value: "verify-full"}, {name: "PGSSLROOTCERT", value: "system"},
       {name: "PGPASSWORD", secretRef: "bootstrap-pg-token"}

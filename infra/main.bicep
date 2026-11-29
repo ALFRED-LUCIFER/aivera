@@ -1,7 +1,8 @@
 // Credalent's environments in UAE North (ADR-017). Non-prod: dev and test in rg-credalent-nonprod, sharing one VNet,
 // PostgreSQL server, Log Analytics workspace and AI resource that both deployments declare identically:
-//   az deployment group create -g rg-credalent-nonprod -n credalent-dev  -f infra/main.bicep -p env=dev  imageTag=<sha> alertEmail=<team address>
-//   az deployment group create -g rg-credalent-nonprod -n credalent-test -f infra/main.bicep -p env=test imageTag=<sha> alertEmail=<team address>
+//   az deployment group create -g rg-credalent-nonprod -n credalent-dev  -p infra/dev.bicepparam
+//   az deployment group create -g rg-credalent-nonprod -n credalent-test -p infra/test.bicepparam
+// One at a time: both write the shared resources, with the same values from the two parameter files.
 // The pilot (AIV-P1-096) is the same template with infra/pilot.bicepparam, in rg-credalent-pilot with its own of each
 // (docs/runbooks/pilot-environment.md). Owner-approved applies only (infra/README.md).
 targetScope = 'resourceGroup'
@@ -48,8 +49,8 @@ param aiServiceAudience string = ''
 
 @description('Address space of the group\'s VNet: non-prod\'s holds dev and test, the pilot\'s its own.')
 param vnetPrefix string = '10.50.0.0/16'
-@description('The PostgreSQL server\'s Burstable size.')
-param postgresSku string = 'Standard_B1ms'
+@description('The PostgreSQL server\'s Burstable size. B1ms is not offered for new servers in UAE North (29 Nov 2026).')
+param postgresSku string = 'Standard_B2ats_v2'
 @description('Days of the server\'s in-region point-in-time backups.')
 param backupRetentionDays int = 7
 
@@ -91,7 +92,7 @@ module network 'modules/network.bicep' = {
 }
 
 module foundation 'modules/foundation.bicep' = {
-  name: '${brand}-foundation'
+  name: '${brand}-foundation-${env}'
   params: {
     env: env
     brand: brand
@@ -106,7 +107,7 @@ module foundation 'modules/foundation.bicep' = {
 
 // The environment's subnet is declared in modules/network.bicep.
 module environment 'modules/environment.bicep' = {
-  name: '${brand}-environment'
+  name: '${brand}-environment-${env}'
   params: {
     env: env
     brand: brand
@@ -119,7 +120,7 @@ module environment 'modules/environment.bicep' = {
 }
 
 module database 'modules/database.bicep' = {
-  name: '${brand}-database'
+  name: '${brand}-database-${env}'
   params: {
     env: env
     brand: brand
@@ -157,7 +158,7 @@ module ai 'modules/ai.bicep' = {
 
 // The Python AI service (AIV-P2-068, ADR-015): internal ingress, called by the web app only.
 module aiService 'modules/ai-service.bicep' = if (!empty(aiServiceAudience)) {
-  name: '${brand}-ai-service'
+  name: '${brand}-ai-service-${env}'
   params: {
     env: env
     brand: brand
@@ -174,7 +175,7 @@ module aiService 'modules/ai-service.bicep' = if (!empty(aiServiceAudience)) {
 }
 
 module web 'modules/web.bicep' = {
-  name: '${brand}-web'
+  name: '${brand}-web-${env}'
   params: {
     env: env
     brand: brand
@@ -204,7 +205,7 @@ module web 'modules/web.bicep' = {
 
 // Service Bus and the outbox relay's identity (AIV-P0-014).
 module messaging 'modules/messaging.bicep' = {
-  name: '${brand}-messaging'
+  name: '${brand}-messaging-${env}'
   params: {
     env: env
     brand: brand
@@ -221,7 +222,7 @@ resource vault 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
 
 // Email through ACS and its delivery reports (AIV-P0-017).
 module communication 'modules/communication.bicep' = {
-  name: '${brand}-communication'
+  name: '${brand}-communication-${env}'
   params: {
     env: env
     brand: brand
@@ -234,7 +235,7 @@ module communication 'modules/communication.bicep' = {
 
 // Blob storage for uploads, and malware scanning when on (AIV-P0-016).
 module storage 'modules/storage.bicep' = {
-  name: 'credalent-storage'
+  name: '${brand}-storage-${env}'
   params: {
     env: env
     location: location
@@ -249,7 +250,7 @@ module storage 'modules/storage.bicep' = {
 
 // The worker host: outbox relay and queue consumers (AIV-P0-015).
 module worker 'modules/worker.bicep' = {
-  name: '${brand}-worker'
+  name: '${brand}-worker-${env}'
   params: {
     env: env
     brand: brand
@@ -277,7 +278,7 @@ module worker 'modules/worker.bicep' = {
 }
 
 module alerts 'modules/alerts.bicep' = {
-  name: '${brand}-alerts'
+  name: '${brand}-alerts-${env}'
   params: {
     env: env
     brand: brand
@@ -290,7 +291,7 @@ module alerts 'modules/alerts.bicep' = {
 }
 
 module deployAccess 'modules/deploy-access.bicep' = {
-  name: '${brand}-deploy-access'
+  name: '${brand}-deploy-access-${env}'
   params: {
     env: env
     brand: brand

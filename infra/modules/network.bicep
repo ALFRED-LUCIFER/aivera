@@ -10,7 +10,7 @@ param brand string
 param group string
 param logAnalyticsName string
 param vnetName string
-@description('The VNet address space; the environment and PostgreSQL subnets are carved from its start.')
+@description('The VNet address space, a /16: a /27 per environment from its start, then PostgreSQL\'s /28 at x.x.1.0.')
 param vnetPrefix string
 param postgresServerName string
 param postgresSku string
@@ -24,6 +24,8 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
     sku: { name: 'PerGB2018' }
     retentionInDays: 30
     // Non-prod stays inside the free 5 GB a month (ADR-017 point 7); the pilot is uncapped so no log is ever dropped.
+    // shortcut: once a day's cap is reached, both environments' logs and the alerts that query them go quiet until
+    // midnight UTC; raise the cap if that happens on a working day.
     workspaceCapping: { dailyQuotaGb: group == 'nonprod' ? json('0.15') : -1 }
   }
 }
@@ -86,7 +88,7 @@ resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
     highAvailability: { mode: 'Disabled' }
     // A server in a delegated subnet has no public endpoint at all (publicNetworkAccess is not set: Azure derives it).
     network: {
-      delegatedSubnetResourceId: vnet.properties.subnets[length(envs)].id
+      delegatedSubnetResourceId: resourceId('Microsoft.Network/virtualNetworks/subnets', vnet.name, 'snet-${brand}-${group}-psql')
       privateDnsZoneArmResourceId: dnsZone.id
     }
     // Entra sign-in only: each environment's login roles map to its managed identities (infra/sql/bootstrap-roles.sql).

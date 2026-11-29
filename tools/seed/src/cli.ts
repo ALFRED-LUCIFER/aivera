@@ -1,5 +1,5 @@
 // pnpm db:seed [--reset]. Connects as DATABASE_URL (the app role, under row-level security) from the environment or
-// .env.local; refused unless APP_ENV is local or dev.
+// .env.local; refused unless APP_ENV is local, dev or test.
 import { createDb } from '@credalent/db/client';
 import { SeedRefused, seedDemo } from './seed.ts';
 

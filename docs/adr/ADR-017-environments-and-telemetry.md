@@ -1,6 +1,6 @@
 # ADR-017: Credalent's own environments in UAE North: non-prod (dev and test on one PostgreSQL server) and pilot
 
-- **Status:** Accepted, 29 Nov 2026, with the owner's written approval on #715. The owner decided the shape that day: one Credalent footprint, everything in UAE North, dev and test sharing one PostgreSQL server, the cheapest tiers, the old dev deleted rather than migrated. The owner's answers to the open questions and the build are AIV-P1-121 (#716).
+- **Status:** Proposed, 29 Nov 2026. The owner decided the shape on 29 Nov 2026: one Credalent footprint, everything in UAE North, dev and test sharing one PostgreSQL server, the cheapest tiers, the old dev deleted rather than migrated. The owner answered the open questions the same day (the last section).
 - **Ticket:** AIV-P1-120 (#579), epic AIV-P1-E12 (#578).
 - **Supersedes:** [ADR-008](ADR-008-dev-environment-shares-medvya-dev.md) in full. **Revisits:** [ADR-011](ADR-011-dev-ai-in-uae-north-global.md) (point 4).
 
@@ -81,7 +81,8 @@ Nothing here can be free: a PostgreSQL server is the one fixed cost, and this su
 - Credalent pays for its own server, VNet and logs: about $18–30 a month instead of $8–13 on Medvya's.
 - The new environments come up first; the old dev is deleted only after (the runbook's preconditions), so dev is never down. The address changes, so the Entra and Google redirect URIs and `AUTH_URL` change with it.
 - Fresh secrets everywhere: `auth-secret`, `notifications-encryption-key` and `acs-webhook-key` are generated again, the Entra and Google client secrets and the GitHub App key are issued again at their source. Nothing encrypted under the old keys survives, which is fine: the data is reseeded.
-- Migrations stay PostgreSQL 16-compatible while any server runs 16: the old dev server until it is gone, and the pilot server, which `infra/modules/network.bicep` sets to 16, until it is upgraded.
+- Every new server, the pilot's too, is PostgreSQL 17 (`infra/modules/network.bicep`); migrations stay PostgreSQL 16-compatible only until the old dev server is gone.
+- B1ms is not offered for new servers in UAE North on this subscription (refused twice, 29 Nov 2026), so non-prod's server is `Standard_B2ats_v2` (2 burstable vCores at $0.02574 each an hour): about $38 a month instead of $15, which moves the totals above to about $40–60 always on and $30–40 on the cheapest setup.
 - In the same PR as acceptance, and only with the owner's written approval on it: AGENTS.md 1.10's exception names non-prod (dev and test) and this ADR; CLAUDE.md's "Current priority" no longer mentions Medvya dev; ADR-008's status becomes "Superseded by ADR-017"; ADR-011's status records the outcome of point 4.
 
 ## Owner's answers, 29 Nov 2026

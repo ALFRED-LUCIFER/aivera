@@ -1,6 +1,5 @@
 // AIV-P0-006: what GitHub Actions (id-credalent-cicd-<env>, OIDC) may do, and nothing more. Every assignment is scoped to
-// one Credalent resource (the web and worker apps, the job, Credalent's own environment, Credalent's identities): never the resource group,
-// never the resource group.
+// one Credalent resource (the web and worker apps, the job, Credalent's own environment, Credalent's identities): never the resource group.
 param env string
 param brand string
 param cicdPrincipalId string
