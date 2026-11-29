@@ -96,8 +96,12 @@ test('the shell shows built sections only, the search, and no Ask button', async
     /^Jobs/,
     // AIV-P1-048: built, so no longer behind its flag.
     /^Candidates/,
+    // Shown before their screens, on the owner's word (30 Nov 2026); each page is a placeholder until its ticket.
+    'Talent pool',
     // AIV-P2-002; Demo Hiring Co has no ongoing interview, so no count.
     'Interviews',
+    'Decision packs',
+    'Value dashboard',
     'Settings',
   ]);
   // AIV-P1-049: the search opens from the top bar; the box itself is in its palette.
@@ -106,8 +110,19 @@ test('the shell shows built sections only, the search, and no Ask button', async
 });
 
 test('a section that is not built answers 404 by direct address, not only by hiding the link', async ({ page }) => {
-  for (const section of ['inbox', 'pool', 'packs', 'value']) {
-    expect((await page.goto(`/app/${section}`))?.status(), section).toBe(404);
-    await expect(page.getByRole('heading', { level: 1, name: 'We could not find that page.' }), section).toBeVisible();
+  expect((await page.goto('/app/inbox'))?.status()).toBe(404);
+  await expect(page.getByRole('heading', { level: 1, name: 'We could not find that page.' })).toBeVisible();
+});
+
+test('Talent pool, Decision packs and Value dashboard open their placeholder page', async ({ page }) => {
+  for (const [section, title] of [
+    ['pool', 'Talent pool'],
+    ['packs', 'Decision packs'],
+    ['value', 'Value dashboard'],
+  ]) {
+    expect((await page.goto(`/app/${section}`))?.status(), section).toBe(200);
+    await expect(page.getByRole('heading', { level: 1, name: title }), section).toBeVisible();
+    await expect(page.getByText('This page is not available yet.'), section).toBeVisible();
+    await expectAccessible(page);
   }
 });

@@ -57,11 +57,11 @@ describe('Scenario: A flag turns a section on (AIV-P1-095)', () => {
   // SAFETY: mutation check: removed the canOpen check from requireScreen -> this test failed
   it('a section with its flag off is a 404 by direct address, and opens once the flag is on', async () => {
     membership.mockResolvedValueOnce(recruiter);
-    await expect(requireScreen('pool')).rejects.toThrow('NEXT_NOT_FOUND');
-    flags.add('pool');
+    await expect(requireScreen('inbox')).rejects.toThrow('NEXT_NOT_FOUND');
+    flags.add('inbox');
     membership.mockResolvedValueOnce(recruiter);
-    expect(await requireScreen('pool')).toMatchObject({ initials: 'AR' });
-    flags.delete('pool');
+    expect(await requireScreen('inbox')).toMatchObject({ initials: 'AR' });
+    flags.delete('inbox');
   });
 });
 
