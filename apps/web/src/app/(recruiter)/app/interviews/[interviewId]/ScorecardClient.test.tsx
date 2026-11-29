@@ -105,6 +105,7 @@ const data = (over: Partial<ScorecardData> = {}): ScorecardData => ({
   interviewer: null,
   profileHref: '/app/candidates/p-daniel?job=j-ai',
   rankingHref: '/app/jobs/j-ai/candidates',
+  video: true,
   submitted: false,
   assessed: { at: '2026-11-12T08:00:00.000Z', backedScore: 55 },
   competencies,
@@ -767,5 +768,21 @@ describe('the note limit', () => {
     expect(note.getAttribute('maxlength')).toBe('1000');
     await user.type(note, 'Built it');
     expect(within(card('Retrieval and evaluation')).getByText('8 of 1,000 characters')).toBeTruthy();
+  });
+});
+
+describe('Scenario: A video round offers the live interview page (AIV-P1-196)', () => {
+  it('links "Start video interview" for an open video round only', () => {
+    show();
+    expect(screen.getByRole('link', { name: 'Start video interview' }).getAttribute('href')).toBe(
+      `/app/interviews/${data().interviewId}/live`,
+    );
+    cleanup();
+    // In person or by phone (AIV-P2-095): no call, so no live page.
+    show({ video: false });
+    expect(screen.queryByRole('link', { name: 'Start video interview' })).toBeNull();
+    cleanup();
+    show({ submitted: true, canEdit: false });
+    expect(screen.queryByRole('link', { name: 'Start video interview' })).toBeNull();
   });
 });

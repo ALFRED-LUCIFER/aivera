@@ -16,6 +16,7 @@ import {
 } from '@credalent/interviews';
 import {
   Button,
+  buttonClassName,
   Card,
   EvidenceHighlight,
   Label,
@@ -144,6 +145,7 @@ export function Scorecard({
   effect,
   audit,
   quietSubmit = false,
+  liveHref,
 }: {
   view: ScorecardView;
   children?: ReactNode;
@@ -153,6 +155,8 @@ export function Scorecard({
   audit?: ReactNode;
   /** A preview card with its own primary button is open beside the form. */
   quietSubmit?: boolean;
+  /** The live interview page (AIV-P1-196), for a video round still open; absent otherwise. */
+  liveHref?: string;
 }) {
   const t = useTranslations();
   if (view.status !== 'ready')
@@ -209,6 +213,12 @@ export function Scorecard({
               <output className="text-meta text-text-2">
                 {view.saving === 'idle' ? '' : t(`scorecard.${view.saving}`)}
               </output>
+              {liveHref && !submitted && (
+                // liveHref builds the path from an opaque id, which typed routes cannot check.
+                <Link href={liveHref as Route} className={buttonClassName('secondary')}>
+                  {t('scorecard.startLive')}
+                </Link>
+              )}
               <Button disabled={view.saving === 'saving'} onClick={view.onSaveAndClose}>
                 {t('scorecard.saveAndClose')}
               </Button>
@@ -360,7 +370,7 @@ function Rounds({ view }: { view: Ready }) {
   );
 }
 
-function Competency({ competency, view }: { competency: ScorecardCompetency; view: Ready }) {
+export function Competency({ competency, view }: { competency: ScorecardCompetency; view: Ready }) {
   const t = useTranslations();
   const { competencyId: id, name, evidence } = competency;
   const draft = view.draft.competencies.find((c) => c.competencyId === id);

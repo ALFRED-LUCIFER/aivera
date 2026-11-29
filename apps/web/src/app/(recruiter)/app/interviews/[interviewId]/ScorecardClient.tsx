@@ -48,6 +48,7 @@ export function ScorecardClient({
         onSubmit: () => void scorecard.onSubmit(effect.status === 'ready' ? effect.previewId : null),
       }}
       quietSubmit={proposalsOpen}
+      {...(data.video && { liveHref: `/app/interviews/${data.interviewId}/live` })}
       effect={data.canEdit && first && <ScoreEffect state={effect} first={first.name} />}
       audit={
         history &&

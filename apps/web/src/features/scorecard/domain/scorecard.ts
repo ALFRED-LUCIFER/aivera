@@ -141,6 +141,8 @@ export type ScorecardData = {
   profileHref: string;
   /** The job's ranking, which a submitted scorecard updates. */
   rankingHref: string;
+  /** The round is held by video call, so the live page is offered; one planned before round plans existed is (AIV-P2-095). */
+  video: boolean;
   /** The scorecard was submitted: the interview is completed (AIV-P2-006). */
   submitted: boolean;
   /** The latest assessment on the interview's rubric version: basis "observed". Null: not yet available. */
