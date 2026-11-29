@@ -27,27 +27,28 @@ over() { echo "$1 is $(size "$1") bytes; Entra allows $2." >&2; exit 1; }
 
 token="$(az account get-access-token --tenant "$tenant" --resource-type ms-graph --query accessToken -o tsv)"
 graph() { # graph <method> <url> [curl args]: fails on any non-2xx and prints Graph's error body
-  curl -sS --fail-with-body -X "$1" -H "Authorization: Bearer $token" -H 'Accept-Language: 0' "$2" "${@:3}"
+  curl -sS --max-time 60 --fail-with-body -X "$1" -H "Authorization: Bearer $token" -H 'Accept-Language: 0' "$2" "${@:3}"
 }
+probe() { curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Accept-Language: 0' "$api"; }
 
 # A tenant with no default branding answers 404; creating any localization creates the default too.
-status_code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Accept-Language: 0' "$api")"
+status_code="$(probe)"
 case "$status_code" in
   200) ;;
   404)
     echo 'Create the default branding'
     # Shaped like Microsoft's example: no Accept-Language, and a property beside the id (an id alone answered 400).
-    curl -sS --fail-with-body -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    curl -sS --max-time 60 --fail-with-body -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
       -d '{"id":"en-US","backgroundColor":"#1B1720"}' "$api/localizations" >&2
     echo >&2
     # The default appears after the create, not always at once; deleting en-US straight after removed both (29 Nov 2026).
-    # shortcut: the en-US localization stays, empty, so en-US browsers rely on Entra falling back to the default
-    # property by property; delete it in the portal if they show Microsoft's look.
-    for _ in $(seq 12); do
-      [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Accept-Language: 0' "$api")" = 200 ] && break
+    # shortcut: the en-US localization stays, holding only the background colour, so en-US browsers rely on Entra
+    # falling back to the default property by property; delete it in the portal if they show Microsoft's look.
+    for _ in $(seq 13); do
+      status_code="$(probe)"; [ "$status_code" = 200 ] && break
       sleep 5
     done
-    [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Accept-Language: 0' "$api")" = 200 ] || {
+    [ "$status_code" = 200 ] || {
       echo 'No default branding after 60 s. Portal: Company branding > Default sign-in experience > Edit > Save, then re-run.' >&2
       exit 1
     }
@@ -75,14 +76,20 @@ done
 
 # Our strings live in the user flow's language file (contentCustomization.attributeCollection). Replace only our
 # keys and keep every other string. Graph returns the strings as a file on its CDN (the inline list comes back
-# empty, 29 Nov 2026), so read that file; read-only *RelativeUrl fields are not sent back.
+# empty, 29 Nov 2026), so read that file, else the inline list. Only attributeCollection is sent, so the other
+# collections (which may also come back empty inline) are never overwritten.
+# shortcut: the CDN may serve a cached file for a few minutes after a portal edit, and a run then writes the older
+# strings back; wait a few minutes after editing strings in the portal before re-running.
 echo "Language strings: $(echo "$strings_ours" | jq -r 'keys | join(", ")')"
 branding="$(graph GET "$api?\$select=cdnList,contentCustomization")"
 file_url="$(echo "$branding" | jq -r 'if .contentCustomization.attributeCollectionRelativeUrl then "https://\(.cdnList[0])/\(.contentCustomization.attributeCollectionRelativeUrl)" else empty end')"
-strings='[]'; [ -n "$file_url" ] && strings="$(curl -sS --fail-with-body "$file_url")"
-echo "$branding" | jq --argjson s "$strings" --argjson o "$strings_ours" \
-  '.contentCustomization // {} | with_entries(select(.key | endswith("RelativeUrl") | not)) |
-   {contentCustomization: (. + {attributeCollection: (($s | map(select(.key as $k | $o | has($k) | not))) + ($o | to_entries | map({key, value})))})}' |
+if [ -n "$file_url" ]; then
+  strings="$(curl -sS --max-time 30 --fail-with-body "$file_url")"
+else
+  strings="$(echo "$branding" | jq '.contentCustomization.attributeCollection // []')"
+fi
+jq -n --argjson s "$strings" --argjson o "$strings_ours" \
+  '{contentCustomization: {attributeCollection: (($s | map(select(.key as $k | $o | has($k) | not))) + ($o | to_entries))}}' |
   graph PATCH "$api" -H 'Content-Type: application/json' -d @-
 
 echo 'Now set:'
