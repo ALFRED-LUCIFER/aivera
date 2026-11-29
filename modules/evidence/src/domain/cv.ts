@@ -17,7 +17,7 @@ export type CvParseStatus = (typeof CV_PARSE_STATUSES)[number];
  * A parse still `pending` this long after it was asked for lost its last delivery (only the last one writes `failed`),
  * so it is shown as failed and may be retried (AIV-P1-165). Well past a scan's wait and a delivery's ten tries.
  */
-export const PARSE_GIVE_UP_MS = 30 * 60_000;
+export const PARSE_GIVE_UP_MS = 10 * 60_000;
 
 // Heading and title words that are never part of a name. Words that are also real name parts ("Key", "Work", "Abu")
 // stay out: a two-word heading is caught by its other word ("Key Achievements", "Work History", "Abu Dhabi").

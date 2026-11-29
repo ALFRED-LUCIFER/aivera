@@ -53,8 +53,14 @@ const DI = 'https://docintel.credalent.example';
 
 // --- Document Intelligence, recorded-shape responses ----------------------------------------------------------------
 
-const layouts = new Map<string, object | 'unavailable'>();
+/** A layout, `unavailable` (a 504), or an HTTP status every analyze request for that CV is refused with. */
+const layouts = new Map<string, object | 'unavailable' | number>();
 let analyzeCalls = 0;
+/** The next this many analyze requests, whatever the CV, are answered 401 (AIV-P1-172). */
+let authFailures = 0;
+/** What the refusals' bodies quote, as the service's messages can: it must never reach a log (AGENTS.md 1.2). */
+const QUOTED = 'Quoted from the request: Huda Al Mansoori';
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 /**
  * A succeeded layout operation for these pages: one 11 pt line per text line, as the service answers for a PDF.
@@ -95,8 +101,20 @@ const docintel = setupServer(
     analyzeCalls++;
     expect(request.headers.get('authorization')).toBe('Bearer synthetic-entra-token');
     const { base64Source } = (await request.json()) as { base64Source: string };
-    const marker = Buffer.from(base64Source, 'base64').toString().split(' ')[1] ?? '';
-    if (layouts.get(marker) === 'unavailable') return new HttpResponse(null, { status: 504 });
+    const bytes = Buffer.from(base64Source, 'base64');
+    const marker = bytes.toString().split(' ')[1] ?? '';
+    // Add-on features are PDF and images only: the service refuses them for an Office file (the dev dry run's stuck
+    // DOCX CVs, AIV-P1-172). shortcut: the real error code was not captured; any code outside UNREADABLE behaves alike.
+    if (bytes.subarray(0, 2).toString() === 'PK' && new URL(request.url).searchParams.has('features'))
+      return HttpResponse.json({ error: { code: 'InvalidArgument', message: QUOTED } }, { status: 400 });
+    if (authFailures > 0) {
+      authFailures--;
+      return HttpResponse.json({ error: { code: 'PermissionDenied', message: QUOTED } }, { status: 401 });
+    }
+    const fault = layouts.get(marker);
+    if (typeof fault === 'number')
+      return HttpResponse.json({ error: { code: 'PermissionDenied', message: QUOTED } }, { status: fault });
+    if (fault === 'unavailable') return new HttpResponse(null, { status: 504 });
     const location = `${DI}/documentintelligence/documentModels/prebuilt-layout/analyzeResults/${marker}?api-version=2024-11-30`;
     return new HttpResponse(null, { status: 202, headers: { 'operation-location': location } });
   }),
@@ -165,11 +183,12 @@ const person = (displayName: string, address?: string) =>
   });
 
 /** Uploads a CV through the files module, as the recruiter's browser would, and settles it clean unless told not to. */
-async function upload(data: Buffer, clean = true): Promise<string> {
+async function upload(data: Buffer, clean = true, contentType = 'application/pdf'): Promise<string> {
+  const fileName = contentType === DOCX ? 'cv.docx' : 'cv.pdf';
   const ticket = await as(w1, (ctx) =>
-    files.requestUpload(ctx, { purpose: 'cv', fileName: 'cv.pdf', contentType: 'application/pdf', size: data.length }),
+    files.requestUpload(ctx, { purpose: 'cv', fileName, contentType, size: data.length }),
   );
-  stored.set(`uploads-quarantine/w/${w1}/${ticket.fileId}`, { data, contentType: 'application/pdf' });
+  stored.set(`uploads-quarantine/w/${w1}/${ticket.fileId}`, { data, contentType });
   if (clean) expect(await as(w1, (ctx) => files.markCleanWithoutScan(ctx, ticket.fileId))).toBe('clean');
   return ticket.fileId;
 }
@@ -210,9 +229,9 @@ const scheduler = {
 };
 
 /** Delivers the envelopes to the worker's CV handlers, as Service Bus would on delivery `deliveryCount`. */
-async function consume(envelopes: Envelope[], completion: string, deliveryCount = 1): Promise<string[]> {
+async function consume(envelopes: Envelope[], completion: string, deliveryCount = 1, db = app): Promise<string[]> {
   const handlers = createFileReadHandlers({
-    db: app,
+    db,
     documentIntelligence: { endpoint: DI, token: async () => 'synthetic-entra-token', wait: async () => undefined },
     ai: createAiClient({
       provider: {
@@ -226,7 +245,7 @@ async function consume(envelopes: Envelope[], completion: string, deliveryCount 
       },
       budget: budgetSpent
         ? { spentToday: async () => ({ spent: 1, limit: 1 }), add: async () => {} }
-        : createAiTokenBudget(app),
+        : createAiTokenBudget(db),
     }),
     readCleanFile: createCleanFileReader(blobs),
     recordContact: createContactRecorder(),
@@ -236,7 +255,7 @@ async function consume(envelopes: Envelope[], completion: string, deliveryCount 
     scheduler,
     now: () => NOW,
   });
-  const consumer = createConsumer({ db: app, queue: EVIDENCE_QUEUE, handlers, now: () => NOW });
+  const consumer = createConsumer({ db, queue: EVIDENCE_QUEUE, handlers, now: () => NOW });
   const settled: string[] = [];
   for (const envelope of envelopes)
     await consumer.handle({
@@ -252,14 +271,15 @@ async function consume(envelopes: Envelope[], completion: string, deliveryCount 
 /** Uploads `pages` as a CV for `name`, requests its parse, runs the worker, and returns what was stored. */
 async function parse(
   name: string,
-  layout: string[][] | object | 'unavailable',
+  layout: string[][] | object | 'unavailable' | number,
   completion: string,
-  opts: { clean?: boolean; bytes?: string; candidateId?: string } = {},
+  opts: { clean?: boolean; bytes?: string; candidateId?: string; docx?: boolean } = {},
 ) {
   const candidateId = opts.candidateId ?? (await person(name));
   const marker = randomUUID();
   layouts.set(marker, Array.isArray(layout) ? layoutOf(layout) : layout);
-  const fileId = await upload(Buffer.from(opts.bytes ?? `%PDF-1.7 ${marker} synthetic`), opts.clean ?? true);
+  const bytes = opts.bytes ?? (opts.docx ? `PK\x03\x04 ${marker} synthetic` : `%PDF-1.7 ${marker} synthetic`);
+  const fileId = await upload(Buffer.from(bytes), opts.clean ?? true, opts.docx ? DOCX : 'application/pdf');
   const { sourceId } = await as(w1, (ctx) => evidence.requestCvParse(ctx, { candidateId, fileId, synthetic: true }));
   const settled = await relayAndConsume(completion);
   return { candidateId, fileId, sourceId, settled, ...(await read(candidateId, sourceId)) };
@@ -626,6 +646,219 @@ const cvSources = (candidateId: string) =>
   withWorkspace(app, w1, async (tx) => [
     ...(await tx.execute(sql`select id from evidence.source where kind = 'cv' and candidate_id = ${candidateId}`)),
   ]);
+// --- AIV-P1-172: the dev dry run's CV reads ---------------------------------------------------------------------------
+
+/** Every log call and span, errors with their message and stack, as one string a secret must not be in. */
+const telemetryOf = (logs: ReturnType<typeof vi.spyOn>[]) =>
+  JSON.stringify(
+    [
+      ...spans.getFinishedSpans().map((s) => ({ name: s.name, attributes: s.attributes, events: s.events })),
+      ...logs.flatMap((spy) => spy.mock.calls),
+    ],
+    (_, v: unknown) => (v instanceof Error ? { ...v, name: v.name, message: v.message, stack: v.stack } : v),
+  );
+
+describe('Feature: CVs read together are all read (AIV-P1-172 group 1)', () => {
+  const TEN = [
+    'Sara Al Qahtani',
+    'Huda Al Mansoori',
+    'Arjun Menon',
+    'Rana Malik',
+    'Daniel Novak',
+    'Priya Nair',
+    'Omar Al Suwaidi',
+    'Hessa Al Mazrouei',
+    'Karim Nasser',
+    'Tarek Mansour',
+  ];
+  const STATEMENT = 'Built the claims triage model';
+
+  /** Ten CVs, `docx` of them DOCX, delivered 4 at a time as the worker's evidence receiver does, until each settles. */
+  async function batch(docx: number) {
+    const marker = randomUUID().slice(0, 8);
+    const cvs = await Promise.all(
+      TEN.map(async (name, i) => {
+        const candidateId = await person(name, `${name.toLowerCase().replaceAll(' ', '.')}.${marker}@example.com`);
+        const cvMarker = randomUUID();
+        layouts.set(cvMarker, layoutOf([[name, `${STATEMENT}.`]]));
+        const isDocx = i < docx;
+        const bytes = isDocx ? `PK\x03\x04 ${cvMarker} synthetic` : `%PDF-1.7 ${cvMarker} synthetic`;
+        const fileId = await upload(Buffer.from(bytes), true, isDocx ? DOCX : 'application/pdf');
+        const { sourceId } = await as(w1, (ctx) =>
+          evidence.requestCvParse(ctx, { candidateId, fileId, synthetic: true }),
+        );
+        return { candidateId, sourceId };
+      }),
+    );
+    const sent: Envelope[] = [];
+    await createRelay({
+      db: relayDb,
+      schemas: ['evidence', 'files'],
+      queueFor: () => EVIDENCE_QUEUE,
+      send: async (_queue, envelope) => void sent.push(envelope),
+      now: () => NOW,
+    })();
+    const ours = new Set(cvs.map((c) => c.sourceId));
+    const queue = sent
+      .filter((e) => e.type === CvParseRequestedV1.type && ours.has((e.payload as { sourceId: string }).sourceId))
+      .map((envelope) => ({ envelope, deliveryCount: 1 }));
+    expect(queue).toHaveLength(10);
+    const completion = answer({ statements: [STATEMENT] });
+    const settled: string[] = [];
+    // A pool of 10, as the worker's: four deliveries each hold one and may take a second (the AI budget).
+    const workerDb = createDb(urlFor('aivera_app'), { max: 10 });
+    try {
+      await Promise.all(
+        Array.from({ length: 4 }, async () => {
+          for (let next = queue.shift(); next; next = queue.shift()) {
+            const [outcome = ''] = await consume([next.envelope], completion, next.deliveryCount, workerDb);
+            settled.push(outcome);
+            if (outcome === 'abandon') queue.push({ ...next, deliveryCount: next.deliveryCount + 1 });
+          }
+        }),
+      );
+    } finally {
+      await workerDb.$client.end();
+    }
+    return { cvs, settled };
+  }
+
+  // SAFETY: mutation check: sent features=styleFont for a DOCX again -> both rows failed (the DOCX CVs dead-lettered)
+  it.each([
+    [6, 4],
+    [0, 10],
+  ])(
+    'Scenario Outline: a batch of 10 CVs, %i PDF and %i DOCX, is read, the first 2 requests refused with 401',
+    async (_pdf, docx) => {
+      authFailures = 2;
+      const { cvs, settled } = await batch(docx);
+      expect(authFailures).toBe(0);
+      // Two deliveries backed off for the 401s and were redelivered; every CV then completed, none dead-lettered.
+      expect(settled.filter((s) => s === 'abandon')).toHaveLength(2);
+      expect(settled.filter((s) => s === 'complete')).toHaveLength(10);
+      const statuses = await as(w1, (ctx) =>
+        evidence.listCvStatuses(
+          ctx,
+          JOB,
+          cvs.map((c) => c.candidateId),
+        ),
+      );
+      expect(statuses.map((s) => s.cv?.status)).toEqual(Array(10).fill('parsed'));
+      for (const { candidateId, sourceId } of cvs)
+        expect((await read(candidateId, sourceId)).items.map((i) => [i.excerpt, i.provenance])).toEqual([
+          [STATEMENT, 'claim'],
+        ]);
+    },
+  );
+
+  // SAFETY: mutation check: put the response body into DocumentIntelligenceUnavailable's message -> this test failed
+  it('Scenario: a token or authorisation failure is retried, never left stuck, and logs the status, never the token', async () => {
+    spans.reset();
+    const logs = [vi.spyOn(log, 'warn'), vi.spyOn(log, 'info'), vi.spyOn(log, 'error')];
+    authFailures = 2;
+    const statement = answer({ statements: ['Built the retrieval-augmented support assistant'] });
+    const huda = await parse(
+      'Huda Al Mansoori',
+      [['Huda Al Mansoori', 'Built the retrieval-augmented support assistant.']],
+      statement,
+      {
+        docx: true,
+      },
+    );
+    expect(huda.settled).toContain('abandon');
+    expect(huda.view?.status).toBe('pending');
+    const parseRequest = lastSent.filter(
+      (e) => e.type === CvParseRequestedV1.type && JSON.stringify(e).includes(huda.sourceId),
+    );
+    // The relay pass also carried the upload's FileClean.v1, which runs the same parse: two 401s, then the read.
+    for (let delivery = 2; (await read(huda.candidateId, huda.sourceId)).view?.status === 'pending'; delivery++) {
+      expect(delivery).toBeLessThanOrEqual(3);
+      await consume(parseRequest, statement, delivery);
+    }
+    expect(authFailures).toBe(0);
+    const telemetry = telemetryOf(logs);
+    for (const spy of logs) spy.mockRestore();
+    const after = await read(huda.candidateId, huda.sourceId);
+    expect(after.view?.status).toBe('parsed');
+    expect(after.items.map((i) => i.excerpt)).toEqual(['Built the retrieval-augmented support assistant']);
+    // The worker's line: the status and the source id.
+    expect(telemetry).toContain('"http.response.status_code":401');
+    expect(telemetry).toContain(huda.sourceId);
+    // Never the token, the header, the service's message or the CV's text.
+    expect(telemetry).not.toMatch(/synthetic-entra-token|Bearer|Quoted from the request|retrieval-augmented/i);
+  });
+
+  // SAFETY: mutation check: wrote 'failed' on the last delivery for transient errors only again -> the 400 row failed
+  // (pending, not "We could not read this CV. Try again.")
+  it.each([
+    ['403 to every request', 403],
+    ['400 the document did not cause', 400],
+  ])(
+    'Scenario: a CV that keeps failing (%s) ends in a clear state with Try again, audited with who asked',
+    async (_what, status) => {
+      const arjun = await parse('Arjun Menon', status, answer({}));
+      const parseRequest = lastSent.filter(
+        (e) => e.type === CvParseRequestedV1.type && JSON.stringify(e).includes(arjun.sourceId),
+      );
+      expect(await consume(parseRequest, answer({}), MAX_DELIVERIES)).toEqual(['deadLetter: max deliveries']);
+      const [shown] = await as(w1, (ctx) => evidence.listCvStatuses(ctx, JOB, [arjun.candidateId]));
+      expect(shown?.cv?.status).toBe('failed');
+      expect(en.evidence.cvStatus['failed']).toBe('We could not read this CV. Try again.');
+
+      const before = await parseRequests(arjun.sourceId);
+      await as(w1, (ctx) => evidence.retryCvParse(ctx, arjun.sourceId));
+      expect(await parseRequests(arjun.sourceId)).toHaveLength(before.length + 1);
+      const entries = await withWorkspace(app, w1, async (tx) => [
+        ...(await tx.execute(
+          sql`select actor_id from audit.entry where action = 'evidence.retried' and subject_id = ${arjun.sourceId}`,
+        )),
+      ]);
+      expect(entries).toEqual([{ actor_id: ALEX }]);
+    },
+  );
+
+  // SAFETY: mutation check: parseCv took a 'parsed' parse as open and cvParseStore.finish dropped its status guard -> this
+  // test failed (a second set of claims)
+  it('Scenario: a redelivered parse adds no second set of claims, no audit entry and no new evidence event (X7)', async () => {
+    const statement = answer({ statements: ['Built the claims triage model'] });
+    const unnamed = await as(
+      w1,
+      async (ctx) =>
+        (
+          await candidates.findOrCreatePerson(ctx, {
+            displayName: UNNAMED_APPLICANT,
+            identifiers: [{ type: 'email', value: `rana.malik.${randomUUID().slice(0, 8)}@example.com` }],
+            synthetic: true,
+          })
+        ).personId,
+    );
+    const rana = await parse('Rana Malik', [['Rana Malik', 'Built the claims triage model.']], statement, {
+      candidateId: unnamed,
+    });
+    expect(rana.view?.status).toBe('parsed');
+    const counts = () =>
+      withWorkspace(app, w1, async (tx) => ({
+        rows: [
+          ...(await tx.execute(sql`select
+            (select count(*)::int from evidence.item where source_id = ${rana.sourceId}) as items,
+            (select count(*)::int from audit.entry where subject_id = ${rana.candidateId}) as audits,
+            (select count(*)::int from evidence.outbox where type = 'EvidenceRecorded.v1'
+              and payload->>'sourceId' = ${rana.sourceId}) as recorded`)),
+        ],
+      }));
+    const before = await counts();
+    expect(before.rows[0]).toMatchObject({ items: 1, audits: 1, recorded: 1 });
+    const parseRequest = lastSent.filter(
+      (e) => e.type === CvParseRequestedV1.type && JSON.stringify(e).includes(rana.sourceId),
+    );
+    // The same message again (Service Bus redelivers after a lost complete), and a new message for the same source.
+    expect(await consume(parseRequest, statement, 2)).toEqual(['complete']);
+    const again = parseRequest.map((e) => ({ ...e, id: randomUUID() }));
+    expect(await consume(again, statement)).toEqual(['complete']);
+    expect(await counts()).toEqual(before);
+  });
+});
+
 describe('Feature: Retry a CV that failed to parse (AIV-P1-134)', () => {
   /** Maria's CV, failed on every delivery and dead-lettered: what "Try again" is offered for. */
   let maria: { candidateId: string; sourceId: string };
@@ -711,7 +944,7 @@ describe('Feature: Retry a CV that failed to parse (AIV-P1-134)', () => {
 
   // SAFETY: mutation check: listCvStatuses returned the stored status again -> this test failed (pending, not failed)
   // SAFETY: mutation check: cvParseStore.retry accepted only 'failed' again -> this test failed (not_retryable)
-  it('Scenario: a parse whose last delivery never arrived reads as failed after 30 minutes, and "Try again" works', async () => {
+  it('Scenario: a parse whose last delivery never arrived reads as failed after 10 minutes, and "Try again" works', async () => {
     // Never scanned, so nothing ever runs it: the shape a lost last delivery leaves.
     const { candidateId, sourceId } = await parse('Omar Haddad', [['Omar Haddad']], answer({}), { clean: false });
     const status = async () => (await as(w1, (ctx) => evidence.listCvStatuses(ctx, JOB, [candidateId])))[0]?.cv?.status;
@@ -720,18 +953,18 @@ describe('Feature: Retry a CV that failed to parse (AIV-P1-134)', () => {
         tx.execute(sql`update evidence.cv_parse set requested_at = ${new Date(NOW.getTime() - minutes * 60_000).toISOString()}
           where source_id = ${sourceId}`),
       );
-    await askedAgo(29);
+    await askedAgo(9);
     expect(await status()).toBe('pending');
     await expect(as(w1, (ctx) => evidence.retryCvParse(ctx, sourceId))).rejects.toMatchObject({
       code: 'not_retryable',
     });
 
-    await askedAgo(31);
+    await askedAgo(11);
     expect(await status()).toBe('failed');
     const before = await parseRequests(sourceId);
     await as(w1, (ctx) => evidence.retryCvParse(ctx, sourceId));
     expect(await parseRequests(sourceId)).toHaveLength(before.length + 1);
-    // Asked for again now, so it reads "Reading the CV…" for another 30 minutes, and a second retry queues nothing.
+    // Asked for again now, so it reads "Reading the CV…" for another 10 minutes, and a second retry queues nothing.
     expect(await status()).toBe('pending');
     await expect(as(w1, (ctx) => evidence.retryCvParse(ctx, sourceId))).rejects.toMatchObject({
       code: 'not_retryable',

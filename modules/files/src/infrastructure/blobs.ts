@@ -1,4 +1,4 @@
-import { DefaultAzureCredential } from '@azure/identity';
+import { DefaultAzureCredential, type TokenCredential } from '@azure/identity';
 import {
   BlobSASPermissions,
   BlobServiceClient,
@@ -14,15 +14,17 @@ export type BlobStoreConfig = {
   url: string;
   /** The managed identity's client id (Azure); the account has shared keys off, so SAS are user-delegation SAS. */
   clientId?: string | undefined;
+  /** The app's shared credential (the worker's, AIV-P1-172), used instead of building one from `clientId`. */
+  credential?: TokenCredential;
   /** Tests against Azurite only: Azurite signs with its well-known account key (a service SAS, same scope). */
   sharedKey?: StorageSharedKeyCredential;
 };
 
 /** Blob storage through `@azure/storage-blob`, signed in with the app identity (infra/modules/storage.bicep). */
-export function createBlobStore({ url, clientId, sharedKey }: BlobStoreConfig): BlobStore {
+export function createBlobStore({ url, clientId, credential, sharedKey }: BlobStoreConfig): BlobStore {
   const service = new BlobServiceClient(
     url,
-    sharedKey ?? new DefaultAzureCredential(clientId ? { managedIdentityClientId: clientId } : {}),
+    sharedKey ?? credential ?? new DefaultAzureCredential(clientId ? { managedIdentityClientId: clientId } : {}),
   );
   const blob = (path: string) => {
     const slash = path.indexOf('/');

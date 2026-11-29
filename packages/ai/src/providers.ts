@@ -115,7 +115,8 @@ export function fakeProvider(
  * Selects the provider from configuration: `AI_PROVIDER=fake` for tests, otherwise Azure with managed identity. The fake
  * answers from the JSON fixture file at `AI_FAKE_FIXTURES` when one is named (end-to-end tests).
  */
-export function providerFromEnv(env: Record<string, string | undefined>): AiProvider {
+/** `credential` is the app's shared one (the worker's, AIV-P1-172); without it Azure builds its own. */
+export function providerFromEnv(env: Record<string, string | undefined>, credential?: TokenCredential): AiProvider {
   if (env['AI_PROVIDER'] === 'fake') {
     // A fake completion must never reach a real recruiter: allow it only where APP_ENV says local or dev.
     if (env['APP_ENV'] !== 'local' && env['APP_ENV'] !== 'dev')
@@ -125,5 +126,5 @@ export function providerFromEnv(env: Record<string, string | undefined>): AiProv
   }
   const resourceName = env['AZURE_OPENAI_RESOURCE_NAME'];
   if (!resourceName) throw new Error('Invalid configuration, missing or invalid: AZURE_OPENAI_RESOURCE_NAME');
-  return azureProvider({ resourceName });
+  return azureProvider({ resourceName, ...(credential && { credential }) });
 }

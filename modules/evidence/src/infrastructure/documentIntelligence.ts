@@ -68,7 +68,20 @@ const operationSchema = z.object({
   error: z.object({ code: z.string(), innererror: z.object({ code: z.string() }).optional() }).optional(),
 });
 
-/** One request; a timeout, a 429 or a 5xx is DocumentIntelligenceUnavailable, a 400 DocumentUnreadable. */
+/** A 4xx that is neither the document's fault nor worth a retry; `status` only, never the service's message. */
+export class DocumentIntelligenceRefused extends Error {
+  override name = 'DocumentIntelligenceRefused';
+  readonly status: number;
+  constructor(status: number) {
+    super(`Document Intelligence request failed with ${status}`);
+    this.status = status;
+  }
+}
+
+/**
+ * One request; a timeout, a 401 or 403 (a token or role not yet in effect), a 429 or a 5xx is
+ * DocumentIntelligenceUnavailable, a 400 the document's fault DocumentUnreadable.
+ */
 async function call(url: string, token: string, init: RequestInit = {}): Promise<Response> {
   let response: Response;
   try {
@@ -82,23 +95,30 @@ async function call(url: string, token: string, init: RequestInit = {}): Promise
     throw new DocumentIntelligenceUnavailable('network');
   }
   if (response.ok) return response;
-  if (response.status === 429 || response.status >= 500)
-    throw new DocumentIntelligenceUnavailable(`http ${response.status}`);
+  if ([401, 403, 429].includes(response.status) || response.status >= 500)
+    throw new DocumentIntelligenceUnavailable(`http ${response.status}`, response.status);
   // Only the document's own fault is an unreadable CV; any other 400 (a wrong api-version, a feature missing in the
   // region) is ours and must retry and dead-letter, never mark every CV unreadable.
   const code = errorSchema.safeParse(await response.json().catch(() => null)).data?.error;
   if ([code?.code, code?.innererror?.code].some((c) => c && UNREADABLE.has(c))) throw new DocumentUnreadable();
-  throw new Error(`Document Intelligence request failed with ${response.status}`);
+  throw new DocumentIntelligenceRefused(response.status);
 }
 
 export function createDocumentIntelligence(config: DocumentIntelligenceConfig): DocumentIntelligencePort {
   const base = new URL(config.endpoint);
   const wait = config.wait ?? ((ms: number) => sleep(ms));
   return {
-    async analyze(data) {
+    async analyze(data, contentType) {
       const token = await config.token();
       const analyze = new URL('/documentintelligence/documentModels/prebuilt-layout:analyze', base);
-      analyze.search = new URLSearchParams({ 'api-version': API_VERSION, features: 'styleFont' }).toString();
+      // Add-on features are PDF and images only: with a DOCX the service refuses the request (AIV-P1-172, the dev
+      // dry run's 4 stuck DOCX CVs).
+      // shortcut: a DOCX gets no font colours, so white-on-white text in it is not flagged; read the
+      // DOCX's own run colours if pilot CVs hide text that way.
+      analyze.search = new URLSearchParams({
+        'api-version': API_VERSION,
+        ...(contentType === 'application/pdf' && { features: 'styleFont' }),
+      }).toString();
       const started = await call(analyze.href, token, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
