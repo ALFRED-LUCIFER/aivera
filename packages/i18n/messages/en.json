@@ -2244,7 +2244,12 @@
       "change": "{name}: {from} to {to}.",
       "noChange": "{name}: no change.",
       "noStrength": "No evidence",
-      "unknownCompetency": "A competency no longer in the scoring guide"
+      "unknownCompetency": "A competency no longer in the scoring guide",
+      "cause": {
+        "evidence": "Why: new evidence was mapped to the scoring guide.",
+        "contradiction": "Why: two sources were compared.",
+        "rubric": "Why: a new scoring guide version was approved."
+      }
     },
     "roles": {
       "title": "Across your jobs",

@@ -31,7 +31,7 @@ const INTERVIEW: Extract<HistoryView[number], { kind: 'interview' }> = {
 };
 const HISTORY: HistoryView = [
   INTERVIEW,
-  { kind: 'assessed', at: '2026-11-10T09:00:00.000Z', actor: { kind: 'credalent' }, from: null, to: 55 },
+  { kind: 'assessed', at: '2026-11-10T09:00:00.000Z', actor: { kind: 'credalent' }, from: null, to: 55, cause: null },
 ];
 describe('ScoreHistory', () => {
   it('Scenario: Score history with reasons: the round, each change with its note, and the backed score', () => {
@@ -48,6 +48,31 @@ describe('ScoreHistory', () => {
     expect(assessed?.textContent).toContain('First assessment. Evidence score 55 of 100.');
     // The profile names nobody; the Audit trail does.
     expect(screen.queryByText(/by /)).toBeNull();
+  });
+
+  // AIV-P1-172 "A score moves only with an audited cause": the history names it.
+  it.each([
+    ['evidence', 'Why: new evidence was mapped to the scoring guide.'],
+    ['contradiction', 'Why: two sources were compared.'],
+    ['rubric', 'Why: a new scoring guide version was approved.'],
+  ] as const)('a re-assessment caused by %s says so', (cause, line) => {
+    const step = {
+      kind: 'assessed',
+      at: '2026-11-12T09:00:00.000Z',
+      actor: { kind: 'credalent' },
+      from: 55,
+      to: 49,
+      cause,
+    };
+    wrap(<ScoreHistory steps={[step as HistoryView[number]]} title="History" headingId="history" />);
+    expect(screen.getByRole('listitem').textContent).toBe(
+      `Evidence assessed · 12 Nov 2026${line}Evidence score 55 to 49, out of 100.`,
+    );
+  });
+
+  it('a step with no recorded cause adds no line', () => {
+    wrap(<ScoreHistory steps={HISTORY.slice(1)} title="History" headingId="history" />);
+    expect(screen.getByRole('listitem').textContent).not.toContain('Why:');
   });
 
   it('Audit trail: says who made each change', () => {

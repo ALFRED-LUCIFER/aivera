@@ -14,7 +14,15 @@ export type Actor = { kind: 'credalent' } | { kind: 'you' } | { kind: 'member'; 
  * A competency is its rubric name, or null when it is not in the approved rubric version.
  */
 export type HistoryView = (
-  | { kind: 'assessed'; at: string; actor: Actor; from: number | null; to: number }
+  | {
+      kind: 'assessed';
+      at: string;
+      actor: Actor;
+      from: number | null;
+      to: number;
+      /** Why it was assessed again (AIV-P1-172): new evidence, a comparison of sources, a new scoring guide version. */
+      cause: 'evidence' | 'contradiction' | 'rubric' | null;
+    }
   | {
       kind: 'interview';
       at: string;
@@ -45,7 +53,14 @@ export function historyView(
         : { kind: 'member', name: lookups.members.get(id) ?? '' };
   return steps.map((step) =>
     step.kind === 'assessed'
-      ? { kind: 'assessed', at: step.at.toISOString(), actor: actor(step.actorId), from: step.from, to: step.to }
+      ? {
+          kind: 'assessed',
+          at: step.at.toISOString(),
+          actor: actor(step.actorId),
+          from: step.from,
+          to: step.to,
+          cause: step.cause,
+        }
       : {
           kind: 'interview',
           at: step.at.toISOString(),
