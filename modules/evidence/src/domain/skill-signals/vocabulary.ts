@@ -185,7 +185,7 @@ export const COMPETENCY_SKILLS: [RegExp, string[]][] = [
     CI_SKILLS],
   [/\binfrastructure[- ]as[- ]code\b|\biac\b|\bprovisioning\b/i,
     ['Terraform', 'Bicep', 'Pulumi', 'CloudFormation', 'Ansible']],
-  [/\bcontaineri[sz]|\bcontainers?\b[^.\n]{0,30}\b(?:orchestration|images?|runtimes?|platforms?|deploy\w*)\b/i,
+  [/\bcontaineri[sz]|\bcontainers?\b[^.\n]{0,30}\b(?:orchestration|images?|runtimes?|platforms?)\b/i,
     ['Docker', 'Kubernetes', 'Helm']],
   [/\bmonitoring\b|\bobservability\b|\balerting\b/i,
     ['Prometheus', 'Grafana', 'Datadog', 'OpenTelemetry', 'ELK', 'Splunk', 'CloudWatch']],
@@ -210,7 +210,7 @@ export const COMPETENCY_SKILLS: [RegExp, string[]][] = [
   // ML and AI engineering
   [/\bmachine learning\b|\bml\b|\bdeep learning\b|\bmodel (?:training|development)\b|\bdata science\b/i,
     ['PyTorch', 'TensorFlow', 'scikit-learn', 'Pandas', 'NumPy', 'Jupyter', 'MLflow', 'Hugging Face']],
-  [/\bllms?\b|\bgenerative ai\b|\bgen ?ai\b|\bai (?:engineering|agents?|applications?)\b|\blanguage models?\b|\bprompt(?:s|ing)?\b/i,
+  [/\bllms?\b|\bgenerative ai\b|\bgen ?ai\b|\bai (?:engineering|agents?|applications?)\b|\blanguage models?\b|\bprompting\b|\bprompt (?:engineering|design)\b/i,
     ['LangChain', 'LlamaIndex', 'OpenAI', 'Hugging Face', 'PyTorch']],
   // General software work
   [/\bprogramming\b|\bhands[- ]on coding\b|\bcoding (?:skills?|ability|proficiency)\b|\bsoftware (?:development|engineering)\b/i,

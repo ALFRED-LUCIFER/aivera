@@ -466,6 +466,7 @@ describe('a QA automation repository (example-qa-suite)', () => {
 
   it('a Kubernetes manifest under docs/ is not one that is deployed', () => {
     expect(skills(pathSignals(['docs/k8s/example.yaml']))).toEqual([]);
+    expect(skills(pathSignals(['packages/web/docs/k8s/example.yaml']))).toEqual([]);
     expect(skills(pathSignals(['deploy/k8s/api.yaml']))).toEqual(['Kubernetes']);
   });
 

@@ -239,7 +239,7 @@ const PATH_SKILLS: [RegExp, string, SignalKind, string][] = [
   [/^azure-pipelines\.ya?ml$/i, 'Azure Pipelines', 'config', 'Azure Pipelines definition'],
   [/(?:^|\/)Chart\.yaml$/, 'Helm', 'config', 'Helm chart'],
   // Not under docs/: a manifest quoted in documentation is not one that is deployed.
-  [/^(?!docs?\/)(?:.*\/)?(?:k8s|kubernetes)\/.+\.ya?ml$/i, 'Kubernetes', 'config', 'Kubernetes manifest'],
+  [/^(?!(?:.*\/)?docs?\/)(?:.*\/)?(?:k8s|kubernetes)\/.+\.ya?ml$/i, 'Kubernetes', 'config', 'Kubernetes manifest'],
   [/(?:^|\/)sonar-project\.properties$/i, 'SonarQube', 'config', 'SonarQube project file'],
   [new RegExp(`(?:^|/)playwright\\.config\\.${JS}$`, 'i'), 'Playwright', 'config', 'Playwright config'],
   [new RegExp(`(?:^|/)cypress\\.config\\.${JS}$`, 'i'), 'Cypress', 'config', 'Cypress config'],
@@ -635,6 +635,9 @@ const RULE_SKILLS = new Set(
   ].map(canonicalize),
 );
 
+// shortcut: tools with no file rule (Pulumi, CloudFormation, Snyk, Trivy, Semgrep, OWASP ZAP, Karate) are found only by a
+// README mention, so a scan without one grades them NO EVIDENCE, not UNABLE TO VERIFY; add a file rule per tool or list
+// them here if a pilot job names one.
 // shortcut: `.gitlab-ci.yml` and `.circleci/` are hidden paths, which are never read, so a scan that finds neither tool
 // says nothing; they grade UNABLE TO VERIFY unless a README names them. Read those two paths if a pilot job asks for them.
 const HIDDEN_CONFIG_SKILLS = new Set(['GitLab CI', 'CircleCI']);

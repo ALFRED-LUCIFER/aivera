@@ -144,6 +144,8 @@ describe('impliedSkills (AIV-P1-180)', () => {
     'Live streaming and video production',
     'Code quality and coding standards',
     'Medical coding accuracy',
+    'Prompt response to customer queries',
+    'Containers deployed to the yard on time',
   ])('implies nothing from everyday wording: %s', (name) => {
     expect([...impliedSkills(name)]).toEqual([]);
   });
