@@ -32,7 +32,11 @@ status_code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer
 case "$status_code" in
   200) ;;
   404)
-    graph POST "$api/localizations" -H 'Content-Type: application/json' -d '{"id":"en-US"}' >/dev/null
+    echo 'Create the default branding'
+    # Shaped like Microsoft's example: no Accept-Language, and a property beside the id (an id alone answered 400).
+    curl -sS --fail-with-body -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d '{"id":"en-US","backgroundColor":"#1B1720"}' "$api/localizations" >&2
+    echo >&2
     graph DELETE "$api/localizations/en-US"
     ;;
   *) echo "GET branding answered $status_code: is az signed in to $tenant with a branding admin role?" >&2; exit 1 ;;
