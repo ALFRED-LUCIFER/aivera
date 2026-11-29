@@ -1,6 +1,6 @@
 # ADR-008: Dev environment shares Medvya dev in Central India
 
-- **Status:** Accepted, 18 Nov 2026
+- **Status:** Superseded by [ADR-017](ADR-017-environments-and-telemetry.md), 29 Nov 2026 (accepted 18 Nov 2026)
 - **Ticket:** AIV-P0-003 (epic AIV-P0-E02)
 
 ## Context

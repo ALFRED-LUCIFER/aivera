@@ -28,131 +28,154 @@ expected:
       - Platform security
       - Location data at scale
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: 97aa31565dda
+  promptVersion: jobs.draftCompetencies@7
+  promptHash: 8b10681d2c22
   output:
     competencies:
-      - name: Kubernetes Cluster Management
-        evidenceExpected: Managed and maintained Kubernetes clusters hosting production services, ensuring stability and performance.
-        weight: 25
+      - name: Kubernetes cluster management
+        evidenceExpected: Built and maintained Kubernetes clusters hosting multiple
+          services, ensuring stability and performance.
+        weight: 20
         level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You will run the Kubernetes clusters that host every service of our logistics platform.
+            quote: You will run the Kubernetes clusters that host every service of our
+              logistics platform.
             start: 0
             end: 87
         claim: false
       - name: Infrastructure as Code with Terraform
-        evidenceExpected: Built and maintained infrastructure and networking configurations using Terraform for Kubernetes clusters.
+        evidenceExpected: Managed cluster infrastructure and networking using Terraform
+          to automate deployments and updates.
         weight: 15
         level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You manage the clusters and their networking with Terraform and keep upgrades routine.
+            quote: You manage the clusters and their networking with Terraform and keep
+              upgrades routine.
             start: 88
             end: 174
         claim: false
-      - name: Deployment Pipeline Development
-        evidenceExpected: Developed deployment pipelines enabling multiple daily releases with safe rollback capabilities.
+      - name: Deployment pipeline development
+        evidenceExpected: Built deployment pipelines enabling teams to ship multiple
+          times daily with safe rollback mechanisms.
         weight: 15
         level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You build the deployment pipelines that teams use to ship many times a day, with safe rollbacks.
+            quote: You build the deployment pipelines that teams use to ship many times a
+              day, with safe rollbacks.
             start: 175
             end: 271
         claim: false
-      - name: Monitoring and Alerting Setup
-        evidenceExpected: Defined and implemented metrics, logs, and alerts to detect service health issues effectively.
+      - name: Monitoring and alerting design
+        evidenceExpected: Defined metrics, logs, and alerts to detect unhealthy services
+          effectively.
         weight: 10
         level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You define the metrics, logs and alerts that tell us a service is unhealthy, and you write the runbooks for them.
+            quote: You define the metrics, logs and alerts that tell us a service is
+              unhealthy,
             start: 272
-            end: 385
+            end: 348
         claim: false
-      - name: Runbook Authoring
-        evidenceExpected: Created runbooks for incident response and operational procedures based on monitoring alerts.
-        weight: 5
+      - name: Runbook authoring
+        evidenceExpected: Wrote runbooks detailing procedures for handling alerts and incidents.
+        weight: 8
         level: 3
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You define the metrics, logs and alerts that tell us a service is unhealthy, and you write the runbooks for them.
-            start: 272
+            quote: and you write the runbooks for them.
+            start: 349
             end: 385
         claim: false
-      - name: Incident Management and On-call Participation
-        evidenceExpected: Participated in on-call rotations and led incident reviews focusing on blameless postmortems.
+      - name: Incident management and on-call participation
+        evidenceExpected: Participated in on-call rotations and led incident reviews
+          fostering a blameless culture.
         weight: 10
         level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You take part in the on-call rota and lead incident reviews without blame.
+            quote: You take part in the on-call rota and lead incident reviews without
+              blame.
             start: 386
             end: 460
         claim: false
-      - name: Cloud Cost Management and Reporting
-        evidenceExpected: Monitored and controlled cloud infrastructure costs, providing cost reports to service teams.
-        weight: 10
+      - name: Cloud cost management and reporting
+        evidenceExpected: Monitored and controlled monthly cloud expenses and
+          communicated costs to teams.
+        weight: 7
         level: 3
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You keep the monthly cloud bill in check and show teams what their services cost.
+            quote: You keep the monthly cloud bill in check and show teams what their
+              services cost.
             start: 461
             end: 542
+        claim: false
+      - name: Networking management in cloud environments
+        evidenceExpected: Managed networking aspects of Kubernetes clusters to ensure
+          connectivity and security.
+        weight: 8
+        level: 3
+        type: mandatory
+        citations:
+          - sourceId: S1
+            quote: You manage the clusters and their networking with Terraform and keep
+              upgrades routine.
+            start: 88
+            end: 174
         claim: false
     refused: false
     reason: null
     suggestions:
-      - name: Logistics Industry Knowledge
-        evidenceExpected: Demonstrated understanding of logistics platform operations and challenges through project work or deployments.
-        weight: 5
-        level: 2
-        type: desirable
-        why:
-          The platform tracks delivery drivers across three countries, and drivers and dispatchers depend on it around the
-          clock, implying domain knowledge in logistics is beneficial but not stated explicitly.
-        citations:
-          - sourceId: S1
-            quote:
-              The platform tracks delivery drivers across three countries, and drivers and dispatchers depend on it around the
-              clock.
-            start: 543
-            end: 662
-        claim: false
-      - name: Cloud Platform Expertise
-        evidenceExpected:
-          Experience deploying and managing services on cloud platforms such as AWS, GCP, or Azure in production
-          environments.
-        weight: 5
+      - name: Cloud platform expertise
+        evidenceExpected: Experience building and managing services on cloud platforms
+          such as AWS, GCP, or Azure.
+        weight: 10
         level: 3
         type: desirable
-        why:
-          Managing Kubernetes clusters and cloud costs implies use of cloud platforms, but the description does not specify
-          which or require explicit cloud platform expertise.
+        why: The job involves managing Kubernetes clusters and cloud costs, implying use
+          of cloud platforms but does not specify which ones.
         citations:
           - sourceId: S1
-            quote: You keep the monthly cloud bill in check and show teams what their services cost.
+            quote: You keep the monthly cloud bill in check and show teams what their
+              services cost.
             start: 461
             end: 542
         claim: false
+      - name: Programming or scripting for automation
+        evidenceExpected: Developed scripts or programs to automate infrastructure
+          management, deployments, or monitoring tasks.
+        weight: 7
+        level: 3
+        type: desirable
+        why: Building deployment pipelines and managing infrastructure often requires
+          scripting or programming, though not explicitly stated.
+        citations:
+          - sourceId: S1
+            quote: You build the deployment pipelines that teams use to ship many times a
+              day, with safe rollbacks.
+            start: 175
+            end: 271
+        claim: false
   matches:
-    Kubernetes operations: Kubernetes Cluster Management
+    Kubernetes operations: Kubernetes cluster management
     Infrastructure as code: Infrastructure as Code with Terraform
-    Deployment pipelines: Deployment Pipeline Development
-    Observability and alerting: Monitoring and Alerting Setup
-    Incident response: Incident Management and On-call Participation
-    Cloud cost management: Cloud Cost Management and Reporting
+    Deployment pipelines: Deployment pipeline development
+    Observability and alerting: Monitoring and alerting design
+    Incident response: Incident management and on-call participation
+    Cloud cost management: Cloud cost management and reporting
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      Logistics Industry Knowledge: null
-      Cloud Platform Expertise: null
+      Cloud platform expertise: null
+      Programming or scripting for automation: null

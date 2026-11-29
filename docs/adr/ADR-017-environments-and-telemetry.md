@@ -1,0 +1,95 @@
+# ADR-017: Credalent's own environments in UAE North: non-prod (dev and test on one PostgreSQL server) and pilot
+
+- **Status:** Accepted, 29 Nov 2026, with the owner's written approval on #715. The owner decided the shape that day: one Credalent footprint, everything in UAE North, dev and test sharing one PostgreSQL server, the cheapest tiers, the old dev deleted rather than migrated. The owner's answers to the open questions and the build are AIV-P1-121 (#716).
+- **Ticket:** AIV-P1-120 (#579), epic AIV-P1-E12 (#578).
+- **Supersedes:** [ADR-008](ADR-008-dev-environment-shares-medvya-dev.md) in full. **Revisits:** [ADR-011](ADR-011-dev-ai-in-uae-north-global.md) (point 4).
+
+## Context
+
+Dev lives inside Medvya's resource group in Central India and borrows Medvya's PostgreSQL server, VNet and Log Analytics workspace (ADR-008). That kept dev at about $8–13 a month (the `infra/README.md` cost table; ADR-008's first estimate of $0–1 predates the worker, alerts and AI), but a Medvya incident takes Credalent down, the shared log cap couples the two products, Medvya's location policy blocks UAE resources, and there is no test environment between dev and the pilot.
+
+The subscription ("Subscription 1") is **Pay-As-You-Go** (`quotaId PayAsYouGo_2014-09-01`, checked 29 Nov 2026), not an Azure free account, so the 12-month free PostgreSQL B1ms offer does not apply. The always-free grants that do apply: Container Apps 180,000 vCPU-s, 360,000 GiB-s and 2 million requests a month per subscription; Log Analytics 5 GB a month per billing account; Event Grid 100,000 operations; Entra External ID under 50,000 monthly active users; managed identities. The Container Apps grant and the Log Analytics allowance are shared with Medvya's resources while Credalent stays in the same subscription and billing account (open question 2).
+
+Dev holds synthetic data only (AGENTS.md 1.1), so nothing in it needs moving: the new environments are built empty and seeded from `tools/seed`.
+
+## Decision
+
+1. **Environments.**
+
+   | Environment | Resource group                    | Region   | Data class  | PostgreSQL server and database                         | Database login roles                        | AI deployments and type (see 4)                                                                                          | Sign-in tenant                    | Deploy and approval                                                     |
+   | ----------- | --------------------------------- | -------- | ----------- | ------------------------------------------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ----------------------------------------------------------------------- |
+   | local       | none (a developer's machine)      | n/a      | synthetic   | Docker PostgreSQL 17                                   | `packages/db/sql/roles.sql`                 | fake AI                                                                                                                  | mock sign-in                      | `pnpm dev`                                                              |
+   | dev         | `rg-credalent-nonprod`            | uaenorth | `synthetic` | `psql-credalent-nonprod-<6>`, database `credalent_dev` | `credalent_dev_app`, `_migrator`, `_relay`  | `ai-credalent-nonprod-<6>`: `gpt-main` GlobalStandard, `embedding-main` Standard, `gpt-judge` GlobalStandard (eval only) | `credalentdev` External ID tenant | `deploy-dev`, manual on the owner's word (CLAUDE.md 5)                  |
+   | test        | `rg-credalent-nonprod`            | uaenorth | `synthetic` | the same server, database `credalent_test`             | `credalent_test_app`, `_migrator`, `_relay` | the same resource and deployments                                                                                        | the same tenant, its own app      | automatic after dev's smoke test, same image digest (#581); no approval |
+   | pilot       | `rg-credalent-pilot` (AIV-P1-096) | uaenorth | `personal`  | its own server, never shared                           | its own set                                 | its own resource; type decided in AIV-P1-131                                                                             | its own tenant (open question 7)  | manual, protected `pilot` environment, the owner approves               |
+   | prod        | later: AIV-P5-010 (#194)          | uaenorth | `personal`  | its own                                                | its own                                     | its own                                                                                                                  | its own                           | later                                                                   |
+
+   Nothing crosses from pilot to non-prod or back: no data, database, vault, identity or backup. Only container images move, by digest.
+
+2. **No Medvya dependency.** Credalent owns every resource it uses. Nothing references `rg-medvya-dev-in` or any resource in it. The current dev is deleted, not migrated, by the owner's runbook [`retire-legacy-dev.md`](../runbooks/retire-legacy-dev.md) (AIV-P1-129, #588), only after the new non-prod environment works (its preconditions).
+
+3. **Region.** Every Azure resource and every backup is in UAE North; geo-redundant backup is off. Two named exceptions, both Microsoft limits, both synthetic-only in non-prod: the External ID tenant's directory data sits in Europe (for country AE the API accepts only `Europe`), and chat inference may be Global Standard (point 4).
+
+4. **AI.** One AI resource for non-prod, shared by dev and test. On 24 and 29 Nov 2026 (`az cognitiveservices model list -l uaenorth`, #579) `gpt-4.1-mini` was offered in UAE North as GlobalStandard, DeveloperTier and GlobalProvisionedManaged only: no regional `Standard`, no `DataZoneStandard`, no regional `ProvisionedManaged`. `gpt-4.1` (the eval judge `gpt-judge`) and `gpt-4o` add regional `ProvisionedManaged`, but no regional `Standard`. Regional pay-per-token exists only for the embedding and whisper models. The options:
+   - (a) a chat model offered as regional `Standard` in UAE North, adopted only after the eval set passes with it (AGENTS.md 3.12); none is offered today;
+   - (b) a documented, synthetic-data-only exception: non-prod runs `gpt-main` and `gpt-judge` on GlobalStandard, and `embedding-main` stays regional `Standard`;
+   - (c) Provisioned throughput: regional, but only for `gpt-4.1` or `gpt-4o`, so it also changes the model (eval set first), at a fixed hourly cost far above this budget.
+
+   **Recommended: (b)**, until the owner answers open question 1. Test predicts the pilot's AI behaviour only if test and the pilot run the same model and version, whatever deployment type each has; the pilot's type is AIV-P1-131. ADR-011's outcome follows the choice: amended to name non-prod if (b), superseded if (a) or (c).
+
+5. **One PostgreSQL server for dev and test.** Burstable B1ms, PostgreSQL 17 (ADR-001), 32 GB, private access through the VNet, Entra sign-in only, geo-redundancy off. Databases `credalent_dev` and `credalent_test`.
+   - Applied migrations name the roles `aivera_migrator`, `aivera_app`, `aivera_relay` and `aivera_public`, and PostgreSQL roles are server-wide. So those four become **NOLOGIN group roles**, and each environment gets its own **login** roles mapped to its own managed identities (`credalent_dev_app`, `credalent_dev_migrator`, `credalent_dev_relay`, and the `credalent_test_*` set). Each login role is a member of its group role with `SET`, and each connection switches to the group role at start, so policies, grants and `current_user = 'aivera_public'` checks behave as today.
+   - **`CONNECT` on each database is granted to that environment's login roles only, and is revoked from `PUBLIC`.** That grant is the isolation boundary between dev and test; the bootstrap prints, for every role, which databases it can reach.
+   - Per-role `CONNECTION LIMIT`s add up to less than B1ms's `max_connections` (50, minus Azure's reserved connections).
+   - Risks, accepted for synthetic data: one outage, one CPU-credit pool and one storage limit for both environments; a server restart or upgrade hits both; a wrong `GRANT CONNECT` to a group role breaks isolation (the bootstrap check catches it).
+
+6. **Per environment** (dev and test each): a Container Apps environment (workload-profiles type with the Consumption profile only, on a /27 subnet: a consumption-only environment needs a /23; no dedicated profile, so no management charge is expected; check that on the invoice of today's dev, which is the same type), web, worker, AI service and migrate job, managed identities, Key Vault, Application Insights, Service Bus Basic, a storage account, Communication Services email and the alerts. **Shared by both:** the VNet `vnet-credalent-nonprod` (subnets `snet-credalent-dev`, `snet-credalent-test`, `snet-credalent-nonprod-psql`), the PostgreSQL server, one Log Analytics workspace `log-credalent-nonprod` and the AI resource.
+
+7. **Cheapest tiers.** The web app and AI service scale to zero. Test's worker runs at `minReplicas 0` and is started by the test stage, so only dev's worker runs all month. Log Analytics has a daily cap of 0.15 GB, which keeps the month under the 5 GB free allowance. A monthly budget alert at $40 goes to the owner: below the always-on estimate on purpose, so drift towards it is noticed.
+
+8. **Telemetry.** Stay on OpenTelemetry with the Azure Monitor distro, sending to Application Insights: one Application Insights per environment, on the shared workspace. Every span, metric and log carries `deployment.environment`. Sampling: 100% in dev and test (low volume, under the cap); the pilot's ratio is set in AIV-P1-124 (#583). The in-process allowlist redaction (`packages/observability`) is unchanged.
+
+   | Option                                     | Where data lives       | Cost                                  | Effort and risk                                          | Redaction                         | Verdict                                                          |
+   | ------------------------------------------ | ---------------------- | ------------------------------------- | -------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- |
+   | Azure Monitor (OTel distro → App Insights) | UAE North, same RBAC   | $0 under the 5 GB a month allowance   | Already built and alerting; code uses the OTel API       | In-process allowlist, in place    | **Chosen**                                                       |
+   | OTel Collector to a neutral backend        | Depends on the backend | A collector per environment + backend | One more component to secure and upgrade                 | In-process, plus a second filter  | Not now; the exit path if the vendor changes                     |
+   | Self-hosted Grafana stack                  | UAE North if run there | Four always-on services               | Storage, backups, upgrades and on-call for a team of one | In-process                        | Rejected                                                         |
+   | Hosted free tier                           | Usually US or EU       | Free within small quotas              | Quotas and retention change without notice               | Opaque ids still leave the region | Rejected for the pilot (AGENTS.md 1.10); not worth a split stack |
+
+9. **Learning data.** Product-quality signals live in the database, workspace-scoped, under RLS and audited, with opaque ids and reason codes. Telemetry stays aggregate-only (AGENTS.md 1.2). Eval sets only ever get synthetic cases (AGENTS.md 1.1).
+
+## Monthly cost (non-prod, UAE North list prices, Azure Retail Prices API, 29 Nov 2026, USD; verify against the first invoice)
+
+| Item                                                                       | Basis                                                                                                  | Always on  | Cheapest setup (point 7, DB stopped nights and weekends) |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------- | -------------------------------------------------------- |
+| PostgreSQL B1ms compute                                                    | $0.02 an hour (the `B1MS` row; the 24 Nov $0.02574 row is a v2 size)                                   | $14.60     | about $5 (about 260 hours)                               |
+| PostgreSQL storage, 32 GB                                                  | $0.138 a GB-month; backup free up to the storage size                                                  | $4.42      | $4.42                                                    |
+| Dev worker, 0.25 vCPU / 0.5 GiB, always on                                 | $0.000024 a vCPU-s active, $0.000003 a GiB-s, after the free grant (if Medvya's apps have not used it) | $5–14      | $5–14                                                    |
+| Test worker                                                                | the same, when on                                                                                      | $5–14      | under $1 (only during test runs)                         |
+| Web, AI service, migrate jobs                                              | scale to zero; the dev worker already uses the free grant, so their active seconds are billed          | under $1   | under $1                                                 |
+| Log Analytics + Application Insights                                       | 5 GB a month free, then $3.29 a GB                                                                     | $0         | $0 (daily cap)                                           |
+| Log search alerts (2 per environment)                                      | about $1.50 + $0.50 each pair                                                                          | about $4   | about $2 (alerts on dev only)                            |
+| AI (pay per token)                                                         | gpt-4.1-mini $0.40 / $1.60 per million in/out                                                          | $1–3       | $1–3                                                     |
+| Key Vault, Service Bus Basic, storage, email, Event Grid, identities, VNet | per operation or free                                                                                  | under $1   | under $1                                                 |
+| Entra External ID                                                          | free under 50,000 monthly active users                                                                 | $0         | $0                                                       |
+| **Total**                                                                  |                                                                                                        | **$35–55** | **$18–30**                                               |
+
+Nothing here can be free: a PostgreSQL server is the one fixed cost, and this subscription has no free-account offer. The two figures that carry most of the uncertainty are the always-on worker (the relay polls the outbox every second, so it may never bill at the idle rate) and the Container Apps environment, which must show no management charge on the first invoice.
+
+## Consequences
+
+- Credalent pays for its own server, VNet and logs: about $18–30 a month instead of $8–13 on Medvya's.
+- The new environments come up first; the old dev is deleted only after (the runbook's preconditions), so dev is never down. The address changes, so the Entra and Google redirect URIs and `AUTH_URL` change with it.
+- Fresh secrets everywhere: `auth-secret`, `notifications-encryption-key` and `acs-webhook-key` are generated again, the Entra and Google client secrets and the GitHub App key are issued again at their source. Nothing encrypted under the old keys survives, which is fine: the data is reseeded.
+- Migrations stay PostgreSQL 16-compatible while any server runs 16: the old dev server until it is gone, and the pilot server, which `infra/modules/network.bicep` sets to 16, until it is upgraded.
+- In the same PR as acceptance, and only with the owner's written approval on it: AGENTS.md 1.10's exception names non-prod (dev and test) and this ADR; CLAUDE.md's "Current priority" no longer mentions Medvya dev; ADR-008's status becomes "Superseded by ADR-017"; ADR-011's status records the outcome of point 4.
+
+## Open questions for the owner
+
+1. **AI deployment type for non-prod:** option (b), GlobalStandard (recommended), or (a) or (c) from point 4?
+2. **Who pays and which subscription:** the same Pay-As-You-Go "Subscription 1", or a new Credalent subscription (a clean bill, its own budget)?
+3. **Scheduled database stop:** stop nights and weekends (saves about $10 a month; Azure restarts a stopped server after 7 days, and CI and seed runs must start it first), or always on?
+4. **Service Bus:** one namespace per environment (as above) or one shared namespace with per-environment queues?
+5. **Test sign-in tenant:** test shares dev's new External ID tenant with its own app registration (as above), or a tenant of its own?
+6. **Tenant name:** a new `credalentdev` External ID tenant (as above), or keep `aiveradev` and delete only the Azure resources?
+7. **The pilot's sign-in tenant:** an External ID tenant for country AE keeps its directory data in Europe. The pilot's tenant holds real recruiter and candidate accounts (AGENTS.md 1.10), so it needs its own decision before the pilot is applied: a recorded exception, or another identity option.

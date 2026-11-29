@@ -4,11 +4,11 @@
 
 ## Current priority: one job end to end, recruiter side
 
-**Before anything else, one job must work end to end for a pilot recruiter:** create a workspace, add a job and get its rubric approved, take in applications, collect and assess evidence, see the ranking and a candidate's evidence profile, request missing evidence, run a Round 1 scorecard, and record a decision in the decision pack. It must work on the Azure dev environment (real database, real Entra sign-in), not only locally. Dev shares Medvya dev in Central India with synthetic data only ([ADR-008](docs/adr/ADR-008-dev-environment-shares-medvya-dev.md)); the pilot runs in UAE North.
+**Before anything else, one job must work end to end for a pilot recruiter:** create a workspace, add a job and get its rubric approved, take in applications, collect and assess evidence, see the ranking and a candidate's evidence profile, request missing evidence, run a Round 1 scorecard, and record a decision in the decision pack. It must work on the Azure dev environment (real database, real Entra sign-in), not only locally. Dev and test run in Credalent's own `rg-credalent-nonprod` in UAE North with synthetic data only, and test doubles as the demo ([ADR-017](docs/adr/ADR-017-environments-and-telemetry.md)); the pilot runs in UAE North in its own group.
 
 Rank every task by whether it moves a pilot recruiter closer to that flow safely. The candidate site and Plus come after the pilot gate.
 
-The trial runs on the existing dev, with synthetic data only ([ADR-008](docs/adr/ADR-008-dev-environment-shares-medvya-dev.md)). The Azure rebuild (epic #578, tickets #579 to #590) waits until the pilot trial completes (owner, 24 Nov 2026): do not start it. The repository is `ALFRED-LUCIFER/credalent` (renamed from `aivera` on the owner's word, 29 Nov 2026, #591). Never delete anything in `rg-medvya-dev-in`; Medvya's resources live there.
+The non-prod rebuild (epic #578) started on the owner's word on 29 Nov 2026: AIV-P1-120 and AIV-P1-121 moved dev and test out of Medvya's group into `rg-credalent-nonprod`; the epic's other tickets follow in order. The repository is `ALFRED-LUCIFER/credalent` (renamed from `aivera` on the owner's word, 29 Nov 2026, #591). Never delete anything in `rg-medvya-dev-in`; Medvya's resources live there.
 
 ## Claude-specific rules
 
