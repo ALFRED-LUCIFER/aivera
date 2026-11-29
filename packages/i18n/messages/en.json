@@ -2664,7 +2664,7 @@
       "callPrivacy": "Nothing is recorded here. Ratings and notes save as you go.",
       "coverageTitle": "Coverage",
       "coverage": "{covered} of {of, plural, one {# competency} other {# competencies}} rated",
-      "coverageHelp": "Rate a competency, or mark its questions as not asked, to cover it.",
+      "coverageHelp": "A competency counts once you rate it. One whose questions were all not asked or not answered stays a gap.",
       "afterCall": "Nothing changes the assessment until you submit the scorecard after the call.",
       "questionsMarked": "{marked} of {of, plural, one {# question} other {# questions}} marked"
     }

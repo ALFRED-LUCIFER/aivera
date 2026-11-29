@@ -118,6 +118,21 @@ describe('Scenario: The live page lays out the scorecard for the call', () => {
     await waitFor(() => expect(fake.push).toHaveBeenCalledWith(`/app/interviews/${data().interviewId}`));
   });
 
+  it('saves a change made while the ending save ran before it leaves', async () => {
+    show();
+    const card = screen.getByRole('region', { name: /^Retrieval and evaluation/ });
+    const first = Promise.withResolvers<boolean>();
+    fake.save.mockReturnValueOnce(first.promise);
+    await userEvent.click(screen.getByRole('button', { name: 'End interview and review' }));
+    await userEvent.click(within(card).getByRole('radio', { name: 'Strongly shown' }));
+    first.resolve(true);
+    // SAFETY: mutation check: pushed after the first save whatever changed during it -> this test failed
+    await waitFor(() => expect(fake.push).toHaveBeenCalled());
+    const last = fake.save.mock.calls.at(-1)?.[0] as { draft: ScorecardData['draft'] };
+    expect(last.draft.competencies[0]?.rating).toBe('strongly_shown');
+    expect(fake.save.mock.invocationCallOrder.at(-1)).toBeLessThan(fake.push.mock.invocationCallOrder[0] ?? 0);
+  });
+
   it('reads only, with a line saying why, for someone who may not fill it in', () => {
     show({ canEdit: false });
     expect(screen.getByText(/You can read this scorecard but not change it/)).toBeTruthy();

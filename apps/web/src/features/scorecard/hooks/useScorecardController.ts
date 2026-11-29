@@ -124,8 +124,13 @@ export function useScorecardController(data: ScorecardData) {
   };
 
   async function saveAndGo(href: string) {
-    // A page that read the draft before this save would autosave its older copy over it.
-    if (await save()) router.push(href as Route);
+    // A page that read the draft before this save would autosave its older copy over it, so a change made while the
+    // save ran is saved too before leaving.
+    for (;;) {
+      const sent = latest.current;
+      if (!(await save())) return;
+      if (latest.current === sent) return router.push(href as Route);
+    }
   }
 
   async function submit(previewId: string | null, unratedConfirmed: boolean) {
