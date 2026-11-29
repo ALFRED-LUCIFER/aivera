@@ -1358,6 +1358,7 @@
       }
     },
     "brandingLink": "Branding",
+    "roundsLink": "Interview rounds",
     "clientsLink": "Clients",
     "membersLink": "Members",
     "sections": "Settings sections"
@@ -2473,6 +2474,8 @@
     "error": "We could not load the interviews. Try again.",
     "retry": "Try again",
     "roundNumber": "Round {n}",
+    "planNext": "Plan {round}",
+    "planNextFor": "Plan {round} for {name}",
     "status": {
       "to_schedule": "Not scheduled yet",
       "scheduled": "Scheduled",
@@ -2509,6 +2512,48 @@
       "keep": "Keep this time",
       "done": "Scheduled. Nobody has been contacted."
     }
+  },
+  "roundPlan": {
+    "pageTitle": "Interview rounds",
+    "title": "Interview rounds",
+    "introDefault": "The rounds every new job starts with. A job can change its own rounds on its Interviews tab.",
+    "intro": {
+      "job": "This job's own rounds.",
+      "workspace": "Your workspace's standard rounds until you change them for this job.",
+      "built_in": "Three standard rounds until you change them."
+    },
+    "roundNumber": "Round {n}",
+    "name": "Name",
+    "format": "How it is held",
+    "formats": {
+      "video_call": "Video call (your own meeting software)",
+      "phone": "Phone",
+      "in_person": "In person"
+    },
+    "tests": "What {round} tests",
+    "testsOptions": {
+      "gaps": "The candidate's evidence gaps",
+      "chosen": "Competencies I choose",
+      "none": "No competencies (a screen)"
+    },
+    "competencies": "Competencies {round} tests",
+    "up": "Move up",
+    "down": "Move down",
+    "remove": "Remove",
+    "moveUp": "Move up, {round}",
+    "moveDown": "Move down, {round}",
+    "removeRound": "Remove {round}",
+    "add": "Add a round",
+    "save": "Save rounds",
+    "saving": "Saving…",
+    "outcomes": {
+      "saved": "Rounds saved.",
+      "round_in_use": "Keep every round that already has interviews.",
+      "competency_not_in_rubric": "Choose competencies from the job's approved scoring guide.",
+      "invalid": "Give each round a name of 60 characters or fewer, and keep 1 to 10 rounds.",
+      "forbidden": "Only admins and recruiters on this job can change its rounds."
+    },
+    "changesNothing": "Changing the rounds leaves interviews already planned, scores and stages as they are, and contacts nobody."
   },
   "scorecard": {
     "pageTitle": "Interview scorecard",

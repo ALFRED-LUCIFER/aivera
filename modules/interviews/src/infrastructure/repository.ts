@@ -84,6 +84,12 @@ export function interviewStore(tx: Tx): InterviewStore {
           set: { rounds: row.rounds, updatedBy: row.updatedBy, updatedAt: row.updatedAt },
         });
     },
+    forApplication(workspaceId, applicationId) {
+      return tx
+        .select()
+        .from(interview)
+        .where(and(eq(interview.workspaceId, workspaceId), eq(interview.applicationId, applicationId)));
+    },
     async highestRound(workspaceId, jobId) {
       // With no job: the interviews of every job that has no plan of its own, which run on the default.
       const ownPlans = tx

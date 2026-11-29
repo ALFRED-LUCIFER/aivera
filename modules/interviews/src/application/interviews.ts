@@ -54,6 +54,8 @@ export type InterviewStore = {
     updatedBy: string;
     updatedAt: Date;
   }): Promise<void>;
+  /** Every interview of one application, any status. */
+  forApplication(workspaceId: string, applicationId: string): Promise<Interview[]>;
   /**
    * The highest round any interview of the job is in, or with `jobId` null any interview of a job with no plan of its
    * own (those run on the default); 0 with none.
@@ -188,7 +190,7 @@ export function interviewUseCases(ports: Ports) {
     return workspace ? { rounds: workspace, source: 'workspace' } : { rounds: BUILT_IN_PLAN, source: 'built_in' };
   }
 
-  return {
+  const useCases = {
     /**
      * A job's interview rounds (AIV-P2-095) for anyone who may see its interviews; with `jobId` null the workspace
      * default, for admins (`workspace.settings`). Null for a job the context cannot see.
@@ -239,6 +241,32 @@ export function interviewUseCases(ports: Ports) {
         rounds,
         updatedBy: ctx.userId,
         updatedAt: now(),
+      });
+    },
+
+    /**
+     * The next round of a held interview (AIV-P2-096): the same application in the round after it on the job's plan,
+     * with the member as interviewer until it is scheduled and the round's competencies (`createInterview`). Admins
+     * and recruiters on the job. Refused once the application has an interview in that round or a later one, so a
+     * double click plans one. Contacts nobody and changes no stage: the hiring owner's decision does (AGENTS.md 1.5).
+     */
+    async planNextRound(ctx: WorkspaceContext, interviewId: string): Promise<{ interviewId: string }> {
+      const interview = await storeFor(ctx.tx).find(ctx.workspaceId, interviewId);
+      const job = interview && (await jobResource(ctx, interview.jobId));
+      if (!interview || !job) throw new InterviewError('interview_not_found');
+      await authorize(ctx, 'interview.schedule', job);
+      if (interview.status !== 'completed') throw new InterviewError('interview_not_held');
+      const next = interview.round + 1;
+      // shortcut: two concurrent requests can both pass this read and plan the round twice; lock the application's
+      // interviews (or add a unique index once panel rounds of several interviewers are modelled) if that is seen.
+      const later = (await storeFor(ctx.tx).forApplication(ctx.workspaceId, interview.applicationId)).some(
+        (other) => other.status !== 'cancelled' && other.round >= next,
+      );
+      if (later) throw new InterviewError('next_round_planned');
+      return useCases.createInterview(ctx, {
+        applicationId: interview.applicationId,
+        round: next,
+        interviewerUserId: ctx.userId,
       });
     },
 
@@ -409,4 +437,5 @@ export function interviewUseCases(ports: Ports) {
       await storeFor(ctx.tx).deleteAll(ctx.workspaceId);
     },
   };
+  return useCases;
 }

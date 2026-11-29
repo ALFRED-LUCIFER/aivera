@@ -43,6 +43,7 @@ import {
   VIEWS,
   type InterviewRow,
   type InterviewView,
+  type PlanNextView,
   type StartView,
 } from '../domain/interviews.ts';
 import type { ScheduleView } from '../domain/schedule.ts';
@@ -64,6 +65,8 @@ export type InterviewsListView =
       schedule: ScheduleView | null;
       /** "Start interview" (AIV-P1-165 §12). */
       start: StartView;
+      /** "Plan the next round" (AIV-P2-096). */
+      planNext: PlanNextView;
     };
 
 const glyph = (children: ReactNode) => (
@@ -117,10 +120,11 @@ const cells: (Omit<DataTableColumn<InterviewRow>, 'header'> & { id: keyof Messag
 ];
 
 /** What a row's actions call: `onSchedule` is null when this member cannot schedule (AIV-P2-007). */
-const RowActions = createContext<{ onSchedule: ((row: InterviewRow) => void) | null; start: StartView | null }>({
-  onSchedule: null,
-  start: null,
-});
+const RowActions = createContext<{
+  onSchedule: ((row: InterviewRow) => void) | null;
+  start: StartView | null;
+  planNext: PlanNextView | null;
+}>({ onSchedule: null, start: null, planNext: null });
 
 /**
  * Ongoing and completed interviews with what each must investigate (AIV-P2-002). `empty` stands in for the table while
@@ -143,7 +147,13 @@ export function InterviewsList({ view, empty }: { view: InterviewsListView; empt
           onValueChange={(value) => view.onViewChange(parseView(value))}
         />
       )}
-      <RowActions value={{ onSchedule: schedule?.onOpen ?? null, start: ready ? view.start : null }}>
+      <RowActions
+        value={{
+          onSchedule: schedule?.onOpen ?? null,
+          start: ready ? view.start : null,
+          planNext: ready ? view.planNext : null,
+        }}
+      >
         <DataTable
           caption={t('caption')}
           columns={cells.map((column) => ({ ...column, header: t(`columns.${column.id}`) }))}
@@ -213,7 +223,7 @@ function StatusCell({ row }: { row: InterviewRow }) {
 
 function ActionCell({ row }: { row: InterviewRow }) {
   const t = useTranslations('interviews');
-  const { onSchedule, start } = use(RowActions);
+  const { onSchedule, start, planNext } = use(RowActions);
   const action = rowAction(row, onSchedule !== null);
   const name = row.candidate ?? t('unnamed');
   const starts = start && startable(row, onSchedule !== null) && (
@@ -232,6 +242,19 @@ function ActionCell({ row }: { row: InterviewRow }) {
         {starts}
       </span>
     );
+  const { nextRound } = row;
+  if (nextRound && planNext) {
+    const round = nextRound.name ?? t('roundNumber', { n: nextRound.round });
+    return (
+      <Button
+        disabled={planNext.pending}
+        onClick={() => planNext.onPlan(row.id)}
+        aria-label={t('planNextFor', { round, name })}
+      >
+        {t('planNext', { round })}
+      </Button>
+    );
+  }
   if (!action) return null;
   if (action.kind === 'noGuide') return <span className="whitespace-nowrap text-text-2">{t('noGuide')}</span>;
   return (

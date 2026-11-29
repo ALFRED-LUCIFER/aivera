@@ -58,6 +58,7 @@ function setup(over: Partial<Ports> = {}, rows: Interview[] = [stored()]) {
     findPlan: vi.fn<InterviewStore['findPlan']>(async () => null),
     savePlan: vi.fn<InterviewStore['savePlan']>(async () => undefined),
     highestRound: vi.fn<InterviewStore['highestRound']>(async () => 0),
+    forApplication: vi.fn<InterviewStore['forApplication']>(async () => rows),
   };
   const ports: Ports = {
     storeFor: () => store,
@@ -344,6 +345,64 @@ describe('round plans (AIV-P2-095)', () => {
     const refused = setup({ authorize: async () => Promise.reject(new ForbiddenError()) });
     await expect(refused.useCases.saveRoundPlan(ctxAs('recruiter'), null, [SCREEN])).rejects.toThrow(ForbiddenError);
     expect(refused.store.savePlan).not.toHaveBeenCalled();
+  });
+});
+
+describe('planNextRound (AIV-P2-096)', () => {
+  const held = stored({ status: 'completed' });
+
+  it("plans the next round of a held interview from the job's plan, for the member, with no time", async () => {
+    const { useCases, store, ports } = setup({}, [held]);
+    store.findPlan.mockImplementation(async (_w, jobId) =>
+      jobId
+        ? [
+            { name: null, format: 'video_call', competencyIds: [] },
+            { name: 'Technical', format: 'phone', competencyIds: [COST] },
+          ]
+        : null,
+    );
+    expect(await useCases.planNextRound(ctxAs('recruiter'), held.id)).toEqual({ interviewId: id(61) });
+    expect(ports.authorize).toHaveBeenCalledWith(ctxAs('recruiter'), 'interview.schedule', JOB);
+    expect(store.insert.mock.calls[0]?.[0]).toMatchObject({
+      applicationId: APPLICATION,
+      round: 2,
+      roundName: 'Technical',
+      interviewerUserId: AYESHA,
+      status: 'to_schedule',
+      competencyIds: [COST],
+    });
+    expect(ports.publishInterviewScheduled).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: removed the `later` check from planNextRound -> this test failed (a second Round 2 stored)
+  it('plans it once: an interview already in that round or later refuses it, a cancelled one does not', async () => {
+    const { useCases, store } = setup({}, [held, stored({ id: id(62), round: 2, status: 'to_schedule' })]);
+    await expect(useCases.planNextRound(ctxAs('recruiter'), held.id)).rejects.toMatchObject({
+      code: 'next_round_planned',
+    });
+    const again = setup({ interviewGaps: async () => [] }, [
+      held,
+      stored({ id: id(62), round: 2, status: 'cancelled' }),
+    ]);
+    await again.useCases.planNextRound(ctxAs('recruiter'), held.id);
+    expect(again.store.insert).toHaveBeenCalledOnce();
+    expect(store.insert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an interview not yet held', [stored()], 'interview_not_held'],
+    ['the last round of the plan', [stored({ status: 'completed', round: 3 })], 'round_not_in_plan'],
+    ['another workspace or job', [], 'interview_not_found'],
+  ] as const)('%s: refused (%s) and nothing is stored', async (_label, rows, code) => {
+    const { useCases, store } = setup({}, [...rows]);
+    await expect(useCases.planNextRound(ctxAs('recruiter'), id(60))).rejects.toMatchObject({ code });
+    expect(store.insert).not.toHaveBeenCalled();
+  });
+
+  it('an interviewer cannot plan one (403)', async () => {
+    const { useCases, store } = setup({ authorize: async () => Promise.reject(new ForbiddenError()) }, [held]);
+    await expect(useCases.planNextRound(ctxAs('interviewer', LINA), held.id)).rejects.toThrow(ForbiddenError);
+    expect(store.insert).not.toHaveBeenCalled();
   });
 });
 

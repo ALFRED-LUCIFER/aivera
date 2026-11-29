@@ -8,7 +8,7 @@ import { getIntake } from '@/server/intake';
 import { getInterviews } from '@/server/interviews';
 import { getApprovedRubricReads, getJobs } from '@/server/jobs';
 import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
-import { inListOrder, sameDay, type InterviewRow, type InterviewsData } from '../domain/interviews.ts';
+import { inListOrder, sameDay, withNextRounds, type InterviewRow, type InterviewsData } from '../domain/interviews.ts';
 import type { InterviewerOption } from '../domain/schedule.ts';
 
 /**
@@ -71,8 +71,28 @@ export async function toInterviewRows(
       // shortcut: names come from the job's approved rubric now; an interview planned on a version since replaced
       // lists none. Read competencies by version when the jobs contract offers it.
       competencies: i.competencyIds.flatMap((id) => rubric?.get(id) ?? []),
+      applicationId: i.applicationId,
+      jobId: i.jobId,
+      nextRound: null,
     };
   });
+}
+
+/**
+ * The round names of each job's plan with a completed interview, for "Plan the next round" (AIV-P2-096); read through
+ * `getRoundPlan`, which authorises the job again. Only for admins and recruiters, who may plan rounds.
+ */
+async function nextRoundPlans(ctx: WorkspaceContext, completed: Interview[]) {
+  const plans = new Map<string, (string | null)[]>();
+  for (const jobId of new Set(completed.map((i) => i.jobId))) {
+    const plan = await getInterviews().getRoundPlan(ctx, jobId);
+    if (plan)
+      plans.set(
+        jobId,
+        plan.rounds.map((r) => r.name),
+      );
+  }
+  return plans;
 }
 
 /**
@@ -106,9 +126,12 @@ export async function loadInterviews(jobId?: string): Promise<InterviewsData | n
       return jobId ? interviews.filter((i) => i.jobId === jobId) : interviews;
     };
     const completed = await list('completed');
+    const ongoing = await toInterviewRows(ctx, await list('ongoing'), now);
+    const held = await toInterviewRows(ctx, completed, now);
+    const plans = ctx.role === 'admin' || ctx.role === 'recruiter' ? await nextRoundPlans(ctx, completed) : new Map();
     return {
-      ongoing: inListOrder(await toInterviewRows(ctx, await list('ongoing'), now)),
-      completed: await toInterviewRows(ctx, completed, now),
+      ongoing: inListOrder(ongoing),
+      completed: withNextRounds(held, [...ongoing, ...held], plans),
       people: new Set(completed.map((i) => i.candidateId)).size,
       jobs: new Set(completed.map((i) => i.jobId)).size,
       interviewers: ctx.role === 'admin' || ctx.role === 'recruiter' ? await interviewerOptions(ctx) : null,

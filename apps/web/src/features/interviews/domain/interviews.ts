@@ -22,6 +22,15 @@ export type InterviewRow = {
   /** Whole calendar days since the interview, while its scorecard is due. */
   dueDays: number | null;
   competencies: string[];
+  /**
+   * The round after a completed one on the job's plan, which a member who plans interviews may plan (AIV-P2-096): its
+   * number and name (null: "Round N"). Null when the plan has no further round, one is already planned, or the
+   * member cannot plan interviews.
+   */
+  nextRound: { round: number; name: string | null } | null;
+  /** The application and job the interview is of: whether its next round is planned, and on which plan. */
+  applicationId: string;
+  jobId: string;
 };
 
 export const VIEWS = ['ongoing', 'completed'] as const;
@@ -30,6 +39,25 @@ export const parseView = (value: unknown): InterviewView => (value === 'complete
 
 /** "Start interview": the controller hook builds it and the list only renders it. */
 export type StartView = { pending: boolean; onStart: (interviewId: string) => void };
+
+/** "Plan the next round" (AIV-P2-096): the controller hook builds it and the list only renders it. */
+export type PlanNextView = { pending: boolean; onPlan: (interviewId: string) => void };
+
+/**
+ * Each completed row's next round on its job's plan (`plans`, round names by job), unless the same application has an
+ * interview in that round or a later one among `rows` (ongoing and completed: a cancelled one plans nothing).
+ */
+export function withNextRounds(completed: InterviewRow[], rows: InterviewRow[], plans: Map<string, (string | null)[]>) {
+  return completed.map((row) => {
+    const plan = plans.get(row.jobId);
+    const planned = rows.some((r) => r.applicationId === row.applicationId && r.round > row.round);
+    const next = row.round + 1;
+    return {
+      ...row,
+      nextRound: plan && next <= plan.length && !planned ? { round: next, name: plan[next - 1] ?? null } : null,
+    };
+  });
+}
 
 export type InterviewsData = Record<InterviewView, InterviewRow[]> & {
   /** How many people and jobs the completed interviews cover, for the summary line. */
