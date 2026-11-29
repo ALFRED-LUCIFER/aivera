@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Applies Credalent's Company branding to an Entra External ID tenant through Microsoft Graph (owner runs it:
+# tenant settings are the owner's, CLAUDE.md). Safe to re-run: every call sets the same values.
+#   az login --tenant <tenant-id> --allow-no-subscriptions   # as an Organizational Branding Administrator
+#   sh infra/scripts/entra-branding/apply.sh <tenant-id>
+# Runbook: docs/runbooks/recruiter-sign-in.md, "Company branding".
+set -euo pipefail
+
+tenant="${1:?usage: apply.sh <tenant-id>}"
+here="$(cd "$(dirname "$0")" && pwd)"
+api="https://graph.microsoft.com/v1.0/organization/$tenant/branding"
+wrong_password_key='SignIn_InvalidEmailOrPassword_Error'
+wrong_password_text='That email and password do not match.'
+
+# Entra's limits (Graph organizationalBranding): check before touching the tenant.
+size() { wc -c <"$here/$1" | tr -d ' '; }
+over() { echo "$1 is $(size "$1") bytes; Entra allows $2." >&2; exit 1; }
+[ "$(size assets/square-logo.png)" -le 10240 ] || over assets/square-logo.png 10240
+[ "$(size assets/background.png)" -le 307200 ] || over assets/background.png 307200
+[ "$(size branding.css)" -le 25600 ] || over branding.css 25600
+
+token="$(az account get-access-token --tenant "$tenant" --resource-type ms-graph --query accessToken -o tsv)"
+graph() { # graph <method> <url> [curl args]: fails on any non-2xx and prints Graph's error body
+  curl -sS --fail-with-body -X "$1" -H "Authorization: Bearer $token" -H 'Accept-Language: 0' "$2" "${@:3}"
+}
+
+# A tenant with no default branding answers 404; creating any localization creates the default too.
+status_code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Accept-Language: 0' "$api")"
+case "$status_code" in
+  200) ;;
+  404) graph POST "$api/localizations" -H 'Content-Type: application/json' -d '{"id":"en-US"}' >/dev/null ;;
+  *) echo "GET branding answered $status_code: is az signed in to $tenant with a branding admin role?" >&2; exit 1 ;;
+esac
+
+echo 'Text and layout'
+graph PATCH "$api" -H 'Content-Type: application/json' -d @- <<'JSON'
+{
+  "backgroundColor": "#1B1720",
+  "signInPageText": "Welcome back. Pick up where your roles left off.",
+  "usernameHintText": "you@company.com",
+  "loginPageLayoutConfiguration": { "layoutTemplateType": "verticalSplit", "isHeaderShown": false, "isFooterShown": true }
+}
+JSON
+
+for pair in bannerLogo:assets/banner-logo.png squareLogo:assets/square-logo.png favicon:assets/favicon.png \
+  backgroundImage:assets/background.png customCSS:branding.css; do
+  prop="${pair%%:*}" file="${pair#*:}"
+  type='image/png'; [ "$prop" = customCSS ] && type='text/css'
+  echo "Upload $prop"
+  graph PUT "$api/localizations/0/$prop" -H "Content-Type: $type" --data-binary "@$here/$file"
+done
+
+# The wrong-password string lives in the user flow's language file (contentCustomization.attributeCollection).
+# Read it and replace only our key, so strings set in the portal survive whether Graph merges or replaces.
+echo "Wrong-password text ($wrong_password_key)"
+current="$(graph GET "$api?\$select=contentCustomization" | jq '.contentCustomization // {}')"
+echo "$current" | jq --arg k "$wrong_password_key" --arg v "$wrong_password_text" \
+  '{contentCustomization: (. + {attributeCollection: (((.attributeCollection // []) | map(select(.key != $k))) + [{key: $k, value: $v}])})}' |
+  graph PATCH "$api" -H 'Content-Type: application/json' -d @-
+
+echo 'Now set:'
+graph GET "$api?\$select=backgroundColor,signInPageText,usernameHintText,loginPageLayoutConfiguration,contentCustomization" |
+  jq 'del(.["@odata.context"])'
