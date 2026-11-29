@@ -1,8 +1,8 @@
 # ADR-017: Credalent's own environments in UAE North: non-prod (dev and test on one PostgreSQL server) and pilot
 
-- **Status:** Proposed, 29 Nov 2026. The owner decided the shape on 29 Nov 2026: one Credalent footprint, everything in UAE North, dev and test sharing one PostgreSQL server, the cheapest tiers, the old dev deleted rather than migrated. The open questions at the end are still the owner's.
+- **Status:** Accepted, 29 Nov 2026, with the owner's written approval on #715. The owner decided the shape that day: one Credalent footprint, everything in UAE North, dev and test sharing one PostgreSQL server, the cheapest tiers, the old dev deleted rather than migrated. The owner's answers to the open questions and the build are AIV-P1-121 (#716).
 - **Ticket:** AIV-P1-120 (#579), epic AIV-P1-E12 (#578).
-- **Supersedes, once accepted:** [ADR-008](ADR-008-dev-environment-shares-medvya-dev.md) in full. **Revisits:** [ADR-011](ADR-011-dev-ai-in-uae-north-global.md) (point 4).
+- **Supersedes:** [ADR-008](ADR-008-dev-environment-shares-medvya-dev.md) in full. **Revisits:** [ADR-011](ADR-011-dev-ai-in-uae-north-global.md) (point 4).
 
 ## Context
 
