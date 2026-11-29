@@ -200,7 +200,8 @@ describe('Feature: Public read model of published jobs', () => {
   // SAFETY: mutation check: GRANT UPDATE (title) ON jobs.public_job TO aivera_public -> this test failed (named the column)
   // SAFETY: mutation check: removed the REVOKE ... FROM PUBLIC on audit.list_platform_entries -> this test failed
   // SAFETY: mutation check: added a second SECURITY DEFINER function, revoked from PUBLIC -> this test failed
-  it("aivera_public's only privileges are USAGE on jobs and SELECT on public_job's public columns", async () => {
+  // The upload portal (AIV-P1-041) adds the one other read: a link's hash, workspace, request and expiry.
+  it("aivera_public's only privileges are SELECT on public_job's public columns and portal_token's lookup columns", async () => {
     const reach = await admin.execute<{ what: string }>(sql`
       with public_columns(name) as (values ('slug'), ('title'), ('job_type'), ('descriptor'), ('location'),
         ('pay_min_minor'), ('pay_max_minor'), ('pay_currency'), ('competencies'), ('posted_at'), ('open'), ('paused'))
@@ -216,7 +217,9 @@ describe('Feature: Public read model of published jobs', () => {
           and a.attnum > 0 and not a.attisdropped
           and (has_column_privilege('aivera_public', c.oid, a.attnum, 'INSERT, UPDATE, REFERENCES')
             or (has_column_privilege('aivera_public', c.oid, a.attnum, 'SELECT')
-              and not (c.oid = 'jobs.public_job'::regclass and a.attname in (select name from public_columns))))
+              and not (c.oid = 'jobs.public_job'::regclass and a.attname in (select name from public_columns))
+              and not (c.oid = 'evidence.portal_token'::regclass
+                and a.attname in ('token_hash', 'workspace_id', 'request_id', 'expires_at'))))
       union all
       select 'sequence ' || n.nspname || '.' || c.relname
         from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -226,7 +229,7 @@ describe('Feature: Public read model of published jobs', () => {
       select 'schema ' || nspname from pg_namespace
         where nspname not in ('pg_catalog', 'information_schema') and nspname not like 'pg_%'
           and (has_schema_privilege('aivera_public', nspname, 'CREATE')
-            or (has_schema_privilege('aivera_public', nspname, 'USAGE') and nspname not in ('jobs', 'public')))
+            or (has_schema_privilege('aivera_public', nspname, 'USAGE') and nspname not in ('jobs', 'evidence', 'public')))
       union all
       select 'database create' where has_database_privilege('aivera_public', current_database(), 'CREATE')
       union all

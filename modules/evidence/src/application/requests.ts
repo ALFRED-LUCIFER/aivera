@@ -54,7 +54,8 @@ export type RequestOutcome = 'opened' | 'answered' | 'quiet';
 /** The store over one workspace-scoped transaction. Every method filters by `workspaceId`. */
 export type RequestStore = {
   insert(request: EvidenceRequest, items: OpenClaim[]): Promise<void>;
-  get(workspaceId: string, requestId: string): Promise<EvidenceRequestView | null>;
+  /** `forUpdate` locks the row to the transaction's end (the portal's writes, AIV-P1-041). */
+  get(workspaceId: string, requestId: string, forUpdate?: boolean): Promise<EvidenceRequestView | null>;
   /**
    * Moves `from` → `to` only if the status is still `from`; false when it changed meanwhile. `sent` also stores what a
    * person sent: the time, the message as shown and the follow-up count.

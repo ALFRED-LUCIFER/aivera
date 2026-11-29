@@ -1,16 +1,23 @@
 'use client';
 
 import { useFormatter, useTranslations } from '@credalent/i18n/react';
-import { Checkbox, Label, PreviewBanner, StatusBadge, SuccessBanner, Textarea } from '@credalent/ui';
+import { buttonClassName, Checkbox, Label, PreviewBanner, StatusBadge, SuccessBanner, Textarea } from '@credalent/ui';
+import Link from 'next/link';
 import { useId } from 'react';
-import { MESSAGE_MAX, sendsTemplateUnedited, type PreviewPerson, type RequestPreviewView } from '../domain/request.ts';
+import {
+  firstNameOf,
+  MESSAGE_MAX,
+  previewPath,
+  sendsTemplateUnedited,
+  type PreviewPerson,
+  type RequestPreviewView,
+} from '../domain/request.ts';
 
 // AIV-P1-038: the evidence request preview, the shared inline PreviewBanner where the Candidate artboard
 // (docs/01-design/artboards/Candidate.dc.html) draws it under the profile's header; with several people it is the
 // Candidates and Evidence artboards' bulk preview. Deviations:
 // - "Send request" is disabled where sending is off (OUTBOUND, AIV-P1-165), and the footer says nothing leaves
 //   Credalent; it is disabled too while a message is still the unedited template, which quotes claims as recorded;
-// - no "See what Sara will see" link: the portal page it opens is AIV-P1-041, which does not exist yet;
 // - the sent banner says "Their assessment updates when they reply", not "Her": Credalent does not know a pronoun;
 // - the bulk banner leaves out "Credalent follows up after 2 days…": the follow-ups run from AIV-P1-040;
 // - "Sends by email from your address" reads "Sends by email, with replies to you": Credalent sends it, as the email
@@ -68,6 +75,13 @@ function Card({ view }: { view: RequestPreviewView }) {
       confirmLabel={t('send', { count: people.length })}
       pendingLabel={t('sending')}
       confirmDisabled={!view.canSend || unedited}
+      secondaryAction={
+        one && (
+          <Link href={previewPath(view.jobId, one.requestId)} className={buttonClassName()}>
+            {t('seeWhat', { named: firstNameOf(one.name) ? 'yes' : 'no', firstName: firstNameOf(one.name) ?? '' })}
+          </Link>
+        )
+      }
       cancelLabel={t('cancel')}
       footer={t(view.canSend ? 'footer' : 'footerOff')}
       errorMessage={t(

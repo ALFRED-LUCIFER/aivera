@@ -285,6 +285,25 @@ export async function approvedRubric(
   }
 }
 
+/**
+ * The job's title for the candidate upload portal (AIV-P1-041), as the system in the workspace's scoped transaction,
+ * with the job scope lifted for this read only, as `approvedRubric` does; null when the workspace has no such job.
+ */
+export async function jobTitle(tx: Tx, workspaceId: string, jobId: string): Promise<string | null> {
+  const [before] = await tx.execute<{ scope: string | null }>(
+    sql`select current_setting('app.job_scope', true) as scope, set_config('app.job_scope', 'all', true)`,
+  );
+  try {
+    const [found] = await tx
+      .select({ title: job.title })
+      .from(job)
+      .where(and(eq(job.workspaceId, workspaceId), eq(job.id, jobId)));
+    return found?.title ?? null;
+  } finally {
+    await tx.execute(sql`select set_config('app.job_scope', ${before?.scope ?? ''}, true)`);
+  }
+}
+
 async function readApproved(tx: Tx, workspaceId: string, jobId: string) {
   const [version] = await tx
     .select({ id: rubricVersion.id })

@@ -49,6 +49,8 @@ export type PreviewPerson = {
 
 /** The preview's view model: one person from a profile, or several from a bulk selection. */
 export type RequestPreviewView = {
+  /** The job the request is for: "See what Sara will see" opens its preview of the upload page. */
+  jobId: string;
   status: 'idle' | 'drafting' | 'ready' | 'nothing' | 'alreadySent' | 'failed' | 'sent';
   people: PreviewPerson[];
   /** Whether sending is switched on here (OUTBOUND, AIV-P1-165); off, Send stays disabled. */
@@ -74,6 +76,10 @@ export type RequestPreviewView = {
 export type MessageKey = 'greeting' | 'greetingUnnamed' | 'ask' | 'askTemplate' | 'numbered' | 'quoted' | 'close';
 export type MessageText = (key: MessageKey, values?: Record<string, string | number>) => string;
 
+/** "See what Sara will see": the upload page as the candidate will see it, in preview mode (AIV-P1-041). */
+export const previewPath = (jobId: string, requestId: string) =>
+  `/app/jobs/${jobId}/requests/${requestId}/preview` as const;
+
 /** The person and role the message is for: only these, and the draft's own parts, reach it. */
 export type Addressee = { name: string | null; jobTitle: string };
 
@@ -95,7 +101,7 @@ export const sendsTemplateUnedited = (message: string, ask: string | null) => as
 
 // shortcut: the first word of the display name is taken as the first name ("Sara Al Qahtani" → "Sara"); store a
 // preferred first name on the candidate if a pilot name reads wrong.
-const firstNameOf = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
+export const firstNameOf = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
 
 /**
  * The message the preview shows first: the saved one, or the house template around the model's phrases. With no

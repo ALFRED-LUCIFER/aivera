@@ -25,6 +25,7 @@ const person = (name: string, message: string, over: Partial<PreviewPerson> = {}
   ...over,
 });
 const view = (people: PreviewPerson[], over: Partial<RequestPreviewView> = {}): RequestPreviewView => ({
+  jobId: 'job-sae',
   status: 'ready',
   people,
   saved: null,
@@ -47,6 +48,14 @@ const show = (v: RequestPreviewView) =>
   );
 
 describe('Feature: Drafted evidence request shown as a preview', () => {
+  it('Scenario: See what she will see: a link to the upload page in preview mode, between Send and Cancel', () => {
+    show(view([person('Sara Al Qahtani', 'Hi Sara,')]));
+    const link = screen.getByRole('link', { name: 'See what Sara will see' });
+    expect(link.getAttribute('href')).toBe('/app/jobs/job-sae/requests/r-Sara Al Qahtani/preview');
+    const order = [...document.querySelectorAll('button, a')].map((e) => e.textContent);
+    expect(order).toEqual(['Send request', 'See what Sara will see', 'Cancel']);
+  });
+
   it("Scenario: Sara's preview: not sent yet, her drafted message editable, and Send off where sending is off", async () => {
     const v = view([person('Sara Al Qahtani', 'Hi Sara,')], { canSend: false });
     show(v);

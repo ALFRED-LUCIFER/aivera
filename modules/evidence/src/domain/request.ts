@@ -58,3 +58,33 @@ export function openClaims(
           });
   return [...byCompetency.values()];
 }
+
+/**
+ * A candidate's answer to one request item on the upload portal (AIV-P1-041): a link, an uploaded file, or "I would
+ * rather walk through it in the interview". Kept against the request as a draft until it is sent.
+ */
+export type PortalAnswer = { competencyId: string; link: string | null; fileId: string | null; interview: boolean };
+
+/** A portal link opens its request while it is within its days and the request still waits for an answer. */
+export const portalOpen = (status: RequestStatus, expiresAt: Date, now: Date): boolean =>
+  (status === 'sent' || status === 'opened' || status === 'quiet') && now.getTime() < expiresAt.getTime();
+
+/** The answers if each names one of the request's items, at most once; null when any names something else. */
+export function answersFor(
+  items: readonly Pick<OpenClaim, 'competencyId'>[],
+  answers: readonly PortalAnswer[],
+): PortalAnswer[] | null {
+  const ids = new Set(items.map((i) => i.competencyId));
+  const seen = new Set<string>();
+  for (const { competencyId } of answers) {
+    if (!ids.has(competencyId) || seen.has(competencyId)) return null;
+    seen.add(competencyId);
+  }
+  return [...answers];
+}
+
+/** Ready to send: every item has a link, a file, or the interview choice (which needs neither). */
+export const answeredAll = (items: readonly Pick<OpenClaim, 'competencyId'>[], answers: readonly PortalAnswer[]) =>
+  items.every((item) =>
+    answers.some((a) => a.competencyId === item.competencyId && (a.interview || a.link !== null || a.fileId !== null)),
+  );

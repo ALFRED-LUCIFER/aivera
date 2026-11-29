@@ -222,4 +222,17 @@ describe('Scenario: URLs lose their query strings', () => {
   it('a log body loses its query string', () => {
     expect(exportLog({}, '/portal/r?token=abc')?.body).toBe('/portal/r');
   });
+
+  // SAFETY: mutation check: removed the /r/<token> replace from stripQuery -> this test failed
+  it("the upload portal's token in the path (/r/<token>) is exported as /r/[token]", () => {
+    const token = 'synthetic_portal_token_for_tests_only_00000';
+    const span = exportSpan(
+      { 'http.target': `/r/${token}`, 'url.full': `https://app.credalent.example/r/${token}` },
+      undefined,
+      `GET /r/${token}`,
+    );
+    expect(span?.name).toBe('GET /r/[token]');
+    expect(span?.attributes['url.full']).toBe('https://app.credalent.example/r/[token]');
+    expect(JSON.stringify(span?.attributes)).not.toContain(token);
+  });
 });

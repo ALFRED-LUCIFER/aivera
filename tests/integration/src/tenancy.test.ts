@@ -56,10 +56,16 @@ const GLOBAL_TABLES: Record<string, string> = {
 };
 /**
  * The only permissive policies allowed that do not compare with app.workspace_id: read-only, for the aivera_public role
- * alone, on the candidate site's public projection (AIV-P3-002). Each must match its expression exactly.
+ * alone, on the candidate site's public projection (AIV-P3-002) and the upload portal's link lookup by hash (AIV-P1-041,
+ * column grants in evidence grants.sql). Each must match its expression exactly.
  */
 const PUBLIC_READ: Record<string, { name: string; qual: string }> = {
   'jobs.public_job': { name: 'public_job_public_read', qual: "(CURRENT_USER = 'aivera_public'::name)" },
+  // Only the row whose hash the lookup set: aivera_public can never list the links.
+  'evidence.portal_token': {
+    name: 'portal_token_public_read',
+    qual: "((CURRENT_USER = 'aivera_public'::name) AND (token_hash = NULLIF(current_setting('app.portal_token_hash'::text, true), ''::text)))",
+  },
 };
 /**
  * The one platform reader (ADR-005 point 4, AIV-P0-014): the outbox relay's policies, on `<schema>.outbox` tables only
@@ -452,6 +458,11 @@ async function seed(
     const draft = await evidence.createDraftRequest(ctx, { candidateId: personId, jobId: job.id });
     // This suite checks tenancy of the rows only; the email itself: evidence-requests.test.ts.
     await evidence.sendRequest(ctx, draft.id, { message: 'Hi, a link please.', followUp: true }, async () => undefined);
+    // The candidate's answer on the upload portal (evidence.request_answer, AIV-P1-041).
+    await ctx.tx.execute(
+      sql`insert into evidence.request_answer (workspace_id, request_id, competency_id, interview, updated_at)
+          values (${ctx.workspaceId}, ${draft.id}, ${competencyId}, true, ${NOW.toISOString()})`,
+    );
     // An assessment result (assessment.result, AIV-P1-030) and its cached explanation (assessment.explanation, AIV-P1-033).
     const scored = await assessment.assessCandidate(ctx, {
       candidateId: personId,

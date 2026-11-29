@@ -28,6 +28,7 @@ import { RubricApprovedV1 } from '@credalent/jobs';
 import { withWorkspace } from '@credalent/db/with-workspace';
 import { FileCleanV1, FileRejectedV1 } from '@credalent/files';
 import { annotateSpan, log, withSpan } from '@credalent/observability';
+import { eq, sql } from 'drizzle-orm';
 import { budgetResetAt } from './domain/budget.ts';
 import { cvParseUseCases, isTransient, parseCv, type CvPorts, type ParsePorts } from './application/cvParse.ts';
 import type { WorkspacesContract } from '@credalent/workspaces';
@@ -80,8 +81,9 @@ import { mappingStore } from './infrastructure/mappingStore.ts';
 import { expandProfile, queueProfileExpansion, type ExpansionQueuePorts } from './application/profileExpansion.ts';
 import { evidenceStore } from './infrastructure/repository.ts';
 import { repositoryReadStore } from './infrastructure/repositoryReadStore.ts';
-import { requestStore } from './infrastructure/requestStore.ts';
-import { inbox, outbox } from './infrastructure/schema.ts';
+import { answerStore, requestStore } from './infrastructure/requestStore.ts';
+import { inbox, outbox, portalToken } from './infrastructure/schema.ts';
+import { portalUseCases, type PortalPorts } from './application/portal.ts';
 
 export { createLinkFetcher, type Resolve } from './infrastructure/linkFetch.ts';
 // A person's evidence for a duplicate merge (AIV-P1-018); apps wire it into `createCandidates`.
@@ -289,7 +291,7 @@ export function createEvidence(
         ),
       newToken: () => {
         const token = randomBytes(32).toString('base64url');
-        return { token, hash: createHash('sha256').update(token).digest('hex') };
+        return { token, hash: hashToken(token) };
       },
     }),
   };
@@ -322,6 +324,63 @@ export function createRequestOutcomeRecorder(now: () => Date = () => new Date())
   const ports = outcomePorts(now);
   return (tx: Tx, workspaceId: string, requestId: string, outcome: RequestOutcome) =>
     recordRequestOutcome(ports, tx, workspaceId, requestId, outcome);
+}
+
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
+/**
+ * The candidate upload portal (AIV-P1-041) on the app's pool: the link's hash is looked up in a transaction switched to
+ * aivera_public (SET LOCAL ROLE, undone at its end), which may read only the token columns grants.sql names; the request
+ * is then read and answered in the token's workspace-scoped transaction as aivera_app. The reads of the job, the
+ * candidate and the files module come from the app's composition root, as the system.
+ */
+export function createEvidencePortal(config: {
+  db: Db;
+  readPerson: ReadPerson;
+  readJobTitle: (tx: Tx, workspaceId: string, jobId: string) => Promise<string | null>;
+  readCompetencies: (tx: Tx, workspaceId: string, jobId: string) => Promise<{ id: string; name: string }[]>;
+  cleanPortalFile: PortalPorts['cleanPortalFile'];
+  workspaceActive: PortalPorts['workspaceActive'];
+  now?: () => Date;
+}) {
+  const { db, readPerson, readJobTitle, readCompetencies, cleanPortalFile, workspaceActive } = config;
+  const now = config.now ?? (() => new Date());
+  return portalUseCases({
+    ...outcomePorts(now),
+    hash: hashToken,
+    findToken: (hash) =>
+      db.transaction(async (tx) => {
+        await tx.execute(sql`set local role aivera_public`);
+        // The policy shows aivera_public only the row with this hash (portal_token_public_read).
+        await tx.execute(sql`select set_config('app.portal_token_hash', ${hash}, true)`);
+        const [found] = await tx
+          .select({
+            workspaceId: portalToken.workspaceId,
+            requestId: portalToken.requestId,
+            expiresAt: portalToken.expiresAt,
+          })
+          .from(portalToken)
+          .where(eq(portalToken.tokenHash, hash));
+        return found ?? null;
+      }),
+    inWorkspace: (workspaceId, work) => withWorkspace(db, workspaceId, work),
+    answerStoreFor: answerStore,
+    cleanPortalFile,
+    workspaceActive,
+    async describe(tx, { workspaceId, jobId, candidateId }) {
+      // One after another: the reads share the transaction, and the jobs reads lift its job scope for themselves.
+      const jobTitle = await readJobTitle(tx, workspaceId, jobId);
+      const person = await readPerson(tx, workspaceId, candidateId);
+      const competencies = await readCompetencies(tx, workspaceId, jobId);
+      return {
+        // shortcut: a job read as missing shows no title rather than failing the page; jobs are archived, not deleted.
+        jobTitle: jobTitle ?? '',
+        candidateName: person && !person.unnamed ? person.displayName : null,
+        competencyNames: new Map(competencies.map((c) => [c.id, c.name])),
+      };
+    },
+    now,
+  });
 }
 
 const REQUEST_EVENTS = {

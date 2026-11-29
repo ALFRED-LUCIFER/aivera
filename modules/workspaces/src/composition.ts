@@ -101,6 +101,13 @@ export function createAiBudgetConsole(db: Db, audit: AuditContract): AiBudgetCon
   };
 }
 
+/**
+ * True when the workspace takes new work, read as the system in its own scoped transaction: the candidate upload portal
+ * (AIV-P1-041) refuses a suspended workspace's links, as `authorize` refuses its members' new work (AIV-P2-037).
+ */
+export const workspaceActiveAsSystem = async (tx: Tx, workspaceId: string) =>
+  (await readStatus(tx, workspaceId))?.status === 'active';
+
 /** The operator console's reads (ADR-012 point 6): the directory, then each workspace in its own scoped transaction. */
 export function createWorkspaceDirectory(db: Db): WorkspaceDirectory {
   return directoryUseCases({

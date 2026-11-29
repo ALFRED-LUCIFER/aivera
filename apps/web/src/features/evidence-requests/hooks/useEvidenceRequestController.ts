@@ -39,6 +39,7 @@ export function useEvidenceRequestController(
   const text: MessageText = (key, values) => t(key, values);
 
   return {
+    jobId,
     status,
     people,
     saved,

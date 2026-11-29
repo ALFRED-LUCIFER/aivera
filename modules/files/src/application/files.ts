@@ -35,6 +35,8 @@ export type FileRecord = {
 /** The store over one owner-scoped transaction. `find` filters by owner (the first layer; RLS is the second). */
 export type FileStore = {
   insert(file: FileRecord): Promise<void>;
+  /** How many files `uploadedBy` has uploaded for the owner, whatever their status. */
+  countUploads(owner: Owner, uploadedBy: string): Promise<number>;
   /** The owner's files' names, by id; a file with no stored name is left out. */
   names(owner: Owner, ids: string[]): Promise<Map<string, string>>;
   /** `forUpdate` locks the row to the transaction's end, so two scan results for one file settle it once. */
@@ -92,6 +94,9 @@ export type Ports = {
   now(): Date;
 };
 
+/** Who uploads: the workspace's scoped transaction and the uploader's opaque id. A `WorkspaceContext` is one. */
+export type Uploader = Pick<WorkspaceContext, 'tx' | 'workspaceId' | 'userId'>;
+
 export type UploadTicket = { fileId: string; uploadUrl: string; expiresAt: Date };
 export type ReadLink = { url: string; expiresAt: Date };
 export type ScanVerdict = 'clean' | 'infected';
@@ -135,17 +140,21 @@ export function filesUseCases(p: Ports) {
     return status;
   }
 
-  return {
-    async requestUpload(ctx: WorkspaceContext, input: UploadRequest): Promise<UploadTicket> {
-      await p.authorize(ctx, 'file.upload');
+  /**
+   * The uploads of one uploader, unauthorised here: a member's (the calls below, after `file.upload`), or a non-member
+   * the caller has already authorised, such as an evidence request whose portal link was used (AIV-P1-041), whose id
+   * is then `userId`. Each runs in the uploader's workspace-scoped `tx` and sees only that uploader's own files.
+   */
+  const uploader = {
+    async requestUpload(u: Uploader, input: UploadRequest): Promise<UploadTicket> {
       const refused = checkUpload(input);
       if (refused) throw new FileError(refused);
       const id = p.newId();
       const createdAt = p.now();
-      const blobPath = `${QUARANTINE}/${blobName({ workspaceId: ctx.workspaceId }, id)}`;
-      await p.storeFor(ctx.tx).insert({
+      const blobPath = `${QUARANTINE}/${blobName({ workspaceId: u.workspaceId }, id)}`;
+      await p.storeFor(u.tx).insert({
         id,
-        workspaceId: ctx.workspaceId,
+        workspaceId: u.workspaceId,
         candidateAccountId: null,
         purpose: input.purpose,
         contentType: input.contentType,
@@ -154,40 +163,54 @@ export function filesUseCases(p: Ports) {
         sha256: null,
         status: 'pending',
         blobPath,
-        uploadedBy: ctx.userId,
+        uploadedBy: u.userId,
         createdAt,
       });
       const expiresAt = new Date(createdAt.getTime() + UPLOAD_TTL_MS);
       return { fileId: id, uploadUrl: await p.blobs.uploadUrl(blobPath, expiresAt), expiresAt };
     },
 
-    async fileNames(ctx: WorkspaceContext, fileIds: string[]): Promise<Map<string, string>> {
-      await p.authorize(ctx, 'file.upload');
-      return p.storeFor(ctx.tx).names({ workspaceId: ctx.workspaceId }, fileIds);
+    countUploads: (u: Uploader) => p.storeFor(u.tx).countUploads({ workspaceId: u.workspaceId }, u.userId),
+
+    async getStatus(u: Uploader, fileId: string): Promise<FileStatus | null> {
+      const file = await p.storeFor(u.tx).find({ workspaceId: u.workspaceId }, fileId);
+      return file?.uploadedBy === u.userId ? file.status : null;
     },
 
-    async getStatus(ctx: WorkspaceContext, fileId: string): Promise<FileStatus | null> {
-      await p.authorize(ctx, 'file.upload');
-      const file = await p.storeFor(ctx.tx).find({ workspaceId: ctx.workspaceId }, fileId);
-      return file?.uploadedBy === ctx.userId ? file.status : null;
-    },
-
-    async findCleanUpload(ctx: WorkspaceContext, fileId: string): Promise<{ purpose: Purpose; sha256: string } | null> {
-      await p.authorize(ctx, 'file.upload');
-      const file = await p.storeFor(ctx.tx).find({ workspaceId: ctx.workspaceId }, fileId);
+    async findCleanUpload(u: Uploader, fileId: string): Promise<{ purpose: Purpose; sha256: string } | null> {
+      const file = await p.storeFor(u.tx).find({ workspaceId: u.workspaceId }, fileId);
       // SAFETY: only a clean file is offered for linking; a clean file always has its hash (settle sets both).
-      if (file?.uploadedBy !== ctx.userId || file.status !== 'clean' || !file.sha256) return null;
+      if (file?.uploadedBy !== u.userId || file.status !== 'clean' || !file.sha256) return null;
       return { purpose: file.purpose, sha256: file.sha256 };
     },
 
     // shortcut: malware scanning off in dev (synthetic data, owner decision 20 Nov 2026); the pilot sets
     // MALWARE_SCANNING=on, and this path then refuses before reading anything.
-    async markCleanWithoutScan(ctx: WorkspaceContext, fileId: string): Promise<FileStatus> {
-      await p.authorize(ctx, 'file.upload');
+    async markCleanWithoutScan(u: Uploader, fileId: string): Promise<FileStatus> {
       if (p.malwareScanning) throw new FileError('scanning_required');
-      const file = await p.storeFor(ctx.tx).find({ workspaceId: ctx.workspaceId }, fileId, true);
-      if (file?.uploadedBy !== ctx.userId) throw new FileError('not_found');
-      return settle(ctx.tx, { workspaceId: ctx.workspaceId }, file, 'clean');
+      const file = await p.storeFor(u.tx).find({ workspaceId: u.workspaceId }, fileId, true);
+      if (file?.uploadedBy !== u.userId) throw new FileError('not_found');
+      return settle(u.tx, { workspaceId: u.workspaceId }, file, 'clean');
+    },
+  };
+
+  const asMember =
+    <A extends unknown[], R>(use: (u: Uploader, ...args: A) => Promise<R>) =>
+    async (ctx: WorkspaceContext, ...args: A): Promise<R> => {
+      await p.authorize(ctx, 'file.upload');
+      return use(ctx, ...args);
+    };
+
+  return {
+    uploader,
+    requestUpload: asMember(uploader.requestUpload),
+    getStatus: asMember(uploader.getStatus),
+    findCleanUpload: asMember(uploader.findCleanUpload),
+    markCleanWithoutScan: asMember(uploader.markCleanWithoutScan),
+
+    async fileNames(ctx: WorkspaceContext, fileIds: string[]): Promise<Map<string, string>> {
+      await p.authorize(ctx, 'file.upload');
+      return p.storeFor(ctx.tx).names({ workspaceId: ctx.workspaceId }, fileIds);
     },
 
     async issueReadLink(ctx: WorkspaceContext, fileId: string): Promise<ReadLink | null> {

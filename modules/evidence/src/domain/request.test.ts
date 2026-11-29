@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { canMove, DEFAULT_FOLLOW_UP, openClaims, REQUEST_STATUSES } from './request.ts';
+import {
+  answeredAll,
+  answersFor,
+  canMove,
+  DEFAULT_FOLLOW_UP,
+  openClaims,
+  portalOpen,
+  REQUEST_STATUSES,
+  type PortalAnswer,
+} from './request.ts';
 
 const JOB = 'job-sae';
 const item = (
@@ -68,5 +77,43 @@ describe('Scenario: A draft names only open claims', () => {
 describe('Scenario: Default follow-up policy', () => {
   it('follows up automatically after 2 days, at most twice', () => {
     expect(DEFAULT_FOLLOW_UP).toEqual({ afterDays: 2, maxCount: 2 });
+  });
+});
+
+const answer = (competencyId: string, over: Partial<PortalAnswer> = {}): PortalAnswer => ({
+  competencyId,
+  link: null,
+  fileId: null,
+  interview: false,
+  ...over,
+});
+
+describe('the upload portal (AIV-P1-041)', () => {
+  const at = new Date('2026-11-28T10:00:00Z');
+  const later = new Date('2026-12-28T10:00:00Z');
+  const items = [{ competencyId: 'c1' }, { competencyId: 'c2' }];
+
+  // SAFETY: mutation check: dropped the expiry comparison from portalOpen -> this test failed
+  it('Scenario: Expired or wrong link: a link opens only within its days, while the request waits for an answer', () => {
+    expect(portalOpen('sent', later, at)).toBe(true);
+    expect(portalOpen('opened', later, at)).toBe(true);
+    expect(portalOpen('quiet', later, at)).toBe(true);
+    expect(portalOpen('sent', at, at)).toBe(false);
+    for (const status of ['draft', 'answered', 'closed'] as const) expect(portalOpen(status, later, at)).toBe(false);
+  });
+
+  // SAFETY: mutation check: answersFor returned the answers unchecked -> this test failed
+  it("keeps answers only for the request's own items, once each", () => {
+    expect(answersFor(items, [answer('c1'), answer('c2')])).toHaveLength(2);
+    expect(answersFor(items, [answer('c3')])).toBeNull();
+    expect(answersFor(items, [answer('c1'), answer('c1')])).toBeNull();
+  });
+
+  it('Scenario: Choosing to discuss in the interview: that item needs no link or file; every other needs one', () => {
+    const interview = answer('c1', { interview: true });
+    expect(answeredAll(items, [interview, answer('c2', { link: 'https://work.credalent.example/eval' })])).toBe(true);
+    expect(answeredAll(items, [interview, answer('c2', { fileId: 'f1' })])).toBe(true);
+    expect(answeredAll(items, [interview, answer('c2')])).toBe(false);
+    expect(answeredAll(items, [interview])).toBe(false);
   });
 });

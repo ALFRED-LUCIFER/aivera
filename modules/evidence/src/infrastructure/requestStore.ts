@@ -1,8 +1,9 @@
 import { DbQueryError, type Tx } from '@credalent/db/client';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { EvidenceError } from '../domain/evidence.ts';
+import type { AnswerStore } from '../application/portal.ts';
 import type { RequestStore } from '../application/requests.ts';
-import { portalToken, request, requestItem } from './schema.ts';
+import { portalToken, request, requestAnswer, requestItem } from './schema.ts';
 
 /**
  * The evidence request store over a workspace-scoped transaction. The `workspace_id` filter here is the first layer;
@@ -32,11 +33,12 @@ export function requestStore(tx: Tx): RequestStore {
         .insert(requestItem)
         .values(items.map((i) => ({ ...i, workspaceId: row.workspaceId, requestId: row.id })));
     },
-    async get(workspaceId, requestId) {
-      const [row] = await tx
+    async get(workspaceId, requestId, forUpdate) {
+      const query = tx
         .select()
         .from(request)
         .where(and(eq(request.workspaceId, workspaceId), eq(request.id, requestId)));
+      const [row] = forUpdate ? await query.for('update') : await query;
       return row ? withItems(row) : null;
     },
     async getOpen(workspaceId, candidateId, jobId) {
@@ -73,6 +75,31 @@ export function requestStore(tx: Tx): RequestStore {
     },
     async insertToken(workspaceId, requestId, tokenHash, expiresAt, createdAt) {
       await tx.insert(portalToken).values({ workspaceId, requestId, tokenHash, expiresAt, createdAt });
+    },
+  };
+}
+
+const answersOf = (workspaceId: string, requestId: string) =>
+  and(eq(requestAnswer.workspaceId, workspaceId), eq(requestAnswer.requestId, requestId));
+
+/** The portal's answers over a workspace-scoped transaction; filtered by `workspaceId`, with RLS the second layer. */
+export function answerStore(tx: Tx): AnswerStore {
+  return {
+    list: (workspaceId, requestId) =>
+      tx
+        .select({
+          competencyId: requestAnswer.competencyId,
+          link: requestAnswer.link,
+          fileId: requestAnswer.fileId,
+          interview: requestAnswer.interview,
+        })
+        .from(requestAnswer)
+        .where(answersOf(workspaceId, requestId))
+        .orderBy(asc(requestAnswer.competencyId)),
+    async replace(workspaceId, requestId, answers, at) {
+      await tx.delete(requestAnswer).where(answersOf(workspaceId, requestId));
+      if (answers.length > 0)
+        await tx.insert(requestAnswer).values(answers.map((a) => ({ ...a, workspaceId, requestId, updatedAt: at })));
     },
   };
 }

@@ -429,6 +429,7 @@ export default async function seed() {
             }),
           );
       const [backed, upTo, meets, confidence, missing] = score;
+      if (name === 'Youssef Aziz') await youssefClaims(personId);
       if (backed === null) continue;
       const daniel = name === 'Daniel Novak' ? await danielScorecard(personId) : null;
       const results =
@@ -496,6 +497,42 @@ export default async function seed() {
       if (state === 'completed')
         await withWorkspace(db, workspaceId, (tx) =>
           tx.execute(sql`update interviews.interview set status = 'completed' where id = ${interviewId}`),
+        );
+    }
+
+    /**
+     * AIV-P1-041: two things Youssef told us in his application, each a claim nobody could inspect yet, for the upload
+     * portal's specs (evidence-portal.spec.ts), which send his evidence request: Sara's stays the preview's draft.
+     */
+    async function youssefClaims(personId: string) {
+      for (const [excerpt, name] of [
+        ['I built a Gulf Arabic evaluation set for our assistant.', 'Arabic and bilingual NLP'],
+        ['I cut cost per request by 40%.', 'Cost and reliability'],
+      ] as const)
+        await as((ctx) =>
+          evidence.recordEvidence(ctx, {
+            candidateId: personId,
+            source: {
+              kind: 'cv',
+              label: 'CV',
+              url: null,
+              blobFileId: null,
+              capturedAt: new Date('2026-11-14T08:00:00.000Z'),
+              checkedAt: null,
+              checkMethod: null,
+            },
+            items: [
+              {
+                excerpt,
+                excerptSpan: null,
+                provenance: 'claim',
+                strength: 'supporting',
+                limit: 'A claim until a document or a second source supports it.',
+                competencies: [{ jobId: sae, competencyId: competency(name), level: 3 }],
+              },
+            ],
+            synthetic: true,
+          }),
         );
     }
 

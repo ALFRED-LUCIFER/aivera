@@ -9,6 +9,7 @@ import {
   index,
   integer,
   jsonb,
+  pgPolicy,
   pgSchema,
   primaryKey,
   smallint,
@@ -466,6 +467,44 @@ export const portalToken = evidence
       }).onDelete('cascade'),
       check('portal_token_hash_check', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
       tenantPolicy('portal_token_tenant_isolation', t.workspaceId),
+      // The portal's one cross-workspace read: aivera_public finds a token's workspace by its hash (grants.sql), and
+      // everything else is read in that workspace's scoped transaction. Reads only, as that role only, and only the
+      // row whose hash the transaction set in `app.portal_token_hash`: the role can never list the links.
+      pgPolicy('portal_token_public_read', {
+        as: 'permissive',
+        for: 'select',
+        using: sql`current_user = 'aivera_public' and ${t.tokenHash} = nullif(current_setting('app.portal_token_hash', true), '')`,
+      }),
+    ],
+  )
+  .enableRLS();
+
+// What the candidate gave for one request item on the portal (AIV-P1-041): a link, an uploaded file (a `portal` file
+// of the files module, an opaque id), or "rather in the interview". Saved as a draft, then sent; candidate personal data.
+export const requestAnswer = evidence
+  .table(
+    'request_answer',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      requestId: uuid('request_id').notNull(),
+      competencyId: uuid('competency_id').notNull(),
+      link: text(),
+      fileId: uuid('file_id'),
+      interview: boolean().notNull(),
+      updatedAt: timestamp('updated_at', tz).notNull(),
+    },
+    (t) => [
+      primaryKey({ name: 'request_answer_pkey', columns: [t.workspaceId, t.requestId, t.competencyId] }),
+      foreignKey({
+        name: 'request_answer_item_fk',
+        columns: [t.workspaceId, t.requestId, t.competencyId],
+        foreignColumns: [requestItem.workspaceId, requestItem.requestId, requestItem.competencyId],
+      }).onDelete('cascade'),
+      check(
+        'request_answer_link_check',
+        sql`${t.link} is null or (length(${t.link}) <= 2048 and ${t.link} ~ '^https?://')`,
+      ),
+      tenantPolicy('request_answer_tenant_isolation', t.workspaceId),
     ],
   )
   .enableRLS();
