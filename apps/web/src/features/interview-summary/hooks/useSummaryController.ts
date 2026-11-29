@@ -1,6 +1,7 @@
 import { summaryTextSchema, type ScorecardDraft } from '@credalent/interviews';
 import { useEffect, useState } from 'react';
-import { errorKey, includedByDefault, vttToText, type SummaryErrorKey, type SummaryPanel } from '../domain/summary.ts';
+import { errorKey, includedByDefault, type SummaryErrorKey, type SummaryPanel } from '../domain/summary.ts';
+import { readTranscript } from '../services/readTranscript.ts';
 import { declineSummary, fillScorecard, refreshSummary, submitSummary } from '../services/summaryActions.ts';
 
 /** How often the page asks whether the worker has finished analysing. */
@@ -76,12 +77,12 @@ export function useSummaryController(
     /** Competencies the interviewer has rated in the draft: ticking one replaces their rating and note. */
     rated: scorecard.rated,
     onText: setText,
-    /** A transcript file read in the browser into the box; nothing of the file, its name included, is sent. */
+    /** A transcript file read in the browser into the box, in place of what it held; nothing of the file is sent. */
     onFile: async (file: File) => {
-      const read = await file.text().catch(() => null);
-      if (read === null) return setError('failed');
+      const read = await readTranscript(file);
+      if ('error' in read) return setError(read.error);
       setError(null);
-      setText(/\.vtt$/i.test(file.name) || read.startsWith('WEBVTT') ? vttToText(read) : read);
+      setText(read.text);
     },
     onAnalyse: async () => {
       const checked = summaryTextSchema.safeParse(text);

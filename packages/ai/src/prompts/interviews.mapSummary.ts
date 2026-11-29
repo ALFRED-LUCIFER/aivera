@@ -5,7 +5,12 @@ import { matchesFolded } from '../fold.ts';
 // "Meeting summary to proposed evidence changes" (AIV-P1-115), ADR-006 point 2: what an interviewer's pasted summary
 // says about each competency the interview tested, each finding quoting the summary's own words. Versioned here so
 // every change runs the eval set (evals/interviews.mapSummary/). A finding is a proposal: the interviews module maps
-// it to a strength in code and nothing changes until a person confirms (AGENTS.md 1.5).
+// it to a scorecard rating in code, a person chooses which fill the scorecard draft, and only the submitted scorecard
+// changes anything (AGENTS.md 1.5, AIV-P2-097).
+// shortcut: the prompt and its eval set are written for a summary; since AIV-P2-097 a call transcript is analysed too,
+// where an interviewer's own question can name the work. Add transcript cases (the interviewer names the work, the
+// candidate does not; an hour-long transcript), record them live on dev, and change the prompt if they fail, before
+// the pilot relies on transcripts.
 
 // AIV-P1-137: @3 could quote the sentence beside the work its finding rests on, and a reason could name the work in
 // the competency's words ("evaluation of retrieval quality" for a comparison of answer quality); the eval checks both.

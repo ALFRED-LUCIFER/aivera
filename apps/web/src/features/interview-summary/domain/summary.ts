@@ -1,4 +1,9 @@
-import { includedByDefault as included, type Finding, type SummaryStatus } from '@credalent/interviews';
+import {
+  includedByDefault as included,
+  SUMMARY_MAX_CHARS,
+  type Finding,
+  type SummaryStatus,
+} from '@credalent/interviews';
 import { z } from 'zod';
 
 // The meeting-summary panel on the interview page (AIV-P1-115, AIV-P2-097) as the server hands it to the browser.
@@ -51,7 +56,8 @@ export const includedByDefault = (proposals: readonly SummaryProposal[], rated: 
 
 /**
  * A WebVTT transcript (Teams, Zoom and Meet export one) as plain speaker text: the `WEBVTT` header, NOTE, STYLE and
- * REGION blocks, cue numbers and timing lines dropped, voice tags kept as "Speaker: words", other tags removed.
+ * REGION blocks, cue numbers and timing lines dropped, voice tags kept as "Speaker: words", other tags removed and the
+ * four escapes WebVTT defines read back.
  */
 export function vttToText(vtt: string): string {
   const blocks = vtt
@@ -68,12 +74,19 @@ export function vttToText(vtt: string): string {
         line
           .replace(/<v(?:\.[^\s>]*)?\s+([^>]*)>/g, '$1: ')
           .replace(/<[^>]*>/g, '')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&nbsp;/g, ' ')
+          .replace(/&amp;/g, '&')
           .trim(),
       );
     })
     .filter((line) => line !== '')
     .join('\n');
 }
+
+/** The largest transcript file read: a 60,000-character text in UTF-8 is at most four bytes a character. */
+export const TRANSCRIPT_MAX_BYTES = 4 * SUMMARY_MAX_CHARS;
 
 // What the browser sends, checked again in the interviews module (AGENTS.md 3.7). The text's bound is the module's
 // `summaryTextSchema`; here it is only kept from being unbounded.

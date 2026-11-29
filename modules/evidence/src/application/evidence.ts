@@ -206,6 +206,9 @@ export type RecordInterviewSummaryInput = {
    * `scorecard`: the notes of a submitted scorecard (AIV-P2-006), "Interviewer's scorecard, 26 Nov", each item the note
    * for one rated competency. Otherwise a meeting summary.
    */
+  // shortcut: since AIV-P2-097 a meeting summary fills the scorecard draft and nothing records through the summary
+  // branch but tests/integration (evidence-mapping, score-change); make this input scorecard-only and drop the summary
+  // label and INTERVIEW_SUMMARY_LIMIT with the ticket that next touches those tests.
   from?: 'scorecard';
   items: {
     competencyId: string;

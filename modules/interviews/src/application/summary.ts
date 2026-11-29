@@ -28,7 +28,7 @@ import {
   type SummaryStatus,
 } from '../domain/summary.ts';
 import { refusedByAssessment } from './decision.ts';
-import { scorecardHolder, type Ports } from './interviews.ts';
+import { draftOpen, scorecardHolder, type Ports } from './interviews.ts';
 
 /** The summaries store over one workspace-scoped transaction. Every method filters by `workspaceId`. */
 export type SummaryStore = {
@@ -136,12 +136,6 @@ const fillInput = z
 
 // shortcut: `to_schedule` counts as held, as the assessment's score change reads it (the pilot does not schedule).
 const held = (interview: Interview, now: Date) => !['scheduled', 'cancelled'].includes(effectiveStatus(interview, now));
-
-/** A scorecard that still takes a draft, as `saveScorecardDraft` reads it: not submitted, not cancelled. */
-const draftOpen = (interview: Interview) => {
-  if (interview.status === 'completed') throw new InterviewError('scorecard_submitted');
-  if (interview.status === 'cancelled') throw new InterviewError('scorecard_closed');
-};
 
 const PENDING: readonly SummaryStatus[] = ['analysing', 'waiting', 'proposed'];
 

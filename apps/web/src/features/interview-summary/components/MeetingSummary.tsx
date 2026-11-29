@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@credalent/i18n/react';
-import { SUMMARY_MAX_CHARS } from '@credalent/interviews';
+import { lowersEvidence, SUMMARY_MAX_CHARS } from '@credalent/interviews';
 import {
   Button,
   Card,
@@ -170,7 +170,7 @@ function Proposal({ view, proposal }: { view: MeetingSummaryView; proposal: Summ
   const t = useTranslations();
   const { competencyId, name, finding, excerpt } = proposal;
   if (finding === 'not_mentioned' || !excerpt) return <span>{t('interviewSummary.notCovered', { name })}</span>;
-  const lowers = finding === 'not_shown';
+  const lowers = lowersEvidence(finding);
   const rated = view.rated.has(competencyId);
   const noteId = `summary-note-${competencyId}`;
   return (

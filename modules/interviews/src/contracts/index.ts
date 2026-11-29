@@ -91,7 +91,7 @@ const summaryEvent = z.strictObject({ summaryId: z.uuid(), interviewId: z.uuid()
 
 /**
  * Written to `interviews.outbox` in the transaction that stores a pasted meeting summary (AIV-P1-115); the worker's
- * job `interviews.summary.analyse` then proposes evidence changes from it. Strict and opaque ids only: the summary's
+ * job `interviews.summary.analyse` then proposes a rating per competency from it, to fill the scorecard draft. Strict and opaque ids only: the summary's
  * text stays in `interviews.meeting_summaries` (AGENTS.md 1.2, 3.1).
  */
 export const MeetingSummarySubmittedV1 = {

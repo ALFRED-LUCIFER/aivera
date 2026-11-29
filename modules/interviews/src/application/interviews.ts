@@ -171,6 +171,12 @@ export async function scorecardHolder(
 
 const open = (interview: Interview) => interview.status !== 'completed' && interview.status !== 'cancelled';
 
+/** Throws unless the scorecard still takes a draft: `scorecard_submitted` when completed, `scorecard_closed` when cancelled. */
+export function draftOpen(interview: Interview) {
+  if (interview.status === 'completed') throw new InterviewError('scorecard_submitted');
+  if (!open(interview)) throw new InterviewError('scorecard_closed');
+}
+
 export function interviewUseCases(ports: Ports) {
   const { storeFor, authorize, jobResource, now } = ports;
   const shown = (interview: Interview): Interview => ({ ...interview, status: effectiveStatus(interview, now()) });
@@ -298,8 +304,7 @@ export function interviewUseCases(ports: Ports) {
     async saveScorecardDraft(ctx: WorkspaceContext, interviewId: string, raw: ScorecardDraft): Promise<void> {
       const draft = scorecardDraftSchema.parse(raw);
       const interview = await scorecardHolder(ports, ctx, interviewId);
-      if (interview.status === 'completed') throw new InterviewError('scorecard_submitted');
-      if (!open(interview)) throw new InterviewError('scorecard_closed');
+      draftOpen(interview);
       const ids = draft.competencies.map((c) => c.competencyId);
       if (new Set(ids).size !== ids.length || !ids.every((id) => interview.competencyIds.includes(id)))
         throw new InterviewError('competency_not_in_interview');
