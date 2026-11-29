@@ -511,6 +511,15 @@ async function seed(
     );
     await ctx.tx.execute(sql`insert into decisions.inbox (consumer, message_id, workspace_id, handled_at)
       values ('decisions.pack.summarise', gen_random_uuid(), ${ctx.workspaceId}, now())`);
+    // The recruiter's note and what they know about the member (decisions.pack_note, .member_facts, AIV-P1-174).
+    await decisions.setPackNote(ctx, packId, 'Synthetic note.');
+    await decisions.setMemberFacts(ctx, packId, personId, {
+      notice: 30,
+      salary: null,
+      location: 'Dubai',
+      languages: [],
+      availability: null,
+    });
     // The same write-up from a second candidate id (opaque here), so a flag is raised (evidence.duplicate_flag, AIV-P1-071).
     for (const candidateId of [personId, crypto.randomUUID()])
       await evidence.recordEvidence(ctx, {

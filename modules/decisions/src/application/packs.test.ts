@@ -56,6 +56,10 @@ function setup(over: Partial<Ports> = {}, stored: DecisionPack | null = pack(), 
     listSummaries: vi.fn<PackStore['listSummaries']>(async () => []),
     insertSummary: vi.fn<PackStore['insertSummary']>(async () => undefined),
     purgeSynthetic: vi.fn<PackStore['purgeSynthetic']>(async () => true),
+    findNote: vi.fn<PackStore['findNote']>(async () => null),
+    saveNote: vi.fn<PackStore['saveNote']>(async () => undefined),
+    listFacts: vi.fn<PackStore['listFacts']>(async () => []),
+    saveFacts: vi.fn<PackStore['saveFacts']>(async () => undefined),
   };
   const ports: Ports = {
     storeFor: () => store,
@@ -75,6 +79,8 @@ function setup(over: Partial<Ports> = {}, stored: DecisionPack | null = pack(), 
     auditDecision: vi.fn(async () => undefined),
     auditPackCreated: vi.fn(async () => undefined),
     auditMemberAdded: vi.fn(async () => undefined),
+    auditNoteUpdated: vi.fn(async () => undefined),
+    auditFactsUpdated: vi.fn(async () => undefined),
     newId: () => PACK,
     now: () => NOW,
     ...over,
@@ -382,6 +388,9 @@ describe('getPack', () => {
       decisions: [],
       summaries: [sara],
       mayDecide: true,
+      note: null,
+      facts: [],
+      mayPrepare: true,
     });
     expect(ports.authorize).toHaveBeenCalledWith(ctxAs('hiring_owner', FAISAL), 'pack.view', JOB);
   });
@@ -399,6 +408,85 @@ describe('getPack', () => {
     const { useCases } = setup({ job: async () => null });
     expect(await useCases.getPack(ctxAs('hiring_owner', FAISAL), PACK)).toBeNull();
     expect(await setup().useCases.getPack(ctxAs('recruiter'), 'not-an-id')).toBeNull();
+  });
+});
+
+const refuse = async () => {
+  throw new ForbiddenError();
+};
+
+// AIV-P1-174: the recruiter's note and what they know about each member.
+describe('setPackNote and setMemberFacts', () => {
+  const facts = {
+    notice: 30,
+    salary: { minMinor: 3_500_000, maxMinor: 4_500_000, currency: 'AED' as const },
+    location: 'Dubai',
+    languages: ['English', 'Arabic'],
+    availability: 'Weekdays after 4 pm',
+  };
+
+  it('stores the trimmed note and audits the pack last; the same note again writes nothing', async () => {
+    const { useCases, store, ports } = setup();
+    await useCases.setPackNote(ctxAs('recruiter'), PACK, '  Sara and Arjun are both free next week. ');
+    expect(store.saveNote).toHaveBeenCalledWith({
+      workspaceId: 'w1',
+      packId: PACK,
+      note: 'Sara and Arjun are both free next week.',
+      updatedBy: AYESHA,
+      updatedAt: NOW,
+    });
+    expect(ports.authorize).toHaveBeenCalledWith(ctxAs('recruiter'), 'pack.prepare', JOB);
+    expect(ports.auditNoteUpdated).toHaveBeenCalledWith(ctxAs('recruiter'), pack());
+    store.findNote.mockResolvedValue('Sara and Arjun are both free next week.');
+    await useCases.setPackNote(ctxAs('recruiter'), PACK, 'Sara and Arjun are both free next week.');
+    expect(store.saveNote).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores a member’s facts and audits the names of the fields that changed', async () => {
+    const { useCases, store, ports } = setup({}, pack(), [member(SARA, 0)]);
+    await useCases.setMemberFacts(ctxAs('recruiter'), PACK, SARA, facts);
+    expect(store.saveFacts).toHaveBeenCalledWith(expect.objectContaining({ candidateId: SARA, facts }));
+    expect(ports.auditFactsUpdated).toHaveBeenCalledWith(ctxAs('recruiter'), pack(), SARA, [
+      'notice',
+      'salary',
+      'location',
+      'languages',
+      'availability',
+    ]);
+    // Scenario: Clearing a value.
+    store.listFacts.mockResolvedValue([{ candidateId: SARA, ...facts }]);
+    await useCases.setMemberFacts(ctxAs('recruiter'), PACK, SARA, { ...facts, salary: null });
+    expect(ports.auditFactsUpdated).toHaveBeenLastCalledWith(ctxAs('recruiter'), pack(), SARA, ['salary']);
+  });
+
+  it('refuses a candidate not in the pack, an unknown pack and an invalid value, writing nothing', async () => {
+    const { useCases, store, ports } = setup({}, pack(), [member(SARA, 0)]);
+    await expect(useCases.setMemberFacts(ctxAs('recruiter'), PACK, HUDA, facts)).rejects.toMatchObject({
+      code: 'not_a_member',
+    });
+    await expect(useCases.setPackNote(ctxAs('recruiter'), id(98), 'Note')).rejects.toMatchObject({
+      code: 'pack_not_found',
+    });
+    await expect(useCases.setMemberFacts(ctxAs('recruiter'), PACK, SARA, { ...facts, notice: 200 })).rejects.toThrow(
+      'decisionPack.facts.notice.range',
+    );
+    expect(store.saveFacts).not.toHaveBeenCalled();
+    expect(store.saveNote).not.toHaveBeenCalled();
+    expect(ports.auditFactsUpdated).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: removed authorize(ctx, 'pack.prepare', job) from preparing() -> this test failed (note saved)
+  it('a hiring owner or interviewer is refused before anything is written, and getPack says they may not prepare', async () => {
+    const { useCases, store } = setup(
+      { authorize: async (_c, action) => (action === 'pack.view' ? undefined : refuse()) },
+      pack(),
+      [member(SARA, 0)],
+    );
+    await expect(useCases.setPackNote(ctxAs('hiring_owner', FAISAL), PACK, 'Note')).rejects.toThrow(ForbiddenError);
+    await expect(useCases.setMemberFacts(ctxAs('interviewer'), PACK, SARA, facts)).rejects.toThrow(ForbiddenError);
+    expect(store.saveNote).not.toHaveBeenCalled();
+    expect(store.saveFacts).not.toHaveBeenCalled();
+    expect((await useCases.getPack(ctxAs('hiring_owner', FAISAL), PACK))?.mayPrepare).toBe(false);
   });
 });
 

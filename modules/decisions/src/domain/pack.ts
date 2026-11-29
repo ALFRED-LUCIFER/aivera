@@ -88,6 +88,7 @@ const MESSAGES = {
   pack_not_ready: 'This pack is not ready for decisions.',
   decisions_incomplete: 'Record one decision for every candidate in the pack.',
   not_synthetic: 'Only a synthetic workspace can be purged.',
+  not_a_member: 'This candidate is not in the decision pack.',
 } as const;
 
 export type PackErrorCode = keyof typeof MESSAGES;

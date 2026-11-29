@@ -14,6 +14,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { LANGUAGE_MAX, LANGUAGES_MAX } from '../domain/facts.ts';
 import { DECISIONS, STATUSES } from '../domain/pack.ts';
 import { SUMMARY_STATUSES, type MemberSummary } from '../domain/summary.ts';
 
@@ -153,6 +154,95 @@ export const memberSummary = decisions
         sql`(${t.status} = 'ready') = (${t.summary} is not null) and (${t.status} = 'ready') = (${t.promptVersion} is not null)`,
       ),
       tenantPolicy('member_summary_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// The recruiter's note for the hiring owner on a pack (AIV-P1-174), not checked by Credalent; null once cleared. The app
+// role may insert and update it, never delete it (0008_force_rls_pack_facts.sql). Free text that may name a candidate:
+// never log a row (AGENTS.md 1.2).
+// shortcut: these rows and member_facts outlive a candidate's erasure, as the pack's other rows do; AIV-P3-014 (delete
+// my data) must add both tables to its delete.
+export const packNote = decisions
+  .table(
+    'pack_note',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      packId: uuid('pack_id').notNull(),
+      note: text(),
+      updatedBy: uuid('updated_by').notNull(),
+      // From the injected clock (AGENTS.md 3.9).
+      updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      primaryKey({ name: 'pack_note_pkey', columns: [t.workspaceId, t.packId] }),
+      foreignKey({
+        name: 'pack_note_pack_fk',
+        columns: [t.workspaceId, t.packId],
+        foreignColumns: [pack.workspaceId, pack.id],
+      }),
+      // NOTE_MAX (domain/pack.ts), trimmed by packNoteSchema (domain/facts.ts).
+      check(
+        'pack_note_note_check',
+        sql`${t.note} is null or (${t.note} = btrim(${t.note}) and ${t.note} <> '' and char_length(${t.note}) <= 1000)`,
+      ),
+      tenantPolicy('pack_note_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// What the recruiter knows about one member and Credalent has not checked (AIV-P1-174): every column optional. Its own
+// table, since the app role may not update pack_member; insert and update only, as pack_note. The limits are
+// memberFactsSchema's (domain/facts.ts). Candidate personal data: never log a row (AGENTS.md 1.2).
+export const memberFacts = decisions
+  .table(
+    'member_facts',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      packId: uuid('pack_id').notNull(),
+      candidateId: uuid('candidate_id').notNull(),
+      noticeDays: integer('notice_days'),
+      // A monthly range in integer minor units with its currency (AGENTS.md 3.8).
+      salaryMinMinor: integer('salary_min_minor'),
+      salaryMaxMinor: integer('salary_max_minor'),
+      salaryCurrency: text('salary_currency'),
+      location: text(),
+      languages: text()
+        .array()
+        .notNull()
+        .default(sql`'{}'::text[]`),
+      availability: text(),
+      updatedBy: uuid('updated_by').notNull(),
+      updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      primaryKey({ name: 'member_facts_pkey', columns: [t.workspaceId, t.packId, t.candidateId] }),
+      foreignKey({
+        name: 'member_facts_member_fk',
+        columns: [t.workspaceId, t.packId, t.candidateId],
+        foreignColumns: [packMember.workspaceId, packMember.packId, packMember.candidateId],
+      }),
+      check('member_facts_notice_check', sql`${t.noticeDays} between 0 and 180`),
+      // All three or none (num_nonnulls, since a comparison with a null passes a CHECK); SALARY_CURRENCIES.
+      check(
+        'member_facts_salary_check',
+        sql`num_nonnulls(${t.salaryMinMinor}, ${t.salaryMaxMinor}, ${t.salaryCurrency}) in (0, 3) and (${t.salaryMinMinor} is null or (${t.salaryMinMinor} > 0 and ${t.salaryMinMinor} <= ${t.salaryMaxMinor} and ${t.salaryCurrency} in ('AED', 'SAR')))`,
+      ),
+      check(
+        'member_facts_location_check',
+        sql`${t.location} = btrim(${t.location}) and ${t.location} <> '' and char_length(${t.location}) <= 80`,
+      ),
+      // Up to LANGUAGES_MAX entries of 1 to LANGUAGE_MAX characters with no control character: a CHECK takes no
+      // subquery, so the entries are read joined by a newline.
+      check(
+        'member_facts_languages_check',
+        sql`cardinality(${t.languages}) = 0 or (array_position(${t.languages}, null) is null and array_to_string(${t.languages}, chr(10)) ~ ${sql.raw(`'^[^[:cntrl:]]{1,${LANGUAGE_MAX}}([[:cntrl:]][^[:cntrl:]]{1,${LANGUAGE_MAX}}){0,${LANGUAGES_MAX - 1}}$'`)})`,
+      ),
+      check(
+        'member_facts_availability_check',
+        sql`${t.availability} = btrim(${t.availability}) and ${t.availability} <> '' and char_length(${t.availability}) <= 120`,
+      ),
+      tenantPolicy('member_facts_tenant_isolation', t.workspaceId),
     ],
   )
   .enableRLS();

@@ -164,6 +164,21 @@ async function stored() {
   }
 }
 
+/** What is stored about Sara in this spec's workspace (AIV-P1-174). */
+async function knownAboutSara() {
+  const db = createDb(databaseUrl, { max: 1 });
+  try {
+    return await withWorkspace(db, workspaceId, async (tx) => {
+      const [row] = await tx.execute(sql`select f.salary_min_minor, f.salary_max_minor, f.salary_currency, f.location
+        from decisions.member_facts f join decisions.pack_member m using (workspace_id, pack_id, candidate_id)
+        where m.position = 0`);
+      return row;
+    });
+  } finally {
+    await db.$client.end();
+  }
+}
+
 async function openPack(page: Page, email: string) {
   await signIn(page, { email });
   await page.goto(packPath);
@@ -185,6 +200,88 @@ test('Scenario: Only the authorised hiring owner: the recruiter sees the choices
     }
   }
   await expect(record(page)).toHaveCount(0);
+});
+
+// AIV-P1-174: the recruiter's note for the hiring owner and what she knows about Sara, before anyone decides.
+test('Scenarios: The recruiter saves a note and records what she knows about one candidate, by keyboard; reloaded, both stay', async ({
+  page,
+}) => {
+  await openPack(page, recruiter);
+  const note = page.getByRole('textbox', { name: 'Note for the hiring owner' });
+  await note.fill('Sara and Arjun are both free next week. Huda needs a Sunday slot.');
+  await page.getByRole('button', { name: 'Save note' }).click();
+  await expect(page.getByText('Note saved.')).toBeVisible();
+
+  const open = page.getByRole('button', { name: 'Add what you know about Sara Al Qahtani' });
+  const dialog = page.getByRole('dialog', { name: 'What you know about Sara Al Qahtani' });
+  // Enter opens the dialog, repeated until the page has hydrated; focus lands on its first field.
+  await expect(async () => {
+    await open.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(dialog.getByText('Shown to the hiring owner as not checked by Credalent.')).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Notice period, in days' })).toBeFocused();
+  await page.keyboard.type('30');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('35000');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('45000');
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('combobox', { name: 'Currency' })).toHaveValue('AED');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Dubai');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('English, Arabic');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Weekdays after 4 pm');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  // Focus returns to the member's button, which now reads "Edit what you know".
+  await expect(page.getByRole('button', { name: 'Edit what you know about Sara Al Qahtani' })).toBeFocused();
+  expect(await knownAboutSara()).toEqual({
+    salary_min_minor: 3_500_000,
+    salary_max_minor: 4_500_000,
+    salary_currency: 'AED',
+    location: 'Dubai',
+  });
+
+  await page.reload();
+  await expect(note).toHaveValue('Sara and Arjun are both free next week. Huda needs a Sunday slot.');
+  await page.getByRole('button', { name: 'Edit what you know about Sara Al Qahtani' }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Location' })).toHaveValue('Dubai');
+  await expect(dialog.getByRole('textbox', { name: 'Languages' })).toHaveValue('English, Arabic');
+  // The values stay in the database: none is in the address bar or the browser's storage.
+  expect(page.url()).not.toMatch(/Dubai|AED|Weekdays/);
+  const storage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
+  expect(storage).not.toMatch(/Dubai|AED|Weekdays|Sunday/);
+});
+
+for (const theme of themes) {
+  test(`axe passes on the pack note and the "what you know" dialog (${theme})`, async ({ page, context, baseURL }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await openPack(page, recruiter);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.getByRole('textbox', { name: 'Note for the hiring owner' })).toBeVisible();
+    await expectAccessible(page);
+    const dialog = page.getByRole('dialog', { name: 'What you know about Arjun Menon' });
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Add what you know about Arjun Menon' }).click({ timeout: 1000 });
+      await expect(dialog).toBeVisible({ timeout: 500 });
+    }).toPass();
+    await dialog.getByRole('textbox', { name: 'Notice period, in days' }).fill('200');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog.getByText('Give whole days from 0 to 180.')).toBeVisible();
+    await expectAccessible(page);
+  });
+}
+
+test('Scenario Outline: Only the job’s recruiters and admins may write: the hiring owner sees no note field and no "Add what you know"', async ({
+  page,
+}) => {
+  await openPack(page, owner);
+  await expect(page.getByRole('textbox', { name: 'Note for the hiring owner' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /what you know/ })).toHaveCount(0);
 });
 
 // AIV-P1-172 "The current step looks the same on every job page": a pack's own page is under Decision.

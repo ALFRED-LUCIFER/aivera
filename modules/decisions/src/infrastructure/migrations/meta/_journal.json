@@ -50,6 +50,20 @@
       "when": 1795891338046,
       "tag": "0006_purge_synthetic_packs",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795936967762,
+      "tag": "0007_fearless_marrow",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795936968237,
+      "tag": "0008_force_rls_pack_facts",
+      "breakpoints": true
     }
   ]
 }

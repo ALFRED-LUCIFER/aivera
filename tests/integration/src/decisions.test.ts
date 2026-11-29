@@ -286,18 +286,20 @@ describe('Migrations', () => {
       from pg_tables t join pg_class c on c.oid = format('%I.%I', t.schemaname, t.tablename)::regclass
       where t.schemaname = 'decisions' order by name`);
     expect([...tables]).toEqual(
-      ['decision', 'inbox', 'member_summary', 'outbox', 'pack', 'pack_member'].map((name) => ({
-        name,
-        owner: 'aivera_migrator',
-        rls: true,
-        forced: true,
-      })),
+      ['decision', 'inbox', 'member_facts', 'member_summary', 'outbox', 'pack', 'pack_member', 'pack_note'].map(
+        (name) => ({
+          name,
+          owner: 'aivera_migrator',
+          rls: true,
+          forced: true,
+        }),
+      ),
     );
   });
 
   it('applying the migrations again is a no-op', async () => {
     const applied = await count('migrations.decisions');
-    expect(applied).toBe(7);
+    expect(applied).toBe(9);
     execFileSync(process.execPath, [dbCli, 'migrate'], {
       env: { ...process.env, DATABASE_MIGRATOR_URL: urlFor('aivera_migrator') },
     });
@@ -1005,5 +1007,193 @@ describe('Scenario: Pack summaries are written once per member, cited, by the wo
       await rawInW1(sql`insert into decisions.member_summary (workspace_id, pack_id, candidate_id, status, created_at)
         values (${w1}, ${round3?.id ?? ''}, ${arjun}, 'ready', now())`),
     ).toBe('23514');
+  });
+});
+
+/** Rows of the note and the facts, and the audit of what is known about Sara (AIV-P1-174). */
+const stores = () => Promise.all(['decisions.pack_note', 'decisions.member_facts'].map(count));
+const factsAudits = async () =>
+  (await audit.listFor(w1, { type: 'candidate', id: sara })).filter((e) => e.action === 'pack.member.facts.updated');
+
+// AIV-P1-174: the recruiter's note for the hiring owner and what they know about each member, not checked by Credalent.
+describe('The recruiter’s pack note and what the recruiter knows about each candidate', () => {
+  const NOTE = 'Sara and Arjun are both free next week. Huda needs a Sunday slot.';
+  const SARA_FACTS = {
+    notice: 30,
+    salary: { minMinor: 3_500_000, maxMinor: 4_500_000, currency: 'AED' as const },
+    location: 'Dubai',
+    languages: ['English', 'Arabic'],
+    availability: 'Weekdays after 4 pm',
+  };
+  it('Scenario: The recruiter saves a note for the hiring owner: shown on the pack, audited without its text', async () => {
+    await as(ZAID, w1, (ctx) => decisions.setPackNote(ctx, shortlist, NOTE));
+    expect((await as(ZAID, w1, (ctx) => decisions.getPack(ctx, shortlist)))?.note).toBe(NOTE);
+    const entries = (await packAudits(shortlist)).filter((e) => e.action === 'pack.note.updated');
+    expect(entries).toMatchObject([
+      { actor: { type: 'user', id: ZAID }, occurredAt: NOW, subject: { type: 'pack', id: shortlist } },
+    ]);
+    expect(JSON.stringify(entries)).not.toContain('Sunday');
+  });
+
+  // SAFETY: mutation check: put `location: facts.location` in pack.member.facts.updated's after -> this test failed (Dubai in the entry)
+  it('Scenario: The recruiter records what she knows about one candidate: salary in minor units, the field names audited', async () => {
+    await as(ZAID, w1, (ctx) => decisions.setMemberFacts(ctx, shortlist, sara, SARA_FACTS));
+    const [row] = await admin.execute(
+      sql`select salary_min_minor, salary_max_minor, salary_currency from decisions.member_facts where candidate_id = ${sara}`,
+    );
+    expect(row).toEqual({ salary_min_minor: 3_500_000, salary_max_minor: 4_500_000, salary_currency: 'AED' });
+    expect((await as(ZAID, w1, (ctx) => decisions.getPack(ctx, shortlist)))?.facts).toEqual([
+      { candidateId: sara, ...SARA_FACTS },
+    ]);
+    const entries = await factsAudits();
+    expect(entries.map((e) => [e.actor, e.after])).toEqual([
+      [
+        { type: 'user', id: ZAID },
+        { packId: shortlist, jobId: seniorAi.jobId, fields: 'notice,salary,location,languages,availability' },
+      ],
+    ]);
+    expect(JSON.stringify(entries)).not.toMatch(/Dubai|AED|Weekdays after 4 pm|English|3500000/);
+  });
+
+  it('Scenario: Clearing a value: Sara has no stored salary, and the audit entry names "salary"', async () => {
+    await as(ZAID, w1, (ctx) => decisions.setMemberFacts(ctx, shortlist, sara, { ...SARA_FACTS, salary: null }));
+    const [row] = await admin.execute(
+      sql`select salary_min_minor, salary_max_minor, salary_currency from decisions.member_facts where candidate_id = ${sara}`,
+    );
+    expect(row).toEqual({ salary_min_minor: null, salary_max_minor: null, salary_currency: null });
+    expect((await factsAudits()).at(-1)?.after?.fields).toBe('salary');
+  });
+
+  it('Scenario Outline: Invalid values are refused, naming the field, and nothing is stored or audited', async () => {
+    const before = [await stores(), (await factsAudits()).length, (await packAudits(shortlist)).length];
+    for (const [facts, message] of [
+      [{ salary: { minMinor: 4_500_000, maxMinor: 3_500_000, currency: 'AED' } }, 'decisionPack.facts.salary.range'],
+      [{ salary: { minMinor: 3_500_000, maxMinor: 4_500_000, currency: 'EUR' } }, 'decisionPack.facts.salary.currency'],
+      [{ salary: { minMinor: 3_500_000.5, maxMinor: 4_500_000, currency: 'AED' } }, 'decisionPack.facts.salary.range'],
+      [{ notice: 200 }, 'decisionPack.facts.notice.range'],
+      [{ languages: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }, 'decisionPack.facts.languages.max'],
+    ] as const) {
+      const error = await as(ZAID, w1, (ctx) =>
+        decisions.setMemberFacts(ctx, shortlist, sara, { ...SARA_FACTS, ...facts } as never),
+      ).catch((e: unknown) => e);
+      expect(String(error)).toContain(message);
+      expect(String(error)).not.toMatch(/Dubai|4500000|EUR/);
+    }
+    const note = await as(ZAID, w1, (ctx) => decisions.setPackNote(ctx, shortlist, 'x'.repeat(1001))).catch(
+      (e: unknown) => e,
+    );
+    expect(String(note)).toContain('decisionPack.note.max');
+    expect([await stores(), (await factsAudits()).length, (await packAudits(shortlist)).length]).toEqual(before);
+  });
+
+  // SAFETY: mutation check: dropped member_facts_salary_check and member_facts_languages_check in 0008 -> this test failed ('ok')
+  it('the database refuses each invalid row inserted directly, and the app role may not delete one', async () => {
+    const insert = (columns: ReturnType<typeof sql>, values: ReturnType<typeof sql>) =>
+      rawInW1(sql`insert into decisions.member_facts (workspace_id, pack_id, candidate_id, updated_by, updated_at, ${columns})
+        values (${w1}, ${shortlist}, ${huda}, ${ZAID}, now(), ${values})`);
+    expect(await insert(sql`notice_days`, sql`200`)).toBe('23514');
+    expect(await insert(sql`salary_min_minor, salary_max_minor, salary_currency`, sql`4500000, 3500000, 'AED'`)).toBe(
+      '23514',
+    );
+    expect(await insert(sql`salary_min_minor, salary_max_minor, salary_currency`, sql`3500000, 4500000, 'EUR'`)).toBe(
+      '23514',
+    );
+    expect(await insert(sql`salary_min_minor`, sql`3500000`)).toBe('23514');
+    expect(await insert(sql`languages`, sql`array['a','b','c','d','e','f','g']`)).toBe('23514');
+    expect(await insert(sql`languages`, sql`array[${'x'.repeat(41)}]`)).toBe('23514');
+    expect(await insert(sql`location`, sql`${'x'.repeat(81)}`)).toBe('23514');
+    expect(await insert(sql`availability`, sql`''`)).toBe('23514');
+    expect(await insert(sql`languages`, sql`array['English', 'Arabic']`)).toBe('ok');
+    expect(
+      await rawInW1(sql`insert into decisions.pack_note (workspace_id, pack_id, note, updated_by, updated_at)
+        values (${w1}, ${crypto.randomUUID()}, 'Note', ${ZAID}, now())`),
+    ).toBe('23503');
+    expect(
+      await rawInW1(sql`update decisions.pack_note set note = ${'x'.repeat(1001)} where pack_id = ${shortlist}`),
+    ).toBe('23514');
+    // SAFETY: mutation check: removed the REVOKE DELETE on decisions.member_facts from 0008 -> this test failed ('ok')
+    expect(await rawInW1(sql`delete from decisions.member_facts where pack_id = ${shortlist}`)).toBe('42501');
+    expect(await rawInW1(sql`delete from decisions.pack_note where pack_id = ${shortlist}`)).toBe('42501');
+  });
+
+  // SAFETY: mutation check: removed authorize(ctx, 'pack.prepare', job) from preparing() in packs.ts -> this test failed (Hassan's note stored)
+  it('Scenario Outline: Only the job’s recruiters and admins may write: the hiring owner and an interviewer are refused, nothing stored or audited', async () => {
+    const before = [await stores(), (await factsAudits()).length, (await packAudits(shortlist)).length];
+    for (const userId of [HASSAN, LINA]) {
+      await expect(as(userId, w1, (ctx) => decisions.setPackNote(ctx, shortlist, 'Hidden'))).rejects.toThrow(
+        ForbiddenError,
+      );
+      await expect(
+        as(userId, w1, (ctx) => decisions.setMemberFacts(ctx, shortlist, sara, { ...SARA_FACTS, notice: 0 })),
+      ).rejects.toThrow(ForbiddenError);
+    }
+    expect([await stores(), (await factsAudits()).length, (await packAudits(shortlist)).length]).toEqual(before);
+    // The page offers no form to the hiring owner; the recruiter and the admin get them.
+    expect((await as(HASSAN, w1, (ctx) => decisions.getPack(ctx, shortlist)))?.mayPrepare).toBe(false);
+    expect((await as(ZAID, w1, (ctx) => decisions.getPack(ctx, shortlist)))?.mayPrepare).toBe(true);
+    expect((await as(ALEX, w1, (ctx) => decisions.getPack(ctx, shortlist)))?.mayPrepare).toBe(true);
+  });
+
+  // SAFETY: mutation check: moved auditFactsUpdated before saveFacts in setMemberFacts -> this test failed (no row when audited)
+  it('the audit entry is the last write, in the same transaction: a failed audit stores nothing', async () => {
+    const seen: number[] = [];
+    const checking = createDecisions(
+      workspaces,
+      jobs,
+      assessment,
+      {
+        record: async (ctx, entry) => {
+          const [row] = await ctx.tx.execute<{ n: number }>(
+            sql`select count(*)::int as n from decisions.member_facts where candidate_id = ${arjun}`,
+          );
+          seen.push(row?.n ?? 0);
+          if (entry.action === 'pack.member.facts.updated') throw new Error('audit unavailable');
+        },
+      },
+      () => NOW,
+    );
+    await expect(
+      as(ZAID, w1, (ctx) => checking.setMemberFacts(ctx, shortlist, arjun, { ...SARA_FACTS, location: 'Riyadh' })),
+    ).rejects.toThrow('audit unavailable');
+    expect(seen).toEqual([1]);
+    expect(await admin.execute(sql`select 1 from decisions.member_facts where candidate_id = ${arjun}`)).toHaveLength(
+      0,
+    );
+  });
+
+  // SAFETY: mutation check: CREATE POLICY leak ON decisions.pack_note USING (true) and DISABLE ROW LEVEL SECURITY on
+  // decisions.member_facts, in 0008 -> this test failed (Gulf Talent Partners' rows read in W1)
+  it('Scenario: Two-layer tenancy holds for both tables: with no workspace filter, RLS returns no row of W2', async () => {
+    const [w2Member] = await admin.execute<{ pack_id: string; candidate_id: string }>(
+      sql`select pack_id, candidate_id from decisions.pack_member where workspace_id = ${w2} limit 1`,
+    );
+    if (!w2Member) throw new Error('W2 has no pack');
+    await as(OMAR, w2, (ctx) => decisions.setPackNote(ctx, w2Member.pack_id, 'Karim prefers mornings.'));
+    await as(OMAR, w2, (ctx) =>
+      decisions.setMemberFacts(ctx, w2Member.pack_id, w2Member.candidate_id, { ...SARA_FACTS, location: 'Riyadh' }),
+    );
+    for (const table of ['pack_note', 'member_facts']) {
+      const from = sql`decisions.${sql.identifier(table)}`;
+      const inW1 = await withWorkspace(app, w1, (tx) =>
+        tx.execute<{ workspace_id: string }>(sql`select workspace_id from ${from}`),
+      );
+      expect(new Set(inW1.map((r) => r.workspace_id)), table).toEqual(new Set([w1]));
+      expect(await app.execute(sql`select 1 from ${from}`), table).toHaveLength(0);
+    }
+    // Through the module, W1 cannot write to W2's pack either.
+    await expect(as(ALEX, w1, (ctx) => decisions.setPackNote(ctx, w2Member.pack_id, 'Note'))).rejects.toMatchObject({
+      code: 'pack_not_found',
+    });
+  });
+
+  // SAFETY: mutation check: dropped the member_facts and pack_note deletes from 0008's purge_synthetic_packs -> this test failed (23503)
+  it("the demo seed's reset deletes the note and the facts with the packs, in its own workspace only", async () => {
+    await as(ALEX, w1, (ctx) => decisions.purgeSyntheticPacks(ctx));
+    for (const table of ['pack_note', 'member_facts']) {
+      const rows = await admin.execute<{ workspace_id: string }>(
+        sql`select workspace_id from decisions.${sql.identifier(table)}`,
+      );
+      expect(new Set(rows.map((r) => r.workspace_id)), table).toEqual(new Set([w2]));
+    }
   });
 });
