@@ -8,6 +8,7 @@ import {
   HIDEABLE_COLUMNS,
   NO_FILTERS,
   filterRows,
+  labelName,
   rowName,
   missingOptions,
   roundLabelKey,
@@ -220,5 +221,18 @@ describe('rowName', () => {
   it('the search still finds an unread row by its file name', () => {
     const unread = { ...(rows[0] as CandidateRow), name: 'Unnamed applicant', fileName: 'sara-cv.docx' };
     expect(filterRows([unread], { ...NO_FILTERS, query: 'sara-cv' })).toHaveLength(1);
+  });
+});
+
+const label = (row: { name: string | null; fileName?: string }) =>
+  labelName(row, 'Unnamed applicant', `Name not read yet, ${row.fileName ?? ''}`);
+
+// Several unread rows: their checkbox and "Try again" labels must differ (WCAG 2.4.6).
+describe('labelName', () => {
+  it('names an unread row by its file, a read one by its name', () => {
+    expect(label({ name: 'Unnamed applicant', fileName: 'sara-cv.docx' })).toBe('Name not read yet, sara-cv.docx');
+    expect(label({ name: 'Unnamed applicant', fileName: 'rana-cv.pdf' })).toBe('Name not read yet, rana-cv.pdf');
+    expect(label({ name: 'Sara Al Qahtani' })).toBe('Sara Al Qahtani');
+    expect(label({ name: null })).toBe('Unnamed applicant');
   });
 });

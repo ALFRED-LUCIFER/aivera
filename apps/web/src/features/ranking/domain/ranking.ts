@@ -53,6 +53,13 @@ export type CandidateRow = {
 export const rowName = (row: Pick<CandidateRow, 'name' | 'fileName'>, unnamed: string, notRead: string) =>
   row.fileName ? notRead : (row.name ?? unnamed);
 
+/**
+ * The name a control's accessible label uses: an unread row adds its file name (`unreadFile`, "Name not read yet, {file}"),
+ * so several unread rows' checkboxes and "Try again" buttons stay distinguishable (WCAG 2.4.6). The page already shows it.
+ */
+export const labelName = (row: Pick<CandidateRow, 'name' | 'fileName'>, unnamed: string, unreadFile: string) =>
+  row.fileName ? unreadFile : (row.name ?? unnamed);
+
 /** Rows whose CV is being read or assessed: "Assessing N CVs", and the page refreshes itself meanwhile. */
 export const inProgress = (rows: CandidateRow[]) =>
   rows.filter((row) => !row.score && row.cv && IN_PROGRESS.includes(row.cv.state)).length;

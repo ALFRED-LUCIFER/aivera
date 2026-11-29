@@ -2116,6 +2116,7 @@
     "lastScoredIn": "Last scored ({timeZone})",
     "unnamed": "Unnamed applicant",
     "nameNotRead": "Name not read yet",
+    "nameNotReadFile": "Name not read yet, {file}",
     "stages": {
       "new": "New",
       "first_pass_done": "First pass done",
@@ -2214,7 +2215,6 @@
       "pack": "Add to decision pack",
       "selectAll": "Select all {count} shown",
       "selectRow": "Select {name}",
-      "selectUnreadRow": "Select the CV {file}, name not read yet",
       "compare": {
         "ready": "Compare",
         "tooFew": "Choose {min} or more to compare",

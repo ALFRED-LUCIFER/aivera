@@ -31,6 +31,7 @@ import type { CvRetryView } from '@/features/evidence-profile/domain/cvStatus.ts
 import {
   HIDEABLE_COLUMNS,
   TOP_COMPARED,
+  labelName,
   rowName,
   type CandidateRow,
   type CandidateScore,
@@ -299,11 +300,10 @@ export function RankingTable({
             selectedIds: selection.selectedIds,
             onSelectedIdsChange: selection.onSelectedIdsChange,
             allLabel: t('bulk.selectAll', { count: ready?.rows.length ?? 0 }),
-            // An unread row adds its file name, so several unread rows' checkboxes stay distinguishable.
             rowLabel: (row: CandidateRow) =>
-              row.fileName
-                ? t('bulk.selectUnreadRow', { file: row.fileName })
-                : t('bulk.selectRow', { name: rowName(row, t('unnamed'), t('nameNotRead')) }),
+              t('bulk.selectRow', {
+                name: labelName(row, t('unnamed'), t('nameNotReadFile', { file: row.fileName ?? '' })),
+              }),
           },
         })}
         emptyMessage={ready && ready.total > 0 ? t('emptyFiltered') : t('empty')}

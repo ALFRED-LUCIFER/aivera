@@ -4,7 +4,7 @@ import { useTranslations } from '@credalent/i18n/react';
 import { ScoreWithUncertainty, ValueBasis } from '@credalent/ui';
 import { CvStatusLine } from '@/features/evidence-profile';
 import type { CvRetryView } from '@/features/evidence-profile/domain/cvStatus.ts';
-import { rowName, type CandidateRow } from '../domain/ranking.ts';
+import { labelName, type CandidateRow } from '../domain/ranking.ts';
 
 // The ranked table's score and "Not yet available" (AIV-P1-034), shared with the choose-for-interview preview.
 
@@ -18,7 +18,11 @@ export function ScoreCell({ row, retry }: { row: CandidateRow; retry?: CvRetryVi
   // Not scored yet: the row says where its CV is and, where a person can act, offers "Try again" (AIV-P1-165 §7).
   if (!row.score && row.cv)
     return (
-      <CvStatusLine cv={row.cv} name={rowName(row, t('ranking.unnamed'), t('ranking.nameNotRead'))} retry={retry} />
+      <CvStatusLine
+        cv={row.cv}
+        name={labelName(row, t('ranking.unnamed'), t('ranking.nameNotReadFile', { file: row.fileName ?? '' }))}
+        retry={retry}
+      />
     );
   if (!row.score)
     return (
