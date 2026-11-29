@@ -21,7 +21,7 @@ const INTERVIEW: Extract<HistoryView[number], { kind: 'interview' }> = {
   kind: 'interview',
   at: '2026-11-14T09:00:00.000Z',
   actor: { kind: 'member', name: 'Lina Haddad' },
-  round: 'structured_screen',
+  round: { round: 1, roundName: null },
   from: 55,
   to: 67,
   changes: [

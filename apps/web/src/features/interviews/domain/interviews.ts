@@ -1,4 +1,4 @@
-import type { InterviewStatus, Round } from '@credalent/interviews';
+import type { InterviewStatus } from '@credalent/interviews';
 import type { InterviewerOption } from './schedule.ts';
 
 /** One row of the Interviews list (AIV-P2-002): names for people to read, joined on the server from opaque ids. */
@@ -7,7 +7,9 @@ export type InterviewRow = {
   /** Null: the person has no name yet. */
   candidate: string | null;
   job: string;
-  round: Round;
+  round: number;
+  /** The plan's name for the round (AIV-P2-095); null reads "Round N". */
+  roundName: string | null;
   /** Their title in the workspace, else their name; null for the signed-in member, shown as "You". */
   interviewer: string | null;
   /** The interviewer's opaque user id, which the Schedule dialog starts from (AIV-P2-007). */

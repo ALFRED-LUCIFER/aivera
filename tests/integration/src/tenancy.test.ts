@@ -405,11 +405,16 @@ async function seed(
     const approved = await createApprovedRubricReads().approvedRubric(ctx.tx, workspaceId, job.id);
     const { interviewId } = await interviews.createInterview(ctx, {
       applicationId,
-      round: 'structured_screen',
+      round: 1,
       interviewerUserId: creator,
       scheduledAt: NOW,
       competencyIds: approved?.competencies.map((c) => c.id) ?? [],
     });
+    // The workspace's default interview rounds (interviews.round_plans, AIV-P2-095).
+    await interviews.saveRoundPlan(ctx, null, [
+      { name: 'Screen', format: 'phone', competencyIds: null },
+      { name: null, format: 'video_call', competencyIds: null },
+    ]);
     // Its interviewer's scorecard draft (interviews.scorecard_drafts, AIV-P2-004).
     await interviews.saveScorecardDraft(ctx, interviewId, { competencies: [], recommendation: null });
     // A pasted meeting summary with one proposal, and its handled analysis message (interviews.meeting_summaries,

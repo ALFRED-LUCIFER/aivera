@@ -60,6 +60,7 @@ export async function toInterviewRows(
       candidate: job?.names.get(i.applicationId) ?? null,
       job: job?.title ?? '',
       round: i.round,
+      roundName: i.roundName,
       interviewer: i.interviewerUserId === ctx.userId ? null : (interviewers.get(i.interviewerUserId) ?? ''),
       interviewerUserId: i.interviewerUserId,
       scheduledAt: i.scheduledAt?.toISOString() ?? null,

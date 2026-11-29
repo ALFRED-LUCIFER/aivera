@@ -75,6 +75,11 @@ export async function loadScorecard(interviewId: string): Promise<ScorecardData 
       candidate: row.candidate,
       job: row.job,
       round: row.round,
+      roundName: row.roundName,
+      // An interview keeps the name it was planned with, whatever the plan calls its round now.
+      plan: ((await getInterviews().getRoundPlan(ctx, jobId))?.rounds ?? []).map((r, i) =>
+        i + 1 === row.round ? row.roundName : r.name,
+      ),
       scheduledAt: row.scheduledAt,
       today: row.today,
       interviewer: row.interviewer,

@@ -39,7 +39,12 @@ vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: (fn: (c: typeof ctx) => Promise<unknown>) => fake.workspace(fn),
 }));
 vi.mock('@/server/interviews', () => ({
-  getInterviews: () => ({ getScorecard: fake.scorecard, saveScorecardDraft: fake.save, getInterview: fake.interview }),
+  getInterviews: () => ({
+    getScorecard: fake.scorecard,
+    saveScorecardDraft: fake.save,
+    getInterview: fake.interview,
+    getRoundPlan: async () => ({ rounds: [{ name: 'Screen' }, { name: 'Technical' }], source: 'job' }),
+  }),
 }));
 vi.mock('@/features/interviews', () => ({ toInterviewRows: fake.rows }));
 // SAFETY: the assessment fake has the two stored reads and nothing else: a call that could reach a model
@@ -66,7 +71,8 @@ const interview = {
 const row = {
   candidate: 'Daniel Novak',
   job: 'Senior AI Engineer',
-  round: 'structured_screen',
+  round: 1,
+  roundName: 'Phone screen',
   interviewer: null,
   scheduledAt: '2026-11-18T10:00:00.000Z',
   today: true,
@@ -157,6 +163,8 @@ describe('loadScorecard', () => {
       profileHref: '/app/candidates/p-daniel?job=j-ai',
       assessed: { at: '2026-11-12T08:00:00.000Z', backedScore: 55 },
       canEdit: true,
+      // The job's plan names the rounds; this interview keeps the name it was planned with (AIV-P2-095).
+      plan: ['Phone screen', 'Technical'],
     });
     // Only the interview's competencies, in its order: Python service engineering is not tested here.
     expect(data.competencies.map((c) => [c.name, c.weightPercent, c.evidence?.lead, c.questions.length])).toEqual([

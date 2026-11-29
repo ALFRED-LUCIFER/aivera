@@ -13,10 +13,10 @@ import {
   effectiveStatus,
   InterviewError,
   ONGOING,
-  ROUNDS,
   type Interview,
   type InterviewStatus,
 } from '../domain/interview.ts';
+import { effectivePlan, MAX_ROUNDS, roundCompetencies, roundPlanSchema, type RoundPlan } from '../domain/roundPlan.ts';
 import { scorecardDraftSchema, type ScorecardDraft } from '../domain/scorecard.ts';
 
 /** The store over one workspace-scoped transaction. Every method filters by `workspaceId`. */
@@ -43,6 +43,19 @@ export type InterviewStore = {
   saveDraft(
     row: ScorecardDraft & { workspaceId: string; interviewId: string; updatedBy: string; updatedAt: Date },
   ): Promise<void>;
+  /** The job's stored round plan, or with `jobId` null the workspace default; null when none is stored. */
+  findPlan(workspaceId: string, jobId: string | null): Promise<RoundPlan | null>;
+  /** Stores the job's plan, or the workspace default, replacing an earlier one. */
+  savePlan(row: {
+    id: string;
+    workspaceId: string;
+    jobId: string | null;
+    rounds: RoundPlan;
+    updatedBy: string;
+    updatedAt: Date;
+  }): Promise<void>;
+  /** The highest round any interview of the job is in; 0 with none. */
+  highestRound(workspaceId: string, jobId: string): Promise<number>;
   /** Deletes every interview of the workspace, and with each its scorecard draft. */
   deleteAll(workspaceId: string): Promise<void>;
 };
@@ -69,6 +82,11 @@ export type Ports = {
   /** Whether `userId` is an active member who can see the job: admin or recruiter, or granted the job or its client. */
   canInterview(ctx: WorkspaceContext, userId: string, job: JobResource): Promise<boolean>;
   isSyntheticWorkspace(ctx: WorkspaceContext): Promise<boolean>;
+  /**
+   * The competencies a candidate's evidence leaves open on the job (the assessment's `interviewGaps`), for a round
+   * whose plan names none. Undefined in an app that does not wire it: such a round then cannot be planned there.
+   */
+  interviewGaps?(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<string[]>;
   newId(): string;
   now(): Date;
 };
@@ -76,11 +94,13 @@ export type Ports = {
 /** Validated in the use case, whatever the caller (a server action, intake's choose-for-interview) checked (AGENTS.md 3.7). */
 export const createInterviewInputSchema = z.strictObject({
   applicationId: z.uuid(),
-  round: z.enum(ROUNDS),
+  /** The round's number on the job's plan (AIV-P2-095). */
+  round: z.int().min(1).max(MAX_ROUNDS),
   interviewerUserId: z.uuid(),
   /** Omitted or null: the interview has no time yet (`to_schedule`). */
   scheduledAt: z.date().nullable().optional(),
-  competencyIds: z.array(z.uuid()).max(50),
+  /** Omitted: the round's competencies on the plan, or the candidate's evidence gaps when the plan names none. */
+  competencyIds: z.array(z.uuid()).max(50).optional(),
 });
 export type CreateInterviewInput = z.input<typeof createInterviewInputSchema>;
 
@@ -97,6 +117,9 @@ export type ScheduleInterviewInput = z.input<typeof scheduleInterviewInputSchema
 export type ScheduleResult = { status: 'scheduled' } | { status: 'clash'; clashAt: Date };
 
 export type InterviewFilter = 'ongoing' | 'completed';
+
+/** A job's plan or the workspace default, and where it comes from: its own row, the workspace default or built in. */
+export type RoundPlanView = { rounds: RoundPlan; source: 'job' | 'workspace' | 'built_in' };
 
 /** An interview with its scorecard draft, for a member who may see the interview. */
 export type Scorecard = {
@@ -150,7 +173,67 @@ export function interviewUseCases(ports: Ports) {
     return job && { interview, job };
   }
 
+  /** The plan a job uses (`effectivePlan`), read in the caller's transaction; the caller has authorised the job. */
+  async function planFor(ctx: WorkspaceContext, jobId: string): Promise<RoundPlanView> {
+    const store = storeFor(ctx.tx);
+    const own = await store.findPlan(ctx.workspaceId, jobId);
+    if (own) return { rounds: own, source: 'job' };
+    const workspace = await store.findPlan(ctx.workspaceId, null);
+    return { rounds: effectivePlan(null, workspace), source: workspace ? 'workspace' : 'built_in' };
+  }
+
   return {
+    /**
+     * A job's interview rounds (AIV-P2-095) for anyone who may see its interviews; with `jobId` null the workspace
+     * default, for admins (`workspace.settings`). Null for a job the context cannot see.
+     */
+    async getRoundPlan(ctx: WorkspaceContext, jobId: string | null): Promise<RoundPlanView | null> {
+      if (jobId === null) {
+        await authorize(ctx, 'workspace.settings');
+        const workspace = await storeFor(ctx.tx).findPlan(ctx.workspaceId, null);
+        return { rounds: effectivePlan(null, workspace), source: workspace ? 'workspace' : 'built_in' };
+      }
+      const job = await jobResource(ctx, jobId);
+      if (!job) return null;
+      await authorize(ctx, 'interview.view', job);
+      return planFor(ctx, jobId);
+    },
+
+    /**
+     * Replaces a job's rounds (admins and recruiters on the job, `interview.schedule`), or with `jobId` null the
+     * workspace default (admins). A job's chosen competencies must be in its approved rubric; the default names none, as
+     * it belongs to no rubric. A round that already has interviews stays: the plan never shrinks below it. Interviews
+     * already planned keep the name and format they were planned with. Contacts nobody and changes no score or stage.
+     */
+    async saveRoundPlan(ctx: WorkspaceContext, jobId: string | null, raw: RoundPlan): Promise<void> {
+      const rounds = roundPlanSchema.parse(raw);
+      const chosen = rounds.flatMap((r) => r.competencyIds ?? []);
+      const store = storeFor(ctx.tx);
+      if (jobId === null) {
+        await authorize(ctx, 'workspace.settings');
+        if (chosen.length) throw new InterviewError('competency_not_in_rubric');
+      } else {
+        const job = await jobResource(ctx, jobId);
+        if (!job) throw new InterviewError('job_not_found');
+        await authorize(ctx, 'interview.schedule', job);
+        if (chosen.length) {
+          const rubric = await ports.approvedRubric(ctx.tx, ctx.workspaceId, jobId);
+          const inRubric = new Set(rubric?.competencies.map((c) => c.id));
+          if (!chosen.every((id) => inRubric.has(id))) throw new InterviewError('competency_not_in_rubric');
+        }
+        if (rounds.length < (await store.highestRound(ctx.workspaceId, jobId)))
+          throw new InterviewError('round_in_use');
+      }
+      await store.savePlan({
+        id: ports.newId(),
+        workspaceId: ctx.workspaceId,
+        jobId,
+        rounds,
+        updatedBy: ctx.userId,
+        updatedAt: now(),
+      });
+    },
+
     async getScorecard(ctx: WorkspaceContext, interviewId: string): Promise<Scorecard | null> {
       const found = await visible(ctx, interviewId);
       if (!found) return null;
@@ -192,7 +275,16 @@ export function interviewUseCases(ports: Ports) {
       const rubric = await ports.approvedRubric(ctx.tx, ctx.workspaceId, job.jobId);
       if (!rubric) throw new InterviewError('rubric_not_approved');
       const inRubric = new Set(rubric.competencies.map((c) => c.id));
-      const competencyIds = [...new Set(input.competencyIds)];
+      const { rounds: plan } = await planFor(ctx, job.jobId);
+      const planned = plan[input.round - 1];
+      if (!planned) throw new InterviewError('round_not_in_plan');
+      const chosen =
+        input.competencyIds ??
+        (await roundCompetencies(plan, input.round, inRubric, () => {
+          if (!ports.interviewGaps) throw new Error('Evidence gaps are not wired in this app');
+          return ports.interviewGaps(ctx, application.personId, job.jobId);
+        }));
+      const competencyIds = [...new Set(chosen)];
       if (!competencyIds.every((id) => inRubric.has(id))) throw new InterviewError('competency_not_in_rubric');
       if (!(await ports.canInterview(ctx, input.interviewerUserId, job)))
         throw new InterviewError('interviewer_not_on_job');
@@ -204,6 +296,8 @@ export function interviewUseCases(ports: Ports) {
         jobId: job.jobId,
         candidateId: application.personId,
         round: input.round,
+        roundName: planned.name,
+        roundFormat: planned.format,
         interviewerUserId: input.interviewerUserId,
         scheduledAt,
         status: scheduledAt ? 'scheduled' : 'to_schedule',

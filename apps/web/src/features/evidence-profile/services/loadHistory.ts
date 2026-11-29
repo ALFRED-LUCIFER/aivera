@@ -1,5 +1,4 @@
 import type { RankingRow } from '@credalent/assessment';
-import type { Round } from '@credalent/interviews';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
 import { getAssessment } from '@/server/assessment';
@@ -13,6 +12,7 @@ import {
   historyView,
   rolesView,
   type HistoryView,
+  type RoundRef,
   type RoleFit,
   type RolesView,
 } from '../domain/history.ts';
@@ -25,13 +25,13 @@ async function historyIn(ctx: WorkspaceContext, candidateId: string, jobId: stri
   const steps = await getAssessment().scoreHistory(ctx, candidateId, jobId);
   if (steps.length === 0) return [];
   const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, jobId);
-  const rounds = new Map<string, Round>();
+  const rounds = new Map<string, RoundRef>();
   const members = new Map<string, string>();
   // shortcut: one read per interview and per member in the history; a candidate has a handful of each.
   for (const step of steps) {
     if (step.kind === 'interview' && !rounds.has(step.interviewId)) {
       const interview = await getInterviews().getInterview(ctx, step.interviewId);
-      if (interview) rounds.set(step.interviewId, interview.round);
+      if (interview) rounds.set(step.interviewId, { round: interview.round, roundName: interview.roundName });
     }
     if (step.actorId && step.actorId !== ctx.userId && !members.has(step.actorId)) {
       const user = await getIdentity().getUser(step.actorId, ctx);

@@ -137,7 +137,6 @@ const linkIcon = svg(
 const INTERVIEWS = '/app/interviews' as Route;
 /** The outcomes after which the scorecard is submitted. */
 const DONE: readonly (SubmitOutcome | 'submitting')[] = ['updated', 'unchanged', 'already'];
-const ROUNDS = ['structured_screen', 'evidence_defence', 'panel'] as const;
 
 export function Scorecard({
   view,
@@ -173,6 +172,7 @@ export function Scorecard({
       </>
     );
   const name = view.candidate ?? t('interviews.unnamed');
+  const round = view.roundName ?? t('interviews.roundNumber', { n: view.round });
   // Just submitted here (announced); `view.submitted` alone is a scorecard reopened after its submit.
   const done = view.outcome !== null && DONE.includes(view.outcome);
   const submitted = view.submitted || done;
@@ -196,11 +196,11 @@ export function Scorecard({
             {t('shell.nav.interviews')}
           </Link>
           <span aria-hidden="true">{'/'}</span>
-          <span aria-current="page">{t(`scorecard.crumb.${view.round}`, { name })}</span>
+          <span aria-current="page">{t('scorecard.crumb', { name, round })}</span>
         </nav>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="font-display text-title tracking-tight">{t(`scorecard.title.${view.round}`, { name })}</h1>
+            <h1 className="font-display text-title tracking-tight">{t('scorecard.title', { name, round })}</h1>
             <p className="max-w-[72ch] text-body text-text-2">{subtitle}</p>
           </div>
           {view.canEdit && (
@@ -318,7 +318,9 @@ function Rounds({ view }: { view: Ready }) {
   const t = useTranslations();
   const step = 'flex flex-[1_1_200px] items-center gap-2.5 rounded-control border px-3.5 py-2.5';
   const dot = 'grid size-6 flex-none place-items-center rounded-full';
-  const current = ROUNDS.indexOf(view.round);
+  const current = view.round - 1;
+  // A plan never drops a round with interviews, but one planned before plans existed may sit past a shorter plan.
+  const plan = view.plan.length >= view.round ? view.plan : [...view.plan, view.roundName];
   return (
     <ol aria-label={t('scorecard.rounds')} className="flex flex-wrap gap-3">
       <li className={`${step} border-border bg-surface`}>
@@ -339,15 +341,15 @@ function Rounds({ view }: { view: Ready }) {
           </span>
         </span>
       </li>
-      {ROUNDS.map((round, i) => (
+      {plan.map((name, i) => (
         <li
-          key={round}
+          key={i}
           aria-current={i === current ? 'step' : undefined}
           className={`${step} ${i === current ? 'border-action bg-surface-subtle' : 'border-border bg-surface'}`}
         >
           <span className={`${dot} border border-border-strong`} />
           <span className="flex flex-col">
-            <span className="font-semibold text-text">{t(`interviews.round.${round}`)}</span>
+            <span className="font-semibold text-text">{name ?? t('interviews.roundNumber', { n: i + 1 })}</span>
             <span className="text-meta text-text-2">
               {t(i === current ? 'scorecard.current' : i < current ? 'scorecard.earlier' : 'scorecard.later')}
             </span>

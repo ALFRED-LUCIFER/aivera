@@ -1,7 +1,7 @@
 import type { Tx } from '@credalent/db/client';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import type { InterviewStore } from '../application/interviews.ts';
-import { interview, scorecardDrafts } from './schema.ts';
+import { interview, roundPlans, scorecardDrafts } from './schema.ts';
 
 /**
  * The interviews store over a workspace-scoped transaction. The `workspace_id` filter here is the first layer;
@@ -65,6 +65,31 @@ export function interviewStore(tx: Tx): InterviewStore {
           set: values,
           setWhere: eq(scorecardDrafts.workspaceId, row.workspaceId),
         });
+    },
+    async findPlan(workspaceId, jobId) {
+      const [row] = await tx
+        .select({ rounds: roundPlans.rounds })
+        .from(roundPlans)
+        .where(
+          and(eq(roundPlans.workspaceId, workspaceId), jobId ? eq(roundPlans.jobId, jobId) : isNull(roundPlans.jobId)),
+        );
+      return row?.rounds ?? null;
+    },
+    async savePlan(row) {
+      await tx
+        .insert(roundPlans)
+        .values(row)
+        .onConflictDoUpdate({
+          target: [roundPlans.workspaceId, roundPlans.jobId],
+          set: { rounds: row.rounds, updatedBy: row.updatedBy, updatedAt: row.updatedAt },
+        });
+    },
+    async highestRound(workspaceId, jobId) {
+      const [row] = await tx
+        .select({ round: max(interview.round) })
+        .from(interview)
+        .where(and(eq(interview.workspaceId, workspaceId), eq(interview.jobId, jobId)));
+      return row?.round ?? 0;
     },
     async deleteAll(workspaceId) {
       await tx.delete(interview).where(eq(interview.workspaceId, workspaceId));

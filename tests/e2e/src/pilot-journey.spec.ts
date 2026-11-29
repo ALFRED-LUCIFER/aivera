@@ -252,7 +252,10 @@ test('The whole pilot path, in light and dark with axe clean, and nothing is sen
   await expectAccessibleInBothThemes(page);
   await press(interviews.getByRole('button', { name: t('interviews.startFor', { name: ASSESSED[0] }) }), () =>
     expect(
-      page.getByRole('heading', { level: 1, name: t('scorecard.title.structured_screen', { name: ASSESSED[0] }) }),
+      page.getByRole('heading', {
+        level: 1,
+        name: t('scorecard.title', { name: ASSESSED[0], round: t('interviews.roundNumber', { n: 1 }) }),
+      }),
     ).toBeVisible({ timeout: 2000 }),
   );
   await expectAccessibleInBothThemes(page);

@@ -1,14 +1,6 @@
 import { getTranslations } from '@credalent/i18n';
 import { describe, expect, it } from 'vitest';
-import {
-  canMove,
-  clashingAt,
-  effectiveStatus,
-  ROUNDS,
-  scorecardDueDays,
-  STATUSES,
-  type InterviewStatus,
-} from './interview.ts';
+import { canMove, clashingAt, effectiveStatus, scorecardDueDays, STATUSES, type InterviewStatus } from './interview.ts';
 
 // AIV-P2-001: the status transition table, round labels and the computed scorecard due. Synthetic cast only.
 const t = await getTranslations('en', 'Asia/Dubai');
@@ -42,17 +34,13 @@ describe('Scenario Outline: Only allowed status transitions', () => {
 });
 
 describe('round and status labels', () => {
-  it.each([
-    // AIV-P1-165 §12: plain words, never "structured screen", "evidence defence" or "panel".
-    ['structured_screen', 'Round 1'],
-    ['evidence_defence', 'Round 2'],
-    ['panel', 'Round 3'],
-  ] as const)('%s reads "%s"', (round, label) => {
-    expect(t(`interviews.round.${round}`)).toBe(label);
+  // AIV-P1-165 §12: plain words, never "structured screen", "evidence defence" or "panel"; a plan's own name, when
+  // it has one, is the recruiter's (AIV-P2-095).
+  it('a round with no name reads "Round N"', () => {
+    expect([1, 2, 5].map((n) => t('interviews.roundNumber', { n }))).toEqual(['Round 1', 'Round 2', 'Round 5']);
   });
 
-  it('every round and status has a label', () => {
-    expect(ROUNDS).toHaveLength(3);
+  it('every status has a label', () => {
     expect(STATUSES.map((s) => t(`interviews.status.${s}`))).toEqual([
       'Not scheduled yet',
       'Scheduled',

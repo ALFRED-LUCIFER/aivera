@@ -36,7 +36,7 @@ const FAISAL = '0190d4a2-0000-7000-8000-0000000fa15a'; // hiring owner granted S
 const ZAID = '0190d4a2-0000-7000-8000-00000000a1d0'; // recruiter, not an admin (AIV-P2-004)
 const NOW = new Date('2026-11-18T05:00:00.000Z'); // 18 Nov, 09:00 in Dubai
 const TODAY_1400 = new Date('2026-11-18T10:00:00.000Z'); // today, 14:00 in Dubai
-const ROUND1 = 'structured_screen';
+const ROUND1 = 1;
 
 let container: StartedPostgreSqlContainer;
 let admin: Db;
@@ -120,8 +120,16 @@ const rawInsert = (status: string, scheduledAt: Date | null) =>
   withWorkspace(app, w1, (tx) =>
     tx.execute(sql`insert into interviews.interview (id, workspace_id, application_id, job_id, candidate_id, round,
       interviewer_user_id, scheduled_at, status, rubric_version_id, competency_ids, created_by, created_at)
-      values (gen_random_uuid(), ${w1}, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'panel',
+      values (gen_random_uuid(), ${w1}, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 3,
       ${AYESHA}, ${scheduledAt}, ${status}, gen_random_uuid(), '{}', ${AYESHA}, now())`),
+  );
+
+/** The stored round plans the app role sees in a workspace, with no WHERE clause: RLS alone decides (AIV-P2-095). */
+const plans = (workspaceId: string) =>
+  withWorkspace(app, workspaceId, (tx) =>
+    tx.execute<{ job_id: string | null; n: number }>(
+      sql`select job_id, jsonb_array_length(rounds) as n from interviews.round_plans order by job_id nulls first`,
+    ),
   );
 
 const count = async (table: string) =>
@@ -205,6 +213,7 @@ describe('Migrations', () => {
       { name: 'interview', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'meeting_summaries', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'outbox', owner: 'aivera_migrator', rls: true, forced: true },
+      { name: 'round_plans', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'scorecard_drafts', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'summary_proposals', owner: 'aivera_migrator', rls: true, forced: true },
     ]);
@@ -212,7 +221,7 @@ describe('Migrations', () => {
 
   it('applying the migrations again is a no-op', async () => {
     const applied = await count('migrations.interviews');
-    expect(applied).toBe(7);
+    expect(applied).toBe(9);
     execFileSync(process.execPath, [dbCli, 'migrate'], {
       env: { ...process.env, DATABASE_MIGRATOR_URL: urlFor('aivera_migrator') },
     });
@@ -257,7 +266,7 @@ describe('Scenario: Schedule a Round 1 interview', () => {
       as(AYESHA, w1, async (ctx) => {
         await interviews.createInterview(ctx, {
           applicationId: danielApplication,
-          round: 'evidence_defence',
+          round: 2,
           interviewerUserId: AYESHA,
           scheduledAt: TODAY_1400,
           competencyIds: [idOf('Retrieval and evaluation')],
@@ -269,13 +278,77 @@ describe('Scenario: Schedule a Round 1 interview', () => {
   });
 });
 
+describe('Round plans (AIV-P2-095)', () => {
+  const SCREEN = { name: 'Phone screen', format: 'phone' as const, competencyIds: [] };
+
+  it('a job starts from the workspace default; its own plan names each round, and an interview copies it', async () => {
+    await as(AYESHA, w1, (ctx) =>
+      interviews.saveRoundPlan(ctx, null, [
+        SCREEN,
+        { ...SCREEN, name: 'Panel', format: 'in_person', competencyIds: null },
+      ]),
+    );
+    // Saved again: still one default (NULLS NOT DISTINCT), replaced in place.
+    await as(AYESHA, w1, (ctx) =>
+      interviews.saveRoundPlan(ctx, null, [SCREEN, { ...SCREEN, name: 'Panel', competencyIds: null }, SCREEN]),
+    );
+    expect(await as(AYESHA, w1, (ctx) => interviews.getRoundPlan(ctx, seniorAi.jobId))).toMatchObject({
+      source: 'workspace',
+      rounds: [SCREEN, { name: 'Panel', competencyIds: null }, SCREEN],
+    });
+    const technical = {
+      name: 'Technical',
+      format: 'video_call' as const,
+      competencyIds: [idOf('Cost and reliability')],
+    };
+    await as(AYESHA, w1, (ctx) => interviews.saveRoundPlan(ctx, seniorAi.jobId, [SCREEN, technical, SCREEN]));
+    const { interviewId } = await as(AYESHA, w1, (ctx) =>
+      interviews.createInterview(ctx, { applicationId: danielApplication, round: 2, interviewerUserId: AYESHA }),
+    );
+    expect(await as(AYESHA, w1, (ctx) => interviews.getInterview(ctx, interviewId))).toMatchObject({
+      round: 2,
+      roundName: 'Technical',
+      roundFormat: 'video_call',
+      competencyIds: [idOf('Cost and reliability')],
+    });
+    expect([...(await plans(w1))]).toEqual([
+      { job_id: null, n: 3 },
+      { job_id: seniorAi.jobId, n: 3 },
+    ]);
+  });
+
+  it('a plan never drops a round its interviews are in, and the database refuses an empty plan', async () => {
+    await expect(as(AYESHA, w1, (ctx) => interviews.saveRoundPlan(ctx, seniorAi.jobId, [SCREEN]))).rejects.toEqual(
+      new InterviewError('round_in_use'),
+    );
+    await expect(
+      withWorkspace(app, w1, (tx) =>
+        tx.execute(sql`update interviews.round_plans set rounds = '[]'::jsonb where job_id = ${seniorAi.jobId}`),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("an interviewer reads the job's plan but cannot change it", async () => {
+    expect(await as(LINA, w1, (ctx) => interviews.getRoundPlan(ctx, seniorAi.jobId))).toMatchObject({ source: 'job' });
+    await expect(as(LINA, w1, (ctx) => interviews.saveRoundPlan(ctx, seniorAi.jobId, [SCREEN]))).rejects.toThrow(
+      ForbiddenError,
+    );
+  });
+
+  // SAFETY: mutation check: ran the select below with RLS disabled on interviews.round_plans (`alter table ... no force row level security; disable row level security`) -> this test failed (W1's plans came back)
+  it("RLS alone: W2 reads none of W1's plans with no WHERE clause, and W1's job is not found from W2", async () => {
+    expect([...(await plans(w2))]).toEqual([]);
+    expect(await as(AYESHA, w2, (ctx) => interviews.getRoundPlan(ctx, seniorAi.jobId))).toBeNull();
+  });
+});
+
 // AIV-P2-007 scheduling helpers.
 const TOMORROW_1100 = new Date('2026-11-19T07:00:00.000Z'); // 19 Nov, 11:00 in Dubai
 const unscheduled = () =>
   as(AYESHA, w1, (ctx) =>
     interviews.createInterview(ctx, {
       applicationId: danielApplication,
-      round: 'evidence_defence',
+      round: 2,
       interviewerUserId: AYESHA,
       competencyIds: [idOf('Retrieval and evaluation')],
     }),
@@ -390,7 +463,7 @@ describe('Scenario Outline: Only allowed status transitions (stored)', () => {
     const { interviewId } = await as(AYESHA, w1, (ctx) =>
       interviews.createInterview(ctx, {
         applicationId: danielApplication,
-        round: 'panel',
+        round: 3,
         interviewerUserId: LINA,
         scheduledAt: TODAY_1400,
         competencyIds: [idOf('LLM systems in production')],
@@ -611,7 +684,7 @@ describe('Scorecard drafts (AIV-P2-004)', () => {
     const { interviewId } = await as(AYESHA, w1, (ctx) =>
       interviews.createInterview(ctx, {
         applicationId: danielApplication,
-        round: 'evidence_defence',
+        round: 2,
         interviewerUserId: LINA,
         competencyIds: [idOf('Retrieval and evaluation')],
       }),

@@ -1,5 +1,5 @@
 import type { RankingRow } from '@credalent/assessment';
-import type { Interview, InterviewStatus, Round } from '@credalent/interviews';
+import type { Interview, InterviewStatus } from '@credalent/interviews';
 import type { ApplicationListItem, Stage } from '@credalent/intake';
 import { IN_PROGRESS, type CvView } from '@/features/evidence-profile/domain/cvStatus.ts';
 import type { RowDuplicates } from './duplicates.ts';
@@ -67,7 +67,9 @@ export const inProgress = (rows: CandidateRow[]) =>
 /** An application's current interview, as a row shows it: plain data, the time as ISO. */
 export type RowInterview = {
   id: string;
-  round: Round;
+  round: number;
+  /** The plan's name for the round when planned (AIV-P2-095); null reads "Round N". */
+  roundName: string | null;
   status: Exclude<InterviewStatus, 'cancelled'>;
   scheduledAt: string | null;
   /** Its time falls on the viewer's calendar day, decided on the server: "Round 1 today, 14:00". */
@@ -101,6 +103,7 @@ export function currentInterviews(interviews: Interview[], today: (at: Date) => 
               {
                 id: i.id,
                 round: i.round,
+                roundName: i.roundName,
                 status: i.status,
                 scheduledAt: i.scheduledAt?.toISOString() ?? null,
                 today: !!i.scheduledAt && today(i.scheduledAt),

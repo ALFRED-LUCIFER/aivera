@@ -129,7 +129,7 @@ test.beforeAll(async () => {
           daniel = personId;
           ({ interviewId } = await interviews.createInterview(ctx, {
             applicationId,
-            round: 'structured_screen',
+            round: 1,
             interviewerUserId: made.creatorUserId,
             competencyIds: [idOf('Retrieval and evaluation'), idOf('Cost and reliability')],
           }));

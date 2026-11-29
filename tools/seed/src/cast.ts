@@ -3,7 +3,6 @@
 // Module tickets seed from this file: candidates, industry jobs, the design jobs, evidence and the ongoing interviews
 // with their applications now; the other applications and packs when they land.
 import type { Provenance, SourceKind, Strength } from '@credalent/evidence';
-import type { Round } from '@credalent/interviews';
 import { nameKey, packForJobType, type CatalogueVersion, type Competency } from '@credalent/jobs';
 
 type Synthetic = { synthetic: true };
@@ -877,7 +876,8 @@ export const PACK = {
 export type CastInterview = {
   candidate: string;
   job: string;
-  round: Round;
+  /** The round's number on the job's plan (AIV-P2-095): the built-in three rounds, as the seed stores no plan. */
+  round: number;
   /** `key` of the interviewer in `HIRING_OWNERS`; the recruiter ("You") when absent. */
   interviewer?: string;
   day: number;
@@ -895,7 +895,7 @@ export const INTERVIEWS: CastInterview[] = [
   {
     candidate: 'Daniel Novak',
     job: 'Senior AI Engineer',
-    round: 'structured_screen',
+    round: 1,
     day: 0,
     time: '14:00',
     started: true,
@@ -904,7 +904,7 @@ export const INTERVIEWS: CastInterview[] = [
   {
     candidate: 'Priya Nair',
     job: 'Senior AI Engineer',
-    round: 'structured_screen',
+    round: 1,
     day: 2,
     time: '10:30',
     competencies: ['LLM systems in production'],
@@ -912,7 +912,7 @@ export const INTERVIEWS: CastInterview[] = [
   {
     candidate: 'Rana Khoury',
     job: 'Senior Product Manager, Payments',
-    round: 'structured_screen',
+    round: 1,
     day: 2,
     time: '15:00',
     competencies: ['Outcomes with metrics'],
@@ -920,7 +920,7 @@ export const INTERVIEWS: CastInterview[] = [
   {
     candidate: 'Karim Nasser',
     job: 'Senior Product Manager, Payments',
-    round: 'evidence_defence',
+    round: 2,
     interviewer: 'cpo.payments',
     day: 3,
     time: '11:00',
@@ -929,7 +929,7 @@ export const INTERVIEWS: CastInterview[] = [
   {
     candidate: 'Anjali Iyer',
     job: 'Senior Product Manager, Payments',
-    round: 'structured_screen',
+    round: 1,
     day: -2,
     time: '11:00',
     competencies: ['Working with engineering and design'],
