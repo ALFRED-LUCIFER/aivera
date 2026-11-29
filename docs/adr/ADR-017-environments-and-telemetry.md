@@ -30,10 +30,10 @@ Dev holds synthetic data only (AGENTS.md 1.1), so nothing in it needs moving: th
 
 3. **Region.** Every Azure resource and every backup is in UAE North; geo-redundant backup is off. Two named exceptions, both Microsoft limits, both synthetic-only in non-prod: the External ID tenant's directory data sits in Europe (for country AE the API accepts only `Europe`), and chat inference may be Global Standard (point 4).
 
-4. **AI.** One AI resource for non-prod, shared by dev and test. On 24 Nov 2026 (`az cognitiveservices model list -l uaenorth`, #579) `gpt-4.1-mini` was offered in UAE North as GlobalStandard, DeveloperTier and GlobalProvisionedManaged only: no regional `Standard`, no `DataZoneStandard`, no regional `ProvisionedManaged`. `gpt-4.1` (the eval judge `gpt-judge`) is the same. Regional pay-per-token exists only for the embedding and whisper models. The options:
+4. **AI.** One AI resource for non-prod, shared by dev and test. On 24 and 29 Nov 2026 (`az cognitiveservices model list -l uaenorth`, #579) `gpt-4.1-mini` was offered in UAE North as GlobalStandard, DeveloperTier and GlobalProvisionedManaged only: no regional `Standard`, no `DataZoneStandard`, no regional `ProvisionedManaged`. `gpt-4.1` (the eval judge `gpt-judge`) and `gpt-4o` add regional `ProvisionedManaged`, but no regional `Standard`. Regional pay-per-token exists only for the embedding and whisper models. The options:
    - (a) a chat model offered as regional `Standard` in UAE North, adopted only after the eval set passes with it (AGENTS.md 3.12); none is offered today;
    - (b) a documented, synthetic-data-only exception: non-prod runs `gpt-main` and `gpt-judge` on GlobalStandard, and `embedding-main` stays regional `Standard`;
-   - (c) Provisioned throughput: regional, but a fixed hourly cost far above this budget.
+   - (c) Provisioned throughput: regional, but only for `gpt-4.1` or `gpt-4o`, so it also changes the model (eval set first), at a fixed hourly cost far above this budget.
 
    **Recommended: (b)**, until the owner answers open question 1. Test predicts the pilot's AI behaviour only if test and the pilot run the same model and version, whatever deployment type each has; the pilot's type is AIV-P1-131. ADR-011's outcome follows the choice: amended to name non-prod if (b), superseded if (a) or (c).
 
@@ -81,7 +81,7 @@ Nothing here can be free: a PostgreSQL server is the one fixed cost, and this su
 - Credalent pays for its own server, VNet and logs: about $18–30 a month instead of $8–13 on Medvya's.
 - The new environments come up first; the old dev is deleted only after (the runbook's preconditions), so dev is never down. The address changes, so the Entra and Google redirect URIs and `AUTH_URL` change with it.
 - Fresh secrets everywhere: `auth-secret`, `notifications-encryption-key` and `acs-webhook-key` are generated again, the Entra and Google client secrets and the GitHub App key are issued again at their source. Nothing encrypted under the old keys survives, which is fine: the data is reseeded.
-- Migrations stay PostgreSQL 16-compatible until the old server is gone; after that 17 is the floor.
+- Migrations stay PostgreSQL 16-compatible while any server runs 16: the old dev server until it is gone, and the pilot server, which `infra/modules/network.bicep` sets to 16, until it is upgraded.
 - In the same PR as acceptance, and only with the owner's written approval on it: AGENTS.md 1.10's exception names non-prod (dev and test) and this ADR; CLAUDE.md's "Current priority" no longer mentions Medvya dev; ADR-008's status becomes "Superseded by ADR-017"; ADR-011's status records the outcome of point 4.
 
 ## Open questions for the owner

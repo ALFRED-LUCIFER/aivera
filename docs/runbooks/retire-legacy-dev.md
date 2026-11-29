@@ -14,7 +14,7 @@ Record each on #588 before step 1. If one is missing, **stop: preconditions not 
 4. **Inventory taken** (read-only), saved on #588, so section 3 can compare:
 
    ```sh
-   az resource list -g rg-medvya-dev-in --query "sort_by([], &name)[].name" -o tsv > before.txt
+   az resource list -g rg-medvya-dev-in --query "[].name" -o tsv | LC_ALL=C sort > before.txt
    wc -l < before.txt
    ```
 
@@ -64,6 +64,7 @@ rg=rg-medvya-dev-in
 # 1. Stop CI from reaching the old environment: the deploy and the post-merge live AI eval.
 gh workflow disable deploy-dev
 for v in AZURE_CLIENT_ID AI_EVAL_CLIENT_ID AI_EVAL_RESOURCE_NAME; do gh variable delete $v; done
+# The pilot sets its own AZURE_CLIENT_ID on its "pilot" environment (deploy-pilot.yml); the repository-level one goes here.
 # (AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID stay if the new environment uses the same subscription; set the rest from its outputs.)
 
 # 2. The apps, so nothing holds a database connection. Keep job-aivera-migrate-dev: step 4 borrows it.
@@ -121,9 +122,9 @@ az ad app delete --id "$(az ad app list --filter "displayName eq 'credalent-ai-s
 ## 3 · Check that nothing of Credalent's is left, and nothing of Medvya's changed
 
 ```sh
-az resource list -g rg-medvya-dev-in --query "sort_by([], &name)[].name" -o tsv > after.txt
-comm -13 after.txt before.txt   # what went: Credalent's names only
-comm -23 after.txt before.txt   # what is new: expect nothing
+az resource list -g rg-medvya-dev-in --query "[].name" -o tsv | LC_ALL=C sort > after.txt
+LC_ALL=C comm -13 after.txt before.txt   # what went: Credalent's names only
+LC_ALL=C comm -23 after.txt before.txt   # what is new: expect nothing
 grep -i -E 'aivera|credalent' after.txt   # expect nothing
 az resource list --query "[?tags.product=='aivera'].name" -o tsv   # expect nothing (the new environments are tagged product=credalent)
 az postgres flexible-server db list -g rg-medvya-dev-in -s psql-medvya-dev-3afs7i --query "[].name" -o tsv   # no "aivera"
@@ -134,7 +135,7 @@ If anything of Medvya's is in the "what went" list, stop and tell Medvya on #588
 
 ## 4 · Rollback
 
-There is no restore: the data was synthetic and the new non-prod environment (precondition 1) already replaces this one. If a step fails half-way, fix its cause and rerun it; every step names one resource and is safe to repeat once the resource is gone. If the new environment turns out not to work before step 2, stop there: re-enable `deploy-dev` and set the variables back from the snapshot above.
+There is no restore: the data was synthetic and the new non-prod environment (precondition 1) already replaces this one. If a step fails half-way, fix its cause and rerun it; every step names one resource and is safe to repeat once the resource is gone. If the new environment turns out not to work before step 2, stop there: re-enable `deploy-dev` (`gh workflow enable deploy-dev`) and set the variables back: `AZURE_CLIENT_ID` from `az identity show -g rg-medvya-dev-in -n id-aivera-cicd-dev --query clientId -o tsv`, `AI_EVAL_CLIENT_ID` the same from `id-aivera-ai-eval-dev`, and `AI_EVAL_RESOURCE_NAME=ai-aivera-dev-qmwb53`.
 
 ## 5 · Afterwards
 
