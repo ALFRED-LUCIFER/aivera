@@ -58,6 +58,8 @@ export const ACTIONS = [
   // AIV-P1-197: an interview's meeting link was set, changed or removed; the tool's name, never the link.
   'interview.meeting_link_set',
   'interview.meeting_link_removed',
+  // AIV-P1-204: a link request's portal link was replaced; the old one opens nothing. Never the token.
+  'evidence_request.link_reissued',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

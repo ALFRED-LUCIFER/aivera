@@ -1,7 +1,17 @@
 'use client';
 
 import { useFormatter, useTranslations } from '@credalent/i18n/react';
-import { buttonClassName, Checkbox, Label, PreviewBanner, StatusBadge, SuccessBanner, Textarea } from '@credalent/ui';
+import {
+  Button,
+  buttonClassName,
+  Checkbox,
+  Input,
+  Label,
+  PreviewBanner,
+  StatusBadge,
+  SuccessBanner,
+  Textarea,
+} from '@credalent/ui';
 import Link from 'next/link';
 import { useId } from 'react';
 import {
@@ -16,8 +26,10 @@ import {
 // AIV-P1-038: the evidence request preview, the shared inline PreviewBanner where the Candidate artboard
 // (docs/01-design/artboards/Candidate.dc.html) draws it under the profile's header; with several people it is the
 // Candidates and Evidence artboards' bulk preview. Deviations:
-// - "Send request" is disabled where sending is off (OUTBOUND, AIV-P1-165), and the footer says nothing leaves
-//   Credalent; it is disabled too while a message is still the unedited template, which quotes claims as recorded;
+// - where sending is off (OUTBOUND, AIV-P1-165) the confirm reads "Create request and copy link" and the follow-up
+//   checkbox is left out: Credalent sends nothing, so it chases nothing (AIV-P1-204); the link panel and "Make a new
+//   link" are not on the artboard, which draws only the emailed request; the confirm is disabled while a message is
+//   still the unedited template, which quotes claims as recorded;
 // - the sent banner says "Their assessment updates when they reply", not "Her": Credalent does not know a pronoun;
 // - the bulk banner leaves out "Credalent follows up after 2 days…": the follow-ups run from AIV-P1-040;
 // - "Sends by email from your address" reads "Sends by email, with replies to you": Credalent sends it, as the email
@@ -43,6 +55,27 @@ export function EvidenceRequestPreview({ view }: { view: RequestPreviewView }) {
       </SuccessBanner>
       {status === 'ready' ? (
         <Card view={view} />
+      ) : status === 'linked' ? (
+        <LinkPanel view={view} />
+      ) : status === 'linkSent' ? (
+        <div className="flex flex-col items-start gap-2">
+          <StatusBadge status="informational" label={t('link.status')} />
+          <p className="text-body text-text-2">{t('link.followUpYourself')}</p>
+          <Button onClick={view.onReissuePreview}>{t('link.newLink')}</Button>
+        </div>
+      ) : status === 'reissue' ? (
+        <PreviewBanner
+          level={2}
+          title={t('link.reissueTitle', { name: one?.name ?? t('unnamed') })}
+          consequence={t('link.reissueConsequence')}
+          confirmLabel={t('link.newLink')}
+          pendingLabel={t('link.reissuing')}
+          cancelLabel={t('cancel')}
+          footer={t('footerOff')}
+          errorMessage={t('link.reissueFailed')}
+          onConfirm={view.onReissue}
+          onCancel={view.onCancel}
+        />
       ) : (
         status !== 'idle' &&
         status !== 'sent' && (
@@ -69,12 +102,13 @@ function Card({ view }: { view: RequestPreviewView }) {
       title={one ? t('titleOne', { name: nameOf(one) }) : t('titleMany', { count: people.length })}
       consequence={
         one
-          ? t('consequenceOne', { count: one.competencies })
+          ? t(view.canSend ? 'consequenceOne' : 'consequenceLink', { count: one.competencies })
           : t('consequenceMany', { names: format.list(people.map(nameOf), { type: 'conjunction' }) })
       }
-      confirmLabel={t('send', { count: people.length })}
-      pendingLabel={t('sending')}
-      confirmDisabled={!view.canSend || unedited}
+      confirmLabel={view.canSend ? t('send', { count: people.length }) : t('sendLink')}
+      pendingLabel={t(view.canSend ? 'sending' : 'sendingLink')}
+      // Off, only one request can be created by link; the bulk preview stays disabled (AIV-P1-107).
+      confirmDisabled={(!view.canSend && !one) || unedited}
       secondaryAction={
         one && (
           <Link href={previewPath(view.jobId, one.requestId)} className={buttonClassName()}>
@@ -104,12 +138,14 @@ function Card({ view }: { view: RequestPreviewView }) {
           />
         ))}
       </ul>
-      <Checkbox
-        className="mt-3"
-        label={t('followUp')}
-        checked={view.followUp}
-        onChange={(event) => view.onFollowUpChange(event.target.checked)}
-      />
+      {view.canSend && (
+        <Checkbox
+          className="mt-3"
+          label={t('followUp')}
+          checked={view.followUp}
+          onChange={(event) => view.onFollowUpChange(event.target.checked)}
+        />
+      )}
       {/* Mounted empty with the card: a status region that mounts with its text in it is often not announced. */}
       <output className="mt-2 block text-meta text-text-2">
         {view.saved !== null && t(view.saved ? 'saved' : 'saveFailed')}
@@ -154,5 +190,45 @@ function Message({
         onBlur={() => view.onMessageBlur(person.requestId)}
       />
     </li>
+  );
+}
+
+/** The link and the message to copy, shown once (AIV-P1-204): the person sends them; Credalent emailed nothing. */
+function LinkPanel({ view }: { view: RequestPreviewView }) {
+  const t = useTranslations('evidenceRequests');
+  const linkId = useId();
+  const messageId = useId();
+  const name = view.people[0]?.name ?? t('unnamed');
+  if (!view.link) return null;
+  return (
+    <section aria-labelledby={`${linkId}-title`} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h2 id={`${linkId}-title`} className="text-h3">
+        {t('link.title', { name })}
+      </h2>
+      <StatusBadge status="informational" label={t('link.status')} />
+      <p className="text-body">{t('link.once', { name })}</p>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={linkId}>{t('link.linkLabel')}</Label>
+        <div className="flex gap-2">
+          <Input ref={focusOnOpen} id={linkId} readOnly value={view.link.url} className="flex-1" />
+          <Button aria-label={t('link.copyLink')} onClick={() => view.onCopy('link')}>
+            {t('link.copy')}
+          </Button>
+        </div>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={messageId}>{t('link.messageLabel')}</Label>
+        <Textarea id={messageId} readOnly rows={6} value={view.link.message} />
+        <Button className="self-start" aria-label={t('link.copyMessage')} onClick={() => view.onCopy('message')}>
+          {t('link.copy')}
+        </Button>
+      </div>
+      <p className="text-meta text-text-2">{t('link.followUpYourself')}</p>
+      {/* Mounted empty with the panel: a status region that mounts with its text in it is often not announced. */}
+      <output className="block text-meta text-text-2">{view.copied && t(`link.copied.${view.copied}`)}</output>
+      <Button className="self-start" onClick={view.onCancel}>
+        {t('link.close')}
+      </Button>
+    </section>
   );
 }

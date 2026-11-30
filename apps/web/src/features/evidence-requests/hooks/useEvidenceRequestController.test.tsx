@@ -140,4 +140,54 @@ describe('useEvidenceRequestController', () => {
     expect(saved.result.current.people[0]?.templateAsk).toContain('(1) “Cut the cost per request by 40%.”');
     expect(saved.result.current.people[0]?.templateAsk).toContain('shows the work behind this point?');
   });
+
+  it('AIV-P1-204: with sending off, confirming shows the link once; copy, and "Make a new link" replaces it', async () => {
+    const copyText = vi.fn(async () => undefined);
+    const reissue = vi.fn(async () => ({ status: 'linked' as const, path: '/r/tok_new', message: 'Hi Sara,' }));
+    const services = {
+      openEvidenceRequest: vi.fn(async (): Promise<OpenOutcome> => ready()),
+      saveEvidenceRequestMessage: vi.fn(),
+      sendEvidenceRequests: vi.fn(async (): Promise<SendOutcome> => ({
+        status: 'linked',
+        path: '/r/tok_abc',
+        message: 'Hi Sara,',
+      })),
+      reissueEvidenceRequestLink: reissue,
+      absoluteUrl: (path: string) => `https://credalent.example${path}`,
+      copyText,
+    };
+    const props = {
+      candidateId: 'sara',
+      jobId: 'job',
+      name: 'Sara Al Qahtani',
+      jobTitle: 'Senior AI Engineer',
+      canSend: false,
+    };
+    const { result } = renderHook(() => useEvidenceRequestController(props, services as never), { wrapper });
+    await act(() => result.current.onOpen());
+    await act(() => result.current.onSend());
+    expect(result.current.status).toBe('linked');
+    expect(result.current.link).toEqual({ url: 'https://credalent.example/r/tok_abc', message: 'Hi Sara,' });
+    await act(() => result.current.onCopy('link'));
+    expect(copyText).toHaveBeenCalledWith('https://credalent.example/r/tok_abc');
+    expect(result.current.copied).toBe('link');
+    copyText.mockRejectedValueOnce(new Error('denied'));
+    await act(() => result.current.onCopy('message'));
+    expect(result.current.copied).toBe('failed');
+    // Closed without copying: the link is gone from the page and is never shown again.
+    act(() => result.current.onCancel());
+    expect(result.current.link).toBeNull();
+
+    services.openEvidenceRequest.mockResolvedValueOnce({ status: 'linkSent', requestId: 'r1' });
+    await act(() => result.current.onOpen());
+    expect(result.current.status).toBe('linkSent');
+    expect(result.current.people[0]?.name).toBe('Sara Al Qahtani');
+    act(() => result.current.onReissuePreview());
+    expect(reissue).not.toHaveBeenCalled();
+    await act(() => result.current.onReissue());
+    expect(reissue).toHaveBeenCalledWith({ requestId: 'r1' });
+    expect(result.current.link?.url).toBe('https://credalent.example/r/tok_new');
+    reissue.mockResolvedValueOnce({ status: 'failed' } as never);
+    await act(() => expect(result.current.onReissue()).rejects.toThrow('failed'));
+  });
 });

@@ -27,7 +27,7 @@ import { PROVENANCES, SOURCE_KINDS, STRENGTHS } from '../domain/evidence.ts';
 import { DUPLICATE_RESOLUTIONS } from '../domain/fingerprint.ts';
 import { GAP_KINDS, type StoredChange } from '../domain/mapping.ts';
 import { PROFILE_EXPANSION_STATUSES, REPOSITORY_READ_STATUSES, REPOSITORY_VIAS } from '../domain/repository.ts';
-import { DEFAULT_FOLLOW_UP, REQUEST_STATUSES } from '../domain/request.ts';
+import { DEFAULT_FOLLOW_UP, REQUEST_CHANNELS, REQUEST_STATUSES } from '../domain/request.ts';
 import {
   type Citation,
   COVERAGE_GAPS,
@@ -401,6 +401,8 @@ export const request = evidence
       followUpAfterDays: smallint('follow_up_after_days').notNull().default(DEFAULT_FOLLOW_UP.afterDays),
       followUpMaxCount: smallint('follow_up_max_count').notNull().default(DEFAULT_FOLLOW_UP.maxCount),
       sentAt: timestamp('sent_at', tz),
+      // How it was sent (AIV-P1-204); a draft keeps the default until it is sent.
+      sentChannel: text('sent_channel', { enum: REQUEST_CHANNELS }).notNull().default('email'),
       createdAt: timestamp('created_at', tz).notNull(),
     },
     (t) => [
@@ -413,6 +415,11 @@ export const request = evidence
       check('request_status_check', sql`${t.status} in ('draft', 'sent', 'opened', 'answered', 'quiet', 'closed')`),
       check('request_sent_check', sql`(${t.status} = 'draft') = (${t.sentAt} is null) or ${t.status} = 'closed'`),
       check('request_follow_up_check', sql`${t.followUpAfterDays} >= 1 and ${t.followUpMaxCount} >= 0`),
+      // Must list exactly REQUEST_CHANNELS; a link is never followed up automatically (follow-ups are emails).
+      check(
+        'request_sent_channel_check',
+        sql`${t.sentChannel} in ('email', 'link') and (${t.sentChannel} = 'email' or ${t.followUpMaxCount} = 0)`,
+      ),
       tenantPolicy('request_tenant_isolation', t.workspaceId),
     ],
   )

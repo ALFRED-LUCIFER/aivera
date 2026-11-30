@@ -2812,7 +2812,32 @@
     "sending": "Sending…",
     "cancel": "Cancel",
     "footer": "Nothing is sent until you choose Send request. Replies go to you.",
-    "footerOff": "Nothing is sent until you choose Send request, and sending is not switched on yet: nothing leaves Credalent.",
+    "footerOff": "Nothing changes until you confirm.",
+    "sendLink": "Create request and copy link",
+    "sendingLink": "Creating the request…",
+    "consequenceLink": "Credalent does not email it: you copy the link to the upload page and send it with this message yourself. Covers the {count, plural, one {competency that rests on a claim} other {# competencies that rest on claims}}. The candidate sees only this message.",
+    "link": {
+      "title": "Evidence request to {name}",
+      "status": "Sent by you (link copied)",
+      "once": "Shown once. Send it to {name} yourself; Credalent has not emailed it.",
+      "linkLabel": "Link to the upload page",
+      "messageLabel": "Message to send with it",
+      "copy": "Copy",
+      "copyLink": "Copy the link",
+      "copyMessage": "Copy the message",
+      "copied": {
+        "link": "Link copied.",
+        "message": "Message copied.",
+        "failed": "That could not be copied. Select the text and copy it yourself."
+      },
+      "followUpYourself": "Follow up yourself: Credalent does not chase a link you sent.",
+      "close": "Close",
+      "newLink": "Make a new link",
+      "reissueTitle": "Preview: a new upload-page link for {name}",
+      "reissueConsequence": "The link you have now stops working at once. The new one is shown once, for you to send yourself.",
+      "reissuing": "Making the link…",
+      "reissueFailed": "That did not go through. The link was not changed."
+    },
     "failed": "That did not go through. Nothing was sent.",
     "sendRefused": {
       "alreadySent": "This request was sent already. Nothing was sent again.",

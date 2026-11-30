@@ -76,6 +76,28 @@ export function requestStore(tx: Tx): RequestStore {
     async insertToken(workspaceId, requestId, tokenHash, expiresAt, createdAt) {
       await tx.insert(portalToken).values({ workspaceId, requestId, tokenHash, expiresAt, createdAt });
     },
+    async tokenHash(workspaceId, requestId) {
+      const [row] = await tx
+        .select({ tokenHash: portalToken.tokenHash })
+        .from(portalToken)
+        .where(and(eq(portalToken.workspaceId, workspaceId), eq(portalToken.requestId, requestId)));
+      return row?.tokenHash ?? null;
+    },
+    async replaceToken(workspaceId, requestId, fromHash, tokenHash, expiresAt, createdAt) {
+      // Compare-and-set on the current hash: of two racing reissues only one replaces it; the old hash opens nothing.
+      const changed = await tx
+        .update(portalToken)
+        .set({ tokenHash, expiresAt, createdAt })
+        .where(
+          and(
+            eq(portalToken.workspaceId, workspaceId),
+            eq(portalToken.requestId, requestId),
+            eq(portalToken.tokenHash, fromHash),
+          ),
+        )
+        .returning({ requestId: portalToken.requestId });
+      return changed.length === 1;
+    },
   };
 }
 

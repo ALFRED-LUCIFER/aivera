@@ -18,7 +18,11 @@ export type DraftPreview = {
   drafted: { phrases: string[]; examples: string[] } | null;
 };
 
-export type OpenOutcome = { status: 'ready'; draft: DraftPreview } | { status: 'nothing' | 'alreadySent' | 'failed' };
+export type OpenOutcome =
+  | { status: 'ready'; draft: DraftPreview }
+  /** A request the person sent by a copied link, still waiting for the candidate (AIV-P1-204). */
+  | { status: 'linkSent'; requestId: string }
+  | { status: 'nothing' | 'alreadySent' | 'failed' };
 export type SaveOutcome = { ok: boolean };
 
 /** "Send request" or "Send N requests" (AIV-P1-039): each draft with the message the person confirmed. */
@@ -30,9 +34,21 @@ export const sendInput = z.object({
   followUp: z.boolean(),
 });
 export type SendInput = z.infer<typeof sendInput>;
-/** Sent, all of them; or none, with why: one was sent already, still the unedited template, or has no email. */
+/**
+ * The candidate's upload-page link, shown once (AIV-P1-204): `path` is `portalPath(token)`, the opaque token only, and
+ * `message` the one the person confirmed, for them to send it themselves.
+ */
+export type Linked = { status: 'linked'; path: string; message: string };
+/**
+ * Sent, all of them; or, with sending off, one request created and its link to copy; or none, with why: one was sent
+ * already, still the unedited template, or has no email.
+ */
 export type SendOutcome =
-  { status: 'sent'; count: number } | { status: 'alreadySent' | 'unedited' | 'noEmail' | 'failed' };
+  { status: 'sent'; count: number } | Linked | { status: 'alreadySent' | 'unedited' | 'noEmail' | 'failed' };
+
+/** "Make a new link" for a request sent by a copied link (AIV-P1-204). */
+export const reissueInput = z.object({ requestId: z.uuid() });
+export type ReissueOutcome = Linked | { status: 'failed' };
 
 /** One person's message in the preview. */
 export type PreviewPerson = {
@@ -51,14 +67,20 @@ export type PreviewPerson = {
 export type RequestPreviewView = {
   /** The job the request is for: "See what Sara will see" opens its preview of the upload page. */
   jobId: string;
-  status: 'idle' | 'drafting' | 'ready' | 'nothing' | 'alreadySent' | 'failed' | 'sent';
+  /** `linkSent`: a copied-link request waiting; `reissue`: its "Make a new link" preview; `linked`: the link shown once. */
+  status:
+    'idle' | 'drafting' | 'ready' | 'nothing' | 'alreadySent' | 'failed' | 'sent' | 'linkSent' | 'reissue' | 'linked';
   people: PreviewPerson[];
-  /** Whether sending is switched on here (OUTBOUND, AIV-P1-165); off, Send stays disabled. */
+  /** Whether sending is switched on here (OUTBOUND, AIV-P1-165); off, the person creates the request and copies its link. */
   canSend: boolean;
+  /** The link and message to copy, shown once after "Create request and copy link" or "Make a new link"; else null. */
+  link: { url: string; message: string } | null;
+  /** What was copied last, for its "Copied" line; null before a copy. */
+  copied: 'link' | 'message' | 'failed' | null;
   /** "Follow up automatically after 2 days, at most twice": on unless the person unticks it. */
   followUp: boolean;
   /** Why nothing was sent on the last try; null before one. */
-  sendError: Exclude<SendOutcome['status'], 'sent'> | null;
+  sendError: Exclude<SendOutcome['status'], 'sent' | 'linked'> | null;
   /** Whether the last edit was saved on its draft; null before any. */
   saved: boolean | null;
   /** Bumped on each opening, so the card starts fresh. */
@@ -69,6 +91,11 @@ export type RequestPreviewView = {
   onFollowUpChange: (followUp: boolean) => void;
   /** Sends every draft shown; rejects when nothing was sent, so the preview says so. */
   onSend: () => Promise<void>;
+  /** Opens the "Make a new link" preview. */
+  onReissuePreview: () => void;
+  /** Replaces the link; rejects when nothing changed, so the preview says so. */
+  onReissue: () => Promise<void>;
+  onCopy: (what: 'link' | 'message') => Promise<void>;
   onCancel: () => void;
 };
 

@@ -40,6 +40,8 @@ const PRIYA = '0190d4a2-0000-7000-8000-00000000c008';
 const YOUSSEF = '0190d4a2-0000-7000-8000-00000000c009';
 const MARIA = '0190d4a2-0000-7000-8000-00000000c00a';
 const PAOLO = '0190d4a2-0000-7000-8000-00000000c00b';
+const NADIA = '0190d4a2-0000-7000-8000-00000000c00c';
+const KARIM = '0190d4a2-0000-7000-8000-00000000c00d';
 const NOW = new Date('2026-11-20T09:00:00.000Z');
 // Opaque ids of the jobs module: Senior AI Engineer and three of its competencies.
 const JOB = '0190d4a2-0000-7000-8000-000000000b01';
@@ -480,6 +482,7 @@ describe('Feature: Send evidence requests after the preview (AIV-P1-039)', () =>
           requestId,
           message: `Hi, request ${i + 1}: could you share a dashboard export?`,
           followUp: true,
+          channel: 'email' as const,
           queueEmail: emailTo(ctx, `candidate${i + 1}@example.com`),
         })),
       ),
@@ -508,9 +511,9 @@ describe('Feature: Send evidence requests after the preview (AIV-P1-039)', () =>
     await expect(
       as(w1, (ctx) =>
         evidence.sendRequests(ctx, [
-          { requestId: first, ...SEND, queueEmail: emailTo(ctx, 'maria@example.com') },
+          { requestId: first, ...SEND, channel: 'email', queueEmail: emailTo(ctx, 'maria@example.com') },
           // Refused by the notifications module: the email cannot be queued.
-          { requestId: second, ...SEND, queueEmail: emailTo(ctx, 'not-an-address') },
+          { requestId: second, ...SEND, channel: 'email', queueEmail: emailTo(ctx, 'not-an-address') },
         ]),
       ),
     ).rejects.toThrow();
@@ -542,7 +545,114 @@ describe('Feature: Send evidence requests after the preview (AIV-P1-039)', () =>
   });
 });
 
+// AIV-P1-204: a request sent by a copied link, as stored.
+const sha = (token: string) => createHash('sha256').update(token).digest('hex');
+const linkRow = async (id: string) =>
+  (
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute<{ status: string; channel: string; followUps: number; hash: string }>(
+        sql`select r.status, r.sent_channel as channel, r.follow_up_max_count as "followUps", t.token_hash as hash
+            from evidence.request r join evidence.portal_token t on t.request_id = r.id where r.id = ${id}`,
+      ),
+    )
+  )[0];
+const sendByLink = (id: string) =>
+  as(w1, (ctx) =>
+    evidence.sendRequests(ctx, [{ requestId: id, message: SEND.message, followUp: true, channel: 'link' }]),
+  );
+
+describe('Feature: Send an evidence request yourself when email is off (AIV-P1-204)', () => {
+  // SAFETY: mutation check: `channel === 'email' &&` removed from sendAll's follow-up count -> this test failed (request_sent_channel_check)
+  it('Scenario: Confirming creates the request: sent by link, hashed token, no follow-up, no email, audited last', async () => {
+    const id = await draftFor(NADIA, 'led the payments reconciliation rebuild');
+    const [sent] = await sendByLink(id);
+    expect(await linkRow(id)).toEqual({
+      status: 'sent',
+      channel: 'link',
+      followUps: 0,
+      hash: sha(sent?.portalToken ?? ''),
+    });
+    expect(await queuedFor(id)).toBe(0);
+    const entries = await audit.listFor(w1, { type: 'evidence_request', id });
+    expect(entries.at(-1)).toMatchObject({
+      action: 'evidence_request.sent',
+      actor: { type: 'user', id: ALEX },
+      after: { status: 'sent', followUpMaxCount: 0, channel: 'link' },
+    });
+    expect(JSON.stringify(entries)).not.toContain(sent?.portalToken);
+  });
+
+  it('Scenario: A lost link is replaced: the old hash is gone, the new one stored, audited; an emailed request is refused', async () => {
+    const id = (await as(w1, (ctx) => evidence.getOpenRequest(ctx, NADIA, JOB)))?.id ?? '';
+    const before = (await linkRow(id))?.hash;
+    const issued = await as(w1, (ctx) => evidence.reissuePortalLink(ctx, id));
+    expect((await linkRow(id))?.hash).toBe(sha(issued.portalToken));
+    expect((await linkRow(id))?.hash).not.toBe(before);
+    expect((await audit.listFor(w1, { type: 'evidence_request', id })).at(-1)).toMatchObject({
+      action: 'evidence_request.link_reissued',
+      actor: { type: 'user', id: ALEX },
+    });
+    // An emailed request (Arjun's, above) keeps its link: follow-ups and the email name it.
+    const emailed = (await as(w1, (ctx) => evidence.getOpenRequest(ctx, ARJUN, JOB)))?.id ?? '';
+    await expect(as(w1, (ctx) => evidence.reissuePortalLink(ctx, emailed))).rejects.toMatchObject({
+      code: 'request_status',
+    });
+  });
+
+  // SAFETY: mutation check: dropped eq(portalToken.tokenHash, fromHash) from requestStore.replaceToken -> this test failed (2 links)
+  it('a double click on "Make a new link" issues one link: the second reissue finds the token changed', async () => {
+    const id = await draftFor(KARIM, 'moved the fraud model to streaming');
+    await sendByLink(id);
+    const db2 = createDb(urlFor('aivera_app'), { max: 2 });
+    const reissue = () =>
+      createWorkspaces(db2, createAudit(db2)).withWorkspace({ userId: ALEX }, w1, (ctx) =>
+        createEvidence(createWorkspaces(db2, createAudit(db2)), createAudit(db2), () => NOW).reissuePortalLink(ctx, id),
+      );
+    const locked = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    try {
+      // A third transaction holds the token row, so both reissues read the same hash and then queue on its update.
+      const holder = admin.transaction(async (tx) => {
+        await tx.execute(sql`select 1 from evidence.portal_token where request_id = ${id} for update`);
+        locked.resolve();
+        await release.promise;
+      });
+      await locked.promise;
+      const both = Promise.allSettled([reissue(), reissue()]);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      release.resolve();
+      await holder;
+      expect((await both).map((r) => r.status).toSorted()).toEqual(['fulfilled', 'rejected']);
+    } finally {
+      await db2.$client.end();
+    }
+    expect(
+      (await audit.listFor(w1, { type: 'evidence_request', id })).filter(
+        (e) => e.action === 'evidence_request.link_reissued',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('Scenario: Another workspace cannot reach the request: refused as not found, and an interviewer is forbidden', async () => {
+    const id = (await as(w1, (ctx) => evidence.getOpenRequest(ctx, KARIM, JOB)))?.id ?? '';
+    await expect(as(w2, (ctx) => evidence.reissuePortalLink(ctx, id))).rejects.toMatchObject({
+      code: 'request_not_found',
+    });
+    await expect(
+      workspaces.withWorkspace({ userId: LINA }, w1, (ctx) => evidence.reissuePortalLink(ctx, id)),
+    ).rejects.toThrow('Forbidden');
+  });
+});
+
 describe('Invariants the database enforces', () => {
+  it('a link request with automatic follow-ups is refused (AIV-P1-204)', async () => {
+    await expect(
+      withWorkspace(app, w1, (tx) =>
+        tx.execute(sql`update evidence.request set follow_up_max_count = 2 where sent_channel = 'link'`),
+      ),
+    ).rejects.toThrow('request_sent_channel_check');
+  });
+
   it('a draft with a sent time, or a sent request without one, is refused', async () => {
     const [row] = await withWorkspace(app, w1, (tx) =>
       tx.execute<{ id: string; status: string }>(sql`select id, status from evidence.request limit 1`),
