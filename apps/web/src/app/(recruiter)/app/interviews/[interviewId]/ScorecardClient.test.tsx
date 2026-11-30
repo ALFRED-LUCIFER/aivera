@@ -129,7 +129,7 @@ describe('Scenario: Scorecard shows what to test', () => {
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'Round 1 scorecard: Daniel Novak' })).toBeTruthy();
     // AIV-P1-165 §12: plain words; no "structured screen", "evidence defence" or "panel" anywhere on the page.
-    expect(screen.getByText('Senior AI Engineer · Today, 14:00 · interviewer: you')).toBeTruthy();
+    expect(screen.getByText('Senior AI Engineer · Today, 14:00 · Interviewer: You')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/structured screen|evidence defence|panel/i);
     expect(
       within(card('Retrieval and evaluation')).getByLabelText('What you saw or heard').getAttribute('placeholder'),

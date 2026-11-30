@@ -48,7 +48,7 @@ test('Scenario: Scorecard shows what to test', async ({ page }) => {
   await expect(page).toHaveTitle('Interview scorecard · Credalent');
   // "Today, 14:00" on the seed's Gulf day, its date after Gulf midnight (AIV-P1-149).
   await expect(
-    page.getByText(`Senior AI Engineer · ${seededInterviewLabels().daniel} · interviewer: you`, {
+    page.getByText(`Senior AI Engineer · ${seededInterviewLabels().daniel} · Interviewer: You`, {
       exact: true,
     }),
   ).toBeVisible();

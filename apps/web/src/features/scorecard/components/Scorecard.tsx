@@ -29,6 +29,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { LimitLine, Standing } from '@/features/evidence-profile';
+import { PageHeader } from '@/features/shell/index.ts';
 import type { ScorecardCompetency, ScorecardData, SubmitOutcome } from '../domain/scorecard.ts';
 
 // AIV-P2-004: the Interview artboard (docs/01-design/artboards/Interview.dc.html): breadcrumb, title, subtitle and "Save
@@ -166,7 +167,7 @@ export function Scorecard({
   if (view.status !== 'ready')
     return (
       <>
-        <h1 className="mb-6 font-display text-title tracking-tight">{t('scorecard.pageTitle')}</h1>
+        <PageHeader title={t('scorecard.pageTitle')} />
         {view.status === 'loading' ? (
           <Card loading loadingLabel={t('scorecard.loading')} />
         ) : (
@@ -197,21 +198,21 @@ export function Scorecard({
     view.interviewer === null ? t('scorecard.interviewerYou') : t('scorecard.interviewer', { name: view.interviewer }),
   ].join(' · ');
   return (
-    <div className="flex flex-col gap-6 self-stretch">
-      <div className="flex flex-col gap-2.5">
-        <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
-          <Link href={INTERVIEWS} className="underline underline-offset-2 hover:text-text">
-            {t('shell.nav.interviews')}
-          </Link>
-          <span aria-hidden="true">{'/'}</span>
-          <span aria-current="page">{t('scorecard.crumb', { name, round })}</span>
-        </nav>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="font-display text-title tracking-tight">{t('scorecard.title', { name, round })}</h1>
-            <p className="max-w-[72ch] text-body text-text-2">{subtitle}</p>
-          </div>
-          {view.canEdit && (
+    <>
+      <PageHeader
+        breadcrumb={
+          <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
+            <Link href={INTERVIEWS} className="underline underline-offset-2 hover:text-text">
+              {t('shell.nav.interviews')}
+            </Link>
+            <span aria-hidden="true">{'/'}</span>
+            <span aria-current="page">{t('scorecard.crumb', { name, round })}</span>
+          </nav>
+        }
+        title={t('scorecard.title', { name, round })}
+        description={subtitle}
+        actions={
+          view.canEdit && (
             <div className="flex flex-wrap items-center gap-3">
               {/* Stays mounted so the change of its text is announced. */}
               <output className="text-meta text-text-2">
@@ -227,102 +228,107 @@ export function Scorecard({
                 {t('scorecard.saveAndClose')}
               </Button>
             </div>
-          )}
-        </div>
+          )
+        }
+      />
+      <div className="flex flex-col gap-6">
         {!view.canEdit && (
           <p className="text-body text-text">
             {t(view.submitted ? 'scorecard.submittedReadOnly' : 'scorecard.readOnly')}
           </p>
         )}
-      </div>
-      <Rounds view={view} />
-      <div className="flex flex-wrap items-start gap-6">
-        <div className="flex min-w-0 flex-[8_1_600px] flex-col gap-6">
-          {view.competencies.map((competency) => (
-            <Competency key={competency.competencyId} competency={competency} view={view} />
-          ))}
-          {children}
-        </div>
-        <div className="flex min-w-0 flex-[4_1_320px] flex-col gap-6">
-          {effect}
-          <Card>
-            <section aria-labelledby="recommendation-title" className="flex flex-col gap-3">
-              <h2 id="recommendation-title" className="font-display text-section text-text">
-                {t('scorecard.recommendation')}
-              </h2>
-              <RadioGroup
-                legend={t('scorecard.recommendationGroup')}
-                options={RECOMMENDATIONS.map((value) => ({
-                  value,
-                  label: t(`scorecard.recommendations.${value}`, { round: view.round }),
-                }))}
-                value={view.draft.recommendation ?? ''}
-                onValueChange={(value) => view.onRecommend(value as Recommendation)}
-                disabled={!view.canEdit}
-              />
-              <p className="text-meta text-text-2">{t('scorecard.notADecision')}</p>
-              {view.canEdit && (
-                <>
-                  <div>
-                    <Button
-                      variant={quietSubmit ? 'secondary' : 'primary'}
-                      disabled={
-                        view.saving === 'saving' ||
-                        view.outcome === 'submitting' ||
-                        submitted ||
-                        view.previewBlock !== null
-                      }
-                      {...(view.previewBlock && { 'aria-describedby': 'submit-waits' })}
-                      onClick={view.onSubmit}
-                    >
-                      {t('scorecard.submit')}
-                    </Button>
-                  </div>
-                  {view.blocked && (
-                    <p role="alert" className="text-body font-medium text-text">
-                      {t('scorecard.rateOrMark')}
-                    </p>
-                  )}
-                  {view.unrated && (
-                    // Nothing is submitted until "Submit anyway": an unrated competency stays a gap (AIV-P1-172).
-                    <div role="alert" className="flex flex-col gap-2.5 rounded-control border border-border-strong p-3">
-                      <p className="text-body font-medium text-text">{t('scorecard.unrated.ask', view.unrated)}</p>
-                      <div className="flex flex-wrap gap-2">
-                        <Button variant="secondary" onClick={view.onRateThem}>
-                          {t('scorecard.unrated.rateThem')}
-                        </Button>
-                        <Button variant="ghost" onClick={view.onSubmitAnyway}>
-                          {t('scorecard.unrated.submitAnyway')}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                  {view.previewBlock && (
-                    <p id="submit-waits" className="text-meta text-text">
-                      {t(`scorecard.waits.${view.previewBlock}`)}
-                    </p>
-                  )}
-                  <p className="text-meta text-text-2">{t('scorecard.submitHelp')}</p>
-                </>
-              )}
-              {/* Both stay mounted, outside the editable state the submit ends, so a result is announced. */}
-              <output className="text-body font-medium text-text">
-                {view.outcome && !done && t(`scorecard.outcome.${view.outcome}`, { name })}
-              </output>
-              <SuccessBanner>
-                {done && view.outcome && (
+        <Rounds view={view} />
+        <div className="flex flex-wrap items-start gap-6">
+          <div className="flex min-w-0 flex-[8_1_600px] flex-col gap-6">
+            {view.competencies.map((competency) => (
+              <Competency key={competency.competencyId} competency={competency} view={view} />
+            ))}
+            {children}
+          </div>
+          <div className="flex min-w-0 flex-[4_1_320px] flex-col gap-6">
+            {effect}
+            <Card>
+              <section aria-labelledby="recommendation-title" className="flex flex-col gap-3">
+                <h2 id="recommendation-title" className="font-display text-section text-text">
+                  {t('scorecard.recommendation')}
+                </h2>
+                <RadioGroup
+                  legend={t('scorecard.recommendationGroup')}
+                  options={RECOMMENDATIONS.map((value) => ({
+                    value,
+                    label: t(`scorecard.recommendations.${value}`, { round: view.round }),
+                  }))}
+                  value={view.draft.recommendation ?? ''}
+                  onValueChange={(value) => view.onRecommend(value as Recommendation)}
+                  disabled={!view.canEdit}
+                />
+                <p className="text-meta text-text-2">{t('scorecard.notADecision')}</p>
+                {view.canEdit && (
                   <>
-                    {t(`scorecard.outcome.${view.outcome}`, { name })} {ranking}
+                    <div>
+                      <Button
+                        variant={quietSubmit ? 'secondary' : 'primary'}
+                        disabled={
+                          view.saving === 'saving' ||
+                          view.outcome === 'submitting' ||
+                          submitted ||
+                          view.previewBlock !== null
+                        }
+                        {...(view.previewBlock && { 'aria-describedby': 'submit-waits' })}
+                        onClick={view.onSubmit}
+                      >
+                        {t('scorecard.submit')}
+                      </Button>
+                    </div>
+                    {view.blocked && (
+                      <p role="alert" className="text-body font-medium text-text">
+                        {t('scorecard.rateOrMark')}
+                      </p>
+                    )}
+                    {view.unrated && (
+                      // Nothing is submitted until "Submit anyway": an unrated competency stays a gap (AIV-P1-172).
+                      <div
+                        role="alert"
+                        className="flex flex-col gap-2.5 rounded-control border border-border-strong p-3"
+                      >
+                        <p className="text-body font-medium text-text">{t('scorecard.unrated.ask', view.unrated)}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button variant="secondary" onClick={view.onRateThem}>
+                            {t('scorecard.unrated.rateThem')}
+                          </Button>
+                          <Button variant="ghost" onClick={view.onSubmitAnyway}>
+                            {t('scorecard.unrated.submitAnyway')}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                    {view.previewBlock && (
+                      <p id="submit-waits" className="text-meta text-text">
+                        {t(`scorecard.waits.${view.previewBlock}`)}
+                      </p>
+                    )}
+                    <p className="text-meta text-text-2">{t('scorecard.submitHelp')}</p>
                   </>
                 )}
-              </SuccessBanner>
-              {view.submitted && !done && <div className="text-body">{ranking}</div>}
-            </section>
-          </Card>
-          {audit}
+                {/* Both stay mounted, outside the editable state the submit ends, so a result is announced. */}
+                <output className="text-body font-medium text-text">
+                  {view.outcome && !done && t(`scorecard.outcome.${view.outcome}`, { name })}
+                </output>
+                <SuccessBanner>
+                  {done && view.outcome && (
+                    <>
+                      {t(`scorecard.outcome.${view.outcome}`, { name })} {ranking}
+                    </>
+                  )}
+                </SuccessBanner>
+                {view.submitted && !done && <div className="text-body">{ranking}</div>}
+              </section>
+            </Card>
+            {audit}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
