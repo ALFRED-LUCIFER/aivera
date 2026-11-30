@@ -38,7 +38,7 @@ Sign in with MFA (`az login`, then `az account set -s <subscription>`).
    ```
 
 2. **Entra External ID.** Create the pilot's tenant (or decide to reuse dev's, which then holds real recruiters) and its recruiter app registration and user flow as in [recruiter sign-in](recruiter-sign-in.md). The redirect URI `https://ca-credalent-web-pilot.<environment default domain>/api/auth/callback/entra` is known after step 4; add it then. Note the tenant subdomain, tenant id and client id; they go in the shell, not in a file.
-3. **Images.** Pick a commit on `main` that `deploy-dev` has shipped (its images are on ghcr.io); its SHA is `IMAGE_TAG`.
+3. **Images.** Pick a commit on `main` that `deploy-dev` has shipped (its images are on ghcr.io); its SHA is `IMAGE_TAG`. Only a commit shipped after AIV-P5-030 qualifies: earlier images are under the repository's old owner, where `deploy-pilot` no longer looks.
 4. **First apply.** It creates the Key Vault, identities, network, database server and AI resource, then stops at the web app because the vault has no secrets yet:
 
    ```sh

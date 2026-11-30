@@ -38,8 +38,9 @@ export default defineConfig({
   expect: { toHaveScreenshot: { animations: 'disabled', stylePath: './hide-dev-overlay.css' } },
   // The HTML report carries both, and CI uploads it when a test fails (AIV-P0-032).
   use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
-  // CI shards by project (AIV-P0-929, pr.yml "e2e-shard"): "gallery" in three, then "publish" and "unconfigured" with
-  // --no-deps against their own database, since plain --shard keeps "publish" and "gallery" in one shard.
+  // CI shards by project (AIV-P0-929, pr.yml "e2e-shard"): "gallery" in ten (AIV-P5-030), then "publish" and
+  // "unconfigured" with --no-deps against their own database, since plain --shard keeps "publish" and "gallery" in one
+  // shard.
   projects: [
     {
       name: 'gallery',

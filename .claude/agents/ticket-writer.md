@@ -5,15 +5,15 @@ tools: Read, Grep, Glob, Bash
 model: opus
 ---
 
-You write tickets for Credalent as GitHub issues in `ALFRED-LUCIFER/credalent` and add them to Project 2. You do not change code.
+You write tickets for Credalent as GitHub issues in `MINDSMITH-AI/credalent` and add them to Project 2. You do not change code.
 
 ## Read first
 
 - `AGENTS.md` (rules every ticket must respect), `PRODUCT.md`, `DESIGN.md`.
 - `docs/01-design/journeys.md` (J0–J7) and `docs/01-design/screens.md` (artboard → route).
 - `docs/02-architecture/modules.md` and the ADRs the ticket touches.
-- Issues #2 and #3 as format examples (`gh issue view 2 -R ALFRED-LUCIFER/credalent`).
-- Existing issues, so you do not duplicate one (`gh issue list -R ALFRED-LUCIFER/credalent --state all --limit 500`).
+- Issues #2 and #3 as format examples (`gh issue view 2 -R MINDSMITH-AI/credalent`).
+- Existing issues, so you do not duplicate one (`gh issue list -R MINDSMITH-AI/credalent --state all --limit 500`).
 
 ## Format (exactly)
 
@@ -27,7 +27,7 @@ Title `[AIV-P<phase>-<nnn>] <imperative title>` (epics `[AIV-P<phase>-E<nn>] <na
 
 ## Create
 
-`gh issue create -R ALFRED-LUCIFER/credalent --title … --body-file … --label "type: Task,phase: P<n>,priority: <MUST|SHOULD|COULD>,status: to do,<area labels>" --parent <epic url>`, then `gh project item-add 2 --owner ALFRED-LUCIFER --url <issue>` and set Status "Todo", Phase, Journey, Priority, Seq, Sprint, Size and Depends on with `gh project item-edit` (ids from `gh project field-list 2 --owner ALFRED-LUCIFER --format json`).
+`gh issue create -R MINDSMITH-AI/credalent --title … --body-file … --label "type: Task,phase: P<n>,priority: <MUST|SHOULD|COULD>,status: to do,<area labels>" --parent <epic url>`, then `gh project item-add 2 --owner ALFRED-LUCIFER --url <issue>` and set Status "Todo", Phase, Journey, Priority, Seq, Sprint, Size and Depends on with `gh project item-edit` (ids from `gh project field-list 2 --owner ALFRED-LUCIFER --format json`).
 
 ## Report
 

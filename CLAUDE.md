@@ -8,7 +8,7 @@
 
 Rank every task by whether it moves a pilot recruiter closer to that flow safely. The candidate site and Plus come after the pilot gate.
 
-The non-prod rebuild (epic #578) started on the owner's word on 29 Nov 2026: AIV-P1-120 and AIV-P1-121 moved dev and test out of Medvya's group into `rg-credalent-nonprod`; the epic's other tickets follow in order. The repository is `ALFRED-LUCIFER/credalent` (renamed from `aivera` on the owner's word, 29 Nov 2026, #591). Never delete anything in `rg-medvya-dev-in`; Medvya's resources live there.
+The non-prod rebuild (epic #578) started on the owner's word on 29 Nov 2026: AIV-P1-120 and AIV-P1-121 moved dev and test out of Medvya's group into `rg-credalent-nonprod`; the epic's other tickets follow in order. The repository is `MINDSMITH-AI/credalent` (renamed from `aivera` on the owner's word, 29 Nov 2026, #591; moved from the user `ALFRED-LUCIFER` to the MINDSMITH-AI organisation, 30 Nov 2026, #773). Project 2 stays on the user `ALFRED-LUCIFER`. Never delete anything in `rg-medvya-dev-in`; Medvya's resources live there.
 
 ## Claude-specific rules
 
