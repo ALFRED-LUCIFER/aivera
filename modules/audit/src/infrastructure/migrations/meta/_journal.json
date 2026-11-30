@@ -267,6 +267,13 @@
       "when": 1796008747716,
       "tag": "0037_majestic_marvel_zombies",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796028536204,
+      "tag": "0038_parched_fixer",
+      "breakpoints": true
     }
   ]
 }

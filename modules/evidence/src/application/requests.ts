@@ -8,7 +8,9 @@ import {
   claimGroups,
   openClaims,
   PORTAL_TOKEN_DAYS,
+  REISSUABLE,
   type OpenClaim,
+  type RequestChannel,
   type RequestStatus,
 } from '../domain/request.ts';
 import type { EvidenceStore } from './evidence.ts';
@@ -25,6 +27,8 @@ export type EvidenceRequest = {
   followUpAfterDays: number;
   followUpMaxCount: number;
   sentAt: Date | null;
+  /** How it was sent: `email` until then. */
+  sentChannel: RequestChannel;
   createdAt: Date;
 };
 
@@ -46,8 +50,13 @@ export type RequestDraft = { request: EvidenceRequestView; drafted: DraftedAsks 
 export type SentRequest = { request: EvidenceRequestView; portalToken: string };
 /** Queues the candidate's email for a sent request, in the send's transaction. */
 export type QueueRequestEmail = (sent: SentRequest) => Promise<unknown>;
-/** One draft a person sends: the message they confirmed, their follow-up choice, and its email. */
-export type RequestSend = { requestId: string; message: string; followUp: boolean; queueEmail: QueueRequestEmail };
+/**
+ * One draft a person sends: the message they confirmed, their follow-up choice, and how: its email queued by Credalent,
+ * or a link the person copies and sends themselves (AIV-P1-204), which queues nothing and is never followed up.
+ */
+export type RequestSend = { requestId: string; message: string; followUp: boolean } & (
+  { channel: 'email'; queueEmail: QueueRequestEmail } | { channel: 'link' }
+);
 
 /** The outcomes the system records after a person sent the request; "sent" is never one of them. */
 export type RequestOutcome = 'opened' | 'answered' | 'quiet';
@@ -66,7 +75,7 @@ export type RequestStore = {
     requestId: string,
     from: RequestStatus,
     to: RequestStatus,
-    sent?: { sentAt: Date; message: string; followUpMaxCount: number },
+    sent?: { sentAt: Date; message: string; followUpMaxCount: number; sentChannel: RequestChannel },
   ): Promise<boolean>;
   /** The candidate's open (not closed) request for the job, or null. */
   getOpen(workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
@@ -79,6 +88,17 @@ export type RequestStore = {
     expiresAt: Date,
     createdAt: Date,
   ): Promise<void>;
+  /** The request's current portal token hash, or null. */
+  tokenHash(workspaceId: string, requestId: string): Promise<string | null>;
+  /** Replaces the token only if its hash is still `fromHash` (compare-and-set); false when it changed meanwhile. */
+  replaceToken(
+    workspaceId: string,
+    requestId: string,
+    fromHash: string,
+    toHash: string,
+    expiresAt: Date,
+    createdAt: Date,
+  ): Promise<boolean>;
 };
 
 export type RequestPorts = {
@@ -104,6 +124,7 @@ export type RequestPorts = {
 };
 
 const DAY_MS = 86_400_000;
+const expiry = (from: Date) => new Date(from.getTime() + PORTAL_TOKEN_DAYS * DAY_MS);
 
 // shortcut: requests are open to admins and recruiters (`candidate.create`), as evidence recording is; hiring owners
 // and interviewers reach them through an application's job once the inbox screens use them (AIV-P1-021).
@@ -127,35 +148,31 @@ export function requestUseCases(ports: RequestPorts) {
     await authorize(ctx, 'candidate.create');
     const requests = requestStoreFor(ctx.tx);
     const done: { sent: SentRequest; entry: NewEntry }[] = [];
-    for (const { requestId, message, followUp, queueEmail } of sends) {
+    for (const send of sends) {
+      const { requestId, message, followUp, channel } = send;
       const found = await load(ctx, requestId);
       if (!canMove(found.status, 'sent', 'user')) throw new EvidenceError('request_status');
       const sentAt = now();
       const { token, hash } = newToken();
-      const followUpMaxCount = followUp ? found.followUpMaxCount : 0;
-      // Compare-and-set from draft: of two racing sends only one moves the row, so only one email is queued.
-      if (
-        !(await requests.setStatus(ctx.workspaceId, requestId, 'draft', 'sent', { sentAt, message, followUpMaxCount }))
-      )
+      // SAFETY: automatic follow-ups are emails, so a link the person sent is never chased.
+      // SAFETY: mutation check: `channel === 'email' &&` removed -> "a link send queues nothing, is never followed up, and records its channel last in the audit" failed
+      const followUpMaxCount = channel === 'email' && followUp ? found.followUpMaxCount : 0;
+      const sent = { sentAt, message, followUpMaxCount, sentChannel: channel };
+      // Compare-and-set from draft: of two racing sends only one moves the row, so only one email or link is made.
+      if (!(await requests.setStatus(ctx.workspaceId, requestId, 'draft', 'sent', sent)))
         throw new EvidenceError('request_status');
-      await requests.insertToken(
-        ctx.workspaceId,
-        requestId,
-        hash,
-        new Date(sentAt.getTime() + PORTAL_TOKEN_DAYS * DAY_MS),
-        sentAt,
-      );
-      const request = { ...found, status: 'sent' as const, sentAt, message, followUpMaxCount };
+      await requests.insertToken(ctx.workspaceId, requestId, hash, expiry(sentAt), sentAt);
+      const request = { ...found, status: 'sent' as const, ...sent };
       await publishRequestEvent(ctx.tx, request, 'sent');
-      // SAFETY: "sent" only with its email queued in the same transaction; a failure here rolls the send back.
-      await queueEmail({ request, portalToken: token });
+      // SAFETY: "sent" by email only with its email queued in the same transaction; a failure rolls the send back.
+      if (send.channel === 'email') await send.queueEmail({ request, portalToken: token });
       done.push({
         sent: { request, portalToken: token },
         entry: {
           action: 'evidence_request.sent',
           subject: { type: 'evidence_request', id: requestId },
           before: { status: found.status },
-          after: { status: 'sent', followUpMaxCount },
+          after: { status: 'sent', followUpMaxCount, channel },
         },
       });
     }
@@ -191,6 +208,7 @@ export function requestUseCases(ports: RequestPorts) {
         followUpAfterDays: DEFAULT_FOLLOW_UP.afterDays,
         followUpMaxCount: DEFAULT_FOLLOW_UP.maxCount,
         sentAt: null,
+        sentChannel: 'email',
         createdAt: now(),
       };
       await requests.insert(request, items);
@@ -216,7 +234,7 @@ export function requestUseCases(ports: RequestPorts) {
       choice: { message: string; followUp: boolean },
       queueEmail: QueueRequestEmail,
     ): Promise<SentRequest> {
-      const [sent] = await sendAll(ctx, [{ requestId, ...choice, queueEmail }]);
+      const [sent] = await sendAll(ctx, [{ requestId, ...choice, channel: 'email', queueEmail }]);
       // Unreachable: sendAll returns one result per send or throws; this only narrows the type.
       if (!sent) throw new EvidenceError('request_status');
       return sent;
@@ -227,6 +245,32 @@ export function requestUseCases(ports: RequestPorts) {
      * after every other write, the last statements before commit (AGENTS.md 3.6).
      */
     sendRequests: (ctx: WorkspaceContext, sends: RequestSend[]): Promise<SentRequest[]> => sendAll(ctx, sends),
+
+    /**
+     * "Make a new link" (AIV-P1-204): a link request still waiting for the candidate gets a new portal token, valid 30
+     * days, returned once (only its SHA-256 is stored); the old link opens nothing from then on. Audited
+     * (`evidence_request.link_reissued`) last. Throws `EvidenceError('request_status')` for an emailed request, one no
+     * longer waiting, or when another reissue replaced the token first (a double click issues one link).
+     */
+    async reissuePortalLink(ctx: WorkspaceContext, requestId: string): Promise<SentRequest> {
+      await authorize(ctx, 'candidate.create');
+      // Not locked: a lock would queue a double click's two reissues one after the other, and the second would read
+      // the first's new hash and issue a second link. A close or answer racing it leaves a link that opens nothing.
+      const found = await load(ctx, requestId);
+      if (found.sentChannel !== 'link' || !REISSUABLE.includes(found.status)) throw new EvidenceError('request_status');
+      const requests = requestStoreFor(ctx.tx);
+      const current = await requests.tokenHash(ctx.workspaceId, requestId);
+      const at = now();
+      const { token, hash } = newToken();
+      if (current === null || !(await requests.replaceToken(ctx.workspaceId, requestId, current, hash, expiry(at), at)))
+        throw new EvidenceError('request_status');
+      await audit(ctx, {
+        action: 'evidence_request.link_reissued',
+        subject: { type: 'evidence_request', id: requestId },
+        after: { status: found.status, channel: 'link' },
+      });
+      return { request: found, portalToken: token };
+    },
 
     /** A person closes the request. Audited. Throws `EvidenceError('request_status')` when it is already closed. */
     async closeRequest(ctx: WorkspaceContext, requestId: string): Promise<void> {

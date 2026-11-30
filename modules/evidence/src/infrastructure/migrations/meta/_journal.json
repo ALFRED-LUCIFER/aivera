@@ -267,6 +267,13 @@
       "when": 1795918580908,
       "tag": "0037_force_rls_request_answer",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796028517882,
+      "tag": "0038_tricky_silver_fox",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,13 @@ import type { EvidenceItem } from './evidence.ts';
 export const REQUEST_STATUSES = ['draft', 'sent', 'opened', 'answered', 'quiet', 'closed'] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
+/** How a sent request reached the candidate: Credalent's email, or a link the recruiter copied and sent (AIV-P1-204). */
+export const REQUEST_CHANNELS = ['email', 'link'] as const;
+export type RequestChannel = (typeof REQUEST_CHANNELS)[number];
+
+/** A link request still waiting for the candidate: the only kind whose link "Make a new link" may replace. */
+export const REISSUABLE: readonly RequestStatus[] = ['sent', 'opened', 'quiet'];
+
 /** Who moves a request: a signed-in user, or the system (the worker, the candidate portal). */
 export type RequestActor = 'user' | 'system';
 

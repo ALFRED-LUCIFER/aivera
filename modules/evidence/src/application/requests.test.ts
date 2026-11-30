@@ -16,6 +16,7 @@ const draft: EvidenceRequestView = {
   followUpAfterDays: 2,
   followUpMaxCount: 2,
   sentAt: null,
+  sentChannel: 'email',
   createdAt: new Date('2026-11-20T09:00:00.000Z'),
   items: [
     { competencyId: 'c-arabic', itemId: 'i-arabic', claim: 'States they built a Gulf Arabic evaluation set.' },
@@ -146,6 +147,7 @@ describe('sendRequests (AIV-P1-039)', () => {
         requestId,
         message: 'Hi,',
         followUp: true,
+        channel: 'email' as const,
         queueEmail: async () => void calls.push(`email ${requestId}`),
       })),
     );
@@ -162,5 +164,93 @@ describe('sendRequests (AIV-P1-039)', () => {
       'audit r2',
     ]);
     expect(new Set(sent.map((s) => s.portalToken)).size).toBe(2);
+  });
+});
+
+describe('A request sent by a copied link (AIV-P1-204)', () => {
+  const at = new Date('2026-11-30T09:00:00.000Z');
+  const ports = (store: object, audit = vi.fn()) => ({
+    requestStoreFor: () => store as never,
+    publishRequestEvent: async () => undefined,
+    audit,
+    newToken: () => ({ token: 'new-token', hash: 'b'.repeat(64) }),
+    now: () => at,
+  });
+
+  it('a link send queues nothing, is never followed up, and records its channel last in the audit', async () => {
+    const setStatus = vi.fn(async () => true);
+    const insertToken = vi.fn(async () => undefined);
+    const audit = vi.fn();
+    const [sent] = await useCases(ports({ get: async () => draft, setStatus, insertToken }, audit)).sendRequests(ctx, [
+      { requestId: 'r1', message: 'Hi Sara,', followUp: true, channel: 'link' },
+    ]);
+    expect(setStatus).toHaveBeenCalledWith('w1', 'r1', 'draft', 'sent', {
+      sentAt: at,
+      message: 'Hi Sara,',
+      followUpMaxCount: 0,
+      sentChannel: 'link',
+    });
+    expect(insertToken).toHaveBeenCalledWith('w1', 'r1', 'b'.repeat(64), new Date('2026-12-30T09:00:00.000Z'), at);
+    expect(sent?.portalToken).toBe('new-token');
+    expect(audit).toHaveBeenCalledWith(ctx, {
+      action: 'evidence_request.sent',
+      subject: { type: 'evidence_request', id: 'r1' },
+      before: { status: 'draft' },
+      after: { status: 'sent', followUpMaxCount: 0, channel: 'link' },
+    });
+  });
+
+  const linked = { ...draft, status: 'opened' as const, sentChannel: 'link' as const, sentAt: at };
+
+  it('"Make a new link" replaces the current token only, returns the new one once, and audits it last', async () => {
+    const calls: string[] = [];
+    const replaceToken = vi.fn(async () => {
+      calls.push('replace');
+      return true;
+    });
+    const audit = vi.fn(async () => void calls.push('audit'));
+    const store = { get: async () => linked, tokenHash: async () => 'a'.repeat(64), replaceToken };
+    const issued = await useCases(ports(store, audit)).reissuePortalLink(ctx, 'r1');
+    expect(issued.portalToken).toBe('new-token');
+    expect(replaceToken).toHaveBeenCalledWith(
+      'w1',
+      'r1',
+      'a'.repeat(64),
+      'b'.repeat(64),
+      new Date('2026-12-30T09:00:00.000Z'),
+      at,
+    );
+    expect(calls).toEqual(['replace', 'audit']);
+    expect(audit).toHaveBeenCalledWith(ctx, {
+      action: 'evidence_request.link_reissued',
+      subject: { type: 'evidence_request', id: 'r1' },
+      after: { status: 'opened', channel: 'link' },
+    });
+  });
+
+  // SAFETY: mutation check: removed `found.sentChannel !== 'link' ||` from reissuePortalLink -> this test failed
+  it.each([
+    ['an emailed request', { ...linked, sentChannel: 'email' as const }, true],
+    ['an answered one', { ...linked, status: 'answered' as const }, true],
+    ['a racing second reissue', linked, false],
+  ])('%s gets no new link and nothing is audited', async (_, found, replaced) => {
+    const audit = vi.fn();
+    const replaceToken = vi.fn(async () => replaced);
+    const store = { get: async () => found, tokenHash: async () => 'a'.repeat(64), replaceToken };
+    await expect(useCases(ports(store, audit)).reissuePortalLink(ctx, 'r1')).rejects.toMatchObject({
+      code: 'request_status',
+    });
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it('a refused member (a hiring owner, an interviewer) gets no new link', async () => {
+    const refused = new Error('Forbidden');
+    const replaceToken = vi.fn();
+    const cases = useCases({
+      ...ports({ get: async () => linked, replaceToken }),
+      authorize: async () => Promise.reject(refused),
+    });
+    await expect(cases.reissuePortalLink(ctx, 'r1')).rejects.toBe(refused);
+    expect(replaceToken).not.toHaveBeenCalled();
   });
 });

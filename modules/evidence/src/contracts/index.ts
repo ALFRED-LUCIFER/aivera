@@ -78,12 +78,12 @@ export type { LinkReadView, RequestLinkReadInput } from '../application/linkRead
 export { LINK_LABEL, LINK_READ_STATUSES } from '../domain/link.ts';
 export type { LinkReadStatus } from '../domain/link.ts';
 export type { CvParseStatus, NoteReason } from '../domain/cv.ts';
-export { claimGroups, DEFAULT_FOLLOW_UP, portalPath, REQUEST_STATUSES } from '../domain/request.ts';
+export { claimGroups, DEFAULT_FOLLOW_UP, portalPath, REISSUABLE, REQUEST_STATUSES } from '../domain/request.ts';
 export type { EvidenceGapRow, EvidenceMappingView, MappingRun } from '../application/mapping.ts';
 export { CLAIM_LIMIT } from '../domain/mapping.ts';
 export { CV_SKILL_LIMIT } from '../domain/cv.ts';
 export type { EvidenceGap, GapKind, StoredChange } from '../domain/mapping.ts';
-export type { ClaimGroup, OpenClaim, PortalAnswer, RequestStatus } from '../domain/request.ts';
+export type { ClaimGroup, OpenClaim, PortalAnswer, RequestChannel, RequestStatus } from '../domain/request.ts';
 export type { PortalScope, PortalView, SaveOutcome } from '../application/portal.ts';
 /** The candidate upload portal (AIV-P1-041), built by `createEvidencePortal` in the composition. */
 export type EvidencePortal = ReturnType<typeof portalUseCases>;
@@ -404,9 +404,16 @@ export interface EvidenceContract {
   ): Promise<SentRequest>;
   /**
    * Several drafts sent in one transaction, each as `sendRequest`, all or none (a bulk send, AIV-P1-039): every audit
-   * entry comes after every other write. Throws as `sendRequest` does, and nothing is saved.
+   * entry comes after every other write. A `link` send (AIV-P1-204) queues nothing, sets no follow-up and records its
+   * channel; the person sends the returned token's link themselves. Throws as `sendRequest` does, and nothing is saved.
    */
   sendRequests(ctx: WorkspaceContext, sends: RequestSend[]): Promise<SentRequest[]>;
+  /**
+   * "Make a new link" (AIV-P1-204): replaces a waiting link request's portal token (sent, opened or quiet), returned
+   * once; the old link opens nothing. Admins and recruiters. Audited (`evidence_request.link_reissued`) last. Throws
+   * `EvidenceError('request_status')` for an emailed request, one no longer waiting, or a racing second reissue.
+   */
+  reissuePortalLink(ctx: WorkspaceContext, requestId: string): Promise<SentRequest>;
   /** A person closes the request. Audited. Throws `EvidenceError('request_status')` when already closed. */
   closeRequest(ctx: WorkspaceContext, requestId: string): Promise<void>;
   /** The request with its items, or null when the workspace has none. Admins and recruiters. */

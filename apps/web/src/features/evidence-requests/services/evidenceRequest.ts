@@ -1,6 +1,6 @@
 'use server';
 
-import { claimGroups, EvidenceError, portalPath, type RequestSend } from '@credalent/evidence';
+import { claimGroups, EvidenceError, portalPath, REISSUABLE, type RequestSend } from '@credalent/evidence';
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { log } from '@credalent/observability';
 import { ForbiddenError } from '@credalent/workspaces';
@@ -12,12 +12,14 @@ import { getCandidates } from '@/server/people';
 import { inActiveWorkspace, workspaceAction } from '@/server/workspace';
 import {
   openInput,
+  reissueInput,
   saveInput,
   sendInput,
   sendsTemplateUnedited,
   templateAsk,
   type MessageText,
   type OpenOutcome,
+  type ReissueOutcome,
   type SaveOutcome,
   type SendInput,
   type SendOutcome,
@@ -49,8 +51,12 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
         (await evidence.createDraftRequest(ctx, { candidateId, jobId })),
     );
     if (!opened) forbidden();
-    if (opened.value.status !== 'draft') return { status: 'alreadySent' };
-    const requestId = opened.value.id;
+    const { status, sentChannel, id: requestId } = opened.value;
+    if (status !== 'draft')
+      // A copied link still waiting for the candidate can be replaced (AIV-P1-204); anything else was sent already.
+      return sentChannel === 'link' && REISSUABLE.includes(status)
+        ? { status: 'linkSent', requestId }
+        : { status: 'alreadySent' };
     const result = await inActiveWorkspace(async (ctx): Promise<OpenOutcome> => {
       const { request, drafted } = await evidence.draftRequestMessage(ctx, requestId);
       const claims = claimGroups(request.items).map((group) => group.claim);
@@ -87,7 +93,7 @@ export async function saveEvidenceRequestMessage(input: unknown): Promise<SaveOu
 
 /** Thrown inside the send's transaction, so a refusal of any one request rolls back every request sent before it. */
 class Refused extends Error {
-  readonly outcome: Exclude<SendOutcome['status'], 'sent'>;
+  readonly outcome: Exclude<SendOutcome['status'], 'sent' | 'linked'>;
   constructor(outcome: Refused['outcome']) {
     super(outcome);
     this.outcome = outcome;
@@ -98,8 +104,9 @@ const send = workspaceAction(
   'candidate.create',
   async (ctx, { requests, followUp }: SendInput): Promise<SendOutcome> => {
     const email = getNotifications();
-    // Sending is off here (OUTBOUND, AIV-P1-165): the preview's Send is disabled, and the server queues nothing.
-    if (!email) throw new Refused('failed');
+    // Sending is off here (OUTBOUND, AIV-P1-165): one request is created and its link returned for the person to send
+    // themselves (AIV-P1-204); the bulk preview stays disabled, so a bulk send here is refused.
+    if (!email && requests.length !== 1) throw new Refused('failed');
     // The same strings the preview composed the template from, so the server sees what the person saw.
     const t = await getTranslations(defaultLocale, defaultTimeZone);
     const text: MessageText = (key, values) => t(`evidenceRequests.message.${key}`, values);
@@ -115,6 +122,10 @@ const send = workspaceAction(
       // SAFETY: the template quotes each claim as recorded (recruiter wording, maybe interview notes): never sent as it stands.
       const claims = claimGroups(request.items).map((group) => group.claim);
       if (sendsTemplateUnedited(message, templateAsk(text, job.title, claims))) throw new Refused('unedited');
+      if (!email) {
+        sends.push({ requestId, message, followUp, channel: 'link' });
+        continue;
+      }
       // shortcut: the first email on record; let the recruiter choose when a pilot candidate has several.
       const to = person.emails[0];
       if (!to) throw new Refused('noEmail');
@@ -122,6 +133,7 @@ const send = workspaceAction(
         requestId,
         message,
         followUp,
+        channel: 'email',
         queueEmail: ({ request: sent, portalToken }) =>
           email.notifications.queueEmail(
             { tx: ctx.tx, workspaceId: ctx.workspaceId },
@@ -136,7 +148,11 @@ const send = workspaceAction(
       });
     }
     // One call, so every audit entry comes after every request's writes (AGENTS.md 3.6).
-    await getEvidence().sendRequests(ctx, sends);
+    const sent = await getEvidence().sendRequests(ctx, sends);
+    const [linked] = sent;
+    // The token leaves the server once, in this answer to the person who sent it; never logged (AGENTS.md 1.2).
+    if (!email && linked)
+      return { status: 'linked', path: portalPath(linked.portalToken), message: requests[0]?.message ?? '' };
     return { status: 'sent', count: requests.length };
   },
   { input: sendInput },
@@ -146,7 +162,8 @@ const send = workspaceAction(
  * "Send request" / "Send N requests" (AIV-P1-039), only from a person's confirm in the preview (AGENTS.md 1.5): each
  * draft is sent with the message shown, its email queued through the outbox in the same transaction, and audited by the
  * evidence module. All or none: one refusal sends nothing. A draft already sent (a double click, a retry) is never sent
- * again. Admins and recruiters; anyone else gets the 403 page and nothing is queued.
+ * again. Admins and recruiters; anyone else gets the 403 page and nothing is queued. With sending off (AIV-P1-204) the
+ * one draft is created as sent by the person, nothing is queued, and its link is returned once to copy.
  */
 export async function sendEvidenceRequests(input: SendInput): Promise<SendOutcome> {
   try {
@@ -158,6 +175,31 @@ export async function sendEvidenceRequests(input: SendInput): Promise<SendOutcom
     // Two sends racing for one draft: the second finds it sent and sends nothing.
     if (error instanceof EvidenceError && error.code === 'request_status') return { status: 'alreadySent' };
     failed('evidence request send failed', error);
+    return { status: 'failed' };
+  }
+}
+
+const reissue = workspaceAction(
+  'candidate.create',
+  async (ctx, { requestId }: { requestId: string }): Promise<ReissueOutcome> => {
+    const { request, portalToken } = await getEvidence().reissuePortalLink(ctx, requestId);
+    return { status: 'linked', path: portalPath(portalToken), message: request.message ?? '' };
+  },
+  { input: reissueInput },
+);
+
+/**
+ * "Make a new link" (AIV-P1-204), only from a person's confirm: a copied-link request still waiting gets a new link,
+ * shown once; the old one opens nothing. Audited by the evidence module. Admins and recruiters; anyone else gets the
+ * 403 page. Another workspace's request, an emailed one or a racing second press changes nothing.
+ */
+export async function reissueEvidenceRequestLink(input: { requestId: string }): Promise<ReissueOutcome> {
+  try {
+    return await reissue(input);
+  } catch (error) {
+    unstable_rethrow(error);
+    if (error instanceof ForbiddenError) forbidden();
+    failed('evidence request link reissue failed', error);
     return { status: 'failed' };
   }
 }
