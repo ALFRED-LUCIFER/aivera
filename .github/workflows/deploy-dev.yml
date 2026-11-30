@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGES: ghcr.io/alfred-lucifer/credalent
+  IMAGES: ghcr.io/mindsmith-ai/credalent
   RG: rg-credalent-nonprod
 
 jobs:

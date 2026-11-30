@@ -80,13 +80,16 @@ describe('Scenario: No user-visible "Aivera" remains (AIV-P0-035)', () => {
   });
 });
 
-describe('Scenario: No stale repository name in tracked files (AIV-P5-029)', () => {
+describe('Scenario: No stale repository name in tracked files (AIV-P5-029, AIV-P5-030)', () => {
   // SAFETY: mutation check: set IMAGES back to ghcr.io/alfred-lucifer/aivera in deploy-dev.yml -> this test failed
-  it('nothing outside the ADRs names the old ALFRED-LUCIFER/aivera repository or its OIDC subject', () => {
+  // SAFETY: mutation check: set IMAGES back to ghcr.io/alfred-lucifer/credalent in deploy-dev.yml -> this test failed
+  it('nothing outside the ADRs names an old repository, image path or OIDC subject', () => {
     const stale = tracked()
       .filter((file) => !file.startsWith('docs/adr/') && !SKIP.some((p) => p.test(file)))
       .filter((file) =>
-        /(?:alfred-lucifer|\$owner)\/aivera|\/aivera@1462479700/i.test(readFileSync(join(repoRoot, file), 'utf8')),
+        /(?:alfred-lucifer|\$owner)\/aivera|\/aivera@1462479700|ghcr\.io\/alfred-lucifer\/|ALFRED-LUCIFER@95878204/i.test(
+          readFileSync(join(repoRoot, file), 'utf8'),
+        ),
       );
     expect(stale).toEqual([]);
   });
