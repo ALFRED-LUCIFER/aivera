@@ -69,7 +69,9 @@ for env in dev test; do   # one at a time: both write the shared resources
 done
 ```
 
-`imageTag` is the commit SHA of images already on ghcr.io; on a later run pass the tag running now, so nothing moves. Run dev before test the first time: both declare the shared resources, and the second apply finds them unchanged.
+`imageTag` is the commit SHA of images already on ghcr.io; on a later run pass the tag running now, so nothing moves.
+
+**After the repository changes owner** (AIV-P5-030, ALFRED-LUCIFER to MINDSMITH-AI): `githubRepo` sets the image path Azure pulls, and the tag running now exists only under the old owner, so applying first would leave every app on an image it cannot pull (the Container Apps have no registry credentials). In order: (1) run `deploy-dev`; its images job pushes under the new owner and its deploy job fails at `azure/login`, as expected; (2) make the `web`, `worker`, `migrate` and `ai-service` packages public (the organisation may first need to allow public packages); (3) apply dev, then test, with `IMAGE_TAG` set to that run's SHA; (4) re-run the failed deploy job. Run dev before test the first time: both declare the shared resources, and the second apply finds them unchanged.
 
 ### First deploy, in order
 
