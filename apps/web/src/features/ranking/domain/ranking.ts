@@ -62,6 +62,12 @@ export const rowName = (row: Pick<CandidateRow, 'name' | 'fileName'>, unnamed: s
 export const labelName = (row: Pick<CandidateRow, 'name' | 'fileName'>, unnamed: string, unreadFile: string) =>
   row.fileName ? unreadFile : (row.name ?? unnamed);
 
+/** A row's last score time, for "Re-assess": the row says it is assessed again until the score changes. */
+export const scoredAtOf = (rows: CandidateRow[]) => (target: RetryTarget) =>
+  target.kind === 'cv'
+    ? undefined
+    : rows.find((row) => row.personId === target.candidateId)?.score?.assessedAt.getTime();
+
 /** Rows whose CV is being read or assessed: "Assessing N CVs", and the page refreshes itself meanwhile. */
 export const inProgress = (rows: CandidateRow[]) =>
   rows.filter((row) => !row.score && row.cv && IN_PROGRESS.includes(row.cv.state)).length;

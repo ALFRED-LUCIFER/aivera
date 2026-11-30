@@ -337,7 +337,8 @@ export interface EvidenceContract {
   /**
    * Assesses a candidate's evidence for the job again on a person's request, scored or not: queues
    * `EvidenceMappingRequested.v1` for that candidate and job only (a recorded failure ends too). Admins and recruiters,
-   * on the candidate's job. Audited (`evidence.retried`). Nothing is rejected, advanced or contacted.
+   * on the candidate's job; `EvidenceError('not_found')` for a job they never applied to. Audited
+   * (`evidence.retried`). Nothing is rejected, advanced or contacted.
    */
   reassess(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<void>;
   /**

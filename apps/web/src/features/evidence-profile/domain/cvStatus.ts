@@ -38,7 +38,8 @@ export type CvRetryView = {
   onRetry(target: RetryTarget): void;
 };
 
-/** One key per CV and job a retry is for, so a problem shows beside its own row only. */
+/** One key per CV and job a retry is for, so a problem shows beside its own row only; the kind keeps a re-assess
+ * apart from a failed assessment's retry for the same candidate and job. */
 export const retryKey = (target: RetryTarget) =>
   target.kind === 'cv' ? target.sourceId : `${target.kind}:${target.candidateId}:${target.jobId}`;
 

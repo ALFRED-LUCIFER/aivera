@@ -73,6 +73,9 @@ async function duplicatesOf(ctx: WorkspaceContext, personIds: string[]) {
   return found;
 }
 
+/** Admins and recruiters: who may retry a CV or re-assess a candidate, as evidence authorises it. */
+const mayAct = (ctx: WorkspaceContext) => ctx.role === 'admin' || ctx.role === 'recruiter';
+
 /**
  * Each applicant's CV state for the job (AIV-P1-165 §7), and for an admin or recruiter the CV's file name while no name
  * is read from it. Keyed by person id. The file name goes to the page only: never to a log line (AGENTS.md 1.2).
@@ -84,7 +87,7 @@ export async function cvsOf(
 ): Promise<Map<string, { cv: CvView; fileName?: string }>> {
   const personIds = [...new Set(applicants.map((a) => a.personId))];
   const statuses = await getEvidence().listCvStatuses(ctx, job.jobId, personIds);
-  const mayRetry = ctx.role === 'admin' || ctx.role === 'recruiter';
+  const mayRetry = mayAct(ctx);
   const unnamed = new Set(applicants.filter((a) => a.displayName === UNNAMED_APPLICANT).map((a) => a.personId));
   const fileIds = statuses.flatMap((s) => (unnamed.has(s.candidateId) && s.cv?.fileId ? [s.cv.fileId] : []));
   // `file.upload`: admins and recruiters only; with no storage account there is no file to name.
@@ -129,19 +132,9 @@ export async function loadRanking(jobId: string): Promise<RankingData | 'notFoun
       // Decided here from the member's role, not in the browser (AGENTS.md 1.3).
       const bulkActions = bulkActionsFor(ctx.role, enabledFlags);
       const cvs = await cvsOf(ctx, { jobId, rubricApproved: ranking.status !== 'awaiting_rubric' }, applicants);
-      // "Re-assess" on a scored row: admins and recruiters, as evidence's `reassess` authorises (AGENTS.md 1.3).
-      const mayReassess = ctx.role === 'admin' || ctx.role === 'recruiter';
-      if (ranking.status === 'awaiting_rubric')
-        return {
-          applicants,
-          ranking,
-          names: new Map<string, string>(),
-          duplicates,
-          bulkActions,
-          interviews,
-          cvs,
-          mayReassess,
-        };
+      // "Re-assess" on a scored row, as evidence's `reassess` authorises (AGENTS.md 1.3).
+      const base = { applicants, ranking, duplicates, bulkActions, interviews, cvs, mayReassess: mayAct(ctx) };
+      if (ranking.status === 'awaiting_rubric') return { ...base, names: new Map<string, string>() };
       // Read only after listRanking authorised the job. The ranking is on the approved version; names from another
       // version are never shown against it.
       const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, jobId);
@@ -155,7 +148,7 @@ export async function loadRanking(jobId: string): Promise<RankingData | 'notFoun
             .filter((p) => p.status === 'ready')
             .map(({ id, name, candidateIds }) => ({ id, name, candidateIds }))
         : [];
-      return { applicants, ranking, names, duplicates, bulkActions, packs, interviews, cvs, mayReassess };
+      return { ...base, ranking, names, packs };
     });
     if (!result) return null;
     const { applicants, ranking, names, duplicates, bulkActions, interviews, cvs, mayReassess } = result.value;

@@ -255,7 +255,8 @@ test('Scenario: "Re-assess" on a scored row, by keyboard, queues a new assessmen
   page,
 }) => {
   await openRanking(page);
-  // Only Sara and Daniel (scored by the refresh scenario) are scored; an admin gets the action on each.
+  // Sara, and Daniel, whom "The ranking and an open profile refresh on their own…" scored above (serial): an admin
+  // gets the action on each.
   await expect(table(page).getByRole('button', { name: /^Re-assess / })).toHaveCount(2);
   await row(page, 'Sara Al Qahtani').getByRole('button', { name: "Re-assess Sara Al Qahtani's evidence" }).focus();
   await page.keyboard.press('Enter');

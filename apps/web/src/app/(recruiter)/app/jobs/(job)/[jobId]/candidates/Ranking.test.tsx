@@ -913,15 +913,49 @@ describe('Feature: CV reading status (AIV-P1-165 §7)', () => {
     const button = screen.getByRole('button', { name: "Re-assess Sara Al Qahtani's evidence" });
     await userEvent.click(button);
     expect(fake.retry).toHaveBeenCalledWith(reassess);
-    expect(screen.getByText('This could not be re-assessed. Reload the page.')).toBeTruthy();
+    expect(await screen.findByText('This could not be re-assessed. Reload the page.')).toBeTruthy();
     expect(screen.queryByText(/^Assessing the evidence again/)).toBeNull();
 
     fake.retry.mockResolvedValueOnce({ ok: true });
     button.focus();
     await userEvent.keyboard('{Enter}');
-    expect(screen.getByText(/^Assessing the evidence again/)).toBeTruthy();
+    expect(await screen.findByText(/^Assessing the evidence again/)).toBeTruthy();
     // The score stays where it was until the new assessment lands.
     expect(screen.getByText(/68 of 100/)).toBeTruthy();
+  });
+
+  // mutation check: useLiveRefresh(false) in useCvRetryController -> this test failed (no refresh after re-assess);
+  // compared nothing with `scoredAt` -> this test failed (the line stayed after the new score)
+  it('after "Re-assess" the page refreshes itself until the new score lands, then the line goes and it stops', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const before = { ...nine[0], reassess: { kind: 'reassess', candidateId: 'p1', jobId: JOB } } as CandidateRow;
+      fake.retry.mockResolvedValueOnce({ ok: true });
+      const view = showRanking([before]);
+      await user.click(screen.getByRole('button', { name: "Re-assess Sara Al Qahtani's evidence" }));
+      expect(await screen.findByText(/^Assessing the evidence again/)).toBeTruthy();
+      fake.refresh.mockClear();
+      act(() => vi.advanceTimersByTime(5000));
+      // At least once: the clock also moves with real time, so a loaded runner may tick twice.
+      expect(fake.refresh).toHaveBeenCalled();
+
+      const after = {
+        ...before,
+        score: before.score && { ...before.score, assessedAt: new Date('2026-11-30T08:00Z') },
+      };
+      view.rerender(
+        <IntlProvider {...intl}>
+          <Ranking jobId={JOB} awaitingRubric={false} rows={[after]} bulkActions={[]} />
+        </IntlProvider>,
+      );
+      expect(screen.queryByText(/^Assessing the evidence again/)).toBeNull();
+      fake.refresh.mockClear();
+      act(() => vi.advanceTimersByTime(20_000));
+      expect(fake.refresh).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // mutation check: useLiveRefresh(true) -> this test failed (refreshed with nothing in progress); useLiveRefresh(false) ->

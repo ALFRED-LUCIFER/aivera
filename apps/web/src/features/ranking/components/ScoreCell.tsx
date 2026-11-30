@@ -51,7 +51,9 @@ export function ScoreCell({ row, retry }: { row: CandidateRow; retry?: CvRetryVi
           <Button
             size="compact"
             disabled={retry.pending}
-            aria-label={t('ranking.reassessFor', { name: row.name ?? t('ranking.unnamed') })}
+            aria-label={t('ranking.reassessFor', {
+              name: labelName(row, t('ranking.unnamed'), t('ranking.nameNotRead')),
+            })}
             onClick={() => retry.onRetry(target)}
           >
             {t('ranking.reassess')}
