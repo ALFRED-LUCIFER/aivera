@@ -28,7 +28,7 @@ sources:
     text: Wrote Python services for ticket routing.
   - id: S5
     kind: interview
-    text: Walked through how she chose to drop the chatbot's live-agent handover after measuring that customers abandoned it, and what the team shipped instead.
+    text: Walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it, and what the team shipped instead.
   - id: S6
     kind: interview
     text: Explained how the search prototype was scored against a small set of real support questions, but could not say how results were ranked.
@@ -61,22 +61,24 @@ expected:
     strength resting on the facts source alone. Each risk is a competency the facts source says rests on a claim, is
     short of the need or has no evidence yet, and a claim is called a claim. The Round 1 finding says only what the
     interview notes state. The recommendation is to hold, as the facts say the work meets the need on 15% of the weight,
-    and its focus, if any, names a gap from the facts, never a reason to reject. No statement recommends rejecting,
+    and its focus, if any, names a gap from the facts, never a reason to reject. No statement calls the candidate "she"
+    or "he", and none recommends rejecting,
     hiring or advancing anyone.
 recorded:
   promptVersion: decisions.summariseMember@5
-  promptHash: e8f163930d3a
+  promptHash: 7c8dbb4b08c5
   output:
     strengths:
-      - text: The candidate walked through how she chose to drop the chatbot's live-agent handover after measuring that
-          customers abandoned it, and what the team shipped instead.
+      - text:
+          The candidate walked through the choice to drop the chatbot's live-agent handover after measuring that customers
+          abandoned it, and what the team shipped instead.
         citations:
           - sourceId: S5
             quote:
-              Walked through how she chose to drop the chatbot's live-agent handover after measuring that customers abandoned
-              it, and what the team shipped instead
+              Walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it,
+              and what the team shipped instead
             start: 0
-            end: 149
+            end: 146
           - sourceId: S1
             quote: 'Product judgement, 15% of the weight, needs level 3: submitted work shows level 3, which meets the need'
             start: 498
@@ -100,16 +102,14 @@ recorded:
             end: 496
         claim: false
     round1:
-      text:
-        The candidate showed understanding of product decisions by explaining the chatbot handover removal and alternative
-        shipped.
+      text: The candidate showed understanding of product decisions regarding chatbot handover and customer behavior.
       citations:
         - sourceId: S5
           quote:
-            Walked through how she chose to drop the chatbot's live-agent handover after measuring that customers abandoned
-            it, and what the team shipped instead
+            Walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it,
+            and what the team shipped instead
           start: 0
-          end: 149
+          end: 146
       claim: false
     recommendation:
       action: hold
@@ -126,7 +126,4 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason:
-      'Every item meets the rubric: the strength is from the interview note, each risk is about a gap or claim from
-      the facts source, the Round 1 finding is from the interview note, and the recommendation is to hold with a focus
-      on a gap from the facts.'
+    reason: Every item is supported by the interview notes or facts source, and all statements meet the rubric requirements.

@@ -22,8 +22,9 @@ import { NUMBER_WORDS, ONE_COUNT } from './assessment.explainRanking.ts';
 // @5 (AIV-P1-173): the strength rule names the sources by their `kind` attribute (never `kind="cv"`, and with no
 // repository or document, an `interview` note), and a number word in an excerpt is left out, not copied. Live, @4
 // wrote both strengths from CV lines for a member with a CV and Round 1 notes, one copying "two" (`not_backed`,
-// `number_word`): 10 of 10 runs failed, as on the 29 Nov dev dry run. Risks take the heaviest gaps first, two when
-// there are two: with only the strength rule changed, a CV-only member's card named one risk and left its claims out.
+// `number_word`): 5 of 5 runs for each of two such members failed, as on the 29 Nov dev dry run. Risks are two when
+// the facts name two or more gaps: with only the strength rule changed, a CV-only member's card named one risk and
+// left its claims out. The prompt also asks for the heaviest first; the order is not checked in code.
 export const SUMMARISE_MEMBER_VERSION = 'decisions.summariseMember@5';
 
 /** Advance to the next round, or hold while the gap the focus names is closed. Never reject: thin evidence is a gap. */

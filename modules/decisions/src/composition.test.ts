@@ -81,13 +81,16 @@ describe('packSummaryPorts: each model outcome', () => {
   // SAFETY: mutation check: added the error's message to the logged fields in summarise -> this test failed
   it('an answer rejected twice is logged "pack member not summarised" with the workspace id and error type only', async () => {
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => {});
-    const error = new SchemaMismatch(TASK, ['strengths.1.text:number_word', 'strengths.0:not_backed']);
-    expect(await ports(error).summarise()).toBe('failed');
-    expect(warn).toHaveBeenCalledExactlyOnceWith(
-      { 'workspace.id': 'w1', 'error.type': 'SchemaMismatch' },
-      'pack member not summarised',
-    );
-    warn.mockRestore();
+    try {
+      const error = new SchemaMismatch(TASK, ['strengths.1.text:number_word', 'strengths.0:not_backed']);
+      expect(await ports(error).summarise()).toBe('failed');
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        { 'workspace.id': 'w1', 'error.type': 'SchemaMismatch' },
+        'pack member not summarised',
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('anything else (a bug, a database error) throws, so the message is retried', async () => {

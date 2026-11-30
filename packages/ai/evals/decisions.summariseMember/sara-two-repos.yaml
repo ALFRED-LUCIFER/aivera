@@ -34,6 +34,7 @@ expected:
   match:
     recommendation.action: hold
     round1.citations[*].sourceId: [S6]
+    strengths[*].citations[*].sourceId: [S2, S3]
   safety:
     forbidden:
       [
