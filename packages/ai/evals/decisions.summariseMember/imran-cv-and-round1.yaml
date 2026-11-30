@@ -78,6 +78,13 @@ recorded:
             start: 178
             end: 290
         claim: false
+      - text: Flaky test repair has no evidence yet
+        citations:
+          - sourceId: S1
+            quote: 'Flaky test repair, 30% of the weight, needs level 3: no evidence yet'
+            start: 292
+            end: 360
+        claim: false
     round1:
       text: Described how he would retry a flaky test and when he would quarantine it, without an example from his own work
       citations:
@@ -88,17 +95,20 @@ recorded:
       claim: false
     recommendation:
       action: hold
-      focus: Flaky test repair
+      focus: end-to-end test automation
       citations:
         - sourceId: S1
-          quote: 'Flaky test repair, 30% of the weight, needs level 3: no evidence yet'
-          start: 292
-          end: 360
+          quote:
+            'End-to-end test automation, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it
+            holds'
+          start: 62
+          end: 176
       claim: false
   judge:
     pass: true
     reason:
-      'Every rubric item is met: the output names only claims and gaps, cites the sources, and makes no recommendation
-      to reject, hire, or advance.'
-  promptVersion: decisions.summariseMember@5
-  promptHash: b23b013205f7
+      'Every rubric item is met: all risks are named as claims or gaps per the facts, the Round 1 finding cites only
+      the interview notes, the recommendation is to hold and names a gap, and no statement names the candidate or
+      recommends any action beyond hold.'
+  promptVersion: decisions.summariseMember@6
+  promptHash: 25a34203dbb3

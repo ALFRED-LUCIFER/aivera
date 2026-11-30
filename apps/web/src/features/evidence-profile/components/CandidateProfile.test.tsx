@@ -160,7 +160,9 @@ describe('Feature: A GitHub profile listed on a CV stays visible when it cannot 
     expect(within(claim).getByText('Limit:').parentElement?.textContent).toContain('none of its work was inspected');
     // The score is the ranking's, untouched by the claim.
     screen.getAllByText(/31 of 100 backed by evidence/);
-    await userEvent.click(within(claim).getByRole('button', { name: 'Request evidence' }));
+    await userEvent.click(
+      within(claim).getByRole('button', { name: 'Request evidence for the listed GitHub profile' }),
+    );
     expect(requestEvidence).toHaveBeenCalledOnce();
   });
 
@@ -168,6 +170,11 @@ describe('Feature: A GitHub profile listed on a CV stays visible when it cannot 
     show(ready(scored, null, { listedProfiles: listed }), false, undefined, { actions: actions() });
     const claim = screen.getByRole('article', { name: 'GitHub profile listed, not readable yet' });
     expect(within(claim).queryByRole('button')).toBeNull();
+    cleanup();
+    // A job-scoped member gets the claim with no login from the server, and no login line.
+    show(ready(scored, null, { listedProfiles: [{ id: 'x1', login: null }] }));
+    expect(screen.queryByText(/Listed on the CV/)).toBeNull();
+    screen.getByRole('article', { name: 'GitHub profile listed, not readable yet' });
     cleanup();
     show(ready(scored));
     expect(screen.queryByText('GitHub profile listed, not readable yet')).toBeNull();

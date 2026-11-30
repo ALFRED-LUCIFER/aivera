@@ -177,6 +177,17 @@ describe('loadProfile: the CV while it is read (AIV-P1-165 §7, §11)', () => {
     expect(await loadProfile(SARA, JOB)).toMatchObject({ listedProfiles: [claim] });
     expect(fake.listed).toHaveBeenCalledWith(ctx, SARA, JOB);
   });
+
+  // SAFETY: mutation check: passed the claims through unchanged for every role -> both rows failed (the login reached them)
+  it.each(['hiring_owner', 'interviewer'])(
+    'a %s sees the listed-profile claim without its login (AGENTS.md 1.9)',
+    async (role) => {
+      unscored();
+      ctx.role = role;
+      fake.listed.mockResolvedValue([{ id: 'x1', login: 'maria-santos-credalent-example' }]);
+      expect(await loadProfile(SARA, JOB)).toMatchObject({ listedProfiles: [{ id: 'x1', login: null }] });
+    },
+  );
 });
 
 describe('loadProfile', () => {

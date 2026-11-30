@@ -2625,7 +2625,7 @@ describe('Feature: Decision pack summaries', () => {
     ).toContainEqual([`strengths.${card.strengths.length}`, 'not_backed']);
   });
 
-  // AIV-P2-093: the facts list open gaps heaviest first; a card names the heaviest, ties in any order.
+  // AIV-P2-093: every open gap the facts list is a risk on the card, so the heaviest is never left off.
   const imran = {
     ...sara(),
     sources: [
@@ -2641,11 +2641,11 @@ describe('Feature: Decision pack summaries', () => {
       },
     ],
   };
-  // SAFETY: mutation check: removed the gap_skipped check from schemaFor -> the three refused rows parsed
+  // SAFETY: mutation check: removed the gap_skipped check from schemaFor -> the five refused rows parsed
   it.each([
-    [['End-to-end test automation', 'API and contract testing'], true],
-    [['End-to-end test automation', 'Flaky test repair'], true],
-    [['End-to-end test automation'], true],
+    [['End-to-end test automation', 'API and contract testing', 'Flaky test repair'], true],
+    [['End-to-end test automation', 'API and contract testing'], false],
+    [['End-to-end test automation'], false],
     [['API and contract testing', 'Flaky test repair'], false],
     [['Flaky test repair'], false],
     [[], false],
@@ -2656,6 +2656,14 @@ describe('Feature: Decision pack summaries', () => {
       expect(result.error?.issues.map((i) => (i as { params?: { reason?: string } }).params?.reason)).toContain(
         'gap_skipped',
       );
+  });
+
+  // SAFETY: mutation check: matched gap names in the risk text only again -> this test failed (gap_skipped)
+  it('a risk naming the heaviest gap in other words still names it by the facts line it cites', () => {
+    const line = 'End-to-end test automation, 40% of the weight, needs level 4';
+    const card = withRisks('API and contract testing', 'Flaky test repair');
+    const shortened = { text: 'End-to-end coverage rests on a claim.', citations: [{ sourceId: 'S1', quote: line }] };
+    expect(parseCard({ ...card, risks: [shortened, ...card.risks] }, imran).success).toBe(true);
   });
 
   it('the recommendation is advance or hold only: never reject', () => {

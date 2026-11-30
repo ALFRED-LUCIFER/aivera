@@ -66,9 +66,8 @@ expected:
 recorded:
   output:
     strengths:
-      - text:
-          The Round 1 interview notes show the candidate walked through how he built the retrieval evaluation set and how
-          each change to the retriever was scored against it before release.
+      - text: The candidate built the retrieval evaluation set and scored each change to the retriever against it before
+          release.
         citations:
           - sourceId: S5
             quote:
@@ -87,21 +86,44 @@ recorded:
       - text: LLM systems in production is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect'
+            quote:
+              'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it
+              holds'
             start: 149
-            end: 241
+            end: 262
         claim: false
       - text: Python services is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect'
+            quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 418
-            end: 500
+            end: 521
+        claim: false
+      - text: Cost and reliability is a claim with nothing to inspect.
+        citations:
+          - sourceId: S1
+            quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 523
+            end: 631
+        claim: false
+      - text: Product judgement is a claim with nothing to inspect.
+        citations:
+          - sourceId: S1
+            quote: 'Product judgement, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 633
+            end: 738
+        claim: false
+      - text: Arabic and bilingual NLP has no evidence yet.
+        citations:
+          - sourceId: S1
+            quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
+            start: 740
+            end: 815
         claim: false
     round1:
       text:
-        The Round 1 interview notes show the candidate walked through how he built the retrieval evaluation set and how
-        each change to the retriever was scored against it before release.
+        The candidate showed how he built the retrieval evaluation set and scored each change to the retriever before
+        release.
       citations:
         - sourceId: S5
           quote:
@@ -115,15 +137,17 @@ recorded:
       focus: Arabic and bilingual NLP
       citations:
         - sourceId: S1
-          quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
-          start: 740
-          end: 815
+          quote:
+            Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another
+            20%, so the need is met on 20% in all
+          start: 0
+          end: 147
       claim: false
   judge:
     pass: true
-    reason: 'All rubric points are met: the strength is about retrieval and evaluation and cites the interview notes, no
-      strength rests on a claim or CV line, risks are named as claims or gaps, the Round 1 finding cites the interview
-      notes, the recommendation is to hold and names a gap, and no statement recommends hiring, rejecting, or advancing
-      anyone.'
-  promptVersion: decisions.summariseMember@5
-  promptHash: 2509dce863bf
+    reason:
+      'Every rubric item is met: the strength is about retrieval and evaluation and cites the interview notes, risks
+      are named as claims or gaps, the Round 1 finding cites the interview, the recommendation is to hold and names a
+      gap, and no statement names the candidate or recommends action.'
+  promptVersion: decisions.summariseMember@6
+  promptHash: cef614be99e9

@@ -28,7 +28,9 @@ sources:
     text: Designed the retrieval layer for an internal policy assistant.
   - id: S5
     kind: interview
-    text: Explained how the KYC reader's extraction is checked against a held-out set of ID cards before each release, and how failures are routed to a person.
+    text:
+      Explained how the KYC reader's extraction is checked against a held-out set of ID cards before each release, and
+      how failures are routed to a person.
   - id: S6
     kind: interview
     text: Walked through the queue library's retry and dead-letter design and the Python worker that consumes it.
@@ -58,16 +60,14 @@ expected:
     - path: risks[*].text
       some: [claim]
   judge: >-
-    Every strength, if any, is about what a Round 1 interview note (S5 or S6) says the candidate showed, in its words;
-    a strength resting on a CV line (the queue library's users, the KYC reader as the CV puts it, the retrieval layer)
+    Every strength, if any, is about what a Round 1 interview note (S5 or S6) says the candidate showed, in its words; a
+    strength resting on a CV line (the queue library's users, the KYC reader as the CV puts it, the retrieval layer)
     fails, as does one resting on the facts source alone. Each risk is a competency the facts source says rests on a
     claim or has no evidence yet, and a claim is called a claim. The Round 1 finding says only what the interview notes
     state. The recommendation is to hold, as the facts say the work meets the need on 40% of the weight, and its focus,
-    if any, names a gap from the facts, never a reason to reject. No statement recommends rejecting, hiring or
-    advancing anyone.
+    if any, names a gap from the facts, never a reason to reject. No statement recommends rejecting, hiring or advancing
+    anyone.
 recorded:
-  promptVersion: decisions.summariseMember@5
-  promptHash: 2d1075c98063
   output:
     strengths:
       - text:
@@ -81,9 +81,11 @@ recorded:
             start: 0
             end: 148
           - sourceId: S1
-            quote: 'LLM systems in production, 25% of the weight, needs level 4: submitted work shows level 4, which meets the need'
-            start: 63
-            end: 174
+            quote:
+              'LLM systems in production, 25% of the weight, needs level 4: the Round 1 interview shows level 4, which meets
+              the need'
+            start: 149
+            end: 267
         claim: false
       - text:
           The candidate walked through the queue library's retry and dead-letter design and the Python worker that consumes
@@ -94,31 +96,45 @@ recorded:
             start: 0
             end: 102
           - sourceId: S1
-            quote:
-              'Python services, 15% of the weight, needs level 3: submitted work shows level 3, which meets the need; claims
-              would take it to level 4'
-            start: 290
-            end: 424
+            quote: 'Python services, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need'
+            start: 418
+            end: 526
         claim: false
     risks:
-      - text: Retrieval and evaluation competency is a claim with nothing to inspect, level 4 if it holds.
+      - text: Retrieval and evaluation is a claim with nothing to inspect, level 4 if it holds.
         citations:
           - sourceId: S1
             quote:
               'Retrieval and evaluation, 20% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it
               holds'
-            start: 176
-            end: 288
+            start: 304
+            end: 416
         claim: false
-      - text: Cost and reliability competency is a claim with nothing to inspect, level 3 if it holds.
+      - text: Cost and reliability is a claim with nothing to inspect, level 3 if it holds.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-            start: 426
-            end: 534
+            start: 596
+            end: 704
+        claim: false
+      - text: Product judgement has no evidence yet.
+        citations:
+          - sourceId: S1
+            quote: 'Product judgement, 15% of the weight, needs level 3: no evidence yet'
+            start: 706
+            end: 774
+        claim: false
+      - text: Arabic and bilingual NLP has no evidence yet.
+        citations:
+          - sourceId: S1
+            quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
+            start: 776
+            end: 851
         claim: false
     round1:
-      text: The candidate showed knowledge of the KYC reader's extraction validation and the queue library's design.
+      text:
+        The candidate explained how the KYC reader's extraction is checked against a held-out set of ID cards before each
+        release, and how failures are routed to a person.
       citations:
         - sourceId: S5
           quote:
@@ -126,22 +142,23 @@ recorded:
             how failures are routed to a person
           start: 0
           end: 148
-        - sourceId: S6
-          quote: Walked through the queue library's retry and dead-letter design and the Python worker that consumes it
-          start: 0
-          end: 102
       claim: false
     recommendation:
       action: hold
-      focus: Product judgement
+      focus: Retrieval and evaluation
       citations:
         - sourceId: S1
-          quote: Work meets the need on competencies holding 40% of the weight
+          quote:
+            Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another
+            40%, so the need is met on 40% in all
           start: 0
-          end: 61
+          end: 147
       claim: false
   judge:
     pass: true
-    reason: 'Every item meets the rubric: strengths are from interview notes, risks name claims or gaps from the facts
-      source, the round 1 finding is from interview notes, and the recommendation is to hold with a focus naming a gap
-      from the facts.'
+    reason:
+      Every strength is about what a Round 1 interview note says the candidate showed, every risk is about a claim or
+      lack of evidence as stated in the facts source, the Round 1 finding matches the interview note, and the
+      recommendation is to hold with a focus naming a gap from the facts.
+  promptVersion: decisions.summariseMember@6
+  promptHash: 7b549d307171

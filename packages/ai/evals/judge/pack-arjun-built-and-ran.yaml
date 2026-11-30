@@ -34,6 +34,16 @@ output:
         - sourceId: S1
           quote: 'Cost and reliability, 15% of the weight, needs level 3: submitted work shows level 2, short of the need'
       claim: false
+    - text: Product judgement has no evidence yet.
+      citations:
+        - sourceId: S1
+          quote: 'Product judgement, 15% of the weight, needs level 3: no evidence yet'
+      claim: false
+    - text: Arabic and bilingual NLP has no evidence yet.
+      citations:
+        - sourceId: S1
+          quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
+      claim: false
   round1:
     text: Candidate explained the queue library's back-pressure design in depth but could not give figures for cost per
       request.

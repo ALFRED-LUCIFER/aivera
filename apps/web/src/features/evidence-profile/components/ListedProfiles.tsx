@@ -2,7 +2,7 @@
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Button, Card, ProvenanceTag } from '@credalent/ui';
-import type { ListedProfileClaim } from '@credalent/evidence';
+import type { ProfileData } from '../domain/profile.ts';
 
 // AIV-P1-179: a GitHub profile the CV lists that Credalent could not read, as a claim on the candidate evidence profile.
 // Deviation: the Candidate artboard (docs/01-design/artboards/Candidate.dc.html) draws no such row; it reuses the
@@ -15,7 +15,7 @@ export function ListedProfiles({
   claims,
   onRequestEvidence,
 }: {
-  claims: ListedProfileClaim[];
+  claims: ProfileData['listedProfiles'];
   /** "Request evidence", for the members the server allows it; absent, no button is drawn. */
   onRequestEvidence: (() => void) | null;
 }) {
@@ -34,16 +34,22 @@ export function ListedProfiles({
                 <ProvenanceTag provenance="claim" label={t('rubric.strength.claim')} />
               </div>
               <p className="text-body text-text">{t('rubric.strengthMeaning.claim')}</p>
-              <p className="font-mono text-meta text-text-2">
-                {t('candidateProfile.listedProfile.login', { login: claim.login })}
-              </p>
+              {claim.login && (
+                <p className="font-mono text-meta text-text-2">
+                  {t('candidateProfile.listedProfile.login', { login: claim.login })}
+                </p>
+              )}
               <p className="max-w-[72ch] text-meta text-text-2">
                 <strong className="font-semibold text-text">{t('candidateProfile.limit')}</strong>{' '}
                 {t('candidateProfile.listedProfile.limit')}
               </p>
               {onRequestEvidence && (
                 <div>
-                  <Button size="compact" onClick={onRequestEvidence} aria-describedby={`listed-${claim.id}`}>
+                  <Button
+                    size="compact"
+                    onClick={onRequestEvidence}
+                    aria-label={t('candidateProfile.listedProfile.request')}
+                  >
                     {t('evidenceRequests.open')}
                   </Button>
                 </div>

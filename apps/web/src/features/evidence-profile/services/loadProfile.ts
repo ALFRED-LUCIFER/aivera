@@ -77,7 +77,7 @@ export async function loadProfile(
       canRename: seesFiles,
       canRequestEvidence: seesFiles,
       uncitedLinkCount,
-      listedProfiles,
+      listedProfiles: listedProfiles.map((claim) => (seesFiles ? claim : { ...claim, login: null })),
     };
     const none = { explanation: null, competencies: [], needs: [], notes: [] };
     const cv = (rubricApproved: boolean) => (status ? cvView(status, { jobId: job, rubricApproved }, seesFiles) : null);

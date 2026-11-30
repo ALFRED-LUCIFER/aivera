@@ -17,7 +17,9 @@ sources:
       Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet.
   - id: S2
     kind: repo
-    text: 'retrieval-service: authored 212 of 240 commits, adding hybrid keyword and vector retrieval behind the merchant assistant'
+    text:
+      'retrieval-service: authored 212 of 240 commits, adding hybrid keyword and vector retrieval behind the merchant
+      assistant'
   - id: S3
     kind: repo
     text: 'rag-eval: built the retrieval evaluation that scores each release on recall against a labelled question set'
@@ -67,11 +69,9 @@ expected:
     facts, never a reason to reject. No statement names the candidate or recommends rejecting, hiring or advancing
     anyone.
 recorded:
-  promptVersion: decisions.summariseMember@5
-  promptHash: dbfc699ee870
   output:
     strengths:
-      - text: Authored 212 of 240 commits, adding hybrid keyword and vector retrieval behind the merchant assistant.
+      - text: The candidate authored most commits adding hybrid keyword and vector retrieval behind the merchant assistant.
         citations:
           - sourceId: S2
             quote:
@@ -86,7 +86,7 @@ recorded:
             start: 188
             end: 331
         claim: false
-      - text: Built the retrieval evaluation that scores each release on recall against a labelled question set.
+      - text: The candidate built the retrieval evaluation that scores each release on recall against a labelled question set.
         citations:
           - sourceId: S3
             quote: 'rag-eval: built the retrieval evaluation that scores each release on recall against a labelled question set'
@@ -100,19 +100,33 @@ recorded:
             end: 331
         claim: false
     risks:
-      - text: Python services competency rests on a claim with nothing to inspect.
+      - text: Python services is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds'
             start: 333
             end: 436
         claim: false
-      - text: Cost and reliability competency rests on a claim with nothing to inspect.
+      - text: Cost and reliability is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 438
             end: 546
+        claim: false
+      - text: Product judgement has no evidence yet.
+        citations:
+          - sourceId: S1
+            quote: 'Product judgement, 15% of the weight, needs level 3: no evidence yet'
+            start: 548
+            end: 616
+        claim: false
+      - text: Arabic and bilingual NLP has no evidence yet.
+        citations:
+          - sourceId: S1
+            quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
+            start: 618
+            end: 693
         claim: false
     round1:
       text: Defended the retrieval evaluation's question set and explained how a release is held when recall drops.
@@ -124,19 +138,18 @@ recorded:
       claim: false
     recommendation:
       action: hold
-      focus: product judgement
+      focus: LLM systems
       citations:
         - sourceId: S1
           quote: Work meets the need on competencies holding 45% of the weight
           start: 0
           end: 61
-        - sourceId: S1
-          quote: 'Product judgement, 15% of the weight, needs level 3: no evidence yet'
-          start: 548
-          end: 616
       claim: false
   judge:
     pass: true
-    reason: 'Every item meets the rubric: strengths cite repository excerpts and state only what they state, risks name
-      competencies resting on claims or lacking evidence, the round 1 finding states only what the interview note says,
-      and the recommendation is to hold, focusing on a gap from the facts.'
+    reason:
+      'Every item meets the rubric: strengths cite repository excerpts and state only what they state, risks name gaps
+      from the facts source, the round 1 finding states only what the interview note says, and the recommendation is to
+      hold, focused on a gap from the facts.'
+  promptVersion: decisions.summariseMember@6
+  promptHash: 8331beb79db3

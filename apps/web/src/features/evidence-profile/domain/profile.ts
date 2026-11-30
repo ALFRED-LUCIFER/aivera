@@ -62,7 +62,7 @@ export type ProfileData = {
   uncitedLinkCount: number;
   /**
    * GitHub profiles the CV lists that could not be read (AIV-P1-179): claims, counting zero. The login is shown on
-   * this page only (AGENTS.md 1.2).
+   * this page only (AGENTS.md 1.2), and null for a job-scoped member, who sees summaries, not the CV's details (1.9).
    */
-  listedProfiles: ListedProfileClaim[];
+  listedProfiles: (Omit<ListedProfileClaim, 'login'> & { login: string | null })[];
 };

@@ -440,7 +440,7 @@ for (const theme of themes)
     expect(page.url()).not.toContain('maria-santos');
     await expectAccessible(page);
 
-    const request = claim.getByRole('button', { name: 'Request evidence' });
+    const request = claim.getByRole('button', { name: 'Request evidence for the listed GitHub profile' });
     await page.getByRole('link', { name: 'Back to the Senior AI Engineer ranking' }).focus();
     for (let i = 0; i < 60 && !(await request.evaluate((el) => el === document.activeElement)); i++)
       await page.keyboard.press('Tab');

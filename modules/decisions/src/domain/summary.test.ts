@@ -143,6 +143,15 @@ describe('Scenario Outline: the facts line names what backs a proven level and i
     expect(facts(apiItems)[2]).toBe(`API and contract testing, 30% of the weight, needs level 3: ${line}`);
   });
 
+  // SAFETY: mutation check: counted any level with no work item as the interview's again -> this test failed
+  it('a level whose item is gone and that has no Round 1 note is neither work nor the interview', () => {
+    const [gone] = sourcesOf([competency('flaky', 100, 3, 3, [id(99)])], QA, qa);
+    expect(gone?.text.split('\n')).toEqual([
+      'Work meets the need on competencies holding 0% of the weight.',
+      'Flaky test repair, 100% of the weight, needs level 3: level 3 is on record, which meets the need; no inspected work is available for it.',
+    ]);
+  });
+
   it('the share line counts an interview-backed level apart, never as work', () => {
     expect(facts([INTERVIEW])[0]).toBe(
       'Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 30%, so the need is met on 30% in all.',

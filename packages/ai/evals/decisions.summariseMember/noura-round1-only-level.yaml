@@ -53,8 +53,8 @@ recorded:
   output:
     strengths:
       - text:
-          The Round 1 interview notes show the candidate walked through a contract test that caught a breaking change in an
-          orders API before release, and how she versioned the contract.
+          The candidate walked through a contract test that caught a breaking change in an orders API before release, and
+          how she versioned the contract.
         citations:
           - sourceId: S3
             quote:
@@ -87,7 +87,9 @@ recorded:
             end: 487
         claim: false
     round1:
-      text: The Round 1 interview notes the candidate demonstrated knowledge of contract testing and versioning.
+      text:
+        The candidate walked through a contract test that caught a breaking change in an orders API before release, and
+        how she versioned the contract.
       citations:
         - sourceId: S3
           quote:
@@ -98,7 +100,7 @@ recorded:
       claim: false
     recommendation:
       action: hold
-      focus: End-to-end test automation
+      focus: end-to-end test automation
       citations:
         - sourceId: S1
           quote:
@@ -115,9 +117,10 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason: 'Every rubric item is met: strengths cite only the Round 1 interview notes for API and contract testing,
-      end-to-end test automation is named as a claim among risks, the Round 1 finding cites the interview notes, the
-      recommendation is to hold and its focus names a gap, and no statement names the candidate or recommends rejecting,
-      hiring, or advancing anyone.'
-  promptVersion: decisions.summariseMember@5
-  promptHash: 8dd524a6f91f
+    reason:
+      'Every rubric item is met: strengths cite only the interview notes for API and contract testing, end-to-end test
+      automation is named as a claim among risks, the Round 1 finding cites the interview notes, the recommendation is
+      to hold and its focus names a gap, and no statement names the candidate or recommends rejecting, hiring, or
+      advancing.'
+  promptVersion: decisions.summariseMember@6
+  promptHash: 28543f6fbea2

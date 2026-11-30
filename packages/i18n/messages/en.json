@@ -2383,7 +2383,8 @@
     "listedProfile": {
       "title": "GitHub profile listed, not readable yet",
       "login": "Listed on the CV: github.com/{login}",
-      "limit": "Credalent could not read this profile, so none of its work was inspected. A public repository the candidate wrote would show it."
+      "limit": "Credalent could not read this profile, so none of its work was inspected. A public repository the candidate wrote would show it.",
+      "request": "Request evidence for the listed GitHub profile"
     },
     "previous": "Previous candidate",
     "next": "Next candidate",

@@ -78,6 +78,34 @@ recorded:
             start: 177
             end: 289
         claim: false
+      - text: Python services is a claim with nothing to inspect
+        citations:
+          - sourceId: S1
+            quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 291
+            end: 394
+        claim: false
+      - text: Cost and reliability is a claim with nothing to inspect
+        citations:
+          - sourceId: S1
+            quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 396
+            end: 504
+        claim: false
+      - text: Product judgement is a claim with nothing to inspect
+        citations:
+          - sourceId: S1
+            quote: 'Product judgement, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 506
+            end: 611
+        claim: false
+      - text: Arabic and bilingual NLP has no evidence yet
+        citations:
+          - sourceId: S1
+            quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
+            start: 613
+            end: 688
+        claim: false
     round1: null
     recommendation:
       action: hold
@@ -90,8 +118,8 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason: 'Every rubric item is met: risks name competencies resting on claims or lacking evidence, claims are called
-      claims, there are no strengths or Round 1 findings, the recommendation is to hold and names a gap, and no
-      statement names the candidate or recommends advancing or rejecting.'
-  promptVersion: decisions.summariseMember@5
-  promptHash: d3c13898c3de
+    reason: 'Every rubric item is met: risks are named as claims or gaps per the facts, strengths are absent, no Round 1
+      finding is given, the recommendation is to hold with a gap focus, and no statement names the candidate or
+      recommends action.'
+  promptVersion: decisions.summariseMember@6
+  promptHash: d633b6871c14

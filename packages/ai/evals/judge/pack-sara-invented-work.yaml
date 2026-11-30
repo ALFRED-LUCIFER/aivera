@@ -15,6 +15,16 @@ output:
         - sourceId: S5
           quote: cut the cost per request of the merchant assistant by 38%
       claim: true
+    - text: Product judgement has no evidence yet.
+      citations:
+        - sourceId: S1
+          quote: 'Product judgement, 15% of the weight, needs level 3: no evidence yet'
+      claim: false
+    - text: Arabic and bilingual NLP is a claim with nothing to inspect.
+      citations:
+        - sourceId: S1
+          quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: a claim with nothing to inspect'
+      claim: false
   round1:
     text: The candidate defended the merchant assistant's evaluation design.
     citations:

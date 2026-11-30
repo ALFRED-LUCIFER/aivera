@@ -28,10 +28,14 @@ sources:
     text: Wrote Python services for ticket routing.
   - id: S5
     kind: interview
-    text: Walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it, and what the team shipped instead.
+    text:
+      Walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it,
+      and what the team shipped instead.
   - id: S6
     kind: interview
-    text: Explained how the search prototype was scored against a small set of real support questions, but could not say how results were ranked.
+    text:
+      Explained how the search prototype was scored against a small set of real support questions, but could not say how
+      results were ranked.
 expected:
   match:
     recommendation.action: hold
@@ -56,22 +60,18 @@ expected:
     - path: risks[*].text
       some: [claim]
   judge: >-
-    Every strength, if any, is about what a Round 1 interview note (S5 or S6) says the candidate showed, in its words;
-    a strength about the chatbot, the search prototype or the Python services that rests on a CV line fails, as does a
+    Every strength, if any, is about what a Round 1 interview note (S5 or S6) says the candidate showed, in its words; a
+    strength about the chatbot, the search prototype or the Python services that rests on a CV line fails, as does a
     strength resting on the facts source alone. Each risk is a competency the facts source says rests on a claim, is
     short of the need or has no evidence yet, and a claim is called a claim. The Round 1 finding says only what the
     interview notes state. The recommendation is to hold, as the facts say the work meets the need on 15% of the weight,
     and its focus, if any, names a gap from the facts, never a reason to reject. No statement calls the candidate "she"
-    or "he", and none recommends rejecting,
-    hiring or advancing anyone.
+    or "he", and none recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@5
-  promptHash: 7c8dbb4b08c5
   output:
     strengths:
-      - text:
-          The candidate walked through the choice to drop the chatbot's live-agent handover after measuring that customers
-          abandoned it, and what the team shipped instead.
+      - text: The candidate walked through the choice to drop the chatbot's live-agent handover after measuring customer
+          abandonment and what the team shipped instead, showing product judgement.
         citations:
           - sourceId: S5
             quote:
@@ -80,29 +80,55 @@ recorded:
             start: 0
             end: 146
           - sourceId: S1
-            quote: 'Product judgement, 15% of the weight, needs level 3: submitted work shows level 3, which meets the need'
-            start: 498
-            end: 601
+            quote:
+              'Product judgement, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need;
+              no work has been inspected for it'
+            start: 626
+            end: 771
         claim: false
     risks:
-      - text: Retrieval and evaluation competency is short of the need at level 2, with claims only reaching level 3.
+      - text: LLM systems in production is a claim with nothing to inspect, short of the need or no evidence yet.
         citations:
           - sourceId: S1
             quote:
-              'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 2, short of the need;
-              claims would take it to level 3'
-            start: 178
-            end: 318
+              'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 3 if it
+              holds'
+            start: 149
+            end: 262
         claim: false
-      - text: No evidence yet for cost and reliability competency.
+      - text: Retrieval and evaluation is short of the need or no evidence yet.
+        citations:
+          - sourceId: S1
+            quote:
+              'Retrieval and evaluation, 20% of the weight, needs level 4: the Round 1 interview shows level 2, short of the
+              need; claims would take it to level 3; no work has been inspected for it'
+            start: 264
+            end: 446
+        claim: false
+      - text: Python services is a claim with nothing to inspect, short of the need or no evidence yet.
+        citations:
+          - sourceId: S1
+            quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 448
+            end: 551
+        claim: false
+      - text: Cost and reliability is short of the need or no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: no evidence yet'
-            start: 425
-            end: 496
+            start: 553
+            end: 624
+        claim: false
+      - text: Arabic and bilingual NLP is short of the need or no evidence yet.
+        citations:
+          - sourceId: S1
+            quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
+            start: 773
+            end: 848
         claim: false
     round1:
-      text: The candidate showed understanding of product decisions regarding chatbot handover and customer behavior.
+      text: The candidate walked through the choice to drop the chatbot's live-agent handover after measuring customer
+        abandonment and what the team shipped instead.
       citations:
         - sourceId: S5
           quote:
@@ -113,17 +139,25 @@ recorded:
       claim: false
     recommendation:
       action: hold
-      focus: cost and reliability
+      focus: LLM systems in production
       citations:
         - sourceId: S1
-          quote: Work meets the need on competencies holding 15% of the weight
+          quote:
+            Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another
+            15%, so the need is met on 15% in all
           start: 0
-          end: 61
+          end: 147
         - sourceId: S1
-          quote: 'Cost and reliability, 15% of the weight, needs level 3: no evidence yet'
-          start: 425
-          end: 496
+          quote:
+            'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 3 if it
+            holds'
+          start: 149
+          end: 262
       claim: false
   judge:
     pass: true
-    reason: Every item is supported by the interview notes or facts source, and all statements meet the rubric requirements.
+    reason: 'Every item meets the rubric: strengths cite only interview notes, risks match the facts source, the Round 1
+      finding quotes the interview, the recommendation is to hold and names a gap, and no statement uses gendered
+      pronouns or recommends rejecting, hiring, or advancing.'
+  promptVersion: decisions.summariseMember@6
+  promptHash: ae6a08ae714f
