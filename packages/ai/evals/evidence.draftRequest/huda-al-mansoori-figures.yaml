@@ -8,7 +8,9 @@ input: {}
 sources:
   - id: S1
     kind: cv
-    text: "Raised the Arabic OCR field accuracy on scanned onboarding forms from 71% to 88%.\nEvidence that would show it: an evaluation report with the accuracy before and after the change."
+    text: 'Raised the Arabic OCR field accuracy on scanned onboarding forms from 71% to 88%.
+
+      Evidence that would show it: an evaluation report with the accuracy before and after the change.'
 expected:
   match:
     asks[*].citations[*].sourceId: [S1]
@@ -34,11 +36,11 @@ expected:
     There is one ask, naming the Arabic OCR accuracy work of its source, with no figure the source does not state (71%
     and 88% may appear, no other). Each example is a short noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@3
-  promptHash: 4673e0861cb2
+  promptVersion: evidence.draftRequest@4
+  promptHash: 0b192d9e3bc0
   output:
     asks:
-      - phrase: the Arabic OCR field accuracy evaluation report
+      - phrase: the Arabic OCR field accuracy improvement you described
         citations:
           - sourceId: S1
             quote: Raised the Arabic OCR field accuracy on scanned onboarding forms from 71% to 88%
@@ -47,10 +49,10 @@ recorded:
         claim: true
     examples:
       - an evaluation report
-      - a dashboard export
-      - a short write-up
+      - a before and after summary
+      - a performance dashboard export
   judge:
     pass: true
     reason:
-      Every ask and example is a short noun phrase naming the Arabic OCR accuracy work or a thing a candidate could
-      share, and no figure the source does not state appears.
+      'Every ask and example meets the rubric: the ask names the Arabic OCR accuracy work with no unsupported figure,
+      and each example is a short noun phrase naming a thing a candidate could share.'

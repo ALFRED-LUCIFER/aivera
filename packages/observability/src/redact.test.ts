@@ -219,6 +219,17 @@ describe('Scenario: URLs lose their query strings', () => {
     expect(exportSpan({}, undefined, 'GET /portal/r?token=abc')?.name).toBe('GET /portal/r');
   });
 
+  // SAFETY: mutation check: removed the err.type copy from redactingLogRecordProcessor -> this test failed
+  it("a log's error.type also exports as err.type, which Azure Monitor keeps on a log (AIV-P1-173)", () => {
+    expect(
+      exportLog({ requestId: '01900000-0000-7000-8000-000000000001', 'error.type': 'SchemaMismatch' })?.attributes,
+    ).toEqual({
+      requestId: '01900000-0000-7000-8000-000000000001',
+      'error.type': 'SchemaMismatch',
+      'err.type': 'SchemaMismatch',
+    });
+  });
+
   it('a log body loses its query string', () => {
     expect(exportLog({}, '/portal/r?token=abc')?.body).toBe('/portal/r');
   });

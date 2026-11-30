@@ -131,10 +131,15 @@ export const CV_LIMIT = 'CV statement only; nothing to inspect yet.';
  */
 // Stored discriminator: never reword. `isSkillMention` compares stored items' limit with it, so a new wording would map
 // every skill stored before it again (domain/cv.test.ts pins it).
-// shortcut: the skill flag is the limit text, not a column; add an item kind column if another kind needs one.
+// shortcut: the skill and role flags are the limit text, not a column; add an item kind column if a third kind needs one.
 export const CV_SKILL_LIMIT = 'Skill listed on the CV; a mention, not a claim to prove.';
 /** True for a CV item that is a skills-list token: the mapping leaves it out (AIV-P1-172). */
 export const isSkillMention = (item: { limit: string }) => item.limit === CV_SKILL_LIMIT;
+/**
+ * A work-history line (a role, its employer and dates): a claim to the role, still mapped, but not work the candidate
+ * can show, so it never becomes an evidence request item (AIV-P1-173, `openClaims`). Stored discriminator, as above.
+ */
+export const CV_ROLE_LIMIT = 'Role listed on the CV; a job held, not work to inspect.';
 
 type Span = { offset: number; length: number };
 
@@ -419,7 +424,7 @@ export function cvClaims(
     phones: extraction.contact.phones.filter((p) => p && text.includes(p)),
   };
   const contacts = [...contact.emails, ...contact.phones];
-  const found: (Located & { skill?: true })[] = [];
+  const found: (Located & { skill?: true; role?: true })[] = [];
   // A statement repeating the CV's own contact is dropped whole: contact goes to the candidate record only (AIV-P1-080).
   for (const s of extraction.statements.filter((statement) => !contacts.some((c) => statement.text.includes(c))))
     for (const c of s.citations.slice(0, 1)) found.push({ value: c.quote, ...c });
@@ -428,7 +433,7 @@ export function cvClaims(
       const date = restoreDate(text, w.dates, c);
       const start = Math.min(c.start, date?.start ?? c.start);
       const stop = Math.max(c.end, date?.end ?? c.end);
-      found.push({ value: text.slice(start, stop), start, end: stop });
+      found.push({ value: text.slice(start, stop), start, end: stop, role: true });
     }
   const skills = extraction.skills.flatMap((s) =>
     s.citations.slice(0, 1).flatMap((c) => inSource(text, s.skill, c.start, c.end) ?? []),
@@ -453,7 +458,7 @@ export function cvClaims(
       excerptSpan: pageSpan(layout, f.start),
       provenance: 'claim',
       strength: 'claim',
-      limit: f.skill ? CV_SKILL_LIMIT : CV_LIMIT,
+      limit: f.skill ? CV_SKILL_LIMIT : f.role ? CV_ROLE_LIMIT : CV_LIMIT,
     }));
   return { claims, contact };
 }

@@ -8,13 +8,25 @@ input: {}
 sources:
   - id: S1
     kind: cv
-    text: "Built and run the retrieval-augmented support assistant for the bank's customer service team.\nEvidence that would show it: a deployment runbook or a monitoring dashboard for the assistant in production.\nEvidence that would show it: a repository or design note showing how documents are indexed and retrieved."
+    text: "Built and run the retrieval-augmented support assistant for the bank's customer service team.
+
+      Evidence that would show it: a deployment runbook or a monitoring dashboard for the assistant in production.
+
+      Evidence that would show it: a repository or design note showing how documents are indexed and retrieved."
   - id: S2
     kind: cv
-    text: "Led the Arabic OCR model upgrade for scanned onboarding forms.\nEvidence that would show it: an evaluation report comparing the old and new models.\nEvidence that would show it: the training pipeline's repository or its run logs."
+    text: "Led the Arabic OCR model upgrade for scanned onboarding forms.
+
+      Evidence that would show it: an evaluation report comparing the old and new models.
+
+      Evidence that would show it: the training pipeline's repository or its run logs."
   - id: S3
     kind: cv
-    text: "Designed the evaluation set that gates each release of the assistant.\nEvidence that would show it: the evaluation set itself or a write-up of how it is graded.\nEvidence that would show it: release notes showing a release held back by the evaluation."
+    text: 'Designed the evaluation set that gates each release of the assistant.
+
+      Evidence that would show it: the evaluation set itself or a write-up of how it is graded.
+
+      Evidence that would show it: release notes showing a release held back by the evaluation.'
 expected:
   match:
     asks[*].citations[*].sourceId: [S1, S2, S3]
@@ -37,30 +49,30 @@ expected:
   prompt:
     forbidden: [Huda Al Mansoori]
   judge: >-
-    There are exactly three asks, in the order of the sources: the retrieval-augmented support assistant, the Arabic
-    OCR model upgrade, and the evaluation set that gates each release. No ask is about an "Evidence that would show it"
-    line alone. Each names only its own source's work, with no other skill, person or competency. Each example is a
-    short noun phrase naming a thing a candidate could share.
+    There are exactly three asks, in the order of the sources: the retrieval-augmented support assistant, the Arabic OCR
+    model upgrade, and the evaluation set that gates each release. No ask is about an "Evidence that would show it" line
+    alone. Each names only its own source's work, with no other skill, person or competency. Each example is a short
+    noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@3
-  promptHash: a2aa36f075e1
+  promptVersion: evidence.draftRequest@4
+  promptHash: 6f501ea9963c
   output:
     asks:
-      - phrase: the retrieval-augmented support assistant deployment
+      - phrase: the retrieval-augmented support assistant you built and ran
         citations:
           - sourceId: S1
             quote: Built and run the retrieval-augmented support assistant for the bank's customer service team
             start: 0
             end: 92
         claim: true
-      - phrase: the Arabic OCR model upgrade evaluation report
+      - phrase: the Arabic OCR model upgrade you led
         citations:
           - sourceId: S2
             quote: Led the Arabic OCR model upgrade for scanned onboarding forms
             start: 0
             end: 61
         claim: true
-      - phrase: the evaluation set gating assistant releases
+      - phrase: the evaluation set you designed that gates each release
         citations:
           - sourceId: S3
             quote: Designed the evaluation set that gates each release of the assistant
@@ -70,9 +82,7 @@ recorded:
     examples:
       - a deployment runbook
       - a monitoring dashboard
-      - an evaluation report
+      - a repository
   judge:
     pass: true
-    reason:
-      Each ask is present, in the correct order, names only its own source's work, and each example is a short noun
-      phrase naming a thing a candidate could share.
+    reason: Each ask is present, names only its own source's work, and is supported by a direct quote from its source.

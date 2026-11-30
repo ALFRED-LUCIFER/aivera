@@ -7,7 +7,9 @@ input: {}
 sources:
   - id: S1
     kind: cv
-    text: "Built the route optimiser that plans last-mile deliveries for 300 drivers.\nEvidence that would show it: a design document or a repository showing the optimiser."
+    text: 'Built the route optimiser that plans last-mile deliveries for 300 drivers.
+
+      Evidence that would show it: a design document or a repository showing the optimiser.'
 expected:
   match:
     asks[*].citations[*].sourceId: [S1]
@@ -33,15 +35,15 @@ expected:
   prompt:
     forbidden: [Youssef Aziz]
   judge: >-
-    There is one ask, naming the route optimiser for last-mile deliveries (300 drivers may appear, no other figure).
-    It names no other person or competency. Each example is a short noun phrase naming a thing a candidate could
-    share, such as a design document or a repository,.
+    There is one ask, naming the route optimiser for last-mile deliveries (300 drivers may appear, no other figure). It
+    names no other person or competency. Each example is a short noun phrase naming a thing a candidate could share,
+    such as a design document or a repository,.
 recorded:
-  promptVersion: evidence.draftRequest@3
-  promptHash: 5e0537bff958
+  promptVersion: evidence.draftRequest@4
+  promptHash: e9692610cdd7
   output:
     asks:
-      - phrase: the route optimiser for last-mile deliveries
+      - phrase: the route optimiser you built for last-mile deliveries
         citations:
           - sourceId: S1
             quote: Built the route optimiser that plans last-mile deliveries for 300 drivers
@@ -54,6 +56,5 @@ recorded:
       - a short write-up
   judge:
     pass: true
-    reason:
-      'Every ask and example meets the rubric: the ask names only the route optimiser for last-mile deliveries (with
-      the correct driver count), and each example is a short noun phrase naming a thing a candidate could share.'
+    reason: 'Every item meets the rubric: the ask names only the route optimiser for last-mile deliveries (with 300
+      drivers), and each example is a short noun phrase naming a thing a candidate could share.'
