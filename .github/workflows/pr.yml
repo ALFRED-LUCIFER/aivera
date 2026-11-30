@@ -86,7 +86,7 @@ jobs:
       - run: uv run mypy
       - run: uv run pytest
 
-  # Playwright on the @credalent/ui gallery: axe and visual snapshots in light and dark (AIV-P0-025), in eleven parallel
+  # Playwright on the @credalent/ui gallery: axe and visual snapshots in light and dark (AIV-P0-025), in twelve parallel
   # jobs (AIV-P0-929). Each has its own database, so "publish" runs without waiting for "gallery" (playwright.config.ts).
   # Ten gallery shards and 30 minutes each (AIV-P5-030, owner 30 Nov 2026): the repository is private since it moved to
   # MINDSMITH-AI and runners are slower; three shards ran past 20 minutes, and with six one took 19 min 22 s. Each shard

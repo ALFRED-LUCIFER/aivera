@@ -1,3 +1,4 @@
+// Deviation from the Landing artboard: no "For candidates" link while pilot mode closes the candidate site (AIV-P2-094).
 import { buttonClassName } from '@credalent/ui';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';

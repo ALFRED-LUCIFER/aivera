@@ -79,9 +79,15 @@ test('Scenario Outline: Every candidate-site address answers 404, signed in as a
 
 // SAFETY: mutation check: removed candidateSite() from the candidate-auth route handler -> this test failed (/api/candidate-auth/signin answered 302)
 test('Scenario Outline: The candidate Auth.js endpoints and the public jobs API answer 404', async ({ request }) => {
-  for (const path of ['/api/candidate-auth/signin', '/api/candidate-auth/session', `/api/public/jobs/${slug}`])
-    expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
-  expect((await request.post('/api/candidate-auth/signout', { maxRedirects: 0 })).status()).toBe(404);
+  // No candidate session or sign-in cookie is set either.
+  for (const path of ['/api/candidate-auth/signin', '/api/candidate-auth/session', `/api/public/jobs/${slug}`]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(404);
+    expect(response.headers()['set-cookie'], path).toBeUndefined();
+  }
+  const signOut = await request.post('/api/candidate-auth/signout', { maxRedirects: 0 });
+  expect(signOut.status()).toBe(404);
+  expect(signOut.headers()['set-cookie']).toBeUndefined();
 });
 
 test('Scenario: The not-found page is axe clean in light and dark', async ({ page }) => {

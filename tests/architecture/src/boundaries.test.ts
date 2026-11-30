@@ -39,6 +39,7 @@ describe('architecture boundaries (ADR-002, AGENTS.md 1.8 and 9)', () => {
 
   // AIV-P2-094: every candidate-site entry point answers 404 while the recruiter pilot runs.
   // SAFETY: mutation check: removed the candidate-site-closed-in-pilot check -> this test failed
+  // SAFETY: mutation check: accepted `if (pilotMode()) return` in every file, not only the layout -> this test failed (pilot-check missing)
   it('a candidate-site page, metadata, route handler or server action without candidateSite() is reported', () => {
     expect(
       findViolations(fixture('candidate-site-closed'))
@@ -47,6 +48,7 @@ describe('architecture boundaries (ADR-002, AGENTS.md 1.8 and 9)', () => {
         .toSorted(),
     ).toEqual([
       'apps/web/src/app/(candidate)/candidates/open/page.tsx',
+      'apps/web/src/app/(candidate)/candidates/pilot-check/page.tsx',
       'apps/web/src/app/api/candidate-auth/open/route.ts',
       'apps/web/src/app/api/public/open/route.ts',
       'apps/web/src/features/candidate-x/services/open.ts',

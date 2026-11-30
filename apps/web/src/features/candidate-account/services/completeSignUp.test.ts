@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { initialSignUpState } from '../domain/signup.ts';
 import { completeSignUp } from './completeSignUp.ts';
 
-const session = vi.hoisted(() => ({ userId: 'session-user' as string | null }));
+const session = vi.hoisted(() => ({ userId: 'session-user' as string | null, read: vi.fn() }));
 const accounts = vi.hoisted(() => ({
   withAccount: vi.fn(async (id: string, work: (ctx: { accountId: string }) => Promise<unknown>) =>
     work({ accountId: id }),
@@ -11,7 +11,7 @@ const accounts = vi.hoisted(() => ({
   signUp: vi.fn(async () => ({})),
 }));
 const log = vi.hoisted(() => ({ error: vi.fn() }));
-vi.mock('@/server/candidateAuth', () => ({ getCandidateSessionUserId: async () => session.userId }));
+vi.mock('@/server/candidateAuth', () => ({ getCandidateSessionUserId: async () => (session.read(), session.userId) }));
 vi.mock('@/server/candidateAccounts', () => ({ getCandidateAccounts: () => accounts }));
 vi.mock('@/server/jobs', () => ({
   getCatalogue: () => ({
@@ -102,6 +102,7 @@ describe('completeSignUp (server action)', () => {
   });
 
   // Scenario: A candidate cannot sign in or create an account (AIV-P2-094).
+  // SAFETY: mutation check: removed candidateSite() from completeSignUp -> this test failed
   it('refuses with 404 while pilot mode is on, before the form is read or the session looked up', async () => {
     mode.PILOT_MODE = 'on';
     const data = form(huda);
@@ -109,6 +110,7 @@ describe('completeSignUp (server action)', () => {
     await expect(completeSignUp(initialSignUpState(''), data)).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
     expect(read).not.toHaveBeenCalled();
     expect(parse).not.toHaveBeenCalled();
+    expect(session.read).not.toHaveBeenCalled();
     expect(accounts.withAccount).not.toHaveBeenCalled();
     expect(log.error).not.toHaveBeenCalled();
   });

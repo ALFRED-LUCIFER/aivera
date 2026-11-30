@@ -53,8 +53,13 @@ const PUBLIC_API_ALLOWED = new Set([
 // while the recruiter pilot runs; each exported entry point calls candidateSite() (server/flags.ts).
 const CANDIDATE_ENTRY_AREA =
   /[/\\]src[/\\](?:app[/\\](?:\(candidate\)|api[/\\]candidate-auth|api[/\\]public)[/\\]|features[/\\]candidate-[^/\\]+[/\\]services[/\\])/;
-// The (candidate) layout's metadata returns the 404 title on `if (pilotMode())` instead: a throw there untitles the page.
-const CANDIDATE_SITE_GUARD = /\bcandidateSite\(\);|\bif \(pilotMode\(\)\)/;
+// shortcut: a text check per export (a commented-out call or `export { x as GET }` slips past), like the ops rule; parse
+// the file if a candidate entry point is ever exported another way.
+const CANDIDATE_SITE_GUARD = /\bcandidateSite\(\);/;
+// Only the (candidate) layout's metadata returns the 404 title on `if (pilotMode())` instead: a throw there untitles the
+// page. Anywhere else that form could guard nothing, so it does not count.
+const CANDIDATE_LAYOUT = /[/\\]src[/\\]app[/\\]\(candidate\)[/\\]layout\.tsx$/;
+const CANDIDATE_LAYOUT_GUARD = /\bcandidateSite\(\);|\bif \(pilotMode\(\)\) return\b/;
 // Route handlers and the candidate actions are `export const X = publicEntry(…)`, so consts count as entry points too.
 const EXPORTED_ENTRY = /\bexport\s+(?:(?:default\s+)?(?:async\s+)?function|const)\b/;
 // AIV-P2-035 (ADR-012): the operator console's pages, layouts and route handlers, and its server action files.
@@ -177,7 +182,11 @@ export function findViolations(root: string): Violation[] {
         const text = readFileSync(file, 'utf8');
         if (
           (ROUTE_FILE.test(file) || USE_SERVER.test(text)) &&
-          !everyExportChecked(text, CANDIDATE_SITE_GUARD, EXPORTED_ENTRY)
+          !everyExportChecked(
+            text,
+            CANDIDATE_LAYOUT.test(file) ? CANDIDATE_LAYOUT_GUARD : CANDIDATE_SITE_GUARD,
+            EXPORTED_ENTRY,
+          )
         )
           violations.push({
             rule: 'candidate-site-closed-in-pilot',
