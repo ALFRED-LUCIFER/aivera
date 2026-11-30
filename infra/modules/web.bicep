@@ -29,6 +29,8 @@ param aiServiceUrl string = ''
 param aiServiceAudience string = ''
 @description('Whether Defender scans uploads; off in dev only (owner, 20 Nov 2026).')
 param malwareScanning bool
+@description('Whether the recruiter pilot closes the candidate site and hides prices (AIV-P2-094).')
+param pilotMode bool
 
 resource environment 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
   name: containerAppsEnvName
@@ -149,6 +151,8 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = {
             // Uploads (AIV-P0-016). With scanning off the web app settles uploads itself after re-checking the blob.
             { name: 'AZURE_STORAGE_BLOB_URL', value: blobUrl }
             { name: 'MALWARE_SCANNING', value: malwareScanning ? 'on' : 'off' }
+            // The recruiter pilot (AIV-P2-094): the candidate site answers 404 and no price or plan shows.
+            { name: 'PILOT_MODE', value: pilotMode ? 'on' : 'off' }
           ], candidateEnv, googleEnv, aiServiceEnv)
           resources: { cpu: json('0.5'), memory: '1Gi' }
           probes: [

@@ -75,6 +75,9 @@ const webEnvSchema = z
     // AIV-P1-165: whether anything leaves the app (an email, an invitation, a public job listing). Off unless set to on,
     // so the pilot sends nothing; the send tickets (P2) turn it on.
     OUTBOUND: z.enum(['on', 'off']).default('off'),
+    // AIV-P2-094: the recruiter pilot. On unless set to off, so a missing setting keeps the candidate site shut and no
+    // price or plan shows (server/flags.ts).
+    PILOT_MODE: z.enum(['on', 'off']).default('on'),
     // Uploads (AIV-P0-016): the storage account's blob endpoint (infra/modules/storage.bicep); unset, no upload or
     // download is offered. MALWARE_SCANNING defaults on and the pilot and production refuse to start without it.
     // shortcut: malware scanning off in dev (synthetic data, owner decision 20 Nov 2026); the pilot sets MALWARE_SCANNING=on

@@ -2,6 +2,8 @@ import type { PublicJob, PublicJobLookup } from '@credalent/jobs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const findPublicJob = vi.fn<(slug: string) => Promise<PublicJobLookup>>();
+// Pilot mode off: its 404 is proven in server/flags.test.ts and pilot-mode.pilot.spec.ts (AIV-P2-094).
+vi.mock('@/server/flags', () => ({ candidateSite: () => undefined }));
 vi.mock('@/server/publicJobs', () => ({ getPublicJobs: () => ({ findPublicJob }) }));
 
 const job: PublicJob = {

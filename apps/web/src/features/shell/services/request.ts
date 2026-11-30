@@ -17,7 +17,7 @@ export async function currentMember(): Promise<Member | null> {
 
 const opens = (member: Member, id: ScreenId) => {
   const screen = navigation.find((s) => s.id === id);
-  return !!screen && canOpen(screen, member.capabilities, enabledFlags);
+  return !!screen && canOpen(screen, member.capabilities, enabledFlags());
 };
 
 /** The route guard every recruiter page awaits: no member, no capability or flag off is a 404. */

@@ -130,7 +130,7 @@ export async function loadRanking(jobId: string): Promise<RankingData | 'notFoun
       const duplicates = await duplicatesOf(ctx, [...new Set(applicants.map((a) => a.personId))]);
       const interviews = await interviewsOf(ctx);
       // Decided here from the member's role, not in the browser (AGENTS.md 1.3).
-      const bulkActions = bulkActionsFor(ctx.role, enabledFlags);
+      const bulkActions = bulkActionsFor(ctx.role, enabledFlags());
       const cvs = await cvsOf(ctx, { jobId, rubricApproved: ranking.status !== 'awaiting_rubric' }, applicants);
       // "Re-assess" on a scored row, as evidence's `reassess` authorises (AGENTS.md 1.3).
       const base = { applicants, ranking, duplicates, bulkActions, interviews, cvs, mayReassess: mayAct(ctx) };

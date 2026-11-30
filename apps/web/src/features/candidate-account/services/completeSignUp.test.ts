@@ -19,9 +19,20 @@ vi.mock('@/server/jobs', () => ({
   }),
 }));
 vi.mock('@credalent/observability', () => ({ log }));
+const mode = vi.hoisted(() => ({ PILOT_MODE: 'off' }));
+vi.mock('@/server/env', () => ({ env: () => mode }));
+const parse = vi.hoisted(() => vi.fn());
+vi.mock('../domain/signup.ts', async (actual) => {
+  const domain = await actual<typeof import('../domain/signup.ts')>();
+  parse.mockImplementation(domain.parseSignUpForm);
+  return { ...domain, parseSignUpForm: parse };
+});
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
     throw new Error(`NEXT_REDIRECT;${to}`);
+  },
+  notFound: () => {
+    throw new Error('NEXT_HTTP_ERROR_FALLBACK;404');
   },
 }));
 
@@ -36,6 +47,7 @@ const huda = { fullName: 'Huda Al Mansoori', workType: 'ai_llm_engineering' };
 beforeEach(() => {
   vi.clearAllMocks();
   session.userId = 'session-user';
+  mode.PILOT_MODE = 'off';
 });
 
 describe('completeSignUp (server action)', () => {
@@ -87,5 +99,17 @@ describe('completeSignUp (server action)', () => {
     accounts.signUp.mockRejectedValueOnce(new Error('duplicate key: Huda Al Mansoori'));
     await expect(submit(huda)).resolves.toEqual({ errors: {}, failed: true, values: huda });
     expect(JSON.stringify(log.error.mock.calls)).not.toContain('Huda');
+  });
+
+  // Scenario: A candidate cannot sign in or create an account (AIV-P2-094).
+  it('refuses with 404 while pilot mode is on, before the form is read or the session looked up', async () => {
+    mode.PILOT_MODE = 'on';
+    const data = form(huda);
+    const read = vi.spyOn(data, 'get');
+    await expect(completeSignUp(initialSignUpState(''), data)).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
+    expect(read).not.toHaveBeenCalled();
+    expect(parse).not.toHaveBeenCalled();
+    expect(accounts.withAccount).not.toHaveBeenCalled();
+    expect(log.error).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { postedDaysAgo } from '@/features/public-jobs/domain/jobs-list.ts';
+import { candidateSite } from '@/server/flags';
 import { getCatalogue } from '@/server/jobs';
 import { getPublicJobs } from '@/server/publicJobs';
 import { JobDetailView } from './JobDetailView.tsx';
@@ -19,6 +20,7 @@ const openJob = cache(async (slug: string) => {
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  candidateSite();
   const job = await openJob((await params).slug);
   if (job) return { title: job.title };
   return { title: (await getTranslations(defaultLocale, defaultTimeZone))('candidate.job.closedTitle') };
@@ -27,6 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // Public: one job's needs, levels and how candidates are judged (AIV-P3-005), read as aivera_public. One template for
 // every job type: the competencies and evidence wording come from the read model.
 export default async function JobPage({ params }: Props) {
+  candidateSite();
   const job = await openJob((await params).slug);
   if (!job) notFound();
   const [t, catalogue] = await Promise.all([

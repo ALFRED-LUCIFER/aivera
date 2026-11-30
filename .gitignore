@@ -3,6 +3,7 @@ node_modules/
 .next/
 .next-e2e-unconfigured/
 .next-e2e-production/
+.next-e2e-pilot/
 out/
 dist/
 build/

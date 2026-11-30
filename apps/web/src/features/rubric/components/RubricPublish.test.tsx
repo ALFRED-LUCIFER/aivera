@@ -85,4 +85,10 @@ describe('Feature: Publish a job on the candidate site (AIV-P1-015)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }));
     expect(c.onUnpublish).toHaveBeenCalledOnce();
   });
+
+  it('Scenario: Nothing links into the closed candidate site (AIV-P2-094): published with no slug, no listing link', () => {
+    show(publication({ published: true, slug: null }), controller());
+    expect(screen.queryByRole('link', { name: 'View public listing' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Unpublish' })).toBeTruthy();
+  });
 });

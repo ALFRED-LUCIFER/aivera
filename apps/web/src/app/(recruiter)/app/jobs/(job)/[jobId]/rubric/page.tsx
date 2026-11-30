@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { Rubric } from '@/features/rubric/components/Rubric.tsx';
 import { reviewLink } from '@/features/rubric/domain/rubric.ts';
 import { loadRubric } from '@/features/rubric/services/loadRubric.ts';
+import { pilotMode } from '@/server/flags';
 import { outboundOn } from '@/server/notifications';
 import { loadJob } from '../loadJob.ts';
 import { jobPageMetadata } from '../metadata.ts';
@@ -32,7 +33,8 @@ export default async function RubricPage({ params, searchParams }: PageProps<'/a
       publication={{
         published: header?.job.published ?? false,
         approved: Boolean(header?.approved),
-        slug: header?.publicSlug ?? null,
+        // No "View public listing" into the candidate site while the pilot keeps it closed (AIV-P2-094).
+        slug: pilotMode() ? null : (header?.publicSlug ?? null),
         descriptor: header?.job.publicDescriptor ?? null,
         competencies: loaded.rubric.approvedCompetencies,
       }}

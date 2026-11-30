@@ -7,6 +7,7 @@ import { redirect } from 'next/navigation';
 import { CANDIDATE_SIGN_IN } from '@/features/candidate-sign-in/domain/candidateSignIn.ts';
 import { getCandidateAccounts } from '@/server/candidateAccounts';
 import { getCandidateSessionUserId } from '@/server/candidateAuth';
+import { candidateSite } from '@/server/flags';
 import { getCatalogue } from '@/server/jobs';
 import { sessionEntry } from '@/server/publicEntry';
 import { parseSignUpForm, signUpNext, type SignUpState } from '../domain/signup.ts';
@@ -19,6 +20,8 @@ import { parseSignUpForm, signUpNext, type SignUpState } from '../domain/signup.
 export const completeSignUp = sessionEntry(
   "records the signed-in candidate's own name and work type on their account",
   async (_previous: SignUpState, form: FormData): Promise<SignUpState> => {
+    // Before the input is read: no email or name is touched while the pilot runs (AIV-P2-094).
+    candidateSite();
     const userId = await getCandidateSessionUserId();
     if (!userId) redirect(CANDIDATE_SIGN_IN);
     let catalogue;

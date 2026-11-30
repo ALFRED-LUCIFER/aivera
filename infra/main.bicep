@@ -32,6 +32,8 @@ param entraCandidateClientId string = ''
 param googleClientId string = ''
 @description('Defender for Storage malware scanning on uploads (AIV-P0-016). Off in dev because of its cost (owner, 20 Nov 2026); the pilot and production set it true.')
 param malwareScanning bool = false
+@description('The recruiter pilot (AIV-P2-094): the candidate site answers 404 and no price or plan shows. On in dev and the pilot; the owner turns it off without a rebuild (docs/runbooks/pilot-environment.md).')
+param pilotMode bool = true
 
 // The External ID tenant and recruiter app registration the web app signs in with (not secrets). Non-prod's tenant is
 // credalentdev (ADR-017); each apply passes the ids (infra/README.md).
@@ -200,6 +202,7 @@ module web 'modules/web.bicep' = {
     googleClientId: googleClientId
     blobUrl: blobUrl
     malwareScanning: malwareScanning
+    pilotMode: pilotMode
     aiServiceUrl: empty(aiServiceAudience) ? '' : aiService!.outputs.url
     aiServiceAudience: aiServiceAudience
   }

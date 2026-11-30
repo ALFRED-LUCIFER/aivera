@@ -1,4 +1,5 @@
 import { SLUG, toPublicJobJson } from '@credalent/jobs';
+import { candidateSite } from '@/server/flags';
 import { publicEntry } from '@/server/publicEntry';
 import { getPublicJobs } from '@/server/publicJobs';
 
@@ -7,6 +8,7 @@ import { getPublicJobs } from '@/server/publicJobs';
 export const GET = publicEntry(
   'one published job for the candidate site, read as aivera_public through the strict public contract',
   async (_request: Request, { params }: RouteContext<'/api/public/jobs/[slug]'>): Promise<Response> => {
+    candidateSite();
     const { slug } = await params;
     const found = slug.length <= 100 && SLUG.test(slug) ? await getPublicJobs().findPublicJob(slug) : null;
     if (!found) return Response.json({ error: 'not_found' }, { status: 404 });

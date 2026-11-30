@@ -13,7 +13,8 @@ export type MarketingHomeLabels = {
   howItWorks: string;
   roles: string;
   trust: string;
-  candidates: string;
+  /** The candidate site's nav link; absent while the pilot runs and the site is closed (AIV-P2-094). */
+  candidates?: string | undefined;
   signIn: string;
   createWorkspaceShort: string;
   /** The headline with the highlighter on "evidence". */
@@ -88,9 +89,11 @@ export function MarketingHome({ labels: l, card, children, footer }: MarketingHo
             <a className={navLink} href={links.trust}>
               {l.trust}
             </a>
-            <a className={navLink} href={links.candidates}>
-              {l.candidates}
-            </a>
+            {l.candidates && (
+              <a className={navLink} href={links.candidates}>
+                {l.candidates}
+              </a>
+            )}
           </nav>
           <div className="flex flex-wrap items-center gap-2">
             <a className={buttonClassName('ghost')} href={links.signIn}>
