@@ -124,13 +124,14 @@ test('Scenario: The ranking for Senior AI Engineer', async ({ page }) => {
   // AIV-P1-018: Sara's second record merged into hers automatically (seed.ts); AP, an admin, may undo it. Her line is
   // her seeded Round 1, held four days ago (AIV-P2-007), not her intake stage.
   // AIV-P1-165 §9: under the stage, one line on what the rank rests on (ranking-compare-trust.spec.ts reads it word
-  // for word); the table opens on four columns, so no "High", missing evidence or date here.
+  // for word); the table opens on four columns, so no "High", missing evidence or date here. An admin gets
+  // "Re-assess" under each score (AIV-P1-201).
   await expect(rows.nth(0)).toHaveText(
-    /^Select Sara Al Qahtani1Sara Al QahtaniRound 1 completeLargest part of the evidence score: [^.]+, proven at \d of 5\.1 duplicate mergedUndo merge68 of 100up to 84 if claims hold4 of 6Not yet available$/,
+    /^Select Sara Al Qahtani1Sara Al QahtaniRound 1 completeLargest part of the evidence score: [^.]+, proven at \d of 5\.1 duplicate mergedUndo merge68 of 100up to 84 if claims holdRe-assess4 of 6Not yet available$/,
   );
   await expect(rows.nth(1)).toHaveText(
     // His seeded Round 2 is three days from today (seed.ts), so its date is a pattern.
-    /^Select Arjun Menon2Arjun MenonRound 2 on \d{1,2} \w{3}(Largest part of the evidence score: [^.]+\.)?64 of 100up to 76 if claims hold3 of 6/,
+    /^Select Arjun Menon2Arjun MenonRound 2 on \d{1,2} \w{3}(Largest part of the evidence score: [^.]+\.)?64 of 100up to 76 if claims holdRe-assess3 of 6/,
   );
   await expect(rows.nth(2)).toHaveText(
     /^Select Tarek Mansour3Tarek MansourNew(Largest part of the evidence score: [^.]+\.)?63 of 100up to 80 if claims hold/,

@@ -2268,6 +2268,13 @@
     "noneMissing": "None",
     "scoredOn": "{value, date, ::d MMM}",
     "notScored": "Not yet scored",
+    "reassess": "Re-assess",
+    "reassessFor": "Re-assess {name}'s evidence",
+    "reassessQueued": "Assessing the evidence again… The score changes only if the evidence now shows something different.",
+    "reassessProblem": {
+      "refused": "This could not be re-assessed. Reload the page.",
+      "failed": "That did not work. Try again in a moment."
+    },
     "notYetAvailable": "Not yet available",
     "awaitingRubric": "Starts after scoring guide approval",
     "sendRubric": "Send scoring guide for approval",

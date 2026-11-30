@@ -1,7 +1,7 @@
 import type { RankingRow } from '@credalent/assessment';
 import type { Interview, InterviewStatus } from '@credalent/interviews';
 import type { ApplicationListItem, Stage } from '@credalent/intake';
-import { IN_PROGRESS, type CvView } from '@/features/evidence-profile/domain/cvStatus.ts';
+import { IN_PROGRESS, type CvView, type RetryTarget } from '@/features/evidence-profile/domain/cvStatus.ts';
 import type { RowDuplicates } from './duplicates.ts';
 import type { BulkActionId } from './selection.ts';
 
@@ -39,6 +39,8 @@ export type CandidateRow = {
   interview?: RowInterview;
   /** Not yet scored: where the CV is, so the row says why (AIV-P1-165 §7). */
   cv?: CvView;
+  /** Scored, for an admin or recruiter: what "Re-assess" re-runs (the server decides who gets it, AGENTS.md 1.3). */
+  reassess?: RetryTarget;
   /**
    * The uploaded CV's file name, while no name is read from it (admins and recruiters): shown on screen in place of
    * "Unnamed applicant" and nowhere else, never in a log, URL or browser storage (AGENTS.md 1.2).
@@ -59,6 +61,12 @@ export const rowName = (row: Pick<CandidateRow, 'name' | 'fileName'>, unnamed: s
  */
 export const labelName = (row: Pick<CandidateRow, 'name' | 'fileName'>, unnamed: string, unreadFile: string) =>
   row.fileName ? unreadFile : (row.name ?? unnamed);
+
+/** A row's last score time, for "Re-assess": the row says it is assessed again until the score changes. */
+export const scoredAtOf = (rows: CandidateRow[]) => (target: RetryTarget) =>
+  target.kind === 'cv'
+    ? undefined
+    : rows.find((row) => row.personId === target.candidateId)?.score?.assessedAt.getTime();
 
 /** Rows whose CV is being read or assessed: "Assessing N CVs", and the page refreshes itself meanwhile. */
 export const inProgress = (rows: CandidateRow[]) =>

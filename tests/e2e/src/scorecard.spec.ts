@@ -175,7 +175,7 @@ test('Scenario: Rate and note, and a competency that was not tested stays a gap:
     .filter({ hasText: 'Daniel Novak' });
   // AIV-P2-007: the line under his name is his round, still under way: the scorecard draft changed nothing.
   await expect(ranked).toContainText('Daniel NovakRound 1 in progress');
-  await expect(ranked).toContainText('55 of 100up to 78 if claims hold3 of 6');
+  await expect(ranked).toContainText('55 of 100up to 78 if claims holdRe-assess3 of 6');
 });
 
 // The seeded scores are hand-written (seed.ts), so the assessment cannot preview a rating of Daniel's: it reads them as

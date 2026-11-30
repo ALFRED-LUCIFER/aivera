@@ -6,20 +6,35 @@ import {
   retryKey,
   type CvRetryView,
   type RetryResult,
+  type RetryTarget,
 } from '../domain/cvStatus.ts';
 import { retryCv } from '../services/retryCv.ts';
 
+// shortcut: a re-assess whose score does not change shows "Assessing again" until the refresh limit, and a reload
+// forgets it; store a request marker on the server if recruiters find either misleading.
 /**
  * "Try again" on a CV that could not be read or assessed (AIV-P1-134, AIV-P1-165), for the ranking and the profile;
- * the page then refreshes and says "Reading the CV…" or "Assessing the evidence…".
+ * the page then refreshes and says "Reading the CV…" or "Assessing the evidence…". Also a scored row's "Re-assess"
+ * (AIV-P1-201): `scoredAt` gives the row's last score time, and the row says it is assessed again until that changes.
  */
-export function useCvRetryController(): CvRetryView {
+export function useCvRetryController(scoredAt?: (target: RetryTarget) => number | undefined): CvRetryView {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [problem, setProblem] = useState<{ key: string; error: 'refused' | 'failed' } | null>(null);
+  const [queued, setQueued] = useState<{ target: RetryTarget; scoredAt: number | undefined } | null>(null);
+  // Still waiting while the row's score is the one it had when re-assess was pressed.
+  const waiting = queued !== null && scoredAt?.(queued.target) === queued.scoredAt;
+  // A scored row stays scored while it is re-assessed, so nothing else keeps the page refreshing for its new score.
+  useLiveRefresh(waiting);
+  useEffect(() => {
+    if (!queued) return;
+    const timer = setTimeout(() => setQueued(null), LIVE_REFRESH_LIMIT_MS);
+    return () => clearTimeout(timer);
+  }, [queued]);
   return {
     pending,
     problemFor: (target) => (problem?.key === retryKey(target) ? problem.error : null),
+    queuedFor: (target) => waiting && retryKey(queued.target) === retryKey(target),
     onRetry: (target) =>
       start(async () => {
         // A throw would reach the error boundary and take the page with it.
@@ -28,6 +43,7 @@ export function useCvRetryController(): CvRetryView {
         setProblem(
           result.ok ? null : { key: retryKey(target), error: result.error === 'refused' ? 'refused' : 'failed' },
         );
+        if (target.kind === 'reassess') setQueued(result.ok ? { target, scoredAt: scoredAt?.(target) } : null);
         router.refresh();
       }),
   };

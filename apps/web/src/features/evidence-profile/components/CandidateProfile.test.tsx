@@ -274,6 +274,7 @@ describe('CandidateProfile states', () => {
     show(ready({ status: 'not_scored' }, null, { cv: { state: 'failed', retry: target } }), false, {
       pending: false,
       problemFor,
+      queuedFor: () => false,
       onRetry,
     });
     expect(screen.getByText('We could not read this CV. Try again.')).toBeTruthy();
