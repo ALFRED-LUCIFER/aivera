@@ -31,6 +31,10 @@ export default defineConfig({
   globalSetup: ['./seed.ts', './warm.ts'],
   forbidOnly: ci,
   retries: ci ? 1 : 0,
+  // One worker in CI (AIV-P5-030): a shard's spec files share one seeded database, and the default (half the runner's
+  // CPUs) gave one or two workers by runner, so specs ran side by side only on some runs and raced on shared rows.
+  // The ten shards in pr.yml carry the parallelism.
+  ...(ci && { workers: 1 }),
   reporter: ci ? [['github'], ['html', { open: 'never' }]] : [['list']],
   // Baselines are Linux only (CI on ubuntu, or the Playwright Docker image through `pnpm e2e:update`): macOS renders
   // text differently, so elsewhere screenshot assertions are skipped and every other check still runs.
