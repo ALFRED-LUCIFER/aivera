@@ -50,8 +50,11 @@ export type WorkflowProps = {
   bulkOpen: boolean;
   onBulkOpenChange: (open: boolean) => void;
   onConfirmNeverSettles: () => Promise<unknown>;
+  bannerOpen: boolean;
+  onBannerOpen: () => void;
+  onBannerCancel: () => void;
   sent: boolean;
-  onBannerConfirm: () => void;
+  onBannerConfirm: () => Promise<unknown>;
 };
 
 export function WorkflowSections(c: WorkflowProps) {
@@ -116,7 +119,7 @@ export function WorkflowSections(c: WorkflowProps) {
       </Section>
 
       <Section id="preview" title={s.preview}>
-        <div>
+        <div className="flex flex-wrap gap-2">
           <PreviewConfirmCard
             open={c.previewOpen}
             onOpenChange={c.onPreviewOpenChange}
@@ -136,8 +139,10 @@ export function WorkflowSections(c: WorkflowProps) {
           >
             {p.current}
           </PreviewConfirmCard>
+          {/* AIV-P1-168: a real opener, so Cancel and Escape can be seen to return focus to it. */}
+          {!c.sent && <Button onClick={c.onBannerOpen}>{p.bulkOpen}</Button>}
         </div>
-        {!c.sent && (
+        {c.bannerOpen && !c.sent && (
           <PreviewBanner
             title={p.bulk}
             confirmLabel={p.bulkConfirm}
@@ -146,7 +151,7 @@ export function WorkflowSections(c: WorkflowProps) {
             footer={p.footer}
             errorMessage={p.error}
             onConfirm={c.onBannerConfirm}
-            onCancel={noop}
+            onCancel={c.onBannerCancel}
             secondaryAction={
               <a href="#preview" className={buttonClassName()}>
                 {p.secondary}

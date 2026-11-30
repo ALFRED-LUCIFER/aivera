@@ -109,12 +109,41 @@ for (const theme of themes) {
       await expect(card).toHaveScreenshot(`preview-failed-${theme}.png`);
       await card.getByRole('button', { name: 'Cancel' }).click();
 
+      await page.getByRole('button', { name: 'Preview a bulk request' }).click();
       const banner = page.getByRole('region', { name: 'Preview: request evidence from 2 candidates' });
       await expect(banner.getByRole('checkbox', { name: 'Send a reminder after three days' })).toBeChecked();
       await banner.getByRole('button', { name: 'Send 2 requests' }).click();
       await expect(page.locator('#preview output')).toHaveText(/2 evidence requests sent/);
       await expectAccessible(page);
       await expect(page.locator('section#preview')).toHaveScreenshot(`preview-sent-${theme}.png`);
+    });
+
+    // AIV-P1-168: Cancel and Escape return focus to the opener, with its focus ring; Escape while sending does nothing.
+    test('Scenario: The gallery shows the PreviewBanner with focus return, axe clean', async ({ page }) => {
+      const opener = page.getByRole('button', { name: 'Preview a bulk request' });
+      const banner = page.getByRole('region', { name: 'Preview: request evidence from 2 candidates' });
+      for (const key of ['Escape', 'Cancel']) {
+        await opener.focus();
+        await page.keyboard.press('Enter');
+        await expect(banner).toBeVisible();
+        await expectAccessible(page);
+        if (key === 'Cancel') await banner.getByRole('button', { name: 'Cancel' }).focus();
+        else await banner.getByRole('checkbox', { name: 'Send a reminder after three days' }).focus();
+        await page.keyboard.press(key === 'Cancel' ? 'Enter' : 'Escape');
+        await expect(banner).toBeHidden();
+        await expect(opener).toBeFocused();
+        expect(await css(opener, 'outline-style')).not.toBe('none');
+      }
+      await expectAccessible(page);
+
+      await page.keyboard.press('Enter');
+      const send = banner.getByRole('button', { name: 'Send 2 requests' });
+      await send.focus();
+      await page.keyboard.press('Enter');
+      await expect(banner.getByRole('button', { name: 'Sending…' })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(banner.getByRole('button', { name: 'Sending…' })).toBeFocused();
+      await expect(page.locator('#preview output')).toHaveText(/2 evidence requests sent/);
     });
   });
 }

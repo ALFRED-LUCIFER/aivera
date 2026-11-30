@@ -20,6 +20,7 @@ export function useGalleryController() {
   const [tab, setTab] = useState('all');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [bannerOpen, setBannerOpen] = useState(false);
   const [sent, setSent] = useState(false);
   const [toastOpen, setToastOpen] = useState(false);
   return {
@@ -44,8 +45,12 @@ export function useGalleryController() {
     bulkOpen,
     onBulkOpenChange: setBulkOpen,
     onConfirmNeverSettles: () => new Promise<never>(() => {}),
+    bannerOpen,
+    onBannerOpen: () => setBannerOpen(true),
+    onBannerCancel: () => setBannerOpen(false),
     sent,
-    onBannerConfirm: () => setSent(true),
+    // Sends after a beat, so the pending state can be seen and Escape shown to do nothing while it lasts.
+    onBannerConfirm: () => new Promise<void>((resolve) => setTimeout(resolve, 1500)).then(() => setSent(true)),
     toastOpen,
     onToastOpenChange: setToastOpen,
   };
