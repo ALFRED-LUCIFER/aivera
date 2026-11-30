@@ -573,6 +573,9 @@ describe('Feature: Send an evidence request yourself when email is off (AIV-P1-2
       hash: sha(sent?.portalToken ?? ''),
     });
     expect(await queuedFor(id)).toBe(0);
+    // A second press (a double click, a retry) creates no second link.
+    await expect(sendByLink(id)).rejects.toMatchObject({ code: 'request_status' });
+    expect((await linkRow(id))?.hash).toBe(sha(sent?.portalToken ?? ''));
     const entries = await audit.listFor(w1, { type: 'evidence_request', id });
     expect(entries.at(-1)).toMatchObject({
       action: 'evidence_request.sent',

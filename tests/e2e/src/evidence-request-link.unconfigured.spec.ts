@@ -169,36 +169,42 @@ for (const theme of themes)
     expect((await stored(maria.candidateId, maria.jobId)).status).toBe('answered');
   });
 
-test('Scenario: A lost link is replaced, never shown again: the old link opens nothing, the new one the upload page', async ({
-  page,
-  browser,
-}) => {
-  const maria = await freshMaria();
-  await signIn(page, { email: AP });
-  const { panel, link: lost } = await createByLink(page, maria);
-  await panel.getByRole('button', { name: 'Close' }).click();
-  await expect(panel).toHaveCount(0);
+for (const theme of themes)
+  test(`Scenario: A lost link is replaced, never shown again: the old link opens nothing, the new one the upload page (${theme})`, async ({
+    page,
+    context,
+    browser,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    const maria = await freshMaria();
+    await signIn(page, { email: AP });
+    const { panel, link: lost } = await createByLink(page, maria);
+    await panel.getByRole('button', { name: 'Close' }).click();
+    await expect(panel).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Request evidence' }).click();
-  await expect(page.getByText('Sent by you (link copied)')).toBeVisible();
-  await expect(page.getByText('Follow up yourself: Credalent does not chase a link you sent.')).toBeVisible();
-  await page.getByRole('button', { name: 'Make a new link' }).click();
-  const card = page.getByRole('region', { name: `Preview: a new upload-page link for ${MARIA}` });
-  await expect(card).toContainText('Nothing changes until you confirm.');
-  await card.getByRole('button', { name: 'Make a new link' }).click();
-  const fresh = await page
-    .getByRole('region', { name: `Evidence request to ${MARIA}` })
-    .getByRole('textbox', { name: 'Link to the upload page' })
-    .inputValue();
-  expect(fresh).not.toBe(lost);
+    await page.getByRole('button', { name: 'Request evidence' }).click();
+    await expect(page.getByText('Sent by you (link copied)')).toBeVisible();
+    await expect(page.getByText('Follow up yourself: Credalent does not chase a link you sent.')).toBeVisible();
+    await expectAccessible(page);
+    await page.getByRole('button', { name: 'Make a new link' }).click();
+    const card = page.getByRole('region', { name: `Preview: a new upload-page link for ${MARIA}` });
+    await expect(card).toContainText('Nothing changes until you confirm.');
+    await expectAccessible(page);
+    await card.getByRole('button', { name: 'Make a new link' }).click();
+    const fresh = await page
+      .getByRole('region', { name: `Evidence request to ${MARIA}` })
+      .getByRole('textbox', { name: 'Link to the upload page' })
+      .inputValue();
+    expect(fresh).not.toBe(lost);
 
-  const candidate = await browser.newPage();
-  try {
-    await candidate.goto(lost);
-    await expect(candidate.getByText(GONE)).toBeVisible();
-    await candidate.goto(fresh);
-    await expect(candidate.getByRole('button', { name: 'Send to the hiring team' })).toBeVisible();
-  } finally {
-    await candidate.close();
-  }
-});
+    const candidate = await browser.newPage();
+    try {
+      await candidate.goto(lost);
+      await expect(candidate.getByText(GONE)).toBeVisible();
+      await candidate.goto(fresh);
+      await expect(candidate.getByRole('button', { name: 'Send to the hiring team' })).toBeVisible();
+    } finally {
+      await candidate.close();
+    }
+  });

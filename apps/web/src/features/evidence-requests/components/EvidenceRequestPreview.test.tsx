@@ -230,7 +230,9 @@ describe("Feature: Send an evidence request yourself when Credalent's email is o
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create request and copy link' }).disabled).toBe(true);
     cleanup();
     show(view([sara, person('Arjun Menon', 'Hi Arjun,')], { canSend: false }));
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create request and copy link' }).disabled).toBe(true);
+    // The bulk preview is unchanged (AIV-P1-107): "Send 2 requests", disabled, saying why.
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send 2 requests' }).disabled).toBe(true);
+    expect(screen.getByText(/sending is not switched on yet/)).toBeTruthy();
   });
 
   it('Scenario: Confirming creates the request and shows the link once, each with a Copy button', async () => {

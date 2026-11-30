@@ -10,6 +10,9 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 export const REQUEST_CHANNELS = ['email', 'link'] as const;
 export type RequestChannel = (typeof REQUEST_CHANNELS)[number];
 
+/** A link request still waiting for the candidate: the only kind whose link "Make a new link" may replace. */
+export const REISSUABLE: readonly RequestStatus[] = ['sent', 'opened', 'quiet'];
+
 /** Who moves a request: a signed-in user, or the system (the worker, the candidate portal). */
 export type RequestActor = 'user' | 'system';
 

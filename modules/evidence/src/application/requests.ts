@@ -8,6 +8,7 @@ import {
   claimGroups,
   openClaims,
   PORTAL_TOKEN_DAYS,
+  REISSUABLE,
   type OpenClaim,
   type RequestChannel,
   type RequestStatus,
@@ -124,8 +125,6 @@ export type RequestPorts = {
 
 const DAY_MS = 86_400_000;
 const expiry = (from: Date) => new Date(from.getTime() + PORTAL_TOKEN_DAYS * DAY_MS);
-/** A link request still waiting for the candidate: the only kind whose link may be replaced. */
-const REISSUABLE: readonly RequestStatus[] = ['sent', 'opened', 'quiet'];
 
 // shortcut: requests are open to admins and recruiters (`candidate.create`), as evidence recording is; hiring owners
 // and interviewers reach them through an application's job once the inbox screens use them (AIV-P1-021).
@@ -156,7 +155,7 @@ export function requestUseCases(ports: RequestPorts) {
       const sentAt = now();
       const { token, hash } = newToken();
       // SAFETY: automatic follow-ups are emails, so a link the person sent is never chased.
-      // SAFETY: mutation check: `channel === 'email' &&` removed -> "a link send queues nothing and is never followed up" failed
+      // SAFETY: mutation check: `channel === 'email' &&` removed -> "a link send queues nothing, is never followed up, and records its channel last in the audit" failed
       const followUpMaxCount = channel === 'email' && followUp ? found.followUpMaxCount : 0;
       const sent = { sentAt, message, followUpMaxCount, sentChannel: channel };
       // Compare-and-set from draft: of two racing sends only one moves the row, so only one email or link is made.
@@ -255,6 +254,8 @@ export function requestUseCases(ports: RequestPorts) {
      */
     async reissuePortalLink(ctx: WorkspaceContext, requestId: string): Promise<SentRequest> {
       await authorize(ctx, 'candidate.create');
+      // Not locked: a lock would queue a double click's two reissues one after the other, and the second would read
+      // the first's new hash and issue a second link. A close or answer racing it leaves a link that opens nothing.
       const found = await load(ctx, requestId);
       if (found.sentChannel !== 'link' || !REISSUABLE.includes(found.status)) throw new EvidenceError('request_status');
       const requests = requestStoreFor(ctx.tx);

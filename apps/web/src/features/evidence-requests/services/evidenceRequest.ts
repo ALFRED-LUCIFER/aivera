@@ -1,6 +1,6 @@
 'use server';
 
-import { claimGroups, EvidenceError, portalPath, type RequestSend } from '@credalent/evidence';
+import { claimGroups, EvidenceError, portalPath, REISSUABLE, type RequestSend } from '@credalent/evidence';
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { log } from '@credalent/observability';
 import { ForbiddenError } from '@credalent/workspaces';
@@ -54,7 +54,7 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
     const { status, sentChannel, id: requestId } = opened.value;
     if (status !== 'draft')
       // A copied link still waiting for the candidate can be replaced (AIV-P1-204); anything else was sent already.
-      return sentChannel === 'link' && ['sent', 'opened', 'quiet'].includes(status)
+      return sentChannel === 'link' && REISSUABLE.includes(status)
         ? { status: 'linkSent', requestId }
         : { status: 'alreadySent' };
     const result = await inActiveWorkspace(async (ctx): Promise<OpenOutcome> => {

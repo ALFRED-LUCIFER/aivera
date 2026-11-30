@@ -78,7 +78,7 @@ export type { LinkReadView, RequestLinkReadInput } from '../application/linkRead
 export { LINK_LABEL, LINK_READ_STATUSES } from '../domain/link.ts';
 export type { LinkReadStatus } from '../domain/link.ts';
 export type { CvParseStatus, NoteReason } from '../domain/cv.ts';
-export { claimGroups, DEFAULT_FOLLOW_UP, portalPath, REQUEST_STATUSES } from '../domain/request.ts';
+export { claimGroups, DEFAULT_FOLLOW_UP, portalPath, REISSUABLE, REQUEST_STATUSES } from '../domain/request.ts';
 export type { EvidenceGapRow, EvidenceMappingView, MappingRun } from '../application/mapping.ts';
 export { CLAIM_LIMIT } from '../domain/mapping.ts';
 export { CV_SKILL_LIMIT } from '../domain/cv.ts';

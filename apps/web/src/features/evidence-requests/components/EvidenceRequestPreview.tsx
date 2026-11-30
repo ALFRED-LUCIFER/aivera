@@ -58,6 +58,8 @@ export function EvidenceRequestPreview({ view }: { view: RequestPreviewView }) {
       ) : status === 'linked' ? (
         <LinkPanel view={view} />
       ) : status === 'linkSent' ? (
+        // shortcut: a link request's status shows only when "Request evidence" is opened again: the profile has no
+        // request-status line for any request yet; add one with the profile's request history (AIV-P1-021).
         <div className="flex flex-col items-start gap-2">
           <StatusBadge status="informational" label={t('link.status')} />
           <p className="text-body text-text-2">{t('link.followUpYourself')}</p>
@@ -71,7 +73,7 @@ export function EvidenceRequestPreview({ view }: { view: RequestPreviewView }) {
           confirmLabel={t('link.newLink')}
           pendingLabel={t('link.reissuing')}
           cancelLabel={t('cancel')}
-          footer={t('footerOff')}
+          footer={t('footerLink')}
           errorMessage={t('link.reissueFailed')}
           onConfirm={view.onReissue}
           onCancel={view.onCancel}
@@ -105,9 +107,9 @@ function Card({ view }: { view: RequestPreviewView }) {
           ? t(view.canSend ? 'consequenceOne' : 'consequenceLink', { count: one.competencies })
           : t('consequenceMany', { names: format.list(people.map(nameOf), { type: 'conjunction' }) })
       }
-      confirmLabel={view.canSend ? t('send', { count: people.length }) : t('sendLink')}
-      pendingLabel={t(view.canSend ? 'sending' : 'sendingLink')}
-      // Off, only one request can be created by link; the bulk preview stays disabled (AIV-P1-107).
+      // Off, only one request is created by link; the bulk preview keeps "Send N requests", disabled (AIV-P1-107).
+      confirmLabel={view.canSend || !one ? t('send', { count: people.length }) : t('sendLink')}
+      pendingLabel={t(view.canSend || !one ? 'sending' : 'sendingLink')}
       confirmDisabled={(!view.canSend && !one) || unedited}
       secondaryAction={
         one && (
@@ -117,7 +119,7 @@ function Card({ view }: { view: RequestPreviewView }) {
         )
       }
       cancelLabel={t('cancel')}
-      footer={t(view.canSend ? 'footer' : 'footerOff')}
+      footer={t(view.canSend ? 'footer' : one ? 'footerLink' : 'footerOff')}
       errorMessage={t(
         view.sendError === null || view.sendError === 'failed' ? 'failed' : `sendRefused.${view.sendError}`,
       )}
