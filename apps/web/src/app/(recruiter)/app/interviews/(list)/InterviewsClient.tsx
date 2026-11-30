@@ -3,6 +3,7 @@
 import { InterviewsList } from '@/features/interviews/components/InterviewsList.tsx';
 import type { InterviewsData } from '@/features/interviews/domain/interviews.ts';
 import { useInterviewsController } from '@/features/interviews/hooks/useInterviewsController.ts';
+import { useMeetingLinkController } from '@/features/interviews/hooks/useMeetingLinkController.ts';
 import { usePlanNextController } from '@/features/interviews/hooks/usePlanNextController.ts';
 import { useScheduleController } from '@/features/interviews/hooks/useScheduleController.ts';
 import { useStartController } from '@/features/interviews/hooks/useStartController.ts';
@@ -13,9 +14,17 @@ export function InterviewsClient({ empty, ...data }: InterviewsData & { empty?: 
   const schedule = useScheduleController(data.interviewers ?? []);
   const start = useStartController();
   const planNext = usePlanNextController();
+  const meetingLink = useMeetingLinkController();
   return (
     <InterviewsList
-      view={{ ...useInterviewsController(data), schedule: data.interviewers && schedule, start, planNext }}
+      view={{
+        ...useInterviewsController(data),
+        schedule: data.interviewers && schedule,
+        // Who may schedule may set the link (AIV-P1-197); the interviews module decides again.
+        meetingLink: data.interviewers && meetingLink,
+        start,
+        planNext,
+      }}
       empty={empty}
     />
   );

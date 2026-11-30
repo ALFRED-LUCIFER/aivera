@@ -58,6 +58,8 @@ const data = (over: Partial<ScorecardData> = {}): ScorecardData => ({
   profileHref: '/app/candidates/p-daniel?job=j-ai',
   rankingHref: '/app/jobs/j-ai/candidates',
   video: true,
+  meetingUrl: null,
+  meetingTool: null,
   submitted: false,
   assessed: null,
   competencies,
@@ -78,8 +80,27 @@ describe('Scenario: The live page lays out the scorecard for the call', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Round 1 with Daniel Novak' })).toBeTruthy();
     expect(screen.getByText('Live view')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'End interview and review' })).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Video call' }).textContent).toContain('The Teams call will open here');
+    expect(screen.getByRole('region', { name: 'Video call' }).textContent).toContain('No meeting link yet.');
+    expect(screen.queryByRole('link', { name: /^Join the call/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Submit scorecard' })).toBeNull();
+  });
+
+  it('opens the meeting link in its tool, in a new window, beside the page (AIV-P1-197)', () => {
+    show({ meetingUrl: 'https://meet.google.com/abc-defg-hij', meetingTool: 'meet' });
+    const join = screen.getByRole('link', { name: /^Join the call in Google Meet/ });
+    expect(join.getAttribute('href')).toBe('https://meet.google.com/abc-defg-hij');
+    expect(join.getAttribute('target')).toBe('_blank');
+    expect(join.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.getByText('The call opens in its own window. Keep this page beside it.')).toBeTruthy();
+    // Still one primary button: the join is secondary.
+    expect(screen.getByRole('button', { name: 'End interview and review' }).className).toContain('bg-action');
+    expect(join.className).not.toContain('bg-action');
+  });
+
+  it('tells a viewer who may not see the link only that one is saved', () => {
+    show({ meetingUrl: null, meetingTool: 'teams', canEdit: false });
+    expect(screen.getByText('Teams meeting link saved')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Join the call/ })).toBeNull();
   });
 
   it('counts a competency covered once it is rated, and saves the rating to the draft', async () => {

@@ -1,4 +1,4 @@
-import type { InterviewStatus } from '@credalent/interviews';
+import type { InterviewStatus, MeetingTool } from '@credalent/interviews';
 import type { InterviewerOption } from './schedule.ts';
 
 /** One row of the Interviews list (AIV-P2-002): names for people to read, joined on the server from opaque ids. */
@@ -28,6 +28,12 @@ export type InterviewRow = {
    * member cannot plan interviews.
    */
   nextRound: { round: number; name: string | null } | null;
+  /**
+   * The call's meeting link (AIV-P1-197): for admins, recruiters and the interviewer; null for anyone else, who reads
+   * only which tool is saved (`meetingTool`), and with none.
+   */
+  meetingUrl: string | null;
+  meetingTool: MeetingTool | null;
   /** The application and job the interview is of: whether its next round is planned, and on which plan. */
   applicationId: string;
   jobId: string;

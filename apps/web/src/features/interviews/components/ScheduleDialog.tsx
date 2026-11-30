@@ -9,6 +9,7 @@
 //   contacted, and saving is the "Not now" path of the ticket;
 // - interviewers are every active member; the server refuses one the job does not grant, with its reason.
 import { useTranslations } from '@credalent/i18n/react';
+import { MEETING_URL_MAX } from '@credalent/interviews';
 import { Button, Dialog, Input, Label, Select } from '@credalent/ui';
 import { useId } from 'react';
 import type { ScheduleView } from '../domain/schedule.ts';
@@ -75,6 +76,23 @@ export function ScheduleDialog({ view }: { view: ScheduleView }) {
                 onChange={(event) => view.onTimeChange(event.target.value)}
               />
             </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`${id}-link`}>{t('schedule.meetingLink')}</Label>
+            <Input
+              id={`${id}-link`}
+              maxLength={MEETING_URL_MAX + 1}
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              value={view.meetingUrl}
+              aria-invalid={view.error === 'linkRefused'}
+              aria-describedby={`${id}-link-help`}
+              onChange={(event) => view.onMeetingUrlChange(event.target.value)}
+            />
+            <p id={`${id}-link-help`} className="text-meta text-text-2">
+              {t('meetingLink.help')}
+            </p>
           </div>
           <p className="text-meta text-text-2">{t('schedule.noContact')}</p>
           {view.error && (

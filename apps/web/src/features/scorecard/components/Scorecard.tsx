@@ -246,6 +246,12 @@ export function Scorecard({
             {t(view.submitted ? 'scorecard.submittedReadOnly' : 'scorecard.readOnly')}
           </p>
         )}
+        {/* SAFETY: whoever may not see the link learns only that one is saved (AIV-P1-197). */}
+        {!view.meetingUrl && view.meetingTool && (
+          <p className="text-meta text-text-2">
+            {t('scorecard.linkSaved', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })}
+          </p>
+        )}
         <Rounds view={view} />
         <div className="flex flex-wrap items-start gap-6">
           <div className="flex min-w-0 flex-[8_1_600px] flex-col gap-6">

@@ -1,6 +1,6 @@
 'use server';
 
-import { InterviewError } from '@credalent/interviews';
+import { InterviewError, meetingUrlSchema } from '@credalent/interviews';
 import { log } from '@credalent/observability';
 import { ForbiddenError } from '@credalent/workspaces';
 import { revalidatePath } from 'next/cache';
@@ -16,11 +16,16 @@ import { scheduleSchema, type ScheduleResult } from '../domain/schedule.ts';
  */
 export async function scheduleInterview(input: unknown): Promise<ScheduleResult> {
   const parsed = scheduleSchema.safeParse(input);
-  if (!parsed.success)
+  if (!parsed.success) {
+    const field = parsed.error.issues[0]?.path[0];
     return {
       ok: false,
-      error: parsed.error.issues.some((i) => i.path[0] === 'interviewerUserId') ? 'noInterviewer' : 'pastTime',
+      error: field === 'interviewerUserId' ? 'noInterviewer' : field === 'meetingUrl' ? 'linkRefused' : 'pastTime',
     };
+  }
+  // The link is never logged or repeated: a refusal names the field only (AIV-P1-197).
+  if (parsed.data.meetingUrl && !meetingUrlSchema.safeParse(parsed.data.meetingUrl).success)
+    return { ok: false, error: 'linkRefused' };
   const { scheduledAt, ...rest } = parsed.data;
   let result;
   try {

@@ -4,6 +4,7 @@ import {
   rebuildDraft,
   scorecardDraftSchema,
   scorecardRatingsSchema,
+  type MeetingTool,
   type ScorecardDraft,
   type ScorePreview,
 } from '@credalent/interviews';
@@ -143,6 +144,12 @@ export type ScorecardData = {
   rankingHref: string;
   /** The round is held by video call, so the live page is offered; one planned before round plans existed is (AIV-P2-095). */
   video: boolean;
+  /**
+   * The call's meeting link (AIV-P1-197): for admins, recruiters and the interviewer; null with none, and for anyone
+   * else, who reads only which tool is saved (`meetingTool`).
+   */
+  meetingUrl: string | null;
+  meetingTool: MeetingTool | null;
   /** The scorecard was submitted: the interview is completed (AIV-P2-006). */
   submitted: boolean;
   /** The latest assessment on the interview's rubric version: basis "observed". Null: not yet available. */

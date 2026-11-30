@@ -42,7 +42,8 @@ test('Scenario: Ongoing interviews', async ({ page }) => {
     seededInterviewLabels().daniel,
     'In progress',
     'Retrieval and evaluation, Cost and reliability',
-    'Open scorecard',
+    // AP may set the call's meeting link (AIV-P1-197).
+    'Open scorecardAdd meeting link',
   ]);
   // Round 2 with another interviewer, on a later day at 11:00 in the workspace time zone. No guide exists until
   // AIV-P2-003, so the list never says "Guide ready"; AP plans interviews, so the row offers "Start interview"
@@ -54,7 +55,7 @@ test('Scenario: Ongoing interviews', async ({ page }) => {
     /^\d{1,2} [A-Z][a-z]{2}, 11:00$/,
     'Scheduled',
     'Retrieval and evaluation',
-    'Start interview',
+    'Start interviewAdd meeting link',
   ]);
   await expect(
     row(page, 'Arjun Menon').getByRole('button', { name: 'Start interview with Arjun Menon' }),
@@ -68,7 +69,7 @@ test('Scenario: Overdue scorecard', async ({ page }) => {
   const cells = row(page, 'Huda Al Mansoori').getByRole('cell');
   await expect(cells.nth(4)).toHaveText('Scorecard due');
   const { huda } = seededInterviewLabels();
-  await expect(cells.nth(6)).toHaveText(huda);
+  await expect(cells.nth(6)).toHaveText(`${huda}Add meeting link`);
   await expect(cells.nth(6).getByRole('link', { name: huda })).toHaveAttribute(
     'href',
     /^\/app\/interviews\/[0-9a-f-]+$/,

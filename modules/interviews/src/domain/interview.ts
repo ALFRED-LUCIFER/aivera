@@ -1,5 +1,6 @@
 // An interview tests specific evidence: one candidate's application on one job, one round, one interviewer, and the
 // competencies of the job's approved rubric it must investigate (AIV-P2-001).
+import type { MeetingTool } from './meetingLink.ts';
 import type { RoundFormat } from './roundPlan.ts';
 
 /**
@@ -43,9 +44,17 @@ export type Interview = {
   /** The approved rubric version the competencies come from. */
   rubricVersionId: string;
   competencyIds: string[];
+  /** The call's Teams, Google Meet or Zoom link (AIV-P1-197); null with none. Never logged. */
+  meetingUrl: string | null;
   createdBy: string;
   createdAt: Date;
 };
+
+/**
+ * An interview as a member reads it: the status to show now, and the meeting link only for whoever may change it or
+ * holds the interview; anyone else learns only which tool is saved (`meetingTool`).
+ */
+export type InterviewView = Interview & { meetingTool: MeetingTool | null };
 
 /**
  * The status to show at `now`: a scheduled interview whose time has passed with nobody starting it has its scorecard
@@ -91,6 +100,8 @@ const MESSAGES = {
   round_in_use: 'A round that already has interviews cannot be removed from the plan.',
   next_round_planned: 'The next round is already planned for this candidate.',
   interviewer_not_on_job: 'The interviewer must be an active member who can see this job.',
+  // The meeting link (AIV-P1-197).
+  interview_ended: 'This interview has ended.',
   status_move: 'This interview cannot move to that status.',
   // Scheduling (AIV-P2-007).
   time_in_past: 'Choose a future time',

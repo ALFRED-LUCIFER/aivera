@@ -1,7 +1,8 @@
 'use client';
 // The live interview page (AIV-P1-196): docs/01-design/artboards/InterviewLive.dc.html, the scorecard laid out for use
 // during the call. Deviations, each for a later ticket, a rule or the data:
-// - the call panel is an empty state: embedding the Teams call (Azure Communication Services) is its own ticket;
+// - the call panel opens the interview's meeting link in Teams, Google Meet or Zoom in a new window, or says there is
+//   none yet (AIV-P1-197): the call runs in the customer's own meeting software, never inside the page (ADR-019);
 // - "Live · 14:07" reads "Live view" with no clock: the interview stores no start time, and a clock from opening the
 //   page would state a time nobody recorded (AGENTS.md 1.7);
 // - each competency is the scorecard's own card (evidence, questions with "Not asked" and "Not answered", rating, note),
@@ -99,7 +100,28 @@ export function LiveInterview({ view, scorecardHref }: { view: Ready; scorecardH
                   {t('scorecard.live.callTitle')}
                 </h2>
                 <div className="grid aspect-video place-items-center rounded-control border border-dashed border-border-strong bg-surface-subtle p-6">
-                  <p className="max-w-[44ch] text-center text-body text-text-2">{t('scorecard.live.callEmpty')}</p>
+                  {view.meetingUrl && view.meetingTool ? (
+                    // The call runs in the customer's own meeting software, in its own window (ADR-019).
+                    <div className="flex flex-col items-center gap-2 text-center">
+                      <a
+                        href={view.meetingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={buttonClassName('secondary')}
+                      >
+                        {t('scorecard.live.join', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })}
+                        <span className="sr-only"> {t('scorecard.live.newWindow')}</span>
+                      </a>
+                      <p className="max-w-[44ch] text-meta text-text-2">{t('scorecard.live.ownWindow')}</p>
+                    </div>
+                  ) : (
+                    <p className="max-w-[44ch] text-center text-body text-text-2">
+                      {view.meetingTool
+                        ? // The server withholds the link from this viewer (AIV-P1-197); only the tool's name is shown.
+                          t('scorecard.linkSaved', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })
+                        : t('scorecard.live.callEmpty')}
+                    </p>
+                  )}
                 </div>
                 <p className="text-meta text-text-2">{t('scorecard.live.callPrivacy')}</p>
               </section>

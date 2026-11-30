@@ -1,6 +1,6 @@
 import { ForbiddenError, type Role, type WorkspaceContext } from '@credalent/workspaces';
 import { describe, expect, it, vi } from 'vitest';
-import type { Interview } from '../domain/interview.ts';
+import { InterviewError, type Interview } from '../domain/interview.ts';
 import type { ScorecardDraft } from '../domain/scorecard.ts';
 import { interviewUseCases, type InterviewStore, type Ports } from './interviews.ts';
 
@@ -32,6 +32,7 @@ const stored = (over: Partial<Interview> = {}): Interview => ({
   status: 'scheduled',
   rubricVersionId: RUBRIC.id,
   competencyIds: [RETRIEVAL],
+  meetingUrl: null,
   createdBy: AYESHA,
   createdAt: NOW,
   ...over,
@@ -59,6 +60,7 @@ function setup(over: Partial<Ports> = {}, rows: Interview[] = [stored()]) {
     savePlan: vi.fn<InterviewStore['savePlan']>(async () => undefined),
     highestRound: vi.fn<InterviewStore['highestRound']>(async () => 0),
     forApplication: vi.fn<InterviewStore['forApplication']>(async () => rows),
+    setMeetingUrl: vi.fn<InterviewStore['setMeetingUrl']>(async () => true),
   };
   const ports: Ports = {
     storeFor: () => store,
@@ -476,6 +478,98 @@ describe('listInterviews and getInterview', () => {
   it('getInterview is null for an interview on a job the context cannot see', async () => {
     const { useCases } = setup({ jobResource: async () => null });
     expect(await useCases.getInterview(ctxAs('hiring_owner'), id(60))).toBeNull();
+  });
+});
+
+const audited = () => vi.fn<NonNullable<Ports['auditMeetingLink']>>(async () => undefined);
+
+describe('meeting link (AIV-P1-197)', () => {
+  const TEAMS = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_synthetic%40thread.v2/0';
+
+  it('stores the link for a recruiter and audits the tool, never the link, as the last write', async () => {
+    const auditMeetingLink = audited();
+    const { useCases, store, ports } = setup({ auditMeetingLink });
+    await useCases.setMeetingLink(ctxAs('recruiter'), id(60), TEAMS);
+    expect(ports.authorize).toHaveBeenCalledWith(ctxAs('recruiter'), 'interview.schedule', JOB);
+    expect(store.setMeetingUrl).toHaveBeenCalledWith('w1', id(60), 'scheduled', TEAMS);
+    expect(auditMeetingLink).toHaveBeenCalledWith(ctxAs('recruiter'), {
+      interviewId: id(60),
+      set: true,
+      tool: 'teams',
+    });
+    expect(JSON.stringify(auditMeetingLink.mock.calls)).not.toContain('meetup-join');
+    expect(store.setMeetingUrl.mock.invocationCallOrder[0]).toBeLessThan(
+      auditMeetingLink.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('removes the link with null, and the same link again changes nothing', async () => {
+    const auditMeetingLink = audited();
+    const withLink = stored({ meetingUrl: TEAMS });
+    const { useCases, store } = setup({ auditMeetingLink }, [withLink]);
+    await useCases.setMeetingLink(ctxAs('admin'), id(60), TEAMS);
+    expect(store.setMeetingUrl).not.toHaveBeenCalled();
+    await useCases.setMeetingLink(ctxAs('admin'), id(60), null);
+    expect(auditMeetingLink).toHaveBeenCalledWith(ctxAs('admin'), { interviewId: id(60), set: false, tool: null });
+  });
+
+  // SAFETY: mutation check: removed the interview.schedule check from setMeetingLink -> this test failed
+  it('refuses whoever may not schedule (403) and stores nothing', async () => {
+    const auditMeetingLink = audited();
+    const { useCases, store } = setup({
+      auditMeetingLink,
+      authorize: async (_ctx, action) => {
+        if (action === 'interview.schedule') throw new ForbiddenError();
+      },
+    });
+    await expect(useCases.setMeetingLink(ctxAs('interviewer', LINA), id(60), TEAMS)).rejects.toThrow(ForbiddenError);
+    expect(store.setMeetingUrl).not.toHaveBeenCalled();
+    expect(auditMeetingLink).not.toHaveBeenCalled();
+  });
+
+  it('refuses another host, an ended interview, and an unseen job, storing nothing', async () => {
+    const auditMeetingLink = audited();
+    const ended = stored({ status: 'completed' });
+    const { useCases, store } = setup({ auditMeetingLink }, [ended]);
+    await expect(useCases.setMeetingLink(ctxAs('recruiter'), id(60), 'https://evilzoom.us/j/1')).rejects.toThrow();
+    await expect(useCases.setMeetingLink(ctxAs('recruiter'), id(60), TEAMS)).rejects.toThrow(
+      new InterviewError('interview_ended'),
+    );
+    const unseen = setup({ auditMeetingLink, jobResource: async () => null });
+    await expect(unseen.useCases.setMeetingLink(ctxAs('recruiter'), id(60), TEAMS)).rejects.toThrow(
+      new InterviewError('interview_not_found'),
+    );
+    expect(store.setMeetingUrl).not.toHaveBeenCalled();
+  });
+
+  it('saves a link given with the time, after the schedule', async () => {
+    const auditMeetingLink = audited();
+    const unscheduled = stored({ scheduledAt: null, status: 'to_schedule' });
+    const { useCases, store } = setup({ auditMeetingLink }, [unscheduled]);
+    store.list.mockResolvedValue([]);
+    await useCases.scheduleInterview(ctxAs('recruiter'), {
+      interviewId: unscheduled.id,
+      scheduledAt: new Date('2026-11-21T07:00:00.000Z'),
+      interviewerUserId: LINA,
+      meetingUrl: TEAMS,
+    });
+    expect(store.setMeetingUrl).toHaveBeenCalledWith('w1', unscheduled.id, 'scheduled', TEAMS);
+    expect(auditMeetingLink).toHaveBeenCalledOnce();
+  });
+
+  // SAFETY: mutation check: returned meetingUrl to every viewer in shown() -> this test failed
+  it('shows the link to a recruiter and the interviewer; a hiring owner learns only the tool', async () => {
+    const withLink = stored({ meetingUrl: TEAMS });
+    const { useCases } = setup({}, [withLink]);
+    expect(await useCases.getInterview(ctxAs('recruiter'), id(60))).toMatchObject({
+      meetingUrl: TEAMS,
+      meetingTool: 'teams',
+    });
+    expect(await useCases.getInterview(ctxAs('interviewer', LINA), id(60))).toMatchObject({ meetingUrl: TEAMS });
+    expect(await useCases.getInterview(ctxAs('hiring_owner', AYESHA), id(60))).toMatchObject({
+      meetingUrl: null,
+      meetingTool: 'teams',
+    });
   });
 });
 
