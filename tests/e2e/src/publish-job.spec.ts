@@ -51,7 +51,8 @@ test('Scenarios: preview, cancel, publish, view the listing, unpublish', async (
   );
   await expect(preview).toContainText("Hidden: weights, the client's name, other candidates and all scores.");
   await expect(preview).toContainText('Applications arrive in your Inbox.');
-  await preview.getByRole('button', { name: 'Cancel' }).click();
+  await preview.getByRole('button', { name: 'Cancel' }).focus();
+  await page.keyboard.press('Enter');
   await expect(publishThis(page)).toBeFocused();
   await page.reload();
   await expect(publishThis(page)).toBeVisible();

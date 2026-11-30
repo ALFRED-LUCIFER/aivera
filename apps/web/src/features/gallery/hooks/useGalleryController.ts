@@ -50,7 +50,7 @@ export function useGalleryController() {
     onBannerCancel: () => setBannerOpen(false),
     sent,
     // Sends after a beat, so the pending state can be seen and Escape shown to do nothing while it lasts.
-    onBannerConfirm: () => new Promise<void>((resolve) => setTimeout(resolve, 1500)).then(() => setSent(true)),
+    onBannerConfirm: () => new Promise<void>((resolve) => setTimeout(resolve, 3000)).then(() => setSent(true)),
     toastOpen,
     onToastOpenChange: setToastOpen,
   };

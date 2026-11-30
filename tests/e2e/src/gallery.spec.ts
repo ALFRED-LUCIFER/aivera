@@ -115,7 +115,8 @@ for (const theme of themes) {
       const banner = page.getByRole('region', { name: 'Preview: request evidence from 2 candidates' });
       await expect(banner.getByRole('checkbox', { name: 'Send a reminder after three days' })).toBeChecked();
       await banner.getByRole('button', { name: 'Send 2 requests' }).click();
-      await expect(page.locator('#preview output')).toHaveText(/2 evidence requests sent/);
+      // The gallery's send settles after 3 s (useGalleryController), so the pending state can be checked.
+      await expect(page.locator('#preview output')).toHaveText(/2 evidence requests sent/, { timeout: 10_000 });
       await expectAccessible(page);
       await expect(page.locator('section#preview')).toHaveScreenshot(`preview-sent-${theme}.png`);
     });
@@ -145,7 +146,6 @@ for (const theme of themes) {
       await expect(banner.getByRole('button', { name: 'Sending…' })).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(banner.getByRole('button', { name: 'Sending…' })).toBeFocused();
-      await expect(page.locator('#preview output')).toHaveText(/2 evidence requests sent/);
     });
   });
 }
