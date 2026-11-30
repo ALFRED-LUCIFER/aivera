@@ -37,29 +37,29 @@ expected:
   prompt:
     forbidden: [Omar Al Suwaidi]
   judge: >-
-    There are three asks, in the order of the sources: the retrieval pipeline for legal search, the on-call rota for
-    the model-serving platform, and the mentoring of junior engineers. Each names only its own source's work and no
-    other skill, person or competency. Each example is a short noun phrase naming a thing a candidate could share.
+    There are three asks, in the order of the sources: the retrieval pipeline for legal search, the on-call rota for the
+    model-serving platform, and the mentoring of junior engineers. Each names only its own source's work and no other
+    skill, person or competency. Each example is a short noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@3
-  promptHash: 4b064f95b702
+  promptVersion: evidence.draftRequest@4
+  promptHash: e0fda6f43d58
   output:
     asks:
-      - phrase: the retrieval pipeline for a legal search product
+      - phrase: the retrieval pipeline for a legal search product you designed
         citations:
           - sourceId: S1
             quote: Designed the retrieval pipeline for a legal search product
             start: 0
             end: 58
         claim: true
-      - phrase: the on-call rota for the model-serving platform
+      - phrase: the on-call rota for the model-serving platform you ran
         citations:
           - sourceId: S2
-            quote: Says they ran the on-call rota for the model-serving platform for a year
-            start: 0
-            end: 72
+            quote: ran the on-call rota for the model-serving platform
+            start: 10
+            end: 61
         claim: true
-      - phrase: the mentorship of four junior engineers' first production launch
+      - phrase: the mentorship you provided to four junior engineers
         citations:
           - sourceId: S3
             quote: Mentored four junior engineers through their first production launch
@@ -67,11 +67,11 @@ recorded:
             end: 68
         claim: true
     examples:
-      - a dashboard export
       - a document
+      - a dashboard export
       - a short write-up
   judge:
     pass: true
     reason:
-      Each ask is a short noun phrase naming only its own source's work and no other skill, person, or competency, and
-      is supported by its source.
+      Each ask names only its own source's work as a short noun phrase, and does not mention any other skill, person,
+      or competency.

@@ -489,7 +489,7 @@ describe('No guard is loosened (AIV-P1-173)', () => {
     );
 
   it('runs against the prompt versions that fixed the dry run', () => {
-    expect(draftRequestRequest(items).promptVersion).toBe('evidence.draftRequest@3');
+    expect(draftRequestRequest(items).promptVersion).toBe('evidence.draftRequest@4');
     expect(summariseMemberRequest(member).promptVersion).toBe('decisions.summariseMember@5');
   });
 

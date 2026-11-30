@@ -230,6 +230,10 @@ export const redactingSpanProcessor: SpanProcessor = {
 export const redactingLogRecordProcessor: LogRecordProcessor = {
   onEmit: (record: SdkLogRecord) => {
     redact(record.attributes as Record<string, unknown>);
+    // Azure Monitor's exporter leaves `error.type` out of a log's custom dimensions (it maps it on spans only), so the
+    // error name every fallback log carries is copied, already redacted, to `err.type` (AIV-P1-173).
+    const type = record.attributes['error.type'];
+    if (type !== undefined && record.attributes['err.type'] === undefined) record.setAttribute('err.type', type);
     if (typeof record.body === 'string') record.body = stripQuery(record.body);
   },
   forceFlush: done,

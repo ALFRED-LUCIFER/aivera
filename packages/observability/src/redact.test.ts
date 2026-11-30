@@ -236,3 +236,16 @@ describe('Scenario: URLs lose their query strings', () => {
     expect(JSON.stringify(span?.attributes)).not.toContain(token);
   });
 });
+
+describe('Scenario: A log keeps its error type in Application Insights', () => {
+  // SAFETY: mutation check: removed the err.type copy from redactingLogRecordProcessor -> this test failed
+  it("a log's error.type also exports as err.type, which Azure Monitor keeps on a log (AIV-P1-173)", () => {
+    expect(
+      exportLog({ requestId: '01900000-0000-7000-8000-000000000001', 'error.type': 'SchemaMismatch' })?.attributes,
+    ).toEqual({
+      requestId: '01900000-0000-7000-8000-000000000001',
+      'error.type': 'SchemaMismatch',
+      'err.type': 'SchemaMismatch',
+    });
+  });
+});

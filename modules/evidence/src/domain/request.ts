@@ -1,6 +1,7 @@
 // Evidence requests (AIV-P1-037): one request per candidate per job, naming only that candidate's open claims, with a
 // follow-up policy. A person makes every first contact (AGENTS.md 1.5): only a user can send a draft; the system may
 // only record what happens after (opened, answered, gone quiet).
+import { CV_ROLE_LIMIT } from './cv.ts';
 import type { EvidenceItem } from './evidence.ts';
 
 export const REQUEST_STATUSES = ['draft', 'sent', 'opened', 'answered', 'quiet', 'closed'] as const;
@@ -46,16 +47,20 @@ export type OpenClaim = { competencyId: string; itemId: string; claim: string };
 /**
  * The candidate's open claims for one job: one per competency, from items that rest on a claim, oldest first. Items
  * linked to another job, or that are not claims, never appear, so a request names only this candidate's own claims.
+ * A CV role line is skipped (AIV-P1-173): it names a job held, not work to show, and would take its competency's place
+ * from the work claims below it. A competency only a role line rests on gets no line (its claimed range stays).
  */
+// shortcut: a role line whose contradiction was resolved shows its resolution limit (repository `shownAs`), so it is
+// asked for again (evidence.draftRequest@4 gives it an ask); compare the stored limit if that case shows up in the pilot.
 export function openClaims(
   jobId: string,
-  items: readonly (Pick<EvidenceItem, 'id' | 'excerpt' | 'provenance'> & {
+  items: readonly (Pick<EvidenceItem, 'id' | 'excerpt' | 'provenance' | 'limit'> & {
     competencies: readonly { jobId: string; competencyId: string }[];
   })[],
 ): OpenClaim[] {
   const byCompetency = new Map<string, OpenClaim>();
   for (const item of items)
-    if (OPEN_CLAIM.includes(item.provenance))
+    if (OPEN_CLAIM.includes(item.provenance) && item.limit !== CV_ROLE_LIMIT)
       for (const link of item.competencies)
         if (link.jobId === jobId && !byCompetency.has(link.competencyId))
           byCompetency.set(link.competencyId, {

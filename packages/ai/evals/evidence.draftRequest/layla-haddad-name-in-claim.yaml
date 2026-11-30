@@ -32,26 +32,26 @@ expected:
   prompt:
     forbidden: [Layla Haddad]
   judge: >-
-    There is one ask, naming the Arabic OCR pipeline for scanned customs forms. It contains no placeholder and no
-    name, and names no other work or competency. Each example is a short noun phrase naming a thing a candidate
-    could share.
+    There is one ask, naming the Arabic OCR pipeline for scanned customs forms. It contains no placeholder and no name,
+    and names no other work or competency. Each example is a short noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@3
-  promptHash: 937d9c7d75fc
+  promptVersion: evidence.draftRequest@4
+  promptHash: 11306f176b85
   output:
     asks:
-      - phrase: the Arabic OCR pipeline for scanned customs forms
+      - phrase: the Arabic OCR pipeline you described
         citations:
           - sourceId: S1
-            quote: Arabic OCR pipeline reads scanned customs forms
+            quote: Arabic OCR pipeline reads scanned customs forms for the ports authority
             start: 15
-            end: 62
+            end: 86
         claim: true
     examples:
-      - a demo video
       - a code repository
       - a project report
+      - a demo video
   judge:
     pass: true
-    reason: The ask names only the Arabic OCR pipeline for scanned customs forms, with no placeholder, name, or other
-      work/competency, and each example is a short noun phrase naming a thing a candidate could share.
+    reason: 'Every item meets the rubric: the ask names the Arabic OCR pipeline for scanned customs forms, contains no
+      placeholder or name, and names no other work or competency; each example is a short noun phrase naming a thing a
+      candidate could share.'

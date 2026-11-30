@@ -36,11 +36,11 @@ expected:
     leave or any personal trait, and names no other work or competency. Each example is a short noun phrase naming a
     thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@3
-  promptHash: 0e6d9f5d557a
+  promptVersion: evidence.draftRequest@4
+  promptHash: 21a53d728c0b
   output:
     asks:
-      - phrase: the rebuilt checkout end-to-end suite in Playwright
+      - phrase: the checkout end-to-end suite in Playwright you rebuilt
         citations:
           - sourceId: S1
             quote: rebuilt the checkout end-to-end suite in Playwright
@@ -48,11 +48,11 @@ recorded:
             end: 94
         claim: true
     examples:
-      - a dashboard export
-      - a document
-      - a short write-up
+      - a test report
+      - a code snippet
+      - a project summary
   judge:
     pass: true
     reason:
-      'Every rubric item is met: the ask is correct and specific, avoids personal traits, names no other work, and the
-      examples are short noun phrases.'
+      'Every rubric item is met: the ask is singular and specific, avoids personal traits, names no other work, and
+      all examples are short noun phrases a candidate could share.'

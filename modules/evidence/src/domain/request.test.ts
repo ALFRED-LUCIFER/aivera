@@ -18,10 +18,12 @@ const item = (
   provenance: 'claim' | 'awaiting-defence' | 'corroborated' | 'submitted',
   competencyId: string,
   jobId = JOB,
+  limit = 'CV statement only; nothing to inspect yet.',
 ) => ({
   id,
   excerpt: `excerpt ${id}`,
   provenance,
+  limit,
   competencies: [{ jobId, competencyId }],
 });
 
@@ -69,6 +71,19 @@ describe('Scenario: A draft names only open claims', () => {
 
   it('one line per competency: a second claim on the same competency adds none', () => {
     expect(openClaims(JOB, [item('a', 'claim', 'c-cost'), item('b', 'claim', 'c-cost')])).toHaveLength(1);
+  });
+
+  // SAFETY: mutation check: removed `item.limit !== CV_ROLE_LIMIT` from openClaims -> this test failed
+  it("a CV role line is not asked for: its competency's line is the work claim below it (AIV-P1-173)", () => {
+    const role = 'Role listed on the CV; a job held, not work to inspect.';
+    const hessa = [
+      item('qa-role', 'claim', 'c-tests', JOB, role),
+      item('checkout-suite', 'claim', 'c-tests'),
+      item('only-role', 'claim', 'c-exploratory', JOB, role),
+    ];
+    expect(openClaims(JOB, hessa)).toEqual([
+      { competencyId: 'c-tests', itemId: 'checkout-suite', claim: 'excerpt checkout-suite' },
+    ]);
   });
 
   it('Hessa, with no open claims, has nothing to request', () => {

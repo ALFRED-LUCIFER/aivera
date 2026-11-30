@@ -2,6 +2,7 @@ import { detectUnusualContent } from '@credalent/ai';
 import { describe, expect, it } from 'vitest';
 import {
   cvClaims,
+  CV_ROLE_LIMIT,
   CV_SKILL_LIMIT,
   hiddenText,
   inSource,
@@ -191,6 +192,8 @@ describe('the skill mention discriminator (AIV-P1-172)', () => {
     expect(CV_SKILL_LIMIT).toBe('Skill listed on the CV; a mention, not a claim to prove.');
     expect(isSkillMention({ limit: CV_SKILL_LIMIT })).toBe(true);
     expect(isSkillMention({ limit: 'CV statement only; nothing to inspect yet.' })).toBe(false);
+    // AIV-P1-173: openClaims compares stored role lines with it.
+    expect(CV_ROLE_LIMIT).toBe('Role listed on the CV; a job held, not work to inspect.');
   });
 });
 
@@ -226,7 +229,8 @@ describe('claims from the extraction', () => {
       SARA_CV,
       [],
     );
-    // AIV-P1-172: each skills-list token, extracted or restored, is a skill mention (never mapped); a role is a claim.
+    // AIV-P1-172: each skills-list token, extracted or restored, is a skill mention (never mapped); a role is a claim,
+    // marked as a role (AIV-P1-173) so it never becomes an evidence request item.
     const skill = 'Skill listed on the CV; a mention, not a claim to prove.';
     expect(claims.map((c) => [c.excerpt, c.excerptSpan, c.provenance, c.strength, c.limit])).toEqual([
       ['Python', 'page 1', 'claim', 'claim', skill],
@@ -240,7 +244,7 @@ describe('claims from the extraction', () => {
         'page 2',
         'claim',
         'claim',
-        'CV statement only; nothing to inspect yet.',
+        'Role listed on the CV; a job held, not work to inspect.',
       ],
     ]);
   });
