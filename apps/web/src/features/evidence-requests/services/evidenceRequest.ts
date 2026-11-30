@@ -62,7 +62,7 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
       const claims = claimGroups(request.items).map((group) => group.claim);
       // shortcut: the listed profile is an ask in the message, not a request item, so a candidate whose only gap is the
       // profile gets "nothing to request" and the portal has no slot for it; give requests a listed-profile item
-      // (request_item needs a competency and an evidence item today) if pilot recruiters need that case.
+      // (request_item needs a competency and an evidence item today): AIV-P1-210 (#788).
       const listedProfile = (await evidence.listListedProfiles(ctx, candidateId, jobId)).length > 0;
       return {
         status: 'ready',
