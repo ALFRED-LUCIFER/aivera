@@ -12,6 +12,7 @@ import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
 import { expectAccessible, themes } from './gallery.ts';
+import { expectSharedHeader } from './pageHeader.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-196, a step of J3: the live interview page. A workspace of its own, so the drafts these tests save touch no
@@ -113,6 +114,7 @@ for (const theme of themes) {
     await expect(page).toHaveURL(`/app/interviews/${interviewId}/live`);
     await expect(page).toHaveTitle('Live interview · Credalent');
     await expect(page.getByRole('heading', { level: 1, name: 'Round 1 with Daniel Novak' })).toBeVisible();
+    await expectSharedHeader(page, 'Round 1 with Daniel Novak', 'Interviews');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect(
       page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Interviews/ }),

@@ -25,6 +25,7 @@ import { useTranslations } from '@credalent/i18n/react';
 import { Button, buttonClassName, Card, StatusBadge } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
+import { PageHeader } from '@/features/shell';
 import { liveCoverage } from '../domain/scorecard.ts';
 import { Competency, type ScorecardView } from './Scorecard.tsx';
 
@@ -44,24 +45,24 @@ export function LiveInterview({ view, scorecardHref }: { view: Ready; scorecardH
     view.interviewer === null ? t('scorecard.interviewerYou') : t('scorecard.interviewer', { name: view.interviewer }),
   ].join(' · ');
   return (
-    <div className="flex flex-col gap-6 self-stretch">
-      <div className="flex flex-col gap-2.5">
-        <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
-          <Link href={'/app/interviews' as Route} className="underline underline-offset-2 hover:text-text">
-            {t('shell.nav.interviews')}
-          </Link>
-          <span aria-hidden="true">{'/'}</span>
-          <Link href={scorecard} className="underline underline-offset-2 hover:text-text">
-            {t('scorecard.crumb', { name, round })}
-          </Link>
-          <span aria-hidden="true">{'/'}</span>
-          <span aria-current="page">{t('scorecard.live.crumb')}</span>
-        </nav>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="font-display text-title tracking-tight">{t('scorecard.live.title', { name, round })}</h1>
-            <p className="text-body text-text-2">{subtitle}</p>
-          </div>
+    <>
+      <PageHeader
+        breadcrumb={
+          <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
+            <Link href={'/app/interviews' as Route} className="underline underline-offset-2 hover:text-text">
+              {t('shell.nav.interviews')}
+            </Link>
+            <span aria-hidden="true">{'/'}</span>
+            <Link href={scorecard} className="underline underline-offset-2 hover:text-text">
+              {t('scorecard.crumb', { name, round })}
+            </Link>
+            <span aria-hidden="true">{'/'}</span>
+            <span aria-current="page">{t('scorecard.live.crumb')}</span>
+          </nav>
+        }
+        title={t('scorecard.live.title', { name, round })}
+        description={subtitle}
+        actions={
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status="informational" label={t('scorecard.live.status')} />
             {/* Stays mounted so the change of its text is announced. */}
@@ -83,83 +84,85 @@ export function LiveInterview({ view, scorecardHref }: { view: Ready; scorecardH
               </Link>
             )}
           </div>
-        </div>
+        }
+      />
+      <div className="flex flex-col gap-6">
         {!view.canEdit && (
           <p className="text-body text-text">
             {t(view.submitted ? 'scorecard.submittedReadOnly' : 'scorecard.readOnly')}
           </p>
         )}
-      </div>
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-3">
-          <Card>
-            <section aria-labelledby="call-title" className="flex flex-col gap-3">
-              <h2 id="call-title" className="font-display text-section text-text">
-                {t('scorecard.live.callTitle')}
-              </h2>
-              <div className="grid aspect-video place-items-center rounded-control border border-dashed border-border-strong bg-surface-subtle p-6">
-                {view.meetingUrl && view.meetingTool ? (
-                  // The call runs in the customer's own meeting software, in its own window (ADR-019).
-                  <div className="flex flex-col items-center gap-2 text-center">
-                    <a
-                      href={view.meetingUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={buttonClassName('secondary')}
-                    >
-                      {t('scorecard.live.join', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })}
-                      <span className="sr-only"> {t('scorecard.live.newWindow')}</span>
-                    </a>
-                    <p className="max-w-[44ch] text-meta text-text-2">{t('scorecard.live.ownWindow')}</p>
-                  </div>
-                ) : (
-                  <p className="max-w-[44ch] text-center text-body text-text-2">
-                    {view.meetingTool
-                      ? // The server withholds the link from this viewer (AIV-P1-197); only the tool's name is shown.
-                        t('scorecard.linkSaved', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })
-                      : t('scorecard.live.callEmpty')}
-                  </p>
-                )}
-              </div>
-              <p className="text-meta text-text-2">{t('scorecard.live.callPrivacy')}</p>
-            </section>
-          </Card>
-        </div>
-        <div className="flex min-w-0 flex-col gap-4">
-          <Card>
-            <section aria-labelledby="coverage-title" className="flex flex-col gap-2">
-              <div className="flex flex-wrap justify-between gap-2">
-                <h2 id="coverage-title" className="font-display text-section text-text">
-                  {t('scorecard.live.coverageTitle')}
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-3">
+            <Card>
+              <section aria-labelledby="call-title" className="flex flex-col gap-3">
+                <h2 id="call-title" className="font-display text-section text-text">
+                  {t('scorecard.live.callTitle')}
                 </h2>
-                <span className="flex flex-col items-end text-text tabular-nums">
-                  <span className="font-semibold">
-                    {t('scorecard.live.coverage', { covered: coverage.rated, of: coverage.competencies })}
+                <div className="grid aspect-video place-items-center rounded-control border border-dashed border-border-strong bg-surface-subtle p-6">
+                  {view.meetingUrl && view.meetingTool ? (
+                    // The call runs in the customer's own meeting software, in its own window (ADR-019).
+                    <div className="flex flex-col items-center gap-2 text-center">
+                      <a
+                        href={view.meetingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={buttonClassName('secondary')}
+                      >
+                        {t('scorecard.live.join', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })}
+                        <span className="sr-only"> {t('scorecard.live.newWindow')}</span>
+                      </a>
+                      <p className="max-w-[44ch] text-meta text-text-2">{t('scorecard.live.ownWindow')}</p>
+                    </div>
+                  ) : (
+                    <p className="max-w-[44ch] text-center text-body text-text-2">
+                      {view.meetingTool
+                        ? // The server withholds the link from this viewer (AIV-P1-197); only the tool's name is shown.
+                          t('scorecard.linkSaved', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })
+                        : t('scorecard.live.callEmpty')}
+                    </p>
+                  )}
+                </div>
+                <p className="text-meta text-text-2">{t('scorecard.live.callPrivacy')}</p>
+              </section>
+            </Card>
+          </div>
+          <div className="flex min-w-0 flex-col gap-4">
+            <Card>
+              <section aria-labelledby="coverage-title" className="flex flex-col gap-2">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <h2 id="coverage-title" className="font-display text-section text-text">
+                    {t('scorecard.live.coverageTitle')}
+                  </h2>
+                  <span className="flex flex-col items-end text-text tabular-nums">
+                    <span className="font-semibold">
+                      {t('scorecard.live.coverage', { covered: coverage.rated, of: coverage.competencies })}
+                    </span>
+                    <span className="text-meta text-text-2">
+                      {t('scorecard.live.questionsMarked', { marked: coverage.marked, of: coverage.questions })}
+                    </span>
                   </span>
-                  <span className="text-meta text-text-2">
-                    {t('scorecard.live.questionsMarked', { marked: coverage.marked, of: coverage.questions })}
-                  </span>
-                </span>
-              </div>
-              {/* The count beside the heading says the same in words, so the bar is decoration. */}
-              <div
-                aria-hidden="true"
-                className="h-2 overflow-hidden rounded-full bg-surface-subtle ring-1 ring-border ring-inset"
-              >
+                </div>
+                {/* The count beside the heading says the same in words, so the bar is decoration. */}
                 <div
-                  className="h-full bg-action"
-                  style={{ width: `${coverage.competencies ? (coverage.rated / coverage.competencies) * 100 : 0}%` }}
-                />
-              </div>
-              <p className="text-meta text-text-2">{t('scorecard.live.coverageHelp')}</p>
-            </section>
-          </Card>
-          {view.competencies.map((competency) => (
-            <Competency key={competency.competencyId} competency={competency} view={view} />
-          ))}
-          <p className="text-meta text-text-2">{t('scorecard.live.afterCall')}</p>
+                  aria-hidden="true"
+                  className="h-2 overflow-hidden rounded-full bg-surface-subtle ring-1 ring-border ring-inset"
+                >
+                  <div
+                    className="h-full bg-action"
+                    style={{ width: `${coverage.competencies ? (coverage.rated / coverage.competencies) * 100 : 0}%` }}
+                  />
+                </div>
+                <p className="text-meta text-text-2">{t('scorecard.live.coverageHelp')}</p>
+              </section>
+            </Card>
+            {view.competencies.map((competency) => (
+              <Competency key={competency.competencyId} competency={competency} view={view} />
+            ))}
+            <p className="text-meta text-text-2">{t('scorecard.live.afterCall')}</p>
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }

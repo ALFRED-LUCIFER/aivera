@@ -4,6 +4,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { rubricLabel } from '@/features/jobs-list/domain/jobsList.ts';
+import { PageHeader } from '@/features/shell';
 import { jobPageHref, type JobHeaderView, type JobPage } from '../domain/jobHeader.ts';
 
 const check = (
@@ -53,21 +54,25 @@ export function JobHeader({
     t('jobHeader.assessed', { count: view.assessed }),
   ].filter(Boolean);
   return (
-    <div className="mb-6 flex flex-col gap-6">
-      <div className="flex flex-col gap-2.5">
-        <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
-          <Link href="/app/jobs" className="underline underline-offset-2 hover:text-text">
-            {t('shell.nav.jobs')}
-          </Link>
-          <span aria-hidden="true">{'/'}</span>
-          <span aria-current="page">{view.title}</span>
-        </nav>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="font-display text-title tracking-tight">{view.title}</h1>
-            <p className="max-w-[72ch] text-body text-text-2">{meta.join(' · ')}</p>
+    <div className="mb-6">
+      <PageHeader
+        breadcrumb={
+          <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
+            <Link href="/app/jobs" className="underline underline-offset-2 hover:text-text">
+              {t('shell.nav.jobs')}
+            </Link>
+            <span aria-hidden="true">{'/'}</span>
+            <span aria-current="page">{view.title}</span>
+          </nav>
+        }
+        title={view.title}
+        description={
+          <div className="flex flex-col gap-1.5">
+            <p>{meta.join(' · ')}</p>
             {ownerAction}
           </div>
+        }
+        actions={
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge
               status={view.rubric.approved ? 'supported' : 'needsValidation'}
@@ -75,8 +80,8 @@ export function JobHeader({
             />
             {current && ADD_CVS_PAGES.includes(current) && addCvs}
           </div>
-        </div>
-      </div>
+        }
+      />
       <nav aria-label={t('jobHeader.stagesLabel')}>
         <ol className="flex flex-wrap gap-2">
           {view.stages.map(({ page, line, done }) => {

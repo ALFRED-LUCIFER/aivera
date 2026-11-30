@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { seededInterviewLabels } from '../gulfDay.ts';
 import { signIn } from './auth.ts';
 import { expectAccessible, themes } from './gallery.ts';
+import { expectSharedHeader } from './pageHeader.ts';
 
 // AIV-P2-002, journey J3: the Interviews list. AP's workspace "Demo" has four ongoing interviews and one completed on
 // its Senior AI Engineer job, on days counted from the seed's run (seed.ts), so the day-relative labels come from
@@ -16,6 +17,7 @@ test('Scenario: Ongoing interviews', async ({ page }) => {
   await signIn(page, { email: AP });
   await page.goto('/app/interviews');
   await expect(page.getByRole('heading', { level: 1, name: 'Interviews' })).toBeVisible();
+  await expectSharedHeader(page, 'Interviews', null);
   // In #content: while the page streams in, loading.tsx's copy of the header is still in the document, hidden.
   await expect(page.locator('#content').getByText('Each interview exists to test specific evidence.')).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Ongoing 4' })).toBeChecked();

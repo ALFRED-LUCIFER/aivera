@@ -8,6 +8,7 @@ import { sql } from 'drizzle-orm';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expectAccessible, themes } from './gallery.ts';
+import { expectSharedHeader } from './pageHeader.ts';
 import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
 // AIV-P1-011: AP's workspace "Demo" (seed.ts). Senior AI Engineer was added 3 Nov and has version 2 approved; Senior
@@ -19,6 +20,7 @@ async function openJob(page: Page, title: string) {
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: title }).click();
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  await expectSharedHeader(page, title, 'Jobs');
   return /\/app\/jobs\/([0-9a-f-]+)\//.exec(page.url())?.[1] ?? '';
 }
 

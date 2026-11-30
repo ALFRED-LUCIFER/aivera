@@ -10,6 +10,7 @@ import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
 import { css, expectAccessible, themes } from './gallery.ts';
+import { expectSharedHeader } from './pageHeader.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-043, a step of J2: the top of the candidate evidence profile. AP's workspace "Demo" (seed.ts) ranks Sara Al
@@ -73,6 +74,7 @@ async function openSara(page: Page) {
   await page.getByRole('table', { name: 'Ranked candidates' }).getByRole('link', { name: 'Sara Al Qahtani' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Sara Al Qahtani' })).toBeVisible();
+  await expectSharedHeader(page, 'Sara Al Qahtani', 'Candidates');
   const url = new URL(page.url());
   return url.pathname + url.search;
 }

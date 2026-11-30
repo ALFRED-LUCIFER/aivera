@@ -2,6 +2,7 @@ import { type Page } from '@playwright/test';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
 import { css, expectAccessible, themes } from './gallery.ts';
+import { expectSharedHeader } from './pageHeader.ts';
 
 // AIV-P1-047, the J2 step: compare the candidates ticked on the ranking, side by side, with the trade-offs. In AP's
 // workspace "Demo" (seed.ts) Sara Al Qahtani (68 up to 84), Arjun Menon (64 up to 76) and Huda Al Mansoori (61 up to 82,
@@ -22,6 +23,7 @@ async function compare(page: Page, names: string[]) {
     await expect(() => table.getByRole('checkbox', { name: `Select ${name}` }).check({ timeout: 1000 })).toPass();
   await page.getByRole('region', { name: 'Bulk actions' }).getByRole('button', { name: 'Compare' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Compare candidates' })).toBeVisible();
+  await expectSharedHeader(page, 'Compare candidates', 'Jobs');
 }
 const grid = (page: Page) => page.getByRole('table', { name: 'Candidates compared by competency' });
 const tradeoffs = (page: Page) => page.getByRole('region', { name: 'How they differ' });

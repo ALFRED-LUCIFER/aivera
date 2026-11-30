@@ -4,6 +4,7 @@ import { IntlProvider } from '@credalent/i18n/react';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Scorecard } from '@/features/scorecard/components/Scorecard.tsx';
 import { startingDraft, type ScorecardCompetency, type ScorecardData } from '@/features/scorecard/domain/scorecard.ts';
 import { ScorecardClient } from './ScorecardClient.tsx';
 
@@ -131,7 +132,7 @@ describe('Scenario: Scorecard shows what to test', () => {
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'Round 1 scorecard: Daniel Novak' })).toBeTruthy();
     // AIV-P1-165 §12: plain words; no "structured screen", "evidence defence" or "panel" anywhere on the page.
-    expect(screen.getByText('Senior AI Engineer · Today, 14:00 · interviewer: you')).toBeTruthy();
+    expect(screen.getByText('Senior AI Engineer · Today, 14:00 · Interviewer: You')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/structured screen|evidence defence|panel/i);
     expect(
       within(card('Retrieval and evaluation')).getByLabelText('What you saw or heard').getAttribute('placeholder'),
@@ -832,6 +833,28 @@ describe('Scenario: A video round offers the live interview page (AIV-P1-196)', 
     cleanup();
     show({ submitted: true, canEdit: false });
     expect(screen.queryByRole('button', { name: 'Start video interview' })).toBeNull();
+  });
+});
+
+describe('the page while it loads (AIV-P1-202)', () => {
+  it('draws the shared header with its breadcrumb before the data arrives', () => {
+    render(
+      <IntlProvider {...intl}>
+        <Scorecard view={{ status: 'loading' }} />
+      </IntlProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Interview scorecard' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Interviews');
+  });
+
+  it('draws it when the read fails too', () => {
+    render(
+      <IntlProvider {...intl}>
+        <Scorecard view={{ status: 'error', onRetry: vi.fn() }} />
+      </IntlProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Interview scorecard' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Interviews');
   });
 });
 
