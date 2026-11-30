@@ -1,0 +1,2 @@
+ALTER TABLE "interviews"."interview" ADD COLUMN "meeting_url" text;--> statement-breakpoint
+ALTER TABLE "interviews"."interview" ADD CONSTRAINT "interview_meeting_url_check" CHECK (char_length("interviews"."interview"."meeting_url") <= 2000);

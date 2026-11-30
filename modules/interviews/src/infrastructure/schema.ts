@@ -46,6 +46,8 @@ export const interview = interviews
       status: text({ enum: STATUSES }).notNull(),
       rubricVersionId: uuid('rubric_version_id').notNull(),
       competencyIds: uuid('competency_ids').array().notNull(),
+      // The call's meeting link (AIV-P1-197, ADR-019): checked by meetingUrlSchema, never logged.
+      meetingUrl: text('meeting_url'),
       createdBy: uuid('created_by').notNull(),
       // From the injected clock (AGENTS.md 3.9).
       createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
@@ -67,6 +69,8 @@ export const interview = interviews
         'interview_scheduled_at_check',
         sql`(${t.status} <> 'scheduled' or ${t.scheduledAt} is not null) and (${t.status} <> 'to_schedule' or ${t.scheduledAt} is null)`,
       ),
+      // Must match MEETING_URL_MAX (domain/meetingLink.ts).
+      check('interview_meeting_url_check', sql`char_length(${t.meetingUrl}) <= 2000`),
       tenantPolicy('interview_tenant_isolation', t.workspaceId),
     ],
   )

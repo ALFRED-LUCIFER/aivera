@@ -76,3 +76,24 @@ describe('the schedule action', () => {
     await expect(scheduleInterview(input())).rejects.toThrow('403');
   });
 });
+
+describe('the schedule action: meeting link (AIV-P1-197)', () => {
+  it('passes a Zoom link with the time', async () => {
+    interviews.scheduleInterview.mockResolvedValueOnce({ status: 'scheduled' });
+    const meetingUrl = 'https://us02web.zoom.us/j/81000000000';
+    expect(await scheduleInterview(input({ meetingUrl }))).toEqual({ ok: true });
+    expect(interviews.scheduleInterview).toHaveBeenCalledWith({}, expect.objectContaining({ meetingUrl }));
+  });
+
+  it('refuses another host or an over-long link without calling the module', async () => {
+    expect(await scheduleInterview(input({ meetingUrl: 'https://evilzoom.us/j/1' }))).toEqual({
+      ok: false,
+      error: 'linkRefused',
+    });
+    expect(await scheduleInterview(input({ meetingUrl: `https://zoom.us/j/${'1'.repeat(2100)}` }))).toEqual({
+      ok: false,
+      error: 'linkRefused',
+    });
+    expect(interviews.scheduleInterview).not.toHaveBeenCalled();
+  });
+});

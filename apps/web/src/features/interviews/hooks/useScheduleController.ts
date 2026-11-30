@@ -1,4 +1,5 @@
 import { useTimeZone } from '@credalent/i18n/react';
+import { meetingUrlSchema } from '@credalent/interviews';
 import { useState } from 'react';
 import type { InterviewRow } from '../domain/interviews.ts';
 import {
@@ -23,6 +24,7 @@ export function useScheduleController(
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [interviewerUserId, setInterviewer] = useState('');
+  const [meetingUrl, setMeetingUrl] = useState('');
   const [error, setError] = useState<ScheduleError | null>(null);
   const [clashAt, setClashAt] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -43,6 +45,7 @@ export function useScheduleController(
       setDate('');
       setTime('');
       setInterviewer(opened.interviewerUserId);
+      setMeetingUrl('');
       setError(null);
       setClashAt(null);
       setDone(false);
@@ -55,6 +58,8 @@ export function useScheduleController(
     timeZone,
     interviewerUserId,
     onInterviewerChange: edited(setInterviewer),
+    meetingUrl,
+    onMeetingUrlChange: edited(setMeetingUrl),
     error,
     clashAt,
     pending,
@@ -66,6 +71,12 @@ export function useScheduleController(
         setError(problem ?? 'pastTime');
         return;
       }
+      const link = meetingUrl.trim();
+      // The server's own rule, so a refused link never leaves the browser.
+      if (link && !meetingUrlSchema.safeParse(link).success) {
+        setError('linkRefused');
+        return;
+      }
       setPending(true);
       try {
         const result = await services.scheduleInterview({
@@ -73,6 +84,7 @@ export function useScheduleController(
           scheduledAt: at.toISOString(),
           interviewerUserId,
           keepClash,
+          ...(link && { meetingUrl: link }),
         });
         if (result.ok) {
           // The action's revalidatePath brings the new time; no second refresh here.

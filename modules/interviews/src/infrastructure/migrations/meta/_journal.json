@@ -71,6 +71,13 @@
       "when": 1795989138757,
       "tag": "0009_nostalgic_shatterstar",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796008754631,
+      "tag": "0010_mute_cobalt_man",
+      "breakpoints": true
     }
   ]
 }

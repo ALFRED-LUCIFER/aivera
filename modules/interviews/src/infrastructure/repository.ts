@@ -35,6 +35,14 @@ export function interviewStore(tx: Tx): InterviewStore {
         .returning({ id: interview.id });
       return moved.length === 1;
     },
+    async setMeetingUrl(workspaceId, interviewId, from, url) {
+      const set = await tx
+        .update(interview)
+        .set({ meetingUrl: url })
+        .where(and(eq(interview.workspaceId, workspaceId), eq(interview.id, interviewId), eq(interview.status, from)))
+        .returning({ id: interview.id });
+      return set.length === 1;
+    },
     list(workspaceId, statuses, interviewerUserId) {
       return tx
         .select()

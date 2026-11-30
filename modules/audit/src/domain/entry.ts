@@ -55,6 +55,9 @@ export const ACTIONS = [
   // AIV-P1-174: the recruiter's pack note and what they know about a member; the changed fields' names, never values.
   'pack.note.updated',
   'pack.member.facts.updated',
+  // AIV-P1-197: an interview's meeting link was set, changed or removed; the tool's name, never the link.
+  'interview.meeting_link_set',
+  'interview.meeting_link_removed',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

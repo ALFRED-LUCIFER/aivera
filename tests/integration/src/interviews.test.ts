@@ -221,7 +221,7 @@ describe('Migrations', () => {
 
   it('applying the migrations again is a no-op', async () => {
     const applied = await count('migrations.interviews');
-    expect(applied).toBe(10);
+    expect(applied).toBe(11);
     execFileSync(process.execPath, [dbCli, 'migrate'], {
       env: { ...process.env, DATABASE_MIGRATOR_URL: urlFor('aivera_migrator') },
     });
@@ -823,6 +823,139 @@ describe('Scorecard drafts (AIV-P2-004)', () => {
     expect(await as(LINA, w1, (ctx) => interviews.getScorecard(ctx, round1))).toMatchObject({ canEdit: false });
     await withWorkspace(app, w1, (tx) => tx.execute(sql`delete from interviews.interview where id = ${round1}`));
     expect(await drafts()).toEqual([]);
+  });
+});
+
+const unwired = () => Promise.reject(new Error('not used here'));
+
+// AIV-P1-197: the interview's meeting link, through an instance wired with the audit log as the app wires it.
+describe('Meeting link (AIV-P1-197)', () => {
+  const TEAMS = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_synthetic%40thread.v2/0';
+  let linked: InterviewsContract;
+  let interviewId: string;
+  const stored = async () =>
+    (
+      await admin.execute<{ meeting_url: string | null }>(
+        sql`select meeting_url from interviews.interview where id = ${interviewId}`,
+      )
+    )[0]?.meeting_url ?? null;
+  const entries = async () => [
+    ...(await admin.execute<{ action: string; actor_id: string; after: unknown }>(
+      sql`select action, actor_id, after from audit.entry where subject_type = 'interview' and subject_id = ${interviewId} order by occurred_at, seq`,
+    )),
+  ];
+
+  beforeAll(async () => {
+    const audit = createAudit(app);
+    linked = createInterviews(
+      workspaces,
+      jobs,
+      createApprovedRubricReads().approvedRubric,
+      findApplication,
+      () => NOW,
+      {
+        latestAssessment: unwired,
+        previewScoreChange: unwired,
+        applyScoreChange: unwired,
+        recordSummaryEvidence: unwired,
+        auditMeetingLink: (ctx, { interviewId: id, set, tool }) =>
+          audit.record(
+            { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+            {
+              action: set ? 'interview.meeting_link_set' : 'interview.meeting_link_removed',
+              subject: { type: 'interview', id },
+              ...(tool && { after: { tool } }),
+            },
+          ),
+      },
+    );
+    ({ interviewId } = await as(AYESHA, w1, (ctx) =>
+      linked.createInterview(ctx, {
+        applicationId: danielApplication,
+        round: ROUND1,
+        interviewerUserId: LINA,
+        scheduledAt: TODAY_1400,
+        competencyIds: [idOf('Retrieval and evaluation')],
+      }),
+    ));
+  });
+
+  it('a recruiter sets, changes and removes the link; each is audited with the tool, never the link', async () => {
+    await as(AYESHA, w1, (ctx) => linked.setMeetingLink(ctx, interviewId, TEAMS));
+    expect(await stored()).toBe(TEAMS);
+    await as(AYESHA, w1, (ctx) => linked.setMeetingLink(ctx, interviewId, 'https://meet.google.com/abc-defg-hij'));
+    await as(AYESHA, w1, (ctx) => linked.setMeetingLink(ctx, interviewId, null));
+    expect(await stored()).toBeNull();
+    const audited = await entries();
+    expect(audited.map((e) => [e.action, e.actor_id, e.after])).toEqual([
+      ['interview.meeting_link_set', AYESHA, { tool: 'teams' }],
+      ['interview.meeting_link_set', AYESHA, { tool: 'meet' }],
+      ['interview.meeting_link_removed', AYESHA, null],
+    ]);
+    expect(JSON.stringify(audited)).not.toContain('meetup-join');
+  });
+
+  it('an interviewer and a hiring owner on the job get 403 and nothing is stored', async () => {
+    await expect(as(LINA, w1, (ctx) => linked.setMeetingLink(ctx, interviewId, TEAMS))).rejects.toThrow(ForbiddenError);
+    await expect(as(FAISAL, w1, (ctx) => linked.setMeetingLink(ctx, interviewId, TEAMS))).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(await stored()).toBeNull();
+  });
+
+  it('another host is refused, and another workspace does not find the interview', async () => {
+    await expect(
+      as(AYESHA, w1, (ctx) => linked.setMeetingLink(ctx, interviewId, 'https://evilzoom.us/j/1')),
+    ).rejects.toThrow();
+    await expect(as(AYESHA, w2, (ctx) => linked.setMeetingLink(ctx, interviewId, TEAMS))).rejects.toThrow(
+      new InterviewError('interview_not_found'),
+    );
+    expect(await stored()).toBeNull();
+  });
+
+  it('the interviewer reads the link; the hiring owner learns only the tool', async () => {
+    await as(AYESHA, w1, (ctx) => linked.setMeetingLink(ctx, interviewId, TEAMS));
+    expect(await as(LINA, w1, (ctx) => linked.getInterview(ctx, interviewId))).toMatchObject({
+      meetingUrl: TEAMS,
+      meetingTool: 'teams',
+    });
+    expect(await as(FAISAL, w1, (ctx) => linked.getInterview(ctx, interviewId))).toMatchObject({
+      meetingUrl: null,
+      meetingTool: 'teams',
+    });
+  });
+
+  it('a link given with the time is stored in the same transaction as the schedule', async () => {
+    const { interviewId: toSchedule } = await as(AYESHA, w1, (ctx) =>
+      linked.createInterview(ctx, {
+        applicationId: danielApplication,
+        round: ROUND1,
+        interviewerUserId: LINA,
+        competencyIds: [idOf('Retrieval and evaluation')],
+      }),
+    );
+    await as(AYESHA, w1, (ctx) =>
+      linked.scheduleInterview(ctx, {
+        interviewId: toSchedule,
+        scheduledAt: new Date('2026-11-25T07:00:00.000Z'),
+        interviewerUserId: LINA,
+        keepClash: true,
+        meetingUrl: 'https://us02web.zoom.us/j/81000000000',
+      }),
+    );
+    const [row] = await admin.execute<{ status: string; meeting_url: string }>(
+      sql`select status, meeting_url from interviews.interview where id = ${toSchedule}`,
+    );
+    expect(row).toEqual({ status: 'scheduled', meeting_url: 'https://us02web.zoom.us/j/81000000000' });
+  });
+
+  it('an ended interview takes no link', async () => {
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute(sql`update interviews.interview set status = 'completed' where id = ${interviewId}`),
+    );
+    await expect(as(AYESHA, w1, (ctx) => linked.setMeetingLink(ctx, interviewId, null))).rejects.toThrow(
+      new InterviewError('interview_ended'),
+    );
   });
 });
 

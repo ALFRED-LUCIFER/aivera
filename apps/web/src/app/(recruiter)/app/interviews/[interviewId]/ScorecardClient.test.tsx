@@ -106,6 +106,8 @@ const data = (over: Partial<ScorecardData> = {}): ScorecardData => ({
   profileHref: '/app/candidates/p-daniel?job=j-ai',
   rankingHref: '/app/jobs/j-ai/candidates',
   video: true,
+  meetingUrl: null,
+  meetingTool: null,
   submitted: false,
   assessed: { at: '2026-11-12T08:00:00.000Z', backedScore: 55 },
   competencies,
@@ -830,5 +832,17 @@ describe('Scenario: A video round offers the live interview page (AIV-P1-196)', 
     cleanup();
     show({ submitted: true, canEdit: false });
     expect(screen.queryByRole('button', { name: 'Start video interview' })).toBeNull();
+  });
+});
+
+describe('the meeting link (AIV-P1-197)', () => {
+  // SAFETY: mutation check: showed the "saved" line whatever the viewer saw -> this test failed (a recruiter saw it too)
+  it('tells a viewer who may not see the link only that one is saved', () => {
+    show({ meetingUrl: null, meetingTool: 'teams', canEdit: false });
+    expect(screen.getByText('Teams meeting link saved')).toBeTruthy();
+    cleanup();
+    show({ meetingUrl: 'https://teams.live.com/meet/9300000000000', meetingTool: 'teams' });
+    expect(screen.queryByText('Teams meeting link saved')).toBeNull();
+    expect(document.body.innerHTML).not.toContain('teams.live.com');
   });
 });

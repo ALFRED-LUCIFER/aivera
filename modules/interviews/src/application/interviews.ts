@@ -15,7 +15,9 @@ import {
   ONGOING,
   type Interview,
   type InterviewStatus,
+  type InterviewView,
 } from '../domain/interview.ts';
+import { meetingToolOf, meetingUrlSchema, type MeetingTool } from '../domain/meetingLink.ts';
 import { BUILT_IN_PLAN, MAX_ROUNDS, roundCompetencies, roundPlanSchema, type RoundPlan } from '../domain/roundPlan.ts';
 import { scorecardDraftSchema, type ScorecardDraft } from '../domain/scorecard.ts';
 
@@ -36,6 +38,8 @@ export type InterviewStore = {
     scheduledAt: Date,
     interviewerUserId: string,
   ): Promise<boolean>;
+  /** Sets or clears the meeting link while the stored status is still `from` (an end meanwhile wins). */
+  setMeetingUrl(workspaceId: string, interviewId: string, from: InterviewStatus, url: string | null): Promise<boolean>;
   /** Interviews with a stored status in `statuses`, soonest first and those with no time last; one interviewer's if given. */
   list(workspaceId: string, statuses: readonly InterviewStatus[], interviewerUserId?: string): Promise<Interview[]>;
   findDraft(workspaceId: string, interviewId: string): Promise<ScorecardDraft | null>;
@@ -92,6 +96,15 @@ export type Ports = {
    * whose plan names none. Undefined in an app that does not wire it: such a round then cannot be planned there.
    */
   interviewGaps?(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<string[]>;
+  /**
+   * Appends the meeting link's audit entry (the audit contract's `record`) in the caller's transaction, as its last
+   * statement: the tool's name, never the link (AIV-P1-197). Undefined in an app that does not wire it: such an app
+   * cannot set a link.
+   */
+  auditMeetingLink?(
+    ctx: WorkspaceContext,
+    entry: { interviewId: string; set: boolean; tool: MeetingTool | null },
+  ): Promise<void>;
   newId(): string;
   now(): Date;
 };
@@ -115,7 +128,12 @@ export const scheduleInterviewInputSchema = z.strictObject({
   interviewerUserId: z.uuid(),
   /** The person saw the clash warning and chose to keep the time (AIV-P2-007 "can still choose to keep it"). */
   keepClash: z.boolean().default(false),
+  /** The call's link, saved with the time (AIV-P1-197); omitted or null leaves the interview without one. */
+  meetingUrl: meetingUrlSchema.nullable().optional(),
 });
+
+/** A meeting link to store, or null to remove it (AIV-P1-197). */
+const meetingLinkSchema = meetingUrlSchema.nullable();
 export type ScheduleInterviewInput = z.input<typeof scheduleInterviewInputSchema>;
 
 /** Scheduled, or not yet: the interviewer already has an interview at `clashAt`, and nothing was written. */
@@ -134,7 +152,7 @@ export type RoundPlanView = PlanSource & { roundsInUse: number };
 
 /** An interview with its scorecard draft, for a member who may see the interview. */
 export type Scorecard = {
-  interview: Interview;
+  interview: InterviewView;
   /** Whether this member may change the draft now: its interviewer or an admin, while the interview is open. */
   canEdit: boolean;
   /** Null when nothing is saved yet, and always for a member who is neither its interviewer nor an admin. */
@@ -181,7 +199,36 @@ export function draftOpen(interview: Interview) {
 
 export function interviewUseCases(ports: Ports) {
   const { storeFor, authorize, jobResource, now } = ports;
-  const shown = (interview: Interview): Interview => ({ ...interview, status: effectiveStatus(interview, now()) });
+  // SAFETY: the link only for whoever may change it (admins and recruiters) or holds the interview; anyone else learns
+  // only which tool is saved (AIV-P1-197).
+  const shown =
+    (ctx: WorkspaceContext) =>
+    (interview: Interview): InterviewView => ({
+      ...interview,
+      status: effectiveStatus(interview, now()),
+      meetingUrl:
+        !JOB_SCOPED_ROLES.includes(ctx.role) || interview.interviewerUserId === ctx.userId
+          ? interview.meetingUrl
+          : null,
+      meetingTool: interview.meetingUrl === null ? null : meetingToolOf(interview.meetingUrl),
+    });
+
+  /** Stores the link (or its removal) on an interview whose stored status is `from`, and audits it last. */
+  async function storeMeetingLink(
+    ctx: WorkspaceContext,
+    interview: Interview,
+    from: InterviewStatus,
+    url: string | null,
+  ) {
+    if (!ports.auditMeetingLink) throw new Error('The meeting link audit is not wired in this app');
+    if (!(await storeFor(ctx.tx).setMeetingUrl(ctx.workspaceId, interview.id, from, url)))
+      throw new InterviewError('status_move');
+    await ports.auditMeetingLink(ctx, {
+      interviewId: interview.id,
+      set: url !== null,
+      tool: url === null ? null : meetingToolOf(url),
+    });
+  }
 
   /** The stored interview when the context may see it: its job visible and, for an interviewer, their own. */
   async function visible(ctx: WorkspaceContext, interviewId: string) {
@@ -297,7 +344,7 @@ export function interviewUseCases(ports: Ports) {
       await authorize(ctx, 'interview.view', found.job);
       const holds = holdsScorecard(ctx, found.interview);
       return {
-        interview: shown(found.interview),
+        interview: shown(ctx)(found.interview),
         canEdit: holds && open(found.interview),
         draft: holds ? await storeFor(ctx.tx).findDraft(ctx.workspaceId, interviewId) : null,
       };
@@ -359,6 +406,7 @@ export function interviewUseCases(ports: Ports) {
         status: scheduledAt ? 'scheduled' : 'to_schedule',
         rubricVersionId: rubric.id,
         competencyIds,
+        meetingUrl: null,
         createdBy: ctx.userId,
         createdAt: now(),
       };
@@ -409,7 +457,23 @@ export function interviewUseCases(ports: Ports) {
         interviewerUserId: input.interviewerUserId,
         status: 'scheduled',
       });
+      // In the same transaction, its audit entry last (AGENTS.md 3.6).
+      if (input.meetingUrl) await storeMeetingLink(ctx, interview, 'scheduled', input.meetingUrl);
       return { status: 'scheduled' };
+    },
+
+    async setMeetingLink(ctx: WorkspaceContext, interviewId: string, raw: string | null): Promise<void> {
+      const url = meetingLinkSchema.parse(raw);
+      const interview = await storeFor(ctx.tx).find(ctx.workspaceId, interviewId);
+      // As scheduling: authorised before anything else, so a granted interviewer or hiring owner gets 403, not "not found".
+      const job = interview && (await jobResource(ctx, interview.jobId));
+      if (!interview || !job) throw new InterviewError('interview_not_found');
+      // SAFETY: admins and recruiters on the job only; an interviewer or hiring owner is refused (AIV-P1-197).
+      await authorize(ctx, 'interview.schedule', job);
+      if (interview.status === 'completed' || interview.status === 'cancelled')
+        throw new InterviewError('interview_ended');
+      if (interview.meetingUrl === url) return;
+      await storeMeetingLink(ctx, interview, interview.status, url);
     },
 
     async startInterview(ctx: WorkspaceContext, interviewId: string): Promise<void> {
@@ -424,15 +488,15 @@ export function interviewUseCases(ports: Ports) {
         throw new InterviewError('status_move');
     },
 
-    async getInterview(ctx: WorkspaceContext, interviewId: string): Promise<Interview | null> {
+    async getInterview(ctx: WorkspaceContext, interviewId: string): Promise<InterviewView | null> {
       const found = await visible(ctx, interviewId);
       if (!found) return null;
       await authorize(ctx, 'interview.view', found.job);
-      return shown(found.interview);
+      return shown(ctx)(found.interview);
     },
 
     // shortcut: no paging; a pilot workspace holds tens of interviews, page here past ~500.
-    async listInterviews(ctx: WorkspaceContext, filter: InterviewFilter): Promise<Interview[]> {
+    async listInterviews(ctx: WorkspaceContext, filter: InterviewFilter): Promise<InterviewView[]> {
       // Workspace-wide roles are checked here; job-scoped ones per job below (with no job they fail closed).
       if (!JOB_SCOPED_ROLES.includes(ctx.role)) await authorize(ctx, 'interview.view');
       const rows = await storeFor(ctx.tx).list(
@@ -447,7 +511,7 @@ export function interviewUseCases(ports: Ports) {
         if (job) await authorize(ctx, 'interview.view', job);
         seen.set(jobId, !!job);
       }
-      return rows.filter((r) => seen.get(r.jobId)).map(shown);
+      return rows.filter((r) => seen.get(r.jobId)).map(shown(ctx));
     },
 
     /** The demo seed's reset (AIV-P2-001): admins; refuses unless the workspace is flagged synthetic. */

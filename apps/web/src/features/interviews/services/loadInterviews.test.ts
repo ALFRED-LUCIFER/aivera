@@ -1,4 +1,4 @@
-import type { Interview } from '@credalent/interviews';
+import type { InterviewView } from '@credalent/interviews';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { countOngoingInterviews, loadInterviews } from './loadInterviews.ts';
 
@@ -34,7 +34,7 @@ vi.mock('@/server/jobs', () => ({
 }));
 vi.mock('@/server/auth', () => ({ getIdentity: () => ({ getUser: fake.user }) }));
 
-const interview = (over: Partial<Interview>): Interview => ({
+const interview = (over: Partial<InterviewView>): InterviewView => ({
   id: 'i1',
   workspaceId: 'w1',
   applicationId: 'a-daniel',
@@ -48,6 +48,8 @@ const interview = (over: Partial<Interview>): Interview => ({
   status: 'to_schedule',
   rubricVersionId: 'v2',
   competencyIds: ['c1', 'c2'],
+  meetingUrl: null,
+  meetingTool: null,
   createdBy: ME,
   createdAt: new Date('2026-11-14T08:00:00Z'),
   ...over,
@@ -141,6 +143,8 @@ describe('loadInterviews', () => {
         applicationId: 'a-daniel',
         jobId: 'j-ai',
         nextRound: null,
+        meetingUrl: null,
+        meetingTool: null,
       },
       {
         id: 'i2',
@@ -158,6 +162,8 @@ describe('loadInterviews', () => {
         applicationId: 'a-anjali',
         jobId: 'j-ai',
         nextRound: null,
+        meetingUrl: null,
+        meetingTool: null,
       },
     ]);
     expect(data).toMatchObject({ completed: [], people: 0, jobs: 0 });

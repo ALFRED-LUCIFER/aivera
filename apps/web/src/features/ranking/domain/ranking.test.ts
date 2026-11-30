@@ -127,6 +127,7 @@ const held = (over: Partial<Interview>): Interview => ({
   status: 'completed',
   rubricVersionId: 'v2',
   competencyIds: [],
+  meetingUrl: null,
   createdBy: 'u1',
   createdAt: new Date('2026-11-10T08:00:00.000Z'),
   ...over,
