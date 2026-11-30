@@ -21,6 +21,9 @@ test('Scenarios: edit as version 3, weights must total 100, send for approval, r
   page,
   context,
 }) => {
+  // Six scenarios in one journey (it runs once per seeded workspace): on the private repository's 2-CPU runners it ran
+  // past the 30 s test limit near its end (AIV-P5-030), so it gets the triple limit `slow()` gives.
+  test.slow();
   await signIn(page);
   await openRubric(page);
   await page.getByRole('button', { name: 'Edit scoring guide' }).click();
