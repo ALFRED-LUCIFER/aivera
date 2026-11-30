@@ -52,6 +52,7 @@ const invitationColumns = {
   title: invitation.title,
   jobIds: invitation.jobIds,
   clientIds: invitation.clientIds,
+  channel: invitation.channel,
   invitedBy: invitation.invitedBy,
   expiresAt: invitation.expiresAt,
   acceptedAt: invitation.acceptedAt,
@@ -285,6 +286,21 @@ export function workspaceStore(tx: Tx, audit: AuditContract): WorkspaceStore {
         .from(invitation)
         .where(and(eq(invitation.workspaceId, workspaceId), eq(invitation.tokenHash, tokenHash)));
       const [row] = await (lock ? query.for('update') : query);
+      return row ?? null;
+    },
+    async replaceInvitationToken(workspaceId, invitationId, tokenHash, expiresAt) {
+      const [row] = await tx
+        .update(invitation)
+        .set({ tokenHash, expiresAt, channel: 'link' })
+        .where(
+          and(
+            eq(invitation.workspaceId, workspaceId),
+            eq(invitation.id, invitationId),
+            isNull(invitation.acceptedAt),
+            isNull(invitation.revokedAt),
+          ),
+        )
+        .returning(invitationColumns);
       return row ?? null;
     },
     async closeInvitation(workspaceId, invitationId, field, at) {

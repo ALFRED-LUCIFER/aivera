@@ -4,13 +4,18 @@ import { Button, DataTable, Dialog, Select, type DataTableColumn } from '@credal
 import {
   JOB_SCOPED,
   jobsCell,
+  statusKey,
   type ManageState,
   type MemberDialog,
   type MemberRow,
   type Option,
 } from '../domain/members.ts';
 import type { ReactNode } from 'react';
+import { InviteLinkPanel, type InviteLinkPanelProps } from './InviteLinkPanel.tsx';
 import { JobPicker } from './JobPicker.tsx';
+
+// Not on the Settings artboard (AIV-P1-205, outbound email off): the "Link copied, not emailed" status and "Make a new
+// link" on an invitation sent by link, and the copy-link panel above the table after it.
 
 type MembersTableProps = {
   rows: MemberRow[];
@@ -22,6 +27,8 @@ type MembersTableProps = {
   dialog: MemberDialog | null;
   onOpenDialog: (dialog: MemberDialog) => void;
   onCloseDialog: () => void;
+  /** The link "Make a new link" just made, shown once (AIV-P1-205). */
+  link: InviteLinkPanelProps | null;
 };
 
 type RowActions = Pick<MembersTableProps, 'action' | 'pending' | 'onOpenDialog'>;
@@ -48,7 +55,7 @@ function JobsCell({ row }: { row: MemberRow }) {
 }
 
 function StatusCell({ row }: { row: MemberRow }) {
-  return useTranslations('members')(`status.${row.status}`);
+  return useTranslations('members')(`status.${statusKey(row)}`);
 }
 
 type Row = MemberRow & { actions: ReactNode };
@@ -66,18 +73,34 @@ function ActionsCell({ row, action, pending, onOpenDialog }: RowActions & { row:
   const t = useTranslations('members');
   if (row.kind === 'invitation')
     return (
-      <form action={action}>
-        <Hidden name="intent" value="revoke" />
-        <Hidden name="invitationId" value={row.id} />
-        <Button
-          type="submit"
-          size="compact"
-          disabled={pending}
-          aria-label={t('actions.revokeFor', { email: row.email })}
-        >
-          {t('actions.revoke')}
-        </Button>
-      </form>
+      <div className="flex flex-wrap items-center gap-2">
+        {row.channel === 'link' && (
+          <form action={action}>
+            <Hidden name="intent" value="reissue" />
+            <Hidden name="invitationId" value={row.id} />
+            <Button
+              type="submit"
+              size="compact"
+              disabled={pending}
+              aria-label={t('actions.newLinkFor', { email: row.email })}
+            >
+              {t('actions.newLink')}
+            </Button>
+          </form>
+        )}
+        <form action={action}>
+          <Hidden name="intent" value="revoke" />
+          <Hidden name="invitationId" value={row.id} />
+          <Button
+            type="submit"
+            size="compact"
+            disabled={pending}
+            aria-label={t('actions.revokeFor', { email: row.email })}
+          >
+            {t('actions.revoke')}
+          </Button>
+        </form>
+      </div>
     );
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -119,10 +142,11 @@ function ActionsCell({ row, action, pending, onOpenDialog }: RowActions & { row:
 
 /**
  * Members and open invitations, with a "Jobs" column ("All jobs", or the job and client names). Each row changes the
- * member's role, edits a hiring owner's or interviewer's jobs, removes the member, or revokes the invitation.
+ * member's role, edits a hiring owner's or interviewer's jobs, removes the member, or revokes the invitation; an
+ * invitation sent by link also takes "Make a new link" (AIV-P1-205).
  */
 export function MembersTable(props: MembersTableProps) {
-  const { rows, jobs, clients, action, state, pending, dialog, onOpenDialog, onCloseDialog } = props;
+  const { rows, jobs, clients, action, state, pending, dialog, onOpenDialog, onCloseDialog, link } = props;
   const t = useTranslations('members');
   const open = dialog && rows.find((r) => r.id === dialog.id);
   const columns = cells.map((column) => ({ ...column, header: t(`table.${column.id}`) }));
@@ -141,6 +165,7 @@ export function MembersTable(props: MembersTableProps) {
         {t('table.title')}
       </h2>
       {!dialog && error}
+      {link && <InviteLinkPanel {...link} />}
       <DataTable
         caption={t('table.caption')}
         columns={columns}

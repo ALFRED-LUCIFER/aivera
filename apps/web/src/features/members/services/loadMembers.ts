@@ -50,6 +50,7 @@ export async function loadMembers(ctx: WorkspaceContext): Promise<MembersData> {
         clientIds,
         access: access(jobIds, clientIds),
         status: 'active',
+        channel: null,
         self: m.userId === ctx.userId,
       };
     }),
@@ -66,6 +67,7 @@ export async function loadMembers(ctx: WorkspaceContext): Promise<MembersData> {
     clientIds: i.clientIds,
     access: access(i.jobIds, i.clientIds),
     status: invitationState(i, now) === 'expired' ? 'expired' : 'invited',
+    channel: i.channel,
     self: false,
   }));
   return {

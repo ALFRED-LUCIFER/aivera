@@ -1,4 +1,4 @@
-import { ROLES, type Role } from '@credalent/workspaces';
+import { ROLES, type InvitationChannel, type Role } from '@credalent/workspaces';
 import { z } from 'zod';
 
 // Workspace members and invitations (AIV-P1-003). Pure: no React, no I/O (ADR-003).
@@ -21,6 +21,8 @@ export type MemberRow = {
   /** The job titles and client names the row reaches; empty for admins and recruiters, who see every job. */
   access: string[];
   status: 'active' | 'invited' | 'expired';
+  /** How an invitation's link was sent (AIV-P1-205); null for a member. */
+  channel: InvitationChannel | null;
   /** The signed-in admin's own row. */
   self: boolean;
 };
@@ -47,11 +49,22 @@ const inviteForm = z.object({
 });
 export type InviteForm = z.infer<typeof inviteForm>;
 
+/**
+ * A link the admin copies and sends themselves (AIV-P1-205), shown once: `path` is `/invite?token=…`, the token
+ * opaque; the invitee's email is never in it (AGENTS.md 1.2).
+ */
+export type InviteLink = { email: string; expiresAt: string; path: string };
+
+/** The status cell's message key: an open invitation sent by link reads "Link copied, not emailed". */
+export const statusKey = (row: Pick<MemberRow, 'status' | 'channel'>) =>
+  row.status === 'invited' && row.channel === 'link' ? 'linked' : row.status;
+
 export type InviteError = 'email' | 'jobsRequired' | 'failed';
 /** What the invite form shows after a submit: the error and what was typed, or the address just invited. */
 export type InviteState = {
   error: InviteError | null;
-  invited: { email: string; expiresAt: string } | null;
+  /** `path` is set when outbound email is off: the link to copy; null when Credalent emailed it. */
+  invited: { email: string; expiresAt: string; path: string | null } | null;
   values: { email: string; title: string };
 };
 export const initialInviteState: InviteState = { error: null, invited: null, values: { email: '', title: '' } };
@@ -80,10 +93,14 @@ const manageForm = z.discriminatedUnion('intent', [
   z.object({ intent: z.literal('jobs'), userId: z.uuid(), jobIds: ids, clientIds: ids }),
   z.object({ intent: z.literal('remove'), userId: z.uuid() }),
   z.object({ intent: z.literal('revoke'), invitationId: z.uuid() }),
+  z.object({ intent: z.literal('reissue'), invitationId: z.uuid() }),
 ]);
 export type ManageForm = z.infer<typeof manageForm>;
 
-/** A change to one row: its role, its jobs, removing the member, or revoking the invitation; null when malformed. */
+/**
+ * A change to one row: its role, its jobs, removing the member, revoking the invitation or making it a new link; null
+ * when malformed.
+ */
 export const parseManageForm = (form: FormData): ManageForm | null =>
   manageForm.safeParse({
     intent: form.get('intent'),
@@ -95,9 +112,12 @@ export const parseManageForm = (form: FormData): ManageForm | null =>
   }).data ?? null;
 
 export type ManageError = 'lastAdmin' | 'failed';
-/** The last change's result; `done` counts changes, so a dialog can close after its own one succeeds. */
-export type ManageState = { error: ManageError | null; done: number };
-export const initialManageState: ManageState = { error: null, done: 0 };
+/**
+ * The last change's result; `done` counts changes, so a dialog can close after its own one succeeds. `link` is the new
+ * link "Make a new link" made, shown once.
+ */
+export type ManageState = { error: ManageError | null; done: number; link: InviteLink | null };
+export const initialManageState: ManageState = { error: null, done: 0, link: null };
 
 /** The one dialog the members list has open: edit a member's jobs, or confirm removing them. */
 export type MemberDialog = { kind: 'jobs' | 'remove'; id: string };

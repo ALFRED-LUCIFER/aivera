@@ -56,7 +56,8 @@ export function invitationsUseCases<Tx>(ports: InvitationPorts<Tx>) {
   return {
     /**
      * Admins. Stores the invitation with the hash of a new token, valid for the workspace's `invitationDays` (default 7), and runs `alongside` with the token
-     * (the caller queues the invitation email there) before the audit write. Throws `jobs_required`, `jobs_not_allowed` or `client_not_found`.
+     * (the caller queues the invitation email there) before the audit write. Without `alongside` the admin sends the
+     * link themselves: channel `link` (AIV-P1-205). Throws `jobs_required`, `jobs_not_allowed` or `client_not_found`.
      */
     async inviteMember(
       ctx: WorkspaceContext<Tx>,
@@ -78,6 +79,7 @@ export function invitationsUseCases<Tx>(ports: InvitationPorts<Tx>) {
         role: input.role,
         title: input.title?.trim() || null,
         ...access,
+        channel: alongside ? 'email' : 'link',
         invitedBy: ctx.userId,
         expiresAt: invitationExpiry(now(), withDefaults(await store.readSettings(ctx.workspaceId)).invitationDays),
         tokenHash: hashToken(token),
@@ -87,7 +89,37 @@ export function invitationsUseCases<Tx>(ports: InvitationPorts<Tx>) {
       await store.audit(ctx.workspaceId, ctx.userId, {
         action: 'member.invited',
         subject: { type: 'invitation', id: invitation.id },
-        after: { role: invitation.role, jobs: access.jobIds.length, clients: access.clientIds.length },
+        after: {
+          role: invitation.role,
+          channel: invitation.channel,
+          jobs: access.jobIds.length,
+          clients: access.clientIds.length,
+        },
+      });
+      return { invitation, token };
+    },
+
+    /**
+     * Admins (AIV-P1-205). A new link for an invitation neither accepted nor revoked: the stored hash is replaced in one
+     * guarded update, so the old link opens nothing, the expiry restarts under `invitationDays` and the channel becomes
+     * `link` (an emailed invitation's link is now the admin's to send). Audited last; the
+     * new token is returned once. Throws `invitation_invalid` for an unknown, accepted or revoked invitation, or one of
+     * another workspace.
+     */
+    async reissueInvitationLink(
+      ctx: WorkspaceContext<Tx>,
+      invitationId: string,
+    ): Promise<{ invitation: Invitation; token: string }> {
+      await authorize(ctx, 'member.invite');
+      const store = storeFor(ctx.tx);
+      const token = newToken(ctx.workspaceId);
+      const expiresAt = invitationExpiry(now(), withDefaults(await store.readSettings(ctx.workspaceId)).invitationDays);
+      const invitation = await store.replaceInvitationToken(ctx.workspaceId, invitationId, hashToken(token), expiresAt);
+      if (!invitation) throw new WorkspaceError('invitation_invalid');
+      await store.audit(ctx.workspaceId, ctx.userId, {
+        action: 'invitation.link_reissued',
+        subject: { type: 'invitation', id: invitationId },
+        after: { expiresAt: expiresAt.toISOString() },
       });
       return { invitation, token };
     },

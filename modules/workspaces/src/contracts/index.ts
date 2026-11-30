@@ -49,7 +49,7 @@ export type {
 export type { ChangeStatusInput } from '../application/status.ts';
 export type { InvitationView, InviteMemberInput, JobAccess } from '../application/invitations.ts';
 export { invitationState } from '../domain/invitation.ts';
-export type { Invitation, InvitationState } from '../domain/invitation.ts';
+export type { Invitation, InvitationChannel, InvitationState } from '../domain/invitation.ts';
 export type { DirectorySearch, PendingApproval } from '../application/directory.ts';
 export type { GrantJobAccessInput, SetJobOwnerInput } from '../application/clients.ts';
 export {
@@ -191,7 +191,8 @@ export interface WorkspacesContract {
   // before they are a member; every write is audited in the same transaction.
   /**
    * Admins. Stores the invitation (open for the `invitationDays` setting, default 7) and runs `alongside(invitation, token)` in the same transaction, before the
-   * audit write: the caller queues the invitation email there with the link. Only the token's hash is kept.
+   * audit write: the caller queues the invitation email there with the link. Without it the channel is `link`: the admin
+   * sends the returned token themselves (AIV-P1-205). Only the token's hash is kept.
    * Hiring owners and interviewers need jobs or clients (`jobs_required`), admins and recruiters take none
    * (`jobs_not_allowed`); a client must be the workspace's and not archived (`client_not_found`). Job ids are not
    * checked here: the caller passes only the workspace's jobs.
@@ -200,6 +201,15 @@ export interface WorkspacesContract {
     ctx: WorkspaceContext,
     input: InviteMemberInput,
     alongside?: (invitation: Invitation, token: string) => Promise<void>,
+  ): Promise<{ invitation: Invitation; token: string }>;
+  /**
+   * Admins (AIV-P1-205). Replaces the link of an invitation neither accepted nor revoked: the old one opens nothing, the
+   * expiry restarts, `invitation.link_reissued` is audited last, and the new token is returned once. Throws
+   * `invitation_invalid` for an unknown, accepted or revoked invitation, or one of another workspace.
+   */
+  reissueInvitationLink(
+    ctx: WorkspaceContext,
+    invitationId: string,
   ): Promise<{ invitation: Invitation; token: string }>;
   /** Admins. Invitations neither accepted nor revoked, newest first, expired ones included. */
   listInvitations(ctx: WorkspaceContext): Promise<Invitation[]>;

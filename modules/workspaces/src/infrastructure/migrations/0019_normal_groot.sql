@@ -1,0 +1,2 @@
+ALTER TABLE "workspaces"."invitation" ADD COLUMN "channel" text DEFAULT 'email' NOT NULL;--> statement-breakpoint
+ALTER TABLE "workspaces"."invitation" ADD CONSTRAINT "invitation_channel_check" CHECK ("workspaces"."invitation"."channel" in ('email', 'link'));

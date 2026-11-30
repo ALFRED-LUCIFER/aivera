@@ -18,6 +18,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { ACCENTS } from '../domain/branding.ts';
+import { INVITATION_CHANNELS } from '../domain/invitation.ts';
 import { MEMBER_STATUSES, ROLES, WORKSPACE_STATUSES, WORKSPACE_TYPES } from '../domain/workspace.ts';
 
 export const workspaces = pgSchema('workspaces');
@@ -183,6 +184,8 @@ export const invitation = workspaces
         .notNull()
         .default(sql`'{}'`),
       tokenHash: text('token_hash').notNull().unique(),
+      // How the link reached the invitee (AIV-P1-205); rows from before the column were all emailed.
+      channel: text({ enum: INVITATION_CHANNELS }).notNull().default('email'),
       invitedBy: uuid('invited_by').notNull(),
       expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
       acceptedAt: timestamp('accepted_at', { withTimezone: true }),
@@ -190,6 +193,8 @@ export const invitation = workspaces
       createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     },
     (t) => [
+      // Must list exactly INVITATION_CHANNELS.
+      check('invitation_channel_check', sql`${t.channel} in ('email', 'link')`),
       check('invitation_role_check', sql`${t.role} in ('admin', 'recruiter', 'hiring_owner', 'interviewer')`),
       // Hiring owners and interviewers name at least one job or client; admins and recruiters none (assertAccessFitsRole).
       check(

@@ -1695,7 +1695,8 @@
     "status": {
       "active": "Active",
       "invited": "Invited",
-      "expired": "Expired"
+      "expired": "Expired",
+      "linked": "Link copied, not emailed"
     },
     "table": {
       "title": "People in this workspace",
@@ -1716,6 +1717,8 @@
       "editJobsFor": "Edit jobs for {email}",
       "remove": "Remove",
       "removeFor": "Remove {email}",
+      "newLink": "Make a new link",
+      "newLinkFor": "Make a new link for {email}",
       "revoke": "Revoke",
       "revokeFor": "Revoke the invitation for {email}",
       "cancel": "Cancel",
@@ -1741,7 +1744,6 @@
     },
     "invite": {
       "title": "Invite someone",
-      "off": "Invitations are off during the pilot: no email leaves Credalent.",
       "email": "Email",
       "role": "Role",
       "jobTitle": "Job title",
@@ -1749,6 +1751,7 @@
       "jobTitleHint": "Shown in the app, such as \"CPO, Payments\".",
       "allJobs": "Workspace admins and recruiters see every job.",
       "submit": "Send invitation",
+      "submitLink": "Create invitation link",
       "sent": "Invitation sent to {email}. It expires on {expiresAt, date, short}.",
       "errors": {
         "email": "Enter an email address.",
@@ -1766,6 +1769,16 @@
       "failed": "Joining did not work. Try again.",
       "invalidTitle": "Invitation not valid",
       "invalid": "This invitation is no longer valid. Ask your workspace admin for a new one."
+    },
+    "link": {
+      "title": "Invitation link for {email}",
+      "once": "Shown once. Send it to {email} yourself. Credalent has not emailed it. It expires on {expiresAt, date, short}.",
+      "label": "Invitation link",
+      "copy": "Copy",
+      "copied": {
+        "copied": "Link copied.",
+        "failed": "The link was not copied. Select it and copy it yourself."
+      }
     }
   },
   "desk": {
