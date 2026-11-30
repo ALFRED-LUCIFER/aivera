@@ -37,6 +37,7 @@ const AYESHA = id(0xa1); // the recruiter who creates the workspaces (their admi
 const LINA = id(0xa2); // the interviewer on Daniel's interview, granted the job
 const NOOR = id(0xa3); // another interviewer, granted the job but not on the interview
 const FAISAL = id(0xa4); // a hiring owner with no grant on the job
+const ZAID = id(0xa5); // a recruiter, not the interviewer: looks after summaries for interviewers (AIV-P2-106)
 const NOW = new Date('2026-11-24T09:00:00.000Z');
 const CLEAR = 'Daniel walked through the 200-question evaluation set he built and showed how answers were graded.';
 const QUOTE = 'walked through the 200-question evaluation set he built';
@@ -343,7 +344,7 @@ beforeAll(async () => {
   await withWorkspace(app, w1, (tx) =>
     tx.execute(sql`insert into workspaces.member (workspace_id, user_id, role, status) values
       (${w1}, ${LINA}, 'interviewer', 'active'), (${w1}, ${NOOR}, 'interviewer', 'active'),
-      (${w1}, ${FAISAL}, 'hiring_owner', 'active')`),
+      (${w1}, ${FAISAL}, 'hiring_owner', 'active'), (${w1}, ${ZAID}, 'recruiter', 'active')`),
   );
   for (const userId of [LINA, NOOR])
     await as(AYESHA, w1, (ctx) => workspaces.grantJobAccess(ctx, { userId, jobId: sae }));
@@ -598,6 +599,25 @@ describe('Scenario Outline: Only who holds the scorecard pastes, fills or declin
       as(AYESHA, w2, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL])),
     ).rejects.toMatchObject({ code: 'summary_not_found' });
     expect(await as(AYESHA, w2, (ctx) => interviews.getMeetingSummary(ctx, d.interviewId))).toBeNull();
+  });
+
+  // Owner decision, 30 Nov 2026 (AIV-P2-106).
+  it('a recruiter on the job may paste, read and fill, but not save or submit the scorecard', async () => {
+    const d = await daniel();
+    const summaryId = await submit(d.interviewId, CLEAR, ZAID);
+    await deliver(await eventOf(summaryId));
+    expect((await read(d.interviewId, ZAID)).status).toBe('proposed');
+    // The draft is the interviewer's unsubmitted word: a recruiter's fill answers none of it.
+    await expect(
+      as(ZAID, w1, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL])),
+    ).resolves.toBeNull();
+    expect((await draftOf(d.interviewId))?.competencies[0]).toMatchObject({ rating: 'clearly_shown' });
+    await expect(
+      as(ZAID, w1, (ctx) =>
+        interviews.saveScorecardDraft(ctx, d.interviewId, { competencies: [], recommendation: null }),
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await latest(d.candidateId))?.backedScore).toBe(55);
   });
 
   it('the assigned interviewer may paste, read and fill', async () => {

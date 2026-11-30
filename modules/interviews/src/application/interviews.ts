@@ -145,22 +145,24 @@ export type Scorecard = {
 const ownOnly = (ctx: WorkspaceContext) => ctx.role === 'interviewer';
 
 // SAFETY: a draft is its interviewer's unsubmitted word about a candidate: only they, or a workspace admin, hold it.
-const holdsScorecard = (ctx: WorkspaceContext, interview: Interview) =>
+export const holdsScorecard = (ctx: WorkspaceContext, interview: Interview) =>
   ctx.role === 'admin' || interview.interviewerUserId === ctx.userId;
 
 /**
  * The stored interview for the person who holds its scorecard (`holdsScorecard`), on a job they can reach, authorised
  * `scorecard.submit`; throws for anyone else, reading nothing more. Saving a draft and previewing its ratings
- * (AIV-P2-005) share it.
+ * (AIV-P2-005) share it. With `recruiters`, a recruiter on the job too: recruiters look after an interview's meeting
+ * summary for its interviewer (owner decision, 30 Nov 2026, AIV-P2-106), never its scorecard.
  */
 export async function scorecardHolder(
   ports: Pick<Ports, 'storeFor' | 'jobResource' | 'authorize'>,
   ctx: WorkspaceContext,
   interviewId: string,
+  recruiters = false,
 ): Promise<Interview> {
   const interview = await ports.storeFor(ctx.tx).find(ctx.workspaceId, interviewId);
   if (!interview) throw new InterviewError('interview_not_found');
-  if (!holdsScorecard(ctx, interview)) throw new ForbiddenError();
+  if (!holdsScorecard(ctx, interview) && !(recruiters && ctx.role === 'recruiter')) throw new ForbiddenError();
   // SAFETY: the job comes from the stored interview. One the member cannot reach (a hiring owner or interviewer
   // with no grant on it, ADR-005 point 6) is refused, even for the interview's own interviewer.
   const job = await ports.jobResource(ctx, interview.jobId);

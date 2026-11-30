@@ -21,6 +21,8 @@ export type SummaryPanel = {
     status: SummaryStatus;
     unusual: boolean;
     proposals: SummaryProposal[];
+    /** Competencies the interviewer has rated, ids only: a recruiter's panel unticks them (AIV-P2-106). */
+    rated: string[];
   } | null;
 };
 
@@ -34,6 +36,7 @@ export const SUMMARY_ERROR_KEYS = [
   'interview_not_held',
   'scorecard_submitted',
   'scorecard_closed',
+  'competency_rated',
   'failed',
 ] as const;
 export type SummaryErrorKey = (typeof SUMMARY_ERROR_KEYS)[number];

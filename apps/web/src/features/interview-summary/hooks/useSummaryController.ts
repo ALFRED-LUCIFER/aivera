@@ -10,6 +10,10 @@ const POLL_MS = 3000;
 /** What the person has ticked for one proposal set; it starts again when another set arrives. */
 type Decision = { of: string; included: string[] };
 
+/** What is rated: the form's ratings, and the server's ids, which a recruiter, who never gets the draft, needs. */
+const ratedIn = (panel: SummaryPanel, form: ReadonlySet<string>): ReadonlySet<string> =>
+  new Set([...form, ...(panel.summary?.rated ?? [])]);
+
 const decisionFor = (panel: SummaryPanel, rated: ReadonlySet<string>): Decision => ({
   of: `${panel.summary?.summaryId}:${panel.summary?.status}`,
   included: includedByDefault(panel.summary?.proposals ?? [], rated),
@@ -31,9 +35,10 @@ export function useSummaryController(
   const [text, setText] = useState('');
   const [error, setError] = useState<SummaryErrorKey | null>(null);
   const [busy, setBusy] = useState(false);
-  const [decision, setDecision] = useState(() => decisionFor(initial, scorecard.rated));
+  const [decision, setDecision] = useState(() => decisionFor(initial, ratedIn(initial, scorecard.rated)));
   // Another proposal set (or its decision) arrived: start from its defaults, not the last set's ticks.
-  const fresh = decisionFor(panel, scorecard.rated);
+  const rated = ratedIn(panel, scorecard.rated);
+  const fresh = decisionFor(panel, rated);
   if (decision.of !== fresh.of) setDecision(fresh);
 
   const status = panel.summary?.status;
@@ -74,8 +79,8 @@ export function useSummaryController(
     error,
     busy,
     included: decision.included,
-    /** Competencies the interviewer has rated in the draft: ticking one replaces their rating and note. */
-    rated: scorecard.rated,
+    /** Competencies the interviewer has rated, from the form and from the panel as last read (AIV-P2-106). */
+    rated,
     onText: setText,
     /** A transcript file read in the browser into the box, in place of what it held; nothing of the file is sent. */
     onFile: async (file: File) => {

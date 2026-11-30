@@ -382,7 +382,6 @@ describe('Scenario Outline: Only who holds the scorecard pastes, fills or declin
   it.each([
     ['an interviewer not assigned to this interview', 'interviewer', NOOR],
     ['a hiring owner who is not its interviewer', 'hiring_owner', HASSAN],
-    ['a recruiter who is not its interviewer', 'recruiter', AYESHA],
   ] as const)('%s is refused, and nothing is stored or filled', async (_who, role, userId) => {
     const s = setup();
     const ctx = ctxAs(role, userId);
@@ -397,6 +396,61 @@ describe('Scenario Outline: Only who holds the scorecard pastes, fills or declin
     await expect(s.useCases.getMeetingSummary(ctx, INTERVIEW.id)).resolves.toBeNull();
     expect(s.summaries[0]?.status).toBe('proposed');
     expect(s.drafts.draft).toBeNull();
+  });
+
+  // Owner decision, 30 Nov 2026 (AIV-P2-106): recruiters look after the summary for the interviewer.
+  // SAFETY: mutation check: let every role past scorecardHolder's holder check -> the hiring owner's and the other
+  // interviewer's refusals above failed
+  it('a recruiter on the job pastes, reads, fills and declines it, gets no draft back, and never the scorecard', async () => {
+    const s = setup();
+    const ctx = ctxAs('recruiter', AYESHA);
+    const summaryId = (await s.useCases.submitMeetingSummary(ctx, INTERVIEW.id, TEXT)).summaryId;
+    await s.analyse(summaryId);
+    expect((await s.useCases.getMeetingSummary(ctx, INTERVIEW.id))?.summary).toMatchObject({
+      status: 'proposed',
+      rated: [],
+    });
+    // SAFETY: mutation check: returned the draft to everyone -> this test failed (the recruiter got Lina's draft)
+    await expect(s.useCases.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL])).resolves.toBeNull();
+    expect(s.drafts.draft?.competencies).toContainEqual({
+      competencyId: RETRIEVAL,
+      rating: 'clearly_shown',
+      note: `“${QUOTE}”`,
+      questions: [],
+    });
+    await expect(
+      s.useCases.previewScorecardRatings(ctx, INTERVIEW.id, [{ competencyId: RETRIEVAL, rating: 'strongly_shown' }]),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    const again = setup();
+    const next = await again.submit();
+    await again.analyse(next);
+    await again.useCases.declineSummaryProposals(ctx, next);
+    expect(again.summaries[0]?.status).toBe('declined');
+  });
+
+  // SAFETY: mutation check: dropped the `competency_rated` refusal from fillScorecardFromSummary -> this test failed
+  // (Lina's rating replaced)
+  it('a recruiter may not fill what the interviewer rated: refused, nothing written, and the panel knows it first', async () => {
+    const s = setup();
+    const summaryId = await s.submit();
+    await s.analyse(summaryId);
+    const own = { competencyId: RETRIEVAL, rating: 'partly_shown' as const, note: "Lina's note.", questions: [] };
+    s.drafts.draft = { competencies: [own], recommendation: null };
+    const ctx = ctxAs('recruiter', AYESHA);
+    // Ids only: never the interviewer's rating or note.
+    expect((await s.useCases.getMeetingSummary(ctx, INTERVIEW.id))?.summary?.rated).toEqual([RETRIEVAL]);
+    await expect(s.useCases.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL])).rejects.toMatchObject({
+      code: 'competency_rated',
+    });
+    expect(s.drafts.draft).toEqual({ competencies: [own], recommendation: null });
+    expect(s.summaries[0]?.status).toBe('proposed');
+  });
+
+  it('a scorecard already submitted or cancelled shows no summary to act on', async () => {
+    for (const status of ['completed', 'cancelled'] as const) {
+      const s = setup({ ...INTERVIEW, status });
+      expect(await s.useCases.getMeetingSummary(ctxAs('interviewer', LINA), INTERVIEW.id)).toBeNull();
+    }
   });
 
   it('the assigned interviewer and an admin may; an interview or summary the workspace does not have is not found', async () => {

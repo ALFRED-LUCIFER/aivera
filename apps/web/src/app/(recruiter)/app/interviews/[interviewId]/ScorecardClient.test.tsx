@@ -404,7 +404,7 @@ const PROPOSALS = [
 ];
 const summary = (status: 'proposed' | 'filled') => ({
   interviewId: '0190d4a2-0000-7000-9000-000000000060',
-  summary: { summaryId: 's-1', status, unusual: false, proposals: status === 'proposed' ? PROPOSALS : [] },
+  summary: { summaryId: 's-1', status, unusual: false, proposals: status === 'proposed' ? PROPOSALS : [], rated: [] },
 });
 const primary = (name: string) => screen.getByRole('button', { name }).className.includes('bg-action');
 const withSummary = (status: 'proposed' | 'filled', over: Partial<ScorecardData> = {}) =>
@@ -441,9 +441,35 @@ describe('beside the meeting summary (AIV-P1-115, AIV-P2-097)', () => {
     expect(close.disabled).toBe(false);
   });
 
-  it('is not shown to a member who cannot change the scorecard', () => {
+  // AIV-P2-106: the server decides who may act on the summary (loadSummary is null for anyone else); a recruiter may,
+  // for the interviewer, with a scorecard they cannot change.
+  it('is shown whenever the server gives the summary, also with a read-only scorecard, and not without one', () => {
     withSummary('proposed', { canEdit: false });
+    expect(screen.getByRole('heading', { name: 'Meeting summary' })).toBeTruthy();
+    cleanup();
+    render(
+      <IntlProvider {...intl}>
+        <ScorecardClient data={data({ canEdit: false })} summary={null} />
+      </IntlProvider>,
+    );
     expect(screen.queryByRole('heading', { name: 'Meeting summary' })).toBeNull();
+  });
+
+  // AIV-P2-106: a recruiter never gets the draft, so what the interviewer rated comes from the server, ids only.
+  it("a recruiter's panel unticks and flags what the interviewer rated, from the server's ids", () => {
+    const panel = summary('proposed');
+    render(
+      <IntlProvider {...intl}>
+        <ScorecardClient
+          data={data({ canEdit: false })}
+          summary={{ ...panel, summary: panel.summary && { ...panel.summary, rated: [RETRIEVAL] } }}
+        />
+      </IntlProvider>,
+    );
+    expect((screen.getByRole('checkbox', { name: /Retrieval and evaluation/ }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    expect(screen.getByText(/Already rated on the scorecard/)).toBeTruthy();
   });
 
   // SAFETY: mutation check: `onFilled` took every competency from the filled draft, not only the ticked ones -> this
@@ -486,7 +512,7 @@ describe('beside the meeting summary (AIV-P1-115, AIV-P2-097)', () => {
     ).toBe(true);
     expect(
       screen.getByText(
-        'Your scorecard is filled from the summary. Check each rating and note, then submit the scorecard.',
+        'The scorecard is filled from the summary. Check each rating and note before the scorecard is submitted.',
       ),
     ).toBeTruthy();
     // Nothing was submitted: the interviewer still submits the scorecard (AGENTS.md 1.5).

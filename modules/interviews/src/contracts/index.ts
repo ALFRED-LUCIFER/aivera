@@ -199,32 +199,35 @@ export interface InterviewsContract {
   /**
    * Stores a pasted meeting summary or call transcript on the interview (plain text, 1 to 60,000 characters) and writes
    * `MeetingSummarySubmitted.v1`, so the worker proposes what it shows per competency. It changes no score, evidence
-   * or stage and is not audited: nothing has been decided (AGENTS.md 1.5). Who as `saveScorecardDraft`
-   * (`scorecardHolder`): its interviewer or a workspace admin, on a job they can reach; `ForbiddenError`, storing
-   * nothing, for anyone else. Throws `InterviewError` `summary_empty`, `summary_too_long`, `interview_not_found`
+   * or stage and is not audited: nothing has been decided (AGENTS.md 1.5). Who: its interviewer, a workspace admin, or
+   * a recruiter, who looks after summaries for the interviewers (AIV-P2-106), each on a job they can reach;
+   * `ForbiddenError`, storing nothing, for anyone else. Throws `InterviewError` `summary_empty`, `summary_too_long`, `interview_not_found`
    * (another workspace's too), `scorecard_submitted`, `scorecard_closed`, `interview_not_held` (still scheduled) and
    * `summary_pending` (an earlier summary is being analysed or waits for a decision).
    */
   submitMeetingSummary(ctx: WorkspaceContext, interviewId: string, text: string): Promise<{ summaryId: string }>;
   /**
-   * The interview's newest meeting summary for who holds its scorecard (null for anyone else): its status, "Unusual
-   * content in this summary", and one proposal per competency the interview tests (finding, the quoted excerpt, the
-   * reason). Never the summary's text. Writes nothing.
+   * The interview's newest meeting summary for who may act on it (as `submitMeetingSummary`), while its scorecard is
+   * open (null otherwise): its status, "Unusual content in this summary", one proposal per competency the interview
+   * tests (finding, the quoted excerpt, the reason) and the ids of the competencies already rated in the draft. Never
+   * the summary's text or a rating. Writes nothing.
    */
   getMeetingSummary(ctx: WorkspaceContext, interviewId: string): Promise<{ summary: MeetingSummaryView | null } | null>;
   /**
    * Fills the interviewer's scorecard draft from the proposals of `competencyIds` (AIV-P2-097): each one's rating and
    * its excerpt, quoted, as the note; the draft's other competencies, marks and recommendation stay. The summary is
    * `filled` (the others' proposals declined), so it fills once. No score, evidence, stage or audit entry: the
-   * scorecard submit is what scores. Returns the draft as stored. Who as `submitMeetingSummary`. Throws
-   * `InterviewError` `summary_not_found`, `summary_decided` (not waiting for a decision), `proposal_not_found` (a
-   * competency the summary does not cover), `scorecard_submitted`, `scorecard_closed`; anything thrown stores nothing.
+   * scorecard submit is what scores. Returns the draft as stored to who holds the scorecard, null to a recruiter (the
+   * draft is the interviewer's unsubmitted word). Who as `submitMeetingSummary`; a recruiter may not fill a competency
+   * the interviewer has rated (`competency_rated`). Throws `InterviewError` `summary_not_found`, `summary_decided` (not
+   * waiting for a decision), `proposal_not_found` (a competency the summary does not cover), `competency_rated`,
+   * `scorecard_submitted`, `scorecard_closed`; anything thrown stores nothing.
    */
   fillScorecardFromSummary(
     ctx: WorkspaceContext,
     summaryId: string,
     competencyIds: readonly string[],
-  ): Promise<ScorecardDraft>;
+  ): Promise<ScorecardDraft | null>;
   /**
    * Declines every proposal: no draft, score, evidence or audit entry is written, and the summary stays on the
    * interview. Who as `submitMeetingSummary`. Throws `summary_not_found`, `summary_decided`.

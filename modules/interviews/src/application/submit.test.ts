@@ -293,11 +293,13 @@ describe('refusals write nothing', () => {
   });
 
   // SAFETY: mutation check: `scorecardHolder` let any member hold the scorecard -> this test failed (it applied).
-  it('another interviewer on the job is refused', async () => {
+  it.each([
+    ['another interviewer on the job', 'interviewer'],
+    // AIV-P2-106: a recruiter looks after the summary, never the scorecard itself.
+    ['a recruiter who is not its interviewer', 'recruiter'],
+  ] as const)('%s is refused', async (_who, role) => {
     const { submit, calls } = setup();
-    await expect(submit(ctxAs('interviewer', NOOR), id(60), { previewId: 'p1' })).rejects.toBeInstanceOf(
-      ForbiddenError,
-    );
+    await expect(submit(ctxAs(role, NOOR), id(60), { previewId: 'p1' })).rejects.toBeInstanceOf(ForbiddenError);
     expect(calls).toEqual([]);
   });
 });
