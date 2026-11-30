@@ -1,9 +1,11 @@
 import type { Tx } from '@credalent/db';
+import type { WorkspaceContext } from '@credalent/workspaces';
 import {
   chooseProfileRepositories,
   PROFILE_REPOSITORY_CAP,
   type ProfileExpansionStatus,
 } from '../domain/repository.ts';
+import type { Ports } from './evidence.ts';
 import type { GitHubPort, RequestRepositoryReadInput } from './repositoryRead.ts';
 
 /**
@@ -27,6 +29,8 @@ export type ProfileExpansionStore = {
   /** Inserts the pending expansion unless the candidate already has one for the login; true when inserted. */
   insertIfNew(expansion: ProfileExpansion): Promise<boolean>;
   find(workspaceId: string, id: string): Promise<ProfileExpansion | null>;
+  /** The candidate's expansions, whatever their status. */
+  listForCandidate(workspaceId: string, candidateId: string): Promise<ProfileExpansion[]>;
   /** Sets the outcome only while pending; false when another delivery settled it first. */
   settle(
     workspaceId: string,
@@ -112,4 +116,25 @@ export async function expandProfile(
     if (read.queued) queued++;
   }
   return settle('expanded', queued);
+}
+
+/**
+ * A GitHub profile a CV lists that could not be read (AIV-P1-179): a claim with nothing to inspect. It is never a
+ * source, never reaches assessment and carries no strength or level, so it counts zero (AGENTS.md 1.6).
+ */
+export type ListedProfileClaim = { id: string; login: string };
+
+/** The expansions settled `not_expandable`, each a listed-profile claim; `pending` and `expanded` are none. */
+export const listedProfileClaims = (expansions: readonly ProfileExpansion[]): ListedProfileClaim[] =>
+  expansions.filter((e) => e.status === 'not_expandable').map(({ id, login }) => ({ id, login }));
+
+export function listedProfileUseCases(
+  ports: Pick<ExpansionQueuePorts, 'profileStoreFor'> & Pick<Ports, 'authorize' | 'candidateJob'>,
+) {
+  return {
+    async listListedProfiles(ctx: WorkspaceContext, candidateId: string, jobId: string) {
+      await ports.authorize(ctx, 'candidate.view', (await ports.candidateJob(ctx, candidateId, jobId)) ?? undefined);
+      return listedProfileClaims(await ports.profileStoreFor(ctx.tx).listForCandidate(ctx.workspaceId, candidateId));
+    },
+  };
 }

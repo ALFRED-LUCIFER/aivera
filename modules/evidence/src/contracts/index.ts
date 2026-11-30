@@ -3,6 +3,7 @@ import type { EventDefinition } from '@credalent/db/outbox';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
 import type { CvParseView, CvStatusView, RequestCvParseInput } from '../application/cvParse.ts';
+import type { ListedProfileClaim } from '../application/profileExpansion.ts';
 import type { DocumentReadView, RequestDocumentReadInput } from '../application/documentRead.ts';
 import type { LinkReadView, RequestLinkReadInput } from '../application/linkRead.ts';
 import type {
@@ -70,6 +71,7 @@ export type {
   SentRequest,
 } from '../application/requests.ts';
 export type { CvParseView, CvStatusView, RequestCvParseInput } from '../application/cvParse.ts';
+export type { ListedProfileClaim } from '../application/profileExpansion.ts';
 export { CV_PARSE_STATUSES, NOTE_REASONS } from '../domain/cv.ts';
 export type { DocumentReadView, RequestDocumentReadInput } from '../application/documentRead.ts';
 export { DOCUMENT_READ_STATUSES } from '../domain/document.ts';
@@ -459,4 +461,11 @@ export interface EvidenceContract {
    * The mapped items themselves come from `listEvidenceForCandidate`. Every role with a grant on the job.
    */
   getEvidenceMapping(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<EvidenceMappingView | null>;
+  /**
+   * The GitHub profiles the candidate's CV lists that could not be read (AIV-P1-179): each expansion settled
+   * `not_expandable`, by login; `pending` and `expanded` ones are none. A claim with nothing to inspect: never a source,
+   * never sent to assessment, so it changes no score. The login is candidate personal data, for the profile page only.
+   * Every role with a grant on the job.
+   */
+  listListedProfiles(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<ListedProfileClaim[]>;
 }

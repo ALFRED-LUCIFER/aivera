@@ -97,13 +97,18 @@ const stored = (candidateId: string, jobId: string) =>
 /** Opens the request preview from Maria's profile, rewrites the template and creates the request by keyboard. */
 async function createByLink(page: Page, { candidateId, jobId }: { candidateId: string; jobId: string }) {
   await page.goto(`/app/candidates/${candidateId}?job=${jobId}`);
-  await page.getByRole('button', { name: 'Request evidence' }).click();
+  // The header's button; Maria's listed GitHub profile claim carries its own (AIV-P1-179).
+  await page.getByRole('button', { name: 'Request evidence' }).first().click();
   const card = page.getByRole('region', { name: `Preview: evidence request to ${MARIA}` });
   await expect(card).toBeVisible();
   // Scenario: The preview offers to copy a link instead of a disabled send.
   await expect(card.getByRole('button', { name: 'Create request and copy link' })).toBeDisabled();
   await expect(card).toContainText('Nothing changes until you confirm.');
   await expect(page.getByRole('button', { name: 'Send request' })).toHaveCount(0);
+  // AIV-P1-179: her CV lists a GitHub profile that could not be read (seed.ts), so the draft asks about it too.
+  await expect(card.getByRole('textbox', { name: 'Message' })).toHaveValue(
+    /Your CV lists a GitHub profile we could not open\./,
+  );
   await card.getByRole('textbox', { name: 'Message' }).fill(MESSAGE);
   const confirm = card.getByRole('button', { name: 'Create request and copy link' });
   await confirm.focus();
@@ -183,7 +188,7 @@ for (const theme of themes)
     await panel.getByRole('button', { name: 'Close' }).click();
     await expect(panel).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Request evidence' }).click();
+    await page.getByRole('button', { name: 'Request evidence' }).first().click();
     await expect(page.getByText('Sent by you (link copied)')).toBeVisible();
     await expect(page.getByText('Follow up yourself: Credalent does not chase a link you sent.')).toBeVisible();
     await expectAccessible(page);

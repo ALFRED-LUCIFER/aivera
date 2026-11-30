@@ -66,6 +66,7 @@ export async function loadProfile(
     const fileId = applicant.displayName === UNNAMED_APPLICANT && seesFiles ? status?.cv?.fileId : null;
     const fileName = (fileId && (await getFiles()?.files.fileNames(ctx, [fileId]))?.get(fileId)) || null;
     const uncitedLinkCount = (await getEvidence().getEvidenceMapping(ctx, candidateId, job))?.uncitedLinkCount ?? 0;
+    const listedProfiles = await getEvidence().listListedProfiles(ctx, candidateId, job);
     const base = {
       jobId: job,
       jobTitle: found.title,
@@ -76,6 +77,7 @@ export async function loadProfile(
       canRename: seesFiles,
       canRequestEvidence: seesFiles,
       uncitedLinkCount,
+      listedProfiles,
     };
     const none = { explanation: null, competencies: [], needs: [], notes: [] };
     const cv = (rubricApproved: boolean) => (status ? cvView(status, { jobId: job, rubricApproved }, seesFiles) : null);

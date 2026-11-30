@@ -25,6 +25,7 @@ const evidence = vi.hoisted(() => ({
   sendRequests: vi.fn(),
   reissuePortalLink: vi.fn(),
   getRequest: vi.fn(),
+  listListedProfiles: vi.fn(),
 }));
 const authorize = vi.hoisted(() => vi.fn());
 const queueEmail = vi.hoisted(() => vi.fn());
@@ -79,6 +80,7 @@ beforeEach(() => {
     },
   );
   evidence.draftRequestMessage.mockResolvedValue({ request: draft, drafted: null });
+  evidence.listListedProfiles.mockResolvedValue([]);
 });
 
 describe('openEvidenceRequest', () => {
@@ -88,9 +90,26 @@ describe('openEvidenceRequest', () => {
     evidence.createDraftRequest.mockResolvedValue(draft);
     expect(await openEvidenceRequest({ candidateId: CANDIDATE, jobId: JOB })).toEqual({
       status: 'ready',
-      draft: { requestId: REQUEST, saved: null, claims: ['Cut the cost per request by 40%.'], drafted: null },
+      draft: {
+        requestId: REQUEST,
+        saved: null,
+        claims: ['Cut the cost per request by 40%.'],
+        drafted: null,
+        listedProfile: false,
+      },
     });
     expect(evidence.createDraftRequest).toHaveBeenCalledWith(ctx, { candidateId: CANDIDATE, jobId: JOB });
+    expect(evidence.sendRequests).not.toHaveBeenCalled();
+  });
+
+  it('marks the draft when the CV lists a GitHub profile that could not be read (AIV-P1-179), still sending nothing', async () => {
+    evidence.getOpenRequest.mockResolvedValue(draft);
+    evidence.listListedProfiles.mockResolvedValue([{ id: 'x1', login: 'maria-santos-credalent-example' }]);
+    const opened = await openEvidenceRequest({ candidateId: CANDIDATE, jobId: JOB });
+    expect(opened).toMatchObject({ status: 'ready', draft: { listedProfile: true } });
+    // The login stays on the profile page: the preview learns only that a profile is listed.
+    expect(JSON.stringify(opened)).not.toContain('maria-santos');
+    expect(evidence.listListedProfiles).toHaveBeenCalledWith(ctx, CANDIDATE, JOB);
     expect(evidence.sendRequests).not.toHaveBeenCalled();
   });
 

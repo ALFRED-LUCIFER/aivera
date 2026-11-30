@@ -16,6 +16,8 @@ export type DraftPreview = {
   claims: string[];
   /** The model's phrase for each claim and its examples; null when the template stands in. */
   drafted: { phrases: string[]; examples: string[] } | null;
+  /** The CV lists a GitHub profile Credalent could not read (AIV-P1-179): the message asks about it too. */
+  listedProfile: boolean;
 };
 
 export type OpenOutcome =
@@ -100,7 +102,8 @@ export type RequestPreviewView = {
 };
 
 /** The `evidenceRequests.message` strings, as the hook's translator gives them. */
-export type MessageKey = 'greeting' | 'greetingUnnamed' | 'ask' | 'askTemplate' | 'numbered' | 'quoted' | 'close';
+export type MessageKey =
+  'greeting' | 'greetingUnnamed' | 'ask' | 'askTemplate' | 'numbered' | 'quoted' | 'close' | 'listedProfile';
 export type MessageText = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /** "See what Sara will see": the upload page as the candidate will see it, in preview mode (AIV-P1-041). */
@@ -132,7 +135,8 @@ export const firstNameOf = (name: string | null) => name?.trim().split(/\s+/)[0]
 
 /**
  * The message the preview shows first: the saved one, or the house template around the model's phrases. With no
- * phrases (the template), each claim is quoted as it was recorded. `list` joins words as the locale does.
+ * phrases (the template), each claim is quoted as it was recorded. A listed GitHub profile that could not be read adds
+ * its own ask, which the person may delete before sending. `list` joins words as the locale does.
  */
 export function composeMessage(
   t: MessageText,
@@ -151,5 +155,5 @@ export function composeMessage(
         examples: list(draft.drafted.examples, 'disjunction'),
       })
     : templateAsk(t, jobTitle, draft.claims);
-  return [greeting, ask, t('close')].join('\n\n');
+  return [greeting, ask, ...(draft.listedProfile ? [t('listedProfile')] : []), t('close')].join('\n\n');
 }

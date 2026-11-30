@@ -28,6 +28,7 @@ import { AgainstNeed } from './AgainstNeed.tsx';
 import { CorrectName } from './CorrectName.tsx';
 import { CvStatusLine } from './CvStatusLine.tsx';
 import { EvidenceCards } from './EvidenceCards.tsx';
+import { ListedProfiles } from './ListedProfiles.tsx';
 import { ScoreHistory } from './ScoreHistory.tsx';
 
 // AIV-P1-043: the top of the candidate evidence profile, from the Candidate artboard
@@ -76,6 +77,8 @@ import { ScoreHistory } from './ScoreHistory.tsx';
 //   (AIV-P1-165 §11), with its own deviations;
 // - "Interview history and score changes" (ScoreHistory) and "Across your roles" (AcrossJobs, headed "Across your
 //   jobs") are full-width cards under "Interview questions", not a right column (AIV-P1-046), each with its own deviations;
+// - a GitHub profile the CV lists that could not be read is a claim card under the evidence (ListedProfiles,
+//   AIV-P1-179), with its own deviations;
 // - no Credalent assistant panel or "Ask Credalent": AIV-P2-028 (#142); the sidebar, search and top bar are the shell's.
 
 export type CandidateProfileView =
@@ -235,6 +238,9 @@ export function CandidateProfile({
         {view.needs.length > 0 && <AgainstNeed rows={view.needs} />}
         {(view.competencies.length > 0 || view.notes.length > 0) && (
           <EvidenceCards cards={view.competencies} notes={view.notes} />
+        )}
+        {view.listedProfiles.length > 0 && (
+          <ListedProfiles claims={view.listedProfiles} onRequestEvidence={actions?.requestEvidence ?? null} />
         )}
         {children}
         {history && history.length > 0 && (

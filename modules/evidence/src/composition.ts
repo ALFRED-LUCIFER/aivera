@@ -78,7 +78,12 @@ import { createLinkFetcher } from './infrastructure/linkFetch.ts';
 import { linkReadStore } from './infrastructure/linkReadStore.ts';
 import { profileExpansionStore } from './infrastructure/profileExpansionStore.ts';
 import { mappingStore } from './infrastructure/mappingStore.ts';
-import { expandProfile, queueProfileExpansion, type ExpansionQueuePorts } from './application/profileExpansion.ts';
+import {
+  expandProfile,
+  listedProfileUseCases,
+  queueProfileExpansion,
+  type ExpansionQueuePorts,
+} from './application/profileExpansion.ts';
 import { evidenceStore } from './infrastructure/repository.ts';
 import { repositoryReadStore } from './infrastructure/repositoryReadStore.ts';
 import { answerStore, requestStore } from './infrastructure/requestStore.ts';
@@ -243,6 +248,7 @@ export function createEvidence(
         }),
     }),
     ...mappingUseCases({ ...ports, mappingStoreFor: mappingStore }),
+    ...listedProfileUseCases({ ...ports, profileStoreFor: profileExpansionStore }),
     ...cvParseUseCases({
       ...ports,
       cvStoreFor: cvParseStore,

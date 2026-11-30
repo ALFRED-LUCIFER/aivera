@@ -60,7 +60,14 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
     const result = await inActiveWorkspace(async (ctx): Promise<OpenOutcome> => {
       const { request, drafted } = await evidence.draftRequestMessage(ctx, requestId);
       const claims = claimGroups(request.items).map((group) => group.claim);
-      return { status: 'ready', draft: { requestId: request.id, saved: request.message, claims, drafted } };
+      // shortcut: the listed profile is an ask in the message, not a request item, so a candidate whose only gap is the
+      // profile gets "nothing to request" and the portal has no slot for it; give requests a listed-profile item
+      // (request_item needs a competency and an evidence item today) if pilot recruiters need that case.
+      const listedProfile = (await evidence.listListedProfiles(ctx, candidateId, jobId)).length > 0;
+      return {
+        status: 'ready',
+        draft: { requestId: request.id, saved: request.message, claims, drafted, listedProfile },
+      };
     });
     if (!result) forbidden();
     return result.value;

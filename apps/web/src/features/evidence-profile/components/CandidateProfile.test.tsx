@@ -36,7 +36,9 @@ const cited = {
 const ready = (
   fit: Fit,
   explanation: ProfileData['explanation'] = null,
-  more: Partial<Pick<ProfileData, 'competencies' | 'needs' | 'notes' | 'cv' | 'fileName' | 'uncitedLinkCount'>> = {},
+  more: Partial<
+    Pick<ProfileData, 'competencies' | 'needs' | 'notes' | 'cv' | 'fileName' | 'uncitedLinkCount' | 'listedProfiles'>
+  > = {},
 ): CandidateProfileView => ({
   status: 'ready',
   jobId: '0190d4a2-0000-7000-9000-000000001031',
@@ -53,6 +55,7 @@ const ready = (
   cv: null,
   fileName: null,
   uncitedLinkCount: 0,
+  listedProfiles: [],
   ...more,
 });
 const show = (
@@ -135,6 +138,39 @@ describe('Scenario: One primary action and next / previous (AIV-P1-165 §11)', (
   it('a member with no action to take sees no primary button', () => {
     show(ready(scored), false, undefined, { actions: actions({ primary: null }) });
     expect(screen.queryByRole('button', { name: /Choose for interview|Add to decision pack/ })).toBeNull();
+  });
+});
+
+describe('Feature: A GitHub profile listed on a CV stays visible when it cannot be read (AIV-P1-179)', () => {
+  const listed = [{ id: 'x1', login: 'maria-santos-credalent-example' }];
+
+  it('the claim reads "GitHub profile listed, not readable yet", tagged "Claim only" with its zero and limit', async () => {
+    const requestEvidence = vi.fn();
+    show(ready({ ...scored, backedScore: 31, upperBound: 69 }, null, { listedProfiles: listed }), false, undefined, {
+      actions: actions({ requestEvidence }),
+    });
+    const claim = screen.getByRole('article', { name: 'GitHub profile listed, not readable yet' });
+    // The shared ProvenanceTag's look, never the highlighter, and never called verified.
+    const tag = within(claim).getByText('Claim only');
+    expect(tag.className).toContain('rounded-full');
+    expect(claim.querySelector('mark')).toBeNull();
+    expect(claim.textContent).not.toMatch(/verified|corroborated|from the GitHub profile in the CV/i);
+    within(claim).getByText('Stated, with nothing to inspect. Counts as zero.');
+    within(claim).getByText('Listed on the CV: github.com/maria-santos-credalent-example');
+    expect(within(claim).getByText('Limit:').parentElement?.textContent).toContain('none of its work was inspected');
+    // The score is the ranking's, untouched by the claim.
+    screen.getAllByText(/31 of 100 backed by evidence/);
+    await userEvent.click(within(claim).getByRole('button', { name: 'Request evidence' }));
+    expect(requestEvidence).toHaveBeenCalledOnce();
+  });
+
+  it('a member who may not request evidence sees the claim with no button; no claim, no card', () => {
+    show(ready(scored, null, { listedProfiles: listed }), false, undefined, { actions: actions() });
+    const claim = screen.getByRole('article', { name: 'GitHub profile listed, not readable yet' });
+    expect(within(claim).queryByRole('button')).toBeNull();
+    cleanup();
+    show(ready(scored));
+    expect(screen.queryByText('GitHub profile listed, not readable yet')).toBeNull();
   });
 });
 

@@ -837,6 +837,9 @@ export default async function seed() {
      * repository's source and authorship item, checked by commit history, and its `evidence.repository_read` row with
      * `via = 'cv_profile'`. Her "Retrieval and evaluation" rests on both; her seeded scores (31, up to 69) are
      * hand-written, as every row's are. Her CV's text is not stored here, so the link is the expansion row alone.
+     * AIV-P1-179: her CV lists a second profile, github.com/maria-santos-credalent-example, that GitHub does not know,
+     * so its expansion settled `not_expandable`: the profile shows it as a claim, "GitHub profile listed, not readable
+     * yet", which changes none of her scores.
      */
     async function mariaProfileRepositories(personId: string) {
       const checked = new Date('2026-11-12T08:00:00.000Z');
@@ -886,7 +889,9 @@ export default async function seed() {
       await withWorkspace(db, workspaceId, (tx) =>
         tx.execute(sql`insert into evidence.profile_expansion (workspace_id, id, candidate_id, login, synthetic, status,
             queued)
-          values (${workspaceId}, ${crypto.randomUUID()}, ${personId}, 'maria-credalent-example', true, 'expanded', 2)`),
+          values (${workspaceId}, ${crypto.randomUUID()}, ${personId}, 'maria-credalent-example', true, 'expanded', 2),
+            (${workspaceId}, ${crypto.randomUUID()}, ${personId}, 'maria-santos-credalent-example', true,
+              'not_expandable', 0)`),
       );
       const found = rubric?.competencies.find((r) => r.name === 'Retrieval and evaluation');
       return [

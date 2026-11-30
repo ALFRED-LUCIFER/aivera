@@ -2380,6 +2380,11 @@
     "newTab": "(opens in a new tab)",
     "limit": "Limit:",
     "claimLimit": "A claim, not inspected work. It counts zero in the evidence score.",
+    "listedProfile": {
+      "title": "GitHub profile listed, not readable yet",
+      "login": "Listed on the CV: github.com/{login}",
+      "limit": "Credalent could not read this profile, so none of its work was inspected. A public repository the candidate wrote would show it."
+    },
     "previous": "Previous candidate",
     "next": "Next candidate",
     "index": {
@@ -2872,7 +2877,8 @@
       "askTemplate": "To complete your assessment for {jobTitle}, could you share anything that shows the work behind {count, plural, one {this point} other {these points}}?",
       "numbered": "({n}) {text}",
       "quoted": "“{text}”",
-      "close": "A link or file is fine. Please remove anything confidential to your employer."
+      "close": "A link or file is fine. Please remove anything confidential to your employer.",
+      "listedProfile": "Your CV lists a GitHub profile we could not open. If you have a public repository of your own work, a link to it would help too."
     }
   },
   "portal": {
