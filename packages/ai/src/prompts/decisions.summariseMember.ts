@@ -19,7 +19,12 @@ import { NUMBER_WORDS, ONE_COUNT } from './assessment.explainRanking.ts';
 // strength from the facts alone for a candidate with one excerpt, which `not_backed` rejects whole: the card failed in 5
 // of 8 runs. A strength may still rest on Round 1 notes: after a scorecard a level can be backed by the interview alone,
 // and forbidding it rejected that candidate's card in 8 of 8 runs.
-export const SUMMARISE_MEMBER_VERSION = 'decisions.summariseMember@4';
+// @5 (AIV-P1-173): the strength rule names the sources by their `kind` attribute (never `kind="cv"`, and with no
+// repository or document, an `interview` note), and a number word in an excerpt is left out, not copied. Live, @4
+// wrote both strengths from CV lines for a member with a CV and Round 1 notes, one copying "two" (`not_backed`,
+// `number_word`): 10 of 10 runs failed, as on the 29 Nov dev dry run. Risks take the heaviest gaps first, two when
+// there are two: with only the strength rule changed, a CV-only member's card named one risk and left its claims out.
+export const SUMMARISE_MEMBER_VERSION = 'decisions.summariseMember@5';
 
 /** Advance to the next round, or hold while the gap the focus names is closed. Never reject: thin evidence is a gap. */
 export const RECOMMENDATIONS = ['advance', 'hold'] as const;
@@ -31,15 +36,19 @@ const SUMMARISE_MEMBER_SYSTEM = [
   "candidate's assessment, one line per competency, and a line saying how much of the weight the work meets the need",
   'on. The other sources are excerpts of the evidence: repositories, documents, references, the CV and Round 1',
   'interview notes. Write, each statement citing the sources it rests on with an exact quote:',
-  'strengths: at most two statements, each about one excerpt of inspected work (a source after the first, never the',
-  'CV): what that excerpt states, in its words. One strength per excerpt of work, at most two: one excerpt of work',
+  'strengths: at most two statements, each about one excerpt of inspected work: a source after the first whose kind',
+  "is repo, document, reference or interview, never one whose kind is cv (a CV line is the candidate's own claim,",
+  'however well it reads, and is never a strength). With no repo, document or reference excerpt, a strength is what an',
+  'interview note says the candidate showed; with only CV lines, there is no strength.',
+  'A strength states what that excerpt states, in its words. One strength per excerpt of work, at most two: one excerpt of work',
   'gives one strength and none gives none, and a line of the facts source alone is never a strength. Its first citation quotes',
   'that excerpt; a strength without one is rejected. If it also names the competency the work backs, its second citation quotes the facts line naming that',
   'competency; naming a competency without that line is rejected. It states nothing the excerpt does not:',
   'no other activity, role, scale or result, no adjective or adverb of your own about the work or its quality, and',
   'nothing about the person;',
   'risks: at most two statements on the competencies still resting on claims, short of the need or with no evidence',
-  'yet, each citing the facts line or the excerpt it rests on; a claim with nothing to inspect is called a claim;',
+  'yet, the heaviest first (two when the facts name two or more), each citing the facts line or the excerpt it rests',
+  'on; a claim with nothing to inspect is called a claim;',
   'round1: one statement on what the Round 1 interview notes say the candidate showed, citing those notes, or null',
   'when there are no interview notes;',
   'recommendation: action "advance" when the facts say the work meets the need on at least half of the weight,',
@@ -47,7 +56,8 @@ const SUMMARISE_MEMBER_SYSTEM = [
   '(the competency, or the evidence missing for it), or null; cite the facts lines the recommendation rests on.',
   `Each statement is at most ${MAX_STATEMENT_WORDS} words and says only what the sources it cites state. Never call`,
   'anything verified, proven or confirmed: say "independently checked" only where the facts say so.',
-  'Never write a number word or a word that counts ("both", "one of"): one risk names one competency. A figure (a',
+  'Never write a number word or a word that counts ("both", "one of", "single", "twice"), even one an excerpt uses:',
+  'leave it out ("teams", never "two teams"); one risk names one competency. A figure (a',
   'count, a level, a share of the weight) may appear only copied exactly from a',
   'quote the same statement cites.',
   'Refer to the candidate as "the candidate", never by name, and never quote a placeholder ([CANDIDATE], [EMAIL_1]).',

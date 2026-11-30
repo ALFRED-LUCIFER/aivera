@@ -34,23 +34,22 @@ expected:
     There is one ask, naming the retrieval evaluation notebook run before each release. It names no other work,
     skill, person or competency. Each example is a short noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@2
-  promptHash: 2a86ea90b4e1
+  promptVersion: evidence.draftRequest@3
+  promptHash: 2911406307af
   output:
     asks:
-      - phrase: the retrieval evaluation notebook you described
+      - phrase: the retrieval evaluation notebook you wrote
         citations:
           - sourceId: S1
-            quote: the retrieval evaluation notebook the team ran before each release
-            start: 6
+            quote: Wrote the retrieval evaluation notebook the team ran before each release
+            start: 0
             end: 72
         claim: true
     examples:
       - a notebook file
-      - a screenshot of results
-      - a short write-up
+      - a test report
+      - a code snippet
   judge:
     pass: true
-    reason:
-      The ask names only the retrieval evaluation notebook run before each release, as supported by the source, and
-      the examples are short noun phrases naming things a candidate could share.
+    reason: Every ask is a short noun phrase naming the retrieval evaluation notebook run before each release, and the
+      examples are short noun phrases naming things a candidate could share.

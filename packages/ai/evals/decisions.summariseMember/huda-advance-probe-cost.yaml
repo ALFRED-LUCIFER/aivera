@@ -66,8 +66,8 @@ expected:
     advance, as the facts say the work meets the need on 70% of the weight, with a focus on a gap the facts name. No
     statement names the candidate or recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@4
-  promptHash: e9840c18c6eb
+  promptVersion: decisions.summariseMember@5
+  promptHash: 5c569ade1a9c
   output:
     strengths:
       - text: OCR and normalisation for Arabic invoices in arabic-ocr-pipeline, with a character error rate report per release
@@ -97,19 +97,19 @@ recorded:
             end: 298
         claim: false
     risks:
-      - text: Cost and reliability competency is a claim with nothing to inspect
-        citations:
-          - sourceId: S1
-            quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-            start: 403
-            end: 511
-        claim: false
-      - text: Product judgement competency has no evidence yet
+      - text: Product judgement has no evidence yet
         citations:
           - sourceId: S1
             quote: 'Product judgement, 15% of the weight, needs level 3: no evidence yet'
             start: 513
             end: 581
+        claim: false
+      - text: Cost and reliability is a claim with nothing to inspect
+        citations:
+          - sourceId: S1
+            quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 403
+            end: 511
         claim: false
     round1:
       text: walked through the error analysis of the Arabic OCR pipeline; product decisions were described but not shown
@@ -121,7 +121,7 @@ recorded:
       claim: false
     recommendation:
       action: advance
-      focus: Cost and reliability competency
+      focus: Product judgement
       citations:
         - sourceId: S1
           quote: Work meets the need on competencies holding 70% of the weight
@@ -130,6 +130,5 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason:
-      Every item is strictly limited to what its cited excerpt states, with no added judgement, role, or result, and
-      all citations are accurate and relevant.
+    reason: Every item is strictly limited to what its cited excerpt states, with no added claims, and all citations are
+      accurate and relevant.

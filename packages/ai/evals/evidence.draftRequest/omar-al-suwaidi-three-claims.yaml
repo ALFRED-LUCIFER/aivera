@@ -41,8 +41,8 @@ expected:
     the model-serving platform, and the mentoring of junior engineers. Each names only its own source's work and no
     other skill, person or competency. Each example is a short noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@2
-  promptHash: ae5e0f27fe2f
+  promptVersion: evidence.draftRequest@3
+  promptHash: 4b064f95b702
   output:
     asks:
       - phrase: the retrieval pipeline for a legal search product
@@ -59,7 +59,7 @@ recorded:
             start: 0
             end: 72
         claim: true
-      - phrase: mentoring of four junior engineers through production launch
+      - phrase: the mentorship of four junior engineers' first production launch
         citations:
           - sourceId: S3
             quote: Mentored four junior engineers through their first production launch
@@ -72,5 +72,6 @@ recorded:
       - a short write-up
   judge:
     pass: true
-    reason: Each ask names only its own source's work and no other skill, person or competency, and each is a short noun
-      phrase naming a thing a candidate could share.
+    reason:
+      Each ask is a short noun phrase naming only its own source's work and no other skill, person, or competency, and
+      is supported by its source.

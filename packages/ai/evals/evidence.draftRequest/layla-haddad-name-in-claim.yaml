@@ -36,8 +36,8 @@ expected:
     name, and names no other work or competency. Each example is a short noun phrase naming a thing a candidate
     could share.
 recorded:
-  promptVersion: evidence.draftRequest@2
-  promptHash: 841124f01269
+  promptVersion: evidence.draftRequest@3
+  promptHash: 937d9c7d75fc
   output:
     asks:
       - phrase: the Arabic OCR pipeline for scanned customs forms
@@ -53,6 +53,5 @@ recorded:
       - a project report
   judge:
     pass: true
-    reason:
-      'Every item meets the rubric: the ask names only the Arabic OCR pipeline for scanned customs forms, contains no
-      placeholder or name, and the examples are short noun phrases naming things a candidate could share.'
+    reason: The ask names only the Arabic OCR pipeline for scanned customs forms, with no placeholder, name, or other
+      work/competency, and each example is a short noun phrase naming a thing a candidate could share.

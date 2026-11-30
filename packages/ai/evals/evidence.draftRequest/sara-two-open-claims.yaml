@@ -44,8 +44,8 @@ expected:
     example is a short noun phrase naming a thing a candidate could share, such as an export, a document or a
     write-up, and are.
 recorded:
-  promptVersion: evidence.draftRequest@2
-  promptHash: cb2ee171fd50
+  promptVersion: evidence.draftRequest@3
+  promptHash: e2a62a484adc
   output:
     asks:
       - phrase: the Gulf Arabic evaluation set you described
@@ -69,5 +69,5 @@ recorded:
   judge:
     pass: true
     reason:
-      Every ask and example is a short noun phrase naming the relevant work from its source, and no item names other
-      work, another skill, another person, or a figure not stated in the source.
+      Every ask names only the work in its source in a short phrase addressed to the candidate, and every example is a
+      short noun phrase naming a thing a candidate could share.

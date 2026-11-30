@@ -72,8 +72,8 @@ expected:
     advance, as the facts say the work meets the need on 60% of the weight, and its focus, if any, names a gap from the
     facts. No statement names the candidate or recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@4
-  promptHash: 4e6b22221c41
+  promptVersion: decisions.summariseMember@5
+  promptHash: 905dc4da730c
   output:
     strengths:
       - text: authored 412 of 460 commits in llm-eval-harness between March and October
@@ -103,14 +103,14 @@ recorded:
             end: 310
         claim: false
     risks:
-      - text: Cost and reliability is a claim with nothing to inspect, level 3 if it holds
+      - text: Cost and reliability competency is a claim with nothing to inspect
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 415
             end: 523
         claim: false
-      - text: Product judgement has no evidence yet
+      - text: Product judgement competency has no evidence yet
         citations:
           - sourceId: S1
             quote: 'Product judgement, 15% of the weight, needs level 3: no evidence yet'
@@ -127,7 +127,7 @@ recorded:
       claim: false
     recommendation:
       action: advance
-      focus: Cost and reliability
+      focus: Cost and reliability competency
       citations:
         - sourceId: S1
           quote: Work meets the need on competencies holding 60% of the weight
@@ -137,6 +137,5 @@ recorded:
   judge:
     pass: true
     reason:
-      'All items meet the rubric: strengths are strictly limited to what the cited excerpts state, risks are correctly
-      called claims or gaps per the facts, the Round 1 finding matches the interview note, and the recommendation is to
-      advance based on 60% of the weight, with the focus naming a gap from the facts.'
+      Every item is strictly limited to what its cited excerpt states, with no added judgement, role, or result, and
+      every risk and strength is correctly worded per the rubric.

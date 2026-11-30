@@ -16,7 +16,7 @@ import {
 import { draftRequestRequest, draftRequestSchema, namedWords } from './evidence.draftRequest.ts';
 import { parseCvSchema } from './evidence.parseCv.ts';
 import { mapSummarySchema } from './interviews.mapSummary.ts';
-import { summariseMemberSchema } from './decisions.summariseMember.ts';
+import { summariseMemberRequest, summariseMemberSchema } from './decisions.summariseMember.ts';
 import { detectDomainSchema } from './jobs.detectDomain.ts';
 import { draftCompetenciesSchema } from './jobs.draftCompetencies.ts';
 
@@ -449,5 +449,84 @@ describe('evidence.draftRequest names no person (AIV-P1-038)', () => {
     expect(
       check({ asks: [ask('the saga library you wrote', 'S1', 'the saga library')], examples }).asks[0]?.phrase,
     ).toBe('the saga library you wrote');
+  });
+});
+
+// AIV-P1-173 "No guard is loosened": the rules seen on the 29 Nov dev dry run still reject an answer whole under the
+// prompt versions that fixed them; nothing is trimmed or patched, so the caller shows its template or "Summary
+// unavailable".
+describe('No guard is loosened (AIV-P1-173)', () => {
+  const items = ['Built the support assistant.', 'Led the OCR upgrade.', 'Cut the response time.'].map((text, i) => ({
+    id: `item-${i}`,
+    kind: 'cv' as const,
+    text,
+  }));
+  const asks = [
+    ask('the support assistant', 'S1', 'the support assistant'),
+    ask('the OCR upgrade', 'S2', 'the OCR upgrade'),
+    ask('the response time cut', 'S3', 'the response time'),
+  ];
+  const examples = ['a dashboard export', 'a document'];
+  const draft = (output: object) =>
+    checkOutput('evidence.draftRequest', JSON.stringify(output), draftRequestRequest(items).schema, items);
+  const member = [
+    { id: 'facts', kind: 'document' as const, text: 'Work meets the need on competencies holding 45% of the weight.' },
+    { id: 'repo-a', kind: 'repo' as const, text: 'retrieval-service: added hybrid retrieval' },
+    { id: 'repo-b', kind: 'repo' as const, text: 'rag-eval: built the retrieval evaluation' },
+    { id: 'cv', kind: 'cv' as const, text: 'Wrote the Python services.' },
+  ];
+  const card = (text: string, sourceId: string, quote: string) =>
+    checkOutput(
+      'decisions.summariseMember',
+      JSON.stringify({
+        strengths: [{ text, citations: [{ sourceId, quote }] }],
+        risks: [],
+        round1: null,
+        recommendation: { action: 'hold', focus: null, citations: [{ sourceId: 'S1', quote: 'Work meets the need' }] },
+      }),
+      summariseMemberRequest(member).schema,
+      member,
+    );
+
+  it('runs against the prompt versions that fixed the dry run', () => {
+    expect(draftRequestRequest(items).promptVersion).toBe('evidence.draftRequest@3');
+    expect(summariseMemberRequest(member).promptVersion).toBe('decisions.summariseMember@5');
+  });
+
+  // SAFETY: mutation check: removed the ask_count issue in draftRequestSchema -> the "2 asks" row failed
+  // SAFETY: mutation check: removed the citation_not_item issue in draftRequestSchema -> the "S2 in the third ask" row failed
+  // SAFETY: mutation check: removed the number_word refine in decisions.summariseMember.ts -> the "Both" row failed
+  // SAFETY: mutation check: removed the not_backed issue in schemaFor -> the facts and CV rows failed
+  it.each<[string, () => unknown, string]>([
+    ['gives 2 asks for 3 request items', () => draft({ asks: asks.slice(0, 2), examples }), 'asks:ask_count'],
+    [
+      'cites item S2 in the third ask',
+      () => draft({ asks: [asks[0], asks[1], ask('the OCR upgrade', 'S2', 'the OCR upgrade')], examples }),
+      'asks.2.citations.0.sourceId:citation_not_item',
+    ],
+    [
+      'writes "Both repositories show retrieval work"',
+      () => card('Both repositories show retrieval work.', 'S2', 'added hybrid retrieval'),
+      'strengths.0.text:number_word',
+    ],
+    [
+      'writes a strength whose first citation is the facts source',
+      () => card('Work meets the need.', 'S1', 'Work meets the need'),
+      'strengths.0:not_backed',
+    ],
+    [
+      'writes a strength whose first citation is the CV',
+      () => card('Wrote the Python services.', 'S4', 'Wrote the Python services'),
+      'strengths.0:not_backed',
+    ],
+  ])('Scenario: an answer that %s is rejected with its rule, never trimmed or patched', (_, check, rule) => {
+    let thrown: unknown;
+    try {
+      check();
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(SchemaMismatch);
+    expect((thrown as SchemaMismatch).rules).toContain(rule);
   });
 });
