@@ -841,6 +841,25 @@ describe('Scenario: The preview card is visible and focused on a scrolled rankin
     });
 });
 
+describe('Scenario Outline: Cancelling a bulk preview returns focus to its opener (AIV-P1-168)', () => {
+  for (const [action, key] of [
+    ['Choose for interview', '{Escape}'],
+    ['Add to decision pack', 'Cancel'],
+  ] as const)
+    it(`"${action}" cancelled with ${key}`, async () => {
+      packable(nine, [], ['chooseForInterview', 'addToPack']);
+      await pick('Sara Al Qahtani');
+      const opener = within(bar()).getByRole('button', { name: action });
+      opener.focus();
+      await userEvent.keyboard('{Enter}');
+      expect(preview().contains(document.activeElement)).toBe(true);
+      if (key === 'Cancel') within(preview()).getByRole('button', { name: 'Cancel' }).focus();
+      await userEvent.keyboard(key === 'Cancel' ? '{Enter}' : key);
+      expect(screen.queryByRole('region', { name: /^Preview: / })).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    });
+});
+
 describe('Scenario: No selection (AIV-P2-010)', () => {
   it('offers "Add to decision pack" only once someone is selected', async () => {
     packable();

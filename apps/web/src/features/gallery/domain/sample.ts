@@ -187,6 +187,7 @@ export const sample = {
     footer: 'Nothing changes until you confirm.',
     error: 'That did not go through. Nothing was changed.',
     bulk: 'Preview: request evidence from 2 candidates',
+    bulkOpen: 'Preview a bulk request',
     bulkBody: 'Not sent yet: Sara Al Qahtani, Arjun Menon.',
     bulkConfirm: 'Send 2 requests',
     // AIV-P1-041: the preview's link beside Confirm (secondaryAction).

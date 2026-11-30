@@ -313,6 +313,73 @@ describe('PreviewBanner', () => {
   });
 });
 
+// An opener that stays on the page, and a preview whose field takes focus on mount, as EvidenceRequestPreview does.
+function Opened({ onConfirm = () => {}, replaced = false }: { onConfirm?: () => unknown; replaced?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {!(replaced && open) && <Button onClick={() => setOpen(true)}>Request evidence</Button>}
+      {open && (
+        <PreviewBanner
+          {...labels}
+          confirmLabel="Send 3 requests"
+          pendingLabel="Sending…"
+          title="Preview: evidence request to 3 people"
+          onConfirm={onConfirm}
+          onCancel={() => setOpen(false)}
+        >
+          <textarea aria-label="Message" ref={(el) => el?.focus()} />
+        </PreviewBanner>
+      )}
+    </>
+  );
+}
+
+async function openByKeyboard(props: Parameters<typeof Opened>[0] = {}) {
+  render(<Opened {...props} />);
+  const opener = screen.getByRole('button', { name: 'Request evidence' });
+  opener.focus();
+  await userEvent.keyboard('{Enter}');
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Message' }));
+  return opener;
+}
+
+describe('PreviewBanner: Cancel and Escape return focus to the opener (AIV-P1-168)', () => {
+  // SAFETY: mutation check: removed `opener.focus()` from PreviewBanner's cancel -> this test and the Escape one failed (focus on <body>)
+  it('Cancel by keyboard returns focus to the opener', async () => {
+    const opener = await openByKeyboard();
+    screen.getByRole('button', { name: 'Cancel' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('Escape from the field inside returns focus to the opener', async () => {
+    const opener = await openByKeyboard();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('Escape while confirming does nothing: the preview stays open and focus stays where it was', async () => {
+    await openByKeyboard({ onConfirm: () => new Promise(() => {}) });
+    const confirm = screen.getByRole('button', { name: 'Send 3 requests' });
+    confirm.focus();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('region', { name: 'Preview: evidence request to 3 people' })).toBeTruthy();
+    expect(document.activeElement).toBe(confirm);
+  });
+
+  it('an opener no longer on the page is skipped without throwing', async () => {
+    await openByKeyboard({ replaced: true });
+    expect(screen.queryByRole('button', { name: 'Request evidence' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Request evidence' })).toBeTruthy(); // the caller mounts a new one
+  });
+});
+
 describe('SuccessBanner', () => {
   it('stays mounted as one status region and swaps in the message, so it is announced', () => {
     const { rerender } = render(<SuccessBanner />);
