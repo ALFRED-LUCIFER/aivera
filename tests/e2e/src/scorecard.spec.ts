@@ -3,6 +3,7 @@ import { seededInterviewLabels } from '../gulfDay.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
 import { css, expectAccessible, themes } from './gallery.ts';
+import { expectSharedHeader } from './pageHeader.ts';
 
 // AIV-P2-004, a step of J3: the interview scorecard. In AP's workspace "Demo" (seed.ts) Daniel Novak's Round 1 on
 // Senior AI Engineer is in progress with AP as its interviewer, and tests "Retrieval and evaluation" (a CV claim) and
@@ -18,6 +19,7 @@ async function openScorecard(page: Page) {
   await page.goto('/app/interviews');
   await page.getByRole('row').filter({ hasText: 'Daniel Novak' }).getByRole('link', { name: 'Open scorecard' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Round 1 scorecard: Daniel Novak' })).toBeVisible();
+  await expectSharedHeader(page, 'Round 1 scorecard: Daniel Novak', 'Interviews');
 }
 
 const card = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
