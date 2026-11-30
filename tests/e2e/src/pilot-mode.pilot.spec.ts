@@ -139,7 +139,10 @@ test('Scenario: An operator lands on /ops; the Plan cells read "Coming soon" and
     .getByRole('row')
     .filter({ has: page.getByRole('cell') });
   await expect(rows.first()).toBeVisible();
-  await expect(rows.locator('td:nth-child(8)')).toHaveText(Array<string>(await rows.count()).fill('Coming soon'));
+  // Rows keep arriving after the first paints, so assert on content, not a count taken mid-load.
+  const planCells = rows.locator('td:nth-child(8)');
+  await expect(planCells.first()).toHaveText('Coming soon');
+  await expect(planCells.filter({ hasNotText: /^Coming soon$/ })).toHaveCount(0);
   await expectAccessibleInBothThemes(page);
 
   await rows.first().getByRole('link').first().click();
