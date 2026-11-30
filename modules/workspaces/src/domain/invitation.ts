@@ -4,6 +4,10 @@ import { WorkspaceError, type Role } from './workspace.ts';
 // An invitation to join a workspace with a role (AIV-P1-003, ADR-009). Hiring owners and interviewers are invited to
 // named jobs or to all of a client's jobs; admins and recruiters get the whole workspace.
 
+/** How the link reached the invitee (AIV-P1-205): Credalent emailed it, or the admin copied it to send themselves. */
+export const INVITATION_CHANNELS = ['email', 'link'] as const;
+export type InvitationChannel = (typeof INVITATION_CHANNELS)[number];
+
 export type Invitation = {
   id: string;
   email: string;
@@ -12,6 +16,7 @@ export type Invitation = {
   title: string | null;
   jobIds: string[];
   clientIds: string[];
+  channel: InvitationChannel;
   invitedBy: string;
   expiresAt: Date;
   acceptedAt: Date | null;

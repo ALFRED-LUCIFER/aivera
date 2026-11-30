@@ -6,7 +6,7 @@ import { WorkspaceError, type Invitation, type WorkspaceContext } from '@credale
 import { revalidatePath } from 'next/cache';
 import { forbidden, unstable_rethrow } from 'next/navigation';
 import { getJobs } from '@/server/jobs';
-import { getNotifications, senderFor } from '@/server/notifications';
+import { getNotifications, outboundOn, senderFor } from '@/server/notifications';
 import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
 import { inviteQuery } from '../domain/accept.ts';
 import {
@@ -14,6 +14,7 @@ import {
   possessive,
   parseInviteForm,
   parseManageForm,
+  type InviteLink,
   type InviteState,
   type ManageState,
 } from '../domain/members.ts';
@@ -82,7 +83,8 @@ const logFailure = (area: string, error: unknown) =>
 
 /**
  * "Invite" (AIV-P1-003): validates the form (AGENTS.md 3.7), then, as an admin of the active workspace (`member.invite`
- * in the module; anyone else gets the 403 page), stores the invitation and queues its email in one transaction. The
+ * in the module; anyone else gets the 403 page), stores the invitation and queues its email in one transaction. With
+ * outbound email off (AIV-P1-205) nothing is queued: the link is returned once for the admin to send themselves. The
  * workspace and the inviter come from the server, never from the form.
  */
 export async function inviteMember(_previous: InviteState, form: FormData): Promise<InviteState> {
@@ -92,14 +94,15 @@ export async function inviteMember(_previous: InviteState, form: FormData): Prom
   const { input } = parsed;
   let result;
   try {
+    const emailed = outboundOn();
     result = await inActiveWorkspace(async (ctx) => {
       await assertOwnJobs(ctx, input.jobIds);
-      const { invitation } = await getWorkspaces().inviteMember(
+      const { invitation, token } = await getWorkspaces().inviteMember(
         ctx,
         { ...input, title: input.title || null },
-        (sent, token) => queueInvitationEmail(ctx, sent, token),
+        emailed ? (sent, sentToken) => queueInvitationEmail(ctx, sent, sentToken) : undefined,
       );
-      return invitation.expiresAt.toISOString();
+      return { expiresAt: invitation.expiresAt.toISOString(), path: emailed ? null : `/invite${inviteQuery(token)}` };
     });
   } catch (error) {
     unstable_rethrow(error);
@@ -110,15 +113,17 @@ export async function inviteMember(_previous: InviteState, form: FormData): Prom
   }
   if (!result) forbidden();
   revalidatePath(MEMBERS);
-  return { ...initialInviteState, invited: { email: input.email, expiresAt: result.value } };
+  return { ...initialInviteState, invited: { email: input.email, ...result.value } };
 }
 
 /**
  * A change to one row of the members list, as an admin of the active workspace: change a member's role or jobs, remove
- * them, or revoke an invitation. Each is authorised and audited in the module; anyone else gets the 403 page.
+ * them, revoke an invitation, or replace its link (AIV-P1-205, the new link returned once). Each is authorised and
+ * audited in the module; anyone else gets the 403 page.
  */
 export async function manageMember(previous: ManageState, form: FormData): Promise<ManageState> {
-  const failed: ManageState = { error: 'failed', done: previous.done };
+  const failed: ManageState = { error: 'failed', done: previous.done, link: null };
+  let link: InviteLink | null = null;
   const input = parseManageForm(form);
   if (!input) return failed;
   let result;
@@ -133,7 +138,11 @@ export async function manageMember(previous: ManageState, form: FormData): Promi
         await assertOwnJobs(ctx, input.jobIds);
         await workspaces.changeJobAccess(ctx, input.userId, input);
       } else if (input.intent === 'remove') await removeMember(ctx, input.userId);
-      else await workspaces.revokeInvitation(ctx, input.invitationId);
+      else if (input.intent === 'reissue') {
+        const { invitation, token } = await workspaces.reissueInvitationLink(ctx, input.invitationId);
+        const expiresAt = invitation.expiresAt.toISOString();
+        link = { email: invitation.email, expiresAt, path: `/invite${inviteQuery(token)}` };
+      } else await workspaces.revokeInvitation(ctx, input.invitationId);
       return null;
     });
     // changeRole opens its own transaction (it locks the members and re-checks the admin), so it runs after the
@@ -144,11 +153,11 @@ export async function manageMember(previous: ManageState, form: FormData): Promi
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof WorkspaceError && error.code === 'last_admin')
-      return { error: 'lastAdmin', done: previous.done };
+      return { error: 'lastAdmin', done: previous.done, link: null };
     logFailure('members-manage', error);
     return failed;
   }
   if (!result) forbidden();
   revalidatePath(MEMBERS);
-  return { error: null, done: previous.done + 1 };
+  return { error: null, done: previous.done + 1, link };
 }

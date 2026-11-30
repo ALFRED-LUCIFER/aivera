@@ -10,6 +10,7 @@ const invitation = (changes: Partial<Invitation> = {}): Invitation => ({
   title: null,
   jobIds: [],
   clientIds: ['client-dune'],
+  channel: 'email',
   invitedBy: 'u1',
   expiresAt: invitationExpiry(NOW, 7),
   acceptedAt: null,

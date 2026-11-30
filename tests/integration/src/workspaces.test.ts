@@ -90,9 +90,9 @@ const applied = async () =>
 
 describe('Scenario: Migrations are forward-only and per schema', () => {
   it('the workspaces schema has its own migrations table and a second pnpm db:migrate applies nothing', async () => {
-    expect(await applied()).toBe(19);
+    expect(await applied()).toBe(20);
     dbMigrate();
-    expect(await applied()).toBe(19);
+    expect(await applied()).toBe(20);
   });
 
   it('the tables are owned by aivera_migrator; the workspace-owned ones have row-level security enabled and forced', async () => {
@@ -953,6 +953,8 @@ describe('AIV-P1-003: invitations to the workspace and to its jobs', () => {
   const asOmar = <T>(fn: (ctx: WorkspaceContext) => Promise<T>) => as(OMAR, gulf, fn);
   const invite = (email: string, role: Role, access: { jobIds?: string[]; clientIds?: string[] } = {}) =>
     asOmar((ctx) => workspaces.inviteMember(ctx, { email, role, title: null, jobIds: [], clientIds: [], ...access }));
+  // AIV-P1-205: an invitation made with no email alongside, so its link is the admin's to send.
+  const linkInvite = () => invite('hassan@example.com', 'hiring_owner', { jobIds: [STAFF_BACKEND] });
   const openJob = (userId: string, jobId: string, clientId: string) =>
     as(userId, gulf, (ctx) => workspaces.authorize(ctx, 'job.view', { jobId, clientId })).then(
       () => 'allowed',
@@ -1316,6 +1318,152 @@ describe('AIV-P1-003: invitations to the workspace and to its jobs', () => {
       );
       expect(rows.filter((r) => r.workspace_id !== w1)).toEqual([]);
       expect(await as(ALEX, w1, (ctx) => workspaces.listInvitations(ctx))).toEqual([]);
+    });
+  });
+
+  describe('AIV-P1-205: an invitation link the admin sends themselves', () => {
+    const HASSAN = user(1045);
+    const OTHER_ADMIN = user(1046);
+    const accept = (token: string) =>
+      workspaces.acceptInvitation({ userId: HASSAN, email: 'hassan@example.com' }, token);
+
+    it('with no email alongside the invitation is stored as a link, queues nothing, and audits its channel', async () => {
+      const { invitation } = await linkInvite();
+      expect(invitation.channel).toBe('link');
+      const queued = await withWorkspace(app, gulf, (tx) =>
+        tx.execute(sql`select 1 from notifications.message where caused_by = ${invitation.id}`),
+      );
+      expect(queued).toHaveLength(0);
+      expect(await audit.listFor(gulf, { type: 'invitation', id: invitation.id })).toEqual([
+        expect.objectContaining({
+          action: 'member.invited',
+          actor: { type: 'user', id: OMAR },
+          after: expect.objectContaining({ role: 'hiring_owner', channel: 'link' }),
+        }),
+      ]);
+      const emailed = await asOmar((ctx) =>
+        workspaces.inviteMember(
+          ctx,
+          { email: 'hassan@example.com', role: 'recruiter', title: null, jobIds: [], clientIds: [] },
+          async () => {},
+        ),
+      );
+      expect(emailed.invitation.channel).toBe('email');
+      await asOmar((ctx) => workspaces.revokeInvitation(ctx, invitation.id));
+      await asOmar((ctx) => workspaces.revokeInvitation(ctx, emailed.invitation.id));
+    });
+
+    // SAFETY: mutation check: set only expiresAt (not tokenHash) in replaceInvitationToken -> this test failed (the old link still opened)
+    it('Scenario: A lost link is replaced and the old one stops working', async () => {
+      const { invitation, token: old } = await linkInvite();
+      const first = await asOmar((ctx) => workspaces.reissueInvitationLink(ctx, invitation.id));
+      const second = await asOmar((ctx) => workspaces.reissueInvitationLink(ctx, invitation.id));
+      expect(first.invitation.channel).toBe('link');
+      // A double reissue leaves exactly one working link: the last one.
+      for (const stale of [old, first.token]) {
+        expect((await workspaces.findInvitation(stale))?.state).toBeUndefined();
+        await expect(accept(stale)).rejects.toThrow(new WorkspaceError('invitation_invalid'));
+      }
+      expect(await audit.listFor(gulf, { type: 'invitation', id: invitation.id })).toContainEqual(
+        expect.objectContaining({ action: 'invitation.link_reissued', actor: { type: 'user', id: OMAR } }),
+      );
+      await accept(second.token);
+      expect(await workspaces.getMembership(HASSAN, gulf)).toMatchObject({ role: 'hiring_owner', status: 'active' });
+      expect(await openJob(HASSAN, STAFF_BACKEND, dune.id)).toBe('allowed');
+      expect(await openJob(HASSAN, PM_PAYMENTS, falcon.id)).toBe('403');
+      // Single use: the link is spent, and an accepted invitation takes no new link.
+      await expect(accept(second.token)).rejects.toThrow(new WorkspaceError('invitation_invalid'));
+      await expect(asOmar((ctx) => workspaces.reissueInvitationLink(ctx, invitation.id))).rejects.toThrow(
+        new WorkspaceError('invitation_invalid'),
+      );
+      await asOmar((ctx) => workspaces.removeMember(ctx, HASSAN));
+    });
+
+    // SAFETY: mutation check: removed authorize from reissueInvitationLink -> every row failed (the link was replaced)
+    describe('Scenario Outline: Only an admin creates or replaces a link', () => {
+      const [OWNER, PANEL] = [user(1047), user(1048)];
+      beforeAll(async () => {
+        await addMember(gulf, OWNER, 'hiring_owner');
+        await addMember(gulf, PANEL, 'interviewer');
+      });
+
+      it.each([
+        ['a recruiter (not admin)', () => RANA],
+        ['a hiring owner', () => OWNER],
+        ['an interviewer', () => PANEL],
+      ])('%s gets 403 and no invitation or token changes', async (_who, who) => {
+        const { invitation, token } = await linkInvite();
+        const count = (await listed()).length;
+        await expect(
+          as(who(), gulf, (ctx) =>
+            workspaces.inviteMember(ctx, {
+              email: 'huda@example.com',
+              role: 'recruiter',
+              title: null,
+              jobIds: [],
+              clientIds: [],
+            }),
+          ),
+        ).rejects.toThrow(ForbiddenError);
+        await expect(as(who(), gulf, (ctx) => workspaces.reissueInvitationLink(ctx, invitation.id))).rejects.toThrow(
+          ForbiddenError,
+        );
+        expect(await listed()).toHaveLength(count);
+        expect((await workspaces.findInvitation(token))?.state).toBe('open');
+        await asOmar((ctx) => workspaces.revokeInvitation(ctx, invitation.id));
+      });
+    });
+
+    it('a new link for an emailed invitation marks it sent by link, with the restarted expiry audited', async () => {
+      const { invitation } = await asOmar((ctx) =>
+        workspaces.inviteMember(
+          ctx,
+          { email: 'hassan@example.com', role: 'recruiter', title: null, jobIds: [], clientIds: [] },
+          async () => {},
+        ),
+      );
+      const { invitation: reissued } = await asOmar((ctx) => workspaces.reissueInvitationLink(ctx, invitation.id));
+      expect(reissued.channel).toBe('link');
+      expect(await audit.listFor(gulf, { type: 'invitation', id: invitation.id })).toContainEqual(
+        expect.objectContaining({
+          action: 'invitation.link_reissued',
+          after: { expiresAt: reissued.expiresAt.toISOString() },
+        }),
+      );
+      await asOmar((ctx) => workspaces.revokeInvitation(ctx, invitation.id));
+    });
+
+    // The raw update has no repository filter: row-level security alone hides the row (ADR-005).
+    it('Scenario: Another workspace cannot replace the link, with or without the repository filter', async () => {
+      const { invitation, token } = await linkInvite();
+      const other = (await newWorkspace('Rival invitations', OTHER_ADMIN)).id;
+      await expect(
+        as(OTHER_ADMIN, other, (ctx) => workspaces.reissueInvitationLink(ctx, invitation.id)),
+      ).rejects.toThrow(new WorkspaceError('invitation_invalid'));
+      const changed = await withWorkspace(app, other, (tx) =>
+        tx.execute(sql`update workspaces.invitation set token_hash = 'x' where id = ${invitation.id} returning id`),
+      );
+      expect(changed).toHaveLength(0);
+      expect((await workspaces.findInvitation(token))?.state).toBe('open');
+      await asOmar((ctx) => workspaces.revokeInvitation(ctx, invitation.id));
+    });
+
+    // SAFETY: mutation check: dropped the email match in acceptInvitation -> this test failed (Rami joined)
+    it('Scenario: Another email cannot use the link', async () => {
+      const { invitation, token } = await linkInvite();
+      await expect(workspaces.acceptInvitation({ userId: HUDA, email: 'rami@example.com' }, token)).rejects.toThrow(
+        new WorkspaceError('invitation_email'),
+      );
+      expect(await workspaces.getMembership(HUDA, gulf)).toBeNull();
+      await asOmar((ctx) => workspaces.revokeInvitation(ctx, invitation.id));
+    });
+
+    it('the channel check constraint refuses anything but email or link', async () => {
+      await expect(
+        withWorkspace(app, gulf, (tx) =>
+          tx.execute(sql`update workspaces.invitation set channel = 'sms' where workspace_id = ${gulf}`),
+        ),
+      ).rejects.toThrow(expect.objectContaining({ code: '23514', constraint: 'invitation_channel_check' }));
     });
   });
 });
