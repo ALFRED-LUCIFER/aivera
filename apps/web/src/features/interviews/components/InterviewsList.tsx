@@ -46,7 +46,9 @@ import {
   type PlanNextView,
   type StartView,
 } from '../domain/interviews.ts';
+import type { MeetingLinkView } from '../domain/meetingLink.ts';
 import type { ScheduleView } from '../domain/schedule.ts';
+import { MeetingLinkDialog } from './MeetingLinkDialog.tsx';
 import { ScheduleDialog } from './ScheduleDialog.tsx';
 
 export type InterviewsListView =
@@ -63,6 +65,8 @@ export type InterviewsListView =
       jobs: number;
       /** The Schedule dialog, for admins and recruiters; null for anyone else (AIV-P2-007). */
       schedule: ScheduleView | null;
+      /** The meeting-link dialog, for admins and recruiters; null for anyone else (AIV-P1-197). */
+      meetingLink: MeetingLinkView | null;
       /** "Start interview" (AIV-P1-165 §12). */
       start: StartView;
       /** "Plan the next round" (AIV-P2-096). */
@@ -124,7 +128,8 @@ const RowActions = createContext<{
   onSchedule: ((row: InterviewRow) => void) | null;
   start: StartView | null;
   planNext: PlanNextView | null;
-}>({ onSchedule: null, start: null, planNext: null });
+  onMeetingLink: ((row: InterviewRow) => void) | null;
+}>({ onSchedule: null, start: null, planNext: null, onMeetingLink: null });
 
 /**
  * Ongoing and completed interviews with what each must investigate (AIV-P2-002). `empty` stands in for the table while
@@ -135,10 +140,12 @@ export function InterviewsList({ view, empty }: { view: InterviewsListView; empt
   const ready = view.status === 'ready';
   const total = ready ? view.counts.ongoing + view.counts.completed : 0;
   const schedule = ready ? view.schedule : null;
+  const meetingLink = ready ? view.meetingLink : null;
   if (ready && total === 0 && empty) return empty;
   return (
     <div className="flex flex-col gap-6">
       {schedule && <SuccessBanner>{schedule.done && t('schedule.done')}</SuccessBanner>}
+      {meetingLink && <SuccessBanner>{meetingLink.done && t(`meetingLink.done.${meetingLink.done}`)}</SuccessBanner>}
       {ready && (
         <FilterTabs
           label={t('viewsLabel')}
@@ -152,6 +159,7 @@ export function InterviewsList({ view, empty }: { view: InterviewsListView; empt
           onSchedule: schedule?.onOpen ?? null,
           start: ready ? view.start : null,
           planNext: ready ? view.planNext : null,
+          onMeetingLink: meetingLink?.onOpen ?? null,
         }}
       >
         <DataTable
@@ -170,6 +178,7 @@ export function InterviewsList({ view, empty }: { view: InterviewsListView; empt
         />
       </RowActions>
       {schedule && <ScheduleDialog view={schedule} />}
+      {meetingLink && <MeetingLinkDialog view={meetingLink} />}
       {/* "Plan the next round" (AIV-P2-096): stays mounted so its outcome is announced. */}
       {ready && (
         <output className="text-meta text-text-2">
@@ -227,7 +236,25 @@ function StatusCell({ row }: { row: InterviewRow }) {
   );
 }
 
+/** The row's action, and for admins and recruiters on an interview still open, its meeting link (AIV-P1-197). */
 function ActionCell({ row }: { row: InterviewRow }) {
+  const t = useTranslations('interviews');
+  const { onMeetingLink } = use(RowActions);
+  const open = row.status !== 'completed' && row.status !== 'cancelled';
+  if (!onMeetingLink || !open) return <RowAction row={row} />;
+  const name = row.candidate ?? t('unnamed');
+  const verb = row.meetingUrl ? 'change' : 'add';
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <RowAction row={row} />
+      <Button onClick={() => onMeetingLink(row)} aria-label={t(`meetingLink.${verb}For`, { name })}>
+        {t(`meetingLink.${verb}`)}
+      </Button>
+    </span>
+  );
+}
+
+function RowAction({ row }: { row: InterviewRow }) {
   const t = useTranslations('interviews');
   const { onSchedule, start, planNext } = use(RowActions);
   const action = rowAction(row, onSchedule !== null);

@@ -86,6 +86,8 @@ export async function loadScorecard(interviewId: string): Promise<ScorecardData 
       profileHref: profileHref(candidateId, jobId),
       rankingHref: `/app/jobs/${jobId}/candidates`,
       video: (interview.roundFormat ?? 'video_call') === 'video_call',
+      meetingUrl: interview.meetingUrl,
+      meetingTool: interview.meetingTool,
       submitted: interview.status === 'completed',
       assessed: assessed && { at: assessed.assessedAt.toISOString(), backedScore: assessed.backedScore },
       competencies,

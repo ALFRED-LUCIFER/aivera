@@ -2520,11 +2520,42 @@
         "notOnJob": "The interviewer must be an active member who can see this job.",
         "hasDraft": "The current interviewer has a scorecard draft. Keep them as interviewer, or ask them to clear it.",
         "changed": "This interview already has a time, or has started. Reload the page to see it.",
-        "failed": "The interview was not scheduled. Try again."
+        "failed": "The interview was not scheduled. Try again.",
+        "linkRefused": "Paste the meeting link from your Teams, Google Meet or Zoom invitation."
       },
       "clash": "The interviewer already has an interview at this time ({at, date, ::dMMM}, {at, time, ::HHmm}).",
       "keep": "Keep this time",
-      "done": "Scheduled. Nobody has been contacted."
+      "done": "Scheduled. Nobody has been contacted.",
+      "meetingLink": "Meeting link (optional)"
+    },
+    "meetingLink": {
+      "add": "Add meeting link",
+      "change": "Change meeting link",
+      "addFor": "Add meeting link for {name}",
+      "changeFor": "Change meeting link for {name}",
+      "title": "Meeting link",
+      "label": "Meeting link",
+      "help": "Paste the Teams, Google Meet or Zoom link from your calendar invitation. Credalent stores it and never logs it.",
+      "save": "Save link",
+      "saving": "Saving…",
+      "remove": "Remove link",
+      "cancel": "Cancel",
+      "close": "Close",
+      "errors": {
+        "refused": "Paste the meeting link from your Teams, Google Meet or Zoom invitation.",
+        "ended": "This interview has ended.",
+        "changed": "This interview changed meanwhile. Reload the page to see it.",
+        "failed": "The link was not saved. Try again."
+      },
+      "done": {
+        "saved": "Meeting link saved.",
+        "removed": "Meeting link removed."
+      }
+    },
+    "meetingTool": {
+      "teams": "Teams",
+      "meet": "Google Meet",
+      "zoom": "Zoom"
     }
   },
   "roundPlan": {
@@ -2667,14 +2698,17 @@
       "status": "Live view",
       "end": "End interview and review",
       "callTitle": "Video call",
-      "callEmpty": "The Teams call will open here. For now, join it from your calendar and keep this page open beside it.",
+      "callEmpty": "No meeting link yet. Join the call from your calendar invitation and keep this page open beside it.",
       "callPrivacy": "Nothing is recorded here. Ratings and notes save as you go.",
       "coverageTitle": "Coverage",
       "coverage": "{covered} of {of, plural, one {# competency} other {# competencies}} rated",
       "coverageHelp": "A competency counts once you rate it. One whose questions were all not asked or not answered stays a gap.",
       "afterCall": "Nothing changes the assessment until you submit the scorecard after the call.",
-      "questionsMarked": "{marked} of {of, plural, one {# question} other {# questions}} marked"
-    }
+      "questionsMarked": "{marked} of {of, plural, one {# question} other {# questions}} marked",
+      "join": "Join the call in {tool}",
+      "newWindow": "(opens in a new window)"
+    },
+    "linkSaved": "{tool} meeting link saved"
   },
   "interviewSummary": {
     "title": "Meeting summary",

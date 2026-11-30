@@ -76,6 +76,22 @@ export function ScheduleDialog({ view }: { view: ScheduleView }) {
               />
             </div>
           </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`${id}-link`}>{t('schedule.meetingLink')}</Label>
+            <Input
+              id={`${id}-link`}
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              value={view.meetingUrl}
+              aria-invalid={view.error === 'linkRefused'}
+              aria-describedby={`${id}-link-help`}
+              onChange={(event) => view.onMeetingUrlChange(event.target.value)}
+            />
+            <p id={`${id}-link-help`} className="text-meta text-text-2">
+              {t('meetingLink.help')}
+            </p>
+          </div>
           <p className="text-meta text-text-2">{t('schedule.noContact')}</p>
           {view.error && (
             <p id={errorId} role="alert" className="text-meta font-semibold text-err-text">

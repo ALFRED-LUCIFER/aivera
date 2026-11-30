@@ -1,5 +1,5 @@
 import { defaultTimeZone } from '@credalent/i18n';
-import { scorecardDueDays, type Interview } from '@credalent/interviews';
+import { scorecardDueDays, type InterviewView } from '@credalent/interviews';
 import { log } from '@credalent/observability';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { unstable_rethrow } from 'next/navigation';
@@ -18,7 +18,7 @@ import type { InterviewerOption } from '../domain/schedule.ts';
  */
 export async function toInterviewRows(
   ctx: WorkspaceContext,
-  interviews: Interview[],
+  interviews: InterviewView[],
   now: Date,
 ): Promise<InterviewRow[]> {
   type JobNames = {
@@ -71,6 +71,8 @@ export async function toInterviewRows(
       // shortcut: names come from the job's approved rubric now; an interview planned on a version since replaced
       // lists none. Read competencies by version when the jobs contract offers it.
       competencies: i.competencyIds.flatMap((id) => rubric?.get(id) ?? []),
+      meetingUrl: i.meetingUrl,
+      meetingTool: i.meetingTool,
       applicationId: i.applicationId,
       jobId: i.jobId,
       nextRound: null,
@@ -82,7 +84,7 @@ export async function toInterviewRows(
  * The round names of each job's plan with a completed interview, for "Plan the next round" (AIV-P2-096); read through
  * `getRoundPlan`, which authorises the job again. Only for admins and recruiters, who may plan rounds.
  */
-async function nextRoundPlans(ctx: WorkspaceContext, completed: Interview[]) {
+async function nextRoundPlans(ctx: WorkspaceContext, completed: InterviewView[]) {
   const plans = new Map<string, (string | null)[]>();
   for (const jobId of new Set(completed.map((i) => i.jobId))) {
     const plan = await getInterviews().getRoundPlan(ctx, jobId);

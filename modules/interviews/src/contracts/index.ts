@@ -12,12 +12,13 @@ import type {
 } from '../application/interviews.ts';
 import type { SubmitScorecardInput, SubmittedScorecard } from '../application/submit.ts';
 import type { MeetingSummaryView, ScorePreview } from '../application/summary.ts';
-import type { Interview } from '../domain/interview.ts';
+import type { InterviewView } from '../domain/interview.ts';
 import type { RoundPlan } from '../domain/roundPlan.ts';
 import type { ScorecardDraft, ScorecardRatings } from '../domain/scorecard.ts';
 
 export { InterviewError, scorecardDueDays } from '../domain/interview.ts';
-export type { Interview, InterviewErrorCode, InterviewStatus } from '../domain/interview.ts';
+export type { Interview, InterviewErrorCode, InterviewStatus, InterviewView } from '../domain/interview.ts';
+export { MEETING_URL_MAX, meetingToolOf, meetingUrlSchema, type MeetingTool } from '../domain/meetingLink.ts';
 export {
   MAX_ROUNDS,
   ROUND_FORMATS,
@@ -138,11 +139,20 @@ export interface InterviewsContract {
    * Gives a `to_schedule` interview its time and interviewer, and writes `InterviewScheduled.v1` (AIV-P2-007). Contacts
    * nobody. When the interviewer has another scheduled or running interview within the hour it returns `clash` and
    * writes nothing, unless `keepClash`. Admins and recruiters on the job (`interview.schedule`; `ForbiddenError`
-   * otherwise). Throws `InterviewError` `interview_not_found`, `not_schedulable` (it has a time, or started or ended),
+   * otherwise). With `meetingUrl` it also stores the link, as `setMeetingLink` does, in the same transaction. Throws
+   * `InterviewError` `interview_not_found`, `not_schedulable` (it has a time, or started or ended),
    * `time_in_past` (not after the clock's now), `interviewer_not_on_job`, `interviewer_has_draft` (a new interviewer
    * while the current one holds a scorecard draft), `status_move` (changed meanwhile).
    */
   scheduleInterview(ctx: WorkspaceContext, input: ScheduleInterviewInput): Promise<ScheduleResult>;
+  /**
+   * Sets, changes or (with null) removes the interview's meeting link (AIV-P1-197, ADR-019): an https Teams, Google
+   * Meet or Zoom link, audited as `interview.meeting_link_set` or `interview.meeting_link_removed` with the tool's name,
+   * never the link. Admins and recruiters on the job (`interview.schedule`; `ForbiddenError` otherwise). Throws
+   * `InterviewError` `interview_not_found`, `interview_ended` (completed or cancelled), `status_move` (ended meanwhile);
+   * a zod error for a refused link, whose message never repeats it. The same link again changes and audits nothing.
+   */
+  setMeetingLink(ctx: WorkspaceContext, interviewId: string, url: string | null): Promise<void>;
   /**
    * Moves an interview to `in_progress` from `to_schedule`, `scheduled` or `scorecard_due` (`status_move` otherwise).
    * Admins and recruiters on the job; hiring owners and interviewers only on the interviews they hold
@@ -153,9 +163,9 @@ export interface InterviewsContract {
    * Ongoing (`to_schedule`, `scheduled`, `in_progress`, `scorecard_due`) or completed interviews, soonest first and those
    * with no time last, each with the status to show now. Only jobs the context can see; an interviewer sees their own.
    */
-  listInterviews(ctx: WorkspaceContext, filter: InterviewFilter): Promise<Interview[]>;
+  listInterviews(ctx: WorkspaceContext, filter: InterviewFilter): Promise<InterviewView[]>;
   /** One interview with the status to show now, or null when the context cannot see it (as in `listInterviews`). */
-  getInterview(ctx: WorkspaceContext, interviewId: string): Promise<Interview | null>;
+  getInterview(ctx: WorkspaceContext, interviewId: string): Promise<InterviewView | null>;
   /**
    * An interview (as `getInterview`, null when the context cannot see it) with its scorecard draft (AIV-P2-004). The
    * draft is returned only to the interview's interviewer and to admins; `canEdit` is theirs while the interview is not

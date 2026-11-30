@@ -44,6 +44,7 @@ const INTERVIEW: Interview = {
   status: 'in_progress',
   rubricVersionId: RUBRIC.id,
   competencyIds: [RETRIEVAL, COST],
+  meetingUrl: null,
   createdBy: AYESHA,
   createdAt: new Date('2026-11-20T08:00:00.000Z'),
 };

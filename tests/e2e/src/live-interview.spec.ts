@@ -106,7 +106,7 @@ for (const theme of themes) {
     await expect(
       page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Interviews/ }),
     ).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('region', { name: 'Video call' })).toContainText('The Teams call will open here');
+    await expect(page.getByRole('region', { name: 'Video call' })).toContainText('No meeting link yet.');
     await expect(page.getByText(/^\d of 2 competencies rated$/)).toBeVisible();
     await expect(card(page, 'Retrieval and evaluation')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Submit scorecard' })).toHaveCount(0);
@@ -145,4 +145,38 @@ test('Scenario: A rating and note on the live page are on the scorecard after "E
   await expect(page.getByRole('heading', { level: 1, name: 'Round 1 scorecard: Daniel Novak' })).toBeVisible();
   await expect(card(page, 'Retrieval and evaluation').getByRole('radio', { name: 'Clearly shown' })).toBeChecked();
   await expect(card(page, 'Retrieval and evaluation').getByLabel('What you saw or heard')).toHaveValue(NOTE);
+});
+
+// AIV-P1-197: the meeting link, added from the Interviews row by the workspace's creator (an admin), opens the call in
+// Teams beside the live page. Last: the tests above expect no link yet.
+test('Scenario: A Teams link added on the Interviews row opens the call from the live page', async ({ page }) => {
+  const TEAMS = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_synthetic%40thread.v2/0';
+  await signIn(page, { email: creator });
+  await page.goto('/app/interviews');
+  await page.getByRole('button', { name: 'Add meeting link for Daniel Novak' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Meeting link' });
+  const field = dialog.getByLabel('Meeting link');
+  // Another host is refused in the browser, and the message never repeats the link.
+  await field.fill('https://evilzoom.us/j/1');
+  await dialog.getByRole('button', { name: 'Save link' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Paste the meeting link from your Teams, Google Meet or Zoom invitation.',
+  );
+  await expectAccessible(page);
+  // By keyboard: replace the link and save with Enter.
+  await field.focus();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type(TEAMS);
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Meeting link saved.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change meeting link for Daniel Novak' })).toBeVisible();
+
+  await page.goto(`/app/interviews/${interviewId}/live`);
+  const join = page.getByRole('link', { name: /^Join the call in Teams/ });
+  await expect(join).toHaveAttribute('href', TEAMS);
+  await expect(join).toHaveAttribute('target', '_blank');
+  await expect(join).toHaveAttribute('rel', 'noopener noreferrer');
+  // Still one primary button on the page.
+  await expect(page.getByRole('button', { name: 'End interview and review' })).toBeVisible();
+  await expectAccessible(page);
 });

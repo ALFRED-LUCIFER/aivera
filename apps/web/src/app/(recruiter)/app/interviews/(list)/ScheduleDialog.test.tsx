@@ -33,6 +33,8 @@ const daniel: InterviewRow = {
   dueDays: null,
   competencies: ['Retrieval and evaluation'],
   nextRound: null,
+  meetingUrl: null,
+  meetingTool: null,
   applicationId: 'a-daniel',
   jobId: 'j-ai',
 };
@@ -50,6 +52,7 @@ function Harness({ schedule }: { schedule: (input: unknown) => Promise<ScheduleR
         people: 0,
         jobs: 0,
         schedule: view,
+        meetingLink: null,
         start: { pending: false, onStart: () => {} },
         planNext: { pending: false, outcome: null, onPlan: () => {} },
       }}

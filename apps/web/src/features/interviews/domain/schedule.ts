@@ -1,3 +1,4 @@
+import { MEETING_URL_MAX } from '@credalent/interviews';
 import { z } from 'zod';
 import type { InterviewRow } from './interviews.ts';
 
@@ -12,10 +13,17 @@ export const scheduleSchema = z.strictObject({
   scheduledAt: z.iso.datetime(),
   interviewerUserId: z.uuid(),
   keepClash: z.boolean(),
+  /** The call's link (AIV-P1-197); the interviews module's meetingUrlSchema decides. One past the bound so it refuses. */
+  meetingUrl: z
+    .string()
+    .max(MEETING_URL_MAX + 1)
+    .nullable()
+    .optional(),
 });
 export type ScheduleInput = z.infer<typeof scheduleSchema>;
 
-export type ScheduleError = 'pastTime' | 'noInterviewer' | 'notOnJob' | 'hasDraft' | 'changed' | 'failed';
+export type ScheduleError =
+  'pastTime' | 'noInterviewer' | 'notOnJob' | 'hasDraft' | 'changed' | 'failed' | 'linkRefused';
 export type ScheduleResult =
   | { ok: true }
   | { ok: false; error: ScheduleError }
@@ -67,6 +75,9 @@ export type ScheduleView = {
   timeZone: string;
   interviewerUserId: string;
   onInterviewerChange: (userId: string) => void;
+  /** The optional meeting link (AIV-P1-197). */
+  meetingUrl: string;
+  onMeetingUrlChange: (url: string) => void;
   error: ScheduleError | null;
   /** ISO time of the interviewer's other interview, while the clash warning shows. */
   clashAt: string | null;
