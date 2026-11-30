@@ -53,6 +53,8 @@ const ALLOWED = [
   'credalent.ai.template_version',
   // Statements an extraction or mapping answer lost because their quote is not in their source (AIV-P1-156): a count.
   'credalent.ai.citation_failures',
+  // Drafted competencies and suggestions the proxy guard discarded (AIV-P1-152): a count, never a name or a quote.
+  'credalent.ai.proxies_dropped',
   // Which schema rules a rejected answer broke (AIV-P1-082): `path:code` pairs, pattern-checked by packages/ai
   // citations.ts `schemaRules`; trusted only because of that check.
   'credalent.ai.schema_rules',

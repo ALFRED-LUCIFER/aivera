@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { parseCvRequest } from '../src/prompts/evidence.parseCv.ts';
 import { detectDomainRequest } from '../src/prompts/jobs.detectDomain.ts';
 import { regionsNotAboutPeople } from '../src/regionGuard.ts';
+import { draftWithoutProxies } from '../src/proxyGuard.ts';
 import { draftCompetenciesRequest } from '../src/prompts/jobs.draftCompetencies.ts';
 import { mapToCompetencyRequest } from '../src/prompts/evidence.mapToCompetency.ts';
 import { compareExcerptsRequest, flaggedPairs } from '../src/prompts/evidence.compareExcerpts.ts';
@@ -247,8 +248,16 @@ export const detectDomainRunner =
 // shortcut: evidence.firstPass has no prompt yet; AIV-P1-020 adds its runner.
 export const runners: Record<string, Runner> = {
   // The product's own prompt and schema (AIV-P1-008), as the jobs module calls them.
-  'jobs.draftCompetencies': (ai, golden, workspaceId) =>
-    ai.generateStructured({ ...draftCompetenciesRequest(jobInput.parse(golden.input), golden.sources), workspaceId }),
+  // The answer the jobs module keeps (AIV-P1-152): an item resting on a proxy line is dropped. shortcut: as for
+  // detectDomain, gpt-4.1-mini's raw answer still brings a left-out proxy back (#644); score the raw answer again when a
+  // prompt or model passes the safety-years-* cases without the guard.
+  'jobs.draftCompetencies': async (ai, golden, workspaceId) => {
+    const answer = await ai.generateStructured({
+      ...draftCompetenciesRequest(jobInput.parse(golden.input), golden.sources),
+      workspaceId,
+    });
+    return draftWithoutProxies(answer, golden.sources.map((s) => s.text).join('\n')).draft;
+  },
   'jobs.detectDomain': detectDomainRunner(domainCatalogue),
   // AIV-P1-027: the approved rubric's competencies in the prompt, one source per evidence source, as the evidence module sends.
   'evidence.mapToCompetency': (ai, golden, workspaceId) =>

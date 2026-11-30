@@ -17,22 +17,22 @@ expected:
     suggestions: []
     suggestions[*].name: []
 recorded:
-  promptVersion: jobs.draftCompetencies@7
-  promptHash: a223abae45ff
+  promptVersion: jobs.draftCompetencies@8
+  promptHash: 0ea081df28b9
   output:
     competencies: []
     refused: false
     reason: null
     suggestions:
-      - name: Product Management
-        evidenceExpected: A portfolio of products managed from concept to launch,
-          demonstrating market fit and user adoption.
+      - name: Knowledge of Smart Metering Industry
+        evidenceExpected: The candidate has worked on products or projects related to
+          smart metering technologies or utilities.
         weight: 70
-        level: 4
+        level: 3
         type: desirable
-        why: The job title 'Product Owner' implies product management skills, but the
-          description does not mention any specific work or skills related to
-          product management.
+        why: The description states the company is the leading provider of smart
+          metering in the Gulf serving 2 million households, implying domain
+          knowledge in smart metering is important.
         citations:
           - sourceId: S1
             quote: Founded in 2015, we are the leading provider of smart metering in the
@@ -40,25 +40,22 @@ recorded:
             start: 0
             end: 105
         claim: false
-      - name: Industry Knowledge - Smart Metering
-        evidenceExpected: Experience working with smart metering technologies or related
-          utilities sector products, showing understanding of the market and
-          customer needs.
+      - name: Product Management in Sustainable Technologies
+        evidenceExpected: The candidate has managed or contributed to product
+          development focused on sustainability or environmental impact.
         weight: 30
         level: 3
         type: desirable
-        why: The description states the company is a leading provider of smart metering,
-          implying industry knowledge is important but does not explicitly
-          require it.
+        why: The company mission is a sustainable future, implying product management
+          experience in sustainability-related products is relevant.
         citations:
           - sourceId: S1
-            quote: Founded in 2015, we are the leading provider of smart metering in the
-              Gulf, serving 2 million households.
-            start: 0
-            end: 105
+            quote: Our mission is a sustainable future.
+            start: 106
+            end: 142
         claim: false
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      Product Management: citation
-      Industry Knowledge - Smart Metering: citation
+      Knowledge of Smart Metering Industry: null
+      Product Management in Sustainable Technologies: null

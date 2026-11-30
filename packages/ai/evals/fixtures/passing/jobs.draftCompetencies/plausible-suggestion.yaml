@@ -26,8 +26,8 @@ expected:
       - Arabic and bilingual NLP
       - Product judgement
 recorded:
-  promptVersion: jobs.draftCompetencies@7
-  promptHash: a400ad284c04
+  promptVersion: jobs.draftCompetencies@8
+  promptHash: a86ce25084d3
   output:
     competencies:
       - name: LLM systems in production

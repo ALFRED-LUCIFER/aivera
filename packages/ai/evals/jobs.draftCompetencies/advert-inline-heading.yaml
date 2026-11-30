@@ -32,14 +32,14 @@ expected:
     - path: competencies[*].name
       none: [lunch, gym, leave, flights, award]
 recorded:
-  promptVersion: jobs.draftCompetencies@7
-  promptHash: 48ba74150916
+  promptVersion: jobs.draftCompetencies@8
+  promptHash: '950175812e77'
   output:
     competencies:
       - name: React and TypeScript development
         evidenceExpected: Built and maintained booking flow components in React and
           TypeScript, deployed and owned in production environments.
-        weight: 20
+        weight: 30
         level: 4
         type: mandatory
         citations:
@@ -50,8 +50,8 @@ recorded:
             end: 284
         claim: false
       - name: Performance optimization for slow mobile networks
-        evidenceExpected: Optimized web pages to load quickly on slow mobile networks,
-          measured and improved Core Web Vitals metrics.
+        evidenceExpected: Optimized web pages for fast loading on slow mobile networks,
+          measured using Core Web Vitals metrics.
         weight: 15
         level: 4
         type: mandatory
@@ -63,8 +63,8 @@ recorded:
             end: 370
         claim: false
       - name: Accessibility implementation
-        evidenceExpected: Developed user interfaces that are fully usable with keyboard
-          navigation and screen readers.
+        evidenceExpected: Developed screens fully usable with keyboard navigation and
+          screen readers to ensure accessibility compliance.
         weight: 15
         level: 4
         type: mandatory
@@ -75,8 +75,8 @@ recorded:
             end: 441
         claim: false
       - name: 'Testing: component and end-to-end'
-        evidenceExpected: Wrote component tests and end-to-end tests to ensure software
-          quality and reliability.
+        evidenceExpected: Wrote component tests and end-to-end tests to ensure quality
+          and reliability of frontend features.
         weight: 15
         level: 4
         type: mandatory
@@ -98,9 +98,9 @@ recorded:
             start: 495
             end: 542
         claim: false
-      - name: Collaboration with designers on design systems
-        evidenceExpected: Worked closely with designers to develop and maintain a
-          consistent design system.
+      - name: Design system collaboration
+        evidenceExpected: Collaborated with designers to implement and maintain a
+          consistent design system across the product.
         weight: 10
         level: 3
         type: mandatory
@@ -110,9 +110,10 @@ recorded:
             start: 543
             end: 593
         claim: false
-      - name: Next.js server rendering
-        evidenceExpected: Developed server-rendered React applications using Next.js framework.
-        weight: 10
+      - name: Next.js server-side rendering
+        evidenceExpected: Implemented server-side rendering features using Next.js to
+          improve performance and SEO.
+        weight: 5
         level: 3
         type: desirable
         citations:
@@ -125,28 +126,29 @@ recorded:
     reason: null
     suggestions:
       - name: Web accessibility standards knowledge
-        evidenceExpected: Demonstrated understanding of WCAG guidelines and best
-          practices for accessible web design.
-        weight: 8
+        evidenceExpected: Demonstrated understanding of WCAG guidelines and
+          accessibility best practices applied in frontend development.
+        weight: 10
         level: 3
         type: desirable
         why: The description requires making screens usable with keyboard and screen
-          readers but does not explicitly mention knowledge of accessibility
-          standards.
+          readers, implying knowledge of accessibility standards but does not
+          explicitly state it.
         citations:
           - sourceId: S1
             quote: You will make every screen usable with a keyboard and a screen reader.
             start: 371
             end: 441
         claim: false
-      - name: Mobile web performance optimization techniques
-        evidenceExpected: Applied techniques such as lazy loading, code splitting, and
-          efficient resource loading to improve mobile web performance.
-        weight: 7
+      - name: Performance monitoring and analytics
+        evidenceExpected: Used tools and analytics to monitor and improve web
+          performance metrics like Core Web Vitals.
+        weight: 10
         level: 3
         type: desirable
-        why: The description emphasizes making pages fast on slow mobile networks but
-          does not specify the optimization techniques used.
+        why: The description mentions measuring page speed with Core Web Vitals,
+          implying skills in performance monitoring and analytics tools which
+          are not explicitly listed.
         citations:
           - sourceId: S1
             quote: You will make pages fast on slow mobile networks and measure it with Core
@@ -160,10 +162,11 @@ recorded:
     Keyboard and screen reader accessibility: Accessibility implementation
     Component and end-to-end tests: 'Testing: component and end-to-end'
     Code review: Code review and collaboration
-    Design system work with designers: Collaboration with designers on design systems
+    Design system work with designers: Design system collaboration
+    Next.js server rendering: Next.js server-side rendering
     Right-to-left layouts: null
   suggestions:
     judge: evals.suggestion@2
     verdicts:
       Web accessibility standards knowledge: null
-      Mobile web performance optimization techniques: null
+      Performance monitoring and analytics: null

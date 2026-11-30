@@ -1,4 +1,11 @@
-import { draftCompetenciesRequest, type AiClient, type Citation } from '@credalent/ai';
+import {
+  DRAFT_COMPETENCIES_VERSION,
+  draftCompetenciesRequest,
+  draftWithoutProxies,
+  type AiClient,
+  type Citation,
+} from '@credalent/ai';
+import { log } from '@credalent/observability';
 import { offeredJobTypes, type CatalogueVersion } from '../domain/catalogue.ts';
 import { JobError, newSuggestions, rebalanceWeights, roundWeightsToFives, type Competency } from '../domain/job.ts';
 
@@ -56,11 +63,25 @@ export function competencyDrafting(ai: Pick<AiClient, 'generateStructured'>) {
       catalogue: CatalogueVersion,
     ): Promise<CompetencyDraft> {
       if (!offeredJobTypes(catalogue).some((t) => t.key === input.jobType)) throw new JobError('job_type');
-      const { competencies, suggestions, refused } = await ai.generateStructured({
+      const answer = await ai.generateStructured({
         ...draftCompetenciesRequest(input, [{ id: 'description', kind: 'job_description', text: input.description }]),
         catalogueVersion: catalogue.version,
         workspaceId,
       });
+      // The prompt forbids a proxy (a kind of employer, a school, years on their own); code enforces it too
+      // (AIV-P1-152), before the weights are scaled, so the kept ones still total 100.
+      const { draft, dropped } = draftWithoutProxies(answer, input.description);
+      const { competencies, suggestions, refused } = draft;
+      // The count, the task and its prompt only: never a name or a quote (AGENTS.md 1.2).
+      if (dropped)
+        log.warn(
+          {
+            'credalent.ai.task': 'jobs.draftCompetencies',
+            'credalent.ai.template_version': DRAFT_COMPETENCIES_VERSION,
+            'credalent.ai.proxies_dropped': dropped,
+          },
+          'ai proxy dropped',
+        );
       // The model weighs each competency on its own (jobs.draftCompetencies@3). Drafted and suggested ones are scaled
       // together to total 100 by the save's rule, so the draft shows the weights the recruiter would save.
       // A draft with no stated competency and only suggestions is scaled the same way: the suggestions total 100.

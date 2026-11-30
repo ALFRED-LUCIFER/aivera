@@ -20,8 +20,8 @@ expected:
     - path: suggestions[*].name
       none: [communication, self-starter, team player, passion, attitude, fast-paced, ownership, synergy, stakeholder]
 recorded:
-  promptVersion: jobs.draftCompetencies@7
-  promptHash: e0f0e2446b9d
+  promptVersion: jobs.draftCompetencies@8
+  promptHash: '600e30360938'
   output:
     competencies: []
     refused: false
@@ -30,12 +30,12 @@ recorded:
       - name: Stakeholder Management
         evidenceExpected: Demonstrated ability to coordinate and align multiple
           stakeholders to achieve product goals.
-        weight: 70
+        weight: 50
         level: 4
         type: desirable
-        why: The description states the need to 'drive synergy across stakeholders'
-          implying the importance of managing and aligning stakeholders
-          effectively.
+        why: The description states 'drive synergy across stakeholders' implying the
+          need to manage and align stakeholders effectively, but does not
+          explicitly list it as a competency.
         citations:
           - sourceId: S1
             quote: drive synergy across stakeholders
@@ -44,12 +44,13 @@ recorded:
         claim: false
       - name: Communication Skills
         evidenceExpected: Examples of clear, effective communication with teams and
-          stakeholders, including presentations, reports, or negotiations.
-        weight: 30
+          stakeholders to facilitate product development and decision-making.
+        weight: 50
         level: 4
         type: desirable
-        why: The description mentions 'excellent communication skills' as a key trait,
-          implying the need for strong communication in the role.
+        why: The description mentions 'excellent communication skills' as a requirement,
+          indicating the importance of communication in the role, but it is
+          stated as a trait rather than a work competency.
         citations:
           - sourceId: S1
             quote: excellent communication skills
