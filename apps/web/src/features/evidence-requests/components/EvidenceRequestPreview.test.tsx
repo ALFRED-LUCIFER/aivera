@@ -242,7 +242,7 @@ describe("Feature: Send an evidence request yourself when Credalent's email is o
     const panel = screen.getByRole('region', { name: 'Evidence request to Sara Al Qahtani' });
     expect(panel.textContent).toContain('Sent by you (link copied)');
     expect(panel.textContent).toContain(
-      'Shown once. Send it to Sara Al Qahtani yourself; Credalent has not emailed it.',
+      'Shown once. Send it to Sara Al Qahtani yourself. Credalent has not emailed it.',
     );
     expect(panel.textContent).toContain('Follow up yourself: Credalent does not chase a link you sent.');
     const field = within(panel).getByRole<HTMLInputElement>('textbox', { name: 'Link to the upload page' });

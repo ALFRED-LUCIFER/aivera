@@ -110,7 +110,7 @@ async function createByLink(page: Page, { candidateId, jobId }: { candidateId: s
   await page.keyboard.press('Enter');
   const panel = page.getByRole('region', { name: `Evidence request to ${MARIA}` });
   await expect(panel).toContainText('Sent by you (link copied)');
-  await expect(panel).toContainText(`Shown once. Send it to ${MARIA} yourself; Credalent has not emailed it.`);
+  await expect(panel).toContainText(`Shown once. Send it to ${MARIA} yourself. Credalent has not emailed it.`);
   const link = await panel.getByRole('textbox', { name: 'Link to the upload page' }).inputValue();
   expect(new URL(link).pathname).toMatch(/^\/r\/[A-Za-z0-9_-]{43,}$/);
   await expect(panel.getByRole('textbox', { name: 'Message to send with it' })).toHaveValue(MESSAGE);
