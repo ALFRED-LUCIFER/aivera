@@ -157,7 +157,7 @@ describe('Scenario: Analysing a summary proposes ratings to fill the scorecard w
       'You already rated this competency. Tick it to replace your rating and note.',
     );
     expect((screen.getByRole('button', { name: 'Fill the scorecard' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('No competency is ticked. Your scorecard stays as it is.')).toBeTruthy();
+    expect(screen.getByText('No competency is ticked. The scorecard stays as it is.')).toBeTruthy();
   });
 
   // SAFETY: mutation check: the web `includedByDefault` ticked every covered finding (the module's rule bypassed) ->
@@ -191,7 +191,7 @@ describe('after a decision', () => {
     show(panelOf('filled', []));
     expect(
       screen.getByText(
-        'Your scorecard is filled from the summary. Check each rating and note, then submit the scorecard.',
+        'The scorecard is filled from the summary. Check each rating and note before the scorecard is submitted.',
       ),
     ).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Summary or transcript of the interview' })).toBeTruthy();

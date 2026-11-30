@@ -441,8 +441,17 @@ describe('beside the meeting summary (AIV-P1-115, AIV-P2-097)', () => {
     expect(close.disabled).toBe(false);
   });
 
-  it('is not shown to a member who cannot change the scorecard', () => {
+  // AIV-P2-106: the server decides who may act on the summary (loadSummary is null for anyone else); a recruiter may,
+  // for the interviewer, with a scorecard they cannot change.
+  it('is shown whenever the server gives the summary, also with a read-only scorecard, and not without one', () => {
     withSummary('proposed', { canEdit: false });
+    expect(screen.getByRole('heading', { name: 'Meeting summary' })).toBeTruthy();
+    cleanup();
+    render(
+      <IntlProvider {...intl}>
+        <ScorecardClient data={data({ canEdit: false })} summary={null} />
+      </IntlProvider>,
+    );
     expect(screen.queryByRole('heading', { name: 'Meeting summary' })).toBeNull();
   });
 
@@ -486,7 +495,7 @@ describe('beside the meeting summary (AIV-P1-115, AIV-P2-097)', () => {
     ).toBe(true);
     expect(
       screen.getByText(
-        'Your scorecard is filled from the summary. Check each rating and note, then submit the scorecard.',
+        'The scorecard is filled from the summary. Check each rating and note before the scorecard is submitted.',
       ),
     ).toBeTruthy();
     // Nothing was submitted: the interviewer still submits the scorecard (AGENTS.md 1.5).

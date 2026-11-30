@@ -279,7 +279,7 @@ async function downgradeIsOff(page: Page) {
   await expect(
     proposals(page).getByRole('checkbox', { name: 'Fill this competency: Retrieval and evaluation' }),
   ).not.toBeChecked();
-  await expect(proposals(page).getByText('No competency is ticked. Your scorecard stays as it is.')).toBeVisible();
+  await expect(proposals(page).getByText('No competency is ticked. The scorecard stays as it is.')).toBeVisible();
   await expect(proposals(page).getByRole('button', { name: 'Fill the scorecard' })).toBeDisabled();
   await expectAccessible(page);
 }
@@ -369,7 +369,7 @@ for (const theme of themes) {
     await page.keyboard.press('Enter');
     await expect(
       panel(page).getByText(
-        'Your scorecard is filled from the summary. Check each rating and note, then submit the scorecard.',
+        'The scorecard is filled from the summary. Check each rating and note before the scorecard is submitted.',
       ),
     ).toBeVisible();
     const retrieval = card(page, 'Retrieval and evaluation');

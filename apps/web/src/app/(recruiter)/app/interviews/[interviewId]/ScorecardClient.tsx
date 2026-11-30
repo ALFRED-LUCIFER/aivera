@@ -58,10 +58,12 @@ export function ScorecardClient({
         history.length > 0 && <ScoreHistory steps={history} title={t('auditTitle')} headingId="audit-trail" withActor />
       }
     >
-      {summary && data.canEdit && (
+      {/* loadSummary is null for who may not act on the summary; a recruiter may, for the interviewer (AIV-P2-106). */}
+      {summary && (
         <MeetingSummaryClient
           data={summary}
-          scorecard={{ rated, onFilled: scorecard.onFilled }}
+          // A recruiter's fill lands in the interviewer's draft, which this read-only form neither shows nor saves.
+          scorecard={{ rated, onFilled: data.canEdit ? scorecard.onFilled : () => {} }}
           onProposalsOpen={setProposalsOpen}
           onBusy={setSummaryBusy}
         />

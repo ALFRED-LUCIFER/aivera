@@ -28,7 +28,7 @@ import {
   type SummaryStatus,
 } from '../domain/summary.ts';
 import { refusedByAssessment } from './decision.ts';
-import { draftOpen, scorecardHolder, type Ports } from './interviews.ts';
+import { draftOpen, holdsScorecard, scorecardHolder, type Ports } from './interviews.ts';
 
 /** The summaries store over one workspace-scoped transaction. Every method filters by `workspaceId`. */
 export type SummaryStore = {
@@ -142,13 +142,15 @@ const PENDING: readonly SummaryStatus[] = ['analysing', 'waiting', 'proposed'];
 export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
   const { storeFor, summariesFor, now } = ports;
 
-  // SAFETY: a summary fills the interviewer's own draft, so only who holds the scorecard acts on it (`scorecardHolder`:
-  // its interviewer or a workspace admin, on a job they can reach); a recruiter or hiring owner who is not its
-  // interviewer, and any other interviewer, is refused, whatever grant they hold.
+  // SAFETY: a summary fills the interviewer's draft, so who holds the scorecard acts on it (its interviewer or a
+  // workspace admin), and recruiters on the job, who look after summaries for the interviewers (owner decision, 30 Nov
+  // 2026, AIV-P2-106); a hiring owner who is not its interviewer, and any other interviewer, is refused.
+  const summaryHolder = (ctx: WorkspaceContext, interviewId: string) => scorecardHolder(ports, ctx, interviewId, true);
+
   async function proposed(ctx: WorkspaceContext, summaryId: string) {
     const summary = await summariesFor(ctx.tx).find(ctx.workspaceId, summaryId);
     if (!summary) throw new InterviewError('summary_not_found');
-    const interview = await scorecardHolder(ports, ctx, summary.interviewId);
+    const interview = await summaryHolder(ctx, summary.interviewId);
     if (summary.status !== 'proposed') throw new InterviewError('summary_decided');
     return { interview, proposals: await summariesFor(ctx.tx).proposals(ctx.workspaceId, summaryId) };
   }
@@ -178,7 +180,7 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
     ): Promise<{ summaryId: string }> {
       const text = summaryTextSchema.safeParse(raw);
       if (!text.success) throw new InterviewError(text.error.issues[0]?.message as InterviewErrorCode);
-      const interview = await scorecardHolder(ports, ctx, interviewId);
+      const interview = await summaryHolder(ctx, interviewId);
       draftOpen(interview);
       if (!held(interview, now())) throw new InterviewError('interview_not_held');
       const store = summariesFor(ctx.tx);
@@ -209,7 +211,7 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
       interviewId: string,
     ): Promise<{ summary: MeetingSummaryView | null } | null> {
       // Null, not a throw, for an interview that is not found or a member who does not hold its scorecard.
-      const interview = await scorecardHolder(ports, ctx, interviewId).catch((error: unknown) => {
+      const interview = await summaryHolder(ctx, interviewId).catch((error: unknown) => {
         if (error instanceof InterviewError || error instanceof ForbiddenError) return null;
         throw error;
       });
@@ -233,9 +235,16 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
       summaryId: string,
       competencyIds: readonly string[],
     ): Promise<ScorecardDraft> {
-      const ids = fillInput.parse(competencyIds);
+      const asked = fillInput.parse(competencyIds);
       const { interview, proposals } = await proposed(ctx, summaryId);
       draftOpen(interview);
+      const drafts = storeFor(ctx.tx);
+      const stored = await drafts.findDraft(ctx.workspaceId, interview.id);
+      // SAFETY: a recruiter fills only what the interviewer has not rated: the interviewer's own word is never replaced.
+      const rated = holdsScorecard(ctx, interview)
+        ? new Set<string>()
+        : new Set(stored?.competencies.filter((c) => c.rating).map((c) => c.competencyId));
+      const ids = asked.filter((id) => !rated.has(id));
       const fills = ids.map((competencyId) => {
         const proposal = proposals.find((p) => p.competencyId === competencyId);
         const rating = proposal && ratingOf(proposal.finding);
@@ -249,8 +258,7 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
         throw new InterviewError('summary_decided');
       await store.markProposals(ctx.workspaceId, summaryId, 'applied', ids);
       await store.markProposals(ctx.workspaceId, summaryId, 'declined', ids, true);
-      const drafts = storeFor(ctx.tx);
-      const draft = fillDraft(interview.competencyIds, await drafts.findDraft(ctx.workspaceId, interview.id), fills);
+      const draft = fillDraft(interview.competencyIds, stored, fills);
       await drafts.saveDraft({
         ...draft,
         workspaceId: ctx.workspaceId,
