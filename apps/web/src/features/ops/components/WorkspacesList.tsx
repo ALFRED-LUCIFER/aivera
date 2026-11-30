@@ -159,7 +159,8 @@ function AiTodayCell({ row }: { row: WorkspaceRow }) {
   );
 }
 
+// No plan or price exists before recruiter pricing (AIV-P5-013), and none shows during the pilot (AIV-P2-094).
 function NoPlan() {
-  const t = useTranslations('ops.workspaces');
-  return <span className="whitespace-nowrap text-text-2">{t('noPlan')}</span>;
+  const t = useTranslations('money');
+  return <span className="whitespace-nowrap text-text-2">{t('comingSoon')}</span>;
 }

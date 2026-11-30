@@ -10,6 +10,7 @@ import { TrustAndPilot } from '@/features/marketing-home/components/TrustAndPilo
 import { ScrollSweep } from '@/features/marketing-home/components/ScrollSweep.tsx';
 import { citeExact, heroCandidate as h } from '@/features/marketing-home/domain/hero.ts';
 import { howSteps, trustPrinciples } from '@/features/marketing-home/domain/sections.ts';
+import { pilotMode } from '@/server/flags';
 import { getCatalogue } from '@/server/jobs';
 // The website's motion stylesheet: here, because a feature's components/ holds .tsx only (ADR-003).
 import './marketing.css';
@@ -60,7 +61,7 @@ export default async function WebsitePage() {
         howItWorks: t('home.nav.howItWorks'),
         roles: t('home.nav.roles'),
         trust: t('home.nav.trust'),
-        candidates: t('home.nav.candidates'),
+        candidates: pilotMode() ? undefined : t('home.nav.candidates'),
         signIn: t('home.signIn'),
         createWorkspaceShort: t('home.nav.createWorkspace'),
         headline: t.rich('home.headline', { mark }),

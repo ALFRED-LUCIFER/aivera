@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { candidateAuthConfigured, signIn } from '@/server/candidateAuth';
+import { candidateSite } from '@/server/flags';
 import { publicEntry } from '@/server/publicEntry';
 import { CANDIDATE_SIGN_IN, candidateSafeNext } from '../domain/candidateSignIn';
 
@@ -15,6 +16,8 @@ import { CANDIDATE_SIGN_IN, candidateSafeNext } from '../domain/candidateSignIn'
 export const startCandidateSignIn = publicEntry(
   'starts the candidate OIDC sign-in; there is no session yet',
   async (form: FormData): Promise<void> => {
+    // Before the input is read: no email or name is touched while the pilot runs (AIV-P2-094).
+    candidateSite();
     const next = candidateSafeNext(form.get('next'));
     if (!candidateAuthConfigured()) redirect(`${CANDIDATE_SIGN_IN}?error=unavailable`);
     await signIn('entra', { redirectTo: next }, { prompt: 'login' });

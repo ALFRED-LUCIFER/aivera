@@ -6,6 +6,7 @@ vi.mock('@credalent/observability', () => ({ log: { warn } }));
 
 const valid = { APP_ENV: 'dev', DATABASE_URL: 'postgres://aivera_app@db.example:5432/aivera', COMMIT_SHA: 'abc1234' };
 const missing = () => parseWebEnv({ ...valid, DATABASE_URL: undefined, COMMIT_SHA: 'secret-looking-value' });
+const pilotYes = () => parseWebEnv({ ...valid, PILOT_MODE: 'yes' });
 const malformed = () => parseWebEnv({ ...valid, DATABASE_URL: 'https://user:hunter2@db.example', APP_ENV: 'staging' });
 
 describe('parseWebEnv', () => {
@@ -14,6 +15,7 @@ describe('parseWebEnv', () => {
       ...valid,
       MALWARE_SCANNING: 'on',
       OUTBOUND: 'off',
+      PILOT_MODE: 'on',
       auth: null,
       candidateAuth: null,
       platformOperators: new Set(),
@@ -57,6 +59,22 @@ describe('parseWebEnv outbound (AIV-P1-165)', () => {
     expect(() => parseWebEnv({ ...valid, OUTBOUND: 'on' })).toThrow('missing or invalid: OUTBOUND');
     const email = { NOTIFICATIONS_ENCRYPTION_KEY: 'key', AUTH_URL: 'https://app.credalent.example' };
     expect(parseWebEnv({ ...valid, ...email, OUTBOUND: 'on' }).OUTBOUND).toBe('on');
+  });
+});
+
+describe('parseWebEnv pilot mode (AIV-P2-094)', () => {
+  // SAFETY: mutation check: PILOT_MODE default 'on' -> 'off' -> this test failed
+  it('is on when unset, so the candidate site stays shut (fails closed)', () => {
+    expect(parseWebEnv(valid).PILOT_MODE).toBe('on');
+  });
+
+  it.each(['on', 'off'] as const)('takes %s', (PILOT_MODE) => {
+    expect(parseWebEnv({ ...valid, PILOT_MODE }).PILOT_MODE).toBe(PILOT_MODE);
+  });
+
+  it('refuses to start on any other value, naming PILOT_MODE and not the value', () => {
+    expect(pilotYes).toThrow(/missing or invalid: PILOT_MODE$/);
+    expect(pilotYes).not.toThrow(/yes/);
   });
 });
 

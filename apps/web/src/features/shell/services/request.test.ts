@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const flags = vi.hoisted(() => new Set<string>());
-vi.mock('@/server/flags', () => ({ enabledFlags: flags }));
+vi.mock('@/server/flags', () => ({ enabledFlags: () => flags }));
 
 const membership = vi.fn();
 vi.mock('@/server/workspace', () => ({ currentMembership: () => membership() }));

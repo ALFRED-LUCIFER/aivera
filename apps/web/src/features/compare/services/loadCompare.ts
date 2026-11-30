@@ -88,7 +88,7 @@ export async function loadCompare(
     // `pack.view`: admins, recruiters and hiring owners; an interviewer may not read packs (as the job header does).
     const packs = ctx.role === 'interviewer' ? [] : await getDecisions().listPacks(ctx, jobId);
     // Decided here from the member's role, not in the browser (AGENTS.md 1.3); the action re-checks on Confirm.
-    const mayAdd = bulkActionsFor(ctx.role, enabledFlags).includes('addToPack');
+    const mayAdd = bulkActionsFor(ctx.role, enabledFlags()).includes('addToPack');
     return {
       ...base,
       status: 'ready',

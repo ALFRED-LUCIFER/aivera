@@ -2,11 +2,13 @@ import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n
 import { jobTypeLabel } from '@credalent/jobs';
 import type { Metadata } from 'next';
 import { jobsListView, parseJobsQuery, postedDaysAgo } from '@/features/public-jobs/domain/jobs-list.ts';
+import { candidateSite } from '@/server/flags';
 import { getCatalogue } from '@/server/jobs';
 import { getPublicJobs } from '@/server/publicJobs';
 import { PublicJobs } from './PublicJobs.tsx';
 
 export async function generateMetadata(): Promise<Metadata> {
+  candidateSite();
   return { title: (await getTranslations(defaultLocale, defaultTimeZone))('candidate.jobs.title') };
 }
 
@@ -14,6 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 // shortcut: search, chips and paging run over every open job in memory; move them into SQL on jobs.public_job when
 // the open jobs pass a few hundred.
 export default async function JobsPage({ searchParams }: PageProps<'/candidates/jobs'>) {
+  candidateSite();
   const query = parseJobsQuery(await searchParams);
   const [jobs, catalogue] = await Promise.all([
     getPublicJobs().listPublicJobs(),

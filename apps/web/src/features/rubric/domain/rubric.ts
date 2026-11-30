@@ -135,7 +135,7 @@ export type PublicationView = {
   published: boolean;
   /** Publishing needs an approved rubric. */
   approved: boolean;
-  /** The candidate site's slug while published, for "View public listing". */
+  /** The candidate site's slug while published, for "View public listing"; null while pilot mode closes the site. */
   slug: string | null;
   /** How the candidate site names the employer, from the last time it was published. */
   descriptor: string | null;

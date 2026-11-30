@@ -7,6 +7,8 @@ const port = 3200;
 // A second app with recruiter sign-in but no candidate sign-in settings, as on Azure dev today (AIV-P0-011), and no
 // operator list (AIV-P2-035): the unconfigured project's fail-closed checks.
 const unconfiguredPort = 3201;
+// AIV-P2-094: a third app as the pilot runs it, PILOT_MODE=on (the default): the candidate site is closed.
+const pilotPort = 3203;
 const oidcPort = 3299;
 const googlePort = 3298;
 /** The dev server's database; specs that set up rows directly use it too. */
@@ -48,7 +50,12 @@ export default defineConfig({
   projects: [
     {
       name: 'gallery',
-      testIgnore: [/\.unconfigured\.spec\.ts$/, /publish-job\.spec\.ts$/, /ops-catalogue-publish\.spec\.ts$/],
+      testIgnore: [
+        /\.unconfigured\.spec\.ts$/,
+        /\.pilot\.spec\.ts$/,
+        /publish-job\.spec\.ts$/,
+        /ops-catalogue-publish\.spec\.ts$/,
+      ],
       use: { ...devices['Desktop Chrome'] },
     },
     // AIV-P1-015: publishing adds a listing to the candidate site, whose specs count its jobs, so locally it runs after
@@ -72,6 +79,13 @@ export default defineConfig({
       name: 'unconfigured',
       testMatch: /\.unconfigured\.spec\.ts$/,
       use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${unconfiguredPort}` },
+    },
+    // AIV-P2-094: the closed candidate site, and the recruiter journey once more to prove the pilot setting leaves it
+    // unchanged. CI runs it in its own shard, on its own database.
+    {
+      name: 'pilot-mode',
+      testMatch: [/\.pilot\.spec\.ts$/, /pilot-journey\.spec\.ts$/],
+      use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${pilotPort}` },
     },
   ],
   webServer: [
@@ -117,6 +131,8 @@ export default defineConfig({
         // AIV-P1-165: sending on, for the specs of the send features (invitations, rubric emails, publishing); the
         // unconfigured app below keeps the pilot's default, off (pilot-no-send.unconfigured.spec.ts).
         OUTBOUND: 'on',
+        // AIV-P2-094: the candidate site open, for the J5 candidate specs; the pilot-mode app below has it closed.
+        PILOT_MODE: 'off',
         // AIV-P1-008: the fake model answers "Draft competencies" from recorded fixtures, by description text.
         AI_PROVIDER: 'fake',
         AI_FAKE_FIXTURES: join(import.meta.dirname, 'ai-fixtures.json'),
@@ -128,7 +144,33 @@ export default defineConfig({
       url: `http://localhost:${unconfiguredPort}/api/health`,
       reuseExistingServer: false,
       timeout: 180_000,
-      env: { APP_ENV: 'local', DATABASE_URL: databaseUrl, NEXT_DIST_DIR: '.next-e2e-unconfigured', ...recruiterAuth },
+      env: {
+        APP_ENV: 'local',
+        DATABASE_URL: databaseUrl,
+        NEXT_DIST_DIR: '.next-e2e-unconfigured',
+        ...recruiterAuth,
+        // candidate-sign-in.unconfigured.spec.ts checks the candidate site without candidate sign-in settings.
+        PILOT_MODE: 'off',
+      },
+    },
+    {
+      // PILOT_MODE unset, so it is on, as on dev and the pilot: the default is what is tested.
+      command: `pnpm --filter web exec next dev --port ${pilotPort}`,
+      url: `http://localhost:${pilotPort}/api/health`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      env: {
+        APP_ENV: 'local',
+        DATABASE_URL: databaseUrl,
+        NEXT_DIST_DIR: '.next-e2e-pilot',
+        ...recruiterAuth,
+        // The candidate app registration stays set, so a 404 comes from pilot mode, not from missing settings.
+        AUTH_ENTRA_CANDIDATE_CLIENT_ID: 'credalent-e2e-candidate',
+        AUTH_ENTRA_CANDIDATE_CLIENT_SECRET: 'e2e-only',
+        PLATFORM_OPERATOR_EMAILS: 'pia.platform@example.com,Theo.Platform@example.com',
+        AI_PROVIDER: 'fake',
+        AI_FAKE_FIXTURES: join(import.meta.dirname, 'ai-fixtures.json'),
+      },
     },
   ],
 });

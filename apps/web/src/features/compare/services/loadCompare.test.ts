@@ -22,6 +22,7 @@ const fake = vi.hoisted(() => ({
   evidence: vi.fn(),
   packs: vi.fn(),
 }));
+vi.mock('@/server/flags', () => ({ enabledFlags: () => new Set() }));
 vi.mock('@/server/decisions', () => ({ getDecisions: () => ({ listPacks: fake.packs }) }));
 vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: async (fn: (c: typeof ctx) => Promise<unknown>) => ({ value: await fn(ctx) }),

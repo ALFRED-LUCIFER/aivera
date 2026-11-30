@@ -3,6 +3,8 @@ import CandidateMeLayout from './layout.tsx';
 
 const session = vi.hoisted(() => ({ userId: null as string | null }));
 const account = vi.hoisted(() => ({ fullName: null as string | null, workType: null as string | null }));
+// Pilot mode off: its 404 is proven in server/flags.test.ts and pilot-mode.pilot.spec.ts (AIV-P2-094).
+vi.mock('@/server/flags', () => ({ candidateSite: () => undefined }));
 vi.mock('@/server/candidateAuth', () => ({ getCandidateSessionUserId: async () => session.userId }));
 vi.mock('@/server/candidateAccounts', () => ({
   getCandidateAccounts: () => ({

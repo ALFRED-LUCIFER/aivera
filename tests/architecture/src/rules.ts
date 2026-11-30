@@ -43,7 +43,25 @@ const CANDIDATE_DATA_READERS =
   /[/\\]src[/\\](?:app[/\\]\(candidate\)[/\\]|features[/\\]candidate-[^/\\]+[/\\]|server[/\\]candidate[^/\\]*$|app[/\\]api[/\\]candidate-auth[/\\]|proxy\.ts$|instrumentation\.ts$)/;
 // AIV-P3-002: the public API reaches the jobs contract and the public reads, nothing else of the app or the modules.
 const PUBLIC_API = /[/\\]src[/\\]app[/\\]api[/\\]public[/\\]/;
-const PUBLIC_API_ALLOWED = new Set(['@credalent/jobs', '@/server/publicJobs', '@/server/publicEntry']);
+const PUBLIC_API_ALLOWED = new Set([
+  '@credalent/jobs',
+  '@/server/publicJobs',
+  '@/server/publicEntry',
+  '@/server/flags',
+]);
+// AIV-P2-094: the candidate site, its Auth.js endpoints, the public API and the candidate server actions answer 404
+// while the recruiter pilot runs; each exported entry point calls candidateSite() (server/flags.ts).
+const CANDIDATE_ENTRY_AREA =
+  /[/\\]src[/\\](?:app[/\\](?:\(candidate\)|api[/\\]candidate-auth|api[/\\]public)[/\\]|features[/\\]candidate-[^/\\]+[/\\]services[/\\])/;
+// shortcut: a text check per export (a commented-out call or `export { x as GET }` slips past), like the ops rule; parse
+// the file if a candidate entry point is ever exported another way.
+const CANDIDATE_SITE_GUARD = /\bcandidateSite\(\);/;
+// Only the (candidate) layout's metadata returns the 404 title on `if (pilotMode())` instead: a throw there untitles the
+// page. Anywhere else that form could guard nothing, so it does not count.
+const CANDIDATE_LAYOUT = /[/\\]src[/\\]app[/\\]\(candidate\)[/\\]layout\.tsx$/;
+const CANDIDATE_LAYOUT_GUARD = /\bcandidateSite\(\);|\bif \(pilotMode\(\)\) return\b/;
+// Route handlers and the candidate actions are `export const X = publicEntry(…)`, so consts count as entry points too.
+const EXPORTED_ENTRY = /\bexport\s+(?:(?:default\s+)?(?:async\s+)?function|const)\b/;
 // AIV-P2-035 (ADR-012): the operator console's pages, layouts and route handlers, and its server action files.
 const OPS_AREA = /[/\\]src[/\\](?:app[/\\]\(ops\)|features[/\\]ops(?:-[^/\\]+)?)[/\\]/;
 // template and default render children like a layout; loading, error and not-found render no console data.
@@ -54,9 +72,9 @@ const PLATFORM_OPERATOR_POLICY = /\bawait platformOperator\(\)/;
 // ever exports an entry point that way.
 const EXPORTED_FUNCTION = /\bexport\s+(?:default\s+)?(?:async\s+)?function\b/;
 /** Every exported function of the file (each page, metadata, action or handler) awaits the policy; at least one. */
-const everyExportChecked = (text: string) => {
-  const exported = text.split(EXPORTED_FUNCTION).slice(1);
-  return exported.length > 0 && exported.every((body) => PLATFORM_OPERATOR_POLICY.test(body));
+const everyExportChecked = (text: string, policy = PLATFORM_OPERATOR_POLICY, entry = EXPORTED_FUNCTION) => {
+  const exported = text.split(entry).slice(1);
+  return exported.length > 0 && exported.every((body) => policy.test(body));
 };
 // AIV-P2-036 (ADR-012 point 6): console code (the /ops area, features/ops*, server/ops*, modules/ops) reads platform
 // metadata only through these modules' contracts, and never holds the pool; server/operator.ts wires the reads.
@@ -157,6 +175,24 @@ export function findViolations(root: string): Violation[] {
             file: rel,
             detail:
               'every exported /ops page, layout, metadata, route handler and server action awaits platformOperator() (ADR-012)',
+          });
+      }
+
+      if (kind === 'apps' && CANDIDATE_ENTRY_AREA.test(file) && !/\.test\.tsx?$/.test(file)) {
+        const text = readFileSync(file, 'utf8');
+        if (
+          (ROUTE_FILE.test(file) || USE_SERVER.test(text)) &&
+          !everyExportChecked(
+            text,
+            CANDIDATE_LAYOUT.test(file) ? CANDIDATE_LAYOUT_GUARD : CANDIDATE_SITE_GUARD,
+            EXPORTED_ENTRY,
+          )
+        )
+          violations.push({
+            rule: 'candidate-site-closed-in-pilot',
+            file: rel,
+            detail:
+              'every exported candidate-site page, layout, metadata, route handler and server action calls candidateSite() (AIV-P2-094)',
           });
       }
 

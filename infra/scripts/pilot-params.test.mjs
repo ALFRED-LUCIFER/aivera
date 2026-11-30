@@ -50,6 +50,9 @@ test('gpt-main and gpt-judge pin one content-filter policy for every environment
 test('the pilot turns off synthetic-only behaviour and turns on scanning and backups', () => {
   assert.match(pilot, /^param env = 'pilot'$/m);
   assert.match(pilot, /^param malwareScanning = true$/m);
+  // AIV-P2-094: only recruiters and operators until the pilot gate; the web container reads it.
+  assert.match(pilot, /^param pilotMode = true$/m);
+  assert.match(read('modules/web.bicep'), /\{ name: 'PILOT_MODE', value: pilotMode \? 'on' : 'off' \}/);
   assert.match(pilot, /^param backupRetentionDays = \d+$/m);
   // main.bicep's GitHub App defaults are dev's app (AIV-P1-074): the pilot must not read with it.
   assert.match(pilot, /^param githubAppId = ''$/m);

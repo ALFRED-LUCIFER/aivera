@@ -51,7 +51,7 @@ test('Scenario: Listing workspaces', async ({ page }) => {
     await expect(cells.nth(2)).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
     await expect(cells.nth(5)).toHaveText(/^[\d,]+Observed$/);
     await expect(cells.nth(6)).toHaveText('Active');
-    await expect(cells.nth(7)).toHaveText('No plan yet');
+    await expect(cells.nth(7)).toHaveText('Coming soon');
   }
   await search(page, 'Demo Hiring Co');
   await expect(rowOf(page, 'Demo Hiring Co').getByRole('cell')).toHaveText([
@@ -62,7 +62,7 @@ test('Scenario: Listing workspaces', async ({ page }) => {
     /^\d+$/,
     '1,500Observed',
     'Active',
-    'No plan yet',
+    'Coming soon',
   ]);
 });
 
@@ -119,7 +119,7 @@ test('Scenario: Opening a workspace, by keyboard', async ({ page }) => {
     '4',
     '2',
     'Active',
-    'No plan yet',
+    'Coming soon',
   ]);
   await expect(page.getByText('No operator actions yet.')).toBeVisible();
   // The "ops.workspace_viewed" entry is written by the page on the server ([id]/page.test.tsx) into the insert-only
@@ -155,7 +155,7 @@ test('Scenario: Non-operators are refused', async ({ page, context }) => {
     expect(response?.status()).toBe(403);
     await expect(page.getByText(noAccess)).toBeVisible();
     const html = (await response?.text()) ?? '';
-    expect(html).not.toMatch(/Gulf Talent Partners|Demo Hiring Co|No plan yet|Created \(/);
+    expect(html).not.toMatch(/Gulf Talent Partners|Demo Hiring Co|Coming soon|Created \(/);
   }
 });
 

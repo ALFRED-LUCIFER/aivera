@@ -8,6 +8,8 @@ param env = 'pilot'
 param location = 'uaenorth'
 // Defender scans every upload: real candidate files (apps/web refuses to start with it off where APP_ENV is pilot).
 param malwareScanning = true
+// Recruiters and operators only until the pilot gate (AIV-P2-094): the candidate site stays closed.
+param pilotMode = true
 param vnetPrefix = '10.60.0.0/16'
 param postgresSku = 'Standard_B2s'
 param backupRetentionDays = 14

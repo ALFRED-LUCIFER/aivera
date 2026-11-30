@@ -93,7 +93,7 @@ export default async function RecruiterLayout({ children }: { children: ReactNod
       intl={intl}
       member={member}
       theme={theme}
-      screens={navigation.filter((screen) => canOpen(screen, member.capabilities, enabledFlags))}
+      screens={navigation.filter((screen) => canOpen(screen, member.capabilities, enabledFlags()))}
       counts={ongoing ? { interviews: ongoing } : {}}
       clients={clients}
     >

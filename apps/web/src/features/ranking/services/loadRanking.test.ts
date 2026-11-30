@@ -24,7 +24,7 @@ vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: async (fn: (c: typeof ctx) => Promise<unknown>) => ({ value: await fn(ctx) }),
 }));
 // AIV-P1-036: the `compare` flag is on here, so the role alone decides the bulk actions.
-vi.mock('@/server/flags', () => ({ enabledFlags: new Set(['compare']) }));
+vi.mock('@/server/flags', () => ({ enabledFlags: () => new Set(['compare']) }));
 vi.mock('@/server/intake', () => ({ getIntake: () => ({ listApplicationsForJob: fake.list }) }));
 vi.mock('@/server/assessment', () => ({ getAssessment: () => ({ listRanking: fake.ranking }) }));
 vi.mock('@/server/decisions', () => ({ getDecisions: () => ({ listPacks: fake.packs }) }));
