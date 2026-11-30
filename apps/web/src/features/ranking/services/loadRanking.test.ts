@@ -125,18 +125,28 @@ describe('loadRanking: each row says its own status while CVs are read (AIV-P1-1
     expect(logged).not.toMatch(/Maria|Santos|\.pdf/);
   });
 
+  // SAFETY: mutation check: set `mayReassess` to true for every role -> this test failed (a hiring owner got "Re-assess")
   it.each(['hiring_owner', 'interviewer'])(
-    'a %s sees each status, with no "Try again" and no file name',
+    'a %s sees each status, with no "Try again", no "Re-assess" and no file name',
     async (role) => {
       setUp();
       ctx.role = role;
       const data = await loadRanking(JOB);
       if (!data || data === 'notFound') throw new Error('no ranking');
-      expect(data.rows.every((row) => !row.cv?.retry && !row.fileName)).toBe(true);
+      expect(data.rows.every((row) => !row.cv?.retry && !row.reassess && !row.fileName)).toBe(true);
       expect(data.rows.find((r) => r.personId === 'p4')?.cv?.state).toBe('failed');
       expect(fake.fileNames).not.toHaveBeenCalled();
     },
   );
+
+  it('a recruiter gets "Re-assess" on the scored row only, for that candidate and job (AIV-P1-201)', async () => {
+    setUp();
+    const data = await loadRanking(JOB);
+    if (!data || data === 'notFound') throw new Error('no ranking');
+    expect(data.rows.filter((row) => row.reassess).map((row) => row.reassess)).toEqual([
+      { kind: 'reassess', candidateId: 'p1', jobId: JOB },
+    ]);
+  });
 
   it('before the scoring guide is approved a read CV waits for approval, and nothing is "assessing"', async () => {
     setUp();

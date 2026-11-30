@@ -873,6 +873,66 @@ describe('Feature: A mapping that fails permanently shows "could not assess" wit
     expect((await failedFor(w1, priya))[0]?.mappingFailed).toBe(true);
   });
 
+  // SAFETY: mutation check: dropped the audit call from reassess -> this test failed (no evidence.retried entry)
+  it('Scenario: "Re-assess" queues a new mapping for a candidate already mapped, each time, audited', async () => {
+    approved = { [JOB]: V2 };
+    const maria = await newCandidate('Maria Santos', 'maria.santos@example.com');
+    await recordFragments(maria);
+    completion = JSON.stringify({ links: [linkTo(RETRIEVAL, 'Wrote the Playwright suite')], changes: [] });
+    try {
+      await mapNow(w1, maria, JOB);
+    } finally {
+      completion = '{}';
+    }
+    const before = (await mappingRequests(maria)).length;
+
+    await as(ALEX, w1, (ctx) => evidence.reassess(ctx, maria, JOB));
+    await as(ALEX, w1, (ctx) => evidence.reassess(ctx, maria, JOB));
+    expect(await mappingRequests(maria)).toHaveLength(before + 2);
+    const entries = await rows(
+      w1,
+      sql`select actor_id, before, after from audit.entry where action = 'evidence.retried' and subject_id = ${maria}`,
+    );
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({
+      actor_id: ALEX,
+      before: { mappingFailed: false },
+      after: { status: 'pending', jobId: JOB },
+    });
+  });
+
+  // SAFETY: mutation check: authorized reassess with 'candidate.view' -> this test failed (the interviewer re-assessed)
+  it('Scenario: an interviewer granted the job cannot re-assess, and nothing is queued', async () => {
+    approved = { [JOB]: V2 };
+    const arjun = await newCandidate('Arjun Menon', 'arjun.menon@example.com');
+    await recordFragments(arjun);
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute(sql`insert into workspaces.job_grant (id, workspace_id, user_id, job_id, granted_by)
+        select gen_random_uuid(), ${w1}, ${LINA}, ${JOB}, ${ALEX}
+        where not exists (select 1 from workspaces.job_grant where user_id = ${LINA} and job_id = ${JOB})`),
+    );
+    const before = (await mappingRequests(arjun)).length;
+    await expect(as(LINA, w1, (ctx) => evidence.reassess(ctx, arjun, JOB))).rejects.toThrow(ForbiddenError);
+    expect(await mappingRequests(arjun)).toHaveLength(before);
+  });
+
+  // SAFETY: mutation check: dropped the `if (!job)` refusal from reassess -> this test failed (an admin queued a mapping
+  // for a job the candidate never applied to)
+  it('Scenario: re-assessing against a job the candidate never applied to is refused, and nothing is queued', async () => {
+    approved = { [JOB]: V2 };
+    const rana = await newCandidate('Rana Khoury', 'rana.khoury@example.com');
+    const unapplied = createEvidence(
+      workspaces,
+      createAudit(app),
+      () => NOW,
+      async () => null,
+    );
+    await expect(as(ALEX, w1, (ctx) => unapplied.reassess(ctx, rana, JOB))).rejects.toMatchObject({
+      code: 'not_found',
+    });
+    expect(await mappingRequests(rana)).toHaveLength(0);
+  });
+
   // SAFETY: mutation check: set the mapping_failure policy to true -> this test failed (w2 counted w1's failures)
   it('another workspace reads none of the failures with no repository filter (row-level security)', async () => {
     expect(await failuresCounted(w1)).toBeGreaterThan(0);
