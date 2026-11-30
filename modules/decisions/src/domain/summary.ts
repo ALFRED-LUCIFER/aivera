@@ -75,7 +75,7 @@ const MAX_WORK = 8;
 const MAX_NOTES = 3;
 const isNote = (item: EvidenceItemView) => item.source.kind === 'interview_note';
 
-/** At least this share of the weight met on inspected work is a recommendation to advance; below it, to hold. */
+/** At least this share of the weight met at a proven level is a recommendation to advance; below it, to hold. */
 export const ADVANCE_SHARE = 50;
 
 type Need = Pick<CompetencyResult, 'weightPercent' | 'levelNeeded' | 'proven'>;
@@ -101,8 +101,10 @@ type Competency = Pick<
 /**
  * The facts source and the excerpts for one member, from their snapshot's competencies, the rubric's names by id and
  * the candidate's evidence for the job. The facts give, heaviest first, each competency's weight, the level the job
- * needs and what shows it (independently checked work, submitted work, a claim, or nothing yet), and the share of the
- * weight the work meets the need on, which the recommendation follows.
+ * needs and what shows it (independently checked work, submitted work, the Round 1 interview alone, a claim, or nothing
+ * yet, or a level on record whose item is gone), and the share of the weight the work meets the need on and, apart, the
+ * shares the interview alone and levels on record meet it on: together, the share the recommendation follows
+ * (AIV-P2-093).
  */
 export function sourcesOf(
   competencies: readonly Competency[],
@@ -111,27 +113,56 @@ export function sourcesOf(
 ): SummarySource[] {
   const byId = new Map(evidence.map((item) => [item.id, item]));
   const heaviest = competencies.toSorted((a, b) => b.weightPercent - a.weightPercent);
+  const allNotes = evidence.filter(isNote);
+  const notesOn = (c: Competency) =>
+    allNotes.filter((note) => note.competencies.some((l) => l.competencyId === c.competencyId));
+  // A proven id may be an interview's (AIV-P1-117), not an item, or an interview note: neither is inspected work.
+  const workOf = (c: Competency) =>
+    c.proven.itemIds.flatMap((id) => byId.get(id) ?? []).filter((item) => !isNote(item));
+  const unworked = heaviest.filter((c) => c.proven.level > 0 && workOf(c).length === 0);
+  // Only a level with Round 1 notes on it is the interview's; one whose item is gone (deleted, merged) is neither.
+  const interviewOnly = unworked.filter((c) => notesOn(c).length > 0);
+  const byWork = share(heaviest) - share(unworked);
+  const byInterview = share(interviewOnly);
+  const onRecord = share(unworked) - byInterview;
+  // Every share apart, and the total `recommendedAction` decides on, so the facts and the card's action agree.
+  const apart = [
+    ...(byInterview > 0 ? [`the Round 1 interview alone meets it on another ${byInterview}%`] : []),
+    ...(onRecord > 0 ? [`levels on record with no inspected work available meet it on another ${onRecord}%`] : []),
+  ];
   const lines = [
-    `Work meets the need on competencies holding ${share(heaviest)}% of the weight.`,
+    `Work meets the need on competencies holding ${byWork}% of the weight${apart.length > 0 ? `; ${apart.join('; ')}, so the need is met on ${share(heaviest)}% in all` : ''}.`,
     ...heaviest.map((c) => {
       const head = `${names.get(c.competencyId) ?? 'An unnamed competency'}, ${c.weightPercent}% of the weight, needs level ${c.levelNeeded}: `;
       if (c.proven.level > 0) {
-        const checked = c.proven.itemIds.some((id) => byId.get(id)?.provenance === 'corroborated');
+        const work = workOf(c);
+        const level = `level ${c.proven.level}, ${meetsNeed(c) ? 'which meets the need' : 'short of the need'}`;
         const claims = c.claimedLevel > c.proven.level ? `; claims would take it to level ${c.claimedLevel}` : '';
-        return `${head}${checked ? 'independently checked' : 'submitted'} work shows level ${c.proven.level}, ${meetsNeed(c) ? 'which meets the need' : 'short of the need'}${claims}.`;
+        // AGENTS.md 1.6: a level no work backs is never called work, and says what was not inspected.
+        if (work.length === 0)
+          return interviewOnly.includes(c)
+            ? `${head}the Round 1 interview shows ${level}${claims}; no work has been inspected for it.`
+            : `${head}level ${c.proven.level} is on record, ${meetsNeed(c) ? 'which meets the need' : 'short of the need'}${claims}; no inspected work is available for it.`;
+        const checked = work.some((item) => item.provenance === 'corroborated');
+        return `${head}${checked ? 'independently checked' : 'submitted'} work shows ${level}${claims}.`;
       }
       return c.claimedLevel > 0
         ? `${head}a claim with nothing to inspect, level ${c.claimedLevel} if it holds.`
         : `${head}no evidence yet.`;
     }),
   ];
-  // An id on a proven level may be an interview's (AIV-P1-117), not an item: only items with an excerpt are sources.
   const work = [...new Set(heaviest.flatMap((c) => [...c.proven.itemIds, ...c.claimItemIds]))]
     .flatMap((id) => byId.get(id) ?? [])
     .filter((item) => !isNote(item))
     .slice(0, MAX_WORK);
-  // The evidence is oldest first: the latest notes are the last.
-  const notes = evidence.filter(isNote).slice(-MAX_NOTES);
+  // The notes behind a level the interview alone backs first, then the latest; sent oldest first.
+  const behind = new Set(interviewOnly.flatMap(notesOn));
+  const kept = new Set(
+    allNotes
+      .toSorted((a, b) => Number(behind.has(b)) - Number(behind.has(a)) || allNotes.indexOf(b) - allNotes.indexOf(a))
+      .slice(0, MAX_NOTES),
+  );
+  const notes = allNotes.filter((note) => kept.has(note));
   const items = [...work, ...notes].map((item) => ({
     id: item.id,
     label: item.source.label,

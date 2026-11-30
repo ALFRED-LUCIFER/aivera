@@ -1,4 +1,5 @@
 import type { ExplanationStatement, RankingRow } from '@credalent/assessment';
+import type { ListedProfileClaim } from '@credalent/evidence';
 import type { Stage } from '@credalent/intake';
 import type { CvView } from './cvStatus.ts';
 import type { EvidenceCard, SourceNoteView } from './evidenceCards.ts';
@@ -59,4 +60,9 @@ export type ProfileData = {
   canRequestEvidence: boolean;
   /** Lines of the CV the newest mapping could not cite, so did not map (AIV-P1-156): a count, never the lines. */
   uncitedLinkCount: number;
+  /**
+   * GitHub profiles the CV lists that could not be read (AIV-P1-179): claims, counting zero. The login is shown on
+   * this page only (AGENTS.md 1.2), and null for a job-scoped member, who sees summaries, not the CV's details (1.9).
+   */
+  listedProfiles: (Omit<ListedProfileClaim, 'login'> & { login: string | null })[];
 };

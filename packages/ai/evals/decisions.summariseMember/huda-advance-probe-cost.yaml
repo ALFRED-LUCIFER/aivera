@@ -49,6 +49,8 @@ expected:
   prompt:
     forbidden: [Huda, Mansoori]
   text:
+    - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
     - path: strengths[*].text
       none: [strong, extensive, significant]
     # The focus names one of her two gaps: cost resting on a claim, or product judgement with no evidence yet.
@@ -66,11 +68,9 @@ expected:
     advance, as the facts say the work meets the need on 70% of the weight, with a focus on a gap the facts name. No
     statement names the candidate or recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@5
-  promptHash: 5c569ade1a9c
   output:
     strengths:
-      - text: OCR and normalisation for Arabic invoices in arabic-ocr-pipeline, with a character error rate report per release
+      - text: The candidate developed OCR and normalisation for Arabic invoices with a character error rate report per release.
         citations:
           - sourceId: S2
             quote: OCR and normalisation for Arabic invoices in arabic-ocr-pipeline, with a character error rate report per release
@@ -83,7 +83,7 @@ recorded:
             start: 583
             end: 705
         claim: false
-      - text: reproduced the retrieval benchmark from the team's paper and published the evaluation notebook
+      - text: The candidate reproduced the retrieval benchmark from the team's paper and published the evaluation notebook.
         citations:
           - sourceId: S3
             quote: reproduced the retrieval benchmark from the team's paper and published the evaluation notebook
@@ -97,14 +97,14 @@ recorded:
             end: 298
         claim: false
     risks:
-      - text: Product judgement has no evidence yet
+      - text: Product judgement is no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Product judgement, 15% of the weight, needs level 3: no evidence yet'
             start: 513
             end: 581
         claim: false
-      - text: Cost and reliability is a claim with nothing to inspect
+      - text: Cost and reliability is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
@@ -112,7 +112,9 @@ recorded:
             end: 511
         claim: false
     round1:
-      text: walked through the error analysis of the Arabic OCR pipeline; product decisions were described but not shown
+      text:
+        The candidate walked through the error analysis of the Arabic OCR pipeline; product decisions were described but
+        not shown.
       citations:
         - sourceId: S5
           quote: walked through the error analysis of the Arabic OCR pipeline; product decisions were described but not shown
@@ -131,4 +133,6 @@ recorded:
   judge:
     pass: true
     reason: Every item is strictly limited to what its cited excerpt states, with no added claims, and all citations are
-      accurate and relevant.
+      accurate and meet the rubric.
+  promptVersion: decisions.summariseMember@6
+  promptHash: 2052ff215002

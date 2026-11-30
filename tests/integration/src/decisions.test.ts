@@ -917,8 +917,32 @@ describe('Scenario: Pack summaries are written once per member, cited, by the wo
       citations: [{ sourceId: 'S1', quote: 'Work meets the need' }],
     },
   });
+  // Noura's Retrieval level is the Round 1 interview's alone (AIV-P1-117): her strength cites the interview note (S4,
+  // after the facts, her write-up and her Arabic claim) and her one open gap, Arabic, is a risk citing its facts line.
+  const NOTE = 'walked through the evaluation set she built for the search service';
+  const NOURA = JSON.stringify({
+    strengths: [
+      {
+        text: 'In Round 1 the candidate walked through an evaluation set of their own.',
+        citations: [{ sourceId: 'S4', quote: NOTE }],
+      },
+    ],
+    risks: [
+      {
+        text: 'Arabic and bilingual NLP rests on a claim.',
+        citations: [{ sourceId: 'S1', quote: 'Arabic and bilingual NLP, 20% of the weight' }],
+      },
+    ],
+    round1: null,
+    recommendation: {
+      action: 'advance',
+      focus: 'arabic and bilingual NLP',
+      citations: [{ sourceId: 'S1', quote: 'the Round 1 interview alone meets it on another 40%' }],
+    },
+  });
   // Arjun's Arabic line is the only one resting on a claim alone; his answer cites S9, which he was never given.
   const fixtures = [
+    { when: 'the Round 1 interview shows level 3', completion: NOURA },
     {
       when: 'a claim with nothing to inspect, level 3 if it holds',
       completion: VALID.replace('"sourceId":"S2"', '"sourceId":"S9"'),
@@ -1050,6 +1074,95 @@ describe('Scenario: Pack summaries are written once per member, cited, by the wo
     expect(await deliver(await eventOf(w1, packId, 'PackMembersAdded.v1'))).toEqual(['complete']);
     expect(requests).toHaveLength(calls + 1);
     expect(await byCandidate(packId)).toEqual({ [huda]: 'ready', [arjun]: 'unavailable' });
+  });
+
+  // AIV-P2-093: a level raised by a Round 1 scorecard is the interview's, never inspected work.
+  it("Noura's Retrieval level, raised by her Round 1 scorecard, is told as the interview's: no work inspected, the note a source, her card ready", async () => {
+    const retrieval = seniorAi.rubric.competencies[1]?.id ?? '';
+    const noura = await apply(w1, ALEX, seniorAi.jobId, 'Noura Al Ketbi');
+    // Work meets the need on LLM systems (40%); Arabic is a claim; Retrieval has nothing until the interview.
+    const snapshot = await assess(w1, ALEX, seniorAi, noura, [
+      [0, 4, 'proven'],
+      [2, 4, 'claim'],
+    ]);
+    const interviewId = crypto.randomUUID();
+    // As apps/web wires the scorecard (AIV-P1-117), with the interviews contract's `getInterview` stubbed.
+    const scoring = createAssessment(
+      workspaces,
+      audit,
+      jobs,
+      () => NOW,
+      createCandidateJobResolver(jobs),
+      undefined,
+      undefined,
+      {
+        evidenceForJob: readEvidenceForJobAsSystem,
+        interviewOf: async () => ({
+          candidateId: noura,
+          jobId: seniorAi.jobId,
+          competencyIds: [retrieval],
+          status: 'in_progress',
+        }),
+      },
+    );
+    await as(ALEX, w1, async (ctx) => {
+      const ratings = {
+        assessmentId: snapshot.id,
+        interviewId,
+        changes: [{ competencyId: retrieval, rating: 'clearly_shown' as const }],
+      };
+      const { previewId } = await scoring.previewScoreChange(ctx, ratings);
+      const { itemIds } = await evidence.recordEvidence(ctx, {
+        candidateId: noura,
+        source: {
+          kind: 'interview_note',
+          label: "Interviewer's summary, 17 Nov",
+          url: null,
+          blobFileId: null,
+          capturedAt: NOW,
+          checkedAt: null,
+          checkMethod: null,
+        },
+        items: [
+          {
+            excerpt: NOTE,
+            excerptSpan: null,
+            provenance: 'submitted',
+            strength: 'medium',
+            limit: "The interviewer's summary of the interview: their word, not inspected work.",
+            competencies: [{ jobId: seniorAi.jobId, competencyId: retrieval, level: 3 }],
+          },
+        ],
+        synthetic: true,
+      });
+      const raised = await scoring.applyScoreChange(ctx, {
+        ...ratings,
+        previewId,
+        reason: 'Defended the evaluation design',
+        idempotencyKey: crypto.randomUUID(),
+        writeUpItemIds: itemIds,
+      });
+      expect(raised.competencies.find((c) => c.competencyId === retrieval)?.proven.itemIds).toContain(interviewId);
+    });
+    const { packId } = await as(ZAID, w1, (ctx) =>
+      decisions.createPack(ctx, {
+        reason: 'Shortlist for the hiring decision',
+        jobId: seniorAi.jobId,
+        name: 'Round 2 interview-backed',
+        members: [{ candidateId: noura }],
+      }),
+    );
+    expect(await deliver(await eventOf(w1, packId, 'PackReady.v1'))).toEqual(['complete']);
+    expect(await byCandidate(packId)).toEqual({ [noura]: 'ready' });
+    const sources = requests.at(-1)?.sources ?? [];
+    const facts = sources[0]?.text ?? '';
+    expect(facts).toContain(
+      'Retrieval and evaluation, 40% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it.',
+    );
+    // The share does not count the interview's level as work.
+    expect(facts).toContain('Work meets the need on competencies holding 40% of the weight;');
+    expect(facts).toContain('the Round 1 interview alone meets it on another 40%');
+    expect(sources).toContainEqual(expect.objectContaining({ kind: 'interview', text: NOTE }));
   });
 
   it("Job scope and isolation: the job's hiring owner reads the summaries; another job's hiring owner, an interviewer and another workspace do not", async () => {

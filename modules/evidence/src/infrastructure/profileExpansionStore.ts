@@ -23,6 +23,12 @@ export function profileExpansionStore(tx: Tx): ProfileExpansionStore {
         .where(and(eq(profileExpansion.workspaceId, workspaceId), eq(profileExpansion.id, id)));
       return row ?? null;
     },
+    listForCandidate: (workspaceId, candidateId) =>
+      tx
+        .select()
+        .from(profileExpansion)
+        .where(and(eq(profileExpansion.workspaceId, workspaceId), eq(profileExpansion.candidateId, candidateId)))
+        .orderBy(profileExpansion.login),
     async settle(workspaceId, id, status, queued) {
       const settled = await tx
         .update(profileExpansion)

@@ -20,6 +20,7 @@ const fake = vi.hoisted(() => ({
   cvParse: vi.fn(),
   statuses: vi.fn(),
   mapping: vi.fn(),
+  listed: vi.fn(),
   fileNames: vi.fn(),
   storage: true,
 }));
@@ -36,6 +37,7 @@ vi.mock('@/server/evidence', () => ({
     getCvParse: fake.cvParse,
     listCvStatuses: fake.statuses,
     getEvidenceMapping: fake.mapping,
+    listListedProfiles: fake.listed,
   }),
 }));
 vi.mock('@/server/files', () => ({ getFiles: () => (fake.storage ? { files: { fileNames: fake.fileNames } } : null) }));
@@ -103,6 +105,7 @@ const assessed = () => {
 beforeEach(() => {
   fake.statuses.mockResolvedValue([]);
   fake.mapping.mockResolvedValue(null);
+  fake.listed.mockResolvedValue([]);
   fake.fileNames.mockResolvedValue(new Map());
 });
 afterEach(() => {
@@ -166,6 +169,25 @@ describe('loadProfile: the CV while it is read (AIV-P1-165 §7, §11)', () => {
     expect(await loadProfile(SARA, JOB)).toMatchObject({ uncitedLinkCount: 2 });
     expect(fake.mapping).toHaveBeenCalledWith(ctx, SARA, JOB);
   });
+
+  it('a GitHub profile the CV lists that could not be read reaches the page as a claim, before scoring too (AIV-P1-179)', async () => {
+    unscored();
+    const claim = { id: 'x1', login: 'maria-santos-credalent-example' };
+    fake.listed.mockResolvedValue([claim]);
+    expect(await loadProfile(SARA, JOB)).toMatchObject({ listedProfiles: [claim] });
+    expect(fake.listed).toHaveBeenCalledWith(ctx, SARA, JOB);
+  });
+
+  // SAFETY: mutation check: passed the claims through unchanged for every role -> both rows failed (the login reached them)
+  it.each(['hiring_owner', 'interviewer'])(
+    'a %s sees the listed-profile claim without its login (AGENTS.md 1.9)',
+    async (role) => {
+      unscored();
+      ctx.role = role;
+      fake.listed.mockResolvedValue([{ id: 'x1', login: 'maria-santos-credalent-example' }]);
+      expect(await loadProfile(SARA, JOB)).toMatchObject({ listedProfiles: [{ id: 'x1', login: null }] });
+    },
+  );
 });
 
 describe('loadProfile', () => {
@@ -196,6 +218,7 @@ describe('loadProfile', () => {
       cv: null,
       fileName: null,
       uncitedLinkCount: 0,
+      listedProfiles: [],
     });
     expect(fake.explain).toHaveBeenCalledWith(ctx, SARA, JOB);
     expect(fake.evidence).toHaveBeenCalledWith(ctx, SARA, JOB);

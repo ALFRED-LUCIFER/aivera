@@ -414,6 +414,41 @@ for (const theme of themes) {
   });
 }
 
+// AIV-P1-179, a step of J2: Maria's CV also lists github.com/maria-santos-credalent-example, which GitHub does not know,
+// so its expansion settled `not_expandable` (seed.ts, mariaProfileRepositories): a claim, counting zero.
+for (const theme of themes)
+  test(`Scenario: An unreadable profile appears as a claim, and the recruiter reaches "Request evidence" by keyboard, axe passes (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email: AP });
+    await openMaria(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const claim = page.getByRole('article', { name: 'GitHub profile listed, not readable yet' });
+    await expect(claim.getByText('Claim only', { exact: true })).toBeVisible();
+    await expect(claim.getByText('Stated, with nothing to inspect. Counts as zero.')).toBeVisible();
+    await expect(claim.getByText('Listed on the CV: github.com/maria-santos-credalent-example')).toBeVisible();
+    // Never called verified, never highlighted, and no repository chip: nothing was read from it.
+    await expect(claim).not.toContainText(/verified|corroborated|from the GitHub profile in the CV/i);
+    await expect(claim.locator('mark')).toHaveCount(0);
+    await expect(claim.getByRole('link')).toHaveCount(0);
+    // The claim counts zero: her score is the seeded one.
+    await expect(page.getByText(/^31 of 100 backed by evidence · up to 69 /)).toBeVisible();
+    // The login stays on the page: the address carries opaque ids only (AGENTS.md 1.2).
+    expect(page.url()).not.toContain('maria-santos');
+    await expectAccessible(page);
+
+    const request = claim.getByRole('button', { name: 'Request evidence for the listed GitHub profile' });
+    await page.getByRole('link', { name: 'Back to the Senior AI Engineer ranking' }).focus();
+    for (let i = 0; i < 60 && !(await request.evaluate((el) => el === document.activeElement)); i++)
+      await page.keyboard.press('Tab');
+    await expect(request).toBeFocused();
+    // Its draft preview, with the ask about the listed profile, is proven where Maria has an open claim to request
+    // (evidence-request-link.unconfigured.spec.ts): here her seeded claims are not open for this job.
+  });
+
 // AIV-P1-118: a repository the candidate linked directly keeps the artboard's plain chip.
 // SAFETY: mutation check: EvidenceCards rendered the suffix for every link chip -> this test failed (Sara's chip said "from the GitHub profile in the CV")
 test('Scenario: A repository linked directly keeps the plain chip: Sara Al Qahtani', async ({ page }) => {

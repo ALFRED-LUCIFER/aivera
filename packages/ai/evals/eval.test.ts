@@ -2407,12 +2407,22 @@ describe('Feature: The live eval judges reworded competency names by meaning, wi
   });
 });
 
-/** A pack card with one strength, for the schema's per-strength rules (AIV-P2-011). */
+/** A pack card with one strength, for the schema's per-strength rules (AIV-P2-011), and a risk on its open "Go". */
 const shortCard = (text: string, citations: { sourceId: string; quote: string }[]) => ({
   strengths: [{ text, citations }],
-  risks: [],
+  risks: [{ text: 'Go has no evidence yet.', citations: [{ sourceId: 'S1', quote: 'Go, 50% of the weight' }] }],
   round1: null,
   recommendation: { action: 'advance', focus: null, citations: [{ sourceId: 'S1', quote: 'Work meets the need' }] },
+});
+
+/** A risk naming one competency, citing its name in the facts (AIV-P2-093). */
+const risk = (name: string) => ({ text: `${name} rests on a claim.`, citations: [{ sourceId: 'S1', quote: name }] });
+/** A card holding only risks naming these competencies, in order (AIV-P2-093). */
+const withRisks = (...names: string[]) => ({
+  strengths: [],
+  risks: names.map(risk),
+  round1: null,
+  recommendation: { action: 'hold', focus: null, citations: [{ sourceId: 'S1', quote: 'Work meets the need' }] },
 });
 
 // Feature: Decision pack page, a member's cited strengths, risks, Round 1 finding and recommendation (AIV-P2-011).
@@ -2440,9 +2450,13 @@ describe('Feature: Decision pack summaries', () => {
     expect(cases.map((c) => c.id)).toEqual([
       'arjun-cv-scorecard',
       'arjun-hold',
+      'daniel-cv-claims-only',
+      'daniel-mostly-claims',
       'hala-one-excerpt',
       'huda-advance-probe-cost',
+      'imran-cv-and-round1',
       'kristine-cv-only',
+      'noura-round1-only-level',
       'rana-cv-round1',
       'sara-advance',
       'sara-two-repos',
@@ -2589,6 +2603,77 @@ describe('Feature: Decision pack summaries', () => {
       expect(c.rubric).toBe(c.golden.expected.judge);
       expect(parseCard(c.output, c.golden).error, c.id).toBeUndefined();
     }
+  });
+
+  // AIV-P1-178: Daniel Novak, one competency backed by his Round 1 scorecard and the rest CV claims.
+  const daniel = () => caseOf(task, 'daniel-mostly-claims');
+  // SAFETY: mutation check: removed the not_backed superRefine -> both rows failed (a claimed strength parsed)
+  it.each([
+    [
+      'the facts line naming a claimed competency',
+      'S1',
+      'LLM systems in production, 25% of the weight, needs level 4: a claim',
+    ],
+    ['the CV', 'S3', '71% to 88% answer accuracy'],
+  ])('a strength whose first citation is %s is rejected whole, never trimmed', (_source, sourceId, quote) => {
+    const card = structuredClone(daniel().recorded.output) as Card;
+    const claimed = { text: 'The candidate raised answer accuracy.', citations: [{ sourceId, quote }] };
+    const result = parseCard({ ...card, strengths: [...card.strengths, claimed] }, daniel());
+    expect(result.success).toBe(false);
+    expect(
+      result.error?.issues.map((i) => [i.path.join('.'), (i as { params?: { reason?: string } }).params?.reason]),
+    ).toContainEqual([`strengths.${card.strengths.length}`, 'not_backed']);
+  });
+
+  // AIV-P2-093: every open gap the facts list is a risk on the card, so the heaviest is never left off.
+  const imran = {
+    ...sara(),
+    sources: [
+      {
+        id: 'S1',
+        kind: 'document' as const,
+        text: [
+          'Work meets the need on competencies holding 0% of the weight.',
+          'End-to-end test automation, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.',
+          'API and contract testing, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.',
+          'Flaky test repair, 30% of the weight, needs level 3: no evidence yet.',
+        ].join('\n'),
+      },
+    ],
+  };
+  // SAFETY: mutation check: removed the gap_skipped check from schemaFor -> the five refused rows parsed
+  it.each([
+    [['End-to-end test automation', 'API and contract testing', 'Flaky test repair'], true],
+    [['End-to-end test automation', 'API and contract testing'], false],
+    [['End-to-end test automation'], false],
+    [['API and contract testing', 'Flaky test repair'], false],
+    [['Flaky test repair'], false],
+    [[], false],
+  ])('risks naming %j: accepted %s', (names, accepted) => {
+    const result = parseCard(withRisks(...names), imran);
+    expect(result.success).toBe(accepted);
+    if (!accepted)
+      expect(result.error?.issues.map((i) => (i as { params?: { reason?: string } }).params?.reason)).toContain(
+        'gap_skipped',
+      );
+  });
+
+  // SAFETY: mutation check: matched gap names in the risk text only again -> this test failed (gap_skipped)
+  // SAFETY: mutation check: dropped `risks.length < open.length` from gap_skipped -> this test failed (it parsed)
+  it('one risk citing every open gap is not a risk for each', () => {
+    const lines = ['End-to-end test automation', 'API and contract testing', 'Flaky test repair'];
+    const one = {
+      text: 'Each competency rests on a claim.',
+      citations: lines.map((quote) => ({ sourceId: 'S1', quote })),
+    };
+    expect(parseCard({ ...withRisks(), risks: [one] }, imran).success).toBe(false);
+  });
+
+  it('a risk naming the heaviest gap in other words still names it by the facts line it cites', () => {
+    const line = 'End-to-end test automation, 40% of the weight, needs level 4';
+    const card = withRisks('API and contract testing', 'Flaky test repair');
+    const shortened = { text: 'End-to-end coverage rests on a claim.', citations: [{ sourceId: 'S1', quote: line }] };
+    expect(parseCard({ ...card, risks: [shortened, ...card.risks] }, imran).success).toBe(true);
   });
 
   it('the recommendation is advance or hold only: never reject', () => {

@@ -193,8 +193,8 @@ test.beforeAll(async () => {
   }
 });
 
-// The answer the fake model gives for each member: every figure quoted, the strength citing the repository (S2), the
-// risk the CV claim (S3), and the recommendation the facts (S1).
+// The answer the fake model gives for each member: every figure quoted, the strength citing the repository (S2), a risk
+// for each open gap (the CV claim, S3; Cost and reliability, the facts S1), and the recommendation the facts (S1).
 const ANSWER = {
   strengths: [
     {
@@ -206,6 +206,10 @@ const ANSWER = {
     {
       text: 'Retrieval and evaluation rests on a claim with nothing to inspect.',
       citations: [{ sourceId: 'S3', quote: 'raised answer accuracy from 71% to 88%' }],
+    },
+    {
+      text: 'Cost and reliability has no evidence yet.',
+      citations: [{ sourceId: 'S1', quote: 'Cost and reliability, 25% of the weight' }],
     },
   ],
   round1: null,
@@ -469,7 +473,7 @@ test('AIV-P2-011 Scenarios: the role and its weights, a card citing its evidence
   await expect(sara.getByRole('list', { name: 'Strengths shown by evidence' })).toContainText('rag-service. [1]');
   await expect(sara.getByRole('list', { name: 'Sources' })).toHaveText([
     '[1]Source: rag-service',
-    /^\[1\]Claim, not yet shown in work ?Source: CV$/,
+    /^\[1\]Claim, not yet shown in work ?Source: CV\[2\]Source: the assessment$/,
     '[1]Source: the assessment',
   ]);
   // AIV-P1-165: the recommendation is the recruiter's, marked "Prepared with Credalent".

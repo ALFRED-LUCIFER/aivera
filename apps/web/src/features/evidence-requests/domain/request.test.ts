@@ -20,6 +20,7 @@ const draft = (over: Partial<DraftPreview> = {}): DraftPreview => ({
     phrases: ['the Gulf Arabic evaluation set you described', 'the cost-per-request reduction'],
     examples: ['a dashboard export', 'a document', 'a short write-up'],
   },
+  listedProfile: false,
   ...over,
 });
 
@@ -41,6 +42,14 @@ describe('Feature: Drafted evidence request shown as a preview', () => {
       '(1) “States they built a Gulf Arabic evaluation set.”\n(2) “Cut the cost per request by 40%.”',
     );
     expect(message).toContain('Please remove anything confidential to your employer.');
+  });
+
+  it('a CV listing a GitHub profile that could not be read adds an ask about it before the close (AIV-P1-179)', () => {
+    const message = composeMessage(text, list, sara, draft({ listedProfile: true }));
+    expect(message).toContain(
+      'Your CV lists a GitHub profile we could not open. If you have a public repository of your own work, a link to it would help too.\n\nA link or file is fine.',
+    );
+    expect(composeMessage(text, list, sara, draft())).not.toContain('GitHub');
   });
 
   it("a person's saved edit is shown as it is; an unnamed applicant is greeted without a name", () => {
