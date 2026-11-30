@@ -10,13 +10,13 @@ import {
 } from '../domain/cvStatus.ts';
 import { retryCv } from '../services/retryCv.ts';
 
+// shortcut: a re-assess whose score does not change shows "Assessing again" until the refresh limit, and a reload
+// forgets it; store a request marker on the server if recruiters find either misleading.
 /**
  * "Try again" on a CV that could not be read or assessed (AIV-P1-134, AIV-P1-165), for the ranking and the profile;
  * the page then refreshes and says "Reading the CV…" or "Assessing the evidence…". Also a scored row's "Re-assess"
  * (AIV-P1-201): `scoredAt` gives the row's last score time, and the row says it is assessed again until that changes.
  */
-// shortcut: a re-assess whose score does not change shows "Assessing again" until the refresh limit, and a reload
-// forgets it; store a request marker on the server if recruiters find either misleading.
 export function useCvRetryController(scoredAt?: (target: RetryTarget) => number | undefined): CvRetryView {
   const router = useRouter();
   const [pending, start] = useTransition();
