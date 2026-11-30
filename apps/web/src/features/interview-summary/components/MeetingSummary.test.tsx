@@ -105,7 +105,7 @@ describe('the summary box', () => {
     show(panelOf('refused', []));
     expect(
       screen.getByText(
-        'The summary could not be analysed because it contains instructions aimed at the AI. Paste it again without them, or rate on the scorecard instead.',
+        'The summary could not be analysed because it contains instructions aimed at the AI. Paste it again without them, or rate the scorecard by hand.',
       ),
     ).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Summary or transcript of the interview' })).toBeTruthy();
@@ -156,7 +156,7 @@ describe('Scenario: Analysing a summary proposes ratings to fill the scorecard w
     const include = screen.getByRole('checkbox') as HTMLInputElement;
     expect(include.checked).toBe(false);
     expect(document.getElementById(include.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-      'Already rated on the scorecard. Only the interviewer or an admin can replace that rating and note from a summary.',
+      'Already rated on the scorecard. Ticking it replaces that rating and note, which only the interviewer or an admin may do.',
     );
     expect((screen.getByRole('button', { name: 'Fill the scorecard' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('No competency is ticked. The scorecard stays as it is.')).toBeTruthy();

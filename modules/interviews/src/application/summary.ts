@@ -258,10 +258,9 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
       // so the preview the recruiter confirmed is exactly what is filled (AIV-P2-106).
       const rated = new Set(ratedIn(stored));
       if (!holds && asked.some((id) => rated.has(id))) throw new InterviewError('competency_rated');
-      const ids = asked;
       // shortcut: the interviewer's page open meanwhile autosaves its older copy over a recruiter's fill (the draft is
       // last-write-wins); add a draft revision to saveScorecardDraft if interviewers report lost fills.
-      const fills = ids.map((competencyId) => {
+      const fills = asked.map((competencyId) => {
         const proposal = proposals.find((p) => p.competencyId === competencyId);
         const rating = proposal && ratingOf(proposal.finding);
         if (!rating || !proposal.excerpt || !interview.competencyIds.includes(competencyId))
@@ -272,8 +271,8 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
       // Decided once: a second fill, or a decline racing this one, finds the summary no longer `proposed`.
       if (!(await store.move(ctx.workspaceId, summaryId, ['proposed'], 'filled')))
         throw new InterviewError('summary_decided');
-      await store.markProposals(ctx.workspaceId, summaryId, 'applied', ids);
-      await store.markProposals(ctx.workspaceId, summaryId, 'declined', ids, true);
+      await store.markProposals(ctx.workspaceId, summaryId, 'applied', asked);
+      await store.markProposals(ctx.workspaceId, summaryId, 'declined', asked, true);
       const draft = fillDraft(interview.competencyIds, stored, fills);
       await drafts.saveDraft({
         ...draft,
