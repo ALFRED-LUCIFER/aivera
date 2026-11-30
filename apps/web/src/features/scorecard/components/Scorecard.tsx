@@ -29,7 +29,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { LimitLine, Standing } from '@/features/evidence-profile';
-import { PageHeader } from '@/features/shell/index.ts';
+import { PageHeader } from '@/features/shell';
 import type { ScorecardCompetency, ScorecardData, SubmitOutcome } from '../domain/scorecard.ts';
 
 // AIV-P2-004: the Interview artboard (docs/01-design/artboards/Interview.dc.html): breadcrumb, title, subtitle and "Save
@@ -167,7 +167,16 @@ export function Scorecard({
   if (view.status !== 'ready')
     return (
       <>
-        <PageHeader title={t('scorecard.pageTitle')} />
+        <PageHeader
+          breadcrumb={
+            <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
+              <Link href={INTERVIEWS} className="underline underline-offset-2 hover:text-text">
+                {t('shell.nav.interviews')}
+              </Link>
+            </nav>
+          }
+          title={t('scorecard.pageTitle')}
+        />
         {view.status === 'loading' ? (
           <Card loading loadingLabel={t('scorecard.loading')} />
         ) : (

@@ -5,7 +5,7 @@ import { Button, Dialog, Input, Label, Textarea } from '@credalent/ui';
 import { useId } from 'react';
 import { NAME_MAX, NAME_REASON_MAX, type NameView } from '../domain/name.ts';
 
-// AIV-P1-165 §8: "Correct name" beside the candidate's name. The Candidate artboard
+// AIV-P1-165 §8: "Correct name" after the job line under the candidate's name. The Candidate artboard
 // (docs/01-design/artboards/Candidate.dc.html) draws no such control: a name read wrongly from a CV is the ticket's
 // finding. The shared Dialog with the shared fields, a secondary trigger, and Save as the dialog's one primary button.
 

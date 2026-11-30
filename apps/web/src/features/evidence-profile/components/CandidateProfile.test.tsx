@@ -236,6 +236,9 @@ describe('CandidateProfile states', () => {
   it('a slow read says the profile is loading', () => {
     show({ status: 'loading' });
     expect(screen.getByRole('status').textContent).toBe('Loading the candidate profile…');
+    // AIV-P1-202: the shared header, with the breadcrumb known before the data arrives.
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Candidates');
   });
 
   it('a failed read says so and retries', async () => {

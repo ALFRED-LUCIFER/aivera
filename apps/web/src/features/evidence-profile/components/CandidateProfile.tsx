@@ -1,4 +1,5 @@
 'use client';
+// Deviation (AIV-P1-202): "Correct name" sits after the job line in the shared header, not beside the name.
 // Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
 // plain words, "N of 100"), not the artboard's terms.
 
@@ -16,12 +17,12 @@ import type { Route } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
+import { PageHeader } from '@/features/shell';
 import type { ProfileActions } from '../domain/actions.ts';
 import type { CvRetryView, CvView } from '../domain/cvStatus.ts';
 import type { NameView } from '../domain/name.ts';
 import { evidenceAnchor, SECTIONS, type Fit, type ProfileData } from '../domain/profile.ts';
 import type { HistoryView, RolesView } from '../domain/history.ts';
-import { PageHeader } from '@/features/shell/index.ts';
 import { AcrossJobs } from './AcrossJobs.tsx';
 import { AgainstNeed } from './AgainstNeed.tsx';
 import { CorrectName } from './CorrectName.tsx';
@@ -113,7 +114,16 @@ export function CandidateProfile({
   if (view.status !== 'ready')
     return (
       <>
-        <PageHeader title={t('candidateProfile.title')} />
+        <PageHeader
+          breadcrumb={
+            <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
+              <Link href={'/app/candidates'} className="underline underline-offset-2 hover:text-text">
+                {t('shell.nav.candidates')}
+              </Link>
+            </nav>
+          }
+          title={t('candidateProfile.title')}
+        />
         {view.status === 'loading' ? (
           <Card loading loadingLabel={t('candidateProfile.loading')} />
         ) : (

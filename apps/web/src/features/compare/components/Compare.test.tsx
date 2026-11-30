@@ -256,6 +256,9 @@ describe('the page while it loads or fails', () => {
   it('announces loading, and offers a retry on an error without showing the error', async () => {
     const onRetry = vi.fn();
     show({ status: 'error', onRetry });
+    // AIV-P1-202: the shared header, with the breadcrumb known before the data arrives.
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Jobs');
     await userEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledOnce();
   });

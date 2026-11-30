@@ -17,7 +17,7 @@ export function PageHeader({ breadcrumb, title, description, actions }: PageHead
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1.5">
           <h1 className="font-display text-title tracking-tight">{title}</h1>
-          {description && <div className="max-w-prose text-body text-text-2">{description}</div>}
+          {description && <div className="max-w-[72ch] text-body text-text-2">{description}</div>}
         </div>
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       </div>

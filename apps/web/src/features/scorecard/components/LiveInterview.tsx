@@ -24,7 +24,7 @@ import { useTranslations } from '@credalent/i18n/react';
 import { Button, buttonClassName, Card, StatusBadge } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
-import { PageHeader } from '@/features/shell/index.ts';
+import { PageHeader } from '@/features/shell';
 import { liveCoverage } from '../domain/scorecard.ts';
 import { Competency, type ScorecardView } from './Scorecard.tsx';
 

@@ -4,7 +4,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { rubricLabel } from '@/features/jobs-list/domain/jobsList.ts';
-import { PageHeader } from '@/features/shell/index.ts';
+import { PageHeader } from '@/features/shell';
 import { jobPageHref, type JobHeaderView, type JobPage } from '../domain/jobHeader.ts';
 
 const check = (

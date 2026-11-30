@@ -19,8 +19,8 @@ import type { ReactNode } from 'react';
 import { profileHref } from '@/features/evidence-profile/domain/profile.ts';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import { AddToPack } from '@/features/ranking';
-import { PageHeader } from '@/features/shell/index.ts';
 import { packHref, type PackView } from '@/features/ranking/domain/pack.ts';
+import { PageHeader } from '@/features/shell';
 import {
   MAX_COMPARE,
   MIN_COMPARE,
@@ -80,7 +80,16 @@ export function Compare({
   if (view.status === 'loading' || view.status === 'error')
     return (
       <>
-        <PageHeader title={title} />
+        <PageHeader
+          breadcrumb={
+            <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
+              <Link href={'/app/jobs'} className="underline underline-offset-2 hover:text-text">
+                {t('shell.nav.jobs')}
+              </Link>
+            </nav>
+          }
+          title={title}
+        />
         {view.status === 'loading' ? (
           <Card loading loadingLabel={t('compare.loading')} />
         ) : (

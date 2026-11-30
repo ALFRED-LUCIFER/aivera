@@ -4,6 +4,7 @@ import { IntlProvider } from '@credalent/i18n/react';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Scorecard } from '@/features/scorecard/components/Scorecard.tsx';
 import { startingDraft, type ScorecardCompetency, type ScorecardData } from '@/features/scorecard/domain/scorecard.ts';
 import { ScorecardClient } from './ScorecardClient.tsx';
 
@@ -830,5 +831,17 @@ describe('Scenario: A video round offers the live interview page (AIV-P1-196)', 
     cleanup();
     show({ submitted: true, canEdit: false });
     expect(screen.queryByRole('button', { name: 'Start video interview' })).toBeNull();
+  });
+});
+
+describe('the page while it loads (AIV-P1-202)', () => {
+  it('draws the shared header with its breadcrumb before the data arrives', () => {
+    render(
+      <IntlProvider {...intl}>
+        <Scorecard view={{ status: 'loading' }} />
+      </IntlProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Interview scorecard' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Interviews');
   });
 });
