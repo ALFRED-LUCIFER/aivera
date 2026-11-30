@@ -56,7 +56,7 @@ import { TopSummary } from './TopSummary.tsx';
 // - "Note for the hiring owner" above the members and "Add what you know" on each, for admins and recruiters
 //   (AIV-P1-174), are not on the artboard: PackFacts.tsx lists their deviations;
 // - "Outstanding risks" lists one risk per open gap (decisions.summariseMember@6, AIV-P2-093), so a card may show
-//   several where the artboard draws one sentence: leaving a gap off hid the heaviest one (owner to confirm on #676).
+//   several where the artboard draws one sentence: leaving a gap off hid the heaviest one (owner decision on #676, 30 Nov).
 
 /**
  * `record`: the hiring owner's choices and "Record decisions" (AIV-P2-012); without it the choices are read-only.

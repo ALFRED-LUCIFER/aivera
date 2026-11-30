@@ -75,7 +75,7 @@ const MAX_WORK = 8;
 const MAX_NOTES = 3;
 const isNote = (item: EvidenceItemView) => item.source.kind === 'interview_note';
 
-/** At least this share of the weight met on inspected work is a recommendation to advance; below it, to hold. */
+/** At least this share of the weight met at a proven level is a recommendation to advance; below it, to hold. */
 export const ADVANCE_SHARE = 50;
 
 type Need = Pick<CompetencyResult, 'weightPercent' | 'levelNeeded' | 'proven'>;
@@ -102,8 +102,9 @@ type Competency = Pick<
  * The facts source and the excerpts for one member, from their snapshot's competencies, the rubric's names by id and
  * the candidate's evidence for the job. The facts give, heaviest first, each competency's weight, the level the job
  * needs and what shows it (independently checked work, submitted work, the Round 1 interview alone, a claim, or nothing
- * yet), and the share of the weight the work meets the need on and, apart, the share the interview alone meets it on:
- * together, the share the recommendation follows (AIV-P2-093).
+ * yet, or a level on record whose item is gone), and the share of the weight the work meets the need on and, apart, the
+ * shares the interview alone and levels on record meet it on: together, the share the recommendation follows
+ * (AIV-P2-093).
  */
 export function sourcesOf(
   competencies: readonly Competency[],
