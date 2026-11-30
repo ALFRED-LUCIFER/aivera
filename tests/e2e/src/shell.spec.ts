@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './auth.ts';
 import { css, expectAccessible, focusInView, themes } from './gallery.ts';
 
@@ -7,6 +7,11 @@ import { css, expectAccessible, focusInView, themes } from './gallery.ts';
 test.beforeEach(({ page }) => signIn(page));
 
 const nav = (name: RegExp) => ({ name });
+
+// The shell's screenshots show the shell alone: the desk's cards hold what other specs in the same shard did (the
+// rubric edit spec sends a scoring guide for approval), so the page content is hidden, not compared (AIV-P5-030).
+// Hidden, `main` leaves the same blank canvas whatever its height.
+const shellOnly = (page: Page) => page.addStyleTag({ content: 'main#content { visibility: hidden }' });
 
 for (const [path, heading, link] of [
   ['/app', 'My desk', /^My desk/],
@@ -71,6 +76,7 @@ test('the sidebar collapses at 768 px behind "Open navigation"', async ({ page }
   await expect(primary.getByRole('link', nav(/^My desk/))).toBeFocused();
   // AIV-P1-081: the drawer has no link out to the website either.
   await expect(primary.getByRole('link', { name: /website/i })).toHaveCount(0);
+  await shellOnly(page);
   await expect(page).toHaveScreenshot('shell-menu-open-768.png');
   await page.keyboard.press('Escape');
   await expect(primary).toBeHidden();
@@ -83,6 +89,7 @@ for (const theme of themes) {
     await page.goto('/app');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expectAccessible(page);
+    await shellOnly(page);
     await expect(page).toHaveScreenshot(`shell-desk-${theme}.png`);
   });
 }

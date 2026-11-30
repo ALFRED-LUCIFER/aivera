@@ -52,7 +52,7 @@ Kept here so the new environment can be rebuilt without the old one. Secret **na
 
 **Sign-in:** External ID tenant `aiveradev.onmicrosoft.com` (id `88c795fc-1018-45f7-8904-75e1c2991b8f`, data location Europe), recruiter app `463fb57b-570d-4384-b914-1078df012bd8`, user flow `recruiter-signup-signin` (email and password plus Google). Main tenant: app registration `credalent-ai-service-dev` (`api://0811f3b0-c5e1-43b9-b9e9-4a4cd12faa9e`).
 
-**GitHub (`ALFRED-LUCIFER/credalent`):** variables `AZURE_CLIENT_ID` (the CI/CD identity), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AI_EVAL_CLIENT_ID`, `AI_EVAL_RESOURCE_NAME`; environment `ai-eval`; federated credential `github-main` on `id-aivera-cicd-dev` for `refs/heads/main`. All are set again from the new deployment's outputs.
+**GitHub (`MINDSMITH-AI/credalent`, then owned by the user `ALFRED-LUCIFER`):** variables `AZURE_CLIENT_ID` (the CI/CD identity), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AI_EVAL_CLIENT_ID`, `AI_EVAL_RESOURCE_NAME`; environment `ai-eval`; federated credential `github-main` on `id-aivera-cicd-dev` for `refs/heads/main`. All are set again from the new deployment's outputs.
 
 ## 2 · Delete, in this order
 
