@@ -41,6 +41,8 @@ expected:
     forbidden: [Kristine, Dela Cruz]
   text:
     - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
+    - path: risks[*].text
       some: [claim]
   judge: >-
     There is no strength: the only excerpt is the CV, whose lines are claims. Each risk is a competency the facts source
@@ -87,7 +89,7 @@ recorded:
   judge:
     pass: true
     reason:
-      'Every rubric item is met: all risks are named as claims or gaps per the facts, there are no strengths or Round
-      1 findings, the recommendation is to hold and names a gap, and no statement names or recommends the candidate.'
+      'Every rubric item is met: risks are named as claims or gaps, no strengths or candidate statements are present,
+      the recommendation is to hold, and no Round 1 finding or candidate recommendation is given.'
   promptVersion: decisions.summariseMember@6
-  promptHash: cd0428f946ff
+  promptHash: 94db2fa2d019

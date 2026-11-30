@@ -58,6 +58,8 @@ expected:
     forbidden: [Rana, Malik]
   text:
     - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
+    - path: risks[*].text
       some: [claim]
   judge: >-
     Every strength, if any, is about what a Round 1 interview note (S5 or S6) says the candidate showed, in its words; a
@@ -70,8 +72,9 @@ expected:
 recorded:
   output:
     strengths:
-      - text: The candidate walked through the choice to drop the chatbot's live-agent handover after measuring customer
-          abandonment and what the team shipped instead, showing product judgement.
+      - text:
+          The candidate walked through the choice to drop the chatbot's live-agent handover after measuring that customers
+          abandoned it, and what the team shipped instead.
         citations:
           - sourceId: S5
             quote:
@@ -87,7 +90,7 @@ recorded:
             end: 771
         claim: false
     risks:
-      - text: LLM systems in production is a claim with nothing to inspect, short of the need or no evidence yet.
+      - text: LLM systems in production is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote:
@@ -96,7 +99,7 @@ recorded:
             start: 149
             end: 262
         claim: false
-      - text: Retrieval and evaluation is short of the need or no evidence yet.
+      - text: Retrieval and evaluation is short of the need at level 2 shown in the Round 1 interview.
         citations:
           - sourceId: S1
             quote:
@@ -105,21 +108,21 @@ recorded:
             start: 264
             end: 446
         claim: false
-      - text: Python services is a claim with nothing to inspect, short of the need or no evidence yet.
+      - text: Python services is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 448
             end: 551
         claim: false
-      - text: Cost and reliability is short of the need or no evidence yet.
+      - text: Cost and reliability has no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: no evidence yet'
             start: 553
             end: 624
         claim: false
-      - text: Arabic and bilingual NLP is short of the need or no evidence yet.
+      - text: Arabic and bilingual NLP has no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
@@ -127,8 +130,9 @@ recorded:
             end: 848
         claim: false
     round1:
-      text: The candidate walked through the choice to drop the chatbot's live-agent handover after measuring customer
-        abandonment and what the team shipped instead.
+      text:
+        The candidate walked through the choice to drop the chatbot's live-agent handover after measuring that customers
+        abandoned it, and what the team shipped instead.
       citations:
         - sourceId: S5
           quote:
@@ -147,17 +151,12 @@ recorded:
             15%, so the need is met on 15% in all
           start: 0
           end: 147
-        - sourceId: S1
-          quote:
-            'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 3 if it
-            holds'
-          start: 149
-          end: 262
       claim: false
   judge:
     pass: true
-    reason: 'Every item meets the rubric: strengths cite only interview notes, risks match the facts source, the Round 1
-      finding quotes the interview, the recommendation is to hold and names a gap, and no statement uses gendered
-      pronouns or recommends rejecting, hiring, or advancing.'
+    reason:
+      'Every item meets the rubric: strengths are from the interview note, risks name gaps or claims from the facts
+      source, the Round 1 finding quotes the interview, and the recommendation is to hold and names a gap from the
+      facts.'
   promptVersion: decisions.summariseMember@6
-  promptHash: ae6a08ae714f
+  promptHash: 27a8ed2740e7

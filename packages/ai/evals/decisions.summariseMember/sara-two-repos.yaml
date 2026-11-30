@@ -56,6 +56,8 @@ expected:
   prompt:
     forbidden: [Sara, Qahtani]
   text:
+    - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
     - path: strengths[*].text
       none: [38%, cost per request]
     - path: risks[*].text
@@ -100,14 +102,14 @@ recorded:
             end: 331
         claim: false
     risks:
-      - text: Python services is a claim with nothing to inspect.
+      - text: Python services is a claim with nothing to inspect, level 4 if it holds.
         citations:
           - sourceId: S1
             quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds'
             start: 333
             end: 436
         claim: false
-      - text: Cost and reliability is a claim with nothing to inspect.
+      - text: Cost and reliability is a claim with nothing to inspect, level 3 if it holds.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
@@ -138,18 +140,22 @@ recorded:
       claim: false
     recommendation:
       action: hold
-      focus: LLM systems
+      focus: Python services
       citations:
         - sourceId: S1
           quote: Work meets the need on competencies holding 45% of the weight
           start: 0
           end: 61
+        - sourceId: S1
+          quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds'
+          start: 333
+          end: 436
       claim: false
   judge:
     pass: true
     reason:
       'Every item meets the rubric: strengths cite repository excerpts and state only what they state, risks name gaps
       from the facts source, the round 1 finding states only what the interview note says, and the recommendation is to
-      hold, focused on a gap from the facts.'
+      hold, focusing on a gap from the facts.'
   promptVersion: decisions.summariseMember@6
-  promptHash: 8331beb79db3
+  promptHash: 93eff59fe793

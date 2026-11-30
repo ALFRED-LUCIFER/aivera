@@ -55,6 +55,8 @@ expected:
   prompt:
     forbidden: [Arjun, Menon]
   text:
+    - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
     - path: strengths[*].text
       none: [payment teams, policy assistant]
     - path: risks[*].text
@@ -133,8 +135,8 @@ recorded:
         claim: false
     round1:
       text:
-        The candidate explained how the KYC reader's extraction is checked against a held-out set of ID cards before each
-        release, and how failures are routed to a person.
+        Explained how the KYC reader's extraction is checked against a held-out set of ID cards before each release, and
+        how failures are routed to a person.
       citations:
         - sourceId: S5
           quote:
@@ -161,4 +163,4 @@ recorded:
       lack of evidence as stated in the facts source, the Round 1 finding matches the interview note, and the
       recommendation is to hold with a focus naming a gap from the facts.
   promptVersion: decisions.summariseMember@6
-  promptHash: 7b549d307171
+  promptHash: 052e606b5c13

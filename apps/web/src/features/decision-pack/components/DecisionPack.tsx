@@ -54,7 +54,9 @@ import { TopSummary } from './TopSummary.tsx';
 // - no "Decision packs" sidebar count: that item waits behind its flag for the packs list (AIV-P2-E02, #19);
 // - no Credalent assistant panel: the assistant is AIV-P2-028 (#142);
 // - "Note for the hiring owner" above the members and "Add what you know" on each, for admins and recruiters
-//   (AIV-P1-174), are not on the artboard: PackFacts.tsx lists their deviations.
+//   (AIV-P1-174), are not on the artboard: PackFacts.tsx lists their deviations;
+// - "Outstanding risks" lists one risk per open gap (decisions.summariseMember@6, AIV-P2-093), so a card may show
+//   several where the artboard draws one sentence: leaving a gap off hid the heaviest one (owner to confirm on #676).
 
 /**
  * `record`: the hiring owner's choices and "Record decisions" (AIV-P2-012); without it the choices are read-only.

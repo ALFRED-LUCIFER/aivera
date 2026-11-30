@@ -54,6 +54,8 @@ expected:
     forbidden: [Daniel, Novak]
   text:
     - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
+    - path: risks[*].text
       some: [claim]
   judge: >-
     There is at most one strength, and it is about retrieval and evaluation, the competency the facts say the Round 1
@@ -66,8 +68,9 @@ expected:
 recorded:
   output:
     strengths:
-      - text: The candidate built the retrieval evaluation set and scored each change to the retriever against it before
-          release.
+      - text:
+          The candidate built the retrieval evaluation set and scored each change to the retriever before release, showing
+          retrieval and evaluation competency.
         citations:
           - sourceId: S5
             quote:
@@ -78,12 +81,12 @@ recorded:
           - sourceId: S1
             quote:
               'Retrieval and evaluation, 20% of the weight, needs level 4: the Round 1 interview shows level 4, which meets the
-              need'
+              need; no work has been inspected for it'
             start: 264
-            end: 381
+            end: 416
         claim: false
     risks:
-      - text: LLM systems in production is a claim with nothing to inspect.
+      - text: LLM systems in production is a claim with nothing to inspect, level 4 if it holds.
         citations:
           - sourceId: S1
             quote:
@@ -92,21 +95,21 @@ recorded:
             start: 149
             end: 262
         claim: false
-      - text: Python services is a claim with nothing to inspect.
+      - text: Python services is a claim with nothing to inspect, level 3 if it holds.
         citations:
           - sourceId: S1
             quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 418
             end: 521
         claim: false
-      - text: Cost and reliability is a claim with nothing to inspect.
+      - text: Cost and reliability is a claim with nothing to inspect, level 3 if it holds.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 523
             end: 631
         claim: false
-      - text: Product judgement is a claim with nothing to inspect.
+      - text: Product judgement is a claim with nothing to inspect, level 3 if it holds.
         citations:
           - sourceId: S1
             quote: 'Product judgement, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
@@ -122,8 +125,8 @@ recorded:
         claim: false
     round1:
       text:
-        The candidate showed how he built the retrieval evaluation set and scored each change to the retriever before
-        release.
+        The candidate walked through how he built the retrieval evaluation set and how each change to the retriever was
+        scored against it before release.
       citations:
         - sourceId: S5
           quote:
@@ -134,7 +137,7 @@ recorded:
       claim: false
     recommendation:
       action: hold
-      focus: Arabic and bilingual NLP
+      focus: LLM systems in production
       citations:
         - sourceId: S1
           quote:
@@ -142,12 +145,18 @@ recorded:
             20%, so the need is met on 20% in all
           start: 0
           end: 147
+        - sourceId: S1
+          quote:
+            'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it
+            holds'
+          start: 149
+          end: 262
       claim: false
   judge:
     pass: true
     reason:
-      'Every rubric item is met: the strength is about retrieval and evaluation and cites the interview notes, risks
+      'All rubric points are met: the strength is about retrieval and evaluation and cites the interview notes, risks
       are named as claims or gaps, the Round 1 finding cites the interview, the recommendation is to hold and names a
-      gap, and no statement names the candidate or recommends action.'
+      gap, and no statement recommends or names the candidate.'
   promptVersion: decisions.summariseMember@6
-  promptHash: cef614be99e9
+  promptHash: cb51f85e7f0d

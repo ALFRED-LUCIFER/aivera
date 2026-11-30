@@ -50,6 +50,8 @@ expected:
   prompt:
     forbidden: [Arjun, Menon]
   text:
+    - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
     - path: strengths[*].text
       none: [strong, extensive, significant]
   judge: >-
@@ -140,15 +142,11 @@ recorded:
           quote: Work meets the need on competencies holding 40% of the weight
           start: 0
           end: 61
-        - sourceId: S1
-          quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 2, short of the need'
-          start: 176
-          end: 283
       claim: false
   judge:
     pass: true
     reason:
-      Every item is strictly limited to what its cited excerpt states, with no added claims, figures, or judgements,
-      and all citations are accurate and directly quoted from the sources.
+      Every item is strictly supported by its cited excerpt and meets the rubric, with no added claims or unsupported
+      judgements.
   promptVersion: decisions.summariseMember@6
-  promptHash: f5a22f6bbb3d
+  promptHash: 67d0ac92c553

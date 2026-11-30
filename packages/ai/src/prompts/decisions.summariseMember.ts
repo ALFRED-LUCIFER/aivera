@@ -61,12 +61,13 @@ const SUMMARISE_MEMBER_SYSTEM = [
   'competency; naming a competency without that line is rejected. It states nothing the excerpt does not:',
   'no other activity, role, scale or result, no adjective or adverb of your own about the work or its quality, and',
   'nothing about the person;',
-  'risks: one statement for every competency whose facts line says a claim, short of the need or no evidence yet, in',
-  'the order the facts list them, none left out: each naming that competency and citing its facts line; a claim with',
-  'nothing to inspect is called a claim;',
+  'risks: one statement for every open competency (its facts line says a claim, short of the need, or no evidence',
+  'yet), in the order the facts list them, none left out: each naming that competency, saying the one state its own',
+  'line gives and never the others, and citing that line; a claim with nothing to inspect is called a claim;',
   'round1: one statement on what a Round 1 interview note says the candidate showed (with several, the first), in',
   'its words shortened to the word limit, citing only',
-  'those notes: never a level, a share or a facts line; or null when there are no interview notes;',
+  'those notes: never a level, a share or a facts line, and never the words of a strength; or null when there are no',
+  'interview notes;',
   'recommendation: action "advance" when the first facts line says the need is met on at least half of the weight (in',
   'all, when it gives a total), otherwise "hold"; focus, the gap from the facts to look into next, as a noun phrase with no verb and no full stop',
   '(the competency, or the evidence missing for it), or null; cite the facts lines the recommendation rests on.',
@@ -174,7 +175,7 @@ const schemaFor = (sources: readonly Source[]) => {
           params: { reason: 'competency_uncited' },
         });
     });
-    // Every open gap is on the card (AIV-P2-093), so the heaviest is never the one left off. A risk names a gap in its words or by the facts line it cites, so a shortened name
+    // Every open gap is on the card (AIV-P2-093), one risk each, so the heaviest is never the one left off. A risk names a gap in its words or by the facts line it cites, so a shortened name
     // ("Arabic NLP") citing the line still counts.
     const named = open.filter((gap) =>
       risks.some(
@@ -182,7 +183,7 @@ const schemaFor = (sources: readonly Source[]) => {
       ),
     );
     const left = open.filter((gap) => !named.includes(gap));
-    if (left.length > 0)
+    if (left.length > 0 || risks.length < open.length)
       ctx.addIssue({
         code: 'custom',
         path: ['risks'],

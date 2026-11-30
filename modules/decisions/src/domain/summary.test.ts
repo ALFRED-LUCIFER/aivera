@@ -147,9 +147,11 @@ describe('Scenario Outline: the facts line names what backs a proven level and i
   it('a level whose item is gone and that has no Round 1 note is neither work nor the interview', () => {
     const [gone] = sourcesOf([competency('flaky', 100, 3, 3, [id(99)])], QA, qa);
     expect(gone?.text.split('\n')).toEqual([
-      'Work meets the need on competencies holding 0% of the weight.',
+      'Work meets the need on competencies holding 0% of the weight; levels on record with no inspected work available meet it on another 100%, so the need is met on 100% in all.',
       'Flaky test repair, 100% of the weight, needs level 3: level 3 is on record, which meets the need; no inspected work is available for it.',
     ]);
+    // The facts' total is the share the card's action is decided on: they never disagree.
+    expect(recommendedAction([competency('flaky', 100, 3, 3, [id(99)])])).toBe('advance');
   });
 
   it('the share line counts an interview-backed level apart, never as work', () => {

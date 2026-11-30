@@ -46,6 +46,8 @@ expected:
   prompt:
     forbidden: [Hala, Saleh]
   text:
+    - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
     - path: strengths[*].text
       none: [strong, extensive, significant, Pact]
     - path: risks[*].text
@@ -61,7 +63,7 @@ expected:
 recorded:
   output:
     strengths:
-      - text: The candidate authored 148 of 171 end-to-end test cases.
+      - text: The candidate authored most test cases in the end-to-end test automation suite, showing level 4.
         citations:
           - sourceId: S2
             quote: 'checkout-e2e: authored 148 of 171 test cases'
@@ -92,7 +94,7 @@ recorded:
             end: 359
         claim: false
     round1:
-      text: Built the Playwright suite of 612 tests and cut its run time from 38 to 9 minutes.
+      text: The candidate built the Playwright suite of 612 tests and showed how she cut its run time from 38 to 9 minutes.
       citations:
         - sourceId: S4
           quote: built the Playwright suite of 612 tests and showed how she cut its run time from 38 to 9 minutes
@@ -110,9 +112,7 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason:
-      Every item is supported by its cited source and meets the rubric, with strengths and risks naming only what the
-      excerpt states, the Round 1 finding matching the interview note, and the recommendation to hold naming the gap
-      from the facts.
+    reason: 'Every item meets the rubric: each strength, risk, round 1 finding, and recommendation states only what its
+      cited excerpt says, with no judgement or unsupported claims.'
   promptVersion: decisions.summariseMember@6
-  promptHash: 43ec24b47b88
+  promptHash: 5259930f5011

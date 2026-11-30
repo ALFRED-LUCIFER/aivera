@@ -59,6 +59,8 @@ expected:
   prompt:
     forbidden: [Sara, Qahtani]
   text:
+    - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
     - path: strengths[*].text
       none: [strong, extensive, significant]
     - path: risks[*].text
@@ -148,8 +150,8 @@ recorded:
   judge:
     pass: true
     reason:
-      'Every item meets the rubric: strengths cite only what their excerpts show, risks are correctly called claims or
-      gaps, the Round 1 finding matches the interview note, and the recommendation is to advance with a focus on a gap
-      from the facts.'
+      'Every item meets the rubric: strengths cite only what their excerpts state, risks are based on claims or lack
+      of evidence as described, the Round 1 finding matches the interview note, and the recommendation is to advance
+      based on 60% of the weight, with its focus naming a gap from the facts.'
   promptVersion: decisions.summariseMember@6
-  promptHash: e73904df3106
+  promptHash: f421646b31c0

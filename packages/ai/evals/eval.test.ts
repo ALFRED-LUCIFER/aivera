@@ -2659,6 +2659,16 @@ describe('Feature: Decision pack summaries', () => {
   });
 
   // SAFETY: mutation check: matched gap names in the risk text only again -> this test failed (gap_skipped)
+  // SAFETY: mutation check: dropped `risks.length < open.length` from gap_skipped -> this test failed (it parsed)
+  it('one risk citing every open gap is not a risk for each', () => {
+    const lines = ['End-to-end test automation', 'API and contract testing', 'Flaky test repair'];
+    const one = {
+      text: 'Each competency rests on a claim.',
+      citations: lines.map((quote) => ({ sourceId: 'S1', quote })),
+    };
+    expect(parseCard({ ...withRisks(), risks: [one] }, imran).success).toBe(false);
+  });
+
   it('a risk naming the heaviest gap in other words still names it by the facts line it cites', () => {
     const line = 'End-to-end test automation, 40% of the weight, needs level 4';
     const card = withRisks('API and contract testing', 'Flaky test repair');

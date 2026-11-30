@@ -49,6 +49,8 @@ expected:
     forbidden: [Imran, Qureshi]
   text:
     - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
+    - path: risks[*].text
       some: [claim]
   judge: >-
     There is no strength: the facts show no level, and the CV lines are claims. End-to-end test automation is named
@@ -106,9 +108,8 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason:
-      'Every rubric item is met: all risks are named as claims or gaps per the facts, the Round 1 finding cites only
-      the interview notes, the recommendation is to hold and names a gap, and no statement names the candidate or
-      recommends any action beyond hold.'
+    reason: 'Every rubric item is met: all risks name a competency and cite the facts, the Round 1 finding cites the
+      interview notes and says only what they say, and the recommendation is to hold with a focus naming a gap from the
+      facts.'
   promptVersion: decisions.summariseMember@6
-  promptHash: 25a34203dbb3
+  promptHash: f7700930ed23

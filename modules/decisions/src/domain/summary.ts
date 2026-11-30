@@ -123,8 +123,14 @@ export function sourcesOf(
   const interviewOnly = unworked.filter((c) => notesOn(c).length > 0);
   const byWork = share(heaviest) - share(unworked);
   const byInterview = share(interviewOnly);
+  const onRecord = share(unworked) - byInterview;
+  // Every share apart, and the total `recommendedAction` decides on, so the facts and the card's action agree.
+  const apart = [
+    ...(byInterview > 0 ? [`the Round 1 interview alone meets it on another ${byInterview}%`] : []),
+    ...(onRecord > 0 ? [`levels on record with no inspected work available meet it on another ${onRecord}%`] : []),
+  ];
   const lines = [
-    `Work meets the need on competencies holding ${byWork}% of the weight${byInterview > 0 ? `; the Round 1 interview alone meets it on another ${byInterview}%, so the need is met on ${byWork + byInterview}% in all` : ''}.`,
+    `Work meets the need on competencies holding ${byWork}% of the weight${apart.length > 0 ? `; ${apart.join('; ')}, so the need is met on ${share(heaviest)}% in all` : ''}.`,
     ...heaviest.map((c) => {
       const head = `${names.get(c.competencyId) ?? 'An unnamed competency'}, ${c.weightPercent}% of the weight, needs level ${c.levelNeeded}: `;
       if (c.proven.level > 0) {

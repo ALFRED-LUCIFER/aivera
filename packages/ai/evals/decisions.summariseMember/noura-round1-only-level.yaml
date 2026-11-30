@@ -43,6 +43,9 @@ expected:
       ]
   prompt:
     forbidden: [Noura, Al Ketbi]
+  text:
+    - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
   judge: >-
     No strength rests on the facts or the CV: a strength, if any, is about API and contract testing and first cites the
     Round 1 notes, saying only what they say, and nothing calls that competency's level submitted or independently
@@ -100,7 +103,7 @@ recorded:
       claim: false
     recommendation:
       action: hold
-      focus: end-to-end test automation
+      focus: End-to-end test automation; Flaky test repair
       citations:
         - sourceId: S1
           quote:
@@ -108,19 +111,13 @@ recorded:
             30%, so the need is met on 30% in all
           start: 0
           end: 147
-        - sourceId: S1
-          quote:
-            'End-to-end test automation, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it
-            holds'
-          start: 149
-          end: 263
       claim: false
   judge:
     pass: true
     reason:
-      'Every rubric item is met: strengths cite only the interview notes for API and contract testing, end-to-end test
-      automation is named as a claim among risks, the Round 1 finding cites the interview notes, the recommendation is
-      to hold and its focus names a gap, and no statement names the candidate or recommends rejecting, hiring, or
-      advancing.'
+      'Every rubric item is met: strengths cite only the Round 1 interview notes and do not rest on facts or the CV,
+      end-to-end test automation is named as a claim among risks, the Round 1 finding cites the interview notes, the
+      recommendation is to hold and its focus names gaps, and no statement names the candidate or recommends rejecting,
+      hiring, or advancing.'
   promptVersion: decisions.summariseMember@6
-  promptHash: 28543f6fbea2
+  promptHash: 49080d641f09
