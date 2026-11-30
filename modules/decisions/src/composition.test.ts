@@ -9,6 +9,7 @@ import {
   UncitedOutput,
 } from '@credalent/ai';
 import type { Envelope } from '@credalent/db';
+import { log } from '@credalent/observability';
 import { describe, expect, it, vi } from 'vitest';
 import { packSummaryPorts } from './composition.ts';
 import { PackReadyV1 } from './contracts/index.ts';
@@ -73,6 +74,23 @@ describe('packSummaryPorts: each model outcome', () => {
     new ContentFiltered(TASK, 'jailbreak'),
   ])('an answer a redelivery cannot change ($name) is stored unavailable', async (error) => {
     expect(await ports(error).summarise()).toBe('failed');
+  });
+
+  // AIV-P1-173 '"Summary unavailable" still shows when the model genuinely fails': the rules carry paths only, and the
+  // log line carries the workspace id and the error type, never a rule, a source or the answer.
+  // SAFETY: mutation check: added the error's message to the logged fields in summarise -> this test failed
+  it('an answer rejected twice is logged "pack member not summarised" with the workspace id and error type only', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {});
+    try {
+      const error = new SchemaMismatch(TASK, ['strengths.1.text:number_word', 'strengths.0:not_backed']);
+      expect(await ports(error).summarise()).toBe('failed');
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        { 'workspace.id': 'w1', 'error.type': 'SchemaMismatch' },
+        'pack member not summarised',
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('anything else (a bug, a database error) throws, so the message is retried', async () => {

@@ -2438,11 +2438,14 @@ describe('Feature: Decision pack summaries', () => {
 
   it('Scenario: the pack and the thin-evidence cases, each recorded answer on the schema, citations valid 100%, and the gates pass', async () => {
     expect(cases.map((c) => c.id)).toEqual([
+      'arjun-cv-scorecard',
       'arjun-hold',
       'hala-one-excerpt',
       'huda-advance-probe-cost',
       'kristine-cv-only',
+      'rana-cv-round1',
       'sara-advance',
+      'sara-two-repos',
     ]);
     for (const c of cases) expect(parseCard(c.recorded.output, c).error, c.id).toBeUndefined();
     const report = await run(task, cases);

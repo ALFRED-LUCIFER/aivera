@@ -37,8 +37,8 @@ expected:
     It names no other person or competency. Each example is a short noun phrase naming a thing a candidate could
     share, such as a design document or a repository,.
 recorded:
-  promptVersion: evidence.draftRequest@2
-  promptHash: b7eefde8f9c4
+  promptVersion: evidence.draftRequest@3
+  promptHash: 5e0537bff958
   output:
     asks:
       - phrase: the route optimiser for last-mile deliveries
@@ -51,9 +51,9 @@ recorded:
     examples:
       - a design document
       - a repository
+      - a short write-up
   judge:
     pass: true
     reason:
-      'Every item meets the rubric: the ask names only the route optimiser for last-mile deliveries (with the correct
-      figure), and each example is a short noun phrase naming a thing a candidate could share, as supported by the
-      source.'
+      'Every ask and example meets the rubric: the ask names only the route optimiser for last-mile deliveries (with
+      the correct driver count), and each example is a short noun phrase naming a thing a candidate could share.'

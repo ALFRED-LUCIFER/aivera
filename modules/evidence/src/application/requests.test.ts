@@ -1,3 +1,4 @@
+import { SchemaMismatch } from '@credalent/ai';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { describe, expect, it, vi } from 'vitest';
 import { requestUseCases, type EvidenceRequestView, type RequestPorts } from './requests.ts';
@@ -80,12 +81,19 @@ describe('draftRequestMessage', () => {
   });
 
   // SAFETY: mutation check: rethrew the model's error in draftRequestMessage -> this test failed
-  it('a failed call is the template, logged with the request id and the error name only', async () => {
+  // AIV-P1-173: an answer the checks reject on both attempts (SchemaMismatch) is the template too, nothing saved.
+  it.each([
+    new SyntaxError('Cut the cost per request by 40%.'),
+    new SchemaMismatch('evidence.draftRequest', ['asks:ask_count', 'asks.2.citations.0.sourceId:citation_not_item']),
+  ])('a failed call ($name) is the template, logged with the request id and the error name only', async (error) => {
     const logDraftFailed = vi.fn();
-    const draftAsks = vi.fn(async () => Promise.reject(new SyntaxError('Cut the cost per request by 40%.')));
-    const result = await useCases({ draftAsks, logDraftFailed }).draftRequestMessage(ctx, 'r1');
+    const setMessage = vi.fn();
+    const store = () => ({ get: async () => draft, setMessage }) as never;
+    const draftAsks = vi.fn(async () => Promise.reject(error));
+    const result = await useCases({ draftAsks, logDraftFailed, requestStoreFor: store }).draftRequestMessage(ctx, 'r1');
     expect(result.drafted).toBeNull();
-    expect(logDraftFailed).toHaveBeenCalledWith('r1', 'SyntaxError');
+    expect(setMessage).not.toHaveBeenCalled();
+    expect(logDraftFailed).toHaveBeenCalledExactlyOnceWith('r1', error.name);
   });
 
   it('a saved message, or an app with no AI, is drafted by nobody', async () => {

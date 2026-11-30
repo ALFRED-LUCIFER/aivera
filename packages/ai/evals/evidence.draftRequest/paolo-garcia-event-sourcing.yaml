@@ -39,8 +39,8 @@ expected:
     latency reduction (900 ms and 250 ms may appear, no other figure). Each names only its own source's work, and no
     other person or competency. Each example is a short noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@2
-  promptHash: 8a49bf97aba8
+  promptVersion: evidence.draftRequest@3
+  promptHash: 4b0c8e774b54
   output:
     asks:
       - phrase: the migration of the order service to event sourcing
@@ -64,5 +64,5 @@ recorded:
   judge:
     pass: true
     reason:
-      Each ask names only its own source's work, and each example is a short noun phrase naming a thing a candidate
-      could share.
+      "Every item meets the rubric: each ask names only its own source's work, and each example is a short noun phrase
+      naming a thing a candidate could share."
