@@ -87,7 +87,8 @@ jobs:
       - run: uv run pytest
 
   # Playwright on the @credalent/ui gallery: axe and visual snapshots in light and dark (AIV-P0-025), in five parallel
-  # jobs (AIV-P0-929): the gallery in four shards, since three ran up to their 20-minute limit (30 Nov 2026). Each has its own database, so "publish" runs without waiting for "gallery" (playwright.config.ts).
+  # jobs (AIV-P0-929): the gallery in four shards, since three ran up to their 20-minute limit (AIV-P1-203). Each has its
+  # own database, so "publish" runs without waiting for "gallery" (playwright.config.ts).
   e2e-shard:
     name: e2e-shard (${{ matrix.name }})
     runs-on: ubuntu-latest
