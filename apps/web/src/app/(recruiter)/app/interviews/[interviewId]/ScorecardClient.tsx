@@ -34,9 +34,16 @@ export function ScorecardClient({
   const scorecard = useScorecardController(data);
   const effect = useScoreEffectController(data, scorecard.draft);
   const [first] = data.competencies;
+  // Who holds the scorecard knows its ratings from the form; a recruiter, who never gets the draft, from the server's
+  // ids of what the interviewer rated (AIV-P2-106).
   const rated = useMemo(
-    () => new Set(scorecard.draft.competencies.filter((c) => c.rating).map((c) => c.competencyId)),
-    [scorecard.draft],
+    () =>
+      new Set(
+        data.canEdit
+          ? scorecard.draft.competencies.filter((c) => c.rating).map((c) => c.competencyId)
+          : (summary?.summary?.rated ?? []),
+      ),
+    [data.canEdit, scorecard.draft, summary],
   );
   return (
     <Scorecard
@@ -62,7 +69,7 @@ export function ScorecardClient({
       {summary && (
         <MeetingSummaryClient
           data={summary}
-          // A recruiter's fill lands in the interviewer's draft, which this read-only form neither shows nor saves.
+          // A recruiter's fill lands in the interviewer's draft, which never reaches this read-only form.
           scorecard={{ rated, onFilled: data.canEdit ? scorecard.onFilled : () => {} }}
           onProposalsOpen={setProposalsOpen}
           onBusy={setSummaryBusy}

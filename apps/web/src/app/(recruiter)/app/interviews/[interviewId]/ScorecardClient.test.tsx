@@ -404,7 +404,7 @@ const PROPOSALS = [
 ];
 const summary = (status: 'proposed' | 'filled') => ({
   interviewId: '0190d4a2-0000-7000-9000-000000000060',
-  summary: { summaryId: 's-1', status, unusual: false, proposals: status === 'proposed' ? PROPOSALS : [] },
+  summary: { summaryId: 's-1', status, unusual: false, proposals: status === 'proposed' ? PROPOSALS : [], rated: [] },
 });
 const primary = (name: string) => screen.getByRole('button', { name }).className.includes('bg-action');
 const withSummary = (status: 'proposed' | 'filled', over: Partial<ScorecardData> = {}) =>
@@ -453,6 +453,23 @@ describe('beside the meeting summary (AIV-P1-115, AIV-P2-097)', () => {
       </IntlProvider>,
     );
     expect(screen.queryByRole('heading', { name: 'Meeting summary' })).toBeNull();
+  });
+
+  // AIV-P2-106: a recruiter never gets the draft, so what the interviewer rated comes from the server, ids only.
+  it("a recruiter's panel unticks and flags what the interviewer rated, from the server's ids", () => {
+    const panel = summary('proposed');
+    render(
+      <IntlProvider {...intl}>
+        <ScorecardClient
+          data={data({ canEdit: false })}
+          summary={{ ...panel, summary: panel.summary && { ...panel.summary, rated: [RETRIEVAL] } }}
+        />
+      </IntlProvider>,
+    );
+    expect((screen.getByRole('checkbox', { name: /Retrieval and evaluation/ }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    expect(screen.getByText(/Already rated on the scorecard/)).toBeTruthy();
   });
 
   // SAFETY: mutation check: `onFilled` took every competency from the filled draft, not only the ticked ones -> this

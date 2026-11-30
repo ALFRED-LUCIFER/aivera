@@ -18,13 +18,14 @@ export async function panelOf(ctx: WorkspaceContext, interviewId: string): Promi
   const interview = await getInterviews().getInterview(ctx, interviewId);
   const rubric = interview && (await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, interview.jobId));
   const names = new Map(rubric?.competencies.map((c) => [c.id, c.name]));
-  const { summaryId, status, unusual, proposals } = read.summary;
+  const { summaryId, status, unusual, proposals, rated } = read.summary;
   return {
     interviewId,
     summary: {
       summaryId,
       status,
       unusual,
+      rated,
       // The interview's order; a competency the approved rubric no longer names is left out, as on the scorecard.
       proposals: (interview?.competencyIds ?? []).flatMap((id) => {
         const proposal = proposals.find((p) => p.competencyId === id);

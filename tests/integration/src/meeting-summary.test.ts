@@ -607,7 +607,10 @@ describe('Scenario Outline: Only who holds the scorecard pastes, fills or declin
     const summaryId = await submit(d.interviewId, CLEAR, ZAID);
     await deliver(await eventOf(summaryId));
     expect((await read(d.interviewId, ZAID)).status).toBe('proposed');
-    await as(ZAID, w1, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL]));
+    // The draft is the interviewer's unsubmitted word: a recruiter's fill answers none of it.
+    await expect(
+      as(ZAID, w1, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL])),
+    ).resolves.toBeNull();
     expect((await draftOf(d.interviewId))?.competencies[0]).toMatchObject({ rating: 'clearly_shown' });
     await expect(
       as(ZAID, w1, (ctx) =>

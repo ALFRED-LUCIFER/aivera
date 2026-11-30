@@ -109,6 +109,7 @@ const MESSAGES = {
   summary_too_long: 'Shorten the summary to 60,000 characters or fewer.',
   summary_not_found: 'Meeting summary not found',
   summary_pending: 'Fill the scorecard from the earlier summary, or decline it, first.',
+  competency_rated: 'The interviewer has already rated this competency, so a summary does not fill it.',
   summary_decided: 'This summary is not waiting for a decision.',
   proposal_not_found: 'This summary does not cover that competency.',
   interview_not_held: 'This interview has not been held.',

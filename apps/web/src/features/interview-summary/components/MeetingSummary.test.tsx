@@ -35,7 +35,7 @@ const panelOf = (
   more: Partial<NonNullable<SummaryPanel['summary']>> = {},
 ): SummaryPanel => ({
   interviewId: 'i-1',
-  summary: status && { summaryId: 's-1', status, unusual: false, proposals, ...more },
+  summary: status && { summaryId: 's-1', status, unusual: false, proposals, rated: [], ...more },
 });
 
 function show(panel: SummaryPanel, more: Partial<MeetingSummaryView> = {}) {
@@ -72,7 +72,7 @@ describe('the summary box', () => {
     expect(screen.getByText('Names, emails and phone numbers are removed before Credalent reads it.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Analyse summary' }));
     expect(view.onAnalyse).toHaveBeenCalledOnce();
-    expect(screen.queryByText('Nothing changes until you submit the scorecard.')).toBeNull();
+    expect(screen.queryByText('Nothing changes until the scorecard is submitted.')).toBeNull();
   });
 
   it('a chosen transcript file goes to the controller, which reads it in the browser', async () => {
@@ -113,7 +113,9 @@ describe('the summary box', () => {
 
   it('a summary that could not be analysed says so and can be pasted again', () => {
     show(panelOf('failed', []));
-    expect(screen.getByText('The summary could not be analysed. You can rate on the scorecard instead.')).toBeTruthy();
+    expect(
+      screen.getByText('The summary could not be analysed. The scorecard can still be rated by hand.'),
+    ).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Summary or transcript of the interview' })).toBeTruthy();
   });
 });
@@ -124,7 +126,7 @@ describe('Scenario: Analysing a summary proposes ratings to fill the scorecard w
     const card = screen.getByRole('region', { name: 'Fill the scorecard from the summary' });
     expect(within(card).getByText('Retrieval and evaluation: Clearly shown')).toBeTruthy();
     expect(card.querySelector('mark')?.textContent).toBe(`cited evidence ${QUOTE}`);
-    expect(within(card).getByText('Nothing changes until you submit the scorecard.')).toBeTruthy();
+    expect(within(card).getByText('Nothing changes until the scorecard is submitted.')).toBeTruthy();
     expect(within(card).getByRole('button', { name: 'Fill the scorecard' })).toBeTruthy();
     expect(within(card).getByRole('button', { name: 'Decline' })).toBeTruthy();
     expect((within(card).getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
@@ -154,7 +156,7 @@ describe('Scenario: Analysing a summary proposes ratings to fill the scorecard w
     const include = screen.getByRole('checkbox') as HTMLInputElement;
     expect(include.checked).toBe(false);
     expect(document.getElementById(include.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-      'You already rated this competency. Tick it to replace your rating and note.',
+      'Already rated on the scorecard. Only the interviewer or an admin can replace that rating and note from a summary.',
     );
     expect((screen.getByRole('button', { name: 'Fill the scorecard' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('No competency is ticked. The scorecard stays as it is.')).toBeTruthy();

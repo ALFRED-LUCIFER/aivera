@@ -126,6 +126,11 @@ export type MeetingSummaryView = {
   unusual: boolean;
   createdAt: Date;
   proposals: Proposal[];
+  /**
+   * The competencies the interviewer has rated in the draft, ids only (never a rating or note): a recruiter may not
+   * fill them (AIV-P2-106), and the panel says so before anything is ticked.
+   */
+  rated: string[];
 };
 
 const fillInput = z
@@ -138,6 +143,10 @@ const fillInput = z
 const held = (interview: Interview, now: Date) => !['scheduled', 'cancelled'].includes(effectiveStatus(interview, now));
 
 const PENDING: readonly SummaryStatus[] = ['analysing', 'waiting', 'proposed'];
+
+/** The competencies rated in a draft, ids only. */
+const ratedIn = (draft: ScorecardDraft | null) =>
+  draft?.competencies.filter((c) => c.rating).map((c) => c.competencyId) ?? [];
 
 export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
   const { storeFor, summariesFor, now } = ports;
@@ -210,11 +219,14 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
       ctx: WorkspaceContext,
       interviewId: string,
     ): Promise<{ summary: MeetingSummaryView | null } | null> {
-      // Null, not a throw, for an interview that is not found or a member who does not hold its scorecard.
-      const interview = await summaryHolder(ctx, interviewId).catch((error: unknown) => {
-        if (error instanceof InterviewError || error instanceof ForbiddenError) return null;
-        throw error;
-      });
+      // Null, not a throw, for an interview that is not found, a member who may not act on its summary, or a scorecard
+      // already submitted or cancelled, which takes no fill.
+      const interview = await summaryHolder(ctx, interviewId)
+        .then((found) => (draftOpen(found), found))
+        .catch((error: unknown) => {
+          if (error instanceof InterviewError || error instanceof ForbiddenError) return null;
+          throw error;
+        });
       if (!interview) return null;
       const store = summariesFor(ctx.tx);
       const summary = await store.latest(ctx.workspaceId, interviewId);
@@ -226,6 +238,7 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
           unusual: summary.unusual,
           createdAt: summary.createdAt,
           proposals: await store.proposals(ctx.workspaceId, summary.id),
+          rated: ratedIn(await storeFor(ctx.tx).findDraft(ctx.workspaceId, interviewId)),
         },
       };
     },
@@ -234,17 +247,20 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
       ctx: WorkspaceContext,
       summaryId: string,
       competencyIds: readonly string[],
-    ): Promise<ScorecardDraft> {
+    ): Promise<ScorecardDraft | null> {
       const asked = fillInput.parse(competencyIds);
       const { interview, proposals } = await proposed(ctx, summaryId);
       draftOpen(interview);
       const drafts = storeFor(ctx.tx);
       const stored = await drafts.findDraft(ctx.workspaceId, interview.id);
-      // SAFETY: a recruiter fills only what the interviewer has not rated: the interviewer's own word is never replaced.
-      const rated = holdsScorecard(ctx, interview)
-        ? new Set<string>()
-        : new Set(stored?.competencies.filter((c) => c.rating).map((c) => c.competencyId));
-      const ids = asked.filter((id) => !rated.has(id));
+      const holds = holdsScorecard(ctx, interview);
+      // SAFETY: a recruiter never replaces what the interviewer rated: asking to is refused before anything is written,
+      // so the preview the recruiter confirmed is exactly what is filled (AIV-P2-106).
+      const rated = new Set(ratedIn(stored));
+      if (!holds && asked.some((id) => rated.has(id))) throw new InterviewError('competency_rated');
+      const ids = asked;
+      // shortcut: the interviewer's page open meanwhile autosaves its older copy over a recruiter's fill (the draft is
+      // last-write-wins); add a draft revision to saveScorecardDraft if interviewers report lost fills.
       const fills = ids.map((competencyId) => {
         const proposal = proposals.find((p) => p.competencyId === competencyId);
         const rating = proposal && ratingOf(proposal.finding);
@@ -266,7 +282,8 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
         updatedBy: ctx.userId,
         updatedAt: now(),
       });
-      return draft;
+      // SAFETY: the draft is its interviewer's unsubmitted word: only who holds the scorecard gets it back (AIV-P2-106).
+      return holds ? draft : null;
     },
 
     async declineSummaryProposals(ctx: WorkspaceContext, summaryId: string): Promise<void> {
