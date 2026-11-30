@@ -335,6 +335,12 @@ export interface EvidenceContract {
    */
   retryMapping(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<void>;
   /**
+   * Assesses a candidate's evidence for the job again on a person's request, scored or not: queues
+   * `EvidenceMappingRequested.v1` for that candidate and job only (a recorded failure ends too). Admins and recruiters,
+   * on the candidate's job. Audited (`evidence.retried`). Nothing is rejected, advanced or contacted.
+   */
+  reassess(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<void>;
+  /**
    * Each candidate's newest CV parse status and whether mapping their evidence to the job failed for good
    * (AIV-P1-165), in `candidateIds` order: what the ranking and the profile say while a CV is read and assessed. Every
    * role with a grant on the job; a job-scoped member is refused unless every candidate applied to a job they may see.

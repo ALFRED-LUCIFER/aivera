@@ -11,7 +11,7 @@ import { retrySchema, type RetryResult } from '../domain/cvStatus.ts';
 
 /**
  * "Try again" on a CV (AIV-P1-134, AIV-P1-165): reads a failed CV again, or assesses the candidate's evidence for the
- * job again after mapping failed. Evidence authorises it (admins and recruiters) and audits it; a hiring owner or
+ * job again after mapping failed; and a scored row's "Re-assess", which assesses it again while the job runs. Evidence authorises it (admins and recruiters) and audits it; a hiring owner or
  * interviewer gets the 403 page, another workspace's CV is not found, and a CV that is not failed (a second retry
  * included) changes nothing. Logs the opaque ids and the outcome only, never a name or file name.
  */
@@ -24,7 +24,9 @@ export async function retryCv(input: unknown): Promise<RetryResult> {
     result = await inActiveWorkspace((ctx) =>
       target.kind === 'cv'
         ? getEvidence().retryCvParse(ctx, target.sourceId)
-        : getEvidence().retryMapping(ctx, target.candidateId, target.jobId),
+        : target.kind === 'mapping'
+          ? getEvidence().retryMapping(ctx, target.candidateId, target.jobId)
+          : getEvidence().reassess(ctx, target.candidateId, target.jobId),
     );
   } catch (error) {
     unstable_rethrow(error);

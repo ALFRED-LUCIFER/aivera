@@ -10,7 +10,7 @@ const SOURCE = '0190d4a2-0000-7000-8000-0000000000c1';
 const CANDIDATE = '0190d4a2-0000-7000-8000-0000000000a1';
 const JOB = '0190d4a2-0000-7000-9000-000000001031';
 const ctx = {};
-const evidence = vi.hoisted(() => ({ retryCvParse: vi.fn(), retryMapping: vi.fn() }));
+const evidence = vi.hoisted(() => ({ retryCvParse: vi.fn(), retryMapping: vi.fn(), reassess: vi.fn() }));
 vi.mock('@/server/evidence', () => ({ getEvidence: () => evidence }));
 vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: async (fn: (c: object) => unknown) => ({ value: await fn(ctx) }),
@@ -53,7 +53,14 @@ describe('the CV "Try again" action', () => {
     expect(evidence.retryMapping).toHaveBeenCalledWith(ctx, CANDIDATE, JOB);
   });
 
+  it('"Re-assess" on a scored row re-runs that candidate\'s assessment for that job only', async () => {
+    expect(await retryCv({ kind: 'reassess', candidateId: CANDIDATE, jobId: JOB })).toEqual({ ok: true });
+    expect(evidence.reassess).toHaveBeenCalledWith(ctx, CANDIDATE, JOB);
+    expect(evidence.retryMapping).not.toHaveBeenCalled();
+  });
+
   it.each([
+    { kind: 'reassess', candidateId: CANDIDATE },
     { kind: 'cv', sourceId: 'not-a-uuid' },
     { kind: 'cv', sourceId: SOURCE, fileName: 'cv.pdf' },
     { kind: 'mapping', candidateId: CANDIDATE },

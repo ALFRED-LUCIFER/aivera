@@ -129,8 +129,19 @@ export async function loadRanking(jobId: string): Promise<RankingData | 'notFoun
       // Decided here from the member's role, not in the browser (AGENTS.md 1.3).
       const bulkActions = bulkActionsFor(ctx.role, enabledFlags);
       const cvs = await cvsOf(ctx, { jobId, rubricApproved: ranking.status !== 'awaiting_rubric' }, applicants);
+      // "Re-assess" on a scored row: admins and recruiters, as evidence's `reassess` authorises (AGENTS.md 1.3).
+      const mayReassess = ctx.role === 'admin' || ctx.role === 'recruiter';
       if (ranking.status === 'awaiting_rubric')
-        return { applicants, ranking, names: new Map<string, string>(), duplicates, bulkActions, interviews, cvs };
+        return {
+          applicants,
+          ranking,
+          names: new Map<string, string>(),
+          duplicates,
+          bulkActions,
+          interviews,
+          cvs,
+          mayReassess,
+        };
       // Read only after listRanking authorised the job. The ranking is on the approved version; names from another
       // version are never shown against it.
       const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, jobId);
@@ -144,10 +155,10 @@ export async function loadRanking(jobId: string): Promise<RankingData | 'notFoun
             .filter((p) => p.status === 'ready')
             .map(({ id, name, candidateIds }) => ({ id, name, candidateIds }))
         : [];
-      return { applicants, ranking, names, duplicates, bulkActions, packs, interviews, cvs };
+      return { applicants, ranking, names, duplicates, bulkActions, packs, interviews, cvs, mayReassess };
     });
     if (!result) return null;
-    const { applicants, ranking, names, duplicates, bulkActions, interviews, cvs } = result.value;
+    const { applicants, ranking, names, duplicates, bulkActions, interviews, cvs, mayReassess } = result.value;
     const packs = 'packs' in result.value ? result.value.packs : [];
     const inPack = new Set(packs.flatMap((p) => p.candidateIds));
     const ranked = ranking.status === 'ranked' ? ranking.rows : [];
@@ -165,7 +176,12 @@ export async function loadRanking(jobId: string): Promise<RankingData | 'notFoun
       awaitingRubric: ranking.status === 'awaiting_rubric',
       rows: toCandidateRows(applicants, ranked, (id) => names.get(id), duplicates).map((row) => {
         const cv = row.score ? undefined : cvs.get(row.personId);
-        return withInterview({ ...row, ...(inPack.has(row.personId) && { inPack: true as const }), ...cv }, interviews);
+        const reassess =
+          row.score && mayReassess ? { reassess: { kind: 'reassess' as const, candidateId: row.personId, jobId } } : {};
+        return withInterview(
+          { ...row, ...(inPack.has(row.personId) && { inPack: true as const }), ...cv, ...reassess },
+          interviews,
+        );
       }),
       bulkActions,
       ...(bulkActions.includes('addToPack') && { packs }),

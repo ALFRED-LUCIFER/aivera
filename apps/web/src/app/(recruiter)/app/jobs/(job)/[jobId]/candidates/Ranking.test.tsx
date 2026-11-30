@@ -902,6 +902,28 @@ describe('Feature: CV reading status (AIV-P1-165 §7)', () => {
     expect(fake.refresh).toHaveBeenCalled();
   });
 
+  // mutation check: set `queued` on every result, not only an ok one -> this test failed (a refusal said "Assessing")
+  it('"Re-assess" on a scored row re-runs that candidate for the job, says so and keeps refreshing (owner, 30 Nov)', async () => {
+    const reassess = { kind: 'reassess' as const, candidateId: 'p1', jobId: JOB };
+    const rows = [{ ...nine[0], reassess } as CandidateRow, nine[1] as CandidateRow];
+    fake.retry.mockResolvedValueOnce({ ok: false, error: 'refused' });
+    showRanking(rows);
+    // Only the row the server gave the action offers it.
+    expect(screen.queryByRole('button', { name: "Re-assess Arjun Menon's evidence" })).toBeNull();
+    const button = screen.getByRole('button', { name: "Re-assess Sara Al Qahtani's evidence" });
+    await userEvent.click(button);
+    expect(fake.retry).toHaveBeenCalledWith(reassess);
+    expect(screen.getByText('This could not be re-assessed. Reload the page.')).toBeTruthy();
+    expect(screen.queryByText(/^Assessing the evidence again/)).toBeNull();
+
+    fake.retry.mockResolvedValueOnce({ ok: true });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByText(/^Assessing the evidence again/)).toBeTruthy();
+    // The score stays where it was until the new assessment lands.
+    expect(screen.getByText(/68 of 100/)).toBeTruthy();
+  });
+
   // mutation check: useLiveRefresh(true) -> this test failed (refreshed with nothing in progress); useLiveRefresh(false) ->
   // this test failed (no refresh)
   it('refreshes itself every few seconds while any CV is read or assessed, and stops when none is', () => {

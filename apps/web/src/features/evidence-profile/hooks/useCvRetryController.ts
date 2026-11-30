@@ -17,9 +17,13 @@ export function useCvRetryController(): CvRetryView {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [problem, setProblem] = useState<{ key: string; error: 'refused' | 'failed' } | null>(null);
+  const [queued, setQueued] = useState<string | null>(null);
+  // A scored row stays scored while it is re-assessed, so nothing else keeps the page refreshing for its new score.
+  useLiveRefresh(queued !== null);
   return {
     pending,
     problemFor: (target) => (problem?.key === retryKey(target) ? problem.error : null),
+    queuedFor: (target) => queued === retryKey(target),
     onRetry: (target) =>
       start(async () => {
         // A throw would reach the error boundary and take the page with it.
@@ -28,6 +32,7 @@ export function useCvRetryController(): CvRetryView {
         setProblem(
           result.ok ? null : { key: retryKey(target), error: result.error === 'refused' ? 'refused' : 'failed' },
         );
+        setQueued(result.ok && target.kind === 'reassess' ? retryKey(target) : null);
         router.refresh();
       }),
   };

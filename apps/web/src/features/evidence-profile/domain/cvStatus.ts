@@ -16,10 +16,14 @@ export type CvState =
   | 'noCv'
   | 'afterApproval';
 
-/** What "Try again" re-runs: the CV's read (AIV-P1-134) or the candidate's assessment for the job. Opaque ids only. */
+/**
+ * What "Try again" re-runs: the CV's read (AIV-P1-134) or the candidate's failed assessment for the job; or what a
+ * scored row's "Re-assess" re-runs: the candidate's assessment for the job. Opaque ids only.
+ */
 export const retrySchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('cv'), sourceId: z.uuid() }),
   z.strictObject({ kind: z.literal('mapping'), candidateId: z.uuid(), jobId: z.uuid() }),
+  z.strictObject({ kind: z.literal('reassess'), candidateId: z.uuid(), jobId: z.uuid() }),
 ]);
 export type RetryTarget = z.infer<typeof retrySchema>;
 export type RetryResult = { ok: true } | { ok: false; error: 'invalid' | 'refused' | 'failed' };
@@ -29,12 +33,14 @@ export type CvRetryView = {
   pending: boolean;
   /** The last retry's refusal or failure, for that CV only. */
   problemFor(target: RetryTarget): 'refused' | 'failed' | null;
+  /** A scored row's "Re-assess" went through: the row says so while the page refreshes for the new score. */
+  queuedFor(target: RetryTarget): boolean;
   onRetry(target: RetryTarget): void;
 };
 
 /** One key per CV and job a retry is for, so a problem shows beside its own row only. */
 export const retryKey = (target: RetryTarget) =>
-  target.kind === 'cv' ? target.sourceId : `${target.candidateId}:${target.jobId}`;
+  target.kind === 'cv' ? target.sourceId : `${target.kind}:${target.candidateId}:${target.jobId}`;
 
 /** A not-yet-scored candidate's CV: its state and, for an admin or recruiter, what "Try again" re-runs. */
 export type CvView = { state: CvState; retry: RetryTarget | null };

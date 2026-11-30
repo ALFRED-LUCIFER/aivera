@@ -99,6 +99,8 @@ import { StageLine } from './StageLine.tsx';
 //   claims, and the intro states that rule (AIV-P1-165 §9; owner decision (a), 28 Nov: claims still count zero): the artboard draws no such state;
 // - no Credalent assistant panel: the assistant is AIV-P2-028 (#142);
 // - admins and recruiters see a row's duplicates under the name (AIV-P1-018; deviations in DuplicateActions.tsx).
+// - admins and recruiters get a secondary "Re-assess" under a scored row's score (AIV-P1-201, owner request 30 Nov 2026),
+//   which the artboard does not draw; the row keeps its score and says it is being assessed again.
 
 export type RankingTableView =
   | { status: 'loading' }

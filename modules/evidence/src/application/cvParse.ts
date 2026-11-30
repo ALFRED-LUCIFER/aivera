@@ -213,6 +213,25 @@ export function cvParseUseCases(
       });
     },
 
+    /**
+     * A person asks for a candidate's evidence to be assessed again for the job while the job runs: queues
+     * `EvidenceMappingRequested.v1` for that candidate and job only, ending a recorded failure too. The new mapping
+     * re-scores through `EvidenceMapped.v1`, and a changed score is audited there. Audited as the last statement.
+     */
+    // shortcut: no approved-rubric check here; the mapping stores nothing without one, and the ranking offers this only
+    // on rows scored on the approved version. Read the rubric here if another caller offers it before approval.
+    async reassess(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<void> {
+      await authorize(ctx, 'candidate.create', (await candidateJob(ctx, candidateId, jobId)) ?? undefined);
+      const failed = await mappingStoreFor(ctx.tx).clearFailure(ctx.workspaceId, candidateId, jobId);
+      await publishMappingRequested(ctx.tx, { workspaceId: ctx.workspaceId, candidateId, jobId }, now());
+      await audit(ctx, {
+        action: 'evidence.retried',
+        subject: { type: 'candidate', id: candidateId },
+        before: { status: failed ? 'mapping_failed' : 'mapped' },
+        after: { status: 'pending', jobId },
+      });
+    },
+
     /** Each of the job's candidates' CV status (AIV-P1-165); a job-scoped member is checked on each candidate's job. */
     async listCvStatuses(ctx: WorkspaceContext, jobId: string, candidateIds: string[]): Promise<CvStatusView[]> {
       if (JOB_SCOPED_ROLES.includes(ctx.role))

@@ -251,6 +251,33 @@ test('Scenario: "Try again" on a failed CV, by keyboard, reads that CV again', a
   await expect(table(page).getByRole('button', { name: /^Try again for / })).toHaveCount(1);
 });
 
+test('Scenario: "Re-assess" on a scored row, by keyboard, queues a new assessment for that candidate only', async ({
+  page,
+}) => {
+  await openRanking(page);
+  // Only Sara and Daniel (scored by the refresh scenario) are scored; an admin gets the action on each.
+  await expect(table(page).getByRole('button', { name: /^Re-assess / })).toHaveCount(2);
+  await row(page, 'Sara Al Qahtani').getByRole('button', { name: "Re-assess Sara Al Qahtani's evidence" }).focus();
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'Sara Al Qahtani').getByText(/^Assessing the evidence again/)).toBeVisible();
+  // Her score stays until a new assessment lands; no worker runs here.
+  await expect(row(page, 'Sara Al Qahtani').getByRole('img', { name: /backed by evidence/ })).toBeVisible();
+
+  const db = createDb(databaseUrl, { max: 1 });
+  try {
+    const queued = await createWorkspaces(db, createAudit(db)).withWorkspace(
+      { userId: creatorId },
+      workspaceId,
+      (ctx) =>
+        ctx.tx.execute(sql`select payload->>'candidateId' as candidate from evidence.outbox
+          where type = 'EvidenceMappingRequested.v1' and payload->>'jobId' = ${jobId}`),
+    );
+    expect(queued.map((r) => r['candidate'])).toEqual([ids['Sara']]);
+  } finally {
+    await db.$client.end();
+  }
+});
+
 for (const theme of themes) {
   test(`Scenario: the profile of a CV the content filter refused says to read it, with no retry; axe (${theme})`, async ({
     page,
