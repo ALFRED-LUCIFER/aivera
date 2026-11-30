@@ -10,10 +10,10 @@ sources:
   - id: S1
     kind: document
     text: |-
-      Work meets the need on competencies holding 40% of the weight.
-      LLM systems in production, 25% of the weight, needs level 4: submitted work shows level 4, which meets the need.
+      Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 40%, so the need is met on 40% in all.
+      LLM systems in production, 25% of the weight, needs level 4: the Round 1 interview shows level 4, which meets the need; no work has been inspected for it.
       Retrieval and evaluation, 20% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
-      Python services, 15% of the weight, needs level 3: submitted work shows level 3, which meets the need; claims would take it to level 4.
+      Python services, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; claims would take it to level 4; no work has been inspected for it.
       Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
       Product judgement, 15% of the weight, needs level 3: no evidence yet.
       Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet.

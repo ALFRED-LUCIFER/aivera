@@ -101,8 +101,9 @@ type Competency = Pick<
 /**
  * The facts source and the excerpts for one member, from their snapshot's competencies, the rubric's names by id and
  * the candidate's evidence for the job. The facts give, heaviest first, each competency's weight, the level the job
- * needs and what shows it (independently checked work, submitted work, a claim, or nothing yet), and the share of the
- * weight the work meets the need on, which the recommendation follows.
+ * needs and what shows it (independently checked work, submitted work, the Round 1 interview alone, a claim, or nothing
+ * yet), and the share of the weight the work meets the need on and, apart, the share the interview alone meets it on:
+ * together, the share the recommendation follows (AIV-P2-093).
  */
 export function sourcesOf(
   competencies: readonly Competency[],
@@ -111,27 +112,49 @@ export function sourcesOf(
 ): SummarySource[] {
   const byId = new Map(evidence.map((item) => [item.id, item]));
   const heaviest = competencies.toSorted((a, b) => b.weightPercent - a.weightPercent);
+  // A proven id may be an interview's (AIV-P1-117), not an item, or an interview note: neither is inspected work.
+  const workOf = (c: Competency) =>
+    c.proven.itemIds.flatMap((id) => byId.get(id) ?? []).filter((item) => !isNote(item));
+  const interviewOnly = heaviest.filter((c) => c.proven.level > 0 && workOf(c).length === 0);
+  const byInterview = share(interviewOnly);
   const lines = [
-    `Work meets the need on competencies holding ${share(heaviest)}% of the weight.`,
+    `Work meets the need on competencies holding ${share(heaviest) - byInterview}% of the weight${byInterview > 0 ? `; the Round 1 interview alone meets it on another ${byInterview}%, so the need is met on ${share(heaviest)}% in all` : ''}.`,
     ...heaviest.map((c) => {
       const head = `${names.get(c.competencyId) ?? 'An unnamed competency'}, ${c.weightPercent}% of the weight, needs level ${c.levelNeeded}: `;
       if (c.proven.level > 0) {
-        const checked = c.proven.itemIds.some((id) => byId.get(id)?.provenance === 'corroborated');
+        const work = workOf(c);
+        // AGENTS.md 1.6: a level the interview alone backs is never called work, and says what was not inspected.
+        const shownBy =
+          work.length === 0
+            ? 'the Round 1 interview'
+            : work.some((item) => item.provenance === 'corroborated')
+              ? 'independently checked work'
+              : 'submitted work';
         const claims = c.claimedLevel > c.proven.level ? `; claims would take it to level ${c.claimedLevel}` : '';
-        return `${head}${checked ? 'independently checked' : 'submitted'} work shows level ${c.proven.level}, ${meetsNeed(c) ? 'which meets the need' : 'short of the need'}${claims}.`;
+        const limit = work.length === 0 ? '; no work has been inspected for it' : '';
+        return `${head}${shownBy} shows level ${c.proven.level}, ${meetsNeed(c) ? 'which meets the need' : 'short of the need'}${claims}${limit}.`;
       }
       return c.claimedLevel > 0
         ? `${head}a claim with nothing to inspect, level ${c.claimedLevel} if it holds.`
         : `${head}no evidence yet.`;
     }),
   ];
-  // An id on a proven level may be an interview's (AIV-P1-117), not an item: only items with an excerpt are sources.
   const work = [...new Set(heaviest.flatMap((c) => [...c.proven.itemIds, ...c.claimItemIds]))]
     .flatMap((id) => byId.get(id) ?? [])
     .filter((item) => !isNote(item))
     .slice(0, MAX_WORK);
-  // The evidence is oldest first: the latest notes are the last.
-  const notes = evidence.filter(isNote).slice(-MAX_NOTES);
+  // The notes behind a level the interview alone backs come first, then the latest; oldest first within the bound.
+  const allNotes = evidence.filter(isNote);
+  const behind = new Set(interviewOnly.map((c) => c.competencyId));
+  const kept = new Set(
+    [
+      ...new Set([
+        ...allNotes.filter((note) => note.competencies.some((l) => behind.has(l.competencyId))).toReversed(),
+        ...allNotes.toReversed(),
+      ]),
+    ].slice(0, MAX_NOTES),
+  );
+  const notes = allNotes.filter((note) => kept.has(note));
   const items = [...work, ...notes].map((item) => ({
     id: item.id,
     label: item.source.label,
