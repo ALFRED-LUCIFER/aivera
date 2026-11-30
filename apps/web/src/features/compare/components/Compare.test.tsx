@@ -238,6 +238,8 @@ describe('Scenario: The print view is a clean, safe hand-off', () => {
 describe('Scenario: One candidate', () => {
   it('asks for 2 to 10 candidates and offers "Change selection", with no comparison', () => {
     show({ ...base, status: 'tooFew' });
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toContain('Jobs');
     expect(screen.getByText('Choose 2 to 10 candidates to compare')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Change selection' })).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
@@ -253,6 +255,12 @@ describe('Scenario: Candidates from another job', () => {
 });
 
 describe('the page while it loads or fails', () => {
+  it('draws the shared header while loading (AIV-P1-202)', () => {
+    show({ status: 'loading' });
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Jobs');
+  });
+
   it('announces loading, and offers a retry on an error without showing the error', async () => {
     const onRetry = vi.fn();
     show({ status: 'error', onRetry });

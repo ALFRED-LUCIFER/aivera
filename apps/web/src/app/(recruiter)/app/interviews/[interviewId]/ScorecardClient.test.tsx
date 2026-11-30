@@ -844,4 +844,14 @@ describe('the page while it loads (AIV-P1-202)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Interview scorecard' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Interviews');
   });
+
+  it('draws it when the read fails too', () => {
+    render(
+      <IntlProvider {...intl}>
+        <Scorecard view={{ status: 'error', onRetry: vi.fn() }} />
+      </IntlProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Interview scorecard' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Interviews');
+  });
 });

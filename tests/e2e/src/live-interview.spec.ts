@@ -12,8 +12,8 @@ import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
 import { expectAccessible, themes } from './gallery.ts';
-import { approvedWorkspace } from './workspaces.ts';
 import { expectSharedHeader } from './pageHeader.ts';
+import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-196, a step of J3: the live interview page. A workspace of its own, so the drafts these tests save touch no
 // interview another spec reads: a Senior AI Engineer job with an approved scoring guide of two competencies, and Daniel

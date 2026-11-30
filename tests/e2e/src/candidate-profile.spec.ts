@@ -10,8 +10,8 @@ import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
 import { css, expectAccessible, themes } from './gallery.ts';
-import { approvedWorkspace } from './workspaces.ts';
 import { expectSharedHeader } from './pageHeader.ts';
+import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-043, a step of J2: the top of the candidate evidence profile. AP's workspace "Demo" (seed.ts) ranks Sara Al
 // Qahtani first of eight on Senior AI Engineer, 68 up to 84, with two competencies resting on claims; the harness has no

@@ -8,8 +8,8 @@ import { sql } from 'drizzle-orm';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expectAccessible, themes } from './gallery.ts';
-import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 import { expectSharedHeader } from './pageHeader.ts';
+import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
 // AIV-P1-011: AP's workspace "Demo" (seed.ts). Senior AI Engineer was added 3 Nov and has version 2 approved; Senior
 // Product Designer has a draft. Assessment, interviews and packs are not built yet, so those stages are not started.

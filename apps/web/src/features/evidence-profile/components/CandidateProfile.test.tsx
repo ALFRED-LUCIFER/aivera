@@ -245,6 +245,8 @@ describe('CandidateProfile states', () => {
     const onRetry = vi.fn();
     show({ status: 'error', onRetry });
     expect(screen.getByRole('alert').textContent).toContain('We could not load this candidate. Try again.');
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Candidates');
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
