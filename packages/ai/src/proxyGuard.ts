@@ -6,15 +6,17 @@
 import { fold, matchesFolded } from './fold.ts';
 
 // shortcut: English keyword lists, not a classifier; they also catch a work line that names one ("build the university
-// admissions portal") and drop what rests on it (the safe side: a lost competency, and the left-out notice shown).
-// Extend them when a live eval or a pilot description shows a miss.
+// admissions portal", "Tier 1 support", "graduate hiring") and drop what rests on it (the safe side: a lost competency,
+// and the left-out notice shown). A description that only mentions one ("we have served banks for 15 years") also
+// shows the left-out notice though nothing was left out. Extend or narrow them when a live eval or a pilot shows a miss.
 const PEDIGREE =
   /\b(ph\.?d|doctorate|bachelor'?s?|masters? (degree|in)|master's|degree (in|from)|mba|graduates?|graduated|alumni|universit(y|ies)|college|institutes?|iit|ivy league|top[- ]tier|tier[- ]?(1|one)|product[- ](company|companies|firm|based)|mncs?|multinationals?|big tech|faang|fortune 500|ex-[a-z]+)\b/i;
 // A number of years: "5+ years", "3-5 yrs", "eight years". Any other number ("deals above AED 1 million") is work.
 const YEARS =
   /\b(\d+(\.\d+)?\s*\+?\s*((-|to)\s*\d+\s*\+?\s*)?|(one|two|three|four|five|six|seven|eight|nine|ten|several|many)\+?\s+)(years?|yrs?)\b/i;
 // A name that is an area's "experience" ("Frontend experience"), not work; "user experience" is a skill.
-const EXPERIENCE_NAME = /(?<!\b(user|customer|developer|guest|patient|employee)\s+)\bexperience\W*$/i;
+const EXPERIENCE_NAME =
+  /(?<!\b(user|customer|developer|guest|patient|employee|candidate|checkout|onboarding)\s+)\bexperience\W*$/i;
 
 // What a years line holds besides the years and the skill it names.
 const FILLER =
@@ -22,9 +24,21 @@ const FILLER =
 
 const pedigree = (text: string) => matchesFolded(PEDIGREE, text);
 const years = (text: string) => matchesFolded(YEARS, text);
-/** A years line that names no skill ("5+ years experience."): a duration on its own. */
-const yearsOnly = (quote: string) =>
-  years(quote) && !/\p{L}/u.test(fold(quote).replace(new RegExp(YEARS.source, 'gi'), '').replace(FILLER, ''));
+const wordsOf = (text: string) =>
+  fold(text)
+    .toLowerCase()
+    .match(/\p{L}[\p{L}\p{N}+#]*(?:[.-][\p{L}\p{N}+#]+)*/gu) ?? [];
+/**
+ * A years line that names no skill of the item citing it: "5+ years experience." or "5 years in a similar role." backs
+ * nothing; "Minimum 5 years of experience in Kubernetes." backs "Kubernetes operations".
+ */
+const yearsOnly = (quote: string, name: string) => {
+  if (!years(quote)) return false;
+  const named = new Set(wordsOf(name));
+  return !wordsOf(fold(quote).replace(new RegExp(YEARS.source, 'gi'), '').replace(FILLER, '')).some((w) =>
+    named.has(w),
+  );
+};
 
 type Item = { name: string; evidenceExpected: string; why?: string; citations: readonly { quote: string }[] };
 type Draft<C extends Item, S extends Item> = {
@@ -42,7 +56,7 @@ export const PROXY_LEFT_OUT =
 function withoutProxy<I extends Item>(item: I): I | null {
   const words = [item.name, item.evidenceExpected, item.why ?? ''];
   if (words.some((w) => pedigree(w) || years(w)) || matchesFolded(EXPERIENCE_NAME, item.name)) return null;
-  const notProxy = item.citations.filter((c) => !pedigree(c.quote) && !yearsOnly(c.quote));
+  const notProxy = item.citations.filter((c) => !pedigree(c.quote) && !yearsOnly(c.quote, item.name));
   // A years line may give the skill it names when nothing else does; beside a work line, the work line backs it.
   const work = notProxy.filter((c) => !years(c.quote));
   const citations = work.length ? work : notProxy;

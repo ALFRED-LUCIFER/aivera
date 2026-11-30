@@ -126,6 +126,23 @@ describe('Scenario: Years never set the level, and a years line is never a compe
   });
 });
 
+describe('Scenario: A years line backs only the skill it names', () => {
+  // SAFETY: mutation check: yearsOnly made to ignore the item's name (any leftover word backs it) -> these failed (kept)
+  it.each([
+    ['Sales', '5+ years in a fast-paced startup.'],
+    ['Mobile', '5 years experience in a similar role.'],
+  ])('drops "%s" citing only "%s"', (name, quote) => {
+    const { draft: kept } = draftWithoutProxies(draft([item(name, 'Work they shipped', quote)]), quote);
+    expect(kept.competencies).toEqual([]);
+  });
+
+  it('shows the left-out notice for a description that only mentions years (the shortcut, pinned)', () => {
+    const line = 'We have served banks for 15 years. You will build Java services for card payments.';
+    const { draft: kept, dropped } = draftWithoutProxies(draft([java]), line);
+    expect([kept.competencies, dropped, kept.refused]).toEqual([[java], 0, true]);
+  });
+});
+
 describe('Scenario: The guard drops only what it must', () => {
   it.each([
     [

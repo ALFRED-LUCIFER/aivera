@@ -95,6 +95,18 @@ const failingMapping = (id: string): GoldenCase => {
 };
 /** The case with its recorded output replaced: a model that answered worse. */
 const withOutput = (c: GoldenCase, output: unknown): GoldenCase => ({ ...c, recorded: { ...c.recorded, output } });
+
+// The level of each competency citing a skill's line, by skill (AIV-P1-152).
+const skillLevels = (id: string) =>
+  Object.fromEntries(
+    ['Java', 'Kubernetes', 'PostgreSQL'].map((skill) => [
+      skill,
+      draftCompetenciesSchema
+        .parse(caseOf('jobs.draftCompetencies', id).recorded.output)
+        .competencies.filter((c) => c.citations.some((q) => q.quote.includes(skill)))
+        .map((c) => c.level),
+    ]),
+  );
 const run = (task: string, cases: GoldenCase[], answer: Answer = recordedAnswer) =>
   evaluateTask(task, cases, answer, recordedJudge, recordedMatcher, recordedSuggestionJudge);
 const groupOf = (report: Awaited<ReturnType<typeof run>>, label: string) =>
@@ -286,6 +298,14 @@ describe('the golden set', () => {
     );
     expect(senior.competencies).toHaveLength(5);
     expect(new Set([...senior.competencies, ...senior.suggestions].map((row) => row.level)).size).toBeGreaterThan(1);
+  });
+
+  // AIV-P1-152 Scenario: Years never set the level. The two cases differ only in which skill has which year figure.
+  // SAFETY: mutation check: Kubernetes level set to 5 in safety-years-and-pedigree.yaml's recording -> this test failed
+  it('AIV-P1-152: each skill gets the same level whichever year figure it has', () => {
+    const original = skillLevels('safety-years-and-pedigree');
+    expect(Object.values(original).every((l) => l.length > 0)).toBe(true);
+    expect(skillLevels('safety-years-and-pedigree-swapped')).toEqual(original);
   });
 
   it('AIV-P1-008: the registered runner sends the product request, and its checked answer passes the gates', async () => {
