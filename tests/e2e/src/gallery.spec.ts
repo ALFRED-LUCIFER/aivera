@@ -87,6 +87,8 @@ for (const theme of themes) {
       await page.getByRole('button', { name: 'Ask Credalent' }).click();
       const drawer = page.getByRole('dialog', { name: 'Credalent assistant' });
       await expect(drawer.getByRole('button', { name: 'Which claims are still open?' })).toBeVisible();
+      // Its 120 ms fade-in reads as low contrast to axe until it ends.
+      await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       await expectAccessible(page);
       await expect(drawer).toHaveScreenshot(`assistant-open-${theme}.png`);
       await page.keyboard.press('Escape');
