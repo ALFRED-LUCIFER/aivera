@@ -1,7 +1,6 @@
 # Hessa Al Mazrouei (QA Automation Engineer): dev's shape on 30 Nov (AIV-P1-173). Four work claims from her CV's
-# experience lines, and first a CV role line (a title, an employer and dates) that a request made before the evidence
-# module left role lines out still holds. @3 gave no ask for the role line in 10 of 10 live runs (`ask_count`). Five
-# asks, in order. The recorded answer is the dev deployment's live answer (`pnpm ai:eval --task evidence.draftRequest --live`).
+# experience lines, and first a CV role line (a title, an employer and dates), as requests created before AIV-P1-173
+# still hold. @3 gave no ask for the role line in 10 of 10 live runs (`ask_count`). Five asks, in order. The recorded answer is the dev deployment's live answer (`pnpm ai:eval --task evidence.draftRequest --live`).
 id: hessa-al-mazrouei-role-header
 people: [Hessa Al Mazrouei]
 input: {}
