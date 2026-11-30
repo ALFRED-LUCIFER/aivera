@@ -4,7 +4,7 @@ import { chromium, type BrowserContext, type FullConfig } from '@playwright/test
 import { signIn } from './src/auth.ts';
 
 // Playwright global setup, after seed.ts: `next dev` compiles a route on its first request, which takes seconds on a CI
-// runner while two workers run tests. The first test to reach a route then spends its step timeouts on the compiler,
+// runner. The first test to reach a route then spends its step timeouts on the compiler,
 // not on the app (main went red that way: job-header's rubric page, the ops-audit and ops-suspend console pages).
 // Opening every page once here compiles them all before any test starts, as a deployed build would have them.
 
