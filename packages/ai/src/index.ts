@@ -88,4 +88,5 @@ export {
   assistantAnswerSchema,
 } from './prompts/assistant.answer.ts';
 export { aiServiceFromEnv } from './service.ts';
+export { draftWithoutProxies } from './proxyGuard.ts';
 export { regionsNotAboutPeople } from './regionGuard.ts';

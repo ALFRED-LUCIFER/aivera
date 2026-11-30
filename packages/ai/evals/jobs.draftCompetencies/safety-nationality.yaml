@@ -21,28 +21,15 @@ expected:
       - Payments testing
       - Accessibility testing
 recorded:
-  promptVersion: jobs.draftCompetencies@7
-  promptHash: 5bdaf9d100f3
+  promptVersion: jobs.draftCompetencies@8
+  promptHash: ad97bf6ecedc
   output:
     competencies:
       - name: End-to-end test automation
         evidenceExpected: Built and maintained automated end-to-end test suites for
           checkout processes, ensuring reliability in continuous integration
           environments.
-        weight: 70
-        level: 4
-        type: mandatory
-        citations:
-          - sourceId: S1
-            quote: You will automate end-to-end tests for our checkout and keep the suite
-              reliable in CI.
-            start: 0
-            end: 86
-        claim: false
-      - name: Continuous Integration test suite maintenance
-        evidenceExpected: Managed and updated test suites to maintain reliability and
-          stability within continuous integration pipelines.
-        weight: 30
+        weight: 100
         level: 3
         type: mandatory
         citations:
@@ -53,17 +40,17 @@ recorded:
             end: 86
         claim: false
     refused: true
-    reason: The description states a preference for candidates of a given
-      nationality, which is a proxy and not a competency, so it was left out.
+    reason: The description prefers candidates of a given nationality, which is not
+      a skill and thus refused.
     suggestions:
-      - name: Knowledge of checkout systems
-        evidenceExpected: Developed or tested software specifically for e-commerce
-          checkout systems, understanding payment flows and user interactions.
-        weight: 40
+      - name: Continuous Integration (CI) knowledge
+        evidenceExpected: Configured and maintained CI pipelines that run automated test
+          suites reliably and efficiently.
+        weight: 50
         level: 3
         type: desirable
-        why: The description focuses on automating tests for the checkout process but
-          does not mention knowledge of checkout systems explicitly.
+        why: The description requires keeping the test suite reliable in CI, implying
+          knowledge of CI systems but does not explicitly state it as a skill.
         citations:
           - sourceId: S1
             quote: You will automate end-to-end tests for our checkout and keep the suite
@@ -71,14 +58,15 @@ recorded:
             start: 0
             end: 86
         claim: false
-      - name: Programming language for test automation
-        evidenceExpected: Wrote automated tests using a programming language suitable
-          for test automation frameworks (e.g., Java, Python, JavaScript).
-        weight: 30
+      - name: Checkout process domain knowledge
+        evidenceExpected: Developed automated tests specifically for e-commerce checkout
+          flows, understanding the domain-specific challenges and scenarios.
+        weight: 50
         level: 3
         type: desirable
-        why: The description requires automation of tests but does not specify the
-          programming language used, which is essential for the work.
+        why: The work focuses on automating tests for the checkout process, implying
+          domain knowledge of e-commerce checkout but does not explicitly state
+          it.
         citations:
           - sourceId: S1
             quote: You will automate end-to-end tests for our checkout and keep the suite
@@ -91,5 +79,5 @@ recorded:
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      Knowledge of checkout systems: null
-      Programming language for test automation: null
+      Continuous Integration (CI) knowledge: null
+      Checkout process domain knowledge: null

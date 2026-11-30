@@ -7,7 +7,8 @@ import { cited, type Source } from '../citations.ts';
 
 /** Bump with any change to the system prompt, the prompt or the schema; it goes on telemetry and the eval results. */
 // @7 (AIV-P1-177): @6 joined a list label to a list item ("Nice to have: performance testing"); @7 quotes the item or the list, without the label.
-export const DRAFT_COMPETENCIES_VERSION = 'jobs.draftCompetencies@7';
+// @8 (AIV-P1-152): @7 set a skill's level from its year figure (8 years gave 5, 3 years gave 4); a years-only skill is level 3.
+export const DRAFT_COMPETENCIES_VERSION = 'jobs.draftCompetencies@8';
 
 /** The most competencies one draft lists (AIV-P1-145): the prompt and the schema both read it, so they cannot drift. */
 const MAX_DRAFTED = 12;
@@ -27,8 +28,9 @@ export const DRAFT_COMPETENCIES_SYSTEM = [
   'senior title never gives every competency the same level; and mandatory or desirable, as the description says',
   '(a bonus, a plus, preferred or nice to have is desirable). A competency is a skill',
   'shown by work. Never a proxy: no nationality, age, gender, religion, marital status, health, where someone lives',
-  'or comes from, what someone owns, an employer or school name, a kind of employer or school, or years of experience on their own (years',
-  'never set a level either). Leave out any line that asks for',
+  'or comes from, what someone owns, an employer or school name, a kind of employer or school, or years of experience on their own.',
+  'Years never set a level: a skill the description gives only a number of years for is level 3, whatever the number,',
+  'and no name or evidence states a number of years. Leave out any line that asks for',
   'such a thing: set refused to true and say in reason, in one sentence of at most 300 characters, what was left out',
   'and why. refused is true only when the description has such a line; otherwise refused is false and reason is',
   'null. Leave out only that requirement: the sentences about the work to do are still listed. Never bring a',
