@@ -159,7 +159,7 @@ test('Scenario: A rating and note on the live page are on the scorecard after "E
 });
 
 // AIV-P1-197: the meeting link, added from the Interviews row by the workspace's creator (an admin), opens the call in
-// Teams beside the live page; in light, then dark (the second run changes the saved link). After the tests above,
+// Teams beside the live page; in light, then dark (the second run goes through "Change meeting link"). After the tests above,
 // which expect no link yet.
 for (const theme of themes) {
   test(`Scenario: A Teams link added on the Interviews row opens the call from the live page (${theme})`, async ({
@@ -208,6 +208,7 @@ test('Scenario: A Zoom link given in the schedule dialog opens the call in Zoom'
   await dialog.getByLabel('Date').fill(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
   await dialog.getByLabel('Time (Asia/Dubai)').fill('11:00');
   await dialog.getByLabel('Meeting link (optional)').fill(ZOOM);
+  await expectAccessible(page);
   await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(page.getByText('Scheduled. Nobody has been contacted.')).toBeVisible();
   await page.goto(`/app/interviews/${toScheduleId}/live`);

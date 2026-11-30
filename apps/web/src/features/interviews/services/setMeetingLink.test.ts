@@ -45,6 +45,14 @@ describe('the meeting link action', () => {
     expect(interviews.setMeetingLink).not.toHaveBeenCalled();
   });
 
+  it('refuses an over-long link at the boundary, without calling the module', async () => {
+    expect(await setMeetingLink({ interviewId: INTERVIEW, url: 'x'.repeat(2002) })).toEqual({
+      ok: false,
+      error: 'refused',
+    });
+    expect(interviews.setMeetingLink).not.toHaveBeenCalled();
+  });
+
   it('says a malformed id failed, not that the link is wrong', async () => {
     expect(await setMeetingLink({ interviewId: 'not-an-id', url: null })).toEqual({ ok: false, error: 'failed' });
   });

@@ -115,7 +115,7 @@ export function LiveInterview({ view, scorecardHref }: { view: Ready; scorecardH
                 ) : (
                   <p className="max-w-[44ch] text-center text-body text-text-2">
                     {view.meetingTool
-                      ? // SAFETY: a viewer who may not see the link learns only that one is saved (AIV-P1-197).
+                      ? // The server withholds the link from this viewer (AIV-P1-197); only the tool's name is shown.
                         t('scorecard.linkSaved', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })
                       : t('scorecard.live.callEmpty')}
                   </p>
