@@ -100,17 +100,25 @@ export function LiveInterview({ view, scorecardHref }: { view: Ready; scorecardH
               <div className="grid aspect-video place-items-center rounded-control border border-dashed border-border-strong bg-surface-subtle p-6">
                 {view.meetingUrl && view.meetingTool ? (
                   // The call runs in the customer's own meeting software, in its own window (ADR-019).
-                  <a
-                    href={view.meetingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={buttonClassName('secondary')}
-                  >
-                    {t('scorecard.live.join', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })}
-                    <span className="sr-only"> {t('scorecard.live.newWindow')}</span>
-                  </a>
+                  <div className="flex flex-col items-center gap-2 text-center">
+                    <a
+                      href={view.meetingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonClassName('secondary')}
+                    >
+                      {t('scorecard.live.join', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })}
+                      <span className="sr-only"> {t('scorecard.live.newWindow')}</span>
+                    </a>
+                    <p className="max-w-[44ch] text-meta text-text-2">{t('scorecard.live.ownWindow')}</p>
+                  </div>
                 ) : (
-                  <p className="max-w-[44ch] text-center text-body text-text-2">{t('scorecard.live.callEmpty')}</p>
+                  <p className="max-w-[44ch] text-center text-body text-text-2">
+                    {view.meetingTool
+                      ? // SAFETY: a viewer who may not see the link learns only that one is saved (AIV-P1-197).
+                        t('scorecard.linkSaved', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })
+                      : t('scorecard.live.callEmpty')}
+                  </p>
                 )}
               </div>
               <p className="text-meta text-text-2">{t('scorecard.live.callPrivacy')}</p>

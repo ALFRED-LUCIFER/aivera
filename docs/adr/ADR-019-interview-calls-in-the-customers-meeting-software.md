@@ -7,7 +7,7 @@
 
 The live interview page (`/app/interviews/[interviewId]/live`, AIV-P1-196) keeps the interviewer's plan, check-offs, ratings and notes open during the call. The owner wants the whole interview to feel as if it stays in Credalent, Microsoft Teams first, and asked what it costs.
 
-- **Embedding the call** in Credalent's page means Azure Communication Services (ACS): its calling SDK joins a Teams meeting from the browser. Every participant who joins through ACS is billed per minute (about $0.004 a participant-minute at Microsoft's list price, to verify before any use), Teams users included. A one-hour interview with both people on Credalent's page costs about $0.48.
+- **Embedding the call** in Credalent's page means Azure Communication Services (ACS): its calling SDK joins a Teams meeting from the browser. Every participant who joins through ACS is billed per minute (about $0.004 a participant-minute, basis: projection from Microsoft's list price, to verify before any use), Teams users included. A one-hour interview with both people on Credalent's page would cost about $0.48 (basis: projection).
 - **The customer already pays** for Teams (or Google Meet or Zoom) for its staff, and a candidate joins a Teams meeting as a guest from a browser at no cost.
 - Recruiters sign in to Credalent with email and password or Google through Entra External ID ([ADR-009](ADR-009-identity-and-account-model.md)), not with their company Microsoft account, so their Teams cannot be reached from the sign-in itself.
 
@@ -20,7 +20,7 @@ The live interview page (`/app/interviews/[interviewId]/live`, AIV-P1-196) keeps
 
 ## Consequences
 
-- **Cost to Credalent: $0** for the call. The customer's own licences carry it.
+- **Cost to Credalent: $0** for the call (basis: no Credalent service runs during it). The customer's own licences carry it.
 - **Trade-off: two windows.** The video is not inside Credalent's page. Embedding stays possible later through ACS, under a new ADR that accepts its per-minute cost.
 - **Credalent sees nothing of the call itself:** not who joined or when. A call timeline and timing from when the call connects are not possible; the live page shows no clock (AIV-P1-196).
 - The candidate receives the link through the invitation (AIV-P1-199, #752), not from this ticket.

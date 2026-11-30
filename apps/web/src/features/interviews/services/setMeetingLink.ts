@@ -16,7 +16,9 @@ import { meetingLinkInput, type MeetingLinkResult } from '../domain/meetingLink.
  */
 export async function setMeetingLink(input: unknown): Promise<MeetingLinkResult> {
   const parsed = meetingLinkInput.safeParse(input);
-  if (!parsed.success) return { ok: false, error: 'refused' };
+  // A malformed link is the person's to fix; a malformed id is not.
+  if (!parsed.success)
+    return { ok: false, error: parsed.error.issues.some((i) => i.path[0] === 'url') ? 'refused' : 'failed' };
   const { interviewId, url } = parsed.data;
   if (url !== null && !meetingUrlSchema.safeParse(url).success) return { ok: false, error: 'refused' };
   try {

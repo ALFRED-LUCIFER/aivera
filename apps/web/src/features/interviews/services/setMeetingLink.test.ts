@@ -45,6 +45,10 @@ describe('the meeting link action', () => {
     expect(interviews.setMeetingLink).not.toHaveBeenCalled();
   });
 
+  it('says a malformed id failed, not that the link is wrong', async () => {
+    expect(await setMeetingLink({ interviewId: 'not-an-id', url: null })).toEqual({ ok: false, error: 'failed' });
+  });
+
   it('maps an ended interview, a 403 and an unseen interview', async () => {
     interviews.setMeetingLink.mockRejectedValueOnce(new InterviewError('interview_ended'));
     expect(await setMeetingLink({ interviewId: INTERVIEW, url: TEAMS })).toEqual({ ok: false, error: 'ended' });

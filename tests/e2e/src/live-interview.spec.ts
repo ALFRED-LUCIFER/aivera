@@ -20,6 +20,8 @@ import { approvedWorkspace } from './workspaces.ts';
 
 let creator: string;
 let interviewId: string;
+/** Priya Nair's Round 1, with no time yet, for the schedule dialog's meeting link (AIV-P1-197). */
+let toScheduleId: string;
 
 const competency = (name: string, weightPercent: number): Competency => ({
   name,
@@ -57,18 +59,27 @@ test.beforeAll(async () => {
       await jobs.approveRubric(ctx, sent.id, sent.revision);
       const rubric = await approvedRubric(ctx.tx, workspaceId, job.id);
       if (!rubric) throw new Error('The rubric was not approved.');
-      await receiveConfirmed(intake, ctx, {
-        jobId: job.id,
-        person: {
-          displayName: 'Daniel Novak',
-          identifiers: [{ type: 'cv_hash', value: `${stamp}`.padStart(64, '0') }],
-          synthetic: true,
-        },
-        source: 'linkedin',
-        fileIds: [crypto.randomUUID()],
-      });
-      const [application] = await intake.listApplicationsForJob(ctx, job.id);
-      if (!application) throw new Error('Daniel has no application.');
+      for (const [i, displayName] of ['Daniel Novak', 'Priya Nair'].entries())
+        await receiveConfirmed(intake, ctx, {
+          jobId: job.id,
+          person: {
+            displayName,
+            identifiers: [{ type: 'cv_hash', value: `${stamp}${i}`.padStart(64, '0') }],
+            synthetic: true,
+          },
+          source: 'linkedin',
+          fileIds: [crypto.randomUUID()],
+        });
+      const applications = await intake.listApplicationsForJob(ctx, job.id);
+      const application = applications.find((a) => a.displayName === 'Daniel Novak');
+      const priya = applications.find((a) => a.displayName === 'Priya Nair');
+      if (!application || !priya) throw new Error('Daniel and Priya need applications.');
+      ({ interviewId: toScheduleId } = await interviews.createInterview(ctx, {
+        applicationId: priya.applicationId,
+        round: 1,
+        interviewerUserId: creatorUserId,
+        competencyIds: rubric.competencies.map((c) => c.id),
+      }));
       ({ interviewId } = await interviews.createInterview(ctx, {
         applicationId: application.applicationId,
         round: 1,
@@ -148,35 +159,57 @@ test('Scenario: A rating and note on the live page are on the scorecard after "E
 });
 
 // AIV-P1-197: the meeting link, added from the Interviews row by the workspace's creator (an admin), opens the call in
-// Teams beside the live page. Last: the tests above expect no link yet.
-test('Scenario: A Teams link added on the Interviews row opens the call from the live page', async ({ page }) => {
-  const TEAMS = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_synthetic%40thread.v2/0';
+// Teams beside the live page; in light, then dark (the second run changes the saved link). After the tests above,
+// which expect no link yet.
+for (const theme of themes) {
+  test(`Scenario: A Teams link added on the Interviews row opens the call from the live page (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const TEAMS = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_synthetic%40thread.v2/0';
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email: creator });
+    await page.goto('/app/interviews');
+    await page.getByRole('button', { name: /^(Add|Change) meeting link for Daniel Novak$/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Meeting link' });
+    const field = dialog.getByLabel('Meeting link');
+    // Another host is refused in the browser, and the message never repeats the link.
+    await field.fill('https://evilzoom.us/j/1');
+    await dialog.getByRole('button', { name: 'Save link' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText(
+      'Paste the meeting link from your Teams, Google Meet or Zoom invitation.',
+    );
+    await expectAccessible(page);
+    // By keyboard: replace the link and save with Enter.
+    await field.focus();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type(TEAMS);
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Meeting link saved.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Change meeting link for Daniel Novak' })).toBeVisible();
+
+    await page.goto(`/app/interviews/${interviewId}/live`);
+    const join = page.getByRole('link', { name: /^Join the call in Teams/ });
+    await expect(join).toHaveAttribute('href', TEAMS);
+    await expect(join).toHaveAttribute('target', '_blank');
+    await expect(join).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(page.getByText('The call opens in its own window. Keep this page beside it.')).toBeVisible();
+    await expectAccessible(page);
+  });
+}
+
+test('Scenario: A Zoom link given in the schedule dialog opens the call in Zoom', async ({ page }) => {
+  const ZOOM = 'https://us02web.zoom.us/j/81000000000';
   await signIn(page, { email: creator });
   await page.goto('/app/interviews');
-  await page.getByRole('button', { name: 'Add meeting link for Daniel Novak' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Meeting link' });
-  const field = dialog.getByLabel('Meeting link');
-  // Another host is refused in the browser, and the message never repeats the link.
-  await field.fill('https://evilzoom.us/j/1');
-  await dialog.getByRole('button', { name: 'Save link' }).click();
-  await expect(dialog.getByRole('alert')).toHaveText(
-    'Paste the meeting link from your Teams, Google Meet or Zoom invitation.',
-  );
-  await expectAccessible(page);
-  // By keyboard: replace the link and save with Enter.
-  await field.focus();
-  await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.type(TEAMS);
-  await page.keyboard.press('Enter');
-  await expect(page.getByText('Meeting link saved.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Change meeting link for Daniel Novak' })).toBeVisible();
-
-  await page.goto(`/app/interviews/${interviewId}/live`);
-  const join = page.getByRole('link', { name: /^Join the call in Teams/ });
-  await expect(join).toHaveAttribute('href', TEAMS);
-  await expect(join).toHaveAttribute('target', '_blank');
-  await expect(join).toHaveAttribute('rel', 'noopener noreferrer');
-  // Still one primary button on the page.
-  await expect(page.getByRole('button', { name: 'End interview and review' })).toBeVisible();
-  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Schedule Priya Nair' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Schedule Round 1' });
+  await dialog.getByLabel('Date').fill(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
+  await dialog.getByLabel('Time (Asia/Dubai)').fill('11:00');
+  await dialog.getByLabel('Meeting link (optional)').fill(ZOOM);
+  await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(page.getByText('Scheduled. Nobody has been contacted.')).toBeVisible();
+  await page.goto(`/app/interviews/${toScheduleId}/live`);
+  await expect(page.getByRole('link', { name: /^Join the call in Zoom/ })).toHaveAttribute('href', ZOOM);
 });

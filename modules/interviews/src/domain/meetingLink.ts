@@ -4,8 +4,7 @@
 import { z } from 'zod';
 
 export const MEETING_URL_MAX = 2000;
-export const MEETING_TOOLS = ['teams', 'meet', 'zoom'] as const;
-export type MeetingTool = (typeof MEETING_TOOLS)[number];
+export type MeetingTool = 'teams' | 'meet' | 'zoom';
 
 const EXACT: Record<string, MeetingTool> = {
   'teams.microsoft.com': 'teams',

@@ -133,7 +133,7 @@ export const scheduleInterviewInputSchema = z.strictObject({
 });
 
 /** A meeting link to store, or null to remove it (AIV-P1-197). */
-export const meetingLinkSchema = meetingUrlSchema.nullable();
+const meetingLinkSchema = meetingUrlSchema.nullable();
 export type ScheduleInterviewInput = z.input<typeof scheduleInterviewInputSchema>;
 
 /** Scheduled, or not yet: the interviewer already has an interview at `clashAt`, and nothing was written. */

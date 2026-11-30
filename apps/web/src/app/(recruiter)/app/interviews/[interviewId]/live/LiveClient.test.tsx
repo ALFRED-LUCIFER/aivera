@@ -91,9 +91,16 @@ describe('Scenario: The live page lays out the scorecard for the call', () => {
     expect(join.getAttribute('href')).toBe('https://meet.google.com/abc-defg-hij');
     expect(join.getAttribute('target')).toBe('_blank');
     expect(join.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.getByText('The call opens in its own window. Keep this page beside it.')).toBeTruthy();
     // Still one primary button: the join is secondary.
     expect(screen.getByRole('button', { name: 'End interview and review' }).className).toContain('bg-action');
     expect(join.className).not.toContain('bg-action');
+  });
+
+  it('tells a viewer who may not see the link only that one is saved', () => {
+    show({ meetingUrl: null, meetingTool: 'teams', canEdit: false });
+    expect(screen.getByText('Teams meeting link saved')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Join the call/ })).toBeNull();
   });
 
   it('counts a competency covered once it is rated, and saves the rating to the draft', async () => {

@@ -18,7 +18,7 @@ import type { ScorecardDraft, ScorecardRatings } from '../domain/scorecard.ts';
 
 export { InterviewError, scorecardDueDays } from '../domain/interview.ts';
 export type { Interview, InterviewErrorCode, InterviewStatus, InterviewView } from '../domain/interview.ts';
-export { MEETING_URL_MAX, meetingToolOf, meetingUrlSchema, type MeetingTool } from '../domain/meetingLink.ts';
+export { MEETING_URL_MAX, meetingUrlSchema, type MeetingTool } from '../domain/meetingLink.ts';
 export {
   MAX_ROUNDS,
   ROUND_FORMATS,

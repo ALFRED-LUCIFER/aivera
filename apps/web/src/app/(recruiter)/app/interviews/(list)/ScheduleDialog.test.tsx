@@ -111,3 +111,36 @@ describe('Schedule dialog', () => {
     expect(screen.getByText('Scheduled. Nobody has been contacted.')).toBeTruthy();
   });
 });
+
+/** Fills the dialog for a future time with `link` and saves (AIV-P1-197). */
+const fill = async (dialog: HTMLElement, link: string) => {
+  await userEvent.selectOptions(within(dialog).getByLabelText('Interviewer'), LINA);
+  await userEvent.type(within(dialog).getByLabelText('Date'), '2099-11-21');
+  await userEvent.type(within(dialog).getByLabelText('Time (Asia/Dubai)'), '11:00');
+  await userEvent.type(within(dialog).getByLabelText('Meeting link (optional)'), link);
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Schedule' }));
+};
+
+describe('Schedule dialog: meeting link (AIV-P1-197)', () => {
+  it('posts the link with the time', async () => {
+    const schedule = vi.fn(async (): Promise<ScheduleResult> => ({ ok: true }));
+    show(schedule);
+    await userEvent.click(screen.getByRole('button', { name: 'Schedule Daniel Novak' }));
+    await fill(screen.getByRole('dialog'), 'https://us02web.zoom.us/j/81000000000');
+    expect(schedule).toHaveBeenCalledWith(
+      expect.objectContaining({ meetingUrl: 'https://us02web.zoom.us/j/81000000000' }),
+    );
+  });
+
+  it('refuses another host before posting, without repeating the link', async () => {
+    const schedule = vi.fn(async (): Promise<ScheduleResult> => ({ ok: true }));
+    show(schedule);
+    await userEvent.click(screen.getByRole('button', { name: 'Schedule Daniel Novak' }));
+    const dialog = screen.getByRole('dialog');
+    await fill(dialog, 'http://teams.microsoft.com/l/meetup-join/19%3a0/0');
+    const alert = within(dialog).getByRole('alert');
+    expect(alert.textContent).toBe('Paste the meeting link from your Teams, Google Meet or Zoom invitation.');
+    expect(alert.textContent).not.toContain('meetup-join');
+    expect(schedule).not.toHaveBeenCalled();
+  });
+});

@@ -2706,7 +2706,8 @@
       "afterCall": "Nothing changes the assessment until you submit the scorecard after the call.",
       "questionsMarked": "{marked} of {of, plural, one {# question} other {# questions}} marked",
       "join": "Join the call in {tool}",
-      "newWindow": "(opens in a new window)"
+      "newWindow": "(opens in a new window)",
+      "ownWindow": "The call opens in its own window. Keep this page beside it."
     },
     "linkSaved": "{tool} meeting link saved"
   },
