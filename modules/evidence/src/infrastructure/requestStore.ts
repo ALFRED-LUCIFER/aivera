@@ -57,6 +57,11 @@ export function requestStore(tx: Tx): RequestStore {
         );
       return row ? withItems(row) : null;
     },
+    openForJob: (workspaceId, jobId) =>
+      tx
+        .select({ candidateId: request.candidateId, status: request.status, sentAt: request.sentAt })
+        .from(request)
+        .where(and(eq(request.workspaceId, workspaceId), eq(request.jobId, jobId), ne(request.status, 'closed'))),
     async setMessage(workspaceId, requestId, message) {
       const changed = await tx
         .update(request)

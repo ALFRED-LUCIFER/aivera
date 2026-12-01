@@ -46,10 +46,11 @@ export type EvidenceStore = {
   /**
    * The candidate's items, oldest first; `jobId` set narrows `competencies` to that job's and leaves out items of any
    * mapping run but the candidate's newest for the job; null keeps every link. `unmapped` keeps only recorded items.
+   * `candidateIds` reads several candidates' items at once (AIV-P1-105).
    */
   list(
     workspaceId: string,
-    filter: { candidateId?: string; itemId?: string; unmapped?: boolean },
+    filter: { candidateId?: string; candidateIds?: readonly string[]; itemId?: string; unmapped?: boolean },
     jobId: string | null,
   ): Promise<EvidenceItemView[]>;
   /**

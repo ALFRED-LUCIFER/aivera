@@ -3,6 +3,7 @@ import type { EvidenceItemView, Strength } from '@credalent/evidence';
 import { ForbiddenError, type Action, type JobResource, type WorkspaceContext } from '@credalent/workspaces';
 import { assess, type Assessment, type Confidence, type EvidenceLink, type RubricInput } from '../domain/assess.ts';
 import { citedLead, type CitedLead } from '../domain/explain.ts';
+import { cellStrength } from '../domain/matrix.ts';
 import { scoreHistory, type HistoryStep, type ScoreEntry } from '../domain/history.ts';
 import { selectGaps } from '../domain/questions.ts';
 import type { Outcome } from '../domain/outcome.ts';
@@ -68,6 +69,17 @@ export type RankingRow = {
 /** A job's ranking: nothing until a rubric version is approved (never ranked from a draft). */
 export type JobRanking =
   { status: 'awaiting_rubric' } | { status: 'ranked'; rubricVersionId: string; rows: RankingRow[] };
+
+/** One ranked candidate's strength word per competency of their result (`cellStrength`), in the result's order. */
+export type EvidenceRow = {
+  candidateId: string;
+  rank: number;
+  cells: { competencyId: string; strength: Strength | null }[];
+};
+
+/** A job's evidence by competency (AIV-P1-105): the ranking's rows, in its order, on the approved rubric version. */
+export type JobEvidence =
+  { status: 'awaiting_rubric' } | { status: 'ranked'; rubricVersionId: string; rows: EvidenceRow[] };
 
 /** Who assesses: a member (`userId`) or, on the worker, the system (`null`). */
 export type Scope = { tx: Tx; workspaceId: string; userId: string | null };
@@ -145,6 +157,16 @@ export type Ports = {
    * the ranking with their application. Without it every candidate with a result is ranked.
    */
   applicants?: (tx: Tx, workspaceId: string, jobId: string) => Promise<string[]>;
+  /**
+   * The ranked candidates' evidence for the job in one read (evidence's `readJobEvidenceAsSystem`), for the evidence by
+   * competency (AIV-P1-105). Without it that read throws.
+   */
+  jobEvidence?: (
+    tx: Tx,
+    workspaceId: string,
+    candidateIds: readonly string[],
+    jobId: string,
+  ) => Promise<EvidenceItemView[]>;
   newId(): string;
   now(): Date;
 };
@@ -299,6 +321,23 @@ export function assessmentUseCases(ports: Ports) {
   const { storeFor, authorize, rankingJob, candidateJob, applicants, scoreChanges } = ports;
   const currentApplicants = async (ctx: WorkspaceContext, jobId: string) =>
     applicants && new Set(await applicants(ctx.tx, ctx.workspaceId, jobId));
+  /**
+   * The job's results of its current applicants, every version, once `action` is authorised on it; null until a rubric
+   * version is approved. A job outside the context's job scope is hidden by the jobs module: refused, so nothing says
+   * it exists.
+   */
+  const rankedResults = async (ctx: WorkspaceContext, jobId: string, action: Action) => {
+    const job = await rankingJob(ctx, jobId);
+    if (!job) throw new ForbiddenError();
+    await authorize(ctx, action, job.resource);
+    if (!job.approvedVersionId) return null;
+    const results = await storeFor(ctx.tx).listForJob(ctx.workspaceId, jobId);
+    const current = await currentApplicants(ctx, jobId);
+    return {
+      versionId: job.approvedVersionId,
+      results: current ? results.filter((r) => current.has(r.candidateId)) : results,
+    };
+  };
   return {
     /**
      * Assesses the candidate and stores the result when it differs from the latest one; every stored result is
@@ -337,15 +376,43 @@ export function assessmentUseCases(ports: Ports) {
 
     // shortcut: no paging; a pilot job has tens of applicants. Page with the ranked table once a job passes a few hundred.
     async listRanking(ctx: WorkspaceContext, jobId: string): Promise<JobRanking> {
-      const job = await rankingJob(ctx, jobId);
-      // A job outside the context's job scope is hidden by the jobs module: refused, so nothing says it exists.
-      if (!job) throw new ForbiddenError();
-      await authorize(ctx, 'candidate.view', job.resource);
-      if (!job.approvedVersionId) return { status: 'awaiting_rubric' };
-      const results = await storeFor(ctx.tx).listForJob(ctx.workspaceId, jobId);
-      const current = await currentApplicants(ctx, jobId);
-      const ranked = current ? results.filter((r) => current.has(r.candidateId)) : results;
-      return { status: 'ranked', rubricVersionId: job.approvedVersionId, rows: rank(ranked, job.approvedVersionId) };
+      const ranked = await rankedResults(ctx, jobId, 'candidate.view');
+      if (!ranked) return { status: 'awaiting_rubric' };
+      return { status: 'ranked', rubricVersionId: ranked.versionId, rows: rank(ranked.results, ranked.versionId) };
+    },
+
+    // shortcut: no paging, as listRanking; one evidence read for every ranked candidate. Page both together.
+    async evidenceByCompetency(ctx: WorkspaceContext, jobId: string): Promise<JobEvidence> {
+      // SAFETY: `evidence.matrix` refuses interviewers, who may read only the candidates they interview (AGENTS.md 1.3).
+      const ranked = await rankedResults(ctx, jobId, 'evidence.matrix');
+      if (!ranked) return { status: 'awaiting_rubric' };
+      if (!ports.jobEvidence) throw new Error('The evidence by competency is not wired in this app');
+      const rows = rank(ranked.results, ranked.versionId);
+      const latest = new Map(
+        ranked.results.filter((r) => r.rubricVersionId === ranked.versionId).map((r) => [r.candidateId, r]),
+      );
+      const evidence = await ports.jobEvidence(
+        ctx.tx,
+        ctx.workspaceId,
+        rows.map((r) => r.candidateId),
+        jobId,
+      );
+      return {
+        status: 'ranked',
+        rubricVersionId: ranked.versionId,
+        rows: rows.map(({ candidateId, rank: position }) => {
+          // Each candidate's own items only: `toLinks` keeps another candidate's out of a score the same way.
+          const items = new Map(evidence.filter((i) => i.candidateId === candidateId).map((i) => [i.id, i]));
+          return {
+            candidateId,
+            rank: position,
+            cells: (latest.get(candidateId)?.competencies ?? []).map((c) => ({
+              competencyId: c.competencyId,
+              strength: cellStrength(c, items),
+            })),
+          };
+        }),
+      };
     },
 
     /** The demo seed's reset (AIV-P2-089): admins; refuses, deleting nothing, a workspace not flagged synthetic. */

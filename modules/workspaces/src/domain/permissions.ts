@@ -30,6 +30,9 @@ export const PERMISSIONS = {
   'job.edit_details': { scope: 'job', roles: ['admin', 'recruiter'] },
   'candidate.create': { scope: 'workspace', roles: ['admin', 'recruiter'] },
   'candidate.view': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
+  // Every candidate's evidence by competency on one job (AIV-P1-105): not interviewers, who see the candidates they
+  // interview, not the others'.
+  'evidence.matrix': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
   // Duplicate applicants (AIV-P1-018): recruiters see possible duplicates and merge them; only an admin undoes a merge.
   'candidate.duplicates': { reads: true, scope: 'workspace', roles: ['admin', 'recruiter'] },
   'candidate.merge': { scope: 'workspace', roles: ['admin', 'recruiter'] },

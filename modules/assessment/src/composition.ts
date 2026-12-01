@@ -66,6 +66,8 @@ export function createAssessment(
   tradeoffs?: Pick<TradeoffPorts, 'ai' | 'approvedRubric' | 'evidence' | 'identifiersOf'>,
   // The interviews module's meeting-summary proposals, for feedback on them (AIV-P1-126); without it that feedback is refused.
   proposalOf?: FeedbackPorts['proposalOf'],
+  // Evidence's readJobEvidenceAsSystem, for the job's evidence by competency (AIV-P1-105); without it that read throws.
+  jobEvidence?: Ports['jobEvidence'],
 ): AssessmentContract {
   const base: Ports = {
     storeFor: assessmentStore,
@@ -73,6 +75,7 @@ export function createAssessment(
     isSyntheticWorkspace: async (ctx) => (await workspaces.getWorkspace(ctx))?.synthetic === true,
     candidateJob,
     ...(applicants && { applicants }),
+    ...(jobEvidence && { jobEvidence }),
     rankingJob: async (ctx, jobId) => {
       const job = await jobs.getJob(ctx, jobId);
       if (!job) return null;

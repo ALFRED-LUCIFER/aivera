@@ -1,7 +1,7 @@
 // The only public surface of @credalent/assessment (ADR-002). It imports nothing from billing or portfolio (AGENTS.md 1.8,
 // rule `paying-never-changes-ranking`) nor from candidate-accounts (rule `recruiter-side-no-candidate-accounts`).
 import type { WorkspaceContext } from '@credalent/workspaces';
-import type { AssessCandidateInput, JobRanking, StoredAssessment } from '../application/assessment.ts';
+import type { AssessCandidateInput, JobEvidence, JobRanking, StoredAssessment } from '../application/assessment.ts';
 import type { RankingExplanation } from '../application/explain.ts';
 import type { FirstPassView } from '../application/firstPass.ts';
 import type { SuggestQuestionsResult, SuggestedQuestions } from '../application/questions.ts';
@@ -32,7 +32,14 @@ export type {
   RubricCompetency,
   RubricInput,
 } from '../domain/assess.ts';
-export type { AssessCandidateInput, JobRanking, RankingRow, StoredAssessment } from '../application/assessment.ts';
+export type {
+  AssessCandidateInput,
+  EvidenceRow,
+  JobEvidence,
+  JobRanking,
+  RankingRow,
+  StoredAssessment,
+} from '../application/assessment.ts';
 export type { RankingExplanation } from '../application/explain.ts';
 export type { FirstPass, FirstPassView } from '../application/firstPass.ts';
 export { NEXT_STEPS, worthYourTime } from '../domain/firstPass.ts';
@@ -120,6 +127,15 @@ export interface AssessmentContract {
    * `getLatestAssessment`; a job the context cannot see throws `ForbiddenError`.
    */
   getFirstPass(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<FirstPassView>;
+  /**
+   * The job's evidence by competency (AIV-P1-105): `listRanking`'s rows in its order, each with one strength word per
+   * competency of the candidate's result on the approved version (`cellStrength`): the strongest cited item resting on
+   * inspectable work, `claim` when only claims or work awaiting its authorship check are cited (it counts zero,
+   * AGENTS.md 1.6), null when nothing is cited. `awaiting_rubric` until a version is approved. `evidence.matrix` on the
+   * job: admins and recruiters, hiring owners on a granted job; interviewers and a job the context cannot see throw
+   * `ForbiddenError`. Writes nothing.
+   */
+  evidenceByCompetency(ctx: WorkspaceContext, jobId: string): Promise<JobEvidence>;
   /**
    * How many candidates `listRanking` lists for each job (AIV-P1-099): the candidates with a result on the job's approved
    * rubric version who still apply to it (a person merged into another leaves with their application, AIV-P1-018), 0

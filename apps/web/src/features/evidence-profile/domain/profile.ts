@@ -11,6 +11,9 @@ export const profileHref = (candidateId: string, jobId: string) => `/app/candida
 /** The element id of a cited item on its evidence card, which a cited phrase in "Why they are ranked here" scrolls to. */
 export const evidenceAnchor = (itemId: string) => `evidence-${itemId}`;
 
+/** The element id of a competency's evidence card, which a cell of the job's evidence by competency opens (AIV-P1-105). */
+export const competencyAnchor = (competencyId: string) => `competency-${competencyId}`;
+
 /**
  * The profile's sections, in page order: each id is its heading's element id, which "On this page" links to and moves
  * focus to (AIV-P1-165 §11).

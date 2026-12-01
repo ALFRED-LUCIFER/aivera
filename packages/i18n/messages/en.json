@@ -1540,7 +1540,6 @@
       "shortlistReady": "Shortlist ready"
     },
     "empty": {
-      "evidence": "No evidence overview yet. Each candidate's evidence is on their profile, opened from the ranking.",
       "calibrate": "Not started. Calibration comes once the ranking has candidates to compare. Until then the ranking stands as assessed.",
       "interviews": "No interviews yet. Round 1 is planned from the ranking.",
       "pack": "No decision pack yet. It is built from the ranking and the Round 1 scorecards."
@@ -2929,6 +2928,45 @@
       "scorecard_closed": "This interview is cancelled, so its scorecard takes no changes.",
       "competency_rated": "The interviewer has already rated a ticked competency. Untick it, then fill the rest. Nothing was changed.",
       "failed": "That did not go through. Nothing was changed."
+    }
+  },
+  "jobEvidence": {
+    "title": "Evidence by competency",
+    "intro": "What each candidate's work proves, competency by competency. A gap is something to ask for, not a reason to reject. Strength words: Strong, Medium, Supporting, Claim.",
+    "caption": "Evidence by competency, in ranking order",
+    "candidate": "Candidate",
+    "column": "{name} needs {needed}",
+    "request": "Evidence request",
+    "unnamed": "Unnamed applicant",
+    "cell": "{name}, {competency}: {strength}",
+    "strength": {
+      "strong": "Strong",
+      "medium": "Medium",
+      "supporting": "Supporting",
+      "claim": "Claim",
+      "none": "No evidence"
+    },
+    "requestStatus": {
+      "none": "Not needed yet",
+      "draft": "Draft ready",
+      "sent": "Sent {sentAt, date, ::dMMM}",
+      "opened": "Sent {sentAt, date, ::dMMM} · opened",
+      "answered": "Sent {sentAt, date, ::dMMM} · answered",
+      "quiet": "Sent {sentAt, date, ::dMMM} · no reply",
+      "sentUndated": "Sent"
+    },
+    "showing": "Showing {shown, number} of {total, number}.",
+    "thinnest": "Thinnest column: {name}, backed for {backed, number} of the top {top, number}.",
+    "showAll": "Show all {count, number}",
+    "empty": "No one is assessed yet. Each candidate's evidence shows here once it is assessed.",
+    "loading": "Loading the evidence…",
+    "error": "We could not load the evidence. Try again.",
+    "retry": "Try again",
+    "awaitingRubric": "Starts after scoring guide approval",
+    "next": {
+      "title": "Ready for the next step",
+      "body": "Top 10 are assessed. Calibrate the ranking with the hiring owner before you invite anyone to interview.",
+      "ranking": "See the ranking"
     }
   },
   "compare": {

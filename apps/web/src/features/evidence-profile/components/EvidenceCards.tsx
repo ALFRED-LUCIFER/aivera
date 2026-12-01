@@ -4,7 +4,7 @@ import { useTranslations } from '@credalent/i18n/react';
 import { Card, EvidenceHighlight } from '@credalent/ui';
 import type { ReactNode } from 'react';
 import type { EvidenceCard, SourceChip, SourceNoteView } from '../domain/evidenceCards.ts';
-import { evidenceAnchor } from '../domain/profile.ts';
+import { competencyAnchor, evidenceAnchor } from '../domain/profile.ts';
 import { LimitLine, Standing } from './Standing.tsx';
 
 // AIV-P1-045: "Competency by competency" of the Candidate artboard (docs/01-design/artboards/Candidate.dc.html): the
@@ -113,11 +113,11 @@ export function EvidenceCards({ cards, notes }: { cards: EvidenceCard[]; notes: 
         {cards.map((card) => (
           <article
             key={card.competencyId}
-            aria-labelledby={`competency-${card.competencyId}`}
+            aria-labelledby={competencyAnchor(card.competencyId)}
             className="-mx-4 flex flex-col gap-2.5 border-t border-border px-4 py-4.5 last:pb-0.5"
           >
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <h3 id={`competency-${card.competencyId}`} className="flex-[1_1_200px] text-card text-text">
+              <h3 id={competencyAnchor(card.competencyId)} className="flex-[1_1_200px] scroll-mt-6 text-card text-text">
                 {card.name}{' '}
                 <span className="text-meta font-normal text-text-2 tabular-nums">
                   {t('candidateProfile.weight', { weight: card.weightPercent })}
