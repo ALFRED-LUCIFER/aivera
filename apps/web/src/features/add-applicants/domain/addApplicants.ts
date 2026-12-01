@@ -29,7 +29,9 @@ export const addApplicantsSchema = z.strictObject({
   source: z.enum(SOURCE_OPTIONS),
   // One upload per CV; the same file twice would only add an empty second source. Up to 200 per save (AIV-P1-101, the
   // Import artboard's batch size; intake refuses more too); the files module limits each file, not a batch.
-  // shortcut: every CV is filed in turn in one transaction (about ten queries each); queue the batch if 200 gets slow.
+  // shortcut: every CV is filed in turn in one transaction: 200 CVs (10 exact duplicates) took 2,019 queries and 1.2 s on
+  // local PostgreSQL (AIV-P1-111, tests/integration/src/add-applicants.test.ts, 30 s budget); queue the batch through
+  // the outbox if Azure dev's latency takes a 200-CV save near that budget.
   fileIds: z
     .array(z.uuid())
     .min(1)
