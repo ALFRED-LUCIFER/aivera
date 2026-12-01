@@ -499,6 +499,13 @@ async function seed(
           values (${crypto.randomUUID()}, ${ctx.workspaceId}, ${job.id}, 'ranking', ${scored.id}, 'helpful', ${ctx.userId},
             ${NOW.toISOString()}, ${NOW.toISOString()})`,
     );
+    // A scorecard's rating against that result (assessment.interview_outcome, AIV-P1-127).
+    await ctx.tx.execute(
+      sql`insert into assessment.interview_outcome (workspace_id, job_id, scorecard_id, prior_snapshot_id, competency_id,
+            rating, prior_strength, outcome, created_at)
+          values (${ctx.workspaceId}, ${job.id}, ${crypto.randomUUID()}, ${scored.id}, ${competencyId}, 'clearly_shown',
+            'supporting', 'confirmed', ${NOW.toISOString()})`,
+    );
     // An applied interview change on that result (assessment.interview_change, AIV-P1-117).
     await ctx.tx.execute(
       sql`insert into assessment.interview_change (id, workspace_id, candidate_id, job_id, result_id, competency_id,

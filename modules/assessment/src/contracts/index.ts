@@ -5,7 +5,8 @@ import type { AssessCandidateInput, JobRanking, StoredAssessment } from '../appl
 import type { RankingExplanation } from '../application/explain.ts';
 import type { SuggestQuestionsResult, SuggestedQuestions } from '../application/questions.ts';
 import type { Tradeoffs } from '../application/tradeoffs.ts';
-import type { FeedbackInput } from '../domain/feedback.ts';
+import type { FeedbackInput, ReasonCode, Verdict } from '../domain/feedback.ts';
+import type { Outcome } from '../domain/outcome.ts';
 import type { HistoryStep } from '../domain/history.ts';
 import type { ApplyScoreChangeInput, ScoreChangeInput, ScoreChangePreview } from '../application/scoreChange.ts';
 
@@ -40,6 +41,33 @@ export type { Tradeoffs } from '../application/tradeoffs.ts';
 export { MAX_COMPARED } from '../domain/tradeoffs.ts';
 export { proposalSubjectId, questionSubjectId, REASON_CODES, SUBJECT_KINDS, VERDICTS } from '../domain/feedback.ts';
 export type { FeedbackInput, ReasonCode, SubjectKind, Verdict } from '../domain/feedback.ts';
+export { OUTCOMES, type Outcome } from '../domain/outcome.ts';
+
+/**
+ * One workspace's AI quality signals (AIV-P1-127): how many verdicts per prompt version, deployment, verdict and reason
+ * code (`templateVersion` and `deployment` null for the rank line, which no model writes), and how many interview
+ * ratings confirmed, contradicted or added to the evidence before them. Counts only.
+ */
+export type QualityCounts = {
+  feedback: {
+    templateVersion: string | null;
+    deployment: string | null;
+    verdict: Verdict;
+    reasonCode: ReasonCode | null;
+    count: number;
+  }[];
+  outcomes: { outcome: Outcome; count: number }[];
+};
+
+/**
+ * The operator console's read of AI quality signals (AIV-P1-127, ADR-012), for `/ops` only: each call runs inside
+ * withWorkspace(<that workspace>) as the app role, never across workspaces at once. Callers check the platformOperator
+ * policy first.
+ */
+export interface QualitySignals {
+  /** The workspace's verdicts given or changed, and interview outcomes recorded, at or after `since`. */
+  countsFor(workspaceId: string, since: Date): Promise<QualityCounts>;
+}
 
 /**
  * Every call takes the request context from `WorkspacesContract.withWorkspace` and runs in its scoped transaction, so

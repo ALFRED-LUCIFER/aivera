@@ -3,7 +3,7 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { AssessmentStore } from '../application/assessment.ts';
 import type { ExplanationStore } from '../application/explain.ts';
 import type { QuestionStore } from '../application/questions.ts';
-import { explanation, interviewChange, result, suggestedQuestions } from './schema.ts';
+import { explanation, interviewChange, interviewOutcome, result, suggestedQuestions } from './schema.ts';
 
 /**
  * The assessment store over a workspace-scoped transaction. The `workspace_id` filter here is the first layer;
@@ -56,6 +56,9 @@ export function assessmentStore(tx: Tx): AssessmentStore {
     },
     async insertInterviewChanges(rows) {
       await tx.insert(interviewChange).values(rows);
+    },
+    async insertOutcomes(rows) {
+      if (rows.length > 0) await tx.insert(interviewOutcome).values(rows).onConflictDoNothing();
     },
     async applied(workspaceId, idempotencyKey) {
       const [row] = await tx

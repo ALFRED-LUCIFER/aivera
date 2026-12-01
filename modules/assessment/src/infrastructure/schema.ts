@@ -16,8 +16,10 @@ import {
 import type { CompetencyResult } from '../domain/assess.ts';
 import type { ExplanationStatement } from '../domain/explain.ts';
 import { REASON_CODES, SUBJECT_KINDS, VERDICTS } from '../domain/feedback.ts';
+import { OUTCOMES } from '../domain/outcome.ts';
 import type { SuggestedGap } from '../domain/questions.ts';
 import { RATINGS } from '../domain/scoreChange.ts';
+import { STRENGTHS } from '@credalent/evidence';
 
 export const assessment = pgSchema('assessment');
 
@@ -179,6 +181,39 @@ export const aiFeedback = assessment
         sql`${t.reasonCode} in ('wrong_evidence_cited', 'missed_evidence', 'claim_treated_as_evidence', 'evidence_undervalued', 'wrong_competency', 'not_relevant_to_job', 'unclear', 'factually_wrong', 'other')`,
       ),
       tenantPolicy('ai_feedback_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// A submitted scorecard's rating of a competency against the snapshot in force before it (AIV-P1-127): written with
+// the scorecard's applied change and its `score.changed` entries, so operators can count how often interviews bear out
+// the prior evidence. Ids, enum values only; nothing scores from it. `outcome` null: the rating counts as none.
+export const interviewOutcome = assessment
+  .table(
+    'interview_outcome',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      jobId: uuid('job_id').notNull(),
+      // The interviews module's opaque interview id: its scorecard.
+      scorecardId: uuid('scorecard_id').notNull(),
+      priorSnapshotId: uuid('prior_snapshot_id')
+        .notNull()
+        .references(() => result.id, { onDelete: 'cascade' }),
+      competencyId: uuid('competency_id').notNull(),
+      rating: text({ enum: RATINGS }).notNull(),
+      priorStrength: text('prior_strength', { enum: STRENGTHS }),
+      outcome: text({ enum: OUTCOMES }),
+      createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      primaryKey({ columns: [t.workspaceId, t.scorecardId, t.competencyId] }),
+      index('interview_outcome_created_idx').on(t.workspaceId, t.createdAt),
+      check(
+        'interview_outcome_rating_check',
+        sql`${t.rating} in ('not_shown', 'partly_shown', 'clearly_shown', 'strongly_shown')`,
+      ),
+      check('interview_outcome_outcome_check', sql`${t.outcome} in ('confirmed', 'contradicted', 'new_evidence')`),
+      tenantPolicy('interview_outcome_tenant_isolation', t.workspaceId),
     ],
   )
   .enableRLS();

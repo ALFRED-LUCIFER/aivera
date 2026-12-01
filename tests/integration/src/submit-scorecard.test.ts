@@ -273,8 +273,24 @@ afterAll(async () => {
 describe('Scenario: Submitting applies the change', () => {
   it('completes the interview, records the note as evidence and gives a new snapshot the ranking reads: 55 to 67', async () => {
     const d = await daniel();
+    const prior = await latest(d.candidateId);
     const previewId = await prepared(d.interviewId, rated());
     expect(await submit(d.interviewId, previewId)).toEqual({ updated: true });
+    // AIV-P1-127: the rating is linked to the snapshot in force before the interview: Clearly shown on Supporting work
+    // confirms it.
+    expect(
+      await admin.execute(sql`select scorecard_id, prior_snapshot_id, competency_id, rating, prior_strength, outcome
+        from assessment.interview_outcome where scorecard_id = ${d.interviewId}`),
+    ).toEqual([
+      {
+        scorecard_id: d.interviewId,
+        prior_snapshot_id: prior?.id,
+        competency_id: RETRIEVAL,
+        rating: 'clearly_shown',
+        prior_strength: 'supporting',
+        outcome: 'confirmed',
+      },
+    ]);
 
     expect((await latest(d.candidateId))?.backedScore).toBe(67);
     const ranking = await as(AYESHA, w1, (ctx) => assessment.listRanking(ctx, sae));

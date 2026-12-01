@@ -92,6 +92,20 @@
       "when": 1796120969823,
       "tag": "0012_force_rls_ai_feedback",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796122920702,
+      "tag": "0013_interview_outcome",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796122927154,
+      "tag": "0014_force_rls_interview_outcome",
+      "breakpoints": true
     }
   ]
 }
