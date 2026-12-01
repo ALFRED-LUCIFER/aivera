@@ -36,6 +36,8 @@ export type Job = {
   /** Opaque user id of the workspace member who owns the hiring decision. */
   hiringOwnerUserId: string | null;
   stage: JobStage;
+  /** The stage a closed job was closed from, which reopening returns it to (AIV-P1-206); null unless closed. */
+  stageBeforeClose: JobStage | null;
   published: boolean;
   /** How the candidate site names the employer, e.g. "A BNPL fintech"; never the client's name. Set on publishing. */
   publicDescriptor: string | null;
@@ -104,6 +106,7 @@ const MESSAGES = {
   not_synthetic: 'Only a synthetic workspace holding only synthetic jobs can be purged.',
   public_descriptor: 'Describe the employer for candidates, without its name, in up to 80 characters.',
   owner_taken: 'This job already has a hiring owner.',
+  reason: 'Say why, in up to 500 characters.',
 } as const;
 
 export type JobErrorCode = keyof typeof MESSAGES;
@@ -278,6 +281,13 @@ export function validReturnNote(value: string): string {
   const note = value.trim();
   if (!note || note.length > RETURN_NOTE_MAX) throw new JobError('return_note');
   return note;
+}
+
+/** A job's close or reopen reason, trimmed: 1 to 500 characters (AIV-P1-206). */
+export function validReason(value: string): string {
+  const reason = value.trim();
+  if (!reason || reason.length > 500) throw new JobError('reason');
+  return reason;
 }
 
 /**

@@ -216,6 +216,14 @@ export interface JobsContract {
    * rubric" needs an approved rubric (`JobError('stage_needs_rubric')`). Audited as `job.stage_changed`.
    */
   changeStage(ctx: WorkspaceContext, jobId: string, stage: JobStage): Promise<void>;
+  /**
+   * Admins and recruiters on the job (`job.change_stage`, AIV-P1-206): closes it with a reason (1 to 500 characters,
+   * else `JobError('reason')`), keeping the stage it closes from; a published job is unpublished in the same
+   * transaction. Audited as `job.closed` with the reason as the note. Closing a closed job writes nothing.
+   */
+  closeJob(ctx: WorkspaceContext, jobId: string, reason: string): Promise<void>;
+  /** Returns a closed job to the stage it closed from, with a reason; audited as `job.reopened` (AIV-P1-206). */
+  reopenJob(ctx: WorkspaceContext, jobId: string, reason: string): Promise<void>;
   /** The job, or null when it does not exist or the context's job scope does not reach it. Every role. */
   getJob(ctx: WorkspaceContext, jobId: string): Promise<Job | null>;
   /** The jobs the context may see, oldest first. Every role; job-scoped roles get their granted jobs only. */

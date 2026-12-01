@@ -656,7 +656,8 @@
     "filters": {
       "all": "All",
       "needsAction": "Needs your action",
-      "rubricNotApproved": "Scoring guide not approved"
+      "rubricNotApproved": "Scoring guide not approved",
+      "closed": "Closed"
     },
     "columns": {
       "job": "Job",
@@ -1424,6 +1425,24 @@
       "empty": "No hiring owners yet. Invite one in",
       "membersLink": "Settings > Members",
       "done": "Hiring owner changed."
+    },
+    "closed": "Closed",
+    "menu": "Job actions",
+    "close": {
+      "open": "Close job",
+      "title": "Close this job",
+      "reason": "Why is the job closing? Recorded in the audit log",
+      "required": "Say why the job is closing.",
+      "consequence": "No candidate is moved or contacted, and a listing on Credalent jobs is taken down. The job leaves your active jobs and stays readable under Closed.",
+      "pending": "Closing…"
+    },
+    "reopen": {
+      "open": "Reopen job",
+      "title": "Reopen this job",
+      "reason": "Why is the job reopening? Recorded in the audit log",
+      "required": "Say why the job is reopening.",
+      "consequence": "The job returns to the stage it was closed from. No candidate is moved or contacted.",
+      "pending": "Reopening…"
     },
     "assessed": "{count, plural, one {# candidate assessed} other {# candidates assessed}}",
     "addCvs": "Add CVs",

@@ -62,6 +62,9 @@ export const ACTIONS = [
   'evidence_request.link_reissued',
   // AIV-P1-205: an invitation's link was replaced; the old one opens nothing. Never the token or the email.
   'invitation.link_reissued',
+  // AIV-P1-206: a job closed or reopened, with the stages before and after; the reason is the note.
+  'job.closed',
+  'job.reopened',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -123,6 +126,8 @@ export const NOTE_REQUIRED: readonly Action[] = [
   'evidence.contradiction_resolved',
   'evidence.level_changed',
   'application.stage_changed',
+  'job.closed',
+  'job.reopened',
 ];
 
 /** `operator` is a Credalent operator acting on a workspace from the console, by identity user id (ADR-012 point 8). */

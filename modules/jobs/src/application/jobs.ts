@@ -21,6 +21,7 @@ import {
   rebalanceWeights,
   toPublicListing,
   validPublicDescriptor,
+  validReason,
   validReturnNote,
   type Competency,
   type DeskJob,
@@ -56,7 +57,8 @@ export type JobStore = {
   /** Replaces a not-yet-approved version's statement, note, revision and competencies, and sets it back to draft. */
   replaceDraft(version: RubricVersion, competencies: Competency[]): Promise<void>;
   setHiringOwner(workspaceId: string, jobId: string, hiringOwnerUserId: string | null): Promise<void>;
-  setStage(workspaceId: string, jobId: string, stage: JobStage): Promise<void>;
+  /** Sets the stage; `stageBeforeClose` is kept only while the job is closed, and cleared otherwise. */
+  setStage(workspaceId: string, jobId: string, stage: JobStage, stageBeforeClose?: JobStage | null): Promise<void>;
   /** Sets whether the job is listed on the candidate site, with its descriptor and publish time. */
   setPublication(
     workspaceId: string,
@@ -214,6 +216,24 @@ export function jobsUseCases({
     });
   }
 
+  /** Takes a published job off the candidate site and audits it; the caller has authorised and locked the job. */
+  async function takeDown(ctx: WorkspaceContext, job: Job) {
+    const store = storeFor(ctx.tx);
+    await store.setPublication(ctx.workspaceId, job.id, {
+      published: false,
+      publicDescriptor: job.publicDescriptor,
+      publishedAt: job.publishedAt,
+    });
+    await store.closePublicJob(ctx.workspaceId, job.id);
+    await publishListingChange(ctx, { listed: false, jobId: job.id, occurredAt: now() });
+    await audit(ctx, {
+      action: 'job.unpublished',
+      subject: { type: 'job', id: job.id },
+      before: { published: true },
+      after: { published: false },
+    });
+  }
+
   /**
    * A version the context may approve or return, locked through its job row so decisions on one job run one after the
    * other: `rubric.approve` (admins, recruiters and granted hiring owners), then only the job's own hiring owner, an
@@ -263,6 +283,7 @@ export function jobsUseCases({
       location: input.location?.trim() || null,
       hiringOwnerUserId: input.hiringOwnerUserId ?? null,
       stage: 'defining_rubric',
+      stageBeforeClose: null,
       published: false,
       publicDescriptor: null,
       publishedAt: null,
@@ -386,6 +407,42 @@ export function jobsUseCases({
         action: 'job.stage_changed',
         subject: { type: 'job', id: job.id },
         before: { stage: job.stage },
+        after: { stage },
+      });
+    },
+
+    /**
+     * Closes the job (AIV-P1-206), keeping the stage it closes from for reopening; a published job leaves the candidate
+     * site in the same transaction. No candidate is moved or contacted. Closing a closed job writes nothing.
+     */
+    async closeJob(ctx: WorkspaceContext, jobId: string, reason: string): Promise<void> {
+      const job = await visibleJob(ctx, jobId, 'job.change_stage', true);
+      const note = validReason(reason);
+      if (job.stage === 'closed') return;
+      await storeFor(ctx.tx).setStage(ctx.workspaceId, job.id, 'closed', job.stage);
+      if (job.published) await takeDown(ctx, job);
+      await audit(ctx, {
+        action: 'job.closed',
+        subject: { type: 'job', id: job.id },
+        note,
+        before: { stage: job.stage },
+        after: { stage: 'closed' },
+      });
+    },
+
+    /** Returns a closed job to the stage it was closed from (AIV-P1-206). Reopening an open job writes nothing. */
+    async reopenJob(ctx: WorkspaceContext, jobId: string, reason: string): Promise<void> {
+      const job = await visibleJob(ctx, jobId, 'job.change_stage', true);
+      const note = validReason(reason);
+      if (job.stage !== 'closed') return;
+      // A job closed through changeStage has no stage kept; it starts again from its rubric.
+      const stage = job.stageBeforeClose ?? 'defining_rubric';
+      await storeFor(ctx.tx).setStage(ctx.workspaceId, job.id, stage);
+      await audit(ctx, {
+        action: 'job.reopened',
+        subject: { type: 'job', id: job.id },
+        note,
+        before: { stage: 'closed' },
         after: { stage },
       });
     },
@@ -683,20 +740,7 @@ export function jobsUseCases({
     /** Takes the job off the candidate site. Applications already received stay where they are. Audited. */
     async unpublishJob(ctx: WorkspaceContext, jobId: string): Promise<void> {
       const job = await visibleJob(ctx, jobId, 'job.publish', true);
-      if (!job.published) return;
-      await storeFor(ctx.tx).setPublication(ctx.workspaceId, job.id, {
-        published: false,
-        publicDescriptor: job.publicDescriptor,
-        publishedAt: job.publishedAt,
-      });
-      await storeFor(ctx.tx).closePublicJob(ctx.workspaceId, job.id);
-      await publishListingChange(ctx, { listed: false, jobId: job.id, occurredAt: now() });
-      await audit(ctx, {
-        action: 'job.unpublished',
-        subject: { type: 'job', id: job.id },
-        before: { published: true },
-        after: { published: false },
-      });
+      if (job.published) await takeDown(ctx, job);
     },
 
     /** The demo seed's reset (AIV-P1-065): admins; refuses unless the workspace and every job in it is synthetic. */

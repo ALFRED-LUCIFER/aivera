@@ -1,5 +1,5 @@
 import { useTranslations } from '@credalent/i18n/react';
-import { Button, StatusBadge, UploadIcon, type ButtonProps } from '@credalent/ui';
+import { Button, buttonClassName, StatusBadge, UploadIcon, type ButtonProps } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -37,6 +37,7 @@ export function JobHeader({
   current,
   ownerAction,
   addCvs,
+  menu,
 }: {
   view: JobHeaderView;
   current: JobPage | null;
@@ -44,6 +45,11 @@ export function JobHeader({
   ownerAction?: ReactNode;
   /** The Add CVs dialog and its button, for admins and recruiters only; the add-applicants action checks it again. */
   addCvs?: ReactNode;
+  /**
+   * The job's actions ("Close job", AIV-P1-206), for admins and recruiters only; the actions check it again. A native
+   * disclosure, as @credalent/ui has no menu. Deviation: the artboards draw no job menu.
+   */
+  menu?: ReactNode;
 }) {
   const t = useTranslations();
   const meta = [
@@ -74,11 +80,22 @@ export function JobHeader({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {view.closed && <StatusBadge status="informational" label={t('jobHeader.closed')} />}
             <StatusBadge
               status={view.rubric.approved ? 'supported' : 'needsValidation'}
               label={t(`jobsList.rubric.${rubricLabel(view.rubric)}`)}
             />
             {current && ADD_CVS_PAGES.includes(current) && addCvs}
+            {menu && (
+              <details className="relative">
+                <summary className={`${buttonClassName('secondary')} list-none [&::-webkit-details-marker]:hidden`}>
+                  {t('jobHeader.menu')}
+                </summary>
+                <div className="absolute end-0 z-10 mt-1 flex min-w-48 flex-col rounded-card border border-border bg-surface-raised p-1 shadow-pop">
+                  {menu}
+                </div>
+              </details>
+            )}
           </div>
         }
       />
