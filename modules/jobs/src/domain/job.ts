@@ -283,10 +283,12 @@ export function validReturnNote(value: string): string {
   return note;
 }
 
-/** A job's close or reopen reason, trimmed: 1 to 500 characters (AIV-P1-206). */
+export const REASON_MAX = 500;
+
+/** A job's close or reopen reason, trimmed: 1 to REASON_MAX characters (AIV-P1-206). */
 export function validReason(value: string): string {
   const reason = value.trim();
-  if (!reason || reason.length > 500) throw new JobError('reason');
+  if (!reason || reason.length > REASON_MAX) throw new JobError('reason');
   return reason;
 }
 

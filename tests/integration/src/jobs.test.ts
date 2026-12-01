@@ -1234,6 +1234,7 @@ describe('Close and reopen a job with a reason', () => {
     expect(await state()).toMatchObject({ stage: 'round_1' });
   });
 
+  // SAFETY: mutation check: replaced the job_tenant_isolation policy with USING (true) -> this test failed (a row updated)
   it('Scenario: Row-level security holds without the repository filter: a Gulf transaction updates no Demo job', async () => {
     const updated = await rows<{ id: string }>(
       ALEX,
@@ -1259,8 +1260,21 @@ describe('Close and reopen a job with a reason', () => {
       },
       () => NOW,
     );
+    // An applicant on the job (an opaque person id: no cross-module foreign key), written as the superuser.
+    await admin.execute(
+      sql`insert into intake.application (id, workspace_id, person_id, job_id, stage, received_at)
+        values (gen_random_uuid(), ${demo}, gen_random_uuid(), ${closing}, 'interview', ${NOW.toISOString()})`,
+    );
+    const sent = async () =>
+      Number((await admin.execute<{ n: string }>(sql`select count(*) as n from notifications.message`))[0]?.n);
+    const messagesBefore = await sent();
     await as(RANA, demo, (ctx) => checking.closeJob(ctx, closing, ' Position filled '));
     expect(seen).toEqual([{ stage: 'closed', published: false }]);
+    // Scenario: Closing contacts and moves nobody.
+    expect(
+      await admin.execute(sql`select stage from intake.application where job_id = ${closing}`).then((r) => [...r]),
+    ).toEqual([{ stage: 'interview' }]);
+    expect(await sent()).toBe(messagesBefore);
     expect(await state()).toEqual({ stage: 'closed', stage_before_close: 'round_1', published: false });
     expect(await listingEvents(closing)).toEqual(['JobPublished.v1', 'JobUnpublished.v1']);
     const [listing] = await rows<{ open: boolean }>(
@@ -1295,6 +1309,13 @@ describe('Close and reopen a job with a reason', () => {
     const before = await entries();
     await as(RANA, demo, (ctx) => jobs.reopenJob(ctx, closing, 'Again'));
     expect(await entries()).toEqual(before);
+  });
+
+  it('a job closed through changeStage, with no stage kept, reopens at "defining rubric"', async () => {
+    const other = (await as(RANA, demo, (ctx) => jobs.createJob(ctx, job('Closed Elsewhere Engineer')))).id;
+    await rows(ALEX, demo, sql`update jobs.job set stage = 'closed' where id = ${other}`);
+    await as(RANA, demo, (ctx) => jobs.reopenJob(ctx, other, 'Reopened'));
+    expect(await as(RANA, demo, (ctx) => jobs.getJob(ctx, other))).toMatchObject({ stage: 'defining_rubric' });
   });
 
   it('the database keeps a stage to reopen to only on a closed job', async () => {

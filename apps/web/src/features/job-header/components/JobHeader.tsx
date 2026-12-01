@@ -48,6 +48,8 @@ export function JobHeader({
   /**
    * The job's actions ("Close job", AIV-P1-206), for admins and recruiters only; the actions check it again. A native
    * disclosure, as @credalent/ui has no menu. Deviation: the artboards draw no job menu.
+   * shortcut: the disclosure stays open after its dialog closes and does not close on an outside click; replace it with
+   * a shared menu in @credalent/ui when a second header action needs one.
    */
   menu?: ReactNode;
 }) {

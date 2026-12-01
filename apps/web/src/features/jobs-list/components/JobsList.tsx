@@ -64,7 +64,8 @@ const actionCell = (row: JobRow) => <NextActionButton row={row} />;
  * Every job, where it stands and what it needs (AIV-P1-006). Every figure shows its basis (AGENTS.md 1.7).
  * Deviations from the Roles artboard (AIV-P1-165): for admins and recruiters the next action is the row's one button
  * ("Approve the rubric", or "Add CVs" on an approved job), not a line of text with "Import candidates" under it; a
- * count of zero reads "0" with no basis chip, since nothing was observed yet.
+ * count of zero reads "0" with no basis chip, since nothing was observed yet. The "Closed" filter is not on the artboard
+ * (AIV-P1-206): closed jobs leave every other filter and are listed there.
  */
 export function JobsList({ view, canImport = false }: { view: JobsListView; canImport?: boolean }) {
   const t = useTranslations('jobsList');
