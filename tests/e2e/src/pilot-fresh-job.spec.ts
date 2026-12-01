@@ -169,7 +169,7 @@ const BANNER = 'No one has inspected work yet. Ordered by what their CVs claim, 
 async function openRanking(page: Page) {
   await signIn(page, { email: admin });
   await page.goto(rankingPath);
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent');
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
   const table = page.getByRole('table', { name: 'Ranked candidates' });
   await expect(table.getByRole('checkbox', { name: /^Select [A-Z]/ })).toHaveCount(CAST.length);
   return table;

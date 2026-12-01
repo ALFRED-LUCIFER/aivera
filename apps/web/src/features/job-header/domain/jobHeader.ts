@@ -1,23 +1,22 @@
 import type { JobHeader, RubricState } from '@credalent/jobs';
 import type { OwnerChange } from './hiringOwner.ts';
 
-/**
- * The stages of a job, in order; each is a page under /app/jobs/[jobId] (AIV-P1-011). "Bring in candidates" (AIV-P1-101)
- * is the first of AIV-P1-100's seven-stage strip to ship; that ticket renames and adds the rest.
- */
-export const JOB_PAGES = ['description', 'rubric', 'import', 'candidates', 'interviews', 'pack'] as const;
+/** The seven stages of a job, in order; each is a page under /app/jobs/[jobId] (AIV-P1-011, AIV-P1-100). */
+export const JOB_PAGES = ['rubric', 'import', 'evidence', 'candidates', 'calibrate', 'interviews', 'pack'] as const;
 export type JobPage = (typeof JOB_PAGES)[number];
 
 /**
- * The stage a route segment belongs to; a pack's own page (`packs/[packId]`, AIV-P2-010) is under the Decision stage,
- * and an evidence request's preview (`requests/[requestId]`) under Evidence and ranking, so every job page has one.
+ * The stage a route segment belongs to, so every job page has one: a pack's own page (`packs/[packId]`, AIV-P2-010) is
+ * under Decision, an evidence request's preview (`requests/[requestId]`) under Evidence, and the job description, linked
+ * from the rubric page (AIV-P1-100), under Job and scoring guide.
  */
+const SEGMENT_STAGE = new Map<string | null, JobPage>([
+  ['packs', 'pack'],
+  ['requests', 'evidence'],
+  ['description', 'rubric'],
+]);
 export const parseJobPage = (segment: string | null): JobPage | null =>
-  segment === 'packs'
-    ? 'pack'
-    : segment === 'requests'
-      ? 'candidates'
-      : (JOB_PAGES.find((page) => page === segment) ?? null);
+  SEGMENT_STAGE.get(segment) ?? JOB_PAGES.find((page) => page === segment) ?? null;
 
 export const jobPageHref = (jobId: string, page: JobPage) => `/app/jobs/${jobId}/${page}`;
 
@@ -32,9 +31,8 @@ export const addCvsIsNext = (rubric: RubricState, current: JobPage | null) =>
 
 /** A stage's status line as a `jobHeader.status` key and its values. */
 export type StageLine =
-  | { key: 'saved'; values: { date: Date } }
   | { key: 'approved' | 'draft' | 'awaiting_approval' | 'returned'; values: { version: number } }
-  | { key: 'assessed' | 'imported' | 'submitted'; values: { count: number } }
+  | { key: 'assessed' | 'imported' | 'submitted' | 'ranked' | 'topReady'; values: { count: number } }
   | { key: 'afterApproval' | 'notStarted' | 'shortlistReady' };
 
 /** The header as the layout hands it to the browser: plain data, only what it shows. */
@@ -62,6 +60,8 @@ export type JobHeaderView = {
   stages: { page: JobPage; line: StageLine; done: boolean }[];
 };
 
+const TOP = 10;
+
 export function jobHeaderView(
   { job, approved, latest }: JobHeader,
   hiringOwner: string | null,
@@ -75,10 +75,10 @@ export function jobHeaderView(
   /** The job's submitted scorecards (interviews `completed`, AIV-P1-172): "1 scorecard submitted". */
   submitted = 0,
 ): JobHeaderView {
+  // Nothing is assessed, ranked or calibrated before the rubric is approved (by a recruiter, or the hiring owner it was
+  // sent to); people can be brought in before.
+  const afterApproval = (line: StageLine): StageLine => (approved ? line : { key: 'afterApproval' });
   const lines: Record<JobPage, StageLine> = {
-    // shortcut: a job is not edited after it is added yet, so "Saved" is when it was added; the job edit ticket adds
-    // its own saved time.
-    description: { key: 'saved', values: { date: job.createdAt } },
     rubric: approved
       ? { key: 'approved', values: { version: approved.version } }
       : latest && latest.status !== 'superseded'
@@ -86,12 +86,17 @@ export function jobHeaderView(
         : { key: 'notStarted' },
     // People can be added before the rubric is approved; they are assessed once it is.
     import: imported === 0 ? { key: 'notStarted' } : { key: 'imported', values: { count: imported } },
-    // Nothing is assessed before the rubric is approved (by a recruiter, or the hiring owner it was sent to).
-    candidates: !approved
-      ? { key: 'afterApproval' }
-      : assessed === 0
+    evidence: afterApproval(assessed === 0 ? { key: 'notStarted' } : { key: 'assessed', values: { count: assessed } }),
+    // The ranking orders the assessed: "Top 10 ready" once there are ten to compare (Candidates artboard).
+    candidates: afterApproval(
+      assessed === 0
         ? { key: 'notStarted' }
-        : { key: 'assessed', values: { count: assessed } },
+        : assessed < TOP
+          ? { key: 'ranked', values: { count: assessed } }
+          : { key: 'topReady', values: { count: TOP } },
+    ),
+    // AIV-P2-070 reports "4 of 6 agreed".
+    calibrate: afterApproval({ key: 'notStarted' }),
     interviews: submitted === 0 ? { key: 'notStarted' } : { key: 'submitted', values: { count: submitted } },
     pack: shortlistReady ? { key: 'shortlistReady' } : { key: 'notStarted' },
   };
@@ -108,16 +113,17 @@ export function jobHeaderView(
     closed: job.stage === 'closed',
     ownerChange,
     rubric: { approved: approved !== null, latest: latest?.status ?? null },
-    // A step is done once its line reports something (AIV-P1-172 "Done steps are ticked"): the description always,
-    // the scoring guide once a version is approved, people in, one assessed, one scorecard submitted, a pack ready.
+    // A step is done once its line reports something (AIV-P1-172 "Done steps are ticked"): the scoring guide once a
+    // version is approved, people in, one assessed (Evidence and Ranking), one scorecard submitted, a pack ready.
     stages: JOB_PAGES.map((page) => ({
       page,
       line: lines[page],
       done: {
-        description: true,
         rubric: approved !== null,
         import: imported > 0,
+        evidence: approved !== null && assessed > 0,
         candidates: approved !== null && assessed > 0,
+        calibrate: false,
         interviews: submitted > 0,
         pack: shortlistReady,
       }[page],

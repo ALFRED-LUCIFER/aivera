@@ -294,12 +294,12 @@ test("a pack's own page marks Decision as the current step, with the same outlin
     .getByRole('link')
     .and(page.locator('[aria-current="page"]'));
   await expect(current).toHaveCount(1);
-  await expect(current).toHaveText(/^Decision/);
+  await expect(current).toHaveText(/^7Decision/);
   const look = () =>
     current.evaluate((el) => [getComputedStyle(el).borderTopColor, getComputedStyle(el).backgroundColor]);
   const onPack = await look();
   await page.goto(packPath.replace(/\/packs\/.*$/, '/pack'));
-  await expect(current).toHaveText(/^Decision/);
+  await expect(current).toHaveText(/^7Decision/);
   expect(await look()).toEqual(onPack);
 });
 

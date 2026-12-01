@@ -124,7 +124,7 @@ async function openRanking(page: Page) {
   await signIn(page, { email: creator });
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Senior AI Engineer' }).click();
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent');
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
   const table = page.getByRole('table', { name: 'Ranked candidates' });
   // The rows have streamed in, so focus stays where it is put.
   await expect(table.getByRole('checkbox', { name: /^Select / })).toHaveCount(5);

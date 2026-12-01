@@ -166,7 +166,7 @@ const tick = (page: Page, name: string) => expect(() => box(page, name).check({ 
 async function openRanking(page: Page) {
   await signIn(page, { email: creator });
   await page.goto(`/app/jobs/${jobId}/candidates`);
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent', { timeout: 15_000 });
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent', { timeout: 15_000 });
   await expect(table(page).getByRole('checkbox', { name: /^Select / })).toHaveCount(8);
 }
 

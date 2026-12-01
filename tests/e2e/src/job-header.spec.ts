@@ -11,8 +11,8 @@ import { expectAccessible, themes } from './gallery.ts';
 import { expectSharedHeader } from './pageHeader.ts';
 import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
-// AIV-P1-011: AP's workspace "Demo" (seed.ts). Senior AI Engineer was added 3 Nov and has version 2 approved; Senior
-// Product Designer has a draft. Assessment, interviews and packs are not built yet, so those stages are not started.
+// AIV-P1-011, AIV-P1-100: AP's workspace "Demo" (seed.ts). Senior AI Engineer has version 2 approved; Senior Product
+// Designer has a draft. Other specs on this database add, assess and interview people, so counts take any number.
 const AP = 'ap@example.com';
 
 /** Opens a job from the Jobs list and returns its id. */
@@ -26,9 +26,10 @@ async function openJob(page: Page, title: string) {
 
 const stages = (page: Page) => page.getByRole('navigation', { name: 'Stages of this job' }).getByRole('link');
 
-test('Scenario: Senior AI Engineer header', async ({ page }) => {
+test("Scenario: Senior AI Engineer's stages", async ({ page }) => {
   await signIn(page, { email: AP });
-  await openJob(page, 'Senior AI Engineer');
+  const id = await openJob(page, 'Senior AI Engineer');
+  await page.goto(`/app/jobs/${id}/candidates`);
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveText('Jobs/Senior AI Engineer');
   // The count is assessment's (AIV-P1-099); other specs on this database may have assessed candidates, so any number.
   await expect(
@@ -38,14 +39,56 @@ test('Scenario: Senior AI Engineer header', async ({ page }) => {
   // A done step says so to a screen reader ("Done", AIV-P1-172); other specs on this database may add applicants,
   // assess them, submit scorecards or build packs, so those lines take any count.
   await expect(stages(page)).toHaveText([
-    'Job descriptionSaved 3 NovDone',
-    'Competencies and scoring guideApproved, version 2Done',
-    /^Candidates in(Not started|\d+ importedDone)$/,
-    /^Evidence and ranking(Not started|\d+ assessedDone)$/,
+    'Job and scoring guideApproved, version 2Done',
+    /^Bring in candidates(Not started|\d+ importedDone)$/,
+    /^Evidence(Not started|\d+ assessedDone)$/,
+    // The current stage carries its number: "Top 10 ready" once ten are assessed, "{n} ranked" below.
+    /^4Ranking(Not started|\d ranked(Done)|Top 10 readyDone)$/,
+    'CalibrateNot started',
     // Sara's Round 1 scorecard is in (seed.ts).
     /^Interviews\d+ scorecards? submittedDone$/,
     /^Decision(Not started|Shortlist readyDone)$/,
   ]);
+  await expect(stages(page).nth(3)).toHaveAttribute('aria-current', 'page');
+  await expect(stages(page).and(page.locator('[aria-current]'))).toHaveCount(1);
+});
+
+test('Scenario Outline: Each stage opens its page', async ({ page }) => {
+  await signIn(page, { email: AP });
+  const id = await openJob(page, 'Senior AI Engineer');
+  for (const [stage, segment] of [
+    ['Job and scoring guide', 'rubric'],
+    ['Bring in candidates', 'import'],
+    ['Evidence', 'evidence'],
+    ['Ranking', 'candidates'],
+    ['Calibrate', 'calibrate'],
+    ['Interviews', 'interviews'],
+    ['Decision', 'pack'],
+  ]) {
+    await stages(page)
+      .filter({ hasText: new RegExp(`^\\d?${stage}`) })
+      .click();
+    await expect(page).toHaveURL(`/app/jobs/${id}/${segment}`);
+    await expect(stages(page).and(page.locator('[aria-current="page"]'))).toHaveText(new RegExp(`^\\d${stage}`));
+  }
+});
+
+test('Scenario: A stage that is not built yet says why it is empty', async ({ page }) => {
+  await signIn(page, { email: AP });
+  const id = await openJob(page, 'Senior AI Engineer');
+  const response = await page.goto(`/app/jobs/${id}/calibrate`);
+  expect(response?.status()).toBe(200);
+  await expect(page).toHaveTitle('Senior AI Engineer: Calibrate · Credalent');
+  await expect(stages(page).nth(4)).toHaveText('5CalibrateNot started');
+  await expect(
+    page.getByText(/^Not started\. Calibration comes once the ranking has candidates to compare\./),
+  ).toBeVisible();
+  // The job description is no longer a stage; the rubric page links to it, under that stage.
+  await stages(page).first().click();
+  await page.getByRole('link', { name: 'Job description', exact: true }).click();
+  await expect(page).toHaveURL(`/app/jobs/${id}/description`);
+  await expect(page).toHaveTitle('Senior AI Engineer: Job description · Credalent');
+  await expect(stages(page).first()).toHaveAttribute('aria-current', 'page');
 });
 
 test('Scenario: A job waiting for approval', async ({ page }) => {
@@ -53,23 +96,22 @@ test('Scenario: A job waiting for approval', async ({ page }) => {
   await openJob(page, 'Senior Product Designer');
   await expect(page.getByText('Draft, needs approval', { exact: true })).toBeVisible();
   // People can be brought in before approval (AIV-P1-101); seed.ts gives this job none.
-  await expect(stages(page).nth(2)).toHaveText('Candidates inNot started');
-  await expect(stages(page).nth(3)).toHaveText('Evidence and rankingStarts after scoring guide approval');
+  await expect(stages(page).nth(1)).toHaveText('Bring in candidatesNot started');
+  await expect(stages(page).nth(2)).toHaveText('EvidenceStarts after scoring guide approval');
+  await expect(stages(page).nth(3)).toHaveText('RankingStarts after scoring guide approval');
+  await expect(stages(page).nth(4)).toHaveText('CalibrateStarts after scoring guide approval');
   // A stage not reached stays reachable and says why it is empty.
   await stages(page).nth(3).click();
   await expect(page).toHaveURL(/\/candidates$/);
   await expect(page.getByText('No ranking yet.', { exact: false })).toBeVisible();
 });
 
-// mutation check: aria-current set on every stage link -> this test failed (6 current links)
+// mutation check: aria-current set on every stage link -> this test failed (7 current links)
 test('Scenario: The current stage is marked, and the stages are keyboard reachable', async ({ page }) => {
   await signIn(page, { email: AP });
   const id = await openJob(page, 'Senior Product Designer');
   await expect(page).toHaveURL(`/app/jobs/${id}/rubric`);
-  await expect(page.getByRole('link', { name: /^Competencies and scoring guide/ })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
+  await expect(page.getByRole('link', { name: /^Job and scoring guide/ })).toHaveAttribute('aria-current', 'page');
   await expect(stages(page).and(page.locator('[aria-current]'))).toHaveCount(1);
   await stages(page).first().focus();
   await page.keyboard.press('Tab');
@@ -79,7 +121,7 @@ test('Scenario: The current stage is marked, and the stages are keyboard reachab
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(`/app/jobs/${id}/candidates`);
-  await expect(page.getByRole('link', { name: /^Evidence and ranking/ })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: /^Ranking/ })).toHaveAttribute('aria-current', 'page');
 });
 
 test('Scenario: Unknown or other-workspace job', async ({ page, context }) => {
@@ -105,7 +147,7 @@ for (const theme of themes) {
     await openJob(page, 'Senior AI Engineer');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     // The title streams in after the heading; axe reads it (document-title), as in add-applicants.spec.ts.
-    await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent');
+    await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
     await expectAccessible(page);
   });
 }
@@ -180,20 +222,20 @@ test('Scenario: Assigning a hiring owner does not nag a solo recruiter', async (
 test('Scenario: Done steps are ticked, announced as done', async ({ page }) => {
   await signIn(page, { email: AP });
   await openJob(page, 'Senior AI Engineer');
-  const interviews = stages(page).nth(4);
+  const interviews = stages(page).nth(5);
   await expect(interviews).toHaveText(/^Interviews\d+ scorecards? submittedDone$/);
   await expect(interviews.locator('svg')).toHaveCount(1);
-  await expect(stages(page).nth(1)).toHaveAccessibleName('Competencies and scoring guide Approved, version 2 Done');
+  await expect(stages(page).nth(0)).toHaveAccessibleName('Job and scoring guide Approved, version 2 Done');
 });
 
-test('Scenario: Six cards share one height and alignment, labels whole at 1440 px and at 200 % zoom', async ({
+test('Scenario: Seven cards share one height and alignment, labels whole at 1440 px and at 200 % zoom', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, { email: AP });
   await openJob(page, 'Senior AI Engineer');
   const boxes = await Promise.all((await stages(page).all()).map((link) => link.boundingBox()));
-  expect(boxes).toHaveLength(6);
+  expect(boxes).toHaveLength(7);
   const [first] = boxes;
   for (const box of boxes) {
     // One row, one height, one top.
@@ -208,7 +250,7 @@ test('Scenario: Six cards share one height and alignment, labels whole at 1440 p
   expect(new Set(await tops(':scope > span:first-child')).size).toBe(1);
   expect(new Set(await tops(':scope > span:nth-child(2) > span:first-child')).size).toBe(1);
   // Whole, never cut: the label's text fits its own box.
-  const label = page.getByText('Competencies and scoring guide', { exact: true });
+  const label = page.getByText('Job and scoring guide', { exact: true });
   const fits = () => label.evaluate((el) => el.scrollWidth <= el.clientWidth && !el.textContent.includes('…'));
   expect(await fits()).toBe(true);
   // 200 % zoom: the same CSS width at half the viewport; every label still whole.
@@ -226,13 +268,16 @@ test('Scenario: The current step looks the same on every job page', async ({ pag
   await page.goto(`/app/jobs/${id}/candidates`);
   await expect(page.getByRole('button', { name: 'Add CVs' })).toBeVisible();
   await expect(stages(page).filter({ hasText: 'Add CVs' })).toHaveCount(0);
+  // The current stage carries its number (AIV-P1-100); the job description sits under the first stage.
   const pages: [string, RegExp][] = [
-    ['description', /^Job description/],
-    ['rubric', /^Competencies and scoring guide/],
-    ['import', /^Candidates in/],
-    ['candidates', /^Evidence and ranking/],
-    ['interviews', /^Interviews/],
-    ['pack', /^Decision/],
+    ['rubric', /^1Job and scoring guide/],
+    ['description', /^1Job and scoring guide/],
+    ['import', /^2Bring in candidates/],
+    ['evidence', /^3Evidence/],
+    ['candidates', /^4Ranking/],
+    ['calibrate', /^5Calibrate/],
+    ['interviews', /^6Interviews/],
+    ['pack', /^7Decision/],
   ];
   const outline = async () =>
     stages(page)
@@ -252,7 +297,7 @@ test('Scenario: The current step looks the same on every job page', async ({ pag
   // A pack's own page is record-decisions.spec.ts, which has a pack of its own.
   // The keyboard reaches the steps in order.
   await stages(page).first().focus();
-  for (let i = 1; i < 6; i++) {
+  for (let i = 1; i < 7; i++) {
     await page.keyboard.press('Tab');
     await expect(stages(page).nth(i)).toBeFocused();
   }
