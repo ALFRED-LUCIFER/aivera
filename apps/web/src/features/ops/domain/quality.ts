@@ -8,6 +8,8 @@ export const QUALITY_DAYS = 30;
 export const qualitySince = (now: Date) => new Date(now.getTime() - QUALITY_DAYS * 86_400_000);
 
 /** Fewer signals than this in a cell read "Too few to show", so a small workspace's one recruiter cannot be inferred. */
+// shortcut: the tiles and version totals sum every workspace, so subtracting the rows shown could approximate a hidden
+// workspace's count; suppress the complement too if the pilot grows past a handful of workspaces.
 export const MIN_CELL = 5;
 
 export const QUALITY_REASONS = [

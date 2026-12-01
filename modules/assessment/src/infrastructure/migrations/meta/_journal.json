@@ -106,6 +106,13 @@
       "when": 1796122927154,
       "tag": "0014_force_rls_interview_outcome",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796124572900,
+      "tag": "0015_interview_outcome_strength_check",
+      "breakpoints": true
     }
   ]
 }

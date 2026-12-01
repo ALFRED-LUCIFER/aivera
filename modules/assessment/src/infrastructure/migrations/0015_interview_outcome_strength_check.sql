@@ -1,0 +1,1 @@
+ALTER TABLE "assessment"."interview_outcome" ADD CONSTRAINT "interview_outcome_prior_strength_check" CHECK ("assessment"."interview_outcome"."prior_strength" in ('strong', 'medium', 'supporting', 'claim'));

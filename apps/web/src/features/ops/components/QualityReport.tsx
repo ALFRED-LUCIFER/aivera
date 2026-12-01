@@ -15,7 +15,11 @@ import type { QualityView, Rate, VersionRow, WorkspaceRow } from '../domain/qual
 // - "By workspace" shows signals, helpful, corrected and interviews confirming, not agreement, overrides, disputes,
 //   "Since last month", status and "Offer a rubric review": the alert lines and the review offer are AIV-P5-024;
 // - no agreement chart, alert lines, "Where recruiters disagree most", fairness checks, model change log or assistant
-//   panel: AIV-P5-024 (#528) and AIV-P2-070 (#512); a cell under 5 signals reads "Too few to show" (the ticket).
+//   panel: AIV-P5-024 (#528) and AIV-P2-070 (#512); a cell under 5 signals reads "Too few to show" (the ticket);
+// - the lead and the "By workspace" intro are new copy: the artboard's speak of fairness and override rates, which this
+//   page does not show yet (AIV-P5-024);
+// - an "AI quality signals" heading above the tiles, which the artboard does not draw: the page has three sections and
+//   each is a labelled region (the console home names its tiles the same way).
 
 export function QualityReport({ view }: { view: QualityView }) {
   const t = useTranslations('ops.quality');

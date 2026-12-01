@@ -1,4 +1,5 @@
 import { inboxTable } from '@credalent/db/outbox';
+import { STRENGTHS } from '@credalent/evidence';
 import { tenantPolicy } from '@credalent/db/tenant-policy';
 import { sql } from 'drizzle-orm';
 import {
@@ -19,7 +20,6 @@ import { REASON_CODES, SUBJECT_KINDS, VERDICTS } from '../domain/feedback.ts';
 import { OUTCOMES } from '../domain/outcome.ts';
 import type { SuggestedGap } from '../domain/questions.ts';
 import { RATINGS } from '../domain/scoreChange.ts';
-import { STRENGTHS } from '@credalent/evidence';
 
 export const assessment = pgSchema('assessment');
 
@@ -211,6 +211,10 @@ export const interviewOutcome = assessment
       check(
         'interview_outcome_rating_check',
         sql`${t.rating} in ('not_shown', 'partly_shown', 'clearly_shown', 'strongly_shown')`,
+      ),
+      check(
+        'interview_outcome_prior_strength_check',
+        sql`${t.priorStrength} in ('strong', 'medium', 'supporting', 'claim')`,
       ),
       check('interview_outcome_outcome_check', sql`${t.outcome} in ('confirmed', 'contradicted', 'new_evidence')`),
       tenantPolicy('interview_outcome_tenant_isolation', t.workspaceId),

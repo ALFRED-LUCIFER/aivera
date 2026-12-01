@@ -26,7 +26,7 @@ export type AssessmentStore = {
   /** The candidate's applied interview changes for the job, oldest first (AIV-P1-117). */
   interviewChanges(workspaceId: string, candidateId: string, jobId: string): Promise<InterviewChange[]>;
   insertInterviewChanges(rows: InterviewChangeRow[]): Promise<void>;
-  /** A scorecard's ratings against the snapshot before it (AIV-P1-127); a scorecard's second write is dropped. */
+  /** A scorecard's ratings against the snapshot before it (AIV-P1-127), one row per scorecard and competency. */
   insertOutcomes(rows: InterviewOutcomeRow[]): Promise<void>;
   /** What an apply with this idempotency key stored in the workspace, for whichever candidate, or null. */
   applied(

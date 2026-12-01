@@ -58,7 +58,7 @@ export function assessmentStore(tx: Tx): AssessmentStore {
       await tx.insert(interviewChange).values(rows);
     },
     async insertOutcomes(rows) {
-      if (rows.length > 0) await tx.insert(interviewOutcome).values(rows).onConflictDoNothing();
+      await tx.insert(interviewOutcome).values(rows);
     },
     async applied(workspaceId, idempotencyKey) {
       const [row] = await tx

@@ -41,7 +41,7 @@ export type { Tradeoffs } from '../application/tradeoffs.ts';
 export { MAX_COMPARED } from '../domain/tradeoffs.ts';
 export { proposalSubjectId, questionSubjectId, REASON_CODES, SUBJECT_KINDS, VERDICTS } from '../domain/feedback.ts';
 export type { FeedbackInput, ReasonCode, SubjectKind, Verdict } from '../domain/feedback.ts';
-export { OUTCOMES, type Outcome } from '../domain/outcome.ts';
+export type { Outcome } from '../domain/outcome.ts';
 
 /**
  * One workspace's AI quality signals (AIV-P1-127): how many verdicts per prompt version, deployment, verdict and reason
