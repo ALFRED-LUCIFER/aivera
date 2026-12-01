@@ -52,7 +52,8 @@ import {
 // - the "Not sent yet" chip sits under the title, not on its row: inside the heading it would join the preview's name;
 // - one person's preview lists what the request asks for (AIV-P1-210), which the artboard does not draw: its claims as
 //   recorded and, last, "A public repository of your own work" for a listed GitHub profile Credalent could not read,
-//   with a checkbox to leave it out unless it is the only item; the bulk preview sends every item.
+//   with a checkbox to leave it out unless it is the only item; the bulk preview sends every item. Left out, it is
+//   removed at the send, so "See what Maria will see" still shows its slot until then.
 
 /** Stable, so it runs once per opening (the card is keyed on `opened`): focus moves into the preview. */
 const focusOnOpen = (element: HTMLElement | null) => element?.focus();

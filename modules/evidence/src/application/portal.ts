@@ -227,7 +227,9 @@ export function portalUseCases(p: PortalPorts) {
           await p.answerStoreFor(tx).replace(workspaceId, request.id, [], p.now());
           await p.answerStoreFor(tx).setListedProfileAnswer(workspaceId, request.id, null, p.now());
           const { candidateId, jobId } = request;
-          await p.publishMappingRequested(tx, { workspaceId, candidateId, jobId }, p.now());
+          // The listed-profile answer alone was never evidence (AIV-P1-210): nothing to map again.
+          if (sources.length || files || request.items.length)
+            await p.publishMappingRequested(tx, { workspaceId, candidateId, jobId }, p.now());
           await p.audit(tx, workspaceId, candidateId, {
             action: 'evidence_request.submission_deleted',
             subject: { type: 'evidence_request', id: request.id },

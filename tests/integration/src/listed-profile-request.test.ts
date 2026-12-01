@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -8,6 +9,7 @@ import { createAudit } from '@credalent/audit/composition';
 import { createDb, withWorkspace, type Db, type Envelope } from '@credalent/db';
 import type { EvidenceContract, EvidencePortal, PortalAnswer, RecordEvidenceInput } from '@credalent/evidence';
 import { createEvidence, createEvidencePortal, createRequestAnsweredHandler } from '@credalent/evidence/composition';
+import { createNotifications } from '@credalent/notifications/composition';
 import { log } from '@credalent/observability';
 import type { WorkspaceContext, WorkspacesContract } from '@credalent/workspaces';
 import { createWorkspaces, workspaceActiveAsSystem } from '@credalent/workspaces/composition';
@@ -255,6 +257,7 @@ describe('Feature: Ask for a public repository when the GitHub profile on a CV c
       ['evidence_request.sent', ALEX],
     ]);
     expect(entries[0]?.after).toEqual({ candidateId: MARIA, jobId: JOB, items: 0, listedProfile: true });
+    expect(entries[1]?.after).toMatchObject({ status: 'sent', listedProfile: true });
   });
 
   it('Scenario: The listed profile sits next to claim items, and I can leave it out', async () => {
@@ -266,6 +269,9 @@ describe('Feature: Ask for a public repository when the GitHub profile on a CV c
     expect((await as(w1, (ctx) => evidence.getRequest(ctx, left.id)))?.listedProfile).toBeNull();
     expect(await profileRow(w1, left.id)).toEqual([]);
     expect(await rows(w1, sql`select 1 from evidence.request_item where request_id = ${left.id}`)).toHaveLength(2);
+    // The audit says the item was left out.
+    const [, sent] = await audit.listFor(w1, { type: 'evidence_request', id: left.id });
+    expect(sent?.after).toMatchObject({ status: 'sent', listedProfile: false });
   });
 
   it('Scenario: The candidate gives a repository link in its own slot', async () => {
@@ -343,12 +349,43 @@ describe('Feature: Ask for a public repository when the GitHub profile on a CV c
   });
 
   it('Scenario: The login and the link never leave the database and the page', async () => {
+    // One request emailed, as with sending on: its email is queued through the notifications module.
+    const EMAILED = '0190d4a2-0000-7000-8000-00000000d00e';
+    await listedProfile(w1, EMAILED);
+    const notifications = createNotifications({
+      encryptionKey: randomBytes(32).toString('base64'),
+      origin: 'https://credalent.example',
+      synthetic: true,
+      now: () => NOW,
+    });
+    await as(w1, async (ctx) => {
+      const draft = await evidence.createDraftRequest(ctx, { candidateId: EMAILED, jobId: JOB });
+      await evidence.sendRequest(ctx, draft.id, { message: 'Hi Maria, a link please.', followUp: true }, (sent) =>
+        notifications.queueEmail(
+          { tx: ctx.tx, workspaceId: ctx.workspaceId },
+          {
+            template: 'evidence-request',
+            to: 'maria.santos@example.com',
+            causedBy: sent.request.id,
+            sender: { name: 'Alex Recruiter', shortName: 'Alex', email: 'alex@example.com', workspace: 'Demo' },
+            data: {
+              jobTitle: 'Senior AI Engineer',
+              message: 'Hi Maria, a link please.',
+              link: `https://credalent.example/r/${sent.portalToken}`,
+            },
+          },
+        ),
+      );
+    });
+    const queued = await rows(w1, sql`select * from notifications.message`);
+    expect(queued).toHaveLength(1);
     const out = JSON.stringify([
       ...spies.flatMap((spy) => spy.mock.calls),
       await rows(w1, sql`select payload from evidence.outbox`),
+      await rows(w1, sql`select payload from notifications.outbox`),
+      queued,
       await rows(w1, sql`select before, after from audit.entry`),
     ]);
-    expect(spies[0]?.mock.calls.length).toBeGreaterThanOrEqual(0);
     expect(out).not.toContain(LOGIN);
     expect(out).not.toContain('rag-eval-harness');
     // The page's link is the opaque token only.

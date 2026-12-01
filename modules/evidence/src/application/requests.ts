@@ -189,6 +189,7 @@ export function requestUseCases(ports: RequestPorts) {
     for (const send of sends) {
       const { requestId, message, followUp, channel } = send;
       let found = await load(ctx, requestId);
+      const hadListedProfile = found.listedProfile !== null;
       if (!canMove(found.status, 'sent', 'user')) throw new EvidenceError('request_status');
       if (send.withoutListedProfile && found.listedProfile) {
         // Its only item: leaving it out leaves nothing to send.
@@ -216,7 +217,14 @@ export function requestUseCases(ports: RequestPorts) {
           action: 'evidence_request.sent',
           subject: { type: 'evidence_request', id: requestId },
           before: { status: found.status },
-          after: { status: 'sent', followUpAfterDays: policy.afterDays, followUpMaxCount, channel },
+          after: {
+            status: 'sent',
+            followUpAfterDays: policy.afterDays,
+            followUpMaxCount,
+            channel,
+            // Whether the listed-profile item went out or the person left it out (AIV-P1-210).
+            ...(hadListedProfile && { listedProfile: found.listedProfile !== null }),
+          },
         },
       });
     }
