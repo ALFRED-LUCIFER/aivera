@@ -55,12 +55,21 @@ test('the pilot turns off synthetic-only behaviour and turns on scanning and bac
   // AIV-P2-094: only recruiters and operators until the pilot gate; the web container reads it.
   assert.match(pilot, /^param pilotMode = true$/m);
   assert.match(read('modules/web.bicep'), /\{ name: 'PILOT_MODE', value: pilotMode \? 'on' : 'off' \}/);
+  // AIV-P1-212: outbound email on in dev and test, off in the pilot until the owner decides.
+  // SAFETY: mutation check: set pilot.bicepparam's outbound to true -> this test failed
+  assert.match(pilot, /^param outbound = false$/m);
+  assert.match(read('modules/web.bicep'), /\{ name: 'OUTBOUND', value: outbound \? 'on' : 'off' \}/);
   assert.match(pilot, /^param backupRetentionDays = \d+$/m);
   // main.bicep's GitHub App defaults are dev's app (AIV-P1-074): the pilot must not read with it.
   assert.match(pilot, /^param githubAppId = ''$/m);
   assert.match(pilot, /^param githubAppInstallationId = ''$/m);
   // APP_ENV decides the synthetic email band and fake AI (apps/web/src/server/notifications.ts, packages/ai).
   assert.match(read('modules/web.bicep'), /\{ name: 'APP_ENV', value: env \}/);
+});
+
+// AIV-P1-212: dev and test hold synthetic data only, so their email, invitations and public listings go out.
+test('dev and test turn outbound on', () => {
+  for (const file of ['dev.bicepparam', 'test.bicepparam']) assert.match(read(file), /^param outbound = true$/m, file);
 });
 
 // Every environment is named after the product (ADR-017); only the database group roles keep their names, because

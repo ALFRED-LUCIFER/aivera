@@ -8,6 +8,8 @@ param location = 'uaenorth'
 param vnetPrefix = '10.50.0.0/16'
 param postgresSku = 'Standard_B2ats_v2'
 param backupRetentionDays = 7
+// Synthetic data only, so email, invitations and public listings go out (owner, 1 Dec 2026; AIV-P1-212).
+param outbound = true
 
 param imageTag = readEnvironmentVariable('IMAGE_TAG')
 param alertEmail = readEnvironmentVariable('ALERT_EMAIL')
