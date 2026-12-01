@@ -67,6 +67,9 @@ export const ACTIONS = [
   'job.reopened',
   // AIV-P1-207: a job's title, description or location corrected; the changed fields' names, never their text.
   'job.details_updated',
+  // AIV-P1-208: a team note on a candidate for a job was added or deleted; the note id and job id, never the text.
+  'candidate_note.added',
+  'candidate_note.deleted',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

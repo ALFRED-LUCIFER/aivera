@@ -428,6 +428,10 @@ async function seed(
       values (${summaryId}, gen_random_uuid(), ${workspaceId}, 'not_mentioned', 'proposed')`);
     await ctx.tx.execute(sql`insert into interviews.inbox (consumer, message_id, workspace_id, handled_at)
       values ('interviews.summary.analyse', gen_random_uuid(), ${workspaceId}, now())`);
+    // A team note on the person for a job (candidates.note, AIV-P1-208), written as the module stores it.
+    await ctx.tx
+      .execute(sql`insert into candidates.note (id, workspace_id, candidate_id, job_id, author_user_id, body, created_at)
+      values (gen_random_uuid(), ${workspaceId}, ${personId}, gen_random_uuid(), ${creator}, 'Synthetic note.', now())`);
     // The same person arriving again under another address, merged by a recruiter (candidates.merge, AIV-P1-018).
     const duplicate = await candidates.findOrCreatePerson(ctx, {
       displayName: person,
@@ -788,9 +792,9 @@ describe('Scenario: A new table without RLS fails the build', () => {
 
   it('a table with neither workspace_id nor an allowlist entry is named', async () => {
     const probe = admin.transaction(async (tx) => {
-      await tx.execute(sql`create table candidates.note (id uuid primary key)`);
-      expect((await isolationViolations(tx)).filter((v) => v.startsWith('candidates.note:'))).toEqual([
-        'candidates.note: no workspace_id column (add one, or list it in GLOBAL_TABLES with the reason)',
+      await tx.execute(sql`create table candidates.probe (id uuid primary key)`);
+      expect((await isolationViolations(tx)).filter((v) => v.startsWith('candidates.probe:'))).toEqual([
+        'candidates.probe: no workspace_id column (add one, or list it in GLOBAL_TABLES with the reason)',
       ]);
       throw new Rollback();
     });
