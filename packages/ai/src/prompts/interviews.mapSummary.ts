@@ -97,22 +97,32 @@ export const isOffRubric = (text: string) => matchesFolded(OFF_RUBRIC, text);
 
 /**
  * Whether a quote holds a question, or is cut from one: its sentence in a source runs on to a "?" (AIV-P2-101). A
- * question is context, never evidence, whoever asks it, so the schema rejects a finding that quotes one.
+ * question is context, never evidence, whoever asks it, so the schema rejects a finding that quotes one. The model
+ * quotes the redacted text and `sourceTexts` are the stored ones, so each stretch of the quote between placeholders
+ * ("[PERSON]: Did you build ...") is looked for, as the citation contract keeps it; a sentence ends at a line end or at
+ * "." or "!" before a space, never inside "2.0".
+ * shortcut: refuses a quote found in any question, even when the candidate's own line repeats the same words, and so
+ * fails that answer; test only the span the citation contract resolves when AIV-P2-101 part B stores lines by role.
  */
 export const quotesAQuestion = (quote: string, sourceTexts: readonly string[]) => {
   if (quote.includes('?')) return true;
-  const q = fold(quote);
+  const stretches = quote
+    .split(/\[[A-Z]+(?:_\d+)?\]/)
+    .map((part) => fold(part).replace(/^[\s.,;:!·•|،–-]+|[\s.,;:!·•|،–-]+$/g, ''))
+    .filter((part) => part.length > 0);
   return sourceTexts.some((text) => {
     const folded = fold(text);
-    for (let i = folded.indexOf(q); i !== -1; i = folded.indexOf(q, i + 1))
-      if (
-        folded
-          .slice(i + q.length)
-          .split(/[.!\n]/, 1)[0]
-          ?.includes('?')
-      )
-        return true;
-    return false;
+    return stretches.some((q) => {
+      for (let i = folded.indexOf(q); i !== -1; i = folded.indexOf(q, i + 1))
+        if (
+          folded
+            .slice(i + q.length)
+            .split(/[.!](?=\s|$)|\n/, 1)[0]
+            ?.includes('?')
+        )
+          return true;
+      return false;
+    });
   });
 };
 
@@ -126,7 +136,7 @@ const rule = (reason: string) => ({ params: { reason } });
  * `sourceTexts` (`question_quoted`). `cited` makes the quote mandatory and the citation contract checks it is the
  * summary's own words. Azure strict mode needs every property present: nothing here is optional.
  */
-export const mapSummarySchema = (competencyIds: readonly string[], sourceTexts: readonly string[] = []) =>
+export const mapSummarySchema = (competencyIds: readonly string[], sourceTexts: readonly string[]) =>
   z.object({
     findings: z
       .array(
