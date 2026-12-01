@@ -113,7 +113,7 @@ The only Definition of Done; the PR template links here.
 - Branch: `feat/AIV-<phase>-<nnn>-<slug>` (or `chore/…`, `fix/…`). One ticket per PR where possible.
 - Commit message: what and why, with the ticket key (`AIV-P0-002: add migration runner`). The commit-msg hook rejects a message without a key.
 - PR body follows `.github/pull_request_template.md`: ticket, what changed, how verified, what is not done and which ticket covers it.
-- `main` is protected. Merge only with green CI, squash, on the owner's word.
+- `main` is protected. Merge only with green CI, squash, on the owner's word. Repository admins may bypass the required-CI ruleset when merging a PR; that is the owner's call alone, and agents never do it (CLAUDE.md 5).
 
 ### 7.0 · Code review on every push
 
@@ -131,7 +131,7 @@ When a ticket depends on another ticket that is not merged yet, do not wait and 
 2. **Stack only what depends.** Tickets whose "Depends on" field names an unmerged ticket go on top of it. Independent tickets start their own stack (or a plain PR) from `main` in their own worktree, so parallel agents never wait on each other.
 3. **Every layer stands alone:** its own ticket key, its own Gherkin scenarios met, green CI on its own PR, and a `Stack:` line in its PR body (`#4 → **#181** → #2xx`).
 4. **Fix in the layer that owns the change**, then restack: `gh stack rebase` and `gh stack push` (force-with-lease on stack branches only; never `main`). Never patch a lower layer's bug in a higher layer.
-5. **Merge bottom-up, by the owner only:** `gh stack merge <pr> --squash` merges every layer up to that PR in one all-or-nothing step and cannot bypass required checks. After a merge, `gh stack sync` rebases the rest onto `main`.
+5. **Merge bottom-up, by the owner only:** `gh stack merge <pr> --squash` merges every layer up to that PR in one all-or-nothing step and waits on required checks (agents never use the admin bypass). After a merge, `gh stack sync` rebases the rest onto `main`.
 6. **Ownership:** one agent owns a stack's mutations at a time (`gh stack` serialises them per clone). Another agent may add a layer on top only after the stack's owner has pushed, and says so on the ticket.
 
 ## 8 · Where things are
