@@ -197,7 +197,8 @@ describe('What it rests on', () => {
     expect((await harness(ai).run('Fatima Al Hammadi'))?.restsOn).toEqual({
       source: 'ai',
       text: line,
-      citations: [{ itemId: 'checkout-e2e', quote: '148 of 171 test cases in checkout-e2e' }],
+      claim: false,
+      citations: [{ itemId: 'checkout-e2e', quote: '148 of 171 test cases in checkout-e2e', start: 0, end: 37 }],
     });
   });
 

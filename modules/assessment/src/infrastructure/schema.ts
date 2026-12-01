@@ -15,9 +15,8 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { CompetencyResult } from '../domain/assess.ts';
-import type { RestsOn } from '../application/firstPass.ts';
 import type { ExplanationStatement } from '../domain/explain.ts';
-import { NEXT_STEPS, type MustHave } from '../domain/firstPass.ts';
+import { NEXT_STEPS, type MustHave, type RestsOn } from '../domain/firstPass.ts';
 import { REASON_CODES, SUBJECT_KINDS, VERDICTS } from '../domain/feedback.ts';
 import { OUTCOMES } from '../domain/outcome.ts';
 import type { SuggestedGap } from '../domain/questions.ts';

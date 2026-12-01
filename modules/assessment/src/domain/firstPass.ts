@@ -4,16 +4,31 @@
 import { counts, type EvidenceLink, type RubricCompetency } from './assess.ts';
 
 /** The must-haves a first pass shows: the job's mandatory competencies, heaviest first. */
-export const MUST_HAVES_SHOWN = 3;
+const MUST_HAVES_SHOWN = 3;
 
 /** "Worth your time today": first passes with at least this many must-haves backed, at most `cap` of them. */
-export const WORTH_YOUR_TIME = { minBacked: 2, cap: 20 } as const;
+const WORTH_YOUR_TIME = { minBacked: 2, cap: 20 } as const;
 
 export const NEXT_STEPS = ['assess_fully', 'request_evidence', 'request_work_sample', 'check_before_acting'] as const;
 export type NextStep = (typeof NEXT_STEPS)[number];
 
 /** The catalogue's QA pack: its jobs are asked for automation code (`nextStep`). */
 export const QA_PACK = 'qa_test_automation';
+
+/**
+ * "What it rests on": the model's line with each citation's evidence item, exact quote and offsets in the excerpt, and
+ * `claim` when it cites CV text only (the client's citation contract sets it); the fixed "CV only. Every must-have rests
+ * on a claim." (`cv_only`, no model call); or null when no line could be written ("Summary not available yet").
+ */
+export type RestsOn =
+  | {
+      source: 'ai';
+      text: string;
+      claim: boolean;
+      citations: { itemId: string; quote: string; start: number; end: number }[];
+    }
+  | { source: 'cv_only' }
+  | null;
 
 /**
  * One must-have: `backed` with the items that back it, `claim` with the items that only state it, or `none` with no
@@ -50,7 +65,7 @@ export const backedCount = (must: readonly MustHave[]) => must.filter((m) => m.s
 
 /**
  * The suggested next step, first rule that holds: already submitted to a client, check before acting; a QA job with no
- * automation code to inspect, request a work sample; at most one shown must-have left on a claim, assess fully;
+ * automation code to inspect, request a work sample; at least two shown must-haves backed (all, when fewer are shown), assess fully;
  * otherwise request the evidence. Advice for a person: nothing acts on it.
  */
 // Owner decision needed: the ticket's prose says "all must-haves backed → Assess fully", but its scenarios give Sneha
@@ -63,7 +78,9 @@ export function nextStep(input: {
 }): NextStep {
   if (input.alreadySubmitted) return 'check_before_acting';
   if (input.qaJob && !input.automationCode) return 'request_work_sample';
-  return backedCount(input.mustHaves) >= Math.min(WORTH_YOUR_TIME.minBacked, input.mustHaves.length)
+  const backed = backedCount(input.mustHaves);
+  // A rubric with no mandatory competency backs nothing: thin evidence is a gap to close, never "Assess fully".
+  return backed > 0 && backed >= Math.min(WORTH_YOUR_TIME.minBacked, input.mustHaves.length)
     ? 'assess_fully'
     : 'request_evidence';
 }

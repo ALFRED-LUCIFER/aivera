@@ -4,17 +4,18 @@ import type { EvidenceItemView } from '@credalent/evidence';
 import { log } from '@credalent/observability';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import type { RubricCompetency } from '../domain/assess.ts';
-import { backedCount, backs, mustHaves, nextStep, QA_PACK, type MustHave, type NextStep } from '../domain/firstPass.ts';
+import {
+  backedCount,
+  backs,
+  mustHaves,
+  nextStep,
+  QA_PACK,
+  type MustHave,
+  type NextStep,
+  type RestsOn,
+} from '../domain/firstPass.ts';
 import { toLinks, type Ports, type StoredAssessment } from './assessment.ts';
 import { KIND, unusable } from './explain.ts';
-
-/**
- * "What it rests on": the model's line with each citation's evidence item and exact quote, the fixed "CV only. Every
- * must-have rests on a claim." (`cv_only`, no model call), or null when no line could be written ("Summary not
- * available yet": no model, a rejected answer, or nothing to cite).
- */
-export type RestsOn =
-  { source: 'ai'; text: string; citations: { itemId: string; quote: string }[] } | { source: 'cv_only' } | null;
 
 /** One application's first pass, on the stored result (`resultId`) it was made with. */
 export type FirstPass = {
@@ -75,16 +76,21 @@ export async function runFirstPass(
   const links = toLinks(result.candidateId, result.jobId, input.evidence);
   const must = mustHaves(rubric.competencies, links);
   const items = new Map(input.evidence.map((item) => [item.id, item]));
+  // shortcut: "automation code" is any backed repository item on the job, whatever must-have it backs; restrict it to the
+  // automation competency if a pilot QA job shows a repository of something else passing for it.
   const automationCode = links.some((l) => backs(l) && items.get(l.itemId)?.source.kind === 'repository');
   const step = nextStep({
     mustHaves: must,
     alreadySubmitted: await ports.submittedToClient(tx, workspaceId, result.candidateId, result.jobId),
+    // shortcut: a QA job is one whose rubric holds a competency from the QA pack, not its job type: a hand-written QA
+    // rubric is never asked for a work sample. Read the job type here if a pilot QA job is set up without the pack.
     qaJob: rubric.competencies.some((c) => c.packKey === QA_PACK),
     automationCode,
   });
   const linked = new Set(links.map((l) => l.itemId));
   const cvOnly =
     linked.size > 0 &&
+    must.length > 0 &&
     must.every((m) => m.status === 'claim') &&
     [...linked].every((id) => items.get(id)?.source.kind === 'cv');
   await store.put({
@@ -133,7 +139,8 @@ async function restsOn(
     return {
       source: 'ai',
       text: line.text.replaceAll(CANDIDATE_PLACEHOLDER, 'the candidate'),
-      citations: line.citations.map((c) => ({ itemId: c.sourceId, quote: c.quote })),
+      claim: line.claim,
+      citations: line.citations.map((c) => ({ itemId: c.sourceId, quote: c.quote, start: c.start, end: c.end })),
     };
   } catch (error) {
     if (!unusable(error)) throw error;

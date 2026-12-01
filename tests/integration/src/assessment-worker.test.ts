@@ -306,12 +306,12 @@ describe('Scenario: No assessment without an approved rubric', () => {
 
     expect(await deliver(mapped(w1, SARA, spd, versions['spd1'] as string))).toEqual(['complete']);
 
+    // AIV-P1-020 "No first pass without an approved rubric": the row shows "Waiting for rubric approval".
+    // SAFETY: mutation check: jobs readApproved took the latest version instead of status 'approved' -> this assertion failed (a first pass on the draft)
+    expect(await firstPasses(spd)).toEqual([]);
     // SAFETY: mutation check: jobs readApproved took the latest version instead of status 'approved' -> this test failed (a result on the draft)
     expect(await results(spd)).toEqual([]);
     expect(await ranking(RANA, w1, spd)).toEqual({ status: 'awaiting_rubric' });
-    // AIV-P1-020 "No first pass without an approved rubric": the row shows "Waiting for rubric approval".
-    // SAFETY: mutation check: made assessForJob's `!approved` guard false -> this test failed (the message was abandoned, not completed)
-    expect(await firstPasses(spd)).toEqual([]);
     expect(await as(RANA, w1, (ctx) => assessment.getFirstPass(ctx, SARA, spd))).toEqual({ status: 'awaiting_rubric' });
   });
 });
@@ -373,7 +373,8 @@ describe('First pass on new applications (AIV-P1-020)', () => {
     expect(pass.status === 'done' && pass.restsOn).toEqual({
       source: 'ai',
       text: RESTS_ON.text,
-      citations: [{ itemId: item?.id, quote: 'authored 412 of 460 commits' }],
+      claim: false,
+      citations: [{ itemId: item?.id, quote: 'authored 412 of 460 commits', start: 0, end: 27 }],
     });
   });
 

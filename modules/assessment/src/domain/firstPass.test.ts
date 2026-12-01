@@ -99,6 +99,11 @@ describe('nextStep', () => {
     expect(step(must('backed'))).toBe('assess_fully');
   });
 
+  // SAFETY: mutation check: dropped `backed > 0 &&` from nextStep -> this test failed (assess_fully on nothing)
+  it('a rubric with no mandatory competency backs nothing: request the evidence, never assess fully', () => {
+    expect(step([])).toBe('request_evidence');
+  });
+
   it('a QA job with no automation code to inspect asks for a work sample, whatever else is backed', () => {
     expect(step(must('backed', 'backed', 'claim'), { qaJob: true })).toBe('request_work_sample');
     expect(step(must('backed', 'backed', 'backed'), { qaJob: true, automationCode: true })).toBe('assess_fully');
