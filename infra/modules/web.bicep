@@ -31,6 +31,8 @@ param aiServiceAudience string = ''
 param malwareScanning bool
 @description('Whether the recruiter pilot closes the candidate site and hides prices (AIV-P2-094).')
 param pilotMode bool
+@description('Whether email, invitations and public listings leave the app (AIV-P1-165); off in the pilot (AIV-P1-212).')
+param outbound bool
 
 resource environment 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
   name: containerAppsEnvName
@@ -153,6 +155,8 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'MALWARE_SCANNING', value: malwareScanning ? 'on' : 'off' }
             // The recruiter pilot (AIV-P2-094): the candidate site answers 404 and no price or plan shows.
             { name: 'PILOT_MODE', value: pilotMode ? 'on' : 'off' }
+            // Email, invitations and public listings (AIV-P1-165); on needs NOTIFICATIONS_ENCRYPTION_KEY and AUTH_URL, set above.
+            { name: 'OUTBOUND', value: outbound ? 'on' : 'off' }
           ], candidateEnv, googleEnv, aiServiceEnv)
           resources: { cpu: json('0.5'), memory: '1Gi' }
           probes: [
