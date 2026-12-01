@@ -292,6 +292,11 @@ describe('Scenario: Every item names its environment (AIV-P1-124)', () => {
   it('an environment outside local, dev, test, pilot and prod exports as "[redacted]"', () => {
     expect(endSpanIn('test; drop table')['deployment.environment']).toBe(REDACTED);
     expect(emitLogIn('sara@example.com')['deployment.environment']).toBe(REDACTED);
+    // An inherited property name is not a listed key: redacted, never a throw in the exporter's path.
+    // SAFETY: mutation check: looked up LISTED[path] without Object.hasOwn -> this test failed (threw)
+    expect(exportSpan({ constructor: 'x', __proto__: 'y' } as Record<string, string>)?.attributes['constructor']).toBe(
+      REDACTED,
+    );
     expect(exportSpan({ 'deployment.environment': 'test; drop table' })?.attributes['deployment.environment']).toBe(
       REDACTED,
     );

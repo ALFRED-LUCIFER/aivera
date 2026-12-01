@@ -56,8 +56,6 @@ resource migrateJob 'Microsoft.App/jobs@2024-03-01' = {
               value: 'postgres://${database.name}_migrator@${server.properties.fullyQualifiedDomainName}:5432/${database.name}?sslmode=verify-full&role=aivera_migrator'
             }
             { name: 'AZURE_CLIENT_ID', value: cicdIdentityClientId }
-            { name: 'OTEL_RESOURCE_ATTRIBUTES', value: 'deployment.environment=${env}' }
-            { name: 'OTEL_SERVICE_NAME', value: '${brand}-migrate-${env}' }
           ]
           resources: { cpu: json('0.5'), memory: '1Gi' }
         }

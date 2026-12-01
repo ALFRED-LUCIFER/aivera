@@ -8,8 +8,8 @@ param tags object
 param tiles array
 @description('Resource id of each tile source: appInsights, workspace, postgres, serviceBus and budget.')
 param sources object
-@description('Placeholders replaced in every query: { dailyCapGb: "0.15" } turns {dailyCapGb} into 0.15.')
-param tokens object = {}
+@description('Log Analytics daily cap in GB, replacing {dailyCapGb} in a query.')
+param dailyCapGb string
 
 var resourceTypes = {
   appInsights: 'microsoft.insights/components'
@@ -81,7 +81,7 @@ var notebookItems = map(range(0, length(tiles)), i => tiles[i].source == 'budget
           content: {
             version: 'KqlItem/1.0'
             title: tiles[i].title
-            query: reduce(items(tokens), tiles[i].kql, (query, token) => replace(query, '{${token.key}}', token.value))
+            query: replace(tiles[i].kql, '{dailyCapGb}', dailyCapGb)
             queryType: 0
             resourceType: resourceTypes[tiles[i].source]
             crossComponentResources: [sources[tiles[i].source]]

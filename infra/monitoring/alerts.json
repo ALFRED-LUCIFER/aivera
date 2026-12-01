@@ -30,7 +30,7 @@
     "severity": 2,
     "frequency": "PT1H",
     "window": "P1D",
-    "query": "Usage | where TimeGenerated > startofday(now()) and IsBillable | summarize percent = 100.0 * sum(Quantity) / 1000 / {dailyCapGb}",
+    "query": "Usage | where TimeGenerated > ago(1d) and IsBillable | summarize percent = 100.0 * sum(Quantity) / 1000 / {dailyCapGb}",
     "measure": "percent",
     "operator": "GreaterThan",
     "threshold": 80

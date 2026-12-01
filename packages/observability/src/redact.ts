@@ -189,7 +189,8 @@ function scrub(path: string, value: unknown): unknown {
   }
   if (isPersonalDataKey(path)) return REDACTED;
   if (isId(path)) return typeof value === 'string' && OPAQUE.test(value) ? value : REDACTED;
-  const listed = LISTED[path];
+  // Own keys only: `constructor` or `__proto__` must not reach Object.prototype.
+  const listed = Object.hasOwn(LISTED, path) ? LISTED[path] : undefined;
   if (listed) return typeof value === 'string' && listed.includes(value) ? value : REDACTED;
   if (!isAllowed(path)) return REDACTED;
   if (typeof value !== 'string') return value;

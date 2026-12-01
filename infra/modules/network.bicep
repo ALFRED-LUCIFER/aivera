@@ -27,8 +27,8 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
     retentionInDays: 30
     // Non-prod stays inside the free 5 GB a month (ADR-017 point 7); the pilot's 1 GB bounds the bill (AIV-P1-124).
     // alerts.bicep warns at 80% of it.
-    // shortcut: once a day's cap is reached, the group's logs and the alerts that query them go quiet until
-    // midnight UTC; raise the cap if that happens on a working day.
+    // shortcut: once a day's cap is reached, the group's logs and the log alerts go quiet until the
+    // workspace's daily reset hour (its own, not necessarily midnight UTC); metric alerts keep working; raise the cap if that happens on a working day.
     workspaceCapping: { dailyQuotaGb: json(dailyCapGb) }
   }
 }

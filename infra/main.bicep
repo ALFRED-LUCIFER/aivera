@@ -331,7 +331,7 @@ module workbook 'modules/workbook.bicep' = {
       serviceBus: messaging.outputs.namespaceId
       budget: alerts.outputs.budgetId
     }
-    tokens: { dailyCapGb: dailyCapGb }
+    dailyCapGb: dailyCapGb
   }
 }
 

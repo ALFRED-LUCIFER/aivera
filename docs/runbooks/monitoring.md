@@ -11,7 +11,7 @@ Built in AIV-P1-124 (#583). The Bicep is `infra/modules/alerts.bicep` and `infra
 
 Email only. SMS or push are the owner's choice: add a receiver to the action group in the portal, then the same in `alerts.bicep`, so the next apply keeps it. No address is committed: the owner's shell supplies it (`infra/README.md`).
 
-Every span and log carries `deployment.environment` (`dev`, `test`, `pilot`) and its cloud role is `credalent-<service>-<env>`, so one shared workspace still separates dev from test. Traces are sampled at `TELEMETRY_SAMPLING_RATIO`: 1 in dev and test, 0.5 in the pilot. Each kept item carries `itemCount`; count with `sum(itemCount)`, never `count()`.
+Every span and log carries `deployment.environment` (metrics and exception items do not; their cloud role name still says the environment) (`dev`, `test`, `pilot`) and its cloud role is `credalent-<service>-<env>`, so one shared workspace still separates dev from test. Traces are sampled at `TELEMETRY_SAMPLING_RATIO`: 1 in dev and test, 0.5 in the pilot. Each kept item carries `itemCount`; count with `sum(itemCount)`, never `count()`.
 
 ## Dashboards
 
@@ -53,10 +53,10 @@ Credits below 20% means the server runs at its base CPU soon; storage above 80% 
 
 ### `alert-credalent-ingestion-cap-<group>`: ingestion above 80% of the daily cap
 
-At 100% the workspace stops ingesting until midnight UTC, and every log alert goes quiet with it.
+At 100% the workspace stops ingesting until its daily reset hour (`az monitor log-analytics workspace show -g $RG -n log-credalent-<group> --query workspaceCapping.quotaNextResetTime`), and every log alert goes quiet with it; the metric alerts (availability, database, dead letters) keep working. The alert counts a rolling 24 hours, so it fires early rather than late.
 
-1. What is ingesting (the workspace): `Usage | where TimeGenerated > startofday(now()) and IsBillable | summarize mb = sum(Quantity) by DataType | order by mb desc`
-2. Which app: `AppTraces | where TimeGenerated > startofday(now()) | summarize n = sum(ItemCount) by AppRoleName`
+1. What is ingesting (the workspace): `Usage | where TimeGenerated > ago(1d) and IsBillable | summarize mb = sum(Quantity) by DataType | order by mb desc`
+2. Which app: `AppTraces | where TimeGenerated > ago(1d) | summarize n = sum(ItemCount) by AppRoleName`
 3. Is sampling set: `az containerapp show -g $RG -n ca-credalent-web-$ENV --query "properties.template.containers[0].env[?name=='TELEMETRY_SAMPLING_RATIO'].value" -o tsv`
 
 ### Budget `budget-credalent-<group>`: 80% or 100% spent, or a forecast over 100%
@@ -81,4 +81,4 @@ Delete it afterwards (`az monitor alert-processing-rule delete -g $RG -n silence
 
 1. Apply as in `infra/README.md` (dev, then test; the pilot as in its runbook), with the same `ALERT_EMAIL` for dev and test.
 2. Non-prod's earlier per-environment action groups are no longer used: `az monitor action-group delete -g rg-credalent-nonprod -n ag-credalent-dev`, then `-n ag-credalent-test`.
-3. Test the availability alert once, on test: deploy a revision whose readiness fails (for example `az containerapp update -g rg-credalent-nonprod -n ca-credalent-web-test --set-env-vars DATABASE_URL=postgres://invalid`), wait for the action group's email (up to 30 minutes at one location every 15 minutes), then roll back with `az containerapp revision activate` on the previous revision, or `deploy-dev`. Record the times on #583.
+3. Test the availability alert once, on test. A broken revision would never take traffic (single revision mode keeps the old one until the new one is ready), so close the door instead: `az containerapp ingress disable -g rg-credalent-nonprod -n ca-credalent-web-test`, wait for the action group's email (up to about 30 minutes at one location every 15 minutes), then `az containerapp ingress enable -g rg-credalent-nonprod -n ca-credalent-web-test --type external --target-port 3000 --transport auto` (check the port in `infra/modules/web.bicep`), or re-apply test. Record the times on #583.

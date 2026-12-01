@@ -168,15 +168,17 @@ resource readyTestAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
 }
 
 // The group's PostgreSQL server: platform metrics, about $0.10 a month each. A Burstable server's credit ceiling is its
-// size's maximum banked credits (Azure B-series sizes); a size not listed fails the apply rather than guess.
+// size's maximum banked credits (Azure B-series sizes); a size not listed (General Purpose has no credits) gets no
+// credits alert.
 var maxCredits = { Standard_B1ms: 288, Standard_B2s: 576, Standard_B2ms: 864, Standard_B2ats_v2: 576 }
-var databaseAlerts = [
+var databaseAlerts = concat([
   { key: 'cpu', description: 'PostgreSQL CPU above 80% for 15 minutes', metric: 'cpu_percent', aggregation: 'Average', operator: 'GreaterThan', threshold: 80, window: 'PT15M' }
   { key: 'storage', description: 'PostgreSQL storage above 80%', metric: 'storage_percent', aggregation: 'Maximum', operator: 'GreaterThan', threshold: 80, window: 'PT15M' }
   { key: 'connections', description: 'PostgreSQL active connections above 80% of max_connections (${maxConnections})', metric: 'active_connections', aggregation: 'Maximum', operator: 'GreaterThan', threshold: maxConnections * 80 / 100, window: 'PT5M' }
   { key: 'failed', description: 'More than 10 failed PostgreSQL connections in 5 minutes', metric: 'connections_failed', aggregation: 'Total', operator: 'GreaterThan', threshold: 10, window: 'PT5M' }
-  { key: 'credits', description: 'PostgreSQL CPU credits remaining below 20%', metric: 'cpu_credits_remaining', aggregation: 'Minimum', operator: 'LessThan', threshold: maxCredits[postgresSku] * 20 / 100, window: 'PT15M' }
-]
+], contains(maxCredits, postgresSku) ? [
+  { key: 'credits', description: 'PostgreSQL CPU credits remaining below 20%', metric: 'cpu_credits_remaining', aggregation: 'Minimum', operator: 'LessThan', threshold: (maxCredits[?postgresSku] ?? 0) * 20 / 100, window: 'PT15M' }
+] : [])
 
 resource database 'Microsoft.Insights/metricAlerts@2018-03-01' = [
   for alert in databaseAlerts: {

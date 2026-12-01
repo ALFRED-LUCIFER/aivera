@@ -14,24 +14,30 @@ const load = (prefix) =>
 const alerts = load('alerts');
 const tiles = load('workbook');
 const redact = readFileSync(new URL('../../packages/observability/src/redact.ts', import.meta.url), 'utf8');
+// The allowlist and the value-checked keys only, not the personal-data words further down the file.
+const block = (start) => redact.slice(redact.indexOf(start)).split(/\n[\]}];/)[0];
+const allowlist = block('const ALLOWED = [') + block('const LISTED');
 
-// The Application Insights tables; a sampled item stands for itemCount items.
+// An Application Insights table read anywhere in the query (after `let` or `union` too); a sampled item stands for
+// itemCount items.
 const SAMPLED =
-  /^\s*(requests|dependencies|traces|exceptions|customEvents|customMetrics|availabilityResults|pageViews)\b/;
+  /\b(requests|dependencies|traces|exceptions|customEvents|customMetrics|availabilityResults|pageViews)\s*[|,]/;
 // Columns that hold free text or a person: messages, URLs, user and session ids, client addresses.
 const FREE_TEXT =
   /\b(message|outerMessage|innermostMessage|details|url|user_\w+|session_Id|client_IP|operation_Name|email|score)\b/i;
 const keysIn = (query) => [...query.matchAll(/customDimensions\[\s*"([^"]+)"\s*\]/g)].map((match) => match[1]);
 // Allowlisted in packages/observability (quoted there), or an id key, which keeps opaque values only.
-const allowed = (key) => redact.includes(`'${key}'`) || /(^|[._])id$/.test(key);
+const allowed = (key) => allowlist.includes(`'${key}'`) || /(^|[._])id$/.test(key);
 
 const queries = [
   ...alerts.map((alert) => ({ where: `${alert.file} ${alert.key}`, query: alert.query })),
   ...tiles.filter((tile) => tile.kql).map((tile) => ({ where: `${tile.file} ${tile.title}`, query: tile.kql })),
 ];
 
-test('there are alerts and tiles to check', () => {
+test('there are alerts and tiles to check, and the allowlist was found', () => {
   assert.ok(alerts.length >= 3 && tiles.length >= 9);
+  assert.ok(allowlist.includes("'credalent.ai.task'") && allowlist.includes("'deployment.environment'"));
+  assert.ok(!allowlist.includes("'phone'"), 'the personal-data words are not the allowlist');
 });
 
 // SAFETY: mutation check: web-5xx counted with count() and countif() -> this test failed
