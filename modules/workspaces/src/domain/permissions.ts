@@ -49,6 +49,8 @@ export const PERMISSIONS = {
   // Interviews (AIV-P2-001): recruiters plan them; everyone on the job sees and holds them, and the interviews module
   // narrows hiring owners and interviewers to the interviews they hold, interviewers' views to their own.
   'interview.schedule': { scope: 'job', roles: ['admin', 'recruiter'] },
+  // Moving new applications out of the Inbox, to full assessment or the talent pool (AIV-P1-023).
+  'application.triage': { scope: 'job', roles: ['admin', 'recruiter'] },
   'interview.view': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
   'interview.conduct': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
   // Decision packs (AIV-P2-009): recruiters prepare them; the decisions module narrows `decision.record` to the member

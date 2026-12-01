@@ -26,6 +26,9 @@ export type InboxRow = {
   jobTitle: string;
   /** How many of the workspace's jobs they have a new application on. */
   jobs: number;
+  /** The application on the job shown (the best fit), and every new application of theirs (AIV-P1-023). */
+  applicationId: string;
+  applicationIds: string[];
   firstPass: RowFirstPass;
   /** Their latest submission to a client on any of those jobs, or null: "Already submitted, 3 Nov". */
   submittedAt: Date | null;
@@ -97,6 +100,8 @@ export function toInbox(
         jobId: job.id,
         jobTitle: job.title,
         jobs: 0,
+        applicationId: application.applicationId,
+        applicationIds: [],
         firstPass: shown(job.firstPasses, application.personId),
         submittedAt: null,
         latest: new Date(Math.max(...application.arrivals.map((a) => a.receivedAt.getTime()))),
@@ -121,6 +126,7 @@ export function toInbox(
         ...best,
         sources: [...new Set(arrivals.map((a) => a.source))],
         jobs: entries.length,
+        applicationIds: entries.map((e) => e.application.applicationId),
         firstPass,
         submittedAt,
         latest: new Date(Math.max(...entries.map((e) => e.row.latest.getTime()))),

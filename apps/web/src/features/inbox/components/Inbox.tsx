@@ -19,12 +19,14 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { profileHref } from '@/features/evidence-profile/domain/profile.ts';
 import { VIEWS, rowsInView, type InboxData, type InboxRow, type View } from '../domain/inbox.ts';
+import type { InboxBulkView } from '../domain/bulk.ts';
+import { InboxBulk } from './InboxBulk.tsx';
 
 // AIV-P1-021: the Inbox, from its artboard (docs/01-design/artboards/Inbox.dc.html). Deviations, each for a later
 // ticket or a rule:
 // - the source tags are the shared Chip (a pill), not the artboard's 6 px square tag: no shared tag exists yet;
 // - the five views are the shared FilterTabs, as the ticket asks, not the artboard's pressed pill buttons;
-// - no Select column, bulk bar or evidence-request preview: bulk actions are AIV-P1-023, the request AIV-P1-038/039;
+// - the Select column, bulk bar and previews are AIV-P1-023 (InboxBulk.tsx lists its deviations);
 // - flags (AIV-P1-022): "Applied to N jobs" is always the info chip (the artboard's warn for five roles has no rule
 //   behind it); no "2 duplicates merged" flag (merging is AIV-P1-018, shown on the job's ranking); the Inbox does not
 //   detect the same CV sent to several jobs ("The same CV sent to all five roles"): an open owner decision on #86;
@@ -59,12 +61,13 @@ const cells: (Omit<DataTableColumn<InboxRow>, 'header'> & { id: keyof Messages['
 ];
 
 /** New applications, one row per person, strongest first pass first. Nobody is rejected or hidden (AGENTS.md 1.5). */
-export function Inbox({ view }: { view: InboxView }) {
+export function Inbox({ view, bulk }: { view: InboxView; bulk?: InboxBulkView }) {
   const t = useTranslations('inbox');
   const ready = view.status === 'ready' ? view : null;
   const columns = cells.map((column) => ({ ...column, header: t(`columns.${column.id}`) }));
   return (
     <div className="flex flex-col gap-4">
+      {bulk && <InboxBulk bulk={bulk} />}
       {ready && ready.data.rows.length > 0 && (
         <FilterTabs
           label={t('viewsLabel')}
@@ -82,6 +85,15 @@ export function Inbox({ view }: { view: InboxView }) {
         columns={columns}
         rows={ready?.rows ?? []}
         getRowId={(row) => row.personId}
+        {...(bulk &&
+          ready && {
+            selection: {
+              selectedIds: bulk.selectedIds,
+              onSelectedIdsChange: bulk.onSelectedIdsChange,
+              allLabel: t('bulk.selectAll', { count: ready.rows.length }),
+              rowLabel: (row: InboxRow) => t('bulk.selectRow', { name: row.name ?? t('bulk.unnamed') }),
+            },
+          })}
         emptyMessage={ready && ready.data.rows.length > 0 ? t('emptyView') : t('empty')}
         loading={view.status === 'loading'}
         loadingLabel={t('loading')}

@@ -676,6 +676,34 @@
     },
     "jobs": "{count, plural, one {# job} other {# jobs}}",
     "jobsBestFit": "{count} jobs · best fit shown",
+    "bulk": {
+      "label": "Bulk actions",
+      "selected": "{count} selected",
+      "previewNote": "Bulk actions always show a preview first.",
+      "selectAll": "Select all {count} shown",
+      "selectRow": "Select {name}",
+      "unnamed": "Name not read yet",
+      "tooMany": "Up to {max} applications at a time",
+      "actions": {
+        "assessing": "Assess fully",
+        "in_pool": "Add to talent pool"
+      },
+      "preview": {
+        "assessing": "Assess {count, plural, one {# person} other {# people}} fully for their best-fit job. Nothing is sent to them.",
+        "in_pool": "{count, plural, one {# person leaves the Inbox and joins} other {# people leave the Inbox and join}} the talent pool with their evidence. They are not contacted.",
+        "pending": "Moving…",
+        "cancel": "Cancel",
+        "footer": "Nothing changes until you confirm.",
+        "failed": "That did not go through. Nothing was changed."
+      },
+      "done": {
+        "assessing": "{count, plural, one {# person} other {# people}} moved to full assessment.",
+        "in_pool": "{count, plural, one {# person} other {# people}} moved to the talent pool.",
+        "some": "{done} of {total} done.",
+        "withdrawn": "{name} withdrew the application.",
+        "moved": "{name} had already left the Inbox."
+      }
+    },
     "flags": {
       "severalJobs": "Applied to {count} jobs",
       "submitted": "Already submitted, {at, date, ::dMMM}"

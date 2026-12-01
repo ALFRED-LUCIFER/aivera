@@ -11,7 +11,8 @@ const RANIA = 'rania.inbox@example.com';
 const views = (page: Page) => page.getByRole('radiogroup', { name: 'Views' });
 const personRow = (page: Page, name: string) =>
   page.getByRole('row').filter({ has: page.getByText(name, { exact: true }) });
-const names = (page: Page) => page.getByRole('row').locator('td:first-child > span:first-child');
+// The first cell is the Select checkbox (AIV-P1-023); the person's name leads the second.
+const names = (page: Page) => page.getByRole('row').locator('td:nth-child(2) > span:first-child');
 
 test('Scenario: Header and views: opened from the sidebar, with its count', async ({ page }) => {
   await signIn(page, { email: RANIA });
@@ -161,3 +162,55 @@ for (const theme of themes) {
     await expectAccessible(page);
   });
 }
+
+// AIV-P1-023 J2 step: act on selections, after a preview. Last in the file: it moves synthetic applicants 22 to 24 out
+// of Inbox Co, and every count above assumes they are still there. Fatima and Tarek's own move, the audit, the 403 and
+// the partial failure are proven on PostgreSQL (tests/integration/src/choose-for-interview.test.ts).
+// No retry: the first attempt moves its applicants, so a retry could only fail on their absence and hide the real error.
+test.describe('Inbox bulk actions', () => {
+  test.describe.configure({ retries: 0 });
+
+  test('Scenario: select, preview, Cancel changes nothing, then Assess fully and Add to talent pool', async ({
+    page,
+  }) => {
+    await signIn(page, { email: RANIA });
+    await page.goto('/app/inbox');
+    const bar = page.getByRole('region', { name: 'Bulk actions' });
+    await expect(bar).toHaveCount(0);
+    const preview = (title: RegExp) => page.locator('section', { has: page.getByRole('heading', { name: title }) });
+
+    // Cancel changes nothing, and the selection stays.
+    await page.getByRole('checkbox', { name: 'Select Fatima Al Hammadi' }).check();
+    await bar.getByRole('button', { name: 'Assess fully' }).click();
+    await expect(preview(/^Assess 1 person fully/)).toContainText('Nothing changes until you confirm.');
+    await expect(bar.getByRole('button', { name: /reject|decline/i })).toHaveCount(0);
+    await expectAccessible(page);
+    await preview(/^Assess 1 person fully/)
+      .getByRole('button', { name: 'Cancel' })
+      .click();
+    await expect(page.getByRole('checkbox', { name: 'Select Fatima Al Hammadi' })).toBeChecked();
+    await page.getByRole('checkbox', { name: 'Select Fatima Al Hammadi' }).uncheck();
+    await expect(bar).toHaveCount(0);
+
+    // Assess fully: both leave the Inbox once confirmed.
+    for (const name of ['Synthetic applicant 24', 'Synthetic applicant 23'])
+      await page.getByRole('checkbox', { name: `Select ${name}` }).check();
+    await bar.getByRole('button', { name: 'Assess fully' }).click();
+    const assess = preview(/^Assess 2 people fully for their best-fit job\. Nothing is sent to them\.$/);
+    await expect(assess).toContainText('Synthetic applicant 24');
+    await assess.getByRole('button', { name: 'Assess fully' }).click();
+    await expect(page.getByText('2 people moved to full assessment.')).toBeVisible();
+    await expect(personRow(page, 'Synthetic applicant 24')).toHaveCount(0);
+    await expect(personRow(page, 'Synthetic applicant 23')).toHaveCount(0);
+    await expect(bar).toHaveCount(0);
+
+    // Add to talent pool: he leaves the Inbox, and nothing is sent.
+    await page.getByRole('checkbox', { name: 'Select Synthetic applicant 22' }).check();
+    await bar.getByRole('button', { name: 'Add to talent pool' }).click();
+    const pool = preview(/^1 person leaves the Inbox and joins the talent pool/);
+    await expect(pool).toContainText('They are not contacted.');
+    await pool.getByRole('button', { name: 'Add to talent pool' }).click();
+    await expect(page.getByText('1 person moved to the talent pool.')).toBeVisible();
+    await expect(personRow(page, 'Synthetic applicant 22')).toHaveCount(0);
+  });
+});

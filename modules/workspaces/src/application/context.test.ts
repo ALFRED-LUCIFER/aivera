@@ -82,6 +82,7 @@ const MATRIX: Record<Action, [string, string, string, string]> = {
   'scorecard.submit': ['YYY', 'YYY', 'Y--', 'Y--'],
   // SAFETY: mutation check: added interviewer to interview.schedule -> this matrix failed (AIV-P2-001)
   'interview.schedule': ['YYY', 'YYY', '---', '---'],
+  'application.triage': ['YYY', 'YYY', '---', '---'],
   'interview.view': ['YYY', 'YYY', 'Y--', 'Y--'],
   'interview.conduct': ['YYY', 'YYY', 'Y--', 'Y--'],
   // SAFETY: mutation check: added hiring_owner to pack.prepare -> this matrix failed (AIV-P2-009)

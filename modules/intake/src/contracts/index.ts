@@ -7,6 +7,8 @@ import type {
   ApplicationListItem,
   ChooseForInterviewInput,
   ChooseForInterviewResult,
+  MoveFromInboxInput,
+  MoveFromInboxResult,
   NewApplication,
   ReceiveApplicationInput,
   ReceiveApplicationResult,
@@ -20,6 +22,7 @@ export {
   chosenOrDecided,
   IntakeError,
   MAX_BATCH_ARRIVALS,
+  MAX_INBOX_MOVE,
   PERSONAL_DATA_FIELDS,
   SOURCES,
   STAGES,
@@ -33,6 +36,8 @@ export type {
   ChooseForInterviewInput,
   ChooseForInterviewResult,
   InterviewPorts,
+  MoveFromInboxInput,
+  MoveFromInboxResult,
   NewApplication,
   ReceiveApplicationInput,
   ReceiveApplicationResult,
@@ -114,6 +119,16 @@ export interface IntakeContract {
    * job); the interviews contract's refusals; a zod error for a malformed input.
    */
   chooseForInterview(ctx: WorkspaceContext, input: ChooseForInterviewInput): Promise<ChooseForInterviewResult>;
+  /**
+   * A person moves applications out of the Inbox after a preview (AIV-P1-023): to `assessing` ("Assess fully") or
+   * `in_pool` ("Add to talent pool"). Only an application still `new` or `first_pass_done` moves; one withdrawn or
+   * moved meanwhile is returned in `skipped`, unchanged. One `application.stage_changed` audit entry per move (from and
+   * to stage, job, a fixed reason) is written last, in the caller's transaction. Nobody is contacted (AGENTS.md 1.5).
+   * Admins and recruiters on every job involved (`application.triage`; `ForbiddenError` otherwise). Throws, writing
+   * nothing: `IntakeError` `application_not_found` (another workspace's), `job_not_found` (an ungranted job); a zod
+   * error for a malformed input.
+   */
+  moveFromInbox(ctx: WorkspaceContext, input: MoveFromInboxInput): Promise<MoveFromInboxResult>;
   /**
    * The demo seed's reset (`pnpm db:seed --reset`): deletes the workspace's applications, sources and batches. Admins.
    * Throws `IntakeError('not_synthetic')`, deleting nothing, unless the workspace is flagged synthetic. The flag is the

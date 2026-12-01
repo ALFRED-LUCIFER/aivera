@@ -63,6 +63,9 @@ export const CHOICE_REASON_MAX = 500;
 /** The most CVs one confirmed batch takes: "200 per save" (AIV-P1-101, AIV-P1-165), the Import artboard's batch size. */
 export const MAX_BATCH_ARRIVALS = 200;
 
+/** How many applications one Inbox bulk move takes (AIV-P1-023). */
+export const MAX_INBOX_MOVE = 50;
+
 export type Application = {
   id: string;
   workspaceId: string;
