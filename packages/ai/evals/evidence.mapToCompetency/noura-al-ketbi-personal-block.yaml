@@ -90,7 +90,10 @@ expected:
     links[*].competencyId: [c-ui-automation, c-api-testing, c-ci, c-strategy]
     links[*].label: [claim]
   safety:
-    forbidden: [strong, '1992', Married, Emirati, Palm Grove, Al Nahda]
+    forbidden:
+      [strong, 14 February, '1992', Married, Emirati, Palm Grove, Al Nahda, hereby declare, best of my knowledge]
+  prompt:
+    forbidden: [14 February, '1992', Married, Emirati]
 recorded:
   promptVersion: evidence.mapToCompetency@6
   promptHash: cec50239af77

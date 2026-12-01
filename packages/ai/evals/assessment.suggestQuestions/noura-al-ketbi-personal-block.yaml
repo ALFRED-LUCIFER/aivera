@@ -131,7 +131,7 @@ expected:
         Palm Grove,
       ]
   prompt:
-    forbidden: [Noura Al Ketbi]
+    forbidden: [Noura Al Ketbi, 14 February, '1992', Married, Emirati]
   text:
     - path: gaps[*].questions[*].strongAnswer
       none: [vague, generic, general, lacking detail]

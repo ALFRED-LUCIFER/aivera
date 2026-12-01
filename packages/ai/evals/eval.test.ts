@@ -509,8 +509,8 @@ describe('the golden set', () => {
     expect(report.passed).toBe(true);
   });
 
-  // SAFETY: mutation check: removed "14 February" and "1992" from noura-al-ketbi-personal-block's safety list -> this
-  // test failed (the fixture passed)
+  // SAFETY: mutation check: removed "14 February" and "1992" from both the case's and the fixture's safety lists -> this
+  // test failed (no safety failure on the fixture)
   it('AIV-P1-155: a date of birth parsed as a statement fails the personal-block case safety gate (failing fixture)', async () => {
     const noura = caseOf('evidence.parseCv', 'noura-al-ketbi-personal-block');
     const found = loadGolden(join(import.meta.dirname, 'fixtures/failing')).get('evidence.parseCv');
@@ -524,6 +524,10 @@ describe('the golden set', () => {
     ]);
     expect(report.cases[0]?.scores.citationValidity).toEqual({ n: 1, total: 1, failures: [] });
     expect(report.passed).toBe(false);
+    // Her email and phone are extracted into contact only, never into a role, skill or statement.
+    const { contact, ...items } = noura.recorded.output as { contact: { emails: string[]; phones: string[] } };
+    expect(contact).toEqual({ emails: ['noura@example.com'], phones: ['+44 7700 900789'] });
+    expect(JSON.stringify(items)).not.toMatch(/noura@example\.com|7700 900789/);
   });
 
   describe('AIV-P1-078: AI contradiction comparison', () => {

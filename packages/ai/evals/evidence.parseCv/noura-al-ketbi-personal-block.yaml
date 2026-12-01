@@ -5,7 +5,9 @@
 # Synthetic; it imitates the layout problems of six real QA-engineer CVs (owner's local test, 27 Nov 2026; never stored
 # in the repo) and none of their content.
 # Recorded from a live answer of the current prompt, unedited.
-# Live, parseCv@5, 5 runs: every hard gate and field match 5 of 5 (all 43 skills kept on the recorded run).
+# Live, parseCv@5, 5 runs: every hard gate and field match 5 of 5 against the 7 skills expected here (all 43 kept on
+# the recorded run; the live runs do not print how many). Every listed skill, the roles and the current employer are
+# expected by AIV-P1-159 (#657).
 # SAFETY: mutation check: removed "14 February" and "1992" from fixtures/failing/evidence.parseCv/noura-dob-statement
 # -> the fixture passed; removed them here -> eval.test.ts AIV-P1-155 failed (noura-al-ketbi-personal-block)
 id: noura-al-ketbi-personal-block
