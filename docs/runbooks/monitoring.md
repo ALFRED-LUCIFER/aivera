@@ -11,7 +11,7 @@ Built in AIV-P1-124 (#583). The Bicep is `infra/modules/alerts.bicep` and `infra
 
 Email only. SMS or push are the owner's choice: add a receiver to the action group in the portal, then the same in `alerts.bicep`, so the next apply keeps it. No address is committed: the owner's shell supplies it (`infra/README.md`).
 
-Every span and log carries `deployment.environment` (metrics and exception items do not; their cloud role name still says the environment) (`dev`, `test`, `pilot`) and its cloud role is `credalent-<service>-<env>`, so one shared workspace still separates dev from test. Traces are sampled at `TELEMETRY_SAMPLING_RATIO`: 1 in dev and test, 0.5 in the pilot. Each kept item carries `itemCount`; count with `sum(itemCount)`, never `count()`.
+Every span and log from web and worker carries `deployment.environment` (`dev`, `test` or `pilot`), and their cloud role is `credalent-web-<env>` or `credalent-worker-<env>`, so one shared workspace still separates dev from test; metrics and exception items carry the role only. The AI service writes the same key on its JSON log lines. Traces are sampled at `TELEMETRY_SAMPLING_RATIO`: 1 in dev and test, 0.5 in the pilot. Each kept item carries `itemCount`; count with `sum(itemCount)`, never `count()`.
 
 ## Dashboards
 
