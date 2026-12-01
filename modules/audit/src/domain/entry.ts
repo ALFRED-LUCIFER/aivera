@@ -65,6 +65,8 @@ export const ACTIONS = [
   // AIV-P1-206: a job closed or reopened, with the stages before and after; the reason is the note.
   'job.closed',
   'job.reopened',
+  // AIV-P1-207: a job's title, description or location corrected; the changed fields' names, never their text.
+  'job.details_updated',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

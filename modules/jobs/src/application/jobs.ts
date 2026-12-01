@@ -14,6 +14,7 @@ import {
   assertTransition,
   assertValidCompetencies,
   assertValidPayBand,
+  changedDetails,
   describeChanges,
   editsInPlace,
   JobError,
@@ -26,6 +27,7 @@ import {
   type Competency,
   type DeskJob,
   type Job,
+  type JobDetails,
   type JobHeader,
   type JobStage,
   type PublicListing,
@@ -57,6 +59,7 @@ export type JobStore = {
   /** Replaces a not-yet-approved version's statement, note, revision and competencies, and sets it back to draft. */
   replaceDraft(version: RubricVersion, competencies: Competency[]): Promise<void>;
   setHiringOwner(workspaceId: string, jobId: string, hiringOwnerUserId: string | null): Promise<void>;
+  setDetails(workspaceId: string, jobId: string, details: JobDetails): Promise<void>;
   /** Sets the stage; `stageBeforeClose` is kept only while the job is closed, and cleared otherwise. */
   setStage(workspaceId: string, jobId: string, stage: JobStage, stageBeforeClose?: JobStage | null): Promise<void>;
   /** Sets whether the job is listed on the candidate site, with its descriptor and publish time. */
@@ -444,6 +447,35 @@ export function jobsUseCases({
         note,
         before: { stage: 'closed' },
         after: { stage },
+      });
+    },
+
+    /**
+     * Corrects the job's title, description and location (AIV-P1-207). Never touches the rubric: no new version, no
+     * approval request, no re-draft, no re-score. A published job's listing is rewritten in the same transaction, so
+     * candidates see the change. An unchanged submit writes nothing. Audited with the changed fields' names only.
+     */
+    async updateJobDetails(ctx: WorkspaceContext, jobId: string, input: JobDetails): Promise<void> {
+      const job = await visibleJob(ctx, jobId, 'job.edit_details', true);
+      const title = input.title.trim();
+      if (!title) throw new JobError('title');
+      const next: JobDetails = {
+        title,
+        description: input.description.trim(),
+        location: input.location?.trim() || null,
+      };
+      const changed = changedDetails(job, next);
+      if (changed.length === 0) return;
+      const store = storeFor(ctx.tx);
+      await store.setDetails(ctx.workspaceId, job.id, next);
+      const approved = job.published && (await store.approvedVersion(ctx.workspaceId, job.id));
+      if (approved && job.publicDescriptor && job.publishedAt)
+        await writePublicJob(ctx, { ...job, ...next }, approved.id, job.publicDescriptor, job.publishedAt);
+      // The changed fields' names only ("title,location"), never their text.
+      await audit(ctx, {
+        action: 'job.details_updated',
+        subject: { type: 'job', id: job.id },
+        after: { changed: changed.join(',') },
       });
     },
 
