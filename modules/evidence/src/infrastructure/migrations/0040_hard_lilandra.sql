@@ -1,0 +1,3 @@
+ALTER TABLE "evidence"."request" DROP CONSTRAINT "request_follow_up_check";--> statement-breakpoint
+ALTER TABLE "evidence"."request" ADD COLUMN "follow_ups_sent" smallint DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "evidence"."request" ADD CONSTRAINT "request_follow_up_check" CHECK ("evidence"."request"."follow_up_after_days" >= 1 and "evidence"."request"."follow_up_max_count" between 0 and 2 and "evidence"."request"."follow_ups_sent" between 0 and "evidence"."request"."follow_up_max_count");

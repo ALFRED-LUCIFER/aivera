@@ -26,6 +26,8 @@ export type EvidenceRequest = {
   status: RequestStatus;
   followUpAfterDays: number;
   followUpMaxCount: number;
+  /** Automatic reminders sent so far (AIV-P1-040). */
+  followUpsSent: number;
   sentAt: Date | null;
   /** How it was sent: `email` until then. */
   sentChannel: RequestChannel;
@@ -81,6 +83,11 @@ export type RequestStore = {
   getOpen(workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
   /** Saves the message on a draft; false when the request is no longer a draft. */
   setMessage(workspaceId: string, requestId: string, message: string): Promise<boolean>;
+  /**
+   * Records automatic reminder `slot` as sent (AIV-P1-040) only if it is the next one and the request still waits;
+   * false otherwise (sent already, answered, closed), so a slot delivered twice sends one reminder.
+   */
+  markFollowUp(workspaceId: string, requestId: string, slot: number): Promise<boolean>;
   insertToken(
     workspaceId: string,
     requestId: string,
@@ -207,6 +214,7 @@ export function requestUseCases(ports: RequestPorts) {
         status: 'draft',
         followUpAfterDays: DEFAULT_FOLLOW_UP.afterDays,
         followUpMaxCount: DEFAULT_FOLLOW_UP.maxCount,
+        followUpsSent: 0,
         sentAt: null,
         sentChannel: 'email',
         createdAt: now(),
@@ -355,7 +363,8 @@ export type OutcomePorts = Pick<RequestPorts, 'requestStoreFor' | 'publishReques
  * member, like the repository read job. A move the system may not make, "sent" above all, throws
  * `EvidenceError('request_status')` and changes nothing.
  */
-// shortcut: outcomes are not audited yet; the worker that records them (AIV-P1-040) audits them with actor `system`.
+// shortcut: the portal's outcomes (opened, answered) are not audited; the follow-up worker audits "quiet" itself
+// (application/followUps.ts). Audit them with actor `candidate` when the portal's history is shown.
 export async function recordRequestOutcome(
   { requestStoreFor, publishRequestEvent }: OutcomePorts,
   tx: Tx,
