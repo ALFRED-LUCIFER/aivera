@@ -245,6 +245,17 @@ const senderFor = (queue: string) => {
   return sender;
 };
 
+// A candidate's identifiers, read only to remove them from sources before a model sees them (ADR-006 point 7).
+const identifiersOf = async (
+  tx: Parameters<typeof readPersonAsSystem>[0],
+  workspaceId: string,
+  candidateId: string,
+) => {
+  const person = await readPersonAsSystem(tx, workspaceId, candidateId);
+  // The intake placeholder is no name: redacting it would hide nothing (AIV-P1-090).
+  return person && { names: person.unnamed ? [] : [person.displayName], emails: person.emails, phones: person.phones };
+};
+
 // Each queue's handlers, exported by the consuming module's infrastructure. A consuming module's ticket adds its queue.
 // shortcut: nothing consumes `candidates` yet, so PersonCreated.v1 dead-letters after its 14-day TTL and raises the dead-letter alert; add its consumer or drop the mapping with the first candidates handler (duplicate merge, AIV-P1-018, runs in the request and needs none)
 const CONSUMERS: Record<string, Parameters<typeof createConsumer>[0]['handlers']> = {
@@ -264,12 +275,17 @@ const CONSUMERS: Record<string, Parameters<typeof createConsumer>[0]['handlers']
       },
     }),
   ],
-  // Scores candidates when their mapped evidence or the job's approved rubric changes (AIV-P1-031).
+  // Scores candidates when their mapped evidence or the job's approved rubric changes (AIV-P1-031), and makes each
+  // stored result's first pass (AIV-P1-020).
   [ASSESSMENT_QUEUE]: createAssessmentHandlers({
     audit: createAudit(appDb, now),
     ...createApprovedRubricReads(),
     evidenceForJob: readEvidenceForJobAsSystem,
     applications: createApplicationReads(),
+    ai: model
+      ? createAiClient({ provider: providerFromEnv(process.env, appCredential), budget: createAiTokenBudget(appDb) })
+      : undefined,
+    identifiersOf,
     now,
   }),
 };
@@ -301,13 +317,7 @@ const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display n
       ? createAiClient({ provider: providerFromEnv(process.env, appCredential), budget: createAiTokenBudget(appDb) })
       : undefined,
     ...createApprovedRubricReads(),
-    identifiersOf: async (tx, workspaceId, candidateId) => {
-      const person = await readPersonAsSystem(tx, workspaceId, candidateId);
-      // The intake placeholder is no name: redacting it would hide nothing (AIV-P1-090).
-      return (
-        person && { names: person.unnamed ? [] : [person.displayName], emails: person.emails, phones: person.phones }
-      );
-    },
+    identifiersOf,
     memberName: async (userId) => (await identity.getUser(userId))?.displayName ?? null,
     scheduler,
     now,
@@ -323,13 +333,7 @@ const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display n
     ...createApprovedRubricReads(),
     snapshot: readAssessmentAsSystem,
     evidence: readEvidenceForJobAsSystem,
-    identifiersOf: async (tx, workspaceId, candidateId) => {
-      const person = await readPersonAsSystem(tx, workspaceId, candidateId);
-      // The intake placeholder is no name: redacting it would hide nothing (AIV-P1-090).
-      return (
-        person && { names: person.unnamed ? [] : [person.displayName], emails: person.emails, phones: person.phones }
-      );
-    },
+    identifiersOf,
     scheduler,
     now,
   }),

@@ -202,11 +202,14 @@ export const pickAssessment = (s: StoredAssessment): Assessment => ({
 /**
  * Assesses the candidate and stores the result when it differs from the latest one; every stored result is audited.
  * Authorises nothing: `assessCandidate` checks the member first, and the worker acts for the envelope's workspace.
+ * `beforeAudit` writes what belongs to the result (the worker's first pass, AIV-P1-020) before its audit entry, which
+ * stays the last write (AGENTS.md 3.6); it also runs on an unchanged result, which writes no audit entry.
  */
 export async function recordAssessment(
   { storeFor, auditScoreChange, newId, now }: Pick<Ports, 'storeFor' | 'auditScoreChange' | 'newId' | 'now'>,
   scope: Scope,
   input: AssessCandidateInput,
+  beforeAudit?: (stored: StoredAssessment) => Promise<void>,
 ): Promise<{ stored: StoredAssessment; changed: boolean }> {
   const store = storeFor(scope.tx);
   // Taken again, harmlessly, after the worker's lock before its evidence read (assessForJob).
@@ -226,7 +229,10 @@ export async function recordAssessment(
     ),
   );
   const previous = await store.latest(scope.workspaceId, input.candidateId, input.jobId);
-  if (previous && sameResult(pickAssessment(previous), next)) return { stored: previous, changed: false };
+  if (previous && sameResult(pickAssessment(previous), next)) {
+    await beforeAudit?.(previous);
+    return { stored: previous, changed: false };
+  }
   const row: StoredAssessment = {
     ...next,
     id: newId(),
@@ -236,6 +242,7 @@ export async function recordAssessment(
     assessedAt: now(),
   };
   await store.insert(row);
+  await beforeAudit?.(row);
   // Every stored result is a score change (a level, a citation, the rubric version), so every one is audited.
   await auditScoreChange(scope, {
     candidateId: input.candidateId,

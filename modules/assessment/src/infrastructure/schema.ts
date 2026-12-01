@@ -16,6 +16,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { CompetencyResult } from '../domain/assess.ts';
 import type { ExplanationStatement } from '../domain/explain.ts';
+import { NEXT_STEPS, type MustHave, type RestsOn } from '../domain/firstPass.ts';
 import { REASON_CODES, SUBJECT_KINDS, VERDICTS } from '../domain/feedback.ts';
 import { OUTCOMES } from '../domain/outcome.ts';
 import type { SuggestedGap } from '../domain/questions.ts';
@@ -98,6 +99,35 @@ export const suggestedQuestions = assessment
       createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     },
     (t) => [tenantPolicy('suggested_questions_tenant_isolation', t.workspaceId)],
+  )
+  .enableRLS();
+
+// The first pass of a stored result (AIV-P1-020), one per result, written by the worker: the must-haves it shows and
+// what each rests on, the suggested next step and the "What it rests on" line with its quotes of the candidate's
+// evidence, so it stays in the database (AGENTS.md 1.2); deleting a result deletes it (erasure, AIV-P3-014). Advice for a
+// person: nothing scores, ranks or moves a stage from it.
+export const firstPass = assessment
+  .table(
+    'first_pass',
+    {
+      resultId: uuid('result_id')
+        .primaryKey()
+        .references(() => result.id, { onDelete: 'cascade' }),
+      workspaceId: uuid('workspace_id').notNull(),
+      backed: smallint().notNull(),
+      mustHaves: jsonb('must_haves').$type<MustHave[]>().notNull(),
+      nextStep: text('next_step', { enum: NEXT_STEPS }).notNull(),
+      restsOn: jsonb('rests_on').$type<RestsOn>(),
+      createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      check('first_pass_backed_check', sql`${t.backed} between 0 and 3`),
+      check(
+        'first_pass_next_step_check',
+        sql`${t.nextStep} in ('assess_fully', 'request_evidence', 'request_work_sample', 'check_before_acting')`,
+      ),
+      tenantPolicy('first_pass_tenant_isolation', t.workspaceId),
+    ],
   )
   .enableRLS();
 

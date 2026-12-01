@@ -36,6 +36,8 @@ export const generateTasks = {
   'evidence.compareExcerpts': { deployment: 'gpt-main', timeoutMs: 60_000, maxOutputTokens: 3_000, temperature: 0 },
   // One short cited phrase per item of one evidence request, and a few words on what to share (AIV-P1-038).
   'evidence.draftRequest': { deployment: 'gpt-main', timeoutMs: 30_000, maxOutputTokens: 600, temperature: 0 },
+  // One cited line of at most 20 words on what a new application's must-haves rest on, in the worker (AIV-P1-020).
+  'evidence.firstPass': { deployment: 'gpt-main', timeoutMs: 30_000, maxOutputTokens: 400, temperature: 0 },
   // Three short statements on a ranking, each citing the facts or an excerpt (AIV-P1-033).
   'assessment.explainRanking': { deployment: 'gpt-main', timeoutMs: 45_000, maxOutputTokens: 1_200, temperature: 0 },
   // Two or three short questions with two notes for each of at most four evidence gaps (AIV-P1-113).

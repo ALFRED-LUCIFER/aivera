@@ -191,6 +191,22 @@ export const candidatesForJob = async (tx: Tx, workspaceId: string, jobId: strin
       .orderBy(application.personId)
   ).map((r) => r.personId);
 
+/** Whether the person's application to the job was already submitted to a client, for the first pass (AIV-P1-020). */
+export const submittedToClient = async (tx: Tx, workspaceId: string, personId: string, jobId: string) =>
+  (
+    await tx
+      .select({ id: application.id })
+      .from(application)
+      .where(
+        and(
+          eq(application.workspaceId, workspaceId),
+          eq(application.personId, personId),
+          eq(application.jobId, jobId),
+          isNotNull(application.submittedToClientAt),
+        ),
+      )
+  ).length > 0;
+
 /** What a duplicate merge moved for one person (AIV-P1-018), stored with the merge and read back for its undo. */
 const movedSchema = z.strictObject({
   /** Applications now the survivor's. */

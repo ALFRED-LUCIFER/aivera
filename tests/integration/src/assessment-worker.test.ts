@@ -43,6 +43,10 @@ const DANIEL = '0190d4a2-0000-7000-8000-00000000c002';
 const MARIA = '0190d4a2-0000-7000-8000-00000000c003';
 const OMAR = '0190d4a2-0000-7000-8000-00000000c004';
 const NOW = new Date('2026-11-20T09:00:00.000Z');
+const RESTS_ON = {
+  text: 'Authored 412 of 460 commits in the cited repository.',
+  citations: [{ sourceId: 'S1', quote: 'authored 412 of 460 commits' }],
+};
 
 let container: StartedPostgreSqlContainer;
 let admin: Db;
@@ -166,6 +170,14 @@ const results = async (jobId: string) => [
   )),
 ];
 
+/** The first passes of a job's results, read as the migrator (no row-level security). */
+const firstPasses = async (jobId: string) => [
+  ...(await admin.execute<{ result_id: string }>(
+    sql`select f.result_id from assessment.first_pass f join assessment.result r on r.id = f.result_id
+      where r.job_id = ${jobId}`,
+  )),
+];
+
 /** The ranking's read of a job's results with its workspace filter removed: row-level security alone. */
 const resultsUnderRls = (workspaceId: string, jobId: string) =>
   withWorkspace(app, workspaceId, async (tx) => [
@@ -223,7 +235,16 @@ beforeAll(async () => {
         jobsForCandidate: async (_tx, _w, candidateId) => applications.get(candidateId) ?? [],
         candidatesForJob: async (_tx, _w, jobId) =>
           [...applications].filter(([, j]) => j.includes(jobId)).map(([c]) => c),
+        submittedToClient: async () => false,
       },
+      // The first pass's line (AIV-P1-020): every applicant's repository excerpt is the `work` helper's.
+      ai: createAiClient({
+        provider: fakeProvider({ completion: JSON.stringify({ restsOn: RESTS_ON }) }),
+        budget: memoryTokenBudget(),
+      }),
+      // No identifiers for Daniel: the client refuses to send his sources, as when the AI client fails.
+      identifiersOf: async (_tx, _w, candidateId) =>
+        candidateId === DANIEL ? null : { names: ['Sara Al Qahtani'], emails: [], phones: [] },
       now: () => NOW,
     }),
     now: () => NOW,
@@ -285,9 +306,13 @@ describe('Scenario: No assessment without an approved rubric', () => {
 
     expect(await deliver(mapped(w1, SARA, spd, versions['spd1'] as string))).toEqual(['complete']);
 
+    // AIV-P1-020 "No first pass without an approved rubric": the row shows "Waiting for rubric approval".
+    // SAFETY: mutation check: jobs readApproved took the latest version instead of status 'approved' -> this assertion failed (a first pass on the draft)
+    expect(await firstPasses(spd)).toEqual([]);
     // SAFETY: mutation check: jobs readApproved took the latest version instead of status 'approved' -> this test failed (a result on the draft)
     expect(await results(spd)).toEqual([]);
     expect(await ranking(RANA, w1, spd)).toEqual({ status: 'awaiting_rubric' });
+    expect(await as(RANA, w1, (ctx) => assessment.getFirstPass(ctx, SARA, spd))).toEqual({ status: 'awaiting_rubric' });
   });
 });
 
@@ -329,6 +354,47 @@ describe('Scenario: New evidence updates the ranking', () => {
     const row = ranked.status === 'ranked' ? ranked.rows.find((r) => r.candidateId === SARA) : undefined;
     // The ranking, the profile, Compare and the decision pack's live view all read this row (RankingRow).
     expect(row && [row.backedScore, row.upperBound]).toEqual([latest?.backedScore, latest?.upperBound]);
+  });
+});
+
+const firstPass = (userId: string, candidateId: string) =>
+  as(userId, w1, (ctx) => assessment.getFirstPass(ctx, candidateId, sae));
+
+describe('First pass on new applications (AIV-P1-020)', () => {
+  it('Scenario: Every "what it rests on" sentence cites its source: stored with the mapping, citing the repository item', async () => {
+    // Sara's repository item backs the first of version 2's two must-haves (equal weights: rubric order); nothing backs the second.
+    const [item] = await admin.execute<{ id: string }>(
+      sql`select i.id from evidence.item i join evidence.competency_link l on l.item_id = i.id
+          where i.candidate_id = ${SARA} and l.job_id = ${sae}`,
+    );
+    const pass = await firstPass(RANA, SARA);
+    expect(pass).toMatchObject({ status: 'done', backed: 1, nextStep: 'request_evidence' });
+    expect(pass.status === 'done' && pass.mustHaves.map((m) => m.status)).toEqual(['backed', 'none']);
+    expect(pass.status === 'done' && pass.restsOn).toEqual({
+      source: 'ai',
+      text: RESTS_ON.text,
+      claim: false,
+      citations: [{ itemId: item?.id, quote: 'authored 412 of 460 commits', start: 0, end: 27 }],
+    });
+  });
+
+  it('Scenario: AI failure: the backed count still shows and "What it rests on" is null ("Summary not available yet")', async () => {
+    expect(await firstPass(RANA, DANIEL)).toMatchObject({ status: 'done', backed: 1, restsOn: null });
+  });
+
+  it('Scenario: The first pass never rejects: both applicants stay ranked; nobody outside the job reads a first pass', async () => {
+    const ranked = await ranking(RANA, w1, sae);
+    expect(ranked.status === 'ranked' && ranked.rows.map((r) => r.candidateId).toSorted()).toEqual(
+      [SARA, DANIEL].toSorted(),
+    );
+    await expect(firstPass(DESIGN, SARA)).rejects.toThrow(ForbiddenError);
+  });
+
+  it("the first pass's read with its workspace filter removed returns none of W1's rows to W2", async () => {
+    expect((await firstPasses(sae)).length).toBe(2);
+    // SAFETY: mutation check: dropped ENABLE (0016) and FORCE (0017) ROW LEVEL SECURITY on first_pass -> this test failed (W2 read W1's rows)
+    const underRls = await withWorkspace(app, w2, (tx) => tx.execute(sql`select result_id from assessment.first_pass`));
+    expect([...underRls]).toEqual([]);
   });
 });
 
@@ -551,7 +617,12 @@ describe('Concurrent runs for one candidate and job', () => {
           if (calls++ === 0) await paused;
           return read;
         },
-        applications: { jobsForCandidate: async () => [], candidatesForJob: async () => [] },
+        applications: {
+          jobsForCandidate: async () => [],
+          candidatesForJob: async () => [],
+          submittedToClient: async () => false,
+        },
+        identifiersOf: async () => null,
         now: later,
       }),
       now: later,

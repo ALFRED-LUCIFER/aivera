@@ -20,6 +20,7 @@ import {
   mapToCompetencySchema,
 } from './evidence.mapToCompetency.ts';
 import { draftRequestRequest, draftRequestSchema, namedWords } from './evidence.draftRequest.ts';
+import { firstPassSchema } from './evidence.firstPass.ts';
 import { parseCvSchema } from './evidence.parseCv.ts';
 import { mapSummarySchema } from './interviews.mapSummary.ts';
 import { summariseMemberRequest, summariseMemberSchema } from './decisions.summariseMember.ts';
@@ -58,6 +59,7 @@ const SCHEMAS: [string, z.ZodType][] = [
   ['evidence.parseCv', parseCvSchema],
   ['evidence.mapToCompetency', mapToCompetencySchema],
   ['evidence.compareExcerpts', compareExcerptsSchema],
+  ['evidence.firstPass', firstPassSchema],
   ['evidence.draftRequest', draftRequestSchema([{ text: 'Built a set.' }, { text: 'Cut a cost.' }])],
   ['assistant.answer', assistantAnswerSchema],
   ['assessment.explainRanking', explainRankingSchema],
@@ -602,5 +604,34 @@ describe('No guard is loosened (AIV-P1-173)', () => {
     }
     expect(thrown).toBeInstanceOf(SchemaMismatch);
     expect((thrown as SchemaMismatch).rules).toContain(rule);
+  });
+});
+
+// AIV-P1-020: "What it rests on" is one short line; its figures are quoted, and it neither judges nor recommends.
+describe('evidence.firstPass schema (AIV-P1-020)', () => {
+  const sources = [
+    { id: 'S1', kind: 'repo' as const, text: 'checkout-e2e: 148 of 171 test cases are authored by her.' },
+  ];
+  const firstPassRules = (text: string) => {
+    const output = { restsOn: { text, citations: [{ sourceId: 'S1', quote: '148 of 171 test cases' }] } };
+    try {
+      checkOutput('evidence.firstPass', JSON.stringify(output), firstPassSchema, sources);
+      return null;
+    } catch (error) {
+      return (error as SchemaMismatch).rules;
+    }
+  };
+
+  it('keeps a short cited line whose figures its quote holds', () => {
+    expect(firstPassRules("148 of 171 test cases are the candidate's.")).toBeNull();
+  });
+
+  it.each([
+    ['restsOn:too_long', `${'word '.repeat(21)}148 of 171 test cases.`],
+    ['restsOn:figure_not_quoted', "150 of 171 test cases are the candidate's."],
+    ['restsOn:judgement', '148 of 171 test cases, verified.'],
+    ['restsOn:judgement', 'Advance: 148 of 171 test cases.'],
+  ])('refuses %s', (rule, text) => {
+    expect(firstPassRules(text)).toContain(rule);
   });
 });

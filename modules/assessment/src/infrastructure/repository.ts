@@ -2,8 +2,9 @@ import type { Tx } from '@credalent/db/client';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { AssessmentStore } from '../application/assessment.ts';
 import type { ExplanationStore } from '../application/explain.ts';
+import type { FirstPassStore } from '../application/firstPass.ts';
 import type { QuestionStore } from '../application/questions.ts';
-import { explanation, interviewChange, interviewOutcome, result, suggestedQuestions } from './schema.ts';
+import { explanation, firstPass, interviewChange, interviewOutcome, result, suggestedQuestions } from './schema.ts';
 
 /**
  * The assessment store over a workspace-scoped transaction. The `workspace_id` filter here is the first layer;
@@ -153,6 +154,47 @@ export function questionStore(tx: Tx): QuestionStore {
     async put(row) {
       // Two requests may ask for the same snapshot at once: the first answer stands, the other is dropped.
       await tx.insert(suggestedQuestions).values(row).onConflictDoNothing();
+    },
+  };
+}
+
+export function firstPassStore(tx: Tx): FirstPassStore {
+  return {
+    async has(workspaceId, resultId) {
+      const found = await tx
+        .select({ resultId: firstPass.resultId })
+        .from(firstPass)
+        .where(and(eq(firstPass.workspaceId, workspaceId), eq(firstPass.resultId, resultId)));
+      return found.length > 0;
+    },
+    async put(row) {
+      // The worker holds the candidate-and-job lock, so a second writer for one result is a redelivery: the first stands.
+      await tx.insert(firstPass).values(row).onConflictDoNothing();
+    },
+    // The newest result with a first pass: one stored since by an interview change or `assessCandidate` has none, so the
+    // older pass shows (on the same evidence) until the worker next runs.
+    async latest(workspaceId, candidateId, jobId, rubricVersionId) {
+      const [row] = await tx
+        .select({
+          resultId: firstPass.resultId,
+          backed: firstPass.backed,
+          mustHaves: firstPass.mustHaves,
+          nextStep: firstPass.nextStep,
+          restsOn: firstPass.restsOn,
+        })
+        .from(firstPass)
+        .innerJoin(result, and(eq(result.id, firstPass.resultId), eq(result.workspaceId, workspaceId)))
+        .where(
+          and(
+            eq(firstPass.workspaceId, workspaceId),
+            eq(result.candidateId, candidateId),
+            eq(result.jobId, jobId),
+            eq(result.rubricVersionId, rubricVersionId),
+          ),
+        )
+        .orderBy(desc(result.assessedAt), desc(result.id))
+        .limit(1);
+      return row ? { ...row, restsOn: row.restsOn ?? null } : null;
     },
   };
 }

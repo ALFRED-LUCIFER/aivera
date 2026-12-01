@@ -492,6 +492,11 @@ async function seed(
       sql`insert into assessment.suggested_questions (result_id, workspace_id, prompt_version, gaps, created_at)
           values (${scored.id}, ${ctx.workspaceId}, 'assessment.suggestQuestions@2', '[]'::jsonb, ${NOW.toISOString()})`,
     );
+    // That result's first pass (assessment.first_pass, AIV-P1-020).
+    await ctx.tx.execute(
+      sql`insert into assessment.first_pass (result_id, workspace_id, backed, must_haves, next_step, created_at)
+          values (${scored.id}, ${ctx.workspaceId}, 0, '[]'::jsonb, 'request_evidence', ${NOW.toISOString()})`,
+    );
     // A member's verdict on that result's rank line (assessment.ai_feedback, AIV-P1-126).
     await ctx.tx.execute(
       sql`insert into assessment.ai_feedback (id, workspace_id, job_id, subject_kind, subject_id, verdict, actor_id,
@@ -877,7 +882,7 @@ describe("Scenario: The app role cannot read or write another workspace's rows, 
       ).toEqual([w1.workspaceId]);
 
       // Either RLS hides the rows (0 updated) or the role has no UPDATE at all (audit.entry is append-only; the app
-      // cannot mark an outbox event, AIV-P0-014; an assessment result is history, AIV-P1-030; of a decision pack the
+      // cannot mark an outbox event, AIV-P0-014; an assessment result is history, AIV-P1-030, a first pass is written once, AIV-P1-020; of a decision pack the
       // app may update only the status column, and never a member's snapshot or a recorded decision, AIV-P2-009).
       const updated = await as(w1Modules, ALEX, w1.workspaceId, ({ tx }) =>
         tx.execute(sql`update ${from} set ${key} = ${key} where ${key} = ${w2.workspaceId}`),
@@ -889,6 +894,7 @@ describe("Scenario: The app role cannot read or write another workspace's rows, 
         name === 'audit.entry' ||
         name === 'assessment.result' ||
         name === 'assessment.interview_change' ||
+        name === 'assessment.first_pass' ||
         name.startsWith('decisions.') ||
         name.endsWith('.outbox');
       expect(noUpdate ? [0, '42501'] : [0], name).toContain(updated);

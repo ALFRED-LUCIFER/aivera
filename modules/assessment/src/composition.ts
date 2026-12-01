@@ -10,6 +10,7 @@ import type { WorkspacesContract } from '@credalent/workspaces';
 import { assessmentUseCases, type Ports } from './application/assessment.ts';
 import { explainUseCases, type ExplainPorts } from './application/explain.ts';
 import { feedbackUseCases, type FeedbackPorts } from './application/feedback.ts';
+import { firstPassUseCases, type FirstPassPorts } from './application/firstPass.ts';
 import { questionUseCases, type QuestionPorts } from './application/questions.ts';
 import { scoreChangeUseCases, type ScoreChangePorts } from './application/scoreChange.ts';
 import { tradeoffUseCases, type TradeoffPorts } from './application/tradeoffs.ts';
@@ -17,7 +18,7 @@ import { assessForJob, type WorkerPorts } from './application/worker.ts';
 import type { AssessmentContract, QualitySignals } from './contracts/index.ts';
 import { feedbackStore } from './infrastructure/feedback.ts';
 import { qualityCounts } from './infrastructure/quality.ts';
-import { assessmentStore, explanationStore, questionStore } from './infrastructure/repository.ts';
+import { assessmentStore, explanationStore, firstPassStore, questionStore } from './infrastructure/repository.ts';
 import { inbox } from './infrastructure/schema.ts';
 
 /** The queue the relay sends evidence and rubric changes to for scoring (infra/modules/messaging.bicep). */
@@ -88,6 +89,7 @@ export function createAssessment(
   };
   return {
     ...assessmentUseCases(base),
+    ...firstPassUseCases({ ...base, firstPassFor: firstPassStore }),
     explainRanking: explain
       ? explainUseCases({ ...base, ...explain, explanationsFor: explanationStore }).explainRanking
       : async () => {
@@ -137,6 +139,7 @@ export function createQualitySignals(db: Db): QualitySignals {
 type ApplicationsPort = {
   jobsForCandidate(tx: Tx, workspaceId: string, candidateId: string): Promise<string[]>;
   candidatesForJob(tx: Tx, workspaceId: string, jobId: string): Promise<string[]>;
+  submittedToClient: FirstPassPorts['submittedToClient'];
 };
 
 /**
@@ -144,13 +147,17 @@ type ApplicationsPort = {
  * approved rubric version and stores a result only when it changed, as the system in the envelope's workspace.
  * `EvidenceMapped.v1` scores that candidate for that job; `RubricApproved.v1` and `EvidenceRecorded.v1` reach this
  * queue only while evidence mapping is off (apps/backend/worker), and score every applicant of the job, or every job of the
- * candidate. The jobs, evidence and intake reads come from the worker's composition root.
+ * candidate. Each also makes the stored result's first pass (AIV-P1-020): its "What it rests on" line through `ai` (none
+ * without a model) with the person's identifiers redacted. The jobs, evidence, intake and candidates reads come from the
+ * worker's composition root.
  */
 export function createAssessmentHandlers(config: {
   audit: Pick<AuditContract, 'record'>;
   approvedRubric: WorkerPorts['approvedRubric'];
   evidenceForJob: WorkerPorts['evidenceForJob'];
   applications: ApplicationsPort;
+  ai?: FirstPassPorts['ai'];
+  identifiersOf: FirstPassPorts['identifiersOf'];
   now?: () => Date;
 }): Handler<unknown>[] {
   const ports: WorkerPorts = {
@@ -158,6 +165,10 @@ export function createAssessmentHandlers(config: {
     auditScoreChange: auditWith(config.audit),
     approvedRubric: config.approvedRubric,
     evidenceForJob: config.evidenceForJob,
+    firstPassFor: firstPassStore,
+    ai: config.ai,
+    identifiersOf: config.identifiersOf,
+    submittedToClient: config.applications.submittedToClient,
     newId: () => uuidv7(),
     now: config.now ?? (() => new Date()),
   };
