@@ -1929,8 +1929,10 @@
       "recruiter": "Recruiter",
       "spreadsheet": "Spreadsheet"
     },
-    "ready": "{count, plural, one {# CV ready} other {# CVs ready}}",
+    "status": "{ready} of {total} ready{failed, plural, =0 {} other { · # could not be used}}",
     "files": "{count, plural, one {# file} other {# files}}",
+    "remove": "Remove {name}",
+    "removeShort": "Remove",
     "row": {
       "idle": "{name} · waiting",
       "uploading": "{name} · uploading {percent}%",

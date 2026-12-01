@@ -70,4 +70,15 @@ describe('linkCleanCvs', () => {
     expect(result).toEqual({ ok: false, error: 'notAccepted' });
     expect(p.intake.receiveBatch).not.toHaveBeenCalled();
   });
+
+  // AIV-P1-111. SAFETY: mutation check: removed the `clean?.purpose !== 'cv'` check -> this test failed (receiveBatch called with 200)
+  it('a 200-CV save with one evidence file among the CVs links nothing', async () => {
+    const many = Array.from({ length: 200 }, (_, i) => `0190d4a2-0000-7000-8000-${String(i).padStart(12, '0')}`);
+    const p = ports(
+      Object.fromEntries(many.map((id, i) => [id, { purpose: i === 150 ? 'evidence' : 'cv', sha256: hash(i) }])),
+    );
+    const input = { jobId: JOB, rightToProcessConfirmed: true as const, source: 'email' as const, fileIds: many };
+    expect(await linkCleanCvs(p, ctx, input, person)).toEqual({ ok: false, error: 'notAccepted' });
+    expect(p.intake.receiveBatch).not.toHaveBeenCalled();
+  });
 });
