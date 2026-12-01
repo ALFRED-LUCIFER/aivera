@@ -46,7 +46,7 @@ export const columnOrder = (a: { weightPercent: number; levelNeeded: number }, b
  * Backed: Supporting or better from work someone can inspect. A claim counts zero (AGENTS.md 1.6), and so does a
  * competency with nothing cited.
  */
-export const backed = (strength: Strength | null | undefined) =>
+const backed = (strength: Strength | null | undefined) =>
   strength === 'strong' || strength === 'medium' || strength === 'supporting';
 
 /**

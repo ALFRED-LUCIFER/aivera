@@ -82,16 +82,22 @@ describe('loadJobEvidence', () => {
     });
   });
 
-  it('reads no requests for a hiring owner, and shows no columns from another rubric version', async () => {
+  it("leaves the request column out when evidence refuses the member's request read, and shows no columns from another rubric version", async () => {
     ready();
     ctx.role = 'hiring_owner';
+    fake.requests.mockRejectedValue(new ForbiddenError());
     fake.rubric.mockResolvedValue({ id: 'another-version', competencies: [] });
     const data = await loadJobEvidence(JOB);
     expect(data).toMatchObject({ requests: false, columns: [] });
     expect(data !== null && data !== 'notFound' && data.status === 'ready' && data.rows[0]).not.toHaveProperty(
       'request',
     );
-    expect(fake.requests).not.toHaveBeenCalled();
+  });
+
+  it('does not swallow any other failure of the request read', async () => {
+    ready();
+    fake.requests.mockRejectedValue(new Error('database down'));
+    await expect(loadJobEvidence(JOB)).rejects.toThrow('database down');
   });
 
   it('is awaiting the scoring guide before a version is approved, and reads nothing more', async () => {

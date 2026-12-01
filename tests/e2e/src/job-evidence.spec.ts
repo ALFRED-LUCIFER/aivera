@@ -129,6 +129,7 @@ test('Scenario: A cell opens its evidence, and the matrix is keyboard reachable'
   const card = page.locator(new URL(page.url()).hash);
   await expect(card).toHaveText(/^Arabic and bilingual NLP/);
   await expect(card).toBeInViewport();
+  await expect(card).toBeFocused();
   await page.reload();
   await expect(card).toBeInViewport();
 });

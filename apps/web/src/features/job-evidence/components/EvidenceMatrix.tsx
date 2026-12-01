@@ -11,6 +11,9 @@
 //   and shows only once ten candidates are ranked.
 // - The request column is left out for hiring owners: evidence requests are admins' and recruiters'.
 // - Waiting for approval reads "Starts after scoring guide approval" (the code's one name, DESIGN.md), not "rubric".
+// - A request line has no "· reminded <date>": no reminder is recorded until the follow-up worker (AIV-P1-040).
+// - The first 7 rows show, then "Show all N", as on the ranking: lower-ranked candidates stay reachable (AGENTS.md 1.5).
+// - Competency columns are start-aligned, as DataTable aligns every column, not centred.
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Button, DataTable, StrengthMeter, buttonClassName, type DataTableColumn } from '@credalent/ui';
@@ -20,7 +23,7 @@ import { competencyAnchor, profileHref } from '@/features/evidence-profile/domai
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import type { EvidenceColumn, EvidenceMatrixView, EvidenceRow, RequestLine } from '../domain/jobEvidence.ts';
 
-export type EvidenceMatrixProps = {
+type EvidenceMatrixProps = {
   view: { status: 'loading' } | { status: 'error'; onRetry: () => void } | EvidenceMatrixView;
 };
 
@@ -70,9 +73,14 @@ export function EvidenceMatrix({ view }: EvidenceMatrixProps) {
             footer: (
               <>
                 <span>
-                  {t('showing', { shown: ready.rows.length, total: ready.total })}
-                  {ready.thinnest &&
-                    ` ${t('thinnest', { name: ready.thinnest.column.name, backed: ready.thinnest.backed, top: ready.thinnest.top })}`}
+                  {t('showing', {
+                    shown: ready.rows.length,
+                    total: ready.total,
+                    thinnest: ready.thinnest ? 'yes' : 'no',
+                    name: ready.thinnest?.column.name ?? '',
+                    backed: ready.thinnest?.backed ?? 0,
+                    top: ready.thinnest?.top ?? 0,
+                  })}
                 </span>
                 {ready.rows.length < ready.total && (
                   <Button size="compact" onClick={ready.onShowAll}>

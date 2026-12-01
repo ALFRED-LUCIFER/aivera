@@ -2955,8 +2955,7 @@
       "quiet": "Sent {sentAt, date, ::dMMM} · no reply",
       "sentUndated": "Sent"
     },
-    "showing": "Showing {shown, number} of {total, number}.",
-    "thinnest": "Thinnest column: {name}, backed for {backed, number} of the top {top, number}.",
+    "showing": "Showing {shown, number} of {total, number}.{thinnest, select, yes { Thinnest column: {name}, backed for {backed, number} of the top {top, number}.} other {}}",
     "showAll": "Show all {count, number}",
     "empty": "No one is assessed yet. Each candidate's evidence shows here once it is assessed.",
     "loading": "Loading the evidence…",

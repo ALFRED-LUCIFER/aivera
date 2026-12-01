@@ -34,7 +34,6 @@ export type {
 } from '../domain/assess.ts';
 export type {
   AssessCandidateInput,
-  EvidenceRow,
   JobEvidence,
   JobRanking,
   RankingRow,

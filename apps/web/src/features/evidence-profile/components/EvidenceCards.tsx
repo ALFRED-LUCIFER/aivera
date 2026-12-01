@@ -117,7 +117,11 @@ export function EvidenceCards({ cards, notes }: { cards: EvidenceCard[]; notes: 
             className="-mx-4 flex flex-col gap-2.5 border-t border-border px-4 py-4.5 last:pb-0.5"
           >
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <h3 id={competencyAnchor(card.competencyId)} className="flex-[1_1_200px] scroll-mt-6 text-card text-text">
+              <h3
+                id={competencyAnchor(card.competencyId)}
+                tabIndex={-1}
+                className="flex-[1_1_200px] scroll-mt-6 text-card text-text"
+              >
                 {card.name}{' '}
                 <span className="text-meta font-normal text-text-2 tabular-nums">
                   {t('candidateProfile.weight', { weight: card.weightPercent })}

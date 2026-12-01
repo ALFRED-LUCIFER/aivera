@@ -33,6 +33,8 @@ export const PERMISSIONS = {
   // Every candidate's evidence by competency on one job (AIV-P1-105): not interviewers, who see the candidates they
   // interview, not the others'.
   'evidence.matrix': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
+  // Reading where a job's evidence requests stand (AIV-P1-105): those who send them; a read, so a paused workspace keeps it.
+  'evidence_request.view': { reads: true, scope: 'workspace', roles: ['admin', 'recruiter'] },
   // Duplicate applicants (AIV-P1-018): recruiters see possible duplicates and merge them; only an admin undoes a merge.
   'candidate.duplicates': { reads: true, scope: 'workspace', roles: ['admin', 'recruiter'] },
   'candidate.merge': { scope: 'workspace', roles: ['admin', 'recruiter'] },

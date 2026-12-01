@@ -1,5 +1,5 @@
 import { log } from '@credalent/observability';
-import { JOB_SCOPED_ROLES } from '@credalent/workspaces';
+import { ForbiddenError, JOB_SCOPED_ROLES } from '@credalent/workspaces';
 import { z } from 'zod';
 import { getAssessment } from '@/server/assessment';
 import { getEvidence } from '@/server/evidence';
@@ -34,9 +34,14 @@ export async function loadJobEvidence(jobId: string): Promise<JobEvidenceData | 
     const names = new Map(
       (await getIntake().listApplicationsForJob(ctx, jobId)).map((a) => [a.personId, a.displayName] as const),
     );
-    // Requests are admins' and recruiters' (`candidate.create`); a hiring owner's page leaves the column out.
-    const requests = ctx.role === 'admin' || ctx.role === 'recruiter';
-    const open = requests ? await getEvidence().listOpenRequests(ctx, jobId) : [];
+    // Requests are for those evidence lets read them (`evidence_request.view`); anyone else's page leaves the column out.
+    const open = await getEvidence()
+      .listOpenRequests(ctx, jobId)
+      .catch((error: unknown) => {
+        if (error instanceof ForbiddenError) return null;
+        throw error;
+      });
+    const requests = open !== null;
     return {
       status: 'ready',
       jobId,
@@ -46,7 +51,7 @@ export async function loadJobEvidence(jobId: string): Promise<JobEvidenceData | 
         personId: row.candidateId,
         name: names.get(row.candidateId) ?? null,
         cells: Object.fromEntries(row.cells.map((c) => [c.competencyId, c.strength])),
-        ...(requests && { request: requestLine(open, row.candidateId) }),
+        ...(open && { request: requestLine(open, row.candidateId) }),
       })),
     };
   });

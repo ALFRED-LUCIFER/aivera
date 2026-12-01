@@ -309,7 +309,7 @@ export function requestUseCases(ports: RequestPorts) {
     },
 
     async listOpenRequests(ctx: WorkspaceContext, jobId: string) {
-      await authorize(ctx, 'candidate.create');
+      await authorize(ctx, 'evidence_request.view');
       return requestStoreFor(ctx.tx).openForJob(ctx.workspaceId, jobId);
     },
 
