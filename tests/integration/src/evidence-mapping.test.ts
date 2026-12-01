@@ -480,6 +480,38 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
     ]);
   });
 
+  it('a repository re-read for a newer classifier carries its version to the mapping request and the mapped event (AIV-P1-182)', async () => {
+    applications.set(sara, [JOB]);
+    const recorded = newEnvelope(EvidenceRecordedV1, {
+      workspaceId: w1,
+      payload: { candidateId: sara, sourceId: repositorySource, itemIds: [], classifierVersion: 2 },
+      occurredAt: NOW,
+    });
+    await withWorkspace(app, w1, (tx) => handlerFor(EvidenceRecordedV1.type).handle(tx, recorded.payload, recorded));
+    const [request] = await rows(
+      w1,
+      sql`select payload from evidence.outbox where dedupe_key = ${`mapping:${recorded.id}:${sara}:${JOB}`}`,
+    );
+    expect(request?.['payload']).toEqual({ candidateId: sara, jobId: JOB, classifierVersion: 2 });
+
+    approved = { [JOB]: V2 };
+    completion = saraAnswer();
+    const envelope = newEnvelope(EvidenceMappingRequestedV1, {
+      workspaceId: w1,
+      payload: { candidateId: sara, jobId: JOB, classifierVersion: 2 },
+      occurredAt: NOW,
+    });
+    await withWorkspace(app, w1, (tx) =>
+      handlerFor(EvidenceMappingRequestedV1.type).handle(tx, envelope.payload, envelope),
+    );
+    const mapping = await as(ALEX, w1, (ctx) => evidence.getEvidenceMapping(ctx, sara, JOB));
+    const [mapped] = await rows(
+      w1,
+      sql`select payload from evidence.outbox where dedupe_key = ${`mapped:${mapping?.id ?? ''}`}`,
+    );
+    expect(mapped?.['payload']).toMatchObject({ mappingId: mapping?.id, classifierVersion: 2 });
+  });
+
   // SAFETY: mutation check: set the evidence.mapping and evidence_gap tenant policies to USING (true) -> this test failed
   it('row-level security hides mapping runs and gaps from another workspace with no repository filter', async () => {
     expect((await raw(w1))[0]).not.toEqual({ runs: '0', gaps: '0' });

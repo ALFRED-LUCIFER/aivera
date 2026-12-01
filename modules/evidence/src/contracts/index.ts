@@ -56,7 +56,7 @@ export type { Comparison, ComparisonOutcome } from '../domain/corroboration.ts';
 export { DUPLICATE_RESOLUTIONS, NEAR_DUPLICATE_THRESHOLD } from '../domain/fingerprint.ts';
 export type { DuplicateFlag, DuplicateResolution } from '../domain/fingerprint.ts';
 export type { RepositoryReadView, RequestRepositoryReadInput, SkillGradeView } from '../application/repositoryRead.ts';
-export { COVERAGE_GAPS, GRADE_REASONS, SKILL_GRADES } from '../domain/skill-signals/classify.ts';
+export { COVERAGE_GAPS, GRADE_REASONS, SKILL_GRADES, SKILL_SIGNALS_VERSION } from '../domain/skill-signals/classify.ts';
 export type { Citation, CoverageGap, GradeReason, SkillGrade } from '../domain/skill-signals/classify.ts';
 export { parseRepositoryUrl } from '../domain/repository.ts';
 export type { AuthorshipClass, RepositoryReadStatus } from '../domain/repository.ts';
@@ -108,12 +108,23 @@ export const EvidenceRequestQuietV1 = requestEvent('EvidenceRequestQuiet.v1');
 /**
  * The ticket's "evidence.recorded": written to `evidence.outbox` in the transaction that records a source and its
  * items, and sent to the `assessment` queue so the candidate is assessed again (AIV-P1-031). Strict and opaque ids only
- * (AGENTS.md 1.2, 3.1); the envelope carries the workspace id and the time.
+ * (AGENTS.md 1.2, 3.1); the envelope carries the workspace id and the time. `classifierVersion` is set on a repository
+ * re-read for a newer skill classifier (AIV-P1-182) and carried through mapping, so the score change says why.
  */
 export const EvidenceRecordedV1 = {
   type: 'EvidenceRecorded.v1',
-  payload: z.strictObject({ candidateId: z.uuid(), sourceId: z.uuid(), itemIds: z.array(z.uuid()) }),
-} satisfies EventDefinition<{ candidateId: string; sourceId: string; itemIds: string[] }>;
+  payload: z.strictObject({
+    candidateId: z.uuid(),
+    sourceId: z.uuid(),
+    itemIds: z.array(z.uuid()),
+    classifierVersion: z.int().positive().optional(),
+  }),
+} satisfies EventDefinition<{
+  candidateId: string;
+  sourceId: string;
+  itemIds: string[];
+  classifierVersion?: number | undefined;
+}>;
 
 /**
  * Written to `evidence.outbox` with a pending repository source and sent to the `evidence` queue, whose worker job
@@ -147,21 +158,35 @@ export const RepositoryRefreshRequestedV1 = {
 /**
  * Written to `evidence.outbox` and sent to the `evidence` queue, whose worker job `evidence.mapping` maps the
  * candidate's evidence to the job's approved rubric version (AIV-P1-027). One per candidate and job, fanned out from
- * `EvidenceRecorded.v1` (each job the candidate applied to) and `RubricApproved.v1` (each applicant). Opaque ids only.
+ * `EvidenceRecorded.v1` (each job the candidate applied to) and `RubricApproved.v1` (each applicant). Opaque ids only;
+ * `classifierVersion` as on the `EvidenceRecorded.v1` it came from.
  */
 export const EvidenceMappingRequestedV1 = {
   type: 'EvidenceMappingRequested.v1',
-  payload: z.strictObject({ candidateId: z.uuid(), jobId: z.uuid() }),
-} satisfies EventDefinition<{ candidateId: string; jobId: string }>;
+  payload: z.strictObject({ candidateId: z.uuid(), jobId: z.uuid(), classifierVersion: z.int().positive().optional() }),
+} satisfies EventDefinition<{ candidateId: string; jobId: string; classifierVersion?: number | undefined }>;
 
 /**
  * The ticket's "evidence.mapped": written to `evidence.outbox` with a stored mapping run and sent to the `assessment`
- * queue, whose consumer scores the candidate again (AIV-P1-031). Opaque ids only.
+ * queue, whose consumer scores the candidate again (AIV-P1-031). Opaque ids only; `classifierVersion` as on the
+ * `EvidenceMappingRequested.v1` it came from, so the score change is audited as a re-read (AIV-P1-182).
  */
 export const EvidenceMappedV1 = {
   type: 'EvidenceMapped.v1',
-  payload: z.strictObject({ candidateId: z.uuid(), jobId: z.uuid(), rubricVersionId: z.uuid(), mappingId: z.uuid() }),
-} satisfies EventDefinition<{ candidateId: string; jobId: string; rubricVersionId: string; mappingId: string }>;
+  payload: z.strictObject({
+    candidateId: z.uuid(),
+    jobId: z.uuid(),
+    rubricVersionId: z.uuid(),
+    mappingId: z.uuid(),
+    classifierVersion: z.int().positive().optional(),
+  }),
+} satisfies EventDefinition<{
+  candidateId: string;
+  jobId: string;
+  rubricVersionId: string;
+  mappingId: string;
+  classifierVersion?: number | undefined;
+}>;
 
 /**
  * Written to `evidence.outbox` in the transaction in which a person resolves a contradiction, and sent to the

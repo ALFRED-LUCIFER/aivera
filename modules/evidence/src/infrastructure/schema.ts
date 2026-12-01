@@ -297,6 +297,9 @@ export const repositoryRead = evidence
       // The skill-signal scan's coverage (AIV-P1-072): files counted outside ignored paths, and the first gap, if any.
       filesInspected: integer('files_inspected'),
       coverageGap: text('coverage_gap', { enum: COVERAGE_GAPS }),
+      // The classifier version that found the stored signals (SKILL_SIGNALS_VERSION, AIV-P1-182); reads made before the
+      // column existed read as 1, so the refresh re-reads them.
+      skillSignalsVersion: integer('skill_signals_version').notNull().default(1),
     },
     (t) => [
       primaryKey({ name: 'repository_read_pkey', columns: [t.workspaceId, t.sourceId] }),
@@ -322,6 +325,7 @@ export const repositoryRead = evidence
         sql`${t.coverageGap} in ('unreadable', 'rate_limited', 'truncated_listing', 'file_cap', 'oversized_file')`,
       ),
       check('repository_read_files_inspected_check', sql`${t.filesInspected} >= 0`),
+      check('repository_read_skill_signals_version_check', sql`${t.skillSignalsVersion} >= 1`),
       // Must list exactly REPOSITORY_VIAS (domain/repository.ts); changing it needs a new migration.
       check('repository_read_via_check', sql`${t.via} in ('cv_profile')`),
       tenantPolicy('repository_read_tenant_isolation', t.workspaceId),

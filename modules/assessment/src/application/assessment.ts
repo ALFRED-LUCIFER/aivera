@@ -79,10 +79,15 @@ export type ScoreSummary = Record<string, string | number | null>;
  * shortcut: a duplicate merge is audited as `evidence` (its mapping run): the merge reaches the assessment only through
  * EvidenceRecorded.v1 → EvidenceMappingRequested.v1 → EvidenceMapped.v1, none of which says why; carry a `cause` on
  * those three events (a v2 of each) to name `merge` here if the score history must tell a merge apart.
+ * `note` replaces the entry's default reason: a repository re-read for a newer skill classifier (AIV-P1-182), which
+ * those events carry as `classifierVersion`.
  */
-export type ScoreCause = { cause: 'evidence' | 'contradiction' | 'rubric'; causeId: string };
+export type ScoreCause = { cause: 'evidence' | 'contradiction' | 'rubric'; causeId: string; note?: string };
 
-/** `note` is a person's reason (an interview-based change); without one the entry says it was assessed from the evidence. */
+/**
+ * `note` is a person's reason (an interview-based change) or the system's (a repository re-read, AIV-P1-182); without
+ * one the entry says it was assessed from the evidence.
+ */
 export type ScoreChange = { candidateId: string; before: ScoreSummary | null; after: ScoreSummary; note?: string };
 
 /** Scores, confidence, the rubric version and each competency's proven level (`proven:<competency id>`). */
@@ -220,7 +225,12 @@ export async function recordAssessment(
     candidateId: input.candidateId,
     // The stored result ids tell entries apart when only the citations changed.
     before: previous && { resultId: previous.id, ...summarise(pickAssessment(previous)) },
-    after: { resultId: row.id, ...summarise(next), ...input.cause },
+    after: {
+      resultId: row.id,
+      ...summarise(next),
+      ...(input.cause && { cause: input.cause.cause, causeId: input.cause.causeId }),
+    },
+    ...(input.cause?.note && { note: input.cause.note }),
   });
   return { stored: row, changed: true };
 }

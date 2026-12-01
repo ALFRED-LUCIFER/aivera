@@ -81,6 +81,8 @@ Then set `param pilotMode = false` in `infra/pilot.bicepparam` in a PR, so the n
 
 Run `deploy-dev` for the commit first (it builds the images), then `deploy-pilot` from `main` and approve. Re-apply the Bicep only when `infra/` changes, with `IMAGE_TAG` set to the commit running now (`az containerapp show -g rg-credalent-pilot -n ca-credalent-web-pilot --query 'properties.template.containers[0].image' -o tsv`), so the apply moves nothing.
 
+**After a deploy that raises `SKILL_SIGNALS_VERSION`** (`modules/evidence/src/domain/skill-signals/classify.ts`, AIV-P1-182), deploy the mapping prompt it goes with first, then run the re-read job once: it queues one repository refresh per candidate and job whose repository an older classifier read, workspace by workspace, and the worker re-reads, re-maps and re-assesses them (each score change audited "repository re-read: classifier version N"). Run it like the seed on dev: a one-off execution of the migrate job with the worker image, `command: ["node", "apps/backend/worker/src/reread.ts"]`, the app role's `DATABASE_URL` and the app identity's `AZURE_CLIENT_ID`. Running it twice queues nothing new. Locally: `pnpm --filter worker reread`.
+
 ## Workspace branding and sending domains (ADR-016)
 
 Every step here is the owner's: DNS, Key Vault and Bicep are never run by an agent (CLAUDE.md 7). None is needed for what AIV-P2-077 built (the name, logo and accent in Settings and on the decision pack): logos use the existing private storage and the existing app routes. The steps below wait on the open decisions in [ADR-016](../adr/ADR-016-workspace-branding.md) points 2, 4, 5 and 6; do each only once its decision is recorded on #519.

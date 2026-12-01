@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SKILL_SIGNALS_VERSION } from './skill-signals/classify.ts';
 import {
   isStale,
   authorshipExcerpt,
@@ -164,19 +165,25 @@ describe('isStale', () => {
   const days = (n: number) => new Date(checkedAt.getTime() + n * 24 * 60 * 60 * 1000);
 
   it('is stale only when the last check is more than 30 days old (29, 30, 31 days)', () => {
-    expect(isStale({ checkedAt }, days(29), null)).toBe(false);
-    expect(isStale({ checkedAt }, days(30), null)).toBe(false);
-    expect(isStale({ checkedAt }, days(31), null)).toBe(true);
+    expect(isStale({ checkedAt }, days(29), null, SKILL_SIGNALS_VERSION)).toBe(false);
+    expect(isStale({ checkedAt }, days(30), null, SKILL_SIGNALS_VERSION)).toBe(false);
+    expect(isStale({ checkedAt }, days(31), null, SKILL_SIGNALS_VERSION)).toBe(true);
   });
 
   it('is stale when pushed after the check, not before or at it', () => {
-    expect(isStale({ checkedAt }, days(8), days(-2))).toBe(false);
-    expect(isStale({ checkedAt }, days(8), checkedAt)).toBe(false);
-    expect(isStale({ checkedAt }, days(8), days(6))).toBe(true);
+    expect(isStale({ checkedAt }, days(8), days(-2), SKILL_SIGNALS_VERSION)).toBe(false);
+    expect(isStale({ checkedAt }, days(8), checkedAt, SKILL_SIGNALS_VERSION)).toBe(false);
+    expect(isStale({ checkedAt }, days(8), days(6), SKILL_SIGNALS_VERSION)).toBe(true);
   });
 
   it('a source never checked is stale', () => {
-    expect(isStale({ checkedAt: null }, days(0), null)).toBe(true);
+    expect(isStale({ checkedAt: null }, days(0), null, SKILL_SIGNALS_VERSION)).toBe(true);
+  });
+
+  // SAFETY: mutation check: drop the classifier version clause from isStale -> this test failed
+  it('a read whose signals an older classifier found is stale; one on the current classifier is not (AIV-P1-182)', () => {
+    expect(isStale({ checkedAt }, days(3), null, SKILL_SIGNALS_VERSION - 1)).toBe(true);
+    expect(isStale({ checkedAt }, days(3), null, SKILL_SIGNALS_VERSION)).toBe(false);
   });
 });
 

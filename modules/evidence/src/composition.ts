@@ -40,6 +40,7 @@ import {
   type ApprovedRubricPort,
   GitHubRateLimited,
   queueArrivalReads,
+  queueOutdatedRefreshes,
   queueRepositoryRead,
   readRepository,
   refreshStaleRepositorySources,
@@ -129,12 +130,35 @@ const publishLinkReadRequested: LinkPorts['publishLinkReadRequested'] = (tx, sou
     occurredAt: source.createdAt,
   });
 
-const publishRecorded: Ports['publishRecorded'] = (tx, source, itemIds, dedupeKey = `source:${source.id}`) =>
+const publishRecorded: Ports['publishRecorded'] = (
+  tx,
+  source,
+  itemIds,
+  dedupeKey = `source:${source.id}`,
+  classifierVersion,
+) =>
   enqueue(tx, outbox, EvidenceRecordedV1, {
     workspaceId: source.workspaceId,
-    payload: { candidateId: source.candidateId, sourceId: source.id, itemIds },
+    payload: {
+      candidateId: source.candidateId,
+      sourceId: source.id,
+      itemIds,
+      ...(classifierVersion && { classifierVersion }),
+    },
     dedupeKey,
     occurredAt: source.createdAt,
+  });
+
+const publishRefreshRequested: RepositoryPorts['publishRefreshRequested'] = (
+  tx,
+  { workspaceId, candidateId, jobId, at, dedupeKey },
+) =>
+  enqueue(tx, outbox, RepositoryRefreshRequestedV1, {
+    workspaceId,
+    payload: { candidateId, jobId },
+    // By default every request is its own: a refresh is idempotent, and a later one must not be dropped as a duplicate.
+    dedupeKey: dedupeKey ?? `repository-refresh:${uuidv7()}`,
+    occurredAt: at,
   });
 
 const publishContradictionResolved: Ports['publishContradictionResolved'] = (
@@ -238,14 +262,7 @@ export function createEvidence(
       ...ports,
       readStoreFor: repositoryReadStore,
       publishReadRequested,
-      publishRefreshRequested: (tx, { workspaceId, candidateId, jobId, at }) =>
-        enqueue(tx, outbox, RepositoryRefreshRequestedV1, {
-          workspaceId,
-          payload: { candidateId, jobId },
-          // Every request is its own: a refresh is idempotent, and a later one must not be dropped as a duplicate.
-          dedupeKey: `repository-refresh:${uuidv7()}`,
-          occurredAt: at,
-        }),
+      publishRefreshRequested,
     }),
     ...mappingUseCases({ ...ports, mappingStoreFor: mappingStore }),
     ...listedProfileUseCases({ ...ports, profileStoreFor: profileExpansionStore }),
@@ -506,17 +523,43 @@ export function createRepositoryRefreshHandler(config: {
     inbox,
     consumer: 'evidence.repository.refresh-stale',
     async handle(tx, payload, envelope) {
-      try {
-        // A savepoint, so a rate limit midway rolls back every re-read and grade before the request is rescheduled.
-        await tx.transaction((sp) =>
-          refreshStaleRepositorySources(ports, sp, envelope.workspaceId, payload.candidateId, payload.jobId),
-        );
-        log.info({ 'outbox.event_id': envelope.id }, 'repository sources refreshed');
-      } catch (error) {
-        if (!(error instanceof GitHubRateLimited)) throw error;
-        await reschedule(config.scheduler, RepositoryRefreshRequestedV1, envelope, payload, error.resetAt, now);
-      }
+      const { retryAt } = await refreshStaleRepositorySources(
+        ports,
+        tx,
+        envelope.workspaceId,
+        payload.candidateId,
+        payload.jobId,
+      );
+      if (retryAt) await reschedule(config.scheduler, RepositoryRefreshRequestedV1, envelope, payload, retryAt, now);
+      log.info({ 'outbox.event_id': envelope.id, rescheduled: retryAt !== null }, 'repository sources refreshed');
     },
+  };
+}
+
+/**
+ * The one-off re-read after a skill classifier change (AIV-P1-182), which the owner runs after the deploy: in each
+ * workspace's own transaction (its RLS scope), one `RepositoryRefreshRequested.v1` per candidate and job whose repository
+ * was read on an older classifier version. Idempotent: a second run queues nothing new.
+ */
+export function createRepositoryRereadJob(config: {
+  db: Db;
+  /** Every workspace's opaque id (the workspaces module's directory). */
+  workspaceIds(): Promise<string[]>;
+  jobsForCandidate: ApplicationsPort['jobsForCandidate'];
+  now?: () => Date;
+}): () => Promise<{ workspaces: number; requested: number }> {
+  const ports = {
+    readStoreFor: repositoryReadStore,
+    publishRefreshRequested,
+    jobsForCandidate: config.jobsForCandidate,
+    now: config.now ?? (() => new Date()),
+  };
+  return async () => {
+    const ids = await config.workspaceIds();
+    let requested = 0;
+    for (const workspaceId of ids)
+      requested += await withWorkspace(config.db, workspaceId, (tx) => queueOutdatedRefreshes(ports, tx, workspaceId));
+    return { workspaces: ids.length, requested };
   };
 }
 
@@ -630,15 +673,18 @@ export function createEvidenceMappingHandlers(config: {
   const now = config.now ?? (() => new Date());
   // shortcut: every EvidenceRecorded.v1 (a repository read emits one per source it records) maps each of the
   // candidate's jobs again, one model call each; coalesce per candidate and job if pilot token use or queue depth shows it.
-  const requestMapping = (tx: Tx, envelope: Envelope, candidateId: string, jobId: string) =>
+  const requestMapping = (tx: Tx, envelope: Envelope, candidateId: string, jobId: string, classifierVersion?: number) =>
     enqueue(tx, outbox, EvidenceMappingRequestedV1, {
       workspaceId: envelope.workspaceId,
-      payload: { candidateId, jobId },
+      payload: { candidateId, jobId, ...(classifierVersion && { classifierVersion }) },
       dedupeKey: `mapping:${envelope.id}:${candidateId}:${jobId}`,
       occurredAt: now(),
     });
   // Per candidate: both prompts send the candidate's sources, so both carry the candidate's identifiers.
-  const portsFor = ({ identifiers, named }: Awaited<ReturnType<typeof candidateOf>>): MappingPorts => ({
+  const portsFor = (
+    { identifiers, named }: Awaited<ReturnType<typeof candidateOf>>,
+    classifierVersion: number | undefined,
+  ): MappingPorts => ({
     storeFor: evidenceStore,
     readStoreFor: repositoryReadStore,
     mappingStoreFor: mappingStore,
@@ -685,6 +731,7 @@ export function createEvidenceMappingHandlers(config: {
           jobId: run.jobId,
           rubricVersionId: run.rubricVersionId,
           mappingId: run.id,
+          ...(classifierVersion && { classifierVersion }),
         },
         dedupeKey: `mapped:${run.id}`,
         occurredAt: run.createdAt,
@@ -714,11 +761,16 @@ export function createEvidenceMappingHandlers(config: {
       event: EvidenceRecordedV1,
       inbox,
       consumer: 'evidence.mapping.recorded',
-      async handle(tx, { candidateId }, envelope) {
+      async handle(tx, { candidateId, classifierVersion }, envelope) {
         for (const jobId of await config.applications.jobsForCandidate(tx, envelope.workspaceId, candidateId))
-          await requestMapping(tx, envelope, candidateId, jobId);
+          await requestMapping(tx, envelope, candidateId, jobId, classifierVersion);
       },
-    } satisfies Handler<{ candidateId: string; sourceId: string; itemIds: string[] }>,
+    } satisfies Handler<{
+      candidateId: string;
+      sourceId: string;
+      itemIds: string[];
+      classifierVersion?: number | undefined;
+    }>,
     {
       event: RubricApprovedV1,
       inbox,
@@ -732,11 +784,12 @@ export function createEvidenceMappingHandlers(config: {
       event: EvidenceMappingRequestedV1,
       inbox,
       consumer: 'evidence.mapping',
-      async handle(tx, { candidateId, jobId }, envelope, delivery) {
+      async handle(tx, payload, envelope, delivery) {
+        const { candidateId, jobId, classifierVersion } = payload;
         const candidate = await candidateOf(config.readPerson, tx, envelope.workspaceId, candidateId);
         let run;
         try {
-          run = await mapEvidence(portsFor(candidate), tx, envelope.workspaceId, candidateId, jobId);
+          run = await mapEvidence(portsFor(candidate, classifierVersion), tx, envelope.workspaceId, candidateId, jobId);
         } catch (error) {
           if (error instanceof MappingBusy) {
             // shortcut: busy requests are not coalesced, so each makes its own model call in turn; dedupe per candidate
@@ -746,7 +799,7 @@ export function createEvidenceMappingHandlers(config: {
               EVIDENCE_QUEUE,
               newEnvelope(EvidenceMappingRequestedV1, {
                 workspaceId: envelope.workspaceId,
-                payload: { candidateId, jobId },
+                payload,
                 occurredAt: now(),
               }),
               new Date(now().getTime() + MAPPING_BUSY_DELAY_MS),
@@ -759,7 +812,7 @@ export function createEvidenceMappingHandlers(config: {
               config.scheduler,
               EvidenceMappingRequestedV1,
               envelope.workspaceId,
-              { candidateId, jobId },
+              payload,
               now,
             );
           // Dead-lettered now or on this last delivery: "Could not assess" with "Try again", written in its own
@@ -774,7 +827,7 @@ export function createEvidenceMappingHandlers(config: {
         }
         if (!run) log.info({ 'outbox.event_id': envelope.id }, 'evidence not mapped: the job has no approved rubric');
       },
-    } satisfies Handler<{ candidateId: string; jobId: string }>,
+    } satisfies Handler<{ candidateId: string; jobId: string; classifierVersion?: number | undefined }>,
   ];
 }
 
