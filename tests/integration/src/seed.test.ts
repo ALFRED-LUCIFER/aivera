@@ -15,9 +15,10 @@ import { IntakeError } from '@credalent/intake';
 import { createApplicationReads, createIntake, findApplication } from '@credalent/intake/composition';
 import { InterviewError } from '@credalent/interviews';
 import { createInterviews } from '@credalent/interviews/composition';
+import { createIdentity } from '@credalent/identity/composition';
 import { JobError } from '@credalent/jobs';
 import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
-import { seedDemo, SEED_ISSUER } from '@credalent/seed';
+import { SeedAdminEmailInvalid, seedDemo, SEED_ISSUER } from '@credalent/seed';
 import { CANDIDATES, EVIDENCE, INDUSTRY_JOBS, PACK } from '@credalent/seed/cast';
 import { ForbiddenError, WorkspaceError } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
@@ -166,6 +167,22 @@ describe('Scenario: Production is refused', () => {
       expect((error as { status: number }).status).toBe(1);
       expect(String((error as { stderr: Buffer }).stderr)).toContain('Seeding is not allowed in production');
     }
+  });
+});
+
+// AIV-P0-931: on the empty database, before the first seed, so any write before validation would leave a row.
+describe('Scenario Outline: An invalid SEED_ADMIN_EMAILS entry is refused before anything is written', () => {
+  // SAFETY: mutation check: moved parseAdminEmails to just after createWorkspace in seedDemo -> both rows failed
+  it.each([
+    ['not-an-email', 1],
+    ['owner@example.com,not-an-email', 2],
+  ])('"%s" names entry %i and leaves no workspace, user or membership', async (adminEmails, position) => {
+    const error = await seedDemo(app, { appEnv: 'local', adminEmails }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SeedAdminEmailInvalid);
+    expect((error as Error).message).toContain(`entry ${position}`);
+    expect((error as Error).message).not.toContain('not-an-email');
+    for (const table of ['workspaces.workspace', 'identity.user', 'workspaces.member'])
+      expect(await count(sql.raw(`select count(*) as n from ${table}`))).toBe(0);
   });
 });
 
@@ -1055,5 +1072,77 @@ describe('Scenario: Seeding a fresh database', () => {
       await expect(seedDemo(app, { appEnv: 'local', reset: true })).rejects.toThrow(CandidateError);
       expect(await snapshot()).toEqual(before);
     });
+  });
+});
+
+// AIV-P0-931: SEED_ADMIN_EMAILS. Last, on the demo workspace the blocks above leave (a top-up, not a reset).
+describe('Scenario: Listed emails become admins of the demo workspace', () => {
+  const OWNER = 'owner@example.com';
+  const SECOND = 'second@example.com';
+  const adminsOf = (workspace: string) =>
+    admin.execute<{ email: string; subject: string; issuer: string }>(sql`
+      select u.email, s.subject, s.issuer from workspaces.member m join identity.user u on u.id = m.user_id
+      join identity.sign_in_method s on s.user_id = u.id
+      where m.workspace_id = ${workspace} and m.role = 'admin' and m.status = 'active'
+      and u.email in (${OWNER}, ${SECOND}) order by u.email, s.issuer`);
+  const addedFor = (workspace: string) =>
+    count(sql`select count(*) as n from audit.entry e join identity.user u on u.id = e.subject_id
+      where e.workspace_id = ${workspace} and e.action = 'member.added' and u.email in (${OWNER}, ${SECOND})`);
+
+  it('Scenario: Refused outside local and dev, with the variable set', async () => {
+    await expect(seedDemo(app, { appEnv: 'production', adminEmails: OWNER })).rejects.toThrow(
+      'Seeding is not allowed in production',
+    );
+    expect(await count(sql`select count(*) as n from identity.user where email = ${OWNER}`)).toBe(0);
+  });
+
+  it('a listed email becomes an admin under a subject that is not the email, audited member.added', async () => {
+    const demo = await seedDemo(app, { appEnv: 'local', adminEmails: OWNER });
+    const rows = [...(await adminsOf(demo))];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ email: OWNER, issuer: SEED_ISSUER });
+    expect(rows[0]?.subject).not.toContain('owner');
+    expect(await addedFor(demo)).toBe(1);
+  });
+
+  it('Scenario: Seeding twice adds nothing', async () => {
+    const demo = await seedDemo(app, { appEnv: 'local', adminEmails: `${OWNER}, ${SECOND}` });
+    const before = await snapshot();
+    expect(await seedDemo(app, { appEnv: 'local', adminEmails: `${OWNER}, ${SECOND}` })).toBe(demo);
+    expect(await snapshot()).toEqual(before);
+    expect((await adminsOf(demo)).map((r) => r.email)).toEqual([OWNER, SECOND]);
+    expect(await addedFor(demo)).toBe(2);
+  });
+
+  it('Scenario: A later real sign-in with that email lands in the seeded workspace', async () => {
+    const tenant = 'https://tenant.credalent.example';
+    const demo = await seedDemo(app, { appEnv: 'local', adminEmails: OWNER });
+    const seeded = await userIdOf(OWNER);
+    const user = await createIdentity(app, { trustedIssuer: tenant }).upsertUserFromIdToken({
+      issuer: tenant,
+      subject: 'tenant-subject-1',
+      email: OWNER,
+      emailVerified: true,
+      displayName: null,
+    });
+    expect(user.id).toBe(seeded);
+    expect(await createWorkspaces(app, createAudit(app)).activeWorkspace(user.id)).toBe(demo);
+  });
+
+  // SAFETY: mutation check: printed adminEmails in cli.ts's success line -> this test failed
+  it('Scenario: The emails never reach the output, only the count', () => {
+    const cli = join(import.meta.dirname, '..', '..', '..', 'tools', 'seed', 'src', 'cli.ts');
+    const out = execFileSync(process.execPath, [cli], {
+      env: {
+        ...process.env,
+        APP_ENV: 'local',
+        DATABASE_URL: urlFor('aivera_app'),
+        SEED_ADMIN_EMAILS: `${OWNER},${SECOND}`,
+      },
+      stdio: 'pipe',
+    }).toString();
+    expect(out).toContain('2 admins added');
+    expect(out).not.toContain(OWNER);
+    expect(out).not.toContain(SECOND);
   });
 });
