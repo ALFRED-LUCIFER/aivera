@@ -152,6 +152,8 @@ export function createAssessmentHandlers(config: {
           {
             cause: 'evidence',
             causeId: mappingId,
+            // shortcut: an English literal the score history shows as stored, like the default note above; key both in
+            // en.json when audit notes are translated (Arabic, AIV-P5).
             ...(classifierVersion && { note: `repository re-read: classifier version ${classifierVersion}` }),
           },
           rubricVersionId,

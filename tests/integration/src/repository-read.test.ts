@@ -1080,6 +1080,26 @@ const refreshRequests = (workspaceId: string) =>
     )),
   ]);
 
+const outboxIds = async (workspaceId: string) =>
+  [
+    ...(await withWorkspace(app, workspaceId, (tx) => tx.execute<{ id: string }>(sql`select id from evidence.outbox`))),
+  ].map((r) => r.id);
+
+/** Rows in every other module's outbox (intake's stage changes, notifications' emails, decisions, ...), per schema. */
+const otherOutboxes = (workspaceId: string) =>
+  withWorkspace(app, workspaceId, async (tx) => {
+    const schemas = await tx.execute<{ s: string }>(
+      sql`select table_schema as s from information_schema.tables
+          where table_name = 'outbox' and table_schema <> 'evidence' order by table_schema`,
+    );
+    const counts: Record<string, number> = {};
+    for (const { s } of schemas)
+      counts[s] = Number(
+        (await tx.execute<{ n: string }>(sql`select count(*) as n from ${sql.identifier(s)}.outbox`))[0]?.n,
+      );
+    return counts;
+  });
+
 const qaGrades = async (candidateId: string, sourceId: string) =>
   Object.fromEntries(
     (await as(ALEX, w1, (ctx) => evidence.listRepositorySkillGrades(ctx, candidateId, qaJob.rubricVersionId)))
@@ -1103,7 +1123,8 @@ describe("Feature: Re-read candidates' repositories when the classifier changes 
       commits: commits(2, { login: HESSA }),
     });
     ({ sourceId: suite } = await read(hessa, HESSA, HESSA, 'checkout-e2e'));
-    // A second repository already on the current classifier: never re-read.
+    // A second repository already on the current classifier: never re-read. Other candidates of W1 read earlier in
+    // this file are on the current version too, so the exact request list below shows none is queued for them.
     ({ sourceId: current } = await read(hessa, HESSA, HESSA, 'notes'));
     await asPreviousClassifier(w1, suite);
     applied.set(hessa.id, [qaJob.id]);
@@ -1128,6 +1149,8 @@ describe("Feature: Re-read candidates' repositories when the classifier changes 
 
     const logged = [vi.spyOn(log, 'info'), vi.spyOn(log, 'warn'), vi.spyOn(log, 'error')];
     const trees = treeCalls;
+    const othersBefore = await otherOutboxes(w1);
+    const evidenceBefore = await outboxIds(w1);
     try {
       expect(await relayAndConsume([handler, refreshHandler(THREE_DAYS_LATER)])).toEqual(['complete']);
       // Scenario: A repository already on the current classifier version is not re-read: one tree request, hers.
@@ -1147,14 +1170,16 @@ describe("Feature: Re-read candidates' repositories when the classifier changes 
         ),
       );
       expect([...recorded].map((r) => r.payload.classifierVersion)).toEqual([SKILL_SIGNALS_VERSION]);
-      // Scenario: The re-read decides nothing for a person: no stage, contact or share event is written, and no log
-      // line carries her name, login, repository name or score.
-      const types = await withWorkspace(app, w1, (tx) =>
-        tx.execute<{ type: string }>(sql`select distinct type from evidence.outbox order by type`),
+      // Scenario: The re-read decides nothing for a person: it writes only the re-read's EvidenceRecorded.v1, no row
+      // in any other module's outbox (no stage change, email, share or decision), and no log line carries her name,
+      // login, repository name or score.
+      const written = await withWorkspace(app, w1, (tx) =>
+        tx.execute<{ id: string; type: string }>(sql`select id, type from evidence.outbox`),
       );
-      expect([...types].map((t) => t.type)).toEqual(
-        expect.not.arrayContaining([expect.stringMatching(/Stage|Decision|Email|Share|Introduction/)]),
-      );
+      expect([...written].filter((r) => !evidenceBefore.includes(r.id)).map((r) => r.type)).toEqual([
+        'EvidenceRecorded.v1',
+      ]);
+      expect(await otherOutboxes(w1)).toEqual(othersBefore);
       const lines = JSON.stringify(logged.flatMap((spy) => spy.mock.calls));
       for (const personal of ['Hessa', HESSA, 'checkout-e2e', hessa.email]) expect(lines).not.toContain(personal);
     } finally {

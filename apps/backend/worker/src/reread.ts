@@ -17,7 +17,9 @@ const reread = systemConsumer(
   'every workspace in its own transaction; each refresh request carries its workspace id and runs under its RLS',
   createRepositoryRereadJob({
     db,
-    workspaceIds: async () => (await directory.listStatuses()).map((w) => w.id),
+    // Active workspaces only: a pending one has no reads, and a suspended one takes no new work; its reads still go
+    // stale by version, so its first refresh after reactivation re-reads them.
+    workspaceIds: async () => (await directory.listStatuses()).filter((w) => w.status === 'active').map((w) => w.id),
     jobsForCandidate: createApplicationReads().jobsForCandidate,
   }),
 );

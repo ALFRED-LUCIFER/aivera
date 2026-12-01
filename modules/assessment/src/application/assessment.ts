@@ -84,7 +84,10 @@ export type ScoreSummary = Record<string, string | number | null>;
  */
 export type ScoreCause = { cause: 'evidence' | 'contradiction' | 'rubric'; causeId: string; note?: string };
 
-/** `note` is a person's reason (an interview-based change); without one the entry says it was assessed from the evidence. */
+/**
+ * `note` is a person's reason (an interview-based change) or the system's (a repository re-read, AIV-P1-182); without
+ * one the entry says it was assessed from the evidence.
+ */
 export type ScoreChange = { candidateId: string; before: ScoreSummary | null; after: ScoreSummary; note?: string };
 
 /** Scores, confidence, the rubric version and each competency's proven level (`proven:<competency id>`). */

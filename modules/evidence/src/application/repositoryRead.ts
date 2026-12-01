@@ -522,6 +522,8 @@ export async function gradeSources(
 ): Promise<void> {
   const targets = targetSkills(rubric.competencies);
   for (const { sourceId, coverage, signals, signalsVersion } of await store.skillInputs(workspaceId, candidateId)) {
+    // shortcut: a skill a competency only implies is graded only with a signal, so a waiting read shows no grade for it
+    // (never NO_EVIDENCE) rather than "Could not check"; grade implied targets too if pilot recruiters miss it.
     const waiting = rateLimited && signalsVersion < SKILL_SIGNALS_VERSION;
     const covered: Coverage = waiting ? { ...coverage, gap: 'rate_limited' } : coverage;
     await store.replaceGrades(workspaceId, sourceId, rubric.id, gradeTargets(targets, signals, covered));
