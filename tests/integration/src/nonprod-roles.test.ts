@@ -141,7 +141,7 @@ describe('Scenario: The bootstrap stops when isolation breaks', () => {
     ]);
   });
 
-  // Scenario: Connection limits stop one environment starving the other.
+  // Scenario: Connection limits stop one environment starving the other. No other test holds a credalent_test_app connection open.
   // SAFETY: mutation check: removed the CONNECTION LIMIT statement from bootstrap-roles.sql -> this test failed
   it("test's app login is refused past its limit while dev's app login still connects", async () => {
     const full = Array.from(

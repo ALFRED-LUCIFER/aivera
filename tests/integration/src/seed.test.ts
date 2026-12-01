@@ -748,6 +748,12 @@ describe('Scenario: Seeding a fresh database', () => {
       expect(await seedDemo(app, { appEnv: 'local' })).toBe(workspaceId);
       expect(await snapshot()).toEqual(before);
     });
+
+    // AIV-P1-121: test is a synthetic environment (ADR-017), so the seed runs there.
+    // SAFETY: mutation check: removed 'test' from SYNTHETIC_ENVS in seed.ts -> this test failed
+    it('runs with APP_ENV test', async () => {
+      expect(await seedDemo(app, { appEnv: 'test' })).toBe(workspaceId);
+    });
   });
 
   describe('Scenario: Reset only touches synthetic workspaces', () => {

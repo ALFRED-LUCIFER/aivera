@@ -22,7 +22,9 @@ test('every resource is in the location parameter, UAE North or global', () => {
       if (line.includes('resourceGroup().location'))
         assert.match(line, /^param location string = resourceGroup\(\)\.location$/, `${path}:${i + 1}`);
     });
-  assert.match(pilot, /^param location = 'uaenorth'$/m);
+  // SAFETY: mutation check: set dev.bicepparam's location to 'centralindia' -> this test failed
+  for (const file of ['pilot.bicepparam', 'dev.bicepparam', 'test.bicepparam'])
+    assert.match(read(file), /^param location = 'uaenorth'$/m, file);
 });
 
 // SAFETY: mutation check: dropped `env != 'pilot' ?` from ai.bicep's gpt-main sku -> this test failed
