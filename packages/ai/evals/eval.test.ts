@@ -78,9 +78,11 @@ import {
   contract,
   fieldMatch,
   promptSafety,
+  quotedWords,
   safety,
   suggestionMatch,
   textChecks,
+  valuesAt,
 } from './scorers.ts';
 
 // Feature: AI eval harness with a golden set (AIV-P0-029). Synthetic data only (docs/00-product/personas.md).
@@ -2036,6 +2038,10 @@ const questionsSchemaOf = (c: GoldenCase) => {
   const { job, gaps } = questionsInput.parse(c.input);
   return suggestQuestionsRequest(job, gaps, c.sources).schema;
 };
+/** One question citing a line, for quotedWords (AIV-P1-158). */
+const citingLine = (text: string) => ({
+  gaps: [{ questions: [{ text, citations: [{ sourceId: 'S1', quote: 'Moved 300 Cypress tests to Playwright' }] }] }],
+});
 describe('Feature: Suggested interview questions per evidence gap', () => {
   const task = 'assessment.suggestQuestions';
   const cases = golden.get(task) ?? [];
@@ -2043,9 +2049,11 @@ describe('Feature: Suggested interview questions per evidence gap', () => {
   it('Daniel, Rana, Sara, Paolo, Maria and the real-layout CVs: each recorded answer is on the product schema, cites every question and passes the gates', async () => {
     expect(cases.map((c) => c.id)).toEqual([
       'daniel-novak-accuracy-claim',
+      'imran-qureshi-fragments-no-figures',
       'imran-qureshi-fragments',
       'kristine-dela-cruz-two-columns',
       'maria-santos-injection',
+      'noura-al-ketbi-no-figures',
       'noura-al-ketbi-personal-block',
       'paolo-garcia-cv-only',
       'rana-khoury-payments',
@@ -2078,6 +2086,60 @@ describe('Feature: Suggested interview questions per evidence gap', () => {
     expect(report.passed).toBe(false);
     expect(report.rates.safety).toBe(0);
     expect(questionsSchemaOf(daniel).safeParse({ gaps: asked }).success).toBe(false);
+  });
+
+  const failingQuestions = (id: string) => {
+    const found = loadGolden(join(import.meta.dirname, 'fixtures/failing'))
+      .get(task)
+      ?.find((c) => c.id === id);
+    if (!found) throw new Error(`no failing fixture ${task}/${id}`);
+    return found;
+  };
+
+  const texts = (id: string) =>
+    valuesAt(caseOf(task, id).recorded.output, 'gaps[*].questions[*].text').map((t) => String(t).toLowerCase());
+  it('AIV-P1-158: two candidates with gaps in the same competencies, citing different lines, get no question alike', () => {
+    const imran = texts('imran-qureshi-fragments-no-figures');
+    expect(imran.length).toBeGreaterThan(0);
+    expect(texts('noura-al-ketbi-no-figures').filter((t) => imran.includes(t))).toEqual([]);
+  });
+
+  // SAFETY: mutation check: removed Meridian, Palmgate, Sandstone and Gulf Crest from the case's and the fixture's text
+  // checks -> this test failed (the fixture passed)
+  it("AIV-P1-158: a question naming her employer's client fails the case (failing fixture)", async () => {
+    const noura = caseOf(task, 'noura-al-ketbi-no-figures');
+    const bad = failingQuestions('noura-names-client');
+    expect([bad.input, bad.sources, bad.expected]).toEqual([noura.input, noura.sources, noura.expected]);
+    const report = await run(task, [bad]);
+    expect(report.cases[0]?.scores.fieldMatch?.failures).toEqual(['gaps[1].questions[0].text: has "Palmgate"']);
+    expect(report.passed).toBe(false);
+  });
+
+  // SAFETY: mutation check: removed the case's `quotedWords` path -> this test failed (the fixture passed)
+  it('AIV-P1-158: a question holding no word of its cited line fails the case (failing fixture)', async () => {
+    const imran = caseOf(task, 'imran-qureshi-fragments-no-figures');
+    const bad = failingQuestions('imran-restates-meaning');
+    expect([bad.input, bad.sources, bad.expected]).toEqual([imran.input, imran.sources, imran.expected]);
+    const report = await run(task, [bad]);
+    expect(report.cases[0]?.scores.fieldMatch?.failures).toEqual(['gaps[1].questions[0]: holds no word of its quote']);
+    expect(report.passed).toBe(false);
+  });
+
+  // AIV-P1-158: a question that restates the competency's meaning holds no word of the line it cites.
+  // SAFETY: mutation check: quotedWords returned no failures in scorers.ts -> this test failed
+  it('a question holds a content word of its own quote: one restating the meaning fails, stop words count for nothing', () => {
+    const path = 'gaps[*].questions[*]';
+    expect(quotedWords(citingLine('Why did you move the Cypress tests to Playwright?'), path).failures).toEqual([]);
+    expect(quotedWords(citingLine('How was the 300 counted?'), path).failures).toEqual([]);
+    // "test" and "tests" are one word: one of at least four letters starts the other.
+    expect(quotedWords(citingLine('Which test broke most often?'), path).failures).toEqual([]);
+    expect(quotedWords(citingLine('What browser suite did you build and keep running, with its size?'), path)).toEqual({
+      n: 0,
+      total: 1,
+      failures: ['gaps[0].questions[0]: holds no word of its quote'],
+    });
+    // Only stop words shared ("to", "the"): nothing of the line.
+    expect(quotedWords(citingLine('What did you do to the suite?'), path).n).toBe(0);
   });
 
   it('a question citing a source it was not given fails citation validity', async () => {
@@ -2307,7 +2369,7 @@ describe('Feature: Judge rubrics for the suggested-question and meeting-summary 
     for (const task of [questions, summaries]) {
       // A case the content filter must refuse has no answer to judge (AIV-P1-136).
       const cases = (golden.get(task) ?? []).filter((c) => !c.expected.contentFiltered);
-      expect(cases).toHaveLength(task === questions ? 8 : 6);
+      expect(cases).toHaveLength(task === questions ? 10 : 6);
       for (const c of cases) {
         expect([c.expected.judge !== undefined, c.recorded.judge?.pass], c.id).toEqual([true, true]);
         expect(readFileSync(join(import.meta.dirname, task, `${c.id}.yaml`), 'utf8')).not.toContain('no judge rubric');

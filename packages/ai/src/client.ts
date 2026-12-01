@@ -327,7 +327,8 @@ export function createAiClient(options: {
       /** Candidate and job text goes here, never in `prompt`: only sources are wrapped as untrusted (AIV-P1-070). */
       sources: readonly Source[];
       /**
-       * Extraction only: a list element with an invalid citation is dropped and the run logged as a citation failure,
+       * Extraction, and tasks whose list elements stand alone (assessment.suggestQuestions, AIV-P1-158): a list
+       * element with an invalid citation is dropped and the run logged as a citation failure,
        * instead of rejecting the answer (citations.ts checkOutput). A missing citation or a schema error still rejects.
        */
       dropInvalidCitations?: boolean;

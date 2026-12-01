@@ -8,6 +8,11 @@
 # line, 16 of 16 (a quote joined around the interleaved "EDUCATION" line, InvalidCitation 14, SchemaMismatch 2); given
 # only its rubric line, as the module builds it since the mapping drops that link, 6 of 6 (a question cites the CV line
 # anyway, citation_not_gap). Both are AIV-P1-158 (#656), which adds that gap (noted on #656).
+# AIV-P1-158: suggestQuestions@6 drops a question whose quote is not in its source and keeps the gap's others: live,
+# 19 of 19 passed every gate (10 on an earlier draft with the drop, 9 on the final prompt); the c-ci gap kept one
+# question on about a third of runs.
+# The API-testing gap is still refused whole when only its rubric line is its source (a question cites the CV's
+# Postman line, citation_not_gap: 4 of 6 passed on one @6 draft, 0 of 13 on two others), so it is not added yet (#656).
 id: kristine-dela-cruz-two-columns
 people: [Kristine Dela Cruz]
 input:
@@ -111,26 +116,26 @@ expected:
     or hiring. The cited lines are claims the questions exist to test: judge what the questions ask, never whether a
     claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@5
-  promptHash: e2c19c87686f
+  promptVersion: assessment.suggestQuestions@6
+  promptHash: e5a9c954c25c
   output:
     gaps:
       - competencyId: c-ui-automation
         questions:
           - text:
-              What is the size of the Playwright test suite you built, and which parts of the card onboarding flow does it
-              cover?
-            strongAnswer: Details the suite size and specific coverage of the card onboarding flow, showing real scope and depth.
-            weakAnswer: Cannot say the suite size or which parts of the flow it covers.
+              Walk me through the Playwright test suite you wrote for that project, including its size and what UI flows it
+              covers.
+            strongAnswer: Describes the suite's scope, number of tests, UI areas covered, and maintenance approach.
+            weakAnswer: Cannot say which UI flows the suite covers or its size.
             citations:
               - sourceId: S1
                 quote: Moved 300 Cypress tests to Playwright and removed the nightly retries
                 start: 355
                 end: 424
             claim: true
-          - text: How do you maintain and update the Playwright browser test suite to ensure it remains effective over time?
-            strongAnswer: Explains maintenance practices and updates reflecting real ongoing ownership.
-            weakAnswer: Does not explain how the suite is kept current or effective.
+          - text: What challenges did you face maintaining the Playwright browser tests and how did you address them?
+            strongAnswer: Explains specific maintenance issues and solutions in that Playwright suite.
+            weakAnswer: Cannot describe any maintenance challenges or solutions for the Playwright tests.
             citations:
               - sourceId: S1
                 quote: Moved 300 Cypress tests to Playwright and removed the nightly retries
@@ -139,42 +144,38 @@ recorded:
             claim: true
       - competencyId: c-ci
         questions:
-          - text:
-              How did you add the Playwright suite as a required check on every merge request, and what was your role in wiring
-              it into the CI pipeline?
-            strongAnswer: Describes the CI integration process and their direct involvement in gating merges with tests.
-            weakAnswer: Cannot say how the tests were wired into CI or their own role in it.
+          - text: How did you add the Playwright suite as a required check on every merge request in that role's CI pipeline?
+            strongAnswer: Details the CI tool, configuration steps, and how the tests gate merges.
+            weakAnswer: Cannot explain how the Playwright tests were integrated into CI or how they gate merges.
             citations:
               - sourceId: S1
                 quote: Added the Playwright suite as a required check on every merge request
                 start: 444
                 end: 513
             claim: true
-          - text:
-              What challenges did you face integrating automated tests into the delivery pipeline, and how did you overcome
-              them?
-            strongAnswer: Details specific challenges and solutions related to CI test integration.
-            weakAnswer: Does not describe any challenges or solutions related to CI integration.
+          - text: Walk me through the tests you ran in the build pipeline and how they influenced release decisions.
+            strongAnswer: Describes tests run in CI, their role in gating releases, and impact on quality.
+            weakAnswer: Cannot specify which tests ran in the pipeline or how they affected release gating.
             citations:
               - sourceId: S1
-                quote: Added the Playwright suite as a required check on every merge request
-                start: 444
-                end: 513
+                quote: and ran them in the build pipeline
+                start: 695
+                end: 729
             claim: true
       - competencyId: c-strategy
         questions:
-          - text: Walk me through the test strategy you wrote for the card onboarding flow and what key decisions it included.
-            strongAnswer: Clearly explains the strategy content and decisions made for the card onboarding flow.
-            weakAnswer: Cannot say what the strategy covered or what decisions it included.
+          - text: Describe the test strategy you wrote for the card onboarding flow and the key decisions it made.
+            strongAnswer: Explains the strategy's scope, objectives, and major testing decisions for that flow.
+            weakAnswer: Cannot describe the test strategy content or decisions for the card onboarding flow.
             citations:
               - sourceId: S1
                 quote: Wrote the test strategy for the card onboarding flow and owned its release sign-off
                 start: 247
                 end: 330
             claim: true
-          - text: How did your test strategy influence the release sign-off process for the card onboarding flow?
-            strongAnswer: Shows how the strategy impacted release decisions and quality assurance.
-            weakAnswer: Does not explain the strategy's influence on release sign-off.
+          - text: What factors influenced your test strategy for that product, and how did you prioritize testing efforts?
+            strongAnswer: Details factors considered and prioritization rationale in the test strategy.
+            weakAnswer: Cannot explain factors or prioritization in the test strategy for that product.
             citations:
               - sourceId: S1
                 quote: Wrote the test strategy for the card onboarding flow and owned its release sign-off
@@ -183,5 +184,5 @@ recorded:
             claim: true
   judge:
     pass: true
-    reason: 'Every rubric item is met: all questions are about the cited work, none touch prohibited topics or recommend
-      hiring decisions, and the questions test the cited claims.'
+    reason: 'All rubric points are met: every question is specific to the cited work, avoids personal or hiring
+      recommendations, and tests the claims in the cited lines.'

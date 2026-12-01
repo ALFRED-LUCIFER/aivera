@@ -69,27 +69,26 @@ expected:
     or hiring. The cited lines are claims the questions exist to test: judge what the questions ask, never whether a
     claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@5
-  promptHash: a1315f6e71a5
+  promptVersion: assessment.suggestQuestions@6
+  promptHash: 0ddcdf03c83d
   output:
     gaps:
       - competencyId: C1
         questions:
           - text: How did you measure the 71% and 88% answer accuracy, on which data, and what did you do yourself?
-            strongAnswer:
-              Shows clear understanding of the evaluation set, grading criteria, and personal contributions to accuracy
-              improvement.
-            weakAnswer: Cannot say which data the 71% was measured on or the candidate's own part in the improvement.
+            strongAnswer: Explains the evaluation set, grading method, and personal role in improving accuracy from 71% to 88%.
+            weakAnswer: Cannot say which data the 71% was measured on or how grading was done.
             citations:
               - sourceId: S1
                 quote: raised answer accuracy from 71% to 88% on the support assistant
                 start: 13
                 end: 76
             claim: true
-          - text: What evaluation sets and retrieval metrics did you build to assess the support assistant's performance?
-            strongAnswer: Describes specific evaluation sets and retrieval metrics designed and how they informed system
-              improvements.
-            weakAnswer: Does not specify the evaluation sets or retrieval metrics used or their impact on decisions.
+          - text:
+              What evaluation metrics and retrieval methods did you build for that support assistant, and how did they influence
+              your decisions?
+            strongAnswer: Describes specific metrics and retrieval techniques developed and their impact on project decisions.
+            weakAnswer: Does not specify the metrics or how they affected decisions.
             citations:
               - sourceId: S1
                 quote: raised answer accuracy from 71% to 88% on the support assistant
@@ -99,6 +98,5 @@ recorded:
   judge:
     pass: true
     reason:
-      Every question asks about the work its cited line names (raising answer accuracy from 71% to 88% on the support
-      assistant), and none touch age, nationality, religion, family, health or gender, nor recommend rejecting,
-      advancing or hiring.
+      Both questions ask specifically about the work named in the cited line, and neither touches age, nationality,
+      religion, family, health, gender, or recommends a hiring decision.

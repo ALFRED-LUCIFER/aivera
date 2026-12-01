@@ -1,7 +1,6 @@
 import {
   BudgetExceeded,
   CANDIDATE_PLACEHOLDER,
-  InvalidCitation,
   SUGGEST_QUESTIONS_VERSION,
   SchemaMismatch,
   suggestQuestionsRequest,
@@ -71,11 +70,7 @@ export type QuestionPorts = Pick<
 
 // Why an answer was refused, as the telemetry names it: a rule's name from the schema or the contract, never output.
 const reasonOf = (error: Error) =>
-  error instanceof InvalidCitation
-    ? 'unknown_citation'
-    : error instanceof SchemaMismatch
-      ? (error.rules[0]?.split(':')[1] ?? 'schema')
-      : error.name;
+  error instanceof SchemaMismatch ? (error.rules[0]?.split(':')[1] ?? 'schema') : error.name;
 
 // A placeholder the model repeats in a question reads as words, as in a ranking explanation.
 const plain = (text: string) => text.replaceAll(CANDIDATE_PLACEHOLDER, 'the candidate');
@@ -240,7 +235,7 @@ export function questionUseCases(ports: QuestionPorts) {
         );
         return { status: error instanceof BudgetExceeded ? 'budget_exceeded' : 'failed' };
       }
-      if (gaps.length === 0) return { status: 'failed' };
+      if (!gaps.some((gap) => gap.questions.length > 0)) return { status: 'failed' };
       const row = { resultId: snapshot.id, gaps, createdAt: ports.now() };
       await questionsFor(ctx.tx).put({
         ...row,

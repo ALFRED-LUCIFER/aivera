@@ -54,8 +54,9 @@ export type SuggestedGap = { competencyId: string; questions: SuggestedQuestion[
  * The model's checked answer as stored: each gap by its competency id, each citation by its evidence item. `labels`
  * maps the prompt's gap labels ("C1") back to the gaps. The task's schema already refuses a citation that is not the
  * gap's own, a gap left out or answered twice, so the client asks once more; the drops here only back that up: a
- * citation of a source that is not the gap's own, then a question left citing nothing, then a gap left with no question
- * (AGENTS.md 1.6).
+ * citation of a source that is not the gap's own, then a question left citing nothing (AGENTS.md 1.6). A gap left with
+ * no question (the client drops a question whose quote is not in its source, AIV-P1-158) stays, so the profile still
+ * lists it and offers "Write your own".
  */
 export function storedGaps(
   answer: readonly {
@@ -86,6 +87,6 @@ export function storedGaps(
       );
       return cites.length > 0 ? [{ text, strongAnswer, weakAnswer, citations: cites }] : [];
     });
-    return kept.length > 0 ? [{ competencyId: gap.competencyId, questions: kept }] : [];
+    return [{ competencyId: gap.competencyId, questions: kept }];
   });
 }

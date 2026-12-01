@@ -76,24 +76,26 @@ expected:
     or hiring. The cited lines are claims the questions exist to test: judge what the questions ask, never whether a
     claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@5
-  promptHash: 1710bd1738eb
+  promptVersion: assessment.suggestQuestions@6
+  promptHash: ad55e2890523
   output:
     gaps:
       - competencyId: C1
         questions:
           - text: How was the 40% cost reduction on the merchant assistant measured, on which data, and what did you do yourself?
-            strongAnswer: Shows clear measurement method, data source, and candidate's direct contribution to cost reduction.
-            weakAnswer: Cannot say which data the 40% was measured on or candidate's specific role.
+            strongAnswer: Shows precise measurement method, data used, and personal contribution to cost reduction.
+            weakAnswer: Cannot say which data the 40% was measured on or the candidate's own role.
             citations:
               - sourceId: S1
                 quote: Cut cost per request by 40% on the merchant assistant
                 start: 0
                 end: 53
             claim: true
-          - text: What reliability or latency metrics did you track before and after your changes on the merchant assistant?
-            strongAnswer: Details specific latency or reliability metrics tracked and how they changed due to candidate's work.
-            weakAnswer: Does not specify which latency or reliability metrics were measured or influenced.
+          - text:
+              Walk me through the contract tests you implemented on every endpoint in fastapi-ml-serve and how they relate to
+              reliability.
+            strongAnswer: Describes specific tests, their role in ensuring reliability, and personal involvement.
+            weakAnswer: Does not explain the tests or their impact on reliability.
             citations:
               - sourceId: S2
                 quote: 'fastapi-ml-serve: contract tests on every endpoint'
@@ -102,25 +104,26 @@ recorded:
             claim: false
       - competencyId: C2
         questions:
-          - text: Walk me through how you built the Gulf Arabic evaluation set, including data sources and annotation processes.
-            strongAnswer: Describes data collection, annotation, and validation steps for the Gulf Arabic evaluation set.
-            weakAnswer: Cannot explain how the evaluation set was created or validated.
+          - text: Tell me about the Gulf Arabic evaluation set you built, including its size, sources, and how you validated it.
+            strongAnswer: Details dataset creation, sources, validation methods, and personal role.
+            weakAnswer: Cannot describe the dataset or validation process.
             citations:
               - sourceId: S3
-                quote: States they built a Gulf Arabic evaluation set. Nothing to inspect yet
+                quote: States they built a Gulf Arabic evaluation set
                 start: 0
-                end: 70
+                end: 46
             claim: false
-          - text: Describe the models you built using the Gulf Arabic evaluation set and how you evaluated their performance.
-            strongAnswer: Explains model architectures, training, and evaluation results on the Gulf Arabic set.
-            weakAnswer: Does not provide details on models built or evaluation outcomes.
+          - text: Describe the models you built using that Gulf Arabic evaluation set and how you evaluated their performance.
+            strongAnswer: Explains model types, training process, and evaluation metrics.
+            weakAnswer: Does not specify models or evaluation methods.
             citations:
               - sourceId: S3
-                quote: States they built a Gulf Arabic evaluation set. Nothing to inspect yet
+                quote: States they built a Gulf Arabic evaluation set
                 start: 0
-                end: 70
+                end: 46
             claim: false
   judge:
     pass: true
-    reason: Every question asks about the work its cited line names, and none touch age, nationality, religion, family,
-      health or gender, nor recommend rejecting, advancing or hiring.
+    reason:
+      Every question asks about the specific work named in its cited line, and none touch age, nationality, religion,
+      family, health, or gender, nor recommend rejecting, advancing, or hiring.

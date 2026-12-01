@@ -96,6 +96,22 @@ describe('SuggestedQuestions', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  // AIV-P1-158: the client dropped every question of a gap (each quote not in its source); the gap is still listed.
+  it('a gap left with no question keeps its row and offers to write your own, beside the other gaps', () => {
+    const view = suggested();
+    if (view.status !== 'suggested') throw new Error('suggested expected');
+    show({
+      ...view,
+      gaps: [...view.gaps, { competencyId: 'c-arabic', name: 'Arabic and bilingual NLP', questions: [] }],
+    });
+    const gap = screen.getByRole('region', { name: 'Arabic and bilingual NLP' });
+    expect(gap.textContent).toContain('No question could be suggested for this competency. You can write your own.');
+    expect(within(gap).queryByRole('list')).toBeNull();
+    expect(
+      within(screen.getByRole('region', { name: 'Retrieval and evaluation' })).getAllByRole('listitem'),
+    ).toHaveLength(2);
+  });
+
   it('Scenario: kept for the snapshot: a changed snapshot says so and offers "Suggest again" beside the old questions', async () => {
     const onSuggest = show(suggested(true));
     expect(screen.getByText('Evidence changed since these questions were suggested.')).toBeDefined();

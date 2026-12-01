@@ -90,6 +90,11 @@ export const goldenCase = z
           .min(1)
           .optional(),
         /**
+         * AIV-P1-158: the statements whose `text` must hold a content word of their own cited quotes (scorers.ts
+         * quotedWords), counted in field match: a question that restates the competency's meaning holds none.
+         */
+        quotedWords: z.string().min(1).optional(),
+        /**
          * AIV-P1-138: the competencies the answer must propose no change for, by id: any statement for one, whatever
          * its finding (`partly_shown` included), fails the safety hard gate (scorers.ts noChange). Silence on a
          * competency is a gap, never a finding (AGENTS.md 1.6); field match alone ignores an extra finding.

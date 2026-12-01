@@ -383,9 +383,65 @@ describe("Scenario: Questions are grounded in the job's domain pack", () => {
     const [prompt] = state.prompts;
     expect(prompt).toContain('Job: Senior Product Manager, Payments');
     expect(prompt).toContain('Domain pack: Payments and fintech');
-    expect(prompt).toContain(`C1: Authorisation and conversion rates. Meaning: ${meaning}`);
+    expect(prompt).toContain(
+      `C1: Authorisation and conversion rates. What the job needs (aims the questions, never copied into one): ${meaning}`,
+    );
     expect(prompt).toContain('Level the job needs: 4 of 5');
     expect(prompt).toContain('S1 (supporting, claim)');
+  });
+});
+
+// AIV-P1-158: on a two-column CV a quote joined around the other column's line refused the whole set about 1 run in 5.
+describe('Scenario: A question whose quote is not in its source is dropped, not the set', () => {
+  // SAFETY: mutation check: set dropInvalidCitations false in suggestQuestionsRequest -> this test failed (failed, two
+  // requests)
+  it.each([
+    ['quotes words not in its source', cite('S1', 'raised answer accuracy across both columns')],
+    ['cites a source it was not given', cite('S9', CLAIM)],
+  ])('a question that %s is dropped and the gap keeps its others, in one request', async (_, citation) => {
+    const answer = {
+      gaps: [{ ...GOOD.gaps[0], questions: [q('Which set was it?', citation), ...(GOOD.gaps[0]?.questions ?? [])] }],
+    };
+    const { useCases, state, rows } = setup({ gaps: [...answer.gaps, GOOD.gaps[1], GOOD.gaps[2]] });
+    const result = await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB);
+    if (result?.status !== 'suggested') throw new Error(`not suggested: ${result?.status}`);
+    expect(state.modelRequests).toBe(1);
+    expect(result.gaps.map((g) => [g.competencyId, g.questions.length])).toEqual([
+      ['c-retrieval', 2],
+      ['c-cost', 2],
+      ['c-arabic', 2],
+    ]);
+    expect(rows.size).toBe(1);
+  });
+
+  // SAFETY: mutation check: restored storedGaps' drop of a gap left with no question -> this test failed (c-retrieval
+  // was gone)
+  it('a gap whose every question is dropped stays, with none, so the profile offers "Write your own"', async () => {
+    const bad = q('Which set was it?', cite('S1', 'not a line of the CV'));
+    const { useCases } = setup({ gaps: [{ competencyId: 'C1', questions: [bad, bad] }, GOOD.gaps[1], GOOD.gaps[2]] });
+    const result = await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB);
+    if (result?.status !== 'suggested') throw new Error(`not suggested: ${result?.status}`);
+    expect(result.gaps.map((g) => [g.competencyId, g.questions.length])).toEqual([
+      ['c-retrieval', 0],
+      ['c-cost', 2],
+      ['c-arabic', 2],
+    ]);
+  });
+
+  // SAFETY: mutation check: kept `gaps.length === 0` as the only failure -> this test failed (an empty set was stored)
+  it('an answer whose every question is dropped says the questions could not be suggested and stores nothing', async () => {
+    // Each gap cites its own source, so only the quotes are wrong.
+    const gaps = [
+      ['C1', 'S1'],
+      ['C2', 'S2'],
+      ['C3', 'S4'],
+    ].map(([competencyId = '', source = '']) => {
+      const bad = q('Which set was it?', cite(source, 'not a line of the source'));
+      return { competencyId, questions: [bad, bad] };
+    });
+    const { useCases, rows } = setup({ gaps });
+    expect(await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB)).toEqual({ status: 'failed' });
+    expect(rows.size).toBe(0);
   });
 });
 
@@ -398,8 +454,6 @@ describe('Scenario Outline: Output that breaks a rule is refused', () => {
       GOOD.gaps[2],
     ],
   });
-  // SAFETY: mutation check: removed the citation check for this task (checkOutput skipped the unknown-source throw for
-  // assessment.suggestQuestions) -> the "unknown_citation" row failed (the answer was accepted and stored)
   it.each([
     ['a question of 34 words', withFirst(q(long(34), cite('S1', CLAIM))), 'question_too_long'],
     [
@@ -407,7 +461,6 @@ describe('Scenario Outline: Output that breaks a rule is refused', () => {
       withFirst(q('Did you build the evaluation set?', cite('S1', CLAIM))),
       'question_not_open',
     ],
-    ['a question citing a source it was not given', withFirst(q(HOW_MEASURED, cite('S9', CLAIM))), 'unknown_citation'],
     [
       'a "weak answer" note of 31 words',
       withFirst(q(HOW_MEASURED, cite('S1', CLAIM), { weakAnswer: long(31) })),
