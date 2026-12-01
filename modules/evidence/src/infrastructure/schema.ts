@@ -528,6 +528,43 @@ export const requestAnswer = evidence
   )
   .enableRLS();
 
+// A listed GitHub profile Credalent could not read (AIV-P1-210), asked for as its own request item with the
+// candidate's answer on it: a repository link, or "rather in the interview". At most one per request (the key). It
+// names no competency and is never read as evidence (AIV-P1-042 reads request_answer only), so it counts zero. The
+// link is candidate personal data.
+export const requestProfileItem = evidence
+  .table(
+    'request_profile_item',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      requestId: uuid('request_id').notNull(),
+      expansionId: uuid('expansion_id').notNull(),
+      link: text(),
+      interview: boolean().notNull().default(false),
+      updatedAt: timestamp('updated_at', tz),
+    },
+    (t) => [
+      primaryKey({ name: 'request_profile_item_pkey', columns: [t.workspaceId, t.requestId] }),
+      foreignKey({
+        name: 'request_profile_item_request_fk',
+        columns: [t.workspaceId, t.requestId],
+        foreignColumns: [request.workspaceId, request.id],
+      }).onDelete('cascade'),
+      // The seed reset deletes expansions before requests: the item goes with its expansion.
+      foreignKey({
+        name: 'request_profile_item_expansion_fk',
+        columns: [t.workspaceId, t.expansionId],
+        foreignColumns: [profileExpansion.workspaceId, profileExpansion.id],
+      }).onDelete('cascade'),
+      check(
+        'request_profile_item_link_check',
+        sql`${t.link} is null or (length(${t.link}) <= 2048 and ${t.link} ~ '^https?://')`,
+      ),
+      tenantPolicy('request_profile_item_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
 // A source made from what the candidate sent on the portal (AIV-P1-042), one row per competency its ask named: mapping
 // links it to those competencies only, and the candidate's deletion request removes exactly these sources.
 export const portalSubmission = evidence

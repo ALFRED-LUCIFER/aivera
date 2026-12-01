@@ -30,6 +30,7 @@ const draft: EvidenceRequestView = {
     { competencyId: 'c-arabic', itemId: 'i-arabic', claim: 'States they built a Gulf Arabic evaluation set.' },
     { competencyId: 'c-cost', itemId: 'i-cost', claim: 'Cut the cost per request by 40%.' },
   ],
+  listedProfile: null,
 };
 
 const useCases = (over: Partial<RequestPorts>) =>
@@ -294,5 +295,99 @@ describe('A request sent by a copied link (AIV-P1-204)', () => {
     });
     await expect(cases.reissuePortalLink(ctx, 'r1')).rejects.toBe(refused);
     expect(replaceToken).not.toHaveBeenCalled();
+  });
+});
+
+// AIV-P1-210: the candidate's GitHub profile expansions, and a send's ports over one found request.
+const expansion = (id: string, login: string, status: 'pending' | 'expanded' | 'not_expandable') => ({
+  workspaceId: 'w1',
+  id,
+  candidateId: 'maria',
+  login,
+  synthetic: true,
+  status,
+  queued: 0,
+});
+const sendPorts = (found: EvidenceRequestView, removeListedProfile = vi.fn(async () => undefined)) => ({
+  removeListedProfile,
+  cases: useCases({
+    requestStoreFor: () =>
+      ({
+        get: async () => found,
+        removeListedProfile,
+        setStatus: async () => true,
+        insertToken: async () => undefined,
+      }) as never,
+    publishRequestEvent: async () => undefined,
+    audit: vi.fn(),
+    newToken: () => ({ token: 't', hash: 'h' }),
+    now: () => new Date('2026-11-20T09:00:00.000Z'),
+  }),
+});
+const create = (expansions: ReturnType<typeof expansion>[], claims: unknown[] = []) => {
+  const insert = vi.fn(async () => undefined);
+  const audit = vi.fn();
+  const cases = useCases({
+    storeFor: () => ({ list: async () => claims }) as never,
+    requestStoreFor: () => ({ insert }) as never,
+    profileStoreFor: () => ({ listForCandidate: async () => expansions }),
+    audit,
+    newId: () => 'r9',
+    now: () => new Date('2026-11-20T09:00:00.000Z'),
+  });
+  return { insert, audit, run: () => cases.createDraftRequest(ctx, { candidateId: 'maria', jobId: 'job' }) };
+};
+
+describe('A listed GitHub profile is its own request item (AIV-P1-210)', () => {
+  it('a candidate whose only gap is the listed profile gets a draft with the one listed-profile item', async () => {
+    const { insert, audit, run } = create([expansion('e1', 'maria-santos-credalent-example', 'not_expandable')]);
+    const made = await run();
+    expect(made).toMatchObject({ items: [], listedProfile: { expansionId: 'e1' } });
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ id: 'r9' }), [], 'e1');
+    expect(audit).toHaveBeenCalledWith(
+      ctx,
+      expect.objectContaining({ after: expect.objectContaining({ items: 0, listedProfile: true }) }),
+    );
+  });
+
+  it('only a not_expandable expansion is asked for, and at most one per request', async () => {
+    const two = create([
+      expansion('e1', 'a-credalent-example', 'not_expandable'),
+      expansion('e2', 'b-credalent-example', 'not_expandable'),
+    ]);
+    expect((await two.run()).listedProfile).toEqual({ expansionId: 'e1', login: 'a-credalent-example' });
+    for (const status of ['pending', 'expanded'] as const)
+      await expect(create([expansion('e3', 'c-credalent-example', status)]).run()).rejects.toMatchObject({
+        code: 'nothing_to_request',
+      });
+  });
+
+  it('a draft asking only for the listed profile is not sent to the model: the template asks for the repository', async () => {
+    const draftAsks = vi.fn();
+    const only = { ...draft, items: [], listedProfile: { expansionId: 'e1', login: 'maria-santos-credalent-example' } };
+    const store = () => ({ get: async () => only }) as never;
+    expect((await useCases({ draftAsks, requestStoreFor: store }).draftRequestMessage(ctx, 'r1')).drafted).toBeNull();
+    expect(draftAsks).not.toHaveBeenCalled();
+  });
+
+  const withProfile = { ...draft, listedProfile: { expansionId: 'e1', login: 'maria-santos-credalent-example' } };
+  const send = { requestId: 'r1', message: 'Hi Maria,', followUp: false, channel: 'link' as const };
+
+  it('left out, the item is removed before the send and the request keeps its claim items only', async () => {
+    const { cases, removeListedProfile } = sendPorts(withProfile);
+    const [sent] = await cases.sendRequests(ctx, [{ ...send, withoutListedProfile: true }]);
+    expect(removeListedProfile).toHaveBeenCalledWith('w1', 'r1');
+    expect(sent?.request).toMatchObject({ items: draft.items, listedProfile: null });
+  });
+
+  it('kept, nothing is removed; and the only item cannot be left out', async () => {
+    const kept = sendPorts(withProfile);
+    await kept.cases.sendRequests(ctx, [send]);
+    expect(kept.removeListedProfile).not.toHaveBeenCalled();
+    const only = sendPorts({ ...withProfile, items: [] });
+    await expect(only.cases.sendRequests(ctx, [{ ...send, withoutListedProfile: true }])).rejects.toMatchObject({
+      code: 'nothing_to_request',
+    });
+    expect(only.removeListedProfile).not.toHaveBeenCalled();
   });
 });

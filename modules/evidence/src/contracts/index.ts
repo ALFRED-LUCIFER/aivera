@@ -96,7 +96,14 @@ export type { EvidenceGapRow, EvidenceMappingView, MappingRun } from '../applica
 export { CLAIM_LIMIT } from '../domain/mapping.ts';
 export { CV_SKILL_LIMIT } from '../domain/cv.ts';
 export type { EvidenceGap, GapKind, StoredChange } from '../domain/mapping.ts';
-export type { ClaimGroup, OpenClaim, PortalAnswer, RequestChannel, RequestStatus } from '../domain/request.ts';
+export type {
+  ClaimGroup,
+  ListedProfileItem,
+  OpenClaim,
+  PortalAnswer,
+  RequestChannel,
+  RequestStatus,
+} from '../domain/request.ts';
 export type { PortalScope, PortalView, SaveOutcome } from '../application/portal.ts';
 export type { AnsweredRequest } from '../application/portalSubmissions.ts';
 /** The candidate upload portal (AIV-P1-041), built by `createEvidencePortal` in the composition. */
@@ -428,7 +435,8 @@ export interface EvidenceContract {
   getLinkRead(ctx: WorkspaceContext, sourceId: string): Promise<LinkReadView | null>;
   /**
    * A draft evidence request naming only the candidate's open claims for the job (items resting on "Claim awaiting
-   * validation" or "To check in interview"), with the default follow-up policy (after 2 days, at most twice). Audited.
+   * validation" or "To check in interview") and, when the CV lists a GitHub profile Credalent could not read, one
+   * listed-profile item (AIV-P1-210), with the default follow-up policy (after 2 days, at most twice). Audited.
    * Admins and recruiters. Throws `EvidenceError` (`nothing_to_request` "Nothing rests on a claim for this job",
    * `open_request`) and creates nothing.
    */

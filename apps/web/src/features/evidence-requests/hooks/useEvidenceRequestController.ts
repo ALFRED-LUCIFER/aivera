@@ -75,6 +75,8 @@ export function useEvidenceRequestController(
       message,
       source: draft.saved !== null ? 'saved' : draft.drafted ? 'model' : 'template',
       competencies: draft.claims.length,
+      claims: draft.claims,
+      listedProfile: draft.listedProfile || null,
       // As the server checks it: a saved edit may still hold the template's ask (only its greeting changed).
       templateAsk: draft.drafted ? null : templateAsk(text, jobTitle, draft.claims),
     };
@@ -142,7 +144,16 @@ export function useEvidenceRequestController(
         setLinkRequestId(outcome.requestId);
         // Who the new link is for: its preview and panel name them.
         setPeople([
-          { requestId: outcome.requestId, name, message: '', source: 'saved', competencies: 0, templateAsk: null },
+          {
+            requestId: outcome.requestId,
+            name,
+            message: '',
+            source: 'saved',
+            competencies: 0,
+            claims: [],
+            listedProfile: null,
+            templateAsk: null,
+          },
         ]);
       }
       if (outcome.status !== 'ready') return setStatus(outcome.status);
@@ -159,9 +170,15 @@ export function useEvidenceRequestController(
       setSaved(ok);
     },
     onFollowUpChange: setFollowUp,
+    onListedProfileChange: (requestId, included) =>
+      setPeople((all) => all.map((p) => (p.requestId === requestId ? { ...p, listedProfile: included } : p))),
     async onSend() {
       setSendError(null);
-      const requests = people.map(({ requestId, message }) => ({ requestId, message }));
+      const requests = people.map(({ requestId, message, listedProfile }) => ({
+        requestId,
+        message,
+        ...(listedProfile === false && { withoutListedProfile: true }),
+      }));
       const outcome = await services
         .sendEvidenceRequests({ requests, followUp })
         .catch(() => ({ status: 'failed' as const }));

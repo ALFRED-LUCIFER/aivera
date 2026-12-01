@@ -16,7 +16,7 @@ const JOB = '0190d4a2-0000-7000-9000-000000001031';
 const REQUEST = '0190d4a2-0000-7000-8000-0000000000d1';
 const ctx = {};
 const items = [{ competencyId: 'c1', itemId: 'i1', claim: 'Cut the cost per request by 40%.' }];
-const draft = { id: REQUEST, status: 'draft', message: null, items };
+const draft = { id: REQUEST, status: 'draft', message: null, items, listedProfile: null };
 const evidence = vi.hoisted(() => ({
   getOpenRequest: vi.fn(),
   createDraftRequest: vi.fn(),
@@ -25,7 +25,6 @@ const evidence = vi.hoisted(() => ({
   sendRequests: vi.fn(),
   reissuePortalLink: vi.fn(),
   getRequest: vi.fn(),
-  listListedProfiles: vi.fn(),
 }));
 const authorize = vi.hoisted(() => vi.fn());
 const queueEmail = vi.hoisted(() => vi.fn());
@@ -80,7 +79,6 @@ beforeEach(() => {
     },
   );
   evidence.draftRequestMessage.mockResolvedValue({ request: draft, drafted: null });
-  evidence.listListedProfiles.mockResolvedValue([]);
 });
 
 describe('openEvidenceRequest', () => {
@@ -102,14 +100,18 @@ describe('openEvidenceRequest', () => {
     expect(evidence.sendRequests).not.toHaveBeenCalled();
   });
 
-  it('marks the draft when the CV lists a GitHub profile that could not be read (AIV-P1-179), still sending nothing', async () => {
-    evidence.getOpenRequest.mockResolvedValue(draft);
-    evidence.listListedProfiles.mockResolvedValue([{ id: 'x1', login: 'maria-santos-credalent-example' }]);
+  it('Scenario: The listed profile alone can be requested (AIV-P1-210): a draft with only that item, nothing sent', async () => {
+    const listed = {
+      ...draft,
+      items: [],
+      listedProfile: { expansionId: 'x1', login: 'maria-santos-credalent-example' },
+    };
+    evidence.getOpenRequest.mockResolvedValue(listed);
+    evidence.draftRequestMessage.mockResolvedValue({ request: listed, drafted: null });
     const opened = await openEvidenceRequest({ candidateId: CANDIDATE, jobId: JOB });
-    expect(opened).toMatchObject({ status: 'ready', draft: { listedProfile: true } });
-    // The login stays on the profile page: the preview learns only that a profile is listed.
+    expect(opened).toMatchObject({ status: 'ready', draft: { claims: [], listedProfile: true } });
+    // The login stays on the profile and the upload page: the preview learns only that the item is there.
     expect(JSON.stringify(opened)).not.toContain('maria-santos');
-    expect(evidence.listListedProfiles).toHaveBeenCalledWith(ctx, CANDIDATE, JOB);
     expect(evidence.sendRequests).not.toHaveBeenCalled();
   });
 
@@ -158,7 +160,14 @@ describe('sendEvidenceRequests', () => {
     expect(await sendEvidenceRequests(input({ followUp: false }))).toEqual({ status: 'sent', count: 1 });
     expect(authorize).toHaveBeenCalledWith(ctx, 'candidate.create');
     expect(evidence.sendRequests).toHaveBeenCalledWith(ctx, [
-      { requestId: REQUEST, message, followUp: false, channel: 'email', queueEmail: expect.any(Function) },
+      {
+        requestId: REQUEST,
+        message,
+        followUp: false,
+        withoutListedProfile: false,
+        channel: 'email',
+        queueEmail: expect.any(Function),
+      },
     ]);
     expect(queueEmail).toHaveBeenCalledOnce();
     const [, email] = queueEmail.mock.calls[0] ?? [];
@@ -189,6 +198,24 @@ describe('sendEvidenceRequests', () => {
     });
     expect(evidence.sendRequests).not.toHaveBeenCalled();
     expect(queueEmail).not.toHaveBeenCalled();
+  });
+
+  it('Scenario: The listed profile left out (AIV-P1-210): the module is told to remove it before the send', async () => {
+    const requests = [{ requestId: REQUEST, message, withoutListedProfile: true }];
+    expect(await sendEvidenceRequests(input({ requests }))).toEqual({ status: 'sent', count: 1 });
+    expect(evidence.sendRequests).toHaveBeenCalledWith(ctx, [
+      expect.objectContaining({ requestId: REQUEST, withoutListedProfile: true }),
+    ]);
+  });
+
+  it('a request for the listed profile only quotes no claim, so its message needs no rewrite', async () => {
+    evidence.getRequest.mockResolvedValue({ ...draft, items: [] });
+    const template =
+      'Hi Maria,\n\nYour CV lists a GitHub profile we could not open. To complete your assessment for Senior AI Engineer, could you share a link to a public repository of your own work?';
+    expect(await sendEvidenceRequests(input({ requests: [{ requestId: REQUEST, message: template }] }))).toEqual({
+      status: 'sent',
+      count: 1,
+    });
   });
 
   it('Scenario: Double click sends once: a request sent already is not sent again', async () => {
@@ -223,7 +250,7 @@ describe('sendEvidenceRequests', () => {
         message,
       });
       expect(evidence.sendRequests).toHaveBeenCalledWith(ctx, [
-        { requestId: REQUEST, message, followUp: true, channel: 'link' },
+        { requestId: REQUEST, message, followUp: true, withoutListedProfile: false, channel: 'link' },
       ]);
       expect(queueEmail).not.toHaveBeenCalled();
     });

@@ -105,10 +105,12 @@ async function createByLink(page: Page, { candidateId, jobId }: { candidateId: s
   await expect(card.getByRole('button', { name: 'Create request and copy link' })).toBeDisabled();
   await expect(card).toContainText('Nothing changes until you confirm.');
   await expect(page.getByRole('button', { name: 'Send request' })).toHaveCount(0);
-  // AIV-P1-179: her CV lists a GitHub profile that could not be read (seed.ts), so the draft asks about it too.
-  await expect(card.getByRole('textbox', { name: 'Message' })).toHaveValue(
-    /Your CV lists a GitHub profile we could not open\./,
-  );
+  // AIV-P1-210: her CV lists a GitHub profile that could not be read (seed.ts): its own item, after her claim, which
+  // AP keeps; the message no longer carries a separate sentence about it.
+  const items = card.getByRole('region', { name: 'What it asks for' });
+  await expect(items.getByRole('listitem')).toHaveText([`“${CLAIM}”`, 'A public repository of your own work']);
+  await expect(items.getByRole('checkbox', { name: 'A public repository of your own work' })).toBeChecked();
+  await expect(card.getByRole('textbox', { name: 'Message' })).not.toHaveValue(/GitHub profile we could not open/);
   await card.getByRole('textbox', { name: 'Message' }).fill(MESSAGE);
   const confirm = card.getByRole('button', { name: 'Create request and copy link' });
   await confirm.focus();
@@ -161,11 +163,18 @@ for (const theme of themes)
     try {
       await candidate.goto(link);
       await expect(candidate.getByRole('heading', { level: 1 })).toHaveText(
-        'Maria, show us the work behind one thing you told us',
+        'Maria, show us the work behind two things you told us',
       );
       await candidate
+        .getByRole('region')
+        .filter({ hasText: CLAIM })
         .getByRole('textbox', { name: 'Link to the work' })
         .fill('https://work.credalent.example/maria/assistant');
+      // AIV-P1-210: the listed-profile slot, answered with the interview choice.
+      await candidate
+        .getByRole('region', { name: '2. A public repository of your own work' })
+        .getByRole('checkbox', { name: 'I cannot share this. I would rather walk through it in the interview.' })
+        .check();
       await candidate.getByRole('button', { name: 'Send to the hiring team' }).click();
       await expect(candidate.getByText(/^Thank you, Maria\./)).toBeVisible();
     } finally {

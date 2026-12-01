@@ -14,8 +14,15 @@ const page = {
       itemId: 'item-1',
       names: ['Arabic and bilingual NLP'],
       claim: 'I built a Gulf Arabic evaluation set.',
+      listedProfile: false,
     },
-    { competencyId: C2, itemId: 'item-2', names: ['Cost and reliability'], claim: 'I cut cost per request by 40%.' },
+    {
+      competencyId: C2,
+      itemId: 'item-2',
+      names: ['Cost and reliability'],
+      claim: 'I cut cost per request by 40%.',
+      listedProfile: false,
+    },
   ],
   answers: [{ competencyId: C2, link: 'https://work.credalent.example/cost', fileId: null, interview: false }],
   answered: false,
@@ -41,6 +48,10 @@ describe('the portal fields', () => {
     ).toBe(true);
     expect(
       saveInput.safeParse({ token, answers: [{ ...answer, link: null, workspaceId: C2 }], send: true }).success,
+    ).toBe(false);
+    // AIV-P1-210 Scenario Outline: "ftp://example.com/repo" in the listed-profile slot is refused as invalid.
+    expect(
+      saveInput.safeParse({ token, answers: [{ ...answer, link: 'ftp://example.com/repo' }], send: true }).success,
     ).toBe(false);
   });
 });

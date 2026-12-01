@@ -302,6 +302,7 @@ export function createEvidence(
       ...ports,
       ...outcomePorts(now),
       mappingStoreFor: mappingStore,
+      profileStoreFor: profileExpansionStore,
       followUpSettings: async (ctx) => followUpPolicy(await workspaces.getSettings(ctx)),
       ...(drafting && {
         draftAsks: async (ctx, candidateId, items) => {

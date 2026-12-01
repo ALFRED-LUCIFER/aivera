@@ -22,7 +22,10 @@ import type { ItemState, PortalModel, SentModel } from '../domain/portal.ts';
 // - no workspace branding: the artboard draws none; it belongs to the workspace-branding ticket;
 // - the recruiter's preview (AIV-P1-038) adds a preview note, disables the fields and has no Send or Save;
 // - a link already answered opens `PortalSent` (AIV-P1-042), which the artboard does not draw: the confidentiality
-//   note's "you can ask for it to be deleted" needs a place to ask, so it offers only "Delete what I sent".
+//   note's "you can ask for it to be deleted" needs a place to ask, so it offers only "Delete what I sent";
+// - a GitHub profile the CV lists that Credalent could not read is its own item (AIV-P1-210), in the artboard's item
+//   layout: its title, the profile as "What you told us:", a note in place of the guidance, the link field and the
+//   interview choice. It has no file upload: the ticket asks for a repository link.
 
 /** The artboard's 760 px column with fluid gutters. */
 const column = 'mx-auto w-full max-w-190 px-[clamp(20px,4vw,40px)]';
@@ -221,6 +224,7 @@ function Item({
           ? t('portal.uploaded')
           : null;
   const error = state.tooLarge ? t('portal.tooLarge') : upload.phase === 'error' ? t(`files.${upload.message}`) : null;
+  const claim = item.listedProfile ? t('portal.listedProfile.claim', { login: item.claim }) : item.claim;
   return (
     <section
       aria-labelledby={`${id}-title`}
@@ -228,19 +232,21 @@ function Item({
     >
       <h2 id={`${id}-title`} className="font-display text-section text-text">
         {/* A claim on two competencies is one item naming both (AIV-P1-172). */}
-        {item.names.length
-          ? t('portal.item', { n, name: format.list(item.names, { type: 'conjunction' }) })
-          : t('portal.itemUnnamed', { n })}
+        {item.listedProfile
+          ? t('portal.listedProfile.title', { n })
+          : item.names.length
+            ? t('portal.item', { n, name: format.list(item.names, { type: 'conjunction' }) })
+            : t('portal.itemUnnamed', { n })}
       </h2>
       <p>
         <span className="text-text-2">{t('portal.toldUs')}</span>{' '}
         <EvidenceHighlight
-          text={item.claim}
-          citations={[{ start: 0, end: item.claim.length, sourceId: item.itemId }]}
+          text={claim}
+          citations={[{ start: 0, end: claim.length, sourceId: item.itemId }]}
           markLabel={t('portal.claimMark')}
         />
       </p>
-      <p className="text-text-2">{t('portal.guidance')}</p>
+      <p className="text-text-2">{t(item.listedProfile ? 'portal.listedProfile.note' : 'portal.guidance')}</p>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-link`}>{t('portal.link')}</Label>
         <Input
@@ -256,16 +262,18 @@ function Item({
           onChange={(event) => model.onLink(item.competencyId, event.target.value)}
         />
       </div>
-      <FilePicker
-        label={t('files.upload')}
-        hint={t('files.limits.evidence')}
-        accept={model.accept}
-        disabled={disabled || upload.phase === 'uploading' || upload.phase === 'checking'}
-        progress={upload.phase === 'uploading' ? upload.percent : null}
-        status={status}
-        error={error}
-        onSelect={([file]) => file && model.onFile(item.competencyId, file)}
-      />
+      {!item.listedProfile && (
+        <FilePicker
+          label={t('files.upload')}
+          hint={t('files.limits.evidence')}
+          accept={model.accept}
+          disabled={disabled || upload.phase === 'uploading' || upload.phase === 'checking'}
+          progress={upload.phase === 'uploading' ? upload.percent : null}
+          status={status}
+          error={error}
+          onSelect={([file]) => file && model.onFile(item.competencyId, file)}
+        />
+      )}
       <Checkbox
         className="min-h-11 border-t border-border pt-2.5"
         label={t('portal.interview')}

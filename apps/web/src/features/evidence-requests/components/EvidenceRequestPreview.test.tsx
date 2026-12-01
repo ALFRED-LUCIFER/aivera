@@ -21,6 +21,8 @@ const person = (name: string, message: string, over: Partial<PreviewPerson> = {}
   message,
   source: 'model',
   competencies: 2,
+  claims: ['Cut the cost per request by 40%.', 'States they built a Gulf Arabic evaluation set.'],
+  listedProfile: null,
   templateAsk: null,
   ...over,
 });
@@ -43,6 +45,7 @@ const view = (people: PreviewPerson[], over: Partial<RequestPreviewView> = {}): 
   onMessageChange: vi.fn(),
   onMessageBlur: vi.fn(),
   onFollowUpChange: vi.fn(),
+  onListedProfileChange: vi.fn(),
   onSend: vi.fn(async () => undefined),
   onCancel: vi.fn(),
   ...over,
@@ -53,6 +56,44 @@ const show = (v: RequestPreviewView) =>
       <EvidenceRequestPreview view={v} />
     </IntlProvider>,
   );
+
+// AIV-P1-210: a GitHub profile the CV lists that Credalent could not read is its own item.
+describe('Feature: Ask for a public repository when the GitHub profile on a CV cannot be read', () => {
+  it('Scenario: The listed profile alone can be requested: the preview lists 1 item, which cannot be left out', () => {
+    show(view([person('Maria Santos', 'Hi Maria,', { claims: [], competencies: 0, listedProfile: true })]));
+    const items = screen.getByRole('region', { name: 'What it asks for' });
+    expect(
+      within(items)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['A public repository of your own work']);
+    expect(within(items).queryByRole('checkbox')).toBeNull();
+    expect(document.body.textContent).toContain("Asks for a public repository of the candidate's own work.");
+    expect(document.body.textContent).not.toContain('Nothing rests on a claim for this job');
+  });
+
+  it('Scenario: The listed profile sits next to claim items, and I can leave it out', async () => {
+    const v = view([person('Maria Santos', 'Hi Maria,', { listedProfile: true })]);
+    show(v);
+    const items = screen.getByRole('region', { name: 'What it asks for' });
+    const listed = within(items).getAllByRole('listitem');
+    expect(listed).toHaveLength(3);
+    expect(listed[0]?.textContent).toBe('“Cut the cost per request by 40%.”');
+    const box = within(items).getByRole('checkbox', { name: 'A public repository of your own work' });
+    expect((box as HTMLInputElement).checked).toBe(true);
+    // The keyboard path: Space on the focused checkbox leaves it out.
+    box.focus();
+    await userEvent.keyboard(' ');
+    expect(v.onListedProfileChange).toHaveBeenCalledWith('r-Maria Santos', false);
+  });
+
+  it('a request with no listed-profile item lists its claims only, with nothing to tick', () => {
+    show(view([person('Sara Al Qahtani', 'Hi Sara,')]));
+    const items = screen.getByRole('region', { name: 'What it asks for' });
+    expect(within(items).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(items).queryByRole('checkbox')).toBeNull();
+  });
+});
 
 describe('Feature: Drafted evidence request shown as a preview', () => {
   it('Scenario: See what she will see: a link to the upload page in preview mode, between Send and Cancel', () => {

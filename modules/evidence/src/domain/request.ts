@@ -80,6 +80,13 @@ const OPEN_CLAIM: readonly EvidenceItem['provenance'][] = ['claim', 'awaiting-de
 export type OpenClaim = { competencyId: string; itemId: string; claim: string };
 
 /**
+ * A GitHub profile the CV lists that Credalent could not read (AIV-P1-179), asked for as its own request item
+ * (AIV-P1-210): "A public repository of your own work". It names no competency and is never read as evidence, so it
+ * counts zero. The login is candidate personal data.
+ */
+export type ListedProfileItem = { expansionId: string; login: string };
+
+/**
  * The candidate's open claims for one job: one per competency, from items that rest on a claim, oldest first. Items
  * linked to another job, or that are not claims, never appear, so a request names only this candidate's own claims.
  * A CV role line is skipped (AIV-P1-173): it names a job held, not work to show, and would take its competency's place
@@ -157,6 +164,16 @@ export function answersFor(
     seen.add(competencyId);
   }
   return [...answers];
+}
+
+/**
+ * The portal's answers split into the claim items' and the listed-profile item's (AIV-P1-210), which the page keys by
+ * its expansion id. Null when the profile item is answered twice or with a file: it takes a link or the interview choice.
+ */
+export function splitProfileAnswer(expansionId: string | null, answers: readonly PortalAnswer[]) {
+  const profile = answers.filter((a) => a.competencyId === expansionId);
+  if (profile.length > 1 || profile.some((a) => a.fileId !== null)) return null;
+  return { claims: answers.filter((a) => a.competencyId !== expansionId), profile: profile[0] ?? null };
 }
 
 /** Ready to send: every item has a link, a file, or the interview choice (which needs neither). */

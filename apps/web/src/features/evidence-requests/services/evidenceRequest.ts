@@ -31,7 +31,8 @@ const failed = (area: string, error: unknown) =>
 
 /**
  * "Request evidence" (AIV-P1-038): the candidate's open request for the job, or a new draft naming only their open
- * claims, with its message drafted by the model (or the template). The evidence module authorises it (admins and
+ * claims and, when their CV lists a GitHub profile Credalent could not read, a listed-profile item (AIV-P1-210), with
+ * its message drafted by the model (or the template). The evidence module authorises it (admins and
  * recruiters; anyone else gets the 403 page) and audits a new draft. Nothing is sent or queued: sending is a person's
  * confirm (AIV-P1-039).
  */
@@ -60,10 +61,7 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
     const result = await inActiveWorkspace(async (ctx): Promise<OpenOutcome> => {
       const { request, drafted } = await evidence.draftRequestMessage(ctx, requestId);
       const claims = claimGroups(request.items).map((group) => group.claim);
-      // shortcut: the listed profile is an ask in the message, not a request item, so a candidate whose only gap is the
-      // profile gets "nothing to request" and the portal has no slot for it; give requests a listed-profile item
-      // (request_item needs a competency and an evidence item today): AIV-P1-210 (#788).
-      const listedProfile = (await evidence.listListedProfiles(ctx, candidateId, jobId)).length > 0;
+      const listedProfile = request.listedProfile !== null;
       return {
         status: 'ready',
         draft: { requestId: request.id, saved: request.message, claims, drafted, listedProfile },
@@ -119,7 +117,7 @@ const send = workspaceAction(
     const text: MessageText = (key, values) => t(`evidenceRequests.message.${key}`, values);
     const sender = await senderFor(ctx);
     const sends: RequestSend[] = [];
-    for (const { requestId, message } of requests) {
+    for (const { requestId, message, withoutListedProfile = false } of requests) {
       const request = await getEvidence().getRequest(ctx, requestId);
       if (!request) throw new Refused('failed');
       if (request.status !== 'draft') throw new Refused('alreadySent');
@@ -130,7 +128,7 @@ const send = workspaceAction(
       const claims = claimGroups(request.items).map((group) => group.claim);
       if (sendsTemplateUnedited(message, templateAsk(text, job.title, claims))) throw new Refused('unedited');
       if (!email) {
-        sends.push({ requestId, message, followUp, channel: 'link' });
+        sends.push({ requestId, message, followUp, withoutListedProfile, channel: 'link' });
         continue;
       }
       // shortcut: the first email on record; let the recruiter choose when a pilot candidate has several.
@@ -140,6 +138,7 @@ const send = workspaceAction(
         requestId,
         message,
         followUp,
+        withoutListedProfile,
         channel: 'email',
         queueEmail: ({ request: sent, portalToken }) =>
           email.notifications.queueEmail(

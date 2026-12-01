@@ -152,6 +152,16 @@ describe('useEvidenceRequestController', () => {
       followUp: false,
     });
     expect(result.current.status).toBe('sent');
+    // AIV-P1-210: the listed-profile item, kept unless the person leaves it out, and then sent without it.
+    const listed = setup(async () => ready({ listedProfile: true }));
+    await act(() => listed.result.current.onOpen(SARA));
+    expect(listed.result.current.people[0]?.listedProfile).toBe(true);
+    act(() => listed.result.current.onListedProfileChange('r1', false));
+    await act(() => listed.result.current.onSend());
+    expect(listed.send).toHaveBeenCalledWith({
+      requests: [expect.objectContaining({ requestId: 'r1', withoutListedProfile: true })],
+      followUp: true,
+    });
     const refused = setup(
       async () => ready(),
       undefined,
