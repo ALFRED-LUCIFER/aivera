@@ -27,6 +27,9 @@ import {
   type CastCompetency,
   type CastUser,
 } from './cast.ts';
+import { adminSubject, parseAdminEmails } from './admins.ts';
+
+export { parseAdminEmails, SeedAdminEmailInvalid } from './admins.ts';
 
 /** The cast's sign-in method: no real issuer, so no one can sign in as a seeded user. */
 // Kept after the Credalent rename: seeded identities on dev are keyed by this issuer; a new one would duplicate them.
@@ -53,11 +56,18 @@ export class SeedRefused extends Error {
  */
 export async function seedDemo(
   db: Db,
-  { appEnv, reset = false, now = new Date() }: { appEnv: string | undefined; reset?: boolean; now?: Date },
+  {
+    appEnv,
+    reset = false,
+    now = new Date(),
+    adminEmails,
+  }: { appEnv: string | undefined; reset?: boolean; now?: Date; adminEmails?: string | undefined },
 ) {
   // shortcut: trusts APP_ENV, not the database; APP_ENV=local against a pilot DATABASE_URL would add (never purge) a
   // synthetic workspace there. Check the server's environment marker once databases carry one.
   if (!SYNTHETIC_ENVS.includes(appEnv ?? '')) throw new SeedRefused();
+  // AIV-P0-931: validated before anything is written.
+  const admins = parseAdminEmails(adminEmails);
   const identity = createIdentity(db, { trustedIssuer: SEED_ISSUER });
   const audit = createAudit(db);
   const workspaces = createWorkspaces(db, audit);
@@ -108,6 +118,21 @@ export async function seedDemo(
   // would wait for a connection that never frees and the seed would hang.
   const catalogue = await createCatalogueReads(db).getPublishedCatalogue();
   const owners = await Promise.all(HIRING_OWNERS.map(userId));
+  // ADR-009 point 4: one user per verified email, so a later real sign-in with that email attaches to this user.
+  const adminIds = await Promise.all(
+    admins.map(
+      async (email) =>
+        (
+          await identity.upsertUserFromIdToken({
+            issuer: SEED_ISSUER,
+            subject: adminSubject(email),
+            email,
+            emailVerified: true,
+            displayName: null,
+          })
+        ).id,
+    ),
+  );
   const ownerOf = (key: string) => owners[HIRING_OWNERS.findIndex((o) => o.key === key)] ?? null;
   const asRecruiter = <T>(fn: (ctx: WorkspaceContext) => Promise<T>) =>
     workspaces.withWorkspace(session, workspaceId, fn);
@@ -117,6 +142,7 @@ export async function seedDemo(
     // AIV-P2-002: each with their title, which the Interviews list and My desk name them by ("CPO, Payments").
     for (const [i, owner] of owners.entries())
       await workspaces.addSyntheticMember(ctx, owner, 'hiring_owner', HIRING_OWNERS[i]?.title);
+    for (const id of adminIds) await workspaces.addSyntheticMember(ctx, id, 'admin');
     for (const c of CANDIDATES) await candidates.findOrCreatePerson(ctx, personOf(c));
     // AIV-P1-065: a job is found again by its title; each new one gets its draft rubric v1, audited as `job.created`.
     // shortcut: a demo job renamed in the app is seeded again on the next run; match on a seed key if that matters.
