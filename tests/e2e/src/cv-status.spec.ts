@@ -169,7 +169,7 @@ const row = (page: Page, name: string) => table(page).getByRole('row').filter({ 
 async function openRanking(page: Page) {
   await signIn(page, { email: creator });
   await page.goto(`/app/jobs/${jobId}/candidates`);
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent', { timeout: 15_000 });
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent', { timeout: 15_000 });
 }
 
 test('Scenario: Each row says its own status, the footer counts every row, a banner counts those in progress', async ({

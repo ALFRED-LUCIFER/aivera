@@ -10,8 +10,8 @@ import { expectAccessible, themes } from './gallery.ts';
 async function openRubric(page: Page, title: string) {
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: title, exact: true }).click();
-  await page.getByRole('link', { name: /^Competencies and scoring guide/ }).click();
-  await expect(page).toHaveTitle(`${title}: Competencies and scoring guide · Credalent`);
+  await page.getByRole('link', { name: /^Job and scoring guide/ }).click();
+  await expect(page).toHaveTitle(`${title}: Job and scoring guide · Credalent`);
 }
 
 const publishThis = (page: Page) => page.getByRole('button', { name: 'Publish this job' });

@@ -32,11 +32,11 @@ async function openFromJobs(page: Page, title: string, approved = true) {
     // AIV-P1-165: a job whose scoring guide is not approved has "Approve the scoring guide" as its row button; Add CVs is its stage.
     await row(page, title).getByRole('link', { name: title }).click();
     const stages = page.getByRole('navigation', { name: 'Stages of this job' });
-    await stages.getByRole('link', { name: /^Candidates in/ }).click();
+    await stages.getByRole('link', { name: /^Bring in candidates/ }).click();
   }
   await expect(page).toHaveURL((url) => IMPORT_PATH.test(url.pathname));
   // The title streams in after the page commits: waiting for it means axe never reads a page mid-navigation.
-  await expect(page).toHaveTitle(`${title}: Candidates in · Credalent`);
+  await expect(page).toHaveTitle(`${title}: Bring in candidates · Credalent`);
 }
 
 const picker = (page: Page) => page.getByRole('combobox', { name: 'Add CVs to this job' });
@@ -112,9 +112,10 @@ test('Scenario: The page for Senior AI Engineer', async ({ page }) => {
   // Hidden until candidate-site applications arrive (AIV-P3-008).
   await expect(page.getByText(/published job listing/)).toHaveCount(0);
   const stages = page.getByRole('navigation', { name: 'Stages of this job' });
-  await expect(stages.getByRole('link', { name: /^Candidates in/ })).toHaveAttribute('aria-current', 'page');
-  await expect(stages.getByRole('link', { name: /^Candidates in/ })).toHaveText(
-    /^Candidates in(Not started|\d+ importedDone)$/,
+  await expect(stages.getByRole('link', { name: /^Bring in candidates/ })).toHaveAttribute('aria-current', 'page');
+  await expect(stages.getByRole('link', { name: /^Bring in candidates/ })).toHaveText(
+    // The current stage carries its number (AIV-P1-100).
+    /^2Bring in candidates(Not started|\d+ importedDone)$/,
   );
 });
 
@@ -123,7 +124,7 @@ test('Scenario: Importing into a job whose scoring guide is waiting', async ({ p
   await openFromJobs(page, 'Platform Engineer', false);
   const from = new URL(page.url()).pathname;
   await picker(page).selectOption({ label: 'Staff ML Engineer · scoring guide waiting for approval' });
-  await expect(page).toHaveTitle('Staff ML Engineer: Candidates in · Credalent');
+  await expect(page).toHaveTitle('Staff ML Engineer: Bring in candidates · Credalent');
   // Scenario: No candidate data in the URL: the opaque job id, nothing else.
   const url = new URL(page.url());
   expect(url.pathname).toMatch(IMPORT_PATH);
@@ -158,7 +159,7 @@ test('The picker says that choosing a job opens its page, and ArrowDown does', a
   if (!next) throw new Error('Senior AI Engineer is the last job in the picker.');
   await picker(page).focus();
   await page.keyboard.press('ArrowDown');
-  await expect(page).toHaveTitle(`${next}: Candidates in · Credalent`);
+  await expect(page).toHaveTitle(`${next}: Bring in candidates · Credalent`);
   expect(new URL(page.url()).pathname).not.toBe(from);
 });
 
@@ -168,8 +169,8 @@ test('Scenario: The header button opens the dialog on the job page', async ({ pa
   await openFromJobs(page, 'Senior AI Engineer');
   const stages = page.getByRole('navigation', { name: 'Stages of this job' });
   for (const [stage, title] of [
-    [/^Evidence and ranking/, 'Evidence and ranking'],
-    [/^Competencies and scoring guide/, 'Competencies and scoring guide'],
+    [/^Ranking/, 'Ranking'],
+    [/^Job and scoring guide/, 'Job and scoring guide'],
   ] as const) {
     await stages.getByRole('link', { name: stage }).click();
     await expect(page).toHaveTitle(`Senior AI Engineer: ${title} · Credalent`);
@@ -210,9 +211,9 @@ test('Scenario Outline: Several files at once, each validated: listed by name, t
   await page.keyboard.press('Escape');
   await page
     .getByRole('navigation', { name: 'Stages of this job' })
-    .getByRole('link', { name: /^Evidence and ranking/ })
+    .getByRole('link', { name: /^Ranking/ })
     .click();
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent', { timeout: 10_000 });
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent', { timeout: 10_000 });
 });
 
 // AIV-P1-165: 201 in one pick lists the first 200 and says "200 per save".
@@ -279,7 +280,7 @@ test('Scenario: A job-scoped member cannot bring candidates in: the message, no 
   // Nor any way in from the job's header.
   await page
     .getByRole('navigation', { name: 'Stages of this job' })
-    .getByRole('link', { name: /^Competencies and scoring guide/ })
+    .getByRole('link', { name: /^Job and scoring guide/ })
     .click();
   await expect(page.getByRole('button', { name: 'Add CVs' })).toHaveCount(0);
 });

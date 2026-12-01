@@ -143,7 +143,7 @@ async function openRanking(page: Page) {
   await signIn(page, { email: creator });
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Senior AI Engineer' }).click();
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent', { timeout: 15_000 });
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent', { timeout: 15_000 });
   await expect(table(page).getByRole('checkbox', { name: /^Select / })).toHaveCount(8);
   await expect(() => page.getByRole('button', { name: 'Show all 30' }).click({ timeout: 1000 })).toPass();
   await expect(table(page).getByRole('checkbox', { name: /^Select / })).toHaveCount(31);
