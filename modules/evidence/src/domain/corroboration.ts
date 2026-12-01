@@ -3,6 +3,7 @@
 // never averaged away: the items are withheld from the backed score until a person resolves it (AGENTS.md 1.5, 1.6).
 import type { Provenance, SourceKind } from './evidence.ts';
 import { precheckNumbers } from './numericCheck.ts';
+import type { RepositoryVia } from './repository.ts';
 
 /** One of the candidate's sources, with what decides whether its origin is independent of the candidate. */
 export type OriginSource = {
@@ -10,6 +11,10 @@ export type OriginSource = {
   kind: SourceKind;
   /** A read repository whose commit history was measured (AIV-P1-026). */
   commitHistory: boolean;
+  /** How the repository read came about: `cv_profile` when the CV's GitHub profile led to it (AIV-P1-183). */
+  via: RepositoryVia | null;
+  /** The read repository's owner, lower case; null for any other source. */
+  owner: string | null;
   /** The merged pull requests this source holds (an upstream repository's source); empty for any other source. */
   pullRequests: readonly { repository: string; mergedBy: string | null; selfMerged: boolean }[];
 };
@@ -25,17 +30,22 @@ const mergedByAnotherMaintainer = (pr: OriginSource['pullRequests'][number], log
   !logins.includes(pr.repository.split('/')[0]?.toLowerCase() ?? '');
 
 /**
- * Whether the source is an origin the candidate does not control: a reference call, a measured commit history, or an
- * upstream repository every one of whose pull requests another maintainer merged (one self-merge there means the
- * candidate can merge their own work into it). CVs, documents, write-ups and portal submissions are the candidate's own
- * account; an interview note is not one of the ticket's independent origins (it records what the candidate said), so it
- * never corroborates either.
+ * Whether the source is an origin the candidate does not control: a reference call, a measured commit history in a
+ * repository someone else owns, or an upstream repository every one of whose pull requests another maintainer merged
+ * (one self-merge there means the candidate can merge their own work into it). CVs, documents, write-ups and portal
+ * submissions are the candidate's own account, and so is a repository the CV's GitHub profile led to or one under a
+ * login she supplied (AIV-P1-183); an interview note is not one of the ticket's independent origins (it records what
+ * the candidate said), so it never corroborates either.
  */
 // shortcut: published benchmarks and employer system records have no source kind yet; add them here with the kind. An
-// organisation the candidate controls is not known (only their supplied logins), so its repositories count as others'.
+// organisation the candidate controls is not known (only her supplied logins and the CV's profile), so its
+// repositories count as others'; treat them as hers once the candidate confirms her logins and organisations (AIV-P1-187).
 export function isIndependent(source: OriginSource, logins: readonly string[]): boolean {
   if (source.kind === 'reference_call') return true;
   if (source.kind !== 'repository') return false;
+  // SAFETY: her own GitHub account never confirms itself (AGENTS.md 1.6).
+  if (source.via === 'cv_profile') return false;
+  if (source.owner !== null && logins.includes(source.owner)) return false;
   if (source.pullRequests.length) return source.pullRequests.every((pr) => mergedByAnotherMaintainer(pr, logins));
   return source.commitHistory;
 }
