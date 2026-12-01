@@ -1,6 +1,6 @@
 // The only public surface of @credalent/workspaces (ADR-002).
 import type { Tx } from '@credalent/db/client';
-import type { Session, WorkspaceContext as Context } from '../application/context.ts';
+import type { MyWorkspace, Session, WorkspaceContext as Context } from '../application/context.ts';
 import type { ChangeRoleInput, CreateWorkspaceInput } from '../application/workspaces.ts';
 import type { Action, JobResource } from '../domain/permissions.ts';
 import type { GrantJobAccessInput, SetJobOwnerInput } from '../application/clients.ts';
@@ -64,7 +64,7 @@ export { ACCENTS, DEFAULT_ACCENT, brandingSchema } from '../domain/branding.ts';
 export type { Accent, Branding } from '../domain/branding.ts';
 export { ForbiddenError, grantsCover, JOB_SCOPED_ROLES, WorkspacePausedError } from '../domain/permissions.ts';
 export type { Action, JobResource } from '../domain/permissions.ts';
-export type { Session } from '../application/context.ts';
+export type { MyWorkspace, Session } from '../application/context.ts';
 export type { ChangeRoleInput, CreateWorkspaceInput } from '../application/workspaces.ts';
 
 /** `{ userId, workspaceId, role, tx }`. Module repositories take this scoped `tx`, never the pool (AIV-P0-010). */
@@ -237,6 +237,12 @@ export interface WorkspacesContract {
    * their oldest other membership; null when they belong to none.
    */
   activeWorkspace(userId: string): Promise<string | null>;
+  /**
+   * The user's active memberships with name, type and role, oldest first, for the workspace switcher (AIV-P1-055): the
+   * named cross-workspace read keyed on the user id (ADR-005 point 4, policy member_own_read). Not a member action:
+   * callers pass the user id from the session only.
+   */
+  listMyWorkspaces(userId: string): Promise<MyWorkspace[]>;
   /** Re-checks membership; throws `ForbiddenError` and keeps the current active workspace when refused. */
   switchWorkspace(session: Session, workspaceId: string): Promise<void>;
 

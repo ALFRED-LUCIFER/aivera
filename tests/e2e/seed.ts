@@ -215,6 +215,23 @@ export default async function seed() {
     // AIV-P1-056: Oasis Talent is an agency with no clients yet; Faisal is its hiring owner with no grants.
     await workspaces.withWorkspace({ userId: leila }, oasis, (ctx) => workspaces.setWorkspaceType(ctx, 'agency'));
 
+    // AIV-P1-055: Yara is admin of her own workspace (her active one) and a recruiter at Cedar Talent, which has one job.
+    // Their own workspaces, so switching never moves a person another spec signs in as.
+    const yara = await person('yara@example.com', 'Yara Freelance');
+    await workspaceOf('Yara Freelance', yara);
+    const hadi = await person('hadi@example.com', 'Hadi Agency');
+    const cedar = await workspaceOf('Cedar Talent', hadi);
+    await workspaces.withWorkspace({ userId: hadi }, cedar, async (ctx) => {
+      await ctx.tx.execute(sql`insert into workspaces.member (workspace_id, user_id, role, status)
+        values (${cedar}, ${yara}, 'recruiter', 'active')`);
+      await gulfJobs.createJob(ctx, {
+        title: 'Data Platform Engineer',
+        jobType: 'software_engineering',
+        description: 'Data Platform Engineer, synthetic demo job.',
+        synthetic: true,
+      });
+    });
+
     // AIV-P1-003: Tariq's agency "Harbour Talent" has the same two clients and jobs as Gulf Talent Partners, so
     // invite-members.spec.ts can invite and accept without changing the counts the operator specs read. Faisal's
     // invitation to all of Dune Logistics' jobs is opened by its link; the token reaches the spec through the environment.

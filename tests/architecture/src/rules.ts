@@ -104,7 +104,7 @@ const CODE_CATALOGUE =
 // tripwire, not the guarantee: resolveActiveWorkspace's own SQL refuses the setting while a workspace is open and clears
 // it after its read; this rule flags anyone else naming the setting or calling it outside composition.ts.
 const USER_SETTING = /app\.user_id/;
-const RESOLVE_CALL = /\bresolveActiveWorkspace\(/;
+const RESOLVE_CALL = /\b(?:resolveActiveWorkspace|listOwnMemberships)\(/;
 const WORKSPACES_FILE = (file: string, name: string) =>
   new RegExp(`modules[/\\\\]workspaces[/\\\\]src[/\\\\]${name.replace('/', '[/\\\\]')}\\.ts$`).test(file);
 const SKIP = new Set(['node_modules', '.next', 'dist', 'coverage', '.turbo', 'fixtures', '.venv']);
@@ -245,7 +245,7 @@ export function findViolations(root: string): Violation[] {
             rule: 'own-membership-read',
             file: rel,
             detail:
-              'app.user_id is set only by resolveActiveWorkspace, which only composition.ts calls, in its own transaction (ADR-005 point 4)',
+              'app.user_id is set only by listOwnMemberships, which (with resolveActiveWorkspace) only composition.ts calls, in its own transaction (ADR-005 point 4)',
           });
       }
 

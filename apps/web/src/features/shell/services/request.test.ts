@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mayOpen, requireScreen } from './request.ts';
+import { mayOpen, requireScreen, switcherWorkspaces } from './request.ts';
 import { setTheme } from './theme.ts';
 
 const cookieSet = vi.fn();
@@ -14,7 +14,12 @@ const flags = vi.hoisted(() => new Set<string>());
 vi.mock('@/server/flags', () => ({ enabledFlags: () => flags }));
 
 const membership = vi.fn();
-vi.mock('@/server/workspace', () => ({ currentMembership: () => membership() }));
+const listMyWorkspaces = vi.fn();
+vi.mock('@/server/workspace', () => ({
+  currentMembership: () => membership(),
+  getWorkspaces: () => ({ listMyWorkspaces }),
+}));
+vi.mock('@/server/auth', () => ({ getSessionUserId: async () => 'nadia' }));
 
 describe('requireScreen', () => {
   it('lets a recruiter open a mapped screen', async () => {
@@ -88,5 +93,27 @@ describe('Scenario: Dark theme persists without a flash (cookie)', () => {
       ['theme', 'light'],
     ]);
     expect(cookieSet.mock.calls[0]?.[2]).toMatchObject({ path: '/', httpOnly: true, sameSite: 'lax' });
+  });
+});
+
+describe('switcherWorkspaces (AIV-P1-055)', () => {
+  const member = { workspace: { id: 'own', name: 'Nadia Freelance', synthetic: true, status: 'active' } } as Parameters<
+    typeof switcherWorkspaces
+  >[0];
+  const own = { id: 'own', name: 'Nadia Freelance', type: 'in_house', role: 'admin' };
+  const gulf = { id: 'gulf', name: 'Gulf Talent Partners', type: 'agency', role: 'recruiter' };
+
+  it('Scenario: The switcher lists my workspaces, the current one marked, for the session user', async () => {
+    listMyWorkspaces.mockResolvedValueOnce([own, gulf]);
+    expect(await switcherWorkspaces(member)).toEqual([
+      { id: 'own', name: 'Nadia Freelance', role: 'admin', current: true },
+      { id: 'gulf', name: 'Gulf Talent Partners', role: 'recruiter', current: false },
+    ]);
+    expect(listMyWorkspaces).toHaveBeenLastCalledWith('nadia');
+  });
+
+  it('Scenario: One workspace, no switcher', async () => {
+    listMyWorkspaces.mockResolvedValueOnce([own]);
+    expect(await switcherWorkspaces(member)).toBeNull();
   });
 });

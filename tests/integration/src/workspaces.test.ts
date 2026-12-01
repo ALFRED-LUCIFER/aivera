@@ -438,6 +438,42 @@ describe('Scenario: Switching workspace re-checks membership', () => {
   });
 });
 
+// AIV-P1-055: the switcher's list, through the same named read of a person's own memberships.
+describe('Scenario: The switcher lists my workspaces', () => {
+  it('"Nadia Freelance" sees her own workspace as admin and "Gulf Talent Partners" as recruiter, oldest first', async () => {
+    const nadia = user(5551);
+    const own = (await newWorkspace('Nadia Freelance P1-055', nadia)).id;
+    const gulf = (await newWorkspace('Gulf Talent Partners P1-055')).id;
+    await addMember(gulf, nadia, 'recruiter');
+    expect(await workspaces.listMyWorkspaces(nadia)).toEqual([
+      { id: own, name: 'Nadia Freelance P1-055', type: 'in_house', role: 'admin' },
+      { id: gulf, name: 'Gulf Talent Partners P1-055', type: 'in_house', role: 'recruiter' },
+    ]);
+  });
+
+  it('a removed membership disappears from the list and cannot be switched to', async () => {
+    const nadia = { userId: user(5552) };
+    const own = (await newWorkspace('Nadia removed P1-055', nadia.userId)).id;
+    const gulf = (await newWorkspace('Gulf removed P1-055')).id;
+    await addMember(gulf, nadia.userId, 'recruiter', 'removed');
+    expect((await workspaces.listMyWorkspaces(nadia.userId)).map((w) => w.id)).toEqual([own]);
+    await expect(workspaces.switchWorkspace(nadia, gulf)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await workspaces.activeWorkspace(nadia.userId)).toBe(own);
+  });
+
+  // The policy alone holds: with the user filter removed from listOwnMemberships the test still passed.
+  // SAFETY: mutation check: removed the user filter from listOwnMemberships and replaced policy member_own_read with USING (true) -> this test failed (W3 was listed)
+  it('W3, with no membership for Nadia, is never returned', async () => {
+    const nadia = user(5553);
+    const own = (await newWorkspace('Nadia W3 P1-055', nadia)).id;
+    const w3 = (await newWorkspace('W3 P1-055')).id;
+    await addMember(w3, user(5554), 'recruiter');
+    const ids = (await workspaces.listMyWorkspaces(nadia)).map((w) => w.id);
+    expect(ids).toEqual([own]);
+    expect(ids).not.toContain(w3);
+  });
+});
+
 // AIV-P2-060: the active-workspace pointer follows membership, through the named read of a person's own memberships.
 const pointer = async (userId: string) =>
   (
@@ -507,7 +543,7 @@ describe('Scenario: The active-workspace pointer follows membership', () => {
   it('resolving the active workspace inside a workspace transaction throws, and nothing is widened', async () => {
     const w = (await newWorkspace('Own read guard', user(69))).id;
     await expect(withWorkspace(app, w, (tx) => resolveActiveWorkspace(tx, user(69)))).rejects.toThrow(
-      'resolveActiveWorkspace needs a transaction with no workspace open',
+      'listOwnMemberships needs a transaction with no workspace open',
     );
   });
 
