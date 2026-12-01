@@ -41,8 +41,12 @@ export type StageLine =
 export type JobHeaderView = {
   jobId: string;
   title: string;
+  /** For "Edit job details" (AIV-P1-207), prefilled with the job's fields. */
+  description: string;
   team: string | null;
   location: string | null;
+  /** Listed on Credalent jobs: the edit form says candidates see a change. */
+  published: boolean;
   hiringOwner: string | null;
   /** The agency client the job is for; null in-house, and for a reader who may not list clients (AIV-P1-165). */
   client: string | null;
@@ -91,8 +95,10 @@ export function jobHeaderView(
   return {
     jobId: job.id,
     title: job.title,
+    description: job.description,
     team: job.team,
     location: job.location,
+    published: job.published,
     hiringOwner,
     client,
     assessed,

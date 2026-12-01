@@ -1,0 +1,59 @@
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { editDetailsSchema, type DetailsValues, type EditDetailsView } from '../domain/editDetails.ts';
+import * as actions from '../services/editDetails.ts';
+
+/**
+ * "Edit job details" in the job header (AIV-P1-207): the form opens prefilled with the job's fields; "Save details"
+ * checks the title, then saves. A failed save keeps what was typed. Opening it again starts from the saved fields.
+ */
+export function useEditDetailsController(
+  jobId: string,
+  saved: DetailsValues,
+  services: Pick<typeof actions, 'editJobDetails'> = actions,
+): EditDetailsView {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [values, setValues] = useState(saved);
+  const [titleError, setTitleError] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  return {
+    open,
+    onOpenChange(next) {
+      setOpen(next);
+      if (next) setValues(saved);
+      setTitleError(false);
+      setFailed(false);
+    },
+    values,
+    onChange: (field, value) => setValues((now) => ({ ...now, [field]: value })),
+    titleError,
+    pending,
+    failed,
+    async onSave() {
+      if (pending) return;
+      const input = { jobId, ...values };
+      if (!editDetailsSchema.shape.title.safeParse(values.title).success) {
+        setTitleError(true);
+        return;
+      }
+      setTitleError(false);
+      setFailed(false);
+      setPending(true);
+      let result;
+      try {
+        result = await services.editJobDetails(input);
+      } finally {
+        setPending(false);
+      }
+      if (!result.ok) {
+        setFailed(true);
+        return;
+      }
+      setOpen(false);
+      router.refresh();
+    },
+  };
+}
