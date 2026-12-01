@@ -2,6 +2,7 @@ import type { Tx } from '@credalent/db';
 import { describe, expect, it } from 'vitest';
 import {
   queueArrivalReads,
+  queueOutdatedRefreshes,
   type Arrival,
   type ArrivalPorts,
   type RepositoryRead,
@@ -10,6 +11,7 @@ import {
 import { queueCvParse, type CvParseStore } from './cvParse.ts';
 import type { LinkRead, LinkReadStore } from './linkRead.ts';
 import type { EvidenceSource } from '../domain/evidence.ts';
+import { SKILL_SIGNALS_VERSION } from '../domain/skill-signals/classify.ts';
 
 // AIV-P1-076: which links an arrival queues, and who the commits are matched to. Synthetic cast only.
 const W = '0190d4a2-0000-7000-8000-000000000001';
@@ -152,5 +154,29 @@ describe('queueing the CV parses an arrival brings', () => {
     expect(first.queued).toBe(true);
     expect(second).toEqual({ sourceId: first.sourceId, queued: false });
     expect(published).toEqual([first.sourceId]);
+  });
+});
+
+describe('the one-off re-read after a classifier change (AIV-P1-182)', () => {
+  it('asks for one refresh per outdated candidate and job, keyed by candidate, job and classifier version', async () => {
+    const JOB_A = '0190d4a2-0000-7000-8000-0000000000c1';
+    const JOB_B = '0190d4a2-0000-7000-8000-0000000000c2';
+    const requests: { candidateId: string; jobId: string; dedupeKey?: string | undefined }[] = [];
+    const count = await queueOutdatedRefreshes(
+      {
+        readStoreFor: () => ({ outdatedCandidates: async () => [MARIA] }) as unknown as RepositoryReadStore,
+        jobsForCandidate: async () => [JOB_A, JOB_B],
+        publishRefreshRequested: async (_tx, { candidateId, jobId, dedupeKey }) =>
+          void requests.push({ candidateId, jobId, dedupeKey }),
+        now: () => new Date('2026-12-01T09:00:00Z'),
+      },
+      {} as Tx,
+      W,
+    );
+    expect(count).toBe(2);
+    expect(requests).toEqual([
+      { candidateId: MARIA, jobId: JOB_A, dedupeKey: `repository-reread:${MARIA}:${JOB_A}:v${SKILL_SIGNALS_VERSION}` },
+      { candidateId: MARIA, jobId: JOB_B, dedupeKey: `repository-reread:${MARIA}:${JOB_B}:v${SKILL_SIGNALS_VERSION}` },
+    ]);
   });
 });

@@ -87,10 +87,11 @@ export interface AiTokenBudget {
 }
 
 /**
- * The operator console's workspace reads (ADR-012 point 6), for `/ops` only. Platform facts and counts, never a member,
- * a client or candidate data. Each workspace is read inside withWorkspace(<that workspace>) as the app role, under its
- * unchanged tenant policies; the list comes from the platform directory (workspace id and created date only).
- * Callers check the platformOperator policy first.
+ * The operator console's workspace reads (ADR-012 point 6), for `/ops`, and the owner's one-off worker jobs (the
+ * re-read job, AIV-P1-182, reads `listStatuses` only). Platform facts and counts, never a member, a client or candidate
+ * data. Each workspace is read inside withWorkspace(<that workspace>) as the app role, under its unchanged tenant
+ * policies; the list comes from the platform directory (workspace id and created date only). `/ops` callers check the
+ * platformOperator policy first; a worker job is a declared `systemConsumer`.
  */
 export interface WorkspaceDirectory {
   /** Workspaces whose name contains `query` (any case; empty matches all), newest first, and how many match. */

@@ -11,6 +11,13 @@
 // except by matching one.
 import { canonicalizeToken, extractSkills, impliedSkills } from './vocabulary.ts';
 
+/**
+ * The classifier's version, stored with a read's signals (AIV-P1-182). Raise it whenever a change here or in
+ * vocabulary.ts would find different signals in the same files: reads on an older version go stale and are re-read.
+ * 1: before AIV-P1-180; 2: AIV-P1-180's test-tool and CI vocabulary.
+ */
+export const SKILL_SIGNALS_VERSION = 2;
+
 export const SKILL_GRADES = ['STRONG', 'PARTIAL', 'NO_EVIDENCE', 'UNABLE_TO_VERIFY'] as const;
 export type SkillGrade = (typeof SKILL_GRADES)[number];
 

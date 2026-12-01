@@ -69,6 +69,15 @@ describe('every server entry point declares its policy or is explicitly public (
       `${web}/app/api/probe/route.ts HEAD: publicEntry needs a reason`,
       `${web}/app/api/probe/route.ts OPTIONS: publicEntry needs a reason`,
       `apps/backend/worker/src/consumers/declared.ts systemConsumer('', async (delivery: Delivery) => delivery.complete()): systemConsumer needs a reason`,
+      `apps/backend/worker/src/consumers/oneoff.ts systemConsumer('', async () => ({ requested: 0 })): systemConsumer needs a reason`,
+    ]);
+  });
+
+  // SAFETY: mutation check: emptied the reason of systemConsumer in apps/backend/worker/src/reread.ts -> "today's ... all declared" failed
+  // SAFETY: mutation check: dropped the check of system consumers outside subscribe -> this test failed
+  it('a one-off job declared with systemConsumer outside a subscription must give its reason too (AIV-P1-182)', () => {
+    expect(reported.filter((r) => r.startsWith('apps/backend/worker/src/consumers/oneoff.ts'))).toEqual([
+      "apps/backend/worker/src/consumers/oneoff.ts systemConsumer('', async () => ({ requested: 0 })): systemConsumer needs a reason",
     ]);
   });
 

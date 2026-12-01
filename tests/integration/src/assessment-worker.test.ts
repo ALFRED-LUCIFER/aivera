@@ -609,3 +609,28 @@ describe('Scenario: Resolving a contradiction re-scores the candidate (AIV-P1-09
     expect(await all()).toBe(before + 1);
   });
 });
+
+describe('AIV-P1-182: a repository re-read for a newer skill classifier', () => {
+  // SAFETY: mutation check: dropped the cause's note from recordAssessment's audit -> this test failed (the default note)
+  it('audits the score change as the system with the reason "repository re-read: classifier version 2"', async () => {
+    const HESSA = '0190d4a2-0000-7000-8000-00000000c005';
+    const v3 = versions['sae3'] as string;
+    const [first] = await competencyIds(v3);
+    await work(w1, HESSA, sae, first as string, 4);
+    const message = newEnvelope(EvidenceMappedV1, {
+      workspaceId: w1,
+      payload: { candidateId: HESSA, jobId: sae, rubricVersionId: v3, mappingId: uuidv7(), classifierVersion: 2 },
+      occurredAt: NOW,
+    });
+    expect(await deliver(message)).toEqual(['complete']);
+    const [entry] = await audit.listFor(w1, { type: 'candidate', id: HESSA });
+    expect(entry).toMatchObject({
+      action: 'score.changed',
+      actor: { type: 'system' },
+      note: 'repository re-read: classifier version 2',
+      after: { cause: 'evidence', causeId: (message.payload as { mappingId: string }).mappingId },
+    });
+    // The reason is the note only, never a field of the stored after-state.
+    expect(entry?.after).not.toHaveProperty('note');
+  });
+});

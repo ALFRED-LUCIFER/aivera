@@ -94,8 +94,17 @@ export type Ports = {
    */
   candidateJob: CandidateJob;
   /** Writes `EvidenceRecorded.v1` to the outbox in `tx`, so it commits only with the evidence. */
-  /** `dedupeKey` defaults to the source id; a re-read of the source passes its own. */
-  publishRecorded(tx: Tx, source: EvidenceSource, itemIds: string[], dedupeKey?: string): Promise<void>;
+  /**
+   * `dedupeKey` defaults to the source id; a re-read of the source passes its own, and a re-read for a newer skill
+   * classifier its `classifierVersion` (AIV-P1-182).
+   */
+  publishRecorded(
+    tx: Tx,
+    source: EvidenceSource,
+    itemIds: string[],
+    dedupeKey?: string,
+    classifierVersion?: number,
+  ): Promise<void>;
   /** Asks the assessment queue to score the comparison's candidate for its job again (AIV-P1-098). */
   publishContradictionResolved(
     tx: Tx,

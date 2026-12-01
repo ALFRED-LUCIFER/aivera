@@ -1,7 +1,7 @@
 import type { Tx } from '@credalent/db/client';
-import { and, asc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, lt, ne } from 'drizzle-orm';
 import type { RepositoryReadStore } from '../application/repositoryRead.ts';
-import type { SkillSignal } from '../domain/skill-signals/classify.ts';
+import { SKILL_SIGNALS_VERSION, type SkillSignal } from '../domain/skill-signals/classify.ts';
 import {
   item,
   mergedPullRequest,
@@ -98,10 +98,10 @@ export function repositoryReadStore(tx: Tx): RepositoryReadStore {
       return true;
     },
     async saveSkillSignals(read, signals) {
-      const { workspaceId, sourceId, filesInspected, coverageGap } = read;
+      const { workspaceId, sourceId, filesInspected, coverageGap, skillSignalsVersion } = read;
       const updated = await tx
         .update(repositoryRead)
-        .set({ filesInspected, coverageGap })
+        .set({ filesInspected, coverageGap, skillSignalsVersion })
         .where(
           and(
             eq(repositoryRead.workspaceId, workspaceId),
@@ -118,6 +118,7 @@ export function repositoryReadStore(tx: Tx): RepositoryReadStore {
           sourceId: repositoryRead.sourceId,
           filesInspected: repositoryRead.filesInspected,
           gap: repositoryRead.coverageGap,
+          signalsVersion: repositoryRead.skillSignalsVersion,
         })
         .from(repositoryRead)
         .where(
@@ -144,10 +145,25 @@ export function repositoryReadStore(tx: Tx): RepositoryReadStore {
       return reads.map((r) => ({
         sourceId: r.sourceId,
         coverage: { filesInspected: r.filesInspected ?? 0, gap: r.gap },
+        signalsVersion: r.signalsVersion,
         signals: signals
           .filter((s) => s.sourceId === r.sourceId)
           .map(({ skill, path, kind, weight, detail }) => ({ skill, path, kind, weight, detail })),
       }));
+    },
+    async outdatedCandidates(workspaceId) {
+      const rows = await tx
+        .selectDistinct({ candidateId: repositoryRead.candidateId })
+        .from(repositoryRead)
+        .where(
+          and(
+            eq(repositoryRead.workspaceId, workspaceId),
+            eq(repositoryRead.status, 'read'),
+            lt(repositoryRead.skillSignalsVersion, SKILL_SIGNALS_VERSION),
+          ),
+        )
+        .orderBy(asc(repositoryRead.candidateId));
+      return rows.map((r) => r.candidateId);
     },
     async replaceGrades(workspaceId, sourceId, rubricVersionId, grades) {
       await tx
