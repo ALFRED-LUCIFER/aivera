@@ -6,6 +6,7 @@ export const OPS_SECTIONS = [
   'approvals',
   'catalogue',
   'audit',
+  'quality',
   'requests',
   'subscriptions',
   'deletions',
@@ -14,12 +15,13 @@ export type OpsSection = (typeof OPS_SECTIONS)[number];
 
 /** The sections that have a page (a typed route each); the others show as "Coming soon". */
 export const OPS_SECTION_PAGES: Partial<
-  Record<OpsSection, '/ops/workspaces' | '/ops/catalogue' | '/ops/approvals' | '/ops/audit'>
+  Record<OpsSection, '/ops/workspaces' | '/ops/catalogue' | '/ops/approvals' | '/ops/audit' | '/ops/quality'>
 > = {
   workspaces: '/ops/workspaces',
   approvals: '/ops/approvals',
   catalogue: '/ops/catalogue',
   audit: '/ops/audit',
+  quality: '/ops/quality',
 };
 
 /** The section a console path belongs to, for the sidebar's current item: `home` for /ops itself. */

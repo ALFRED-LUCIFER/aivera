@@ -1,11 +1,12 @@
 import type { Tx } from '@credalent/db';
-import type { EvidenceItemView } from '@credalent/evidence';
+import type { EvidenceItemView, Strength } from '@credalent/evidence';
 import { ForbiddenError, type Action, type JobResource, type WorkspaceContext } from '@credalent/workspaces';
 import { assess, type Assessment, type Confidence, type EvidenceLink, type RubricInput } from '../domain/assess.ts';
 import { citedLead, type CitedLead } from '../domain/explain.ts';
 import { scoreHistory, type HistoryStep, type ScoreEntry } from '../domain/history.ts';
 import { selectGaps } from '../domain/questions.ts';
-import { withInterviewChanges, type InterviewChange } from '../domain/scoreChange.ts';
+import type { Outcome } from '../domain/outcome.ts';
+import { withInterviewChanges, type InterviewChange, type Rating } from '../domain/scoreChange.ts';
 import type { InterviewChangeRow } from './scoreChange.ts';
 
 export type StoredAssessment = Assessment & {
@@ -25,6 +26,8 @@ export type AssessmentStore = {
   /** The candidate's applied interview changes for the job, oldest first (AIV-P1-117). */
   interviewChanges(workspaceId: string, candidateId: string, jobId: string): Promise<InterviewChange[]>;
   insertInterviewChanges(rows: InterviewChangeRow[]): Promise<void>;
+  /** A scorecard's ratings against the snapshot before it (AIV-P1-127), one row per scorecard and competency. */
+  insertOutcomes(rows: InterviewOutcomeRow[]): Promise<void>;
   /** What an apply with this idempotency key stored in the workspace, for whichever candidate, or null. */
   applied(
     workspaceId: string,
@@ -101,6 +104,19 @@ export function summarise(a: Assessment): ScoreSummary {
     ...Object.fromEntries(a.competencies.map((c) => [`proven:${c.competencyId}`, c.proven.level])),
   };
 }
+
+/** A submitted scorecard's rating of one competency against the prior snapshot (`assessment.interview_outcome`). */
+export type InterviewOutcomeRow = {
+  workspaceId: string;
+  jobId: string;
+  scorecardId: string;
+  priorSnapshotId: string;
+  competencyId: string;
+  rating: Rating;
+  priorStrength: Strength | null;
+  outcome: Outcome | null;
+  createdAt: Date;
+};
 
 export type Ports = {
   storeFor(tx: Tx): AssessmentStore;

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
 import { assess, type Assessment, type RubricInput } from '../domain/assess.ts';
+import { outcomeOf } from '../domain/outcome.ts';
 import { previewRatings, RATINGS, withInterviewChanges, type CompetencyChange } from '../domain/scoreChange.ts';
 import { canonical, pickAssessment, sameResult, toLinks, type Ports, type StoredAssessment } from './assessment.ts';
 import type { WorkerPorts } from './worker.ts';
@@ -223,6 +224,20 @@ export function scoreChangeUseCases(ports: ScoreChangePorts) {
           reason: input.reasons[change.competencyId] ?? input.reason,
           appliedBy: ctx.userId,
           appliedAt,
+        })),
+      );
+      // Each rating against the snapshot before it, for the operators' interview counts (AIV-P1-127); nothing scores from it.
+      await store.insertOutcomes(
+        changes.map(({ competencyId, rating, from }) => ({
+          workspaceId: ctx.workspaceId,
+          jobId: row.jobId,
+          scorecardId: input.interviewId,
+          priorSnapshotId: snapshot.id,
+          competencyId,
+          rating,
+          priorStrength: from.strength,
+          outcome: outcomeOf(rating, from.strength),
+          createdAt: appliedAt,
         })),
       );
       // One entry per rating, moved or not, so the person's word is on record; the last statements before commit (3.6).

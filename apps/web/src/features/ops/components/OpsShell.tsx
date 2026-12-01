@@ -83,6 +83,8 @@ const icons: Record<OpsSection | 'home', ReactNode> = {
       <path d="M16.5 13.5v2l1.3 1.3" />
     </>
   ),
+  // Bars over a baseline: rates, counted.
+  quality: <path d="M4.5 19.5h15M7 16v-5M12 16V7M17 16v-3" />,
   requests: <path d="M4 6.5h16v10H9l-5 3.5zM8 10.5h8M8 13.5h5" />,
   subscriptions: (
     <>

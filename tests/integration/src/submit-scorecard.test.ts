@@ -87,9 +87,10 @@ const wire = (apply: AssessmentContract['applyScoreChange']) =>
 let next = 0x1000;
 /**
  * A fresh Daniel Novak (synthetic) on Senior AI Engineer: backed score 55, "Retrieval and evaluation" Supporting on a
- * CV claim, and a Round 1 interview with Lina, never scheduled (the pilot), testing retrieval and cost.
+ * CV claim, and a Round 1 interview with Lina, never scheduled (the pilot), testing retrieval and cost. `strongCost`
+ * adds checked work for Cost and reliability (Strong, corroborated), so the backed score is no longer 55.
  */
-const daniel = async () => {
+const daniel = async ({ strongCost = false } = {}) => {
   const n = next++;
   const { personId: candidateId, applicationId } = await as(AYESHA, w1, (ctx) =>
     intake.receiveApplication(ctx, {
@@ -130,6 +131,7 @@ const daniel = async () => {
     );
   await record(PYTHON, 5, 'repository');
   await record(RETRIEVAL, 4, 'cv');
+  if (strongCost) await record(COST, 3, 'repository');
   const snapshot = await as(AYESHA, w1, async (ctx) =>
     assessment.assessCandidate(ctx, {
       candidateId,
@@ -138,7 +140,7 @@ const daniel = async () => {
       evidence: await evidence.listEvidenceForCandidate(ctx, candidateId, sae),
     }),
   );
-  expect(snapshot.backedScore).toBe(55);
+  if (!strongCost) expect(snapshot.backedScore).toBe(55);
   const { interviewId } = await as(AYESHA, w1, (ctx) =>
     interviews.createInterview(ctx, {
       applicationId,
@@ -273,8 +275,24 @@ afterAll(async () => {
 describe('Scenario: Submitting applies the change', () => {
   it('completes the interview, records the note as evidence and gives a new snapshot the ranking reads: 55 to 67', async () => {
     const d = await daniel();
+    const prior = await latest(d.candidateId);
     const previewId = await prepared(d.interviewId, rated());
     expect(await submit(d.interviewId, previewId)).toEqual({ updated: true });
+    // AIV-P1-127: the rating is linked to the snapshot in force before the interview: Clearly shown on Supporting work
+    // confirms it.
+    expect(
+      await admin.execute(sql`select scorecard_id, prior_snapshot_id, competency_id, rating, prior_strength, outcome
+        from assessment.interview_outcome where scorecard_id = ${d.interviewId}`),
+    ).toEqual([
+      {
+        scorecard_id: d.interviewId,
+        prior_snapshot_id: prior?.id,
+        competency_id: RETRIEVAL,
+        rating: 'clearly_shown',
+        prior_strength: 'supporting',
+        outcome: 'confirmed',
+      },
+    ]);
 
     expect((await latest(d.candidateId))?.backedScore).toBe(67);
     const ranking = await as(AYESHA, w1, (ctx) => assessment.listRanking(ctx, sae));
@@ -296,6 +314,38 @@ describe('Scenario: Submitting applies the change', () => {
        where s.candidate_id = ${d.candidateId} and s.kind = 'interview_note'`);
     expect(items).toEqual([
       { label: "Interviewer's scorecard, 26 Nov", excerpt: NOTE, strength: 'medium', competency: RETRIEVAL },
+    ]);
+  });
+});
+
+describe('Scenario: Interview confirms or contradicts the prior evidence (AIV-P1-127)', () => {
+  it('"Not shown" on Strong, independently corroborated work counts as contradicted against the prior snapshot', async () => {
+    const d = await daniel({ strongCost: true });
+    const prior = await latest(d.candidateId);
+    const draft: ScorecardDraft = {
+      competencies: [
+        { competencyId: RETRIEVAL, rating: null, note: '', questions: [{ text: '', mark: 'not_asked' }] },
+        {
+          competencyId: COST,
+          rating: 'not_shown',
+          note: 'Could not explain the rollback',
+          questions: [{ text: '', mark: null }],
+        },
+      ],
+      recommendation: null,
+    };
+    await submit(d.interviewId, await prepared(d.interviewId, draft));
+    expect(
+      await admin.execute(sql`select prior_snapshot_id, competency_id, rating, prior_strength, outcome
+        from assessment.interview_outcome where scorecard_id = ${d.interviewId}`),
+    ).toEqual([
+      {
+        prior_snapshot_id: prior?.id,
+        competency_id: COST,
+        rating: 'not_shown',
+        prior_strength: 'strong',
+        outcome: 'contradicted',
+      },
     ]);
   });
 });

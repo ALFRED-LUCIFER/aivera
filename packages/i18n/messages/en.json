@@ -755,6 +755,7 @@
       "approvals": "Approvals",
       "catalogue": "Catalogue",
       "audit": "Audit log",
+      "quality": "Scoring quality",
       "requests": "Requests",
       "subscriptions": "Subscriptions",
       "deletions": "Deletions"
@@ -1174,6 +1175,56 @@
         "doneOff": "Approval is off.",
         "hint": "At least 10 characters. Recorded in the platform audit log."
       }
+    },
+    "quality": {
+      "title": "Scoring quality",
+      "description": "Whether recruiters find Credalent's AI output helpful, and whether interviews bear out the evidence before them. The last 30 days, all workspaces. Counts and rates only, and nothing here changes a score.",
+      "loading": "Loading scoring quality…",
+      "error": "We could not load scoring quality. Try again.",
+      "retry": "Try again",
+      "tiles": "AI quality signals",
+      "helpful": "Helpful",
+      "helpfulDetail": "of rated AI output",
+      "corrected": "Corrected",
+      "correctedDetail": "always with a reason code",
+      "confirming": "Interviews confirming prior evidence",
+      "confirmingDetail": "confirmed out of confirmed and contradicted",
+      "percent": "{value}%",
+      "observed": "Observed",
+      "notAvailable": "Not yet available",
+      "tooFew": "Too few to show",
+      "versions": {
+        "title": "By prompt version",
+        "intro": "Each AI output is counted under the prompt version and deployment that wrote it.",
+        "caption": "AI feedback by prompt version and deployment",
+        "empty": "No AI output has been rated yet.",
+        "noModel": "Scoring rules (no AI)",
+        "noDeployment": "None",
+        "columns": {
+          "version": "Prompt version",
+          "deployment": "Deployment",
+          "count": "Rated",
+          "helpful": "Helpful",
+          "notHelpful": "Not helpful",
+          "corrected": "Corrected",
+          "reasons": "Corrected, by reason code"
+        }
+      },
+      "workspaces": {
+        "title": "By workspace",
+        "intro": "A workspace with fewer than 5 signals shows no numbers, so no single recruiter can be singled out.",
+        "caption": "AI quality signals by workspace",
+        "empty": "No workspaces yet.",
+        "columns": {
+          "workspace": "Workspace",
+          "signals": "Signals",
+          "helpful": "Helpful",
+          "corrected": "Corrected",
+          "confirming": "Interviews confirming"
+        }
+      },
+      "reasonCount": "{reason}: {count}",
+      "noReasons": "None"
     },
     "audit": {
       "title": "Audit log",

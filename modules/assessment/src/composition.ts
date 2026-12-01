@@ -1,6 +1,7 @@
 // Builds the assessment module for an app (ADR-002: only apps import this).
 import type { AuditContract } from '@credalent/audit';
-import type { Tx } from '@credalent/db';
+import type { Db, Tx } from '@credalent/db';
+import { withWorkspace } from '@credalent/db/with-workspace';
 import type { Handler } from '@credalent/db/consumer';
 import { uuidv7 } from '@credalent/db/uuidv7';
 import { ContradictionResolvedV1, EvidenceMappedV1, EvidenceRecordedV1 } from '@credalent/evidence';
@@ -13,8 +14,9 @@ import { questionUseCases, type QuestionPorts } from './application/questions.ts
 import { scoreChangeUseCases, type ScoreChangePorts } from './application/scoreChange.ts';
 import { tradeoffUseCases, type TradeoffPorts } from './application/tradeoffs.ts';
 import { assessForJob, type WorkerPorts } from './application/worker.ts';
-import type { AssessmentContract } from './contracts/index.ts';
+import type { AssessmentContract, QualitySignals } from './contracts/index.ts';
 import { feedbackStore } from './infrastructure/feedback.ts';
+import { qualityCounts } from './infrastructure/quality.ts';
 import { assessmentStore, explanationStore, questionStore } from './infrastructure/repository.ts';
 import { inbox } from './infrastructure/schema.ts';
 
@@ -123,6 +125,13 @@ export function createAssessment(
  */
 export const readAssessmentAsSystem = (tx: Tx, workspaceId: string, id: string) =>
   assessmentStore(tx).byId(workspaceId, id);
+
+/** The operator console's AI quality read (AIV-P1-127) on the app's pool: one workspace-scoped transaction per call. */
+export function createQualitySignals(db: Db): QualitySignals {
+  return {
+    countsFor: (workspaceId, since) => withWorkspace(db, workspaceId, (tx) => qualityCounts(tx, workspaceId, since)),
+  };
+}
 
 /** Who applied to what, read in the worker's transaction (the intake module's `createApplicationReads`). */
 type ApplicationsPort = {

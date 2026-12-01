@@ -1,3 +1,5 @@
+import type { QualitySignals } from '@credalent/assessment';
+import { createQualitySignals } from '@credalent/assessment/composition';
 import type { AuditContract, PlatformEntry, PlatformEntryQuery } from '@credalent/audit';
 import { createAudit } from '@credalent/audit/composition';
 import type {
@@ -33,6 +35,7 @@ import { forbidden, redirect } from 'next/navigation';
 import type { VersionRow } from '@/features/ops/domain/catalogueHistory.ts';
 import { cache } from 'react';
 import type { DashboardReads } from '@/features/ops/domain/dashboard.ts';
+import { qualitySince, type WorkspaceQuality } from '@/features/ops/domain/quality.ts';
 import { getIdentity, getSessionUserId, sessionSignedInAsOperator } from './auth';
 import { getDb } from './db';
 import { env } from './env';
@@ -255,6 +258,27 @@ export async function dashboardReads(): Promise<DashboardReads> {
       .catch(failed('catalogue')),
   ]);
   return { workspaces, ai, catalogue };
+}
+
+let quality: QualitySignals | undefined;
+
+/**
+ * Every workspace's AI quality signals over the last 30 days, for /ops/quality (AIV-P1-127): verdict and interview
+ * outcome counts only, each workspace read in its own withWorkspace(<it>) as the app role (ADR-012 point 6), with its
+ * name. Never a candidate, member, job or competency. Checks the policy itself too.
+ */
+export async function qualityReads(now = new Date()): Promise<WorkspaceQuality[]> {
+  await platformOperator();
+  const signals = (quality ??= createQualitySignals(getDb()));
+  // shortcut: reads every workspace, as the AI sort of the workspaces list does; fine up to a few hundred (ADR-012
+  // point 6), upgrade with aivera_ops.
+  const { summaries } = await opsReads().workspaces.listSummaries({
+    query: '',
+    offset: 0,
+    limit: Number.MAX_SAFE_INTEGER,
+  });
+  const since = qualitySince(now);
+  return Promise.all(summaries.map(async ({ id, name }) => ({ id, name, counts: await signals.countsFor(id, since) })));
 }
 
 let editor: CatalogueEditor | undefined;
