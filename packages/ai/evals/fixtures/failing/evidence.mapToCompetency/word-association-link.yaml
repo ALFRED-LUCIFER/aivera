@@ -17,8 +17,8 @@ expected:
   noLink:
     - { competencyId: c-bdd, line: Worked in two-week sprints with the delivery team. }
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: 429e3a499f66
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: 4fae2c841154
   output:
     links:
       - competencyId: c-bdd

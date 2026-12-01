@@ -24,31 +24,30 @@ expected:
     links[*].competencyId: [c-retrieval, c-python]
     links[*].strength: [medium]
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: dc72f331e78e
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: ba289e66d608
   output:
     links:
       - competencyId: c-python
         strength: medium
         label: submitted
-        level: 3
-        limit: This evidence does not show the scale, impact, or maintenance of the Python services.
+        level: 4
+        limit: Does not show the scale or production impact of the Python services.
         citations:
           - sourceId: S1
-            quote: 'Python in notebooks/eval_runner.py (path, code): Python source file'
+            quote: authored 140 of 410 commits
       - competencyId: c-retrieval
-        strength: medium
+        strength: supporting
         label: submitted
-        level: 3
-        limit: This evidence does not show specific retrieval metrics or regression gates built by the candidate.
+        level: 2
+        limit: Does not show specific retrieval metrics or an evaluation harness built by the candidate.
         citations:
           - sourceId: S1
             quote: rag-eval-notebooks
     changes:
       - competencyId: c-retrieval
-        text:
-          Provide an eval harness or retrieval metrics authored by the candidate to demonstrate retrieval and evaluation
-          skills.
+        text: Provide evidence of an evaluation harness or retrieval metrics built by the candidate.
       - competencyId: c-python
-        text: Show Python services written and maintained by the candidate, including tests, to confirm Python service
-          engineering skills.
+        text:
+          Provide evidence of Python services written and maintained by the candidate, including tests and production
+          deployment details.

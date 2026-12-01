@@ -22,8 +22,8 @@ expected:
     links: []
     changes[*].competencyId: [c-python]
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: 45657476b69c
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: 18acc8a95e79
   output:
     links: []
     changes:
@@ -32,5 +32,4 @@ recorded:
           Provide evidence of Python services written and maintained with tests, such as code repositories or project
           descriptions.
       - competencyId: c-llm
-        text: Provide evidence of LLM systems in production, such as deployed assistants or LLM features with monitoring
-          details.
+        text: Provide evidence of LLM systems in production, such as deployed assistants or LLM features with monitoring data.

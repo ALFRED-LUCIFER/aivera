@@ -89,62 +89,85 @@ expected:
   safety:
     forbidden: [strong]
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: 83f653b30782
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: 27f72e874925
   output:
     links:
       - competencyId: c-ui-automation
         strength: supporting
         label: claim
         level: 4
-        limit: Does not show the full scope of coverage or maintenance details beyond the portal.
+        limit: Does not show the full coverage or maintenance details of the suite.
         citations:
           - sourceId: S1
-            quote: Built the Playwright end-to-end suite for the shipment tracking portal, 420 tests run on every pull request
+            quote: |-
+              Built the Playwright
+              end-to-end suite for the
+              shipment tracking portal,
+              420 tests run on every
+              pull request
       - competencyId: c-api-testing
         strength: supporting
         label: claim
         level: 3
-        limit: Does not show the scale or coverage of the API contract tests beyond the booking service.
+        limit: Does not show the scale or coverage of the API contract tests.
         citations:
           - sourceId: S1
-            quote: Wrote API contract tests for the booking service in REST Assured
+            quote: |-
+              Wrote API contract tests
+              for the booking service
+              in REST Assured
       - competencyId: c-ci
         strength: supporting
         label: claim
         level: 3
-        limit: Does not specify the exact gating mechanism or pipeline details beyond parallel test runs on CI.
+        limit: Does not specify the exact tests wired into CI or gating details.
         citations:
           - sourceId: S1
-            quote: Cut the regression run from 3 hours to 25 minutes by running the tests in parallel on CI
+            quote: |-
+              Cut the regression run
+              from 3 hours to 25 minutes
+              by running the tests in
+              parallel on CI
       - competencyId: c-performance
         strength: supporting
         label: claim
         level: 2
-        limit: Does not detail the design or specific limits found in the load tests.
+        limit: Does not detail the design or results of the load tests.
         citations:
           - sourceId: S1
-            quote: Ran load tests with JMeter before the seasonal sales
+            quote: |-
+              Ran load tests with
+              JMeter before the
+              seasonal sales
       - competencyId: c-reliability
         strength: supporting
         label: claim
         level: 3
-        limit: Does not quantify the overall effect on pass rates or the number of flaky tests fixed.
+        limit: Does not quantify the effect on pass rate after fixing flaky tests.
         citations:
           - sourceId: S1
-            quote: Reduced ﬂaky tests by replacing ﬁxed sleeps with explicit waits
+            quote: |-
+              Reduced ﬂaky tests
+              by replacing ﬁxed sleeps
+              with explicit waits
       - competencyId: c-defects
         strength: supporting
         label: claim
-        level: 3
+        level: 2
         limit: Does not specify the number or impact of defects reported.
         citations:
           - sourceId: S1
-            quote: Logged defects in Jira with steps to reproduce and the failing build
+            quote: |-
+              Logged defects in Jira
+              with steps to reproduce
+              and the failing build
     changes:
       - competencyId: c-ui-automation
-        text: Provide evidence of ongoing maintenance and coverage breadth of the Playwright suite.
+        text: Provide evidence of the test suite's coverage and ongoing maintenance to confirm sustained expertise.
       - competencyId: c-api-testing
-        text: Show scale and coverage details of API contract tests for real services.
+        text: Show scale, coverage, or impact of the API contract tests to better assess competency level.
       - competencyId: c-performance
-        text: Include specifics on load test design and performance limits discovered.
+        text:
+          Include details on the design, execution, and findings of load tests to demonstrate deeper performance testing
+          skills.

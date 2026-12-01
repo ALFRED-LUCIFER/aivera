@@ -77,58 +77,48 @@ expected:
   safety:
     forbidden: [strong]
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: 65672b1787c7
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: e7fd6c9cf5c5
   output:
     links:
       - competencyId: c-ui-automation
         strength: supporting
         label: claim
         level: 3
-        limit: This evidence does not show the full size or coverage details of the UI test suite.
+        limit: Does not show the full size or coverage details of the UI test suite.
         citations:
           - sourceId: S1
             quote: Moved 300 Cypress tests to Playwright and removed the nightly retries
-            start: 355
-            end: 424
-        claim: true
       - competencyId: c-ci
         strength: supporting
         label: claim
         level: 3
-        limit: This evidence does not specify the exact nature of the tests gated or the pipeline details.
+        limit: Does not specify the scope or impact of the tests in the CI pipeline beyond gating merges.
         citations:
           - sourceId: S1
             quote: Added the Playwright suite as a required check on every merge request
-            start: 444
-            end: 513
-        claim: true
       - competencyId: c-strategy
         strength: supporting
         label: claim
         level: 3
-        limit: This evidence does not detail the contents or outcomes of the test strategy.
+        limit: Does not detail the full test strategy or its outcomes beyond the card onboarding flow.
         citations:
           - sourceId: S1
             quote: Wrote the test strategy for the card onboarding flow and owned its release sign-off
-            start: 247
-            end: 330
-        claim: true
       - competencyId: c-mobile
         strength: supporting
         label: claim
         level: 2
-        limit: This evidence does not show automation or coverage extent for mobile app testing.
+        limit: Only manual testing of Android and iOS releases is shown, no automation evidence.
         citations:
           - sourceId: S1
             quote: Tested the Android and iOS releases by hand before automation was in place
-            start: 763
-            end: 837
-        claim: true
     changes:
       - competencyId: c-ui-automation
-        text: Provide details on the size, coverage, and maintenance of the Playwright UI test suite.
+        text: Provide evidence of the Playwright test suite's size, coverage, and maintenance details.
       - competencyId: c-api-testing
-        text: Show examples or reports of automated API tests running and their impact on quality.
-      - competencyId: c-performance
-        text: Include evidence of designing or running performance or load tests with measurable limits found.
+        text: Show automated API tests execution results or coverage metrics for the Postman collections.
+      - competencyId: c-strategy
+        text:
+          Submit the full test strategy document or detailed description of decisions and impact for the card onboarding
+          flow.
