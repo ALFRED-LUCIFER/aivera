@@ -18,7 +18,7 @@ export function useFeedbackController(services: Pick<typeof actions, 'recordFeed
 
   const send = async (target: FeedbackTarget, verdict: 'helpful' | AskedVerdict, reasonCode: string | null) => {
     const key = keyOf(target);
-    patch(key, { pending: true, failed: false });
+    patch(key, { pending: true, failed: false, recorded: false });
     // A throw (the network) reads as a failure, never the error page.
     const result = await services
       .recordFeedback({ ...target, verdict, reasonCode })

@@ -59,6 +59,8 @@ export type FeedbackPorts = Pick<Ports, 'storeFor' | 'authorize' | 'candidateJob
 export function feedbackUseCases(ports: FeedbackPorts) {
   const { storeFor, authorize, candidateJob, explanationsFor, feedbackFor, proposalOf, auditFeedback } = ports;
 
+  // shortcut: the deployment recorded is the task's current one, not stored with the output; store it with the output
+  // if a task ever moves deployment.
   const subjectOf = async (ctx: WorkspaceContext, kind: SubjectKind, id: string): Promise<Subject | null> => {
     if (kind === 'proposed_change') {
       const [summaryId = '', competencyId = ''] = id.split(':');

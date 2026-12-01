@@ -324,9 +324,12 @@ describe('Scenario: Only people on the job can record feedback', () => {
   // SAFETY: mutation check: dropped the grant check (`grants.covers`) in workspaces authorize and passed the subject's
   // job as the resource in place of `candidateJob`'s (which row-level security also hides) -> this test failed
   it('a hiring owner without the job grant is refused; one granted the job records', async () => {
+    const [count, audits] = [(await rows()).length, await feedbackAudits()];
     await expect(
       record(KARIM, { subjectKind: 'explanation', subjectId: resultId, verdict: 'helpful' }),
     ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await rows()).toHaveLength(count);
+    expect(await feedbackAudits()).toBe(audits);
     await expect(
       record(HASSAN, { subjectKind: 'explanation', subjectId: resultId, verdict: 'helpful' }),
     ).resolves.toEqual({ feedbackId: expect.any(String) });

@@ -41,4 +41,18 @@ describe('useFeedbackController', () => {
     await waitFor(() => expect(result.current(WHY).failed).toBe(true));
     expect(result.current(WHY)).toMatchObject({ asking: 'corrected', reason: 'unclear', recorded: false });
   });
+
+  // SAFETY: mutation check: kept `recorded` while sending again -> this test failed (thanks and the error together)
+  it('a second verdict that fails clears the earlier thanks', async () => {
+    const recordFeedback = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: false, error: 'failed' });
+    const { result } = renderHook(() => useFeedbackController({ recordFeedback }));
+    act(() => result.current(RANK).onHelpful());
+    await waitFor(() => expect(result.current(RANK).recorded).toBe(true));
+    act(() => result.current(RANK).onHelpful());
+    await waitFor(() => expect(result.current(RANK).failed).toBe(true));
+    expect(result.current(RANK).recorded).toBe(false);
+  });
 });

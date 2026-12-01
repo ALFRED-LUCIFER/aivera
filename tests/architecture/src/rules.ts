@@ -112,10 +112,10 @@ const CANDIDATES_IMPORT = /['"]@credalent\/candidates(?:\/[^'"]*)?['"]/;
 const NOTES_CALL = /\.(?:listNotes|addNote|deleteNote)\(/;
 const RESOLVE_CALL = /\b(?:resolveActiveWorkspace|listOwnMemberships)\(/;
 // AIV-P1-126: AI feedback never feeds a score or rank. In the assessment module (which owns the ranking and every
-// assessment event) only the schema and the feedback and quality files name the table; no other module can read
+// assessment event) only its schema and feedback files name the table; no other module can read
 // another's tables (tables-boundary).
 const AI_FEEDBACK = /\baiFeedback\b|assessment"?\."?ai_feedback\b/;
-const FEEDBACK_FILE = /[/\\](?:schema|[^/\\]*(?:feedback|quality)[^/\\]*)\.ts$/i;
+const FEEDBACK_FILE = /[/\\]src[/\\](?:infrastructure[/\\](?:schema|feedback)|application[/\\]feedback)\.ts$/;
 const WORKSPACES_FILE = (file: string, name: string) =>
   new RegExp(`modules[/\\\\]workspaces[/\\\\]src[/\\\\]${name.replace('/', '[/\\\\]')}\\.ts$`).test(file);
 const SKIP = new Set(['node_modules', '.next', 'dist', 'coverage', '.turbo', 'fixtures', '.venv']);
@@ -263,7 +263,7 @@ export function findViolations(root: string): Violation[] {
             rule: 'feedback-not-ranking',
             file: rel,
             detail:
-              'only the feedback and quality files of the assessment module read AI feedback; nothing that scores or ranks does (AIV-P1-126)',
+              'only the feedback files of the assessment module read AI feedback; nothing that scores or ranks does (AIV-P1-126)',
           });
         if (
           ((unit === 'modules/assessment' || unit === 'packages/ai') &&
