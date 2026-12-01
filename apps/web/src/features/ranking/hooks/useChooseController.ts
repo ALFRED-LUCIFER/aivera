@@ -47,8 +47,8 @@ export function useChooseController(
       setDone(result.chosen);
       // Or the next bulk action would start from the rows just confirmed (AGENTS.md 1.5).
       clearSelection();
-      // No router.refresh(): the action's revalidatePath already streams the new page back, and a refresh started beside
-      // it held that stream up for seconds, so the chosen stage showed late (AIV-P1-171).
+      // No router.refresh(): the action's revalidatePath returns the new page, and a refresh beside it
+      // delayed that (AIV-P1-171).
     },
     onCancel: () => setIds(null),
   };

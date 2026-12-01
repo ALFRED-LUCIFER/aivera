@@ -8,7 +8,7 @@ import { createCandidateJobResolver, createIntake } from '@credalent/intake/comp
 import type { Competency } from '@credalent/jobs';
 import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
 import { createWorkspaces } from '@credalent/workspaces/composition';
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { sql } from 'drizzle-orm';
 import { receiveConfirmed } from '../confirmedBatch.ts';
 import { databaseUrl } from '../playwright.config.ts';
@@ -140,6 +140,26 @@ const interviewsTab = () => `/app/jobs/${jobId}/interviews`;
 async function openProfile(page: Page, name: string) {
   await page.goto(profilePath(name));
   await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+}
+
+/**
+ * Starts counting fetches of the open page's server render (prefetches aside); the returned function stops and lists
+ * them. A confirm renders the page once, in its action's own response: a router.refresh() beside it rendered it twice
+ * at once and, on a loaded CI shard, showed the change after 5 s (AIV-P1-171).
+ */
+function watchRenders(page: Page) {
+  const path = new URL(page.url()).pathname;
+  const renders: string[] = [];
+  const onRequest = (request: Request) => {
+    const headers = request.headers();
+    const render = request.method() === 'GET' && headers['rsc'] && !headers['next-router-prefetch'];
+    if (render && new URL(request.url()).pathname === path) renders.push(request.url());
+  };
+  page.on('request', onRequest);
+  return () => {
+    page.off('request', onRequest);
+    return renders;
+  };
 }
 
 /** Rows of this spec's workspace, read as the application role under row-level security. */
@@ -338,22 +358,16 @@ test('Scenario: "Start interview" from the profile opens the scorecard', async (
     await page.getByRole('button', { name: 'Choose for interview' }).click({ timeout: 1000 });
     await expect(preview(page)).toBeVisible({ timeout: 1000 });
   }).toPass();
-  // The confirm renders her profile once, in the action's own response: a refresh beside it rendered the page twice at
-  // once and, on a loaded CI shard, showed "Start interview" after 5 s (AIV-P1-171).
   // SAFETY: mutation check: router.refresh() put back in useChooseController's onConfirm -> this test failed
-  const profile = new URL(page.url()).pathname;
-  const renders: string[] = [];
-  page.on('request', (request) => {
-    if (request.method() === 'GET' && request.headers()['rsc'] && new URL(request.url()).pathname === profile)
-      renders.push(request.url());
-  });
+  const renders = watchRenders(page);
   await preview(page).getByRole('button', { name: 'Choose 1 for interview' }).click();
   const start = page.getByRole('button', { name: 'Start interview' });
   await expect(start).toBeVisible();
-  expect(renders).toEqual([]);
   await start.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Round 1 scorecard: Priya Nair' })).toBeVisible();
+  // Read once the scorecard shows, so a refresh sent any time after the confirm is counted.
+  expect(renders()).toEqual([]);
   // Started: her profile now offers the scorecard itself.
   await openProfile(page, 'Priya Nair');
   await expect(page.getByRole('link', { name: 'Open scorecard' })).toHaveAttribute(
@@ -372,6 +386,8 @@ test('Scenario: Once chosen, "Add to decision pack" from the profile, after a pr
   await expect(preview(page).getByRole('heading')).toHaveText('Preview: add 1 candidate to a decision pack');
   await expect(preview(page)).toContainText('Nothing changes until you confirm.');
   await preview(page).getByRole('textbox', { name: 'Pack name' }).fill('Round 2 shortlist');
+  // SAFETY: mutation check: router.refresh() put back in usePackController's onConfirm -> this test failed
+  const renders = watchRenders(page);
   await preview(page).getByRole('button', { name: 'Add 1 to the pack' }).click();
   await expect(page.getByText('1 candidate added to Round 2 shortlist.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open the pack' })).toHaveAttribute(
@@ -380,6 +396,7 @@ test('Scenario: Once chosen, "Add to decision pack" from the profile, after a pr
   );
   // In a pack: nothing left to choose or add, so no primary button.
   await expect(page.getByRole('button', { name: /^(Add to decision pack|Choose for interview)$/ })).toHaveCount(0);
+  expect(renders()).toEqual([]);
 });
 
 for (const theme of themes) {
