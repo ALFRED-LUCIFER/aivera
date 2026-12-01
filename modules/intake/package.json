@@ -18,7 +18,7 @@
     "@credalent/jobs": "workspace:*",
     "@credalent/workspaces": "workspace:*",
     "drizzle-orm": "0.45.4",
-    "read-excel-file": "9.3.12",
+    "read-excel-file": "9.3.17",
     "zod": "4.6.7"
   },
   "devDependencies": {
