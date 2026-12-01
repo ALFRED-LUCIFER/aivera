@@ -5,7 +5,7 @@ import { hiddenText, mergeNotes, pageSpan, type CvLayout, type SourceNote } from
 import { DOCUMENT_PURPOSES, documentItems, isDocument, type DocumentReadStatus } from '../domain/document.ts';
 import { checkSource, type EvidenceItem, type EvidenceSource } from '../domain/evidence.ts';
 import { fingerprintText } from '../domain/fingerprint.ts';
-import { DocumentUnreadable, type CvParseStore, type ParsePorts } from './cvParse.ts';
+import { DocumentUnreadable, parseOutcome, type CvParseStore, type ParsePorts } from './cvParse.ts';
 import { flagCrossApplicantCopies, type Ports } from './evidence.ts';
 
 export type DocumentRead = { workspaceId: string; sourceId: string; candidateId: string; status: DocumentReadStatus };
@@ -130,8 +130,10 @@ export async function readDocument(
   // SAFETY: bytes only once the files module settled the file clean; a file in quarantine or infected is never read.
   const file = await ports.readCleanFile(tx, workspaceId, fileId);
   if (file === 'pending') return null;
-  const end = async (status: 'unreadable') =>
-    (await store.finish(workspaceId, sourceId, status)) ? { status, notes: 0 } : null;
+  const end = async (status: 'unreadable') => {
+    parseOutcome('unreadable');
+    return (await store.finish(workspaceId, sourceId, status)) ? { status, notes: 0 } : null;
+  };
   // Infected, rejected or missing, even when FileRejected.v1 ran before this read was requested.
   if (file === 'rejected') return end('unreadable');
 
@@ -145,6 +147,7 @@ export async function readDocument(
   }
   if (!layout.content.trim()) return end('unreadable');
   if (!(await store.finish(workspaceId, sourceId, 'read'))) return null;
+  parseOutcome('ok');
 
   const flagged = mergeNotes(detectUnusualContent(layout.content), hiddenText(layout));
   const createdAt = ports.now();

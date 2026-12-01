@@ -300,3 +300,24 @@ describe('Scenario: Every item names its environment (AIV-P1-124)', () => {
     );
   });
 });
+
+describe('Scenario Outline: A value outside its list never leaves the process (AIV-P1-125)', () => {
+  // SAFETY: mutation check: credalent.ai.outcome moved back to ALLOWED (any string) -> the "Sara Al Qahtani's CV" case failed
+  // SAFETY: mutation check: credalent.worker.queue moved to ALLOWED (any string) -> the sara@example.com case failed
+  it.each([
+    ['credalent.ai.outcome', 'citation_rejected', 'citation_rejected'],
+    ['credalent.ai.outcome', "Sara Al Qahtani's CV", REDACTED],
+    ['credalent.evidence.parse_outcome', 'unreadable', 'unreadable'],
+    ['credalent.evidence.parse_outcome', 'Sara Al Qahtani', REDACTED],
+    ['credalent.worker.queue', 'evidence', 'evidence'],
+    ['credalent.worker.queue', 'sara@example.com', REDACTED],
+  ])('%s = %j exports as %j', (key, value, exported) => {
+    expect(exportSpan({ [key]: value })?.attributes[key]).toBe(exported);
+  });
+
+  it('queue lag is a number and passes', () => {
+    expect(exportSpan({ 'credalent.worker.lag_ms': 1200 } as unknown as Record<string, string>)?.attributes).toEqual({
+      'credalent.worker.lag_ms': 1200,
+    });
+  });
+});

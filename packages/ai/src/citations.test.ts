@@ -15,7 +15,15 @@ import {
   UncitedOutput,
   type Source,
 } from './citations';
-import { createAiClient, memoryTokenBudget, UNTRUSTED_CONTENT_RULES } from './client';
+import {
+  BudgetExceeded,
+  createAiClient,
+  MAX_SOURCE_CHARS,
+  memoryTokenBudget,
+  recordFallback,
+  SourceTooLong,
+  UNTRUSTED_CONTENT_RULES,
+} from './client';
 import { draftCompetenciesSchema } from './prompts/jobs.draftCompetencies.ts';
 import { detectUnusualContent } from './untrusted';
 import { fakeProvider, type AiProvider } from './providers';
@@ -85,6 +93,8 @@ function answers(...outputs: unknown[]) {
   };
   const budget = memoryTokenBudget();
   const ai = createAiClient({ provider, budget, now: () => Date.parse('2026-11-18T09:00:00Z') });
+  // A budget already spent: the next call fails before the model is asked.
+  const spend = () => budget.add(workspaceId, '2026-11-18', 2_000_000);
   const run = (
     overrides: {
       promptVersion?: string;
@@ -92,6 +102,7 @@ function answers(...outputs: unknown[]) {
       sources?: Source[];
       dropInvalidCitations?: boolean;
       onDropped?: (count: number) => void;
+      jobId?: string;
     } = {},
   ) =>
     ai.generateStructured({
@@ -105,7 +116,7 @@ function answers(...outputs: unknown[]) {
       identifiers: { names: ['Sara Al Qahtani'], emails: [], phones: [] },
       ...overrides,
     });
-  return { run, prompts, budget };
+  return { run, prompts, budget, spend };
 }
 
 const statement = (citations: unknown, extra = {}) => ({
@@ -214,7 +225,7 @@ describe('Scenario: An uncited statement is rejected', () => {
     expect(prompts).toHaveLength(2);
     expect(await budget.spentToday(workspaceId, '2026-11-18')).toEqual({ spent: 240, limit: 2_000_000 });
     expect(structuredSpan()?.attributes).toMatchObject({
-      'credalent.ai.outcome': 'rejected',
+      'credalent.ai.outcome': 'citation_rejected',
       'credalent.ai.attempts': 2,
       'error.type': 'UncitedOutput',
     });
@@ -577,5 +588,63 @@ describe('schemaRules on the jobs.draftCompetencies schema', () => {
     expect(rulesOf(draft(Array.from({ length: 13 }, () => ({ ...competency, weight: 5 }))))).toEqual([
       'competencies:too_big',
     ]);
+  });
+});
+
+const jobId = '0193a7d0-0000-7000-8000-000000000001';
+const outcomeOf = () => structuredSpan()?.attributes['credalent.ai.outcome'];
+
+describe('Feature: Aggregate AI quality in telemetry (AIV-P1-125)', () => {
+  it('Scenario: Outcome rates per prompt version: an accepted call is ok, with its version, deployment, workspace and job', async () => {
+    await answers(statement([harness])).run({ jobId });
+    expect(structuredSpan()?.attributes).toMatchObject({
+      'credalent.ai.outcome': 'ok',
+      'credalent.ai.task': 'jobs.draftCompetencies',
+      'credalent.ai.template_version': 'test.strengths@1+citations@2+untrusted@1+retry@1',
+      'credalent.ai.deployment': 'gpt-main',
+      'workspace.id': workspaceId,
+      'job.id': jobId,
+    });
+    // The model call's span carries the ids too, so cost per workspace and job is a sum over spans.
+    const chat = spans.getFinishedSpans().find((span) => span.name.startsWith('ai chat'));
+    expect(chat?.attributes).toMatchObject({ 'workspace.id': workspaceId, 'job.id': jobId });
+    expect(chat?.attributes['credalent.ai.cost_usd_micros']).toBeTypeOf('number');
+  });
+
+  // SAFETY: mutation check: mapped every rejection to 'citation_rejected' -> this test failed
+  it('a broken citation is citation_rejected and a schema mismatch is schema_rejected', async () => {
+    await expect(answers(statement([]), statement([])).run()).rejects.toBeInstanceOf(UncitedOutput);
+    expect(outcomeOf()).toBe('citation_rejected');
+    await expect(answers('{"strengths": "none"}', '{"strengths": "none"}').run()).rejects.toBeInstanceOf(
+      SchemaMismatch,
+    );
+    expect(outcomeOf()).toBe('schema_rejected');
+  });
+
+  // SAFETY: mutation check: dropped the .catch that records the failed call's outcome -> this test failed
+  it('a call stopped by the budget still ends its structured span with an outcome', async () => {
+    const { run, spend } = answers(statement([harness]));
+    await spend();
+    await expect(run()).rejects.toBeInstanceOf(BudgetExceeded);
+    expect(outcomeOf()).toBe('budget_exceeded');
+  });
+
+  it('a source over the cap is counted as source_too_long, with nothing sent', async () => {
+    const { run, prompts } = answers(statement([harness]));
+    const long = { ...S2, text: 'x'.repeat(MAX_SOURCE_CHARS + 1) };
+    await expect(run({ sources: [long] })).rejects.toBeInstanceOf(SourceTooLong);
+    expect(prompts).toHaveLength(0);
+    expect(outcomeOf()).toBe('source_too_long');
+  });
+
+  it('Scenario: A fallback is counted: a template shown in place of the answer is a fallback span', async () => {
+    await recordFallback('assessment.explainRanking', workspaceId, jobId);
+    const fallback = spans.getFinishedSpans().findLast((span) => span.name.startsWith('ai fallback'));
+    expect(fallback?.attributes).toEqual({
+      'credalent.ai.task': 'assessment.explainRanking',
+      'credalent.ai.outcome': 'fallback',
+      'workspace.id': workspaceId,
+      'job.id': jobId,
+    });
   });
 });

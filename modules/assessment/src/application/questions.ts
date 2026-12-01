@@ -212,6 +212,7 @@ export function questionUseCases(ports: QuestionPorts) {
         const answer = await ports.ai.generateStructured({
           ...suggestQuestionsRequest(job, listed, [...sources, ...notes]),
           workspaceId: ctx.workspaceId,
+          jobId,
           identifiers: await ports.identifiersOf(ctx, candidateId),
         });
         gaps = storedGaps(

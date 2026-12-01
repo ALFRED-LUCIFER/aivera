@@ -1,0 +1,27 @@
+[
+  {
+    "title": "AI calls per task, prompt version and deployment: ok, schema-reject and citation-failure rates, p95 latency, tokens and cost, last 24 hours · observed",
+    "source": "appInsights",
+    "kql": "let usage = dependencies | where name startswith \"ai chat \" | summarize tokens = sum(itemCount * (toint(customDimensions[\"gen_ai.usage.input_tokens\"]) + toint(customDimensions[\"gen_ai.usage.output_tokens\"]))), cost_micros = sum(itemCount * todouble(customDimensions[\"credalent.ai.cost_usd_micros\"])) by operation_ParentId; dependencies | where name startswith \"ai structured \" | join kind=leftouter usage on $left.id == $right.operation_ParentId | extend outcome = tostring(customDimensions[\"credalent.ai.outcome\"]) | summarize calls = sum(itemCount), ok = sumif(itemCount, outcome == \"ok\"), schema_rejected = sumif(itemCount, outcome == \"schema_rejected\"), citation_rejected = sumif(itemCount, outcome == \"citation_rejected\"), p95_ms = percentilew(duration, itemCount, 95), tokens = sum(tokens), cost_usd = round(sum(cost_micros) / 1000000, 4) by task = tostring(customDimensions[\"credalent.ai.task\"]), template = tostring(customDimensions[\"credalent.ai.template_version\"]), deployment = tostring(customDimensions[\"credalent.ai.deployment\"]) | extend ok_percent = round(100.0 * ok / calls, 1), schema_rejected_percent = round(100.0 * schema_rejected / calls, 1), citation_failure_percent = round(100.0 * citation_rejected / calls, 1) | order by calls desc"
+  },
+  {
+    "title": "Fallback rate per task (a template shown in place of the AI answer), last 24 hours · observed",
+    "source": "appInsights",
+    "kql": "dependencies | where name startswith \"ai structured \" or name startswith \"ai fallback \" | summarize calls = sumif(itemCount, name startswith \"ai structured \"), fallbacks = sumif(itemCount, name startswith \"ai fallback \") by task = tostring(customDimensions[\"credalent.ai.task\"]) | extend fallback_percent = iff(calls == 0, real(null), round(100.0 * fallbacks / calls, 1)) | order by fallbacks desc"
+  },
+  {
+    "title": "AI tokens and cost per workspace and job id, this UTC day (map an id in the operator console) · observed",
+    "source": "appInsights",
+    "kql": "dependencies | where timestamp > startofday(now()) and (name startswith \"ai chat \" or name startswith \"ai embeddings \") | summarize tokens = sum(itemCount * (toint(customDimensions[\"gen_ai.usage.input_tokens\"]) + toint(customDimensions[\"gen_ai.usage.output_tokens\"]))), cost_usd = round(sum(itemCount * todouble(customDimensions[\"credalent.ai.cost_usd_micros\"])) / 1000000, 4) by workspace_id = tostring(customDimensions[\"workspace.id\"]), job_id = tostring(customDimensions[\"job.id\"]) | order by cost_usd desc"
+  },
+  {
+    "title": "CV parses and document reads by outcome, and the failure rate, last 24 hours · observed",
+    "source": "appInsights",
+    "kql": "dependencies | where name in (\"evidence cv parse\", \"evidence document read\") and isnotempty(tostring(customDimensions[\"credalent.evidence.parse_outcome\"])) | summarize parses = sum(itemCount), ok = sumif(itemCount, tostring(customDimensions[\"credalent.evidence.parse_outcome\"]) == \"ok\"), failed = sumif(itemCount, tostring(customDimensions[\"credalent.evidence.parse_outcome\"]) == \"failed\"), unreadable = sumif(itemCount, tostring(customDimensions[\"credalent.evidence.parse_outcome\"]) == \"unreadable\"), too_long = sumif(itemCount, tostring(customDimensions[\"credalent.evidence.parse_outcome\"]) == \"too_long\") by kind = name | extend failure_percent = round(100.0 * (parses - ok) / parses, 1)"
+  },
+  {
+    "title": "Worker queue lag p95 per queue, minutes, last 24 hours · observed",
+    "source": "appInsights",
+    "kql": "union requests, dependencies | where name startswith \"worker.handle \" | summarize messages = sum(itemCount), lag_p95_minutes = round(percentilew(todouble(customDimensions[\"credalent.worker.lag_ms\"]), itemCount, 95) / 60000, 1) by queue = tostring(customDimensions[\"credalent.worker.queue\"])"
+  }
+]

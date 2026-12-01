@@ -17,6 +17,8 @@ Every span and log from web and worker carries `deployment.environment` (`dev`, 
 
 One workbook per environment, "Credalent monitoring · `<env>`", in the resource group (portal: Monitor, Workbooks). Every tile is a count, rate, latency or percentage marked "observed": requests, 5xx rate and p95 latency per route, readiness answers, availability results per location, queue depth and dead letters per queue, database CPU, storage, connections and credits, ingestion against the daily cap, and spend against the budget.
 
+A second workbook per environment, "Credalent AI quality · `<env>`" (AIV-P1-125, tiles in `infra/monitoring/workbook-ai-quality.json`), shows the AI without any candidate data. Per task, prompt template version and deployment: calls, ok rate, schema-reject rate, citation-failure rate, p95 latency, tokens and cost. Also the fallback rate per task (a template shown in place of the answer), today's tokens and cost per workspace id and job id (map an id to a workspace in the operator console), CV parses and document reads by outcome, and queue lag p95 per queue. AI calls are `dependencies` named `ai structured <task>` (one per call, with `credalent.ai.outcome`), `ai chat <task>` (each model attempt, with tokens and `credalent.ai.cost_usd_micros`) and `ai fallback <task>`.
+
 ## The alerts
 
 All checks below are read-only and select ids and counts only. Set `RG=rg-credalent-nonprod` (or `rg-credalent-pilot`) and `ENV=dev|test|pilot`. KQL runs in the environment's Application Insights (`appi-credalent-$ENV`, Logs) unless it says the workspace.
@@ -64,6 +66,14 @@ At 100% the workspace stops ingesting until its daily reset hour (`az monitor lo
 1. What costs most: Cost Management, Cost analysis, grouped by resource, for the resource group (read-only).
 2. Did a replica count change: `az containerapp list -g $RG --query '[].{name:name, min:properties.template.scale.minReplicas}' -o table`
 3. AI spend: the operator console's AI budget page.
+
+### AI quality (AIV-P1-125): `alert-credalent-ai-schema-rejected-<env>`, `-ai-citation-rejected-`, `-ai-fallback-`, `-cv-parse-failed-`, `-queue-lag-`, `-ai-cost-`
+
+Every rate alert needs at least 20 calls (or parse attempts, or messages) in its window, so one call cannot fire it. The CV parse rate counts attempts: a delivery retried after a transient failure counts again. The AI service's own outcome lines go to the Container Apps console logs (`ContainerAppConsoleLogs_CL`), not to Application Insights, so these alerts and the workbook count the calls as `@credalent/ai` sees them. The alert names the task and prompt version, or the queue, and never a candidate, prompt or answer. Thresholds, owner to confirm: schema rejections above 10% of a task's calls over 1 hour; citation failures above 5%; fallbacks above 20%; CV parse failures above 10%; queue lag p95 above 10 minutes over 15 minutes; AI cost in one UTC day above `aiDailyCostUsd` ($2 by default; ADR-017 names no daily figure).
+
+1. Which version and outcome: `dependencies | where timestamp > ago(2h) and name startswith "ai structured " | summarize n = sum(itemCount) by tostring(customDimensions["credalent.ai.task"]), tostring(customDimensions["credalent.ai.template_version"]), tostring(customDimensions["credalent.ai.outcome"])`. A new version right before the rise points at the prompt change; run its eval set (`pnpm ai:eval`).
+2. Which rules a schema rejection broke (paths and codes only): `traces | where timestamp > ago(2h) and message == "ai schema mismatch" | summarize n = sum(itemCount) by tostring(customDimensions["credalent.ai.schema_rules"])`.
+3. Model health: `dependencies | where timestamp > ago(2h) and name startswith "ai chat " | summarize n = sum(itemCount) by tostring(customDimensions["credalent.ai.outcome"]), tostring(customDimensions["error.type"])`. For cost, the workbook's per-workspace tile names the ids; for queue lag, the dead-letter checks above and the worker's replica.
 
 ## Silencing a known window
 

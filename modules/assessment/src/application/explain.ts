@@ -1,5 +1,6 @@
 import {
   AiUnavailable,
+  recordFallback,
   BudgetExceeded,
   CANDIDATE_PLACEHOLDER,
   ContentFiltered,
@@ -140,6 +141,7 @@ export function explainUseCases(ports: ExplainPorts) {
             shown.map((s) => ({ id: s.id, kind: s.kind === 'facts' ? 'document' : KIND[s.kind], text: s.text })),
           ),
           workspaceId: ctx.workspaceId,
+          jobId,
           identifiers: await identifiersOf(ctx, candidateId),
         });
         const byId = new Map(shown.map((s) => [s.id, s]));
@@ -166,9 +168,13 @@ export function explainUseCases(ports: ExplainPorts) {
           { 'credalent.ai.task': 'assessment.explainRanking', 'error.type': (error as Error).name },
           'ranking explanation fell back to the template',
         );
+        await recordFallback('assessment.explainRanking', ctx.workspaceId, jobId);
         return template;
       }
-      if (statements.length === 0) return template;
+      if (statements.length === 0) {
+        await recordFallback('assessment.explainRanking', ctx.workspaceId, jobId);
+        return template;
+      }
       await cache.put({
         resultId: snapshot.id,
         promptVersion: EXPLAIN_RANKING_VERSION,

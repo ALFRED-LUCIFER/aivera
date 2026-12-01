@@ -1,12 +1,18 @@
 import { readFileSync } from 'node:fs';
-import { createAiClient, fakeProvider, memoryTokenBudget } from '@credalent/ai';
+import { createAiClient, fakeProvider, memoryTokenBudget, recordFallback } from '@credalent/ai';
 import type { EvidenceItemView } from '@credalent/evidence';
 import type { WorkspaceContext } from '@credalent/workspaces';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { assess } from '../domain/assess.ts';
 import { citationOf, factsOf } from '../domain/explain.ts';
 import type { Ports, StoredAssessment } from './assessment.ts';
 import { explainUseCases, type ExplainPorts, type ExplanationStore } from './explain.ts';
+
+// The fallback count goes to telemetry (AIV-P1-125); the span itself is checked in packages/ai citations.test.ts.
+vi.mock('@credalent/ai', async (original) => ({
+  ...(await original<typeof import('@credalent/ai')>()),
+  recordFallback: vi.fn(async () => {}),
+}));
 
 // Sara Al Qahtani (synthetic): the two heaviest competencies rest on checked repositories, two rest on claims.
 const JOB = 'job-sae';
@@ -415,9 +421,13 @@ describe('Scenario: A statement without a citation is dropped', () => {
 
 describe('Scenario: Model unavailable', () => {
   it('shows a template from the same facts, marked as not AI', async () => {
+    vi.mocked(recordFallback).mockClear();
     const { useCases } = setup(GOOD, { failure: 503 });
     const explained = await useCases.explainRanking(ctx, 'sara', JOB);
     expect(explained?.source).toBe('template');
+    // Scenario: A fallback is counted (AIV-P1-125).
+    // SAFETY: mutation check: removed recordFallback from explainRanking's catch -> this assertion failed
+    expect(recordFallback).toHaveBeenCalledExactlyOnceWith('assessment.explainRanking', ctx.workspaceId, JOB);
     expect(explained?.statements.map((s) => s.text)).toEqual([
       'Two competencies carrying 45% of the weight are backed by work that was independently checked.',
       'The cited work behind Retrieval and evaluation is llm-eval-harness.',
@@ -474,7 +484,11 @@ describe('Rule 1.6 wording is enforced in code, not only asked of the model', ()
     ['a claim checked', say('{claimNames} have been checked.')],
   ])('drops a statement saying %s, leaving the template', async (_, statement) => {
     const { useCases } = setup({ statements: [statement] }, { evidence });
+    vi.mocked(recordFallback).mockClear();
     expect((await useCases.explainRanking(ctx, 'sara', JOB))?.source).toBe('template');
+    // Every statement dropped is a fallback too (AIV-P1-125).
+    // SAFETY: mutation check: removed recordFallback from the statements.length === 0 branch -> this assertion failed
+    expect(recordFallback).toHaveBeenCalledExactlyOnceWith('assessment.explainRanking', ctx.workspaceId, JOB);
   });
 });
 

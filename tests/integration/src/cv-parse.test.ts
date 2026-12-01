@@ -163,6 +163,12 @@ const blobs: BlobStore = {
   delete: async (path) => void stored.delete(path),
 };
 const spans = new InMemorySpanExporter();
+/** The parse outcomes the CV parse spans carried, in order (AIV-P1-125). */
+const parseOutcomes = () =>
+  spans
+    .getFinishedSpans()
+    .filter((s) => s.name === 'evidence cv parse')
+    .map((s) => s.attributes['credalent.evidence.parse_outcome']);
 /** Every model the fake provider handed out, so a test can read the requests it was sent (AIV-P1-080). */
 const models: { doGenerateCalls: { prompt: unknown }[] }[] = [];
 
@@ -373,6 +379,12 @@ describe("Sara Al Qahtani's synthetic CV, parsed once it passed the malware scan
   it('Scenario: A CV statement becomes a cited claim ("CV, page 2", never above Supporting)', () => {
     expect(new Set(sara.settled)).toEqual(new Set(['complete']));
     expect(sara.view).toEqual({ status: 'parsed', notes: [] });
+    expect(saraTelemetry).toContainEqual(
+      expect.objectContaining({
+        name: 'evidence cv parse',
+        attributes: expect.objectContaining({ 'credalent.evidence.parse_outcome': 'ok' }),
+      }),
+    );
     const cost = sara.items.find((i) => i.excerpt === 'cut cost per request by 40%');
     expect(cost).toMatchObject({
       excerptSpan: 'page 2',
@@ -513,7 +525,10 @@ describe('Scenario: Extraction that cites text not in the CV is rejected', () =>
 
 describe('Scenario: An unreadable CV is reported, not guessed', () => {
   it('a scanned image with no readable text is marked "Could not be read automatically", with no item', async () => {
+    spans.reset();
     const { view, items } = await parse('Sneha Iyer', [[''], ['']], answer({}));
+    // Counted for the CV parse failure rate (AIV-P1-125).
+    expect(parseOutcomes()).toContain('unreadable');
     expect(view).toEqual({ status: 'unreadable', notes: [] });
     expect(en.evidence.cvStatus[view?.status ?? '']).toBe('Could not be read automatically');
     expect(items).toEqual([]);
@@ -578,7 +593,10 @@ describe('Scenario: Transient failures retry and then fail visibly', () => {
   // SAFETY: mutation check: wrote 'failed' on every failed delivery again (ignored `last`) -> this test failed (AIV-P1-134:
   // "No retry while a delivery is still due")
   it('Document Intelligence timing out is retried by the worker, then dead-lettered, and the source shows "We could not read this CV. Try again."', async () => {
+    spans.reset();
     const { candidateId, sourceId, view, settled } = await parse('Mark Reyes', 'unavailable', answer({}));
+    // A thrown read is counted as failed on its delivery (AIV-P1-125).
+    expect(parseOutcomes()).toContain('failed');
     // The first delivery backs off for a redelivery; while one is still due the parse reads "Reading the CV…" and
     // offers no retry (AIV-P1-134).
     expect(settled).toContain('abandon');
