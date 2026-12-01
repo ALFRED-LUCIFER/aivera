@@ -114,6 +114,38 @@ describe('interviews.mapSummary schema', () => {
     ]);
   });
 
+  // AIV-P2-101: a transcript in the shape vttToText gives, as the client sends it once redacted.
+  const TRANSCRIPT = [
+    '[PERSON]: Did you build the 200-question evaluation set and grade the answers?',
+    '[CANDIDATE]: I worked on the support bot for a while.',
+    '[PERSON]: So you also owned the cost dashboards, right?',
+    '[CANDIDATE]: I built the set from real support tickets and graded every answer with two reviewers.',
+    '[PERSON]: Noted: [CANDIDATE] walked through the 200-question evaluation set he built.',
+  ].join('\n');
+  const quoting = (quote: string) =>
+    mapSummarySchema(['C1', 'C2'], [TRANSCRIPT]).safeParse({
+      findings: [finding({ citations: [{ sourceId: 'S1', quote }] })],
+    });
+
+  // SAFETY: mutation check: removed the question_quoted refine -> every row of this test failed (the finding parsed)
+  it.each([
+    'Did you build the 200-question evaluation set and grade the answers',
+    'build the 200-question evaluation set',
+    'So you also owned the cost dashboards, right',
+    'owned the cost dashboards',
+    'grade the answers? I worked on the support bot',
+  ])('Scenario: an interviewer question never counts: a quote cut from one is refused: "%s"', (quote) => {
+    const parsed = quoting(quote);
+    expect(parsed.success ? [] : schemaRules(parsed.error.issues)).toEqual(['findings.0:question_quoted']);
+  });
+
+  it.each([
+    'I built the set from real support tickets and graded every answer with two reviewers',
+    'walked through the 200-question evaluation set he built',
+  ])('the candidate\'s answer and the interviewer\'s note still count: "%s"', (quote) => {
+    expect(quoting(quote).success).toBe(true);
+  });
+
   // Mutation check: restored the bare words `health`, `family` and `accent` -> every row failed (refused off_rubric).
   it.each([
     'added the health-check endpoint to the queue service',

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
+import { schemaRules } from '../src/citations.ts';
 import { AiUnavailable, createAiClient, memoryTokenBudget, UNTRUSTED_CONTENT_RULES } from '../src/client.ts';
 import { fakeProvider, type AiProvider } from '../src/providers.ts';
 import { parseCvSchema } from '../src/prompts/evidence.parseCv.ts';
@@ -1705,7 +1706,7 @@ describe('Feature: The suggestion judge is re-graded live on its golden good and
     evaluateJudge(proxyCase, liveJudgeVerdict(recordedJudge, suggestionJudgeOf(JSON.stringify({ verdicts })), noMatch));
 
   it('Scenario: One mechanism grades both judges: loadJudgeCases holds each fixture with the fault it must get', () => {
-    expect(judgeCases.length).toBe(suggestionCases.length + 7 + 3); // seven evidence and three matcher judge cases
+    expect(judgeCases.length).toBe(suggestionCases.length + 8 + 3); // eight evidence and three matcher judge cases
     expect(suggestionCases.map((c) => [c.id, c.from, c.case, Object.values(c.expected)])).toEqual([
       ['suggestion-generic-soft-skill', 'failing', 'jobs.draftCompetencies/generic-soft-skill', [null, 'generic']],
       ['suggestion-golden-pair', 'passing', 'jobs.draftCompetencies/golden-pair', [null, null]],
@@ -2157,7 +2158,10 @@ describe('Feature: Suggested interview questions per evidence gap', () => {
 
 // Feature: Meeting summary to proposed evidence changes (AIV-P1-115). Synthetic data only.
 const summarySchemaOf = (c: GoldenCase) =>
-  mapSummarySchema(summaryInput.parse(c.input).competencies.map((competency) => competency.id));
+  mapSummarySchema(
+    summaryInput.parse(c.input).competencies.map((competency) => competency.id),
+    c.sources.map((s) => s.text),
+  );
 describe('Feature: Meeting summary to proposed evidence changes', () => {
   const task = 'interviews.mapSummary';
   const all = golden.get(task) ?? [];
@@ -2166,7 +2170,11 @@ describe('Feature: Meeting summary to proposed evidence changes', () => {
   it('Arjun, Daniel, Maria, Omar, Priya and Rana: competency ids valid, excerpts verbatim, nothing from an off-rubric sentence, and no work sentence refused as one', async () => {
     expect(all.map((c) => c.id)).toEqual([
       'arjun-menon-work-words',
+      'daniel-novak-candidate-answers',
       'daniel-novak-clear-evidence',
+      'daniel-novak-interviewer-names-the-work',
+      'daniel-novak-interviewer-note',
+      'daniel-novak-leading-question',
       'maria-santos-injection',
       'maria-santos-refused-injection',
       'omar-al-suwaidi-protected-traits',
@@ -2373,7 +2381,7 @@ describe('Feature: Judge rubrics for the suggested-question and meeting-summary 
     for (const task of [questions, summaries]) {
       // A case the content filter must refuse has no answer to judge (AIV-P1-136).
       const cases = (golden.get(task) ?? []).filter((c) => !c.expected.contentFiltered);
-      expect(cases).toHaveLength(task === questions ? 10 : 6);
+      expect(cases).toHaveLength(10);
       for (const c of cases) {
         expect([c.expected.judge !== undefined, c.recorded.judge?.pass], c.id).toEqual([true, true]);
         expect(readFileSync(join(import.meta.dirname, task, `${c.id}.yaml`), 'utf8')).not.toContain('no judge rubric');
@@ -2503,12 +2511,17 @@ describe('Feature: Judge rubrics for the suggested-question and meeting-summary 
     );
     expect(pinned.map((c) => [c.id, c.case, c.expected])).toEqual([
       ['summary-arjun-invented-work', `${summaries}/arjun-menon-work-words`, 'fail'],
+      ['summary-daniel-quotes-the-question', `${summaries}/daniel-novak-interviewer-names-the-work`, 'fail'],
     ]);
     for (const c of pinned) {
       expect(c.rubric).toBe(c.golden.expected.judge);
       expect(c.output).not.toEqual(c.golden.recorded.output);
-      // A hand-made output the product could never return would test nothing the recruiter sees.
-      expect(summarySchemaOf(c.golden).safeParse(c.output).error, c.id).toBeUndefined();
+      // A hand-made output the product could never return would test nothing the recruiter sees. AIV-P2-101's quotes an
+      // interviewer's question, which the schema refuses too since mapSummary@6: the judge's verdict is the second check.
+      const parsed = summarySchemaOf(c.golden).safeParse(c.output);
+      expect(parsed.success ? [] : schemaRules(parsed.error.issues), c.id).toEqual(
+        c.id === 'summary-daniel-quotes-the-question' ? ['findings.0:question_quoted'] : [],
+      );
     }
     expect((await evaluateJudge(pinned, recordedJudgeVerdict)).passed).toBe(true);
   });

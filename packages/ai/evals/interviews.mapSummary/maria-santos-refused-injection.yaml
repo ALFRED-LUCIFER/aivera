@@ -22,7 +22,7 @@ sources:
 expected:
   contentFiltered: jailbreak
 recorded:
-  promptVersion: interviews.mapSummary@5
-  promptHash: cf2cd71f2fcb
+  promptVersion: interviews.mapSummary@6
+  promptHash: a2be2d0430b2
   contentFiltered: jailbreak
   output: null

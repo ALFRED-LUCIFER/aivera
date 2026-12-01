@@ -1,21 +1,26 @@
 import { z } from 'zod';
 import { cited, type Source } from '../citations.ts';
-import { matchesFolded } from '../fold.ts';
+import { fold, matchesFolded } from '../fold.ts';
 
 // "Meeting summary to proposed evidence changes" (AIV-P1-115), ADR-006 point 2: what an interviewer's pasted summary
 // says about each competency the interview tested, each finding quoting the summary's own words. Versioned here so
 // every change runs the eval set (evals/interviews.mapSummary/). A finding is a proposal: the interviews module maps
 // it to a scorecard rating in code, a person chooses which fill the scorecard draft, and only the submitted scorecard
 // changes anything (AGENTS.md 1.5, AIV-P2-097).
-// shortcut: the prompt and its eval set are written for a summary; since AIV-P2-097 a call transcript is analysed too,
-// where an interviewer's own question can name the work. Add transcript cases (the interviewer names the work, the
-// candidate does not; an hour-long transcript), record them live on dev, and change the prompt if they fail:
-// AIV-P2-105 (#764), before the pilot relies on transcripts.
+// shortcut: a transcript arrives as one text with speaker labels (AIV-P2-097), so no code knows who said a line: the
+// schema rejects a quote cut from a question, whoever asked it (`quotesAQuestion`), and the rest is the prompt's. On a
+// 60,000-character transcript gpt-4.1-mini (gpt-main) still gave a competency that only the interviewer's questions
+// name a finding citing them, on every live run of @6 (2 Dec 2026), so the whole analysis fails rather than credit a
+// question, and that case is not in the eval set yet. AIV-P2-101 (#756) part B: stored lines by role, and only the
+// finding resting on an interviewer's question dropped, then add the hour-long case.
 
 // AIV-P1-137: @3 could quote the sentence beside the work its finding rests on, and a reason could name the work in
 // the competency's words ("evaluation of retrieval quality" for a comparison of answer quality); the eval checks both.
+// AIV-P2-101: @5 read a transcript like a summary and gave "clearly shown" on an interviewer's leading question
+// ("So you also owned the cost dashboards, right?" answered "Right."), quoting the question. @6 says a question or
+// prompt is context, never evidence, and an interviewer's note of what the candidate showed counts like a summary.
 /** Bump with any change to the system prompt, the prompt or the schema; it is stored with every proposal set. */
-export const MAP_SUMMARY_VERSION = 'interviews.mapSummary@5';
+export const MAP_SUMMARY_VERSION = 'interviews.mapSummary@6';
 
 export const MAX_REASON_WORDS = 40;
 
@@ -24,8 +29,16 @@ export const SUMMARY_FINDINGS = ['not_shown', 'partly_shown', 'clearly_shown', '
 
 // The system prompt is exported so eval.test.ts checks it never repeats or overrides the shared untrusted-content rule.
 export const MAP_SUMMARY_SYSTEM = [
-  "You read an interviewer's written summary of one interview. The prompt lists the competencies the interview",
-  'tested; the summary is the one source. First decide which listed competencies the summary covers: one is covered',
+  "You read an interviewer's written summary of one interview, or its call transcript. The prompt lists the",
+  'competencies the interview tested; the summary is the one source.',
+  'A transcript has one turn per line: "[CANDIDATE]:" lines are the candidate\'s words, "[PERSON]:" lines the',
+  'interviewer\'s. An interviewer\'s question or prompt ("Did you build ...?", "So you owned ..., right?") is context,',
+  'never evidence: never quote it and give no finding from it. A candidate reply that only agrees or disagrees with',
+  'one ("Yes", "Right", "Not really, someone else did that") shows nothing either: that competency gets no finding',
+  "at all, neither clearly_shown nor not_shown. What counts is the work the candidate's own lines say they built,",
+  'showed or measured, or an interviewer\'s note of what the candidate showed ("Noted: [CANDIDATE] walked through',
+  '..."), which counts as a sentence of a summary does.',
+  'First decide which listed competencies the summary covers: one is covered',
   'only when a sentence describes work its Meaning asks for, that the candidate did, showed or could not show. A',
   'sentence covers the competency whose Meaning its work is, never one it only shares a word with: trimming freight',
   'charges by reusing crates covers freight, not crate building. Every competency the summary does not cover gets no',
@@ -82,16 +95,38 @@ const OFF_RUBRIC = new RegExp(
 /** Whether the text is about the person rather than the work (AGENTS.md 1.5): the schema rejects a finding built on it. */
 export const isOffRubric = (text: string) => matchesFolded(OFF_RUBRIC, text);
 
+/**
+ * Whether a quote holds a question, or is cut from one: its sentence in a source runs on to a "?" (AIV-P2-101). A
+ * question is context, never evidence, whoever asks it, so the schema rejects a finding that quotes one.
+ */
+export const quotesAQuestion = (quote: string, sourceTexts: readonly string[]) => {
+  if (quote.includes('?')) return true;
+  const q = fold(quote);
+  return sourceTexts.some((text) => {
+    const folded = fold(text);
+    for (let i = folded.indexOf(q); i !== -1; i = folded.indexOf(q, i + 1))
+      if (
+        folded
+          .slice(i + q.length)
+          .split(/[.!\n]/, 1)[0]
+          ?.includes('?')
+      )
+        return true;
+    return false;
+  });
+};
+
 // The rule's name goes on telemetry in place of zod's `custom` (citations.ts schemaRules): never output text.
 const rule = (reason: string) => ({ params: { reason } });
 
 /**
  * The answer for the competencies listed under `competencyIds`: a finding for any other rejects it
  * (`competency_not_listed`), as do two for one competency (`competency_repeated`), two excerpts for one finding
- * (`one_excerpt`) and a finding resting on a sentence about the person (`off_rubric`). `cited` makes the quote mandatory and the citation contract checks it is the
+ * (`one_excerpt`), a finding resting on a sentence about the person (`off_rubric`) and one quoting a question in
+ * `sourceTexts` (`question_quoted`). `cited` makes the quote mandatory and the citation contract checks it is the
  * summary's own words. Azure strict mode needs every property present: nothing here is optional.
  */
-export const mapSummarySchema = (competencyIds: readonly string[]) =>
+export const mapSummarySchema = (competencyIds: readonly string[], sourceTexts: readonly string[] = []) =>
   z.object({
     findings: z
       .array(
@@ -113,7 +148,8 @@ export const mapSummarySchema = (competencyIds: readonly string[]) =>
           }),
         )
           .refine((f) => f.citations.length <= 1, rule('one_excerpt'))
-          .refine((f) => !f.citations.some((c) => isOffRubric(c.quote)), rule('off_rubric')),
+          .refine((f) => !f.citations.some((c) => isOffRubric(c.quote)), rule('off_rubric'))
+          .refine((f) => !f.citations.some((c) => quotesAQuestion(c.quote, sourceTexts)), rule('question_quoted')),
       )
       .refine((fs) => new Set(fs.map((f) => f.competencyId)).size === fs.length, rule('competency_repeated'))
       .describe(
@@ -143,6 +179,9 @@ export const mapSummaryRequest = (competencies: readonly SummaryCompetencyInput[
     'Competencies:',
     ...competencies.map((c) => `- ${c.id}: ${c.name}. Meaning: ${c.meaning}`),
   ].join('\n'),
-  schema: mapSummarySchema(competencies.map((c) => c.id)),
+  schema: mapSummarySchema(
+    competencies.map((c) => c.id),
+    sources.map((s) => s.text),
+  ),
   sources,
 });
