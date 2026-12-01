@@ -105,6 +105,11 @@ const CODE_CATALOGUE =
 // after its read; this rule flags anyone else naming the setting, or calling it or resolveActiveWorkspace outside
 // composition.ts.
 const USER_SETTING = /app\.user_id/;
+// AIV-P1-208: team notes are not evidence. What scores (modules/assessment) and the AI package never import the candidates
+// contract that holds them; no file importing @credalent/ai calls a notes method (the worker's main wires both modules).
+const AI_IMPORT = /['"]@credalent\/ai(?:\/[^'"]*)?['"]/;
+const CANDIDATES_IMPORT = /['"]@credalent\/candidates(?:\/[^'"]*)?['"]/;
+const NOTES_CALL = /\.(?:listNotes|addNote|deleteNote)\(/;
 const RESOLVE_CALL = /\b(?:resolveActiveWorkspace|listOwnMemberships)\(/;
 const WORKSPACES_FILE = (file: string, name: string) =>
   new RegExp(`modules[/\\\\]workspaces[/\\\\]src[/\\\\]${name.replace('/', '[/\\\\]')}\\.ts$`).test(file);
@@ -247,6 +252,17 @@ export function findViolations(root: string): Violation[] {
             file: rel,
             detail:
               'app.user_id is set only by listOwnMemberships, which (with resolveActiveWorkspace) only composition.ts calls, in its own transaction (ADR-005 point 4)',
+          });
+        if (
+          ((unit === 'modules/assessment' || unit === 'packages/ai') &&
+            (CANDIDATES_IMPORT.test(text) || NOTES_CALL.test(text))) ||
+          (AI_IMPORT.test(text) && NOTES_CALL.test(text))
+        )
+          violations.push({
+            rule: 'notes-not-evidence',
+            file: rel,
+            detail:
+              'the assessment module and AI callers never import the candidates contract or read team notes (AIV-P1-208)',
           });
       }
 

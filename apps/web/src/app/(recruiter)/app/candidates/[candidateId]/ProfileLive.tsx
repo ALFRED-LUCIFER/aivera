@@ -48,6 +48,7 @@ export function ProfileLive({
   next,
   history,
   roles,
+  notes,
   children,
 }: {
   profile: ProfileData;
@@ -58,6 +59,8 @@ export function ProfileLive({
   next: ProfileNext;
   history: HistoryView | null;
   roles: RolesView | null;
+  /** "Notes" (AIV-P1-208), below the interview history. */
+  notes?: ReactNode;
   children?: ReactNode;
 }) {
   const t = useTranslations('ranking');
@@ -84,6 +87,7 @@ export function ProfileLive({
       linkCandidates={linkCandidates}
       history={history}
       roles={roles}
+      notes={notes}
       retry={retry}
       rename={profile.canRename ? rename : undefined}
       actions={{

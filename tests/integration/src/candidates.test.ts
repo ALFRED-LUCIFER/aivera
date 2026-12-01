@@ -96,6 +96,7 @@ describe('Migrations', () => {
       where t.schemaname = 'candidates' order by name`);
     expect([...tables]).toEqual([
       { name: 'merge', owner: 'aivera_migrator', rls: true, forced: true },
+      { name: 'note', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'outbox', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'person', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'person_identifier', owner: 'aivera_migrator', rls: true, forced: true },
