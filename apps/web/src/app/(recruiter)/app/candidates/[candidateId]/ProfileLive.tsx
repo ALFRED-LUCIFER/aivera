@@ -14,6 +14,7 @@ import { IN_PROGRESS } from '@/features/evidence-profile/domain/cvStatus.ts';
 import { EvidenceRequestPreview } from '@/features/evidence-requests/components/EvidenceRequestPreview.tsx';
 import { useEvidenceRequestController } from '@/features/evidence-requests/hooks/useEvidenceRequestController.ts';
 import type { ProfileData } from '@/features/evidence-profile/domain/profile.ts';
+import { useHashTarget } from '@/features/evidence-profile/hooks/useHashTarget.ts';
 import { useNameController } from '@/features/evidence-profile/hooks/useNameController.ts';
 import { scorecardHref } from '@/features/interviews/domain/interviews.ts';
 import { useStartController } from '@/features/interviews/hooks/useStartController.ts';
@@ -67,6 +68,7 @@ export function ProfileLive({
   const t = useTranslations('ranking');
   useLiveRefresh(profile.cv !== null && IN_PROGRESS.includes(profile.cv.state));
   const retry = useCvRetryController();
+  useHashTarget();
   const { jobId } = profile;
   const rows = next.row ? [next.row] : [];
   const choose = useChooseController({ jobId, rows }, t('choose.defaultReason'), nothing);
