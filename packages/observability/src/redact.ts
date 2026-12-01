@@ -45,7 +45,6 @@ const ALLOWED = [
   'credalent.ai.operation',
   'credalent.ai.task',
   'credalent.ai.deployment',
-  'credalent.ai.outcome',
   'credalent.ai.attempts',
   'credalent.ai.cost_usd_micros',
   // The prompt template's id and version, pattern-checked by the client (`jobs.draftCompetencies@1+citations@2+untrusted@1`); not
@@ -85,6 +84,8 @@ const ALLOWED = [
   'credalent.catalogue.version',
   'credalent.catalogue.eval_tokens',
   'credalent.catalogue.eval_failed_cases',
+  // Enqueue to handler start of one worker message, in ms (AIV-P1-125): a number, never a payload value.
+  'credalent.worker.lag_ms',
   // How many applicants a job's Candidates tab listed (AIV-P1-086): a count, never a name.
   'credalent.intake.applications',
   // How many people one confirmed choice moved to interview (AIV-P1-114): a count, never a name.
@@ -109,10 +110,29 @@ const ALLOWED = [
 const isId = (key: string) => /(^|[._])id$|[a-z0-9]Id$/.test(key);
 const OPAQUE = /^[0-9a-f][0-9a-f-]{3,}$/i;
 // Keys whose value must be one of a fixed list; any other value exports as "[redacted]", whoever emitted it.
-const LISTED: Record<string, readonly string[]> = {
+// Emitters type their value from this list (`ListedValue`), so a new word is added here first.
+export const LISTED = {
   // The environment every span and log comes from (AIV-P1-124), copied from the resource by the processors below.
   'deployment.environment': ['local', 'dev', 'test', 'pilot', 'prod'],
-};
+  // How one AI call ended (AIV-P1-125, packages/ai client.ts); `fallback` when its caller showed a template instead.
+  'credalent.ai.outcome': [
+    'ok',
+    'schema_rejected',
+    'citation_rejected',
+    'fallback',
+    'budget_exceeded',
+    'unavailable',
+    'circuit_open',
+    'content_filtered',
+    'source_too_long',
+  ],
+  // How one CV parse or document read ended (AIV-P1-125): a fixed word, never the file or its text.
+  'credalent.evidence.parse_outcome': ['ok', 'failed', 'unreadable', 'too_long'],
+  // The queue a worker message came from (AIV-P1-125): the namespace's queue names (infra/modules/messaging.bicep,
+  // storage.bicep), never a payload value.
+  'credalent.worker.queue': ['assessment', 'candidates', 'evidence', 'jobs', 'notifications', 'malware-scan-results'],
+} as const satisfies Record<string, readonly string[]>;
+export type ListedValue<K extends keyof typeof LISTED> = (typeof LISTED)[K][number];
 const isAllowed = (key: string) =>
   ALLOWED.some((entry) => key === entry || (entry.endsWith('.') && key.startsWith(entry)));
 
@@ -190,7 +210,7 @@ function scrub(path: string, value: unknown): unknown {
   if (isPersonalDataKey(path)) return REDACTED;
   if (isId(path)) return typeof value === 'string' && OPAQUE.test(value) ? value : REDACTED;
   // Own keys only: `constructor` or `__proto__` must not reach Object.prototype.
-  const listed = Object.hasOwn(LISTED, path) ? LISTED[path] : undefined;
+  const listed = Object.hasOwn(LISTED, path) ? (LISTED as Record<string, readonly string[]>)[path] : undefined;
   if (listed) return typeof value === 'string' && listed.includes(value) ? value : REDACTED;
   if (!isAllowed(path)) return REDACTED;
   if (typeof value !== 'string') return value;

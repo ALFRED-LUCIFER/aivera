@@ -8,7 +8,7 @@ import {
   UncitedOutput,
 } from '@credalent/ai';
 import type { Tx } from '@credalent/db';
-import { log } from '@credalent/observability';
+import { annotateSpan, log, type ListedValue } from '@credalent/observability';
 import { JOB_SCOPED_ROLES, type WorkspaceContext } from '@credalent/workspaces';
 import {
   CV_LABEL,
@@ -320,6 +320,10 @@ export type ParsePorts = Pick<CvPorts, 'cvStoreFor' | 'newId' | 'now'> &
  * Answers a redelivery cannot change: the source shows "Could not be read automatically" (or, for the content filter,
  * that a person should read it) and the message completes.
  */
+/** How one CV parse or document read ended, on its span (AIV-P1-125): a listed word, never the file or its text. */
+export const parseOutcome = (outcome: ListedValue<'credalent.evidence.parse_outcome'>) =>
+  annotateSpan({ 'credalent.evidence.parse_outcome': outcome });
+
 // A CV over the source cap (AIV-P2-062) is one: never truncated, it is not read automatically.
 const PERMANENT_AI_FAILURES = [SchemaMismatch, UncitedOutput, InvalidCitation, SourceTooLong, ContentFiltered];
 
@@ -360,8 +364,14 @@ export async function parseCv(
   const { source } = found;
   const file = await readCleanFile(tx, workspaceId, found.source.blobFileId);
   if (file === 'pending') return null;
-  const end = async (status: Exclude<CvParseStatus, 'pending'>) =>
-    (await store.finish(workspaceId, sourceId, status)) ? { status, notes: 0 } : null;
+  // `waiting` (the budget) is no outcome yet: the parse runs again tomorrow.
+  const end = async (
+    status: Exclude<CvParseStatus, 'pending'>,
+    outcome: Parameters<typeof parseOutcome>[0] | null = 'unreadable',
+  ) => {
+    if (outcome) parseOutcome(outcome);
+    return (await store.finish(workspaceId, sourceId, status)) ? { status, notes: 0 } : null;
+  };
   // A file rejected before the parse was asked for never sends another event, so the parse ends here.
   if (file === 'rejected') return end('unreadable');
 
@@ -390,13 +400,17 @@ export async function parseCv(
     extraction = await extract(tx, workspaceId, source.candidateId, sourceId, layout.content, name ? [name] : []);
   } catch (error) {
     // The daily budget is spent: the handler schedules the parse for the next UTC day (AIV-P1-089).
-    if (error instanceof BudgetExceeded) return end('waiting');
+    if (error instanceof BudgetExceeded) return end('waiting', null);
     if (PERMANENT_AI_FAILURES.some((kind) => error instanceof kind))
-      return end(error instanceof ContentFiltered ? 'refused' : 'unreadable');
+      return end(
+        error instanceof ContentFiltered ? 'refused' : 'unreadable',
+        error instanceof SourceTooLong ? 'too_long' : 'failed',
+      );
     throw error;
   }
   const { claims, contact } = cvClaims(extraction, layout, instructions);
   if (!(await store.finish(workspaceId, sourceId, 'parsed'))) return null;
+  parseOutcome('ok');
 
   const createdAt = now();
   const base = { workspaceId, candidateId: source.candidateId, createdAt };

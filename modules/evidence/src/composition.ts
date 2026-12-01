@@ -973,6 +973,8 @@ const tracedRead =
       try {
         result = await run();
       } catch (error) {
+        // A thrown read is a failed one, on every delivery, for the parse failure rate (AIV-P1-125).
+        annotateSpan({ 'credalent.evidence.parse_outcome': 'failed' });
         const status = (error as { status?: unknown }).status;
         const fields = {
           'evidence.source_id': sourceId,

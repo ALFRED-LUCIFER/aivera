@@ -1,4 +1,4 @@
-import { annotateSpan, log, withSpan } from '@credalent/observability';
+import { annotateSpan, log, withSpan, type ListedValue } from '@credalent/observability';
 import { APICallError, embed as sdkEmbed, generateText, Output } from 'ai';
 import { z } from 'zod';
 import { checkOutput, formatSources, InvalidCitation, SchemaMismatch, type Checked, type Source } from './citations.ts';
@@ -127,8 +127,29 @@ function settingsOf<T>(tasks: Record<string, T>, task: string): T {
   return tasks[task] as T;
 }
 
-const outcome = (value: string, extra: Record<string, string | number> = {}) =>
+/** How a call ended (AIV-P1-125): only a listed word, checked again when the span is exported (packages/observability). */
+export type AiOutcome = ListedValue<'credalent.ai.outcome'>;
+const outcome = (value: AiOutcome, extra: Record<string, string | number> = {}) =>
   annotateSpan({ 'credalent.ai.outcome': value, ...extra });
+// A structured call's own span ends with the outcome of the model call that failed it.
+const failedCallOutcome = (error: unknown): AiOutcome =>
+  error instanceof BudgetExceeded
+    ? 'budget_exceeded'
+    : error instanceof ContentFiltered
+      ? 'content_filtered'
+      : error instanceof AiUnavailable && error.message.endsWith('circuit open')
+        ? 'circuit_open'
+        : 'unavailable';
+
+/**
+ * Counts a template shown in place of a task's AI answer (AIV-P1-125), as its own span with outcome `fallback`: call it
+ * where the caller falls back ("Summary generated without AI"). Opaque ids only.
+ */
+export const recordFallback = (task: GenerateTask, workspaceId: string, jobId?: string): Promise<void> =>
+  withSpan(`ai fallback ${task}`, async () => {
+    annotateSpan({ 'credalent.ai.task': task, 'workspace.id': workspaceId, ...(jobId && { 'job.id': jobId }) });
+    outcome('fallback');
+  });
 
 // Appended to every structured task's system prompt; bump the version with any change (it is on telemetry).
 const CITATION_RULES_VERSION = 'citations@2';
@@ -213,6 +234,8 @@ export function createAiClient(options: {
     task: string,
     settings: { deployment: Deployment; timeoutMs: number },
     workspaceId: string,
+    /** The job the call is for, when it has one: cost per job is a sum over spans (AIV-P1-125). */
+    jobId: string | undefined,
     /** `remaining` is the workspace's budget left today; `cap`, when returned, is the most the attempt could spend. */
     attempt: (abortSignal: AbortSignal, remaining: number) => Promise<{ value: T; usage: Usage; cap?: number }>,
   ): Promise<T> {
@@ -224,6 +247,7 @@ export function createAiClient(options: {
         'credalent.ai.task': task,
         'credalent.ai.deployment': deployment,
         'workspace.id': workspaceId,
+        ...(jobId && { 'job.id': jobId }),
       });
 
       // A store that cannot be read or written fails the call closed: no unbudgeted model request, and the store's
@@ -319,6 +343,8 @@ export function createAiClient(options: {
       workspaceId: string;
       /** The caller's prompt id and version, `jobs.draftCompetencies@1`; it goes on telemetry, so never free text. */
       promptVersion: string;
+      /** The job the call is for, when it has one (an opaque id on telemetry, for cost per job; AIV-P1-125). */
+      jobId?: string;
       /** The published catalogue version the prompt carries as data (ADR-013 point 12); it goes on telemetry beside promptVersion. */
       catalogueVersion?: number;
       system: string;
@@ -347,7 +373,13 @@ export function createAiClient(options: {
       // Fails closed before any request or budget read, so a new candidate-source task cannot skip the replacer.
       if (!identifiers && sources.some((source) => source.kind !== 'job_description'))
         throw new MissingIdentifiers(task);
-      if (!withinSourceCaps(sources)) throw new SourceTooLong(task);
+      // Counted on a span of its own: nothing is sent, so nothing else records the call (AIV-P1-125).
+      if (!withinSourceCaps(sources))
+        return withSpan(`ai structured ${task}`, async () => {
+          annotateSpan({ 'credalent.ai.task': task, 'workspace.id': input.workspaceId });
+          outcome('source_too_long');
+          throw new SourceTooLong(task);
+        });
       if ('service' in settings && !service) throw new AiUnavailable(task, 'no ai service');
       // A service task's prompt is a person's free text (the recruiter's question), which can name anyone: it always
       // needs identifiers, even with job-description sources only, since the service must never receive a candidate's
@@ -366,7 +398,9 @@ export function createAiClient(options: {
         annotateSpan({
           'credalent.ai.task': task,
           'credalent.ai.template_version': template,
+          'credalent.ai.deployment': settings.deployment,
           'workspace.id': input.workspaceId,
+          ...(input.jobId && { 'job.id': input.jobId }),
         });
         // What the second attempt is told about the first: the same request again gets the same rejected answer
         // (live: a draft quoting a label with its line failed twice, every time). The contract's own message and rule
@@ -374,39 +408,52 @@ export function createAiClient(options: {
         // block of its own, marked untrusted and with `<` escaped as formatSources does: it cannot close its block.
         let rejected = '';
         for (let attempts = 1; ; attempts++) {
-          const text = await call('chat', task, settings, input.workspaceId, async (abortSignal, remaining) => {
-            if ('service' in settings && service) {
-              const tokenCap = Math.min(remaining, settings.service.tokenCap);
-              const answer = await service(
-                task as ServiceTask,
-                {
-                  promptVersion: input.promptVersion,
-                  system,
-                  prompt: full + rejected,
-                  tokenCap,
-                  maxOutputTokens: settings.maxOutputTokens,
-                  temperature: settings.temperature,
-                },
+          const text = await call(
+            'chat',
+            task,
+            settings,
+            input.workspaceId,
+            input.jobId,
+            async (abortSignal, remaining) => {
+              if ('service' in settings && service) {
+                const tokenCap = Math.min(remaining, settings.service.tokenCap);
+                const answer = await service(
+                  task as ServiceTask,
+                  {
+                    promptVersion: input.promptVersion,
+                    system,
+                    prompt: full + rejected,
+                    tokenCap,
+                    maxOutputTokens: settings.maxOutputTokens,
+                    temperature: settings.temperature,
+                  },
+                  abortSignal,
+                );
+                // A response off the contract is an error: rejected, never charged on its own word.
+                const reply = serviceResponse.parse(answer);
+                // Every real call reads its prompt: a zero input count would leave the call uncharged.
+                if (reply.usage.inputTokens === 0) throw new Error('no usage reported');
+                return { value: reply.output, usage: reply.usage, cap: tokenCap };
+              }
+              const result = await generateText({
+                ...sdk,
+                model: provider.languageModel(settings.deployment),
+                system,
+                prompt: full + rejected,
+                output,
+                maxOutputTokens: settings.maxOutputTokens,
+                temperature: settings.temperature,
                 abortSignal,
-              );
-              // A response off the contract is an error: rejected, never charged on its own word.
-              const reply = serviceResponse.parse(answer);
-              // Every real call reads its prompt: a zero input count would leave the call uncharged.
-              if (reply.usage.inputTokens === 0) throw new Error('no usage reported');
-              return { value: reply.output, usage: reply.usage, cap: tokenCap };
-            }
-            const result = await generateText({
-              ...sdk,
-              model: provider.languageModel(settings.deployment),
-              system,
-              prompt: full + rejected,
-              output,
-              maxOutputTokens: settings.maxOutputTokens,
-              temperature: settings.temperature,
-              abortSignal,
-            });
-            const usage = { inputTokens: result.usage.inputTokens ?? 0, outputTokens: result.usage.outputTokens ?? 0 };
-            return { value: result.text, usage };
+              });
+              const usage = {
+                inputTokens: result.usage.inputTokens ?? 0,
+                outputTokens: result.usage.outputTokens ?? 0,
+              };
+              return { value: result.text, usage };
+            },
+          ).catch((error: unknown) => {
+            outcome(failedCallOutcome(error));
+            throw error;
           });
           try {
             let dropped = 0;
@@ -433,7 +480,8 @@ export function createAiClient(options: {
             return value;
           } catch (error) {
             // checkOutput throws only the contract's three errors, whose messages hold no output.
-            outcome('rejected', { 'credalent.ai.attempts': attempts, 'error.type': (error as Error).name });
+            const rejection = error instanceof SchemaMismatch ? 'schema_rejected' : 'citation_rejected';
+            outcome(rejection, { 'credalent.ai.attempts': attempts, 'error.type': (error as Error).name });
             // Which schema rules failed, so a live failure can be fixed (AIV-P1-082): paths and codes, never output.
             // `(dropped)` when every rule failed the pattern check, so the miss is visible rather than silent.
             if (error instanceof SchemaMismatch)
@@ -459,7 +507,7 @@ export function createAiClient(options: {
     /** Embeds one text for a named task. Storage and search: AIV-P0-030. */
     async embed(input: { task: EmbedTask; workspaceId: string; value: string }): Promise<{ embedding: number[] }> {
       const settings = settingsOf(embedTasks, input.task);
-      return call('embeddings', input.task, settings, input.workspaceId, async (abortSignal) => {
+      return call('embeddings', input.task, settings, input.workspaceId, undefined, async (abortSignal) => {
         const result = await sdkEmbed({
           ...sdk,
           model: provider.embeddingModel(settings.deployment),

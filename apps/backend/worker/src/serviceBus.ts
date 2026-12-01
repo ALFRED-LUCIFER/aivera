@@ -32,6 +32,7 @@ export const toDelivery = (receiver: ServiceBusReceiver, message: ServiceBusRece
   body: message.body,
   // AMQP counts earlier failed deliveries, so the first delivery reads 0.
   deliveryCount: (message.deliveryCount ?? 0) + 1,
+  enqueuedAt: message.enqueuedTimeUtc,
   complete: () => receiver.completeMessage(message),
   abandon: () => receiver.abandonMessage(message),
   // Both fields hold the fixed code, so nothing from the payload or an error message reaches the dead-letter metadata.

@@ -5,11 +5,13 @@ export {
   ContentFiltered,
   createAiClient,
   memoryTokenBudget,
+  recordFallback,
   MAX_CALL_SOURCE_CHARS,
   MAX_SOURCE_CHARS,
   SourceTooLong,
   UnknownAiTask,
   type AiClient,
+  type AiOutcome,
   type TokenBudgetStore,
 } from './client.ts';
 export {

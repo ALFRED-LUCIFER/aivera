@@ -11,6 +11,8 @@ export type Delivery = {
   body: unknown;
   /** 1 on the first delivery. */
   deliveryCount: number;
+  /** When the message was first enqueued, for the queue lag on telemetry (AIV-P1-125); unknown when absent. */
+  enqueuedAt?: Date | undefined;
   complete(): Promise<void>;
   abandon(): Promise<void>;
   deadLetter(reason: string): Promise<void>;
@@ -102,8 +104,16 @@ export function createConsumer(opts: {
       `worker.handle ${message.type}`,
       { root: true, links: origin ? [{ context: origin }] : [] },
       async (span) => {
-        // Ids only: telemetry redacts every key not on its allowlist (packages/observability/src/redact.ts).
-        span.setAttributes({ 'outbox.event_id': message.id, 'workspace.id': message.workspaceId });
+        // Ids only: telemetry redacts every key not on its allowlist (packages/observability/src/redact.ts). The queue name
+        // is checked against its list there; the lag is enqueue to handler start, retries included (AIV-P1-125).
+        span.setAttributes({
+          'outbox.event_id': message.id,
+          'workspace.id': message.workspaceId,
+          'credalent.worker.queue': queue,
+          ...(delivery.enqueuedAt && {
+            'credalent.worker.lag_ms': Math.max(0, now().getTime() - delivery.enqueuedAt.getTime()),
+          }),
+        });
         try {
           await withWorkspace(db, message.workspaceId, async (tx) => {
             const [first] = await tx

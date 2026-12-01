@@ -1,0 +1,78 @@
+[
+  {
+    "key": "ai-schema-rejected",
+    "scope": "appInsights",
+    "description": "AI answers rejected by their schema above 10% of a task's calls over 1 hour (at least 20 calls)",
+    "severity": 2,
+    "frequency": "PT1H",
+    "window": "PT1H",
+    "query": "dependencies | where name startswith \"ai structured \" | summarize calls = sum(itemCount), rejected = sumif(itemCount, tostring(customDimensions[\"credalent.ai.outcome\"]) == \"schema_rejected\") by task = tostring(customDimensions[\"credalent.ai.task\"]), template = tostring(customDimensions[\"credalent.ai.template_version\"]) | where calls >= 20 | project task, template, rate = 100.0 * rejected / calls",
+    "measure": "rate",
+    "dimensions": ["task", "template"],
+    "operator": "GreaterThan",
+    "threshold": 10
+  },
+  {
+    "key": "ai-citation-rejected",
+    "scope": "appInsights",
+    "description": "AI answers rejected for their citations above 5% of a task's calls over 1 hour (at least 20 calls)",
+    "severity": 2,
+    "frequency": "PT1H",
+    "window": "PT1H",
+    "query": "dependencies | where name startswith \"ai structured \" | summarize calls = sum(itemCount), rejected = sumif(itemCount, tostring(customDimensions[\"credalent.ai.outcome\"]) == \"citation_rejected\") by task = tostring(customDimensions[\"credalent.ai.task\"]), template = tostring(customDimensions[\"credalent.ai.template_version\"]) | where calls >= 20 | project task, template, rate = 100.0 * rejected / calls",
+    "measure": "rate",
+    "dimensions": ["task", "template"],
+    "operator": "GreaterThan",
+    "threshold": 5
+  },
+  {
+    "key": "ai-fallback",
+    "scope": "appInsights",
+    "description": "Templates shown in place of AI answers above 20% of a task's calls over 1 hour (at least 20 calls)",
+    "severity": 2,
+    "frequency": "PT1H",
+    "window": "PT1H",
+    "query": "dependencies | where name startswith \"ai structured \" or name startswith \"ai fallback \" | summarize calls = sumif(itemCount, name startswith \"ai structured \"), fallbacks = sumif(itemCount, name startswith \"ai fallback \") by task = tostring(customDimensions[\"credalent.ai.task\"]) | where calls >= 20 | project task, rate = 100.0 * fallbacks / calls",
+    "measure": "rate",
+    "dimensions": ["task"],
+    "operator": "GreaterThan",
+    "threshold": 20
+  },
+  {
+    "key": "cv-parse-failed",
+    "scope": "appInsights",
+    "description": "CV parses that did not end ok above 10% over 1 hour (at least 20 parses)",
+    "severity": 2,
+    "frequency": "PT1H",
+    "window": "PT1H",
+    "query": "dependencies | where name == \"evidence cv parse\" and isnotempty(tostring(customDimensions[\"credalent.evidence.parse_outcome\"])) | summarize parses = sum(itemCount), failed = sumif(itemCount, tostring(customDimensions[\"credalent.evidence.parse_outcome\"]) != \"ok\") | where parses >= 20 | project rate = 100.0 * failed / parses",
+    "measure": "rate",
+    "operator": "GreaterThan",
+    "threshold": 10
+  },
+  {
+    "key": "queue-lag",
+    "scope": "appInsights",
+    "description": "A worker queue's lag p95 above 10 minutes over 15 minutes (at least 20 messages)",
+    "severity": 2,
+    "frequency": "PT15M",
+    "window": "PT15M",
+    "query": "union requests, dependencies | where name startswith \"worker.handle \" | summarize messages = sum(itemCount), lag_ms = percentilew(todouble(customDimensions[\"credalent.worker.lag_ms\"]), itemCount, 95) by queue = tostring(customDimensions[\"credalent.worker.queue\"]) | where messages >= 20 | project queue, lag_minutes = lag_ms / 60000",
+    "measure": "lag_minutes",
+    "dimensions": ["queue"],
+    "operator": "GreaterThan",
+    "threshold": 10
+  },
+  {
+    "key": "ai-cost",
+    "scope": "appInsights",
+    "description": "AI cost in this UTC day above its daily amount",
+    "severity": 2,
+    "frequency": "PT1H",
+    "window": "P1D",
+    "query": "dependencies | where timestamp > startofday(now()) and (name startswith \"ai chat \" or name startswith \"ai embeddings \") | summarize cost_usd = sum(itemCount * todouble(customDimensions[\"credalent.ai.cost_usd_micros\"])) / 1000000 | project percent = 100.0 * cost_usd / {aiDailyCostUsd}",
+    "measure": "percent",
+    "operator": "GreaterThan",
+    "threshold": 100
+  }
+]
