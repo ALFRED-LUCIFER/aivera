@@ -14,6 +14,7 @@ import {
   type DataTableColumn,
 } from '@credalent/ui';
 import type { Route } from 'next';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { profileHref } from '@/features/evidence-profile/domain/profile.ts';
 import { VIEWS, rowsInView, type InboxData, type InboxRow, type View } from '../domain/inbox.ts';
@@ -23,7 +24,9 @@ import { VIEWS, rowsInView, type InboxData, type InboxRow, type View } from '../
 // - the source tags are the shared Chip (a pill), not the artboard's 6 px square tag: no shared tag exists yet;
 // - the five views are the shared FilterTabs, as the ticket asks, not the artboard's pressed pill buttons;
 // - no Select column, bulk bar or evidence-request preview: bulk actions are AIV-P1-023, the request AIV-P1-038/039;
-// - no Flags column and no "best fit shown": the flags and best-fit rule are AIV-P1-022; "Applied to" says "2 jobs";
+// - flags (AIV-P1-022): "Applied to N jobs" is always the info chip (the artboard's warn for five roles has no rule
+//   behind it); no "2 duplicates merged" flag (merging is AIV-P1-018, shown on the job's ranking); the Inbox does not
+//   detect the same CV sent to several jobs: "The same CV sent to all…" is the first pass's own line;
 // - "What it rests on" marks only the cited quotes found word for word in the line; a line with none is plain text,
 //   and a line resting on CV text alone carries the shared claim tag, never the highlighter (AGENTS.md 1.6);
 // - the suggested next step is a link to the person's evidence profile for that job, where its actions are: nothing
@@ -50,6 +53,7 @@ const cells: (Omit<DataTableColumn<InboxRow>, 'header'> & { id: keyof Messages['
   { id: 'appliedTo', cell: (row) => <AppliedToCell row={row} /> },
   { id: 'firstPass', cell: (row) => <FirstPassCell row={row} /> },
   { id: 'restsOn', cell: (row) => <RestsOnCell row={row} /> },
+  { id: 'flags', cell: (row) => <FlagsCell row={row} /> },
   { id: 'nextStep', cell: (row) => <NextStepCell row={row} /> },
 ];
 
@@ -143,8 +147,62 @@ function AppliedToCell({ row }: { row: InboxRow }) {
   return (
     <>
       <span className="font-semibold">{row.jobTitle}</span>
-      <span className="block text-meta text-text-2">{t('jobs', { count: row.jobs })}</span>
+      <span className="block text-meta text-text-2">
+        {t(row.jobs > 1 ? 'jobsBestFit' : 'jobs', { count: row.jobs })}
+      </span>
     </>
+  );
+}
+
+// AIV-P1-022: each flag is an icon and a word, never colour alone (DESIGN.md).
+function FlagsCell({ row }: { row: InboxRow }) {
+  const t = useTranslations('inbox.flags');
+  return (
+    <span className="flex flex-wrap gap-1">
+      {row.jobs > 1 && (
+        <Chip tone="info" icon={<PeopleIcon />}>
+          {t('severalJobs', { count: row.jobs })}
+        </Chip>
+      )}
+      {row.submittedAt && (
+        <Chip tone="warn" icon={<ClockIcon />}>
+          {t('submitted', { at: row.submittedAt })}
+        </Chip>
+      )}
+    </span>
+  );
+}
+
+const icon = (children: ReactNode) => (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    className="size-3.5 shrink-0"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    {children}
+  </svg>
+);
+
+function PeopleIcon() {
+  return icon(
+    <>
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.2a3 3 0 0 1 0 5.6M17.5 14.8c2.1.6 3.5 2.4 3.5 5.2" />
+    </>,
+  );
+}
+
+function ClockIcon() {
+  return icon(
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>,
   );
 }
 

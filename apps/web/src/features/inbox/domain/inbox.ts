@@ -20,13 +20,15 @@ export type InboxRow = {
   name: string | null;
   /** Every way they arrived, first arrival first, each once. */
   sources: Source[];
-  /** The job shown: their strongest first pass, ties to the latest arrival. */
+  /** The job shown, the best fit: their strongest first pass among jobs with an approved scoring guide, ties to the
+   * latest arrival (AIV-P1-022). */
   jobId: string;
   jobTitle: string;
   /** How many of the workspace's jobs they have a new application on. */
   jobs: number;
   firstPass: RowFirstPass;
-  submitted: boolean;
+  /** Their latest submission to a client on any of those jobs, or null: "Already submitted, 3 Nov". */
+  submittedAt: Date | null;
   /** Their latest arrival, the tie-break after the first pass. */
   latest: Date;
 };
@@ -50,8 +52,15 @@ export type InboxJob = {
 const WEEKDAY_WINDOW_MS = 6 * 24 * 60 * 60 * 1000;
 
 const backed = (row: Pick<InboxRow, 'firstPass'>) => (row.firstPass.status === 'done' ? row.firstPass.backed : -1);
+// A job still waiting for its scoring guide ranks below one whose first pass is merely not run yet: best fit is only
+// among jobs with an approved guide.
+const rank = (row: InboxRow) => (row.firstPass.status === 'awaiting_rubric' ? -2 : backed(row));
 const stronger = (a: InboxRow, b: InboxRow) =>
-  backed(b) - backed(a) || b.latest.getTime() - a.latest.getTime() || a.personId.localeCompare(b.personId);
+  rank(b) - rank(a) || b.latest.getTime() - a.latest.getTime() || a.personId.localeCompare(b.personId);
+const latestOf = (dates: (Date | null)[]) => {
+  const times = dates.filter((d) => d !== null).map((d) => d.getTime());
+  return times.length > 0 ? new Date(Math.max(...times)) : null;
+};
 
 const shown = (firstPasses: JobFirstPasses, candidateId: string): RowFirstPass => {
   if (firstPasses.status === 'awaiting_rubric') return { status: 'awaiting_rubric' };
@@ -89,7 +98,7 @@ export function toInbox(
         jobTitle: job.title,
         jobs: 0,
         firstPass: shown(job.firstPasses, application.personId),
-        submitted: false,
+        submittedAt: null,
         latest: new Date(Math.max(...application.arrivals.map((a) => a.receivedAt.getTime()))),
       };
       byPerson.set(application.personId, [...(byPerson.get(application.personId) ?? []), { row, application }]);
@@ -100,11 +109,18 @@ export function toInbox(
       const arrivals = entries
         .flatMap((e) => e.application.arrivals)
         .toSorted((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime());
+      const submittedAt = latestOf(entries.map((e) => e.application.submittedToClientAt));
+      // Submitted to a client on any job, even after the first pass ran: check before a second submission.
+      const firstPass: RowFirstPass =
+        submittedAt && best.firstPass.status === 'done'
+          ? { ...best.firstPass, nextStep: 'check_before_acting' }
+          : best.firstPass;
       return {
         ...best,
         sources: [...new Set(arrivals.map((a) => a.source))],
         jobs: entries.length,
-        submitted: entries.some((e) => e.application.submittedToClientAt !== null),
+        firstPass,
+        submittedAt,
         latest: new Date(Math.max(...entries.map((e) => e.row.latest.getTime()))),
       };
     })
@@ -140,7 +156,7 @@ export function rowsInView(data: InboxData, view: View): InboxRow[] {
     case 'severalJobs':
       return data.rows.filter((row) => row.jobs > 1);
     case 'submitted':
-      return data.rows.filter((row) => row.submitted);
+      return data.rows.filter((row) => row.submittedAt !== null);
     case 'everyone':
       return data.rows;
   }

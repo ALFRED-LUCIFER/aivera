@@ -1247,7 +1247,16 @@ export default async function seed() {
           ['Senior AI Engineer', 'linkedin'],
           ['QA Automation Engineer', 'linkedin'],
         ],
-        [1, 'request_evidence', null],
+        [
+          1,
+          'request_evidence',
+          {
+            source: 'ai',
+            text: 'The same CV sent to all three jobs. Nothing to inspect yet.',
+            claim: false,
+            citations: [],
+          },
+        ],
         false,
       ],
       ['Paolo Garcia', [['Senior AI Engineer', 'email']], [0, 'request_evidence', { source: 'cv_only' }], false],
@@ -1280,7 +1289,9 @@ export default async function seed() {
         );
         if (submitted)
           await withWorkspace(db, workspaceId, (tx) =>
-            tx.execute(sql`update intake.application set submitted_to_client_at = now() where id = ${applicationId}`),
+            tx.execute(
+              sql`update intake.application set submitted_to_client_at = '2026-11-03T08:00:00Z' where id = ${applicationId}`,
+            ),
           );
         // The first pass on the first job only; a later job is not reached yet, or stores none above the first.
         if (!pass || i > 0) continue;

@@ -26,7 +26,7 @@ const row = (personId: string, name: string, firstPass: InboxRow['firstPass']): 
   jobTitle: 'QA Automation Engineer',
   jobs: 1,
   firstPass,
-  submitted: false,
+  submittedAt: null,
   latest: new Date('2026-11-16T08:00:00.000Z'),
 });
 const done = (backed: number, restsOn: Extract<InboxRow['firstPass'], { status: 'done' }>['restsOn']) =>
@@ -162,6 +162,22 @@ describe('Inbox', () => {
   it('has no Show more when every row is shown', () => {
     show(<Inbox view={ready()} />);
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+
+  it('AIV-P1-022: flags several jobs and an earlier submission, each with an icon and a word', () => {
+    const tarek = { ...row('p-tarek', 'Tarek Mansour', done(3, null)), jobs: 2 };
+    const anna = {
+      ...row('p-anna', 'Anna Schmidt', { ...done(2, null), nextStep: 'check_before_acting' as const }),
+      submittedAt: new Date('2026-11-03T08:00:00.000Z'),
+    };
+    show(<Inbox view={ready({ rows: [tarek, anna] })} />);
+    expect(within(rowOf('Tarek Mansour')).getByText('2 jobs · best fit shown')).toBeTruthy();
+    const several = within(rowOf('Tarek Mansour')).getByText('Applied to 2 jobs');
+    expect(several.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    const submitted = within(rowOf('Anna Schmidt')).getByText('Already submitted, 3 Nov');
+    expect(submitted.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(within(rowOf('Anna Schmidt')).getByRole('link', { name: 'Check before acting' })).toBeTruthy();
+    expect(within(rowOf('Anna Schmidt')).queryByText(/Applied to/)).toBeNull();
   });
 });
 

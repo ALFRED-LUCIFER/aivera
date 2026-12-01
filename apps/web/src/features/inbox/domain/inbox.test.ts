@@ -150,3 +150,38 @@ describe('parseView', () => {
     expect(parseView(null)).toBe('everyone');
   });
 });
+
+// AIV-P1-022: flags for several jobs and already submitted.
+describe('Scenario: Best fit only among jobs with an approved rubric', () => {
+  // SAFETY: mutation check: ranked `awaiting_rubric` like `pending` (-1) in `rank` -> this test failed (draft job shown)
+  it('shows a person under a job with an approved guide, even when a draft-guide job has the later arrival', () => {
+    const draft: InboxJob = {
+      id: 'j-design',
+      title: 'Senior Product Designer',
+      applications: [application('p-sneha', 'Sneha Iyer', [['linkedin', day(17)]])],
+      firstPasses: { status: 'awaiting_rubric' },
+    };
+    const sneha = toInbox([AI, draft], worthYourTime, NOW).rows.find((row) => row.name === 'Sneha Iyer');
+    expect(sneha).toMatchObject({ jobTitle: 'Senior AI Engineer', jobs: 2, firstPass: { status: 'pending' } });
+  });
+});
+
+describe('Scenario: Already submitted', () => {
+  // SAFETY: mutation check: removed the `check_before_acting` override -> this test failed (Assess fully)
+  it('flags the latest submission and makes the next step Check before acting, on any of their jobs', () => {
+    const elsewhere: InboxJob = {
+      id: 'j-pm',
+      title: 'Senior Product Manager, Payments',
+      applications: [application('p-fatima', 'Fatima Al Hammadi', [['email', day(16)]], day(5))],
+      firstPasses: ready(),
+    };
+    const late = { ...QA, applications: QA.applications.map((a) => ({ ...a, submittedToClientAt: day(2) })) };
+    const fatima = toInbox([late, elsewhere], worthYourTime, NOW).rows.find((r) => r.name === 'Fatima Al Hammadi');
+    expect(fatima).toMatchObject({
+      jobTitle: 'QA Automation Engineer',
+      submittedAt: day(5),
+      firstPass: { status: 'done', nextStep: 'check_before_acting' },
+    });
+    expect(inbox.rows.find((row) => row.name === 'Mark Reyes')?.submittedAt).toBeNull();
+  });
+});
