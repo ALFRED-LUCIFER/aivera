@@ -112,7 +112,8 @@ export function useEvidenceRequestController(
           services.openEvidenceRequest({ candidateId, jobId }).catch((): OpenOutcome => ({ status: 'failed' })),
         ),
       ).finally(() => {
-        drafting.current = false;
+        // Only the current opening releases the guard: one cancelled earlier must not free a newer one still drafting.
+        if (at === current.current) drafting.current = false;
       });
       if (at !== current.current) return;
       const [outcome] = outcomes;
