@@ -7,9 +7,12 @@ import {
   Button,
   buttonClassName,
   Checkbox,
+  Chip,
+  ClockIcon,
   Dialog,
   DialogClose,
   FilePicker,
+  PeopleIcon,
   RadioGroup,
   SuccessBanner,
   UploadIcon,
@@ -17,7 +20,15 @@ import {
 import type { Route } from 'next';
 import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
-import { RIGHT_TO_PROCESS_KEY, SOURCE_OPTIONS, type AddApplicantsResult, type CvRow } from '../domain/addApplicants.ts';
+import {
+  RIGHT_TO_PROCESS_KEY,
+  SOURCE_OPTIONS,
+  type AddApplicantsResult,
+  type CheckCvsResult,
+  type CvCheck,
+  type CvRow,
+  type summariseCheck,
+} from '../domain/addApplicants.ts';
 
 // AIV-P1-019, AIV-P1-165: "Add CVs" (source, several CVs per pick). No artboard draws this dialog: the Import artboard
 // only names the "Upload CVs" card that opens it. Built from the shared Dialog, RadioGroup and FilePicker (whose control
@@ -33,6 +44,19 @@ import { RIGHT_TO_PROCESS_KEY, SOURCE_OPTIONS, type AddApplicantsResult, type Cv
 // given"), the summary clause "1 has not given consent yet" and the footnote "People without consent are added but not
 // assessed until they agree" are dropped, because nobody is held back one by one. The button says "Add N CVs", the
 // action's one name (AIV-P1-165), for the artboard's "Add N people to this job".
+// AIV-P1-102: the artboard's "Check before adding" panel, ported into this dialog (its heading, summary line and the
+// "Duplicates and submissions" cells as chips beside each file). Deviations:
+// - per file, not a table per person: AIV-P1-165 lists each file by its name with its own result, so each row carries
+//   its own check, and a CV of a person listed above reads "Duplicate merged"; "Showing 5 of 46" is dropped (the
+//   dialog scrolls the whole list);
+// - Person is the file name, and the name on the record only for someone already in Credalent; "Work found" is
+//   dropped: a CV is read (its name, contact and work links) only after it is added under its confirmation
+//   (AIV-P1-104), so before that only the same CV file is known to be the same person (AIV-P1-025);
+// - Source is dropped: one save has one source, chosen above; Consent is dropped as AIV-P1-104 above says;
+// - the heading and summary sit below the file list, beside the confirmation, rather than above a table;
+// - "Already on this job" is added: the same CV again adds a source to that application rather than a person;
+// - the confirmation line keeps "Go to ranking" (AIV-P1-165) for the artboard's "Go to Evidence", and says "scoring
+//   guide" for "rubric" (the plain-words pass).
 
 export type AddApplicantsDialogProps = {
   open: boolean;
@@ -49,6 +73,11 @@ export type AddApplicantsDialogProps = {
   /** Rows not yet added, and those of them that could not be used, for the status line (AIV-P1-111). */
   unsavedCount: number;
   failedCount: number;
+  /** The check before adding over the rows not yet added (AIV-P1-102). */
+  check: ReturnType<typeof summariseCheck>;
+  /** Some ready CV is still being checked: it cannot be added yet. */
+  checking: boolean;
+  checkError: Exclude<CheckCvsResult, { ok: true }>['error'] | null;
   /** Drops a row that could not be used. */
   onRemove: (key: string) => void;
   /** The job's title, named in the confirmation line. */
@@ -91,13 +120,15 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
   const tc = useTranslations();
   const hintId = useId();
   const { result, rows } = props;
+  const refusal = result && !result.ok ? result.error : props.checkError;
   const error = props.failure
     ? ta(props.failure)
-    : result && !result.ok
-      ? result.error === 'jobNotFound' || result.error === 'confirmationRequired'
-        ? t(result.error)
-        : tf(result.error)
+    : refusal
+      ? refusal === 'jobNotFound' || refusal === 'confirmationRequired' || refusal === 'alreadyAdded'
+        ? t(refusal)
+        : tf(refusal)
       : null;
+  const { check } = props;
   const hint = !props.source ? t('sourceHint') : !props.confirmed ? t('confirmHint') : null;
   const rowText = ({ name, upload, added }: CvRow) =>
     added
@@ -175,6 +206,7 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
                     >
                       {row.upload.phase === 'error' && errorIcon}
                       {rowText(row)}
+                      {row.check && !row.added && <CheckFlags check={row.check} repeat={check.repeats.has(row.key)} />}
                       {row.upload.phase === 'error' && !row.added && (
                         <Button
                           data-remove
@@ -215,6 +247,7 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
             </p>
           )}
         </div>
+        {(check.files > 0 || props.checking) && <CheckSummary check={check} checking={props.checking} />}
         {error && (
           <p role="alert" className="flex items-center gap-1.5 text-meta font-semibold text-err-text">
             {errorIcon}
@@ -222,7 +255,8 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
           </p>
         )}
         <SuccessBanner>
-          {result?.ok && t('added', { count: result.applications.filter((a) => a.created).length })}
+          {result?.ok &&
+            t('added', { count: result.applications.filter((a) => a.created).length, title: props.jobTitle })}
         </SuccessBanner>
         <div className="flex flex-col gap-1">
           <Checkbox
@@ -261,5 +295,47 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
         </div>
       </form>
     </Dialog>
+  );
+}
+
+/** The check's heading and summary line (AIV-P1-102), or that it is still checking. */
+export function CheckSummary({ check, checking }: { check: ReturnType<typeof summariseCheck>; checking: boolean }) {
+  const t = useTranslations('addApplicants.check');
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-1">
+      <h3 id={id} className="text-card text-text">
+        {t('title', { count: check.files })}
+      </h3>
+      <p className="text-body text-text-2">
+        {checking
+          ? t('checking')
+          : t('summary', { people: check.people, merged: check.merged, submitted: check.submitted })}
+      </p>
+    </section>
+  );
+}
+
+/** One file's check (AIV-P1-102): each flag a word, a status colour always with its icon (DESIGN.md); a warning, never a block. */
+export function CheckFlags({ check, repeat }: { check: CvCheck; repeat: boolean }) {
+  const t = useTranslations('addApplicants.check');
+  const placed = check.onJob || check.alsoIn.length > 0 || check.submitted !== null;
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      {check.name && <span className="font-semibold">{check.name}</span>}
+      {(repeat || (check.known && !placed)) && <Chip>{t('duplicate')}</Chip>}
+      {!repeat && !check.known && <Chip>{t('new')}</Chip>}
+      {check.onJob && <Chip>{t('onJob')}</Chip>}
+      {check.alsoIn.map((title) => (
+        <Chip key={title} tone="info" icon={<PeopleIcon />}>
+          {t('alsoIn', { title })}
+        </Chip>
+      ))}
+      {check.submitted && (
+        <Chip tone="warn" icon={<ClockIcon />}>
+          {t('submitted', { client: check.submitted.client, at: check.submitted.at })}
+        </Chip>
+      )}
+    </span>
   );
 }

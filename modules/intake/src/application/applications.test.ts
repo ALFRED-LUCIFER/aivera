@@ -26,6 +26,9 @@ function setup(authorize: Ports['authorize']) {
     auditBatchConfirmed: vi.fn(),
     auditStageChanged: vi.fn(),
     findOrCreatePerson: vi.fn(),
+    findPerson: vi.fn(),
+    jobSummary: vi.fn(),
+    clientNames: vi.fn(),
     displayNames,
     jobResource: async () => JOB,
     isSyntheticWorkspace: async () => false,
@@ -68,7 +71,10 @@ describe('listApplicationsForJob', () => {
 // AIV-P1-104: the batch command over faked ports; the stored rows, RLS and audit are in tests/integration/src/intake.test.ts.
 describe('receiveBatch', () => {
   const calls: string[] = [];
-  const insertBatch = vi.fn<IntakeStore['insertBatch']>(async () => void calls.push('batch'));
+  const insertBatch = vi.fn<IntakeStore['insertBatch']>(async () => {
+    calls.push('batch');
+    return true;
+  });
   const batchCtx = { workspaceId: 'w1', userId: 'u1', role: 'recruiter', tx: {} } as WorkspaceContext;
   const input: ReceiveBatchInput = {
     jobId: JOB.jobId,
@@ -95,6 +101,9 @@ describe('receiveBatch', () => {
       auditBatchConfirmed,
       auditStageChanged: vi.fn(),
       findOrCreatePerson: async () => ({ personId: 'p' }),
+      findPerson: vi.fn(),
+      jobSummary: vi.fn(),
+      clientNames: vi.fn(),
       displayNames: vi.fn(),
       jobResource: async () => JOB,
       isSyntheticWorkspace: async () => false,
@@ -118,6 +127,8 @@ describe('receiveBatch', () => {
         cvs: 3,
         confirmedAt: at,
       }),
+      // Every arrival here is the same person, so three CVs are one person.
+      1,
     );
   });
 
@@ -130,10 +141,22 @@ describe('receiveBatch', () => {
     expect(calls).toEqual([]);
   });
 
+  // AIV-P1-102: a second confirm of the same save finds its batch recorded and adds nobody.
+  it('a batch id already recorded is refused before anyone is received or audited', async () => {
+    const { useCases, auditBatchConfirmed } = setupBatch();
+    insertBatch.mockResolvedValueOnce(false);
+    await expect(useCases.receiveBatch(batchCtx, { ...input, batchId: 'b1' })).rejects.toMatchObject({
+      code: 'batch_already_added',
+    });
+    expect(insertBatch).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'b1' }));
+    expect(calls).toEqual([]);
+    expect(auditBatchConfirmed).not.toHaveBeenCalled();
+  });
+
   it('reads the version from the key, and refuses a key that is not a confirmation wording', async () => {
     const { useCases, auditBatchConfirmed } = setupBatch();
     await useCases.receiveBatch(batchCtx, { ...input, wordingKey: 'import.rightToProcess.v2' });
-    expect(auditBatchConfirmed).toHaveBeenCalledWith(batchCtx, expect.objectContaining({ wordingVersion: 'v2' }));
+    expect(auditBatchConfirmed).toHaveBeenCalledWith(batchCtx, expect.objectContaining({ wordingVersion: 'v2' }), 1);
     await expect(useCases.receiveBatch(batchCtx, { ...input, wordingKey: 'import.title' })).rejects.toThrow(
       IntakeError,
     );
@@ -182,6 +205,9 @@ function setupChoose(stored: Application[], authorize: Ports['authorize'] = asyn
     auditStageChanged,
     interviews: { createInterview },
     findOrCreatePerson: vi.fn(),
+    findPerson: vi.fn(),
+    jobSummary: vi.fn(),
+    clientNames: vi.fn(),
     displayNames: vi.fn(),
     jobResource: async (_ctx, jobId) => (jobId === JOB.jobId ? JOB : null),
     isSyntheticWorkspace: async () => false,
@@ -389,5 +415,85 @@ describe('moveFromInbox', () => {
       useCases.moveFromInbox(recruiter, { applicationIds: [id(1), id(2)], to: 'assessing' }),
     ).rejects.toMatchObject({ code: 'job_not_found' });
     expect(calls).toEqual([]);
+  });
+});
+
+const hash = (n: number) => n.toString(16).padStart(64, '0');
+// AIV-P1-102: the check before adding over faked ports; the real people, applications and RLS are in
+// tests/integration/src/check-batch.test.ts. Synthetic cast, opaque ids.
+describe('checkBatch', () => {
+  const CLIENT = '0190d4a2-0000-7000-9000-00000000c001';
+  const job = { jobId: JOB.jobId, clientId: CLIENT };
+  const recruiterCtx = { workspaceId: 'w1', userId: 'u1', role: 'recruiter', tx: {} } as WorkspaceContext;
+  const setupCheck = (authorize: Ports['authorize'] = async () => undefined) => {
+    const people: Record<string, { id: string; displayName: string }> = {
+      [hash(1)]: { id: 'anna', displayName: 'Anna Schmidt' },
+      [hash(2)]: { id: 'unnamed', displayName: 'Unnamed applicant' },
+    };
+    const findPerson = vi.fn<Ports['findPerson']>(async (_ctx, i) => people[i.value] ?? null);
+    const listForPeople = vi.fn<IntakeStore['listForPeople']>(async () => [
+      { personId: 'anna', jobId: OTHER_JOB, submittedToClientAt: new Date('2026-11-03T10:00:00.000Z') },
+      { personId: 'unnamed', jobId: JOB.jobId, submittedToClientAt: null },
+    ]);
+    const useCases = applicationUseCases({
+      storeFor: () => ({ listForPeople }) as unknown as IntakeStore,
+      publishApplicationReceived: vi.fn(),
+      authorize,
+      auditBatchConfirmed: vi.fn(),
+      auditStageChanged: vi.fn(),
+      findOrCreatePerson: vi.fn(),
+      findPerson,
+      jobSummary: async (_ctx, jobId) =>
+        jobId === OTHER_JOB
+          ? { title: 'Staff Backend Engineer', clientId: CLIENT }
+          : { title: 'Here', clientId: CLIENT },
+      clientNames: async () => new Map([[CLIENT, 'Falcon Pay']]),
+      displayNames: vi.fn(),
+      jobResource: async () => job,
+      isSyntheticWorkspace: async () => false,
+      newId: () => 'id',
+      now: () => at,
+    });
+    return { useCases, findPerson, listForPeople };
+  };
+
+  it('says, per CV in order, who it already belongs to, where they are and when the client last saw them', async () => {
+    const { useCases, findPerson } = setupCheck();
+    expect(
+      await useCases.checkBatch(recruiterCtx, { jobId: JOB.jobId, cvHashes: [hash(1), hash(2), hash(3), hash(1)] }),
+    ).toEqual([
+      {
+        personId: 'anna',
+        displayName: 'Anna Schmidt',
+        onJob: false,
+        alsoIn: ['Staff Backend Engineer'],
+        submitted: { client: 'Falcon Pay', at: new Date('2026-11-03T10:00:00.000Z') },
+      },
+      { personId: 'unnamed', displayName: null, onJob: true, alsoIn: [], submitted: null },
+      { personId: null, displayName: null, onJob: false, alsoIn: [], submitted: null },
+      expect.objectContaining({ personId: 'anna' }),
+    ]);
+    // Each distinct CV is looked up once.
+    expect(findPerson).toHaveBeenCalledTimes(3);
+  });
+
+  // SAFETY: mutation check: removed authorize(ctx, 'candidate.create') from checkBatch -> this test failed (people were looked up)
+  it('a refused candidate.create looks nobody up', async () => {
+    const { useCases, findPerson, listForPeople } = setupCheck(async () => {
+      throw new ForbiddenError();
+    });
+    await expect(useCases.checkBatch(recruiterCtx, { jobId: JOB.jobId, cvHashes: [hash(1)] })).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(findPerson).not.toHaveBeenCalled();
+    expect(listForPeople).not.toHaveBeenCalled();
+  });
+
+  it('refuses a value that is not a CV hash, before looking anyone up', async () => {
+    const { useCases, findPerson } = setupCheck();
+    await expect(useCases.checkBatch(recruiterCtx, { jobId: JOB.jobId, cvHashes: ['cv.pdf'] })).rejects.toMatchObject({
+      name: 'ZodError',
+    });
+    expect(findPerson).not.toHaveBeenCalled();
   });
 });

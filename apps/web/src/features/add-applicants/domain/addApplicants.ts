@@ -21,24 +21,50 @@ export type UploadSource = (typeof SOURCE_OPTIONS)[number];
  */
 export const RIGHT_TO_PROCESS_KEY = 'import.rightToProcess.v1';
 
+// One upload per CV; the same file twice would only add an empty second source. Up to 200 per save (AIV-P1-101, the
+// Import artboard's batch size; intake refuses more too); the files module limits each file, not a batch.
+const fileIds = z
+  .array(z.uuid())
+  .min(1)
+  .max(MAX_BATCH_ARRIVALS)
+  .refine((ids) => new Set(ids).size === ids.length);
+
 /** The server action's input, validated again on the server (AGENTS.md 3.7). Never the workspace: that is the session's. */
 export const addApplicantsSchema = z.strictObject({
   jobId: z.uuid(),
   /** The recruiter's tick: responsible for the right to process these CVs for this job. */
   rightToProcessConfirmed: z.literal(true),
   source: z.enum(SOURCE_OPTIONS),
-  // One upload per CV; the same file twice would only add an empty second source. Up to 200 per save (AIV-P1-101, the
-  // Import artboard's batch size; intake refuses more too); the files module limits each file, not a batch.
   // shortcut: every CV is filed in turn in one transaction: 200 CVs (10 exact duplicates) took 2,019 queries and 1.2 s on
   // local PostgreSQL (AIV-P1-111, tests/integration/src/add-applicants.test.ts, 30 s budget); queue the batch through
   // the outbox if Azure dev's latency takes a 200-CV save near that budget.
-  fileIds: z
-    .array(z.uuid())
-    .min(1)
-    .max(MAX_BATCH_ARRIVALS)
-    .refine((ids) => new Set(ids).size === ids.length),
+  fileIds,
+  /** The save's idempotency key (AIV-P1-102): confirming the same save twice adds once. */
+  batchId: z.uuid(),
 });
 export type AddApplicantsInput = z.infer<typeof addApplicantsSchema>;
+
+/** The check before adding (AIV-P1-102): the same job and clean CVs, read but not added. */
+export const checkCvsSchema = z.strictObject({ jobId: z.uuid(), fileIds });
+export type CheckCvsInput = z.infer<typeof checkCvsSchema>;
+
+/**
+ * What the check says about one CV: `key` is the person it belongs to (their id, or the CV's hash for someone new), so
+ * two CVs with one key are one person; `name` is their name on the record, null when new or still unnamed.
+ */
+export type CvCheck = {
+  fileId: string;
+  key: string;
+  /** The CV is already on a person's record: adding merges into it. */
+  known: boolean;
+  name: string | null;
+  onJob: boolean;
+  alsoIn: string[];
+  submitted: { client: string; at: Date } | null;
+};
+
+export type CheckCvsResult =
+  { ok: true; checks: CvCheck[] } | { ok: false; error: 'notAccepted' | 'jobNotFound' | 'failed' };
 
 /**
  * Per CV, whether it opened a new application or added a source to one this person already has for the job. `failed`
@@ -47,13 +73,39 @@ export type AddApplicantsInput = z.infer<typeof addApplicantsSchema>;
  */
 export type AddApplicantsResult =
   | { ok: true; applications: { applicationId: string; created: boolean }[] }
-  | { ok: false; error: 'notAccepted' | 'jobNotFound' | 'confirmationRequired' | 'failed' };
+  | { ok: false; error: 'notAccepted' | 'jobNotFound' | 'confirmationRequired' | 'alreadyAdded' | 'failed' };
 
 /**
  * One file of the Add CVs dialog, listed by its name with its own result (AIV-P1-165): its upload, then whether the
  * save opened an application for it or added a source to one. The name stays in the browser, for this list only.
  */
-export type CvRow = { key: string; name: string; upload: DirectUpload; added?: 'created' | 'sourceAdded' };
+export type CvRow = {
+  key: string;
+  name: string;
+  upload: DirectUpload;
+  added?: 'created' | 'sourceAdded';
+  /** The check before adding, once its CV is clean (AIV-P1-102). */
+  check?: CvCheck;
+};
+
+/**
+ * The check before adding over the rows not yet added (AIV-P1-102): how many files are read, how many people they are,
+ * how many CVs merge into a person listed above them, and how many of those people this job's client has seen.
+ * `repeats` are the row keys of those merged CVs, each shown "Duplicate merged".
+ */
+export function summariseCheck(rows: readonly CvRow[]) {
+  const people = new Map<string, CvCheck>();
+  const repeats = new Set<string>();
+  let files = 0;
+  for (const row of rows) {
+    if (row.added || !row.check) continue;
+    files++;
+    if (people.has(row.check.key)) repeats.add(row.key);
+    else people.set(row.check.key, row.check);
+  }
+  const submitted = [...people.values()].filter((c) => c.submitted).length;
+  return { files, people: people.size, merged: repeats.size, submitted, repeats };
+}
 
 /**
  * The files of one pick that go on the list, in pick order: every file the limits refuse (listed with its reason) and

@@ -3,8 +3,10 @@ import type { Tx } from '@credalent/db';
 import type { EventDefinition } from '@credalent/db/outbox';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
+import type { CvCheck } from '../domain/application.ts';
 import type {
   ApplicationListItem,
+  CheckBatchInput,
   ChooseForInterviewInput,
   ChooseForInterviewResult,
   MoveFromInboxInput,
@@ -27,12 +29,13 @@ export {
   SOURCES,
   STAGES,
 } from '../domain/application.ts';
-export type { Source, Stage } from '../domain/application.ts';
+export type { CvCheck, Source, Stage } from '../domain/application.ts';
 export { MAX_SHEET_ROWS, SHEET_FIELDS } from '../domain/sheet.ts';
 export type { SheetField, SheetMapping, SheetStatus, SheetUnreadable } from '../domain/sheet.ts';
 export type { SheetImportView, SheetRowView } from '../application/sheetImports.ts';
 export type {
   ApplicationListItem,
+  CheckBatchInput,
   ChooseForInterviewInput,
   ChooseForInterviewResult,
   InterviewPorts,
@@ -77,12 +80,21 @@ export interface IntakeContract {
    * the caller's transaction. Admins and recruiters. Throws `IntakeError('confirmation_required')` unless
    * `rightToProcessConfirmed` is `true`, `IntakeError('batch_too_large')` past `MAX_BATCH_ARRIVALS` CVs and
    * `IntakeError('job_not_found')`, writing nothing. The worker reads only
-   * arrivals that carry a batch.
+   * arrivals that carry a batch. `batchId` is the save's idempotency key (AIV-P1-102): a batch with that id already
+   * recorded throws `IntakeError('batch_already_added')`, adding nobody.
    */
   receiveBatch(
     ctx: WorkspaceContext,
     input: ReceiveBatchInput,
   ): Promise<{ batchId: string; applications: ReceiveApplicationResult[] }>;
+  /**
+   * The check before adding (AIV-P1-102), one entry per CV hash in order: the person the same CV file already belongs
+   * to (the person `receiveBatch` would file it under), their name on the record unless still unnamed, whether they are
+   * on this job, the titles of their other jobs and their latest submission to this job's client. Writes nothing, and
+   * nothing is added until the recruiter confirms. Admins and recruiters (`candidate.create`; `ForbiddenError`). Throws
+   * `IntakeError('job_not_found')` and a zod error for a malformed input.
+   */
+  checkBatch(ctx: WorkspaceContext, input: CheckBatchInput): Promise<CvCheck[]>;
   /**
    * A member adds a work link on an application: stored as a `recruiter` source and announced with
    * `ApplicationReceived.v1`, so evidence reads it when it is a GitHub repository and keeps it as a plain link

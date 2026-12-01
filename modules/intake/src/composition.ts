@@ -34,8 +34,8 @@ import { inbox, outbox } from './infrastructure/schema.ts';
  * calls (AIV-P1-114): the interviews contract's `createInterview`, as a function so the modules need no package edge; without them `chooseForInterview` throws.
  */
 export function createIntake(
-  workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace'>,
-  candidates: Pick<CandidatesContract, 'findOrCreatePerson'>,
+  workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace' | 'listClients'>,
+  candidates: Pick<CandidatesContract, 'findOrCreatePerson' | 'findPerson'>,
   jobs: Pick<JobsContract, 'getJob'>,
   /** The candidates composition's `displayNamesInWorkspace` (AIV-P1-086). */
   displayNames: Ports['displayNames'],
@@ -61,13 +61,13 @@ export function createIntake(
         occurredAt: source.receivedAt,
       }),
     authorize,
-    auditBatchConfirmed: (ctx, batch) =>
+    auditBatchConfirmed: (ctx, batch, people) =>
       audit.record(
         { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
         {
           action: 'intake.batch_confirmed',
           subject: { type: 'import_batch', id: batch.id },
-          after: { jobId: batch.jobId, wordingVersion: batch.wordingVersion, cvs: batch.cvs },
+          after: { jobId: batch.jobId, wordingVersion: batch.wordingVersion, cvs: batch.cvs, people },
         },
       ),
     auditStageChanged: (ctx, { applicationId, jobId, from, to, interviewId, reason }) =>
@@ -83,6 +83,12 @@ export function createIntake(
       ),
     ...(interviews && { interviews }),
     findOrCreatePerson: (ctx, input) => candidates.findOrCreatePerson(ctx, input),
+    findPerson: (ctx, identifier) => candidates.findPerson(ctx, identifier),
+    jobSummary: async (ctx, jobId) => {
+      const job = await jobs.getJob(ctx, jobId);
+      return job && { title: job.title, clientId: job.clientId };
+    },
+    clientNames: async (ctx) => new Map((await workspaces.listClients(ctx)).map((c) => [c.id, c.name])),
     displayNames,
     jobResource,
     isSyntheticWorkspace,

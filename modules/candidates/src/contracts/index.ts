@@ -6,7 +6,7 @@ import type { DuplicateReport, MergePreview } from '../application/merge.ts';
 import type { AddNoteInput } from '../application/notes.ts';
 import type { CorrectNameInput, FindOrCreatePersonInput, FindOrCreatePersonResult } from '../application/people.ts';
 import type { Note } from '../domain/note.ts';
-import type { Person } from '../domain/person.ts';
+import type { Identifier, Person } from '../domain/person.ts';
 
 export {
   CandidateError,
@@ -48,6 +48,12 @@ export interface CandidatesContract {
    * Admins and recruiters. Throws `CandidateError` (`invalid_identifier`, `no_identifiers`, `display_name`).
    */
   findOrCreatePerson(ctx: WorkspaceContext, input: FindOrCreatePersonInput): Promise<FindOrCreatePersonResult>;
+  /**
+   * The person holding the identifier (normalised first), followed through merges to the person it is part of now, or
+   * null: the person `findOrCreatePerson` would file an arrival with only this identifier under. Writes nothing.
+   * Admins and recruiters. Throws `CandidateError('invalid_identifier')`.
+   */
+  findPerson(ctx: WorkspaceContext, identifier: Identifier): Promise<Person | null>;
   /** The person, or null when the workspace has no such person. Admins and recruiters. */
   getPerson(ctx: WorkspaceContext, personId: string): Promise<Person | null>;
   /** Every person not merged into another, oldest first. Admins and recruiters. */

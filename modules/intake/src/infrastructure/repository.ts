@@ -38,7 +38,27 @@ export function intakeStore(tx: Tx): IntakeStore {
       await tx.insert(applicationSource).values(values);
     },
     async insertBatch(values) {
-      await tx.insert(importBatch).values(values);
+      // The id is the save's idempotency key: a second confirm of the same save waits for the first, then inserts nothing.
+      // The id comes from the browser and the key is global, so a guessed id of another workspace's batch also reads as
+      // added: one bit about a random uuid, and only the guesser's own save is refused.
+      const inserted = await tx
+        .insert(importBatch)
+        .values(values)
+        .onConflictDoNothing()
+        .returning({ id: importBatch.id });
+      return inserted.length > 0;
+    },
+    listForPeople(workspaceId, personIds) {
+      if (personIds.length === 0) return Promise.resolve([]);
+      return tx
+        .select({
+          personId: application.personId,
+          jobId: application.jobId,
+          submittedToClientAt: application.submittedToClientAt,
+        })
+        .from(application)
+        .where(and(eq(application.workspaceId, workspaceId), inArray(application.personId, personIds)))
+        .orderBy(asc(application.receivedAt), asc(application.id));
     },
     async batchOfApplication(workspaceId, applicationId) {
       const [row] = await tx

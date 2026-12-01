@@ -2040,8 +2040,19 @@
     "confirmationRequired": "Confirm you are responsible for the right to process these CVs.",
     "done": "Done",
     "goToRanking": "Go to ranking",
-    "added": "{count, plural, =0 {No new applications: each CV was already filed for this job.} one {# application added.} other {# applications added.}}",
-    "jobNotFound": "This job does not exist or you do not have access."
+    "added": "{count, plural, =0 {No new applications: each CV was already filed for this job.} one {# person added to {title}. Their work is being read against the scoring guide now. Most finish within a few minutes.} other {# people added to {title}. Their work is being read against the scoring guide now. Most finish within a few minutes.}}",
+    "jobNotFound": "This job does not exist or you do not have access.",
+    "alreadyAdded": "These CVs were already added to this job.",
+    "check": {
+      "title": "Check before adding: {count, plural, one {# file read} other {# files read}}",
+      "checking": "Checking for duplicates and earlier submissions…",
+      "summary": "{people, plural, one {# person} other {# people}} after merging {merged, plural, one {# duplicate} other {# duplicates}}.{submitted, plural, =0 {} one { # was already submitted to this client.} other { # were already submitted to this client.}}",
+      "new": "New",
+      "duplicate": "Duplicate merged",
+      "onJob": "Already on this job",
+      "alsoIn": "Also in {title}",
+      "submitted": "Submitted to {client} on {at, date, ::dMMM}"
+    }
   },
   "import": {
     "rightToProcess": {
