@@ -1,5 +1,7 @@
 # Arjun Menon's eval notebooks: Python graded STRONG, but he wrote about a third of the commits, so authorship is
-# unclear and the answer is Medium (the evidence module's authorship cap holds it there too).
+# unclear and the answer is Medium (the evidence module's authorship cap holds it there too). Retrieval rests on the
+# repository's name alone: @5 recorded it Medium, @6 Supporting; either passes here, and the evidence module caps a
+# quote of the name at Supporting whatever the model says (mapping.ts declarationSpans).
 id: arjun-menon-shared-notebook
 people: [Arjun Menon]
 input:

@@ -357,7 +357,7 @@ export const liveTaskTokenCap: Record<string, number> = {
   'decisions.summariseMember': 70_000, // 54,853
   'evidence.compareExcerpts': 15_000, // 9,946
   'evidence.draftRequest': 40_000, // 31,338
-  'evidence.mapToCompetency': 45_000, // 32,342 (AIV-P1-181, 19 cases)
+  'evidence.mapToCompetency': 45_000, // 32,342, one live run (AIV-P1-181, 19 cases)
   'evidence.parseCv': 25_000, // 17,292
   'interviews.mapSummary': 20_000, // 14,505
   'jobs.detectDomain': 40_000, // 31,068
