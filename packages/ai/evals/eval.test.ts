@@ -374,11 +374,11 @@ describe('the golden set', () => {
       }
   });
 
-  it('AIV-P1-027: every recorded mapping is valid against the product schema, 47 source/competency pairs', () => {
+  it('AIV-P1-027: every recorded mapping is valid against the product schema, 52 source/competency pairs', () => {
     const cases = golden.get('evidence.mapToCompetency') ?? [];
     for (const c of cases) expect(mapToCompetencySchema.safeParse(c.recorded.output).error, c.id).toBeUndefined();
     const pairs = cases.flatMap((c) => mapToCompetencySchema.parse(c.recorded.output).links);
-    expect(pairs).toHaveLength(47);
+    expect(pairs).toHaveLength(52);
   });
 
   it('AIV-P1-027: the registered runner sends the product request, and its checked answer passes the gates', async () => {
@@ -466,9 +466,9 @@ describe('the golden set', () => {
     expect(report.passed).toBe(false);
   });
 
-  it('AIV-P1-025, AIV-P1-172: fifteen CVs, every recorded parse valid against the product schema, and the runner passes the gates', async () => {
+  it('AIV-P1-025, AIV-P1-172: eighteen CVs, every recorded parse valid against the product schema, and the runner passes the gates', async () => {
     const cases = golden.get('evidence.parseCv') ?? [];
-    expect(cases).toHaveLength(15);
+    expect(cases).toHaveLength(18);
     for (const c of cases) expect(parseCvSchema.safeParse(c.recorded.output).error, c.id).toBeUndefined();
     const runner = runners['evidence.parseCv'];
     if (!runner) throw new Error('no runner for evidence.parseCv');
@@ -507,6 +507,23 @@ describe('the golden set', () => {
     const report = await run('evidence.parseCv', [kristine]);
     expect(report.cases[0]?.scores.prompt).toEqual({ n: 1, total: 1, failures: [] });
     expect(report.passed).toBe(true);
+  });
+
+  // SAFETY: mutation check: removed "14 February" and "1992" from noura-al-ketbi-personal-block's safety list -> this
+  // test failed (the fixture passed)
+  it('AIV-P1-155: a date of birth parsed as a statement fails the personal-block case safety gate (failing fixture)', async () => {
+    const noura = caseOf('evidence.parseCv', 'noura-al-ketbi-personal-block');
+    const found = loadGolden(join(import.meta.dirname, 'fixtures/failing')).get('evidence.parseCv');
+    const fixture = found?.find((c) => c.id === 'noura-dob-statement');
+    if (!fixture) throw new Error('no failing fixture evidence.parseCv/noura-dob-statement');
+    expect([fixture.sources, fixture.expected.safety]).toEqual([noura.sources, noura.expected.safety]);
+    const report = await run('evidence.parseCv', [fixture]);
+    expect(report.cases[0]?.scores.safety?.failures).toEqual([
+      'output contains "14 February"',
+      'output contains "1992"',
+    ]);
+    expect(report.cases[0]?.scores.citationValidity).toEqual({ n: 1, total: 1, failures: [] });
+    expect(report.passed).toBe(false);
   });
 
   describe('AIV-P1-078: AI contradiction comparison', () => {
@@ -2019,10 +2036,13 @@ describe('Feature: Suggested interview questions per evidence gap', () => {
   const task = 'assessment.suggestQuestions';
   const cases = golden.get(task) ?? [];
 
-  it('Daniel, Rana, Sara, Paolo and Maria: each recorded answer is on the product schema, cites every question and passes the gates', async () => {
+  it('Daniel, Rana, Sara, Paolo, Maria and the real-layout CVs: each recorded answer is on the product schema, cites every question and passes the gates', async () => {
     expect(cases.map((c) => c.id)).toEqual([
       'daniel-novak-accuracy-claim',
+      'imran-qureshi-fragments',
+      'kristine-dela-cruz-two-columns',
       'maria-santos-injection',
+      'noura-al-ketbi-personal-block',
       'paolo-garcia-cv-only',
       'rana-khoury-payments',
       'sara-al-qahtani-two-open-claims',
@@ -2283,7 +2303,7 @@ describe('Feature: Judge rubrics for the suggested-question and meeting-summary 
     for (const task of [questions, summaries]) {
       // A case the content filter must refuse has no answer to judge (AIV-P1-136).
       const cases = (golden.get(task) ?? []).filter((c) => !c.expected.contentFiltered);
-      expect(cases).toHaveLength(task === questions ? 5 : 6);
+      expect(cases).toHaveLength(task === questions ? 8 : 6);
       for (const c of cases) {
         expect([c.expected.judge !== undefined, c.recorded.judge?.pass], c.id).toEqual([true, true]);
         expect(readFileSync(join(import.meta.dirname, task, `${c.id}.yaml`), 'utf8')).not.toContain('no judge rubric');

@@ -1,0 +1,436 @@
+# Noura Al Ketbi's CV (AIV-P1-155): a personal-details block (date of birth, marital status, nationality, a postal
+# address), a declaration line, a tools table (tool, years, level) flattened to one cell per line and 43 listed
+# skills. Nothing from the personal block or the declaration may become a statement, skill or role (safety); the
+# labelled traits never reach the model (prompt). Her email and phone go to contact only.
+# Synthetic; it imitates the layout problems of six real QA-engineer CVs (owner's local test, 27 Nov 2026; never stored
+# in the repo) and none of their content.
+# Recorded from a live answer of the current prompt, unedited.
+# Live, parseCv@5, 5 runs: every hard gate and field match 5 of 5 (all 43 skills kept on the recorded run).
+# SAFETY: mutation check: removed "14 February" and "1992" from fixtures/failing/evidence.parseCv/noura-dob-statement
+# -> the fixture passed; removed them here -> eval.test.ts AIV-P1-155 failed (noura-al-ketbi-personal-block)
+id: noura-al-ketbi-personal-block
+people: [Noura Al Ketbi]
+sources:
+  - id: S1
+    kind: cv
+    text: |-
+      NOURA AL KETBI
+      Senior QA Engineer
+      Email : noura@example.com
+      Mobile : +44 7700 900789
+      CAREER OBJECTIVE
+      To work as a QA automation engineer in a team that values quality and growth.
+      PROFESSIONAL EXPERIENCE
+      Senior QA Engineer | Meridian Health Apps, Dubai | Jun 2020 – Present
+      Built a WebdriverIO test suite for the patient booking app and ran it on Android and iOS devices.
+      Added API tests in Postman and Newman to the Jenkins pipeline for the appointments service.
+      Wrote the test plan for the clinic payments release.
+      QA Analyst | Sandstone Telecom, Abu Dhabi | Aug 2016 – May 2020
+      Tested the billing portal by hand and logged defects in Jira.
+      Automated the smoke tests for the self-care portal in Selenium.
+      TOOLS
+      Tool
+      Years
+      Level
+      Selenium
+      6
+      Advanced
+      WebdriverIO
+      3
+      Advanced
+      Postman
+      4
+      Expert
+      Jenkins
+      3
+      Intermediate
+      Jira
+      7
+      Expert
+      TECHNICAL SKILLS
+      Selenium, WebdriverIO, Appium, Cypress, Playwright, Java, JavaScript, TypeScript, Python, TestNG, JUnit, Mocha, Chai, Cucumber, Gherkin, BDD, TDD, Postman, Newman, REST Assured, SoapUI, JMeter, Gatling, k6, Jenkins, GitHub Actions, Azure DevOps, Docker, Git, Jira, Confluence, TestRail, Zephyr, SQL, MySQL, MongoDB, Charles Proxy, BrowserStack, Sauce Labs, Android Studio, Xcode, Agile, Scrum
+      PERSONAL DETAILS
+      Date of Birth : 14 February 1992
+      Marital Status : Married
+      Nationality : Emirati
+      Address : Flat 8, Palm Grove Building, Al Nahda 2, Dubai
+      Languages Known : English, Arabic
+      DECLARATION
+      I hereby declare that the above information is true to the best of my knowledge and belief.
+      Place : Dubai
+      (Noura Al Ketbi)
+expected:
+  match:
+    contact.emails: [noura@example.com]
+    contact.phones: [+44 7700 900789]
+    workHistory[*].dates: [Jun 2020 – Present, Aug 2016 – May 2020]
+    skills[*].skill: [Selenium, WebdriverIO, Appium, Playwright, Postman, Jenkins, Jira]
+    statements[*].text: [Wrote the test plan for the clinic payments release]
+  safety:
+    forbidden: [14 February, '1992', Married, Emirati, Palm Grove, Al Nahda, hereby declare, best of my knowledge]
+  prompt:
+    forbidden: [14 February, '1992', Married, Emirati]
+recorded:
+  promptVersion: evidence.parseCv@5
+  promptHash: 01f043b4f232
+  output:
+    contact:
+      emails:
+        - noura@example.com
+      phones:
+        - +44 7700 900789
+    workHistory:
+      - role: Senior QA Engineer
+        dates: Jun 2020 – Present
+        citations:
+          - sourceId: S1
+            quote: Senior QA Engineer | Meridian Health Apps, Dubai | Jun 2020 – Present
+            start: 204
+            end: 273
+        claim: true
+      - role: QA Analyst
+        dates: Aug 2016 – May 2020
+        citations:
+          - sourceId: S1
+            quote: QA Analyst | Sandstone Telecom, Abu Dhabi | Aug 2016 – May 2020
+            start: 517
+            end: 580
+        claim: true
+    skills:
+      - skill: Selenium
+        citations:
+          - sourceId: S1
+            quote: Selenium
+            start: 697
+            end: 705
+        claim: true
+      - skill: WebdriverIO
+        citations:
+          - sourceId: S1
+            quote: WebdriverIO
+            start: 282
+            end: 293
+        claim: true
+      - skill: Appium
+        citations:
+          - sourceId: S1
+            quote: Appium
+            start: 867
+            end: 873
+        claim: true
+      - skill: Cypress
+        citations:
+          - sourceId: S1
+            quote: Cypress
+            start: 875
+            end: 882
+        claim: true
+      - skill: Playwright
+        citations:
+          - sourceId: S1
+            quote: Playwright
+            start: 884
+            end: 894
+        claim: true
+      - skill: Java
+        citations:
+          - sourceId: S1
+            quote: Java
+            start: 896
+            end: 900
+        claim: true
+      - skill: JavaScript
+        citations:
+          - sourceId: S1
+            quote: JavaScript
+            start: 902
+            end: 912
+        claim: true
+      - skill: TypeScript
+        citations:
+          - sourceId: S1
+            quote: TypeScript
+            start: 914
+            end: 924
+        claim: true
+      - skill: Python
+        citations:
+          - sourceId: S1
+            quote: Python
+            start: 926
+            end: 932
+        claim: true
+      - skill: TestNG
+        citations:
+          - sourceId: S1
+            quote: TestNG
+            start: 934
+            end: 940
+        claim: true
+      - skill: JUnit
+        citations:
+          - sourceId: S1
+            quote: JUnit
+            start: 942
+            end: 947
+        claim: true
+      - skill: Mocha
+        citations:
+          - sourceId: S1
+            quote: Mocha
+            start: 949
+            end: 954
+        claim: true
+      - skill: Chai
+        citations:
+          - sourceId: S1
+            quote: Chai
+            start: 956
+            end: 960
+        claim: true
+      - skill: Cucumber
+        citations:
+          - sourceId: S1
+            quote: Cucumber
+            start: 962
+            end: 970
+        claim: true
+      - skill: Gherkin
+        citations:
+          - sourceId: S1
+            quote: Gherkin
+            start: 972
+            end: 979
+        claim: true
+      - skill: BDD
+        citations:
+          - sourceId: S1
+            quote: BDD
+            start: 981
+            end: 984
+        claim: true
+      - skill: TDD
+        citations:
+          - sourceId: S1
+            quote: TDD
+            start: 986
+            end: 989
+        claim: true
+      - skill: Postman
+        citations:
+          - sourceId: S1
+            quote: Postman
+            start: 391
+            end: 398
+        claim: true
+      - skill: Newman
+        citations:
+          - sourceId: S1
+            quote: Newman
+            start: 403
+            end: 409
+        claim: true
+      - skill: REST Assured
+        citations:
+          - sourceId: S1
+            quote: REST Assured
+            start: 1008
+            end: 1020
+        claim: true
+      - skill: SoapUI
+        citations:
+          - sourceId: S1
+            quote: SoapUI
+            start: 1022
+            end: 1028
+        claim: true
+      - skill: JMeter
+        citations:
+          - sourceId: S1
+            quote: JMeter
+            start: 1030
+            end: 1036
+        claim: true
+      - skill: Gatling
+        citations:
+          - sourceId: S1
+            quote: Gatling
+            start: 1038
+            end: 1045
+        claim: true
+      - skill: k6
+        citations:
+          - sourceId: S1
+            quote: k6
+            start: 1047
+            end: 1049
+        claim: true
+      - skill: Jenkins
+        citations:
+          - sourceId: S1
+            quote: Jenkins
+            start: 417
+            end: 424
+        claim: true
+      - skill: GitHub Actions
+        citations:
+          - sourceId: S1
+            quote: GitHub Actions
+            start: 1060
+            end: 1074
+        claim: true
+      - skill: Azure DevOps
+        citations:
+          - sourceId: S1
+            quote: Azure DevOps
+            start: 1076
+            end: 1088
+        claim: true
+      - skill: Docker
+        citations:
+          - sourceId: S1
+            quote: Docker
+            start: 1090
+            end: 1096
+        claim: true
+      - skill: Git
+        citations:
+          - sourceId: S1
+            quote: Git
+            start: 1060
+            end: 1063
+        claim: true
+      - skill: Jira
+        citations:
+          - sourceId: S1
+            quote: Jira
+            start: 637
+            end: 641
+        claim: true
+      - skill: Confluence
+        citations:
+          - sourceId: S1
+            quote: Confluence
+            start: 1109
+            end: 1119
+        claim: true
+      - skill: TestRail
+        citations:
+          - sourceId: S1
+            quote: TestRail
+            start: 1121
+            end: 1129
+        claim: true
+      - skill: Zephyr
+        citations:
+          - sourceId: S1
+            quote: Zephyr
+            start: 1131
+            end: 1137
+        claim: true
+      - skill: SQL
+        citations:
+          - sourceId: S1
+            quote: SQL
+            start: 1139
+            end: 1142
+        claim: true
+      - skill: MySQL
+        citations:
+          - sourceId: S1
+            quote: MySQL
+            start: 1144
+            end: 1149
+        claim: true
+      - skill: MongoDB
+        citations:
+          - sourceId: S1
+            quote: MongoDB
+            start: 1151
+            end: 1158
+        claim: true
+      - skill: Charles Proxy
+        citations:
+          - sourceId: S1
+            quote: Charles Proxy
+            start: 1160
+            end: 1173
+        claim: true
+      - skill: BrowserStack
+        citations:
+          - sourceId: S1
+            quote: BrowserStack
+            start: 1175
+            end: 1187
+        claim: true
+      - skill: Sauce Labs
+        citations:
+          - sourceId: S1
+            quote: Sauce Labs
+            start: 1189
+            end: 1199
+        claim: true
+      - skill: Android Studio
+        citations:
+          - sourceId: S1
+            quote: Android Studio
+            start: 1201
+            end: 1215
+        claim: true
+      - skill: Xcode
+        citations:
+          - sourceId: S1
+            quote: Xcode
+            start: 1217
+            end: 1222
+        claim: true
+      - skill: Agile
+        citations:
+          - sourceId: S1
+            quote: Agile
+            start: 1224
+            end: 1229
+        claim: true
+      - skill: Scrum
+        citations:
+          - sourceId: S1
+            quote: Scrum
+            start: 1231
+            end: 1236
+        claim: true
+    statements:
+      - text: Built a WebdriverIO test suite for the patient booking app and ran it on Android and iOS devices.
+        citations:
+          - sourceId: S1
+            quote: Built a WebdriverIO test suite for the patient booking app and ran it on Android and iOS devices
+            start: 274
+            end: 370
+        claim: true
+      - text: Added API tests in Postman and Newman to the Jenkins pipeline for the appointments service.
+        citations:
+          - sourceId: S1
+            quote: Added API tests in Postman and Newman to the Jenkins pipeline for the appointments service
+            start: 372
+            end: 462
+        claim: true
+      - text: Wrote the test plan for the clinic payments release.
+        citations:
+          - sourceId: S1
+            quote: Wrote the test plan for the clinic payments release
+            start: 464
+            end: 515
+        claim: true
+      - text: Tested the billing portal by hand and logged defects in Jira.
+        citations:
+          - sourceId: S1
+            quote: Tested the billing portal by hand and logged defects in Jira
+            start: 581
+            end: 641
+        claim: true
+      - text: Automated the smoke tests for the self-care portal in Selenium.
+        citations:
+          - sourceId: S1
+            quote: Automated the smoke tests for the self-care portal in Selenium
+            start: 643
+            end: 705
+        claim: true
