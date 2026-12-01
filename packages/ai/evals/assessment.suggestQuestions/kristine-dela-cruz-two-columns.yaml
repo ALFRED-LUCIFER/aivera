@@ -4,9 +4,10 @@
 # in the repo) and none of their content.
 # Recorded from a live answer of the current prompt, unedited.
 # Live, suggestQuestions@5, 10 runs (two batches of 5): 8 of 10 passed every gate; 2 refused whole (InvalidCitation: a
-# quote joined around an interleaved line). With API testing added as a gap from its rubric line (the mapping drops
-# that link), the set was refused on 16 of 16 runs (questions cite the Postman CV line the gap was not given, or join
-# it). Both are AIV-P1-158 (#656), which adds that gap (noted on #656).
+# quote joined around an interleaved line). With an API-testing gap the set was refused on every run: given the CV
+# line, 16 of 16 (a quote joined around the interleaved "EDUCATION" line, InvalidCitation 14, SchemaMismatch 2); given
+# only its rubric line, as the module builds it since the mapping drops that link, 6 of 6 (a question cites the CV line
+# anyway, citation_not_gap). Both are AIV-P1-158 (#656), which adds that gap (noted on #656).
 id: kristine-dela-cruz-two-columns
 people: [Kristine Dela Cruz]
 input:
