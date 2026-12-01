@@ -5,6 +5,7 @@ import { useTranslations } from '@credalent/i18n/react';
 import {
   Button,
   buttonClassName,
+  Chip,
   DataTable,
   EvidenceHighlight,
   FilterTabs,
@@ -18,6 +19,8 @@ import { VIEWS, rowsInView, type InboxData, type InboxRow, type View } from '../
 
 // AIV-P1-021: the Inbox, from its artboard (docs/01-design/artboards/Inbox.dc.html). Deviations, each for a later
 // ticket or a rule:
+// - the source tags are the shared Chip (a pill), not the artboard's 6 px square tag: no shared tag exists yet;
+// - a line resting on CV text alone carries a "Claim" chip before it (AGENTS.md 1.6);
 // - no Select column, bulk bar or evidence-request preview: bulk actions are AIV-P1-023, the request AIV-P1-038/039;
 // - no Flags column and no "best fit shown": the flags and best-fit rule are AIV-P1-022; "Applied to" says "2 jobs";
 // - "What it rests on" marks the whole stored line, not one phrase of it: the line's citations quote its sources, not
@@ -97,10 +100,9 @@ export function Inbox({ view }: { view: InboxView }) {
   );
 }
 
-/** The header line: "212 since Friday from 5 sources, merged into 181 people; 38 of them applied to more than one …". */
-export function InboxLead({ data }: { data: InboxData }) {
+/** The header line: "212 since Friday from 5 sources, merged into 181 people. 38 of them applied to more than one …". */
+export function InboxLead({ lead, people }: { lead: InboxData['lead']; people: number }) {
   const t = useTranslations('inbox');
-  const { lead } = data;
   return (
     <>
       {t('intro')}
@@ -112,7 +114,7 @@ export function InboxLead({ data }: { data: InboxData }) {
             since: lead.since,
             thisWeek: String(lead.sinceThisWeek),
             sources: lead.sources,
-            people: data.rows.length,
+            people,
             several: lead.several,
           })}
         </>
@@ -128,12 +130,7 @@ function PersonCell({ row }: { row: InboxRow }) {
       <span className="font-semibold">{row.name ?? t('ranking.unnamed')}</span>
       <span className="mt-1 flex flex-wrap gap-1">
         {row.sources.map((source) => (
-          <span
-            key={source}
-            className="inline-flex h-6 items-center whitespace-nowrap rounded-sm border border-border bg-surface-subtle px-2 text-meta font-medium text-text-2"
-          >
-            {t(`addApplicants.sources.${source}`)}
-          </span>
+          <Chip key={source}>{t(`addApplicants.sources.${source}`)}</Chip>
         ))}
       </span>
     </>
@@ -172,12 +169,20 @@ function RestsOnCell({ row }: { row: InboxRow }) {
   const { restsOn } = row.firstPass;
   if (restsOn === null) return <span className="text-text-2">{t('restsOn.unavailable')}</span>;
   if (restsOn.source === 'cv_only') return t('restsOn.cvOnly');
-  // A line on CV text alone is a claim: plain text, never the highlighter (AGENTS.md 1.6, DESIGN.md).
-  if (restsOn.claim) return restsOn.text;
+  // A line on CV text alone is a claim: labelled so, never the highlighter (AGENTS.md 1.6, DESIGN.md).
+  if (restsOn.claim)
+    return (
+      <>
+        <Chip className="me-1.5">{t('restsOn.claim')}</Chip>
+        {restsOn.text}
+      </>
+    );
+  const cited = restsOn.citations[0];
+  if (!cited) return restsOn.text;
   return (
     <EvidenceHighlight
       text={restsOn.text}
-      citations={[{ start: 0, end: restsOn.text.length, sourceId: restsOn.citations[0]?.itemId ?? '' }]}
+      citations={[{ start: 0, end: restsOn.text.length, sourceId: cited.itemId }]}
       markLabel={t('restsOn.markLabel')}
     />
   );

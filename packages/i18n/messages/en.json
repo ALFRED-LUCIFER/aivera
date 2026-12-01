@@ -654,7 +654,7 @@
   },
   "inbox": {
     "intro": "New applications that have not been assessed yet.",
-    "lead": "{arrivals} since {thisWeek, select, true {{since, date, ::EEEE}} other {{since, date, ::dMMM}}} from {sources, plural, one {# source} other {# sources}}, merged into {people, plural, one {# person} other {# people}}. {several} of them applied to more than one of your jobs.",
+    "lead": "{arrivals} since {thisWeek, select, true {{since, date, ::EEEE}} other {{since, date, ::dMMM}}} from {sources, plural, one {# source} other {# sources}}, merged into {people, plural, one {# person} other {# people}}.{several, plural, =0 {} other { # of them applied to more than one of your jobs.}}",
     "import": "Import candidates",
     "pool": "Talent pool",
     "viewsLabel": "Views",
@@ -682,6 +682,7 @@
     },
     "restsOn": {
       "markLabel": "cited evidence",
+      "claim": "Claim",
       "cvOnly": "CV only. Every must-have rests on a claim.",
       "unavailable": "Summary not available yet"
     },

@@ -17,8 +17,9 @@ export async function loadInbox(): Promise<InboxData | null> {
     const jobs = (await getJobs().listJobs(ctx)).filter((job) => job.stage !== 'closed');
     const loaded: InboxJob[] = [];
     // shortcut: two reads per open job, and every new application is read at once (the client pages through them 25
-    // at a time); add one cross-job, cursor-paged read to intake and assessment when a workspace runs dozens of open
-    // jobs or thousands of new applications.
+    // at a time), on every full load of the recruiter app since the sidebar counts it; add one cross-job, cursor-paged
+    // read to intake and assessment (and a count-only read for the sidebar) when a workspace runs dozens of open jobs
+    // or thousands of new applications.
     for (const job of jobs)
       loaded.push({
         id: job.id,
