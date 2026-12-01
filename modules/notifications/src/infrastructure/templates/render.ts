@@ -3,7 +3,7 @@ import { render } from '@react-email/render';
 import type { ReactElement } from 'react';
 import type { Sender, TemplateData, TemplateName } from '../../domain/email.ts';
 import type { Direction, LayoutCopy } from './components.tsx';
-import { evidenceRequest } from './EvidenceRequest.tsx';
+import { evidenceRequest, evidenceRequestReminder } from './EvidenceRequest.tsx';
 import { memberInvitation } from './MemberInvitation.tsx';
 import { rubricApproval, rubricApproved, rubricReturned } from './Rubric.tsx';
 
@@ -36,6 +36,7 @@ const TEMPLATES: {
   ) => { subject: string; element: ReactElement; text: string[] };
 } = {
   'evidence-request': evidenceRequest,
+  'evidence-request-reminder': evidenceRequestReminder,
   'member-invitation': memberInvitation,
   'rubric-approval': rubricApproval,
   'rubric-approved': rubricApproved,
@@ -45,6 +46,7 @@ const TEMPLATES: {
 /** Why the recipient gets the email: a member was invited, a member's job needs them, or a candidate applied. */
 const REASONS = {
   'evidence-request': 'emails.layout.reasonCandidate',
+  'evidence-request-reminder': 'emails.layout.reasonCandidate',
   'member-invitation': 'emails.layout.reasonInvited',
   'rubric-approval': 'emails.layout.reasonMember',
   'rubric-approved': 'emails.layout.reasonMember',

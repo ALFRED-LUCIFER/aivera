@@ -404,6 +404,8 @@ export const request = evidence
       status: text({ enum: REQUEST_STATUSES }).notNull(),
       followUpAfterDays: smallint('follow_up_after_days').notNull().default(DEFAULT_FOLLOW_UP.afterDays),
       followUpMaxCount: smallint('follow_up_max_count').notNull().default(DEFAULT_FOLLOW_UP.maxCount),
+      // Automatic reminders sent (AIV-P1-040): moved one slot at a time, so each is sent at most once.
+      followUpsSent: smallint('follow_ups_sent').notNull().default(0),
       sentAt: timestamp('sent_at', tz),
       // How it was sent (AIV-P1-204); a draft keeps the default until it is sent.
       sentChannel: text('sent_channel', { enum: REQUEST_CHANNELS }).notNull().default('email'),
@@ -418,7 +420,11 @@ export const request = evidence
       // Must list exactly REQUEST_STATUSES (domain/request.ts); changing it needs a new migration.
       check('request_status_check', sql`${t.status} in ('draft', 'sent', 'opened', 'answered', 'quiet', 'closed')`),
       check('request_sent_check', sql`(${t.status} = 'draft') = (${t.sentAt} is null) or ${t.status} = 'closed'`),
-      check('request_follow_up_check', sql`${t.followUpAfterDays} >= 1 and ${t.followUpMaxCount} >= 0`),
+      // Never more than two automatic reminders (AIV-P1-040), and never more sent than the request allows.
+      check(
+        'request_follow_up_check',
+        sql`${t.followUpAfterDays} >= 1 and ${t.followUpMaxCount} between 0 and 2 and ${t.followUpsSent} between 0 and ${t.followUpMaxCount}`,
+      ),
       // Must list exactly REQUEST_CHANNELS; a link is never followed up automatically (follow-ups are emails).
       check(
         'request_sent_channel_check',
