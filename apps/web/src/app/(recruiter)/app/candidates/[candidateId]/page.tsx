@@ -68,7 +68,8 @@ export default async function CandidateProfilePage({
       notes={
         notes && (
           <ProfileNotes
-            key={`${candidateId}:${profile.jobId}`}
+            // Its own prefix: it sits beside "Interview questions" in one list, whose key is the same pair.
+            key={`notes:${candidateId}:${profile.jobId}`}
             candidateId={candidateId}
             jobId={profile.jobId}
             notes={notes}
