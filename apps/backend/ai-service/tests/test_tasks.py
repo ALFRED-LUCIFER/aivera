@@ -107,9 +107,11 @@ def test_logs_carry_task_ids_tokens_and_durations_only(
         "outputTokens": 100,
         "latencyMs": lines[0]["latencyMs"],
         "outcome": "ok",
+        "credalent.ai.outcome": "ok",
         "caller": WEB,
     }
     assert lines[1]["outcome"] == "model_unavailable"
+    assert lines[1]["credalent.ai.outcome"] == "unavailable"
 
 
 def test_the_formatter_drops_arguments_and_tracebacks() -> None:
@@ -155,3 +157,11 @@ def test_every_log_line_names_its_environment() -> None:
         "message": "task done",
         "deployment.environment": "test",
     }
+
+
+# Scenario Outline: A value outside its list never leaves the process (AIV-P1-125).
+# SAFETY: mutation check: removed the AI_OUTCOMES check from AllowlistFormatter -> this test failed
+def test_an_unlisted_ai_outcome_logs_as_redacted() -> None:
+    record = logging.LogRecord("ai_service", logging.INFO, __file__, 1, "task done", None, None)
+    record.__dict__["credalent.ai.outcome"] = "Sara Al Qahtani's CV"
+    assert json.loads(AllowlistFormatter().format(record))["credalent.ai.outcome"] == "[redacted]"

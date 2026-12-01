@@ -15,7 +15,7 @@ const alerts = load('alerts');
 const tiles = load('workbook');
 const redact = readFileSync(new URL('../../packages/observability/src/redact.ts', import.meta.url), 'utf8');
 // The allowlist and the value-checked keys only, not the personal-data words further down the file.
-const block = (start) => redact.slice(redact.indexOf(start)).split(/\n[\]}];/)[0];
+const block = (start) => redact.slice(redact.indexOf(start)).split(/\n[\]}]/)[0];
 const allowlist = block('const ALLOWED = [') + block('const LISTED');
 
 // An Application Insights table read anywhere in the query (after `let` or `union` too); a sampled item stands for
@@ -73,4 +73,14 @@ test('every log alert names its measure, threshold, severity and scope', () => {
 // SAFETY: mutation check: dropped " · observed" from the first tile's title -> this test failed
 test('every workbook tile states its basis: observed', () => {
   for (const tile of tiles) assert.match(tile.title, / · observed$/, tile.title);
+});
+
+// AIV-P1-125: one call cannot fire a quality alert, and an alert names what it fires for by its dimensions only.
+// SAFETY: mutation check: dropped `| where calls >= 20` from ai-citation-rejected -> this test failed
+test('every AI quality rate alert needs at least 20 calls, and each dimension is a column the query keeps', () => {
+  for (const alert of alerts.filter((a) => a.file === 'alerts-ai-quality.json')) {
+    if (alert.key !== 'ai-cost') assert.match(alert.query, /\| where \w+ >= 20 \|/, alert.key);
+    for (const dimension of alert.dimensions ?? [])
+      assert.match(alert.query, new RegExp(`\\| project [^|]*\\b${dimension}\\b`), `${alert.key}: ${dimension}`);
+  }
 });

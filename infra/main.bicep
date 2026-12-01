@@ -54,6 +54,9 @@ param aiServiceAudience string = ''
 @description('Monthly budget for the whole resource group, in USD: the action group is told at 80% and 100% spent and at a forecast over 100%.')
 param budgetAmount int = 80
 
+@description('AI cost in one UTC day, in USD, above which the AI cost alert fires (AIV-P1-125). ADR-017 names no daily figure: about 20 times non-prod\'s $1-3 a month; the owner confirms or changes it.')
+param aiDailyCostUsd int = 2
+
 @description('Address space of the group\'s VNet: non-prod\'s holds dev and test, the pilot\'s its own.')
 param vnetPrefix string = '10.50.0.0/16'
 @description('The PostgreSQL server\'s Burstable size. B1ms is not offered for new servers in UAE North (29 Nov 2026).')
@@ -312,8 +315,18 @@ module alerts 'modules/alerts.bicep' = {
     dailyCapGb: dailyCapGb
     webFqdn: web.outputs.webFqdn
     budgetAmount: budgetAmount
+    aiDailyCostUsd: aiDailyCostUsd
   }
   dependsOn: [network] // the workspace and server: referenced by name only
+}
+
+// What the workbooks' tiles read.
+var workbookSources = {
+  appInsights: foundation.outputs.appInsightsId
+  workspace: resourceId('Microsoft.OperationalInsights/workspaces', shared.logAnalytics)
+  postgres: resourceId('Microsoft.DBforPostgreSQL/flexibleServers', shared.postgresServer)
+  serviceBus: messaging.outputs.namespaceId
+  budget: alerts.outputs.budgetId
 }
 
 // The environment's dashboard (AIV-P1-124): tiles in monitoring/workbook.json.
@@ -324,13 +337,21 @@ module workbook 'modules/workbook.bicep' = {
     location: location
     tags: tags
     tiles: loadJsonContent('monitoring/workbook.json')
-    sources: {
-      appInsights: foundation.outputs.appInsightsId
-      workspace: resourceId('Microsoft.OperationalInsights/workspaces', shared.logAnalytics)
-      postgres: resourceId('Microsoft.DBforPostgreSQL/flexibleServers', shared.postgresServer)
-      serviceBus: messaging.outputs.namespaceId
-      budget: alerts.outputs.budgetId
-    }
+    sources: workbookSources
+    dailyCapGb: dailyCapGb
+  }
+}
+
+// AI quality per task, prompt version and deployment, cost per workspace and job, parse failures and queue lag
+// (AIV-P1-125): tiles in monitoring/workbook-ai-quality.json, the same sources.
+module aiQualityWorkbook 'modules/workbook.bicep' = {
+  name: '${brand}-workbook-ai-${env}'
+  params: {
+    displayName: 'Credalent AI quality · ${env}'
+    location: location
+    tags: tags
+    tiles: loadJsonContent('monitoring/workbook-ai-quality.json')
+    sources: workbookSources
     dailyCapGb: dailyCapGb
   }
 }

@@ -24,6 +24,8 @@ param dailyCapGb string
 param webFqdn string
 @description('Monthly budget for the resource group, in USD (ADR-017).')
 param budgetAmount int
+@description('AI cost in one UTC day, in USD, above which the AI cost alert fires (AIV-P1-125).')
+param aiDailyCostUsd int
 
 var nonprod = env != 'pilot'
 var group = nonprod ? 'nonprod' : env
@@ -45,7 +47,8 @@ resource team 'Microsoft.Insights/actionGroups@2023-01-01' = {
 // Log search alerts: a rate needs a query, and the cheapest metric alert cannot divide one count by another. Their KQL
 // lives in infra/monitoring/alerts.json, checked by infra/scripts/monitoring.test.mjs: every count is sum(itemCount),
 // so a rate stays right under sampling. About $1.50 a month at 5 minutes, $0.50 at 15 minutes.
-var logAlerts = loadJsonContent('../monitoring/alerts.json')
+// The AI quality alerts (AIV-P1-125) name the task, prompt version or queue they fire for: those are dimensions.
+var logAlerts = concat(loadJsonContent('../monitoring/alerts.json'), loadJsonContent('../monitoring/alerts-ai-quality.json'))
 var scopes = {
   appInsights: { id: appInsightsId, suffix: env }
   workspace: { id: resourceId('Microsoft.OperationalInsights/workspaces', logAnalyticsName), suffix: group }
@@ -67,9 +70,10 @@ resource rules 'Microsoft.Insights/scheduledQueryRules@2023-12-01' = [
       criteria: {
         allOf: [
           {
-            query: replace(alert.query, '{dailyCapGb}', dailyCapGb)
+            query: replace(replace(alert.query, '{dailyCapGb}', dailyCapGb), '{aiDailyCostUsd}', string(aiDailyCostUsd))
             timeAggregation: 'Maximum'
             metricMeasureColumn: alert.measure
+            dimensions: map(alert.?dimensions ?? [], dimension => { name: dimension, operator: 'Include', values: ['*'] })
             operator: alert.operator
             threshold: alert.threshold
             failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }

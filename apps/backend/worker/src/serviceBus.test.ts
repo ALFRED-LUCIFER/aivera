@@ -61,9 +61,12 @@ describe('toDelivery', () => {
       abandonMessage: vi.fn(async () => {}),
       deadLetterMessage: vi.fn(async () => {}),
     };
-    const message = { body: { id: 'x' }, deliveryCount: 0 } as unknown as ServiceBusReceivedMessage;
+    const enqueuedTimeUtc = new Date('2026-12-02T08:00:00Z');
+    const message = { body: { id: 'x' }, deliveryCount: 0, enqueuedTimeUtc } as unknown as ServiceBusReceivedMessage;
     const delivery = toDelivery(receiver as unknown as ServiceBusReceiver, message);
     expect(delivery.deliveryCount).toBe(1);
+    // The queue lag on telemetry starts here (AIV-P1-125).
+    expect(delivery.enqueuedAt).toBe(enqueuedTimeUtc);
     await delivery.complete();
     await delivery.abandon();
     await delivery.deadLetter('invalid payload');

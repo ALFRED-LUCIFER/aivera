@@ -26,7 +26,19 @@ log = logging.getLogger("ai_service")
 CONTRACT = Path(__file__).resolve().parents[2] / "contract"
 # Public: the platform's probes carry no token, and the answers say nothing but up or down.
 PUBLIC_PATHS = frozenset({"/healthz", "/readyz"})
-LOG_FIELDS = ("task", "promptVersion", "model", "inputTokens", "outputTokens", "latencyMs", "outcome", "caller")
+LOG_FIELDS = (
+    "task",
+    "promptVersion",
+    "model",
+    "inputTokens",
+    "outputTokens",
+    "latencyMs",
+    "outcome",
+    "credalent.ai.outcome",
+    "caller",
+)
+# The outcome word @credalent/ai uses (packages/observability LISTED, AIV-P1-125); any other value logs "[redacted]".
+AI_OUTCOMES = frozenset({"ok", "unavailable"})
 
 
 def task_schemas() -> dict[str, dict[str, Any]]:
@@ -60,6 +72,8 @@ class AllowlistFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         fields = {key: getattr(record, key) for key in LOG_FIELDS if hasattr(record, key)}
+        if fields.get("credalent.ai.outcome", "ok") not in AI_OUTCOMES:
+            fields["credalent.ai.outcome"] = "[redacted]"
         # A non-string message (log.error(exc)) is named by its type: json.dumps failing would print it to stderr.
         message = record.msg if isinstance(record.msg, str) else type(record.msg).__name__
         return json.dumps(
@@ -123,7 +137,9 @@ def create_app(model: Model, verify: Verifier) -> FastAPI:
         except Exception as error:  # noqa: BLE001
             status, outcome, headers = _failure(error)
             latency = round((time.perf_counter() - start) * 1000)
-            log.warning("task failed", extra={**fields, "outcome": outcome, "latencyMs": latency})
+            # Every failure is `unavailable` to @credalent/ai (AiUnavailable); `outcome` keeps the detail.
+            extra = {**fields, "outcome": outcome, "credalent.ai.outcome": "unavailable", "latencyMs": latency}
+            log.warning("task failed", extra=extra)
             raise HTTPException(status, headers=headers or None) from None
         latency = round((time.perf_counter() - start) * 1000)
         log.info(
@@ -131,6 +147,7 @@ def create_app(model: Model, verify: Verifier) -> FastAPI:
             extra={
                 **fields,
                 "outcome": "ok",
+                "credalent.ai.outcome": "ok",
                 "latencyMs": latency,
                 "inputTokens": usage.inputTokens,
                 "outputTokens": usage.outputTokens,

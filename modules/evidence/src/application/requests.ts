@@ -1,3 +1,4 @@
+import { recordFallback } from '@credalent/ai';
 import type { Tx } from '@credalent/db';
 import type { Action, WorkspaceContext } from '@credalent/workspaces';
 import type { NewEntry } from '@credalent/audit';
@@ -351,6 +352,8 @@ export function requestUseCases(ports: RequestPorts) {
         return { request, drafted: await draftAsks(ctx, request.candidateId, sources) };
       } catch (error) {
         logDraftFailed(requestId, error instanceof Error ? error.name : 'unknown');
+        // The template stands in for the drafted message (AIV-P1-125).
+        await recordFallback('evidence.draftRequest', ctx.workspaceId, request.jobId);
         return { request, drafted: null };
       }
     },

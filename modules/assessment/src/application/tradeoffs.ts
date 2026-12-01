@@ -83,6 +83,7 @@ export function tradeoffUseCases(ports: TradeoffPorts) {
         answer = await ai.generateStructured({
           ...compareTradeoffsRequest(groups),
           workspaceId: ctx.workspaceId,
+          jobId,
           // Every compared person's identifiers are replaced in every source (ADR-006 point 7).
           identifiers: {
             names: people.flatMap((p) => p.names),

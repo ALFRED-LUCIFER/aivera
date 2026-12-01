@@ -1,7 +1,13 @@
-import { SchemaMismatch } from '@credalent/ai';
+import { recordFallback, SchemaMismatch } from '@credalent/ai';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { describe, expect, it, vi } from 'vitest';
 import { requestUseCases, type EvidenceRequestView, type RequestPorts } from './requests.ts';
+
+// The fallback count goes to telemetry (AIV-P1-125); the span itself is checked in packages/ai citations.test.ts.
+vi.mock('@credalent/ai', async (original) => ({
+  ...(await original<typeof import('@credalent/ai')>()),
+  recordFallback: vi.fn(async () => {}),
+}));
 
 // AIV-P1-038: what a draft's message is drafted from. The store, the audit and row-level security are proven against
 // PostgreSQL in tests/integration/src/evidence-requests.test.ts. Synthetic cast only.
@@ -97,6 +103,8 @@ describe('draftRequestMessage', () => {
     expect(result.drafted).toBeNull();
     expect(setMessage).not.toHaveBeenCalled();
     expect(logDraftFailed).toHaveBeenCalledExactlyOnceWith('r1', error.name);
+    // SAFETY: mutation check: removed recordFallback from draftRequestMessage's catch -> this assertion failed
+    expect(recordFallback).toHaveBeenLastCalledWith('evidence.draftRequest', ctx.workspaceId, 'job');
   });
 
   it('a saved message, or an app with no AI, is drafted by nobody', async () => {
