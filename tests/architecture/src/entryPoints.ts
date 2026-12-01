@@ -157,6 +157,8 @@ function webViolations(rel: string, file: ts.SourceFile, route: boolean): Violat
 function workerViolations(rel: string, file: ts.SourceFile): Violation[] {
   const consumers = new Set<string>();
   const subscribed: ts.Expression[] = [];
+  // A one-off job the owner runs (AIV-P1-182) is a system consumer with no subscription: its reason is checked too.
+  const declared: ts.CallExpression[] = [];
   const found: Violation[] = [];
   const visit = (node: ts.Node) => {
     if (
@@ -168,6 +170,7 @@ function workerViolations(rel: string, file: ts.SourceFile): Violation[] {
       consumers.add(node.name.text);
     if (ts.isCallExpression(node) && callee(node) === 'subscribe' && node.arguments[1])
       subscribed.push(node.arguments[1]);
+    else if (ts.isCallExpression(node) && callee(node) === 'systemConsumer') declared.push(node);
     // Straight on the SDK (`receiver.subscribe`, `receiveMessages`, a `processMessage` handler): refused outside the adapter.
     const name =
       ts.isPropertyAccessExpression(node) ||
@@ -193,6 +196,10 @@ function workerViolations(rel: string, file: ts.SourceFile): Violation[] {
     if (fromConsumer || reasoned === null) continue;
     const detail = reasoned ?? 'consumed outside createConsumer and systemConsumer (AGENTS.md 1.3)';
     found.push(violation(rel, handler.getText(file).split('\n')[0] ?? '', detail));
+  }
+  for (const job of declared.filter((call) => !subscribed.includes(call))) {
+    const detail = problem(job, new Set(), REASONED.worker);
+    if (detail) found.push(violation(rel, job.getText(file).split('\n')[0] ?? '', detail));
   }
   return found;
 }

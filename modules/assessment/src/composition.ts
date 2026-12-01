@@ -142,17 +142,27 @@ export function createAssessmentHandlers(config: {
       event: EvidenceMappedV1,
       inbox,
       consumer: 'assessment.evidence-mapped',
-      handle: (tx, { candidateId, jobId, rubricVersionId, mappingId }, envelope) =>
+      handle: (tx, { candidateId, jobId, rubricVersionId, mappingId, classifierVersion }, envelope) =>
         assessForJob(
           ports,
           tx,
           envelope.workspaceId,
           jobId,
           [candidateId],
-          { cause: 'evidence', causeId: mappingId },
+          {
+            cause: 'evidence',
+            causeId: mappingId,
+            ...(classifierVersion && { note: `repository re-read: classifier version ${classifierVersion}` }),
+          },
           rubricVersionId,
         ),
-    } satisfies Handler<{ candidateId: string; jobId: string; rubricVersionId: string; mappingId: string }>,
+    } satisfies Handler<{
+      candidateId: string;
+      jobId: string;
+      rubricVersionId: string;
+      mappingId: string;
+      classifierVersion?: number | undefined;
+    }>,
     {
       event: ContradictionResolvedV1,
       inbox,

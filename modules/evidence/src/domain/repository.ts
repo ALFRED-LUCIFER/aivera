@@ -1,6 +1,7 @@
 // How much of a public GitHub repository is the candidate's (AIV-P1-026). Pure rules over numbers the reader measured:
 // a README's claims, repository ownership and admin rights never enter them.
 import type { Strength } from './evidence.ts';
+import { SKILL_SIGNALS_VERSION } from './skill-signals/classify.ts';
 
 /** pending until read; `not_accessible` for a private or missing repository; `fork` when GitHub reports a fork. */
 export const REPOSITORY_READ_STATUSES = ['pending', 'read', 'not_accessible', 'fork'] as const;
@@ -183,10 +184,17 @@ const STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Whether a repository source must be re-read before a decision pack rests on it (AIV-P1-072): never checked, checked
- * more than 30 days before `now`, or pushed to since it was checked.
+ * more than 30 days before `now`, pushed to since it was checked, or its signals found by an older classifier
+ * (AIV-P1-182).
  */
-export const isStale = (source: { checkedAt: Date | null }, now: Date, latestPushedAt: Date | null) =>
+export const isStale = (
+  source: { checkedAt: Date | null },
+  now: Date,
+  latestPushedAt: Date | null,
+  signalsVersion: number,
+) =>
   source.checkedAt === null ||
+  signalsVersion < SKILL_SIGNALS_VERSION ||
   now.getTime() - source.checkedAt.getTime() > STALE_AFTER_MS ||
   (latestPushedAt !== null && latestPushedAt > source.checkedAt);
 

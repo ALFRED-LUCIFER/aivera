@@ -41,6 +41,7 @@ import {
   isIgnoredPath,
   pathSignals,
   selectFiles,
+  SKILL_SIGNALS_VERSION,
   type SkillGrade,
   type SkillSignal,
   targetSkills,
@@ -113,6 +114,8 @@ export type RepositoryRead = {
   filesInspected: number | null;
   /** Why the skill-signal scan did not cover the whole listing; null when it did, or until read. */
   coverageGap: CoverageGap | null;
+  /** The classifier version that found the stored signals (AIV-P1-182). */
+  skillSignalsVersion: number;
 };
 
 /** A source's stored grade for one target skill of one rubric version (AIV-P1-072). */
@@ -164,11 +167,13 @@ export type RepositoryReadStore = {
   ): Promise<boolean>;
   /** Replaces the skill signals and coverage of a read whose file reads were cut short by the rate limit. */
   saveSkillSignals(read: RepositoryRead, signals: SkillSignal[]): Promise<void>;
-  /** Each of the candidate's read sources (not pending) with its coverage and stored skill signals. */
+  /** Each of the candidate's read sources (not pending) with its coverage, stored skill signals and their version. */
   skillInputs(
     workspaceId: string,
     candidateId: string,
-  ): Promise<{ sourceId: string; coverage: Coverage; signals: SkillSignal[] }[]>;
+  ): Promise<{ sourceId: string; coverage: Coverage; signals: SkillSignal[]; signalsVersion: number }[]>;
+  /** The candidates with a read repository whose signals an older classifier version found (AIV-P1-182). */
+  outdatedCandidates(workspaceId: string): Promise<string[]>;
   /** Replaces the source's grades for the rubric version. */
   replaceGrades(workspaceId: string, sourceId: string, rubricVersionId: string, grades: SkillGradeRow[]): Promise<void>;
   listGrades(workspaceId: string, candidateId: string, rubricVersionId: string): Promise<SkillGradeView[]>;
@@ -190,10 +195,10 @@ export type RepositoryPorts = Pick<Ports, 'publishRecorded' | 'authorize' | 'new
   readStoreFor(tx: Tx): RepositoryReadStore;
   /** Writes `RepositoryReadRequested.v1` to the outbox in `tx`. */
   publishReadRequested(tx: Tx, source: EvidenceSource): Promise<void>;
-  /** Writes `RepositoryRefreshRequested.v1` to the outbox in `tx`. */
+  /** Writes `RepositoryRefreshRequested.v1` to the outbox in `tx`; without a `dedupeKey` every request is its own. */
   publishRefreshRequested(
     tx: Tx,
-    request: { workspaceId: string; candidateId: string; jobId: string; at: Date },
+    request: { workspaceId: string; candidateId: string; jobId: string; at: Date; dedupeKey?: string },
   ): Promise<void>;
 };
 
@@ -285,6 +290,7 @@ export async function queueRepositoryRead(
     hasCi: null,
     filesInspected: null,
     coverageGap: null,
+    skillSignalsVersion: SKILL_SIGNALS_VERSION,
   });
   // shortcut: an existing read keeps the login and emails it was queued with, so a login supplied later (first arrival
   // without one) is not used, even by stale re-reads; fill a null login on the existing read once the apply form collects
@@ -460,9 +466,10 @@ export async function readRepository(
 
 /**
  * The worker job `evidence.repository.refresh-stale` (AIV-P1-072), run before a decision pack rests on the candidate's
- * repository evidence (the pack page, AIV-P2-011, enqueues it): re-reads each stale source (one metadata call per source decides), then
- * grades every read source against the job's approved rubric version. A rate limit anywhere throws GitHubRateLimited, so
- * nothing is written and the job is rescheduled.
+ * repository evidence (the pack page, AIV-P2-011, enqueues it): re-reads each stale source (one metadata call per source
+ * decides), then grades every read source against the job's approved rubric version. A rate limit stops the re-reads:
+ * that source's writes roll back and the reset time is returned, so the job is rescheduled. A source still on an older
+ * classifier version is then graded "Could not check" (rate_limited), never from its old signals (AIV-P1-182).
  */
 export async function refreshStaleRepositorySources(
   ports: WorkerPorts & { approvedRubric: ApprovedRubricPort },
@@ -470,39 +477,83 @@ export async function refreshStaleRepositorySources(
   workspaceId: string,
   candidateId: string,
   jobId: string,
-): Promise<void> {
+): Promise<{ retryAt: Date | null }> {
   // shortcut: holds FOR UPDATE locks on the candidate's reads across every GitHub call of the refresh, inside the
   // consumer transaction; fetch before locking if pilot refreshes hold connections or locks too long. A copy redelivered
   // meanwhile waits on the inbox row, fails after the 10 s lock timeout (AIV-P1-088) and spends a delivery, so it can
   // dead-letter while the first copy finishes.
   const { github, now, approvedRubric } = ports;
   const store = ports.readStoreFor(tx);
+  let retryAt: Date | null = null;
   for (const found of await store.lockForCandidate(workspaceId, candidateId)) {
     const repo = found.source.url ? parseRepositoryUrl(found.source.url) : null;
     if (!repo) continue;
-    const meta = await github.repository(repo.owner, repo.name);
-    if (!isStale(found.source, now(), meta?.pushedAt ?? null)) continue;
-    // A refresh whose file reads the rate limit cut short is retried whole, so no grade rests on a partial scan.
-    const { retryAt } = await readSource(ports, tx, found, meta);
-    if (retryAt) throw new GitHubRateLimited(retryAt);
+    try {
+      // A savepoint per source, so a rate limit midway rolls back that source's re-read; one whose file reads it cut
+      // short is retried whole, so no grade rests on a partial scan.
+      await tx.transaction(async (sp) => {
+        const meta = await github.repository(repo.owner, repo.name);
+        if (!isStale(found.source, now(), meta?.pushedAt ?? null, found.read.skillSignalsVersion)) return;
+        const read = await readSource(ports, sp, found, meta);
+        if (read.retryAt) throw new GitHubRateLimited(read.retryAt);
+      });
+    } catch (error) {
+      if (!(error instanceof GitHubRateLimited)) throw error;
+      retryAt = error.resetAt;
+      break;
+    }
   }
   const rubric = await approvedRubric(tx, workspaceId, jobId);
-  if (rubric) await gradeSources(store, workspaceId, candidateId, rubric);
+  if (rubric) await gradeSources(store, workspaceId, candidateId, rubric, retryAt !== null);
+  return { retryAt };
 }
 
 /**
  * Grades every read repository source of the candidate against the rubric version from its stored skill signals; no
- * GitHub call (AIV-P1-027 grades before it maps).
+ * GitHub call (AIV-P1-027 grades before it maps). `rateLimited`: a refresh stopped on the rate limit, so a source still
+ * on an older classifier version waits for its re-read as "Could not check", never graded from its old signals.
  */
 export async function gradeSources(
   store: RepositoryReadStore,
   workspaceId: string,
   candidateId: string,
   rubric: { id: string; competencies: { id: string; name: string; evidenceExpected: string }[] },
+  rateLimited = false,
 ): Promise<void> {
   const targets = targetSkills(rubric.competencies);
-  for (const { sourceId, coverage, signals } of await store.skillInputs(workspaceId, candidateId))
-    await store.replaceGrades(workspaceId, sourceId, rubric.id, gradeTargets(targets, signals, coverage));
+  for (const { sourceId, coverage, signals, signalsVersion } of await store.skillInputs(workspaceId, candidateId)) {
+    const waiting = rateLimited && signalsVersion < SKILL_SIGNALS_VERSION;
+    const covered: Coverage = waiting ? { ...coverage, gap: 'rate_limited' } : coverage;
+    await store.replaceGrades(workspaceId, sourceId, rubric.id, gradeTargets(targets, signals, covered));
+  }
+}
+
+/**
+ * The one-off re-read after a classifier change (AIV-P1-182), in one workspace's transaction: queues
+ * `RepositoryRefreshRequested.v1` once per candidate with a read on an older classifier version and each job they
+ * applied to (`jobsForCandidate`, the intake module's). Returns how many it asked for; the dedupe key per candidate, job
+ * and classifier version makes a second run queue nothing new.
+ */
+export async function queueOutdatedRefreshes(
+  ports: Pick<RepositoryPorts, 'readStoreFor' | 'publishRefreshRequested' | 'now'> & {
+    jobsForCandidate(tx: Tx, workspaceId: string, candidateId: string): Promise<string[]>;
+  },
+  tx: Tx,
+  workspaceId: string,
+): Promise<number> {
+  let requested = 0;
+  for (const candidateId of await ports.readStoreFor(tx).outdatedCandidates(workspaceId))
+    for (const jobId of await ports.jobsForCandidate(tx, workspaceId, candidateId)) {
+      await ports.publishRefreshRequested(tx, {
+        workspaceId,
+        candidateId,
+        jobId,
+        at: ports.now(),
+        dedupeKey: `repository-reread:${candidateId}:${jobId}:v${SKILL_SIGNALS_VERSION}`,
+      });
+      requested++;
+    }
+  return requested;
 }
 
 /** Reads one repository source, pending or (on a refresh) stale; `known` is its metadata when the caller has it. */
@@ -534,7 +585,12 @@ async function readSource(
   const base = { workspaceId, candidateId: read.candidateId, synthetic: source.synthetic, createdAt: checkedAt };
   const status = measured ? 'read' : meta && !meta.private ? 'fork' : 'not_accessible';
   const finished = await store.finish(
-    { ...read, ...(measured?.read ?? { filesInspected: null, coverageGap: 'unreadable' }), status },
+    {
+      ...read,
+      ...(measured?.read ?? { filesInspected: null, coverageGap: 'unreadable' }),
+      status,
+      skillSignalsVersion: SKILL_SIGNALS_VERSION,
+    },
     checkedAt,
     measured ? CHECK_METHOD : null,
     read.status,
@@ -557,7 +613,9 @@ async function readSource(
     // shortcut: a re-read appends an authorship item and both list under the source, beside the mapped copies of
     // AIV-P1-027 (which maps only the newest); the evidence-profile ticket must show only the newest per source.
     const key = read.status === 'pending' ? undefined : `source:${sourceId}:${checkedAt.toISOString()}`;
-    await publishRecorded(tx, source, [item.id], key);
+    // A re-read for a newer classifier says so, so the score change it leads to is audited with why (AIV-P1-182).
+    const outdated = read.status !== 'pending' && read.skillSignalsVersion < SKILL_SIGNALS_VERSION;
+    await publishRecorded(tx, source, [item.id], key, outdated ? SKILL_SIGNALS_VERSION : undefined);
   }
 
   // Each upstream repository is the source its merged pull requests cite, never the repository read above.
@@ -617,7 +675,9 @@ async function rereadFiles(ports: WorkerPorts, tx: Tx, { read, source }: Found):
   if (!repo || !meta || meta.private || meta.fork) return { retryAt: null };
   const tree = await ports.github.tree(repo.owner, repo.name, meta.defaultBranch);
   const scan = await readSkillSignals(ports.github, repo, meta.defaultBranch, tree);
-  await ports.readStoreFor(tx).saveSkillSignals({ ...read, ...scan.coverage }, scan.signals);
+  await ports
+    .readStoreFor(tx)
+    .saveSkillSignals({ ...read, ...scan.coverage, skillSignalsVersion: SKILL_SIGNALS_VERSION }, scan.signals);
   return { retryAt: scan.retryAt };
 }
 

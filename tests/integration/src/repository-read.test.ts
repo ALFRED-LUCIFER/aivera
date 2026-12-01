@@ -13,6 +13,7 @@ import { createRelay } from '@credalent/db/relay';
 import {
   RepositoryReadRequestedV1,
   RepositoryRefreshRequestedV1,
+  SKILL_SIGNALS_VERSION,
   type EvidenceContract,
   type SkillGradeView,
 } from '@credalent/evidence';
@@ -20,8 +21,10 @@ import {
   createEvidence,
   createRepositoryReadHandler,
   createRepositoryRefreshHandler,
+  createRepositoryRereadJob,
   EVIDENCE_QUEUE,
 } from '@credalent/evidence/composition';
+import { log } from '@credalent/observability';
 import type { JobsContract } from '@credalent/jobs';
 import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
 import { ForbiddenError, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
@@ -30,7 +33,7 @@ import { sql } from 'drizzle-orm';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { failUnmocked } from './unmocked.ts';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // AIV-P1-026 acceptance scenarios: the worker job `evidence.repository.read` against real PostgreSQL (as aivera_app)
 // and GitHub's REST API recorded as msw fixtures on a synthetic host, so no request can reach github.com. Synthetic
@@ -905,7 +908,7 @@ describe('Scenario Outline: A repository source goes stale', () => {
     expect([...recorded]).toEqual([{ type: 'EvidenceRecorded.v1' }]);
   });
 
-  // SAFETY: mutation check: call refreshStaleRepositorySources on tx without the savepoint -> "a rate limit during a refresh rolls back every write and reschedules" failed
+  // SAFETY: mutation check: re-read each source on tx without its savepoint in refreshStaleRepositorySources -> "a rate limit during a refresh rolls back every write and reschedules" failed
   it('a rate limit during a refresh rolls back every write and reschedules', async () => {
     const tarek = await person('Tarek Mansour');
     const sourceId = await sourceOf(tarek.id, 'https://github.com/tarek-credalent-example/saga-examples');
@@ -987,6 +990,264 @@ describe('Row-level security and authorisation', () => {
     await expect(
       as(ALEX, w1, (ctx) => evidence.requestRepositoryRead(ctx, { ...input, githubLogin: 'not a login' })),
     ).rejects.toThrow('The GitHub login is not valid');
+  });
+});
+
+// --- AIV-P1-182: re-read repositories when the skill classifier changes -------------------------------------------
+
+const HESSA = 'hessa-credalent-example';
+// The AIV-P1-180 fixture (classify.test.ts): Playwright specs, k6 scripts and GitHub Actions workflows.
+const QA_SUITE: FixtureRepo = {
+  paths: [
+    'README.md',
+    'package.json',
+    'playwright.config.ts',
+    'tests/api/orders.spec.ts',
+    'tests/e2e/checkout.spec.ts',
+    'k6/scenarios/checkout-load.js',
+    'k6/scenarios/orders-spike.js',
+    '.github/workflows/ci.yml',
+    '.github/workflows/perf.yml',
+  ],
+  files: {
+    'README.md': 'Checkout end-to-end and load suites.',
+    'package.json': JSON.stringify({ devDependencies: { '@playwright/test': '1.48.0' } }),
+  },
+  pushedAt: '2026-11-01T10:00:00Z',
+  commits: [],
+};
+const QA_TOOLS = ['Playwright', 'k6', 'GitHub Actions'];
+const THREE_DAYS_LATER = new Date(NOW.getTime() + 3 * 24 * 60 * 60 * 1000);
+/** Who applied to what: the intake module's worker read, stubbed here (intake's own tests cover it). */
+const applied = new Map<string, string[]>();
+let qaJob: { id: string; rubricVersionId: string };
+
+const rereadJob = (workspaceIds: string[]) =>
+  createRepositoryRereadJob({
+    db: app,
+    workspaceIds: async () => workspaceIds,
+    jobsForCandidate: async (_tx, _workspaceId, candidateId) => applied.get(candidateId) ?? [],
+    // The relay's clock: what it queues is due at once.
+    now: () => NOW,
+  });
+
+/** QA Automation Engineer in `workspaceId`, with an approved rubric naming Playwright, k6 and GitHub Actions. */
+const qaAutomationEngineer = (workspaceId: string) =>
+  as(ALEX, workspaceId, async (ctx) => {
+    const created = await jobs.createJob(ctx, {
+      title: 'QA Automation Engineer',
+      jobType: 'qa_test_automation',
+      description: 'QA Automation Engineer, synthetic demo job.',
+      synthetic: true,
+    });
+    const rubric = await jobs.saveRubric(ctx, created.id, {
+      successStatement: 'Keeps checkout releases safe.',
+      competencies: [
+        competency('Test automation', 'Playwright end-to-end and API suites.', 40),
+        competency('Performance testing', 'k6 load tests of the checkout under peak traffic.', 30),
+        competency('Delivery pipelines', 'CI pipelines in GitHub Actions that run the suites.', 30),
+      ],
+    });
+    await jobs.submitRubric(ctx, rubric.id);
+    await jobs.approveRubric(ctx, rubric.id);
+    return { id: created.id, rubricVersionId: rubric.id };
+  });
+
+/** Turns a read into one the previous classifier made: version 1, and none of the signals AIV-P1-180 added. */
+const asPreviousClassifier = (workspaceId: string, sourceId: string) =>
+  withWorkspace(app, workspaceId, async (tx) => {
+    await tx.execute(sql`update evidence.repository_read set skill_signals_version = 1 where source_id = ${sourceId}`);
+    await tx.execute(
+      sql`delete from evidence.repository_skill_signal where source_id = ${sourceId}
+          and skill in ('Playwright', 'k6', 'GitHub Actions')`,
+    );
+  });
+
+const versionOf = async (workspaceId: string, sourceId: string) =>
+  (
+    await withWorkspace(app, workspaceId, (tx) =>
+      tx.execute<{ v: number }>(
+        sql`select skill_signals_version as v from evidence.repository_read where source_id = ${sourceId}`,
+      ),
+    )
+  )[0]?.v;
+
+const refreshRequests = (workspaceId: string) =>
+  withWorkspace(app, workspaceId, async (tx) => [
+    ...(await tx.execute<{ workspace_id: string; payload: { candidateId: string; jobId: string }; dedupe_key: string }>(
+      sql`select workspace_id, payload, dedupe_key from evidence.outbox
+          where type = 'RepositoryRefreshRequested.v1' and dedupe_key like 'repository-reread:%' order by dedupe_key`,
+    )),
+  ]);
+
+const qaGrades = async (candidateId: string, sourceId: string) =>
+  Object.fromEntries(
+    (await as(ALEX, w1, (ctx) => evidence.listRepositorySkillGrades(ctx, candidateId, qaJob.rubricVersionId)))
+      .filter((g) => g.repositorySourceId === sourceId && QA_TOOLS.includes(g.skill))
+      .map((g) => [g.skill, `${g.grade} ${g.reason}`]),
+  );
+
+describe("Feature: Re-read candidates' repositories when the classifier changes (AIV-P1-182)", () => {
+  let hessa: { id: string; email: string };
+  let suite: string;
+  let current: string;
+
+  // Background: her QA repository was read by the previous classifier, with no Playwright or k6 signal.
+  beforeAll(async () => {
+    qaJob = await qaAutomationEngineer(w1);
+    hessa = await person('Hessa Al Mazrouei');
+    repos.set(`${HESSA}/checkout-e2e`, { ...QA_SUITE, commits: commits(20, { login: HESSA }) });
+    repos.set(`${HESSA}/notes`, {
+      paths: ['README.md'],
+      pushedAt: '2026-11-01T10:00:00Z',
+      commits: commits(2, { login: HESSA }),
+    });
+    ({ sourceId: suite } = await read(hessa, HESSA, HESSA, 'checkout-e2e'));
+    // A second repository already on the current classifier: never re-read.
+    ({ sourceId: current } = await read(hessa, HESSA, HESSA, 'notes'));
+    await asPreviousClassifier(w1, suite);
+    applied.set(hessa.id, [qaJob.id]);
+  });
+
+  // SAFETY: mutation check: drop the classifier version clause from isStale -> this test failed (no tree request, signals still version 1)
+  it('Scenario: The one-off job re-reads her repository, grades Playwright, k6 and GitHub Actions, and says why', async () => {
+    expect(await versionOf(w1, suite)).toBe(1);
+    expect(await rereadJob([w1])()).toEqual({ workspaces: 1, requested: 1 });
+    expect(await refreshRequests(w1)).toEqual([
+      {
+        workspace_id: w1,
+        payload: { candidateId: hessa.id, jobId: qaJob.id },
+        dedupe_key: `repository-reread:${hessa.id}:${qaJob.id}:v${SKILL_SIGNALS_VERSION}`,
+      },
+    ]);
+
+    // Scenario: Running the job twice queues nothing new.
+    // SAFETY: mutation check: a random suffix in place of the version in the re-read dedupe key -> this test failed
+    await rereadJob([w1])();
+    expect(await refreshRequests(w1)).toHaveLength(1);
+
+    const logged = [vi.spyOn(log, 'info'), vi.spyOn(log, 'warn'), vi.spyOn(log, 'error')];
+    const trees = treeCalls;
+    try {
+      expect(await relayAndConsume([handler, refreshHandler(THREE_DAYS_LATER)])).toEqual(['complete']);
+      // Scenario: A repository already on the current classifier version is not re-read: one tree request, hers.
+      expect(treeCalls).toBe(trees + 1);
+      expect(await versionOf(w1, suite)).toBe(SKILL_SIGNALS_VERSION);
+      expect(await versionOf(w1, current)).toBe(SKILL_SIGNALS_VERSION);
+      expect(await qaGrades(hessa.id, suite)).toEqual({
+        Playwright: 'STRONG code_corroborated',
+        k6: 'STRONG code_files',
+        'GitHub Actions': 'STRONG code_files',
+      });
+      // The re-read is recorded again for mapping and assessment, carrying the classifier version as the reason.
+      const recorded = await withWorkspace(app, w1, (tx) =>
+        tx.execute<{ payload: { classifierVersion?: number } }>(
+          sql`select payload from evidence.outbox
+              where dedupe_key = ${`source:${suite}:${THREE_DAYS_LATER.toISOString()}`}`,
+        ),
+      );
+      expect([...recorded].map((r) => r.payload.classifierVersion)).toEqual([SKILL_SIGNALS_VERSION]);
+      // Scenario: The re-read decides nothing for a person: no stage, contact or share event is written, and no log
+      // line carries her name, login, repository name or score.
+      const types = await withWorkspace(app, w1, (tx) =>
+        tx.execute<{ type: string }>(sql`select distinct type from evidence.outbox order by type`),
+      );
+      expect([...types].map((t) => t.type)).toEqual(
+        expect.not.arrayContaining([expect.stringMatching(/Stage|Decision|Email|Share|Introduction/)]),
+      );
+      const lines = JSON.stringify(logged.flatMap((spy) => spy.mock.calls));
+      for (const personal of ['Hessa', HESSA, 'checkout-e2e', hessa.email]) expect(lines).not.toContain(personal);
+    } finally {
+      for (const spy of logged) spy.mockRestore();
+    }
+    // Nothing is left on an older version, so a later run queues nothing at all.
+    expect(await rereadJob([w1])()).toEqual({ workspaces: 1, requested: 0 });
+  });
+
+  it('Scenario: A read that GitHub rate-limits stays visible as "Could not check" and is retried', async () => {
+    const arjun = await person('Arjun Menon');
+    repos.set('arjun-credalent-example/checkout-e2e', {
+      ...QA_SUITE,
+      commits: commits(9, { login: 'arjun-credalent-example' }),
+    });
+    const { sourceId } = await read(arjun, 'arjun-credalent-example', 'arjun-credalent-example', 'checkout-e2e');
+    await asPreviousClassifier(w1, sourceId);
+    applied.set(arjun.id, [qaJob.id]);
+    await rereadJob([w1])();
+    const before = scheduled.length;
+    rateLimitFileNext = true;
+    expect(await relayAndConsume([handler, refreshHandler(THREE_DAYS_LATER)])).toEqual(['complete']);
+
+    // SAFETY: mutation check: gradeSources called without `retryAt !== null` -> this assertion failed (NO_EVIDENCE not_found)
+    expect(await qaGrades(arjun.id, sourceId)).toEqual({
+      Playwright: 'UNABLE_TO_VERIFY rate_limited',
+      k6: 'UNABLE_TO_VERIFY rate_limited',
+      'GitHub Actions': 'UNABLE_TO_VERIFY rate_limited',
+    });
+    const grades = await as(ALEX, w1, (ctx) =>
+      evidence.listRepositorySkillGrades(ctx, arjun.id, qaJob.rubricVersionId),
+    );
+    expect(copy(gradeFor(grades, sourceId, 'Playwright'))).toBe("Could not check: GitHub's rate limit was reached.");
+    // Still on the older version, so the rescheduled refresh re-reads it.
+    expect(await versionOf(w1, sourceId)).toBe(1);
+    const [again] = scheduled.slice(before);
+    expect(again?.envelope).toMatchObject({
+      type: RepositoryRefreshRequestedV1.type,
+      payload: { candidateId: arjun.id },
+    });
+    expect(await consume([again?.envelope as Envelope], [handler, refreshHandler(THREE_DAYS_LATER)])).toEqual([
+      'complete',
+    ]);
+    expect(await versionOf(w1, sourceId)).toBe(SKILL_SIGNALS_VERSION);
+    expect((await qaGrades(arjun.id, sourceId))['Playwright']).toBe('STRONG code_corroborated');
+  });
+
+  // SAFETY: mutation check: dropped the workspace filter from outdatedCandidates and set repository_read_tenant_isolation to USING (true) -> this test failed (W2's run queued W1's candidates)
+  it("Scenario: Each workspace's sources are refreshed under that workspace only", async () => {
+    const gulfJob = await qaAutomationEngineer(w2);
+    const omar = await as(ALEX, w2, async (ctx) => {
+      const created = await candidates.findOrCreatePerson(ctx, {
+        displayName: 'Omar Al Suwaidi',
+        identifiers: [{ type: 'email', value: 'omar.al.suwaidi@example.com' }],
+        synthetic: true,
+      });
+      return created.personId;
+    });
+    repos.set('omar-credalent-example/load-suite', {
+      ...QA_SUITE,
+      commits: commits(4, { login: 'omar-credalent-example' }),
+    });
+    const { sourceId } = await as(ALEX, w2, (ctx) =>
+      evidence.requestRepositoryRead(ctx, {
+        candidateId: omar,
+        url: 'https://github.com/omar-credalent-example/load-suite',
+        githubLogin: 'omar-credalent-example',
+        emails: ['omar.al.suwaidi@example.com'],
+        synthetic: true,
+      }),
+    );
+    await relayAndConsume([handler]);
+    await asPreviousClassifier(w2, sourceId);
+    applied.set(omar, [gulfJob.id]);
+    // W1 holds an outdated read again too.
+    const rana = await person('Rana Khoury');
+    repos.set('rana-credalent-example/qa-kit', {
+      ...QA_SUITE,
+      commits: commits(3, { login: 'rana-credalent-example' }),
+    });
+    const { sourceId: ranaSource } = await read(rana, 'rana-credalent-example', 'rana-credalent-example', 'qa-kit');
+    await asPreviousClassifier(w1, ranaSource);
+    applied.set(rana.id, [qaJob.id]);
+
+    expect(await rereadJob([w1, w2])()).toEqual({ workspaces: 2, requested: 2 });
+    expect((await refreshRequests(w2)).map((r) => [r.workspace_id, r.payload.candidateId])).toEqual([[w2, omar]]);
+    expect((await refreshRequests(w1)).map((r) => r.workspace_id)).toEqual(expect.arrayContaining([w1]));
+    expect((await refreshRequests(w1)).map((r) => r.payload.candidateId)).not.toContain(omar);
+    // With app.workspace_id set to W2 and no repository filter, row-level security returns none of W1's reads.
+    const seen = await withWorkspace(app, w2, (tx) =>
+      tx.execute<{ workspace_id: string }>(sql`select workspace_id from evidence.repository_read`),
+    );
+    expect([...seen].map((r) => r.workspace_id)).toEqual([w2]);
   });
 });
 
