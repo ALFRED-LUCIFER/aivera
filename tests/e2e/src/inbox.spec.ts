@@ -44,8 +44,9 @@ test('Scenario: A row shows what the first pass rests on', async ({ page }) => {
   await expect(fatima).toContainText('Referral');
   await expect(fatima).toContainText('QA Automation Engineer1 job');
   await expect(fatima).toContainText('3 of 3must-haves backed');
-  // The cited line carries the highlighter, with its hidden "cited evidence" word.
-  await expect(fatima.locator('mark')).toHaveText('cited evidence 148 of 171 test cases in checkout-e2e are hers.');
+  // Only the quoted phrase carries the highlighter, with its hidden "cited evidence" word; the rest of the line does not.
+  await expect(fatima.locator('mark')).toHaveText('cited evidence 148 of 171 test cases');
+  await expect(fatima).toContainText('148 of 171 test cases in checkout-e2e are hers.');
   await expect(fatima.getByRole('link', { name: 'Assess fully' })).toHaveAttribute(
     'href',
     /^\/app\/candidates\/[0-9a-f-]+\?job=[0-9a-f-]+$/,

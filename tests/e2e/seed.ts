@@ -30,11 +30,11 @@ const question = (text: string, strongAnswer: string, weakAnswer: string, itemId
 });
 
 /** A first pass's "What it rests on" line citing one evidence item, quoted whole (AIV-P1-021's seed). */
-const line = (text: string) => ({
+const line = (text: string, quote = text) => ({
   source: 'ai',
   text,
   claim: false,
-  citations: [{ itemId: crypto.randomUUID(), quote: text, start: 0, end: text.length }],
+  citations: [{ itemId: crypto.randomUUID(), quote, start: 0, end: quote.length }],
 });
 
 /** The demo interviews count from this instant's Gulf day (AIV-P2-002); the specs read it to know that day (AIV-P1-149). */
@@ -1207,7 +1207,7 @@ export default async function seed() {
           ['QA Automation Engineer', 'linkedin'],
           ['QA Automation Engineer', 'referral'],
         ],
-        [3, 'assess_fully', line('148 of 171 test cases in checkout-e2e are hers.')],
+        [3, 'assess_fully', line('148 of 171 test cases in checkout-e2e are hers.', '148 of 171 test cases')],
         false,
       ],
       [

@@ -128,6 +128,16 @@ describe('Inbox', () => {
     expect(within(rowOf('Sneha Iyer')).getByText('Claim, not yet shown in work')).toBeTruthy();
   });
 
+  it('leaves a line plain when no cited quote appears in it', () => {
+    const plain = { source: 'ai', text: 'Built the deploy pipeline.', claim: false } as const;
+    const quoted = { itemId: 'i9', quote: 'kept builds under ten minutes', start: 0, end: 29 };
+    show(
+      <Inbox view={ready({ rows: [row('p-tarek', 'Tarek Mansour', done(3, { ...plain, citations: [quoted] }))] })} />,
+    );
+    expect(rowOf('Tarek Mansour').querySelector('mark')).toBeNull();
+    expect(within(rowOf('Tarek Mansour')).getByText('Built the deploy pipeline.')).toBeTruthy();
+  });
+
   it('says what a line rests on when there is no cited line', () => {
     show(<Inbox view={ready()} />);
     expect(within(rowOf('Paolo Garcia')).getByText('CV only. Every must-have rests on a claim.')).toBeTruthy();
