@@ -390,6 +390,20 @@ describe('First pass on new applications (AIV-P1-020)', () => {
     await expect(firstPass(DESIGN, SARA)).rejects.toThrow(ForbiddenError);
   });
 
+  it("AIV-P1-021: the Inbox's listFirstPasses gives the job's every first pass, as getFirstPass gives each", async () => {
+    const listed = await as(RANA, w1, (ctx) => assessment.listFirstPasses(ctx, sae));
+    expect(listed.status).toBe('ready');
+    const byCandidate = new Map(
+      (listed.status === 'ready' ? listed.firstPasses : []).map(({ candidateId, ...pass }) => [candidateId, pass]),
+    );
+    expect([...byCandidate.keys()].toSorted()).toEqual([SARA, DANIEL].toSorted());
+    for (const candidateId of [SARA, DANIEL])
+      expect({ status: 'done', ...byCandidate.get(candidateId) }).toEqual(await firstPass(RANA, candidateId));
+    expect(await as(RANA, w1, (ctx) => assessment.listFirstPasses(ctx, spd))).toEqual({ status: 'awaiting_rubric' });
+    // SAFETY: mutation check: dropped the job-scope refusal and the authorize call from listFirstPasses -> this assertion failed (it resolved for the Design Director)
+    await expect(as(DESIGN, w1, (ctx) => assessment.listFirstPasses(ctx, sae))).rejects.toThrow(ForbiddenError);
+  });
+
   it("the first pass's read with its workspace filter removed returns none of W1's rows to W2", async () => {
     expect((await firstPasses(sae)).length).toBe(2);
     // SAFETY: mutation check: dropped ENABLE (0016) and FORCE (0017) ROW LEVEL SECURITY on first_pass -> this test failed (W2 read W1's rows)

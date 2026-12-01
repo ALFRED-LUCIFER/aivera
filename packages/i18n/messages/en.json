@@ -652,6 +652,53 @@
     "error": "We could not load your candidates. Try again.",
     "retry": "Try again"
   },
+  "inbox": {
+    "intro": "New applications that have not been assessed yet.",
+    "lead": "{arrivals} since {thisWeek, select, true {{since, date, ::EEEE}} other {{since, date, ::dMMM}}} from {sources, plural, one {# source} other {# sources}}, merged into {people, plural, one {# person} other {# people}}. {several} of them applied to more than one of your jobs.",
+    "import": "Import candidates",
+    "pool": "Talent pool",
+    "viewsLabel": "Views",
+    "views": {
+      "worth": "Worth your time today",
+      "needsEvidence": "Needs evidence",
+      "severalJobs": "Applied to several jobs",
+      "submitted": "Already submitted",
+      "everyone": "Everyone"
+    },
+    "caption": "New applications, strongest first pass first",
+    "columns": {
+      "person": "Person and sources",
+      "appliedTo": "Applied to",
+      "firstPass": "First pass",
+      "restsOn": "What it rests on",
+      "nextStep": "Suggested next step"
+    },
+    "jobs": "{count, plural, one {# job} other {# jobs}}",
+    "firstPass": {
+      "backed": "{backed} of {of}",
+      "mustHaves": "must-haves backed",
+      "awaiting_rubric": "Waiting for scoring guide approval",
+      "pending": "First pass not run yet"
+    },
+    "restsOn": {
+      "markLabel": "cited evidence",
+      "cvOnly": "CV only. Every must-have rests on a claim.",
+      "unavailable": "Summary not available yet"
+    },
+    "nextSteps": {
+      "assess_fully": "Assess fully",
+      "request_evidence": "Request evidence",
+      "request_work_sample": "Request work sample",
+      "check_before_acting": "Check before acting"
+    },
+    "footer": "Showing {shown} of {total}, strongest first pass at the top. The first pass orders your attention. Nobody is rejected automatically.",
+    "showMore": "Show more",
+    "empty": "Nothing new. Applications appear here as they arrive.",
+    "emptyView": "Nobody in this view.",
+    "loading": "Loading your inbox…",
+    "error": "We could not load your inbox. Try again.",
+    "retry": "Try again"
+  },
   "jobsList": {
     "intro": "Every job runs on an approved scoring guide: the competencies the job needs, the level of each and its weight. Candidates are assessed only after a version is approved. Figures marked Observed are counted from what is in Credalent now.",
     "add": "Add a job",

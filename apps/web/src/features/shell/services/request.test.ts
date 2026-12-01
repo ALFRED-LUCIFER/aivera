@@ -44,10 +44,11 @@ describe('requireScreen', () => {
     }
   });
 
-  // AIV-P1-188: with no flag left on these three, the recruiter capability is the only server-side control.
+  // AIV-P1-188, AIV-P1-021: with no flag left on these four, the recruiter capability is the only server-side control.
   // SAFETY: mutation check: changed the pool entry's capability to member -> this test failed (pool opened for a hiring owner)
-  it('Talent pool, Decision packs and Value dashboard open for a recruiter and 404 for a member-only role', async () => {
-    for (const screen of ['pool', 'packs', 'value'] as const) {
+  // SAFETY: mutation check: changed the inbox entry's capability to member -> this test failed (inbox opened for a hiring owner)
+  it('Inbox, Talent pool, Decision packs and Value dashboard open for a recruiter and 404 for a member-only role', async () => {
+    for (const screen of ['inbox', 'pool', 'packs', 'value'] as const) {
       membership.mockResolvedValueOnce({ name: 'Alex Recruiter', role: 'recruiter', synthetic: true });
       expect(await requireScreen(screen)).toMatchObject({ initials: 'AR' });
       for (const role of ['hiring_owner', 'interviewer'] as const) {
@@ -66,20 +67,6 @@ describe('mayOpen', () => {
     expect(await mayOpen('candidates')).toBe(false);
     membership.mockResolvedValueOnce(null);
     expect(await mayOpen('candidates')).toBe(false);
-  });
-});
-
-describe('Scenario: A flag turns a section on (AIV-P1-095)', () => {
-  const recruiter = { name: 'Alex Recruiter', role: 'recruiter', synthetic: true };
-
-  // SAFETY: mutation check: removed the canOpen check from requireScreen -> this test failed
-  it('a section with its flag off is a 404 by direct address, and opens once the flag is on', async () => {
-    membership.mockResolvedValueOnce(recruiter);
-    await expect(requireScreen('inbox')).rejects.toThrow('NEXT_NOT_FOUND');
-    flags.add('inbox');
-    membership.mockResolvedValueOnce(recruiter);
-    expect(await requireScreen('inbox')).toMatchObject({ initials: 'AR' });
-    flags.delete('inbox');
   });
 });
 

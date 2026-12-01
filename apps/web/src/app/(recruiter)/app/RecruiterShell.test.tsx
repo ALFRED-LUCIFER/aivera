@@ -59,7 +59,7 @@ const renderShell = ({
       theme="light"
       member={{ ...member, workspace: { ...member.workspace, synthetic, status } }}
       screens={built}
-      counts={{ interviews: 5 }}
+      counts={{ inbox: 20, interviews: 5 }}
       clients={clients}
       workspaces={workspaces}
     >
@@ -75,11 +75,12 @@ const sectionNames = () =>
 
 describe('Recruiter app shell', () => {
   // SAFETY: mutation check: aria-current compared against undefined -> this test failed
-  it("Scenario: The sidebar shows the artboard's sections, and a count only where one is supplied (AIV-P2-002)", () => {
+  it("Scenario: The sidebar shows the artboard's sections, and a count only where one is supplied (AIV-P2-002, AIV-P1-021)", () => {
     renderShell();
     expect(sectionNames()).toEqual([
       'Credalent',
       'My desk',
+      'Inbox 20',
       'Jobs',
       'Candidates',
       'Talent pool',
@@ -110,6 +111,7 @@ describe('Recruiter app shell', () => {
     expect(sectionNames()).toEqual([
       'Credalent',
       'My desk',
+      'Inbox 20',
       'Jobs',
       'Candidates',
       'Talent pool',

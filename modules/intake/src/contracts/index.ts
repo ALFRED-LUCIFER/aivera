@@ -7,6 +7,7 @@ import type {
   ApplicationListItem,
   ChooseForInterviewInput,
   ChooseForInterviewResult,
+  NewApplication,
   ReceiveApplicationInput,
   ReceiveApplicationResult,
   ReceiveBatchInput,
@@ -19,6 +20,7 @@ export {
   chosenOrDecided,
   IntakeError,
   MAX_BATCH_ARRIVALS,
+  NOT_YET_ASSESSED,
   PERSONAL_DATA_FIELDS,
   SOURCES,
   STAGES,
@@ -32,6 +34,7 @@ export type {
   ChooseForInterviewInput,
   ChooseForInterviewResult,
   InterviewPorts,
+  NewApplication,
   ReceiveApplicationInput,
   ReceiveApplicationResult,
   ReceiveBatchInput,
@@ -89,6 +92,12 @@ export interface IntakeContract {
    * job the context cannot see (another workspace's, or not granted), revealing nothing about its applicants.
    */
   listApplicationsForJob(ctx: WorkspaceContext, jobId: string): Promise<ApplicationListItem[]>;
+  /**
+   * The job's applications not yet assessed (stage `new` or `first_pass_done`), each with every arrival oldest first and
+   * when it was submitted to a client, for the Inbox (AIV-P1-021). Same access and `IntakeError('job_not_found')` as
+   * `listApplicationsForJob`. Writes nothing.
+   */
+  listNewApplications(ctx: WorkspaceContext, jobId: string): Promise<NewApplication[]>;
   /**
    * How many applications the job has, from every source, for the job header's "Bring in candidates" stage
    * (AIV-P1-101). Same access and `IntakeError('job_not_found')` as `listApplicationsForJob`.

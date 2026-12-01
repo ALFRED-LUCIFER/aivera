@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNotNull, notInArray, sql } from 'drizzle
 import { z } from 'zod';
 import type { IntakeStore } from '../application/applications.ts';
 import type { SheetStore } from '../application/sheetImports.ts';
-import type { Source, Stage } from '../domain/application.ts';
+import { NOT_YET_ASSESSED, type Source, type Stage } from '../domain/application.ts';
 import { application, applicationSource, importBatch, sheetImport } from './schema.ts';
 
 /**
@@ -138,6 +138,40 @@ export function intakeStore(tx: Tx): IntakeStore {
       await tx.delete(application).where(eq(application.workspaceId, workspaceId));
       await tx.delete(importBatch).where(eq(importBatch.workspaceId, workspaceId));
       await tx.delete(sheetImport).where(eq(sheetImport.workspaceId, workspaceId));
+    },
+    async listNewForJob(workspaceId, jobId) {
+      // The inner join drops an application a duplicate merge emptied (AIV-P1-018), as countForJob does.
+      const rows = await tx
+        .select({
+          applicationId: application.id,
+          personId: application.personId,
+          submittedToClientAt: application.submittedToClientAt,
+          source: applicationSource.source,
+          receivedAt: applicationSource.receivedAt,
+        })
+        .from(application)
+        .innerJoin(
+          applicationSource,
+          and(
+            eq(applicationSource.workspaceId, application.workspaceId),
+            eq(applicationSource.applicationId, application.id),
+          ),
+        )
+        .where(
+          and(
+            eq(application.workspaceId, workspaceId),
+            eq(application.jobId, jobId),
+            inArray(application.stage, [...NOT_YET_ASSESSED]),
+          ),
+        )
+        .orderBy(asc(application.id), asc(applicationSource.receivedAt), asc(applicationSource.id));
+      const byApplication = new Map<string, Awaited<ReturnType<IntakeStore['listNewForJob']>>[number]>();
+      for (const { source, receivedAt, ...app } of rows) {
+        const found = byApplication.get(app.applicationId) ?? { ...app, arrivals: [] };
+        found.arrivals.push({ source, receivedAt });
+        byApplication.set(app.applicationId, found);
+      }
+      return [...byApplication.values()];
     },
     async countForJob(workspaceId, jobId) {
       // The inner join drops only an application a duplicate merge emptied (AIV-P1-018), which no longer counts.

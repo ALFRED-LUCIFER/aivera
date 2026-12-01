@@ -1,7 +1,40 @@
-import { Placeholder, screenMetadata } from '../Placeholder.tsx';
+import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
+import { buttonClassName } from '@credalent/ui';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { PageHeader } from '@/features/shell/components/PageHeader.tsx';
+import { requireScreen } from '@/features/shell/services/request.ts';
+import { screenMetadata } from '../Placeholder.tsx';
+import { InboxClient, InboxLeadClient } from './InboxClient.tsx';
+import { inboxOnce } from './inboxOnce.ts';
 
 export const generateMetadata = screenMetadata('inbox');
 
-export default function InboxPage() {
-  return <Placeholder screen="inbox" />;
+// The Inbox, AIV-P1-021: admins and recruiters only (the screen's capability). Loading and error states: loading.tsx and
+// error.tsx beside this page. The workspace comes from the request context, never the browser (ADR-005).
+export default async function InboxPage() {
+  await requireScreen('inbox');
+  const data = await inboxOnce();
+  if (!data) notFound();
+  const t = await getTranslations(defaultLocale, defaultTimeZone);
+  return (
+    <>
+      <PageHeader
+        title={t('shell.nav.inbox')}
+        description={<InboxLeadClient data={data} />}
+        actions={
+          <>
+            {/* Importing is per job: Jobs, where the recruiter picks one. */}
+            <Link href="/app/jobs" className={buttonClassName('primary')}>
+              {t('inbox.import')}
+            </Link>
+            <Link href="/app/pool" className={buttonClassName('secondary')}>
+              {t('inbox.pool')}
+            </Link>
+          </>
+        }
+      />
+      <InboxClient data={data} />
+    </>
+  );
 }

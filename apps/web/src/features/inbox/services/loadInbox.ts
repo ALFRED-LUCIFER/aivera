@@ -1,0 +1,45 @@
+import { worthYourTime } from '@credalent/assessment';
+import { log } from '@credalent/observability';
+import { unstable_rethrow } from 'next/navigation';
+import { getAssessment } from '@/server/assessment';
+import { getIntake } from '@/server/intake';
+import { getJobs } from '@/server/jobs';
+import { inActiveWorkspace } from '@/server/workspace';
+import { toInbox, type InboxData, type InboxJob } from '../domain/inbox.ts';
+
+/**
+ * The Inbox (AIV-P1-021): each open job's applications not yet assessed, with their first passes, folded into one row
+ * per person. Only the active workspace's jobs and people are read: the request context sets the workspace, and
+ * row-level security and each contract's job scope hold it (ADR-005). Null with no workspace.
+ */
+export async function loadInbox(): Promise<InboxData | null> {
+  const result = await inActiveWorkspace(async (ctx) => {
+    const jobs = (await getJobs().listJobs(ctx)).filter((job) => job.stage !== 'closed');
+    const loaded: InboxJob[] = [];
+    // shortcut: two reads per open job, and every new application is read at once (the client pages through them 25
+    // at a time); add one cross-job, cursor-paged read to intake and assessment when a workspace runs dozens of open
+    // jobs or thousands of new applications.
+    for (const job of jobs)
+      loaded.push({
+        id: job.id,
+        title: job.title,
+        applications: await getIntake().listNewApplications(ctx, job.id),
+        firstPasses: await getAssessment().listFirstPasses(ctx, job.id),
+      });
+    return loaded;
+  });
+  return result && toInbox(result.value, worthYourTime, new Date());
+}
+
+/** The sidebar's "Inbox 20": how many are worth your time today; null when it cannot be read (the page says why). */
+// shortcut: counted when the shell renders, so it is stale until the next full load, as the Interviews count is.
+export async function countWorthYourTime(load = loadInbox): Promise<number | null> {
+  try {
+    return (await load())?.worth.length ?? null;
+  } catch (error) {
+    // Next's redirect (no session) and 403 signals pass through.
+    unstable_rethrow(error);
+    log.error({ area: 'inbox', 'error.type': error instanceof Error ? error.name : 'unknown' }, 'count failed');
+    return null;
+  }
+}
