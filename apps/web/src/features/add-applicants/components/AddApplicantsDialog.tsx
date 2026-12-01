@@ -25,6 +25,8 @@ import { RIGHT_TO_PROCESS_KEY, SOURCE_OPTIONS, type AddApplicantsResult, type Cv
 // - each file is listed by its name with its own result (waiting, uploading, checking, ready, not added and why, added);
 //   the Candidates tab's applicant list (AIV-P1-086) shows the new rows behind it;
 // - past 200 per save, the rest of the pick is left out and one line says how many and why;
+// - AIV-P1-111: an uploading row has its own progress bar (hidden from screen readers: one polite status line gives the
+//   totals); a row that could not be used has a "Remove" button, and focus moves to the next one, or to the list;
 // - after a save, with nothing new waiting, the one primary button is "Go to ranking".
 // AIV-P1-104: the confirmation checkbox above the add button, from the Import artboard's "Check before adding" footer. Not
 // built from that artboard (AIV-P1-102 builds the check): its Consent column ("Consent recorded", "Consent not yet
@@ -44,6 +46,11 @@ export type AddApplicantsDialogProps = {
   /** How many files of the last pick were left out by the 200 per save. */
   over: number;
   readyCount: number;
+  /** Rows not yet added, and those of them that could not be used, for the status line (AIV-P1-111). */
+  waitingCount: number;
+  failedCount: number;
+  /** Drops a row that could not be used. */
+  onRemove: (key: string) => void;
   /** The job's title, named in the confirmation line. */
   jobTitle: string;
   confirmed: boolean;
@@ -83,6 +90,7 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
   const ta = useTranslations('access');
   const tc = useTranslations();
   const hintId = useId();
+  const listId = useId();
   const { result, rows } = props;
   const error = props.failure
     ? ta(props.failure)
@@ -151,19 +159,50 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
           {rows.length > 0 && (
             <>
               {/* <output> carries the status role: the count is announced, not every percent of every row. */}
-              <output className="text-meta text-text-2">{t('ready', { count: props.readyCount })}</output>
+              <output className="text-meta text-text-2">
+                {props.waitingCount > 0 &&
+                  t('status', { ready: props.readyCount, total: props.waitingCount, failed: props.failedCount })}
+              </output>
               <ul
+                id={listId}
+                tabIndex={-1}
                 aria-label={t('files', { count: rows.length })}
                 // No scroll box of its own: the dialog scrolls, and it holds focusable controls (axe scrollable-region-focusable).
                 className="flex flex-col gap-1 text-body text-text"
               >
                 {rows.map((row) => (
-                  <li
-                    key={row.key}
-                    className={`flex items-center gap-1.5 break-all ${row.upload.phase === 'error' ? 'text-err-text' : ''}`}
-                  >
-                    {row.upload.phase === 'error' && errorIcon}
-                    {rowText(row)}
+                  <li key={row.key} className="flex flex-col gap-1">
+                    <span
+                      className={`flex items-center gap-1.5 break-all ${row.upload.phase === 'error' ? 'text-err-text' : ''}`}
+                    >
+                      {row.upload.phase === 'error' && errorIcon}
+                      {rowText(row)}
+                      {row.upload.phase === 'error' && !row.added && (
+                        <Button
+                          data-remove
+                          className="ms-auto shrink-0"
+                          aria-label={t('remove', { name: row.name })}
+                          onClick={(event) => {
+                            // Focus goes to the next Remove button, or to the list (AIV-P1-111).
+                            const list = document.getElementById(listId);
+                            const all = [...(list?.querySelectorAll<HTMLElement>('[data-remove]') ?? [])];
+                            const next = all[all.indexOf(event.currentTarget) + 1] ?? list;
+                            props.onRemove(row.key);
+                            next?.focus();
+                          }}
+                        >
+                          {t('removeShort')}
+                        </Button>
+                      )}
+                    </span>
+                    {row.upload.phase === 'uploading' && (
+                      <progress
+                        aria-hidden="true"
+                        value={row.upload.percent}
+                        max={100}
+                        className="h-1 w-full max-w-80 accent-text"
+                      />
+                    )}
                   </li>
                 ))}
               </ul>

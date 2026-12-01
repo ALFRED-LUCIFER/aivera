@@ -1890,6 +1890,7 @@
   "files": {
     "upload": "Upload a file",
     "uploadCv": "Upload CV",
+    "uploadCvs": "Upload CVs",
     "limits": {
       "cv": "PDF or Word, up to 10 MB.",
       "evidence": "PDF, image or document, up to 20 MB.",
@@ -1920,8 +1921,10 @@
       "recruiter": "Recruiter",
       "spreadsheet": "Spreadsheet"
     },
-    "ready": "{count, plural, one {# CV ready} other {# CVs ready}}",
+    "status": "{ready} of {total} ready{failed, plural, =0 {} other { · # could not be used}}",
     "files": "{count, plural, one {# file} other {# files}}",
+    "remove": "Remove {name}",
+    "removeShort": "Remove",
     "row": {
       "idle": "{name} · waiting",
       "uploading": "{name} · uploading {percent}%",

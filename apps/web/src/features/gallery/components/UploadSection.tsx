@@ -35,6 +35,9 @@ export function UploadSection() {
           error={t('notAccepted')}
         />
       </State>
+      <State title={sample.uploadStates.multiple}>
+        <FilePicker label={t('uploadCvs')} hint={t('limits.cv')} accept=".pdf,.docx" onSelect={ignore} multiple />
+      </State>
     </Section>
   );
 }

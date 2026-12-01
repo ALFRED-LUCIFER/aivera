@@ -130,7 +130,11 @@ const count = async (table: string) =>
 
 beforeAll(async () => {
   [pg, azurite] = await Promise.all([
-    new PostgreSqlContainer('pgvector/pgvector:pg17').withDatabase('aivera').start(),
+    // pg_stat_statements counts the 200-CV save's queries (AIV-P1-111).
+    new PostgreSqlContainer('pgvector/pgvector:pg17')
+      .withDatabase('aivera')
+      .withCommand(['postgres', '-c', 'shared_preload_libraries=pg_stat_statements'])
+      .start(),
     new AzuriteContainer('mcr.microsoft.com/azure-storage/azurite:3.35.0')
       .withInMemoryPersistence()
       .withSkipApiVersionCheck()
@@ -138,6 +142,7 @@ beforeAll(async () => {
   ]);
   admin = createDb(pg.getConnectionUri(), { max: 1 });
   await admin.$client.unsafe(rolesSql);
+  await admin.execute(sql`create extension pg_stat_statements`);
   execFileSync(process.execPath, [dbCli, 'migrate'], {
     env: { ...process.env, DATABASE_MIGRATOR_URL: urlFor('aivera_migrator') },
   });
@@ -264,6 +269,33 @@ describe('Scenario Outline: Several files at once, each validated (AIV-P1-165)',
     expect(filed?.filter((a) => a.created)).toHaveLength(200);
     expect(await count('intake.application')).toBe((before[1] ?? 0) + 200);
   }, 120_000);
+});
+
+describe('Scenario: A save of 200 CVs finishes in time (AIV-P1-111)', () => {
+  it('190 new CVs and 10 exact duplicates of existing people: one transaction as the app role, within 30 s', async () => {
+    const existing = [];
+    for (let n = 0; n < 10; n++) existing.push((await upload(cvOf(5000 + n))).fileId);
+    const first = (await addApplicants(ALEX, 'referral', existing)) ?? [];
+    const uploaded = [];
+    for (let n = 0; n < 10; n++) uploaded.push((await upload(cvOf(5000 + n))).fileId);
+    for (let n = 0; n < 190; n++) uploaded.push((await upload(cvOf(6000 + n))).fileId);
+    const people = await count('candidates.person');
+
+    await admin.execute(sql`select pg_stat_statements_reset()`);
+    const started = performance.now();
+    const filed = (await addApplicants(ALEX, 'email', uploaded)) ?? [];
+    const seconds = (performance.now() - started) / 1000;
+    const [stats] = await admin.execute<{ n: string }>(sql`select coalesce(sum(calls), 0) as n from pg_stat_statements
+      where userid = (select oid from pg_roles where rolname = 'aivera_app')`);
+
+    expect(filed.filter((a) => a.created)).toHaveLength(190);
+    // The duplicates merged into the people already on the job: a source added to each of their applications.
+    expect(filed.slice(0, 10).map((a) => a.applicationId)).toEqual(first.map((a) => a.applicationId));
+    expect(await count('candidates.person')).toBe(people + 190);
+    expect(seconds).toBeLessThan(30);
+    // Read into the shortcut comment on addApplicantsSchema (apps/web/.../domain/addApplicants.ts).
+    console.info(`AIV-P1-111 200-CV save: ${seconds.toFixed(1)} s, ${stats?.n} queries`);
+  }, 300_000);
 });
 
 describe('Scenario: Only clean files are linked to an application source', () => {
