@@ -343,22 +343,22 @@ export const liveTokenCap = 300_000;
  * calls and the judge, matcher and suggestion-judge calls grading it; evals.judge is the judge's own golden cases. Past
  * its cap a task's remaining cases fail as BudgetExceeded and the run fails; the other tasks are untouched.
  * Each (its measure in the comment) is the most of two full live runs on dev (1 Dec 2026, gpt-main gpt-4.1-mini, gpt-judge gpt-4.1) plus 25%, rounded
- * up to 5,000; the two runs differed by under 2% per task. 505,000 a run in all.
+ * up to 5,000; the two runs differed by under 2% per task. 535,000 a run in all (AIV-P1-155 re-measured three tasks).
  * shortcut: static sizes; a task that gains cases can outgrow its cap and fail live as BudgetExceeded (the summary's
  * "Token budget spent" line names it). Re-measure with `pnpm ai:eval --live --task <task>` when a ticket adds cases.
  */
 export const liveTaskTokenCap: Record<string, number> = {
   'assessment.compareTradeoffs': 15_000, // 11,331
   'assessment.explainRanking': 30_000, // 23,861
-  'assessment.suggestQuestions': 20_000, // 15,362
+  'assessment.suggestQuestions': 45_000, // 32,471 (AIV-P1-155: three real-layout CVs added)
   // Not measured: served by the AI service, which a GitHub runner cannot reach, so it is skipped live (cli.ts). Sized
   // like the four-case compareTradeoffs; measure it when a runner inside the environment runs it.
   'assistant.answer': 20_000,
   'decisions.summariseMember': 70_000, // 54,853
   'evidence.compareExcerpts': 15_000, // 9,946
   'evidence.draftRequest': 40_000, // 31,338
-  'evidence.mapToCompetency': 45_000, // 32,342, one live run (AIV-P1-181, 19 cases)
-  'evidence.parseCv': 25_000, // 17,292
+  'evidence.mapToCompetency': 45_000, // 34,598 (AIV-P1-155, 20 cases)
+  'evidence.parseCv': 30_000, // 23,133 (AIV-P1-155)
   'interviews.mapSummary': 20_000, // 14,505
   'jobs.detectDomain': 40_000, // 31,068
   'jobs.draftCompetencies': 135_000, // 106,894
