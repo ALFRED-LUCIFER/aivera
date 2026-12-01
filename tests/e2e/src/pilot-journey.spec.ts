@@ -144,10 +144,9 @@ async function press(target: ReturnType<Page['getByRole']>, then: () => Promise<
 }
 
 test('The whole pilot path, in light and dark with axe clean, and nothing is sent', async ({ page }) => {
-  // 23 states, each axe-scanned in light and dark (46 passes); at 90 s a loaded shard stopped it at the decision pack's
-  // confirm and at the axe scan after the decisions are recorded (run 46193618103). Budget: twice the slowest of 5 green
-  // runs, rounded up to 10 s (AIV-P1-171): 1.4 min, at most 87 s, in run 46745051568 attempt 1, of runs 46739708909,
-  // 46745051568 (attempts 1 and 2), 46750579534 and 46752334026, read from their "Slow Test" warnings.
+  // 23 states, axe-scanned in light and dark; 90 s ran out at the ranking's "Add 2 to the pack" confirm and at the axe
+  // scan after the decisions are recorded (run 46193618103). AIV-P1-171: 2 x the slowest of 5 green runs (1.4 min, at
+  // most 87 s, run 46745051568; also 46739708909, 46750579534, 46752334026), rounded up to 10 s = 180 s.
   test.setTimeout(180_000);
   const stamp = Date.now();
   const admin = `ayesha+journey-${stamp}@example.com`;
