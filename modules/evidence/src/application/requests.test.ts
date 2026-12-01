@@ -40,6 +40,8 @@ const useCases = (over: Partial<RequestPorts>) =>
         }) as never,
     }),
     logDraftFailed: vi.fn(),
+    // The workspace follows up after 3 days, at most once (AIV-P1-107): not the draft's default.
+    followUpSettings: async () => ({ afterDays: 3, maxCount: 1 }),
     ...over,
   } as RequestPorts);
 
@@ -196,6 +198,7 @@ describe('A request sent by a copied link (AIV-P1-204)', () => {
     expect(setStatus).toHaveBeenCalledWith('w1', 'r1', 'draft', 'sent', {
       sentAt: at,
       message: 'Hi Sara,',
+      followUpAfterDays: 3,
       followUpMaxCount: 0,
       sentChannel: 'link',
     });
@@ -205,8 +208,30 @@ describe('A request sent by a copied link (AIV-P1-204)', () => {
       action: 'evidence_request.sent',
       subject: { type: 'evidence_request', id: 'r1' },
       before: { status: 'draft' },
-      after: { status: 'sent', followUpMaxCount: 0, channel: 'link' },
+      after: { status: 'sent', followUpAfterDays: 3, followUpMaxCount: 0, channel: 'link' },
     });
+  });
+
+  // SAFETY: mutation check: `policy.maxCount` replaced by the draft's `found.followUpMaxCount` -> this test failed (2)
+  it("an emailed send stores the workspace's policy at the send, as its preview stated (AIV-P1-107)", async () => {
+    const setStatus = vi.fn(async () => true);
+    const audit = vi.fn();
+    const queueEmail = vi.fn(async () => undefined);
+    await useCases(
+      ports({ get: async () => draft, setStatus, insertToken: async () => undefined }, audit),
+    ).sendRequests(ctx, [{ requestId: 'r1', message: 'Hi Sara,', followUp: true, channel: 'email', queueEmail }]);
+    expect(setStatus).toHaveBeenCalledWith('w1', 'r1', 'draft', 'sent', {
+      sentAt: at,
+      message: 'Hi Sara,',
+      followUpAfterDays: 3,
+      followUpMaxCount: 1,
+      sentChannel: 'email',
+    });
+    expect(queueEmail).toHaveBeenCalledOnce();
+    expect(audit).toHaveBeenCalledWith(
+      ctx,
+      expect.objectContaining({ after: expect.objectContaining({ followUpMaxCount: 1 }) }),
+    );
   });
 
   const linked = { ...draft, status: 'opened' as const, sentChannel: 'link' as const, sentAt: at };

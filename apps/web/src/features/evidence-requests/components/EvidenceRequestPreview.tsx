@@ -31,7 +31,16 @@ import {
 //   link" are not on the artboard, which draws only the emailed request; the confirm is disabled while a message is
 //   still the unedited template, which quotes claims as recorded;
 // - the sent banner says "Their assessment updates when they reply", not "Her": Credalent does not know a pronoun;
-// - the bulk banner leaves out "Credalent follows up after 2 days…": the follow-ups run from AIV-P1-040;
+// - the reminder line and the follow-up checkbox state the workspace's settings (AIV-P1-107), not a fixed "2 days, at
+//   most twice"; with follow-up unticked the bulk line reads "No automatic reminders.";
+// - the bulk preview and its sent banner use the Evidence artboard's copy ("evidence requests to 3 people", "each get a
+//   message naming only their own gaps… Reminders after…", "My desk will tell you if anyone goes quiet") on the
+//   ranking too, which draws "evidence request to 3 people" and "Credalent follows up after 2 days and flags…": one
+//   shared preview, one copy;
+// - the names are joined as the locale lists them ("Priya Nair, Omar Al Suwaidi, and Maria Santos"), with the serial
+//   comma the artboard leaves out;
+// - the bulk preview leaves out "See what they will see": it shows each person's own message inline, and the upload
+//   page preview is one request's;
 // - "Sends by email from your address" reads "Sends by email, with replies to you": Credalent sends it, as the email
 //   layout says ("Replies go to {name}");
 // - the bulk preview shows each person's own message, so a recruiter reads what each will get before sending;
@@ -97,6 +106,7 @@ function Card({ view }: { view: RequestPreviewView }) {
   const one = people.length === 1 ? people[0] : undefined;
   const nameOf = (person: PreviewPerson) => person.name ?? t('unnamed');
   const unedited = people.some((person) => sendsTemplateUnedited(person.message, person.templateAsk));
+  const reminders = { days: view.policy.afterDays, max: view.policy.maxCount };
   return (
     <PreviewBanner
       key={view.opened}
@@ -105,7 +115,11 @@ function Card({ view }: { view: RequestPreviewView }) {
       consequence={
         one
           ? t(view.canSend ? 'consequenceOne' : 'consequenceLink', { count: one.competencies })
-          : t('consequenceMany', { names: format.list(people.map(nameOf), { type: 'conjunction' }) })
+          : t('consequenceMany', {
+              names: format.list(people.map(nameOf), { type: 'conjunction' }),
+              ...reminders,
+              followUp: view.followUp && view.policy.maxCount > 0 ? 'on' : 'off',
+            })
       }
       // Off, only one request is created by link; the bulk preview keeps "Send N requests", disabled (AIV-P1-107).
       confirmLabel={view.canSend || !one ? t('send', { count: people.length }) : t('sendLink')}
@@ -150,10 +164,11 @@ function Card({ view }: { view: RequestPreviewView }) {
           })}
         </p>
       )}
-      {view.canSend && (
+      {/* A workspace that never follows up has nothing to turn off. */}
+      {view.canSend && view.policy.maxCount > 0 && (
         <Checkbox
           className="mt-3"
-          label={t('followUp')}
+          label={t('followUp', reminders)}
           checked={view.followUp}
           onChange={(event) => view.onFollowUpChange(event.target.checked)}
         />

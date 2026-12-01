@@ -33,6 +33,7 @@ const view = (people: PreviewPerson[], over: Partial<RequestPreviewView> = {}): 
   opened: 1,
   canSend: true,
   followUp: true,
+  policy: { afterDays: 2, maxCount: 2 },
   sendError: null,
   link: null,
   copied: null,
@@ -93,9 +94,9 @@ describe('Feature: Drafted evidence request shown as a preview', () => {
         person('Paolo Garcia', 'Hi Paolo, … the migration to event sourcing you led …'),
       ]),
     );
-    const card = screen.getByRole('region', { name: 'Preview: evidence request to 2 people' });
+    const card = screen.getByRole('region', { name: 'Preview: evidence requests to 2 people' });
     expect(card.textContent).toContain(
-      'Youssef Aziz and Paolo Garcia each get a message naming only their own open claims, with a link to a two-minute upload page.',
+      'Youssef Aziz and Paolo Garcia each get a message naming only their own gaps, with a two-minute upload page. Reminders after 2 days, at most twice. Replies go to you.',
     );
     expect(within(card).getByRole<HTMLTextAreaElement>('textbox', { name: 'Message to Youssef Aziz' }).value).toContain(
       'route optimiser',
@@ -104,6 +105,33 @@ describe('Feature: Drafted evidence request shown as a preview', () => {
       'event sourcing',
     );
     expect(within(card).getByRole('button', { name: 'Send 2 requests' })).toBeTruthy();
+  });
+
+  it('Scenario: Reminder copy follows the workspace settings (AIV-P1-107): after 3 days, at most once', () => {
+    const people = ['Priya Nair', 'Omar Al Suwaidi', 'Maria Santos'].map((name) => person(name, `Hi ${name},`));
+    show(view(people, { policy: { afterDays: 3, maxCount: 1 } }));
+    const card = screen.getByRole('region', { name: 'Preview: evidence requests to 3 people' });
+    expect(card.textContent).toContain(
+      'Priya Nair, Omar Al Suwaidi, and Maria Santos each get a message naming only their own gaps, with a two-minute upload page. Reminders after 3 days, at most once. Replies go to you.',
+    );
+    expect(within(card).getByText('Not sent yet')).toBeTruthy();
+    expect(
+      within(card).getByRole('checkbox', { name: 'Follow up automatically after 3 days, at most once' }),
+    ).toBeTruthy();
+    expect(within(card).getByRole('button', { name: 'Send 3 requests' })).toBeTruthy();
+  });
+
+  it('says "No automatic reminders" when follow-up is unticked, and offers no checkbox when the workspace never follows up', () => {
+    const people = ['Priya Nair', 'Omar Al Suwaidi'].map((name) => person(name, `Hi ${name},`));
+    const { rerender } = show(view(people, { followUp: false }));
+    expect(screen.getByRole('region').textContent).toContain('No automatic reminders. Replies go to you.');
+    rerender(
+      <IntlProvider {...intl}>
+        <EvidenceRequestPreview view={view(people, { policy: { afterDays: 2, maxCount: 0 } })} />
+      </IntlProvider>,
+    );
+    expect(screen.getByRole('region').textContent).toContain('No automatic reminders.');
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
   it('Scenario: Model unavailable: the template is labelled as such, editable, still a preview', () => {
@@ -151,7 +179,9 @@ describe('Feature: Send evidence requests after the preview', () => {
   it('Scenario: Send in bulk: "Send 3 requests", then "3 evidence requests sent."', () => {
     const people = ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori'].map((name) => person(name, `Hi ${name},`));
     show(view(people, { status: 'sent' }));
-    expect(screen.getByRole('status').textContent).toBe('3 evidence requests sent. Nothing else changed.');
+    expect(screen.getByRole('status').textContent).toBe(
+      '3 evidence requests sent. My desk will tell you if anyone goes quiet.',
+    );
   });
 
   it('Scenario: Double click sends once: a second press while sending is a no-op', async () => {

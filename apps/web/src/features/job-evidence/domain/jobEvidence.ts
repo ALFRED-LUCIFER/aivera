@@ -1,4 +1,5 @@
 import type { OpenRequestStatus, Strength } from '@credalent/evidence';
+import { MAX_REQUEST } from '@/features/ranking/domain/selection.ts';
 
 // A job's evidence by competency (AIV-P1-105): plain data for the page and the rules its footer states. Pure. Nothing
 // here reads or changes a score: the strength words come from assessment's `evidenceByCompetency`.
@@ -27,7 +28,15 @@ export type EvidenceRow = {
 /** The page as it is handed to the browser. */
 export type JobEvidenceData =
   | { status: 'awaitingRubric'; jobId: string }
-  | { status: 'ready'; jobId: string; columns: EvidenceColumn[]; rows: EvidenceRow[]; requests: boolean };
+  | {
+      status: 'ready';
+      jobId: string;
+      /** The job's title, which each request's message names; null when the job could not be read. */
+      jobTitle: string | null;
+      columns: EvidenceColumn[];
+      rows: EvidenceRow[];
+      requests: boolean;
+    };
 
 /** The matrix as its component draws it: the first rows until "Show all N", and the footer's rule over every row. */
 export type EvidenceMatrixView = Extract<JobEvidenceData, { status: 'ready' }> & {
@@ -70,3 +79,11 @@ export function requestLine(requests: readonly OpenRequestStatus[], candidateId:
   if (!open || open.status === 'closed') return { status: 'none' };
   return { status: open.status, sentAt: open.sentAt?.toISOString() ?? null };
 }
+
+/**
+ * "Request evidence from N" (AIV-P1-107): the candidates whose request is "Draft ready", in rank order. shortcut: at most
+ * MAX_REQUEST, as the ranking's bulk request, since each draft may wait on the model; the rest stay "Draft ready" for
+ * the next press. Lift it with the controller's one-batch drafting.
+ */
+export const draftReady = (rows: readonly EvidenceRow[]) =>
+  rows.filter((row) => row.request?.status === 'draft').slice(0, MAX_REQUEST);

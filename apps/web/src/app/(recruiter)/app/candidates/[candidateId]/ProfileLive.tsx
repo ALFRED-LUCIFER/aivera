@@ -1,5 +1,6 @@
 'use client';
 
+import type { FollowUpPolicy } from '@credalent/evidence';
 import { useTranslations } from '@credalent/i18n/react';
 import { SuccessBanner } from '@credalent/ui';
 import type { Route } from 'next';
@@ -47,6 +48,7 @@ export function ProfileLive({
   candidateId,
   linkCandidates,
   canSendEvidence,
+  followUpPolicy,
   next,
   history,
   roles,
@@ -58,6 +60,8 @@ export function ProfileLive({
   linkCandidates: boolean;
   /** Whether sending is on here (OUTBOUND, AIV-P1-165): off, the request is created and its link copied (AIV-P1-204). */
   canSendEvidence: boolean;
+  /** The workspace's follow-up policy, which the request preview states (AIV-P1-107). */
+  followUpPolicy: FollowUpPolicy;
   next: ProfileNext;
   history: HistoryView | null;
   roles: RolesView | null;
@@ -76,7 +80,12 @@ export function ProfileLive({
   const start = useStartController();
   const feedback = useFeedbackController();
   const rename = useNameController({ candidateId, jobId }, profile.name ?? '');
-  const request = useEvidenceRequestController({ jobId, jobTitle: profile.jobTitle, canSend: canSendEvidence });
+  const request = useEvidenceRequestController({
+    jobId,
+    jobTitle: profile.jobTitle,
+    canSend: canSendEvidence,
+    policy: followUpPolicy,
+  });
   const open = next.primary === 'choose' ? choose.onPreview : pack.onPreview;
   const { row, interview } = next;
   return (

@@ -42,6 +42,12 @@ const MARIA = '0190d4a2-0000-7000-8000-00000000c00a';
 const PAOLO = '0190d4a2-0000-7000-8000-00000000c00b';
 const NADIA = '0190d4a2-0000-7000-8000-00000000c00c';
 const KARIM = '0190d4a2-0000-7000-8000-00000000c00d';
+// Three more applicants with drafts for the Evidence page's bulk send (AIV-P1-107).
+const EVIDENCE_PAGE = [
+  '0190d4a2-0000-7000-8000-00000000c00e',
+  '0190d4a2-0000-7000-8000-00000000c00f',
+  '0190d4a2-0000-7000-8000-00000000c010',
+];
 const NOW = new Date('2026-11-20T09:00:00.000Z');
 // Opaque ids of the jobs module: Senior AI Engineer and three of its competencies.
 const JOB = '0190d4a2-0000-7000-8000-000000000b01';
@@ -499,6 +505,52 @@ describe('Feature: Send evidence requests after the preview (AIV-P1-039)', () =>
       expect((await audit.listFor(w1, { type: 'evidence_request', id })).map((e) => e.action)).toContain(
         'evidence_request.sent',
       );
+    }
+  });
+
+  // The Evidence page's "Send 3 requests" calls sendEvidenceRequests, which calls this one sendRequests (no second path).
+  // SAFETY: mutation check: sendAll kept the draft's default policy (found.followUpMaxCount, no after-days) -> this test failed
+  it("Scenario: Preview, then send on the Evidence page (AIV-P1-107): three sent with the workspace's policy, each audited", async () => {
+    const ids: string[] = [];
+    for (const [i, candidateId] of EVIDENCE_PAGE.entries())
+      ids.push(await draftFor(candidateId, `shipped project ${i + 1}`));
+    // The workspace follows up after 3 days, at most once: what the preview stated is what the send stores.
+    await as(w1, (ctx) => workspaces.updateSettings(ctx, { evidenceFollowUpAfterDays: 3, evidenceFollowUpMax: 1 }));
+    try {
+      for (const id of ids) expect(await queuedFor(id)).toBe(0);
+      await as(w1, (ctx) =>
+        evidence.sendRequests(
+          ctx,
+          ids.map((requestId, i) => ({
+            requestId,
+            message: `Hi, request ${i + 1}: could you share a dashboard export?`,
+            followUp: true,
+            channel: 'email' as const,
+            queueEmail: emailTo(ctx, `applicant${i + 1}@example.com`),
+          })),
+        ),
+      );
+    } finally {
+      await as(w1, (ctx) => workspaces.updateSettings(ctx, { evidenceFollowUpAfterDays: 2, evidenceFollowUpMax: 2 }));
+    }
+    for (const id of ids) {
+      expect(await queuedFor(id)).toBe(1);
+      const [row] = await withWorkspace(app, w1, (tx) =>
+        tx.execute<{ status: string; afterDays: number; maxCount: number }>(
+          sql`select status, follow_up_after_days as "afterDays", follow_up_max_count as "maxCount"
+              from evidence.request where id = ${id}`,
+        ),
+      );
+      expect(row).toEqual({ status: 'sent', afterDays: 3, maxCount: 1 });
+      const sent = (await audit.listFor(w1, { type: 'evidence_request', id })).filter(
+        (e) => e.action === 'evidence_request.sent',
+      );
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({
+        actor: { type: 'user', id: ALEX },
+        after: { status: 'sent', followUpAfterDays: 3, followUpMaxCount: 1, channel: 'email' },
+      });
+      expect(sent[0]?.occurredAt).toBeInstanceOf(Date);
     }
   });
 

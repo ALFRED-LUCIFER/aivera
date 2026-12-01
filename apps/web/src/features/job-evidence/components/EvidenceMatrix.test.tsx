@@ -37,6 +37,7 @@ const rows: EvidenceRow[] = [
 const view = (over: Partial<EvidenceMatrixView> = {}): EvidenceMatrixView => ({
   status: 'ready',
   jobId: JOB,
+  jobTitle: 'Senior AI Engineer',
   columns,
   rows,
   requests: true,
@@ -46,10 +47,13 @@ const view = (over: Partial<EvidenceMatrixView> = {}): EvidenceMatrixView => ({
   onShowAll: () => {},
   ...over,
 });
-const show = (v: Parameters<typeof EvidenceMatrix>[0]['view']) =>
+const show = (
+  v: Parameters<typeof EvidenceMatrix>[0]['view'],
+  request?: Parameters<typeof EvidenceMatrix>[0]['request'],
+) =>
   render(
     <IntlProvider {...intl}>
-      <EvidenceMatrix view={v} />
+      <EvidenceMatrix view={v} request={request} />
     </IntlProvider>,
   );
 
@@ -109,5 +113,28 @@ describe('EvidenceMatrix', () => {
     expect(screen.getByText('We could not load the evidence. Try again.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalled();
+  });
+
+  it('Scenario: Preview, then send (AIV-P1-107): "Request evidence from 3" opens the preview it is given', async () => {
+    const onPreview = vi.fn();
+    show(view(), { count: 3, onPreview, preview: <p>the shared preview</p> });
+    await userEvent.click(screen.getByRole('button', { name: 'Request evidence from 3' }));
+    expect(onPreview).toHaveBeenCalledOnce();
+    expect(screen.getByText('the shared preview')).toBeTruthy();
+    expect(screen.queryByText('No drafted requests')).toBeNull();
+  });
+
+  it('Scenario: No drafts: "Request evidence", disabled with "No drafted requests"', () => {
+    show(view(), { count: 0, onPreview: vi.fn(), preview: null });
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Request evidence' });
+    expect(button.disabled).toBe(true);
+    expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'No drafted requests',
+    );
+  });
+
+  it('offers no request button to a member who may not send requests (a hiring owner)', () => {
+    show(view({ requests: false }));
+    expect(screen.queryByRole('button', { name: /Request evidence/ })).toBeNull();
   });
 });

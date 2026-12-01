@@ -1,3 +1,4 @@
+import type { FollowUpPolicy } from '@credalent/evidence';
 import { z } from 'zod';
 
 // AIV-P1-038: an evidence request's message, drafted for one person and one role and shown as a preview. Pure.
@@ -85,6 +86,8 @@ export type RequestPreviewView = {
   copied: 'link' | 'message' | 'failed' | null;
   /** "Follow up automatically after 2 days, at most twice": on unless the person unticks it. */
   followUp: boolean;
+  /** The workspace's follow-up policy, which the send stores (AIV-P1-107): the preview's reminder line states it. */
+  policy: FollowUpPolicy;
   /** Why nothing was sent on the last try; null before one. */
   sendError: Exclude<SendOutcome['status'], 'sent' | 'linked'> | null;
   /** Whether the last edit was saved on its draft; null before any. */

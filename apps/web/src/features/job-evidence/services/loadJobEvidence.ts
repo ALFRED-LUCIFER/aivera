@@ -20,7 +20,8 @@ export async function loadJobEvidence(jobId: string): Promise<JobEvidenceData | 
   if (!z.uuid().safeParse(jobId).success) return 'notFound';
   const result = await inActiveWorkspace(async (ctx): Promise<JobEvidenceData | 'notFound'> => {
     // Row-level security and the job scope hide the job; a job-scoped member falls through to assessment's refusal.
-    if (!(await getJobs().getJob(ctx, jobId)) && !JOB_SCOPED_ROLES.includes(ctx.role)) return 'notFound';
+    const job = await getJobs().getJob(ctx, jobId);
+    if (!job && !JOB_SCOPED_ROLES.includes(ctx.role)) return 'notFound';
     const matrix = await getAssessment().evidenceByCompetency(ctx, jobId);
     if (matrix.status === 'awaiting_rubric') return { status: 'awaitingRubric', jobId };
     // Read only after evidenceByCompetency authorised the job; columns from another version are never shown against it.
@@ -45,6 +46,7 @@ export async function loadJobEvidence(jobId: string): Promise<JobEvidenceData | 
     return {
       status: 'ready',
       jobId,
+      jobTitle: job?.title ?? null,
       columns,
       requests,
       rows: matrix.rows.map((row) => ({

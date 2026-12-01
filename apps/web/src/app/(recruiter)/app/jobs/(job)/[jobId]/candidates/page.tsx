@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { loadFollowUpPolicy } from '@/features/evidence-requests/services/loadFollowUpPolicy.ts';
 import { loadRanking } from '@/features/ranking/services/loadRanking.ts';
 import { outboundOn } from '@/server/notifications';
 import { jobPageMetadata } from '../metadata.ts';
@@ -15,5 +16,5 @@ export default async function CandidatesPage({ params }: PageProps<'/app/jobs/[j
   if (!ranking) return null;
   if (ranking === 'notFound') notFound();
   // Off (the pilot), one selected request is created by copied link and a bulk send is refused (AIV-P1-204).
-  return <Ranking {...ranking} canSendEvidence={outboundOn()} />;
+  return <Ranking {...ranking} canSendEvidence={outboundOn()} followUpPolicy={await loadFollowUpPolicy()} />;
 }

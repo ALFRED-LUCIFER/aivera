@@ -66,6 +66,7 @@ describe('loadJobEvidence', () => {
     expect(await loadJobEvidence(JOB)).toEqual({
       status: 'ready',
       jobId: JOB,
+      jobTitle: 'Senior AI Engineer',
       requests: true,
       columns: [
         { competencyId: 'llm', name: 'LLM systems in production', needed: 4 },

@@ -30,6 +30,7 @@ import { FileCleanV1, FileRejectedV1 } from '@credalent/files';
 import { annotateSpan, log, withSpan } from '@credalent/observability';
 import { eq, sql } from 'drizzle-orm';
 import { budgetResetAt } from './domain/budget.ts';
+import { followUpPolicy } from './domain/request.ts';
 import { cvParseUseCases, parseCv, type CvPorts, type ParsePorts } from './application/cvParse.ts';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { documentReadUseCases, readDocument, type DocumentPorts, type ReadPorts } from './application/documentRead.ts';
@@ -245,7 +246,7 @@ async function candidateOf(
  * `now` is the injected clock (AGENTS.md 3.9); tests pass a fixed one.
  */
 export function createEvidence(
-  workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace'>,
+  workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace' | 'getSettings'>,
   audit: Pick<AuditContract, 'record'>,
   now: () => Date = () => new Date(),
   // Fails closed: with no resolver a hiring owner or interviewer reads nothing (the intake module's resolver, AIV-P1-091).
@@ -301,6 +302,7 @@ export function createEvidence(
       ...ports,
       ...outcomePorts(now),
       mappingStoreFor: mappingStore,
+      followUpSettings: async (ctx) => followUpPolicy(await workspaces.getSettings(ctx)),
       ...(drafting && {
         draftAsks: async (ctx, candidateId, items) => {
           const { identifiers } = await candidateOf(drafting.readPerson, ctx.tx, ctx.workspaceId, candidateId);

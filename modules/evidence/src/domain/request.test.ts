@@ -6,6 +6,7 @@ import {
   claimGroups,
   DEFAULT_FOLLOW_UP,
   followUpDueAt,
+  followUpPolicy,
   followUpStep,
   openClaims,
   portalOpen,
@@ -136,6 +137,21 @@ describe('Scenario: A claim that maps to two competencies is asked once (AIV-P1-
 describe('Scenario: Default follow-up policy', () => {
   it('follows up automatically after 2 days, at most twice', () => {
     expect(DEFAULT_FOLLOW_UP).toEqual({ afterDays: 2, maxCount: 2 });
+  });
+
+  it("the workspace's settings give the policy, capped at the database's two reminders (AIV-P1-107)", () => {
+    expect(followUpPolicy({ evidenceFollowUpAfterDays: 3, evidenceFollowUpMax: 1 })).toEqual({
+      afterDays: 3,
+      maxCount: 1,
+    });
+    expect(followUpPolicy({ evidenceFollowUpAfterDays: 7, evidenceFollowUpMax: 3 })).toEqual({
+      afterDays: 7,
+      maxCount: 2,
+    });
+    expect(followUpPolicy({ evidenceFollowUpAfterDays: 2, evidenceFollowUpMax: 0 })).toEqual({
+      afterDays: 2,
+      maxCount: 0,
+    });
   });
 });
 

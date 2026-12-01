@@ -9,6 +9,7 @@ import {
   openClaims,
   PORTAL_TOKEN_DAYS,
   REISSUABLE,
+  type FollowUpPolicy,
   type OpenClaim,
   type RequestChannel,
   type RequestStatus,
@@ -82,7 +83,13 @@ export type RequestStore = {
     requestId: string,
     from: RequestStatus,
     to: RequestStatus,
-    sent?: { sentAt: Date; message: string; followUpMaxCount: number; sentChannel: RequestChannel },
+    sent?: {
+      sentAt: Date;
+      message: string;
+      followUpAfterDays: number;
+      followUpMaxCount: number;
+      sentChannel: RequestChannel;
+    },
   ): Promise<boolean>;
   /** The candidate's open (not closed) request for the job, or null. */
   getOpen(workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
@@ -127,6 +134,8 @@ export type RequestPorts = {
   newToken(): { token: string; hash: string };
   newId(): string;
   now(): Date;
+  /** The workspace's follow-up policy (its settings, `followUpPolicy`), read at the send. */
+  followUpSettings(ctx: WorkspaceContext): Promise<FollowUpPolicy>;
   mappingStoreFor(tx: Tx): Pick<MappingStore, 'newest'>;
   /**
    * The `evidence.draftRequest` call through `@credalent/ai`, with the candidate's identifiers redacted; absent when the
@@ -144,7 +153,7 @@ const expiry = (from: Date) => new Date(from.getTime() + PORTAL_TOKEN_DAYS * DAY
 // and interviewers reach them through an application's job once the inbox screens use them (AIV-P1-021).
 export function requestUseCases(ports: RequestPorts) {
   const { storeFor, requestStoreFor, authorize, audit, publishRequestEvent, newToken, newId, now } = ports;
-  const { mappingStoreFor, draftAsks, logDraftFailed } = ports;
+  const { mappingStoreFor, draftAsks, logDraftFailed, followUpSettings } = ports;
 
   const loadDraft = async (ctx: WorkspaceContext, requestId: string) => {
     const found = await load(ctx, requestId);
@@ -161,6 +170,8 @@ export function requestUseCases(ports: RequestPorts) {
   const sendAll = async (ctx: WorkspaceContext, sends: RequestSend[]): Promise<SentRequest[]> => {
     await authorize(ctx, 'candidate.create');
     const requests = requestStoreFor(ctx.tx);
+    // The policy the preview stated (AIV-P1-107): the workspace's at the send, not the draft's default.
+    const policy = await followUpSettings(ctx);
     const done: { sent: SentRequest; entry: NewEntry }[] = [];
     for (const send of sends) {
       const { requestId, message, followUp, channel } = send;
@@ -170,8 +181,8 @@ export function requestUseCases(ports: RequestPorts) {
       const { token, hash } = newToken();
       // SAFETY: automatic follow-ups are emails, so a link the person sent is never chased.
       // SAFETY: mutation check: `channel === 'email' &&` removed -> "a link send queues nothing, is never followed up, and records its channel last in the audit" failed
-      const followUpMaxCount = channel === 'email' && followUp ? found.followUpMaxCount : 0;
-      const sent = { sentAt, message, followUpMaxCount, sentChannel: channel };
+      const followUpMaxCount = channel === 'email' && followUp ? policy.maxCount : 0;
+      const sent = { sentAt, message, followUpAfterDays: policy.afterDays, followUpMaxCount, sentChannel: channel };
       // Compare-and-set from draft: of two racing sends only one moves the row, so only one email or link is made.
       if (!(await requests.setStatus(ctx.workspaceId, requestId, 'draft', 'sent', sent)))
         throw new EvidenceError('request_status');
@@ -186,7 +197,7 @@ export function requestUseCases(ports: RequestPorts) {
           action: 'evidence_request.sent',
           subject: { type: 'evidence_request', id: requestId },
           before: { status: found.status },
-          after: { status: 'sent', followUpMaxCount, channel },
+          after: { status: 'sent', followUpAfterDays: policy.afterDays, followUpMaxCount, channel },
         },
       });
     }
