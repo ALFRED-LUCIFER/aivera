@@ -133,6 +133,7 @@ function harness(ai?: FirstPassPorts['ai'], submitted = false) {
       has: async (_w, resultId) => rows.has(resultId),
       put: async ({ workspaceId: _w, createdAt: _c, ...row }) => void rows.set(row.resultId, row),
       latest: async () => null,
+      latestForJob: async () => [],
     }),
     ai,
     identifiersOf: async () => ({ names: ['Synthetic Applicant'], emails: [], phones: [] }),

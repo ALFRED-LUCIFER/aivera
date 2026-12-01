@@ -44,6 +44,8 @@ export type IntakeStore = {
     workspaceId: string,
     jobId: string,
   ): Promise<{ applicationId: string; personId: string; stage: Stage; receivedAt: Date; source: Source }[]>;
+  /** The job's applications not yet assessed (`NOT_YET_ASSESSED`), each with every arrival, oldest first. */
+  listNewForJob(workspaceId: string, jobId: string): Promise<Omit<NewApplication, 'displayName'>[]>;
   /** How many applications the job has, from every source. */
   countForJob(workspaceId: string, jobId: string): Promise<number>;
   /** Deletes every application, source and batch of the workspace. */
@@ -88,7 +90,7 @@ export type Ports = {
   /** The candidates contract's `findOrCreatePerson`. */
   findOrCreatePerson(ctx: WorkspaceContext, input: FindOrCreatePersonInput): Promise<{ personId: string }>;
   /**
-   * The candidates composition's `displayNamesInWorkspace`: unauthorised, so only `listApplicationsForJob` and the
+   * The candidates composition's `displayNamesInWorkspace`: unauthorised, so only `listApplicationsForJob`, `listNewApplications` and the
    * sheet import's duplicate check (its emails, AIV-P1-172) call it, after they authorised the job or the member's own
    * import, with that job's applicants alone.
    */
@@ -150,6 +152,18 @@ export type ApplicationListItem = {
   stage: Stage;
   receivedAt: Date;
   source: Source;
+};
+
+/**
+ * One application not yet assessed, for the Inbox (AIV-P1-021): every arrival oldest first, and when it was submitted
+ * to a client. `displayName` is null only if the person record is gone.
+ */
+export type NewApplication = {
+  applicationId: string;
+  personId: string;
+  displayName: string | null;
+  submittedToClientAt: Date | null;
+  arrivals: { source: Source; receivedAt: Date }[];
 };
 
 export function applicationUseCases({
@@ -248,6 +262,17 @@ export function applicationUseCases({
       if (!job) throw new IntakeError('job_not_found');
       await authorize(ctx, 'candidate.view', job);
       const rows = await storeFor(ctx.tx).listForJob(ctx.workspaceId, jobId);
+      const people = await displayNames(ctx.tx, ctx.workspaceId, [...new Set(rows.map((r) => r.personId))]);
+      const names = new Map(people.map((p) => [p.id, p.displayName]));
+      return rows.map((r) => ({ ...r, displayName: names.get(r.personId) ?? null }));
+    },
+
+    async listNewApplications(ctx: WorkspaceContext, jobId: string): Promise<NewApplication[]> {
+      // As listApplicationsForJob: an ungranted job is not found, so nothing says it exists.
+      const job = await jobResource(ctx, jobId);
+      if (!job) throw new IntakeError('job_not_found');
+      await authorize(ctx, 'candidate.view', job);
+      const rows = await storeFor(ctx.tx).listNewForJob(ctx.workspaceId, jobId);
       const people = await displayNames(ctx.tx, ctx.workspaceId, [...new Set(rows.map((r) => r.personId))]);
       const names = new Map(people.map((p) => [p.id, p.displayName]));
       return rows.map((r) => ({ ...r, displayName: names.get(r.personId) ?? null }));

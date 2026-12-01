@@ -30,11 +30,21 @@ export type FirstPass = {
 /** Nothing until the job has an approved rubric ("Waiting for rubric approval"); `pending` until the worker ran. */
 export type FirstPassView = { status: 'awaiting_rubric' } | { status: 'pending' } | ({ status: 'done' } & FirstPass);
 
+/** Every first pass of the job's applicants (`listFirstPasses`), or nothing until a rubric version is approved. */
+export type JobFirstPasses =
+  { status: 'awaiting_rubric' } | { status: 'ready'; firstPasses: (FirstPass & { candidateId: string })[] };
+
 export type FirstPassStore = {
   has(workspaceId: string, resultId: string): Promise<boolean>;
   put(row: FirstPass & { workspaceId: string; createdAt: Date }): Promise<void>;
   /** The newest first pass of the candidate for the job on that rubric version, or null. */
   latest(workspaceId: string, candidateId: string, jobId: string, rubricVersionId: string): Promise<FirstPass | null>;
+  /** `latest` for every candidate of the job with one on that rubric version. */
+  latestForJob(
+    workspaceId: string,
+    jobId: string,
+    rubricVersionId: string,
+  ): Promise<(FirstPass & { candidateId: string })[]>;
 };
 
 /** The approved rubric version as the worker reads it (the jobs module's `approvedRubric`). */
@@ -167,6 +177,18 @@ export function firstPassUseCases(
       if (!job.approvedVersionId) return { status: 'awaiting_rubric' };
       const found = await ports.firstPassFor(ctx.tx).latest(ctx.workspaceId, candidateId, jobId, job.approvedVersionId);
       return found ? { status: 'done', ...found } : { status: 'pending' };
+    },
+
+    async listFirstPasses(ctx: WorkspaceContext, jobId: string): Promise<JobFirstPasses> {
+      const job = await ports.rankingJob(ctx, jobId);
+      // A job outside the context's job scope is refused, as in `listRanking`.
+      if (!job) throw new ForbiddenError();
+      await ports.authorize(ctx, 'candidate.view', job.resource);
+      if (!job.approvedVersionId) return { status: 'awaiting_rubric' };
+      return {
+        status: 'ready',
+        firstPasses: await ports.firstPassFor(ctx.tx).latestForJob(ctx.workspaceId, jobId, job.approvedVersionId),
+      };
     },
   };
 }

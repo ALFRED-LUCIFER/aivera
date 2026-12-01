@@ -34,6 +34,9 @@ export const STAGES = [
 ] as const;
 export type Stage = (typeof STAGES)[number];
 
+/** Not yet assessed: the Inbox's applications (AIV-P1-021), until a person assesses them fully or decides otherwise. */
+export const NOT_YET_ASSESSED: readonly Stage[] = ['new', 'first_pass_done'];
+
 /**
  * Whether choosing for interview (AIV-P1-114) skips the application: already chosen (`interview`), or past Round 1 by
  * the hiring owner's recorded decision (AIV-P2-012). A new choice would give a second Round 1 interview, or silently

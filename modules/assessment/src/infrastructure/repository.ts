@@ -196,5 +196,28 @@ export function firstPassStore(tx: Tx): FirstPassStore {
         .limit(1);
       return row ? { ...row, restsOn: row.restsOn ?? null } : null;
     },
+    async latestForJob(workspaceId, jobId, rubricVersionId) {
+      // DISTINCT ON keeps each candidate's newest result with a first pass, as `latest` does for one.
+      const rows = await tx
+        .selectDistinctOn([result.candidateId], {
+          candidateId: result.candidateId,
+          resultId: firstPass.resultId,
+          backed: firstPass.backed,
+          mustHaves: firstPass.mustHaves,
+          nextStep: firstPass.nextStep,
+          restsOn: firstPass.restsOn,
+        })
+        .from(firstPass)
+        .innerJoin(result, and(eq(result.id, firstPass.resultId), eq(result.workspaceId, workspaceId)))
+        .where(
+          and(
+            eq(firstPass.workspaceId, workspaceId),
+            eq(result.jobId, jobId),
+            eq(result.rubricVersionId, rubricVersionId),
+          ),
+        )
+        .orderBy(result.candidateId, desc(result.assessedAt), desc(result.id));
+      return rows.map((row) => ({ ...row, restsOn: row.restsOn ?? null }));
+    },
   };
 }
