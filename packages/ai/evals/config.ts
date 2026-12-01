@@ -382,7 +382,7 @@ export const liveTaskTokenCap: Record<string, number> = {
   'evidence.firstPass': 25_000, // 19,626 (AIV-P1-020, one run)
   'evidence.mapToCompetency': 45_000, // 34,598 (AIV-P1-155, 20 cases)
   'evidence.parseCv': 30_000, // 23,133 (AIV-P1-155)
-  'interviews.mapSummary': 20_000, // 14,505
+  'interviews.mapSummary': 35_000, // 25,485 (AIV-P2-101: four transcript cases added)
   'jobs.detectDomain': 40_000, // 31,068
   'jobs.draftCompetencies': 135_000, // 106,894
   'evals.judge': 30_000, // 20,514

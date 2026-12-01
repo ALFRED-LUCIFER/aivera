@@ -23,7 +23,7 @@ const finding = (more: object = {}) => ({
   ...more,
 });
 const rulesOf = (...findings: object[]) => {
-  const parsed = mapSummarySchema(['C1', 'C2']).safeParse({ findings });
+  const parsed = mapSummarySchema(['C1', 'C2'], []).safeParse({ findings });
   return parsed.success ? [] : schemaRules(parsed.error.issues);
 };
 
@@ -112,6 +112,49 @@ describe('interviews.mapSummary schema', () => {
     expect(rulesOf(finding({ reason: 'Describes the work.', citations: [{ sourceId: 'S1', quote }] }))).toEqual([
       'findings.0:off_rubric',
     ]);
+  });
+
+  // AIV-P2-101: a transcript as the interviews module stores it (vttToText's "Speaker: words"); the model reads it
+  // redacted, so its quotes may carry "[PERSON]" or "[CANDIDATE]".
+  const TRANSCRIPT = [
+    'Lina Panel: Daniel, did you build the 200-question evaluation set and grade the answers?',
+    'Daniel Novak: I worked on the support bot for a while.',
+    'Rami Panel: So you also owned the cost dashboards, right?',
+    'Lina Panel: Did you ship version 2.0 of the set?',
+    'Daniel Novak: I built the set from real support tickets and graded every answer with two reviewers.',
+    'Lina Panel: Noted: Daniel walked through the 200-question evaluation set he built.',
+    'Lina Panel: Noted: Daniel and Rami Panel reviewed the latency dashboard he built.',
+  ].join('\n');
+  const quoting = (quote: string) =>
+    mapSummarySchema(['C1', 'C2'], [TRANSCRIPT]).safeParse({
+      findings: [finding({ citations: [{ sourceId: 'S1', quote }] })],
+    });
+
+  // SAFETY: mutation check: removed the question_quoted refine -> every row of this test failed (the finding parsed)
+  // SAFETY: mutation check: looked for the whole quote, not its longest stretch between placeholders -> the two
+  // placeholder rows failed (the finding parsed)
+  // SAFETY: mutation check: ended a sentence at any "." -> the "version 2" row failed (the finding parsed)
+  it.each([
+    'did you build the 200-question evaluation set and grade the answers',
+    'build the 200-question evaluation set',
+    'So you also owned the cost dashboards, right',
+    'owned the cost dashboards',
+    'grade the answers? I worked on the support bot',
+    '[PERSON]: So you also owned the cost dashboards',
+    '[CANDIDATE], did you build the 200-question evaluation set',
+    'Did you ship version 2',
+  ])('Scenario: an interviewer question never counts: a quote cut from one is refused: "%s"', (quote) => {
+    const parsed = quoting(quote);
+    expect(parsed.success ? [] : schemaRules(parsed.error.issues)).toEqual(['findings.0:question_quoted']);
+  });
+
+  it.each([
+    'I built the set from real support tickets and graded every answer with two reviewers',
+    'walked through the 200-question evaluation set he built',
+    // Only the longest stretch is looked for: "and" alone is in a question too.
+    'Noted: [CANDIDATE] and [PERSON] reviewed the latency dashboard he built',
+  ])('the candidate\'s answer and the interviewer\'s note still count: "%s"', (quote) => {
+    expect(quoting(quote).success).toBe(true);
   });
 
   // Mutation check: restored the bare words `health`, `family` and `accent` -> every row failed (refused off_rubric).

@@ -65,7 +65,7 @@ const SCHEMAS: [string, z.ZodType][] = [
   ['assessment.explainRanking', explainRankingSchema],
   ['assessment.compareTradeoffs', compareTradeoffsSchema],
   ['assessment.suggestQuestions', suggestQuestionsSchema([{ id: 'C1', citable: ['S1'] }])],
-  ['interviews.mapSummary', mapSummarySchema(['C1'])],
+  ['interviews.mapSummary', mapSummarySchema(['C1'], [])],
   ['decisions.summariseMember', summariseMemberSchema],
 ];
 
