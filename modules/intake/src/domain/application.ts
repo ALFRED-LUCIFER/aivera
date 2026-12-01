@@ -122,7 +122,7 @@ export const wordingVersion = (key: string): string | null => WORDING_KEY.exec(k
  * Field names in this module's contract that hold candidate personal data (AGENTS.md 1.2), for the telemetry scrubber
  * (AIV-P0-018) to register. Never log them.
  */
-export const PERSONAL_DATA_FIELDS = ['links', 'githubLogin'] as const;
+export const PERSONAL_DATA_FIELDS = ['links', 'githubLogin', 'cvHash'] as const;
 
 const MESSAGES = {
   job_not_found: 'Job not found',

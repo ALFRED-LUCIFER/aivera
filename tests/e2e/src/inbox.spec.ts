@@ -4,8 +4,9 @@ import { expectAccessible, themes } from './gallery.ts';
 
 // AIV-P1-021 J2 step: the Inbox. Rania's workspace "Inbox Co" (seed.ts) has the Inbox artboard's applicants on five
 // jobs with their first passes, and 24 synthetic applicants the worker has not reached: 31 people from 38 arrivals and
-// 5 sources, Tarek Mansour and Youssef Aziz (the same CV to all five jobs) in more than one job. No other spec adds to it. The artboard's figures (212,
-// 181) are the demo's; the fold's rules are unit-tested in features/inbox/domain/inbox.test.ts.
+// 5 sources, Tarek Mansour and Youssef Aziz (the same CV to all five jobs) in more than one job. No other spec adds to
+// it. The artboard's figures (212, 181) are the demo's; the fold's rules are unit-tested in
+// features/inbox/domain/inbox.test.ts.
 const RANIA = 'rania.inbox@example.com';
 
 const views = (page: Page) => page.getByRole('radiogroup', { name: 'Views' });

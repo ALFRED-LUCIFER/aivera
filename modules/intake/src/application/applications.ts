@@ -231,7 +231,12 @@ export function applicationUseCases({
       fileIds: input.fileIds ?? [],
       links: input.links ?? [],
       githubLogin: input.githubLogin ?? null,
-      cvHash: input.person.identifiers.find((i) => i.type === 'cv_hash')?.value ?? null,
+      // Normalised as candidates normalises it, so two arrivals of one CV compare equal.
+      cvHash:
+        input.person.identifiers
+          .find((i) => i.type === 'cv_hash')
+          ?.value.trim()
+          .toLowerCase() ?? null,
       batchId,
     };
     await store.insertSource(source);

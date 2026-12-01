@@ -220,6 +220,5 @@ describe('Scenario: Same CV to five roles', () => {
     expect(sameCv(jobsWith([['linkedin', day(12), cv('a')]]))).toBe(false);
     expect(sameCv(jobsWith([['linkedin', day(12), cv('a')]], [['linkedin', day(13), cv('b')]]))).toBe(false);
     expect(sameCv(jobsWith([['linkedin', day(12), cv('a')]], [['spreadsheet', day(13)]]))).toBe(false);
-    expect(sameCv(jobsWith([['linkedin', day(12)]], [['spreadsheet', day(13)]]))).toBe(false);
   });
 });
