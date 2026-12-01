@@ -180,8 +180,8 @@ test('Scenario: Preview, then confirm, by keyboard', async ({ page }) => {
     await expect(row).toContainText('Round 1, not scheduled yet');
     await expect(row.getByRole('link', { name: 'Schedule Round 1' })).toHaveAttribute('href', '/app/interviews');
   }
-  // AIV-P1-149: the rows above came with the server refresh after Confirm, and the selection is cleared for good, so a
-  // new bulk action never starts from the people just chosen (AGENTS.md 1.5).
+  // AIV-P1-149: the rows above came back in the confirm's own response (revalidatePath), and the selection is
+  // cleared for good, so a new bulk action never starts from the people just chosen (AGENTS.md 1.5).
   await expect(table.getByRole('checkbox', { checked: true })).toHaveCount(0);
   await expect(bar(page)).toHaveCount(0);
   await expect(page).toHaveURL((url) => !url.searchParams.has('selected'));

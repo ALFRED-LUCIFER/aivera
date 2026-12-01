@@ -733,7 +733,8 @@ describe('Scenario: Preview, then confirm (AIV-P1-114)', () => {
       applicationIds: ['a1', 'a2'],
       reason: 'First shortlist',
     });
-    expect(fake.refresh).toHaveBeenCalledOnce();
+    // The action's revalidatePath returns the new rows; no refresh beside it (AIV-P1-171).
+    expect(fake.refresh).not.toHaveBeenCalled();
     expect(screen.queryByRole('region', { name: /^Preview: / })).toBeNull();
     expect(screen.getByText(/2 people chosen for interview\. They are on the Interviews page/)).toBeTruthy();
     // The selection is cleared for good: no bar, no ticked row, nothing in the URL (AIV-P1-149).
@@ -891,7 +892,8 @@ describe('Scenario: Preview, then add (AIV-P2-010)', () => {
       pack: { name: 'Round 2 shortlist' },
       reason: 'Shortlist for the hiring decision',
     });
-    expect(fake.refresh).toHaveBeenCalledOnce();
+    // The action's revalidatePath returns the new rows; no refresh beside it (AIV-P1-171).
+    expect(fake.refresh).not.toHaveBeenCalled();
     expect(screen.getByText(/3 candidates added to Round 2 shortlist\./)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open the pack' }).getAttribute('href')).toBe(
       `/app/jobs/${JOB}/packs/${PACK}`,

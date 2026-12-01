@@ -38,6 +38,9 @@ export default defineConfig({
   // The ten shards in pr.yml carry the parallelism.
   ...(ci && { workers: 1 }),
   reporter: ci ? [['github'], ['html', { open: 'never' }]] : [['list']],
+  // Each shard's five slowest spec files over 30 s, as "Slow Test" warnings with their duration: the measured runs a
+  // budget such as pilot-journey.spec.ts's test.setTimeout is set from (AIV-P1-171).
+  reportSlowTests: { max: 5, threshold: 30_000 },
   // Baselines are Linux only (CI on ubuntu, or the Playwright Docker image through `pnpm e2e:update`): macOS renders
   // text differently, so elsewhere screenshot assertions are skipped and every other check still runs.
   ignoreSnapshots: process.platform !== 'linux',

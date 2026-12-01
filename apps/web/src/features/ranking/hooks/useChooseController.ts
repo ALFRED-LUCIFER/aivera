@@ -1,4 +1,3 @@
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { choosePreview, chooseSchema, type ChooseView } from '../domain/choose.ts';
 import type { RankingData } from '../domain/ranking.ts';
@@ -15,7 +14,6 @@ export function useChooseController(
   clearSelection: () => void,
   services: Pick<typeof actions, 'chooseForInterview'> = actions,
 ): ChooseView {
-  const router = useRouter();
   const [ids, setIds] = useState<readonly string[] | null>(null);
   const [opened, setOpened] = useState(0);
   const [reason, setReason] = useState(defaultReason);
@@ -49,7 +47,8 @@ export function useChooseController(
       setDone(result.chosen);
       // Or the next bulk action would start from the rows just confirmed (AGENTS.md 1.5).
       clearSelection();
-      router.refresh();
+      // No router.refresh(): the action's revalidatePath returns the new page, and a refresh beside it
+      // delayed that (AIV-P1-171).
     },
     onCancel: () => setIds(null),
   };
