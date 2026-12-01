@@ -65,6 +65,8 @@ export const job = jobs
       // Opaque user id of a workspaces member.
       hiringOwnerUserId: uuid('hiring_owner_user_id'),
       stage: text({ enum: JOB_STAGES }).notNull(),
+      // The stage a closed job returns to when reopened (AIV-P1-206); null unless closed.
+      stageBeforeClose: text('stage_before_close', { enum: JOB_STAGES }),
       published: boolean().notNull(),
       // How the candidate site names the employer; never the client's name (AIV-P1-015).
       publicDescriptor: text('public_descriptor'),
@@ -87,6 +89,10 @@ export const job = jobs
       check(
         'job_stage_check',
         sql`${t.stage} in ('defining_rubric', 'collecting_evidence', 'round_1', 'decision', 'closed')`,
+      ),
+      check(
+        'job_stage_before_close_check',
+        sql`${t.stageBeforeClose} is null or (${t.stage} = 'closed' and ${t.stageBeforeClose} in ('defining_rubric', 'collecting_evidence', 'round_1', 'decision'))`,
       ),
       check(
         'job_pay_band_check',

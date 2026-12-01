@@ -1187,3 +1187,143 @@ describe("My desk: the rubrics waiting for the recruiter's approval", () => {
     expect(approvals.filter((r) => r.jobId === deskJob)).toEqual([]);
   });
 });
+
+// AIV-P1-206: closing a job with a reason keeps the stage it closed from, takes a listing down in the same transaction,
+// and reopening returns it there. Admins and recruiters on the job only; nothing for another workspace.
+describe('Close and reopen a job with a reason', () => {
+  let closing: string;
+  const LAYLA = '0190d4a2-0000-7000-8000-0000000052ee'; // interviewer in Demo, granted the closing job
+  const state = async () =>
+    (
+      await rows<{ stage: string; stage_before_close: string | null; published: boolean }>(
+        ALEX,
+        demo,
+        sql`select stage, stage_before_close, published from jobs.job where id = ${closing}`,
+      )
+    )[0];
+  const entries = async () => (await audit.listFor(demo, { type: 'job', id: closing })).map((e) => e.action);
+
+  beforeAll(async () => {
+    closing = (await as(RANA, demo, (ctx) => jobs.createJob(ctx, job('Closing AI Engineer')))).id;
+    await rubric(demo, closing, ALEX);
+    await as(ALEX, demo, (ctx) => jobs.changeHiringOwner(ctx, closing, HEAD));
+    await addMember(demo, LAYLA, 'interviewer');
+    await as(ALEX, demo, (ctx) => workspaces.grantJobAccess(ctx, { userId: LAYLA, jobId: closing }));
+    await as(RANA, demo, (ctx) => jobs.changeStage(ctx, closing, 'round_1'));
+    await as(RANA, demo, (ctx) => jobs.publishJob(ctx, closing, { publicDescriptor: 'An AI start-up' }));
+  });
+
+  it('Scenario: A reason is required: the job stays at "Round 1 interviews"', async () => {
+    for (const reason of ['  ', 'x'.repeat(501)])
+      await expect(as(RANA, demo, (ctx) => jobs.closeJob(ctx, closing, reason))).rejects.toThrow(
+        new JobError('reason'),
+      );
+    expect(await state()).toEqual({ stage: 'round_1', stage_before_close: null, published: true });
+  });
+
+  // SAFETY: mutation check: authorised 'job.view' instead of 'job.change_stage' in closeJob and reopenJob -> this test
+  // failed (the hiring owner closed the job)
+  it('Scenario: Only admins and recruiters on the job close or reopen it', async () => {
+    for (const userId of [HEAD, LAYLA]) {
+      await expect(as(userId, demo, (ctx) => jobs.closeJob(ctx, closing, 'Filled'))).rejects.toThrow(ForbiddenError);
+      await expect(as(userId, demo, (ctx) => jobs.reopenJob(ctx, closing, 'Back'))).rejects.toThrow(ForbiddenError);
+    }
+    await expect(as(ALEX, gulf, (ctx) => jobs.closeJob(ctx, closing, 'Filled'))).rejects.toThrow(
+      new JobError('not_found'),
+    );
+    expect(await state()).toMatchObject({ stage: 'round_1' });
+  });
+
+  // SAFETY: mutation check: replaced the job_tenant_isolation policy with USING (true) -> this test failed (a row updated)
+  it('Scenario: Row-level security holds without the repository filter: a Gulf transaction updates no Demo job', async () => {
+    const updated = await rows<{ id: string }>(
+      ALEX,
+      gulf,
+      sql`update jobs.job set stage = 'closed', stage_before_close = 'round_1' where id = ${closing} returning id`,
+    );
+    expect(updated).toEqual([]);
+    expect(await state()).toMatchObject({ stage: 'round_1' });
+  });
+
+  // SAFETY: mutation check: removed `if (job.published) await takeDown(ctx, job)` from closeJob -> this test failed
+  // (the job stayed published)
+  it('Scenario: Closing records the reason, keeps the stage, and unpublishes in the same transaction, audited last', async () => {
+    const seen: unknown[] = [];
+    const checking = createJobs(
+      workspaces,
+      {
+        record: async (ctx, entry) => {
+          if (entry.action === 'job.closed')
+            seen.push(...(await ctx.tx.execute(sql`select stage, published from jobs.job where id = ${closing}`)));
+          return audit.record(ctx, entry);
+        },
+      },
+      () => NOW,
+    );
+    // An applicant on the job (an opaque person id: no cross-module foreign key), written as the superuser.
+    await admin.execute(
+      sql`insert into intake.application (id, workspace_id, person_id, job_id, stage, received_at)
+        values (gen_random_uuid(), ${demo}, gen_random_uuid(), ${closing}, 'interview', ${NOW.toISOString()})`,
+    );
+    const sent = async () =>
+      Number((await admin.execute<{ n: string }>(sql`select count(*) as n from notifications.message`))[0]?.n);
+    const messagesBefore = await sent();
+    await as(RANA, demo, (ctx) => checking.closeJob(ctx, closing, ' Position filled '));
+    expect(seen).toEqual([{ stage: 'closed', published: false }]);
+    // Scenario: Closing contacts and moves nobody.
+    expect(
+      await admin.execute(sql`select stage from intake.application where job_id = ${closing}`).then((r) => [...r]),
+    ).toEqual([{ stage: 'interview' }]);
+    expect(await sent()).toBe(messagesBefore);
+    expect(await state()).toEqual({ stage: 'closed', stage_before_close: 'round_1', published: false });
+    expect(await listingEvents(closing)).toEqual(['JobPublished.v1', 'JobUnpublished.v1']);
+    const [listing] = await rows<{ open: boolean }>(
+      ALEX,
+      demo,
+      sql`select open from jobs.public_job where job_id = ${closing}`,
+    );
+    expect(listing?.open).toBe(false);
+    expect((await audit.listFor(demo, { type: 'job', id: closing })).at(-1)).toMatchObject({
+      action: 'job.closed',
+      actor: { type: 'user', id: RANA },
+      occurredAt: NOW,
+      note: 'Position filled',
+      before: { stage: 'round_1' },
+      after: { stage: 'closed' },
+    });
+    // Closing again writes nothing.
+    const before = await entries();
+    await as(RANA, demo, (ctx) => jobs.closeJob(ctx, closing, 'Again'));
+    expect(await entries()).toEqual(before);
+  });
+
+  it('Scenario: Reopening returns the job to the stage it was closed from', async () => {
+    await as(RANA, demo, (ctx) => jobs.reopenJob(ctx, closing, 'Offer declined'));
+    expect(await state()).toEqual({ stage: 'round_1', stage_before_close: null, published: false });
+    expect((await audit.listFor(demo, { type: 'job', id: closing })).at(-1)).toMatchObject({
+      action: 'job.reopened',
+      note: 'Offer declined',
+      before: { stage: 'closed' },
+      after: { stage: 'round_1' },
+    });
+    const before = await entries();
+    await as(RANA, demo, (ctx) => jobs.reopenJob(ctx, closing, 'Again'));
+    expect(await entries()).toEqual(before);
+  });
+
+  it('a job closed through changeStage, with no stage kept, reopens at "defining rubric"', async () => {
+    const other = (await as(RANA, demo, (ctx) => jobs.createJob(ctx, job('Closed Elsewhere Engineer')))).id;
+    await rows(ALEX, demo, sql`update jobs.job set stage = 'closed' where id = ${other}`);
+    await as(RANA, demo, (ctx) => jobs.reopenJob(ctx, other, 'Reopened'));
+    expect(await as(RANA, demo, (ctx) => jobs.getJob(ctx, other))).toMatchObject({ stage: 'defining_rubric' });
+  });
+
+  it('the database keeps a stage to reopen to only on a closed job', async () => {
+    const result = await pgError(
+      as(ALEX, demo, ({ tx }) =>
+        tx.execute(sql`update jobs.job set stage_before_close = 'decision' where id = ${closing}`),
+      ),
+    );
+    expect(result).toEqual({ code: '23514', constraint: 'job_stage_before_close_check' });
+  });
+});

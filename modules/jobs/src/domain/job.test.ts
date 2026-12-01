@@ -341,6 +341,7 @@ describe('toPublicListing (AIV-P1-015)', () => {
     location: 'DIFC, Dubai',
     hiringOwnerUserId: '0190d4a2-0000-7000-8000-000000000004',
     stage: 'collecting_evidence',
+    stageBeforeClose: null,
     published: true,
     publicDescriptor: 'A BNPL fintech',
     publishedAt: new Date('2026-11-12T09:00:00.000Z'),
