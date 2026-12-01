@@ -1,10 +1,10 @@
 import { DbQueryError, type Tx } from '@credalent/db/client';
-import { and, asc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne, or } from 'drizzle-orm';
 import { EvidenceError } from '../domain/evidence.ts';
 import { WAITING } from '../domain/request.ts';
 import type { AnswerStore } from '../application/portal.ts';
 import type { RequestStore } from '../application/requests.ts';
-import { portalToken, request, requestAnswer, requestItem } from './schema.ts';
+import { portalToken, profileExpansion, request, requestAnswer, requestItem, requestProfileItem } from './schema.ts';
 
 /**
  * The evidence request store over a workspace-scoped transaction. The `workspace_id` filter here is the first layer;
@@ -17,10 +17,21 @@ export function requestStore(tx: Tx): RequestStore {
       .from(requestItem)
       .where(and(eq(requestItem.workspaceId, row.workspaceId), eq(requestItem.requestId, row.id)))
       .orderBy(asc(requestItem.competencyId));
-    return { ...row, items };
+    const [listedProfile] = await tx
+      .select({ expansionId: requestProfileItem.expansionId, login: profileExpansion.login })
+      .from(requestProfileItem)
+      .innerJoin(
+        profileExpansion,
+        and(
+          eq(profileExpansion.workspaceId, requestProfileItem.workspaceId),
+          eq(profileExpansion.id, requestProfileItem.expansionId),
+        ),
+      )
+      .where(and(eq(requestProfileItem.workspaceId, row.workspaceId), eq(requestProfileItem.requestId, row.id)));
+    return { ...row, items, listedProfile: listedProfile ?? null };
   };
   return {
-    async insert(row, items) {
+    async insert(row, items, expansionId) {
       // The partial unique index keeps one open request per candidate and job, even when two drafts race.
       await tx
         .insert(request)
@@ -30,9 +41,17 @@ export function requestStore(tx: Tx): RequestStore {
             throw new EvidenceError('open_request');
           throw error;
         });
+      if (items.length > 0)
+        await tx
+          .insert(requestItem)
+          .values(items.map((i) => ({ ...i, workspaceId: row.workspaceId, requestId: row.id })));
+      if (expansionId !== null)
+        await tx.insert(requestProfileItem).values({ workspaceId: row.workspaceId, requestId: row.id, expansionId });
+    },
+    async removeListedProfile(workspaceId, requestId) {
       await tx
-        .insert(requestItem)
-        .values(items.map((i) => ({ ...i, workspaceId: row.workspaceId, requestId: row.id })));
+        .delete(requestProfileItem)
+        .where(and(eq(requestProfileItem.workspaceId, workspaceId), eq(requestProfileItem.requestId, requestId)));
     },
     async get(workspaceId, requestId, forUpdate) {
       const query = tx
@@ -144,6 +163,29 @@ export function answerStore(tx: Tx): AnswerStore {
       await tx.delete(requestAnswer).where(answersOf(workspaceId, requestId));
       if (answers.length > 0)
         await tx.insert(requestAnswer).values(answers.map((a) => ({ ...a, workspaceId, requestId, updatedAt: at })));
+    },
+    async listedProfileAnswer(workspaceId, requestId) {
+      const [row] = await tx
+        .select({
+          competencyId: requestProfileItem.expansionId,
+          link: requestProfileItem.link,
+          interview: requestProfileItem.interview,
+        })
+        .from(requestProfileItem)
+        .where(
+          and(
+            eq(requestProfileItem.workspaceId, workspaceId),
+            eq(requestProfileItem.requestId, requestId),
+            or(isNotNull(requestProfileItem.link), eq(requestProfileItem.interview, true)),
+          ),
+        );
+      return row ? { ...row, fileId: null } : null;
+    },
+    async setListedProfileAnswer(workspaceId, requestId, answer, at) {
+      await tx
+        .update(requestProfileItem)
+        .set({ link: answer?.link ?? null, interview: answer?.interview ?? false, updatedAt: at })
+        .where(and(eq(requestProfileItem.workspaceId, workspaceId), eq(requestProfileItem.requestId, requestId)));
     },
   };
 }

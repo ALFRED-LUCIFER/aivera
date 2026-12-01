@@ -75,6 +75,9 @@ export async function ingestAnswered(
   if (request?.status !== 'answered' && request?.status !== 'closed') return null;
   const store = ports.submissionStoreFor(tx);
   if (!(await store.markIngested(workspaceId, requestId, ports.now()))) return null;
+  // SAFETY: a request asking only for the listed profile (AIV-P1-210) has nothing to read or map: its answer is never
+  // evidence (it is not in `list` either), so it counts zero and nothing is re-assessed.
+  if (request.items.length === 0) return { sources: 0, deferred: 0 };
   const { candidateId, jobId } = request;
   const { sent, deferred } = submissionsOf(await ports.answerStoreFor(tx).list(workspaceId, requestId));
   const base = { candidateId, label: PORTAL_SOURCE_LABEL, synthetic: await store.synthetic(workspaceId, requestId) };

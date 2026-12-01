@@ -218,12 +218,14 @@ describe('Feature: Candidate evidence upload portal', () => {
           itemId: expect.any(String),
           names: ['Cost and reliability'],
           claim: 'cut cost per request by 40%',
+          listedProfile: false,
         },
         {
           competencyId: ARABIC,
           itemId: expect.any(String),
           names: ['Arabic language evaluation'],
           claim: 'built a Gulf Arabic evaluation set',
+          listedProfile: false,
         },
       ].toSorted((a, b) => a.competencyId.localeCompare(b.competencyId)),
       answers: [],
@@ -418,6 +420,7 @@ describe('Feature: One ask per claim (AIV-P1-172)', () => {
         itemId: expect.any(String),
         names: expect.arrayContaining(['Cost and reliability', 'Arabic language evaluation']),
         claim: rag,
+        listedProfile: false,
       },
     ]);
     const first = view?.items[0]?.competencyId ?? '';

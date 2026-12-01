@@ -11,6 +11,7 @@ import {
   openClaims,
   portalOpen,
   REQUEST_STATUSES,
+  splitProfileAnswer,
   spreadAnswers,
   submissionsOf,
   type PortalAnswer,
@@ -190,6 +191,25 @@ describe('the upload portal (AIV-P1-041)', () => {
     expect(answeredAll(items, [interview, answer('c2', { fileId: 'f1' })])).toBe(true);
     expect(answeredAll(items, [interview, answer('c2')])).toBe(false);
     expect(answeredAll(items, [interview])).toBe(false);
+  });
+
+  // AIV-P1-210: the listed-profile item, keyed by its expansion id, takes a link or the interview choice, never a file.
+  it('splits the listed-profile answer from the claim answers, once and with no file', () => {
+    const repo = answer('e1', { link: 'https://github.com/maria-santos-credalent-example/rag-eval-harness' });
+    expect(splitProfileAnswer('e1', [answer('c1'), repo])).toEqual({ claims: [answer('c1')], profile: repo });
+    expect(splitProfileAnswer('e1', [answer('c1')])).toEqual({ claims: [answer('c1')], profile: null });
+    // No profile item on the request: an answer keyed e1 stays with the claims, where answersFor refuses it.
+    expect(splitProfileAnswer(null, [repo])).toEqual({ claims: [repo], profile: null });
+    expect(splitProfileAnswer('e1', [repo, repo])).toBeNull();
+    expect(splitProfileAnswer('e1', [answer('e1', { fileId: 'f1' })])).toBeNull();
+  });
+
+  it('Scenario Outline: the listed-profile slot is answered by a link or the interview choice, not left empty', () => {
+    const only = [{ competencyId: 'e1' }];
+    expect(answeredAll(only, [])).toBe(false);
+    expect(answeredAll(only, [answer('e1')])).toBe(false);
+    expect(answeredAll(only, [answer('e1', { link: 'https://github.com/x-credalent-example/repo' })])).toBe(true);
+    expect(answeredAll(only, [answer('e1', { interview: true })])).toBe(true);
   });
 });
 

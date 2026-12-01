@@ -1,10 +1,13 @@
 import { createAudit } from '@credalent/audit/composition';
 import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates/composition';
 import { createDb } from '@credalent/db/client';
+import { createEvidence } from '@credalent/evidence/composition';
 import { createIntake } from '@credalent/intake/composition';
 import { createJobs } from '@credalent/jobs/composition';
+import type { WorkspaceContext } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
 import type { Page } from '@playwright/test';
+import { sql } from 'drizzle-orm';
 import { receiveConfirmed } from '../confirmedBatch.ts';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
@@ -60,6 +63,54 @@ test.beforeAll(async () => {
     await db.$client.end();
   }
 });
+
+/** Runs `work` as AP in Demo, on its own connection. */
+async function asAp<T>(
+  work: (ctx: WorkspaceContext, evidence: ReturnType<typeof createEvidence>) => Promise<T>,
+): Promise<T> {
+  const db = createDb(databaseUrl, { max: 1 });
+  try {
+    const audit = createAudit(db);
+    const workspaces = createWorkspaces(db, audit);
+    const [user] = await db.execute<{ id: string }>(sql`select id from identity."user" where email = ${AP}`);
+    const userId = user?.id ?? '';
+    const workspaceId = (await workspaces.activeWorkspace(userId)) ?? '';
+    return await workspaces.withWorkspace({ userId }, workspaceId, (ctx) =>
+      work(ctx, createEvidence(workspaces, audit)),
+    );
+  } finally {
+    await db.$client.end();
+  }
+}
+
+/**
+ * Maria Santos's request for Senior AI Engineer: any open one closed, so "Request evidence" starts a new draft; with
+ * `send`, a new one sent by link (AIV-P1-204's send, called on the module) and its id and link token returned.
+ */
+const mariaRequest = (send: boolean) =>
+  asAp(async (ctx, evidence) => {
+    const [ids] = await ctx.tx.execute<{ candidateId: string; jobId: string }>(sql`
+      select (select id from candidates.person where display_name = 'Maria Santos') as "candidateId",
+             (select id from jobs.job where title = 'Senior AI Engineer') as "jobId"`);
+    const { candidateId = '', jobId = '' } = ids ?? {};
+    const open = await evidence.getOpenRequest(ctx, candidateId, jobId);
+    if (open) await evidence.closeRequest(ctx, open.id);
+    if (!send) return { requestId: '', token: '' };
+    const draft = await evidence.createDraftRequest(ctx, { candidateId, jobId });
+    const [sent] = await evidence.sendRequests(ctx, [
+      { requestId: draft.id, message: 'Hi Maria, a repository link please.', followUp: false, channel: 'link' },
+    ]);
+    return { requestId: draft.id, token: sent?.portalToken ?? '' };
+  });
+
+/** What Maria's listed-profile item holds, and its request's status, as stored. */
+const profileAnswer = (requestId: string) =>
+  asAp(async (ctx) => {
+    const [row] = await ctx.tx.execute<{ link: string | null; status: string }>(sql`
+      select p.link, r.status from evidence.request_profile_item p join evidence.request r on r.id = p.request_id
+      where p.request_id = ${requestId}`);
+    return row;
+  });
 
 /** Opens Senior AI Engineer's ranking from the Jobs list. */
 async function openRanking(page: Page) {
@@ -423,6 +474,7 @@ for (const theme of themes)
     baseURL,
   }) => {
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await mariaRequest(false);
     await signIn(page, { email: AP });
     await openMaria(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
@@ -445,8 +497,69 @@ for (const theme of themes)
     for (let i = 0; i < 60 && !(await request.evaluate((el) => el === document.activeElement)); i++)
       await page.keyboard.press('Tab');
     await expect(request).toBeFocused();
-    // Its draft preview, with the ask about the listed profile, is proven where Maria has an open claim to request
-    // (evidence-request-link.unconfigured.spec.ts): here her seeded claims are not open for this job.
+
+    // AIV-P1-210 Scenario: The listed profile alone can be requested, after a preview. Her seeded claims are not open
+    // for this job, so the listed profile is her only gap.
+    await page.keyboard.press('Enter');
+    const card = page.getByRole('region', { name: 'Preview: evidence request to Maria Santos' });
+    await expect(card).toBeVisible();
+    const items = card.getByRole('region', { name: 'What it asks for' });
+    await expect(items.getByRole('listitem')).toHaveText(['A public repository of your own work']);
+    // The only item: nothing to leave out.
+    await expect(items.getByRole('checkbox')).toHaveCount(0);
+    await expect(page.getByText('Nothing rests on a claim for this job, so there is nothing to request.')).toHaveCount(
+      0,
+    );
+    await expect(card).toContainText("Asks for a public repository of the candidate's own work.");
+    await expect(card.getByRole('textbox', { name: 'Message' })).toHaveValue(
+      /could you share a link to a public repository of your own work\?/,
+    );
+    await expectAccessible(page);
+    // Nothing is sent until AP sends it: Cancel leaves the draft, and no link exists.
+    await card.getByRole('button', { name: 'Cancel' }).click();
+    await expect(card).toHaveCount(0);
+  });
+
+// AIV-P1-210 Scenario: The candidate gives a repository link in its own slot. Maria's request asks only for the listed
+// profile; it is sent by link as AP would (the preview is proven above up to the confirm: Maria has no email on file).
+for (const theme of themes)
+  test(`Scenario: The candidate gives a repository link in the listed-profile slot, by keyboard, axe passes (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    const { requestId, token } = await mariaRequest(true);
+    await page.goto(`/r/${token}`);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    // The upload page's address is the opaque token only.
+    expect(new URL(page.url()).pathname).toMatch(/^\/r\/[A-Za-z0-9_-]{43}$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Maria, show us the work behind one thing you told us',
+    );
+    const slot = page.getByRole('region', { name: '1. A public repository of your own work' });
+    await expect(slot).toContainText('What you told us:');
+    await expect(slot).toContainText('GitHub profile github.com/maria-santos-credalent-example');
+    await expect(slot).toContainText('Your CV lists a GitHub profile we could not open.');
+    await expectAccessible(page);
+    // Keyboard path through the slot: its link field, then the interview choice, then Send.
+    await slot.getByRole('textbox', { name: 'Link to the work' }).focus();
+    await page.keyboard.type('https://github.com/maria-santos-credalent-example/rag-eval-harness');
+    await page.keyboard.press('Tab');
+    await expect(
+      slot.getByRole('checkbox', { name: 'I cannot share this. I would rather walk through it in the interview.' }),
+    ).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Send to the hiring team' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(
+      page.getByText('Thank you, Maria. Your evidence has gone to the hiring team for Senior AI Engineer.'),
+    ).toBeVisible();
+    await expectAccessible(page);
+    expect(await profileAnswer(requestId)).toEqual({
+      link: 'https://github.com/maria-santos-credalent-example/rag-eval-harness',
+      status: 'answered',
+    });
   });
 
 // AIV-P1-118: a repository the candidate linked directly keeps the artboard's plain chip.

@@ -657,9 +657,13 @@ async function seed(
       synthetic: true,
     });
     // A GitHub profile a CV links, waiting to be expanded (evidence.profile_expansion, AIV-P1-112).
+    const expansionId = crypto.randomUUID();
     await ctx.tx
       .execute(sql`insert into evidence.profile_expansion (workspace_id, id, candidate_id, login, synthetic, status)
-      values (${workspaceId}, ${crypto.randomUUID()}, ${personId}, 'maria-credalent-example', true, 'pending')`);
+      values (${workspaceId}, ${expansionId}, ${personId}, 'maria-credalent-example', true, 'pending')`);
+    // That profile asked for on the request, with an answer (evidence.request_profile_item, AIV-P1-210).
+    await ctx.tx.execute(sql`insert into evidence.request_profile_item (workspace_id, request_id, expansion_id, link)
+      values (${workspaceId}, ${draft.id}, ${expansionId}, 'https://code.credalent.example/maria/rag-eval')`);
     // An evidence request email (notifications.message and .outbox, AIV-P0-017) and a handled message (.inbox).
     const { messageId } = await createNotifications({
       encryptionKey: randomBytes(32).toString('base64'),

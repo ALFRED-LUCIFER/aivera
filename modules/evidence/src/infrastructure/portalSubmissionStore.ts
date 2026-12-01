@@ -100,7 +100,8 @@ export function portalSubmissionStore(tx: Tx): PortalSubmissionStore {
         .from(requestItem)
         .innerJoin(item, and(eq(item.workspaceId, requestItem.workspaceId), eq(item.id, requestItem.itemId)))
         .where(and(eq(requestItem.workspaceId, workspaceId), eq(requestItem.requestId, requestId)));
-      // No claim left to read (cannot happen for a sent request): marked synthetic, so it is never taken for real data.
+      // No claim left to read (a request for the listed profile only, AIV-P1-210, never reaches here: the ingest stops
+      // first): marked synthetic, so it is never taken for real data.
       return row?.all ?? true;
     },
     async scope(workspaceId, candidateId, jobId) {
@@ -130,6 +131,8 @@ export function portalSubmissionStore(tx: Tx): PortalSubmissionStore {
         );
       return { requested, deferred: new Set(deferred.map((r) => r.competencyId)) };
     },
+    // shortcut: a request that asked only for the listed profile (AIV-P1-210) has no request_answer row, so once answered
+    // it is not listed here; list it when AIV-P1-042's follow-up (#106) reads the submitted repository.
     async answered(workspaceId, requestedBy) {
       const rows = await tx
         .select({

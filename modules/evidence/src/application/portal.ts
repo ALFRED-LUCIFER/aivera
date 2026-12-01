@@ -6,6 +6,7 @@ import {
   answersFor,
   claimGroups,
   portalOpen,
+  splitProfileAnswer,
   spreadAnswers,
   type PortalAnswer,
 } from '../domain/request.ts';
@@ -21,9 +22,11 @@ export type PortalView = {
   /**
    * The request's asks in its order, one per claim sentence (AIV-P1-172), each with the names of the competencies it
    * rests on (a competency the rubric no longer has is left out). An answer is given against `competencyId`, the
-   * claim's first competency, and saved for all of them.
+   * claim's first competency, and saved for all of them. The listed-profile item (AIV-P1-210), last when the request
+   * has one, is `listedProfile`: keyed (`competencyId` and `itemId`) by its expansion id, with no names, and its claim
+   * the GitHub login the CV lists.
    */
-  items: { competencyId: string; itemId: string; names: string[]; claim: string }[];
+  items: { competencyId: string; itemId: string; names: string[]; claim: string; listedProfile: boolean }[];
   /** What the candidate saved so far. */
   answers: PortalAnswer[];
   /**
@@ -40,6 +43,13 @@ export type AnswerStore = {
   list(workspaceId: string, requestId: string): Promise<PortalAnswer[]>;
   /** Replaces every answer of the request with `answers`. */
   replace(workspaceId: string, requestId: string, answers: PortalAnswer[], at: Date): Promise<void>;
+  /**
+   * The listed-profile item's answer (AIV-P1-210), keyed by its expansion id, with no file; null when unanswered. Kept
+   * apart from `list`, which the evidence ingest reads, so it is never read as evidence.
+   */
+  listedProfileAnswer(workspaceId: string, requestId: string): Promise<PortalAnswer | null>;
+  /** Sets the listed-profile item's answer (null clears it); nothing for a request without the item. */
+  setListedProfileAnswer(workspaceId: string, requestId: string, answer: PortalAnswer | null, at: Date): Promise<void>;
 };
 
 export type PortalPorts = OutcomePorts & {
@@ -130,17 +140,38 @@ export function portalUseCases(p: PortalPorts) {
       itemId,
       names: competencyIds.flatMap((id) => competencyNames.get(id) ?? []),
       claim,
+      listedProfile: false,
     }));
+    const listed = request.listedProfile;
+    if (listed)
+      items.push({
+        competencyId: listed.expansionId,
+        itemId: listed.expansionId,
+        names: [],
+        claim: listed.login,
+        listedProfile: true,
+      });
     return { jobTitle, candidateName, items, answers, answered };
   }
 
-  /** Answers that name only this request's items, with only its own clean uploads; null otherwise. */
+  /** Every saved answer of the request: the claim items' and the listed-profile item's. */
+  async function answersOf(tx: Tx, workspaceId: string, requestId: string) {
+    const store = p.answerStoreFor(tx);
+    const profile = await store.listedProfileAnswer(workspaceId, requestId);
+    return [...(await store.list(workspaceId, requestId)), ...(profile ? [profile] : [])];
+  }
+
+  /**
+   * Answers that name only this request's items, with only its own clean uploads, split into the claim items' and the
+   * listed-profile item's; null otherwise.
+   */
   async function checked({ tx, workspaceId, request }: PortalScope, answers: PortalAnswer[]) {
-    const kept = answersFor(request.items, spreadAnswers(request.items, answers));
-    if (!kept) return null;
+    const split = splitProfileAnswer(request.listedProfile?.expansionId ?? null, answers);
+    const kept = split && answersFor(request.items, spreadAnswers(request.items, split.claims));
+    if (!split || !kept) return null;
     for (const { fileId } of kept)
       if (fileId !== null && !(await p.cleanPortalFile(tx, workspaceId, request.id, fileId))) return null;
-    return kept;
+    return { kept, profile: split.profile };
   }
 
   return {
@@ -159,15 +190,14 @@ export function portalUseCases(p: PortalPorts) {
             // Another view recorded it first: the compare-and-set changed nothing, so there is nothing to undo.
             if (!(error instanceof EvidenceError && error.code === 'request_status')) throw error;
           });
-        return viewOf(tx, request, await p.answerStoreFor(tx).list(workspaceId, request.id));
+        return viewOf(tx, request, await answersOf(tx, workspaceId, request.id));
       });
       if (opened && opened !== 'answered') return opened.value;
       // Sent already (answered, or since closed): the page as sent, or nothing for any other link.
       const sent = await scoped(
         token,
         false,
-        async ({ tx, workspaceId, request }) =>
-          viewOf(tx, request, await p.answerStoreFor(tx).list(workspaceId, request.id), true),
+        async ({ tx, workspaceId, request }) => viewOf(tx, request, await answersOf(tx, workspaceId, request.id), true),
         'answered',
       );
       return sent === 'answered' ? null : (sent?.value ?? null);
@@ -189,14 +219,17 @@ export function portalUseCases(p: PortalPorts) {
         async ({ tx, workspaceId, request }) => {
           const store = p.submissionStoreFor(tx);
           const sources = await store.sourcesOf(workspaceId, request.id);
-          const answers = await p.answerStoreFor(tx).list(workspaceId, request.id);
+          const answers = await answersOf(tx, workspaceId, request.id);
           const otherRequestLines = await store.deleteSources(workspaceId, sources);
           const files = await p.deletePortalFiles(tx, workspaceId, request.id);
           // Nothing left (deleted already): nothing to change, re-assess or audit again.
           if (!sources.length && !files && !answers.length) return 'deleted' as const;
           await p.answerStoreFor(tx).replace(workspaceId, request.id, [], p.now());
+          await p.answerStoreFor(tx).setListedProfileAnswer(workspaceId, request.id, null, p.now());
           const { candidateId, jobId } = request;
-          await p.publishMappingRequested(tx, { workspaceId, candidateId, jobId }, p.now());
+          // The listed-profile answer alone was never evidence (AIV-P1-210): nothing to map again.
+          if (sources.length || files || request.items.length)
+            await p.publishMappingRequested(tx, { workspaceId, candidateId, jobId }, p.now());
           await p.audit(tx, workspaceId, candidateId, {
             action: 'evidence_request.submission_deleted',
             subject: { type: 'evidence_request', id: request.id },
@@ -217,10 +250,15 @@ export function portalUseCases(p: PortalPorts) {
      */
     async saveAnswers(token: string, answers: PortalAnswer[], send: boolean): Promise<SaveOutcome | null> {
       const saved = await scoped(token, true, async (scope): Promise<SaveOutcome> => {
-        const kept = await checked(scope, answers);
-        if (!kept) return 'invalid';
-        if (send && !answeredAll(scope.request.items, kept)) return 'incomplete';
-        await p.answerStoreFor(scope.tx).replace(scope.workspaceId, scope.request.id, kept, p.now());
+        const done = await checked(scope, answers);
+        if (!done) return 'invalid';
+        const { kept, profile } = done;
+        const listed = scope.request.listedProfile;
+        const items = [...scope.request.items, ...(listed ? [{ competencyId: listed.expansionId }] : [])];
+        if (send && !answeredAll(items, [...kept, ...(profile ? [profile] : [])])) return 'incomplete';
+        const store = p.answerStoreFor(scope.tx);
+        await store.replace(scope.workspaceId, scope.request.id, kept, p.now());
+        await store.setListedProfileAnswer(scope.workspaceId, scope.request.id, profile, p.now());
         if (!send) return 'saved';
         await recordRequestOutcome(p, scope.tx, scope.workspaceId, scope.request.id, 'answered');
         return 'sent';

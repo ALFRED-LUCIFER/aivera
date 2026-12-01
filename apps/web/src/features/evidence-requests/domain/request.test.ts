@@ -44,12 +44,25 @@ describe('Feature: Drafted evidence request shown as a preview', () => {
     expect(message).toContain('Please remove anything confidential to your employer.');
   });
 
-  it('a CV listing a GitHub profile that could not be read adds an ask about it before the close (AIV-P1-179)', () => {
-    const message = composeMessage(text, list, sara, draft({ listedProfile: true }));
-    expect(message).toContain(
-      'Your CV lists a GitHub profile we could not open. If you have a public repository of your own work, a link to it would help too.\n\nA link or file is fine.',
+  // AIV-P1-210: the listed profile is its own item with its own upload slot, so the message carries no separate sentence.
+  it('Scenario: The listed profile sits next to claim items: the message no longer carries the separate sentence', () => {
+    for (const drafted of [draft().drafted, null])
+      expect(composeMessage(text, list, sara, draft({ listedProfile: true, drafted }))).not.toContain(
+        'Your CV lists a GitHub profile we could not open.',
+      );
+  });
+
+  it('Scenario: The listed profile alone: the template asks for a public repository and quotes nothing', () => {
+    const only = draft({ listedProfile: true, claims: [], drafted: null });
+    expect(composeMessage(text, list, sara, only)).toBe(
+      [
+        'Hi Sara,',
+        'Your CV lists a GitHub profile we could not open. To complete your assessment for Senior AI Engineer, could you share a link to a public repository of your own work?',
+        'A link or file is fine. Please remove anything confidential to your employer.',
+      ].join('\n\n'),
     );
-    expect(composeMessage(text, list, sara, draft())).not.toContain('GitHub');
+    // Nothing recorded is quoted, so there is no template ask to rewrite before sending.
+    expect(templateAsk(text, sara.jobTitle, [])).toBeNull();
   });
 
   it("a person's saved edit is shown as it is; an unnamed applicant is greeted without a name", () => {

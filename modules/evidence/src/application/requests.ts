@@ -11,12 +11,14 @@ import {
   PORTAL_TOKEN_DAYS,
   REISSUABLE,
   type FollowUpPolicy,
+  type ListedProfileItem,
   type OpenClaim,
   type RequestChannel,
   type RequestStatus,
 } from '../domain/request.ts';
 import type { EvidenceStore } from './evidence.ts';
 import type { MappingStore } from './mapping.ts';
+import { listedProfileClaims, type ProfileExpansionStore } from './profileExpansion.ts';
 
 export type EvidenceRequest = {
   id: string;
@@ -38,7 +40,8 @@ export type EvidenceRequest = {
   ingestedAt?: Date | null;
 };
 
-export type EvidenceRequestView = EvidenceRequest & { items: OpenClaim[] };
+/** A request with its claim items and, when it asks for one, its listed-profile item (AIV-P1-210). */
+export type EvidenceRequestView = EvidenceRequest & { items: OpenClaim[]; listedProfile: ListedProfileItem | null };
 
 /** Where a candidate's open request for a job stands (AIV-P1-105): ids, status and send time only. */
 export type OpenRequestStatus = Pick<EvidenceRequest, 'candidateId' | 'status' | 'sentAt'>;
@@ -63,16 +66,23 @@ export type QueueRequestEmail = (sent: SentRequest) => Promise<unknown>;
  * One draft a person sends: the message they confirmed, their follow-up choice, and how: its email queued by Credalent,
  * or a link the person copies and sends themselves (AIV-P1-204), which queues nothing and is never followed up.
  */
-export type RequestSend = { requestId: string; message: string; followUp: boolean } & (
-  { channel: 'email'; queueEmail: QueueRequestEmail } | { channel: 'link' }
-);
+export type RequestSend = {
+  requestId: string;
+  message: string;
+  followUp: boolean;
+  /** The person left the listed-profile item out (AIV-P1-210): it is removed before the send. */
+  withoutListedProfile?: boolean;
+} & ({ channel: 'email'; queueEmail: QueueRequestEmail } | { channel: 'link' });
 
 /** The outcomes the system records after a person sent the request; "sent" is never one of them. */
 export type RequestOutcome = 'opened' | 'answered' | 'quiet';
 
 /** The store over one workspace-scoped transaction. Every method filters by `workspaceId`. */
 export type RequestStore = {
-  insert(request: EvidenceRequest, items: OpenClaim[]): Promise<void>;
+  /** `expansionId`: the listed-profile item's expansion (AIV-P1-210), or null for none. */
+  insert(request: EvidenceRequest, items: OpenClaim[], expansionId: string | null): Promise<void>;
+  /** Removes a draft's listed-profile item (AIV-P1-210). */
+  removeListedProfile(workspaceId: string, requestId: string): Promise<void>;
   /** `forUpdate` locks the row to the transaction's end (the portal's writes, AIV-P1-041). */
   get(workspaceId: string, requestId: string, forUpdate?: boolean): Promise<EvidenceRequestView | null>;
   /**
@@ -138,6 +148,7 @@ export type RequestPorts = {
   /** The workspace's follow-up policy (its settings, `followUpPolicy`), read at the send. */
   followUpSettings(ctx: WorkspaceContext): Promise<FollowUpPolicy>;
   mappingStoreFor(tx: Tx): Pick<MappingStore, 'newest'>;
+  profileStoreFor(tx: Tx): Pick<ProfileExpansionStore, 'listForCandidate'>;
   /**
    * The `evidence.draftRequest` call through `@credalent/ai`, with the candidate's identifiers redacted; absent when the
    * app has no AI, and the template is used. Throws on anything but a checked answer.
@@ -154,7 +165,7 @@ const expiry = (from: Date) => new Date(from.getTime() + PORTAL_TOKEN_DAYS * DAY
 // and interviewers reach them through an application's job once the inbox screens use them (AIV-P1-021).
 export function requestUseCases(ports: RequestPorts) {
   const { storeFor, requestStoreFor, authorize, audit, publishRequestEvent, newToken, newId, now } = ports;
-  const { mappingStoreFor, draftAsks, logDraftFailed, followUpSettings } = ports;
+  const { mappingStoreFor, profileStoreFor, draftAsks, logDraftFailed, followUpSettings } = ports;
 
   const loadDraft = async (ctx: WorkspaceContext, requestId: string) => {
     const found = await load(ctx, requestId);
@@ -177,8 +188,15 @@ export function requestUseCases(ports: RequestPorts) {
     const done: { sent: SentRequest; entry: NewEntry }[] = [];
     for (const send of sends) {
       const { requestId, message, followUp, channel } = send;
-      const found = await load(ctx, requestId);
+      let found = await load(ctx, requestId);
+      const hadListedProfile = found.listedProfile !== null;
       if (!canMove(found.status, 'sent', 'user')) throw new EvidenceError('request_status');
+      if (send.withoutListedProfile && found.listedProfile) {
+        // Its only item: leaving it out leaves nothing to send.
+        if (found.items.length === 0) throw new EvidenceError('nothing_to_request');
+        await requests.removeListedProfile(ctx.workspaceId, requestId);
+        found = { ...found, listedProfile: null };
+      }
       const sentAt = now();
       const { token, hash } = newToken();
       // SAFETY: automatic follow-ups are emails, so a link the person sent is never chased.
@@ -199,7 +217,14 @@ export function requestUseCases(ports: RequestPorts) {
           action: 'evidence_request.sent',
           subject: { type: 'evidence_request', id: requestId },
           before: { status: found.status },
-          after: { status: 'sent', followUpAfterDays: policy.afterDays, followUpMaxCount, channel },
+          after: {
+            status: 'sent',
+            followUpAfterDays: policy.afterDays,
+            followUpMaxCount,
+            channel,
+            // Whether the listed-profile item went out or the person left it out (AIV-P1-210).
+            ...(hadListedProfile && { listedProfile: found.listedProfile !== null }),
+          },
         },
       });
     }
@@ -209,7 +234,8 @@ export function requestUseCases(ports: RequestPorts) {
 
   return {
     /**
-     * A draft naming only the candidate's open claims for the job, with the default follow-up policy. Throws
+     * A draft naming only the candidate's open claims for the job and, when the CV lists a GitHub profile Credalent
+     * could not read, one listed-profile item (AIV-P1-210), with the default follow-up policy. Throws
      * `EvidenceError('nothing_to_request')` "Nothing rests on a claim for this job" and creates nothing when there are
      * none, and `open_request` when the candidate already has an open request for the job.
      */
@@ -222,7 +248,12 @@ export function requestUseCases(ports: RequestPorts) {
         input.jobId,
         await storeFor(ctx.tx).list(ctx.workspaceId, { candidateId: input.candidateId }, input.jobId),
       );
-      if (items.length === 0) throw new EvidenceError('nothing_to_request');
+      // At most one per request (the table's key): the first by login.
+      const [listed] = listedProfileClaims(
+        await profileStoreFor(ctx.tx).listForCandidate(ctx.workspaceId, input.candidateId),
+      );
+      if (items.length === 0 && !listed) throw new EvidenceError('nothing_to_request');
+      const listedProfile = listed ? { expansionId: listed.id, login: listed.login } : null;
       const requests = requestStoreFor(ctx.tx);
       const request: EvidenceRequest = {
         id: newId(),
@@ -239,13 +270,18 @@ export function requestUseCases(ports: RequestPorts) {
         sentChannel: 'email',
         createdAt: now(),
       };
-      await requests.insert(request, items);
+      await requests.insert(request, items, listedProfile?.expansionId ?? null);
       await audit(ctx, {
         action: 'evidence_request.created',
         subject: { type: 'evidence_request', id: request.id },
-        after: { candidateId: request.candidateId, jobId: request.jobId, items: items.length },
+        after: {
+          candidateId: request.candidateId,
+          jobId: request.jobId,
+          items: items.length,
+          ...(listedProfile && { listedProfile: true }),
+        },
       });
-      return { ...request, items };
+      return { ...request, items, listedProfile };
     },
 
     /**
@@ -336,7 +372,8 @@ export function requestUseCases(ports: RequestPorts) {
     async draftRequestMessage(ctx: WorkspaceContext, requestId: string): Promise<RequestDraft> {
       await authorize(ctx, 'candidate.create');
       const request = await loadDraft(ctx, requestId);
-      if (request.message !== null || !draftAsks) return { request, drafted: null };
+      // A request asking only for the listed profile has no claim to phrase: its template asks for the repository.
+      if (request.message !== null || !draftAsks || request.items.length === 0) return { request, drafted: null };
       const mapping = await mappingStoreFor(ctx.tx).newest(ctx.workspaceId, request.candidateId, request.jobId);
       // One source per claim sentence (AIV-P1-172): a claim on two competencies is asked once.
       const sources = claimGroups(request.items).map((group) => {

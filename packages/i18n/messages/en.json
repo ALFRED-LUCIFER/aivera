@@ -3113,7 +3113,7 @@
     "messageTo": "Message to {name}",
     "skipped": "Not included: {people}.",
     "skippedPerson": "{name} ({outcome, select, nothing {nothing rests on a claim} alreadySent {asked already} linkSent {asked already, by a copied link} other {the request could not be drafted}})",
-    "consequenceOne": "Sends by email, with replies to you. Covers the {count, plural, one {competency that rests on a claim} other {# competencies that rest on claims}}. The candidate sees only this message.",
+    "consequenceOne": "Sends by email, with replies to you. {count, plural, =0 {Asks for a public repository of the candidate's own work.} one {Covers the competency that rests on a claim.} other {Covers the # competencies that rest on claims.}} The candidate sees only this message.",
     "consequenceMany": "{names} each get a message naming only their own gaps, with a two-minute upload page. {followUp, select, on {Reminders after {days, plural, one {# day} other {# days}}, at most {max, plural, one {once} =2 {twice} other {# times}}.} other {No automatic reminders.}} Replies go to you.",
     "followUp": "Follow up automatically after {days, plural, one {# day} other {# days}}, at most {max, plural, one {once} =2 {twice} other {# times}}",
     "send": "{count, plural, one {Send request} other {Send # requests}}",
@@ -3125,7 +3125,12 @@
     "footerLink": "Nothing changes until you confirm.",
     "sendLink": "Create request and copy link",
     "sendingLink": "Creating the request…",
-    "consequenceLink": "Credalent does not email it: you copy the link to the upload page and send it with this message yourself. Covers the {count, plural, one {competency that rests on a claim} other {# competencies that rest on claims}}. The candidate sees only this message.",
+    "consequenceLink": "Credalent does not email it: you copy the link to the upload page and send it with this message yourself. {count, plural, =0 {Asks for a public repository of the candidate's own work.} one {Covers the competency that rests on a claim.} other {Covers the # competencies that rest on claims.}} The candidate sees only this message.",
+    "items": {
+      "title": "What it asks for",
+      "listedProfile": "A public repository of your own work",
+      "leaveOut": "Untick the repository to leave it out. The claims are sent either way."
+    },
     "link": {
       "title": "Evidence request to {name}",
       "status": "Sent by you (link copied)",
@@ -3169,7 +3174,7 @@
       "numbered": "({n}) {text}",
       "quoted": "“{text}”",
       "close": "A link or file is fine. Please remove anything confidential to your employer.",
-      "listedProfile": "Your CV lists a GitHub profile we could not open. If you have a public repository of your own work, a link to it would help too."
+      "askListedProfile": "Your CV lists a GitHub profile we could not open. To complete your assessment for {jobTitle}, could you share a link to a public repository of your own work?"
     }
   },
   "portal": {
@@ -3181,6 +3186,11 @@
     "itemUnnamed": "Item {n}",
     "toldUs": "What you told us:",
     "claimMark": "in your words",
+    "listedProfile": {
+      "title": "{n}. A public repository of your own work",
+      "claim": "GitHub profile github.com/{login}",
+      "note": "Your CV lists a GitHub profile we could not open. A link to a public repository of your own work would show it."
+    },
     "guidance": "A link to the work, a sample of it, or a short note on how you did it and what it changed.",
     "link": "Link to the work",
     "linkPlaceholder": "https://",

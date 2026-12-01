@@ -49,7 +49,11 @@ import {
 // - the bulk preview shows each person's own message, so a recruiter reads what each will get before sending;
 // - the template's label is "Message" with a note, never "drafted by Credalent", when the model did not draft it; a
 //   person's saved edit is "Message" too;
-// - the "Not sent yet" chip sits under the title, not on its row: inside the heading it would join the preview's name.
+// - the "Not sent yet" chip sits under the title, not on its row: inside the heading it would join the preview's name;
+// - one person's preview lists what the request asks for (AIV-P1-210), which the artboard does not draw: its claims as
+//   recorded and, last, "A public repository of your own work" for a listed GitHub profile Credalent could not read,
+//   with a checkbox to leave it out unless it is the only item; the bulk preview sends every item. Left out, it is
+//   removed at the send, so "See what Maria will see" still shows its slot until then.
 
 /** Stable, so it runs once per opening (the card is keyed on `opened`): focus moves into the preview. */
 const focusOnOpen = (element: HTMLElement | null) => element?.focus();
@@ -158,6 +162,7 @@ function Card({ view }: { view: RequestPreviewView }) {
           />
         ))}
       </ul>
+      {one && <Items person={one} view={view} />}
       {view.skipped.length > 0 && (
         <p className="mt-3 text-meta text-text-2">
           {t('skipped', {
@@ -221,6 +226,40 @@ function Message({
         onBlur={() => view.onMessageBlur(person.requestId)}
       />
     </li>
+  );
+}
+
+/** What one request asks for: its claims as recorded, then the listed-profile item (AIV-P1-210). */
+function Items({ person, view }: { person: PreviewPerson; view: RequestPreviewView }) {
+  const t = useTranslations('evidenceRequests');
+  const id = useId();
+  const { claims, listedProfile } = person;
+  return (
+    <section aria-labelledby={id} className="mt-3 flex flex-col gap-1.5">
+      <h3 id={id} className="text-meta font-semibold text-text">
+        {t('items.title')}
+      </h3>
+      <ol className="flex list-decimal flex-col gap-1 ps-5 text-body">
+        {claims.map((text, i) => (
+          <li key={i}>{t('message.quoted', { text })}</li>
+        ))}
+        {listedProfile !== null && (
+          <li>
+            {/* The only item cannot be left out: there would be nothing to send. */}
+            {claims.length === 0 ? (
+              t('items.listedProfile')
+            ) : (
+              <Checkbox
+                label={t('items.listedProfile')}
+                checked={listedProfile}
+                onChange={(event) => view.onListedProfileChange(person.requestId, event.target.checked)}
+              />
+            )}
+          </li>
+        )}
+      </ol>
+      {listedProfile !== null && claims.length > 0 && <p className="text-meta text-text-2">{t('items.leaveOut')}</p>}
+    </section>
   );
 }
 

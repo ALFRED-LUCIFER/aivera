@@ -17,7 +17,10 @@ export type DraftPreview = {
   claims: string[];
   /** The model's phrase for each claim and its examples; null when the template stands in. */
   drafted: { phrases: string[]; examples: string[] } | null;
-  /** The CV lists a GitHub profile Credalent could not read (AIV-P1-179): the message asks about it too. */
+  /**
+   * The request asks for a public repository because the CV lists a GitHub profile Credalent could not read: its own
+   * item (AIV-P1-210), listed after the claims, which the person may leave out unless it is the only one.
+   */
   listedProfile: boolean;
 };
 
@@ -31,7 +34,14 @@ export type SaveOutcome = { ok: boolean };
 /** "Send request" or "Send N requests" (AIV-P1-039): each draft with the message the person confirmed. */
 export const sendInput = z.object({
   requests: z
-    .array(z.object({ requestId: z.uuid(), message: z.string().trim().min(1).max(MESSAGE_MAX) }))
+    .array(
+      z.object({
+        requestId: z.uuid(),
+        message: z.string().trim().min(1).max(MESSAGE_MAX),
+        /** The person left the listed-profile item out (AIV-P1-210). */
+        withoutListedProfile: z.boolean().optional(),
+      }),
+    )
     .min(1)
     .max(50),
   followUp: z.boolean(),
@@ -62,6 +72,10 @@ export type PreviewPerson = {
   source: 'model' | 'template' | 'saved';
   /** How many competencies the request covers: one open claim each. */
   competencies: number;
+  /** The open claims the request names, as recorded, in its order. */
+  claims: string[];
+  /** The listed-profile item (AIV-P1-210): null when the request has none, false when the person left it out. */
+  listedProfile: boolean | null;
   /** The template's ask, quoting the claims as recorded, unless the model drafted the message; null then. */
   templateAsk: string | null;
 };
@@ -98,6 +112,8 @@ export type RequestPreviewView = {
   /** Saves an edited message on its draft. */
   onMessageBlur: (requestId: string) => void;
   onFollowUpChange: (followUp: boolean) => void;
+  /** Keeps or leaves out a request's listed-profile item. */
+  onListedProfileChange: (requestId: string, included: boolean) => void;
   /** Sends every draft shown; rejects when nothing was sent, so the preview says so. */
   onSend: () => Promise<void>;
   /** Opens the "Make a new link" preview. */
@@ -110,7 +126,7 @@ export type RequestPreviewView = {
 
 /** The `evidenceRequests.message` strings, as the hook's translator gives them. */
 export type MessageKey =
-  'greeting' | 'greetingUnnamed' | 'ask' | 'askTemplate' | 'numbered' | 'quoted' | 'close' | 'listedProfile';
+  'greeting' | 'greetingUnnamed' | 'ask' | 'askTemplate' | 'askListedProfile' | 'numbered' | 'quoted' | 'close';
 export type MessageText = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /** "See what Sara will see": the upload page as the candidate will see it, in preview mode (AIV-P1-041). */
@@ -122,13 +138,16 @@ export type Addressee = { name: string | null; jobTitle: string };
 
 /**
  * The template's ask: the claims quoted as they were recorded, which is recruiter wording and may come from interview
- * notes. A message that still holds it is the unedited template, and is never sent (AIV-P1-039).
+ * notes. A message that still holds it is the unedited template, and is never sent (AIV-P1-039). Null with no claims
+ * (a request for the listed profile only, AIV-P1-210): nothing is quoted.
  */
 export const templateAsk = (t: MessageText, jobTitle: string, claims: string[]) =>
-  [
-    t('askTemplate', { jobTitle, count: claims.length }),
-    ...claims.map((text, i) => t('numbered', { n: i + 1, text: t('quoted', { text }) })),
-  ].join('\n');
+  claims.length === 0
+    ? null
+    : [
+        t('askTemplate', { jobTitle, count: claims.length }),
+        ...claims.map((text, i) => t('numbered', { n: i + 1, text: t('quoted', { text }) })),
+      ].join('\n');
 
 /**
  * True while a message still holds the template's ask as it stands: a person must rewrite it before sending. Edited
@@ -142,8 +161,8 @@ export const firstNameOf = (name: string | null) => name?.trim().split(/\s+/)[0]
 
 /**
  * The message the preview shows first: the saved one, or the house template around the model's phrases. With no
- * phrases (the template), each claim is quoted as it was recorded. A listed GitHub profile that could not be read adds
- * its own ask, which the person may delete before sending. `list` joins words as the locale does.
+ * phrases (the template), each claim is quoted as it was recorded; with no claims it asks for a public repository (the
+ * listed profile is the only item, AIV-P1-210). `list` joins words as the locale does.
  */
 export function composeMessage(
   t: MessageText,
@@ -161,6 +180,6 @@ export function composeMessage(
         asks: list(numbered(draft.drafted.phrases), 'conjunction'),
         examples: list(draft.drafted.examples, 'disjunction'),
       })
-    : templateAsk(t, jobTitle, draft.claims);
-  return [greeting, ask, ...(draft.listedProfile ? [t('listedProfile')] : []), t('close')].join('\n\n');
+    : (templateAsk(t, jobTitle, draft.claims) ?? t('askListedProfile', { jobTitle }));
+  return [greeting, ask, t('close')].join('\n\n');
 }
