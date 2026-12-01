@@ -149,6 +149,12 @@ test('Scenario: Editing the title and location from the job header shows on Jobs
   await expect(page.getByRole('heading', { level: 1, name: 'Senior AI Engineer, Applied ML' })).toBeVisible();
   await expect(page.getByText(/Dubai, hybrid/)).toBeVisible();
 
+  // The scoring-guide link closes the form as it opens the rubric page.
+  await page.getByRole('button', { name: 'Edit job details' }).click();
+  await dialog.getByRole('link', { name: 'edit the scoring guide.' }).click();
+  await expect(page).toHaveURL(`/app/jobs/${jobId}/rubric`);
+  await expect(dialog).toBeHidden();
+
   await page.goto('/app/jobs');
   await expect(page.getByRole('link', { name: 'Senior AI Engineer, Applied ML' })).toBeVisible();
 });

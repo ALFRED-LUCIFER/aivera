@@ -1,5 +1,5 @@
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { editDetailsSchema, type DetailsValues, type EditDetailsView } from '../domain/editDetails.ts';
 import * as actions from '../services/editDetails.ts';
 
@@ -18,6 +18,8 @@ export function useEditDetailsController(
   const [titleError, setTitleError] = useState(false);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  // A ref, not state: two submits in one tick both see the state from before.
+  const busy = useRef(false);
 
   return {
     open,
@@ -33,19 +35,22 @@ export function useEditDetailsController(
     pending,
     failed,
     async onSave() {
-      if (pending) return;
-      const input = { jobId, ...values };
+      if (busy.current) return;
       if (!editDetailsSchema.shape.title.safeParse(values.title).success) {
         setTitleError(true);
         return;
       }
       setTitleError(false);
       setFailed(false);
+      busy.current = true;
       setPending(true);
       let result;
       try {
-        result = await services.editJobDetails(input);
+        result = await services.editJobDetails({ jobId, ...values });
+      } catch {
+        result = { ok: false } as const;
       } finally {
+        busy.current = false;
         setPending(false);
       }
       if (!result.ok) {

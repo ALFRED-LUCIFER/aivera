@@ -1403,7 +1403,10 @@ describe("Edit a job's title, description and location", () => {
       {
         record: async (ctx, entry) => {
           if (entry.action === 'job.details_updated')
-            seen.push(...(await ctx.tx.execute(sql`select title, location from jobs.job where id = ${edited}`)));
+            seen.push(
+              ...(await ctx.tx.execute(sql`select title, location from jobs.job where id = ${edited}`)),
+              ...(await ctx.tx.execute(sql`select title, location from jobs.public_job where job_id = ${edited}`)),
+            );
           return audit.record(ctx, entry);
         },
       },
@@ -1416,7 +1419,11 @@ describe("Edit a job's title, description and location", () => {
         location: 'Dubai, hybrid',
       }),
     );
-    expect(seen).toEqual([{ title: 'Senior AI Engineer, Applied ML', location: 'Dubai, hybrid' }]);
+    // The job and its public listing are both written before the audit entry.
+    expect(seen).toEqual([
+      { title: 'Senior AI Engineer, Applied ML', location: 'Dubai, hybrid' },
+      { title: 'Senior AI Engineer, Applied ML', location: 'Dubai, hybrid' },
+    ]);
     const [entry] = (await audit.listFor(demo, { type: 'job', id: edited })).slice(-1);
     expect(entry).toMatchObject({
       action: 'job.details_updated',

@@ -33,11 +33,7 @@ export function EditJobDetails({
       closeLabel={tCard('close')}
       open={view.open}
       onOpenChange={view.onOpenChange}
-      trigger={
-        <Button variant="ghost" className="justify-start">
-          {t('open')}
-        </Button>
-      }
+      trigger={<Button>{t('open')}</Button>}
     >
       <form
         noValidate
@@ -49,9 +45,12 @@ export function EditJobDetails({
       >
         <p className="text-body text-text-2">
           {t('rubricUnchanged')}{' '}
-          <Link href={jobPageHref(jobId, 'rubric') as Route} className="underline underline-offset-2">
-            {t('rubricLink')}
-          </Link>
+          {/* The header stays mounted across job pages, so the dialog closes as the link leaves for the rubric. */}
+          <DialogClose asChild>
+            <Link href={jobPageHref(jobId, 'rubric') as Route} className="underline underline-offset-2">
+              {t('rubricLink')}
+            </Link>
+          </DialogClose>
         </p>
         {published && <p className="text-body text-text-2">{t('published')}</p>}
         <div className="flex flex-col gap-1.5">

@@ -41,7 +41,10 @@ export type StageLine =
 export type JobHeaderView = {
   jobId: string;
   title: string;
-  /** For "Edit job details" (AIV-P1-207), prefilled with the job's fields. */
+  /**
+   * For "Edit job details" (AIV-P1-207), prefilled with the job's fields.
+   * shortcut: sent on every job page and to every role; load it with the form if descriptions grow large.
+   */
   description: string;
   team: string | null;
   location: string | null;
