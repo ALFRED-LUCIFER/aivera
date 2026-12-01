@@ -11,14 +11,14 @@ const day = (d: number, h = 8) => new Date(Date.UTC(2026, 10, d, h));
 const application = (
   personId: string,
   displayName: string,
-  arrivals: [Source, Date][],
+  arrivals: [Source, Date, cvHash?: string][],
   submittedToClientAt: Date | null = null,
 ): NewApplication => ({
   applicationId: `a-${personId}-${arrivals[0]?.[1].toISOString()}`,
   personId,
   displayName,
   submittedToClientAt,
-  arrivals: arrivals.map(([source, receivedAt]) => ({ source, receivedAt })),
+  arrivals: arrivals.map(([source, receivedAt, cvHash]) => ({ source, receivedAt, cvHash: cvHash ?? null })),
 });
 const pass = (candidateId: string, backed: number, nextStep: NextStep) => ({
   candidateId,
@@ -183,5 +183,43 @@ describe('Scenario: Already submitted', () => {
       firstPass: { status: 'done', nextStep: 'check_before_acting' },
     });
     expect(inbox.rows.find((row) => row.name === 'Mark Reyes')?.submittedAt).toBeNull();
+  });
+});
+
+const cv = (h: string) => h.repeat(64);
+// Youssef's applications, one job per list of arrivals.
+const jobsWith = (...arrivals: [Source, Date, cvHash?: string][][]): InboxJob[] =>
+  arrivals.map((a, i) => ({
+    id: `j-${i}`,
+    title: `Job ${i}`,
+    applications: [application('p-youssef', 'Youssef Aziz', a)],
+    firstPasses: ready(pass('p-youssef', 0, 'request_evidence')),
+  }));
+const sameCv = (jobs: InboxJob[]) => toInbox(jobs, worthYourTime, NOW).rows[0]?.sameCv;
+
+describe('Scenario: Same CV to five roles', () => {
+  // SAFETY: mutation check: dropped the one-hash check in `sameCv` -> "is not the same CV for one job, ..." failed
+  it('is the same CV when every one of several applications came with one and the same CV', () => {
+    const five = [12, 13, 14, 15, 16].map((d) => [['linkedin', day(d), cv('a')]] as [Source, Date, string][]);
+    expect(sameCv(jobsWith(...five))).toBe(true);
+    // A later arrival without a CV (a link the recruiter added) does not change that.
+    expect(
+      sameCv(
+        jobsWith(
+          [
+            ['linkedin', day(12), cv('a')],
+            ['recruiter', day(13)],
+          ],
+          [['email', day(14), cv('a')]],
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it('is not the same CV for one job, a different CV on one job, or an application with no CV', () => {
+    expect(sameCv(jobsWith([['linkedin', day(12), cv('a')]]))).toBe(false);
+    expect(sameCv(jobsWith([['linkedin', day(12), cv('a')]], [['linkedin', day(13), cv('b')]]))).toBe(false);
+    expect(sameCv(jobsWith([['linkedin', day(12), cv('a')]], [['spreadsheet', day(13)]]))).toBe(false);
+    expect(sameCv(jobsWith([['linkedin', day(12)]], [['spreadsheet', day(13)]]))).toBe(false);
   });
 });

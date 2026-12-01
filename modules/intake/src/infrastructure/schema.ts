@@ -58,7 +58,7 @@ export const importBatch = intake
   )
   .enableRLS();
 
-// links and github_login are candidate personal data (PERSONAL_DATA_FIELDS): never log a row.
+// links, github_login and cv_hash are candidate personal data (PERSONAL_DATA_FIELDS): never log a row.
 export const applicationSource = intake
   .table(
     'application_source',
@@ -71,6 +71,7 @@ export const applicationSource = intake
       fileIds: uuid('file_ids').array().notNull(),
       links: text().array().notNull(),
       githubLogin: text('github_login'),
+      cvHash: text('cv_hash'),
       // Null for an arrival with no confirmed batch; the database keeps a set value pointing at this workspace's batch.
       batchId: uuid('batch_id'),
     },

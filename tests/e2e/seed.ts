@@ -1151,7 +1151,7 @@ export default async function seed() {
 
   /**
    * AIV-P1-021: "Inbox Co", the Inbox artboard's applicants (personas.md "Inbox arrivals", plus Tarek Mansour in two
-   * jobs) on three jobs with approved rubrics, each with the first pass the worker would store, and 24 synthetic
+   * jobs) on five jobs with approved rubrics, each with the first pass the worker would store, and 24 synthetic
    * applicants the worker has not reached yet (no first pass), so "Show more" has a second page. Arrivals are an hour
    * apart, counted back from this run, so the header names a weekday. The worker never runs in this harness: results
    * and first passes are hand-written, as the Senior AI Engineer scores above are.
@@ -1166,6 +1166,8 @@ export default async function seed() {
       ['QA Automation Engineer', 'qa_test_automation'],
       ['Senior AI Engineer', 'ai_llm_engineering'],
       ['Staff Backend Engineer', 'software_engineering'],
+      ['Platform Engineer', 'software_engineering'],
+      ['Data Engineer', 'software_engineering'],
     ] as const)
       await as(async (ctx) => {
         const job = await jobs.createJob(ctx, {
@@ -1242,12 +1244,15 @@ export default async function seed() {
       ],
       [
         'Youssef Aziz',
+        // AIV-P1-022: the same CV (one cv_hash, below) to all five jobs, and nothing to inspect.
         [
           ['Staff Backend Engineer', 'linkedin'],
           ['Senior AI Engineer', 'linkedin'],
           ['QA Automation Engineer', 'linkedin'],
+          ['Platform Engineer', 'linkedin'],
+          ['Data Engineer', 'linkedin'],
         ],
-        [1, 'request_evidence', null],
+        [0, 'request_evidence', { source: 'cv_only' }],
         false,
       ],
       ['Paolo Garcia', [['Senior AI Engineer', 'email']], [0, 'request_evidence', { source: 'cv_only' }], false],

@@ -393,9 +393,10 @@ describe('AIV-P1-021: listNewApplications', () => {
         personId,
         displayName: 'Fatima Al Hammadi',
         submittedToClientAt: null,
+        // AIV-P1-022: each arrival keeps the CV hash it came with, for the Inbox's "same CV" line.
         arrivals: [
-          { source: 'linkedin', receivedAt: NOW },
-          { source: 'referral', receivedAt: NOW },
+          { source: 'linkedin', receivedAt: NOW, cvHash: cvHash(500) },
+          { source: 'referral', receivedAt: NOW, cvHash: cvHash(500) },
         ],
       },
     ]);

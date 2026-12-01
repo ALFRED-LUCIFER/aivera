@@ -148,6 +148,7 @@ export function intakeStore(tx: Tx): IntakeStore {
           submittedToClientAt: application.submittedToClientAt,
           source: applicationSource.source,
           receivedAt: applicationSource.receivedAt,
+          cvHash: applicationSource.cvHash,
         })
         .from(application)
         .innerJoin(
@@ -166,9 +167,9 @@ export function intakeStore(tx: Tx): IntakeStore {
         )
         .orderBy(asc(application.id), asc(applicationSource.receivedAt), asc(applicationSource.id));
       const byApplication = new Map<string, Awaited<ReturnType<IntakeStore['listNewForJob']>>[number]>();
-      for (const { source, receivedAt, ...app } of rows) {
+      for (const { source, receivedAt, cvHash, ...app } of rows) {
         const found = byApplication.get(app.applicationId) ?? { ...app, arrivals: [] };
-        found.arrivals.push({ source, receivedAt });
+        found.arrivals.push({ source, receivedAt, cvHash });
         byApplication.set(app.applicationId, found);
       }
       return [...byApplication.values()];

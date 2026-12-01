@@ -717,6 +717,7 @@
     "restsOn": {
       "markLabel": "cited evidence",
       "cvOnly": "CV only. Every must-have rests on a claim.",
+      "sameCv": "The same CV sent to {count, plural, =2 {both jobs} =3 {all three jobs} =4 {all four jobs} =5 {all five jobs} other {all # jobs}}. Nothing to inspect yet.",
       "unavailable": "Summary not available yet"
     },
     "nextSteps": {
