@@ -172,7 +172,10 @@ const blobs: BlobStore = {
   delete: async (path) => void stored.delete(path),
 };
 
-const approvedRubric = async () => ({ id: RUBRIC, competencies });
+const approvedRubric = async () => ({
+  id: RUBRIC,
+  competencies: competencies.map((competency) => ({ ...competency, packKey: null })),
+});
 const urlFor = (role: string) =>
   `postgres://${role}:local_dev_only@${container.getHost()}:${container.getPort()}/${container.getDatabase()}`;
 const as = <T>(workspaceId: string, fn: (ctx: WorkspaceContext) => Promise<T>) =>
@@ -310,6 +313,7 @@ beforeAll(async () => {
   const applications = {
     jobsForCandidate: async () => [JOB],
     candidatesForJob: async () => [],
+    submittedToClient: async () => false,
   };
   const scheduler = { schedule: async () => '1', cancel: async () => undefined };
   const handlers: Handler<unknown>[] = [
@@ -344,6 +348,8 @@ beforeAll(async () => {
       approvedRubric,
       evidenceForJob: readEvidenceForJobAsSystem,
       applications,
+      // No model here: the first pass (AIV-P1-020) records no line, which these scenarios do not read.
+      identifiersOf: async () => null,
       now: () => NOW,
     }).filter((h) => h.event.type === 'EvidenceMapped.v1'),
   ];
