@@ -6,7 +6,9 @@ import { MAX_MOVE, MOVES, type InboxBulkView, type Move } from '../domain/bulk.t
 
 // AIV-P1-023: the Inbox artboard's bulk bar and its preview. Deviations, each for a ticket or a rule:
 // - no "Request evidence" in the bar: its preview and send are AIV-P1-038/039 (the ticket's "Not in this ticket");
-// - the preview is the shared inline PreviewBanner above the table, as on the ranking, listing everyone it moves;
+// - the bar and the preview sit above the views, not in the table card's header strip: the shared BulkActionBar is a
+//   card of its own, as on the ranking; the preview is the shared inline PreviewBanner, listing everyone it moves;
+// - no per-row action buttons: a single row is acted on by selecting it, through the same bar and preview;
 // - a person in several jobs is assessed fully for their best-fit job only and may stay in the Inbox under another
 //   (the owner's decision on #87); the talent pool takes every new application of theirs.
 
@@ -20,7 +22,7 @@ export function InboxBulk({ bulk }: { bulk: InboxBulkView }) {
         {done && (
           <>
             {done.skipped.length === 0
-              ? t('done.all', { count: done.done })
+              ? t(`done.${done.to}`, { count: done.done })
               : t('done.some', { done: done.done, total: done.total })}
             {done.skipped.map((s) => ` ${t(`done.${s.reason}`, { name: s.name ?? t('unnamed') })}`).join('')}
           </>

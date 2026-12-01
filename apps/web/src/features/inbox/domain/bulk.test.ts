@@ -32,7 +32,10 @@ describe('applicationsToMove', () => {
 
 describe('Scenario: Partial failure is reported', () => {
   it('"1 of 2 done", naming who withdrew', () => {
-    expect(outcomeOf(rows, ['p-fatima', 'p-paolo'], [{ applicationId: 'a-paolo', reason: 'withdrawn' }])).toEqual({
+    expect(
+      outcomeOf(rows, ['p-fatima', 'p-paolo'], 'assessing', [{ applicationId: 'a-paolo', reason: 'withdrawn' }]),
+    ).toEqual({
+      to: 'assessing',
       done: 1,
       total: 2,
       skipped: [{ name: 'Paolo Garcia', reason: 'withdrawn' }],
@@ -40,10 +43,15 @@ describe('Scenario: Partial failure is reported', () => {
   });
 
   it('counts a person done only when none of their applications was skipped', () => {
-    expect(outcomeOf(rows, ['p-tarek'], [{ applicationId: 'a-tarek-ai', reason: 'moved' }])).toMatchObject({
+    expect(outcomeOf(rows, ['p-tarek'], 'in_pool', [{ applicationId: 'a-tarek-ai', reason: 'moved' }])).toMatchObject({
       done: 0,
       total: 1,
     });
-    expect(outcomeOf(rows, ['p-tarek', 'p-fatima'], [])).toEqual({ done: 2, total: 2, skipped: [] });
+    expect(outcomeOf(rows, ['p-tarek', 'p-fatima'], 'assessing', [])).toEqual({
+      to: 'assessing',
+      done: 2,
+      total: 2,
+      skipped: [],
+    });
   });
 });

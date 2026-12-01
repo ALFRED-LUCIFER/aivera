@@ -49,7 +49,7 @@ export function useInboxBulkController(
       });
       // Rejecting shows the card's "Nothing was changed" message and keeps the preview open.
       if (!result.ok) throw new Error(result.error);
-      setDone(outcomeOf(rows, preview.personIds, result.skipped));
+      setDone(outcomeOf(rows, preview.personIds, preview.to, result.skipped));
       setPreview(null);
       // Or the next bulk action would start from the rows just confirmed (AGENTS.md 1.5).
       setSelectedIds([]);
@@ -57,6 +57,10 @@ export function useInboxBulkController(
     },
     onCancel: () => setPreview(null),
     done,
-    clearSelection: () => setSelectedIds([]),
+    // A new view: the selection and any open preview go, so Confirm never moves someone the view does not show.
+    clearSelection() {
+      setSelectedIds([]);
+      setPreview(null);
+    },
   };
 }

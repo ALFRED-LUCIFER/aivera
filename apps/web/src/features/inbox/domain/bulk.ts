@@ -1,3 +1,4 @@
+import { MAX_INBOX_MOVE } from '@credalent/intake';
 import { z } from 'zod';
 import type { InboxRow } from './inbox.ts';
 
@@ -7,8 +8,7 @@ import type { InboxRow } from './inbox.ts';
 export const MOVES = ['assessing', 'in_pool'] as const;
 export type Move = (typeof MOVES)[number];
 
-/** The intake contract's limit for one move. */
-export const MAX_MOVE = 50;
+export const MAX_MOVE = MAX_INBOX_MOVE;
 
 export const moveSchema = z.strictObject({
   applicationIds: z.array(z.uuid()).min(1).max(MAX_MOVE),
@@ -30,6 +30,7 @@ export const applicationsToMove = (rows: readonly InboxRow[], personIds: readonl
 
 /** What the confirmed move did, per person: "1 of 2 done. Paolo Garcia withdrew the application." */
 export type Outcome = {
+  to: Move;
   done: number;
   total: number;
   skipped: { name: string | null; reason: 'withdrawn' | 'moved' }[];
@@ -54,6 +55,7 @@ export type InboxBulkView = {
 export function outcomeOf(
   rows: readonly InboxRow[],
   personIds: readonly string[],
+  to: Move,
   skipped: Extract<MoveResult, { ok: true }>['skipped'],
 ): Outcome {
   const people = rows.filter((row) => personIds.includes(row.personId));
@@ -61,5 +63,5 @@ export function outcomeOf(
     const hit = skipped.find((s) => row.applicationIds.includes(s.applicationId));
     return hit ? [{ name: row.name, reason: hit.reason }] : [];
   });
-  return { done: people.length - notDone.length, total: people.length, skipped: notDone };
+  return { to, done: people.length - notDone.length, total: people.length, skipped: notDone };
 }

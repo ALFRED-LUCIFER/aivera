@@ -276,7 +276,12 @@ describe('Inbox bulk actions', () => {
   });
 
   it('Scenario: Partial failure is reported: "1 of 2 done", naming who withdrew', () => {
-    const outcome = { done: 1, total: 2, skipped: [{ name: 'Paolo Garcia', reason: 'withdrawn' as const }] };
+    const outcome = {
+      to: 'assessing' as const,
+      done: 1,
+      total: 2,
+      skipped: [{ name: 'Paolo Garcia', reason: 'withdrawn' as const }],
+    };
     show(<Inbox view={ready()} bulk={bulk({ done: outcome })} />);
     expect(screen.getByText('1 of 2 done. Paolo Garcia withdrew the application.')).toBeTruthy();
   });

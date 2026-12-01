@@ -2,7 +2,6 @@
 
 import { IntakeError } from '@credalent/intake';
 import { log } from '@credalent/observability';
-import { ForbiddenError } from '@credalent/workspaces';
 import { revalidatePath } from 'next/cache';
 import { forbidden, unstable_rethrow } from 'next/navigation';
 import { getIntake } from '@/server/intake';
@@ -22,7 +21,6 @@ export async function moveFromInbox(input: unknown): Promise<MoveResult> {
     result = await inActiveWorkspace((ctx) => getIntake().moveFromInbox(ctx, parsed.data));
   } catch (error) {
     unstable_rethrow(error);
-    if (error instanceof ForbiddenError) forbidden();
     if (error instanceof IntakeError) return { ok: false, error: 'refused' };
     log.error({ area: 'inbox', 'error.type': error instanceof Error ? error.name : 'unknown' }, 'inbox move failed');
     return { ok: false, error: 'failed' };

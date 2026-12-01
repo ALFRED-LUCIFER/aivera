@@ -22,6 +22,7 @@ export {
   chosenOrDecided,
   IntakeError,
   MAX_BATCH_ARRIVALS,
+  MAX_INBOX_MOVE,
   PERSONAL_DATA_FIELDS,
   SOURCES,
   STAGES,

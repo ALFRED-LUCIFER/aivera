@@ -7,6 +7,7 @@ import {
   chosenOrDecided,
   IntakeError,
   MAX_BATCH_ARRIVALS,
+  MAX_INBOX_MOVE,
   NOT_YET_ASSESSED,
   type Application,
   type ApplicationSource,
@@ -142,7 +143,7 @@ export type ChooseForInterviewInput = z.input<typeof chooseForInterviewInputSche
 
 /** Out of the Inbox (AIV-P1-023): to full assessment, or the talent pool. */
 const moveFromInboxInputSchema = z.strictObject({
-  applicationIds: z.array(z.uuid()).min(1).max(50),
+  applicationIds: z.array(z.uuid()).min(1).max(MAX_INBOX_MOVE),
   to: z.enum(['assessing', 'in_pool']),
 });
 export type MoveFromInboxInput = z.input<typeof moveFromInboxInputSchema>;
@@ -405,6 +406,8 @@ export function applicationUseCases({
         const moved =
           NOT_YET_ASSESSED.includes(application.stage) &&
           (await store.moveStage(ctx.workspaceId, application.id, application.stage, input.to));
+        // shortcut: the reason comes from the stage read above, so one withdrawn between that read and the move says
+        // "moved"; re-read the stage here once a command withdraws applications.
         if (!moved) {
           skipped.push({
             applicationId: application.id,
