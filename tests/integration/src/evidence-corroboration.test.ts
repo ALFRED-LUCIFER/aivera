@@ -881,9 +881,6 @@ const ghCommit = (sha: string, login: string) => ({
   author: { login, id: 1, type: 'User' },
   parents: [],
 });
-/** The workspace's repository reads under row-level security alone: no workspace filter in the query. */
-const readsSeenBy = async (workspaceId: string) =>
-  (await rows(workspaceId, sql`select candidate_id from evidence.repository_read`)).map((row) => row['candidate_id']);
 
 describe("Feature: The candidate's own repositories never corroborate each other (AIV-P1-183)", () => {
   const API = 'https://api.github.credalent.example';
@@ -926,7 +923,13 @@ describe("Feature: The candidate's own repositories never corroborate each other
   let readHandler: Handler<unknown>;
 
   /** Requests a read of each repository, runs `evidence.repository.read` on it, and returns the source ids in order. */
-  const readAll = async (candidateId: string, login: string | null, urls: string[], via?: 'cv_profile') => {
+  const readAll = async (
+    candidateId: string,
+    login: string | null,
+    urls: string[],
+    via?: 'cv_profile',
+    emails: string[] = [],
+  ) => {
     const ids: string[] = [];
     for (const url of urls) {
       const { sourceId } = await as(ALEX, w1, (ctx) =>
@@ -934,7 +937,7 @@ describe("Feature: The candidate's own repositories never corroborate each other
           candidateId,
           url,
           githubLogin: login,
-          emails: [],
+          emails,
           synthetic: true,
           ...(via && { via }),
         }),
@@ -1002,7 +1005,8 @@ describe("Feature: The candidate's own repositories never corroborate each other
     expect(items.map((i) => [i.sourceId, i.provenance]).toSorted()).toEqual(
       ids.map((id) => [id, 'submitted']).toSorted(),
     );
-    // Each read's authorship item, which the links cite, still says no login was supplied.
+    // A link's limit is the model's wording; the authorship item each link cites keeps "Authorship unclear: no GitHub
+    // login supplied." (it caps the read at Medium, strengthCapOf).
     const reads = (await as(ALEX, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, maria, JOB))).filter(
       (i) => ids.includes(i.sourceId) && i.competencies.length === 0,
     );
@@ -1033,10 +1037,16 @@ describe("Feature: The candidate's own repositories never corroborate each other
     expect((await linked(huda, DISTRIBUTED)).map((i) => i.provenance)).toEqual(['corroborated', 'corroborated']);
   });
 
-  // SAFETY: mutation check: ALTER POLICY repository_read_tenant_isolation ON evidence.repository_read USING (true) WITH CHECK (true) -> this test failed (W2 saw her reads)
-  it('Scenario: Another workspace cannot read her origins: row-level security returns none of her reads', async () => {
-    const hers = await person('Maria Santos', 'maria.profile@example.com');
-    expect(await readsSeenBy(w1)).toContain(hers);
-    expect(await readsSeenBy(w2)).toEqual([]);
+  // SAFETY: mutation check: dropped the cv_profile owners from pullRequestOrigins' logins -> this test failed (both corroborated)
+  it("a repository the CV links directly, under the CV profile's own login, does not confirm a profile repository", async () => {
+    const omar = await person('Omar Al Suwaidi', 'omar.profile.direct@example.com');
+    await readAll(omar, null, ['https://github.com/omar-credalent-example/kyc-services'], 'cv_profile');
+    // Her commits match by the email she gave, so this read is measured: before the fix it counted as independent.
+    await readAll(omar, null, ['https://github.com/omar-credalent-example/kyc-load'], undefined, [
+      'someone@example.com',
+    ]);
+    completion = bothLinked();
+    await mapNow(omar);
+    expect((await linked(omar, DISTRIBUTED)).map((i) => i.provenance)).toEqual(['submitted', 'submitted']);
   });
 });

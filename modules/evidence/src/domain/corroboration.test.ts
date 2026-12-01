@@ -128,7 +128,7 @@ describe('corroboratedCompetencies', () => {
   describe("the candidate's own repositories never corroborate each other (AIV-P1-183)", () => {
     const HESSA = ['hessa-credalent-example'];
     const read = (id: string, over: Partial<OriginSource>) =>
-      source(id, { kind: 'repository', commitHistory: true, owner: 'someone-credalent-example', ...over });
+      source(id, { kind: 'repository', commitHistory: true, ...over });
 
     // SAFETY: mutation check: removed the `via === 'cv_profile'` clause from isIndependent -> this test failed
     it('two repositories reached through the CV\'s GitHub profile are "Sent by the candidate"', () => {
@@ -172,7 +172,7 @@ describe('corroboratedCompetencies', () => {
     });
 
     it("a repository someone else owns, linked directly, keeps today's rule", () => {
-      expect(isIndependent(read('saga', {}), HESSA)).toBe(true);
+      expect(isIndependent(read('saga', { owner: 'orbit-credalent-example' }), HESSA)).toBe(true);
     });
   });
 
