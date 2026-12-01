@@ -18,3 +18,7 @@ allowBuilds:
   unrs-resolver: false
   # msw's postinstall copies its browser service worker; the Node tests (msw/node) do not need it.
   msw: false
+# Patched versions of transitive dependencies with an advisory (AGENTS.md 6.3); drop one when its parents ship the fix.
+overrides:
+  # Critical advisory on <7.1.0, reached only through Testcontainers (archiver > glob > foreground-child). AIV-P0-950.
+  cross-spawn: ^7.1.0
