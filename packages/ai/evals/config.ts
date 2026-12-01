@@ -218,7 +218,7 @@ export const taskThresholds: Record<
  * Asks the model for one case's answer, after any guard the product applies to it (jobs.detectDomain); the live run's
  * only way in. Its feature ticket registers it with its prompt and
  * schema, calling `ai.generateStructured` with the case's sources and `workspaceId` (so every call counts against
- * liveTokenCap). A contract error (UncitedOutput, InvalidCitation, SchemaMismatch) fails the case under its name.
+ * its task's liveTaskTokenCap). A contract error (UncitedOutput, InvalidCitation, SchemaMismatch) fails the case under its name.
  */
 export type Runner = (
   ai: Pick<AiClient, 'generateStructured'>,
@@ -335,5 +335,32 @@ export const runners: Record<string, Runner> = {
     }),
 };
 
-/** Tokens one live run may spend across all its calls; past it the remaining cases error and the run fails. */
+/** Tokens one live run of a catalogue draft may spend (catalogue.ts, AIV-P2-048); the golden set's live run uses liveTaskTokenCap. */
 export const liveTokenCap = 300_000;
+
+/**
+ * Input plus output tokens each task may spend in one live run (AIV-P1-211, owner's option B, 1 Dec 2026): its runner's
+ * calls and the judge, matcher and suggestion-judge calls grading it; evals.judge is the judge's own golden cases. Past
+ * its cap a task's remaining cases fail as BudgetExceeded and the run fails; the other tasks are untouched.
+ * Each (its measure in the comment) is the most of two full live runs on dev (1 Dec 2026, gpt-main gpt-4.1-mini, gpt-judge gpt-4.1) plus 25%, rounded
+ * up to 5,000; the two runs differed by under 2% per task. 500,000 a run in all.
+ * shortcut: static sizes; a task that gains cases can outgrow its cap and fail live as BudgetExceeded (the summary's
+ * "Token budget spent" line names it). Re-measure with `pnpm ai:eval --live --task <task>` when a ticket adds cases.
+ */
+export const liveTaskTokenCap: Record<string, number> = {
+  'assessment.compareTradeoffs': 15_000, // 11,331
+  'assessment.explainRanking': 30_000, // 23,861
+  'assessment.suggestQuestions': 20_000, // 15,362
+  // Not measured: served by the AI service, which a GitHub runner cannot reach, so it is skipped live (cli.ts). Sized
+  // like the four-case compareTradeoffs; measure it when a runner inside the environment runs it.
+  'assistant.answer': 20_000,
+  'decisions.summariseMember': 70_000, // 54,853
+  'evidence.compareExcerpts': 15_000, // 9,946
+  'evidence.draftRequest': 40_000, // 31,338
+  'evidence.mapToCompetency': 40_000, // 28,860
+  'evidence.parseCv': 25_000, // 17,292
+  'interviews.mapSummary': 20_000, // 14,505
+  'jobs.detectDomain': 40_000, // 31,068
+  'jobs.draftCompetencies': 135_000, // 106,894
+  'evals.judge': 30_000, // 20,514
+};
