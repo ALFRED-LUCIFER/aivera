@@ -73,7 +73,7 @@ jobs:
           client-id: ${{ vars.AI_EVAL_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           allow-no-subscriptions: true
-      # Capped by liveTokenCap in packages/ai/evals/config.ts.
+      # Each task capped by its own liveTaskTokenCap in packages/ai/evals/config.ts (AIV-P1-211).
       - run: pnpm ai:eval --live --out "$RUNNER_TEMP/ai-eval-live.json"
         env:
           APP_ENV: dev
