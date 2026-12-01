@@ -1,6 +1,6 @@
 import { inboxTable } from '@credalent/db/outbox';
-import { STRENGTHS } from '@credalent/evidence';
 import { tenantPolicy } from '@credalent/db/tenant-policy';
+import { STRENGTHS } from '@credalent/evidence';
 import { sql } from 'drizzle-orm';
 import {
   check,

@@ -87,9 +87,9 @@ const wire = (apply: AssessmentContract['applyScoreChange']) =>
 let next = 0x1000;
 /**
  * A fresh Daniel Novak (synthetic) on Senior AI Engineer: backed score 55, "Retrieval and evaluation" Supporting on a
- * CV claim, and a Round 1 interview with Lina, never scheduled (the pilot), testing retrieval and cost.
+ * CV claim, and a Round 1 interview with Lina, never scheduled (the pilot), testing retrieval and cost. `strongCost`
+ * adds checked work for Cost and reliability (Strong, corroborated), so the backed score is no longer 55.
  */
-/** Daniel Novak, applied and assessed; `strongCost` adds checked work for Cost and reliability (Strong, corroborated). */
 const daniel = async ({ strongCost = false } = {}) => {
   const n = next++;
   const { personId: candidateId, applicationId } = await as(AYESHA, w1, (ctx) =>
