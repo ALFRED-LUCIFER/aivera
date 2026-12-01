@@ -4,6 +4,7 @@ import {
   assertTransition,
   assertValidCompetencies,
   assertValidPayBand,
+  changedDetails,
   describeChanges,
   editsInPlace,
   newSuggestions,
@@ -412,5 +413,16 @@ describe('Next action on the Jobs list (AIV-P1-006)', () => {
   it('an approved rubric with nothing to do, or with progress not yet available, has no action', () => {
     expect(nextAction(approved, { packReady: false, openEvidenceRequests: 0 })).toBeNull();
     expect(nextAction(approved, unknown)).toBeNull();
+  });
+});
+
+describe('changedDetails (AIV-P1-207)', () => {
+  const job = { title: 'Senior AI Engineer', description: 'Builds LLM features.', location: 'DIFC, Dubai' };
+  it('names the changed fields, in field order, and nothing when nothing changed', () => {
+    expect(changedDetails(job, { ...job, location: 'Dubai, hybrid', title: 'Senior AI Engineer, Applied ML' })).toEqual(
+      ['title', 'location'],
+    );
+    expect(changedDetails(job, { ...job, location: null })).toEqual(['location']);
+    expect(changedDetails(job, { ...job })).toEqual([]);
   });
 });

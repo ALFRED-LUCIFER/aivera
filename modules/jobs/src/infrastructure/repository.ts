@@ -180,6 +180,12 @@ export function jobStore(tx: Tx): JobStore {
         .set({ hiringOwnerUserId })
         .where(and(jobWhere(workspaceId), eq(job.id, jobId)));
     },
+    async setDetails(workspaceId, jobId, details) {
+      await tx
+        .update(job)
+        .set(details)
+        .where(and(jobWhere(workspaceId), eq(job.id, jobId)));
+    },
     async setStage(workspaceId, jobId, stage, stageBeforeClose = null) {
       await tx
         .update(job)
