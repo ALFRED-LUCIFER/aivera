@@ -23,6 +23,10 @@ export type MergeStore = {
   /** The people, locked for update in id order so two merges over the same people never deadlock. */
   lockPeople(workspaceId: string, personIds: string[]): Promise<Person[]>;
   setMergedInto(workspaceId: string, personId: string, survivorId: string | null): Promise<void>;
+  /** Moves every team note (AIV-P1-208) of `fromId` to `toId`, deleted ones too; returns the moved note ids. */
+  moveNotes(workspaceId: string, fromId: string, toId: string): Promise<string[]>;
+  /** Moves exactly these notes back to `toId`. */
+  restoreNotes(workspaceId: string, noteIds: string[], toId: string): Promise<void>;
   insertMerge(merge: MergeRecord): Promise<void>;
   /** The merge while it is not undone, locked for update; null otherwise. */
   lockActiveMerge(workspaceId: string, mergeId: string): Promise<MergeRecord | null>;
@@ -122,6 +126,7 @@ export function mergeUseCases(ports: MergePorts) {
     const id = newId();
     const apps = await applications.move(ctx.tx, ctx.workspaceId, mergedId, survivorId, id);
     const ev = await evidence.move(ctx.tx, ctx.workspaceId, mergedId, survivorId, id);
+    const notes = await store.moveNotes(ctx.workspaceId, mergedId, survivorId);
     await store.setMergedInto(ctx.workspaceId, mergedId, survivorId);
     const mergedAt = now();
     await store.insertMerge({
@@ -134,7 +139,7 @@ export function mergeUseCases(ports: MergePorts) {
       mergedBy: automatic ? null : ctx.userId,
       mergedAt,
       undoUntil: new Date(mergedAt.getTime() + (await ports.undoDays(ctx)) * DAY_MS),
-      moved: { applications: apps.moved, evidence: ev.moved },
+      moved: { applications: apps.moved, evidence: ev.moved, notes },
     });
     await audit(ctx, automatic, {
       action: 'candidate.merged',
@@ -226,6 +231,9 @@ export function mergeUseCases(ports: MergePorts) {
       const { mergedId, survivorId } = record;
       await evidence.restore(ctx.tx, ctx.workspaceId, mergedId, survivorId, record.moved['evidence'], mergeId);
       await applications.restore(ctx.tx, ctx.workspaceId, mergedId, survivorId, record.moved['applications'], mergeId);
+      // A merge stored before notes existed moved none.
+      const notes = record.moved['notes'];
+      if (Array.isArray(notes)) await store.restoreNotes(ctx.workspaceId, notes as string[], mergedId);
       await store.setMergedInto(ctx.workspaceId, mergedId, null);
       await store.markUndone(ctx.workspaceId, mergeId, { at: now(), by: ctx.userId, reason: undoReason });
       await audit(ctx, false, {

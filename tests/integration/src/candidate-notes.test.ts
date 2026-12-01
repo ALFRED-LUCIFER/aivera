@@ -285,3 +285,42 @@ describe('Scenario: Row-level security holds without the repository filter', () 
     expect(own).toHaveLength(1);
   });
 });
+
+describe('Notes follow a merge and its undo (AIV-P1-018)', () => {
+  // SAFETY: mutation check: dropped `moveNotes` from merge -> this test failed (the note stayed on the merged person)
+  it("a duplicate's note moves to the person they are merged into, and back when the merge is undone", async () => {
+    const data = await as(AYESHA, w1, (ctx) =>
+      jobs.createJob(ctx, {
+        title: 'Data Engineer',
+        jobType: 'ai_llm_engineering',
+        hiringOwnerUserId: null,
+        description: 'Data Engineer, synthetic demo job.',
+        synthetic: true,
+      }),
+    ).then((j) => j.id);
+    const { personId: duplicate } = await as(AYESHA, w1, (ctx) =>
+      intake.receiveApplication(ctx, {
+        jobId: data,
+        person: {
+          displayName: 'Sara Al Qahtani',
+          identifiers: [{ type: 'cv_hash', value: 'd'.repeat(64) }],
+          synthetic: true,
+        },
+        source: 'linkedin',
+      }),
+    );
+    expect(duplicate).not.toBe(sara);
+    const { noteId } = await as(AYESHA, w1, (ctx) =>
+      candidates.addNote(ctx, { candidateId: duplicate, jobId: data, body: 'Merge check.' }),
+    );
+    const { mergeId } = await as(AYESHA, w1, (ctx) =>
+      candidates.mergePeople(ctx, sara, duplicate, 'Same person, second CV'),
+    );
+    expect((await as(AYESHA, w1, (ctx) => candidates.listNotes(ctx, sara, data))).map((n) => n.id)).toEqual([noteId]);
+
+    await as(AYESHA, w1, (ctx) => candidates.unmergePeople(ctx, mergeId, 'Not the same person'));
+    expect((await as(AYESHA, w1, (ctx) => candidates.listNotes(ctx, duplicate, data))).map((n) => n.id)).toEqual([
+      noteId,
+    ]);
+  });
+});

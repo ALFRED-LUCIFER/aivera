@@ -2452,7 +2452,7 @@
       "label": "Add a note for this job",
       "add": "Add note",
       "tooLong": "A note can be up to 2,000 characters.",
-      "failed": "The note could not be saved. Try again.",
+      "failed": "That did not go through. Nothing changed. Try again.",
       "empty": "No notes yet for this job.",
       "listLabel": "Notes for this job, newest first",
       "delete": "Delete",
@@ -2460,7 +2460,8 @@
       "deleteBody": "It is removed for everyone on this job.",
       "close": "Close",
       "cancel": "Cancel",
-      "confirmDelete": "Delete note"
+      "confirmDelete": "Delete note",
+      "byUnknown": "A former member"
     }
   },
   "suggestedQuestions": {

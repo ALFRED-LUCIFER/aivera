@@ -139,6 +139,7 @@ for (const theme of themes) {
     await dialog.getByRole('button', { name: 'Delete note' }).focus();
     await page.keyboard.press('Enter');
     await expect(dialog).toBeHidden();
+    await expect(page.getByRole('heading', { level: 2, name: 'Notes', exact: true })).toBeFocused();
     await expect(panel).not.toContainText(BODY);
     await expect(panel.getByRole('listitem')).toHaveCount(1);
     await expect(panel).toContainText(SEEDED);
@@ -153,5 +154,6 @@ test("Hassan, granted Senior AI Engineer, reads the recruiter's note and has no 
   await expect(notes(page).getByRole('button', { name: 'Delete' })).toHaveCount(0);
   // Scenario Outline: the job he is not granted is the 403 page.
   await page.goto(`/app/candidates/${sara}?job=${qaId}`);
+  await expect(page.getByText('You do not have access to this. Ask your workspace admin.')).toBeVisible();
   await expect(page.locator('#content')).not.toContainText(SEEDED);
 });

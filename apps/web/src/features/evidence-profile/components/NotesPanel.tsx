@@ -70,7 +70,7 @@ export function NotesPanel({ view }: { view: NotesView }) {
                 className="flex flex-col gap-1 border-border not-first:mt-3 not-first:border-t not-first:pt-3"
               >
                 <span id={`${id}-${note.id}`} className="text-body font-semibold text-text">
-                  {note.authorName ?? tHistory('byUnknown')}{' '}
+                  {note.authorName ?? t('byUnknown')}{' '}
                   <span className="font-normal text-text-2 tabular-nums">
                     {tHistory('atTime', { at: new Date(note.at), timeZone })}
                   </span>

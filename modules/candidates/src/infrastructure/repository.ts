@@ -203,6 +203,21 @@ export function candidateStore(tx: Tx): CandidateStore & MergeStore {
         .set({ mergedIntoId: survivorId })
         .where(and(eq(person.workspaceId, workspaceId), eq(person.id, personId)));
     },
+    async moveNotes(workspaceId, fromId, toId) {
+      const moved = await tx
+        .update(note)
+        .set({ candidateId: toId })
+        .where(and(eq(note.workspaceId, workspaceId), eq(note.candidateId, fromId)))
+        .returning({ id: note.id });
+      return moved.map((m) => m.id);
+    },
+    async restoreNotes(workspaceId, noteIds, toId) {
+      if (noteIds.length === 0) return;
+      await tx
+        .update(note)
+        .set({ candidateId: toId })
+        .where(and(eq(note.workspaceId, workspaceId), inArray(note.id, noteIds)));
+    },
     async insertMerge(values) {
       await tx.insert(merge).values(values);
     },
