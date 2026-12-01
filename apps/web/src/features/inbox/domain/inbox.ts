@@ -26,6 +26,8 @@ export type InboxRow = {
   jobTitle: string;
   /** How many of the workspace's jobs they have a new application on. */
   jobs: number;
+  /** In several jobs, every application came with a CV and all of them are the same CV (AIV-P1-022). */
+  sameCv: boolean;
   /** The application on the job shown (the best fit), and every new application of theirs (AIV-P1-023). */
   applicationId: string;
   applicationIds: string[];
@@ -65,6 +67,12 @@ const latestOf = (dates: (Date | null)[]) => {
   return times.length > 0 ? new Date(Math.max(...times)) : null;
 };
 
+// Every application carries a CV hash, and there is only one hash among them all.
+const sameCv = (applications: NewApplication[]) => {
+  const hashes = applications.map((a) => new Set(a.arrivals.flatMap((r) => (r.cvHash ? [r.cvHash] : []))));
+  return hashes.every((h) => h.size > 0) && new Set(hashes.flatMap((h) => [...h])).size === 1;
+};
+
 const shown = (firstPasses: JobFirstPasses, candidateId: string): RowFirstPass => {
   if (firstPasses.status === 'awaiting_rubric') return { status: 'awaiting_rubric' };
   const found: FirstPass | undefined = firstPasses.firstPasses.find((f) => f.candidateId === candidateId);
@@ -100,6 +108,7 @@ export function toInbox(
         jobId: job.id,
         jobTitle: job.title,
         jobs: 0,
+        sameCv: false,
         applicationId: application.applicationId,
         applicationIds: [],
         firstPass: shown(job.firstPasses, application.personId),
@@ -126,6 +135,7 @@ export function toInbox(
         ...best,
         sources: [...new Set(arrivals.map((a) => a.source))],
         jobs: entries.length,
+        sameCv: entries.length > 1 && sameCv(entries.map((e) => e.application)),
         applicationIds: entries.map((e) => e.application.applicationId),
         firstPass,
         submittedAt,

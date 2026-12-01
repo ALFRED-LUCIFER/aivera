@@ -186,7 +186,8 @@ export type NewApplication = {
   personId: string;
   displayName: string | null;
   submittedToClientAt: Date | null;
-  arrivals: { source: Source; receivedAt: Date }[];
+  /** `cvHash`: the CV the arrival came with, compared only, never shown (AIV-P1-022). */
+  arrivals: { source: Source; receivedAt: Date; cvHash: string | null }[];
 };
 
 export function applicationUseCases({
@@ -234,6 +235,12 @@ export function applicationUseCases({
       fileIds: input.fileIds ?? [],
       links: input.links ?? [],
       githubLogin: input.githubLogin ?? null,
+      // Normalised as candidates normalises it, so two arrivals of one CV compare equal.
+      cvHash:
+        input.person.identifiers
+          .find((i) => i.type === 'cv_hash')
+          ?.value.trim()
+          .toLowerCase() ?? null,
       batchId,
     };
     await store.insertSource(source);
@@ -326,6 +333,7 @@ export function applicationUseCases({
         fileIds: [],
         links: [url],
         githubLogin: null,
+        cvHash: null,
         // shortcut: an application from before batches (AIV-P1-104) has none, so its new links are stored but not read; backfill a system batch if pilot data needs it.
         batchId: await store.batchOfApplication(ctx.workspaceId, applicationId),
       };

@@ -107,6 +107,8 @@ export type ApplicationSource = {
   links: string[];
   /** The GitHub login the candidate supplied, never one derived from their name, email or a repository owner. */
   githubLogin: string | null;
+  /** The CV's hash as the arrival identified the person by it (AIV-P1-022: the same CV sent to several jobs), or null. */
+  cvHash: string | null;
   /**
    * The confirmed batch a member added it in (AIV-P1-104); null for an arrival with none, which the worker never reads.
    * Links later added to an application inherit its batch.
@@ -137,7 +139,7 @@ export const wordingVersion = (key: string): string | null => WORDING_KEY.exec(k
  * Field names in this module's contract that hold candidate personal data (AGENTS.md 1.2), for the telemetry scrubber
  * (AIV-P0-018) to register. Never log them.
  */
-export const PERSONAL_DATA_FIELDS = ['links', 'githubLogin'] as const;
+export const PERSONAL_DATA_FIELDS = ['links', 'githubLogin', 'cvHash'] as const;
 
 const MESSAGES = {
   job_not_found: 'Job not found',
