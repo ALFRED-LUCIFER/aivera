@@ -206,6 +206,8 @@ describe('Scenario: Nothing is added until I confirm, then once', () => {
     const results = await Promise.allSettled([once(), once()]);
     await two.$client.end();
     expect(results.map((r) => r.status).toSorted()).toEqual(['fulfilled', 'rejected']);
+    const refused = results.find((r) => r.status === 'rejected');
+    expect(refused?.status === 'rejected' && refused.reason).toMatchObject({ code: 'batch_already_added' });
     expect(await count(sql`select count(*) as n from intake.application_source where batch_id = ${batchId}`)).toBe(2);
   });
 });

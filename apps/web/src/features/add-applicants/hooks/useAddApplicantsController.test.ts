@@ -320,7 +320,7 @@ describe('Scenario: Nothing is added until I confirm', () => {
   });
 });
 
-// SAFETY: mutation check: set only `failure` in the check's catch (no checkError) -> this test failed (checkCvs called again on the next render)
+// SAFETY: mutation check: set only `failure` in the check's catch (no checkError) -> this test failed (checking stayed true)
 it('a check that throws is shown once and not retried on the next render', async () => {
   const thrown = vi.fn(async () => Promise.reject(new TypeError('Failed to fetch')));
   const { result } = setup(undefined, undefined, thrown as never);
