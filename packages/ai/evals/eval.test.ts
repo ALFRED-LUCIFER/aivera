@@ -950,6 +950,32 @@ describe('Feature: AI eval harness with a golden set', () => {
       );
     });
 
+    // SAFETY: mutation check: dropped `|| error instanceof BudgetExceeded` from scoreCase's refusal handler -> this test failed
+    it('a refusal case that meets a spent budget is counted as not run, not as a wrong refusal', async () => {
+      const refusal = caseOf('interviews.mapSummary', 'maria-santos-refused-injection');
+      const reports = await liveRun([['interviews.mapSummary', [refusal]]], { 'interviews.mapSummary': 0 });
+      expect(reports[0]?.cases[0]?.error).toBe('BudgetExceeded');
+      expect(tokenTotals(reports)).toEqual({ total: 0, cap: 0, starved: 1 });
+    });
+
+    it('a live run still skips, with the same reasons, a task with no runner or served by an unreachable AI service', async () => {
+      const lines: string[] = [];
+      const reports = await runEval(
+        [
+          ['assistant.answer', golden.get('assistant.answer') ?? []],
+          ['evidence.firstPass', golden.get('evidence.firstPass') ?? []],
+        ],
+        [],
+        { provider, service: undefined, caps: liveTaskTokenCap },
+        (line) => lines.push(line),
+      );
+      expect(reports).toEqual([]);
+      expect(lines).toEqual([
+        'SKIP assistant.answer: served by the AI service and AI_SERVICE_URL is not set',
+        'SKIP evidence.firstPass: no prompt registered yet, so nothing to run live (the recorded answers still gate CI)',
+      ]);
+    });
+
     it('every task with a runner, and the judge, has its own live cap', () => {
       expect(Object.keys(liveTaskTokenCap).toSorted()).toEqual([...Object.keys(runners), 'evals.judge'].toSorted());
     });

@@ -3,6 +3,7 @@ import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 import {
   AiUnavailable,
+  BudgetExceeded,
   ContentFiltered,
   createAiClient,
   memoryTokenBudget,
@@ -408,11 +409,11 @@ async function scoreCase(
   const { statements: statementPaths, suggestions: suggestionPath } = taskThresholds[task] ?? { statements: [] };
   try {
     if (expected.contentFiltered) {
-      // AIV-P1-136: only the expected refusal passes; a stale recording keeps its own message.
+      // AIV-P1-136: only the expected refusal passes; a stale recording keeps its own message, a spent budget its name.
       const refusal = await answer(task, golden).then(
         () => undefined,
         (error: unknown) => {
-          if (error instanceof StaleRecording) throw error;
+          if (error instanceof StaleRecording || error instanceof BudgetExceeded) throw error;
           return error;
         },
       );
@@ -752,7 +753,7 @@ export async function evaluateJudge(cases: JudgeCase[], verdictOf: JudgeVerdict)
 }
 
 /** A live run (AIV-P1-211): the model, the AI service when it is reachable, and each task's cap (liveTaskTokenCap). */
-export type LiveRun = { provider: AiProvider; service: AiService | undefined; caps: Record<string, number> };
+type LiveRun = { provider: AiProvider; service: AiService | undefined; caps: Record<string, number> };
 
 /**
  * One task's live calls, its runner's and the judges' grading it, on a client with that task's own budget, so a task
