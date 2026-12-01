@@ -4,31 +4,49 @@ import {
   composeMessage,
   templateAsk,
   type Addressee,
+  type DraftPreview,
   type MessageText,
   type OpenOutcome,
+  type PreviewPerson,
   type RequestPreviewView,
 } from '../domain/request.ts';
 import * as clipboard from '../services/clipboard.ts';
 import * as actions from '../services/evidenceRequest.ts';
 
+/** Who a request is for: the candidate's person id and display name. */
+export type Candidate = { candidateId: string; name: Addressee['name'] };
+
 /**
- * "Request evidence" for one candidate on one job (AIV-P1-038): opening drafts the message and shows it as a preview;
+ * "Request evidence" for one candidate, or for several selected on the ranking (AIV-P1-036), on one job (AIV-P1-038):
+ * opening drafts the message and shows it as a preview;
  * an edit is saved on the draft when the field loses focus; Cancel closes it. Only the preview's Send sends, with the
  * message as shown and the follow-up choice (AIV-P1-039). With sending off, the same confirm creates the request and
  * shows its link and message once to copy; a copied-link request still waiting offers "Make a new link" (AIV-P1-204).
  */
 export function useEvidenceRequestController(
-  { candidateId, jobId, canSend, ...addressee }: { candidateId: string; jobId: string; canSend: boolean } & Addressee,
+  {
+    jobId,
+    jobTitle,
+    canSend,
+    onSent,
+  }: {
+    jobId: string;
+    jobTitle: string;
+    canSend: boolean;
+    /** After a confirmed send: the ranking clears its selection, as its other bulk actions do. */
+    onSent?: () => void;
+  },
   services: Pick<
     typeof actions,
     'openEvidenceRequest' | 'saveEvidenceRequestMessage' | 'sendEvidenceRequests' | 'reissueEvidenceRequestLink'
   > &
     typeof clipboard = { ...actions, ...clipboard },
-): RequestPreviewView & { onOpen: () => Promise<void> } {
+): RequestPreviewView & { onOpen: (candidates: Candidate[]) => Promise<void> } {
   const t = useTranslations('evidenceRequests.message');
   const format = useFormatter();
   const [status, setStatus] = useState<RequestPreviewView['status']>('idle');
   const [people, setPeople] = useState<RequestPreviewView['people']>([]);
+  const [skipped, setSkipped] = useState<RequestPreviewView['skipped']>([]);
   const [saved, setSaved] = useState<boolean | null>(null);
   const [opened, setOpened] = useState(0);
   const [followUp, setFollowUp] = useState(true);
@@ -44,6 +62,19 @@ export function useEvidenceRequestController(
   // A ref, not state: two presses in one tick both see the state from before, and would race for the same draft.
   const drafting = useRef(false);
   const text: MessageText = (key, values) => t(key, values);
+  const toPerson = (draft: DraftPreview, name: string | null): PreviewPerson => {
+    const message = composeMessage(text, (items, type) => format.list(items, { type }), { name, jobTitle }, draft);
+    kept.current.set(draft.requestId, message);
+    return {
+      requestId: draft.requestId,
+      name,
+      message,
+      source: draft.saved !== null ? 'saved' : draft.drafted ? 'model' : 'template',
+      competencies: draft.claims.length,
+      // As the server checks it: a saved edit may still hold the template's ask (only its greeting changed).
+      templateAsk: draft.drafted ? null : templateAsk(text, jobTitle, draft.claims),
+    };
+  };
   const showLink = ({ path, message }: { path: string; message: string }) => {
     setCopied(null);
     setLink({ url: services.absoluteUrl(path), message });
@@ -54,6 +85,7 @@ export function useEvidenceRequestController(
     jobId,
     status,
     people,
+    skipped,
     saved,
     opened,
     canSend,
@@ -61,7 +93,7 @@ export function useEvidenceRequestController(
     sendError,
     link,
     copied,
-    async onOpen() {
+    async onOpen(candidates) {
       if (drafting.current) return;
       drafting.current = true;
       setStatus('drafting');
@@ -71,42 +103,45 @@ export function useEvidenceRequestController(
       setLink(null);
       setOpened((n) => n + 1);
       const at = ++current.current;
-      const outcome = await services
-        .openEvidenceRequest({ candidateId, jobId })
-        .catch((): OpenOutcome => ({ status: 'failed' }))
-        .finally(() => {
-          drafting.current = false;
-        });
+      setSkipped([]);
+      // One draft per candidate. shortcut: one server action per person, which the router runs one after another, each
+      // maybe waiting on the model; the ranking caps a bulk request at MAX_REQUEST. Move to one batch action, or a
+      // worker, if recruiters need more at a time.
+      const outcomes = await Promise.all(
+        candidates.map(({ candidateId }) =>
+          services.openEvidenceRequest({ candidateId, jobId }).catch((): OpenOutcome => ({ status: 'failed' })),
+        ),
+      ).finally(() => {
+        // Only the current opening releases the guard: one cancelled earlier must not free a newer one still drafting.
+        if (at === current.current) drafting.current = false;
+      });
       if (at !== current.current) return;
+      const [outcome] = outcomes;
+      if (!outcome) return setStatus('idle');
+      if (candidates.length > 1) {
+        // Several: the preview holds each ready draft; anyone else is left out, and the preview names them and why.
+        const ready = outcomes.flatMap((o, i) =>
+          o.status === 'ready' ? [toPerson(o.draft, candidates[i]?.name ?? null)] : [],
+        );
+        if (ready.length === 0) return setStatus(outcomes.some((o) => o.status === 'failed') ? 'failed' : 'nothing');
+        setSkipped(
+          outcomes.flatMap((o, i) =>
+            o.status === 'ready' ? [] : [{ name: candidates[i]?.name ?? null, outcome: o.status }],
+          ),
+        );
+        setPeople(ready);
+        return setStatus('ready');
+      }
+      const name = candidates[0]?.name ?? null;
       if (outcome.status === 'linkSent') {
         setLinkRequestId(outcome.requestId);
         // Who the new link is for: its preview and panel name them.
         setPeople([
-          {
-            requestId: outcome.requestId,
-            name: addressee.name,
-            message: '',
-            source: 'saved',
-            competencies: 0,
-            templateAsk: null,
-          },
+          { requestId: outcome.requestId, name, message: '', source: 'saved', competencies: 0, templateAsk: null },
         ]);
       }
       if (outcome.status !== 'ready') return setStatus(outcome.status);
-      const { draft } = outcome;
-      const message = composeMessage(text, (items, type) => format.list(items, { type }), addressee, draft);
-      kept.current.set(draft.requestId, message);
-      setPeople([
-        {
-          requestId: draft.requestId,
-          name: addressee.name,
-          message,
-          source: draft.saved !== null ? 'saved' : draft.drafted ? 'model' : 'template',
-          competencies: draft.claims.length,
-          // As the server checks it: a saved edit may still hold the template's ask (only its greeting changed).
-          templateAsk: draft.drafted ? null : templateAsk(text, addressee.jobTitle, draft.claims),
-        },
-      ]);
+      setPeople([toPerson(outcome.draft, name)]);
       setStatus('ready');
     },
     onMessageChange: (requestId, message) =>
@@ -125,7 +160,10 @@ export function useEvidenceRequestController(
       const outcome = await services
         .sendEvidenceRequests({ requests, followUp })
         .catch(() => ({ status: 'failed' as const }));
-      if (outcome.status === 'sent') return setStatus('sent');
+      if (outcome.status === 'sent') {
+        onSent?.();
+        return setStatus('sent');
+      }
       if (outcome.status === 'linked') return showLink(outcome);
       setSendError(outcome.status);
       // The preview shows why, and Send can be pressed again.
@@ -150,6 +188,8 @@ export function useEvidenceRequestController(
     },
     onCancel() {
       current.current++;
+      // A draft still on its way is dropped when it lands, so the next press may open again at once.
+      drafting.current = false;
       setLink(null);
       setStatus('idle');
     },

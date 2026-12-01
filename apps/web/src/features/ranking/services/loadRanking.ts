@@ -133,7 +133,20 @@ export async function loadRanking(jobId: string): Promise<RankingData | 'notFoun
       const bulkActions = bulkActionsFor(ctx.role, enabledFlags());
       const cvs = await cvsOf(ctx, { jobId, rubricApproved: ranking.status !== 'awaiting_rubric' }, applicants);
       // "Re-assess" on a scored row, as evidence's `reassess` authorises (AGENTS.md 1.3).
-      const base = { applicants, ranking, duplicates, bulkActions, interviews, cvs, mayReassess: mayAct(ctx) };
+      // The title an evidence request's message names, for members who may request evidence (AIV-P1-036).
+      const jobTitle = bulkActions.includes('requestEvidence')
+        ? (await getJobs().getJob(ctx, jobId))?.title
+        : undefined;
+      const base = {
+        applicants,
+        ranking,
+        duplicates,
+        bulkActions,
+        interviews,
+        cvs,
+        mayReassess: mayAct(ctx),
+        jobTitle,
+      };
       if (ranking.status === 'awaiting_rubric') return { ...base, names: new Map<string, string>() };
       // Read only after listRanking authorised the job. The ranking is on the approved version; names from another
       // version are never shown against it.
@@ -151,7 +164,8 @@ export async function loadRanking(jobId: string): Promise<RankingData | 'notFoun
       return { ...base, ranking, names, packs };
     });
     if (!result) return null;
-    const { applicants, ranking, names, duplicates, bulkActions, interviews, cvs, mayReassess } = result.value;
+    const { applicants, ranking, names, duplicates, bulkActions, interviews, cvs, mayReassess, jobTitle } =
+      result.value;
     const packs = 'packs' in result.value ? result.value.packs : [];
     const inPack = new Set(packs.flatMap((p) => p.candidateIds));
     const ranked = ranking.status === 'ranked' ? ranking.rows : [];
@@ -178,6 +192,7 @@ export async function loadRanking(jobId: string): Promise<RankingData | 'notFoun
       }),
       bulkActions,
       ...(bulkActions.includes('addToPack') && { packs }),
+      ...(jobTitle !== undefined && { jobTitle }),
     };
   } catch (error) {
     if (error instanceof IntakeError || error instanceof ForbiddenError) return 'notFound';

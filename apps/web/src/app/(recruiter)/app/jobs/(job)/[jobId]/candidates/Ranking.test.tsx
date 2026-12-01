@@ -17,6 +17,8 @@ const fake = vi.hoisted(() => ({
   merge: vi.fn(),
   choose: vi.fn(),
   pack: vi.fn(),
+  openRequest: vi.fn(),
+  sendRequests: vi.fn(),
   undo: vi.fn(),
   refresh: vi.fn(),
   retry: vi.fn(),
@@ -44,6 +46,12 @@ vi.mock('@/features/ranking/services/mergeDuplicates.ts', () => ({ mergeDuplicat
 vi.mock('@/features/ranking/services/chooseForInterview.ts', () => ({ chooseForInterview: fake.choose }));
 vi.mock('@/features/ranking/services/addToDecisionPack.ts', () => ({ addToDecisionPack: fake.pack }));
 vi.mock('@/features/evidence-profile/services/retryCv.ts', () => ({ retryCv: fake.retry }));
+vi.mock('@/features/evidence-requests/services/evidenceRequest.ts', () => ({
+  openEvidenceRequest: fake.openRequest,
+  sendEvidenceRequests: fake.sendRequests,
+  saveEvidenceRequestMessage: vi.fn(),
+  reissueEvidenceRequestLink: vi.fn(),
+}));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -110,7 +118,7 @@ const six = [
 const showRanking = (rows: CandidateRow[], awaitingRubric = false, bulkActions: BulkActionId[] = []) =>
   render(
     <IntlProvider {...intl}>
-      <Ranking jobId={JOB} awaitingRubric={awaitingRubric} rows={rows} bulkActions={bulkActions} />
+      <Ranking canSendEvidence jobId={JOB} awaitingRubric={awaitingRubric} rows={rows} bulkActions={bulkActions} />
     </IntlProvider>,
   );
 const show = (view: RankingTableView) =>
@@ -556,6 +564,115 @@ describe('Scenario: Interviewers cannot act in bulk (AIV-P1-036)', () => {
   });
 });
 
+// AIV-P1-036 with AIV-P1-038/039: the shared evidence request preview for the selection. The server actions are faked;
+// the send's authorisation, outbox and audit are in features/evidence-requests/services/evidenceRequest.test.ts.
+const requestable = (canSendEvidence = true, rows = nine) =>
+  render(
+    <IntlProvider {...intl}>
+      <Ranking
+        canSendEvidence={canSendEvidence}
+        jobId={JOB}
+        jobTitle="Senior AI Engineer"
+        awaitingRubric={false}
+        rows={rows}
+        bulkActions={['requestEvidence', 'addToPack']}
+      />
+    </IntlProvider>,
+  );
+const drafted = ({ candidateId }: { candidateId: string }) =>
+  Promise.resolve({
+    status: 'ready',
+    draft: {
+      requestId: `r-${candidateId}`,
+      saved: null,
+      claims: ['Cut the cost per request by 40%.'],
+      drafted: { phrases: ['the cost-per-request reduction'], examples: ['a dashboard export'] },
+      listedProfile: false,
+    },
+  });
+
+describe('Scenario: Request evidence previews first (AIV-P1-036)', () => {
+  // SAFETY: mutation check: called onSend from the bar's onPreview -> this test failed (sent before the confirm)
+  it('three selected open "Preview: evidence request to 3 people", "Not sent yet"; only "Send 3 requests" sends', async () => {
+    fake.openRequest.mockImplementation(drafted);
+    fake.sendRequests.mockResolvedValue({ status: 'sent', count: 3 });
+    requestable();
+    for (const name of ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori']) await pick(name);
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Request evidence' }));
+    const card = await screen.findByRole('region', { name: 'Preview: evidence request to 3 people' });
+    expect(within(card).getByText('Not sent yet')).toBeTruthy();
+    // One draft per selected person, by person id: the drafts are theirs, not the application's.
+    expect(fake.openRequest.mock.calls.map(([input]) => input.candidateId).toSorted()).toEqual(['p1', 'p2', 'p3']);
+    expect(fake.sendRequests).not.toHaveBeenCalled();
+    await userEvent.click(within(card).getByRole('button', { name: 'Send 3 requests' }));
+    expect(fake.sendRequests).toHaveBeenCalledExactlyOnceWith({
+      requests: ['r-p1', 'r-p2', 'r-p3'].map((requestId) => expect.objectContaining({ requestId })),
+      followUp: true,
+    });
+    expect(await screen.findByText('3 evidence requests sent. Nothing else changed.')).toBeTruthy();
+    // As after the other bulk actions, the rows just sent to are no longer selected.
+    expect(screen.queryByRole('region', { name: 'Bulk actions' })).toBeNull();
+  });
+
+  it('someone the preview leaves out is named with why; a failed draft is not "nothing to ask"', async () => {
+    fake.openRequest.mockImplementation(({ candidateId }: { candidateId: string }) =>
+      candidateId === 'p2'
+        ? Promise.resolve({ status: 'alreadySent' })
+        : candidateId === 'p3'
+          ? Promise.reject(new Error('offline'))
+          : drafted({ candidateId }),
+    );
+    requestable();
+    for (const name of ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori']) await pick(name);
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Request evidence' }));
+    const card = await screen.findByRole('region', { name: 'Preview: evidence request to Sara Al Qahtani' });
+    expect(card.textContent).toContain(
+      'Not included: Arjun Menon (asked already) and Huda Al Mansoori (the request could not be drafted).',
+    );
+  });
+
+  it('past ten selected, "Request evidence" is disabled with its reason', async () => {
+    // Eighteen rows: the cast twice, each copy its own application and person.
+    requestable(true, [...nine, ...nine.map((row) => ({ ...row, id: `${row.id}b`, personId: `${row.personId}b` }))]);
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 18' }));
+    await userEvent.click(within(table()).getByRole('checkbox', { name: 'Select all 18 shown' }));
+    const button = within(bar()).getByRole<HTMLButtonElement>('button', {
+      name: 'Request evidence from up to 10 at a time',
+    });
+    expect(button.disabled).toBe(true);
+    await userEvent.click(button);
+    expect(fake.openRequest).not.toHaveBeenCalled();
+  });
+
+  it('Cancel sends nothing, and opening another preview closes this one', async () => {
+    fake.openRequest.mockImplementation(drafted);
+    requestable();
+    for (const name of ['Sara Al Qahtani', 'Arjun Menon']) await pick(name);
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Request evidence' }));
+    await screen.findByRole('region', { name: 'Preview: evidence request to 2 people' });
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Add to decision pack' }));
+    expect(screen.queryByRole('region', { name: 'Preview: evidence request to 2 people' })).toBeNull();
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Request evidence' }));
+    await userEvent.click(
+      within(await screen.findByRole('region', { name: /^Preview: evidence request/ })).getByRole('button', {
+        name: 'Cancel',
+      }),
+    );
+    expect(screen.queryByRole('region', { name: /^Preview: evidence request/ })).toBeNull();
+    expect(fake.sendRequests).not.toHaveBeenCalled();
+  });
+
+  it('with sending off (the pilot) the bulk send stays disabled and says nothing leaves Credalent', async () => {
+    fake.openRequest.mockImplementation(drafted);
+    requestable(false);
+    for (const name of ['Sara Al Qahtani', 'Arjun Menon']) await pick(name);
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Request evidence' }));
+    const card = await screen.findByRole('region', { name: 'Preview: evidence request to 2 people' });
+    expect(within(card).getByRole<HTMLButtonElement>('button', { name: 'Send 2 requests' }).disabled).toBe(true);
+    expect(card.textContent).toContain('nothing leaves Credalent');
+  });
+});
+
 // AIV-P1-114: a recruiter chooses who to interview, after a preview. The server action is faked: these tests check what
 // is shown and sent; the stage, interview and audit writes are in tests/integration/src/choose-for-interview.test.ts.
 const choosable = (rows = nine) => showRanking(rows, false, ['chooseForInterview']);
@@ -706,6 +823,7 @@ const packable = (
   render(
     <IntlProvider {...intl}>
       <Ranking
+        canSendEvidence
         jobId={JOB}
         awaitingRubric={false}
         rows={rows.map((row) => ({ ...row, id: uid(row.id) }))}
@@ -965,7 +1083,7 @@ describe('Feature: CV reading status (AIV-P1-165 §7)', () => {
       };
       view.rerender(
         <IntlProvider {...intl}>
-          <Ranking jobId={JOB} awaitingRubric={false} rows={[after]} bulkActions={[]} />
+          <Ranking canSendEvidence jobId={JOB} awaitingRubric={false} rows={[after]} bulkActions={[]} />
         </IntlProvider>,
       );
       expect(screen.queryByText(/^Assessing the evidence again/)).toBeNull();

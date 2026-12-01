@@ -140,6 +140,16 @@ function Card({ view }: { view: RequestPreviewView }) {
           />
         ))}
       </ul>
+      {view.skipped.length > 0 && (
+        <p className="mt-3 text-meta text-text-2">
+          {t('skipped', {
+            people: format.list(
+              view.skipped.map(({ name, outcome }) => t('skippedPerson', { name: name ?? t('unnamed'), outcome })),
+              { type: 'conjunction' },
+            ),
+          })}
+        </p>
+      )}
       {view.canSend && (
         <Checkbox
           className="mt-3"

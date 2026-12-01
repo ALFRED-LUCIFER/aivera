@@ -2453,6 +2453,8 @@
       "previewNote": "Bulk actions always show a preview first.",
       "choose": "Choose for interview",
       "pack": "Add to decision pack",
+      "request": "Request evidence",
+      "requestTooMany": "Request evidence from up to {max} at a time",
       "selectAll": "Select all {count} shown",
       "selectRow": "Select {name}",
       "compare": {
@@ -2973,6 +2975,8 @@
     "template": "Message",
     "templateNote": "Credalent could not draft this message, so it lists the open claims as they were recorded. Rewrite them in your own words: it cannot be sent as it stands.",
     "messageTo": "Message to {name}",
+    "skipped": "Not included: {people}.",
+    "skippedPerson": "{name} ({outcome, select, nothing {nothing rests on a claim} alreadySent {asked already} linkSent {asked already, by a copied link} other {the request could not be drafted}})",
     "consequenceOne": "Sends by email, with replies to you. Covers the {count, plural, one {competency that rests on a claim} other {# competencies that rest on claims}}. The candidate sees only this message.",
     "consequenceMany": "{names} each get a message naming only their own open claims, with a link to a two-minute upload page.",
     "followUp": "Follow up automatically after 2 days, at most twice",

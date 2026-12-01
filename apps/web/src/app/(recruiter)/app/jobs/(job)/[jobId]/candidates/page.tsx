@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { loadRanking } from '@/features/ranking/services/loadRanking.ts';
+import { outboundOn } from '@/server/notifications';
 import { jobPageMetadata } from '../metadata.ts';
 import { Ranking } from './Ranking.tsx';
 
@@ -13,5 +14,6 @@ export default async function CandidatesPage({ params }: PageProps<'/app/jobs/[j
   // No workspace: the recruiter layout shows the create-workspace page instead.
   if (!ranking) return null;
   if (ranking === 'notFound') notFound();
-  return <Ranking {...ranking} />;
+  // Off (the pilot), one selected request is created by copied link and a bulk send is refused (AIV-P1-204).
+  return <Ranking {...ranking} canSendEvidence={outboundOn()} />;
 }

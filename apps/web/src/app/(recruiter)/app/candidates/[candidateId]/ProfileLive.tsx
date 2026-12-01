@@ -74,13 +74,7 @@ export function ProfileLive({
   const start = useStartController();
   const feedback = useFeedbackController();
   const rename = useNameController({ candidateId, jobId }, profile.name ?? '');
-  const request = useEvidenceRequestController({
-    candidateId,
-    jobId,
-    name: profile.name,
-    jobTitle: profile.jobTitle,
-    canSend: canSendEvidence,
-  });
+  const request = useEvidenceRequestController({ jobId, jobTitle: profile.jobTitle, canSend: canSendEvidence });
   const open = next.primary === 'choose' ? choose.onPreview : pack.onPreview;
   const { row, interview } = next;
   return (
@@ -102,7 +96,9 @@ export function ProfileLive({
             : { kind: 'open', href: scorecardHref(interview.interviewId) }),
         previous: next.previous,
         next: next.next,
-        requestEvidence: profile.canRequestEvidence ? request.onOpen : null,
+        requestEvidence: profile.canRequestEvidence
+          ? () => request.onOpen([{ candidateId, name: profile.name }])
+          : null,
       }}
       banner={
         <>

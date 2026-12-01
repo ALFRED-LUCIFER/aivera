@@ -15,14 +15,19 @@ const on = new Set(['compare']);
 describe('bulkActionsFor', () => {
   // SAFETY: mutation check: dropped the role test from bulkActionsFor -> this test failed (an interviewer got 'compare')
   it('offers bulk actions to admins and recruiters only: interviewers and hiring owners get none', () => {
-    expect(bulkActionsFor('admin', on)).toEqual(['compare', 'chooseForInterview', 'addToPack']);
-    expect(bulkActionsFor('recruiter', on)).toEqual(['compare', 'chooseForInterview', 'addToPack']);
+    expect(bulkActionsFor('admin', on)).toEqual(['compare', 'chooseForInterview', 'addToPack', 'requestEvidence']);
+    expect(bulkActionsFor('recruiter', on)).toEqual(['compare', 'chooseForInterview', 'addToPack', 'requestEvidence']);
     expect(bulkActionsFor('interviewer', on)).toEqual([]);
     expect(bulkActionsFor('hiring_owner', on)).toEqual([]);
   });
 
   it('offers Compare with no flag on, now the comparison page exists (AIV-P1-047)', () => {
-    expect(bulkActionsFor('recruiter', new Set())).toEqual(['compare', 'chooseForInterview', 'addToPack']);
+    expect(bulkActionsFor('recruiter', new Set())).toEqual([
+      'compare',
+      'chooseForInterview',
+      'addToPack',
+      'requestEvidence',
+    ]);
   });
 });
 

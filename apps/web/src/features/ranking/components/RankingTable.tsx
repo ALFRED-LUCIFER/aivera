@@ -41,7 +41,7 @@ import {
 import { chosenOrDecided, type ChooseView } from '../domain/choose.ts';
 import { packHref, type PackView } from '../domain/pack.ts';
 import { MAX_COMPARE, MIN_COMPARE } from '@/features/compare/domain/compare.ts';
-import type { CompareState } from '../domain/selection.ts';
+import { MAX_REQUEST, type CompareState } from '../domain/selection.ts';
 import { AddToPack } from './AddToPack.tsx';
 import { ChooseForInterview } from './ChooseForInterview.tsx';
 import { DuplicateActions } from './DuplicateActions.tsx';
@@ -58,9 +58,10 @@ import { StageLine } from './StageLine.tsx';
 // - Compare takes 2 to 10 selected candidates, not the artboard's 3 (AIV-P1-047, owner decision 26 Nov 2026); outside
 //   that, the disabled Compare button reads its reason ("Choose 2 or more to compare"), as a disabled Button does;
 // - the bar has "Choose for interview" (AIV-P1-114, deviations in ChooseForInterview.tsx), "Add to decision pack"
-//   (AIV-P2-010, deviations in AddToPack.tsx) and "Compare", which opens the comparison page (AIV-P1-047).
-//   "Request evidence" and its preview are AIV-P1-038 and AIV-P1-039 (#102,
-//   #103), "Message" waits for Message candidates: each ticket adds its button (domain/selection.ts);
+//   (AIV-P2-010, deviations in AddToPack.tsx), "Request evidence" (the shared evidence request preview, AIV-P1-038/039,
+//   deviations in EvidenceRequestPreview.tsx) and "Compare", which opens the comparison page (AIV-P1-047); "Message"
+//   waits for Message candidates. The buttons keep the order they were added in, not the artboard's. Request evidence
+//   takes up to 10 at a time (MAX_REQUEST), and past that reads its reason, as Compare does;
 // - no "Compare 3 selected" primary button beside "Add candidates": the job header is shared by every job page
 //   (AIV-P1-011), and the bar's Compare does the same;
 // - only admins and recruiters select: interviewers and hiring owners get no checkboxes (the server decides);
@@ -145,7 +146,14 @@ export type RankingTableView =
 type ColumnId = keyof Messages['ranking']['columns'];
 
 /** What a bulk action hands the bar's onPreview: which action, and the ids it acts on. */
-type BulkPreview = { action: 'choose' | 'pack' | 'compare'; ids: readonly string[] };
+type BulkPreview = { action: 'choose' | 'pack' | 'request' | 'compare'; ids: readonly string[] };
+
+/** "Request evidence" (AIV-P1-038/039): opens its preview for the selected applications; the app renders the preview. */
+export type RequestEvidenceView = {
+  onPreview: (applicationIds: readonly string[]) => void;
+  onCancel: () => void;
+  preview: ReactNode;
+};
 
 // A row not yet scored says where its CV is once, in the score cell; its other cells stay empty (AIV-P1-165 §9).
 const scored = (render: (score: CandidateScore) => ReactNode) => (row: CandidateRow) =>
@@ -180,12 +188,14 @@ export function RankingTable({
   duplicates,
   choose,
   pack,
+  request,
   retry,
 }: {
   view: RankingTableView;
   duplicates?: DuplicatesView;
   choose?: ChooseView | undefined;
   pack?: PackView | undefined;
+  request?: RequestEvidenceView | undefined;
   /** "Try again" on a CV that could not be read or assessed (AIV-P1-134); a row offers it only when the server allows. */
   retry?: CvRetryView | undefined;
 }) {
@@ -241,6 +251,7 @@ export function RankingTable({
         </SuccessBanner>
       )}
       {pack && <AddToPack view={pack} />}
+      {request?.preview}
       {selection && (
         <BulkActionBar<BulkPreview>
           label={t('bulk.label')}
@@ -267,6 +278,19 @@ export function RankingTable({
                   },
                 ]
               : []),
+            ...(request
+              ? [
+                  {
+                    id: 'requestEvidence',
+                    label:
+                      selection.selectedIds.length > MAX_REQUEST
+                        ? t('bulk.requestTooMany', { max: MAX_REQUEST })
+                        : t('bulk.request'),
+                    disabled: selection.selectedIds.length > MAX_REQUEST,
+                    preview: (ids: readonly string[]) => ({ action: 'request' as const, ids }),
+                  },
+                ]
+              : []),
             ...(selection.compare
               ? [
                   {
@@ -282,8 +306,10 @@ export function RankingTable({
           // one at a time, so the view never has two Confirm buttons (AGENTS.md 4: one primary button per view).
           onPreview={({ action, ids }) => {
             if (action === 'compare') return selection.onCompare();
-            (action === 'choose' ? pack : choose)?.onCancel();
-            (action === 'choose' ? choose : pack)?.onPreview(ids);
+            const previews = { choose, pack, request };
+            for (const other of ['choose', 'pack', 'request'] as const)
+              if (other !== action) previews[other]?.onCancel();
+            previews[action]?.onPreview(ids);
           }}
         />
       )}

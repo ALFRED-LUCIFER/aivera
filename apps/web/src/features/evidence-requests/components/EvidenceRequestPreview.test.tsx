@@ -28,6 +28,7 @@ const view = (people: PreviewPerson[], over: Partial<RequestPreviewView> = {}): 
   jobId: 'job-sae',
   status: 'ready',
   people,
+  skipped: [],
   saved: null,
   opened: 1,
   canSend: true,
