@@ -7,7 +7,7 @@
   {
     "title": "Fallback rate per task (a template shown in place of the AI answer), last 24 hours · observed",
     "source": "appInsights",
-    "kql": "dependencies | where name startswith \"ai structured \" or name startswith \"ai fallback \" | summarize calls = sumif(itemCount, name startswith \"ai structured \"), fallbacks = sumif(itemCount, name startswith \"ai fallback \") by task = tostring(customDimensions[\"credalent.ai.task\"]) | extend fallback_percent = round(100.0 * fallbacks / calls, 1) | order by fallbacks desc"
+    "kql": "dependencies | where name startswith \"ai structured \" or name startswith \"ai fallback \" | summarize calls = sumif(itemCount, name startswith \"ai structured \"), fallbacks = sumif(itemCount, name startswith \"ai fallback \") by task = tostring(customDimensions[\"credalent.ai.task\"]) | extend fallback_percent = iff(calls == 0, real(null), round(100.0 * fallbacks / calls, 1)) | order by fallbacks desc"
   },
   {
     "title": "AI tokens and cost per workspace and job id, this UTC day (map an id in the operator console) · observed",

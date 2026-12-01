@@ -31,7 +31,7 @@ import { annotateSpan, log, withSpan } from '@credalent/observability';
 import { eq, sql } from 'drizzle-orm';
 import { budgetResetAt } from './domain/budget.ts';
 import { followUpPolicy } from './domain/request.ts';
-import { cvParseUseCases, parseCv, type CvPorts, type ParsePorts } from './application/cvParse.ts';
+import { cvParseUseCases, parseCv, parseOutcome, type CvPorts, type ParsePorts } from './application/cvParse.ts';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { documentReadUseCases, readDocument, type DocumentPorts, type ReadPorts } from './application/documentRead.ts';
 import { evidenceUseCases, type Ports } from './application/evidence.ts';
@@ -808,11 +808,12 @@ export function createEvidenceMappingHandlers(config: {
     readStoreFor: repositoryReadStore,
     mappingStoreFor: mappingStore,
     approvedRubric: config.approvedRubric,
-    mapToCompetencies: async (workspaceId, competencies, sources) => {
+    mapToCompetencies: async (workspaceId, jobId, competencies, sources) => {
       let uncited = 0;
       const { links, changes } = await config.ai.generateStructured({
         ...mapToCompetencyRequest(competencies, sources),
         workspaceId,
+        jobId,
         identifiers,
         onDropped: (count) => (uncited = count),
       });
@@ -974,7 +975,7 @@ const tracedRead =
         result = await run();
       } catch (error) {
         // A thrown read is a failed one, on every delivery, for the parse failure rate (AIV-P1-125).
-        annotateSpan({ 'credalent.evidence.parse_outcome': 'failed' });
+        parseOutcome('failed');
         const status = (error as { status?: unknown }).status;
         const fields = {
           'evidence.source_id': sourceId,

@@ -36,9 +36,12 @@ export class UnknownAiTask extends Error {
 export class AiUnavailable extends Error {
   override name = 'AiUnavailable';
   readonly transient: boolean;
+  /** A fixed phrase (`circuit open`, `timeout`, `http 503`), never provider text. */
+  readonly reason: string;
   constructor(task: string, reason: string, transient = false) {
     super(`AI task ${task} unavailable: ${reason}`);
     this.transient = transient;
+    this.reason = reason;
   }
 }
 
@@ -137,7 +140,7 @@ const failedCallOutcome = (error: unknown): AiOutcome =>
     ? 'budget_exceeded'
     : error instanceof ContentFiltered
       ? 'content_filtered'
-      : error instanceof AiUnavailable && error.message.endsWith('circuit open')
+      : error instanceof AiUnavailable && error.reason === 'circuit open'
         ? 'circuit_open'
         : 'unavailable';
 
@@ -344,6 +347,9 @@ export function createAiClient(options: {
       /** The caller's prompt id and version, `jobs.draftCompetencies@1`; it goes on telemetry, so never free text. */
       promptVersion: string;
       /** The job the call is for, when it has one (an opaque id on telemetry, for cost per job; AIV-P1-125). */
+      // shortcut: passed by explainRanking, suggestQuestions, compareTradeoffs and mapToCompetency only; firstPass,
+      // draftRequest, parseCv, the decisions pack summary and the interviews summary map carry workspace.id alone, their
+      // ports have no job id yet. Thread it through when cost per job must count them (AIV-P1-126 or later).
       jobId?: string;
       /** The published catalogue version the prompt carries as data (ADR-013 point 12); it goes on telemetry beside promptVersion. */
       catalogueVersion?: number;
@@ -373,10 +379,16 @@ export function createAiClient(options: {
       // Fails closed before any request or budget read, so a new candidate-source task cannot skip the replacer.
       if (!identifiers && sources.some((source) => source.kind !== 'job_description'))
         throw new MissingIdentifiers(task);
+      const template = `${input.promptVersion}+${CITATION_RULES_VERSION}+${UNTRUSTED_CONTENT_RULES_VERSION}+${RETRY_RULES_VERSION}${input.catalogueVersion !== undefined ? `+catalogue@${input.catalogueVersion}` : ''}`;
       // Counted on a span of its own: nothing is sent, so nothing else records the call (AIV-P1-125).
       if (!withinSourceCaps(sources))
         return withSpan(`ai structured ${task}`, async () => {
-          annotateSpan({ 'credalent.ai.task': task, 'workspace.id': input.workspaceId });
+          annotateSpan({
+            'credalent.ai.task': task,
+            'credalent.ai.template_version': template,
+            'credalent.ai.deployment': settings.deployment,
+            'workspace.id': input.workspaceId,
+          });
           outcome('source_too_long');
           throw new SourceTooLong(task);
         });
@@ -393,7 +405,6 @@ export function createAiClient(options: {
       const full = `${prompt}\n\nSources:\n${formatSources((redaction?.sources ?? sources).slice(0, sources.length))}`;
       // The model is given the schema; we parse its text ourselves, so a mismatch and an uncited answer are told apart.
       const output = { ...Output.object({ schema }), parseCompleteOutput: async ({ text }: { text: string }) => text };
-      const template = `${input.promptVersion}+${CITATION_RULES_VERSION}+${UNTRUSTED_CONTENT_RULES_VERSION}+${RETRY_RULES_VERSION}${input.catalogueVersion !== undefined ? `+catalogue@${input.catalogueVersion}` : ''}`;
       return withSpan(`ai structured ${task}`, async () => {
         annotateSpan({
           'credalent.ai.task': task,

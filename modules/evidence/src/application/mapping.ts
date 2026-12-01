@@ -109,6 +109,7 @@ export type MappingPorts = Pick<Ports, 'storeFor' | 'newId' | 'now'> & {
    */
   mapToCompetencies(
     workspaceId: string,
+    jobId: string,
     competencies: { id: string; name: string; evidenceExpected: string }[],
     sources: { id: string; kind: (typeof AI_KIND)[SourceKind]; text: string }[],
   ): Promise<{ links: ModelLink[]; changes: { competencyId: string; text: string }[]; uncited: number }>;
@@ -280,7 +281,7 @@ export async function mapEvidence(
   const mapSources: MapSource[] = [];
   const originSources: OriginSource[] = [];
   const { logins, pulls } = await reads.pullRequestOrigins(workspaceId, candidateId);
-  const aiSources: Parameters<MappingPorts['mapToCompetencies']>[2] = [];
+  const aiSources: Parameters<MappingPorts['mapToCompetencies']>[3] = [];
   const synthetic = new Map<string, boolean>();
   for (const [sourceId, own] of bySource) {
     const { source } = own[0] as EvidenceItemView;
@@ -316,7 +317,7 @@ export async function mapEvidence(
 
   const { sent, tooLong } = fitSources(aiSources);
   const answer = sent.length
-    ? await ports.mapToCompetencies(workspaceId, rubric.competencies, sent)
+    ? await ports.mapToCompetencies(workspaceId, jobId, rubric.competencies, sent)
     : { links: [], changes: [], uncited: 0 };
   const competencyIds = rubric.competencies.map((c) => c.id);
   const mapGrades: MapGrade[] = grades.map((g) => ({ ...g, sourceId: g.repositorySourceId }));

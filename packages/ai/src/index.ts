@@ -11,7 +11,6 @@ export {
   SourceTooLong,
   UnknownAiTask,
   type AiClient,
-  type AiOutcome,
   type TokenBudgetStore,
 } from './client.ts';
 export {

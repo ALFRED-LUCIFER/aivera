@@ -316,14 +316,14 @@ export type ParsePorts = Pick<CvPorts, 'cvStoreFor' | 'newId' | 'now'> &
     ): Promise<void>;
   };
 
-/**
- * Answers a redelivery cannot change: the source shows "Could not be read automatically" (or, for the content filter,
- * that a person should read it) and the message completes.
- */
 /** How one CV parse or document read ended, on its span (AIV-P1-125): a listed word, never the file or its text. */
 export const parseOutcome = (outcome: ListedValue<'credalent.evidence.parse_outcome'>) =>
   annotateSpan({ 'credalent.evidence.parse_outcome': outcome });
 
+/**
+ * Answers a redelivery cannot change: the source shows "Could not be read automatically" (or, for the content filter,
+ * that a person should read it) and the message completes.
+ */
 // A CV over the source cap (AIV-P2-062) is one: never truncated, it is not read automatically.
 const PERMANENT_AI_FAILURES = [SchemaMismatch, UncitedOutput, InvalidCitation, SourceTooLong, ContentFiltered];
 

@@ -484,7 +484,11 @@ describe('Rule 1.6 wording is enforced in code, not only asked of the model', ()
     ['a claim checked', say('{claimNames} have been checked.')],
   ])('drops a statement saying %s, leaving the template', async (_, statement) => {
     const { useCases } = setup({ statements: [statement] }, { evidence });
+    vi.mocked(recordFallback).mockClear();
     expect((await useCases.explainRanking(ctx, 'sara', JOB))?.source).toBe('template');
+    // Every statement dropped is a fallback too (AIV-P1-125).
+    // SAFETY: mutation check: removed recordFallback from the statements.length === 0 branch -> this assertion failed
+    expect(recordFallback).toHaveBeenCalledExactlyOnceWith('assessment.explainRanking', ctx.workspaceId, JOB);
   });
 });
 

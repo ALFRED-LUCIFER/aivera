@@ -41,7 +41,7 @@
   {
     "key": "cv-parse-failed",
     "scope": "appInsights",
-    "description": "CV parses that did not end ok above 10% over 1 hour (at least 20 parses)",
+    "description": "CV parse attempts that did not end ok above 10% over 1 hour (at least 20 attempts; a retried delivery counts again)",
     "severity": 2,
     "frequency": "PT1H",
     "window": "PT1H",

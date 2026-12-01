@@ -12,7 +12,7 @@ import { redact } from './redact.ts';
 // message's log lines share a trace id with no other message's and the action that caused it is one link away.
 // The outbox half is built in packages/db (outbox.ts, relay.ts); the worker handler half in packages/db/src/consumer.ts.
 
-export { LISTED, registerPersonalDataKeys, type ListedValue } from './redact.ts';
+export { registerPersonalDataKeys, type ListedValue } from './redact.ts';
 
 /**
  * The structured logger (AGENTS.md 3.13): message templates and ids only. Every line is redacted, written to stdout

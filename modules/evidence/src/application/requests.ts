@@ -353,7 +353,7 @@ export function requestUseCases(ports: RequestPorts) {
       } catch (error) {
         logDraftFailed(requestId, error instanceof Error ? error.name : 'unknown');
         // The template stands in for the drafted message (AIV-P1-125).
-        await recordFallback('evidence.draftRequest', ctx.workspaceId);
+        await recordFallback('evidence.draftRequest', ctx.workspaceId, request.jobId);
         return { request, drafted: null };
       }
     },
