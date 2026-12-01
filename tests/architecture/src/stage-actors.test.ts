@@ -16,8 +16,14 @@ function userActorsNotFromAPerson(root: string): string[] {
   for (const path of walk(join(root, 'modules/intake/src'))) {
     if (!path.endsWith('.ts') || path.endsWith('.test.ts')) continue;
     const file = relative(root, path).split('\\').join('/');
-    for (const [, userId] of readFileSync(path, 'utf8').matchAll(/kind:\s*'user',\s*userId:\s*([^,}\s]+)/g))
+    const text = readFileSync(path, 'utf8');
+    // Each `kind: 'user'` value (not the type's `kind: 'user';`), judged by its whole object literal, so key order,
+    // `as const` and shorthand do not hide it.
+    for (const { index } of text.matchAll(/kind:\s*['"]user['"](?!;)/g)) {
+      const literal = text.slice(text.lastIndexOf('{', index), text.indexOf('}', index) + 1);
+      const userId = /userId:\s*([\w.]+)/.exec(literal)?.[1] ?? 'userId';
       if (userId !== 'ctx.userId' && userId !== ALLOWED[file]) found.push(`${file} ${userId}`);
+    }
   }
   return found;
 }
@@ -29,9 +35,13 @@ describe('Scenario: The worker cannot reject (AIV-P1-032): only a person is name
   });
 
   // SAFETY: mutation check: reported only a userId other than ctx.userId when never allowed (`&& false`) -> this test failed
-  it('a worker job that builds a user actor for itself is reported', () => {
+  // SAFETY: mutation check: matched `kind: 'user', userId: <expr>` only (the first version) -> the reordered, `as const` and shorthand cases were missing
+  it('a worker job that builds a user actor for itself is reported, whatever the key order or shorthand', () => {
     expect(userActorsNotFromAPerson(join(import.meta.dirname, '..', 'fixtures', 'stage-actors'))).toEqual([
-      "modules/intake/src/application/sweep.ts 'system-sweep'",
+      'modules/intake/src/application/sweep.ts sweep',
+      'modules/intake/src/application/sweep.ts userId',
+      'modules/intake/src/application/sweep.ts worker',
+      'modules/intake/src/application/sweep.ts batch',
     ]);
   });
 });
