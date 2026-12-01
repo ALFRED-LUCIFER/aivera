@@ -313,6 +313,9 @@ export function applicationUseCases({
       await authorize(ctx, 'candidate.create');
       const job = await jobResource(ctx, jobId);
       if (!job) throw new IntakeError('job_not_found');
+      // shortcut: one findPerson (an authorize and a query) per distinct CV and one getJob per related job: a 200-CV
+      // check is about 200 small queries; batch the lookup through candidates' findPeople if a check of a full save is
+      // slow on Azure dev.
       const people = new Map<string, { id: string; displayName: string } | null>();
       for (const hash of new Set(cvHashes)) people.set(hash, await findPerson(ctx, { type: 'cv_hash', value: hash }));
       const known = [...new Set([...people.values()].flatMap((p) => (p ? [p.id] : [])))];

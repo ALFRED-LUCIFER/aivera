@@ -184,14 +184,27 @@ describe('Scenario: Nothing is added until I confirm, then once', () => {
     ]);
   });
 
-  it('two confirms of one save sent together add once', async () => {
+  it('two confirms of one save at once add once: the second waits for the first, then adds nobody', async () => {
+    // Two connections, so the second insert really waits on the first's uncommitted batch row.
+    const two = createDb(urlFor('aivera_app'), { max: 2 });
+    const audit = createAudit(two, () => NOW);
+    const ws = createWorkspaces(two, audit);
+    const jobsOnTwo = createJobs(ws, audit, () => NOW);
+    const both = createIntake(
+      ws,
+      createCandidates(ws, () => NOW),
+      jobsOnTwo,
+      displayNamesInWorkspace,
+      audit,
+      () => NOW,
+    );
     const job = await newJob(w1, 'QA Automation Engineer');
     const batchId = crypto.randomUUID();
     const hashes = [hash(500), hash(501)];
-    const results = await Promise.allSettled([
-      as(ALEX, w1, (ctx) => intake.receiveBatch(ctx, confirm(job, batchId, hashes))),
-      as(ALEX, w1, (ctx) => intake.receiveBatch(ctx, confirm(job, batchId, hashes))),
-    ]);
+    const once = () =>
+      ws.withWorkspace({ userId: ALEX }, w1, (ctx) => both.receiveBatch(ctx, confirm(job, batchId, hashes)));
+    const results = await Promise.allSettled([once(), once()]);
+    await two.$client.end();
     expect(results.map((r) => r.status).toSorted()).toEqual(['fulfilled', 'rejected']);
     expect(await count(sql`select count(*) as n from intake.application_source where batch_id = ${batchId}`)).toBe(2);
   });

@@ -39,6 +39,8 @@ export function intakeStore(tx: Tx): IntakeStore {
     },
     async insertBatch(values) {
       // The id is the save's idempotency key: a second confirm of the same save waits for the first, then inserts nothing.
+      // The id comes from the browser and the key is global, so a guessed id of another workspace's batch also reads as
+      // added: one bit about a random uuid, and only the guesser's own save is refused.
       const inserted = await tx
         .insert(importBatch)
         .values(values)

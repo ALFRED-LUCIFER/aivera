@@ -21,6 +21,9 @@ import { addApplicants, checkCvs } from '../services/addApplicants.ts';
 // CVs already clean can be saved meanwhile. Free the slot once the file is stored if pilot uploads prove slow.
 const AT_ONCE = 3;
 
+// One object for every render: the check's effect depends on it, so a fresh default would rerun it on each render.
+const SERVICES = { addApplicants, checkCvs, uploadFile };
+
 /**
  * The Add CVs dialog for one job (AIV-P1-019, AIV-P1-165): several CVs per pick, each uploaded straight to Blob storage
  * through the files module and listed by its name with its own result, then the clean ones filed with the chosen
@@ -28,7 +31,7 @@ const AT_ONCE = 3;
  * before it can be added (AIV-P1-102): duplicates, other jobs and earlier submissions to this client, and nothing is
  * added until the recruiter confirms.
  */
-export function useAddApplicantsController(jobId: string, services = { addApplicants, checkCvs, uploadFile }) {
+export function useAddApplicantsController(jobId: string, services = SERVICES) {
   const router = useRouter();
   // Bumped when the dialog closes: uploads still running stop, and their results are dropped.
   const session = useRef(0);
@@ -48,7 +51,7 @@ export function useAddApplicantsController(jobId: string, services = { addApplic
   const [pending, startTransition] = useTransition();
   // One check at a time; a ref, so starting one is not a render of its own.
   const checking = useRef(false);
-  // A refused check is not retried by itself; a new pick or reopening tries again.
+  // A refused or thrown check is not retried by itself; a new pick or reopening tries again.
   const [checkError, setCheckError] = useState<Exclude<CheckCvsResult, { ok: true }>['error'] | null>(null);
   // The save's idempotency key, kept for exactly these files: a second confirm of them adds nobody (AIV-P1-102).
   const batch = useRef<{ files: string; id: string } | null>(null);
@@ -69,6 +72,7 @@ export function useAddApplicantsController(jobId: string, services = { addApplic
       .checkCvs({ jobId, fileIds: uncheckedKey.split(',') })
       .then((outcome) => {
         if (session.current !== mine) return;
+        checking.current = false;
         if (!outcome.ok) return setCheckError(outcome.error);
         const byFile = new Map(outcome.checks.map((c) => [c.fileId, c]));
         setRows((list) =>
@@ -78,9 +82,12 @@ export function useAddApplicantsController(jobId: string, services = { addApplic
           }),
         );
       })
-      .catch((error: unknown) => session.current === mine && setFailure(saveFailure(error)))
-      .finally(() => {
-        if (session.current === mine) checking.current = false;
+      .catch((error: unknown) => {
+        if (session.current !== mine) return;
+        checking.current = false;
+        // A thrown check (the network, a 403) is shown and not retried by itself either.
+        setCheckError('failed');
+        setFailure(saveFailure(error));
       });
   }, [jobId, services, uncheckedKey, checkError]);
   const busy = rows.some(

@@ -9,8 +9,8 @@ import { useAddApplicantsController } from './useAddApplicantsController.ts';
 const JOB = '0190d4a2-0000-7000-9000-000000001031';
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
-vi.mock('../services/addApplicants.ts', () => ({}));
-vi.mock('@/features/files', () => ({}));
+vi.mock('../services/addApplicants.ts', () => ({ addApplicants: vi.fn(), checkCvs: vi.fn() }));
+vi.mock('@/features/files', () => ({ uploadFile: vi.fn() }));
 
 const MB = 1024 * 1024;
 const pdf = (n: number, size = 1024) =>
@@ -318,6 +318,17 @@ describe('Scenario: Nothing is added until I confirm', () => {
     await waitFor(() => expect(result.current.checkError).toBe('notAccepted'));
     expect([refused.mock.calls.length, result.current.canSubmit]).toEqual([1, false]);
   });
+});
+
+// SAFETY: mutation check: set only `failure` in the check's catch (no checkError) -> this test failed (checkCvs called again on the next render)
+it('a check that throws is shown once and not retried on the next render', async () => {
+  const thrown = vi.fn(async () => Promise.reject(new TypeError('Failed to fetch')));
+  const { result } = setup(undefined, undefined, thrown as never);
+  await act(async () => result.current.onSelectCvs([pdf(1)]));
+  await waitFor(() => expect(result.current.failure).toBe('saveFailed'));
+  act(() => result.current.onSourceChange('email'));
+  act(() => result.current.onConfirmedChange(true));
+  expect([thrown.mock.calls.length, result.current.checking, result.current.canSubmit]).toEqual([1, false, false]);
 });
 
 describe('Scenario: Confirming twice adds once', () => {
