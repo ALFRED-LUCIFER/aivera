@@ -57,6 +57,7 @@ export {
   flaggedPairs,
 } from './prompts/evidence.compareExcerpts.ts';
 export { DRAFT_REQUEST_SYSTEM, DRAFT_REQUEST_VERSION, draftRequestRequest } from './prompts/evidence.draftRequest.ts';
+export { FIRST_PASS_VERSION, firstPassRequest, type FirstPassInput } from './prompts/evidence.firstPass.ts';
 export { EXPLAIN_RANKING_VERSION, explainRankingRequest, figuresQuoted } from './prompts/assessment.explainRanking.ts';
 export {
   COMPARE_TRADEOFFS_VERSION,

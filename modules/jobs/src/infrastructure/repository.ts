@@ -278,6 +278,8 @@ export async function approvedRubric(
   id: string;
   competencies: (Pick<Competency, 'name' | 'evidenceExpected' | 'weightPercent' | 'levelNeeded' | 'type'> & {
     id: string;
+    /** The domain pack that seeded it (AIV-P1-064), or null; the first pass asks a QA job for automation code (AIV-P1-020). */
+    packKey: string | null;
   })[];
 } | null> {
   const [before] = await tx.execute<{ scope: string | null }>(
@@ -330,6 +332,7 @@ async function readApproved(tx: Tx, workspaceId: string, jobId: string) {
       weightPercent: competency.weightPercent,
       levelNeeded: competency.levelNeeded,
       type: competency.type,
+      packKey: competency.packKey,
     })
     .from(competency)
     .where(and(eq(competency.workspaceId, workspaceId), eq(competency.rubricVersionId, version.id)))

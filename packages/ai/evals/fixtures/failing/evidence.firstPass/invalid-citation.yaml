@@ -1,22 +1,25 @@
 # The gate's own failing case (AIV-P0-029): the recorded answer cites S9, a source it was never given. A run over this
 # directory must exit non-zero; evals/eval.test.ts and CI prove it.
 id: invalid-citation
-people: [Paolo Garcia]
+people: [Youssef Aziz]
 input:
-  job: Senior AI Engineer
-  mustHaves: [Python service engineering]
+  mustHaves:
+    - name: API design
+      status: backed
+      sourceId: S1
 sources:
   - id: S1
-    kind: cv
-    text: Wrote the Python ingestion services and their tests.
+    kind: document
+    text: Design note for the order service API.
 expected:
   match:
-    mustHaves[*].competency: [Python service engineering]
+    restsOn.citations[*].sourceId: [S1]
 recorded:
+  promptVersion: evidence.firstPass@1
+  promptHash: 3ea2438561a5
   output:
-    mustHaves:
-      - competency: Python service engineering
-        label: claim
-        citations:
-          - sourceId: S9
-            quote: Wrote the Python ingestion services
+    restsOn:
+      text: A design note for the order service API.
+      citations:
+        - sourceId: S9
+          quote: Design note for the order service API

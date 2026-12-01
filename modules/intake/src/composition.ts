@@ -24,6 +24,7 @@ import {
   intakeStore,
   jobsForCandidate,
   sheetStore,
+  submittedToClient,
 } from './infrastructure/repository.ts';
 import { readSheetCells } from './infrastructure/sheetFile.ts';
 import { inbox, outbox } from './infrastructure/schema.ts';
@@ -176,7 +177,11 @@ export const createDecisionStageHandler = (config: {
 };
 
 /** The worker's application reads (AIV-P1-027). */
-export const createApplicationReads = (): ApplicationReads => ({ jobsForCandidate, candidatesForJob });
+export const createApplicationReads = (): ApplicationReads => ({
+  jobsForCandidate,
+  candidatesForJob,
+  submittedToClient,
+});
 
 /**
  * The job a candidate applied to, as the context may see it (AIV-P1-091): null when the candidate has no application on

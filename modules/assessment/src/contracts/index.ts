@@ -3,6 +3,7 @@
 import type { WorkspaceContext } from '@credalent/workspaces';
 import type { AssessCandidateInput, JobRanking, StoredAssessment } from '../application/assessment.ts';
 import type { RankingExplanation } from '../application/explain.ts';
+import type { FirstPassView } from '../application/firstPass.ts';
 import type { SuggestQuestionsResult, SuggestedQuestions } from '../application/questions.ts';
 import type { Tradeoffs } from '../application/tradeoffs.ts';
 import type { FeedbackInput, ReasonCode, Verdict } from '../domain/feedback.ts';
@@ -33,6 +34,9 @@ export type {
 } from '../domain/assess.ts';
 export type { AssessCandidateInput, JobRanking, RankingRow, StoredAssessment } from '../application/assessment.ts';
 export type { RankingExplanation } from '../application/explain.ts';
+export type { FirstPass, FirstPassView, RestsOn } from '../application/firstPass.ts';
+export { NEXT_STEPS, worthYourTime } from '../domain/firstPass.ts';
+export type { MustHave, NextStep } from '../domain/firstPass.ts';
 export type { HistoryStep } from '../domain/history.ts';
 export type { CitedLead, ExplanationCitation, ExplanationStatement } from '../domain/explain.ts';
 export type { SuggestQuestionsResult, SuggestedQuestions } from '../application/questions.ts';
@@ -105,6 +109,17 @@ export interface AssessmentContract {
    * only; a job the context cannot see throws `ForbiddenError`.
    */
   listRanking(ctx: WorkspaceContext, jobId: string): Promise<JobRanking>;
+  /**
+   * The application's first pass (AIV-P1-020), as the worker stored it on the candidate's newest result on the job's
+   * approved rubric version: how many of the job's must-haves (its mandatory competencies, heaviest first, at most 3)
+   * Medium or Strong inspectable work backs (a claim counts zero, Supporting never backs one), each must-have's items,
+   * the suggested next step, and "What it rests on" (the model's line citing evidence items by id with their exact
+   * quotes, `cv_only` for "CV only. Every must-have rests on a claim.", or null for "Summary not available yet").
+   * `awaiting_rubric` until a rubric version is approved ("Waiting for rubric approval"), `pending` until the worker
+   * ran. Writes nothing; it rejects, advances and contacts nobody (AGENTS.md 1.5). `candidate.view` on the job, as
+   * `getLatestAssessment`; a job the context cannot see throws `ForbiddenError`.
+   */
+  getFirstPass(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<FirstPassView>;
   /**
    * How many candidates `listRanking` lists for each job (AIV-P1-099): the candidates with a result on the job's approved
    * rubric version who still apply to it (a person merged into another leaves with their application, AIV-P1-018), 0

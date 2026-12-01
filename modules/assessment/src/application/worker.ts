@@ -1,23 +1,21 @@
 import type { Tx } from '@credalent/db';
 import type { EvidenceItemView } from '@credalent/evidence';
-import type { RubricCompetency } from '../domain/assess.ts';
 import { recordAssessment, type Ports, type ScoreCause } from './assessment.ts';
+import { runFirstPass, type FirstPassPorts, type FirstPassRubric } from './firstPass.ts';
 
 /** The worker's reads, in the consumer's workspace-scoped transaction; the worker's composition root wires them. */
-export type WorkerPorts = Pick<Ports, 'storeFor' | 'auditScoreChange' | 'newId' | 'now'> & {
-  /** The job's approved rubric version (the jobs module's `createApprovedRubricReads`); null when none is approved. */
-  approvedRubric(
-    tx: Tx,
-    workspaceId: string,
-    jobId: string,
-  ): Promise<{ id: string; competencies: readonly RubricCompetency[] } | null>;
-  /** The candidate's evidence for the job (the evidence module's `readEvidenceForJobAsSystem`). */
-  evidenceForJob(tx: Tx, workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceItemView[]>;
-};
+export type WorkerPorts = Pick<Ports, 'storeFor' | 'auditScoreChange' | 'newId' | 'now'> &
+  FirstPassPorts & {
+    /** The job's approved rubric version (the jobs module's `createApprovedRubricReads`); null when none is approved. */
+    approvedRubric(tx: Tx, workspaceId: string, jobId: string): Promise<FirstPassRubric | null>;
+    /** The candidate's evidence for the job (the evidence module's `readEvidenceForJobAsSystem`). */
+    evidenceForJob(tx: Tx, workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceItemView[]>;
+  };
 
 /**
- * Assesses each candidate for the job against its approved rubric version, as the system (AIV-P1-031). With no
- * approved version nothing is assessed: a draft or a version sent for approval never scores anyone. `mappedVersionId`
+ * Assesses each candidate for the job against its approved rubric version, as the system (AIV-P1-031), and makes the
+ * first pass on the stored result (AIV-P1-020). With no approved version nothing is assessed and no first pass runs: a
+ * draft or a version sent for approval never scores anyone. `mappedVersionId`
  * is the version an evidence mapping was made against: when another version is approved since, the mapping for that
  * one follows, so this stale one is skipped rather than scored against competencies it never saw.
  */
@@ -42,6 +40,11 @@ export async function assessForJob(
     const evidence = await ports.evidenceForJob(tx, workspaceId, candidateId, jobId);
     // shortcut: no `assessment.changed` event: nothing consumes one yet; its first consumer, the score history on the
     // profile (AIV-P1-046), publishes it here with the before and after backed score when recordAssessment is `changed`.
-    await recordAssessment(ports, { tx, workspaceId, userId: null }, { candidateId, jobId, rubric, evidence, cause });
+    await recordAssessment(
+      ports,
+      { tx, workspaceId, userId: null },
+      { candidateId, jobId, rubric, evidence, cause },
+      (result) => runFirstPass(ports, tx, workspaceId, { result, rubric: approved, evidence }),
+    );
   }
 }

@@ -490,6 +490,8 @@ export interface ApprovedRubricReads {
     id: string;
     competencies: (Pick<Competency, 'name' | 'evidenceExpected' | 'weightPercent' | 'levelNeeded' | 'type'> & {
       id: string;
+      /** The domain pack that seeded it (AIV-P1-064), or null; the first pass asks a QA job for automation code (AIV-P1-020). */
+      packKey: string | null;
     })[];
   } | null>;
 }

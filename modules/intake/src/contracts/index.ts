@@ -150,4 +150,6 @@ export interface IntakeContract {
 export interface ApplicationReads {
   jobsForCandidate(tx: Tx, workspaceId: string, personId: string): Promise<string[]>;
   candidatesForJob(tx: Tx, workspaceId: string, jobId: string): Promise<string[]>;
+  /** Whether the person's application to the job was already submitted to a client (the first pass, AIV-P1-020). */
+  submittedToClient(tx: Tx, workspaceId: string, personId: string, jobId: string): Promise<boolean>;
 }

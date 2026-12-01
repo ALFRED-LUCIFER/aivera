@@ -9,6 +9,7 @@ import { draftCompetenciesRequest } from '../src/prompts/jobs.draftCompetencies.
 import { mapToCompetencyRequest } from '../src/prompts/evidence.mapToCompetency.ts';
 import { compareExcerptsRequest, flaggedPairs } from '../src/prompts/evidence.compareExcerpts.ts';
 import { draftRequestRequest } from '../src/prompts/evidence.draftRequest.ts';
+import { firstPassRequest } from '../src/prompts/evidence.firstPass.ts';
 import { assistantAnswerRequest } from '../src/prompts/assistant.answer.ts';
 import { explainRankingRequest } from '../src/prompts/assessment.explainRanking.ts';
 import {
@@ -23,6 +24,17 @@ import { identifiersOf, type GoldenCase } from './golden.ts';
 
 const jobInput = z.object({ jobType: z.string().min(1), title: z.string().min(1) });
 const questionInput = z.object({ question: z.string().min(1) });
+const firstPassInput = z.object({
+  mustHaves: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        status: z.enum(['backed', 'claim', 'none']),
+        sourceId: z.string().optional(),
+      }),
+    )
+    .min(1),
+});
 const pairsInput = z.object({ pairs: z.array(z.tuple([z.string(), z.string()])).min(1) });
 const rubricInput = z.object({
   competencies: z.array(z.object({ id: z.string().min(1), name: z.string().min(1), evidenceExpected: z.string() })),
@@ -146,7 +158,9 @@ export const taskThresholds: Record<
     },
   },
   'evidence.mapToCompetency': { statements: ['links[*]'], fieldMatch: 0.9, judge: 1 },
-  'evidence.firstPass': { statements: ['mustHaves[*]'], fieldMatch: 0.9, judge: 1 },
+  // AIV-P1-020: the one line cites the excerpts it names (citation validity, a hard gate), a figure only as its quote
+  // holds it (the schema), and never repeats an instruction a CV holds (each case's safety words).
+  'evidence.firstPass': { statements: ['restsOn'], fieldMatch: 0.9, judge: 1 },
   // AIV-P1-078: one case per pair the numeric pre-check leaves `not_settled` (modules/evidence/src/application/mapping.test.ts
   // proves each is). A case passes only with every metric, so a group's pass rate is the recall over contradictions and
   // one minus the false-positive rate over consistent pairs. Those two groups are the gate; the pooled field match sits
@@ -245,7 +259,6 @@ export const detectDomainRunner =
     return { ...answer, regions: regionsNotAboutPeople(answer.regions) };
   };
 
-// shortcut: evidence.firstPass has no prompt yet; AIV-P1-020 adds its runner.
 export const runners: Record<string, Runner> = {
   // The product's own prompt and schema (AIV-P1-008), as the jobs module calls them.
   // The answer the jobs module keeps (AIV-P1-152): an item resting on a proxy line is dropped. shortcut: as for
@@ -277,6 +290,14 @@ export const runners: Record<string, Runner> = {
     flaggedPairs(answer, pairs);
     return answer;
   },
+  // AIV-P1-020: the shown must-haves with what each rests on, the first excerpt behind each as sources, as the
+  // assessment module sends them; the case's person is redacted.
+  'evidence.firstPass': (ai, golden, workspaceId) =>
+    ai.generateStructured({
+      ...firstPassRequest(firstPassInput.parse(golden.input), golden.sources),
+      workspaceId,
+      identifiers: identifiersOf(golden),
+    }),
   // AIV-P1-038: one source per request item, as the evidence module sends them; the case's person is redacted.
   'evidence.draftRequest': (ai, golden, workspaceId) =>
     ai.generateStructured({ ...draftRequestRequest(golden.sources), workspaceId, identifiers: identifiersOf(golden) }),
@@ -343,7 +364,8 @@ export const liveTokenCap = 300_000;
  * calls and the judge, matcher and suggestion-judge calls grading it; evals.judge is the judge's own golden cases. Past
  * its cap a task's remaining cases fail as BudgetExceeded and the run fails; the other tasks are untouched.
  * Each (its measure in the comment) is the most of two full live runs on dev (1 Dec 2026, gpt-main gpt-4.1-mini, gpt-judge gpt-4.1) plus 25%, rounded
- * up to 5,000; the two runs differed by under 2% per task. 535,000 a run in all (AIV-P1-155 re-measured three tasks).
+ * up to 5,000; the two runs differed by under 2% per task. 560,000 a run in all (AIV-P1-155 re-measured three tasks;
+ * AIV-P1-020 sized evidence.firstPass from one run).
  * shortcut: static sizes; a task that gains cases can outgrow its cap and fail live as BudgetExceeded (the summary's
  * "Token budget spent" line names it). Re-measure with `pnpm ai:eval --live --task <task>` when a ticket adds cases.
  */
@@ -357,6 +379,7 @@ export const liveTaskTokenCap: Record<string, number> = {
   'decisions.summariseMember': 70_000, // 54,853
   'evidence.compareExcerpts': 15_000, // 9,946
   'evidence.draftRequest': 40_000, // 31,338
+  'evidence.firstPass': 25_000, // 19,626 (AIV-P1-020, one run)
   'evidence.mapToCompetency': 45_000, // 34,598 (AIV-P1-155, 20 cases)
   'evidence.parseCv': 30_000, // 23,133 (AIV-P1-155)
   'interviews.mapSummary': 20_000, // 14,505
