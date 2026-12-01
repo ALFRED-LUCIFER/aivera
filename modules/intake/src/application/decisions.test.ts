@@ -1,6 +1,6 @@
 import type { Tx } from '@credalent/db';
 import { describe, expect, it, vi } from 'vitest';
-import type { Application, RecordedDecision, Stage } from '../domain/application.ts';
+import type { Application, RecordedDecision, Stage, StageActor } from '../domain/application.ts';
 import type { IntakeStore } from './applications.ts';
 import { applyDecisions, type DecisionStagePorts } from './decisions.ts';
 
@@ -20,6 +20,7 @@ const decided = (candidateId: string, decision: RecordedDecision['decision']): R
 /** One application per person on the job, at `stage`; records the store calls and audits in order. */
 function setup(stages: Record<string, Stage>, decisions: RecordedDecision[]) {
   const calls: string[] = [];
+  const actors: StageActor[] = [];
   const applications = new Map<string, Application>(
     Object.entries(stages).map(([personId, stage]) => [
       personId,
@@ -36,8 +37,9 @@ function setup(stages: Record<string, Stage>, decisions: RecordedDecision[]) {
   );
   const store = {
     findForPersonAndJob: async (_w: string, personId: string) => applications.get(personId) ?? null,
-    moveStage: async (_w: string, id: string, from: Stage, to: Stage) => {
+    moveStage: async (_w: string, id: string, from: Stage, to: Stage, by: StageActor) => {
       calls.push(`move ${id} ${from}->${to}`);
+      actors.push(by);
       return true;
     },
   } as unknown as IntakeStore;
@@ -45,12 +47,12 @@ function setup(stages: Record<string, Stage>, decisions: RecordedDecision[]) {
     calls.push(`audit ${change.applicationId}`);
   });
   const ports: DecisionStagePorts = { storeFor: () => store, decisionsOf: async () => decisions, auditStageChanged };
-  return { calls, auditStageChanged, run: () => applyDecisions(ports, tx, W, { packId: PACK, jobId: JOB }) };
+  return { calls, actors, auditStageChanged, run: () => applyDecisions(ports, tx, W, { packId: PACK, jobId: JOB }) };
 }
 
 describe('Scenario: Record decisions: stages follow the recorded decisions', () => {
   it('advance moves to the Round 2 shortlist and do not advance to not advanced; each move is audited after all of them', async () => {
-    const { calls, auditStageChanged, run } = setup({ sara: 'interview', arjun: 'interview' }, [
+    const { calls, actors, auditStageChanged, run } = setup({ sara: 'interview', arjun: 'interview' }, [
       decided('sara', 'advance'),
       decided('arjun', 'do_not_advance'),
     ]);
@@ -61,6 +63,9 @@ describe('Scenario: Record decisions: stages follow the recorded decisions', () 
       'audit app-sara',
       'audit app-arjun',
     ]);
+    // The move is the hiring owner's, with their reason, so the store's person-only guard lets "Not advanced" through.
+    const hassan = { kind: 'user', userId: HASSAN, reason: 'Strong on the two heaviest competencies.' };
+    expect(actors).toEqual([hassan, hassan]);
     expect(auditStageChanged).toHaveBeenCalledWith(tx, W, {
       applicationId: 'app-sara',
       jobId: JOB,
