@@ -473,6 +473,14 @@ async function seed(
       sql`insert into evidence.request_answer (workspace_id, request_id, competency_id, interview, updated_at)
           values (${ctx.workspaceId}, ${draft.id}, ${competencyId}, true, ${NOW.toISOString()})`,
     );
+    // A source made from that answer (evidence.portal_submission, AIV-P1-042).
+    const [sourceRow] = await ctx.tx.execute<{ source_id: string }>(
+      sql`select source_id from evidence.item where id = ${itemIds[0] ?? ''}`,
+    );
+    await ctx.tx.execute(
+      sql`insert into evidence.portal_submission (workspace_id, request_id, source_id, candidate_id, competency_id)
+          values (${ctx.workspaceId}, ${draft.id}, ${sourceRow?.source_id ?? ''}, ${personId}, ${competencyId})`,
+    );
     // An assessment result (assessment.result, AIV-P1-030) and its cached explanation (assessment.explanation, AIV-P1-033).
     const scored = await assessment.assessCandidate(ctx, {
       candidateId: personId,

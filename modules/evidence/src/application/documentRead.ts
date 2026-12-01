@@ -43,39 +43,49 @@ export type DocumentPorts = Pick<Ports, 'storeFor' | 'authorize' | 'newId' | 'no
   publishReadRequested(tx: Tx, source: EvidenceSource): Promise<void>;
 };
 
+/**
+ * Stores a pending source for the file and asks the worker to read it (`evidence.document.read`): a `document` by
+ * default, or `portal_submission` for a file the candidate sent on the portal (AIV-P1-042).
+ */
+// shortcut: the file is not checked to belong to the candidate (files carry no owner link); the caller (the portal,
+// AIV-P1-041 and AIV-P1-042) must pass only the candidate's own upload ids.
+export async function queueDocumentRead(
+  p: Pick<DocumentPorts, 'storeFor' | 'documentStoreFor' | 'publishReadRequested' | 'newId' | 'now'>,
+  tx: Tx,
+  workspaceId: string,
+  input: RequestDocumentReadInput & { kind?: 'document' | 'portal_submission' },
+): Promise<{ sourceId: string }> {
+  const at = p.now();
+  const source: EvidenceSource = {
+    id: p.newId(),
+    workspaceId,
+    candidateId: input.candidateId,
+    kind: input.kind ?? 'document',
+    label: input.label.trim(),
+    url: null,
+    blobFileId: input.fileId,
+    capturedAt: at,
+    checkedAt: null,
+    checkMethod: null,
+    synthetic: input.synthetic,
+    createdAt: at,
+    textFingerprint: null,
+  };
+  checkSource(source);
+  await p.storeFor(tx).insert(source, [], []);
+  await p
+    .documentStoreFor(tx)
+    .insert({ workspaceId, sourceId: source.id, candidateId: input.candidateId, status: 'pending' });
+  await p.publishReadRequested(tx, source);
+  return { sourceId: source.id };
+}
+
 export function documentReadUseCases(p: DocumentPorts) {
   return {
     /** Stores a pending `document` source for the file and asks the worker to read it (`evidence.document.read`). */
-    // shortcut: the file is not checked to belong to the candidate (files carry no owner link); the caller (the portal,
-    // AIV-P1-041 and AIV-P1-042) must pass only the candidate's own upload ids.
     async requestDocumentRead(ctx: WorkspaceContext, input: RequestDocumentReadInput): Promise<{ sourceId: string }> {
       await p.authorize(ctx, 'candidate.create');
-      const at = p.now();
-      const source: EvidenceSource = {
-        id: p.newId(),
-        workspaceId: ctx.workspaceId,
-        candidateId: input.candidateId,
-        kind: 'document',
-        label: input.label.trim(),
-        url: null,
-        blobFileId: input.fileId,
-        capturedAt: at,
-        checkedAt: null,
-        checkMethod: null,
-        synthetic: input.synthetic,
-        createdAt: at,
-        textFingerprint: null,
-      };
-      checkSource(source);
-      await p.storeFor(ctx.tx).insert(source, [], []);
-      await p.documentStoreFor(ctx.tx).insert({
-        workspaceId: ctx.workspaceId,
-        sourceId: source.id,
-        candidateId: input.candidateId,
-        status: 'pending',
-      });
-      await p.publishReadRequested(ctx.tx, source);
-      return { sourceId: source.id };
+      return queueDocumentRead(p, ctx.tx, ctx.workspaceId, input);
     },
 
     async getDocumentRead(ctx: WorkspaceContext, sourceId: string): Promise<DocumentReadView | null> {

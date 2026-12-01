@@ -149,3 +149,31 @@ export const answeredAll = (items: readonly Pick<OpenClaim, 'competencyId'>[], a
   items.every((item) =>
     answers.some((a) => a.competencyId === item.competencyId && (a.interview || a.link !== null || a.fileId !== null)),
   );
+
+/** One thing the candidate sent (AIV-P1-042): a file or a link, once, with every competency it was given for. */
+export type Submission =
+  | { fileId: string; link: null; competencyIds: string[] }
+  | {
+      fileId: null;
+      link: string;
+      competencyIds: string[];
+    };
+
+/**
+ * A sent request's answers as what to read and what waits for the interview: each file and each link once (the portal
+ * copies one answer to every competency of its claim, and a candidate may give one file for two asks), and the
+ * competencies the candidate chose to walk through in the interview ("I cannot share this").
+ */
+export function submissionsOf(answers: readonly PortalAnswer[]): { sent: Submission[]; deferred: string[] } {
+  const sent = new Map<string, Submission>();
+  const add = (key: string, make: () => Submission, competencyId: string) => {
+    const found = sent.get(key) ?? make();
+    if (!found.competencyIds.includes(competencyId)) found.competencyIds.push(competencyId);
+    sent.set(key, found);
+  };
+  for (const { competencyId, fileId, link } of answers) {
+    if (fileId !== null) add(`file:${fileId}`, () => ({ fileId, link: null, competencyIds: [] }), competencyId);
+    if (link !== null) add(`link:${link}`, () => ({ fileId: null, link, competencyIds: [] }), competencyId);
+  }
+  return { sent: [...sent.values()], deferred: answers.filter((a) => a.interview).map((a) => a.competencyId) };
+}

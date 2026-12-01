@@ -75,6 +75,8 @@ export const ACTIONS = [
   // AIV-P1-040: the system sent an automatic reminder (its count, whether an email was queued), or flagged it quiet.
   'evidence_request.reminded',
   'evidence_request.quiet',
+  // AIV-P1-042: the candidate asked, through the portal link, for what they sent to be deleted; counts, never contents.
+  'evidence_request.submission_deleted',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

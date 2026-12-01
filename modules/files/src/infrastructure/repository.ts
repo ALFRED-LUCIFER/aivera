@@ -20,6 +20,26 @@ export function fileStore(tx: Tx): FileStore {
         .where(and(ownedBy(owner), eq(file.uploadedBy, uploadedBy)));
       return found?.n ?? 0;
     },
+    async uploadsOf(owner, uploadedBy) {
+      const rows = await tx
+        .select()
+        .from(file)
+        .where(and(ownedBy(owner), eq(file.uploadedBy, uploadedBy)))
+        .for('update');
+      return rows as FileRecord[];
+    },
+    async remove(owner, ids) {
+      if (ids.length) await tx.delete(file).where(and(ownedBy(owner), inArray(file.id, ids)));
+    },
+    async refusedCounts(owner, uploaders) {
+      if (!uploaders.length) return new Map();
+      const rows = await tx
+        .select({ uploadedBy: file.uploadedBy, n: count() })
+        .from(file)
+        .where(and(ownedBy(owner), inArray(file.uploadedBy, uploaders), inArray(file.status, ['infected', 'rejected'])))
+        .groupBy(file.uploadedBy);
+      return new Map(rows.map((r) => [r.uploadedBy, r.n]));
+    },
     async names(owner, ids) {
       if (!ids.length) return new Map();
       const rows = await tx

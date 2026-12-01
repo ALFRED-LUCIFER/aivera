@@ -288,6 +288,20 @@
       "when": 1796136876567,
       "tag": "0040_hard_lilandra",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796139904070,
+      "tag": "0041_tiresome_meteorite",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796139913746,
+      "tag": "0042_force_rls_portal_submission",
+      "breakpoints": true
     }
   ]
 }

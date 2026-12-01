@@ -8,12 +8,11 @@ import { portalAllowed } from './limit.ts';
 
 /**
  * The portal page for a link (AIV-P1-041): its request's items and saved answers; the first view of a sent request
- * records it as opened. A malformed, unknown or expired token, or a request no longer waiting, is `gone`, with nothing
- * about which.
+ * records it as opened; a request already answered opens with `answered` (AIV-P1-042). A malformed, unknown or expired
+ * token, or a request closed, is `gone`, with nothing about which.
  */
 export async function loadPortal(token: string): Promise<PortalLoad> {
   if (!(await portalAllowed())) return { status: 'limited' };
-  // shortcut: a link already answered shows the "expired" message, not the thank-you; show that if candidates ask.
   const parsed = portalToken.safeParse(token);
   const page = parsed.success ? await getPortal().openPortal(parsed.data) : null;
   return page ? { status: 'open', page } : { status: 'gone' };

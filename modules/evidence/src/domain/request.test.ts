@@ -11,6 +11,7 @@ import {
   portalOpen,
   REQUEST_STATUSES,
   spreadAnswers,
+  submissionsOf,
   type PortalAnswer,
 } from './request.ts';
 
@@ -198,5 +199,28 @@ describe('followUpStep', () => {
       '2026-11-14',
       '2026-11-16',
     ]);
+  });
+});
+
+const a = (competencyId: string, over: Partial<PortalAnswer> = {}): PortalAnswer => ({
+  competencyId,
+  link: null,
+  fileId: null,
+  interview: false,
+  ...over,
+});
+
+describe('submissionsOf (AIV-P1-042)', () => {
+  it('reads each file and link once, with every competency it was given for, and lists what waits for the interview', () => {
+    const { sent, deferred } = submissionsOf([
+      a('c-cost', { fileId: 'f1', link: 'https://work.credalent.example/sara/cost' }),
+      a('c-llm', { fileId: 'f1' }),
+      a('c-arabic', { interview: true }),
+    ]);
+    expect(sent).toEqual([
+      { fileId: 'f1', link: null, competencyIds: ['c-cost', 'c-llm'] },
+      { fileId: null, link: 'https://work.credalent.example/sara/cost', competencyIds: ['c-cost'] },
+    ]);
+    expect(deferred).toEqual(['c-arabic']);
   });
 });

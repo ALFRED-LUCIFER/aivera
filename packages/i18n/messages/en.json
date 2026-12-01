@@ -1882,6 +1882,10 @@
     "toApprove": "Scoring guides to approve",
     "nothingToApprove": "No scoring guides are waiting for you",
     "returned": "Returned with a note",
+    "answered": "Evidence answered",
+    "answeredBy": "{named, select, yes {{name}} other {An applicant}} answered your evidence request",
+    "refusedFiles": "{count, plural, =1 {1 file was} other {# files were}} rejected by the malware scan",
+    "openAnswered": "Open {named, select, yes {{name}} other {the applicant}}’s evidence",
     "waitingOnOthers": "Waiting on others",
     "nothingWaiting": "Nothing is waiting on others.",
     "rubricApproval": "Scoring guide approval",
@@ -3055,6 +3059,15 @@
     "done": "{named, select, yes {Thank you, {firstName}.} other {Thank you.}} Your evidence has gone to the hiring team for {jobTitle}.",
     "doneNext": "You will hear from the recruiter about next steps. You do not need to do anything else.",
     "previewNote": "{named, select, yes {Preview: the page {firstName} sees from the link in the email.} other {Preview: the page the candidate sees from the link in the email.}} Nothing here is sent or saved.",
-    "answered": "Your evidence has already gone to the hiring team. You do not need to send it again."
+    "answered": "Your evidence has already gone to the hiring team. You do not need to send it again.",
+    "sentHeading": "Your evidence has gone to the hiring team",
+    "sentLead": "You sent it for {jobTitle}. You do not need to send it again.",
+    "deleteLead": "You can ask for what you sent to be deleted. The files, links and notes are removed, and you are considered for {jobTitle} without them.",
+    "delete": "Delete what I sent",
+    "deleteConfirm": "Delete what you sent? This cannot be undone.",
+    "deleteYes": "Delete it",
+    "deleteNo": "Keep it",
+    "deleting": "Deleting…",
+    "deleted": "What you sent has been deleted."
   }
 }

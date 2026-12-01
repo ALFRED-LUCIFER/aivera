@@ -23,6 +23,7 @@ import type {
   SentRequest,
 } from '../application/requests.ts';
 import type { portalUseCases } from '../application/portal.ts';
+import type { AnsweredRequest } from '../application/portalSubmissions.ts';
 import type { RepositoryReadView, RequestRepositoryReadInput, SkillGradeView } from '../application/repositoryRead.ts';
 import type { CompetencyLink } from '../domain/evidence.ts';
 import type { DuplicateFlag, DuplicateResolution } from '../domain/fingerprint.ts';
@@ -87,6 +88,7 @@ export { CV_SKILL_LIMIT } from '../domain/cv.ts';
 export type { EvidenceGap, GapKind, StoredChange } from '../domain/mapping.ts';
 export type { ClaimGroup, OpenClaim, PortalAnswer, RequestChannel, RequestStatus } from '../domain/request.ts';
 export type { PortalScope, PortalView, SaveOutcome } from '../application/portal.ts';
+export type { AnsweredRequest } from '../application/portalSubmissions.ts';
 /** The candidate upload portal (AIV-P1-041), built by `createEvidencePortal` in the composition. */
 export type EvidencePortal = ReturnType<typeof portalUseCases>;
 
@@ -502,4 +504,10 @@ export interface EvidenceContract {
    * Every role with a grant on the job.
    */
   listListedProfiles(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<ListedProfileClaim[]>;
+  /**
+   * My desk's "answered your evidence request" items (AIV-P1-042): the member's own requests the candidate answered,
+   * once the worker has turned the answers into evidence and read every file and link (none still pending), newest
+   * first. A request leaves the list when a person closes it. Admins and recruiters.
+   */
+  listAnsweredRequests(ctx: WorkspaceContext): Promise<AnsweredRequest[]>;
 }

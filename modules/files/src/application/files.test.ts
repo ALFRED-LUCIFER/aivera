@@ -41,11 +41,14 @@ function setup(malwareScanning: boolean, uploaded: Stored, moved: Stored = null)
       );
     }),
     write: vi.fn(async () => undefined),
-    delete: vi.fn(async () => undefined),
+    delete: vi.fn(async (_path: string) => undefined),
   } satisfies BlobStore;
   const store = {
     insert: vi.fn(),
     countUploads: vi.fn(async () => 0),
+    uploadsOf: vi.fn(async () => [row]),
+    remove: vi.fn(async (_owner: unknown, _ids: string[]) => undefined),
+    refusedCounts: vi.fn(async () => new Map<string, number>()),
     names: vi.fn(async () => new Map<string, string>()),
     find: vi.fn(async () => row),
     settle: vi.fn(
@@ -168,5 +171,17 @@ describe('Scenario: Opening an uploaded file (AIV-P1-045)', () => {
     expect(store.find).not.toHaveBeenCalled();
     expect(blobs.readUrl).not.toHaveBeenCalled();
     expect(audit).not.toHaveBeenCalled();
+  });
+});
+
+describe("Scenario: Deletion on request (AIV-P1-042): the portal's uploads", () => {
+  it("deletes each of the request's files, its blob before its record, and counts them", async () => {
+    const { useCases, blobs, store, row } = setup(false, pdf);
+    const order: string[] = [];
+    blobs.delete.mockImplementation(async (path: string) => void order.push(`blob ${path}`));
+    store.remove.mockImplementation(async (_owner: unknown, ids: string[]) => void order.push(`record ${ids.join()}`));
+    expect(await useCases.uploader.deleteUploads(ctx)).toBe(1);
+    expect(store.uploadsOf).toHaveBeenCalledWith({ workspaceId: ctx.workspaceId }, ctx.userId);
+    expect(order).toEqual([`blob ${row().blobPath}`, `record ${F}`]);
   });
 });
