@@ -76,6 +76,17 @@ test('no resource name contains "aivera"', () => {
     assert.doesNotMatch(withoutRoles(read(`../.github/workflows/${wf}`)), /aivera/, wf);
 });
 
+// AIV-P1-121 (ADR-017 point 2): Credalent owns every resource it uses, so nothing under infra/ names Medvya's.
+// SAFETY: mutation check: put "Medvya" back in infra/README.md -> this test failed
+test('no file under infra/ mentions Medvya', () => {
+  const files = (dir) =>
+    readdirSync(new URL(dir, infra), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? files(`${dir}${e.name}/`) : [`${dir}${e.name}`],
+    );
+  for (const path of files('').filter((p) => p !== 'scripts/pilot-params.test.mjs'))
+    assert.doesNotMatch(read(path), /medvya/i, path);
+});
+
 test('the pilot parameter file holds no id, address or secret', () => {
   assert.doesNotMatch(pilot, /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
   assert.doesNotMatch(pilot, /@[a-z0-9-]+\.[a-z]/i);
