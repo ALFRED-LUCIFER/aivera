@@ -111,6 +111,8 @@ export function toInbox(
         .toSorted((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime());
       const submittedAt = latestOf(entries.map((e) => e.application.submittedToClientAt));
       // Submitted to a client on any job, even after the first pass ran: check before a second submission.
+      // shortcut: a submitted person with no first pass yet gets the flag but no next step; give the row a "Check before
+      // acting" step of its own if pilot recruiters act on such rows.
       const firstPass: RowFirstPass =
         submittedAt && best.firstPass.status === 'done'
           ? { ...best.firstPass, nextStep: 'check_before_acting' }

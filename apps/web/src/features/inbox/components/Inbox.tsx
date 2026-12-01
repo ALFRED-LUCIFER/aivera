@@ -6,15 +6,16 @@ import {
   Button,
   buttonClassName,
   Chip,
+  ClockIcon,
   DataTable,
   EvidenceHighlight,
   FilterTabs,
   LevelMeter,
+  PeopleIcon,
   ProvenanceTag,
   type DataTableColumn,
 } from '@credalent/ui';
 import type { Route } from 'next';
-import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { profileHref } from '@/features/evidence-profile/domain/profile.ts';
 import { VIEWS, rowsInView, type InboxData, type InboxRow, type View } from '../domain/inbox.ts';
@@ -26,7 +27,7 @@ import { VIEWS, rowsInView, type InboxData, type InboxRow, type View } from '../
 // - no Select column, bulk bar or evidence-request preview: bulk actions are AIV-P1-023, the request AIV-P1-038/039;
 // - flags (AIV-P1-022): "Applied to N jobs" is always the info chip (the artboard's warn for five roles has no rule
 //   behind it); no "2 duplicates merged" flag (merging is AIV-P1-018, shown on the job's ranking); the Inbox does not
-//   detect the same CV sent to several jobs: "The same CV sent to all…" is the first pass's own line;
+//   detect the same CV sent to several jobs ("The same CV sent to all five roles"): an open owner decision on #86;
 // - "What it rests on" marks only the cited quotes found word for word in the line; a line with none is plain text,
 //   and a line resting on CV text alone carries the shared claim tag, never the highlighter (AGENTS.md 1.6);
 // - the suggested next step is a link to the person's evidence profile for that job, where its actions are: nothing
@@ -170,39 +171,6 @@ function FlagsCell({ row }: { row: InboxRow }) {
         </Chip>
       )}
     </span>
-  );
-}
-
-const icon = (children: ReactNode) => (
-  <svg
-    aria-hidden="true"
-    viewBox="0 0 24 24"
-    className="size-3.5 shrink-0"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    {children}
-  </svg>
-);
-
-function PeopleIcon() {
-  return icon(
-    <>
-      <circle cx="9" cy="8" r="3.2" />
-      <path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.2a3 3 0 0 1 0 5.6M17.5 14.8c2.1.6 3.5 2.4 3.5 5.2" />
-    </>,
-  );
-}
-
-function ClockIcon() {
-  return icon(
-    <>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 7.5V12l3 2" />
-    </>,
   );
 }
 

@@ -1247,16 +1247,7 @@ export default async function seed() {
           ['Senior AI Engineer', 'linkedin'],
           ['QA Automation Engineer', 'linkedin'],
         ],
-        [
-          1,
-          'request_evidence',
-          {
-            source: 'ai',
-            text: 'The same CV sent to all three jobs. Nothing to inspect yet.',
-            claim: false,
-            citations: [],
-          },
-        ],
+        [1, 'request_evidence', null],
         false,
       ],
       ['Paolo Garcia', [['Senior AI Engineer', 'email']], [0, 'request_evidence', { source: 'cv_only' }], false],
