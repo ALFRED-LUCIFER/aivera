@@ -17,8 +17,28 @@ export const REISSUABLE: readonly RequestStatus[] = ['sent', 'opened', 'quiet'];
 /** Who moves a request: a signed-in user, or the system (the worker, the candidate portal). */
 export type RequestActor = 'user' | 'system';
 
-/** The default policy: follow up automatically after 2 days, at most twice. */
+/**
+ * The default policy: follow up automatically after 2 days, at most twice. Never more than twice: the database refuses
+ * a higher `follow_up_max_count` (request_follow_up_check).
+ */
+// shortcut: every request takes this default; the Settings artboard's per-workspace "Evidence request reminders" (After
+// 2 days, at most twice / After 3 days, once / Never) has no stored key yet (AIV-P1-051). Read it here when it ships.
 export const DEFAULT_FOLLOW_UP = { afterDays: 2, maxCount: 2 } as const;
+
+/** A request still waiting for the candidate: only these are reminded or flagged quiet (AIV-P1-040). */
+export const WAITING: readonly RequestStatus[] = ['sent', 'opened'];
+
+/**
+ * What follow-up slot `slot` (1, 2, …) of a sent request does (AIV-P1-040): a reminder for each of its `maxCount`, then
+ * the quiet flag one interval after the last, then nothing. With follow-up off (`maxCount` 0, every link request) the
+ * first slot flags it quiet, so a candidate who goes quiet is shown without any email.
+ */
+export const followUpStep = (maxCount: number, slot: number): 'remind' | 'quiet' | null =>
+  slot <= maxCount ? 'remind' : slot === maxCount + 1 ? 'quiet' : null;
+
+/** When slot `slot` falls due: `afterDays` days apart, counted from the send. */
+export const followUpDueAt = (sentAt: Date, afterDays: number, slot: number) =>
+  new Date(sentAt.getTime() + slot * afterDays * 86_400_000);
 export const PORTAL_TOKEN_DAYS = 30;
 
 /** The candidate's upload page for a request (AIV-P1-041): the opaque, URL-safe portal token only (AGENTS.md 1.2). */

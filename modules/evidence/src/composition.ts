@@ -34,6 +34,7 @@ import { cvParseUseCases, parseCv, type CvPorts, type ParsePorts } from './appli
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { documentReadUseCases, readDocument, type ReadPorts } from './application/documentRead.ts';
 import { evidenceUseCases, type Ports } from './application/evidence.ts';
+import { followUpDue, startFollowUps, type FollowUpPorts } from './application/followUps.ts';
 import { linkReadUseCases, readLink, type FetchPage, type LinkPorts } from './application/linkRead.ts';
 import { MappingBusy, mapEvidence, mappingUseCases, type MappingPorts } from './application/mapping.ts';
 import {
@@ -62,6 +63,7 @@ import {
   EvidenceMappingRequestedV1,
   EvidenceRecordedV1,
   EvidenceRequestAnsweredV1,
+  EvidenceRequestFollowUpDueV1,
   EvidenceRequestOpenedV1,
   EvidenceRequestQuietV1,
   EvidenceRequestSentV1,
@@ -347,6 +349,51 @@ export function createRequestOutcomeRecorder(now: () => Date = () => new Date())
   const ports = outcomePorts(now);
   return (tx: Tx, workspaceId: string, requestId: string, outcome: RequestOutcome) =>
     recordRequestOutcome(ports, tx, workspaceId, requestId, outcome);
+}
+
+/**
+ * The automatic follow-up jobs on the evidence queue (AIV-P1-040): `EvidenceRequestSent.v1` schedules a request's first
+ * slot, and each `EvidenceRequestFollowUpDue.v1` sends its reminder (`queueReminder`, the notifications module's
+ * `createReminderQueue`) or flags the request quiet, auditing as the system.
+ */
+// shortcut: a withdrawn application does not stop its request's reminders, as nothing moves an application to
+// `withdrawn` yet; read intake's stage here (ApplicationsPort) when withdrawal ships.
+export function createFollowUpHandlers(config: {
+  scheduler: Scheduler;
+  queueReminder: (
+    ctx: { tx: Tx; workspaceId: string },
+    input: { causedBy: string; last: boolean },
+  ) => Promise<{ messageId: string } | null>;
+  audit: Pick<AuditContract, 'record'>;
+  now: () => Date;
+}): Handler<unknown>[] {
+  const { scheduler, now } = config;
+  const ports: FollowUpPorts = {
+    ...outcomePorts(now),
+    schedule: async (workspaceId, requestId, slot, at) =>
+      void (await scheduler.schedule(
+        EVIDENCE_QUEUE,
+        newEnvelope(EvidenceRequestFollowUpDueV1, { workspaceId, payload: { requestId, slot }, occurredAt: now() }),
+        at,
+      )),
+    queueReminder: async (tx, workspaceId, requestId, last) =>
+      (await config.queueReminder({ tx, workspaceId }, { causedBy: requestId, last })) !== null,
+    audit: (tx, workspaceId, entry) => config.audit.record({ tx, workspaceId, actor: { type: 'system' } }, entry),
+  };
+  return [
+    {
+      event: EvidenceRequestSentV1,
+      inbox,
+      consumer: 'evidence.follow-up.sent',
+      handle: (tx, { requestId }, envelope) => startFollowUps(ports, tx, envelope.workspaceId, requestId),
+    } satisfies Handler<{ requestId: string; candidateId: string; jobId: string }>,
+    {
+      event: EvidenceRequestFollowUpDueV1,
+      inbox,
+      consumer: 'evidence.follow-up.due',
+      handle: (tx, { requestId, slot }, envelope) => followUpDue(ports, tx, envelope.workspaceId, requestId, slot),
+    } satisfies Handler<{ requestId: string; slot: number }>,
+  ] as Handler<unknown>[];
 }
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
