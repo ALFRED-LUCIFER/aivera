@@ -98,7 +98,8 @@ export type Ports = {
   publishApplicationReceived(tx: Tx, source: ApplicationSource): Promise<void>;
   authorize(ctx: WorkspaceContext, action: Action, resource?: JobResource): Promise<void>;
   /** Appends `intake.batch_confirmed` to the audit log in `ctx.tx` (the audit module's `record`). */
-  auditBatchConfirmed(ctx: WorkspaceContext, batch: ImportBatch): Promise<void>;
+  /** `people` is how many people the CVs were, after exact duplicates merged (AIV-P1-102). */
+  auditBatchConfirmed(ctx: WorkspaceContext, batch: ImportBatch, people: number): Promise<void>;
   /** Appends `application.stage_changed` to the audit log in `ctx.tx`, with the reason as its note. */
   auditStageChanged(ctx: WorkspaceContext, change: StageChange): Promise<void>;
   interviews?: InterviewPorts;
@@ -303,7 +304,7 @@ export function applicationUseCases({
         applications.push(await receive(ctx, { ...arrival, jobId: input.jobId }, batch.id));
       }
       // The last statement before commit (AGENTS.md 3.6).
-      await auditBatchConfirmed(ctx, batch);
+      await auditBatchConfirmed(ctx, batch, new Set(applications.map((a) => a.personId)).size);
       return { batchId: batch.id, applications };
     },
 

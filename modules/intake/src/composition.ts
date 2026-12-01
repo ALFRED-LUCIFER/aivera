@@ -61,13 +61,13 @@ export function createIntake(
         occurredAt: source.receivedAt,
       }),
     authorize,
-    auditBatchConfirmed: (ctx, batch) =>
+    auditBatchConfirmed: (ctx, batch, people) =>
       audit.record(
         { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
         {
           action: 'intake.batch_confirmed',
           subject: { type: 'import_batch', id: batch.id },
-          after: { jobId: batch.jobId, wordingVersion: batch.wordingVersion, cvs: batch.cvs },
+          after: { jobId: batch.jobId, wordingVersion: batch.wordingVersion, cvs: batch.cvs, people },
         },
       ),
     auditStageChanged: (ctx, { applicationId, jobId, from, to, interviewId, reason }) =>

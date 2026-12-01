@@ -179,7 +179,7 @@ describe('Scenario: Nothing is added until I confirm, then once', () => {
       {
         actor_id: ALEX,
         occurred_at: '2026-11-20 09:00:00+00',
-        after: { jobId: senior, wordingVersion: 'v1', cvs: 48 },
+        after: { jobId: senior, wordingVersion: 'v1', cvs: 48, people: 46 },
       },
     ]);
   });

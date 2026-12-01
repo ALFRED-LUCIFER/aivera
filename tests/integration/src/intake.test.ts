@@ -526,7 +526,7 @@ describe('AIV-P1-104: confirm once per imported batch', () => {
       actor_id: ALEX,
       subject_id: batchId,
       occurred_at: '2026-11-20 09:00:00+00',
-      after: { jobId, wordingVersion: 'v1', cvs: 3 },
+      after: { jobId, wordingVersion: 'v1', cvs: 3, people: 3 },
     });
   });
 

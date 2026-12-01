@@ -127,6 +127,8 @@ describe('receiveBatch', () => {
         cvs: 3,
         confirmedAt: at,
       }),
+      // Every arrival here is the same person, so three CVs are one person.
+      1,
     );
   });
 
@@ -154,7 +156,7 @@ describe('receiveBatch', () => {
   it('reads the version from the key, and refuses a key that is not a confirmation wording', async () => {
     const { useCases, auditBatchConfirmed } = setupBatch();
     await useCases.receiveBatch(batchCtx, { ...input, wordingKey: 'import.rightToProcess.v2' });
-    expect(auditBatchConfirmed).toHaveBeenCalledWith(batchCtx, expect.objectContaining({ wordingVersion: 'v2' }));
+    expect(auditBatchConfirmed).toHaveBeenCalledWith(batchCtx, expect.objectContaining({ wordingVersion: 'v2' }), 1);
     await expect(useCases.receiveBatch(batchCtx, { ...input, wordingKey: 'import.title' })).rejects.toThrow(
       IntakeError,
     );

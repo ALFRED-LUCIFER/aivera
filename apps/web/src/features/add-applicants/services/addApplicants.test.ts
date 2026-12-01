@@ -121,6 +121,14 @@ describe('addApplicants', () => {
     expect(fake.receiveBatch).not.toHaveBeenCalled();
   });
 
+  // Scenario: No candidate data outside the database: a refused check logs its code only, never a file or a name.
+  it('a refused check is "failed" and logs the code alone', async () => {
+    const { log } = await import('@credalent/observability');
+    fake.checkBatch.mockRejectedValue(new IntakeError('batch_too_large'));
+    expect(await checkCvs({ jobId: JOB, fileIds: [F1] })).toEqual({ ok: false, error: 'failed' });
+    expect(log.warn).toHaveBeenCalledWith({ area: 'intake', 'error.code': 'batch_too_large' }, 'check refused');
+  });
+
   it('a job outside the workspace is "jobNotFound"', async () => {
     fake.receiveBatch.mockRejectedValue(new IntakeError('job_not_found'));
     expect(await addApplicants(input)).toEqual({ ok: false, error: 'jobNotFound' });
