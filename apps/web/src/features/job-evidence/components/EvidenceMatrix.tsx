@@ -125,7 +125,7 @@ export function EvidenceMatrix({ view, request }: EvidenceMatrixProps) {
   );
 }
 
-/** The page's one primary action: the drafted requests, in one preview; disabled, with its reason, when none. */
+/** The drafted requests, in one preview; disabled, with its reason, when none. Primary, as drawn. */
 function RequestButton({ count, onPreview }: { count: number; onPreview: () => void }) {
   const t = useTranslations('jobEvidence');
   const reasonId = useId();

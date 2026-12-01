@@ -21,7 +21,7 @@ export type RequestActor = 'user' | 'system';
 export type FollowUpPolicy = { afterDays: number; maxCount: number };
 
 /** The database refuses a higher `follow_up_max_count` (request_follow_up_check). */
-export const MAX_FOLLOW_UPS = 2;
+const MAX_FOLLOW_UPS = 2;
 
 /** A draft's policy until it is sent: after 2 days, at most twice. The send stores the workspace's (`followUpPolicy`). */
 export const DEFAULT_FOLLOW_UP = { afterDays: 2, maxCount: 2 } as const;

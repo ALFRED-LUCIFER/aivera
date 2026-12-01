@@ -39,6 +39,9 @@ import {
 //   shared preview, one copy;
 // - the names are joined as the locale lists them ("Priya Nair, Omar Al Suwaidi, and Maria Santos"), with the serial
 //   comma the artboard leaves out;
+// - shortcut: "My desk will tell you if anyone goes quiet" is the artboard's promise, but My desk does not list quiet
+//   requests until AIV-P2-017 consumes EvidenceRequestQuiet.v1; meanwhile the Evidence page's request line reads
+//   "no reply". Keep the copy only if the owner accepts it before AIV-P2-017 ships;
 // - the bulk preview leaves out "See what they will see": it shows each person's own message inline, and the upload
 //   page preview is one request's;
 // - "Sends by email from your address" reads "Sends by email, with replies to you": Credalent sends it, as the email
@@ -118,7 +121,8 @@ function Card({ view }: { view: RequestPreviewView }) {
           : t('consequenceMany', {
               names: format.list(people.map(nameOf), { type: 'conjunction' }),
               ...reminders,
-              followUp: view.followUp && view.policy.maxCount > 0 ? 'on' : 'off',
+              // Off (the pilot), nothing is emailed, so nothing is chased.
+              followUp: view.canSend && view.followUp && view.policy.maxCount > 0 ? 'on' : 'off',
             })
       }
       // Off, only one request is created by link; the bulk preview keeps "Send N requests", disabled (AIV-P1-107).

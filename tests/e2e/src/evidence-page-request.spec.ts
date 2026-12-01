@@ -172,13 +172,21 @@ async function openPreview(page: Page) {
   }).toPass();
 }
 
-test('Scenario: Cancel sends nothing (dark, axe)', async ({ page }) => {
+test('Scenario: Cancel sends nothing, by keyboard (dark, axe)', async ({ page }) => {
   await openEvidence(page, 'dark');
-  await openPreview(page);
+  const button = page.getByRole('button', { name: 'Request evidence from 3' });
+  // A key press before the page hydrates is lost, so Enter is pressed until the preview opens.
+  await expect(async () => {
+    await button.focus();
+    if ((await preview(page).count()) === 0) await page.keyboard.press('Enter');
+    await expect(preview(page)).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  // Focus moves into the preview: the first message.
+  await expect(preview(page).getByRole('textbox', { name: 'Message to Priya Nair' })).toBeFocused();
   await expect(preview(page).getByText('Not sent yet')).toBeVisible();
   await expect(preview(page)).toContainText(CONSEQUENCE);
   await expectAccessible(page);
-  await preview(page).getByRole('button', { name: 'Cancel' }).click();
+  await page.keyboard.press('Escape');
   await expect(preview(page)).toHaveCount(0);
   expect((await requests()).map(({ status, emails }) => ({ status, emails }))).toEqual(
     PEOPLE.map(() => ({ status: 'draft', emails: 0 })),
