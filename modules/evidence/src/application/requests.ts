@@ -171,6 +171,7 @@ export function requestUseCases(ports: RequestPorts) {
     await authorize(ctx, 'candidate.create');
     const requests = requestStoreFor(ctx.tx);
     // The policy the preview stated (AIV-P1-107): the workspace's at the send, not the draft's default.
+    // An admin's change between preview and send applies the new policy; the stored row and audit say which.
     const policy = await followUpSettings(ctx);
     const done: { sent: SentRequest; entry: NewEntry }[] = [];
     for (const send of sends) {
