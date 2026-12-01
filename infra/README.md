@@ -6,7 +6,7 @@ Credalent's environments live in UAE North, in Credalent's own resource groups (
 - **`rg-credalent-pilot`**: the pilot, real candidate data, with its own of everything (`pilot.bicepparam`, [pilot environment runbook](../docs/runbooks/pilot-environment.md), AIV-P1-096).
 - Production comes with the launch epic AIV-P5-E03 (#34).
 
-The old dev inside Medvya's resource group is being retired ([runbook](../docs/runbooks/retire-legacy-dev.md), AIV-P1-129). `main.bicep` is deployed at resource-group scope, once per environment (`-p env=dev`, `env=test`); modules live in `modules/`, one per ticket.
+The previous dev environment is being retired ([runbook](../docs/runbooks/retire-legacy-dev.md), AIV-P1-129). `main.bicep` is deployed at resource-group scope, once per environment (`-p env=dev`, `env=test`); modules live in `modules/`, one per ticket.
 
 ## Shared by dev and test (declared identically by both deployments)
 

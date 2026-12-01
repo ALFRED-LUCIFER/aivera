@@ -22,7 +22,9 @@ test('every resource is in the location parameter, UAE North or global', () => {
       if (line.includes('resourceGroup().location'))
         assert.match(line, /^param location string = resourceGroup\(\)\.location$/, `${path}:${i + 1}`);
     });
-  assert.match(pilot, /^param location = 'uaenorth'$/m);
+  // SAFETY: mutation check: set dev.bicepparam's location to 'centralindia' -> this test failed
+  for (const file of ['pilot.bicepparam', 'dev.bicepparam', 'test.bicepparam'])
+    assert.match(read(file), /^param location = 'uaenorth'$/m, file);
 });
 
 // SAFETY: mutation check: dropped `env != 'pilot' ?` from ai.bicep's gpt-main sku -> this test failed
@@ -74,6 +76,17 @@ test('no resource name contains "aivera"', () => {
     });
   for (const wf of ['deploy-dev.yml', 'deploy-pilot.yml'])
     assert.doesNotMatch(withoutRoles(read(`../.github/workflows/${wf}`)), /aivera/, wf);
+});
+
+// AIV-P1-121 (ADR-017 point 2): Credalent owns every resource it uses, so nothing under infra/ names Medvya's.
+// SAFETY: mutation check: put "Medvya" back in infra/README.md -> this test failed
+test('no file under infra/ mentions Medvya', () => {
+  const files = (dir) =>
+    readdirSync(new URL(dir, infra), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? files(`${dir}${e.name}/`) : [`${dir}${e.name}`],
+    );
+  for (const path of files('').filter((p) => p !== 'scripts/pilot-params.test.mjs'))
+    assert.doesNotMatch(read(path), /medvya/i, path);
 });
 
 test('the pilot parameter file holds no id, address or secret', () => {

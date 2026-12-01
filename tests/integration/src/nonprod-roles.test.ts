@@ -140,6 +140,24 @@ describe('Scenario: The bootstrap stops when isolation breaks', () => {
       { rolname: 'credalent_dev_relay', rolconnlimit: 2 },
     ]);
   });
+
+  // Scenario: Connection limits stop one environment starving the other. No other test holds a credalent_test_app connection open.
+  // SAFETY: mutation check: removed the CONNECTION LIMIT statement from bootstrap-roles.sql -> this test failed
+  it("test's app login is refused past its limit while dev's app login still connects", async () => {
+    const full = Array.from(
+      { length: 20 },
+      () => createDb(url('credalent_test_app', 'credalent_test'), { max: 1 }).$client,
+    );
+    try {
+      await Promise.all(full.map((c) => c`select 1`));
+      const extra = createDb(url('credalent_test_app', 'credalent_test'), { max: 1 }).$client;
+      opened.push(extra);
+      expect(await errorCode(extra`select 1`)).toBe('53300'); // too many connections for role
+      expect(await errorCode(client('credalent_dev_app', 'credalent_dev')`select 1`)).toBe('connected');
+    } finally {
+      await Promise.all(full.map((c) => c.end()));
+    }
+  });
 });
 
 describe("Scenario: Dev's migration leaves the test database unchanged, and RLS holds through the group role", () => {
