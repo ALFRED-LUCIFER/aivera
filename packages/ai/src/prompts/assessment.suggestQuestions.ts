@@ -107,7 +107,10 @@ const question = cited(
  * which are never cited. Rejected, so the client asks once more, rather than trimmed: questions for a competency that
  * is not listed (`competency_not_gap`), a listed gap left out (`gap_missing`) or answered twice (`gap_repeated`), and a
  * citation of another gap's evidence or of notes (`citation_not_gap`) (AGENTS.md 1.6, 3.7). A label listed for no gap
- * is left to the citation check, which names it `unknown_citation`.
+ * is left to the citation check, which drops that question (`dropInvalidCitations`).
+ * shortcut: a gap whose only source is its rubric line still cites the CV now and then (`citation_not_gap`, about 1 run
+ * in 6 on noura-al-ketbi-personal-block), which refuses the whole set; revisit when AIV-P1-159 (#657) stops the mapping
+ * dropping the CV link, or decide whether such a gap may cite the CV.
  * Azure strict mode needs every property present: nothing here is optional (client.ts generateStructured).
  */
 export const suggestQuestionsSchema = (

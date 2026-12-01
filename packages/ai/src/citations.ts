@@ -197,7 +197,8 @@ export function findQuote(text: string, quote: string): { start: number; end: nu
 /**
  * Parses the model's raw text against `schema` and the citation contract, or throws one of the three errors above.
  * With `onDropped`, a list element whose citation is invalid is left out (and `onDropped` called once per element)
- * instead of rejecting the whole answer: for extraction, where one bad statement must not lose the rest (AIV-P1-025).
+ * instead of rejecting the whole answer: for extraction, where one bad statement must not lose the rest (AIV-P1-025),
+ * and for suggested questions, where one bad question must not lose the set (AIV-P1-158).
  * With `redaction` (identifiers.ts, AIV-P1-080), quotes are checked against the text the model saw and their offsets and
  * quote returned in the original source.
  */
