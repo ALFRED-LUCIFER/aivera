@@ -20,7 +20,7 @@ export function JobHeaderNav({ view, canImport }: { view: JobHeaderView; canImpo
       view={view}
       current={current}
       // Adding CVs and closing are both for admins and recruiters (`candidate.create`, `job.change_stage`).
-      menu={canImport && <CloseJob view={close} reopen={view.closed} />}
+      jobActions={canImport && <CloseJob view={close} reopen={view.closed} />}
       addCvs={
         canImport && (
           <AddApplicantsDialog

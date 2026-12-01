@@ -7,7 +7,7 @@ import type { CloseJobView } from '../domain/closeJob.ts';
 import { REASON_MAX } from '../domain/hiringOwner.ts';
 
 /**
- * "Close job" (or "Reopen job" on a closed job) in the job header's menu (AIV-P1-206): the shared preview-confirm card
+ * "Close job" (or "Reopen job" on a closed job) in the job header's actions (AIV-P1-206): the shared preview-confirm card
  * with a required reason, recorded as the audit note. Closing contacts and moves no candidate.
  * Deviations: the Rubric and Roles artboards draw no job menu, close action or Closed filter (this ticket adds them).
  */
@@ -20,11 +20,7 @@ export function CloseJob({ view, reopen }: { view: CloseJobView; reopen: boolean
   return (
     <PreviewConfirmCard
       title={t('title')}
-      trigger={
-        <Button variant="ghost" className="justify-start">
-          {t('open')}
-        </Button>
-      }
+      trigger={<Button>{t('open')}</Button>}
       open={view.open}
       onOpenChange={view.onOpenChange}
       closeLabel={tCard('close')}

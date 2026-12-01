@@ -56,7 +56,6 @@ test('Scenario: Close a job with a reason, find it under Closed, and reopen it',
   await page.goto(`/app/jobs/${jobId}/candidates`);
   await expect(page.getByRole('heading', { level: 1, name: 'Senior AI Engineer' })).toBeVisible();
 
-  await page.getByText('Job actions', { exact: true }).click();
   await page.getByRole('button', { name: 'Close job' }).click();
   const dialog = page.getByRole('dialog', { name: 'Close this job' });
   await expect(dialog.getByText('No candidate is moved or contacted', { exact: false })).toBeVisible();
@@ -82,7 +81,6 @@ test('Scenario: Close a job with a reason, find it under Closed, and reopen it',
   await expect(row).toContainText('Closed');
 
   await row.getByRole('link', { name: 'Senior AI Engineer' }).click();
-  await page.getByText('Job actions', { exact: true }).click();
   await page.getByRole('button', { name: 'Reopen job' }).click();
   const reopen = page.getByRole('dialog', { name: 'Reopen this job' });
   await reopen.getByLabel('Why is the job reopening?', { exact: false }).fill('Offer declined');
@@ -108,9 +106,8 @@ for (const theme of themes) {
     await signIn(page, { email });
     await page.goto(`/app/jobs/${jobId}/candidates`);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    const menu = page.getByText('Job actions', { exact: true });
-    await menu.focus();
-    await page.keyboard.press('Enter');
+    // "Close job" follows "Add CVs" in the header's actions.
+    await page.getByRole('button', { name: 'Add CVs' }).focus();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Close job' })).toBeFocused();
     await page.keyboard.press('Enter');
