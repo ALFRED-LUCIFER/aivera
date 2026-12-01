@@ -37,6 +37,7 @@ export function JobHeader({
   current,
   ownerAction,
   addCvs,
+  jobActions,
 }: {
   view: JobHeaderView;
   current: JobPage | null;
@@ -44,6 +45,12 @@ export function JobHeader({
   ownerAction?: ReactNode;
   /** The Add CVs dialog and its button, for admins and recruiters only; the add-applicants action checks it again. */
   addCvs?: ReactNode;
+  /**
+   * The job's own actions ("Close job", AIV-P1-206), secondary buttons beside "Add CVs", for admins and recruiters only;
+   * the actions check it again. Deviation: the artboards draw no job menu, and @credalent/ui has none, so they are
+   * plain buttons.
+   */
+  jobActions?: ReactNode;
 }) {
   const t = useTranslations();
   const meta = [
@@ -74,11 +81,13 @@ export function JobHeader({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {view.closed && <StatusBadge status="informational" label={t('jobHeader.closed')} />}
             <StatusBadge
               status={view.rubric.approved ? 'supported' : 'needsValidation'}
               label={t(`jobsList.rubric.${rubricLabel(view.rubric)}`)}
             />
             {current && ADD_CVS_PAGES.includes(current) && addCvs}
+            {jobActions}
           </div>
         }
       />

@@ -1,0 +1,2 @@
+ALTER TABLE "jobs"."job" ADD COLUMN "stage_before_close" text;--> statement-breakpoint
+ALTER TABLE "jobs"."job" ADD CONSTRAINT "job_stage_before_close_check" CHECK ("jobs"."job"."stage_before_close" is null or ("jobs"."job"."stage" = 'closed' and "jobs"."job"."stage_before_close" in ('defining_rubric', 'collecting_evidence', 'round_1', 'decision')));

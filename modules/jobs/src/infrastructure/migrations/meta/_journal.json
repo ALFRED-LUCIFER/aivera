@@ -169,6 +169,13 @@
       "when": 1795248825553,
       "tag": "0023_catalogue_region_short_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796087713568,
+      "tag": "0024_exotic_ser_duncan",
+      "breakpoints": true
     }
   ]
 }

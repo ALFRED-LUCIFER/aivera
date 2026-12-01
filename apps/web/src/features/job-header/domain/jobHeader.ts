@@ -47,6 +47,8 @@ export type JobHeaderView = {
   /** The agency client the job is for; null in-house, and for a reader who may not list clients (AIV-P1-165). */
   client: string | null;
   assessed: number;
+  /** The job is closed (AIV-P1-206): the header says so and offers "Reopen job". */
+  closed: boolean;
   /** The admin's hiring-owner picker; null for every other role (AIV-P1-097). */
   ownerChange: OwnerChange | null;
   rubric: RubricState;
@@ -94,6 +96,7 @@ export function jobHeaderView(
     hiringOwner,
     client,
     assessed,
+    closed: job.stage === 'closed',
     ownerChange,
     rubric: { approved: approved !== null, latest: latest?.status ?? null },
     // A step is done once its line reports something (AIV-P1-172 "Done steps are ticked"): the description always,
