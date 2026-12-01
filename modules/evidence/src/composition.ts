@@ -347,6 +347,18 @@ export const readEvidenceForJobAsSystem = (tx: Tx, workspaceId: string, candidat
   evidenceStore(tx).list(workspaceId, { candidateId }, jobId);
 
 /**
+ * Several candidates' evidence for one job, as `readEvidenceForJobAsSystem` reads one candidate's, in one read: what the
+ * job's evidence by competency resolves its cited items against (AIV-P1-105). Unauthorised: the caller has authorised
+ * the job and passes only its ranked candidates.
+ */
+export const readJobEvidenceAsSystem = async (
+  tx: Tx,
+  workspaceId: string,
+  candidateIds: readonly string[],
+  jobId: string,
+) => (candidateIds.length === 0 ? [] : evidenceStore(tx).list(workspaceId, { candidateIds }, jobId));
+
+/**
  * Records a request's outcome as the system, in a workspace-scoped transaction with no member: for the follow-up
  * worker (AIV-P1-040) and the portal (AIV-P1-041). It can never send.
  */

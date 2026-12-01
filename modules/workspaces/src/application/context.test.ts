@@ -87,6 +87,8 @@ const MATRIX: Record<Action, [string, string, string, string]> = {
   // SAFETY: mutation check: added hiring_owner to pack.prepare -> this matrix failed (AIV-P2-009)
   'pack.prepare': ['YYY', 'YYY', '---', '---'],
   'pack.view': ['YYY', 'YYY', 'Y--', '---'],
+  'evidence.matrix': ['YYY', 'YYY', 'Y--', '---'],
+  'evidence_request.view': ['YYY', 'YYY', '---', '---'],
   'decision.record': ['YYY', 'YYY', 'Y--', '---'],
   'application.add_link': ['YYY', 'YYY', 'Y--', 'Y--'],
   'file.upload': ['YYY', 'YYY', '---', '---'],
@@ -146,6 +148,8 @@ describe('Scenario: Members of a suspended workspace can read but not start work
     'candidate.duplicates',
     'interview.view',
     'pack.view',
+    'evidence.matrix',
+    'evidence_request.view',
     'file.download',
   ];
 

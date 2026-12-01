@@ -475,6 +475,13 @@ export default async function seed() {
           values (${resultId}, ${workspaceId}, ${personId}, ${sae}, ${rubric.id}, ${backed}, ${upTo}, ${meets},
             6, ${JSON.stringify(missing.map(competency))}::jsonb, ${confidence}, ${JSON.stringify(results)}::jsonb,
             ${new Date(Date.UTC(2026, 10, 14, 10, i)).toISOString()})`);
+        // AIV-P1-105: Omar's request went out on 10 Nov and he has not replied ("Sent 10 Nov · no reply" on Evidence).
+        // No contract records "quiet" before the follow-up worker (AIV-P1-040), so it is hand-written, as the scores are.
+        if (name === 'Omar Al Suwaidi')
+          await tx.execute(sql`insert into evidence.request (id, workspace_id, candidate_id, job_id, requested_by, message,
+              status, sent_at, created_at)
+            values (${crypto.randomUUID()}, ${workspaceId}, ${personId}, ${sae}, ${recruiter},
+              'Synthetic evidence request.', 'quiet', '2026-11-10T06:00:00.000Z', '2026-11-10T05:00:00.000Z')`);
         // AIV-P2-004: the questions his scorecard shows, stored as "Suggest interview questions" stores them
         // (AIV-P1-113). The scorecard page asks no model, so no ai-fixtures.json answer exists for them.
         if (daniel)

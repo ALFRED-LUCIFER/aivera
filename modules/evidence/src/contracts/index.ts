@@ -17,6 +17,7 @@ import type { Comparison } from '../domain/corroboration.ts';
 import type { EvidenceMappingView } from '../application/mapping.ts';
 import type {
   EvidenceRequestView,
+  OpenRequestStatus,
   QueueRequestEmail,
   RequestDraft,
   RequestSend,
@@ -65,6 +66,7 @@ export type {
   DraftedAsks,
   EvidenceRequest,
   EvidenceRequestView,
+  OpenRequestStatus,
   QueueRequestEmail,
   RequestDraft,
   RequestOutcome,
@@ -458,6 +460,11 @@ export interface EvidenceContract {
   getRequest(ctx: WorkspaceContext, requestId: string): Promise<EvidenceRequestView | null>;
   /** The candidate's open (not closed) request for the job, or null. Admins and recruiters. */
   getOpenRequest(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
+  /**
+   * Each open (not closed) request of the job, one per candidate at most: the candidate, status and send time, for the
+   * job's evidence by competency (AIV-P1-105). Admins and recruiters.
+   */
+  listOpenRequests(ctx: WorkspaceContext, jobId: string): Promise<OpenRequestStatus[]>;
   /**
    * The parts of a draft's message (AIV-P1-038), from `evidence.draftRequest`: one phrase per item, in the items'
    * order, citing that item, and two or three things the candidate could share. The model sees only the items (each

@@ -38,6 +38,9 @@ export type EvidenceRequest = {
 
 export type EvidenceRequestView = EvidenceRequest & { items: OpenClaim[] };
 
+/** Where a candidate's open request for a job stands (AIV-P1-105): ids, status and send time only. */
+export type OpenRequestStatus = Pick<EvidenceRequest, 'candidateId' | 'status' | 'sentAt'>;
+
 /** One request item as `evidence.draftRequest` reads it: its claim and, when the mapping named one, what would show it. */
 export type DraftSource = { itemId: string; text: string };
 
@@ -83,6 +86,8 @@ export type RequestStore = {
   ): Promise<boolean>;
   /** The candidate's open (not closed) request for the job, or null. */
   getOpen(workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
+  /** The job's open (not closed) requests, without their items. */
+  openForJob(workspaceId: string, jobId: string): Promise<OpenRequestStatus[]>;
   /** Saves the message on a draft; false when the request is no longer a draft. */
   setMessage(workspaceId: string, requestId: string, message: string): Promise<boolean>;
   /**
@@ -301,6 +306,11 @@ export function requestUseCases(ports: RequestPorts) {
     async getOpenRequest(ctx: WorkspaceContext, candidateId: string, jobId: string) {
       await authorize(ctx, 'candidate.create');
       return requestStoreFor(ctx.tx).getOpen(ctx.workspaceId, candidateId, jobId);
+    },
+
+    async listOpenRequests(ctx: WorkspaceContext, jobId: string) {
+      await authorize(ctx, 'evidence_request.view');
+      return requestStoreFor(ctx.tx).openForJob(ctx.workspaceId, jobId);
     },
 
     /**
