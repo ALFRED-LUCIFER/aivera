@@ -1890,7 +1890,6 @@
   "files": {
     "upload": "Upload a file",
     "uploadCv": "Upload CV",
-    "uploadCvs": "Upload CVs",
     "limits": {
       "cv": "PDF or Word, up to 10 MB.",
       "evidence": "PDF, image or document, up to 20 MB.",

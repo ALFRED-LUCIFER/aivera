@@ -138,15 +138,15 @@ describe('Scenario Outline: Several files at once, each validated', () => {
     act(() => result.current.onConfirmedChange(true));
     const files = Array.from({ length: 48 }, (_, i) => pdf(i, i === 7 ? 12 * MB : 1024));
     await pick(result, files);
-    expect([result.current.readyCount, result.current.waitingCount, result.current.failedCount]).toEqual([47, 48, 1]);
+    expect([result.current.readyCount, result.current.unsavedCount, result.current.failedCount]).toEqual([47, 48, 1]);
     expect(result.current.canSubmit).toBe(true);
     act(() => result.current.onRemove(result.current.rows[7]?.key ?? ''));
     expect(result.current.rows.map((r) => r.name)).toEqual(files.filter((_, i) => i !== 7).map((f) => f.name));
-    expect([result.current.readyCount, result.current.waitingCount, result.current.failedCount]).toEqual([47, 47, 0]);
+    expect([result.current.readyCount, result.current.unsavedCount, result.current.failedCount]).toEqual([47, 47, 0]);
     await act(async () => result.current.onSubmit());
     expect(addApplicants.mock.calls[0]?.[0].fileIds).toHaveLength(47);
     // Every row added: nothing waits, so the status line has nothing to count.
-    expect(result.current.waitingCount).toBe(0);
+    expect(result.current.unsavedCount).toBe(0);
   });
 
   it('CVs already clean can be saved while another is still being checked', async () => {

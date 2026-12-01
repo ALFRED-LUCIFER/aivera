@@ -42,7 +42,7 @@ export function useAddApplicantsController(jobId: string, services = { addApplic
     r.upload.phase === 'done' && !r.added ? [{ key: r.key, fileId: r.upload.fileId }] : [],
   );
   // The rows the next save is about: not yet added (AIV-P1-111's status line).
-  const waiting = rows.filter((r) => !r.added);
+  const unsaved = rows.filter((r) => !r.added);
   const busy = rows.some(
     (r) => r.upload.phase === 'idle' || r.upload.phase === 'uploading' || r.upload.phase === 'checking',
   );
@@ -96,8 +96,8 @@ export function useAddApplicantsController(jobId: string, services = { addApplic
     rows,
     over,
     readyCount: ready.length,
-    waitingCount: waiting.length,
-    failedCount: waiting.filter((r) => r.upload.phase === 'error').length,
+    unsavedCount: unsaved.length,
+    failedCount: unsaved.filter((r) => r.upload.phase === 'error').length,
     // A failed row goes on Remove (AIV-P1-111); pick the file again to retry it.
     onRemove: (key: string) => setRows((list) => list.filter((r) => r.key !== key)),
     confirmed,

@@ -293,6 +293,8 @@ describe('Scenario: A save of 200 CVs finishes in time (AIV-P1-111)', () => {
     expect(filed.slice(0, 10).map((a) => a.applicationId)).toEqual(first.map((a) => a.applicationId));
     expect(await count('candidates.person')).toBe(people + 190);
     expect(seconds).toBeLessThan(30);
+    // About ten per CV; a jump past this means a new query per CV crept into the save.
+    expect(Number(stats?.n)).toBeLessThan(2500);
     // Read into the shortcut comment on addApplicantsSchema (apps/web/.../domain/addApplicants.ts).
     console.info(`AIV-P1-111 200-CV save: ${seconds.toFixed(1)} s, ${stats?.n} queries`);
   }, 300_000);

@@ -47,7 +47,7 @@ export type AddApplicantsDialogProps = {
   over: number;
   readyCount: number;
   /** Rows not yet added, and those of them that could not be used, for the status line (AIV-P1-111). */
-  waitingCount: number;
+  unsavedCount: number;
   failedCount: number;
   /** Drops a row that could not be used. */
   onRemove: (key: string) => void;
@@ -90,7 +90,6 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
   const ta = useTranslations('access');
   const tc = useTranslations();
   const hintId = useId();
-  const listId = useId();
   const { result, rows } = props;
   const error = props.failure
     ? ta(props.failure)
@@ -160,11 +159,10 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
             <>
               {/* <output> carries the status role: the count is announced, not every percent of every row. */}
               <output className="text-meta text-text-2">
-                {props.waitingCount > 0 &&
-                  t('status', { ready: props.readyCount, total: props.waitingCount, failed: props.failedCount })}
+                {props.unsavedCount > 0 &&
+                  t('status', { ready: props.readyCount, total: props.unsavedCount, failed: props.failedCount })}
               </output>
               <ul
-                id={listId}
                 tabIndex={-1}
                 aria-label={t('files', { count: rows.length })}
                 // No scroll box of its own: the dialog scrolls, and it holds focusable controls (axe scrollable-region-focusable).
@@ -183,10 +181,12 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
                           className="ms-auto shrink-0"
                           aria-label={t('remove', { name: row.name })}
                           onClick={(event) => {
-                            // Focus goes to the next Remove button, or to the list (AIV-P1-111).
-                            const list = document.getElementById(listId);
+                            // Focus goes to the next Remove button, or to the list; with the last row gone, to the dialog (AIV-P1-111).
+                            const list = event.currentTarget.closest('ul');
                             const all = [...(list?.querySelectorAll<HTMLElement>('[data-remove]') ?? [])];
-                            const next = all[all.indexOf(event.currentTarget) + 1] ?? list;
+                            const next =
+                              all[all.indexOf(event.currentTarget) + 1] ??
+                              (rows.length > 1 ? list : event.currentTarget.closest<HTMLElement>('[role="dialog"]'));
                             props.onRemove(row.key);
                             next?.focus();
                           }}

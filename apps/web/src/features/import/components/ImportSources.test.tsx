@@ -36,7 +36,7 @@ const upload: Extract<ImportSourcesProps, { view: ImportView }>['upload'] = {
   rows: [],
   over: 0,
   readyCount: 0,
-  waitingCount: 0,
+  unsavedCount: 0,
   failedCount: 0,
   onRemove: () => {},
   rankingHref: null,

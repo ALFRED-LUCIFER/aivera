@@ -36,7 +36,7 @@ const props: ComponentProps<typeof AddApplicantsDialog> = {
   rows,
   over: 0,
   readyCount: 1,
-  waitingCount: 6,
+  unsavedCount: 6,
   failedCount: 2,
   onRemove: () => {},
   jobTitle: 'Senior AI Engineer',
@@ -83,7 +83,7 @@ describe('Add CVs list (AIV-P1-111)', () => {
       null,
     );
     cleanup();
-    show({ readyCount: 48, waitingCount: 48, failedCount: 0, rows: rows.slice(3, 4) });
+    show({ readyCount: 48, unsavedCount: 48, failedCount: 0, rows: rows.slice(3, 4) });
     expect(screen.getByText('48 of 48 ready').tagName).toBe('OUTPUT');
   });
 
@@ -95,6 +95,12 @@ describe('Add CVs list (AIV-P1-111)', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove cv-sample-5.pdf' }));
     await userEvent.click(screen.getByRole('button', { name: 'Remove cv-sample-5.pdf' }));
     expect(document.activeElement).toBe(screen.getByRole('list', { name: '6 files' }));
+  });
+
+  it('removing the last row moves focus to the dialog, not the page', async () => {
+    show({ rows: rows.slice(4, 5), readyCount: 0, unsavedCount: 1, failedCount: 1 });
+    await userEvent.click(screen.getByRole('button', { name: 'Remove cv-sample-4.pdf' }));
+    expect(document.activeElement).toBe(screen.getByRole('dialog'));
   });
 
   it('the add button counts the ready CVs, disabled until they can be saved', () => {
