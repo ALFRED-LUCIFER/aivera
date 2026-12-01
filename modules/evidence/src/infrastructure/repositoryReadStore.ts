@@ -1,6 +1,7 @@
 import type { Tx } from '@credalent/db/client';
-import { and, asc, eq, inArray, isNotNull, lt, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, ne } from 'drizzle-orm';
 import type { RepositoryReadStore } from '../application/repositoryRead.ts';
+import { parseRepositoryUrl } from '../domain/repository.ts';
 import { SKILL_SIGNALS_VERSION, type SkillSignal } from '../domain/skill-signals/classify.ts';
 import {
   item,
@@ -226,16 +227,19 @@ export function repositoryReadStore(tx: Tx): RepositoryReadStore {
       return new Set(rows.map((r) => `${r.repository}#${r.number}`));
     },
     async pullRequestOrigins(workspaceId, candidateId) {
-      const logins = await tx
-        .selectDistinct({ login: repositoryRead.githubLogin })
+      const reads = await tx
+        .select({ login: repositoryRead.githubLogin, url: repositoryRead.url, via: repositoryRead.via })
         .from(repositoryRead)
-        .where(
-          and(
-            eq(repositoryRead.workspaceId, workspaceId),
-            eq(repositoryRead.candidateId, candidateId),
-            isNotNull(repositoryRead.githubLogin),
-          ),
-        );
+        .where(and(eq(repositoryRead.workspaceId, workspaceId), eq(repositoryRead.candidateId, candidateId)));
+      // Her own logins: those she supplied, and the owner of the GitHub profile her CV links (AIV-P1-183), whose
+      // commits a profile read already counts as hers (commitIdentityOf).
+      const logins = new Set(
+        reads.flatMap((r) => [
+          ...(r.login ? [r.login.toLowerCase()] : []),
+          ...(r.via === 'cv_profile' ? [parseRepositoryUrl(r.url)?.owner ?? ''] : []),
+        ]),
+      );
+      logins.delete('');
       const pulls = await tx
         .select({
           sourceId: item.sourceId,
@@ -249,7 +253,7 @@ export function repositoryReadStore(tx: Tx): RepositoryReadStore {
           and(eq(item.workspaceId, mergedPullRequest.workspaceId), eq(item.id, mergedPullRequest.itemId)),
         )
         .where(and(eq(mergedPullRequest.workspaceId, workspaceId), eq(mergedPullRequest.candidateId, candidateId)));
-      return { logins: logins.flatMap((l) => (l.login ? [l.login.toLowerCase()] : [])), pulls };
+      return { logins: [...logins], pulls };
     },
   };
 }

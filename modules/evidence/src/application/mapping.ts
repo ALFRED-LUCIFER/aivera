@@ -30,7 +30,7 @@ import {
   type ModelLink,
   type StoredChange,
 } from '../domain/mapping.ts';
-import { classifyAuthorship } from '../domain/repository.ts';
+import { classifyAuthorship, parseRepositoryUrl } from '../domain/repository.ts';
 import type { EvidenceItemView, Ports } from './evidence.ts';
 import { type ApprovedRubricPort, authorshipOf, gradeSources, type RepositoryReadStore } from './repositoryRead.ts';
 
@@ -294,6 +294,9 @@ export async function mapEvidence(
       id: sourceId,
       kind: source.kind,
       commitHistory: !!measured,
+      // From the stored read (AIV-P1-183): the CV's own profile, or a repository under one of her logins, is hers.
+      via: read?.read.via ?? null,
+      owner: (read && parseRepositoryUrl(read.read.url)?.owner) ?? null,
       pullRequests: pulls.filter((pr) => pr.sourceId === sourceId),
     });
     aiSources.push({ id: sourceId, kind: AI_KIND[source.kind], text });
