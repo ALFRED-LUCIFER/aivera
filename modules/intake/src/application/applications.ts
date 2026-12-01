@@ -7,6 +7,7 @@ import {
   chosenOrDecided,
   IntakeError,
   MAX_BATCH_ARRIVALS,
+  NOT_YET_ASSESSED,
   type Application,
   type ApplicationSource,
   type ImportBatch,
@@ -52,13 +53,14 @@ export type IntakeStore = {
   deleteAll(workspaceId: string): Promise<void>;
 };
 
-/** One person moved to `interview` with their Round 1 interview, as audited (`application.stage_changed`). */
+/** One application's stage move, as audited (`application.stage_changed`): to `interview` with its Round 1 interview,
+ * or out of the Inbox (AIV-P1-023) with none. */
 export type StageChange = {
   applicationId: string;
   jobId: string;
   from: Stage;
   to: Stage;
-  interviewId: string;
+  interviewId?: string;
   reason: string;
 };
 
@@ -137,6 +139,22 @@ const chooseForInterviewInputSchema = z.strictObject({
   reason: z.string(),
 });
 export type ChooseForInterviewInput = z.input<typeof chooseForInterviewInputSchema>;
+
+/** Out of the Inbox (AIV-P1-023): to full assessment, or the talent pool. */
+const moveFromInboxInputSchema = z.strictObject({
+  applicationIds: z.array(z.uuid()).min(1).max(50),
+  to: z.enum(['assessing', 'in_pool']),
+});
+export type MoveFromInboxInput = z.input<typeof moveFromInboxInputSchema>;
+/** What moved, and what had already left the Inbox (withdrawn, or moved by someone else meanwhile). */
+export type MoveFromInboxResult = {
+  moved: string[];
+  skipped: { applicationId: string; reason: 'withdrawn' | 'moved' }[];
+};
+const INBOX_MOVE_REASON = {
+  assessing: 'Assess fully, from the Inbox',
+  in_pool: 'Added to the talent pool, from the Inbox',
+};
 
 /** Who was chosen, each with their new interview, and who was skipped because they were already chosen. */
 export type ChooseForInterviewResult = { chosen: { applicationId: string; interviewId: string }[]; skipped: string[] };
@@ -330,6 +348,7 @@ export function applicationUseCases({
         applications.push(application);
       }
       const changes: StageChange[] = [];
+      const chosen: ChooseForInterviewResult['chosen'] = [];
       const skipped: string[] = [];
       // shortcut: a `withdrawn` application can be chosen too; no command withdraws one yet. Refuse it here when one does.
       for (const application of applications) {
@@ -348,6 +367,7 @@ export function applicationUseCases({
           round: 1,
           interviewerUserId: ctx.userId,
         });
+        chosen.push({ applicationId: application.id, interviewId });
         changes.push({
           applicationId: application.id,
           jobId: job.jobId,
@@ -359,7 +379,50 @@ export function applicationUseCases({
       }
       // The last statements before commit (AGENTS.md 3.6). Nothing here contacts the candidate (AGENTS.md 1.5).
       for (const change of changes) await auditStageChanged(ctx, change);
-      return { chosen: changes.map(({ applicationId, interviewId }) => ({ applicationId, interviewId })), skipped };
+      return { chosen, skipped };
+    },
+
+    async moveFromInbox(ctx: WorkspaceContext, raw: MoveFromInboxInput): Promise<MoveFromInboxResult> {
+      const input = moveFromInboxInputSchema.parse(raw);
+      const store = storeFor(ctx.tx);
+      const applications: Application[] = [];
+      for (const id of new Set(input.applicationIds)) {
+        const application = await store.findApplication(ctx.workspaceId, id);
+        // Another workspace's application is not found (RLS): the whole move is refused, writing nothing.
+        if (!application) throw new IntakeError('application_not_found');
+        applications.push(application);
+      }
+      // SAFETY: every job is authorised before anything moves; one ungranted job refuses the whole move (403).
+      for (const jobId of new Set(applications.map((a) => a.jobId))) {
+        const job = await jobResource(ctx, jobId);
+        if (!job) throw new IntakeError('job_not_found');
+        await authorize(ctx, 'application.triage', job);
+      }
+      const changes: StageChange[] = [];
+      const skipped: MoveFromInboxResult['skipped'] = [];
+      for (const application of applications) {
+        // Conditional on the stage read above, so a concurrent move or withdrawal lands here, never moved twice.
+        const moved =
+          NOT_YET_ASSESSED.includes(application.stage) &&
+          (await store.moveStage(ctx.workspaceId, application.id, application.stage, input.to));
+        if (!moved) {
+          skipped.push({
+            applicationId: application.id,
+            reason: application.stage === 'withdrawn' ? 'withdrawn' : 'moved',
+          });
+          continue;
+        }
+        changes.push({
+          applicationId: application.id,
+          jobId: application.jobId,
+          from: application.stage,
+          to: input.to,
+          reason: INBOX_MOVE_REASON[input.to],
+        });
+      }
+      // The last statements before commit (AGENTS.md 3.6). Nothing here contacts the candidate (AGENTS.md 1.5).
+      for (const change of changes) await auditStageChanged(ctx, change);
+      return { moved: changes.map((c) => c.applicationId), skipped };
     },
 
     /** The demo seed's reset (AIV-P2-001): admins; refuses unless the workspace is flagged synthetic. */

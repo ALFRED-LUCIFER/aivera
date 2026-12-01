@@ -318,3 +318,76 @@ describe('chooseForInterview', () => {
     expect(calls).toEqual([]);
   });
 });
+
+// AIV-P1-023: Inbox bulk actions.
+describe('moveFromInbox', () => {
+  it('moves new applications to full assessment, audits each last, and contacts nobody', async () => {
+    const { useCases, calls, auditStageChanged, publishApplicationReceived, createInterview } = setupChoose([
+      app(1, 'new'),
+      app(2, 'first_pass_done'),
+    ]);
+    const result = await useCases.moveFromInbox(recruiter, { applicationIds: [id(1), id(2)], to: 'assessing' });
+    expect(result).toEqual({ moved: [id(1), id(2)], skipped: [] });
+    expect(calls).toEqual([`stage:${id(1)}`, `stage:${id(2)}`, `audit:${id(1)}`, `audit:${id(2)}`]);
+    expect(auditStageChanged).toHaveBeenCalledWith(recruiter, {
+      applicationId: id(1),
+      jobId: JOB.jobId,
+      from: 'new',
+      to: 'assessing',
+      reason: 'Assess fully, from the Inbox',
+    });
+    expect(publishApplicationReceived).not.toHaveBeenCalled();
+    expect(createInterview).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: removed `NOT_YET_ASSESSED.includes(application.stage) &&` -> this test failed (id(1) and id(2) moved)
+  it('skips an application withdrawn or already out of the Inbox, and one a concurrent move took first', async () => {
+    const { useCases, calls, moveStage } = setupChoose([
+      app(1, 'withdrawn'),
+      app(2, 'interview'),
+      app(3, 'new'),
+      app(4, 'first_pass_done'),
+    ]);
+    moveStage.mockImplementation(async (_w, applicationId) => {
+      calls.push(`stage:${applicationId}`);
+      return applicationId !== id(3);
+    });
+    const result = await useCases.moveFromInbox(recruiter, {
+      applicationIds: [id(1), id(2), id(3), id(4)],
+      to: 'in_pool',
+    });
+    expect(result).toEqual({
+      moved: [id(4)],
+      skipped: [
+        { applicationId: id(1), reason: 'withdrawn' },
+        { applicationId: id(2), reason: 'moved' },
+        { applicationId: id(3), reason: 'moved' },
+      ],
+    });
+    expect(calls).toEqual([`stage:${id(3)}`, `stage:${id(4)}`, `audit:${id(4)}`]);
+  });
+
+  // SAFETY: mutation check: removed the `authorize(ctx, 'application.triage', job)` loop -> this test failed (resolved, id(1) moved)
+  it('refuses the whole move when the member may not triage the job (interviewers, hiring owners), writing nothing', async () => {
+    const authorize = vi.fn<Ports['authorize']>(async () => {
+      throw new ForbiddenError();
+    });
+    const { useCases, calls } = setupChoose([app(1, 'new')], authorize);
+    await expect(useCases.moveFromInbox(recruiter, { applicationIds: [id(1)], to: 'assessing' })).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(authorize).toHaveBeenCalledWith(recruiter, 'application.triage', JOB);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses an unknown application and a job the member cannot see, writing nothing', async () => {
+    const { useCases, calls } = setupChoose([app(1, 'new'), app(2, 'new', OTHER_JOB)]);
+    await expect(
+      useCases.moveFromInbox(recruiter, { applicationIds: [id(1), id(9)], to: 'assessing' }),
+    ).rejects.toMatchObject({ code: 'application_not_found' });
+    await expect(
+      useCases.moveFromInbox(recruiter, { applicationIds: [id(1), id(2)], to: 'assessing' }),
+    ).rejects.toMatchObject({ code: 'job_not_found' });
+    expect(calls).toEqual([]);
+  });
+});

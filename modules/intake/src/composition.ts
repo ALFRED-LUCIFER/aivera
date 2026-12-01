@@ -78,7 +78,7 @@ export function createIntake(
           subject: { type: 'application', id: applicationId },
           note: reason,
           before: { stage: from },
-          after: { stage: to, jobId, interviewId },
+          after: { stage: to, jobId, interviewId: interviewId ?? null },
         },
       ),
     ...(interviews && { interviews }),

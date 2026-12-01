@@ -80,6 +80,9 @@ const choose = (userId: string, workspaceId: string, jobId: string, names: strin
     via.chooseForInterview(ctx, { jobId, applicationIds: names.map(idOf), reason: REASON }),
   );
 
+const triage = (userId: string, names: string[], to: 'assessing' | 'in_pool') =>
+  as(userId, w1, (ctx) => intake.moveFromInbox(ctx, { applicationIds: names.map(idOf), to }));
+
 const stageOf = async (name: string) =>
   (await admin.execute<{ stage: string }>(sql`select stage from intake.application where id = ${idOf(name)}`))[0]
     ?.stage;
@@ -366,5 +369,72 @@ describe("Scenario: Round 1 comes from the job's plan (AIV-P2-095)", () => {
     expect(interview).toMatchObject({ round: 1, competencies: [retrieval] });
     const stored = interview && (await as(ZAID, w1, (ctx) => interviews.getInterview(ctx, interview.id)));
     expect(stored).toMatchObject({ roundName: 'Phone screen', roundFormat: 'phone' });
+  });
+});
+
+// AIV-P1-023: moving new applications out of the Inbox, against the same real modules.
+describe('Inbox bulk actions (moveFromInbox)', () => {
+  beforeAll(async () => {
+    for (const name of ['Fatima Al Hammadi', 'Tarek Mansour', 'Mark Reyes', 'Paolo Garcia']) {
+      const { applicationId } = await as(AYESHA, w1, (ctx) =>
+        intake.receiveApplication(ctx, {
+          jobId: qa,
+          person: {
+            displayName: name,
+            identifiers: [{ type: 'email', value: `${name.toLowerCase().replaceAll(' ', '.')}@example.com` }],
+            synthetic: true,
+          },
+          source: 'careers_page',
+        }),
+      );
+      applications.set(name, applicationId);
+    }
+  });
+
+  // SAFETY: mutation check: wrote ApplicationReceived.v1 to intake's outbox from moveFromInbox -> this test failed (outbox rows 2 more)
+  it('Scenario: Assess fully after a preview: both move, audited with the member and time; nobody is contacted', async () => {
+    const outboxBefore = await outboxRows();
+    expect(await triage(ZAID, ['Fatima Al Hammadi', 'Tarek Mansour'], 'assessing')).toEqual({
+      moved: [idOf('Fatima Al Hammadi'), idOf('Tarek Mansour')],
+      skipped: [],
+    });
+    for (const name of ['Fatima Al Hammadi', 'Tarek Mansour']) {
+      expect(await stageOf(name)).toBe('assessing');
+      const audits = await auditsOf(name);
+      expect(audits.map((a) => new Date(a.at).getTime())).toEqual([NOW.getTime()]);
+      expect(audits).toMatchObject([
+        {
+          actor: ZAID,
+          note: 'Assess fully, from the Inbox',
+          before: { stage: 'new' },
+          after: { stage: 'assessing', jobId: qa, interviewId: null },
+        },
+      ]);
+    }
+    expect(await outboxRows()).toBe(outboxBefore);
+  });
+
+  it('Scenario: Add to talent pool, then Partial failure: one already moved is reported and left unchanged', async () => {
+    expect(await triage(ZAID, ['Mark Reyes'], 'in_pool')).toEqual({ moved: [idOf('Mark Reyes')], skipped: [] });
+    expect(await stageOf('Mark Reyes')).toBe('in_pool');
+    expect(await triage(ZAID, ['Mark Reyes', 'Paolo Garcia'], 'assessing')).toEqual({
+      moved: [idOf('Paolo Garcia')],
+      skipped: [{ applicationId: idOf('Mark Reyes'), reason: 'moved' }],
+    });
+    expect(await stageOf('Mark Reyes')).toBe('in_pool');
+    expect(await auditsOf('Mark Reyes')).toHaveLength(1);
+  });
+
+  it('Scenario: Interviewers cannot run bulk actions: 403, and nothing changes', async () => {
+    await expect(triage(LINA, ['Arjun Menon'], 'in_pool')).rejects.toThrow(ForbiddenError);
+    await expect(triage(FAISAL, ['Arjun Menon'], 'in_pool')).rejects.toThrow(ForbiddenError);
+    expect(await stageOf('Arjun Menon')).toBe('new');
+  });
+
+  it("Tenancy: another workspace's application is not found, and nothing changes", async () => {
+    await expect(triage(ZAID, ['Daniel Novak', 'Huda in W2'], 'in_pool')).rejects.toMatchObject({
+      code: 'application_not_found',
+    });
+    expect(await stageOf('Huda in W2')).not.toBe('in_pool');
   });
 });

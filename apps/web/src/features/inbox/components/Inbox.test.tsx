@@ -5,6 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { InboxData, InboxRow } from '../domain/inbox.ts';
+import type { InboxBulkView } from '../domain/bulk.ts';
 import { Inbox, InboxLead, type InboxView } from './Inbox.tsx';
 
 // AIV-P1-021: the states and lines the e2e spec does not reach on its seed (loading, error, a line on CV text alone,
@@ -25,6 +26,8 @@ const row = (personId: string, name: string, firstPass: InboxRow['firstPass']): 
   jobId: 'j-qa',
   jobTitle: 'QA Automation Engineer',
   jobs: 1,
+  applicationId: `a-${personId}`,
+  applicationIds: [`a-${personId}`],
   firstPass,
   submittedAt: null,
   latest: new Date('2026-11-16T08:00:00.000Z'),
@@ -198,5 +201,83 @@ describe('InboxLead', () => {
     cleanup();
     show(<InboxLead lead={{ ...data.lead, arrivals: 0, since: null }} people={0} />);
     expect(document.body.textContent).toBe('New applications that have not been assessed yet.');
+  });
+});
+
+// AIV-P1-023: the bulk bar, its preview and what a confirmed move reports.
+const bulk = (overrides: Partial<InboxBulkView> = {}): InboxBulkView => ({
+  selectedIds: [],
+  onSelectedIdsChange: vi.fn(),
+  tooMany: () => false,
+  onPreview: vi.fn(),
+  preview: null,
+  opened: 0,
+  onConfirm: vi.fn(async () => undefined),
+  onCancel: vi.fn(),
+  done: null,
+  clearSelection: vi.fn(),
+  ...overrides,
+});
+
+describe('Inbox bulk actions', () => {
+  it('Scenario: Bulk actions need a selection: the bar is hidden until someone is selected', () => {
+    show(<Inbox view={ready()} bulk={bulk()} />);
+    expect(screen.queryByRole('region', { name: 'Bulk actions' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Select Fatima Al Hammadi' })).toBeTruthy();
+  });
+
+  it('Scenario: Never a rejection action: the bar offers Assess fully and Add to talent pool only', async () => {
+    const onPreview = vi.fn();
+    show(<Inbox view={ready()} bulk={bulk({ selectedIds: ['p-fatima', 'p-mark'], onPreview })} />);
+    const bar = screen.getByRole('region', { name: 'Bulk actions' });
+    expect(within(bar).getByText('2 selected')).toBeTruthy();
+    expect(within(bar).getByText('Bulk actions always show a preview first.')).toBeTruthy();
+    expect(
+      within(bar)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Assess fully', 'Add to talent pool']);
+    expect(within(bar).queryByRole('button', { name: /reject|decline/i })).toBeNull();
+    await userEvent.click(within(bar).getByRole('button', { name: 'Assess fully' }));
+    expect(onPreview).toHaveBeenCalledWith('assessing', ['p-fatima', 'p-mark']);
+  });
+
+  it('Scenario: Assess fully after a preview: says nothing is sent, lists everyone, and Cancel only closes it', async () => {
+    const onCancel = vi.fn();
+    const people = [
+      { id: 'p-fatima', name: 'Fatima Al Hammadi' },
+      { id: 'p-tarek', name: 'Tarek Mansour' },
+    ];
+    show(
+      <Inbox
+        view={ready()}
+        bulk={bulk({ selectedIds: ['p-fatima'], preview: { to: 'assessing', people }, onCancel })}
+      />,
+    );
+    expect(
+      screen.getByRole('heading', {
+        name: 'Assess 2 people fully for their best-fit job. Nothing is sent to them.',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('Nothing changes until you confirm.')).toBeTruthy();
+    expect(screen.getByText('Tarek Mansour', { selector: 'li' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalled();
+  });
+
+  it('Scenario: Add to talent pool: the preview says they are not contacted', () => {
+    const people = [{ id: 'p-mark', name: 'Mark Reyes' }];
+    show(<Inbox view={ready()} bulk={bulk({ preview: { to: 'in_pool', people } })} />);
+    expect(
+      screen.getByRole('heading', {
+        name: '1 person leaves the Inbox and joins the talent pool with their evidence. They are not contacted.',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('Scenario: Partial failure is reported: "1 of 2 done", naming who withdrew', () => {
+    const outcome = { done: 1, total: 2, skipped: [{ name: 'Paolo Garcia', reason: 'withdrawn' as const }] };
+    show(<Inbox view={ready()} bulk={bulk({ done: outcome })} />);
+    expect(screen.getByText('1 of 2 done. Paolo Garcia withdrew the application.')).toBeTruthy();
   });
 });
