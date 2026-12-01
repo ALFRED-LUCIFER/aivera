@@ -1,11 +1,12 @@
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
-import { buttonClassName } from '@credalent/ui';
+import { buttonClassName, UploadIcon } from '@credalent/ui';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/features/shell/components/PageHeader.tsx';
 import { requireScreen } from '@/features/shell/services/request.ts';
 import { screenMetadata } from '../Placeholder.tsx';
-import { InboxClient, InboxLeadClient } from './InboxClient.tsx';
+import { InboxLead } from '@/features/inbox/components/Inbox.tsx';
+import { InboxClient } from './InboxClient.tsx';
 import { inboxOnce } from './inboxOnce.ts';
 
 export const generateMetadata = screenMetadata('inbox');
@@ -21,11 +22,12 @@ export default async function InboxPage() {
     <>
       <PageHeader
         title={t('shell.nav.inbox')}
-        description={<InboxLeadClient data={data} />}
+        description={<InboxLead lead={data.lead} people={data.rows.length} />}
         actions={
           <>
             {/* Importing is per job: Jobs, where the recruiter picks one. */}
             <Link href="/app/jobs" className={buttonClassName('primary')}>
+              <UploadIcon />
               {t('inbox.import')}
             </Link>
             <Link href="/app/pool" className={buttonClassName('secondary')}>

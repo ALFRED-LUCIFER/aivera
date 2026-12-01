@@ -20,7 +20,6 @@ export {
   chosenOrDecided,
   IntakeError,
   MAX_BATCH_ARRIVALS,
-  NOT_YET_ASSESSED,
   PERSONAL_DATA_FIELDS,
   SOURCES,
   STAGES,

@@ -61,11 +61,11 @@ describe('countWorthYourTime', () => {
     fake.jobs.mockResolvedValue([{ id: 'j-qa', title: 'QA Automation Engineer', stage: 'collecting_evidence' }]);
     fake.list.mockResolvedValue([fatima]);
     fake.firstPasses.mockResolvedValue(passed);
-    expect(await countWorthYourTime()).toBe(1);
+    expect(await countWorthYourTime(loadInbox)).toBe(1);
   });
 
   it('is null when the read fails, so the sidebar shows no count', async () => {
     fake.workspace.mockRejectedValue(new Error('database down'));
-    expect(await countWorthYourTime()).toBeNull();
+    expect(await countWorthYourTime(loadInbox)).toBeNull();
   });
 });

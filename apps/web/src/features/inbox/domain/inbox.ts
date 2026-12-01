@@ -46,7 +46,8 @@ export type InboxJob = {
   firstPasses: JobFirstPasses;
 };
 
-const WEEK_MS = 6 * 24 * 60 * 60 * 1000;
+// Within 6 days a weekday names one day unambiguously ("since Friday"); older, the date does.
+const WEEKDAY_WINDOW_MS = 6 * 24 * 60 * 60 * 1000;
 
 const backed = (row: Pick<InboxRow, 'firstPass'>) => (row.firstPass.status === 'done' ? row.firstPass.backed : -1);
 const stronger = (a: InboxRow, b: InboxRow) =>
@@ -78,6 +79,7 @@ export function toInbox(
   const byPerson = new Map<string, { row: InboxRow; application: NewApplication }[]>();
   for (const job of jobs)
     for (const application of job.applications) {
+      // Intake always returns an arrival; the guard keeps the latest-arrival max below off an empty list.
       if (application.arrivals.length === 0) continue;
       const row: InboxRow = {
         personId: application.personId,
@@ -115,7 +117,7 @@ export function toInbox(
     lead: {
       arrivals: arrivals.length,
       since,
-      sinceThisWeek: since !== null && now.getTime() - since.getTime() < WEEK_MS,
+      sinceThisWeek: since !== null && now.getTime() - since.getTime() < WEEKDAY_WINDOW_MS,
       sources: new Set(arrivals.map((a) => a.source)).size,
       several: rows.filter((row) => row.jobs > 1).length,
     },

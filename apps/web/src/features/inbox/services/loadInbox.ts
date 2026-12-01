@@ -17,8 +17,9 @@ export async function loadInbox(): Promise<InboxData | null> {
     const jobs = (await getJobs().listJobs(ctx)).filter((job) => job.stage !== 'closed');
     const loaded: InboxJob[] = [];
     // shortcut: two reads per open job, and every new application is read at once (the client pages through them 25
-    // at a time); add one cross-job, cursor-paged read to intake and assessment when a workspace runs dozens of open
-    // jobs or thousands of new applications.
+    // at a time), on every full load of the recruiter app since the sidebar counts it; add one cross-job, cursor-paged
+    // read to intake and assessment (and a count-only read for the sidebar) when a workspace runs dozens of open jobs
+    // or thousands of new applications.
     for (const job of jobs)
       loaded.push({
         id: job.id,
@@ -33,7 +34,7 @@ export async function loadInbox(): Promise<InboxData | null> {
 
 /** The sidebar's "Inbox 20": how many are worth your time today; null when it cannot be read (the page says why). */
 // shortcut: counted when the shell renders, so it is stale until the next full load, as the Interviews count is.
-export async function countWorthYourTime(load = loadInbox): Promise<number | null> {
+export async function countWorthYourTime(load: typeof loadInbox): Promise<number | null> {
   try {
     return (await load())?.worth.length ?? null;
   } catch (error) {

@@ -46,7 +46,12 @@ const rows = [
   row(
     'p-sneha',
     'Sneha Iyer',
-    done(2, { source: 'ai', text: 'Says she ran RAG in production.', claim: true, citations: [] }),
+    done(2, {
+      source: 'ai',
+      text: 'Says she ran RAG in production.',
+      claim: true,
+      citations: [{ itemId: 'i-cv', quote: 'ran RAG in production', start: 0, end: 21 }],
+    }),
   ),
   row('p-mark', 'Mark Reyes', done(1, null)),
   row('p-paolo', 'Paolo Garcia', done(0, { source: 'cv_only' })),
@@ -108,13 +113,19 @@ describe('Inbox', () => {
 
   it('marks a cited line with the highlighter, and never a claim', () => {
     show(<Inbox view={ready()} />);
-    const mark = within(rowOf('Fatima Al Hammadi')).getByText('148 of 171 test cases in checkout-e2e are hers.');
-    expect(mark.closest('mark')).not.toBeNull();
+    // Only the quoted phrase is marked, never the rest of the AI's line.
+    expect(within(rowOf('Fatima Al Hammadi')).getByText('148 of 171 test cases').closest('mark')).not.toBeNull();
+    expect(
+      within(rowOf('Fatima Al Hammadi'))
+        .getByText(/in checkout-e2e are hers\./)
+        .closest('mark'),
+    ).toBeNull();
     expect(within(rowOf('Fatima Al Hammadi')).getByRole('link', { name: 'Assess fully' }).getAttribute('href')).toBe(
       '/app/candidates/p-fatima?job=j-qa',
     );
-    // SAFETY: mutation check: removed `if (restsOn.claim) return restsOn.text;` -> this test failed (the claim was marked)
-    expect(within(rowOf('Sneha Iyer')).getByText('Says she ran RAG in production.').closest('mark')).toBeNull();
+    // SAFETY: mutation check: removed the `if (restsOn.claim)` branch -> this test failed (the claim was marked)
+    expect(rowOf('Sneha Iyer').querySelector('mark')).toBeNull();
+    expect(within(rowOf('Sneha Iyer')).getByText('Claim, not yet shown in work')).toBeTruthy();
   });
 
   it('says what a line rests on when there is no cited line', () => {
@@ -146,17 +157,20 @@ describe('Inbox', () => {
 
 describe('InboxLead', () => {
   it('names a day this week by its weekday', () => {
-    show(<InboxLead data={data} />);
+    show(<InboxLead lead={data.lead} people={data.rows.length} />);
     expect(document.body.textContent).toBe(
       'New applications that have not been assessed yet. 7 since Friday from 5 sources, merged into 5 people. 1 of them applied to more than one of your jobs.',
     );
   });
 
   it('names an older day by its date, and says nothing more with no arrivals', () => {
-    show(<InboxLead data={{ ...data, lead: { ...data.lead, sinceThisWeek: false } }} />);
+    show(<InboxLead lead={{ ...data.lead, sinceThisWeek: false }} people={5} />);
     expect(document.body.textContent).toContain('7 since 13 Nov from 5 sources');
     cleanup();
-    show(<InboxLead data={{ ...data, rows: [], lead: { ...data.lead, arrivals: 0, since: null } }} />);
+    show(<InboxLead lead={{ ...data.lead, several: 0 }} people={5} />);
+    expect(document.body.textContent).toMatch(/merged into 5 people\.$/);
+    cleanup();
+    show(<InboxLead lead={{ ...data.lead, arrivals: 0, since: null }} people={0} />);
     expect(document.body.textContent).toBe('New applications that have not been assessed yet.');
   });
 });
