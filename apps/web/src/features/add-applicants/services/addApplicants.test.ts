@@ -103,6 +103,13 @@ describe('addApplicants', () => {
     expect(fake.receiveBatch).not.toHaveBeenCalled();
   });
 
+  it('Scenario: The server holds the limit: 201 file ids are refused by input validation, nothing read (AIV-P1-111)', async () => {
+    const ids = Array.from({ length: 201 }, (_, i) => `0190d4a2-0000-7000-8000-${String(i).padStart(12, '0')}`);
+    await expect(addApplicants({ ...input, fileIds: ids })).rejects.toMatchObject({ name: 'ZodError' });
+    expect(fake.authorize).not.toHaveBeenCalled();
+    expect(fake.findCleanUpload).not.toHaveBeenCalled();
+  });
+
   it('refuses input that is not a job, a source and file ids, before authorising', async () => {
     await expect(addApplicants({ ...input, fileIds: ['cv.pdf'] })).rejects.toMatchObject({ name: 'ZodError' });
     expect(fake.authorize).not.toHaveBeenCalled();

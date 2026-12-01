@@ -27,3 +27,15 @@ export interface NotificationsContract {
     input: QueueEmailInput<T>,
   ): Promise<{ messageId: string }>;
 }
+
+/**
+ * The worker's evidence-request reminders (AIV-P1-040), built by `createReminderQueue` in the composition: queues the
+ * reminder sealed with the request's email (AIV-P1-039) in the caller's workspace transaction, to the address that
+ * email went to. Null, queuing nothing, when that email was never queued, failed or bounced, or predates reminders.
+ */
+export interface ReminderQueue {
+  queueReminder(
+    ctx: { tx: Tx; workspaceId: string },
+    input: { causedBy: string; last: boolean },
+  ): Promise<{ messageId: string } | null>;
+}

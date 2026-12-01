@@ -106,6 +106,15 @@ export const EvidenceRequestAnsweredV1 = requestEvent('EvidenceRequestAnswered.v
 export const EvidenceRequestQuietV1 = requestEvent('EvidenceRequestQuiet.v1');
 
 /**
+ * One automatic follow-up slot of a sent request falling due (AIV-P1-040): scheduled on the evidence queue by its
+ * consumer, never written to the outbox. Slot 1 is two days (the policy) after the send; see `followUpStep`.
+ */
+export const EvidenceRequestFollowUpDueV1 = {
+  type: 'EvidenceRequestFollowUpDue.v1',
+  payload: z.strictObject({ requestId: z.uuid(), slot: z.int().min(1).max(3) }),
+} satisfies EventDefinition<{ requestId: string; slot: number }>;
+
+/**
  * The ticket's "evidence.recorded": written to `evidence.outbox` in the transaction that records a source and its
  * items, and sent to the `assessment` queue so the candidate is assessed again (AIV-P1-031). Strict and opaque ids only
  * (AGENTS.md 1.2, 3.1); the envelope carries the workspace id and the time. `classifierVersion` is set on a repository

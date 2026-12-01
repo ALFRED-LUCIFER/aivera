@@ -1713,6 +1713,15 @@
       "button": "Add your evidence",
       "questions": "Questions? Reply to this email and it goes to {name}."
     },
+    "evidenceRequestReminder": {
+      "subject": "A reminder about your application: {jobTitle}",
+      "preheader": "Your evidence request is still open.",
+      "heading": "A reminder: your evidence request is still open",
+      "intro": "{recruiter} at {workspace} asked for more evidence on {sentAt, date, ::dMMM}. If you have a moment, you can add it with the button below.",
+      "original": "The original request",
+      "more": "You will get one more reminder at most. Replies go to {name}.",
+      "last": "This is the last reminder. Replies go to {name}."
+    },
     "memberInvitation": {
       "subject": "You are invited to {workspace} on Credalent",
       "preheader": "Accept to see what this role covers. The invitation expires on {expiresAt, date, short}.",
@@ -1925,8 +1934,10 @@
       "recruiter": "Recruiter",
       "spreadsheet": "Spreadsheet"
     },
-    "ready": "{count, plural, one {# CV ready} other {# CVs ready}}",
+    "status": "{ready} of {total} ready{failed, plural, =0 {} other { · # could not be used}}",
     "files": "{count, plural, one {# file} other {# files}}",
+    "remove": "Remove {name}",
+    "removeShort": "Remove",
     "row": {
       "idle": "{name} · waiting",
       "uploading": "{name} · uploading {percent}%",
