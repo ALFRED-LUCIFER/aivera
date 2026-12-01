@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
+import { loadFollowUpPolicy } from '@/features/evidence-requests/services/loadFollowUpPolicy.ts';
 import { EvidenceAwaitingRubric } from '@/features/job-evidence/components/EvidenceMatrix.tsx';
 import { loadJobEvidence } from '@/features/job-evidence/services/loadJobEvidence.ts';
+import { outboundOn } from '@/server/notifications';
 import { jobPageMetadata } from '../metadata.ts';
 import { JobEvidence } from './JobEvidence.tsx';
 
@@ -13,5 +15,7 @@ export default async function EvidencePage({ params }: PageProps<'/app/jobs/[job
   // No workspace: the recruiter layout shows the create-workspace page instead.
   if (!data) return null;
   if (data === 'notFound') notFound();
-  return data.status === 'awaitingRubric' ? <EvidenceAwaitingRubric /> : <JobEvidence {...data} />;
+  if (data.status === 'awaitingRubric') return <EvidenceAwaitingRubric />;
+  // Off (the pilot), one drafted request is created by copied link and a bulk send is refused (AIV-P1-204).
+  return <JobEvidence {...data} canSendEvidence={outboundOn()} followUpPolicy={await loadFollowUpPolicy()} />;
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import type { FollowUpPolicy } from '@credalent/evidence';
 import { useTranslations } from '@credalent/i18n/react';
 import { useCvRetryController } from '@/features/evidence-profile';
 import { EvidenceRequestPreview } from '@/features/evidence-requests/components/EvidenceRequestPreview.tsx';
@@ -11,7 +12,11 @@ import { useDuplicatesController } from '@/features/ranking/hooks/useDuplicatesC
 import { usePackController } from '@/features/ranking/hooks/usePackController.ts';
 import { useRankingController } from '@/features/ranking/hooks/useRankingController.ts';
 
-export function Ranking({ canSendEvidence, ...data }: RankingData & { canSendEvidence: boolean }) {
+export function Ranking({
+  canSendEvidence,
+  followUpPolicy,
+  ...data
+}: RankingData & { canSendEvidence: boolean; followUpPolicy: FollowUpPolicy }) {
   const t = useTranslations('ranking');
   const view = useRankingController(data);
   const clearSelection = () => view.selection?.onSelectedIdsChange([]);
@@ -22,6 +27,7 @@ export function Ranking({ canSendEvidence, ...data }: RankingData & { canSendEvi
     jobId: data.jobId,
     jobTitle: data.jobTitle ?? '',
     canSend: canSendEvidence,
+    policy: followUpPolicy,
     onSent: clearSelection,
   });
   return (

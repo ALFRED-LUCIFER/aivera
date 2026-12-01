@@ -17,13 +17,28 @@ export const REISSUABLE: readonly RequestStatus[] = ['sent', 'opened', 'quiet'];
 /** Who moves a request: a signed-in user, or the system (the worker, the candidate portal). */
 export type RequestActor = 'user' | 'system';
 
-/**
- * The default policy: follow up automatically after 2 days, at most twice. Never more than twice: the database refuses
- * a higher `follow_up_max_count` (request_follow_up_check).
- */
-// shortcut: every request takes this default; the Settings artboard's per-workspace "Evidence request reminders" (After
-// 2 days, at most twice / After 3 days, once / Never) has no stored key yet (AIV-P1-051). Read it here when it ships.
+/** A follow-up policy: reminders `afterDays` apart, at most `maxCount` of them. */
+export type FollowUpPolicy = { afterDays: number; maxCount: number };
+
+/** The database refuses a higher `follow_up_max_count` (request_follow_up_check). */
+const MAX_FOLLOW_UPS = 2;
+
+/** A draft's policy until it is sent: after 2 days, at most twice. The send stores the workspace's (`followUpPolicy`). */
 export const DEFAULT_FOLLOW_UP = { afterDays: 2, maxCount: 2 } as const;
+
+/**
+ * The workspace's follow-up settings (AIV-P1-051) as the policy a send stores and its preview states (AIV-P1-107).
+ */
+// shortcut: the setting allows up to 3 reminders but the database caps a request at MAX_FOLLOW_UPS, so 3 sends 2 (and
+// the preview says twice); raise request_follow_up_check, the follow-up slot schema and this cap together if the owner
+// wants 3.
+export const followUpPolicy = (settings: {
+  evidenceFollowUpAfterDays: number;
+  evidenceFollowUpMax: number;
+}): FollowUpPolicy => ({
+  afterDays: settings.evidenceFollowUpAfterDays,
+  maxCount: Math.min(settings.evidenceFollowUpMax, MAX_FOLLOW_UPS),
+});
 
 /** A request still waiting for the candidate: only these are reminded or flagged quiet (AIV-P1-040). */
 export const WAITING: readonly RequestStatus[] = ['sent', 'opened'];

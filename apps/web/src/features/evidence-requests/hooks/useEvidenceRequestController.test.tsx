@@ -27,6 +27,8 @@ const draft = (over: Partial<DraftPreview> = {}): DraftPreview => ({
 const ready = (over?: Partial<DraftPreview>): OpenOutcome => ({ status: 'ready', draft: draft(over) });
 const SARA = [{ candidateId: 'sara', name: 'Sara Al Qahtani' }];
 
+const policy = { afterDays: 2, maxCount: 2 };
+
 function setup(
   open: (input: { candidateId: string }) => Promise<OpenOutcome>,
   save = vi.fn(async () => ({ ok: true })),
@@ -35,7 +37,7 @@ function setup(
   const openEvidenceRequest = vi.fn(open);
   const { result } = renderHook(
     () =>
-      useEvidenceRequestController({ jobId: 'job', jobTitle: 'Senior AI Engineer', canSend: true }, {
+      useEvidenceRequestController({ jobId: 'job', jobTitle: 'Senior AI Engineer', canSend: true, policy }, {
         openEvidenceRequest,
         saveEvidenceRequestMessage: save,
         sendEvidenceRequests: send,
@@ -194,7 +196,7 @@ describe('useEvidenceRequestController', () => {
       absoluteUrl: (path: string) => `https://credalent.example${path}`,
       copyText,
     };
-    const props = { jobId: 'job', jobTitle: 'Senior AI Engineer', canSend: false };
+    const props = { jobId: 'job', jobTitle: 'Senior AI Engineer', canSend: false, policy };
     const { result } = renderHook(() => useEvidenceRequestController(props, services as never), { wrapper });
     await act(() => result.current.onOpen(SARA));
     await act(() => result.current.onSend());

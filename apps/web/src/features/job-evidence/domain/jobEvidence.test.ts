@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { columnOrder, requestLine, thinnestColumn, type EvidenceColumn, type EvidenceRow } from './jobEvidence.ts';
+import {
+  columnOrder,
+  draftReady,
+  requestLine,
+  thinnestColumn,
+  type EvidenceColumn,
+  type EvidenceRow,
+} from './jobEvidence.ts';
 
 // AIV-P1-105: the Evidence page's rules. Synthetic cast and ids only (docs/00-product/personas.md).
 const COLUMNS: EvidenceColumn[] = [
@@ -63,5 +70,31 @@ describe('the column order', () => {
       'Product judgement',
       'Cost and reliability',
     ]);
+  });
+});
+
+const withRequest = (personId: string, request?: EvidenceRow['request']): EvidenceRow => ({
+  personId,
+  name: personId,
+  cells: {},
+  ...(request && { request }),
+});
+
+describe('"Request evidence from N" (AIV-P1-107)', () => {
+  it('counts only "Draft ready" requests, in rank order', () => {
+    const rows = [
+      withRequest('priya', { status: 'draft', sentAt: null }),
+      withRequest('sara', { status: 'sent', sentAt: '2026-11-18T06:00:00.000Z' }),
+      withRequest('omar', { status: 'draft', sentAt: null }),
+      withRequest('arjun', { status: 'none' }),
+      withRequest('huda'),
+      withRequest('maria', { status: 'draft', sentAt: null }),
+    ];
+    expect(draftReady(rows).map((r) => r.personId)).toEqual(['priya', 'omar', 'maria']);
+    expect(draftReady([withRequest('arjun', { status: 'none' })])).toEqual([]);
+  });
+  it('takes at most 10 at a time, the highest ranked first', () => {
+    const rows = Array.from({ length: 12 }, (_, i) => withRequest(`p${i}`, { status: 'draft', sentAt: null }));
+    expect(draftReady(rows).map((r) => r.personId)).toEqual(rows.slice(0, 10).map((r) => r.personId));
   });
 });

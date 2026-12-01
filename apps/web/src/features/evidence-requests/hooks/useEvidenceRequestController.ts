@@ -1,3 +1,4 @@
+import type { FollowUpPolicy } from '@credalent/evidence';
 import { useFormatter, useTranslations } from '@credalent/i18n/react';
 import { useRef, useState } from 'react';
 import {
@@ -28,11 +29,14 @@ export function useEvidenceRequestController(
     jobId,
     jobTitle,
     canSend,
+    policy,
     onSent,
   }: {
     jobId: string;
     jobTitle: string;
     canSend: boolean;
+    /** The workspace's follow-up policy (`loadFollowUpPolicy`), stated in the preview as the send stores it. */
+    policy: FollowUpPolicy;
     /** After a confirmed send: the ranking clears its selection, as its other bulk actions do. */
     onSent?: () => void;
   },
@@ -90,6 +94,7 @@ export function useEvidenceRequestController(
     opened,
     canSend,
     followUp,
+    policy,
     sendError,
     link,
     copied,

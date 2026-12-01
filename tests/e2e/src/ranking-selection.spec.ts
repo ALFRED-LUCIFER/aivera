@@ -86,7 +86,7 @@ for (const theme of themes)
     );
     for (const name of people) await tick(table, name);
     await bar(page).getByRole('button', { name: 'Request evidence' }).click();
-    const card = page.getByRole('region', { name: 'Preview: evidence request to 2 people' });
+    const card = page.getByRole('region', { name: 'Preview: evidence requests to 2 people' });
     await expect(card.getByText('Not sent yet')).toBeVisible();
     await expect(card.getByRole('button', { name: 'Send 2 requests' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
