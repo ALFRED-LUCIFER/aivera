@@ -77,6 +77,7 @@ import { ScoreHistory } from './ScoreHistory.tsx';
 //   (AIV-P1-165 §11), with its own deviations;
 // - "Interview history and score changes" (ScoreHistory) and "Across your roles" (AcrossJobs, headed "Across your
 //   jobs") are full-width cards under "Interview questions", not a right column (AIV-P1-046), each with its own deviations;
+// - "Notes" (NotesPanel, AIV-P1-208) is a full-width card below the interview history, which the artboard does not draw;
 // - a GitHub profile the CV lists that could not be read is a claim card under the evidence (ListedProfiles,
 //   AIV-P1-179), with its own deviations;
 // - no Credalent assistant panel or "Ask Credalent": AIV-P2-028 (#142); the sidebar, search and top bar are the shell's.
@@ -93,6 +94,7 @@ export function CandidateProfile({
   banner,
   children,
   history,
+  notes,
   roles,
 }: {
   view: CandidateProfileView;
@@ -110,6 +112,8 @@ export function CandidateProfile({
   children?: ReactNode;
   /** "Interview history and score changes" (AIV-P1-046), newest first; none drawn while it is empty. */
   history?: HistoryView | null | undefined;
+  /** "Notes" (AIV-P1-208), the job's team notes on the candidate; absent with no workspace. */
+  notes?: ReactNode;
   /** "Across your jobs" (AIV-P1-046): the jobs the member may see that the person applied to. */
   roles?: RolesView | null | undefined;
 }) {
@@ -185,6 +189,7 @@ export function CandidateProfile({
                 (section === 'evidence' && (view.competencies.length > 0 || view.notes.length > 0)) ||
                 (section === 'questions' && Boolean(children)) ||
                 (section === 'history' && Boolean(history?.length)) ||
+                (section === 'notes' && Boolean(notes)) ||
                 (section === 'roles' && Boolean(roles?.jobs.length)),
             ).map((section) => (
               <li key={section}>
@@ -246,6 +251,7 @@ export function CandidateProfile({
         {history && history.length > 0 && (
           <ScoreHistory steps={history} title={t('candidateProfile.history.title')} headingId="history" />
         )}
+        {notes}
         {roles && roles.jobs.length > 0 && <AcrossJobs roles={roles} />}
       </div>
     </>

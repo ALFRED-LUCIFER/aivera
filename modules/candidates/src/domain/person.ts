@@ -28,7 +28,7 @@ export type Person = {
  * Field names in this module's contract that hold candidate personal data (AGENTS.md 1.2), for the telemetry scrubber
  * (AIV-P0-018) to register. Never log them.
  */
-export const PERSONAL_DATA_FIELDS = ['displayName', 'emails', 'phones', 'location', 'identifiers'] as const;
+export const PERSONAL_DATA_FIELDS = ['displayName', 'emails', 'phones', 'location', 'identifiers', 'body'] as const;
 
 const MESSAGES = {
   invalid_identifier: 'An identifier is not a valid email, phone, CV hash or GitHub login',
@@ -43,6 +43,8 @@ const MESSAGES = {
   merge_not_found: 'That merge was not found or is already undone.',
   undo_expired: 'This merge can no longer be undone.',
   undo_blocked: 'The person this one was merged into has been merged since; undo that merge first.',
+  note_body: 'A note can be up to 2,000 characters, and cannot be empty.',
+  note_not_found: 'That note was not found.',
 } as const;
 
 /** The longest merge, undo or name-correction reason. */
