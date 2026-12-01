@@ -78,7 +78,8 @@ describe('useEvidenceRequestController', () => {
     );
     expect(openEvidenceRequest).toHaveBeenCalledTimes(4);
     expect(result.current.status).toBe('ready');
-    // Omar has nothing to ask for, so he is left out; each message greets its own person.
+    // Omar has nothing to ask for, so he is left out, and named with why; each message greets its own person.
+    expect(result.current.skipped).toEqual([{ name: 'Omar Al Suwaidi', outcome: 'nothing' }]);
     expect(result.current.people.map((p) => [p.requestId, p.name, p.message.split('\n')[0]])).toEqual([
       ['r-sara', 'Sara Al Qahtani', 'Hi Sara,'],
       ['r-arjun', 'Arjun Menon', 'Hi Arjun,'],

@@ -566,7 +566,7 @@ describe('Scenario: Interviewers cannot act in bulk (AIV-P1-036)', () => {
 
 // AIV-P1-036 with AIV-P1-038/039: the shared evidence request preview for the selection. The server actions are faked;
 // the send's authorisation, outbox and audit are in features/evidence-requests/services/evidenceRequest.test.ts.
-const requestable = (canSendEvidence = true) =>
+const requestable = (canSendEvidence = true, rows = nine) =>
   render(
     <IntlProvider {...intl}>
       <Ranking
@@ -574,7 +574,7 @@ const requestable = (canSendEvidence = true) =>
         jobId={JOB}
         jobTitle="Senior AI Engineer"
         awaitingRubric={false}
-        rows={nine}
+        rows={rows}
         bulkActions={['requestEvidence', 'addToPack']}
       />
     </IntlProvider>,
@@ -610,6 +610,38 @@ describe('Scenario: Request evidence previews first (AIV-P1-036)', () => {
       followUp: true,
     });
     expect(await screen.findByText('3 evidence requests sent. Nothing else changed.')).toBeTruthy();
+    // As after the other bulk actions, the rows just sent to are no longer selected.
+    expect(screen.queryByRole('region', { name: 'Bulk actions' })).toBeNull();
+  });
+
+  it('someone the preview leaves out is named with why; a failed draft is not "nothing to ask"', async () => {
+    fake.openRequest.mockImplementation(({ candidateId }: { candidateId: string }) =>
+      candidateId === 'p2'
+        ? Promise.resolve({ status: 'alreadySent' })
+        : candidateId === 'p3'
+          ? Promise.reject(new Error('offline'))
+          : drafted({ candidateId }),
+    );
+    requestable();
+    for (const name of ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori']) await pick(name);
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Request evidence' }));
+    const card = await screen.findByRole('region', { name: 'Preview: evidence request to Sara Al Qahtani' });
+    expect(card.textContent).toContain(
+      'Not included: Arjun Menon (asked already) and Huda Al Mansoori (the request could not be drafted).',
+    );
+  });
+
+  it('past ten selected, "Request evidence" is disabled with its reason', async () => {
+    // Eighteen rows: the cast twice, each copy its own application and person.
+    requestable(true, [...nine, ...nine.map((row) => ({ ...row, id: `${row.id}b`, personId: `${row.personId}b` }))]);
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 18' }));
+    await userEvent.click(within(table()).getByRole('checkbox', { name: 'Select all 18 shown' }));
+    const button = within(bar()).getByRole<HTMLButtonElement>('button', {
+      name: 'Request evidence from up to 10 at a time',
+    });
+    expect(button.disabled).toBe(true);
+    await userEvent.click(button);
+    expect(fake.openRequest).not.toHaveBeenCalled();
   });
 
   it('Cancel sends nothing, and opening another preview closes this one', async () => {

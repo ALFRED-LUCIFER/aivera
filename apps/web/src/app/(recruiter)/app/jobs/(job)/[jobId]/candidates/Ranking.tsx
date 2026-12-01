@@ -22,6 +22,7 @@ export function Ranking({ canSendEvidence, ...data }: RankingData & { canSendEvi
     jobId: data.jobId,
     jobTitle: data.jobTitle ?? '',
     canSend: canSendEvidence,
+    onSent: clearSelection,
   });
   return (
     <RankingTable

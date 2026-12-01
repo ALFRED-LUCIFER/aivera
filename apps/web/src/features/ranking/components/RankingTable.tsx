@@ -41,7 +41,7 @@ import {
 import { chosenOrDecided, type ChooseView } from '../domain/choose.ts';
 import { packHref, type PackView } from '../domain/pack.ts';
 import { MAX_COMPARE, MIN_COMPARE } from '@/features/compare/domain/compare.ts';
-import type { CompareState } from '../domain/selection.ts';
+import { MAX_REQUEST, type CompareState } from '../domain/selection.ts';
 import { AddToPack } from './AddToPack.tsx';
 import { ChooseForInterview } from './ChooseForInterview.tsx';
 import { DuplicateActions } from './DuplicateActions.tsx';
@@ -60,9 +60,8 @@ import { StageLine } from './StageLine.tsx';
 // - the bar has "Choose for interview" (AIV-P1-114, deviations in ChooseForInterview.tsx), "Add to decision pack"
 //   (AIV-P2-010, deviations in AddToPack.tsx), "Request evidence" (the shared evidence request preview, AIV-P1-038/039,
 //   deviations in EvidenceRequestPreview.tsx) and "Compare", which opens the comparison page (AIV-P1-047); "Message"
-//   waits for Message candidates. The buttons keep the order they were added in, not the artboard's.
-//   "Request evidence" and its preview are AIV-P1-038 and AIV-P1-039 (#102,
-//   #103), "Message" waits for Message candidates: each ticket adds its button (domain/selection.ts);
+//   waits for Message candidates. The buttons keep the order they were added in, not the artboard's. Request evidence
+//   takes up to 10 at a time (MAX_REQUEST), and past that reads its reason, as Compare does;
 // - no "Compare 3 selected" primary button beside "Add candidates": the job header is shared by every job page
 //   (AIV-P1-011), and the bar's Compare does the same;
 // - only admins and recruiters select: interviewers and hiring owners get no checkboxes (the server decides);
@@ -283,7 +282,11 @@ export function RankingTable({
               ? [
                   {
                     id: 'requestEvidence',
-                    label: t('bulk.request'),
+                    label:
+                      selection.selectedIds.length > MAX_REQUEST
+                        ? t('bulk.requestTooMany', { max: MAX_REQUEST })
+                        : t('bulk.request'),
+                    disabled: selection.selectedIds.length > MAX_REQUEST,
                     preview: (ids: readonly string[]) => ({ action: 'request' as const, ids }),
                   },
                 ]

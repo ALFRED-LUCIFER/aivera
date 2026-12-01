@@ -24,7 +24,18 @@ export type Candidate = { candidateId: string; name: Addressee['name'] };
  * shows its link and message once to copy; a copied-link request still waiting offers "Make a new link" (AIV-P1-204).
  */
 export function useEvidenceRequestController(
-  { jobId, jobTitle, canSend }: { jobId: string; jobTitle: string; canSend: boolean },
+  {
+    jobId,
+    jobTitle,
+    canSend,
+    onSent,
+  }: {
+    jobId: string;
+    jobTitle: string;
+    canSend: boolean;
+    /** After a confirmed send: the ranking clears its selection, as its other bulk actions do. */
+    onSent?: () => void;
+  },
   services: Pick<
     typeof actions,
     'openEvidenceRequest' | 'saveEvidenceRequestMessage' | 'sendEvidenceRequests' | 'reissueEvidenceRequestLink'
@@ -35,6 +46,7 @@ export function useEvidenceRequestController(
   const format = useFormatter();
   const [status, setStatus] = useState<RequestPreviewView['status']>('idle');
   const [people, setPeople] = useState<RequestPreviewView['people']>([]);
+  const [skipped, setSkipped] = useState<RequestPreviewView['skipped']>([]);
   const [saved, setSaved] = useState<boolean | null>(null);
   const [opened, setOpened] = useState(0);
   const [followUp, setFollowUp] = useState(true);
@@ -73,6 +85,7 @@ export function useEvidenceRequestController(
     jobId,
     status,
     people,
+    skipped,
     saved,
     opened,
     canSend,
@@ -90,7 +103,10 @@ export function useEvidenceRequestController(
       setLink(null);
       setOpened((n) => n + 1);
       const at = ++current.current;
-      // One draft per candidate, side by side: each may wait on the model.
+      setSkipped([]);
+      // One draft per candidate. shortcut: one server action per person, which the router runs one after another, each
+      // maybe waiting on the model; the ranking caps a bulk request at MAX_REQUEST. Move to one batch action, or a
+      // worker, if recruiters need more at a time.
       const outcomes = await Promise.all(
         candidates.map(({ candidateId }) =>
           services.openEvidenceRequest({ candidateId, jobId }).catch((): OpenOutcome => ({ status: 'failed' })),
@@ -102,11 +118,16 @@ export function useEvidenceRequestController(
       const [outcome] = outcomes;
       if (!outcome) return setStatus('idle');
       if (candidates.length > 1) {
-        // Several: the preview holds each ready draft; anyone with nothing to ask, or asked already, is left out.
+        // Several: the preview holds each ready draft; anyone else is left out, and the preview names them and why.
         const ready = outcomes.flatMap((o, i) =>
           o.status === 'ready' ? [toPerson(o.draft, candidates[i]?.name ?? null)] : [],
         );
         if (ready.length === 0) return setStatus(outcomes.some((o) => o.status === 'failed') ? 'failed' : 'nothing');
+        setSkipped(
+          outcomes.flatMap((o, i) =>
+            o.status === 'ready' ? [] : [{ name: candidates[i]?.name ?? null, outcome: o.status }],
+          ),
+        );
         setPeople(ready);
         return setStatus('ready');
       }
@@ -138,7 +159,10 @@ export function useEvidenceRequestController(
       const outcome = await services
         .sendEvidenceRequests({ requests, followUp })
         .catch(() => ({ status: 'failed' as const }));
-      if (outcome.status === 'sent') return setStatus('sent');
+      if (outcome.status === 'sent') {
+        onSent?.();
+        return setStatus('sent');
+      }
       if (outcome.status === 'linked') return showLink(outcome);
       setSendError(outcome.status);
       // The preview shows why, and Send can be pressed again.
@@ -163,6 +187,8 @@ export function useEvidenceRequestController(
     },
     onCancel() {
       current.current++;
+      // A draft still on its way is dropped when it lands, so the next press may open again at once.
+      drafting.current = false;
       setLink(null);
       setStatus('idle');
     },

@@ -20,6 +20,9 @@ export const BULK_ACTIONS = [
 }[];
 export type BulkActionId = (typeof BULK_ACTIONS)[number]['id'];
 
+/** Request evidence drafts one message per person, each maybe waiting on the model: at most this many at a time. */
+export const MAX_REQUEST = 10;
+
 /**
  * The bulk actions a member may use: admins and recruiters only, never an interviewer or a hiring owner (AGENTS.md
  * 1.3). The server decides this; with none, the page offers no selection.

@@ -65,6 +65,8 @@ export type PreviewPerson = {
   templateAsk: string | null;
 };
 
+export type SkippedOutcome = Exclude<OpenOutcome['status'], 'ready'>;
+
 /** The preview's view model: one person from a profile, or several from a bulk selection. */
 export type RequestPreviewView = {
   /** The job the request is for: "See what Sara will see" opens its preview of the upload page. */
@@ -73,6 +75,8 @@ export type RequestPreviewView = {
   status:
     'idle' | 'drafting' | 'ready' | 'nothing' | 'alreadySent' | 'failed' | 'sent' | 'linkSent' | 'reissue' | 'linked';
   people: PreviewPerson[];
+  /** Selected people the bulk preview leaves out, and why: "Not included: Arjun Menon (asked already)". */
+  skipped: { name: string | null; outcome: SkippedOutcome }[];
   /** Whether sending is switched on here (OUTBOUND, AIV-P1-165); off, the person creates the request and copies its link. */
   canSend: boolean;
   /** The link and message to copy, shown once after "Create request and copy link" or "Make a new link"; else null. */

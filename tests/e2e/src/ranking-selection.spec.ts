@@ -62,34 +62,43 @@ test('Scenario: Compare takes two or more, and the selection survives a filter',
 // AIV-P1-036 with AIV-P1-038/039: "Request evidence" on the selection opens the shared preview and sends nothing. Sara
 // and Daniel each have open claims (evidence-request-preview and -send specs); another spec may have sent theirs, so
 // sent requests are closed first and each opening drafts again.
-test('Scenario: Request evidence previews first, and Cancel sends nothing (axe)', async ({ page }) => {
-  const people = ['Sara Al Qahtani', 'Daniel Novak'];
-  const requests = () =>
-    inDemo((tx) =>
-      tx.execute<{ status: string; emails: number }>(sql`select r.status, (select count(*)::int
+for (const theme of themes)
+  test(`Scenario: Request evidence previews first, and Cancel sends nothing (axe, ${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    const people = ['Sara Al Qahtani', 'Daniel Novak'];
+    const table = await openRanking(page);
+    const jobId = new URL(page.url()).pathname.split('/')[3] ?? '';
+    const requests = () =>
+      inDemo((tx) =>
+        tx.execute<{ status: string; emails: number }>(sql`select r.status, (select count(*)::int
           from notifications.message m where m.caused_by::text = r.id::text) as emails
         from evidence.request r join candidates.person p on p.id = r.candidate_id
-        where p.display_name in (${people[0]}, ${people[1]}) and r.status <> 'closed'`),
+        where p.display_name in (${people[0]}, ${people[1]}) and r.job_id = ${jobId} and r.status <> 'closed'`),
+      );
+    await inDemo((tx) =>
+      tx.execute(sql`update evidence.request r set status = 'closed' from candidates.person p
+      where p.id = r.candidate_id and p.display_name in (${people[0]}, ${people[1]}) and r.job_id = ${jobId}
+        and r.status <> 'draft'`),
     );
-  await inDemo((tx) =>
-    tx.execute(sql`update evidence.request r set status = 'closed' from candidates.person p
-      where p.id = r.candidate_id and p.display_name in (${people[0]}, ${people[1]}) and r.status <> 'draft'`),
-  );
-  const table = await openRanking(page);
-  for (const name of people) await tick(table, name);
-  await bar(page).getByRole('button', { name: 'Request evidence' }).click();
-  const card = page.getByRole('region', { name: 'Preview: evidence request to 2 people' });
-  await expect(card.getByText('Not sent yet')).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Send 2 requests' })).toBeVisible();
-  await expectAccessible(page);
-  await card.getByRole('button', { name: 'Cancel' }).click();
-  await expect(card).toHaveCount(0);
-  // Two drafts, nothing sent and no email queued.
-  expect(await requests()).toEqual([
-    { status: 'draft', emails: 0 },
-    { status: 'draft', emails: 0 },
-  ]);
-});
+    for (const name of people) await tick(table, name);
+    await bar(page).getByRole('button', { name: 'Request evidence' }).click();
+    const card = page.getByRole('region', { name: 'Preview: evidence request to 2 people' });
+    await expect(card.getByText('Not sent yet')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Send 2 requests' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expectAccessible(page);
+    await card.getByRole('button', { name: 'Cancel' }).click();
+    await expect(card).toHaveCount(0);
+    // Two drafts, nothing sent and no email queued.
+    expect(await requests()).toEqual([
+      { status: 'draft', emails: 0 },
+      { status: 'draft', emails: 0 },
+    ]);
+  });
 
 for (const theme of themes) {
   test(`axe passes on the ranking with the bulk bar open (${theme})`, async ({ page, context, baseURL }) => {
