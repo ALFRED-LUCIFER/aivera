@@ -20,7 +20,7 @@ const view: EditDetailsView = {
   onChange: vi.fn(),
   titleError: false,
   pending: false,
-  failed: false,
+  failed: null,
   onSave: vi.fn(),
 };
 

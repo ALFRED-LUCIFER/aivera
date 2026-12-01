@@ -18,6 +18,7 @@ export type EditDetailsView = {
   /** Shown once a save was tried with no title. */
   titleError: boolean;
   pending: boolean;
-  failed: boolean;
+  /** Why the last save failed: refused (`saveForbidden`, the 403 page's digest) or anything else. */
+  failed: 'saveForbidden' | 'failed' | null;
   onSave: () => Promise<void>;
 };

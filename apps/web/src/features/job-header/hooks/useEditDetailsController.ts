@@ -1,5 +1,6 @@
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { saveFailure } from '@/features/shell/domain/saveFailure.ts';
 import { editDetailsSchema, type DetailsValues, type EditDetailsView } from '../domain/editDetails.ts';
 import * as actions from '../services/editDetails.ts';
 
@@ -17,7 +18,7 @@ export function useEditDetailsController(
   const [values, setValues] = useState(saved);
   const [titleError, setTitleError] = useState(false);
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<EditDetailsView['failed']>(null);
   // A ref, not state: two submits in one tick both see the state from before.
   const busy = useRef(false);
 
@@ -27,7 +28,7 @@ export function useEditDetailsController(
       setOpen(next);
       if (next) setValues(saved);
       setTitleError(false);
-      setFailed(false);
+      setFailed(null);
     },
     values,
     onChange: (field, value) => setValues((now) => ({ ...now, [field]: value })),
@@ -41,22 +42,20 @@ export function useEditDetailsController(
         return;
       }
       setTitleError(false);
-      setFailed(false);
+      setFailed(null);
       busy.current = true;
       setPending(true);
       let result;
       try {
         result = await services.editJobDetails({ jobId, ...values });
-      } catch {
-        result = { ok: false } as const;
+      } catch (error) {
+        // A refused save (the job is no longer theirs) says so; anything else is a plain failure. The edits stay.
+        return setFailed(saveFailure(error) === 'saveForbidden' ? 'saveForbidden' : 'failed');
       } finally {
         busy.current = false;
         setPending(false);
       }
-      if (!result.ok) {
-        setFailed(true);
-        return;
-      }
+      if (!result.ok) return setFailed('failed');
       setOpen(false);
       router.refresh();
     },

@@ -26,6 +26,7 @@ export function EditJobDetails({
 }) {
   const t = useTranslations('jobHeader.details');
   const tCard = useTranslations('jobHeader.owner');
+  const ta = useTranslations('access');
   const id = useId();
   return (
     <Dialog
@@ -91,7 +92,7 @@ export function EditJobDetails({
         </div>
         {view.failed && (
           <p role="alert" className="text-meta text-err-text">
-            {t('failed')}
+            {view.failed === 'saveForbidden' ? ta('saveForbidden') : t('failed')}
           </p>
         )}
         <div className="flex flex-wrap gap-2">
