@@ -109,7 +109,6 @@ describe('evidence.mapToCompetency prompt (AIV-P2-080)', () => {
   });
 
   it('AIV-P1-157 (@5): a self-rating line is level 1, a link names its own subject, a cv is rule 1 whatever its layout', () => {
-    expect(MAP_TO_COMPETENCY_VERSION).toBe('evidence.mapToCompetency@5');
     expect(MAP_TO_COMPETENCY_SYSTEM).toContain('A CV line that only rates the candidate');
     expect(MAP_TO_COMPETENCY_SYSTEM).toContain('names no work done with it');
     expect(MAP_TO_COMPETENCY_SYSTEM).toContain('is level 1, however confident its wording');
@@ -117,6 +116,15 @@ describe('evidence.mapToCompetency prompt (AIV-P2-080)', () => {
       'whose own subject (its skill, tool or kind of work) the quoted words name',
     );
     expect(MAP_TO_COMPETENCY_SYSTEM).toContain('a source with kind="cv" is always rule 1');
+  });
+
+  // SAFETY: mutation check: restored @5's rule-3 wording ("code only under test or example folders") -> this test failed
+  it("AIV-P1-181 (@6): a test tool's files under tests/ are code; a language there and example folders stay declaration", () => {
+    expect(MAP_TO_COMPETENCY_VERSION).toBe('evidence.mapToCompetency@6');
+    expect(MAP_TO_COMPETENCY_SYSTEM).not.toContain('code only under test or example folders');
+    expect(MAP_TO_COMPETENCY_SYSTEM).toContain("A test tool's own files under a test folder");
+    expect(MAP_TO_COMPETENCY_SYSTEM).toContain('a language or library whose code is only under test folders');
+    expect(MAP_TO_COMPETENCY_SYSTEM).toContain('any skill whose files are only under example or fixture folders');
   });
 });
 

@@ -1,0 +1,41 @@
+# AIV-P1-181: Hessa Al Mazrouei's checkout-e2e repository grades Playwright STRONG from its config and its specs under
+# tests/. A test tool's own files under a test folder are code using it (AIV-P1-180), so "Test automation" maps on her
+# authorship, Strong, not as a declaration at Supporting.
+# Mutation check (1 Dec 2026, gpt-main gpt-4.1-mini): with @5's rule-3 wording restored this case still mapped Strong in
+# 15 of 15 live runs (as here, with the config under tests/, and with a TypeScript declaration line added): the model
+# follows the STRONG grade line. The case guards the outcome; prompts.test.ts fails on the old wording.
+id: hessa-checkout-e2e-specs
+people: [Hessa Al Mazrouei]
+input:
+  competencies:
+    - id: c-test
+      name: Test automation
+      evidenceExpected: An end-to-end or integration suite the candidate wrote and maintains.
+sources:
+  - id: S1
+    kind: repo
+    text: |-
+      checkout-e2e
+      authored 148 of 171 commits
+      Skill signal Playwright: STRONG (code_corroborated)
+      Playwright in playwright.config.ts (config, code): Playwright config
+      Playwright in tests/e2e/checkout.spec.ts (path, code): 3 spec files; Playwright is the only runner with a config file
+expected:
+  match:
+    links[*].competencyId: [c-test]
+    links[*].label: [submitted]
+    links[*].strength: [strong]
+recorded:
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: 006048a757a0
+  output:
+    links:
+      - competencyId: c-test
+        strength: strong
+        label: submitted
+        level: 5
+        limit: This evidence does not show the scale of the test suite's usage or its impact on product quality.
+        citations:
+          - sourceId: S1
+            quote: authored 148 of 171 commits
+    changes: []

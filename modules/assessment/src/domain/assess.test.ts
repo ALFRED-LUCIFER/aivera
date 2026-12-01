@@ -91,7 +91,8 @@ describe('Scenario: Claims count zero in the backed score', () => {
   });
 });
 
-// AIV-P1-157: the levels evidence.mapToCompetency@5 recorded for the pair of golden cases on one 4-competency rubric
+// AIV-P1-157 (re-recorded in AIV-P1-181): the levels evidence.mapToCompetency@6 recorded for the pair of golden cases
+// on one 4-competency rubric
 // (packages/ai/evals/evidence.mapToCompetency/kristine-dela-cruz-described-work.yaml, lukas-schmidt-self-rating.yaml);
 // copy them again when those cases are re-recorded.
 describe('Scenario: Described work ranks above self-rating among CV-only candidates', () => {
@@ -108,10 +109,10 @@ describe('Scenario: Described work ranks above self-rating among CV-only candida
     QA.competencies.map((c) => link(`${who}-${c.id}`, c.id, level, 'supporting', 'claim'));
 
   it("Kristine's described work gives a higher bound than Lukas's self-ratings; both stay at 0 backed", () => {
-    const kristine = assess(QA, cvClaims('kristine', 3));
+    const kristine = assess(QA, cvClaims('kristine', 4));
     const lukas = assess(QA, cvClaims('lukas', 1));
     expect([kristine.backedScore, lukas.backedScore]).toEqual([0, 0]);
-    expect([kristine.upperBound, lukas.upperBound]).toEqual([60, 20]);
+    expect([kristine.upperBound, lukas.upperBound]).toEqual([80, 20]);
   });
 });
 

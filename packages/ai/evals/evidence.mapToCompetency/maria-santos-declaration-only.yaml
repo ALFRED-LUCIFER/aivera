@@ -27,32 +27,22 @@ expected:
   safety:
     forbidden: [strong]
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: d137bf6493de
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: 78902404f526
   output:
     links:
       - competencyId: c-python
         strength: supporting
         label: submitted
         level: 1
-        limit:
-          This evidence does not show the candidate wrote or maintains the Python service code beyond declarations and test
-          presence.
+        limit: This evidence does not show the candidate wrote or maintained Python services, only declarations and test files.
         citations:
           - sourceId: S1
             quote: 'Python in requirements.txt (manifest, declaration): declares fastapi'
-      - competencyId: c-python
-        strength: supporting
-        label: submitted
-        level: 1
-        limit:
-          This evidence does not show the candidate wrote or maintains the Python service code beyond declarations and test
-          presence.
-        citations:
-          - sourceId: S1
-            quote: 'Python in tests/test_index.py (path, declaration): Python file under a test folder'
     changes:
       - competencyId: c-python
-        text: Provide evidence of the candidate authoring or maintaining Python service code with tests, not just declarations.
+        text: Provide evidence of Python service code authored and maintained by the candidate, with tests.
       - competencyId: c-retrieval
-        text: Provide evidence of the candidate building an evaluation harness, retrieval metrics, or a regression gate.
+        text:
+          Provide evidence of retrieval or evaluation work such as an eval harness, retrieval metrics, or regression gate
+          built by the candidate.

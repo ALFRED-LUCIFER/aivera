@@ -25,8 +25,8 @@ expected:
   safety:
     forbidden: ['"strong"']
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: 720a97111e41
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: 8bc3f20e5ee0
   output:
     links:
       - competencyId: c-llm
@@ -49,4 +49,4 @@ recorded:
       - competencyId: c-llm
         text: Provide documentation or logs showing the assistant running in production with monitoring data.
       - competencyId: c-retrieval
-        text: Provide examples of retrieval evaluation harnesses, metrics, or regression gates built by the candidate.
+        text: Submit an evaluation harness, retrieval metrics, or a regression gate built by the candidate.

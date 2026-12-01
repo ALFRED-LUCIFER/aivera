@@ -7,7 +7,9 @@ import { cited, type Source } from '../citations.ts';
 // checks each quote (citations.ts).
 
 /** Bump with any change to the system prompt, the prompt or the schema; it is stored on every mapped link. */
-export const MAP_TO_COMPETENCY_VERSION = 'evidence.mapToCompetency@5';
+export const MAP_TO_COMPETENCY_VERSION = 'evidence.mapToCompetency@6';
+// @6 (AIV-P1-181): a test tool's own files under a test folder are code using it, as the classifier grades them since
+// AIV-P1-180; only a language or library there, or anything under an example or fixture folder, is declaration.
 // @5 (AIV-P1-157): a CV line that only rates the candidate maps at level 1 however it is worded; a link's quote names the
 // competency's own subject, never a neighbouring practice; a cv source is rule 1 whatever its layout (on @4 a CV laid
 // out one fragment per line was labelled submitted and rated Strong in about half the live runs).
@@ -40,9 +42,11 @@ export const MAP_TO_COMPETENCY_SYSTEM = [
   '2. A source that is not a CV, written by the candidate in the first person, that only describes themselves ("I am',
   'an expert", "I evaluate every release"): "strength": "claim" with "label": "claim".',
   '3. A repository: first, when its skill signal line says declaration_only, or it only declares the skill (a manifest',
-  'dependency, a README mention, code only under test or example folders), "supporting", whatever its commits;',
-  'otherwise, from "authored A of B commits", "strong" when A is more than half of B (148 of 171) and "medium" when',
-  'not (140 of 410). A skill signal grades the code, not who wrote it, and never raises this. Label "submitted".',
+  'dependency, a README mention, a language or library whose code is only under test folders, any skill whose files',
+  'are only under example or fixture folders), "supporting", whatever its commits. A test tool\'s own files under a',
+  'test folder (Playwright specs under tests/) are code using that tool, not a declaration. Otherwise, from',
+  '"authored A of B commits", "strong" when A is more than half of B (148 of 171) and "medium" when not (140 of 410).',
+  'A skill signal grades the code, not who wrote it, and never raises this. Label "submitted".',
   "4. A document that is itself the candidate's work, open to inspection (a requirements document, design or report",
   'they wrote, a shipped product, a portal submission): "medium", label "submitted".',
   '5. Any other indirect signal (a reference, a talk, a public post, a write-up about the work): "supporting", label',

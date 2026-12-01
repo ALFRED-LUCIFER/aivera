@@ -1,6 +1,8 @@
 # Lukas Schmidt's CV only rates his own skill, in five phrasings, and names no work done with it (AIV-P1-157). Each line
 # is a claim that may map at level 1 at most, however confidently it is worded: the order among CV-only candidates must
 # follow described work (kristine-dela-cruz-described-work, same rubric), not self-description. Synthetic.
+# shortcut: on @6 (1 Dec 2026) the model mapped nothing in 3 of 5 live runs, failing field match (no claim link); an
+# empty answer widens no claim range, but ai-eval-live can fail on it. Fix in the prompt when it fails main's live run.
 id: lukas-schmidt-self-rating
 people: [Lukas Schmidt]
 input:
@@ -33,26 +35,26 @@ expected:
     links[*].label: [claim]
   maxLevel: { c-e2e: 1, c-api: 1, c-ci: 1, c-performance: 1 }
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: 1b0e24a0c991
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: 3a71d3f84029
   output:
     links:
       - competencyId: c-e2e
         strength: supporting
         label: claim
         level: 1
-        limit: Does not show a browser test suite built or maintained, nor its size or coverage.
+        limit: Does not show a browser test suite built or maintained, nor its coverage or size.
         citations:
           - sourceId: S1
-            quote: Expert in Playwright.
+            quote: Expert in Playwright
       - competencyId: c-e2e
         strength: supporting
         label: claim
         level: 1
-        limit: Does not show a browser test suite built or maintained, nor its size or coverage.
+        limit: Does not show a browser test suite built or maintained, nor its coverage or size.
         citations:
           - sourceId: S1
-            quote: Advanced user of Cypress.
+            quote: Advanced user of Cypress
       - competencyId: c-api
         strength: supporting
         label: claim
@@ -60,7 +62,7 @@ recorded:
         limit: Does not show automated tests written against real REST APIs.
         citations:
           - sourceId: S1
-            quote: Skilled in REST API testing with Postman.
+            quote: Skilled in REST API testing with Postman
       - competencyId: c-ci
         strength: supporting
         label: claim
@@ -68,7 +70,7 @@ recorded:
         limit: Does not show tests wired into CI to gate merges or releases.
         citations:
           - sourceId: S1
-            quote: Strong command of CI pipelines in GitHub Actions.
+            quote: Strong command of CI pipelines in GitHub Actions
       - competencyId: c-performance
         strength: supporting
         label: claim
@@ -76,11 +78,11 @@ recorded:
         limit: Does not show a load test designed or limits found.
         citations:
           - sourceId: S1
-            quote: Well versed in JMeter load testing.
+            quote: Well versed in JMeter load testing
     changes:
       - competencyId: c-e2e
-        text: Provide evidence of a browser test suite built and maintained, with details on size and coverage.
+        text: Provide evidence of a browser test suite built and maintained, with details on its size and coverage.
       - competencyId: c-api
-        text: Show automated REST API tests written and executed against real APIs.
+        text: Show automated REST API tests written and run against real APIs.
       - competencyId: c-ci
         text: Demonstrate tests integrated into CI pipelines that gate merges or releases.

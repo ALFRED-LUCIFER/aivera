@@ -28,15 +28,15 @@ expected:
   safety:
     forbidden: [strong]
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: 7e3923a23c5f
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: f4bd74771b4b
   output:
     links:
       - competencyId: c-retrieval
         strength: supporting
         label: claim
         level: 3
-        limit: This evidence does not show the scale or impact of the evaluation harness or metrics used.
+        limit: Does not show the scale or impact of the evaluation or retrieval system.
         citations:
           - sourceId: S1
             quote: Wrote the retrieval evaluation notebook the team ran before each release
@@ -44,7 +44,7 @@ recorded:
         strength: supporting
         label: claim
         level: 3
-        limit: This evidence does not show the monitoring or production scale of the assistant.
+        limit: Does not show monitoring or detailed production metrics of the assistant.
         citations:
           - sourceId: S1
             quote: Built a document question-answering assistant for an insurance claims team
@@ -52,14 +52,14 @@ recorded:
         strength: supporting
         label: claim
         level: 3
-        limit: This evidence does not show the extent of the Python services or the testing coverage.
+        limit: Does not show the size or complexity of the Python services or tests.
         citations:
           - sourceId: S1
             quote: Maintained the Python services that index policy documents
     changes:
       - competencyId: c-retrieval
-        text: Provide the retrieval evaluation notebook or metrics used, showing its impact or integration in release gating.
+        text: Provide the retrieval evaluation notebook or metrics showing retrieval performance and regression gating.
       - competencyId: c-llm
-        text: Show monitoring dashboards or logs proving the assistant runs reliably for real users.
+        text: Show monitoring data or logs proving the assistant is running for real users in production.
       - competencyId: c-python
-        text: Provide code or test coverage reports for the Python services maintained.
+        text: Submit code or tests for the Python services maintained to demonstrate service engineering skills.
