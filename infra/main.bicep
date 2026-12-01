@@ -34,6 +34,8 @@ param googleClientId string = ''
 param malwareScanning bool = false
 @description('The recruiter pilot (AIV-P2-094): the candidate site answers 404 and no price or plan shows. On in dev and the pilot; the owner turns it off without a rebuild (docs/runbooks/pilot-environment.md).')
 param pilotMode bool = true
+@description('Email, invitations and public job listings leave the app (AIV-P1-165). On in dev and test, off in the pilot until the owner decides (owner, 1 Dec 2026; AIV-P1-212).')
+param outbound bool = false
 
 // The External ID tenant and recruiter app registration the web app signs in with (not secrets). Non-prod's tenant is
 // credalentdev (ADR-017); each apply passes the ids (infra/README.md).
@@ -203,6 +205,7 @@ module web 'modules/web.bicep' = {
     blobUrl: blobUrl
     malwareScanning: malwareScanning
     pilotMode: pilotMode
+    outbound: outbound
     aiServiceUrl: empty(aiServiceAudience) ? '' : aiService!.outputs.url
     aiServiceAudience: aiServiceAudience
   }
