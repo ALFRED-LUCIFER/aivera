@@ -1,0 +1,146 @@
+import { expect, test, type Page } from '@playwright/test';
+import { signIn } from './auth.ts';
+import { expectAccessible, themes } from './gallery.ts';
+
+// AIV-P1-021 J2 step: the Inbox. Rania's workspace "Inbox Co" (seed.ts) has the Inbox artboard's applicants on three
+// jobs with their first passes, and 24 synthetic applicants the worker has not reached: 31 people from 36 arrivals and
+// 5 sources, Tarek Mansour and Youssef Aziz in more than one job. No other spec adds to it. The artboard's figures (212,
+// 181) are the demo's; the fold's rules are unit-tested in features/inbox/domain/inbox.test.ts.
+const RANIA = 'rania.inbox@example.com';
+
+const views = (page: Page) => page.getByRole('radiogroup', { name: 'Views' });
+const personRow = (page: Page, name: string) =>
+  page.getByRole('row').filter({ has: page.getByText(name, { exact: true }) });
+const names = (page: Page) => page.getByRole('row').locator('td:first-child > span:first-child');
+
+test('Scenario: Header and views: opened from the sidebar, with its count', async ({ page }) => {
+  await signIn(page, { email: RANIA });
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Inbox 5' }).click();
+  await expect(page).toHaveURL(/\/app\/inbox$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible();
+  await expect(
+    page.getByText(
+      /^New applications that have not been assessed yet\. 36 since \w+ from 5 sources, merged into 31 people. 2 of them applied to more than one of your jobs\.$/,
+    ),
+  ).toBeVisible();
+  await expect(views(page).getByRole('radio')).toHaveCount(5);
+  for (const name of [
+    'Worth your time today 5',
+    'Needs evidence 3',
+    'Applied to several jobs 2',
+    'Already submitted 1',
+    'Everyone 31',
+  ])
+    await expect(views(page).getByRole('radio', { name })).toBeVisible();
+  await expect(views(page).getByRole('radio', { name: 'Everyone 31' })).toBeChecked();
+  await expect(page.getByRole('link', { name: 'Import candidates' })).toHaveAttribute('href', '/app/jobs');
+});
+
+test('Scenario: A row shows what the first pass rests on', async ({ page }) => {
+  await signIn(page, { email: RANIA });
+  await page.goto('/app/inbox');
+  const fatima = personRow(page, 'Fatima Al Hammadi');
+  await expect(fatima).toContainText('LinkedIn');
+  await expect(fatima).toContainText('Referral');
+  await expect(fatima).toContainText('QA Automation Engineer1 job');
+  await expect(fatima).toContainText('3 of 3must-haves backed');
+  // Only the quoted phrase carries the highlighter, with its hidden "cited evidence" word; the rest of the line does not.
+  await expect(fatima.locator('mark')).toHaveText('cited evidence 148 of 171 test cases');
+  await expect(fatima).toContainText('148 of 171 test cases in checkout-e2e are hers.');
+  await expect(fatima.getByRole('link', { name: 'Assess fully' })).toHaveAttribute(
+    'href',
+    /^\/app\/candidates\/[0-9a-f-]+\?job=[0-9a-f-]+$/,
+  );
+  // Several jobs: one row, under the strongest first pass.
+  await expect(personRow(page, 'Youssef Aziz')).toHaveCount(1);
+  await expect(personRow(page, 'Youssef Aziz')).toContainText('Staff Backend Engineer3 jobs');
+});
+
+test('Scenario: Strongest first, nobody rejected: Show more loads the next 25', async ({ page }) => {
+  await signIn(page, { email: RANIA });
+  await page.goto('/app/inbox?view=needsEvidence');
+  // Kept in the URL; back to Everyone by keyboard: one Tab stop, the arrow keys choose.
+  await expect(views(page).getByRole('radio', { name: 'Needs evidence 3' })).toBeChecked();
+  await views(page).getByRole('radio', { name: 'Needs evidence 3' }).focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect(views(page).getByRole('radio', { name: 'Everyone 31' })).toBeChecked();
+  await expect(page).toHaveURL(/\/app\/inbox$/);
+
+  await expect(names(page)).toHaveCount(25);
+  await expect(names(page).first()).toHaveText(/Fatima Al Hammadi|Tarek Mansour/);
+  await expect(names(page).nth(6)).toHaveText('Paolo Garcia');
+  await expect(page.getByText('First pass not run yet').first()).toBeVisible();
+  await expect(
+    page.getByText(
+      'Showing 25 of 31, strongest first pass at the top. The first pass orders your attention. Nobody is rejected automatically.',
+    ),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(names(page)).toHaveCount(31);
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+  await expect(page.getByText(/^Showing 31 of 31,/)).toBeVisible();
+});
+
+test('Scenario: Needs evidence: Paolo Garcia, 0 of 3, "Request evidence"', async ({ page }) => {
+  await signIn(page, { email: RANIA });
+  await page.goto('/app/inbox');
+  // The radio itself is visually hidden inside its tab: a pointer clicks the tab.
+  await views(page).locator('label', { hasText: 'Needs evidence' }).click();
+  await expect(views(page).getByRole('radio', { name: 'Needs evidence 3' })).toBeChecked();
+  await expect(page).toHaveURL(/\/app\/inbox\?view=needsEvidence$/);
+  await expect(names(page)).toHaveText(['Mark Reyes', 'Youssef Aziz', 'Paolo Garcia']);
+  const paolo = personRow(page, 'Paolo Garcia');
+  await expect(paolo).toContainText('0 of 3must-haves backed');
+  await expect(paolo).toContainText('CV only. Every must-have rests on a claim.');
+  await expect(paolo.getByRole('link', { name: 'Request evidence' })).toBeVisible();
+});
+
+test('Scenario: Empty inbox', async ({ page }) => {
+  // Nadia's workspace has no jobs (seed.ts).
+  await signIn(page, { email: 'nadia@example.com' });
+  await page.goto('/app/inbox');
+  await expect(page.getByText('Nothing new. Applications appear here as they arrive.')).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+});
+
+// Isolation is also proven on PostgreSQL (tests/integration intake.test.ts, assessment-worker.test.ts).
+test("Scenario: Another workspace's applicants never show", async ({ page }) => {
+  // AP's workspace "Demo" has new applications of its own (the Senior AI Engineer cast, seed.ts), none of Inbox Co's.
+  await signIn(page, { email: 'ap@example.com' });
+  await page.goto('/app/inbox');
+  await expect(views(page)).toBeVisible();
+  await expect(personRow(page, 'Fatima Al Hammadi')).toHaveCount(0);
+  await page.context().clearCookies({ name: '__Host-credalent-session' });
+  await signIn(page, { email: RANIA });
+  await page.goto('/app/inbox');
+  // Everyone counts Inbox Co's 31 alone, and none of Demo's people is listed.
+  await expect(views(page).getByRole('radio', { name: 'Everyone 31' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(names(page)).toHaveCount(31);
+  for (const name of ['Sara Al Qahtani', 'Arjun Menon', 'Daniel Novak'])
+    await expect(personRow(page, name), name).toHaveCount(0);
+});
+
+// SAFETY: mutation check: changed the inbox entry's capability to member -> this test failed (the Inbox opened)
+test('an interviewer cannot open the Inbox: not found, and no link in the sidebar', async ({ page }) => {
+  await signIn(page, { email: 'noor.panel@example.com' });
+  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Inbox/ })).toHaveCount(0);
+  await page.goto('/app/inbox');
+  await expect(page.getByRole('heading', { level: 1, name: 'We could not find that page.' })).toBeVisible();
+});
+
+for (const theme of themes) {
+  test(`axe passes on the Inbox, populated and empty (${theme})`, async ({ page, context }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: 'http://localhost:3200' }]);
+    await signIn(page, { email: RANIA });
+    await page.goto('/app/inbox');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(personRow(page, 'Fatima Al Hammadi')).toBeVisible();
+    await expectAccessible(page);
+    await context.clearCookies({ name: '__Host-credalent-session' });
+    await signIn(page, { email: 'nadia@example.com' });
+    await page.goto('/app/inbox');
+    await expect(page.getByText('Nothing new. Applications appear here as they arrive.')).toBeVisible();
+    await expectAccessible(page);
+  });
+}

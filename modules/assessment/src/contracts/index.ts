@@ -3,7 +3,7 @@
 import type { WorkspaceContext } from '@credalent/workspaces';
 import type { AssessCandidateInput, JobEvidence, JobRanking, StoredAssessment } from '../application/assessment.ts';
 import type { RankingExplanation } from '../application/explain.ts';
-import type { FirstPassView } from '../application/firstPass.ts';
+import type { FirstPassView, JobFirstPasses } from '../application/firstPass.ts';
 import type { SuggestQuestionsResult, SuggestedQuestions } from '../application/questions.ts';
 import type { Tradeoffs } from '../application/tradeoffs.ts';
 import type { FeedbackInput, ReasonCode, Verdict } from '../domain/feedback.ts';
@@ -40,7 +40,7 @@ export type {
   StoredAssessment,
 } from '../application/assessment.ts';
 export type { RankingExplanation } from '../application/explain.ts';
-export type { FirstPass, FirstPassView } from '../application/firstPass.ts';
+export type { FirstPass, FirstPassView, JobFirstPasses } from '../application/firstPass.ts';
 export { NEXT_STEPS, worthYourTime } from '../domain/firstPass.ts';
 export type { MustHave, NextStep, RestsOn } from '../domain/firstPass.ts';
 export type { HistoryStep } from '../domain/history.ts';
@@ -135,6 +135,12 @@ export interface AssessmentContract {
    * `ForbiddenError`. Writes nothing.
    */
   evidenceByCompetency(ctx: WorkspaceContext, jobId: string): Promise<JobEvidence>;
+  /**
+   * `getFirstPass` for every candidate of the job with a first pass on its approved rubric version, for the Inbox
+   * (AIV-P1-021): `awaiting_rubric` until one is approved. A candidate the worker has not reached is not listed. Writes
+   * nothing. `candidate.view` on the job; a job the context cannot see throws `ForbiddenError`.
+   */
+  listFirstPasses(ctx: WorkspaceContext, jobId: string): Promise<JobFirstPasses>;
   /**
    * How many candidates `listRanking` lists for each job (AIV-P1-099): the candidates with a result on the job's approved
    * rubric version who still apply to it (a person merged into another leaves with their application, AIV-P1-018), 0

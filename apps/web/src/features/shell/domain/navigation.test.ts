@@ -101,9 +101,8 @@ const ids = (flags: string[]) =>
   navigation.filter((entry) => canOpen(entry, ['member', 'recruiter'], new Set(flags))).map(({ id }) => id);
 
 describe('unbuilt sections (AIV-P1-095)', () => {
-  it('Inbox stays out of the sidebar until its flag is on', () => {
-    expect(ids([])).toEqual(['desk', 'jobs', 'candidates', 'pool', 'interviews', 'packs', 'value', 'settings']);
-    expect(ids(['inbox'])).toEqual([
+  it('no section is flagged off any more: the Inbox shipped (AIV-P1-021)', () => {
+    expect(ids([])).toEqual([
       'desk',
       'inbox',
       'jobs',
@@ -116,9 +115,9 @@ describe('unbuilt sections (AIV-P1-095)', () => {
     ]);
   });
 
-  // The route half (404 while off, opens when on) is tested against requireScreen in services/request.test.ts.
-  it('every unbuilt section page guards itself with its own entry', () => {
-    for (const id of ['inbox', 'pool', 'packs', 'value']) {
+  // The route half (404 for a role without the capability) is tested against requireScreen in services/request.test.ts.
+  it('every placeholder section page guards itself with its own entry', () => {
+    for (const id of ['pool', 'packs', 'value']) {
       const source = readFileSync(join(appDir, '(recruiter)/app', id, 'page.tsx'), 'utf8');
       expect(source, id).toContain(`screen="${id}"`);
     }

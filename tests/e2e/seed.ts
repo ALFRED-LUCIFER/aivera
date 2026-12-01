@@ -29,6 +29,14 @@ const question = (text: string, strongAnswer: string, weakAnswer: string, itemId
   citations: [{ itemId, quote }],
 });
 
+/** A first pass's "What it rests on" line citing one evidence item, quoted whole (AIV-P1-021's seed). */
+const line = (text: string, quote = text) => ({
+  source: 'ai',
+  text,
+  claim: false,
+  citations: [{ itemId: crypto.randomUUID(), quote, start: 0, end: quote.length }],
+});
+
 /** The demo interviews count from this instant's Gulf day (AIV-P2-002); the specs read it to know that day (AIV-P1-149). */
 const seededAt = new Date();
 const gulfTime = (days: number, time: string) => gulfTimeFrom(seededAt, days, time);
@@ -275,6 +283,8 @@ export default async function seed() {
       });
       return token;
     });
+    // AIV-P1-021: the Inbox, in a workspace of its own so no other spec's arrivals or choices move its counts.
+    await seedInbox(await person('rania.inbox@example.com', 'Rania Recruiter'));
   } finally {
     await db.$client.end();
   }
@@ -1137,5 +1147,162 @@ export default async function seed() {
         );
       });
     }
+  }
+
+  /**
+   * AIV-P1-021: "Inbox Co", the Inbox artboard's applicants (personas.md "Inbox arrivals", plus Tarek Mansour in two
+   * jobs) on three jobs with approved rubrics, each with the first pass the worker would store, and 24 synthetic
+   * applicants the worker has not reached yet (no first pass), so "Show more" has a second page. Arrivals are an hour
+   * apart, counted back from this run, so the header names a weekday. The worker never runs in this harness: results
+   * and first passes are hand-written, as the Senior AI Engineer scores above are.
+   */
+  async function seedInbox(recruiter: string) {
+    const workspaceId = await workspaceOf('Inbox Co', recruiter);
+    const jobs = createJobs(workspaces, createAudit(db));
+    const as = <T>(fn: (ctx: WorkspaceContext) => Promise<T>) =>
+      workspaces.withWorkspace({ userId: recruiter }, workspaceId, fn);
+    const jobIds = new Map<string, string>();
+    for (const [title, jobType] of [
+      ['QA Automation Engineer', 'qa_test_automation'],
+      ['Senior AI Engineer', 'ai_llm_engineering'],
+      ['Staff Backend Engineer', 'software_engineering'],
+    ] as const)
+      await as(async (ctx) => {
+        const job = await jobs.createJob(ctx, {
+          title,
+          jobType,
+          description: `${title}, synthetic demo job.`,
+          synthetic: true,
+        });
+        const version = await jobs.saveRubric(ctx, job.id, {
+          successStatement: 'Ships reliable work.',
+          competencies: ['Delivery', 'Testing', 'Communication'].map((name) => ({
+            name,
+            evidenceExpected: 'A repository or a document',
+            weightPercent: name === 'Delivery' ? 40 : 30,
+            levelNeeded: 3,
+            type: 'mandatory',
+            origin: 'from_description',
+          })),
+        });
+        await jobs.submitRubric(ctx, version.id);
+        await jobs.approveRubric(ctx, version.id);
+        jobIds.set(title, job.id);
+      });
+    let received = new Date();
+    const intake = createIntake(
+      workspaces,
+      createCandidates(workspaces),
+      jobs,
+      displayNamesInWorkspace,
+      createAudit(db),
+      () => received,
+    );
+    type Pass = [backed: number, nextStep: string, restsOn: unknown];
+    // [name, [job, source][], first pass on the first job (null: the worker has not run), submitted to a client]
+    const cast: [string, [string, Source][], Pass | null, boolean][] = [
+      [
+        'Fatima Al Hammadi',
+        [
+          ['QA Automation Engineer', 'linkedin'],
+          ['QA Automation Engineer', 'referral'],
+        ],
+        [3, 'assess_fully', line('148 of 171 test cases in checkout-e2e are hers.', '148 of 171 test cases')],
+        false,
+      ],
+      [
+        'Tarek Mansour',
+        [
+          ['Staff Backend Engineer', 'careers_page'],
+          ['Senior AI Engineer', 'careers_page'],
+        ],
+        [3, 'assess_fully', line('Maintains an open-source saga library, and the commit history is his.')],
+        false,
+      ],
+      [
+        'Sneha Iyer',
+        [
+          ['Senior AI Engineer', 'linkedin'],
+          ['Senior AI Engineer', 'email'],
+        ],
+        [2, 'assess_fully', line('RAG repository with an evaluation set.')],
+        false,
+      ],
+      [
+        'Anna Schmidt',
+        [['Staff Backend Engineer', 'referral']],
+        [2, 'check_before_acting', line('Requirements document and an outcome write-up attached.')],
+        true,
+      ],
+      [
+        'Mark Reyes',
+        [['QA Automation Engineer', 'whatsapp']],
+        [2, 'request_work_sample', line('Detailed bug reports attached.')],
+        false,
+      ],
+      [
+        'Youssef Aziz',
+        [
+          ['Staff Backend Engineer', 'linkedin'],
+          ['Senior AI Engineer', 'linkedin'],
+          ['QA Automation Engineer', 'linkedin'],
+        ],
+        [1, 'request_evidence', null],
+        false,
+      ],
+      ['Paolo Garcia', [['Senior AI Engineer', 'email']], [0, 'request_evidence', { source: 'cv_only' }], false],
+      ...Array.from(
+        { length: 24 },
+        (_, i) =>
+          [
+            `Synthetic applicant ${String(i + 1).padStart(2, '0')}`,
+            [['QA Automation Engineer', 'careers_page']],
+            null,
+            false,
+          ] as [string, [string, Source][], Pass | null, boolean],
+      ),
+    ];
+    let hour = cast.flatMap(([, arrivals]) => arrivals).length;
+    for (const [n, [name, arrivals, pass, submitted]] of cast.entries())
+      for (const [i, [title, source]] of arrivals.entries()) {
+        received = new Date(Date.now() - hour-- * 60 * 60 * 1000);
+        const jobId = jobIds.get(title) ?? '';
+        const { applicationId, personId } = await as((ctx) =>
+          intake.receiveApplication(ctx, {
+            jobId,
+            person: {
+              displayName: name,
+              identifiers: [{ type: 'cv_hash', value: `1${String(n).padStart(63, '0')}` }],
+              synthetic: true,
+            },
+            source,
+          }),
+        );
+        if (submitted)
+          await withWorkspace(db, workspaceId, (tx) =>
+            tx.execute(sql`update intake.application set submitted_to_client_at = now() where id = ${applicationId}`),
+          );
+        // The first pass on the first job only; a later job is not reached yet, or stores none above the first.
+        if (!pass || i > 0) continue;
+        const [backed, nextStep, restsOn] = pass;
+        await withWorkspace(db, workspaceId, async (tx) => {
+          const rubric = await createApprovedRubricReads().approvedRubric(tx, workspaceId, jobId);
+          if (!rubric) throw new Error(`${title} has no approved rubric.`);
+          const resultId = crypto.randomUUID();
+          await tx.execute(sql`insert into assessment.result (id, workspace_id, candidate_id, job_id, rubric_version_id,
+              backed_score, upper_bound, meets_need, competency_count, missing_critical, confidence, competencies, assessed_at)
+            values (${resultId}, ${workspaceId}, ${personId}, ${jobId}, ${rubric.id}, ${backed * 30}, 100, ${backed}, 3,
+              '[]'::jsonb, 'Medium', '[]'::jsonb, now())`);
+          const mustHaves = rubric.competencies.map((c, k) => ({
+            competencyId: c.id,
+            status: k < backed ? 'backed' : 'claim',
+            itemIds: [],
+          }));
+          await tx.execute(sql`insert into assessment.first_pass (result_id, workspace_id, backed, must_haves, next_step,
+              rests_on, created_at)
+            values (${resultId}, ${workspaceId}, ${backed}, ${JSON.stringify(mustHaves)}::jsonb, ${nextStep},
+              ${restsOn === null ? null : JSON.stringify(restsOn)}::jsonb, now())`);
+        });
+      }
   }
 }

@@ -1,0 +1,152 @@
+import type { JobFirstPasses, NextStep } from '@credalent/assessment';
+import { worthYourTime } from '@credalent/assessment';
+import type { NewApplication, Source } from '@credalent/intake';
+import { describe, expect, it } from 'vitest';
+import { PAGE_SIZE, parseView, rowsInView, toInbox, type InboxJob } from './inbox.ts';
+
+// AIV-P1-021: the Inbox fold. The Inbox artboard's applicants, synthetic cast only (docs/00-product/personas.md).
+const NOW = new Date('2026-11-17T08:00:00.000Z');
+const day = (d: number, h = 8) => new Date(Date.UTC(2026, 10, d, h));
+
+const application = (
+  personId: string,
+  displayName: string,
+  arrivals: [Source, Date][],
+  submittedToClientAt: Date | null = null,
+): NewApplication => ({
+  applicationId: `a-${personId}-${arrivals[0]?.[1].toISOString()}`,
+  personId,
+  displayName,
+  submittedToClientAt,
+  arrivals: arrivals.map(([source, receivedAt]) => ({ source, receivedAt })),
+});
+const pass = (candidateId: string, backed: number, nextStep: NextStep) => ({
+  candidateId,
+  resultId: `r-${candidateId}`,
+  backed,
+  mustHaves: [0, 1, 2].map((i) => ({
+    competencyId: `c${i}`,
+    status: i < backed ? ('backed' as const) : ('claim' as const),
+    itemIds: [],
+  })),
+  nextStep,
+  restsOn: null,
+});
+const ready = (...firstPasses: ReturnType<typeof pass>[]): JobFirstPasses => ({ status: 'ready', firstPasses });
+
+const QA: InboxJob = {
+  id: 'j-qa',
+  title: 'QA Automation Engineer',
+  applications: [
+    application('p-fatima', 'Fatima Al Hammadi', [
+      ['linkedin', day(14)],
+      ['referral', day(15)],
+    ]),
+    application('p-mark', 'Mark Reyes', [['whatsapp', day(16)]]),
+  ],
+  firstPasses: ready(pass('p-fatima', 3, 'assess_fully'), pass('p-mark', 2, 'request_work_sample')),
+};
+const AI: InboxJob = {
+  id: 'j-ai',
+  title: 'Senior AI Engineer',
+  applications: [
+    application('p-paolo', 'Paolo Garcia', [['email', day(15)]]),
+    application('p-anna', 'Anna Schmidt', [['referral', day(15)]], day(3)),
+    application('p-youssef', 'Youssef Aziz', [['linkedin', day(16)]]),
+    // Not reached by the worker yet: no first pass.
+    application('p-sneha', 'Sneha Iyer', [['careers_page', day(16, 9)]]),
+  ],
+  firstPasses: ready(
+    pass('p-paolo', 0, 'request_evidence'),
+    pass('p-anna', 2, 'check_before_acting'),
+    pass('p-youssef', 1, 'request_evidence'),
+  ),
+};
+const BACKEND: InboxJob = {
+  id: 'j-be',
+  title: 'Staff Backend Engineer',
+  applications: [application('p-youssef', 'Youssef Aziz', [['linkedin', day(16, 10)]])],
+  firstPasses: { status: 'awaiting_rubric' },
+};
+
+const inbox = toInbox([QA, AI, BACKEND], worthYourTime, NOW);
+const names = (view: Parameters<typeof rowsInView>[1]) => rowsInView(inbox, view).map((row) => row.name);
+
+describe('Scenario: Header and views', () => {
+  it('counts arrivals, sources and people, merged one row per person', () => {
+    expect(inbox.lead).toEqual({
+      arrivals: 8,
+      since: day(14),
+      sinceThisWeek: true,
+      sources: 5,
+      several: 1,
+    });
+    expect(inbox.rows).toHaveLength(6);
+  });
+
+  it('names an arrival older than a week by its date, not its weekday', () => {
+    expect(toInbox([QA], worthYourTime, new Date('2026-11-30T08:00:00.000Z')).lead.sinceThisWeek).toBe(false);
+  });
+
+  it('fills each view by its rule', () => {
+    expect(names('worth')).toEqual(['Fatima Al Hammadi', 'Mark Reyes', 'Anna Schmidt']);
+    expect(names('needsEvidence')).toEqual(['Mark Reyes', 'Youssef Aziz', 'Paolo Garcia']);
+    expect(names('severalJobs')).toEqual(['Youssef Aziz']);
+    expect(names('submitted')).toEqual(['Anna Schmidt']);
+  });
+});
+
+describe('Scenario: A row shows what the first pass rests on', () => {
+  it('keeps every source of a person once, first arrival first', () => {
+    const fatima = inbox.rows.find((row) => row.name === 'Fatima Al Hammadi');
+    expect(fatima).toMatchObject({ sources: ['linkedin', 'referral'], jobTitle: 'QA Automation Engineer', jobs: 1 });
+    expect(fatima?.firstPass).toMatchObject({ status: 'done', backed: 3, of: 3, nextStep: 'assess_fully' });
+  });
+
+  it('shows a person in two jobs once, under their stronger first pass, counting both jobs', () => {
+    const youssef = inbox.rows.filter((row) => row.name === 'Youssef Aziz');
+    expect(youssef).toEqual([
+      expect.objectContaining({ jobTitle: 'Senior AI Engineer', jobs: 2, sources: ['linkedin'] }),
+    ]);
+  });
+});
+
+describe('Scenario: Strongest first, nobody rejected', () => {
+  // SAFETY: mutation check: sorted `stronger` by backed ascending -> this test failed
+  it('orders everyone by must-haves backed, highest first, and keeps everyone, without a first pass last', () => {
+    expect(names('everyone')).toEqual([
+      'Fatima Al Hammadi',
+      'Mark Reyes',
+      'Anna Schmidt',
+      'Youssef Aziz',
+      'Paolo Garcia',
+      'Sneha Iyer',
+    ]);
+    expect(inbox.rows.at(-1)?.firstPass).toEqual({ status: 'pending' });
+  });
+
+  it('breaks a tie by the latest arrival', () => {
+    // Mark (16 Nov) and Anna (15 Nov) both have 2 of 3.
+    expect(names('everyone').indexOf('Mark Reyes')).toBeLessThan(names('everyone').indexOf('Anna Schmidt'));
+  });
+
+  it('pages 25 at a time', () => expect(PAGE_SIZE).toBe(25));
+});
+
+describe('Scenario: Empty inbox', () => {
+  it('has no rows and no arrivals', () => {
+    expect(toInbox([{ ...QA, applications: [] }], worthYourTime, NOW)).toEqual({
+      rows: [],
+      worth: [],
+      lead: { arrivals: 0, since: null, sinceThisWeek: false, sources: 0, several: 0 },
+    });
+  });
+});
+
+describe('parseView', () => {
+  it('accepts a known view and turns anything else into Everyone', () => {
+    expect(parseView('needsEvidence')).toBe('needsEvidence');
+    expect(parseView('"><script>')).toBe('everyone');
+    expect(parseView(null)).toBe('everyone');
+  });
+});

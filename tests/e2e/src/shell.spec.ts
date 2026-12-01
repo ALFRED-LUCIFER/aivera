@@ -100,6 +100,8 @@ test("the shell shows the artboard's sections, the search, and no Ask button", a
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText([
     'Credalent',
     /^My desk/,
+    // AIV-P1-021: built, so no longer behind its flag.
+    /^Inbox/,
     /^Jobs/,
     // AIV-P1-048: built, so no longer behind its flag.
     /^Candidates/,
@@ -114,11 +116,6 @@ test("the shell shows the artboard's sections, the search, and no Ask button", a
   // AIV-P1-049: the search opens from the top bar; the box itself is in its palette.
   await expect(page.getByRole('button', { name: 'Search jobs and candidates' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ask Credalent' })).toHaveCount(0);
-});
-
-test('a section that is not built answers 404 by direct address, not only by hiding the link', async ({ page }) => {
-  expect((await page.goto('/app/inbox'))?.status()).toBe(404);
-  await expect(page.getByRole('heading', { level: 1, name: 'We could not find that page.' })).toBeVisible();
 });
 
 test('Talent pool, Decision packs and Value dashboard open their placeholder page', async ({ page }) => {
