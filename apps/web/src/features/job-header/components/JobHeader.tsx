@@ -93,11 +93,13 @@ export function JobHeader({
         }
       />
       <nav aria-label={t('jobHeader.stagesLabel')}>
-        <ol className="flex flex-wrap gap-2">
+        {/* Deviation: the artboards wrap the cards with flex: 1 1 150px. Seven cards then leave Decision alone and full
+            width on a 1280 px screen, so equal grid columns keep a wrapped card the width of the others. */}
+        <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(144px,100%),1fr))] gap-2">
           {view.stages.map(({ page, line, done }, index) => {
             const isCurrent = page === current;
             return (
-              <li key={page} className="flex min-w-0 flex-[1_1_150px]">
+              <li key={page} className="flex min-w-0">
                 <Link
                   href={jobPageHref(view.jobId, page) as Route}
                   aria-current={isCurrent ? 'page' : undefined}
