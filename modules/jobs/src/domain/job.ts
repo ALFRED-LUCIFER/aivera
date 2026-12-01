@@ -283,6 +283,13 @@ export function validReturnNote(value: string): string {
   return note;
 }
 
+/** The fields a recruiter corrects after adding the job (AIV-P1-207). */
+export type JobDetails = Pick<Job, 'title' | 'description' | 'location'>;
+
+/** The names of the details that differ, in field order; the audit records these, never the text. */
+export const changedDetails = (job: JobDetails, next: JobDetails) =>
+  (['title', 'description', 'location'] as const).filter((field) => job[field] !== next[field]);
+
 export const REASON_MAX = 500;
 
 /** A job's close or reopen reason, trimmed: 1 to REASON_MAX characters (AIV-P1-206). */

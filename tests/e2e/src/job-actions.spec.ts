@@ -8,9 +8,9 @@ import { signIn } from './auth.ts';
 import { expectAccessible, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
-// AIV-P1-206: close a job with a reason, find it under "Closed", reopen it. Each test gets a fresh workspace of its own
-// with one job at "Round 1 interviews", so the seed's jobs stay open. The audit entries, the unpublish and the roles are
-// proven against PostgreSQL in tests/integration/src/jobs.test.ts.
+// The job header's own actions: close and reopen (AIV-P1-206), edit the job's details (AIV-P1-207). Each test gets a fresh
+// workspace of its own with one job at "Round 1 interviews", so the seed's jobs stay as they are. The audit entries, the
+// unpublish, the unchanged scoring guide and the roles are proven against PostgreSQL in tests/integration/src/jobs.test.ts.
 
 async function jobAtRound1(tag: string) {
   const email = `close.${tag}.${Date.now()}@example.com`;
@@ -25,6 +25,7 @@ async function jobAtRound1(tag: string) {
         title: 'Senior AI Engineer',
         jobType: 'ai_llm_engineering',
         description: 'Senior AI Engineer, synthetic demo job.',
+        location: 'DIFC, Dubai',
         synthetic: true,
       });
       const version = await jobs.saveRubric(ctx, job.id, {
@@ -106,8 +107,9 @@ for (const theme of themes) {
     await signIn(page, { email });
     await page.goto(`/app/jobs/${jobId}/candidates`);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    // "Close job" follows "Add CVs" in the header's actions.
+    // "Edit job details", then "Close job", follow "Add CVs" in the header's actions.
     await page.getByRole('button', { name: 'Add CVs' }).focus();
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Close job' })).toBeFocused();
     await page.keyboard.press('Enter');
@@ -118,5 +120,65 @@ for (const theme of themes) {
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('button', { name: 'Close job' })).toBeFocused();
     await expect(page.getByText('Closed', { exact: true })).toHaveCount(0);
+  });
+}
+
+test('Scenario: Editing the title and location from the job header shows on Jobs; the title is required', async ({
+  page,
+}) => {
+  const { email, jobId } = await jobAtRound1('edit');
+  await signIn(page, { email });
+  await page.goto(`/app/jobs/${jobId}/description`);
+  await page.getByRole('button', { name: 'Edit job details' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit job details' });
+  await expect(dialog.getByText('Your scoring guide does not change.', { exact: false })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'edit the scoring guide.' })).toHaveAttribute(
+    'href',
+    `/app/jobs/${jobId}/rubric`,
+  );
+  const title = dialog.getByRole('textbox', { name: 'Job title' });
+  await expect(title).toHaveValue('Senior AI Engineer');
+  // Scenario: The title is required.
+  await title.fill('');
+  await dialog.getByRole('button', { name: 'Save details' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Enter the job title.');
+  await title.fill('Senior AI Engineer, Applied ML');
+  await dialog.getByRole('textbox', { name: 'Location (optional)' }).fill('Dubai, hybrid');
+  await dialog.getByRole('button', { name: 'Save details' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1, name: 'Senior AI Engineer, Applied ML' })).toBeVisible();
+  await expect(page.getByText(/Dubai, hybrid/)).toBeVisible();
+
+  // The scoring-guide link closes the form as it opens the rubric page.
+  await page.getByRole('button', { name: 'Edit job details' }).click();
+  await dialog.getByRole('link', { name: 'edit the scoring guide.' }).click();
+  await expect(page).toHaveURL(`/app/jobs/${jobId}/rubric`);
+  await expect(dialog).toBeHidden();
+
+  await page.goto('/app/jobs');
+  await expect(page.getByRole('link', { name: 'Senior AI Engineer, Applied ML' })).toBeVisible();
+});
+
+for (const theme of themes) {
+  test(`axe passes on the edit details form, by keyboard, and Escape closes it (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const { email, jobId } = await jobAtRound1(`edit-${theme}`);
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email });
+    await page.goto(`/app/jobs/${jobId}/candidates`);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.getByRole('button', { name: 'Add CVs' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Edit job details' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Edit job details' });
+    await expect(dialog).toBeVisible();
+    await expectAccessible(page);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Edit job details' })).toBeFocused();
   });
 }
