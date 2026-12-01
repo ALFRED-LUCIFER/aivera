@@ -31,6 +31,8 @@ param aiResourceName string
 param githubAppId string = ''
 @description('The GitHub App installation id: the number at the end of https://github.com/settings/installations/<id>.')
 param githubAppInstallationId string = ''
+@description('TELEMETRY_SAMPLING_RATIO: the share of traces exported (AIV-P1-124, main.bicep).')
+param samplingRatio string
 
 // GitHub repository reads (AIV-P1-074): added only once the app exists, because a secret reference to a missing vault
 // secret fails the apply. Both ids or neither: with one set, none of the three settings is added.
@@ -87,6 +89,10 @@ resource worker 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'DATABASE_URL', value: 'postgres://${databaseName}_app@${database}&role=aivera_app' }
             { name: 'RELAY_DATABASE_URL', value: 'postgres://${databaseName}_relay@${database}&role=aivera_relay' }
             { name: 'AZURE_CLIENT_ID', value: appIdentityClientId }
+            // Every span and log names its environment, and the cloud role name its app (AIV-P1-124).
+            { name: 'OTEL_RESOURCE_ATTRIBUTES', value: 'deployment.environment=${env}' }
+            { name: 'OTEL_SERVICE_NAME', value: '${brand}-worker-${env}' }
+            { name: 'TELEMETRY_SAMPLING_RATIO', value: samplingRatio }
             { name: 'RELAY_CLIENT_ID', value: relayIdentityClientId }
             { name: 'AZURE_SERVICE_BUS_NAMESPACE', value: serviceBusNamespace }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }

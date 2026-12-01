@@ -39,15 +39,32 @@ def task_schemas() -> dict[str, dict[str, Any]]:
     return schemas
 
 
+ENVIRONMENTS = frozenset({"local", "dev", "test", "pilot", "prod"})
+
+
+def environment(resource_attributes: str) -> str | None:
+    """`deployment.environment` from OTEL_RESOURCE_ATTRIBUTES (infra/ sets it, AIV-P1-124), only as a known word."""
+    for pair in resource_attributes.split(","):
+        key, _, value = pair.partition("=")
+        if key.strip() == "deployment.environment":
+            return value.strip() if value.strip() in ENVIRONMENTS else "[redacted]"
+    return None
+
+
 class AllowlistFormatter(logging.Formatter):
     """One JSON line per record: the message template and the allowlisted fields, never arguments or exception text."""
+
+    def __init__(self, deployment_environment: str | None = None) -> None:
+        super().__init__()
+        self.environment = {"deployment.environment": deployment_environment} if deployment_environment else {}
 
     def format(self, record: logging.LogRecord) -> str:
         fields = {key: getattr(record, key) for key in LOG_FIELDS if hasattr(record, key)}
         # A non-string message (log.error(exc)) is named by its type: json.dumps failing would print it to stderr.
         message = record.msg if isinstance(record.msg, str) else type(record.msg).__name__
         return json.dumps(
-            {"level": record.levelname, "message": message, **fields}, default=lambda value: type(value).__name__
+            {"level": record.levelname, "message": message, **self.environment, **fields},
+            default=lambda value: type(value).__name__,
         )
 
 
@@ -136,7 +153,7 @@ def app_from_env() -> FastAPI:
     # Every logger, not only ours: uvicorn's tracebacks and the SDKs' messages go through the allowlist too. uvicorn
     # sets its own handlers before it calls this factory, so they are replaced here.
     handler = logging.StreamHandler()
-    handler.setFormatter(AllowlistFormatter())
+    handler.setFormatter(AllowlistFormatter(environment(os.environ.get("OTEL_RESOURCE_ATTRIBUTES", ""))))
     logging.basicConfig(handlers=[handler], level=logging.INFO, force=True)
     # uvicorn.error has no handler of its own: it reaches this one once, through uvicorn.
     for name in ("uvicorn", "uvicorn.access"):

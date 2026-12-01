@@ -44,7 +44,7 @@ Sign in with MFA (`az login`, then `az account set -s <subscription>`).
 4. **First apply.** It creates the Key Vault, identities, network, database server and AI resource, then stops at the web app because the vault has no secrets yet:
 
    ```sh
-   export IMAGE_TAG=<sha> ALERT_EMAIL=<team address> ENTRA_TENANT_SUBDOMAIN=<subdomain> \
+   export IMAGE_TAG=<sha> ALERT_EMAIL=<owner's address: pilot alerts> ENTRA_TENANT_SUBDOMAIN=<subdomain> \
      ENTRA_TENANT_ID=<tenant id> ENTRA_RECRUITER_CLIENT_ID=<client id>
    az deployment group what-if -g rg-credalent-pilot -n credalent-pilot --mode Incremental -p infra/pilot.bicepparam
    az deployment group create  -g rg-credalent-pilot -n credalent-pilot --mode Incremental -p infra/pilot.bicepparam

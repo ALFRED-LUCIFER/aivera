@@ -108,6 +108,11 @@ const ALLOWED = [
 // ids are. `enduser.id: <an email>` or a GitHub handle under `githubId` is redacted.
 const isId = (key: string) => /(^|[._])id$|[a-z0-9]Id$/.test(key);
 const OPAQUE = /^[0-9a-f][0-9a-f-]{3,}$/i;
+// Keys whose value must be one of a fixed list; any other value exports as "[redacted]", whoever emitted it.
+const LISTED: Record<string, readonly string[]> = {
+  // The environment every span and log comes from (AIV-P1-124), copied from the resource by the processors below.
+  'deployment.environment': ['local', 'dev', 'test', 'pilot', 'prod'],
+};
 const isAllowed = (key: string) =>
   ALLOWED.some((entry) => key === entry || (entry.endsWith('.') && key.startsWith(entry)));
 
@@ -184,6 +189,9 @@ function scrub(path: string, value: unknown): unknown {
   }
   if (isPersonalDataKey(path)) return REDACTED;
   if (isId(path)) return typeof value === 'string' && OPAQUE.test(value) ? value : REDACTED;
+  // Own keys only: `constructor` or `__proto__` must not reach Object.prototype.
+  const listed = Object.hasOwn(LISTED, path) ? LISTED[path] : undefined;
+  if (listed) return typeof value === 'string' && listed.includes(value) ? value : REDACTED;
   if (!isAllowed(path)) return REDACTED;
   if (typeof value !== 'string') return value;
   return words(path).some((word) => word === 'stack' || word === 'stacktrace') ? frames(value) : stripQuery(value);
@@ -210,6 +218,10 @@ const originOnly = (attributes: Record<string, unknown>) => {
 };
 
 const done = async () => {};
+// Azure Monitor's exporter leaves resource attributes out of each item, so OTEL_RESOURCE_ATTRIBUTES' environment
+// (set per app in infra/) is copied onto every span and log, then judged by `redact` like any other value.
+const ENVIRONMENT = 'deployment.environment';
+const environmentOf = (resource: { attributes: Record<string, unknown> }) => resource.attributes[ENVIRONMENT];
 // Names are read-only in the SDK's types but plain properties on the ended span; the exporter reads them as is.
 const rename = (named: { name: string }) => ((named as { name: string }).name = stripQuery(named.name));
 
@@ -219,6 +231,8 @@ export const redactingSpanProcessor: SpanProcessor = {
   onEnd: (span: ReadableSpan) => {
     rename(span);
     if (span.kind === SpanKind.CLIENT) originOnly(span.attributes as Record<string, unknown>);
+    const environment = environmentOf(span.resource);
+    if (environment !== undefined) (span.attributes as Record<string, unknown>)[ENVIRONMENT] = environment;
     redact(span.attributes as Record<string, unknown>);
     for (const event of span.events) {
       rename(event);
@@ -231,6 +245,8 @@ export const redactingSpanProcessor: SpanProcessor = {
 
 export const redactingLogRecordProcessor: LogRecordProcessor = {
   onEmit: (record: SdkLogRecord) => {
+    const environment = environmentOf(record.resource);
+    if (environment !== undefined) record.setAttribute(ENVIRONMENT, environment as string);
     redact(record.attributes as Record<string, unknown>);
     // Azure Monitor's exporter leaves `error.type` out of a log's custom dimensions (it maps it on spans only), so the
     // error name every fallback log carries is copied, already redacted, to `err.type` (AIV-P1-173).

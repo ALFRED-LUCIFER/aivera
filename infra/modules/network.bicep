@@ -13,6 +13,10 @@ param vnetPrefix string
 param postgresServerName string
 param postgresSku string
 param backupRetentionDays int
+@description('Log Analytics daily cap in GB, as a decimal string (main.bicep).')
+param dailyCapGb string
+@description('The server\'s max_connections (main.bicep); the connections alert fires at 80% of it.')
+param serverMaxConnections int
 
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: logAnalyticsName
@@ -21,10 +25,11 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   properties: {
     sku: { name: 'PerGB2018' }
     retentionInDays: 30
-    // Non-prod stays inside the free 5 GB a month (ADR-017 point 7); the pilot is uncapped so no log is ever dropped.
-    // shortcut: once a day's cap is reached, both environments' logs and the alerts that query them go quiet until
-    // midnight UTC; raise the cap if that happens on a working day.
-    workspaceCapping: { dailyQuotaGb: group == 'nonprod' ? json('0.15') : -1 }
+    // Non-prod stays inside the free 5 GB a month (ADR-017 point 7); the pilot's 1 GB bounds the bill (AIV-P1-124).
+    // alerts.bicep warns at 80% of it.
+    // shortcut: once a day's cap is reached, the group's logs and the log alerts go quiet until the
+    // workspace's daily reset hour (its own, not necessarily midnight UTC); metric alerts keep working; raise the cap if that happens on a working day.
+    workspaceCapping: { dailyQuotaGb: json(dailyCapGb) }
   }
 }
 
@@ -101,7 +106,7 @@ resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
 resource maxConnections 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2024-08-01' = {
   parent: server
   name: 'max_connections'
-  properties: { value: '70', source: 'user-override' }
+  properties: { value: string(serverMaxConnections), source: 'user-override' }
   dependsOn: [extensions] // one parameter write at a time on a server
 }
 

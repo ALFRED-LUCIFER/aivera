@@ -1,6 +1,12 @@
 import { SpanKind } from '@opentelemetry/api';
 import { LoggerProvider, InMemoryLogRecordExporter, SimpleLogRecordProcessor } from '@opentelemetry/sdk-logs';
-import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import type { SdkLogRecord } from '@opentelemetry/sdk-logs';
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  type ReadableSpan,
+} from '@opentelemetry/sdk-trace-base';
 import { describe, expect, it } from 'vitest';
 import { REDACTED, redactingLogRecordProcessor, redactingSpanProcessor, registerPersonalDataKeys } from './redact.ts';
 
@@ -247,5 +253,50 @@ describe('Scenario: A log keeps its error type in Application Insights', () => {
       'error.type': 'SchemaMismatch',
       'err.type': 'SchemaMismatch',
     });
+  });
+});
+
+// The distro builds the resource from OTEL_RESOURCE_ATTRIBUTES; here it is handed in directly.
+const resource = (environment: string) => ({ attributes: { 'deployment.environment': environment } });
+
+function endSpanIn(environment: string) {
+  const ended = {
+    name: 'GET /api/ready',
+    kind: SpanKind.SERVER,
+    attributes: {},
+    events: [],
+    resource: resource(environment),
+  };
+  redactingSpanProcessor.onEnd(ended as unknown as ReadableSpan);
+  return ended.attributes as Record<string, unknown>;
+}
+
+function emitLogIn(environment: string) {
+  const attributes: Record<string, unknown> = {};
+  const record = {
+    attributes,
+    resource: resource(environment),
+    setAttribute: (key: string, value: unknown) => (attributes[key] = value),
+  };
+  redactingLogRecordProcessor.onEmit(record as unknown as SdkLogRecord);
+  return attributes;
+}
+
+describe('Scenario: Every item names its environment (AIV-P1-124)', () => {
+  it('a span and a log carry the environment from the resource', () => {
+    expect(endSpanIn('test')['deployment.environment']).toBe('test');
+    expect(emitLogIn('pilot')['deployment.environment']).toBe('pilot');
+  });
+
+  // SAFETY: mutation check: removed the LISTED value check in scrub (key allowed, any value) -> this test failed
+  it('an environment outside local, dev, test, pilot and prod exports as "[redacted]"', () => {
+    expect(endSpanIn('test; drop table')['deployment.environment']).toBe(REDACTED);
+    expect(emitLogIn('sara@example.com')['deployment.environment']).toBe(REDACTED);
+    // An inherited property name is not a listed key: redacted, never a throw in the exporter's path.
+    // SAFETY: mutation check: looked up LISTED[path] without Object.hasOwn -> this test failed (threw)
+    expect(exportSpan({ constructor: 'x' } as Record<string, string>)?.attributes['constructor']).toBe(REDACTED);
+    expect(exportSpan({ 'deployment.environment': 'test; drop table' })?.attributes['deployment.environment']).toBe(
+      REDACTED,
+    );
   });
 });

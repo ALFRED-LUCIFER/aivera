@@ -20,7 +20,7 @@ param githubRepo string = 'MINDSMITH-AI/credalent'
 @description('GitHub now puts immutable ids in the OIDC subject: owner@ownerId/repo@repoId. Must match exactly or azure/login fails with AADSTS700213.')
 param githubOidcRepo string = 'MINDSMITH-AI@362913781/credalent@1462479700'
 
-@description('Email address of the team that receives dev alerts (AIV-P0-018). Not a candidate\'s address.')
+@description('Where the group\'s alerts go (AIV-P0-018, AIV-P1-124): the team\'s address in non-prod, the owner\'s in the pilot. Read from the owner\'s shell, never committed, never a candidate\'s address; dev and test must pass the same one.')
 param alertEmail string
 
 @description('Commit SHA tag of the images on ghcr.io to run. Pass the one running now so a redeploy changes nothing.')
@@ -51,7 +51,7 @@ param githubAppInstallationId string = '185974423'
 @description('The AI service\'s app registration, as api://<client id> (AIV-P2-068, infra/README.md); empty leaves the service out.')
 param aiServiceAudience string = ''
 
-@description('Monthly budget for the whole resource group, in USD: an email to alertEmail at 80% spent and at a forecast over 100%.')
+@description('Monthly budget for the whole resource group, in USD: the action group is told at 80% and 100% spent and at a forecast over 100%.')
 param budgetAmount int = 80
 
 @description('Address space of the group\'s VNet: non-prod\'s holds dev and test, the pilot\'s its own.')
@@ -68,6 +68,12 @@ var group = nonprod ? 'nonprod' : env
 var suffix = take(uniqueString(resourceGroup().id), 6)
 var tags = { product: brand, env: env, data: nonprod ? 'synthetic' : 'personal' }
 var sharedTags = union(tags, { env: group })
+// AIV-P1-124: every trace in dev and test (ADR-017 point 8: low volume, and a failing test run needs them all), half in
+// the pilot until its volume says otherwise; the Log Analytics daily cap (ADR-017 point 7 for non-prod).
+var samplingRatio = nonprod ? '1' : '0.5'
+var dailyCapGb = nonprod ? '0.15' : '1'
+// The server's max_connections (modules/network.bicep explains the number).
+var maxConnections = 70
 var keyVaultName = take('kv-${brand}-${env}-${suffix}', 24)
 var images = 'ghcr.io/${toLower(githubRepo)}'
 // Uploads (AIV-P0-016): named here so the web app gets the endpoint and the account gets the web app's origin.
@@ -94,6 +100,8 @@ module network 'modules/network.bicep' = {
     postgresServerName: shared.postgresServer
     postgresSku: postgresSku
     backupRetentionDays: backupRetentionDays
+    dailyCapGb: dailyCapGb
+    serverMaxConnections: maxConnections
   }
 }
 
@@ -208,6 +216,7 @@ module web 'modules/web.bicep' = {
     outbound: outbound
     aiServiceUrl: empty(aiServiceAudience) ? '' : aiService!.outputs.url
     aiServiceAudience: aiServiceAudience
+    samplingRatio: samplingRatio
   }
 }
 
@@ -282,6 +291,7 @@ module worker 'modules/worker.bicep' = {
     aiResourceName: ai.outputs.resourceName
     githubAppId: githubAppId
     githubAppInstallationId: githubAppInstallationId
+    samplingRatio: samplingRatio
   }
 }
 
@@ -295,34 +305,33 @@ module alerts 'modules/alerts.bicep' = {
     appInsightsId: foundation.outputs.appInsightsId
     alertEmail: alertEmail
     serviceBusNamespaceId: messaging.outputs.namespaceId
+    logAnalyticsName: shared.logAnalytics
+    postgresServerName: shared.postgresServer
+    postgresSku: postgresSku
+    maxConnections: maxConnections
+    dailyCapGb: dailyCapGb
+    webFqdn: web.outputs.webFqdn
+    budgetAmount: budgetAmount
   }
+  dependsOn: [network] // the workspace and server: referenced by name only
 }
 
-// The group's budget (ADR-017): both non-prod deployments declare it identically. Budgets start on a month's first day;
-// a fixed date keeps every re-apply a no-op.
-resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
-  name: 'budget-${brand}-${group}'
-  properties: {
-    category: 'Cost'
-    amount: budgetAmount
-    timeGrain: 'Monthly'
-    timePeriod: { startDate: '2026-11-01' }
-    notifications: {
-      actual80: {
-        enabled: true
-        operator: 'GreaterThanOrEqualTo'
-        threshold: 80
-        thresholdType: 'Actual'
-        contactEmails: [alertEmail]
-      }
-      forecast100: {
-        enabled: true
-        operator: 'GreaterThan'
-        threshold: 100
-        thresholdType: 'Forecasted'
-        contactEmails: [alertEmail]
-      }
+// The environment's dashboard (AIV-P1-124): tiles in monitoring/workbook.json.
+module workbook 'modules/workbook.bicep' = {
+  name: '${brand}-workbook-${env}'
+  params: {
+    displayName: 'Credalent monitoring · ${env}'
+    location: location
+    tags: tags
+    tiles: loadJsonContent('monitoring/workbook.json')
+    sources: {
+      appInsights: foundation.outputs.appInsightsId
+      workspace: resourceId('Microsoft.OperationalInsights/workspaces', shared.logAnalytics)
+      postgres: resourceId('Microsoft.DBforPostgreSQL/flexibleServers', shared.postgresServer)
+      serviceBus: messaging.outputs.namespaceId
+      budget: alerts.outputs.budgetId
     }
+    dailyCapGb: dailyCapGb
   }
 }
 
