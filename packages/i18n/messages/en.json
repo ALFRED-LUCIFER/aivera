@@ -2437,6 +2437,7 @@
       "previewNote": "Bulk actions always show a preview first.",
       "choose": "Choose for interview",
       "pack": "Add to decision pack",
+      "request": "Request evidence",
       "selectAll": "Select all {count} shown",
       "selectRow": "Select {name}",
       "compare": {

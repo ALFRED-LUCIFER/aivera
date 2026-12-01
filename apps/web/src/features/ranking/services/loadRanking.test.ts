@@ -35,7 +35,7 @@ vi.mock('@/server/files', () => ({ getFiles: () => ({ files: { fileNames: fake.f
 vi.mock('@/server/interviews', () => ({ getInterviews: () => ({ listInterviews: fake.interviews }) }));
 vi.mock('@/server/jobs', () => ({
   getApprovedRubricReads: () => ({ approvedRubric: fake.rubric }),
-  getJobs: () => ({ listJobs: fake.jobs }),
+  getJobs: () => ({ listJobs: fake.jobs, getJob: async () => ({ title: 'Senior AI Engineer' }) }),
 }));
 vi.mock('@/server/people', () => ({
   getCandidates: () => ({ detectDuplicates: fake.detect, previewMerge: fake.preview }),
@@ -195,8 +195,9 @@ describe('loadRanking', () => {
       jobId: JOB,
       awaitingRubric: true,
       rows: [{ id: 'a1', personId: 'p1', name: 'Sara Al Qahtani', stage: 'new', score: null }],
-      bulkActions: ['compare', 'chooseForInterview', 'addToPack'],
+      bulkActions: ['compare', 'chooseForInterview', 'addToPack', 'requestEvidence'],
       packs: [],
+      jobTitle: 'Senior AI Engineer',
     });
     expect(fake.rubric).not.toHaveBeenCalled();
   });

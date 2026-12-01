@@ -25,19 +25,21 @@ const draft = (over: Partial<DraftPreview> = {}): DraftPreview => ({
   ...over,
 });
 const ready = (over?: Partial<DraftPreview>): OpenOutcome => ({ status: 'ready', draft: draft(over) });
+const SARA = [{ candidateId: 'sara', name: 'Sara Al Qahtani' }];
 
 function setup(
-  open: () => Promise<OpenOutcome>,
+  open: (input: { candidateId: string }) => Promise<OpenOutcome>,
   save = vi.fn(async () => ({ ok: true })),
   send = vi.fn(async (): Promise<SendOutcome> => ({ status: 'sent', count: 1 })),
 ) {
   const openEvidenceRequest = vi.fn(open);
   const { result } = renderHook(
     () =>
-      useEvidenceRequestController(
-        { candidateId: 'sara', jobId: 'job', name: 'Sara Al Qahtani', jobTitle: 'Senior AI Engineer', canSend: true },
-        { openEvidenceRequest, saveEvidenceRequestMessage: save, sendEvidenceRequests: send } as never,
-      ),
+      useEvidenceRequestController({ jobId: 'job', jobTitle: 'Senior AI Engineer', canSend: true }, {
+        openEvidenceRequest,
+        saveEvidenceRequestMessage: save,
+        sendEvidenceRequests: send,
+      } as never),
     { wrapper },
   );
   return { result, openEvidenceRequest, save, send };
@@ -46,7 +48,7 @@ function setup(
 describe('useEvidenceRequestController', () => {
   it('opens the drafted message, saves only a changed field, and labels who wrote it', async () => {
     const { result, save } = setup(async () => ready());
-    await act(() => result.current.onOpen());
+    await act(() => result.current.onOpen(SARA));
     expect(result.current.status).toBe('ready');
     const [sara] = result.current.people;
     expect(sara?.source).toBe('model');
@@ -62,12 +64,46 @@ describe('useEvidenceRequestController', () => {
     expect(result.current.saved).toBe(true);
   });
 
+  it('AIV-P1-036: several selected open one preview of every ready draft, sent together in one call', async () => {
+    const { result, openEvidenceRequest, send } = setup(async ({ candidateId }) =>
+      candidateId === 'omar' ? { status: 'nothing' } : ready({ requestId: `r-${candidateId}` }),
+    );
+    await act(() =>
+      result.current.onOpen([
+        { candidateId: 'sara', name: 'Sara Al Qahtani' },
+        { candidateId: 'arjun', name: 'Arjun Menon' },
+        { candidateId: 'huda', name: 'Huda Al Mansoori' },
+        { candidateId: 'omar', name: 'Omar Al Suwaidi' },
+      ]),
+    );
+    expect(openEvidenceRequest).toHaveBeenCalledTimes(4);
+    expect(result.current.status).toBe('ready');
+    // Omar has nothing to ask for, so he is left out; each message greets its own person.
+    expect(result.current.people.map((p) => [p.requestId, p.name, p.message.split('\n')[0]])).toEqual([
+      ['r-sara', 'Sara Al Qahtani', 'Hi Sara,'],
+      ['r-arjun', 'Arjun Menon', 'Hi Arjun,'],
+      ['r-huda', 'Huda Al Mansoori', 'Hi Huda,'],
+    ]);
+    // Opening sends nothing: only the preview's confirm does.
+    expect(send).not.toHaveBeenCalled();
+    await act(() => result.current.onSend());
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith({
+      requests: ['r-sara', 'r-arjun', 'r-huda'].map((requestId) => expect.objectContaining({ requestId })),
+      followUp: true,
+    });
+
+    const none = setup(async () => ({ status: 'nothing' }));
+    await act(() => none.result.current.onOpen([...SARA, { candidateId: 'omar', name: 'Omar Al Suwaidi' }]));
+    expect(none.result.current.status).toBe('nothing');
+  });
+
   it('a saved edit reopens as "saved", a template as "template"', async () => {
     const saved = setup(async () => ready({ saved: 'Hi Sara,' }));
-    await act(() => saved.result.current.onOpen());
+    await act(() => saved.result.current.onOpen(SARA));
     expect(saved.result.current.people[0]?.source).toBe('saved');
     const template = setup(async () => ready({ drafted: null }));
-    await act(() => template.result.current.onOpen());
+    await act(() => template.result.current.onOpen(SARA));
     expect(template.result.current.people[0]?.source).toBe('template');
   });
 
@@ -76,9 +112,9 @@ describe('useEvidenceRequestController', () => {
     const { result, openEvidenceRequest } = setup(() => pending.promise);
     let opening: Promise<void> = Promise.resolve();
     act(() => {
-      opening = result.current.onOpen();
+      opening = result.current.onOpen(SARA);
     });
-    await act(() => result.current.onOpen());
+    await act(() => result.current.onOpen(SARA));
     expect(openEvidenceRequest).toHaveBeenCalledTimes(1);
     act(() => result.current.onCancel());
     await act(async () => {
@@ -90,13 +126,13 @@ describe('useEvidenceRequestController', () => {
 
   it('a failed action is "failed" on open and "could not be saved" on save, never a stuck preview', async () => {
     const failing = setup(async () => Promise.reject(new Error('offline')));
-    await act(() => failing.result.current.onOpen());
+    await act(() => failing.result.current.onOpen(SARA));
     expect(failing.result.current.status).toBe('failed');
     const { result } = setup(
       async () => ready(),
       vi.fn(async () => Promise.reject(new Error('offline'))),
     );
-    await act(() => result.current.onOpen());
+    await act(() => result.current.onOpen(SARA));
     act(() => result.current.onMessageChange('r1', 'Hi Sara, edited.'));
     await act(() => result.current.onMessageBlur('r1'));
     await waitFor(() => expect(result.current.saved).toBe(false));
@@ -104,7 +140,7 @@ describe('useEvidenceRequestController', () => {
 
   it('Send sends the message as shown and the follow-up choice, then shows it sent; a refusal says why', async () => {
     const { result, send } = setup(async () => ready());
-    await act(() => result.current.onOpen());
+    await act(() => result.current.onOpen(SARA));
     act(() => result.current.onMessageChange('r1', 'Hi Sara, the dashboard please.'));
     act(() => result.current.onFollowUpChange(false));
     await act(() => result.current.onSend());
@@ -118,7 +154,7 @@ describe('useEvidenceRequestController', () => {
       undefined,
       vi.fn(async (): Promise<SendOutcome> => ({ status: 'noEmail' })),
     );
-    await act(() => refused.result.current.onOpen());
+    await act(() => refused.result.current.onOpen(SARA));
     await act(() => expect(refused.result.current.onSend()).rejects.toThrow('noEmail'));
     expect(refused.result.current.sendError).toBe('noEmail');
     expect(refused.result.current.status).toBe('ready');
@@ -126,17 +162,17 @@ describe('useEvidenceRequestController', () => {
 
   it("the template's ask is kept for the unedited check; a model draft has none", async () => {
     const template = setup(async () => ready({ drafted: null }));
-    await act(() => template.result.current.onOpen());
+    await act(() => template.result.current.onOpen(SARA));
     expect(template.result.current.people[0]?.templateAsk).toContain('(1) “Cut the cost per request by 40%.”');
     const drafted = setup(async () => ready());
-    await act(() => drafted.result.current.onOpen());
+    await act(() => drafted.result.current.onOpen(SARA));
     expect(drafted.result.current.people[0]?.templateAsk).toBeNull();
   });
 
   // SAFETY: mutation check: computed templateAsk only when draft.saved === null -> this test failed
   it('a saved edit of the template that changed only the greeting keeps its ask, so Send stays off as on the server', async () => {
     const saved = setup(async () => ready({ drafted: null, saved: 'Dear Sara,' }));
-    await act(() => saved.result.current.onOpen());
+    await act(() => saved.result.current.onOpen(SARA));
     expect(saved.result.current.people[0]?.source).toBe('saved');
     expect(saved.result.current.people[0]?.templateAsk).toContain('(1) “Cut the cost per request by 40%.”');
     expect(saved.result.current.people[0]?.templateAsk).toContain('shows the work behind this point?');
@@ -157,15 +193,9 @@ describe('useEvidenceRequestController', () => {
       absoluteUrl: (path: string) => `https://credalent.example${path}`,
       copyText,
     };
-    const props = {
-      candidateId: 'sara',
-      jobId: 'job',
-      name: 'Sara Al Qahtani',
-      jobTitle: 'Senior AI Engineer',
-      canSend: false,
-    };
+    const props = { jobId: 'job', jobTitle: 'Senior AI Engineer', canSend: false };
     const { result } = renderHook(() => useEvidenceRequestController(props, services as never), { wrapper });
-    await act(() => result.current.onOpen());
+    await act(() => result.current.onOpen(SARA));
     await act(() => result.current.onSend());
     expect(result.current.status).toBe('linked');
     expect(result.current.link).toEqual({ url: 'https://credalent.example/r/tok_abc', message: 'Hi Sara,' });
@@ -180,7 +210,7 @@ describe('useEvidenceRequestController', () => {
     expect(result.current.link).toBeNull();
 
     services.openEvidenceRequest.mockResolvedValueOnce({ status: 'linkSent', requestId: 'r1' });
-    await act(() => result.current.onOpen());
+    await act(() => result.current.onOpen(SARA));
     expect(result.current.status).toBe('linkSent');
     expect(result.current.people[0]?.name).toBe('Sara Al Qahtani');
     act(() => result.current.onReissuePreview());
