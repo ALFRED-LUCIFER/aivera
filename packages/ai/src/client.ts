@@ -349,7 +349,7 @@ export function createAiClient(options: {
       /** The job the call is for, when it has one (an opaque id on telemetry, for cost per job; AIV-P1-125). */
       // shortcut: passed by explainRanking, suggestQuestions, compareTradeoffs and mapToCompetency only; firstPass,
       // draftRequest, parseCv, the decisions pack summary and the interviews summary map carry workspace.id alone, their
-      // ports have no job id yet. Thread it through when cost per job must count them (AIV-P1-126 or later).
+      // ports have no job id yet. Thread it through when cost per job must count them.
       jobId?: string;
       /** The published catalogue version the prompt carries as data (ADR-013 point 12); it goes on telemetry beside promptVersion. */
       catalogueVersion?: number;
