@@ -410,6 +410,8 @@ export const request = evidence
       // How it was sent (AIV-P1-204); a draft keeps the default until it is sent.
       sentChannel: text('sent_channel', { enum: REQUEST_CHANNELS }).notNull().default('email'),
       createdAt: timestamp('created_at', tz).notNull(),
+      // When the worker turned the sent answers into evidence (AIV-P1-042); null before, and for a request not answered.
+      ingestedAt: timestamp('ingested_at', tz),
     },
     (t) => [
       unique('request_workspace_id_key').on(t.workspaceId, t.id),
@@ -522,6 +524,38 @@ export const requestAnswer = evidence
         sql`${t.link} is null or (length(${t.link}) <= 2048 and ${t.link} ~ '^https?://')`,
       ),
       tenantPolicy('request_answer_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// A source made from what the candidate sent on the portal (AIV-P1-042), one row per competency its ask named: mapping
+// links it to those competencies only, and the candidate's deletion request removes exactly these sources.
+export const portalSubmission = evidence
+  .table(
+    'portal_submission',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      requestId: uuid('request_id').notNull(),
+      sourceId: uuid('source_id').notNull(),
+      candidateId: uuid('candidate_id').notNull(),
+      competencyId: uuid('competency_id').notNull(),
+    },
+    (t) => [
+      primaryKey({ name: 'portal_submission_pkey', columns: [t.workspaceId, t.sourceId, t.competencyId] }),
+      foreignKey({
+        name: 'portal_submission_request_fk',
+        columns: [t.workspaceId, t.requestId],
+        foreignColumns: [request.workspaceId, request.id],
+      }).onDelete('cascade'),
+      foreignKey({
+        name: 'portal_submission_source_fk',
+        columns: [t.workspaceId, t.sourceId, t.candidateId],
+        foreignColumns: [source.workspaceId, source.id, source.candidateId],
+      })
+        .onDelete('cascade')
+        .onUpdate('cascade'),
+      index('portal_submission_request_idx').on(t.workspaceId, t.requestId),
+      tenantPolicy('portal_submission_tenant_isolation', t.workspaceId),
     ],
   )
   .enableRLS();

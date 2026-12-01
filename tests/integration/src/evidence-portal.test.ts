@@ -82,6 +82,8 @@ const portal = (): EvidencePortal =>
     cleanPortalFile: (tx, workspaceId, requestId, fileId) =>
       uploads.isClean({ tx, workspaceId, userId: requestId }, fileId),
     workspaceActive: workspaceActiveAsSystem,
+    deletePortalFiles: (tx, workspaceId, requestId) => uploads.deleteUploads({ tx, workspaceId, userId: requestId }),
+    audit: createAudit(app),
     now: () => clock,
   });
 
@@ -225,6 +227,7 @@ describe('Feature: Candidate evidence upload portal', () => {
         },
       ].toSorted((a, b) => a.competencyId.localeCompare(b.competencyId)),
       answers: [],
+      answered: false,
     });
     // Scenario: Nothing beyond the request is visible: no score, ranking, recruiter or other candidate in the view.
     expect(JSON.stringify(view)).not.toMatch(/Omar|support desk|score|rank|alex/i);
@@ -243,15 +246,16 @@ describe('Feature: Candidate evidence upload portal', () => {
     expect(await statusOf(w2, requestId)).toBe('opened');
   });
 
-  it('Scenario: Sharing a link and a file: a 3 MB PDF uploaded through the link is sent; the link opens nothing after', async () => {
+  it('Scenario: Sharing a link and a file: a 3 MB PDF uploaded through the link is sent; the link takes nothing after', async () => {
     clock = NOW;
     const { requestId, token } = await sent(w1, OMAR);
     const fileId = await uploadThrough(token, 'cost-dashboard.pdf', 3 * MB);
     expect(await portal().saveAnswers(token, [answer(COST, { fileId })], true)).toBe('sent');
     expect(await statusOf(w1, requestId)).toBe('answered');
     expect(await events(w1, requestId)).toContain('EvidenceRequestAnswered.v1');
-    // Used up: the same link now opens nothing and takes nothing; a second send is told it went already.
-    expect(await portal().openPortal(token)).toBeNull();
+    // Used up: the same link now opens only as sent (AIV-P1-042: "Delete what I sent") and takes nothing; a second send
+    // is told it went already.
+    expect((await portal().openPortal(token))?.answered).toBe(true);
     expect(await portal().saveAnswers(token, [answer(COST, { fileId })], true)).toBe('answered');
   });
 

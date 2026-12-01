@@ -17,6 +17,7 @@ import type { EvidenceItem, SourceKind } from '../domain/evidence.ts';
 import { isSkillMention } from '../domain/cv.ts';
 import { groupOrigins } from '../domain/fingerprint.ts';
 import {
+  awaitDefence,
   findGaps,
   guardLinks,
   rankChanges,
@@ -120,6 +121,16 @@ export type MappingPorts = Pick<Ports, 'storeFor' | 'newId' | 'now'> & {
     sources: { id: string; kind: (typeof AI_KIND)[SourceKind]; text: string }[],
     pairs: [string, string][],
   ): Promise<number[] | null>;
+  /**
+   * What the candidate's evidence requests settle for the job (AIV-P1-042): each portal source's requested
+   * competencies, and those the candidate chose to walk through in the interview.
+   */
+  portalScope(
+    tx: Tx,
+    workspaceId: string,
+    candidateId: string,
+    jobId: string,
+  ): Promise<{ requested: ReadonlyMap<string, ReadonlySet<string>>; deferred: ReadonlySet<string> }>;
   promptVersion: string;
   model: string;
   /** Writes `EvidenceMapped.v1` to the outbox in `tx`. */
@@ -309,7 +320,11 @@ export async function mapEvidence(
     : { links: [], changes: [], uncited: 0 };
   const competencyIds = rubric.competencies.map((c) => c.id);
   const mapGrades: MapGrade[] = grades.map((g) => ({ ...g, sourceId: g.repositorySourceId }));
+  // shortcut: a request's competency ids are the rubric version's it was sent under; a portal source maps to nothing
+  // after a re-approval that gives competencies new ids. Carry the ids across versions if pilot rubrics change mid-request.
+  const portal = await ports.portalScope(tx, workspaceId, candidateId, jobId);
   const guarded = guardLinks({
+    requested: portal.requested,
     competencyIds,
     // A link citing a source that was not sent is discarded (`unknown_source`).
     sources: mapSources.filter((s) => !tooLong.includes(s.id)),
@@ -351,11 +366,13 @@ export async function mapEvidence(
   // A withheld link shows "Contradictory" while its contradiction is open, then its stored provenance, with no re-map
   // after a resolution: so it is stored as it settles once its own contradictions are resolved, every other open one
   // still withheld (never as the claim its withholding made it, never vouched for by a source still in dispute).
-  const links = guarded.links.map((l) => {
+  const settled = guarded.links.map((l) => {
     if (!withheld.has(l.sourceId)) return settleProvenance([l], mapSources, corroborated)[0] ?? l;
     const stillHeld = new Set(open.filter((p) => !p.includes(l.sourceId)).flat());
     return settleProvenance([l], mapSources, corroboratedCompetencies({ ...rules, withheld: stillHeld }))[0] ?? l;
   });
+  // "I cannot share this" (AIV-P1-042): the claims on those competencies wait for the interview, still counting zero.
+  const links = awaitDefence(settled, portal.deferred);
   const gaps = findGaps(competencyIds, links, mapGrades);
   const ranked = rankChanges({
     competencies: rubric.competencies.map((c) => ({ id: c.id, weight: c.weightPercent })),

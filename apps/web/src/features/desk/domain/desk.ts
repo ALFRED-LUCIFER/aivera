@@ -25,8 +25,24 @@ export const approvalItems = (rows: RubricApproval[], owners: ReadonlyMap<string
 /** A rubric waiting for the recruiter's own approval on My desk (AIV-P1-084, ADR-014). */
 export type ToApproveItem = { jobId: string; job: string; version: number; returned: boolean };
 
-/** What My desk shows: rubrics waiting for you (null when you are not one who approves drafts), then on others. */
-export type Desk = { toApprove: ToApproveItem[] | null; approvals: ApprovalItem[] };
+/**
+ * A candidate answered the member's evidence request and what they sent has been read (AIV-P1-042): "Sara Al Qahtani
+ * answered your evidence request", with how many of their files the malware scan refused.
+ */
+export type AnsweredItem = {
+  requestId: string;
+  /** Null for an applicant not yet named. */
+  candidate: string | null;
+  job: string;
+  href: string;
+  refused: number;
+};
+
+/**
+ * What My desk shows: rubrics waiting for you (null when you are not one who approves drafts), answered evidence
+ * requests (null for a role that sends none), then what waits on others.
+ */
+export type Desk = { toApprove: ToApproveItem[] | null; answered: AnsweredItem[] | null; approvals: ApprovalItem[] };
 
 /** In the jobs' order, as `listRubricsToApprove` returns them. */
 export const toApproveItems = (rows: RubricToApprove[]): ToApproveItem[] =>

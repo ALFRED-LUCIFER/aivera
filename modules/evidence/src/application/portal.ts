@@ -1,3 +1,4 @@
+import type { NewEntry } from '@credalent/audit';
 import type { Tx } from '@credalent/db';
 import { EvidenceError } from '../domain/evidence.ts';
 import {
@@ -8,6 +9,8 @@ import {
   spreadAnswers,
   type PortalAnswer,
 } from '../domain/request.ts';
+import type { Ports } from './evidence.ts';
+import type { PortalSubmissionStore } from './portalSubmissions.ts';
 import { recordRequestOutcome, type EvidenceRequestView, type OutcomePorts } from './requests.ts';
 
 /** What the portal page shows for one request, and nothing else: no recruiter, score or other candidate. */
@@ -23,6 +26,11 @@ export type PortalView = {
   items: { competencyId: string; itemId: string; names: string[]; claim: string }[];
   /** What the candidate saved so far. */
   answers: PortalAnswer[];
+  /**
+   * Sent to the hiring team already (AIV-P1-042): the page then offers only "Delete what I sent", until the link
+   * expires. With no answers left, what was sent has been deleted.
+   */
+  answered: boolean;
 };
 
 /** The request a live link opened, in its workspace's scoped transaction. */
@@ -51,6 +59,12 @@ export type PortalPorts = OutcomePorts & {
     tx: Tx,
     request: EvidenceRequestView,
   ): Promise<{ jobTitle: string; candidateName: string | null; competencyNames: Map<string, string> }>;
+  /** Deletes the request's own `portal` uploads, blob and record, and returns how many there were (AIV-P1-042). */
+  deletePortalFiles(tx: Tx, workspaceId: string, requestId: string): Promise<number>;
+  submissionStoreFor(tx: Tx): Pick<PortalSubmissionStore, 'sourcesOf' | 'deleteSources'>;
+  publishMappingRequested: Ports['publishMappingRequested'];
+  /** Writes the entry in `tx` as the candidate: the last statement before commit (AGENTS.md 3.6). */
+  audit(tx: Tx, workspaceId: string, candidateId: string, entry: NewEntry): Promise<void>;
   now(): Date;
 };
 
@@ -70,6 +84,11 @@ export function portalUseCases(p: PortalPorts) {
     token: string,
     write: boolean,
     work: (scope: PortalScope) => Promise<T>,
+    /**
+     * 'answered': run `work` only for a request already answered, or answered and since closed by a person (its answers
+     * turned into evidence), while its link has not expired (AIV-P1-042): a close never ends the right to deletion.
+     */
+    when: 'waiting' | 'answered' = 'waiting',
   ): Promise<{ value: T } | 'answered' | null> {
     const found = await p.findToken(p.hash(token));
     if (!found) return null;
@@ -78,7 +97,15 @@ export function portalUseCases(p: PortalPorts) {
       if (!(await p.workspaceActive(tx, found.workspaceId))) return null;
       const request = await p.requestStoreFor(tx).get(found.workspaceId, found.requestId, write);
       // portalOpen('sent', …) here asks only "is the link not expired".
-      if (request?.status === 'answered' && portalOpen('sent', found.expiresAt, p.now())) return 'answered';
+      const answered = request?.status === 'answered' && portalOpen('sent', found.expiresAt, p.now());
+      if (when === 'answered') {
+        const sent = answered || (request?.status === 'closed' && !!request.ingestedAt);
+        // SAFETY: only a request the candidate sent opens as sent; a waiting or never-answered one does not.
+        return sent && portalOpen('sent', found.expiresAt, p.now())
+          ? { value: await work({ tx, workspaceId: found.workspaceId, request }) }
+          : null;
+      }
+      if (answered) return 'answered';
       // SAFETY: an expired link, or a request answered, closed or never sent, opens nothing.
       if (!request || !portalOpen(request.status, found.expiresAt, p.now())) return null;
       return { value: await work({ tx, workspaceId: found.workspaceId, request }) };
@@ -91,7 +118,12 @@ export function portalUseCases(p: PortalPorts) {
     return done === 'answered' ? null : done;
   }
 
-  async function viewOf(tx: Tx, request: EvidenceRequestView, answers: PortalAnswer[]): Promise<PortalView> {
+  async function viewOf(
+    tx: Tx,
+    request: EvidenceRequestView,
+    answers: PortalAnswer[],
+    answered = false,
+  ): Promise<PortalView> {
     const { jobTitle, candidateName, competencyNames } = await p.describe(tx, request);
     const items = claimGroups(request.items).map(({ competencyIds, itemId, claim }) => ({
       competencyId: competencyIds[0] as string,
@@ -99,7 +131,7 @@ export function portalUseCases(p: PortalPorts) {
       names: competencyIds.flatMap((id) => competencyNames.get(id) ?? []),
       claim,
     }));
-    return { jobTitle, candidateName, items, answers };
+    return { jobTitle, candidateName, items, answers, answered };
   }
 
   /** Answers that name only this request's items, with only its own clean uploads; null otherwise. */
@@ -114,7 +146,10 @@ export function portalUseCases(p: PortalPorts) {
   return {
     withToken,
 
-    /** The page for a live link; the first view of a sent request records it as opened. */
+    /**
+     * The page for a live link; the first view of a sent request records it as opened. A request already answered opens
+     * with `answered` (and only "Delete what I sent") while its link has not expired.
+     */
     async openPortal(token: string): Promise<PortalView | null> {
       // shortcut: a mail client that fetches links to scan them also records "opened"; tell a person's view apart (a
       // script-run beacon) if the follow-up worker (AIV-P1-040) acts on it wrongly.
@@ -126,7 +161,52 @@ export function portalUseCases(p: PortalPorts) {
           });
         return viewOf(tx, request, await p.answerStoreFor(tx).list(workspaceId, request.id));
       });
-      return opened === 'answered' ? null : (opened?.value ?? null);
+      if (opened && opened !== 'answered') return opened.value;
+      // Sent already (answered, or since closed): the page as sent, or nothing for any other link.
+      const sent = await scoped(
+        token,
+        false,
+        async ({ tx, workspaceId, request }) =>
+          viewOf(tx, request, await p.answerStoreFor(tx).list(workspaceId, request.id), true),
+        'answered',
+      );
+      return sent === 'answered' ? null : (sent?.value ?? null);
+    },
+
+    /**
+     * "Delete what I sent" (AIV-P1-042): the candidate's deletion request, through the link of an answered request while
+     * it has not expired. Deletes the evidence made from the answers (sources, items and what cites them), the uploaded
+     * files (blob and record) and the answers, asks for the candidate to be mapped and assessed again without them, and
+     * audits the deletion as the candidate with counts only, never contents, last. Null for any other link; a second
+     * request finds nothing left and changes and audits nothing.
+     */
+    // shortcut: earlier assessment results' cached explanations and suggested questions may still quote the deleted
+    // submission until the candidate's data deletion (AIV-P3-014) clears the assessment module's copies.
+    async deleteSubmission(token: string): Promise<'deleted' | null> {
+      const done = await scoped(
+        token,
+        true,
+        async ({ tx, workspaceId, request }) => {
+          const store = p.submissionStoreFor(tx);
+          const sources = await store.sourcesOf(workspaceId, request.id);
+          const answers = await p.answerStoreFor(tx).list(workspaceId, request.id);
+          const otherRequestLines = await store.deleteSources(workspaceId, sources);
+          const files = await p.deletePortalFiles(tx, workspaceId, request.id);
+          // Nothing left (deleted already): nothing to change, re-assess or audit again.
+          if (!sources.length && !files && !answers.length) return 'deleted' as const;
+          await p.answerStoreFor(tx).replace(workspaceId, request.id, [], p.now());
+          const { candidateId, jobId } = request;
+          await p.publishMappingRequested(tx, { workspaceId, candidateId, jobId }, p.now());
+          await p.audit(tx, workspaceId, candidateId, {
+            action: 'evidence_request.submission_deleted',
+            subject: { type: 'evidence_request', id: request.id },
+            after: { sources: sources.length, files, answers: answers.length, otherRequestLines },
+          });
+          return 'deleted' as const;
+        },
+        'answered',
+      );
+      return done === 'answered' ? null : (done?.value ?? null);
     },
 
     /**

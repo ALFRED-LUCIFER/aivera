@@ -72,14 +72,15 @@ export type LinkPorts = Pick<Ports, 'newId' | 'now'> & {
 };
 
 /**
- * Stores a pending `shipped_product` source for the link and queues its read, once per candidate and URL. Throws
+ * Stores a pending `shipped_product` source (or `portal_submission`, a link the candidate sent on the portal,
+ * AIV-P1-042) for the link and queues its read, once per candidate and URL. Throws
  * `EvidenceError('source_url')` for an empty link or one longer than MAX_LINK_LENGTH.
  */
 export async function queueLinkRead(
   ports: LinkPorts,
   tx: Tx,
   workspaceId: string,
-  input: RequestLinkReadInput,
+  input: RequestLinkReadInput & { kind?: 'shipped_product' | 'portal_submission' },
 ): Promise<{ sourceId: string; queued: boolean }> {
   const at = ports.now();
   const url = input.url.trim();
@@ -88,7 +89,7 @@ export async function queueLinkRead(
     id: ports.newId(),
     workspaceId,
     candidateId: input.candidateId,
-    kind: 'shipped_product',
+    kind: input.kind ?? 'shipped_product',
     label: input.label.trim(),
     // The source keeps only an https link (checkSource); the read keeps the link as supplied.
     url: URL.parse(url)?.protocol === 'https:' ? url : null,

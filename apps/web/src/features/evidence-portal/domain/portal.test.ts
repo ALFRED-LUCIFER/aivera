@@ -18,6 +18,7 @@ const page = {
     { competencyId: C2, itemId: 'item-2', names: ['Cost and reliability'], claim: 'I cut cost per request by 40%.' },
   ],
   answers: [{ competencyId: C2, link: 'https://work.credalent.example/cost', fileId: null, interview: false }],
+  answered: false,
 };
 
 describe('the portal fields', () => {

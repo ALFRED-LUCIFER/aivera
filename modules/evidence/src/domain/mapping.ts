@@ -77,7 +77,8 @@ export type MappedLink = {
 };
 
 /** Why a suggested link was not stored. `claim_above_supporting` and `unknown_competency` are guard failures. */
-export type DiscardReason = 'unknown_competency' | 'unknown_source' | 'claim_above_supporting' | 'no_evidence_grade';
+export type DiscardReason =
+  'unknown_competency' | 'unknown_source' | 'claim_above_supporting' | 'no_evidence_grade' | 'outside_request';
 
 /** A skill grade's ceiling (the ticket's table); null for NO_EVIDENCE and UNABLE_TO_VERIFY: no link, a gap. */
 export function gradeCap(grade: SkillGrade, reason: GradeReason): Strength | null {
@@ -100,6 +101,8 @@ export function guardLinks(input: {
   sources: readonly MapSource[];
   grades: readonly MapGrade[];
   links: readonly ModelLink[];
+  /** A portal submission's source id → the competencies its evidence request asked about (AIV-P1-042). */
+  requested?: ReadonlyMap<string, ReadonlySet<string>>;
 }): { links: MappedLink[]; discarded: { competencyId: string; reason: DiscardReason }[] } {
   const sources = new Map(input.sources.map((s) => [s.id, s]));
   const kept: MappedLink[] = [];
@@ -114,6 +117,12 @@ export function guardLinks(input: {
       const source = sources.get(citation.sourceId);
       if (!source) {
         discard('unknown_source');
+        continue;
+      }
+      // What the candidate sent for one ask backs only the competencies that ask named (AIV-P1-042).
+      const asked = input.requested?.get(source.id);
+      if (asked && !asked.has(link.competencyId)) {
+        discard('outside_request');
         continue;
       }
       const cv = source.kind === 'cv';
@@ -180,6 +189,22 @@ export function settleProvenance<
     if (!kind || kind === 'repository' || kind === 'cv' || !KINDS[kind].ownAccount) return l;
     return { ...l, provenance: 'claim', strength: lowest(l.strength, 'supporting'), limit: OWN_ACCOUNT_LIMIT };
   });
+}
+
+/**
+ * "I cannot share this" on an evidence request (AIV-P1-042): the claims on those competencies wait for the interview,
+ * "To check in interview" at Claim only, so they count zero in the backed score and still widen "up to N if claims
+ * hold". Only a claim moves: real work on the same competency, from another source, stays as it was.
+ */
+export function awaitDefence<L extends Pick<MappedLink, 'competencyId' | 'provenance' | 'strength'>>(
+  links: readonly L[],
+  competencyIds: ReadonlySet<string>,
+): L[] {
+  return links.map((l) =>
+    l.provenance === 'claim' && competencyIds.has(l.competencyId)
+      ? { ...l, provenance: 'awaiting-defence', strength: 'claim' }
+      : l,
+  );
 }
 
 export const GAP_KINDS = ['not_found', 'unable_to_verify', 'no_evidence'] as const;

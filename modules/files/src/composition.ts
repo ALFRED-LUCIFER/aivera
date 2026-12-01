@@ -97,6 +97,8 @@ export function createPortalUploads(config: { db: Db; blobs: BlobStore; malwareS
       config.malwareScanning ? uploader.getStatus(u, fileId) : uploader.markCleanWithoutScan(u, fileId),
     /** True only for a clean `portal` file of this uploader. */
     isClean: async (u: Uploader, fileId: string) => (await uploader.findCleanUpload(u, fileId))?.purpose === 'portal',
+    /** Deletes every file of this uploader, blob and record, and returns how many (AIV-P1-042). */
+    deleteUploads: uploader.deleteUploads,
   };
 }
 

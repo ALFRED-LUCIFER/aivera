@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  awaitDefence,
   CLAIM_LIMIT,
   findGaps,
   guardLinks,
@@ -425,5 +426,41 @@ describe('sourceText', () => {
       const quoted = link({ quote, start: text.indexOf(quote) });
       expect(guard([quoted], [repo({ declarationSpans })]).links[0]?.strength, quote).toBe('supporting');
     }
+  });
+});
+
+describe('Feature: Portal submissions become evidence (AIV-P1-042)', () => {
+  // SAFETY: mutation check: removed the `outside_request` guard from guardLinks -> this test failed
+  it('Scenario: A submitted dashboard export backs only the competency its ask named', () => {
+    const exportSource = own('portal_submission', 'export');
+    const links = [
+      link({ competencyId: COST, sourceId: 'export', quote: 'Cost per request fell from 0.042 to 0.025' }),
+      link({ competencyId: LLM, sourceId: 'export', quote: 'Cost per request fell from 0.042 to 0.025' }),
+    ];
+    const { links: kept, discarded } = guardLinks({
+      competencyIds: COMPETENCIES,
+      sources: [exportSource],
+      grades: [],
+      links,
+      requested: new Map([['export', new Set([COST])]]),
+    });
+    expect(kept.map((l) => l.competencyId)).toEqual([COST]);
+    expect(discarded).toEqual([{ competencyId: LLM, reason: 'outside_request' }]);
+    // Any other source maps as before.
+    expect(guard([link({ competencyId: LLM })]).links).toHaveLength(1);
+  });
+
+  // SAFETY: mutation check: `strength: 'claim'` replaced by `strength: l.strength` in awaitDefence -> this test failed
+  it('Scenario: Cannot share becomes an interview probe, and its backed contribution stays zero', () => {
+    const arabicClaim = { competencyId: ARABIC, provenance: 'claim', strength: 'supporting', level: 3 } as const;
+    const arabicWork = { competencyId: ARABIC, provenance: 'submitted', strength: 'medium', level: 3 } as const;
+    const costClaim = { competencyId: COST, provenance: 'claim', strength: 'supporting', level: 3 } as const;
+    const [deferred, work, other] = awaitDefence([arabicClaim, arabicWork, costClaim], new Set([ARABIC]));
+    // "To check in interview" at Claim only: neither a proven provenance nor a strength the backed score counts.
+    expect(deferred).toEqual({ competencyId: ARABIC, provenance: 'awaiting-defence', strength: 'claim', level: 3 });
+    expect(['corroborated', 'submitted']).not.toContain(deferred?.provenance);
+    // Real work on the competency and claims elsewhere are untouched.
+    expect(work).toEqual(arabicWork);
+    expect(other).toEqual(costClaim);
   });
 });

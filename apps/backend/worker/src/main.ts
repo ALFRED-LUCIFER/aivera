@@ -88,6 +88,7 @@ const {
   createLinkReadHandler,
   createProfileExpansionHandler,
   createRepositoryReadHandler,
+  createRequestAnsweredHandler,
   createRepositoryRefreshHandler,
   EVIDENCE_QUEUE,
   readEvidenceForJobAsSystem,
@@ -205,15 +206,17 @@ const QUEUES: Record<string, string> = {
     [DocumentReadRequestedV1.type]: EVIDENCE_QUEUE,
     // Link reads (AIV-P1-077) are switched on with the other evidence reads.
     [LinkReadRequestedV1.type]: EVIDENCE_QUEUE,
+    // A candidate's sent answers become evidence (AIV-P1-042) only where their files and links can be read.
+    [EvidenceRequestAnsweredV1.type]: EVIDENCE_QUEUE,
     [FileCleanV1.type]: EVIDENCE_QUEUE,
     [FileRejectedV1.type]: EVIDENCE_QUEUE,
   }),
   // A sent request's automatic follow-ups (AIV-P1-040): always consumed, as the quiet flag needs no email.
   [EvidenceRequestSentV1.type]: EVIDENCE_QUEUE,
-  // shortcut: nothing consumes a request's later outcomes yet, so they are completed on arrival like PersonCreated.v1;
-  // My desk (AIV-P2-017) reads the request's status, and a consumer of its own maps them.
+  // shortcut: nothing consumes a request's other outcomes yet, so they are completed on arrival like PersonCreated.v1;
+  // My desk (AIV-P2-017) reads the request's status, and a consumer of its own maps them. Answered.v1 goes to the
+  // evidence queue with file reading on (AIV-P1-042, above), and otherwise waits in evidence.outbox.
   [EvidenceRequestOpenedV1.type]: UNHANDLED_QUEUE,
-  [EvidenceRequestAnsweredV1.type]: UNHANDLED_QUEUE,
   [EvidenceRequestQuietV1.type]: UNHANDLED_QUEUE,
 };
 
@@ -426,6 +429,7 @@ if (fileReading && env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT && env.AZURE_STORAGE
       now,
     }),
     createLinkReadHandler({ now }),
+    createRequestAnsweredHandler({ now }),
   );
 }
 // shortcut: without Document Intelligence, CV parses, document reads and link reads stay pending and their events wait unsent in

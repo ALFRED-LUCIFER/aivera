@@ -41,6 +41,12 @@ export interface FilesContract {
    * uploaded before the name was kept, or another workspace's, is left out.
    */
   fileNames(ctx: WorkspaceContext, fileIds: string[]): Promise<Map<string, string>>;
+  /**
+   * How many uploads of each uploader the malware scan refused, infected or not what was asked for (AIV-P1-042: an
+   * evidence request's portal uploads, by the request's id); an uploader with none is left out. `file.upload`: admins
+   * and recruiters.
+   */
+  refusedUploadCounts(ctx: WorkspaceContext, uploaders: string[]): Promise<Map<string, number>>;
   /** The caller's own upload's status; null when it is not theirs or not in the workspace. */
   getStatus(ctx: WorkspaceContext, fileId: string): Promise<FileStatus | null>;
   /**

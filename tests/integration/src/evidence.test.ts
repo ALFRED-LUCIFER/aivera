@@ -154,6 +154,7 @@ describe('Migrations', () => {
         'mapping_failure',
         'merged_pull_request',
         'outbox',
+        'portal_submission',
         'portal_token',
         'profile_expansion',
         'repository_read',

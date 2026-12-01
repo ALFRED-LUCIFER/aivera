@@ -32,7 +32,7 @@ import { eq, sql } from 'drizzle-orm';
 import { budgetResetAt } from './domain/budget.ts';
 import { cvParseUseCases, parseCv, type CvPorts, type ParsePorts } from './application/cvParse.ts';
 import type { WorkspacesContract } from '@credalent/workspaces';
-import { documentReadUseCases, readDocument, type ReadPorts } from './application/documentRead.ts';
+import { documentReadUseCases, readDocument, type DocumentPorts, type ReadPorts } from './application/documentRead.ts';
 import { evidenceUseCases, type Ports } from './application/evidence.ts';
 import { followUpDue, startFollowUps, type FollowUpPorts } from './application/followUps.ts';
 import { linkReadUseCases, readLink, type FetchPage, type LinkPorts } from './application/linkRead.ts';
@@ -92,6 +92,8 @@ import { repositoryReadStore } from './infrastructure/repositoryReadStore.ts';
 import { answerStore, requestStore } from './infrastructure/requestStore.ts';
 import { inbox, outbox, portalToken } from './infrastructure/schema.ts';
 import { portalUseCases, type PortalPorts } from './application/portal.ts';
+import { ingestAnswered, portalSubmissionUseCases } from './application/portalSubmissions.ts';
+import { portalSubmissionStore } from './infrastructure/portalSubmissionStore.ts';
 
 export { createLinkFetcher, type Resolve } from './infrastructure/linkFetch.ts';
 // A person's evidence for a duplicate merge (AIV-P1-018); apps wire it into `createCandidates`.
@@ -99,6 +101,14 @@ export { createEvidenceRecords } from './infrastructure/mergeRecords.ts';
 
 /** The queue RepositoryReadRequested.v1 and RepositoryRefreshRequested.v1 go to (infra/modules/messaging.bicep). */
 export const EVIDENCE_QUEUE = 'evidence';
+
+const publishDocumentReadRequested: DocumentPorts['publishReadRequested'] = (tx, source) =>
+  enqueue(tx, outbox, DocumentReadRequestedV1, {
+    workspaceId: source.workspaceId,
+    payload: { candidateId: source.candidateId, sourceId: source.id },
+    dedupeKey: `document-read:${source.id}`,
+    occurredAt: source.createdAt,
+  });
 
 const publishReadRequested: RepositoryPorts['publishReadRequested'] = (tx, source) =>
   enqueue(tx, outbox, RepositoryReadRequestedV1, {
@@ -267,6 +277,7 @@ export function createEvidence(
       publishRefreshRequested,
     }),
     ...mappingUseCases({ ...ports, mappingStoreFor: mappingStore }),
+    ...portalSubmissionUseCases({ ...ports, submissionStoreFor: portalSubmissionStore }),
     ...listedProfileUseCases({ ...ports, profileStoreFor: profileExpansionStore }),
     ...cvParseUseCases({
       ...ports,
@@ -278,13 +289,7 @@ export function createEvidence(
       ...ports,
       cvStoreFor: cvParseStore,
       documentStoreFor: documentReadStore,
-      publishReadRequested: (tx, source) =>
-        enqueue(tx, outbox, DocumentReadRequestedV1, {
-          workspaceId: source.workspaceId,
-          payload: { candidateId: source.candidateId, sourceId: source.id },
-          dedupeKey: `document-read:${source.id}`,
-          occurredAt: source.createdAt,
-        }),
+      publishReadRequested: publishDocumentReadRequested,
     }),
     ...linkReadUseCases({
       ...ports,
@@ -411,9 +416,13 @@ export function createEvidencePortal(config: {
   readCompetencies: (tx: Tx, workspaceId: string, jobId: string) => Promise<{ id: string; name: string }[]>;
   cleanPortalFile: PortalPorts['cleanPortalFile'];
   workspaceActive: PortalPorts['workspaceActive'];
+  /** The files module's deletion of the request's own uploads (`createPortalUploads().deleteUploads`), AIV-P1-042. */
+  deletePortalFiles: PortalPorts['deletePortalFiles'];
+  audit: Pick<AuditContract, 'record'>;
   now?: () => Date;
 }) {
-  const { db, readPerson, readJobTitle, readCompetencies, cleanPortalFile, workspaceActive } = config;
+  const { db, readPerson, readJobTitle, readCompetencies, cleanPortalFile, workspaceActive, deletePortalFiles } =
+    config;
   const now = config.now ?? (() => new Date());
   return portalUseCases({
     ...outcomePorts(now),
@@ -437,6 +446,11 @@ export function createEvidencePortal(config: {
     answerStoreFor: answerStore,
     cleanPortalFile,
     workspaceActive,
+    deletePortalFiles,
+    submissionStoreFor: portalSubmissionStore,
+    publishMappingRequested,
+    audit: (tx, workspaceId, candidateId, entry) =>
+      config.audit.record({ tx, workspaceId, actor: { type: 'candidate', id: candidateId } }, entry),
     async describe(tx, { workspaceId, jobId, candidateId }) {
       // One after another: the reads share the transaction, and the jobs reads lift its job scope for themselves.
       const jobTitle = await readJobTitle(tx, workspaceId, jobId);
@@ -451,6 +465,50 @@ export function createEvidencePortal(config: {
     },
     now,
   });
+}
+
+/**
+ * The worker job `evidence.request.answered` on the evidence queue (AIV-P1-042): turns a sent request's answers into
+ * `portal_submission` sources and queues their reads, or maps the interview choices at once (`ingestAnswered`). It is
+ * mapped only where the worker reads documents and links, so a file is never left with no reader.
+ */
+export function createRequestAnsweredHandler(config: { now?: () => Date } = {}): Handler<{
+  requestId: string;
+  candidateId: string;
+  jobId: string;
+}> {
+  const now = config.now ?? (() => new Date());
+  return {
+    event: EvidenceRequestAnsweredV1,
+    inbox,
+    consumer: 'evidence.request.answered',
+    async handle(tx, { requestId }, { workspaceId }) {
+      const done = await ingestAnswered(
+        {
+          storeFor: evidenceStore,
+          requestStoreFor: requestStore,
+          answerStoreFor: answerStore,
+          submissionStoreFor: portalSubmissionStore,
+          documentStoreFor: documentReadStore,
+          publishReadRequested: publishDocumentReadRequested,
+          linkStoreFor: linkReadStore,
+          publishLinkReadRequested,
+          publishMappingRequested,
+          newId: uuidv7,
+          now,
+        },
+        tx,
+        workspaceId,
+        requestId,
+      );
+      // Counts only (AGENTS.md 1.2).
+      if (done)
+        log.info(
+          { requestId, 'credalent.evidence.sources': done.sources, 'credalent.evidence.deferred': done.deferred },
+          'evidence request answers queued for reading',
+        );
+    },
+  };
 }
 
 const REQUEST_EVENTS = {
@@ -768,6 +826,8 @@ export function createEvidenceMappingHandlers(config: {
         throw error;
       }
     },
+    portalScope: (tx, workspaceId, candidateId, jobId) =>
+      portalSubmissionStore(tx).scope(workspaceId, candidateId, jobId),
     promptVersion: MAP_TO_COMPETENCY_VERSION,
     model: modelOf('evidence.mapToCompetency'),
     publishMapped: (tx, run) =>

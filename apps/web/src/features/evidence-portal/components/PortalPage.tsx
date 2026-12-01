@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
 import { firstNameOf } from '@/features/evidence-requests/domain/request.ts';
 import type { PortalView as Page } from '@credalent/evidence';
-import type { ItemState, PortalModel } from '../domain/portal.ts';
+import type { ItemState, PortalModel, SentModel } from '../domain/portal.ts';
 
 // AIV-P1-041: the candidate upload page, ported from the Portal artboard (docs/01-design/artboards/Portal.dc.html).
 // Deviations:
@@ -20,7 +20,9 @@ import type { ItemState, PortalModel } from '../domain/portal.ts';
 // - the lead drops "This takes about two minutes" and says "for Senior AI Engineer", not "for the … role", and the
 //   confidentiality note says "this job": the product's voice rules (packages/i18n/test/copy.test.ts) forbid both;
 // - no workspace branding: the artboard draws none; it belongs to the workspace-branding ticket;
-// - the recruiter's preview (AIV-P1-038) adds a preview note, disables the fields and has no Send or Save.
+// - the recruiter's preview (AIV-P1-038) adds a preview note, disables the fields and has no Send or Save;
+// - a link already answered opens `PortalSent` (AIV-P1-042), which the artboard does not draw: the confidentiality
+//   note's "you can ask for it to be deleted" needs a place to ask, so it offers only "Delete what I sent".
 
 /** The artboard's 760 px column with fluid gutters. */
 const column = 'mx-auto w-full max-w-190 px-[clamp(20px,4vw,40px)]';
@@ -129,6 +131,67 @@ export function PortalPage({ page, model }: { page: Page; model: PortalModel }) 
       {/* Mounted with the page: a status region that mounts with its text already in it is often not announced. */}
       <SuccessBanner>{sent && t('done', { named, firstName, jobTitle: page.jobTitle })}</SuccessBanner>
       {sent && <p className="max-w-[62ch] text-text-2">{t('doneNext')}</p>}
+    </PortalFrame>
+  );
+}
+
+/**
+ * A link whose request was answered (AIV-P1-042): what was sent has gone to the hiring team, and the candidate may ask
+ * for it to be deleted, confirmed first. Nothing of what was sent is shown again. With no answers left it was deleted.
+ */
+export function PortalSent({ page, model }: { page: Page; model: SentModel }) {
+  const t = useTranslations('portal');
+  const { phase } = model;
+  const deleted = phase === 'deleted' || page.answers.length === 0;
+  const problem = phase === 'failed' || phase === 'limited' || phase === 'gone';
+  return (
+    <PortalFrame header={t('header', { jobTitle: page.jobTitle })}>
+      <div className="flex flex-col gap-2.5">
+        <h1 className="font-display text-[clamp(28px,4vw,36px)] leading-[1.15] font-bold tracking-[-0.02em] text-balance">
+          {t('sentHeading')}
+        </h1>
+        <p className="max-w-[62ch] text-[16px] leading-6 text-text-2">{t('sentLead', { jobTitle: page.jobTitle })}</p>
+      </div>
+      {!deleted && (
+        <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-6 shadow-1">
+          <p className="max-w-[62ch]">{t('deleteLead', { jobTitle: page.jobTitle })}</p>
+          {phase === 'confirming' || phase === 'deleting' ? (
+            <fieldset className="flex flex-col gap-3">
+              <legend className="mb-3 font-semibold">{t('deleteConfirm')}</legend>
+              <div className="flex flex-wrap gap-2">
+                {/* Not `disabled` while busy, so focus stays on the button; the hook makes a second press a no-op. */}
+                <Button
+                  variant="primary"
+                  size="large"
+                  aria-busy={phase === 'deleting' || undefined}
+                  onClick={model.onConfirm}
+                >
+                  {phase === 'deleting' ? t('deleting') : t('deleteYes')}
+                </Button>
+                <Button variant="ghost" size="large" onClick={model.onCancel}>
+                  {t('deleteNo')}
+                </Button>
+              </div>
+            </fieldset>
+          ) : (
+            <div>
+              <Button variant="secondary" size="large" onClick={model.onAsk}>
+                {t('delete')}
+              </Button>
+            </div>
+          )}
+          <output className="block text-meta empty:hidden">
+            {problem && (
+              <span className="flex items-start gap-1.5 text-err-text">
+                <InfoIcon />
+                {t(phase)}
+              </span>
+            )}
+          </output>
+        </div>
+      )}
+      {/* Mounted with the page: a status region that mounts with its text already in it is often not announced. */}
+      <SuccessBanner>{deleted && t('deleted')}</SuccessBanner>
     </PortalFrame>
   );
 }
