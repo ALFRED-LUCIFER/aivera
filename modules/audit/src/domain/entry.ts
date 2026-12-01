@@ -70,6 +70,8 @@ export const ACTIONS = [
   // AIV-P1-208: a team note on a candidate for a job was added or deleted; the note id and job id, never the text.
   'candidate_note.added',
   'candidate_note.deleted',
+  // AIV-P1-126: a person's verdict on an AI output; the feedback id, subject kind and id, verdict and reason code.
+  'ai_feedback.recorded',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

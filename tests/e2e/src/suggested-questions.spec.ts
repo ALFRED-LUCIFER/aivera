@@ -54,8 +54,8 @@ async function expectQuestions(page: Page) {
   // Only the gaps: nothing for a competency backed at the job's need.
   await expect(block(page).getByRole('region')).toHaveCount(2);
   await expect(block(page).getByRole('region', { name: 'LLM systems in production' })).toHaveCount(0);
-  // Stored for this snapshot: nothing more to ask for.
-  await expect(block(page).getByRole('button')).toHaveCount(0);
+  // Stored for this snapshot: nothing more to ask for (the buttons left are each question's feedback, AIV-P1-126).
+  await expect(block(page).getByRole('button', { name: /Suggest/ })).toHaveCount(0);
 }
 
 // The first test stores the questions the others read.

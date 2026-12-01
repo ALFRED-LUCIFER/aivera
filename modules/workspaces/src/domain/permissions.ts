@@ -38,6 +38,8 @@ export const PERMISSIONS = {
   'candidate.rename': { scope: 'workspace', roles: ['admin', 'recruiter'] },
   // Team notes on a candidate for a job (AIV-P1-208): everyone on the job adds them; only the author deletes theirs.
   'candidate.note': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
+  // Marking an AI output helpful, not helpful or corrected (AIV-P1-126): the people who act on it, not interviewers.
+  'ai_feedback.record': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
   'scorecard.submit': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
   // Interviews (AIV-P2-001): recruiters plan them; everyone on the job sees and holds them, and the interviews module
   // narrows hiring owners and interviewers to the interviews they hold, interviewers' views to their own.

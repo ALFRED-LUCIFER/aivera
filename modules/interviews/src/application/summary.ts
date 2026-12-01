@@ -243,6 +243,15 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
       };
     },
 
+    async proposalSubject(ctx: WorkspaceContext, summaryId: string, competencyId: string) {
+      const summary = await summariesFor(ctx.tx).find(ctx.workspaceId, summaryId);
+      if (!summary) return null;
+      const proposals = await summariesFor(ctx.tx).proposals(ctx.workspaceId, summaryId);
+      const interview = await storeFor(ctx.tx).find(ctx.workspaceId, summary.interviewId);
+      if (!interview || !proposals.some((p) => p.competencyId === competencyId)) return null;
+      return { candidateId: interview.candidateId, jobId: interview.jobId, promptVersion: summary.promptVersion };
+    },
+
     async fillScorecardFromSummary(
       ctx: WorkspaceContext,
       summaryId: string,

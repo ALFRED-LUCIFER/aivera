@@ -244,6 +244,16 @@ export interface InterviewsContract {
    */
   declineSummaryProposals(ctx: WorkspaceContext, summaryId: string): Promise<void>;
   /**
+   * The candidate, job and prompt version of a summary's proposal for a competency, for AI feedback on it (AIV-P1-126);
+   * null when the workspace has no such proposal. Unauthorised: ids and a version only, and the caller authorises the
+   * job before acting. Writes nothing.
+   */
+  proposalSubject(
+    ctx: WorkspaceContext,
+    summaryId: string,
+    competencyId: string,
+  ): Promise<{ candidateId: string; jobId: string; promptVersion: string | null } | null>;
+  /**
    * The demo seed's reset (`pnpm db:seed --reset`): deletes the workspace's interviews. Admins. Throws
    * `InterviewError('not_synthetic')`, deleting nothing, unless the workspace is flagged synthetic. The flag is the only
    * check: interviews carry no synthetic mark of their own, so it deletes every one in a flagged workspace.

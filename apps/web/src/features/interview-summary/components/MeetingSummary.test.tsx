@@ -35,6 +35,7 @@ const panelOf = (
   more: Partial<NonNullable<SummaryPanel['summary']>> = {},
 ): SummaryPanel => ({
   interviewId: 'i-1',
+  canRateAi: false,
   summary: status && { summaryId: 's-1', status, unusual: false, proposals, rated: [], ...more },
 });
 

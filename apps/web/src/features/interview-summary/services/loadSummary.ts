@@ -13,7 +13,9 @@ import type { SummaryPanel } from '../domain/summary.ts';
 export async function panelOf(ctx: WorkspaceContext, interviewId: string): Promise<SummaryPanel | null> {
   const read = await getInterviews().getMeetingSummary(ctx, interviewId);
   if (!read) return null;
-  if (!read.summary) return { interviewId, summary: null };
+  // As `ai_feedback.record` allows: everyone on the job but interviewers; the assessment module checks it again.
+  const canRateAi = ctx.role !== 'interviewer';
+  if (!read.summary) return { interviewId, canRateAi, summary: null };
   // Not authorised itself: `getMeetingSummary` above authorised this interview's job for the member.
   const interview = await getInterviews().getInterview(ctx, interviewId);
   const rubric = interview && (await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, interview.jobId));
@@ -21,6 +23,7 @@ export async function panelOf(ctx: WorkspaceContext, interviewId: string): Promi
   const { summaryId, status, unusual, proposals, rated } = read.summary;
   return {
     interviewId,
+    canRateAi,
     summary: {
       summaryId,
       status,

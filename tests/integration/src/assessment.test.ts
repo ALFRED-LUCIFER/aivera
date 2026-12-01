@@ -172,12 +172,13 @@ afterAll(async () => {
 });
 
 describe('Migrations', () => {
-  it('assessment.explanation, inbox, interview_change, result and suggested_questions are owned by aivera_migrator with row-level security enabled and forced', async () => {
+  it('assessment.ai_feedback, explanation, inbox, interview_change, result and suggested_questions are owned by aivera_migrator with row-level security enabled and forced', async () => {
     const tables = await admin.execute<{ name: string; owner: string; rls: boolean; forced: boolean }>(sql`
       select t.tablename as name, t.tableowner as owner, c.relrowsecurity as rls, c.relforcerowsecurity as forced
       from pg_tables t join pg_class c on c.oid = format('%I.%I', t.schemaname, t.tablename)::regclass
       where t.schemaname = 'assessment' order by name`);
     expect([...tables]).toEqual([
+      { name: 'ai_feedback', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'explanation', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'inbox', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'interview_change', owner: 'aivera_migrator', rls: true, forced: true },

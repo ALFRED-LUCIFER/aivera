@@ -15,6 +15,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { CompetencyResult } from '../domain/assess.ts';
 import type { ExplanationStatement } from '../domain/explain.ts';
+import { REASON_CODES, SUBJECT_KINDS, VERDICTS } from '../domain/feedback.ts';
 import type { SuggestedGap } from '../domain/questions.ts';
 import { RATINGS } from '../domain/scoreChange.ts';
 
@@ -139,6 +140,45 @@ export const interviewChange = assessment
       check('interview_change_level_check', sql`${t.level} between 0 and 5`),
       check('interview_change_reason_check', sql`length(trim(${t.reason})) > 0`),
       tenantPolicy('interview_change_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// A person's verdict on one AI output (AIV-P1-126), one row per person and subject: a second verdict replaces the first,
+// and each is audited. Reason codes only, no free text, so no candidate words enter. Nothing that scores or ranks reads
+// it (architecture rule `feedback-not-ranking`). `subject_id` is text: a suggested question's id is composite (domain/feedback.ts).
+export const aiFeedback = assessment
+  .table(
+    'ai_feedback',
+    {
+      id: uuid().primaryKey(),
+      workspaceId: uuid('workspace_id').notNull(),
+      jobId: uuid('job_id').notNull(),
+      subjectKind: text('subject_kind', { enum: SUBJECT_KINDS }).notNull(),
+      subjectId: text('subject_id').notNull(),
+      // The prompt and the deployment behind the subject; null for the rank line, which no model writes.
+      templateVersion: text('template_version'),
+      deployment: text(),
+      verdict: text({ enum: VERDICTS }).notNull(),
+      reasonCode: text('reason_code', { enum: REASON_CODES }),
+      actorId: uuid('actor_id').notNull(),
+      createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+      updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      uniqueIndex('ai_feedback_subject_actor_idx').on(t.workspaceId, t.subjectKind, t.subjectId, t.actorId),
+      check(
+        'ai_feedback_subject_kind_check',
+        sql`${t.subjectKind} in ('ranking', 'explanation', 'suggested_question', 'proposed_change')`,
+      ),
+      check('ai_feedback_verdict_check', sql`${t.verdict} in ('helpful', 'not_helpful', 'corrected')`),
+      // A reason with "not helpful" and "corrected", none with "helpful".
+      check('ai_feedback_reason_check', sql`(${t.verdict} = 'helpful') = (${t.reasonCode} is null)`),
+      check(
+        'ai_feedback_reason_code_check',
+        sql`${t.reasonCode} in ('wrong_evidence_cited', 'missed_evidence', 'claim_treated_as_evidence', 'evidence_undervalued', 'wrong_competency', 'not_relevant_to_job', 'unclear', 'factually_wrong', 'other')`,
+      ),
+      tenantPolicy('ai_feedback_tenant_isolation', t.workspaceId),
     ],
   )
   .enableRLS();

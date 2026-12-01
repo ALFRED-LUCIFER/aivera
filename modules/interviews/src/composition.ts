@@ -135,6 +135,7 @@ export function createInterviews(
           getMeetingSummary: notWired,
           fillScorecardFromSummary: notWired,
           declineSummaryProposals: notWired,
+          proposalSubject: notWired,
         }),
   };
 }

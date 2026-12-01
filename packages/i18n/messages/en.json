@@ -2501,6 +2501,33 @@
       "byUnknown": "A former member"
     }
   },
+  "aiFeedback": {
+    "group": {
+      "ranking": "Feedback on the rank line",
+      "explanation": "Feedback on this explanation",
+      "suggested_question": "Feedback on this question",
+      "proposed_change": "Feedback on this proposed change"
+    },
+    "helpful": "Helpful",
+    "notHelpful": "Not helpful",
+    "correct": "Correct…",
+    "reason": "Reason",
+    "choose": "Choose a reason",
+    "record": "Record",
+    "thanks": "Thanks. This is recorded for this workspace and changes no score.",
+    "failed": "This could not be recorded. Try again.",
+    "reasons": {
+      "wrong_evidence_cited": "Wrong evidence cited",
+      "missed_evidence": "Missed evidence",
+      "claim_treated_as_evidence": "Claim treated as evidence",
+      "evidence_undervalued": "Evidence undervalued",
+      "wrong_competency": "Wrong competency",
+      "not_relevant_to_job": "Not relevant to the job",
+      "unclear": "Unclear",
+      "factually_wrong": "Factually wrong",
+      "other": "Other"
+    }
+  },
   "suggestedQuestions": {
     "title": "Interview questions",
     "intro": "Competencies whose evidence is below the job's need or rests on a claim. The questions are suggestions for the person who interviews: they change no score, stage or rank.",

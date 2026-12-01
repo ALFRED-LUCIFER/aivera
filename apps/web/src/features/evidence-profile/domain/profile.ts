@@ -39,6 +39,10 @@ export type ProfileData = {
   name: string | null;
   stage: Stage;
   fit: Fit;
+  /** The snapshot the fit and "Why" come from, which their AI feedback names (AIV-P1-126); null when not scored. */
+  resultId: string | null;
+  /** Whether this member may mark AI output helpful or correct it (not interviewers, AIV-P1-126); the server decides. */
+  canRateAi: boolean;
   /** "Why they are ranked here" (AIV-P1-033); null when there is no result on the approved rubric version. */
   explanation: { source: 'ai' | 'template'; statements: ExplanationStatement[] } | null;
   /** "Competency by competency" (AIV-P1-045), heaviest first; empty with no result on the approved rubric version. */

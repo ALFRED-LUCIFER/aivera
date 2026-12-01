@@ -28,7 +28,7 @@ export {
   MissingIdentifiers,
   type Identifiers,
 } from './identifiers.ts';
-export { modelOf, type EmbedTask, type GenerateTask } from './config.ts';
+export { deploymentOf, modelOf, type EmbedTask, type GenerateTask } from './config.ts';
 export { detectUnusualContent, type UnusualContent } from './untrusted.ts';
 export { azureProvider, fakeProvider, providerFromEnv, type AiProvider } from './providers.ts';
 export {

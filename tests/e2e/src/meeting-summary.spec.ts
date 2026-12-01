@@ -350,6 +350,13 @@ for (const theme of themes) {
     await expect(
       proposals(page).getByText('Cost and reliability: not covered in the summary · stays a gap'),
     ).toBeVisible();
+    // AIV-P1-126: the covered proposal takes feedback; marking it changes nothing on the card or the score.
+    const proposalFeedback = proposals(page).getByRole('group', { name: 'Feedback on this proposed change' });
+    await expect(proposalFeedback).toHaveCount(1);
+    await proposalFeedback.getByRole('button', { name: 'Helpful', exact: true }).click();
+    await expect(proposalFeedback.getByRole('status')).toHaveText(
+      'Thanks. This is recorded for this workspace and changes no score.',
+    );
     // One primary button in the view: while the card is open, "Submit scorecard" is a default one.
     await expect(page.getByRole('button', { name: 'Submit scorecard' })).not.toHaveClass(/\bbg-action\b/);
     await expectAccessible(page);

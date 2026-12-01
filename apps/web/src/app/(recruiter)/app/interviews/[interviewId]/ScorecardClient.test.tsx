@@ -407,6 +407,7 @@ const PROPOSALS = [
 ];
 const summary = (status: 'proposed' | 'filled') => ({
   interviewId: '0190d4a2-0000-7000-9000-000000000060',
+  canRateAi: false,
   summary: { summaryId: 's-1', status, unusual: false, proposals: status === 'proposed' ? PROPOSALS : [], rated: [] },
 });
 const primary = (name: string) => screen.getByRole('button', { name }).className.includes('bg-action');

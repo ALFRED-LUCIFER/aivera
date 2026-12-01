@@ -30,6 +30,8 @@ export type QuestionsView =
   | { status: 'not_suggested' }
   | {
       status: 'suggested';
+      /** The snapshot they were suggested for: a question's feedback names it (AIV-P1-126). */
+      resultId: string;
       /** The evidence has changed the snapshot since these were suggested. */
       stale: boolean;
       gaps: { competencyId: string; name: string; questions: QuestionView[] }[];
@@ -51,6 +53,7 @@ export function questionsView(
   const items = new Map(evidence.map((item) => [item.id, item]));
   return {
     status: 'suggested',
+    resultId: result.resultId,
     stale: result.stale,
     gaps: result.gaps.flatMap(({ competencyId, questions }) => {
       const name = names.get(competencyId);

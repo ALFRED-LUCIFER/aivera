@@ -2,6 +2,7 @@
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Button, Card, EvidenceHighlight } from '@credalent/ui';
+import { AiFeedback, questionSubjectId, type FeedbackTarget, type FeedbackView } from '@/features/ai-feedback';
 import type { QuestionsView } from '../domain/questions.ts';
 
 // AIV-P1-113: "Needs live verification" of the Candidate artboard (docs/01-design/artboards/Candidate.dc.html): a
@@ -26,7 +27,9 @@ import type { QuestionsView } from '../domain/questions.ts';
 //   claim is never highlighted, whatever its strength (AGENTS.md 1.6, as the evidence cards above, AIV-P1-045);
 // - a source is named as text ("CV, page 1"), not a link: the evidence card above links it;
 // - the questions are ink, not the artboard's muted grey: they are what the recruiter reads to act; the notes are muted;
-// - the padding is the shared Card's 16 px, not 20 px: @credalent/ui has no other.
+// - the padding is the shared Card's 16 px, not 20 px: @credalent/ui has no other;
+// - "Helpful", "Not helpful" and "Correct…" under each question (AiFeedback, AIV-P1-126), for members other than
+//   interviewers, which the artboard does not draw: awaiting the owner's or designer's approval.
 
 export type SuggestedQuestionsProps = {
   view: QuestionsView;
@@ -34,9 +37,11 @@ export type SuggestedQuestionsProps = {
   problem: 'waiting' | 'failed' | null;
   pending: boolean;
   onSuggest: () => void;
+  /** Feedback on each question (AIV-P1-126); absent for a member who may not give it. */
+  feedback?: ((target: FeedbackTarget) => FeedbackView) | undefined;
 };
 
-export function SuggestedQuestions({ view, problem, pending, onSuggest }: SuggestedQuestionsProps) {
+export function SuggestedQuestions({ view, problem, pending, onSuggest, feedback }: SuggestedQuestionsProps) {
   const t = useTranslations('suggestedQuestions');
   const tProfile = useTranslations('candidateProfile');
   const gaps = view.status === 'suggested' ? view.gaps : [];
@@ -92,6 +97,14 @@ export function SuggestedQuestions({ view, problem, pending, onSuggest }: Sugges
                       <span className="text-meta text-text-2">
                         <strong className="font-semibold text-text">{t('weak')}</strong> {question.weakAnswer}
                       </span>
+                      {feedback && view.status === 'suggested' && (
+                        <AiFeedback
+                          view={feedback({
+                            subjectKind: 'suggested_question',
+                            subjectId: questionSubjectId(view.resultId, gap.competencyId, i),
+                          })}
+                        />
+                      )}
                     </li>
                   ))}
                 </ol>
