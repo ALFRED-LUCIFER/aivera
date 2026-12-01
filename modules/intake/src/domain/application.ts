@@ -57,6 +57,23 @@ export type RecordedDecision = {
 export const stageAfter = (decision: RecordedDecision['decision']): Stage | null =>
   decision === 'advance' ? 'round2_shortlist' : decision === 'do_not_advance' ? 'not_advanced' : null;
 
+/**
+ * Who moves an application's stage: a person with their reason, or a system job (a worker job, the demo seed).
+ * The decisions consumer moves as the hiring owner whose recorded decision it applies (AIV-P2-012).
+ */
+export type StageActor = { kind: 'user'; userId: string; reason: string } | { kind: 'system' };
+
+/**
+ * Refuses a move to "Not advanced" by anything but a person with a reason (AIV-P1-032, AGENTS.md 1.5): no worker job,
+ * assistant or schedule rejects anyone. Every stage move goes through the store's `moveStage`, which calls this first.
+ */
+export function assertMayMove(to: Stage, by: StageActor): void {
+  // shortcut: `withdrawn` stays open to a system job because nothing writes it yet; a recruiter-initiated withdrawal joins this guard when it is built.
+  if (to !== 'not_advanced') return;
+  if (by.kind !== 'user') throw new IntakeError('person_required');
+  if (!by.reason.trim()) throw new IntakeError('decision_reason_required');
+}
+
 /** The longest reason a recruiter may give for choosing people for interview (AIV-P1-114). */
 export const CHOICE_REASON_MAX = 500;
 
@@ -130,6 +147,8 @@ const MESSAGES = {
   not_synthetic: 'Only a synthetic demo workspace can be purged.',
   not_on_job: 'This candidate has not applied to this job',
   reason_required: 'Give a reason for this choice',
+  person_required: 'Only a person can make this decision',
+  decision_reason_required: 'Add a reason so the decision can be explained',
   batch_too_large: 'Too many CVs in one save',
   sheet_not_found: 'Sheet import not found',
   sheet_not_ready: 'This sheet import is not at that step',

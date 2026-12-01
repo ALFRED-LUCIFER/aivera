@@ -14,6 +14,7 @@ import {
   type ImportBatch,
   type Source,
   type Stage,
+  type StageActor,
   wordingVersion,
 } from '../domain/application.ts';
 
@@ -28,8 +29,11 @@ export type IntakeStore = {
   findApplication(workspaceId: string, applicationId: string): Promise<Application | null>;
   /** The person's application for the job, or null (one per person and job). */
   findForPersonAndJob(workspaceId: string, personId: string, jobId: string): Promise<Application | null>;
-  /** Moves the stage only while it is still `from`, so two concurrent moves cannot both apply. */
-  moveStage(workspaceId: string, applicationId: string, from: Stage, to: Stage): Promise<boolean>;
+  /**
+   * Moves the stage only while it is still `from`, so two concurrent moves cannot both apply. Throws before writing
+   * when `by` may not make the move (`assertMayMove`: only a person with a reason reaches "Not advanced").
+   */
+  moveStage(workspaceId: string, applicationId: string, from: Stage, to: Stage, by: StageActor): Promise<boolean>;
   /** An arrival with its application's person, or null when the workspace has no such source. */
   findSource(
     workspaceId: string,
@@ -358,7 +362,11 @@ export function applicationUseCases({
         // of the same person, or the decision consumer moving them meanwhile, also lands here.
         if (
           chosenOrDecided(application.stage) ||
-          !(await store.moveStage(ctx.workspaceId, application.id, application.stage, 'interview'))
+          !(await store.moveStage(ctx.workspaceId, application.id, application.stage, 'interview', {
+            kind: 'user',
+            userId: ctx.userId,
+            reason,
+          }))
         ) {
           skipped.push(application.id);
           continue;
@@ -405,7 +413,11 @@ export function applicationUseCases({
         // Conditional on the stage read above, so a concurrent move or withdrawal lands here, never moved twice.
         const moved =
           NOT_YET_ASSESSED.includes(application.stage) &&
-          (await store.moveStage(ctx.workspaceId, application.id, application.stage, input.to));
+          (await store.moveStage(ctx.workspaceId, application.id, application.stage, input.to, {
+            kind: 'user',
+            userId: ctx.userId,
+            reason: INBOX_MOVE_REASON[input.to],
+          }));
         // shortcut: the reason comes from the stage read above, so one withdrawn between that read and the move says
         // "moved"; re-read the stage here once a command withdraws applications.
         if (!moved) {

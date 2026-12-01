@@ -139,7 +139,7 @@ export { findApplication };
  * audit entry: tools/seed records `application.stage_changed` itself when this returns true. tools/seed only.
  */
 export const markInterviewStageForSeed = (tx: Tx, workspaceId: string, applicationId: string, from: Stage) =>
-  intakeStore(tx).moveStage(workspaceId, applicationId, from, 'interview');
+  intakeStore(tx).moveStage(workspaceId, applicationId, from, 'interview', { kind: 'system' });
 
 /**
  * The worker job for the decisions module's `DecisionsRecorded.v1` (AIV-P2-012): moves each decided candidate's

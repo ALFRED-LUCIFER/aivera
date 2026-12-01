@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNotNull, notInArray, sql } from 'drizzle
 import { z } from 'zod';
 import type { IntakeStore } from '../application/applications.ts';
 import type { SheetStore } from '../application/sheetImports.ts';
-import { NOT_YET_ASSESSED, type Source, type Stage } from '../domain/application.ts';
+import { assertMayMove, NOT_YET_ASSESSED, type Source, type Stage } from '../domain/application.ts';
 import { application, applicationSource, importBatch, sheetImport } from './schema.ts';
 
 /**
@@ -95,7 +95,8 @@ export function intakeStore(tx: Tx): IntakeStore {
         );
       return row ?? null;
     },
-    async moveStage(workspaceId, applicationId, from, to) {
+    async moveStage(workspaceId, applicationId, from, to, by) {
+      assertMayMove(to, by);
       const moved = await tx
         .update(application)
         .set({ stage: to })
