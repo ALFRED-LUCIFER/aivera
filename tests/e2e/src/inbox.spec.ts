@@ -2,10 +2,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './auth.ts';
 import { expectAccessible, themes } from './gallery.ts';
 
-// AIV-P1-021 J2 step: the Inbox. Rania's workspace "Inbox Co" (seed.ts) has the Inbox artboard's applicants on three
-// jobs with their first passes, and 24 synthetic applicants the worker has not reached: 31 people from 36 arrivals and
-// 5 sources, Tarek Mansour and Youssef Aziz in more than one job. No other spec adds to it. The artboard's figures (212,
-// 181) are the demo's; the fold's rules are unit-tested in features/inbox/domain/inbox.test.ts.
+// AIV-P1-021 J2 step: the Inbox. Rania's workspace "Inbox Co" (seed.ts) has the Inbox artboard's applicants on five
+// jobs with their first passes, and 24 synthetic applicants the worker has not reached: 31 people from 38 arrivals and
+// 5 sources, Tarek Mansour and Youssef Aziz (the same CV to all five jobs) in more than one job. No other spec adds to
+// it. The artboard's figures (212, 181) are the demo's; the fold's rules are unit-tested in
+// features/inbox/domain/inbox.test.ts.
 const RANIA = 'rania.inbox@example.com';
 
 const views = (page: Page) => page.getByRole('radiogroup', { name: 'Views' });
@@ -21,7 +22,7 @@ test('Scenario: Header and views: opened from the sidebar, with its count', asyn
   await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible();
   await expect(
     page.getByText(
-      /^New applications that have not been assessed yet\. 36 since \w+ from 5 sources, merged into 31 people. 2 of them applied to more than one of your jobs\.$/,
+      /^New applications that have not been assessed yet\. 38 since \w+ from 5 sources, merged into 31 people. 2 of them applied to more than one of your jobs\.$/,
     ),
   ).toBeVisible();
   await expect(views(page).getByRole('radio')).toHaveCount(5);
@@ -54,11 +55,10 @@ test('Scenario: A row shows what the first pass rests on', async ({ page }) => {
   );
   // Several jobs: one row, under the strongest first pass.
   await expect(personRow(page, 'Youssef Aziz')).toHaveCount(1);
-  await expect(personRow(page, 'Youssef Aziz')).toContainText('Staff Backend Engineer3 jobs · best fit shown');
+  await expect(personRow(page, 'Youssef Aziz')).toContainText('Staff Backend Engineer5 jobs · best fit shown');
 });
 
 // AIV-P1-022: the flags. The seed's jobs all have approved guides; best fit among them is unit-tested (inbox.test.ts).
-// "Same CV to five roles" is not built: the Inbox does not detect a shared CV (open on #86).
 test('Scenario: Several jobs, best fit shown, and already submitted: flags with icons and words', async ({ page }) => {
   await signIn(page, { email: RANIA });
   await page.goto('/app/inbox');
@@ -66,12 +66,23 @@ test('Scenario: Several jobs, best fit shown, and already submitted: flags with 
   await expect(tarek).toContainText('Staff Backend Engineer2 jobs · best fit shown');
   await expect(tarek.getByText('Applied to 2 jobs').locator('svg')).toHaveAttribute('aria-hidden', 'true');
   const youssef = personRow(page, 'Youssef Aziz');
-  await expect(youssef).toContainText('Applied to 3 jobs');
+  await expect(youssef).toContainText('Applied to 5 jobs');
   const anna = personRow(page, 'Anna Schmidt');
   await expect(anna.getByText('Already submitted, 3 Nov').locator('svg')).toHaveAttribute('aria-hidden', 'true');
   await expect(anna.getByRole('link', { name: 'Check before acting' })).toBeVisible();
   await views(page).locator('label', { hasText: 'Already submitted' }).click();
   await expect(names(page)).toHaveText(['Anna Schmidt']);
+});
+
+// AIV-P1-022: Youssef sent one CV (one hash) to all five jobs, and his first pass found nothing but that CV.
+test('Scenario: Same CV to five roles', async ({ page }) => {
+  await signIn(page, { email: RANIA });
+  await page.goto('/app/inbox');
+  const youssef = personRow(page, 'Youssef Aziz');
+  await expect(youssef).toContainText('Staff Backend Engineer5 jobs · best fit shown');
+  await expect(youssef).toContainText('The same CV sent to all five jobs. Nothing to inspect yet.');
+  // Tarek's two applications share a CV too, but his line cites evidence, so it stays as it is.
+  await expect(personRow(page, 'Tarek Mansour')).not.toContainText('The same CV');
 });
 
 test('Scenario: Strongest first, nobody rejected: Show more loads the next 25', async ({ page }) => {
@@ -86,7 +97,7 @@ test('Scenario: Strongest first, nobody rejected: Show more loads the next 25', 
 
   await expect(names(page)).toHaveCount(25);
   await expect(names(page).first()).toHaveText(/Fatima Al Hammadi|Tarek Mansour/);
-  await expect(names(page).nth(6)).toHaveText('Paolo Garcia');
+  await expect(names(page).nth(5)).toHaveText('Paolo Garcia');
   await expect(page.getByText('First pass not run yet').first()).toBeVisible();
   await expect(
     page.getByText(
@@ -106,7 +117,7 @@ test('Scenario: Needs evidence: Paolo Garcia, 0 of 3, "Request evidence"', async
   await views(page).locator('label', { hasText: 'Needs evidence' }).click();
   await expect(views(page).getByRole('radio', { name: 'Needs evidence 3' })).toBeChecked();
   await expect(page).toHaveURL(/\/app\/inbox\?view=needsEvidence$/);
-  await expect(names(page)).toHaveText(['Mark Reyes', 'Youssef Aziz', 'Paolo Garcia']);
+  await expect(names(page)).toHaveText(['Mark Reyes', 'Paolo Garcia', 'Youssef Aziz']);
   const paolo = personRow(page, 'Paolo Garcia');
   await expect(paolo).toContainText('0 of 3must-haves backed');
   await expect(paolo).toContainText('CV only. Every must-have rests on a claim.');

@@ -10,6 +10,7 @@ const row = (personId: string, name: string, applicationIds: string[]): InboxRow
   jobId: 'j-be',
   jobTitle: 'Staff Backend Engineer',
   jobs: applicationIds.length,
+  sameCv: false,
   applicationId: applicationIds[0] ?? '',
   applicationIds,
   firstPass: { status: 'pending' },

@@ -26,6 +26,7 @@ const row = (personId: string, name: string, firstPass: InboxRow['firstPass']): 
   jobId: 'j-qa',
   jobTitle: 'QA Automation Engineer',
   jobs: 1,
+  sameCv: false,
   applicationId: `a-${personId}`,
   applicationIds: [`a-${personId}`],
   firstPass,
@@ -181,6 +182,40 @@ describe('Inbox', () => {
     expect(submitted.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     expect(within(rowOf('Anna Schmidt')).getByRole('link', { name: 'Check before acting' })).toBeTruthy();
     expect(within(rowOf('Anna Schmidt')).queryByText(/Applied to/)).toBeNull();
+  });
+});
+
+const youssef = (jobs: number, restsOn: Parameters<typeof done>[1] = { source: 'cv_only' }) => ({
+  ...row('p-youssef', 'Youssef Aziz', done(0, restsOn)),
+  jobTitle: 'Staff Backend Engineer',
+  jobs,
+  sameCv: true,
+});
+
+describe('AIV-P1-022: the same CV sent to several jobs', () => {
+  it('Scenario: Same CV to five roles: "5 jobs · best fit shown" and the same-CV line', () => {
+    show(<Inbox view={ready({ rows: [youssef(5)] })} />);
+    expect(within(rowOf('Youssef Aziz')).getByText('5 jobs · best fit shown')).toBeTruthy();
+    expect(
+      within(rowOf('Youssef Aziz')).getByText('The same CV sent to all five jobs. Nothing to inspect yet.'),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    [2, 'The same CV sent to both jobs. Nothing to inspect yet.'],
+    [3, 'The same CV sent to all three jobs. Nothing to inspect yet.'],
+    [7, 'The same CV sent to all 7 jobs. Nothing to inspect yet.'],
+  ])('reads naturally for %i jobs', (jobs, line) => {
+    show(<Inbox view={ready({ rows: [youssef(jobs)] })} />);
+    expect(within(rowOf('Youssef Aziz')).getByText(line)).toBeTruthy();
+  });
+
+  // "Nothing to inspect yet" would be untrue beside a cited line.
+  it('keeps a line with evidence as it is', () => {
+    const text = 'Maintains an open-source saga library.';
+    show(<Inbox view={ready({ rows: [youssef(5, { source: 'ai', text, claim: false, citations: [] })] })} />);
+    expect(within(rowOf('Youssef Aziz')).getByText(text)).toBeTruthy();
+    expect(within(rowOf('Youssef Aziz')).queryByText(/The same CV/)).toBeNull();
   });
 });
 

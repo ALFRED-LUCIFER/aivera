@@ -28,8 +28,8 @@ import { InboxBulk } from './InboxBulk.tsx';
 // - the five views are the shared FilterTabs, as the ticket asks, not the artboard's pressed pill buttons;
 // - the Select column, bulk bar and previews are AIV-P1-023 (InboxBulk.tsx lists its deviations);
 // - flags (AIV-P1-022): "Applied to N jobs" is always the info chip (the artboard's warn for five roles has no rule
-//   behind it); no "2 duplicates merged" flag (merging is AIV-P1-018, shown on the job's ranking); the Inbox does not
-//   detect the same CV sent to several jobs ("The same CV sent to all five roles"): an open owner decision on #86;
+//   behind it); no "2 duplicates merged" flag (merging is AIV-P1-018, shown on the job's ranking); "The same CV sent to
+//   all five jobs. Nothing to inspect yet." replaces the CV-only line only: beside a cited line it would be untrue;
 // - "What it rests on" marks only the cited quotes found word for word in the line; a line with none is plain text,
 //   and a line resting on CV text alone carries the shared claim tag, never the highlighter (AGENTS.md 1.6);
 // - the suggested next step is a link to the person's evidence profile for that job, where its actions are: nothing
@@ -207,7 +207,8 @@ function RestsOnCell({ row }: { row: InboxRow }) {
   if (row.firstPass.status !== 'done') return null;
   const { restsOn } = row.firstPass;
   if (restsOn === null) return <span className="text-text-2">{t('inbox.restsOn.unavailable')}</span>;
-  if (restsOn.source === 'cv_only') return t('inbox.restsOn.cvOnly');
+  if (restsOn.source === 'cv_only')
+    return row.sameCv ? t('inbox.restsOn.sameCv', { count: row.jobs }) : t('inbox.restsOn.cvOnly');
   // A line on CV text alone is a claim: labelled so, never the highlighter (AGENTS.md 1.6, DESIGN.md).
   if (restsOn.claim)
     return (
