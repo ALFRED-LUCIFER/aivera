@@ -43,7 +43,7 @@ describe('Rows', () => {
       status: 'ready',
       total: 1,
       filter: 'all',
-      counts: { all: 1, needsAction: 0, rubricNotApproved: 0 },
+      counts: { all: 1, needsAction: 0, rubricNotApproved: 0, closed: 0 },
       onFilterChange: () => {},
       rows: [
         {
@@ -97,7 +97,7 @@ describe("AIV-P1-056: an agency sees each job's client", () => {
       status: 'ready',
       total: 2,
       filter: 'all',
-      counts: { all: 2, needsAction: 0, rubricNotApproved: 2 },
+      counts: { all: 2, needsAction: 0, rubricNotApproved: 2, closed: 0 },
       onFilterChange: () => {},
       rows: [
         { ...job, id: 'j1', client: 'Dune Logistics', clientId: 'c1' },
@@ -127,7 +127,7 @@ const withImport = (canImport: boolean, more: Partial<JobRow> = {}) =>
           status: 'ready',
           total: 1,
           filter: 'all',
-          counts: { all: 1, needsAction: 0, rubricNotApproved: 0 },
+          counts: { all: 1, needsAction: 0, rubricNotApproved: 0, closed: 0 },
           onFilterChange: () => {},
           rows: [
             {
