@@ -39,6 +39,10 @@ export async function followUpDue(ports: FollowUpPorts, tx: Tx, workspaceId: str
     // SAFETY: compare-and-set on the count, capped by the database at the policy: one reminder per slot, never a third.
     if (!(await requests.markFollowUp(workspaceId, requestId, slot))) return;
     const emailed = await ports.queueReminder(tx, workspaceId, requestId, slot === found.followUpMaxCount);
+    // An email that never arrived (AIV-P1-170) ends the chain: "Not delivered" is the state to show, never "quiet".
+    if (!emailed)
+      return ports.audit(tx, workspaceId, { action: 'evidence_request.reminded', subject, after: { emailed } });
+    // Scheduled on Service Bus before the commit: a rollback leaves a stray slot, which the compare-and-set ignores.
     await ports.schedule(
       workspaceId,
       requestId,
@@ -51,7 +55,9 @@ export async function followUpDue(ports: FollowUpPorts, tx: Tx, workspaceId: str
       after: { followUpsSent: slot, emailed },
     });
   }
-  if (step === 'quiet') {
+  // Only after every reminder was sent: a stray quiet slot from a rolled-back retry flags nothing early. An answer racing
+  // this throws `request_status`; the retry then finds the request no longer waiting.
+  if (step === 'quiet' && found.followUpsSent === found.followUpMaxCount) {
     await recordRequestOutcome(ports, tx, workspaceId, requestId, 'quiet');
     await ports.audit(tx, workspaceId, {
       action: 'evidence_request.quiet',

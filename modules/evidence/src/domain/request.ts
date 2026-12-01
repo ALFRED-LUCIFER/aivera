@@ -21,6 +21,8 @@ export type RequestActor = 'user' | 'system';
  * The default policy: follow up automatically after 2 days, at most twice. Never more than twice: the database refuses
  * a higher `follow_up_max_count` (request_follow_up_check).
  */
+// shortcut: every request takes this default; the Settings artboard's per-workspace "Evidence request reminders" (After
+// 2 days, at most twice / After 3 days, once / Never) has no stored key yet (AIV-P1-051). Read it here when it ships.
 export const DEFAULT_FOLLOW_UP = { afterDays: 2, maxCount: 2 } as const;
 
 /** A request still waiting for the candidate: only these are reminded or flagged quiet (AIV-P1-040). */

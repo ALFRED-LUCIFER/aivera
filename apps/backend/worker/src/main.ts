@@ -430,6 +430,8 @@ if (fileReading && env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT && env.AZURE_STORAGE
 else log.warn('Document Intelligence not configured: CV parses, document reads and link reads are not consumed');
 // Automatic follow-ups (AIV-P1-040) in every environment: reminders go only to requests a person emailed with follow-up
 // on, which exist only where the web app may send (OUTBOUND, AIV-P1-165); a link request is only ever flagged quiet.
+// shortcut: the worker reads no OUTBOUND, so an environment switched from on to off still reminds requests emailed
+// before; give the worker OUTBOUND (worker.bicep) and a null queueReminder when off if an environment is ever switched.
 evidenceHandlers.push(
   ...createFollowUpHandlers({
     scheduler,

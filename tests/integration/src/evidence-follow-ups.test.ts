@@ -309,7 +309,8 @@ describe('Feature: Automatic follow-ups and quiet candidates (AIV-P1-040)', () =
     expect(await as((ctx) => evidence.getRequest(ctx, id))).toMatchObject({ followUpsSent: 1 });
   });
 
-  it('An email that was not delivered (AIV-P1-170) gets no reminder; the slot is still counted and audited', async () => {
+  // SAFETY: mutation check: the `if (!emailed)` return removed from followUpDue -> this test failed (slot 2 scheduled)
+  it('An email that was not delivered (AIV-P1-170) gets no reminder and ends the chain: never flagged quiet', async () => {
     clock = SENT_ON;
     const id = await send(HUDA, { followUp: true });
     await withWorkspace(app, w1, (tx) =>
@@ -318,10 +319,8 @@ describe('Feature: Automatic follow-ups and quiet candidates (AIV-P1-040)', () =
     await deliver(sentEvent(id, HUDA));
     await fire(slotsOf(id)[0]);
     expect(await reminders(id)).toBe(0);
-    expect((await actions(id)).at(-1)).toEqual([
-      'evidence_request.reminded',
-      'system',
-      { followUpsSent: 1, emailed: false },
-    ]);
+    expect((await actions(id)).at(-1)).toEqual(['evidence_request.reminded', 'system', { emailed: false }]);
+    expect(slotsOf(id)).toHaveLength(1);
+    expect(await as((ctx) => evidence.getRequest(ctx, id))).toMatchObject({ status: 'sent' });
   });
 });
