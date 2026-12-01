@@ -7,7 +7,7 @@ import { MockLanguageModelV4 } from 'ai/test';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import { AiUnavailable, createAiClient, memoryTokenBudget, UNTRUSTED_CONTENT_RULES } from '../src/client.ts';
-import { fakeProvider } from '../src/providers.ts';
+import { fakeProvider, type AiProvider } from '../src/providers.ts';
 import { parseCvSchema } from '../src/prompts/evidence.parseCv.ts';
 import { detectDomainSchema } from '../src/prompts/jobs.detectDomain.ts';
 import {
@@ -29,6 +29,7 @@ import { summariseMemberRequest } from '../src/prompts/decisions.summariseMember
 import {
   domainCatalogue,
   hardGates,
+  liveTaskTokenCap,
   questionsInput,
   runners,
   summaryInput,
@@ -42,6 +43,7 @@ import {
   loadJudgeCases,
   type EvidenceJudgeCase,
   type GoldenCase,
+  type JudgeCase,
   type MatchJudgeCase,
   type SuggestionJudgeCase,
 } from './golden.ts';
@@ -61,9 +63,12 @@ import {
   recordedJudgeVerdict,
   recordedMatcher,
   recordedSuggestionJudge,
+  runEval,
   matchPrompt,
   suggestionPrompt,
   summaryTable,
+  tokenTotals,
+  type TaskReport,
   type Answer,
   type Matcher,
 } from './run.ts';
@@ -95,6 +100,8 @@ const failingMapping = (id: string): GoldenCase => {
 };
 /** The case with its recorded output replaced: a model that answered worse. */
 const withOutput = (c: GoldenCase, output: unknown): GoldenCase => ({ ...c, recorded: { ...c.recorded, output } });
+/** n copies of a case, each with its own id. */
+const copies = (c: GoldenCase, n: number) => Array.from({ length: n }, (_, i) => ({ ...c, id: `${c.id}-${i}` }));
 
 // The level of each competency citing a skill's line, by skill (AIV-P1-152).
 const skillLevels = (id: string) =>
@@ -860,6 +867,93 @@ describe('Feature: AI eval harness with a golden set', () => {
     },
     cliTimeout,
   );
+
+  describe('Feature: every live case runs inside its own task budget (AIV-P1-211)', () => {
+    // Every call spends 100 input + 10 output tokens; gpt-judge gives a passing verdict, gpt-main the case's recorded answer.
+    // No group and no judge rubric: one call a case, and only its own result can fail the task.
+    const domain = caseOf('jobs.detectDomain', 'region-in-description-and-location');
+    const judged = caseOf('assessment.explainRanking', 'karim-payments'); // has a judge rubric: two calls
+    const answerTo = (asked: string) => (asked.includes('HR software') ? domain : judged);
+    const provider: AiProvider = {
+      languageModel: (deployment) =>
+        new MockLanguageModelV4({
+          doGenerate: async ({ prompt }) => {
+            const asked = JSON.stringify(prompt);
+            const output =
+              deployment === 'gpt-judge' ? passingCheck(false) : JSON.stringify(answerTo(asked).recorded.output);
+            return {
+              content: [{ type: 'text', text: output }],
+              finishReason: { unified: 'stop', raw: 'stop' },
+              usage: {
+                inputTokens: { total: 100, noCache: undefined, cacheRead: 0, cacheWrite: 0 },
+                outputTokens: { total: 10, text: 10, reasoning: 0 },
+              },
+              warnings: [],
+            };
+          },
+        }),
+      embeddingModel: () => {
+        throw new Error('no embeddings in the eval');
+      },
+    };
+    const liveRun = (tasks: [string, GoldenCase[]][], caps: Record<string, number>, judgeCases: JudgeCase[] = []) =>
+      runEval(tasks, judgeCases, { provider, service: undefined, caps }, () => {});
+
+    it('Scenario: the live run records what each task spends, its judge calls under the task they grade', async () => {
+      const judgeCase = loadJudgeCases(import.meta.dirname, golden).find((c) => !('judge' in c));
+      if (!judgeCase) throw new Error('no evidence judge case');
+      const reports = await liveRun(
+        [
+          ['jobs.detectDomain', copies(domain, 3)],
+          ['assessment.explainRanking', [judged]],
+        ],
+        { 'jobs.detectDomain': 1000, 'assessment.explainRanking': 1000, 'evals.judge': 1000 },
+        [judgeCase],
+      );
+      expect(reports.map((r) => [r.task, r.tokens])).toEqual([
+        ['jobs.detectDomain', { spent: 330, cap: 1000 }],
+        ['assessment.explainRanking', { spent: 220, cap: 1000 }], // the answer and its judge call
+        ['evals.judge', { spent: 110, cap: 1000 }],
+      ]);
+      expect(tokenTotals(reports)).toEqual({ total: 660, cap: 3000, starved: 0 });
+      expect(summaryTable(reports)).toMatch(
+        /^Token budget spent: 660 of 3000 tokens; 0 cases did not run\n\n\| Task \|/,
+      );
+      expect(summaryTable(reports)).toContain('| 330 of 1000 | pass |');
+      // Numbers only reach the artifact and the summary: never prompt or answer text (AGENTS.md 1.2).
+      for (const report of reports) expect(Object.keys(report.tokens ?? {}).toSorted()).toEqual(['cap', 'spent']);
+      expect(Object.keys(tokenTotals(reports) ?? {}).toSorted()).toEqual(['cap', 'starved', 'total']);
+    });
+
+    // SAFETY: mutation check: removed `results.every((result) => !result.error) &&` from evaluateTask in run.ts -> this test failed
+    // SAFETY: mutation check: one budget shared by every task in runEval (liveTask's store built once) -> this test failed
+    it('Scenario: a run that runs out of budget fails and says so, and starves only the task that overran', async () => {
+      const reports = await liveRun(
+        [
+          ['jobs.detectDomain', copies(domain, 3)],
+          ['assessment.explainRanking', [judged]],
+        ],
+        { 'jobs.detectDomain': 200, 'assessment.explainRanking': 1000 },
+      );
+      const [domainReport, rankingReport] = reports;
+      // The two cases that ran pass, so only the starved one can fail the task: never passed or skipped.
+      expect(domainReport?.cases.map((c) => c.error ?? c.passed)).toEqual([true, true, 'BudgetExceeded']);
+      expect(domainReport?.passed).toBe(false);
+      expect(domainReport?.tokens).toEqual({ spent: 220, cap: 200 });
+      // The next task has its own budget: its case still runs, the answer and its judge call.
+      expect(rankingReport?.cases[0]?.error).toBeUndefined();
+      expect(rankingReport?.tokens).toEqual({ spent: 220, cap: 1000 });
+      expect(reports.every((r) => r.passed)).toBe(false); // the CLI exits 1
+      expect(summaryTable(reports)).toMatch(/^Token budget spent: 440 of 1200 tokens; 1 cases did not run\n/);
+      expect(caseLines(domainReport as TaskReport)).toContain(
+        'FAIL jobs.detectDomain region-in-description-and-location-2: error BudgetExceeded',
+      );
+    });
+
+    it('every task with a runner, and the judge, has its own live cap', () => {
+      expect(Object.keys(liveTaskTokenCap).toSorted()).toEqual([...Object.keys(runners), 'evals.judge'].toSorted());
+    });
+  });
 
   it('the LLM judge reads a verdict, and rejects one that fails its schema', async () => {
     const c = caseOf('evidence.mapToCompetency', 'sara-eval-harness');

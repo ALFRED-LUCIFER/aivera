@@ -1,9 +1,16 @@
 import { createHash } from 'node:crypto';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import { AiUnavailable, ContentFiltered, createAiClient, memoryTokenBudget, type AiClient } from '../src/client.ts';
-import { fakeProvider } from '../src/providers.ts';
-import { serviceTasks } from '../src/service.ts';
+import {
+  AiUnavailable,
+  ContentFiltered,
+  createAiClient,
+  memoryTokenBudget,
+  type AiClient,
+  type TokenBudgetStore,
+} from '../src/client.ts';
+import { fakeProvider, type AiProvider } from '../src/providers.ts';
+import { serviceTasks, type AiService } from '../src/service.ts';
 import { hardGates, runners, taskThresholds, type Runner } from './config.ts';
 import {
   identifiersOf,
@@ -73,6 +80,8 @@ export type TaskReport = {
   thresholds: Record<Metric, number>;
   /** Per case group: cases passed of the group's cases (failures are their ids), against the group's minimum. */
   groups: (Ratio & { group: string; label: string; min: number })[];
+  /** A live run's input plus output tokens, the task's runner and the judges grading it, against its cap (AIV-P1-211). */
+  tokens?: { spent: number; cap: number };
 };
 
 // A fixed synthetic workspace: the live run's budget is counted apart from any real workspace.
@@ -594,8 +603,26 @@ export function caseLines(report: TaskReport): string[] {
   return [...cases, ...report.groups.map((group) => groupLine(report.task, group))];
 }
 
-/** The summary as a Markdown table: each rate against its threshold, and the failing cases by id. */
+/**
+ * A live run's tokens, what its tasks' caps allowed, and the cases a spent budget stopped (AIV-P1-211); undefined for
+ * a recorded run. Numbers only: no prompt or answer text (AGENTS.md 1.2).
+ */
+export function tokenTotals(reports: TaskReport[]) {
+  const live = reports.flatMap((report) => report.tokens ?? []);
+  if (!live.length) return undefined;
+  return {
+    total: live.reduce((sum, tokens) => sum + tokens.spent, 0),
+    cap: live.reduce((sum, tokens) => sum + tokens.cap, 0),
+    starved: reports.flatMap((report) => report.cases).filter((result) => result.error === 'BudgetExceeded').length,
+  };
+}
+
+/**
+ * The summary as a Markdown table: each rate against its threshold, a live run's tokens, and the failing cases by id;
+ * a live run's budget line first, so a starved run is never read as a model failure.
+ */
 export function summaryTable(reports: TaskReport[]): string {
+  const totals = tokenTotals(reports);
   const rows = reports.map((report) => {
     const cells = metrics.map((metric) => {
       const rate = report.rates[metric];
@@ -603,11 +630,15 @@ export function summaryTable(reports: TaskReport[]): string {
     });
     const failing = report.cases.filter((result) => !result.passed).map((result) => result.id);
     const result = report.passed ? 'pass' : `**fail**${failing.length ? `: ${failing.join(', ')}` : ''}`;
-    return `| ${report.task} | ${report.cases.length} | ${cells.join(' | ')} | ${result} |`;
+    const tokens = report.tokens ? `${report.tokens.spent} of ${report.tokens.cap}` : 'n/a';
+    return `| ${report.task} | ${report.cases.length} | ${cells.join(' | ')} | ${tokens} | ${result} |`;
   });
   return [
-    `| Task | Cases | ${metrics.map((metric) => labels[metric]).join(' | ')} | Result |`,
-    `| --- | --: | ${metrics.map(() => '--:').join(' | ')} | --- |`,
+    ...(totals
+      ? [`Token budget spent: ${totals.total} of ${totals.cap} tokens; ${totals.starved} cases did not run`, '']
+      : []),
+    `| Task | Cases | ${metrics.map((metric) => labels[metric]).join(' | ')} | Tokens | Result |`,
+    `| --- | --: | ${metrics.map(() => '--:').join(' | ')} | --: | --- |`,
     ...rows,
     ...reports.flatMap((report) => report.groups.map((group) => `\n${groupLine(report.task, group)}`)),
   ].join('\n');
@@ -718,4 +749,80 @@ export async function evaluateJudge(cases: JudgeCase[], verdictOf: JudgeVerdict)
   // Every case must get its expected verdicts: one judge miss can pass a mapping that misstates its evidence, or a proxy.
   const thresholds = { ...hardGates, fieldMatch: 1, judge: 1 }; // only judge is scored; the rest are n/a
   return { task: 'evals.judge', passed: results.every((r) => r.passed), cases: results, rates, thresholds, groups: [] };
+}
+
+/** A live run (AIV-P1-211): the model, the AI service when it is reachable, and each task's cap (liveTaskTokenCap). */
+export type LiveRun = { provider: AiProvider; service: AiService | undefined; caps: Record<string, number> };
+
+/**
+ * One task's live calls, its runner's and the judges' grading it, on a client with that task's own budget, so a task
+ * that overruns starves only its own later cases. Counted here, not per UTC day: a run crossing midnight keeps its count.
+ */
+function liveTask(task: string, { provider, service, caps }: LiveRun) {
+  const cap = caps[task];
+  if (cap === undefined) throw new Error(`No live token cap for ${task} in evals/config.ts`);
+  let spent = 0;
+  const budget: TokenBudgetStore = {
+    spentToday: async () => ({ spent, limit: cap }),
+    add: async (_workspaceId, _day, tokens) => void (spent += tokens),
+  };
+  const ai = createAiClient({ provider, budget, service });
+  const judge = liveJudge(ai);
+  const suggestionJudge = liveSuggestionJudge(ai);
+  const answer: Answer = async (name, golden) => {
+    const runner = runners[name];
+    if (!runner) throw new Error(`no runner for ${name}`);
+    return runner(ai, golden, evalWorkspaceId);
+  };
+  return {
+    answer,
+    judge,
+    matcher: liveMatcher(ai),
+    suggestionJudge,
+    judgeVerdict: liveJudgeVerdict(judge, suggestionJudge, liveMatch(ai)),
+    tokens: (): TaskReport['tokens'] => ({ spent, cap }),
+  };
+}
+
+const recorded = {
+  answer: recordedAnswer,
+  judge: recordedJudge,
+  matcher: recordedMatcher,
+  suggestionJudge: recordedSuggestionJudge,
+  judgeVerdict: recordedJudgeVerdict,
+  tokens: (): TaskReport['tokens'] => undefined,
+};
+
+/** Each task's cases in the order given, then the judge's own (task evals.judge): as recorded, or live. */
+export async function runEval(
+  tasks: [string, GoldenCase[]][],
+  judgeCases: JudgeCase[],
+  live: LiveRun | undefined,
+  log: (line: string) => void,
+): Promise<TaskReport[]> {
+  const reports: TaskReport[] = [];
+  const keep = (report: TaskReport, tokens: TaskReport['tokens']) => {
+    const kept = tokens ? { ...report, tokens } : report;
+    for (const line of caseLines(kept)) log(line);
+    reports.push(kept);
+  };
+  for (const [task, cases] of tasks) {
+    if (live && !runners[task]) {
+      log(`SKIP ${task}: no prompt registered yet, so nothing to run live (the recorded answers still gate CI)`);
+      continue;
+    }
+    // shortcut: the AI service has internal ingress only, so a GitHub runner cannot reach it; its live run needs a
+    // runner inside the environment (AI_SERVICE_URL). The recorded answers still gate CI. Upgrade with a self-hosted runner.
+    if (live && Object.hasOwn(serviceTasks, task) && !live.service) {
+      log(`SKIP ${task}: served by the AI service and AI_SERVICE_URL is not set`);
+      continue;
+    }
+    const run = live ? liveTask(task, live) : recorded;
+    keep(await evaluateTask(task, cases, run.answer, run.judge, run.matcher, run.suggestionJudge), run.tokens());
+  }
+  if (judgeCases.length) {
+    const run = live ? liveTask('evals.judge', live) : recorded;
+    keep(await evaluateJudge(judgeCases, run.judgeVerdict), run.tokens());
+  }
+  return reports;
 }

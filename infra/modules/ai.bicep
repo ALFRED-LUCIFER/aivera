@@ -65,7 +65,7 @@ resource embeddingMain 'Microsoft.CognitiveServices/accounts/deployments@2024-10
 // The eval harness's LLM judge, matcher and suggestion judge (task evals.judge), never a recruiter-facing answer: on
 // gpt-4.1-mini the live judge passes answers built to fail: on 29 Nov 2026 it missed 4 of 16 judge cases
 // (contradicted-limit, match-narrowed-skill, praise, summary-arjun-invented-work), so non-prod's judge stays gpt-4.1.
-// It costs only when an eval runs (at most liveTokenCap tokens a run): limit the runs, not the judge.
+// It costs only when an eval runs (at most the sum of liveTaskTokenCap a run): limit the runs, not the judge.
 // shortcut: the pilot must infer in UAE North, where gpt-4.1 has no regional Standard yet, so its judge is gpt-4.1-mini;
 // move the pilot to gpt-4.1 when UAE North offers it on Standard.
 resource gptJudge 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
