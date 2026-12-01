@@ -149,6 +149,13 @@ export function peopleUseCases({
       return raced;
     },
 
+    /** The person holding the identifier, followed through merges, or null; writes nothing (AIV-P1-102's check). */
+    async findPerson(ctx: WorkspaceContext, identifier: Identifier): Promise<Person | null> {
+      await authorize(ctx, 'candidate.create');
+      const [match] = await storeFor(ctx.tx).findPeople(ctx.workspaceId, normaliseIdentifiers([identifier]));
+      return match?.person ?? null;
+    },
+
     // shortcut: a hiring owner or interviewer is refused (no job named); they reach a person through their
     // application's job once applications land (AIV-P1-017).
     async getPerson(ctx: WorkspaceContext, personId: string): Promise<Person | null> {

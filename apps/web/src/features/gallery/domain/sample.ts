@@ -2,6 +2,25 @@
 // customer screen, so it stays out of packages/i18n; product strings the components already have come from there.
 // People are the synthetic cast in docs/00-product/personas.md.
 
+import type { CvRow } from '@/features/add-applicants';
+
+/** One clean CV with its check (AIV-P1-102); `person` keys the same person across rows. */
+const checked = (n: string, person: string, check: Partial<NonNullable<CvRow['check']>> = {}): CvRow => ({
+  key: n,
+  name: `cv-sample-${n}.pdf`,
+  upload: { phase: 'done', fileId: `0190d4a2-0000-7000-8000-00000000000${n}` },
+  check: {
+    fileId: `0190d4a2-0000-7000-8000-00000000000${n}`,
+    key: person,
+    known: true,
+    name: null,
+    onJob: false,
+    alsoIn: [],
+    submitted: null,
+    ...check,
+  },
+});
+
 export type SampleRow = { id: string; name: string; job: string; backed: number; upTo: number };
 
 export const rows: SampleRow[] = [
@@ -51,7 +70,18 @@ export const sample = {
     uploading: 'Uploading',
     refused: 'Refused after the scan',
     multiple: 'Several files in one pick',
+    check: 'Check before adding (AIV-P1-102)',
   },
+  // The check before adding, as the Add CVs dialog shows it once each CV is clean; synthetic cast and file names.
+  checkRows: [
+    checked('a', 'anna', {
+      name: 'Anna Schmidt',
+      submitted: { client: 'Falcon Pay', at: new Date('2026-11-03T10:00:00Z') },
+    }),
+    checked('b', 'sneha', { name: 'Sneha Iyer', alsoIn: ['Staff Backend Engineer'] }),
+    checked('c', 'sneha', { name: 'Sneha Iyer', alsoIn: ['Staff Backend Engineer'] }),
+    checked('d', 'new-d', { known: false }),
+  ],
   brand: {
     workspace: 'Gulf Talent Partners',
     initials: 'GT',

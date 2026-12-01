@@ -134,6 +134,45 @@ const WORDING_KEY = /^import\.rightToProcess\.(v[1-9]\d{0,3})$/;
 export const wordingVersion = (key: string): string | null => WORDING_KEY.exec(key)?.[1] ?? null;
 
 /**
+ * What the check before adding says about one CV (AIV-P1-102), before anyone is added: the person the same CV file
+ * already belongs to, if any (only the same file is the same person before the CV is read, AIV-P1-025), and where that
+ * person already is. `displayName` is personal data: never log a check.
+ */
+export type CvCheck = {
+  /** The person the CV would be filed under, or null for someone new. */
+  personId: string | null;
+  /** Their name on the record, or null when new or still unnamed. */
+  displayName: string | null;
+  onJob: boolean;
+  /** The titles of the person's other jobs. */
+  alsoIn: string[];
+  /** Their latest submission to this job's client, on any of its jobs: a warning, never a block. */
+  submitted: { client: string; at: Date } | null;
+};
+
+/**
+ * Where a person already is, from their applications: on this job, the titles of their other jobs, and when they were
+ * last submitted to this job's client (none for a team's own job). Jobs the context cannot see are skipped.
+ */
+export function placesOf(
+  job: { jobId: string; clientId: string | null },
+  applications: { jobId: string; submittedToClientAt: Date | null }[],
+  jobs: Map<string, { title: string; clientId: string | null }>,
+): { onJob: boolean; alsoIn: string[]; submittedAt: Date | null } {
+  let submittedAt: Date | null = null;
+  const alsoIn: string[] = [];
+  for (const a of applications) {
+    const other = jobs.get(a.jobId);
+    if (!other) continue;
+    if (a.jobId !== job.jobId) alsoIn.push(other.title);
+    const sameClient = job.clientId !== null && other.clientId === job.clientId;
+    if (sameClient && a.submittedToClientAt && (!submittedAt || a.submittedToClientAt > submittedAt))
+      submittedAt = a.submittedToClientAt;
+  }
+  return { onJob: applications.some((a) => a.jobId === job.jobId), alsoIn, submittedAt };
+}
+
+/**
  * Field names in this module's contract that hold candidate personal data (AGENTS.md 1.2), for the telemetry scrubber
  * (AIV-P0-018) to register. Never log them.
  */
@@ -150,6 +189,7 @@ const MESSAGES = {
   person_required: 'Only a person can make this decision',
   decision_reason_required: 'Add a reason so the decision can be explained',
   batch_too_large: 'Too many CVs in one save',
+  batch_already_added: 'These CVs were already added',
   sheet_not_found: 'Sheet import not found',
   sheet_not_ready: 'This sheet import is not at that step',
   invalid_mapping: 'Choose a different column for each field, with Name and Email set',

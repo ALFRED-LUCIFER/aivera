@@ -1,5 +1,5 @@
 import type { Tx } from '@credalent/db';
-import type { FindOrCreatePersonInput } from '@credalent/candidates';
+import { UNNAMED_APPLICANT, type FindOrCreatePersonInput, type Identifier } from '@credalent/candidates';
 import { ForbiddenError, type Action, type JobResource, type WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
 import {
@@ -11,10 +11,12 @@ import {
   NOT_YET_ASSESSED,
   type Application,
   type ApplicationSource,
+  type CvCheck,
   type ImportBatch,
   type Source,
   type Stage,
   type StageActor,
+  placesOf,
   wordingVersion,
 } from '../domain/application.ts';
 
@@ -23,7 +25,13 @@ export type IntakeStore = {
   /** Inserts the application, or returns the one this person already has for this job (unique per person and job). */
   insertOrGetApplication(application: Application): Promise<Application>;
   insertSource(source: ApplicationSource): Promise<void>;
-  insertBatch(batch: ImportBatch): Promise<void>;
+  /** False, writing nothing, when a batch with this id exists already (the save's idempotency key). */
+  insertBatch(batch: ImportBatch): Promise<boolean>;
+  /** The people's applications on every job, oldest first. */
+  listForPeople(
+    workspaceId: string,
+    personIds: string[],
+  ): Promise<{ personId: string; jobId: string; submittedToClientAt: Date | null }[]>;
   /** The batch of any source of the application (links added later inherit it), or null when none has one. */
   batchOfApplication(workspaceId: string, applicationId: string): Promise<string | null>;
   findApplication(workspaceId: string, applicationId: string): Promise<Application | null>;
@@ -106,6 +114,12 @@ export type Ports = {
     workspaceId: string,
     personIds: string[],
   ): Promise<{ id: string; displayName: string; emails: string[] }[]>;
+  /** The candidates contract's `findPerson`: who an identifier already belongs to, writing nothing. */
+  findPerson(ctx: WorkspaceContext, identifier: Identifier): Promise<{ id: string; displayName: string } | null>;
+  /** The job's title and client, or null when the context cannot see it (the jobs contract's `getJob`). */
+  jobSummary(ctx: WorkspaceContext, jobId: string): Promise<{ title: string; clientId: string | null } | null>;
+  /** The workspace's client names by id, archived ones included (the workspaces contract's `listClients`). */
+  clientNames(ctx: WorkspaceContext): Promise<Map<string, string>>;
   /** The job and its client, or null when the context cannot see it (the jobs contract's `getJob`, under RLS). */
   jobResource(ctx: WorkspaceContext, jobId: string): Promise<JobResource | null>;
   isSyntheticWorkspace(ctx: WorkspaceContext): Promise<boolean>;
@@ -135,7 +149,19 @@ export type ReceiveBatchInput = {
   /** The app's message key for the wording shown, e.g. `import.rightToProcess.v1`; its version is stored. */
   wordingKey: string;
   arrivals: Omit<ReceiveApplicationInput, 'jobId'>[];
+  /** The save's idempotency key, from the dialog that checked it (AIV-P1-102): a second confirm adds nobody. */
+  batchId?: string;
 };
+
+/** The check before adding (AIV-P1-102): the job and the hashes of the clean CVs, in the dialog's order. */
+const checkBatchInputSchema = z.strictObject({
+  jobId: z.uuid(),
+  cvHashes: z
+    .array(z.string().regex(/^[0-9a-f]{64}$/))
+    .min(1)
+    .max(MAX_BATCH_ARRIVALS),
+});
+export type CheckBatchInput = z.input<typeof checkBatchInputSchema>;
 
 /** Validated in the use case whatever the caller checked (AGENTS.md 3.7); the reason is checked after trimming. */
 const chooseForInterviewInputSchema = z.strictObject({
@@ -197,6 +223,9 @@ export function applicationUseCases({
   auditStageChanged,
   interviews,
   findOrCreatePerson,
+  findPerson,
+  jobSummary,
+  clientNames,
   displayNames,
   jobResource,
   isSyntheticWorkspace,
@@ -259,7 +288,7 @@ export function applicationUseCases({
       await authorize(ctx, 'candidate.create');
       if (!(await jobResource(ctx, input.jobId))) throw new IntakeError('job_not_found');
       const batch: ImportBatch = {
-        id: newId(),
+        id: input.batchId ?? newId(),
         workspaceId: ctx.workspaceId,
         jobId: input.jobId,
         confirmedBy: ctx.userId,
@@ -268,7 +297,7 @@ export function applicationUseCases({
         wordingVersion: version,
         cvs: input.arrivals.length,
       };
-      await storeFor(ctx.tx).insertBatch(batch);
+      if (!(await storeFor(ctx.tx).insertBatch(batch))) throw new IntakeError('batch_already_added');
       const applications = [];
       for (const arrival of input.arrivals) {
         applications.push(await receive(ctx, { ...arrival, jobId: input.jobId }, batch.id));
@@ -276,6 +305,37 @@ export function applicationUseCases({
       // The last statement before commit (AGENTS.md 3.6).
       await auditBatchConfirmed(ctx, batch);
       return { batchId: batch.id, applications };
+    },
+
+    async checkBatch(ctx: WorkspaceContext, input: CheckBatchInput): Promise<CvCheck[]> {
+      const { jobId, cvHashes } = checkBatchInputSchema.parse(input);
+      await authorize(ctx, 'candidate.create');
+      const job = await jobResource(ctx, jobId);
+      if (!job) throw new IntakeError('job_not_found');
+      const people = new Map<string, { id: string; displayName: string } | null>();
+      for (const hash of new Set(cvHashes)) people.set(hash, await findPerson(ctx, { type: 'cv_hash', value: hash }));
+      const known = [...new Set([...people.values()].flatMap((p) => (p ? [p.id] : [])))];
+      const applications = await storeFor(ctx.tx).listForPeople(ctx.workspaceId, known);
+      const jobs = new Map<string, { title: string; clientId: string | null }>();
+      for (const id of new Set(applications.map((a) => a.jobId))) {
+        const summary = await jobSummary(ctx, id);
+        if (summary) jobs.set(id, summary);
+      }
+      const clients = job.clientId && known.length > 0 ? await clientNames(ctx) : new Map<string, string>();
+      return cvHashes.map((hash) => {
+        const person = people.get(hash) ?? null;
+        if (!person) return { personId: null, displayName: null, onJob: false, alsoIn: [], submitted: null };
+        const mine = applications.filter((a) => a.personId === person.id);
+        const places = placesOf({ jobId, clientId: job.clientId ?? null }, mine, jobs);
+        const client = job.clientId && clients.get(job.clientId);
+        return {
+          personId: person.id,
+          displayName: person.displayName === UNNAMED_APPLICANT ? null : person.displayName,
+          onJob: places.onJob,
+          alsoIn: places.alsoIn,
+          submitted: places.submittedAt && client ? { client, at: places.submittedAt } : null,
+        };
+      });
     },
 
     // shortcut: no paging; the ranked table (AIV-P1-034) shows the first 7 in the browser, page here past ~500 applicants.
