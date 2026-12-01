@@ -64,7 +64,8 @@ describe('Scenario: Record decisions: stages follow the recorded decisions', () 
       'audit app-arjun',
     ]);
     // The move is the hiring owner's, with their reason, so the store's person-only guard lets "Not advanced" through.
-    expect(actors[1]).toEqual({ kind: 'user', userId: HASSAN, reason: 'Strong on the two heaviest competencies.' });
+    const hassan = { kind: 'user', userId: HASSAN, reason: 'Strong on the two heaviest competencies.' };
+    expect(actors).toEqual([hassan, hassan]);
     expect(auditStageChanged).toHaveBeenCalledWith(tx, W, {
       applicationId: 'app-sara',
       jobId: JOB,

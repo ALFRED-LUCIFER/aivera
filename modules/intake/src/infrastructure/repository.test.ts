@@ -8,7 +8,7 @@ const MARIA_APP = '0190d4a2-0000-7000-8000-00000000a001';
 describe('Scenario: The worker cannot reject (AIV-P1-032): the store refuses before writing', () => {
   // SAFETY: mutation check: removed `assertMayMove(to, by)` from moveStage -> this test failed (the update ran)
   it('a system job moving Maria to "Not advanced" is refused and no update is issued, so her stage is unchanged', async () => {
-    // An update that would succeed: only the guard can stop it.
+    // An update that would succeed: only the guard, which runs before any query, can stop it.
     const returning = vi.fn(async () => [{ id: MARIA_APP }]);
     const update = vi.fn(() => ({ set: () => ({ where: () => ({ returning }) }) }));
     const store = intakeStore({ update } as unknown as Tx);

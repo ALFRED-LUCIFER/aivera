@@ -68,6 +68,7 @@ export type StageActor = { kind: 'user'; userId: string; reason: string } | { ki
  * assistant or schedule rejects anyone. Every stage move goes through the store's `moveStage`, which calls this first.
  */
 export function assertMayMove(to: Stage, by: StageActor): void {
+  // shortcut: `withdrawn` stays open to a system job because nothing writes it yet; a recruiter-initiated withdrawal joins this guard when it is built.
   if (to !== 'not_advanced') return;
   if (by.kind !== 'user') throw new IntakeError('person_required');
   if (!by.reason.trim()) throw new IntakeError('decision_reason_required');
