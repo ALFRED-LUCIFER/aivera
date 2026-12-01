@@ -142,6 +142,7 @@ export async function seedDemo(
     // AIV-P2-002: each with their title, which the Interviews list and My desk name them by ("CPO, Payments").
     for (const [i, owner] of owners.entries())
       await workspaces.addSyntheticMember(ctx, owner, 'hiring_owner', HIRING_OWNERS[i]?.title);
+    // AIV-P0-931: the listed admins, here only because this is the seed's one membership step.
     for (const id of adminIds) await workspaces.addSyntheticMember(ctx, id, 'admin');
     for (const c of CANDIDATES) await candidates.findOrCreatePerson(ctx, personOf(c));
     // AIV-P1-065: a job is found again by its title; each new one gets its draft rubric v1, audited as `job.created`.

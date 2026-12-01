@@ -12,16 +12,17 @@ export class SeedAdminEmailInvalid extends Error {
 
 const email = z.email();
 
-/** Comma-separated, trimmed, empty entries ignored, lower-cased; throws on the first invalid entry (1-based). */
+/** Comma-separated, trimmed, empty entries ignored, lower-cased, deduplicated; throws on the first invalid entry (1-based). */
 export function parseAdminEmails(raw: string | undefined): string[] {
   const entries = (raw ?? '')
     .split(',')
     .map((e) => e.trim())
     .filter(Boolean);
-  return entries.map((e, i) => {
+  const valid = entries.map((e, i) => {
     if (!email.safeParse(e).success) throw new SeedAdminEmailInvalid(i + 1);
     return e.toLowerCase();
   });
+  return [...new Set(valid)];
 }
 
 /** A stable seed-issuer subject for a normalised email that does not carry the email itself. */

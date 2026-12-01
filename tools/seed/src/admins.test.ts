@@ -9,6 +9,10 @@ describe('parseAdminEmails', () => {
     ]);
   });
 
+  it('counts a repeated address once', () => {
+    expect(parseAdminEmails('a@example.com,A@example.com')).toEqual(['a@example.com']);
+  });
+
   it('is empty when unset or blank', () => {
     expect(parseAdminEmails(undefined)).toEqual([]);
     expect(parseAdminEmails(' , ')).toEqual([]);

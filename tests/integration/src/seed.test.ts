@@ -170,6 +170,22 @@ describe('Scenario: Production is refused', () => {
   });
 });
 
+// AIV-P0-931: on the empty database, before the first seed, so any write before validation would leave a row.
+describe('Scenario Outline: An invalid SEED_ADMIN_EMAILS entry is refused before anything is written', () => {
+  // SAFETY: mutation check: moved parseAdminEmails to just after createWorkspace in seedDemo -> both rows failed
+  it.each([
+    ['not-an-email', 1],
+    ['owner@example.com,not-an-email', 2],
+  ])('"%s" names entry %i and leaves no workspace, user or membership', async (adminEmails, position) => {
+    const error = await seedDemo(app, { appEnv: 'local', adminEmails }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SeedAdminEmailInvalid);
+    expect((error as Error).message).toContain(`entry ${position}`);
+    expect((error as Error).message).not.toContain('not-an-email');
+    for (const table of ['workspaces.workspace', 'identity.user', 'workspaces.member'])
+      expect(await count(sql.raw(`select count(*) as n from ${table}`))).toBe(0);
+  });
+});
+
 describe('Scenario: Seeding a fresh database', () => {
   let workspaceId: string;
   // Scenario: Seeding a fresh database finishes (exits within 60 seconds); a hang fails here, not in CI's job timeout.
@@ -1072,19 +1088,6 @@ describe('Scenario: Listed emails become admins of the demo workspace', () => {
   const addedFor = (workspace: string) =>
     count(sql`select count(*) as n from audit.entry e join identity.user u on u.id = e.subject_id
       where e.workspace_id = ${workspace} and e.action = 'member.added' and u.email in (${OWNER}, ${SECOND})`);
-
-  // SAFETY: mutation check: split SEED_ADMIN_EMAILS unchecked and validated it after the admin upserts -> both failed
-  it.each([
-    ['not-an-email', 1],
-    [`${OWNER},not-an-email`, 2],
-  ])('Scenario Outline: "%s" is refused naming entry %i, writing nothing', async (adminEmails, position) => {
-    const before = await snapshot();
-    const error = await seedDemo(app, { appEnv: 'local', adminEmails }).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(SeedAdminEmailInvalid);
-    expect((error as Error).message).toContain(`entry ${position}`);
-    expect((error as Error).message).not.toContain('not-an-email');
-    expect(await snapshot()).toEqual(before);
-  });
 
   it('Scenario: Refused outside local and dev, with the variable set', async () => {
     await expect(seedDemo(app, { appEnv: 'production', adminEmails: OWNER })).rejects.toThrow(
