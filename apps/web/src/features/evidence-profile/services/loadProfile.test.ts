@@ -90,6 +90,7 @@ const assessed = () => {
     rows: [row, { ...row, candidateId: 'p2', rank: 2 }],
   });
   fake.latest.mockResolvedValue({
+    id: 'result-sara',
     rubricVersionId: VERSION,
     competencies: [competency(5, 5, 'llm', ['i1']), competency(1, 4), competency(0, 4)],
   });
@@ -163,6 +164,19 @@ describe('loadProfile: the CV while it is read (AIV-P1-165 §7, §11)', () => {
     },
   );
 
+  // SAFETY: mutation check: set canRateAi true for every role -> this test failed
+  it('everyone on the job but an interviewer may give AI feedback (AIV-P1-126)', async () => {
+    assessed();
+    for (const [role, may] of [
+      ['recruiter', true],
+      ['hiring_owner', true],
+      ['interviewer', false],
+    ] as const) {
+      ctx.role = role;
+      expect(await loadProfile(SARA, JOB)).toMatchObject({ canRateAi: may, resultId: 'result-sara' });
+    }
+  });
+
   it("the newest mapping run's uncited line count reaches the page (AIV-P1-156)", async () => {
     unscored();
     fake.mapping.mockResolvedValue({ uncitedLinkCount: 2 });
@@ -200,6 +214,8 @@ describe('loadProfile', () => {
       stage: 'new',
       canRename: true,
       canRequestEvidence: true,
+      canRateAi: true,
+      resultId: 'result-sara',
       fit: {
         status: 'scored',
         rank: 1,

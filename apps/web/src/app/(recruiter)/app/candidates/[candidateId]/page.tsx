@@ -84,6 +84,7 @@ export default async function CandidateProfilePage({
           candidateId={candidateId}
           jobId={profile.jobId}
           initial={questions}
+          canRateAi={profile.canRateAi}
         />
       )}
     </ProfileLive>

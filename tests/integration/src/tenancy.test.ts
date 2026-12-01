@@ -492,6 +492,13 @@ async function seed(
       sql`insert into assessment.suggested_questions (result_id, workspace_id, prompt_version, gaps, created_at)
           values (${scored.id}, ${ctx.workspaceId}, 'assessment.suggestQuestions@2', '[]'::jsonb, ${NOW.toISOString()})`,
     );
+    // A member's verdict on that result's rank line (assessment.ai_feedback, AIV-P1-126).
+    await ctx.tx.execute(
+      sql`insert into assessment.ai_feedback (id, workspace_id, job_id, subject_kind, subject_id, verdict, actor_id,
+            created_at, updated_at)
+          values (${crypto.randomUUID()}, ${ctx.workspaceId}, ${job.id}, 'ranking', ${scored.id}, 'helpful', ${ctx.userId},
+            ${NOW.toISOString()}, ${NOW.toISOString()})`,
+    );
     // An applied interview change on that result (assessment.interview_change, AIV-P1-117).
     await ctx.tx.execute(
       sql`insert into assessment.interview_change (id, workspace_id, candidate_id, job_id, result_id, competency_id,

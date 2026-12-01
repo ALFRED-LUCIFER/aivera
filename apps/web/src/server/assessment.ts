@@ -72,6 +72,8 @@ export const getAssessment = (): AssessmentContract =>
       evidence: evidenceOf,
       identifiersOf,
     },
+    // Feedback on a meeting summary's proposals (AIV-P1-126); lazy, as the interview read above.
+    (ctx, summaryId, competencyId) => getInterviews().proposalSubject(ctx, summaryId, competencyId),
   ));
 
 /**

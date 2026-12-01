@@ -13,6 +13,7 @@ import {
   SuccessBanner,
   Textarea,
 } from '@credalent/ui';
+import { AiFeedback, proposalSubjectId, type FeedbackTarget, type FeedbackView } from '@/features/ai-feedback';
 import type { SummaryErrorKey, SummaryPanel, SummaryProposal } from '../domain/summary.ts';
 
 // AIV-P1-115, AIV-P2-097: the "Meeting summary" panel at the foot of the interview scorecard's left column. A pasted
@@ -31,7 +32,9 @@ import type { SummaryErrorKey, SummaryPanel, SummaryProposal } from '../domain/s
 // - Escape does not decline, anywhere in the card: declining discards the proposals for good, so it takes the
 //   "Decline" button (the shared card cancels on Escape, which suits a preview that can simply be opened again);
 // - "Analysing the summary…", "Waiting for tomorrow's AI allowance…", "The summary could not be analysed…" and
-//   "Unusual content in this summary" are the ticket's states.
+//   "Unusual content in this summary" are the ticket's states;
+// - "Helpful", "Not helpful" and "Correct…" under each covered proposal (AiFeedback, AIV-P1-126), for members other
+//   than interviewers: awaiting the owner's or designer's approval.
 // shortcut: a .docx transcript is not read (Teams, Zoom and Meet all export .vtt or .txt); add it if pilot
 // interviewers ask, with a parser on the server.
 
@@ -48,6 +51,8 @@ export type MeetingSummaryView = {
   onInclude: (competencyId: string, on: boolean) => void;
   onFill: () => Promise<void>;
   onDecline: () => void;
+  /** Feedback on each proposal (AIV-P1-126); absent for a member who may not give it. */
+  feedback?: ((target: FeedbackTarget) => FeedbackView) | undefined;
 };
 
 export function MeetingSummary({ view }: { view: MeetingSummaryView }) {
@@ -173,6 +178,7 @@ function Proposal({ view, proposal }: { view: MeetingSummaryView; proposal: Summ
   const lowers = lowersEvidence(finding);
   const rated = view.rated.has(competencyId);
   const noteId = `summary-note-${competencyId}`;
+  const summaryId = view.panel.summary?.summaryId;
   return (
     <div className="flex flex-col gap-2">
       <span className="font-semibold">
@@ -200,6 +206,14 @@ function Proposal({ view, proposal }: { view: MeetingSummaryView; proposal: Summ
         disabled={view.busy}
         onChange={(event) => view.onInclude(competencyId, event.target.checked)}
       />
+      {view.feedback && summaryId && (
+        <AiFeedback
+          view={view.feedback({
+            subjectKind: 'proposed_change',
+            subjectId: proposalSubjectId(summaryId, competencyId),
+          })}
+        />
+      )}
     </div>
   );
 }

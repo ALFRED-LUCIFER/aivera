@@ -16,6 +16,8 @@ export type SummaryProposal = {
 /** The panel's data: `summary` null before anything was pasted. Never the summary's text. */
 export type SummaryPanel = {
   interviewId: string;
+  /** Whether this member may mark a proposal helpful or correct it (not interviewers, AIV-P1-126); the server decides. */
+  canRateAi: boolean;
   summary: {
     summaryId: string;
     status: SummaryStatus;

@@ -76,10 +76,12 @@ export async function loadProfile(
       // Decided here from the member's role, not in the browser (AGENTS.md 1.3); the candidates module checks it again.
       canRename: seesFiles,
       canRequestEvidence: seesFiles,
+      // As `ai_feedback.record` allows: everyone on the job but interviewers; the assessment module checks it again.
+      canRateAi: ctx.role !== 'interviewer',
       uncitedLinkCount,
       listedProfiles: listedProfiles.map((claim) => (seesFiles ? claim : { ...claim, login: null })),
     };
-    const none = { explanation: null, competencies: [], needs: [], notes: [] };
+    const none = { resultId: null, explanation: null, competencies: [], needs: [], notes: [] };
     const cv = (rubricApproved: boolean) => (status ? cvView(status, { jobId: job, rubricApproved }, seesFiles) : null);
     if (ranking.status === 'awaiting_rubric')
       return { ...base, fit: { status: 'awaiting_rubric' }, ...none, cv: cv(false) };
@@ -109,6 +111,7 @@ export async function loadProfile(
     return {
       ...base,
       fit,
+      resultId: latest?.rubricVersionId === ranking.rubricVersionId ? latest.id : null,
       explanation: explanation && { source: explanation.source, statements: explanation.statements },
       // With no storage account no file can be opened, so no file link is drawn.
       competencies: evidenceCards(results, names, evidence, seesFiles && getFiles() !== null),

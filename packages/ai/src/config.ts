@@ -74,6 +74,8 @@ export type GenerateTask = keyof typeof generateTasks;
 
 /** The model behind a task's deployment, stored with what the task produced (AIV-P1-027). */
 export const modelOf = (task: GenerateTask): string => deployments[generateTasks[task].deployment].model;
+/** The deployment a task runs on, which AI feedback records beside the prompt version (AIV-P1-126). */
+export const deploymentOf = (task: GenerateTask): Deployment => generateTasks[task].deployment;
 export type EmbedTask = keyof typeof embedTasks;
 
 /** Attempts per call: the first plus two retries on 429, 5xx or a timeout. */

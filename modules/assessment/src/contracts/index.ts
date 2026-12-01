@@ -5,6 +5,7 @@ import type { AssessCandidateInput, JobRanking, StoredAssessment } from '../appl
 import type { RankingExplanation } from '../application/explain.ts';
 import type { SuggestQuestionsResult, SuggestedQuestions } from '../application/questions.ts';
 import type { Tradeoffs } from '../application/tradeoffs.ts';
+import type { FeedbackInput } from '../domain/feedback.ts';
 import type { HistoryStep } from '../domain/history.ts';
 import type { ApplyScoreChangeInput, ScoreChangeInput, ScoreChangePreview } from '../application/scoreChange.ts';
 
@@ -37,6 +38,8 @@ export type { SuggestQuestionsResult, SuggestedQuestions } from '../application/
 export type { QuestionCitation, SuggestedGap, SuggestedQuestion } from '../domain/questions.ts';
 export type { Tradeoffs } from '../application/tradeoffs.ts';
 export { MAX_COMPARED } from '../domain/tradeoffs.ts';
+export { proposalSubjectId, questionSubjectId, REASON_CODES, SUBJECT_KINDS, VERDICTS } from '../domain/feedback.ts';
+export type { FeedbackInput, ReasonCode, SubjectKind, Verdict } from '../domain/feedback.ts';
 
 /**
  * Every call takes the request context from `WorkspacesContract.withWorkspace` and runs in its scoped transaction, so
@@ -155,4 +158,14 @@ export interface AssessmentContract {
    * ranks, rejects, advances and contacts nobody (AGENTS.md 1.5). `candidate.view` on the job for every candidate.
    */
   compareTradeoffs(ctx: WorkspaceContext, jobId: string, candidateIds: readonly string[]): Promise<Tradeoffs | null>;
+  /**
+   * A member's verdict on one AI output (AIV-P1-126): the rank line or ranking explanation of a snapshot, one suggested
+   * question (`questionSubjectId`) or one meeting-summary proposal (`proposalSubjectId`), as helpful, not helpful or
+   * corrected; the last two always with a reason code, "helpful" never. One row per member and subject (a second verdict
+   * replaces the first) with the subject's prompt version and deployment, and an `ai_feedback.recorded` audit entry
+   * each time, last. Changes no score, rank, stage, explanation or question. `ai_feedback.record` on the subject's job:
+   * admins and recruiters, hiring owners granted the job. Throws `ForbiddenError`, recording nothing, for anyone else
+   * or a subject the workspace does not have; a zod error for a malformed input.
+   */
+  recordAiFeedback(ctx: WorkspaceContext, input: FeedbackInput): Promise<{ feedbackId: string }>;
 }

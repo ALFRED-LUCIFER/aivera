@@ -8,11 +8,13 @@ import { RubricApprovedV1, type JobsContract } from '@credalent/jobs';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { assessmentUseCases, type Ports } from './application/assessment.ts';
 import { explainUseCases, type ExplainPorts } from './application/explain.ts';
+import { feedbackUseCases, type FeedbackPorts } from './application/feedback.ts';
 import { questionUseCases, type QuestionPorts } from './application/questions.ts';
 import { scoreChangeUseCases, type ScoreChangePorts } from './application/scoreChange.ts';
 import { tradeoffUseCases, type TradeoffPorts } from './application/tradeoffs.ts';
 import { assessForJob, type WorkerPorts } from './application/worker.ts';
 import type { AssessmentContract } from './contracts/index.ts';
+import { feedbackStore } from './infrastructure/feedback.ts';
 import { assessmentStore, explanationStore, questionStore } from './infrastructure/repository.ts';
 import { inbox } from './infrastructure/schema.ts';
 
@@ -59,6 +61,8 @@ export function createAssessment(
   questions?: Pick<QuestionPorts, 'ai' | 'approvedRubric' | 'evidence' | 'identifiersOf' | 'changes' | 'jobOf'>,
   // The model, rubric names, evidence and identifiers behind a comparison's trade-offs (AIV-P1-047); without them it throws.
   tradeoffs?: Pick<TradeoffPorts, 'ai' | 'approvedRubric' | 'evidence' | 'identifiersOf'>,
+  // The interviews module's meeting-summary proposals, for feedback on them (AIV-P1-126); without it that feedback is refused.
+  proposalOf?: FeedbackPorts['proposalOf'],
 ): AssessmentContract {
   const base: Ports = {
     storeFor: assessmentStore,
@@ -93,6 +97,17 @@ export function createAssessment(
     ...(questions
       ? questionUseCases({ ...base, ...questions, questionsFor: questionStore })
       : { getSuggestedQuestions: questionsNotWired, suggestInterviewQuestions: questionsNotWired }),
+    ...feedbackUseCases({
+      ...base,
+      explanationsFor: explanationStore,
+      feedbackFor: feedbackStore,
+      ...(proposalOf && { proposalOf }),
+      auditFeedback: (ctx, feedbackId, after) =>
+        audit.record(
+          { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+          { action: 'ai_feedback.recorded', subject: { type: 'ai_feedback', id: feedbackId }, after },
+        ),
+    }),
     compareTradeoffs: tradeoffs
       ? tradeoffUseCases({ ...base, ...tradeoffs }).compareTradeoffs
       : async () => {

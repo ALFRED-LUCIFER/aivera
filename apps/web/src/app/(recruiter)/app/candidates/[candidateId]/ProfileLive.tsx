@@ -5,6 +5,7 @@ import { SuccessBanner } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { useFeedbackController } from '@/features/ai-feedback';
 import { useCvRetryController, useLiveRefresh } from '@/features/evidence-profile';
 import type { HistoryView, RolesView } from '@/features/evidence-profile/domain/history.ts';
 import { CandidateProfile } from '@/features/evidence-profile/components/CandidateProfile.tsx';
@@ -71,6 +72,7 @@ export function ProfileLive({
   const choose = useChooseController({ jobId, rows }, t('choose.defaultReason'), nothing);
   const pack = usePackController({ jobId, rows, packs: next.packs }, t('pack.defaultReason'), nothing);
   const start = useStartController();
+  const feedback = useFeedbackController();
   const rename = useNameController({ candidateId, jobId }, profile.name ?? '');
   const request = useEvidenceRequestController({
     candidateId,
@@ -88,6 +90,7 @@ export function ProfileLive({
       history={history}
       roles={roles}
       notes={notes}
+      feedback={profile.canRateAi ? feedback : undefined}
       retry={retry}
       rename={profile.canRename ? rename : undefined}
       actions={{

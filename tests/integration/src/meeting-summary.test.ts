@@ -383,6 +383,21 @@ describe('Scenario: Analysing a summary proposes ratings and changes nothing', (
     expect(await written(d.candidateId)).toEqual(before);
   });
 
+  it("names a proposal's candidate, job and prompt version for feedback on it (AIV-P1-126), and nothing for another competency", async () => {
+    const d = await daniel();
+    const summaryId = await submit(d.interviewId);
+    expect(await deliver(await eventOf(summaryId))).toEqual(['complete']);
+    const subject = (workspaceId: string, competencyId: string) =>
+      as(AYESHA, workspaceId, (ctx) => interviews.proposalSubject(ctx, summaryId, competencyId));
+    expect(await subject(w1, RETRIEVAL)).toEqual({
+      candidateId: d.candidateId,
+      jobId: sae,
+      promptVersion: expect.stringMatching(/^interviews\.mapSummary@/),
+    });
+    expect(await subject(w1, id(next++))).toBeNull();
+    expect(await subject(w2, RETRIEVAL)).toBeNull();
+  });
+
   // SAFETY: mutation check: `analyseSummary` no longer left an analysed summary alone (its status check removed and
   // `proposed` allowed in its claim) -> this test failed (the replayed message hit the proposals' primary key: abandoned)
   it('a duplicated message stores one proposal set', async () => {

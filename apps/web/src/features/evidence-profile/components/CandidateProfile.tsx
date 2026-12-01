@@ -16,6 +16,7 @@ import {
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { AiFeedback, type FeedbackTarget, type FeedbackView } from '@/features/ai-feedback';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import { PageHeader } from '@/features/shell';
 import type { ProfileActions } from '../domain/actions.ts';
@@ -80,7 +81,10 @@ import { ScoreHistory } from './ScoreHistory.tsx';
 // - "Notes" (NotesPanel, AIV-P1-208) is a full-width card below the interview history, which the artboard does not draw;
 // - a GitHub profile the CV lists that could not be read is a claim card under the evidence (ListedProfiles,
 //   AIV-P1-179), with its own deviations;
-// - no Credalent assistant panel or "Ask Credalent": AIV-P2-028 (#142); the sidebar, search and top bar are the shell's.
+// - no Credalent assistant panel or "Ask Credalent": AIV-P2-028 (#142); the sidebar, search and top bar are the shell's;
+// - "Helpful", "Not helpful" and "Correct…" under the fit line and under "Why they are ranked here" (AiFeedback,
+//   AIV-P1-126), for members other than interviewers, which the artboard does not draw: awaiting the owner's or
+//   designer's approval.
 
 export type CandidateProfileView =
   { status: 'loading' } | { status: 'error'; onRetry: () => void } | ({ status: 'ready' } & ProfileData);
@@ -96,6 +100,7 @@ export function CandidateProfile({
   history,
   notes,
   roles,
+  feedback,
 }: {
   view: CandidateProfileView;
   /** The server's answer to whether this member may open Candidates (all jobs). */
@@ -116,6 +121,8 @@ export function CandidateProfile({
   notes?: ReactNode;
   /** "Across your jobs" (AIV-P1-046): the jobs the member may see that the person applied to. */
   roles?: RolesView | null | undefined;
+  /** Feedback on the rank line and the explanation (AIV-P1-126); absent for a member who may not give it. */
+  feedback?: ((target: FeedbackTarget) => FeedbackView) | undefined;
 }) {
   const t = useTranslations();
   if (view.status !== 'ready')
@@ -214,6 +221,9 @@ export function CandidateProfile({
                 {t('candidateProfile.fitTitle', { job: view.jobTitle })}
               </h2>
               <FitBlock fit={view.fit} cv={view.cv} name={name} retry={retry} />
+              {feedback && view.resultId && (
+                <AiFeedback view={feedback({ subjectKind: 'ranking', subjectId: view.resultId })} />
+              )}
             </section>
             {view.fit.status === 'scored' && (
               <section className="flex min-w-0 flex-[2_1_420px] flex-col gap-2">
@@ -222,6 +232,9 @@ export function CandidateProfile({
                   explanation={view.explanation}
                   onCards={new Set(view.competencies.flatMap((card) => card.items.map((item) => item.id)))}
                 />
+                {feedback && view.resultId && view.explanation && view.explanation.statements.length > 0 && (
+                  <AiFeedback view={feedback({ subjectKind: 'explanation', subjectId: view.resultId })} />
+                )}
               </section>
             )}
           </div>

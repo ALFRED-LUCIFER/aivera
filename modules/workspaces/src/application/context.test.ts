@@ -77,6 +77,8 @@ const MATRIX: Record<Action, [string, string, string, string]> = {
   // SAFETY: mutation check: added interviewer to candidate.rename -> this matrix failed (AIV-P1-165)
   'candidate.rename': ['YYY', 'YYY', '---', '---'],
   'candidate.note': ['YYY', 'YYY', 'Y--', 'Y--'],
+  // SAFETY: mutation check: added interviewer to ai_feedback.record -> this matrix failed (AIV-P1-126)
+  'ai_feedback.record': ['YYY', 'YYY', 'Y--', '---'],
   'scorecard.submit': ['YYY', 'YYY', 'Y--', 'Y--'],
   // SAFETY: mutation check: added interviewer to interview.schedule -> this matrix failed (AIV-P2-001)
   'interview.schedule': ['YYY', 'YYY', '---', '---'],

@@ -18,6 +18,7 @@ beforeAll(async () => {
 const QUESTION = 'How was the 71% measured, on which questions, and who built that set?';
 const suggested = (stale = false): QuestionsView => ({
   status: 'suggested',
+  resultId: '0190d4a2-0000-7000-8000-0000000000b1',
   stale,
   gaps: [
     {
