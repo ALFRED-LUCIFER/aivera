@@ -20,13 +20,27 @@ const icon = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strok
 
 export function WorkspaceSwitcher({ name, options, open, onToggle, onClose, onSwitch }: WorkspaceSwitcherProps) {
   const t = useTranslations('shell.workspaceSwitcher');
+  const roles = useTranslations('members.roles');
   const menuId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   // The opened menu takes focus on the current workspace, as the shell's navigation menu does on its first link.
   useEffect(() => {
-    if (open) menuRef.current?.querySelector<HTMLElement>('[aria-checked="true"], [role="menuitemradio"]')?.focus();
+    if (!open) return;
+    const menu = menuRef.current;
+    (menu?.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu?.querySelector<HTMLElement>('button'))?.focus();
   }, [open]);
+  // A press outside closes it. Not on blur: Safari does not focus a clicked button, so a blur would close the menu
+  // before the click on a workspace lands.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) onClose();
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open, onClose]);
   if (!options) return <span className="max-w-48 truncate text-body font-semibold text-text">{name}</span>;
 
   const close = () => {
@@ -48,12 +62,7 @@ export function WorkspaceSwitcher({ name, options, open, onToggle, onClose, onSw
     } else if (e.key === 'Tab') onClose();
   };
   return (
-    <div
-      className="relative"
-      onBlur={(e) => {
-        if (open && !e.currentTarget.contains(e.relatedTarget)) onClose();
-      }}
-    >
+    <div ref={rootRef} className="relative">
       <Button
         variant="ghost"
         ref={buttonRef}
@@ -89,7 +98,7 @@ export function WorkspaceSwitcher({ name, options, open, onToggle, onClose, onSw
                 <svg {...icon} className={`size-4 shrink-0 ${option.current ? '' : 'invisible'}`}>
                   <path d="m5 12 5 5 9-10" />
                 </svg>
-                {t('option', { name: option.name, role: t(`roles.${option.role}`) })}
+                {t('option', { name: option.name, role: roles(option.role) })}
               </button>
             </li>
           ))}

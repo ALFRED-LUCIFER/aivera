@@ -215,10 +215,18 @@ export default async function seed() {
     // AIV-P1-056: Oasis Talent is an agency with no clients yet; Faisal is its hiring owner with no grants.
     await workspaces.withWorkspace({ userId: leila }, oasis, (ctx) => workspaces.setWorkspaceType(ctx, 'agency'));
 
-    // AIV-P1-055: Yara is admin of her own workspace (her active one) and a recruiter at Cedar Talent, which has one job.
+    // AIV-P1-055: Yara is admin of her own workspace (her active one, one job) and a recruiter at Cedar Talent (one job).
     // Their own workspaces, so switching never moves a person another spec signs in as.
     const yara = await person('yara@example.com', 'Yara Freelance');
-    await workspaceOf('Yara Freelance', yara);
+    const yaraOwn = await workspaceOf('Yara Freelance', yara);
+    await workspaces.withWorkspace({ userId: yara }, yaraOwn, (ctx) =>
+      gulfJobs.createJob(ctx, {
+        title: 'Analytics Engineer',
+        jobType: 'software_engineering',
+        description: 'Analytics Engineer, synthetic demo job.',
+        synthetic: true,
+      }),
+    );
     const hadi = await person('hadi@example.com', 'Hadi Agency');
     const cedar = await workspaceOf('Cedar Talent', hadi);
     await workspaces.withWorkspace({ userId: hadi }, cedar, async (ctx) => {

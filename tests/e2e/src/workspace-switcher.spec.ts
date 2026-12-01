@@ -3,7 +3,7 @@ import { expectAccessibleInBothThemes } from './a11y.ts';
 import { signIn } from './auth.ts';
 
 // AIV-P1-055, journey J1: switch workspace from the top bar. seed.ts: Yara Freelance is admin of "Yara Freelance" (her
-// active workspace) and a recruiter at "Cedar Talent", whose one job is "Data Platform Engineer". Each test leaves her in
+// active workspace, one job "Analytics Engineer") and a recruiter at "Cedar Talent" (one job "Data Platform Engineer"). Each test leaves her in
 // "Yara Freelance", so the spec reruns.
 test.describe.configure({ mode: 'serial' });
 
@@ -57,15 +57,16 @@ test('Scenario: Switching changes what I see, and The switcher works from the ke
 
   await page.goto('/app/jobs');
   await expect(page.getByRole('link', { name: 'Data Platform Engineer' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Analytics Engineer' })).toHaveCount(0);
 
-  // Back to her own workspace, which has no jobs.
+  // Back to her own workspace: only its job.
   await openMenu(page, 'Cedar Talent');
   await menu(page)
     .getByRole('menuitemradio', { name: /^Yara Freelance/ })
     .click();
   await expect(switcher(page, 'Yara Freelance')).toBeVisible();
   await page.goto('/app/jobs');
-  await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Analytics Engineer' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Data Platform Engineer' })).toHaveCount(0);
 });
 

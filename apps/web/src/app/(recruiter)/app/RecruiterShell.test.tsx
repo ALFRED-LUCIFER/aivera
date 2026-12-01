@@ -315,4 +315,13 @@ describe('Recruiter app shell', () => {
     expect(switchWorkspace).toHaveBeenCalledWith('gulf');
     expect(screen.queryByRole('menu')).toBeNull();
   });
+
+  // SAFETY: mutation check: focused the first item instead of the checked one -> this test failed
+  it('opens with focus on the current workspace when it is not the first, and a press outside closes it', async () => {
+    renderShell({ workspaces: twoWorkspaces.map((w) => ({ ...w, current: w.id === 'gulf' })) });
+    await userEvent.click(screen.getByRole('button', { name: 'Switch workspace: Nadia Freelance' }));
+    expect(document.activeElement?.textContent).toBe('Gulf Talent Partners · Recruiter');
+    await userEvent.click(screen.getByText('Page body'));
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
 });

@@ -22,7 +22,7 @@ export function useShellController(initialTheme: Theme) {
     onCloseNav: useCallback(() => setNavOpen(false), []),
     switcherOpen,
     onToggleSwitcher: () => setSwitcherOpen((open) => !open),
-    onCloseSwitcher: () => setSwitcherOpen(false),
+    onCloseSwitcher: useCallback(() => setSwitcherOpen(false), []),
     // The action re-checks membership and redirects to My desk of the chosen workspace.
     onSwitchWorkspace: (workspaceId: string) => {
       setSwitcherOpen(false);

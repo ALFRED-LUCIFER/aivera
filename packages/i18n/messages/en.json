@@ -405,13 +405,7 @@
     "workspaceSwitcher": {
       "open": "Switch workspace: {name}",
       "label": "Your workspaces",
-      "option": "{name} · {role}",
-      "roles": {
-        "admin": "Workspace admin",
-        "recruiter": "Recruiter",
-        "hiring_owner": "Hiring owner",
-        "interviewer": "Interviewer"
-      }
+      "option": "{name} · {role}"
     }
   },
   "signIn": {
