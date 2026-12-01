@@ -2395,7 +2395,8 @@
       "evidence": "Competency by competency",
       "questions": "Interview questions",
       "history": "Interview history and score changes",
-      "roles": "Across your jobs"
+      "roles": "Across your jobs",
+      "notes": "Notes"
     },
     "name": {
       "open": "Correct name",
@@ -2444,6 +2445,22 @@
       "rank": "· rank {rank} of {ranked}",
       "notAssessed": "Not assessed: scoring guide not approved",
       "footer": "Scores are specific to each job's scoring guide. Jobs without an approved scoring guide are not assessed."
+    },
+    "notes": {
+      "title": "Notes",
+      "intro": "Notes are for your team. They are not evidence and do not change the score.",
+      "label": "Add a note for this job",
+      "add": "Add note",
+      "tooLong": "A note can be up to 2,000 characters.",
+      "failed": "The note could not be saved. Try again.",
+      "empty": "No notes yet for this job.",
+      "listLabel": "Notes for this job, newest first",
+      "delete": "Delete",
+      "deleteTitle": "Delete this note?",
+      "deleteBody": "It is removed for everyone on this job.",
+      "close": "Close",
+      "cancel": "Cancel",
+      "confirmDelete": "Delete note"
     }
   },
   "suggestedQuestions": {

@@ -123,6 +123,16 @@ describe('architecture boundaries (ADR-002, AGENTS.md 1.8 and 9)', () => {
     ).toEqual(['apps/web/src/features/jobs/services/x.ts']);
   });
 
+  // SAFETY: mutation check: removed the notes-not-evidence check -> this test failed
+  it('the assessment module, the AI package or a file calling @credalent/ai importing the notes contract is reported (AIV-P1-208)', () => {
+    expect(
+      findViolations(fixture('notes-not-evidence'))
+        .filter((v) => v.rule === 'notes-not-evidence')
+        .map((v) => v.file)
+        .toSorted(),
+    ).toEqual(['apps/web/src/server/aiNotes.ts', 'modules/assessment/src/application/x.ts', 'packages/ai/src/x.ts']);
+  });
+
   // SAFETY: mutation check: removed the recruiter-app-no-candidate-data check -> this test failed
   it('only the candidate site, its server readers and the wiring roots import candidate accounts or sessions', () => {
     expect(

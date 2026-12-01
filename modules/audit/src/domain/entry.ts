@@ -62,6 +62,9 @@ export const ACTIONS = [
   'evidence_request.link_reissued',
   // AIV-P1-205: an invitation's link was replaced; the old one opens nothing. Never the token or the email.
   'invitation.link_reissued',
+  // AIV-P1-208: a team note on a candidate for a job was added or deleted; the note id and job id, never the text.
+  'candidate_note.added',
+  'candidate_note.deleted',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

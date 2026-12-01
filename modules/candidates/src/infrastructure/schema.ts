@@ -121,5 +121,38 @@ export const merge = candidates
   )
   .enableRLS();
 
+// A team note on a candidate for one job (AIV-P1-208). Not evidence: nothing that scores, ranks or calls the AI reads it.
+// `body` is a person's free text about a candidate: never log a row. A deleted note keeps its row with the body cleared.
+export const note = candidates
+  .table(
+    'note',
+    {
+      id: uuid().primaryKey(),
+      workspaceId: uuid('workspace_id').notNull(),
+      candidateId: uuid('candidate_id').notNull(),
+      // The jobs module's id: opaque, no foreign key across modules (AGENTS.md 3.3).
+      jobId: uuid('job_id').notNull(),
+      authorUserId: uuid('author_user_id').notNull(),
+      body: text(),
+      createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+      deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    },
+    (t) => [
+      foreignKey({
+        name: 'note_candidate_fk',
+        columns: [t.workspaceId, t.candidateId],
+        foreignColumns: [person.workspaceId, person.id],
+      }),
+      index('note_candidate_job_idx').on(t.workspaceId, t.candidateId, t.jobId, t.createdAt),
+      // Live: 1 to 2,000 characters after trimming (NOTE_MAX); deleted: no body.
+      check(
+        'note_body_check',
+        sql`(${t.deletedAt} is null and char_length(btrim(${t.body})) between 1 and 2000) or (${t.deletedAt} is not null and ${t.body} is null)`,
+      ),
+      tenantPolicy('note_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
 // Events written in the same transaction as the change; the relay sends them to Service Bus (AIV-P0-014).
 export const outbox = outboxTable(candidates);

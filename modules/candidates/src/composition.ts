@@ -5,21 +5,24 @@ import { enqueue } from '@credalent/db/outbox';
 import { uuidv7 } from '@credalent/db/uuidv7';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { mergeUseCases, type MergePorts } from './application/merge.ts';
+import { notesUseCases, type NotePorts } from './application/notes.ts';
 import { correctNameUseCase, peopleUseCases, recordCvContact } from './application/people.ts';
 import { PersonCreatedV1, type CandidatesContract } from './contracts/index.ts';
 import { UNNAMED_APPLICANT } from './domain/person.ts';
-import { candidateStore } from './infrastructure/repository.ts';
+import { candidateStore, noteStore } from './infrastructure/repository.ts';
 import { outbox } from './infrastructure/schema.ts';
 
 /**
  * What merging duplicates (AIV-P1-018) needs from other modules, wired by the app: the audit log (which a name
  * correction writes to as well, AIV-P1-165), and intake's and evidence's records about a person (their compositions'
- * `applicationRecords` and `evidenceRecords`).
+ * `applicationRecords` and `evidenceRecords`). Team notes (AIV-P1-208) need the audit log and `candidateJob`, intake's
+ * `createCandidateJobResolver(jobs)`; without it the notes calls throw.
  */
 type MergeWiring = {
   audit: Pick<AuditContract, 'record'>;
   applications: MergePorts['applications'];
   evidence: MergePorts['evidence'];
+  candidateJob?: NotePorts['candidateJob'];
 };
 
 const notWired = async (): Promise<never> => {
@@ -91,6 +94,25 @@ export function createCandidates(
             ),
         })
       : notWired,
+    ...(merging?.candidateJob
+      ? notesUseCases({
+          storeFor: noteStore,
+          authorize: (ctx, action, resource) => workspaces.authorize(ctx, action, resource),
+          candidateJob: merging.candidateJob,
+          // The note id and the job id, never the text (AGENTS.md 1.2).
+          audit: (ctx, action, note) =>
+            merging.audit.record(
+              { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+              {
+                action,
+                subject: { type: 'candidate_note', id: note.id },
+                after: { jobId: note.jobId, candidateId: note.candidateId },
+              },
+            ),
+          newId: () => uuidv7(),
+          now,
+        })
+      : { listNotes: notWired, addNote: notWired, deleteNote: notWired }),
   };
 }
 

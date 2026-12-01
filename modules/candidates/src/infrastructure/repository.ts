@@ -1,9 +1,11 @@
 import { DbQueryError, type Tx } from '@credalent/db/client';
-import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import type { MergeStore } from '../application/merge.ts';
+import type { NoteStore } from '../application/notes.ts';
 import type { CandidateStore } from '../application/people.ts';
 import { UNNAMED_APPLICANT, type IdentifierType, type Person } from '../domain/person.ts';
-import { merge, person, personIdentifier } from './schema.ts';
+import type { Note } from '../domain/note.ts';
+import { merge, note, person, personIdentifier } from './schema.ts';
 
 // Thrown inside a locking round's savepoint to roll it back and lock a larger set (findPeople).
 const relock = new Error('relock');
@@ -144,8 +146,9 @@ export function candidateStore(tx: Tx): CandidateStore & MergeStore {
         .where(and(eq(person.workspaceId, workspaceId), eq(person.synthetic, false)))
         .limit(1);
       if (real) return false;
-      // Merges name both people by foreign key, so they go first.
+      // Merges and notes name people by foreign key, so they go first.
       await tx.delete(merge).where(eq(merge.workspaceId, workspaceId));
+      await tx.delete(note).where(eq(note.workspaceId, workspaceId));
       await tx.delete(personIdentifier).where(eq(personIdentifier.workspaceId, workspaceId));
       await tx.delete(person).where(eq(person.workspaceId, workspaceId));
       return true;
@@ -230,3 +233,52 @@ export function candidateStore(tx: Tx): CandidateStore & MergeStore {
   };
   return store;
 }
+
+const noteColumns = {
+  id: note.id,
+  candidateId: note.candidateId,
+  jobId: note.jobId,
+  authorUserId: note.authorUserId,
+  body: note.body,
+  createdAt: note.createdAt,
+};
+// Live notes only: the check constraint keeps their body set.
+const live = (rows: (Omit<Note, 'body'> & { body: string | null })[]): Note[] =>
+  rows.flatMap((r) => (r.body === null ? [] : [{ ...r, body: r.body }]));
+
+/** Team notes (AIV-P1-208) over a workspace-scoped transaction: the workspace filter here, row-level security below. */
+export const noteStore = (tx: Tx): NoteStore => ({
+  async listNotes(workspaceId, candidateId, jobId) {
+    const rows = await tx
+      .select(noteColumns)
+      .from(note)
+      .where(
+        and(
+          eq(note.workspaceId, workspaceId),
+          eq(note.candidateId, candidateId),
+          eq(note.jobId, jobId),
+          isNull(note.deletedAt),
+        ),
+      )
+      .orderBy(desc(note.createdAt), desc(note.id));
+    return live(rows);
+  },
+  async insertNote(workspaceId, row) {
+    await tx.insert(note).values({ ...row, workspaceId });
+  },
+  async getNote(workspaceId, noteId) {
+    const rows = await tx
+      .select(noteColumns)
+      .from(note)
+      .where(and(eq(note.workspaceId, workspaceId), eq(note.id, noteId), isNull(note.deletedAt)));
+    return live(rows)[0] ?? null;
+  },
+  async deleteNote(workspaceId, noteId, at) {
+    const deleted = await tx
+      .update(note)
+      .set({ body: null, deletedAt: at })
+      .where(and(eq(note.workspaceId, workspaceId), eq(note.id, noteId), isNull(note.deletedAt)))
+      .returning({ id: note.id });
+    return deleted.length > 0;
+  },
+});

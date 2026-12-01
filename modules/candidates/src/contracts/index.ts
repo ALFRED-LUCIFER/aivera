@@ -3,7 +3,9 @@ import type { EventDefinition } from '@credalent/db/outbox';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
 import type { DuplicateReport, MergePreview } from '../application/merge.ts';
+import type { AddNoteInput } from '../application/notes.ts';
 import type { CorrectNameInput, FindOrCreatePersonInput, FindOrCreatePersonResult } from '../application/people.ts';
+import type { Note } from '../domain/note.ts';
 import type { Person } from '../domain/person.ts';
 
 export {
@@ -16,6 +18,9 @@ export {
 } from '../domain/person.ts';
 export type { CandidateErrorCode, Identifier, IdentifierType, Person } from '../domain/person.ts';
 export type { LikelyReason } from '../domain/duplicates.ts';
+export { NOTE_MAX } from '../domain/note.ts';
+export type { Note } from '../domain/note.ts';
+export type { AddNoteInput } from '../application/notes.ts';
 export type { CorrectNameInput, FindOrCreatePersonInput, FindOrCreatePersonResult } from '../application/people.ts';
 export type { DuplicateReport, MergePreview, PersonMergeSummary } from '../application/merge.ts';
 
@@ -86,4 +91,23 @@ export interface CandidatesContract {
    * another workspace's person or one merged into another).
    */
   correctName(ctx: WorkspaceContext, personId: string, input: CorrectNameInput): Promise<void>;
+  /**
+   * Team notes on a candidate for one job (AIV-P1-208): the live ones, newest first. Notes are not evidence: nothing that
+   * scores, ranks, builds a decision pack or calls the AI reads them (architecture-test-enforced). Every notes call is
+   * authorised against the candidate's application on the job: a hiring owner or interviewer not granted the job gets
+   * `ForbiddenError`; an admin or recruiter gets `CandidateError('person_not_found')` when the candidate did not apply to it.
+   */
+  listNotes(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<Note[]>;
+  /**
+   * Adds a note as the member (`candidate.note`: everyone on the job), trimmed, 1 to 2,000 characters
+   * (`CandidateError('note_body')` otherwise, never repeating the text). Audited last as `candidate_note.added` with the
+   * note id and job id, never the text.
+   */
+  addNote(ctx: WorkspaceContext, input: AddNoteInput): Promise<{ noteId: string }>;
+  /**
+   * The author soft-deletes their note: it is no longer listed and its text is cleared. Anyone else gets
+   * `ForbiddenError`; a deleted or unknown note is `CandidateError('note_not_found')`. Audited last as
+   * `candidate_note.deleted`.
+   */
+  deleteNote(ctx: WorkspaceContext, noteId: string): Promise<void>;
 }
