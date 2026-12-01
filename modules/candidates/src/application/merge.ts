@@ -1,5 +1,6 @@
 import type { Tx } from '@credalent/db';
 import type { Action, WorkspaceContext } from '@credalent/workspaces';
+import { z } from 'zod';
 import { likelyReason, type LikelyReason } from '../domain/duplicates.ts';
 import { CandidateError, MERGE_REASON_MAX, type Person } from '../domain/person.ts';
 import type { CandidateStore } from './people.ts';
@@ -232,8 +233,10 @@ export function mergeUseCases(ports: MergePorts) {
       await evidence.restore(ctx.tx, ctx.workspaceId, mergedId, survivorId, record.moved['evidence'], mergeId);
       await applications.restore(ctx.tx, ctx.workspaceId, mergedId, survivorId, record.moved['applications'], mergeId);
       // A merge stored before notes existed moved none.
-      const notes = record.moved['notes'];
-      if (Array.isArray(notes)) await store.restoreNotes(ctx.workspaceId, notes as string[], mergedId);
+      // shortcut: a note added to the survivor after the merge stays with them on undo, unlisted if its job's application
+      // moves back; move it with that application when undo is reworked (AIV-P1-018 follow-up).
+      const notes = z.array(z.uuid()).optional().parse(record.moved['notes']);
+      if (notes) await store.restoreNotes(ctx.workspaceId, notes, mergedId);
       await store.setMergedInto(ctx.workspaceId, mergedId, null);
       await store.markUndone(ctx.workspaceId, mergeId, { at: now(), by: ctx.userId, reason: undoReason });
       await audit(ctx, false, {

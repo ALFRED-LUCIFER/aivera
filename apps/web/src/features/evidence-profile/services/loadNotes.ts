@@ -4,17 +4,17 @@ import { getCandidates } from '@/server/people';
 import { inActiveWorkspace } from '@/server/workspace';
 import type { NoteRow } from '../domain/notes.ts';
 
-/**
- * The Notes panel's notes for the candidate on the job (AIV-P1-208), newest first, each with its author's name. Read only
- * after the profile's own checks passed; `listNotes` authorises the job again (a member not granted it gets the 403 page).
- * Null with no workspace.
- */
 /** The member's name, or their email when they gave none, as the interview history shows them; null once gone. */
 async function authorName(userId: string, ctx: WorkspaceContext) {
   const user = await getIdentity().getUser(userId, ctx);
   return user ? (user.displayName ?? user.email) : null;
 }
 
+/**
+ * The Notes panel's notes for the candidate on the job (AIV-P1-208), newest first, each with its author's name. Read only
+ * after the profile's own checks passed; `listNotes` authorises the job again (a member not granted it gets the 403 page).
+ * Null with no workspace.
+ */
 export async function loadNotes(candidateId: string, jobId: string): Promise<NoteRow[] | null> {
   const result = await inActiveWorkspace(async (ctx) => {
     const notes = await getCandidates().listNotes(ctx, candidateId, jobId);
