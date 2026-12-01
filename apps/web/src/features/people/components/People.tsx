@@ -2,7 +2,7 @@
 
 import type { Messages } from '@credalent/i18n';
 import { useTranslations } from '@credalent/i18n/react';
-import { buttonClassName, Chip, DataTable, FilterTabs, type DataTableColumn } from '@credalent/ui';
+import { buttonClassName, Chip, DataTable, FilterTabs, PeopleIcon, type DataTableColumn } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -162,23 +162,5 @@ function NextStepCell({ row }: { row: PersonRow }) {
     >
       {t('invite')}
     </Link>
-  );
-}
-
-function PeopleIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className="size-3.5 shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="9" cy="8" r="3.2" />
-      <path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.2a3 3 0 0 1 0 5.6M17.5 14.8c2.1.6 3.5 2.4 3.5 5.2" />
-    </svg>
   );
 }

@@ -6,10 +6,12 @@ import {
   Button,
   buttonClassName,
   Chip,
+  ClockIcon,
   DataTable,
   EvidenceHighlight,
   FilterTabs,
   LevelMeter,
+  PeopleIcon,
   ProvenanceTag,
   type DataTableColumn,
 } from '@credalent/ui';
@@ -23,7 +25,9 @@ import { VIEWS, rowsInView, type InboxData, type InboxRow, type View } from '../
 // - the source tags are the shared Chip (a pill), not the artboard's 6 px square tag: no shared tag exists yet;
 // - the five views are the shared FilterTabs, as the ticket asks, not the artboard's pressed pill buttons;
 // - no Select column, bulk bar or evidence-request preview: bulk actions are AIV-P1-023, the request AIV-P1-038/039;
-// - no Flags column and no "best fit shown": the flags and best-fit rule are AIV-P1-022; "Applied to" says "2 jobs";
+// - flags (AIV-P1-022): "Applied to N jobs" is always the info chip (the artboard's warn for five roles has no rule
+//   behind it); no "2 duplicates merged" flag (merging is AIV-P1-018, shown on the job's ranking); the Inbox does not
+//   detect the same CV sent to several jobs ("The same CV sent to all five roles"): an open owner decision on #86;
 // - "What it rests on" marks only the cited quotes found word for word in the line; a line with none is plain text,
 //   and a line resting on CV text alone carries the shared claim tag, never the highlighter (AGENTS.md 1.6);
 // - the suggested next step is a link to the person's evidence profile for that job, where its actions are: nothing
@@ -50,6 +54,7 @@ const cells: (Omit<DataTableColumn<InboxRow>, 'header'> & { id: keyof Messages['
   { id: 'appliedTo', cell: (row) => <AppliedToCell row={row} /> },
   { id: 'firstPass', cell: (row) => <FirstPassCell row={row} /> },
   { id: 'restsOn', cell: (row) => <RestsOnCell row={row} /> },
+  { id: 'flags', cell: (row) => <FlagsCell row={row} /> },
   { id: 'nextStep', cell: (row) => <NextStepCell row={row} /> },
 ];
 
@@ -143,8 +148,29 @@ function AppliedToCell({ row }: { row: InboxRow }) {
   return (
     <>
       <span className="font-semibold">{row.jobTitle}</span>
-      <span className="block text-meta text-text-2">{t('jobs', { count: row.jobs })}</span>
+      <span className="block text-meta text-text-2">
+        {t(row.jobs > 1 ? 'jobsBestFit' : 'jobs', { count: row.jobs })}
+      </span>
     </>
+  );
+}
+
+// AIV-P1-022: each flag is an icon and a word, never colour alone (DESIGN.md).
+function FlagsCell({ row }: { row: InboxRow }) {
+  const t = useTranslations('inbox.flags');
+  return (
+    <span className="flex flex-wrap gap-1">
+      {row.jobs > 1 && (
+        <Chip tone="info" icon={<PeopleIcon />}>
+          {t('severalJobs', { count: row.jobs })}
+        </Chip>
+      )}
+      {row.submittedAt && (
+        <Chip tone="warn" icon={<ClockIcon />}>
+          {t('submitted', { at: row.submittedAt })}
+        </Chip>
+      )}
+    </span>
   );
 }
 

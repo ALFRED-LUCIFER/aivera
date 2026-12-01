@@ -53,7 +53,24 @@ test('Scenario: A row shows what the first pass rests on', async ({ page }) => {
   );
   // Several jobs: one row, under the strongest first pass.
   await expect(personRow(page, 'Youssef Aziz')).toHaveCount(1);
-  await expect(personRow(page, 'Youssef Aziz')).toContainText('Staff Backend Engineer3 jobs');
+  await expect(personRow(page, 'Youssef Aziz')).toContainText('Staff Backend Engineer3 jobs · best fit shown');
+});
+
+// AIV-P1-022: the flags. The seed's jobs all have approved guides; best fit among them is unit-tested (inbox.test.ts).
+// "Same CV to five roles" is not built: the Inbox does not detect a shared CV (open on #86).
+test('Scenario: Several jobs, best fit shown, and already submitted: flags with icons and words', async ({ page }) => {
+  await signIn(page, { email: RANIA });
+  await page.goto('/app/inbox');
+  const tarek = personRow(page, 'Tarek Mansour');
+  await expect(tarek).toContainText('Staff Backend Engineer2 jobs · best fit shown');
+  await expect(tarek.getByText('Applied to 2 jobs').locator('svg')).toHaveAttribute('aria-hidden', 'true');
+  const youssef = personRow(page, 'Youssef Aziz');
+  await expect(youssef).toContainText('Applied to 3 jobs');
+  const anna = personRow(page, 'Anna Schmidt');
+  await expect(anna.getByText('Already submitted, 3 Nov').locator('svg')).toHaveAttribute('aria-hidden', 'true');
+  await expect(anna.getByRole('link', { name: 'Check before acting' })).toBeVisible();
+  await views(page).locator('label', { hasText: 'Already submitted' }).click();
+  await expect(names(page)).toHaveText(['Anna Schmidt']);
 });
 
 test('Scenario: Strongest first, nobody rejected: Show more loads the next 25', async ({ page }) => {

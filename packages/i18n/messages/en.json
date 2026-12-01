@@ -671,9 +671,15 @@
       "appliedTo": "Applied to",
       "firstPass": "First pass",
       "restsOn": "What it rests on",
+      "flags": "Flags",
       "nextStep": "Suggested next step"
     },
     "jobs": "{count, plural, one {# job} other {# jobs}}",
+    "jobsBestFit": "{count} jobs · best fit shown",
+    "flags": {
+      "severalJobs": "Applied to {count} jobs",
+      "submitted": "Already submitted, {at, date, ::dMMM}"
+    },
     "firstPass": {
       "backed": "{backed} of {of}",
       "mustHaves": "must-haves backed",
