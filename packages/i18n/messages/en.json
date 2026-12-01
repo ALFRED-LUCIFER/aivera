@@ -1443,6 +1443,20 @@
       "consequence": "The job returns to the stage it was closed from. No candidate is moved or contacted.",
       "pending": "Reopening…"
     },
+    "details": {
+      "open": "Edit job details",
+      "title": "Edit job details",
+      "rubricUnchanged": "Your scoring guide does not change. To change what counts,",
+      "rubricLink": "edit the scoring guide.",
+      "published": "This job is on Credalent jobs. Candidates see the change.",
+      "jobTitle": "Job title",
+      "titleRequired": "Enter the job title.",
+      "description": "Job description",
+      "location": "Location (optional)",
+      "save": "Save details",
+      "saving": "Saving…",
+      "failed": "We could not save the details. Your edits are still here. Try again."
+    },
     "assessed": "{count, plural, one {# candidate assessed} other {# candidates assessed}}",
     "addCvs": "Add CVs",
     "done": "Done",

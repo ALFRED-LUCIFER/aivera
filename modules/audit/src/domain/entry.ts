@@ -65,6 +65,8 @@ export const ACTIONS = [
   // AIV-P1-206: a job closed or reopened, with the stages before and after; the reason is the note.
   'job.closed',
   'job.reopened',
+  // AIV-P1-207: a job's title, description or location corrected; the changed fields' names, never their text.
+  'job.details_updated',
   // AIV-P1-208: a team note on a candidate for a job was added or deleted; the note id and job id, never the text.
   'candidate_note.added',
   'candidate_note.deleted',

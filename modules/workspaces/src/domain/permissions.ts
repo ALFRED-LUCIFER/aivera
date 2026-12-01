@@ -26,6 +26,8 @@ export const PERMISSIONS = {
   'rubric.approve': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
   // Moving a job between its five stages (AIV-P1-067); the jobs module refuses leaving "defining rubric" unapproved.
   'job.change_stage': { scope: 'job', roles: ['admin', 'recruiter'] },
+  // Correcting a job's title, description and location (AIV-P1-207); never its rubric.
+  'job.edit_details': { scope: 'job', roles: ['admin', 'recruiter'] },
   'candidate.create': { scope: 'workspace', roles: ['admin', 'recruiter'] },
   'candidate.view': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
   // Duplicate applicants (AIV-P1-018): recruiters see possible duplicates and merge them; only an admin undoes a merge.

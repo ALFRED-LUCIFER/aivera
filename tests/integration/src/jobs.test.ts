@@ -1327,3 +1327,150 @@ describe('Close and reopen a job with a reason', () => {
     expect(result).toEqual({ code: '23514', constraint: 'job_stage_before_close_check' });
   });
 });
+
+// AIV-P1-207: correcting a job's title, description and location never touches its scoring guide, rewrites a published
+// listing, and audits the changed fields' names only. Admins and recruiters on the job; nothing for another workspace.
+describe("Edit a job's title, description and location", () => {
+  let edited: string;
+  const LAYLA = '0190d4a2-0000-7000-8000-0000000052ee'; // interviewer in Demo (added by the close tests above)
+  const details = async () =>
+    (
+      await rows<{ title: string; description: string; location: string | null }>(
+        ALEX,
+        demo,
+        sql`select title, description, location from jobs.job where id = ${edited}`,
+      )
+    )[0];
+  const entries = async () => (await audit.listFor(demo, { type: 'job', id: edited })).map((e) => e.action);
+  const outbox = async () =>
+    Number(
+      (
+        await admin.execute<{ n: string }>(
+          sql`select count(*) as n from jobs.outbox where payload->>'jobId' = ${edited}`,
+        )
+      )[0]?.n,
+    );
+  const current = { title: 'Senior AI Engineer', description: 'Builds LLM features.', location: 'DIFC, Dubai' };
+
+  beforeAll(async () => {
+    edited = (
+      await as(RANA, demo, (ctx) =>
+        jobs.createJob(
+          ctx,
+          job('Senior AI Engineer', { description: 'Builds LLM features.', location: 'DIFC, Dubai' }),
+        ),
+      )
+    ).id;
+    await rubric(demo, edited, ALEX);
+    await rubric(demo, edited, ALEX, 'Version 2');
+    await as(ALEX, demo, (ctx) => jobs.changeHiringOwner(ctx, edited, HEAD));
+    await as(ALEX, demo, (ctx) => workspaces.grantJobAccess(ctx, { userId: LAYLA, jobId: edited }));
+    await as(RANA, demo, (ctx) => jobs.publishJob(ctx, edited, { publicDescriptor: 'An AI start-up' }));
+  });
+
+  // SAFETY: mutation check: authorised 'job.view' instead of 'job.edit_details' in updateJobDetails -> this test failed
+  // (the hiring owner edited the job)
+  it('Scenario: Only admins and recruiters on the job edit it', async () => {
+    const change = { ...current, title: 'Renamed' };
+    for (const userId of [HEAD, LAYLA])
+      await expect(as(userId, demo, (ctx) => jobs.updateJobDetails(ctx, edited, change))).rejects.toThrow(
+        ForbiddenError,
+      );
+    await expect(as(ALEX, gulf, (ctx) => jobs.updateJobDetails(ctx, edited, change))).rejects.toThrow(
+      new JobError('not_found'),
+    );
+    expect(await details()).toEqual(current);
+  });
+
+  it('Scenario: The title is required: nothing is saved', async () => {
+    await expect(
+      as(RANA, demo, (ctx) => jobs.updateJobDetails(ctx, edited, { ...current, title: '  ' })),
+    ).rejects.toThrow(new JobError('title'));
+    expect(await details()).toEqual(current);
+  });
+
+  it('Scenario: Saving without a change writes nothing', async () => {
+    const before = await entries();
+    await as(RANA, demo, (ctx) => jobs.updateJobDetails(ctx, edited, { ...current, title: ' Senior AI Engineer ' }));
+    expect(await entries()).toEqual(before);
+  });
+
+  // SAFETY: mutation check: put the new title in the audit `after` -> this test failed (the entry held the title text)
+  it('Scenario: Editing the title and location saves, and the audit holds field names, not text, as the last write', async () => {
+    const seen: unknown[] = [];
+    const checking = createJobs(
+      workspaces,
+      {
+        record: async (ctx, entry) => {
+          if (entry.action === 'job.details_updated')
+            seen.push(
+              ...(await ctx.tx.execute(sql`select title, location from jobs.job where id = ${edited}`)),
+              ...(await ctx.tx.execute(sql`select title, location from jobs.public_job where job_id = ${edited}`)),
+            );
+          return audit.record(ctx, entry);
+        },
+      },
+      () => NOW,
+    );
+    await as(RANA, demo, (ctx) =>
+      checking.updateJobDetails(ctx, edited, {
+        ...current,
+        title: 'Senior AI Engineer, Applied ML',
+        location: 'Dubai, hybrid',
+      }),
+    );
+    // The job and its public listing are both written before the audit entry.
+    expect(seen).toEqual([
+      { title: 'Senior AI Engineer, Applied ML', location: 'Dubai, hybrid' },
+      { title: 'Senior AI Engineer, Applied ML', location: 'Dubai, hybrid' },
+    ]);
+    const [entry] = (await audit.listFor(demo, { type: 'job', id: edited })).slice(-1);
+    expect(entry).toMatchObject({
+      action: 'job.details_updated',
+      actor: { type: 'user', id: RANA },
+      occurredAt: NOW,
+      after: { changed: 'title,location' },
+    });
+    expect(JSON.stringify(entry)).not.toMatch(/Senior AI Engineer|Dubai/);
+    // The published listing reads the job's fields, so candidates see the change.
+    const [listing] = await rows<{ title: string; location: string | null }>(
+      ALEX,
+      demo,
+      sql`select title, location from jobs.public_job where job_id = ${edited}`,
+    );
+    expect(listing).toEqual({ title: 'Senior AI Engineer, Applied ML', location: 'Dubai, hybrid' });
+  });
+
+  // SAFETY: mutation check: saved a new rubric version when the description changed (jobs.saveRubric in
+  // updateJobDetails) -> this test failed (a version 3 existed)
+  it('Scenario: The approved scoring guide does not change, and nothing is re-assessed', async () => {
+    const versions = await statuses(demo, edited);
+    expect(versions).toEqual([
+      { version: 1, status: 'superseded' },
+      { version: 2, status: 'approved' },
+    ]);
+    const events = await outbox();
+    await as(RANA, demo, (ctx) =>
+      jobs.updateJobDetails(ctx, edited, {
+        title: 'Senior AI Engineer, Applied ML',
+        description: 'Builds and evaluates LLM features.',
+        location: 'Dubai, hybrid',
+      }),
+    );
+    expect((await details())?.description).toBe('Builds and evaluates LLM features.');
+    expect(await statuses(demo, edited)).toEqual(versions);
+    // No RubricApproved.v1 (what starts assessment) nor any other event.
+    expect(await outbox()).toBe(events);
+  });
+
+  // The same job_tenant_isolation policy as the close test's twin, whose mutation check covers it.
+  it('Scenario: Row-level security holds without the repository filter: a Gulf transaction updates no Demo job', async () => {
+    const updated = await rows<{ id: string }>(
+      ALEX,
+      gulf,
+      sql`update jobs.job set title = 'Taken over' where id = ${edited} returning id`,
+    );
+    expect(updated).toEqual([]);
+    expect((await details())?.title).toBe('Senior AI Engineer, Applied ML');
+  });
+});

@@ -29,6 +29,7 @@ import type {
   Competency,
   DeskJob,
   Job,
+  JobDetails,
   JobHeader,
   JobStage,
   PublicListing,
@@ -110,6 +111,7 @@ export type {
   Competency,
   DeskJob,
   Job,
+  JobDetails,
   JobErrorCode,
   JobHeader,
   JobStage,
@@ -224,6 +226,12 @@ export interface JobsContract {
   closeJob(ctx: WorkspaceContext, jobId: string, reason: string): Promise<void>;
   /** Returns a closed job to the stage it closed from, with a reason; audited as `job.reopened` (AIV-P1-206). */
   reopenJob(ctx: WorkspaceContext, jobId: string, reason: string): Promise<void>;
+  /**
+   * Admins and recruiters on the job (`job.edit_details`, AIV-P1-207): corrects its title (required, else
+   * `JobError('title')`), description and location. Never changes the rubric; a published listing shows the change.
+   * Audited as `job.details_updated` with the changed fields' names only (comma-joined); an unchanged submit writes nothing.
+   */
+  updateJobDetails(ctx: WorkspaceContext, jobId: string, details: JobDetails): Promise<void>;
   /** The job, or null when it does not exist or the context's job scope does not reach it. Every role. */
   getJob(ctx: WorkspaceContext, jobId: string): Promise<Job | null>;
   /** The jobs the context may see, oldest first. Every role; job-scoped roles get their granted jobs only. */
