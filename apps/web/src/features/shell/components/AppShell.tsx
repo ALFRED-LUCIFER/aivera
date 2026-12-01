@@ -8,7 +8,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { NavigationEntry, ScreenId } from '../domain/navigation.ts';
-import type { Member, Theme } from '../domain/shell.ts';
+import type { Member, SwitcherOption, Theme } from '../domain/shell.ts';
+import { WorkspaceSwitcher } from './WorkspaceSwitcher.tsx';
 
 export type AppShellProps = {
   member: Member;
@@ -18,6 +19,12 @@ export type AppShellProps = {
   counts: Partial<Record<ScreenId, number>>;
   /** An agency's clients, each a link to its jobs (AIV-P1-165); null or absent for an in-house team: no Clients entry. */
   clients?: readonly { id: string; name: string }[] | null;
+  /** The member's workspaces for the top bar's switcher (AIV-P1-055); null with one: only its name shows. */
+  workspaces: readonly SwitcherOption[] | null;
+  switcherOpen: boolean;
+  onToggleSwitcher: () => void;
+  onCloseSwitcher: () => void;
+  onSwitchWorkspace: (workspaceId: string) => void;
   activeId: ScreenId | undefined;
   navOpen: boolean;
   onToggleNav: () => void;
@@ -43,6 +50,11 @@ export function AppShell({
   screens,
   counts,
   clients,
+  workspaces,
+  switcherOpen,
+  onToggleSwitcher,
+  onCloseSwitcher,
+  onSwitchWorkspace,
   activeId,
   navOpen,
   onToggleNav,
@@ -102,6 +114,14 @@ export function AppShell({
         {/* Deviation from the Main artboard: no "Ask Credalent" until the assistant works (AIV-P2-E06); AIV-P1-095. */}
         <search className="min-w-0 flex-1 basis-64 sm:max-w-md">{search}</search>
         <div className="ms-auto flex flex-wrap items-center gap-2">
+          <WorkspaceSwitcher
+            name={member.workspace.name}
+            options={workspaces}
+            open={switcherOpen}
+            onToggle={onToggleSwitcher}
+            onClose={onCloseSwitcher}
+            onSwitch={onSwitchWorkspace}
+          />
           {member.workspace.synthetic && (
             <span className="inline-flex h-7 items-center gap-1.5 rounded-tag border border-info-border bg-info-bg px-2 text-meta font-semibold text-info-text">
               <svg {...icon} className="size-4">

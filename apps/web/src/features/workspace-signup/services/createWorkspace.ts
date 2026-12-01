@@ -22,7 +22,7 @@ export const createWorkspace = sessionEntry(
     const userId = await getSessionUserId();
     if (!userId) redirect('/sign-in');
     // Creating a second workspace would silently switch the user out of their current one.
-    // shortcut: one workspace per creator; creating and switching between more is AIV-P1-055.
+    // shortcut: one workspace per creator; creating a second needs its own ticket (switching is AIV-P1-055).
     if (await getWorkspaces().activeWorkspace(userId)) forbidden();
     const user = await getIdentity().getUser(userId);
     if (!user) forbidden();

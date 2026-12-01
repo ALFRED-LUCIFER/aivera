@@ -6,7 +6,13 @@ import type { ReactNode } from 'react';
 import { countOngoingInterviews } from '@/features/interviews/services/loadInterviews.ts';
 import { AccessMessage } from '@/features/shell/components/AccessMessage.tsx';
 import { canOpen, navigation } from '@/features/shell/domain/navigation.ts';
-import { currentMember, readTheme, sidebarClients, workspaceGate } from '@/features/shell/services/request.ts';
+import {
+  currentMember,
+  readTheme,
+  sidebarClients,
+  switcherWorkspaces,
+  workspaceGate,
+} from '@/features/shell/services/request.ts';
 import { AuthPage, inkMark } from '@/features/sign-in/components/AuthPage.tsx';
 import { signOut } from '@/features/sign-in/services/signOut.ts';
 import { offeredJobTypes } from '@credalent/jobs';
@@ -82,11 +88,12 @@ export default async function RecruiterLayout({ children }: { children: ReactNod
   }
   // shortcut: counted when the shell renders, so it is stale until the next full load; refresh it from the action
   // that changes an interview (AIV-P2-004's scorecard submit) when one exists.
-  const [theme, intl, ongoing, clients] = await Promise.all([
+  const [theme, intl, ongoing, clients, workspaces] = await Promise.all([
     readTheme(),
     intlConfig(defaultLocale, defaultTimeZone),
     countOngoingInterviews(),
     sidebarClients(),
+    switcherWorkspaces(member),
   ]);
   return (
     <RecruiterShell
@@ -96,6 +103,7 @@ export default async function RecruiterLayout({ children }: { children: ReactNod
       screens={navigation.filter((screen) => canOpen(screen, member.capabilities, enabledFlags()))}
       counts={ongoing ? { interviews: ongoing } : {}}
       clients={clients}
+      workspaces={workspaces}
     >
       {children}
     </RecruiterShell>

@@ -85,7 +85,14 @@ export const currentMembership = cache(async () => {
   const { userId, role, workspace } = result.value;
   const user = await getIdentity().getUser(userId);
   if (!user || !workspace) forbidden();
-  return { name: user.displayName ?? user.email, role, synthetic: workspace.synthetic, status: workspace.status };
+  return {
+    name: user.displayName ?? user.email,
+    role,
+    workspaceId: workspace.id,
+    workspaceName: workspace.name,
+    synthetic: workspace.synthetic,
+    status: workspace.status,
+  };
 });
 
 /**
