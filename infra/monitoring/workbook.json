@@ -1,0 +1,53 @@
+[
+  {
+    "title": "Requests, 5xx rate and p95 latency per route, last 24 hours · observed",
+    "source": "appInsights",
+    "kql": "requests | summarize requests = sum(itemCount), failed = sumif(itemCount, toint(resultCode) >= 500), p95_ms = percentilew(duration, itemCount, 95) by route = name | extend failed_percent = round(100.0 * failed / requests, 2) | order by requests desc"
+  },
+  {
+    "title": "Requests and 5xx per hour · observed",
+    "source": "appInsights",
+    "visualization": "timechart",
+    "kql": "requests | summarize requests = sum(itemCount), failed = sumif(itemCount, toint(resultCode) >= 500) by bin(timestamp, 1h)"
+  },
+  {
+    "title": "Readiness (/api/ready) answers per hour · observed",
+    "source": "appInsights",
+    "visualization": "timechart",
+    "kql": "requests | where name == \"GET /api/ready\" | summarize ready = sumif(itemCount, toint(resultCode) < 500), failed = sumif(itemCount, toint(resultCode) >= 500) by bin(timestamp, 1h)"
+  },
+  {
+    "title": "Availability test per location, last 24 hours · observed",
+    "source": "appInsights",
+    "kql": "availabilityResults | summarize runs = sum(itemCount), failed = sumif(itemCount, success == 0), p95_ms = percentilew(duration, itemCount, 95) by location | extend available_percent = round(100.0 * (runs - failed) / runs, 2)"
+  },
+  {
+    "title": "Worker queue depth and dead letters per queue · observed",
+    "source": "serviceBus",
+    "metrics": ["ActiveMessages", "DeadletteredMessages"],
+    "aggregation": "Maximum",
+    "splitBy": "EntityName"
+  },
+  {
+    "title": "Database CPU and storage, percent · observed",
+    "source": "postgres",
+    "metrics": ["cpu_percent", "storage_percent"],
+    "aggregation": "Average"
+  },
+  {
+    "title": "Database active connections and CPU credits remaining · observed",
+    "source": "postgres",
+    "metrics": ["active_connections", "cpu_credits_remaining"],
+    "aggregation": "Average"
+  },
+  {
+    "title": "Log Analytics ingestion per day against the daily cap, GB, last 7 days · observed",
+    "source": "workspace",
+    "hours": 168,
+    "kql": "Usage | where IsBillable | summarize gb = round(sum(Quantity) / 1000, 3) by day = bin(TimeGenerated, 1d) | extend cap_gb = {dailyCapGb}"
+  },
+  {
+    "title": "Spend this month against the budget, USD · observed",
+    "source": "budget"
+  }
+]

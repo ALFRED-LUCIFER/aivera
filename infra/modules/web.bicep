@@ -33,6 +33,8 @@ param malwareScanning bool
 param pilotMode bool
 @description('Whether email, invitations and public listings leave the app (AIV-P1-165); off in the pilot (AIV-P1-212).')
 param outbound bool
+@description('TELEMETRY_SAMPLING_RATIO: the share of traces exported (AIV-P1-124, main.bicep).')
+param samplingRatio string
 
 resource environment 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
   name: containerAppsEnvName
@@ -129,6 +131,10 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = {
           env: concat([
             // pilot turns off synthetic-only behaviour (the email band, fake AI) and requires sign-in and scanning.
             { name: 'APP_ENV', value: env }
+            // Every span and log names its environment, and the cloud role name its app (AIV-P1-124).
+            { name: 'OTEL_RESOURCE_ATTRIBUTES', value: 'deployment.environment=${env}' }
+            { name: 'OTEL_SERVICE_NAME', value: '${brand}-web-${env}' }
+            { name: 'TELEMETRY_SAMPLING_RATIO', value: samplingRatio }
             { name: 'COMMIT_SHA', value: commitSha }
             // No password: packages/db signs in as credalent_<env>_app with the identity's Entra token, as aivera_app (ADR-017 point 5).
             {

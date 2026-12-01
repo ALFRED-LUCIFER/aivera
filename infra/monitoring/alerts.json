@@ -1,0 +1,38 @@
+[
+  {
+    "key": "web-5xx",
+    "scope": "appInsights",
+    "description": "Web 5xx rate above 2% over 5 minutes",
+    "severity": 2,
+    "frequency": "PT5M",
+    "window": "PT5M",
+    "query": "requests | summarize total = sum(itemCount), failed = sumif(itemCount, toint(resultCode) >= 500) | where total > 0 | project rate = 100.0 * failed / total",
+    "measure": "rate",
+    "operator": "GreaterThan",
+    "threshold": 2
+  },
+  {
+    "key": "web-readiness",
+    "scope": "appInsights",
+    "description": "Web readiness probe failing (/api/ready answered 5xx)",
+    "severity": 1,
+    "frequency": "PT15M",
+    "window": "PT15M",
+    "query": "requests | where name == \"GET /api/ready\" and toint(resultCode) >= 500 | summarize failed = sum(itemCount)",
+    "measure": "failed",
+    "operator": "GreaterThan",
+    "threshold": 0
+  },
+  {
+    "key": "ingestion-cap",
+    "scope": "workspace",
+    "description": "Log Analytics ingestion today above 80% of the daily cap",
+    "severity": 2,
+    "frequency": "PT1H",
+    "window": "P1D",
+    "query": "Usage | where TimeGenerated > startofday(now()) and IsBillable | summarize percent = 100.0 * sum(Quantity) / 1000 / {dailyCapGb}",
+    "measure": "percent",
+    "operator": "GreaterThan",
+    "threshold": 80
+  }
+]

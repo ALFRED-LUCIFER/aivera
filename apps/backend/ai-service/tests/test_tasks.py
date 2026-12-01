@@ -11,7 +11,7 @@ import openai
 import pytest
 from fastapi.testclient import TestClient
 
-from ai_service.app import AllowlistFormatter
+from ai_service.app import AllowlistFormatter, environment
 
 from .conftest import WEB, FakeModel, token
 
@@ -128,3 +128,30 @@ def test_the_formatter_names_a_non_string_message_by_its_type() -> None:
     line = AllowlistFormatter().format(record)
     assert PROMPT_TEXT not in line
     assert json.loads(line) == {"level": "ERROR", "message": "ValueError"}
+
+
+# Scenario: Every item names its environment (AIV-P1-124).
+# SAFETY: mutation check: environment() returned the value without the ENVIRONMENTS check -> this test failed
+@pytest.mark.parametrize(
+    ("attributes", "expected"),
+    [
+        ("deployment.environment=test", "test"),
+        ("service.version=1, deployment.environment = pilot", "pilot"),
+        ("deployment.environment=test; drop table", "[redacted]"),
+        ("service.version=1", None),
+        ("", None),
+    ],
+)
+def test_the_environment_comes_from_the_resource_attributes_as_a_known_word_only(
+    attributes: str, expected: str | None
+) -> None:
+    assert environment(attributes) == expected
+
+
+def test_every_log_line_names_its_environment() -> None:
+    record = logging.LogRecord("ai_service", logging.INFO, __file__, 1, "task done", None, None)
+    assert json.loads(AllowlistFormatter("test").format(record)) == {
+        "level": "INFO",
+        "message": "task done",
+        "deployment.environment": "test",
+    }
