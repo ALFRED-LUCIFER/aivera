@@ -16,7 +16,7 @@ const FIT =
 async function openProfile(page: Page, name: string) {
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Senior AI Engineer' }).click();
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent');
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
   await page.getByRole('table', { name: 'Ranked candidates' }).getByRole('link', { name }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();

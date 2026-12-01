@@ -46,7 +46,12 @@ export const sample = {
     upload: 'File picker',
     brand: 'Workspace logo tile and accents',
   },
-  uploadStates: { resting: 'Resting', uploading: 'Uploading', refused: 'Refused after the scan' },
+  uploadStates: {
+    resting: 'Resting',
+    uploading: 'Uploading',
+    refused: 'Refused after the scan',
+    multiple: 'Several files in one pick',
+  },
   brand: {
     workspace: 'Gulf Talent Partners',
     initials: 'GT',

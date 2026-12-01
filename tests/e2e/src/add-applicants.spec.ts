@@ -13,7 +13,7 @@ async function openDialog(page: Page) {
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Senior AI Engineer' }).click();
   // The title streams in after the page commits: waiting for it means axe never reads a page mid-navigation.
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent');
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
   await page.getByRole('button', { name: 'Add CVs' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add CVs' });
   await expect(dialog).toBeVisible();
@@ -45,6 +45,50 @@ for (const [file, payload] of refused) {
     await expect(dialog.getByRole('button', { name: 'Add CVs' })).toBeDisabled();
   });
 }
+
+// AIV-P1-111: several CVs in one pick, each with its own row; one failing never stops the others. With no Blob storage
+// here, a CV within the limits fails at its upload ticket, which shows the "did not finish" message.
+const batch = [
+  { name: 'cv-sample-a.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2048) },
+  { name: 'cv-sample-b.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(12 * 1024 * 1024) },
+  {
+    name: 'cv-sample-c.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: Buffer.alloc(2048),
+  },
+];
+
+async function pickBatch(page: Page, dialog: Locator) {
+  const chooser = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: 'Choose CV files' }).click();
+  await (await chooser).setFiles(batch);
+  await expect(dialog.getByRole('listitem')).toHaveText([
+    'cv-sample-a.pdf · not added: The upload did not finish. Try again.Remove',
+    'cv-sample-b.pdf · not added: PDF or Word, up to 10 MB.Remove',
+    'cv-sample-c.docx · not added: The upload did not finish. Try again.Remove',
+  ]);
+  await expect(dialog.getByText('0 of 3 ready · 3 could not be used')).toBeVisible();
+}
+
+test('Scenario: One file fails and the others carry on: each row has its reason and a Remove button, from the keyboard', async ({
+  page,
+}) => {
+  await signIn(page, { email: AP });
+  const dialog = await openDialog(page);
+  await pickBatch(page, dialog);
+  // The URL carries the job's opaque id only, never a file name.
+  expect(page.url()).not.toMatch(/cv-sample/);
+  await expect(dialog.getByRole('button', { name: 'Add CVs' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Remove cv-sample-b.pdf' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Remove cv-sample-c.docx' })).toBeFocused();
+  await expect(dialog.getByText('0 of 2 ready · 2 could not be used')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('list', { name: '1 file' })).toBeFocused();
+  await expect(dialog.getByRole('listitem')).toHaveText([
+    'cv-sample-a.pdf · not added: The upload did not finish. Try again.Remove',
+  ]);
+});
 
 test('the dialog is keyboard operable: source, upload, then close with Escape back to its button', async ({ page }) => {
   await signIn(page, { email: AP });
@@ -96,7 +140,7 @@ test('Scenario: The add button waits for the confirmation: an unticked box, with
 async function openCandidates(page: Page) {
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Senior AI Engineer' }).click();
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent');
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
   return page.getByRole('table', { name: 'Ranked candidates' });
 }
 const bodyRows = (table: Locator) => table.getByRole('row').filter({ has: table.page().getByRole('cell') });
@@ -189,8 +233,8 @@ test('Scenario: Job without an approved scoring guide, and no applicants', async
   await page.goto('/app/jobs');
   // Senior Product Designer has no applicants (seed.ts); its scoring guide is a draft, so it opens on the scoring guide.
   await page.getByRole('link', { name: 'Senior Product Designer' }).click();
-  await page.getByRole('link', { name: /^Evidence and ranking/ }).click();
-  await expect(page).toHaveTitle('Senior Product Designer: Evidence and ranking · Credalent');
+  await page.getByRole('link', { name: /^Ranking/ }).click();
+  await expect(page).toHaveTitle('Senior Product Designer: Ranking · Credalent');
   await expect(page.getByRole('table', { name: 'Ranked candidates' })).toContainText(
     'No ranking yet. Candidates are ranked once the scoring guide is approved and their evidence is assessed.',
   );
@@ -275,8 +319,8 @@ for (const theme of themes) {
     await signIn(page, { email: AP });
     await page.goto('/app/jobs');
     await page.getByRole('link', { name: 'Senior Product Designer' }).click();
-    await page.getByRole('link', { name: /^Evidence and ranking/ }).click();
-    await expect(page).toHaveTitle('Senior Product Designer: Evidence and ranking · Credalent');
+    await page.getByRole('link', { name: /^Ranking/ }).click();
+    await expect(page).toHaveTitle('Senior Product Designer: Ranking · Credalent');
     await expect(page.getByRole('link', { name: 'Send scoring guide for approval' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expectAccessible(page);
@@ -290,6 +334,9 @@ for (const theme of themes) {
     await expectAccessible(page);
     // And with the confirmation ticked.
     await dialog.getByRole('checkbox', { name: CONFIRMATION }).check();
+    await expectAccessible(page);
+    // And with a pick of several files listed, each with its reason and Remove button (AIV-P1-111).
+    await pickBatch(page, dialog);
     await expectAccessible(page);
   });
 }

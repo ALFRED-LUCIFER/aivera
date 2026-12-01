@@ -56,9 +56,10 @@ export function JobHeader({
   const meta = [
     view.team,
     view.location,
-    view.client && t('jobHeader.client', { name: view.client }),
     view.hiringOwner ? t('jobHeader.hiringOwner', { name: view.hiringOwner }) : t('jobHeader.noHiringOwner'),
-    t('jobHeader.assessed', { count: view.assessed }),
+    // An agency job ends on its client (Import, Evidence and Calibrate artboards), in-house on the assessed count
+    // (Rubric artboard); the artboards disagree, so open question 5 of AIV-P1-100 stands.
+    view.client ? t('jobHeader.client', { name: view.client }) : t('jobHeader.assessed', { count: view.assessed }),
   ].filter(Boolean);
   return (
     <div className="mb-6">
@@ -92,21 +93,28 @@ export function JobHeader({
         }
       />
       <nav aria-label={t('jobHeader.stagesLabel')}>
-        <ol className="flex flex-wrap gap-2">
-          {view.stages.map(({ page, line, done }) => {
+        {/* Deviation: the artboards wrap the cards with flex: 1 1 150px. Seven cards then leave Decision alone and full
+            width on a 1280 px screen, so equal grid columns keep a wrapped card the width of the others. */}
+        <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(144px,100%),1fr))] gap-2">
+          {view.stages.map(({ page, line, done }, index) => {
             const isCurrent = page === current;
             return (
-              <li key={page} className="flex min-w-0 flex-[1_1_150px]">
+              <li key={page} className="flex min-w-0">
                 <Link
                   href={jobPageHref(view.jobId, page) as Route}
                   aria-current={isCurrent ? 'page' : undefined}
                   className={`flex min-h-14 w-full items-start gap-2.5 rounded-control border px-3 py-2 text-text transition-colors duration-120 ease-case motion-reduce:transition-none hover:border-text-3 ${isCurrent ? 'border-text bg-surface' : 'border-border'}`}
                 >
+                  {/* The current stage carries its number, a done one its tick (Candidates artboard). */}
                   <span
                     aria-hidden="true"
-                    className={`grid size-6 flex-none place-items-center rounded-full ${done ? 'bg-action text-on-action' : 'border-[1.5px] border-border-strong'}`}
+                    className={`grid size-6 flex-none place-items-center rounded-full ${done || isCurrent ? 'bg-action text-on-action' : 'border-[1.5px] border-border-strong'}`}
                   >
-                    {done && check}
+                    {isCurrent ? (
+                      <span className="text-meta font-semibold tabular-nums">{index + 1}</span>
+                    ) : (
+                      done && check
+                    )}
                   </span>
                   {/* Labels wrap (never truncate) and every card in the row stretches to the tallest (AIV-P1-172). */}
                   <span className="flex min-w-0 flex-col break-words">

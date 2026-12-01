@@ -92,7 +92,7 @@ for (const theme of themes) {
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
     await signIn(page, { email: creator });
     await page.goto(`/app/jobs/${jobId}/candidates`);
-    await expect(page).toHaveTitle('Staff Backend Engineer: Evidence and ranking · Credalent');
+    await expect(page).toHaveTitle('Staff Backend Engineer: Ranking · Credalent');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const table = page.getByRole('table', { name: 'Ranked candidates' });
     const omar = row(table, 'Omar Alsuwaidi');

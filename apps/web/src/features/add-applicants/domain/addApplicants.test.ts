@@ -38,6 +38,7 @@ describe('addApplicantsSchema', () => {
     expect(addApplicantsSchema.parse(input)).toEqual(input);
   });
 
+  // AIV-P1-111. SAFETY: mutation check: removed .max(MAX_BATCH_ARRIVALS) from addApplicantsSchema -> this test failed (201 ids parsed)
   it('takes up to 200 CVs at a time (AIV-P1-101), and refuses 201', () => {
     expect(
       addApplicantsSchema.safeParse({ jobId: JOB, rightToProcessConfirmed: true, source: 'email', fileIds: ids(200) })

@@ -177,7 +177,7 @@ for (const theme of themes) {
     await expectAccessible(page);
     await page.getByRole('link', { name: 'Go to ranking' }).focus();
     await page.keyboard.press('Enter');
-    await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent');
+    await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
     await expect(page).toHaveURL(new RegExp(`/app/jobs/${jobId}/candidates$`));
   });
 
