@@ -71,6 +71,10 @@ const {
   EvidenceMappedV1,
   EvidenceMappingRequestedV1,
   EvidenceRecordedV1,
+  EvidenceRequestAnsweredV1,
+  EvidenceRequestOpenedV1,
+  EvidenceRequestQuietV1,
+  EvidenceRequestSentV1,
   GitHubProfileExpandRequestedV1,
   LinkReadRequestedV1,
   RepositoryReadRequestedV1,
@@ -80,6 +84,7 @@ const {
   createApplicationReceivedHandler,
   createEvidenceMappingHandlers,
   createFileReadHandlers,
+  createFollowUpHandlers,
   createLinkReadHandler,
   createProfileExpansionHandler,
   createRepositoryReadHandler,
@@ -103,7 +108,8 @@ const { CATALOGUE_EVAL_QUEUE, createApprovedRubricReads, createCatalogueEvalHand
   await import('@credalent/jobs/composition');
 const { evaluateCatalogue, runBudget } = await import('@credalent/ai/evals');
 const { EmailQueuedV1 } = await import('@credalent/notifications');
-const { createEmailHandler, NOTIFICATIONS_QUEUE } = await import('@credalent/notifications/composition');
+const { createEmailHandler, createReminderQueue, NOTIFICATIONS_QUEUE } =
+  await import('@credalent/notifications/composition');
 const { FileCleanV1, FileRejectedV1 } = await import('@credalent/files');
 const {
   createBlobStore,
@@ -202,8 +208,13 @@ const QUEUES: Record<string, string> = {
     [FileCleanV1.type]: EVIDENCE_QUEUE,
     [FileRejectedV1.type]: EVIDENCE_QUEUE,
   }),
-  // shortcut: EvidenceRequestSent/Opened/Answered/Quiet.v1 (AIV-P1-037) have no queue until the follow-up consumer
-  // (AIV-P1-040) maps them; nothing sends a request before its screen (AIV-P1-039), so none are written meanwhile.
+  // A sent request's automatic follow-ups (AIV-P1-040): always consumed, as the quiet flag needs no email.
+  [EvidenceRequestSentV1.type]: EVIDENCE_QUEUE,
+  // shortcut: nothing consumes a request's later outcomes yet, so they are completed on arrival like PersonCreated.v1;
+  // My desk (AIV-P2-017) reads the request's status, and a consumer of its own maps them.
+  [EvidenceRequestOpenedV1.type]: UNHANDLED_QUEUE,
+  [EvidenceRequestAnsweredV1.type]: UNHANDLED_QUEUE,
+  [EvidenceRequestQuietV1.type]: UNHANDLED_QUEUE,
 };
 
 const stop = new AbortController();
@@ -417,7 +428,19 @@ if (fileReading && env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT && env.AZURE_STORAGE
 // evidence.outbox and files.outbox until AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT is set (Azure: infra/modules/worker.bicep,
 // AIV-P1-135; local: .env.local).
 else log.warn('Document Intelligence not configured: CV parses, document reads and link reads are not consumed');
-if (evidenceHandlers.length) CONSUMERS[EVIDENCE_QUEUE] = evidenceHandlers;
+// Automatic follow-ups (AIV-P1-040) in every environment: reminders go only to requests a person emailed with follow-up
+// on, which exist only where the web app may send (OUTBOUND, AIV-P1-165); a link request is only ever flagged quiet.
+// shortcut: the worker reads no OUTBOUND, so an environment switched from on to off still reminds requests emailed
+// before; give the worker OUTBOUND (worker.bicep) and a null queueReminder when off if an environment is ever switched.
+evidenceHandlers.push(
+  ...createFollowUpHandlers({
+    scheduler,
+    ...createReminderQueue({ encryptionKey: env.NOTIFICATIONS_ENCRYPTION_KEY, now }),
+    audit: createAudit(appDb, now),
+    now,
+  }),
+);
+CONSUMERS[EVIDENCE_QUEUE] = evidenceHandlers;
 
 // Defender's scan results, which Event Grid puts on their own queue (infra/modules/storage.bicep): Event Grid events,
 // not outbox envelopes, so not through createConsumer. A settled file ignores a redelivery, so no inbox is needed.

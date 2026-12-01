@@ -17,6 +17,14 @@ export const evidenceRequestData = z.strictObject({
 });
 export type EvidenceRequestData = z.infer<typeof evidenceRequestData>;
 
+/**
+ * An automatic reminder of an evidence request (EEvRemind artboard, AIV-P1-040): the request's own data, when it was
+ * sent, and whether it is the last reminder. Rendered with the request, while its link is at hand (only its hash is
+ * stored), and queued later by `queueReminder`.
+ */
+export const evidenceRequestReminderData = evidenceRequestData.extend({ sentAt: z.date(), last: z.boolean() });
+export type EvidenceRequestReminderData = z.infer<typeof evidenceRequestReminderData>;
+
 /** The recruiter an email is sent for: named in it, and its replies go to their work email. */
 export const senderSchema = z.strictObject({
   name: z.string().min(1),
@@ -76,6 +84,7 @@ export type RubricReturnedData = z.infer<typeof rubricReturnedData>;
 /** Each template's data schema. A later ticket adds its template here and in infrastructure/templates. */
 export const TEMPLATES = {
   'evidence-request': evidenceRequestData,
+  'evidence-request-reminder': evidenceRequestReminderData,
   'member-invitation': memberInvitationData,
   'rubric-approval': rubricApprovalData,
   'rubric-approved': rubricApprovedData,

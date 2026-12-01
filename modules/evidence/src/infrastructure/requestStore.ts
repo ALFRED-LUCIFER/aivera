@@ -1,6 +1,7 @@
 import { DbQueryError, type Tx } from '@credalent/db/client';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import { EvidenceError } from '../domain/evidence.ts';
+import { WAITING } from '../domain/request.ts';
 import type { AnswerStore } from '../application/portal.ts';
 import type { RequestStore } from '../application/requests.ts';
 import { portalToken, request, requestAnswer, requestItem } from './schema.ts';
@@ -70,6 +71,22 @@ export function requestStore(tx: Tx): RequestStore {
         .update(request)
         .set({ status: to, ...sent })
         .where(and(eq(request.workspaceId, workspaceId), eq(request.id, requestId), eq(request.status, from)))
+        .returning({ id: request.id });
+      return changed.length === 1;
+    },
+    async markFollowUp(workspaceId, requestId, slot) {
+      // Compare-and-set on the count: of two deliveries of one slot only one moves it; the check caps it at the policy.
+      const changed = await tx
+        .update(request)
+        .set({ followUpsSent: slot })
+        .where(
+          and(
+            eq(request.workspaceId, workspaceId),
+            eq(request.id, requestId),
+            eq(request.followUpsSent, slot - 1),
+            inArray(request.status, WAITING),
+          ),
+        )
         .returning({ id: request.id });
       return changed.length === 1;
     },

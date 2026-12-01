@@ -16,6 +16,7 @@ const draft: EvidenceRequestView = {
   status: 'draft',
   followUpAfterDays: 2,
   followUpMaxCount: 2,
+  followUpsSent: 0,
   sentAt: null,
   sentChannel: 'email',
   createdAt: new Date('2026-11-20T09:00:00.000Z'),
