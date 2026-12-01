@@ -3,10 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { addCvsIsNext, jobHeaderView, parseJobPage } from './jobHeader.ts';
 
 const job = { id: 'j1', title: 'Senior AI Engineer', team: 'Engineering', location: 'DIFC, Dubai' } as Job;
-const saved = new Date('2026-11-03T08:00:00.000Z');
 const version = (n: number, status: RubricVersion['status']) => ({ version: n, status }) as RubricVersion;
 const header = (more: Partial<JobHeader>): JobHeader => ({
-  job: { ...job, createdAt: saved },
+  job,
   approved: null,
   latest: null,
   publicSlug: null,

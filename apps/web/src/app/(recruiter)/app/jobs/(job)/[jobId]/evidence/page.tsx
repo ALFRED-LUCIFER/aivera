@@ -4,9 +4,9 @@ import { jobPageMetadata } from '../metadata.ts';
 
 export const generateMetadata = jobPageMetadata('evidence');
 
-// The Calibrate stage (AIV-P1-100): reachable, and says why it is empty until AIV-P1-105 builds its page. The job layout has
+// The Evidence stage (AIV-P1-100): reachable, and says why it is empty until AIV-P1-105 builds its page. The job layout has
 // already refused a job this member cannot see.
-export default async function CalibratePage() {
+export default async function EvidencePage() {
   const t = await getTranslations(defaultLocale, defaultTimeZone);
   return <EmptyStage message={t('jobHeader.empty.evidence')} />;
 }
