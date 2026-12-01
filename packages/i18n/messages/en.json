@@ -401,7 +401,12 @@
     "account": "Signed in as {name}",
     "signOut": "Sign out",
     "placeholder": "This page is not available yet.",
-    "paused": "This workspace is paused by Credalent. You can read everything. New work is paused."
+    "paused": "This workspace is paused by Credalent. You can read everything. New work is paused.",
+    "workspaceSwitcher": {
+      "open": "Switch workspace: {name}",
+      "label": "Your workspaces",
+      "option": "{name} · {role}"
+    }
   },
   "signIn": {
     "title": "Sign in",

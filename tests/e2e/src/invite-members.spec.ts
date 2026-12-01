@@ -153,7 +153,10 @@ test('removing a member asks first, then takes them off the list and out of the 
   await signIn(lina, { email: 'lina@example.com' });
   await lina.goto('/app/jobs');
   await expect(lina.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
-  // Harbour Talent's jobs, not Gulf's: the shell names no workspace yet (AIV-P1-055), but only Harbour's carry clients.
+  // Harbour Talent, not Gulf: the top bar names it with no switcher, as Gulf is no longer hers (AIV-P1-055), and only
+  // Harbour's jobs carry clients.
+  await expect(lina.getByRole('banner').getByText('Harbour Talent', { exact: true })).toBeVisible();
+  await expect(lina.getByRole('button', { name: /^Switch workspace/ })).toHaveCount(0);
   await expect(
     lina.getByRole('row').filter({ hasText: 'Senior Product Manager, Payments' }).filter({ hasText: 'Falcon Pay' }),
   ).toHaveCount(1);

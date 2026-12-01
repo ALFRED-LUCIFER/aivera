@@ -101,15 +101,16 @@ const JOB_OWNER_CALL = /\.setJobOwner\(/;
 const CODE_CATALOGUE =
   /\b(?:JOB_TYPES|JOB_TYPE_CATALOGUE|JOB_TYPE_CATALOGUE_VERSION|DOMAIN_KEYS|DOMAIN_PACK_CATALOGUE_VERSION|listDomainPacks|getDomainPack)\b/;
 // AIV-P2-060 (ADR-005 point 4): `app.user_id` opens member_own_read, a person's memberships in every workspace. A
-// tripwire, not the guarantee: resolveActiveWorkspace's own SQL refuses the setting while a workspace is open and clears
-// it after its read; this rule flags anyone else naming the setting or calling it outside composition.ts.
+// tripwire, not the guarantee: listOwnMemberships' own SQL refuses the setting while a workspace is open and clears it
+// after its read; this rule flags anyone else naming the setting, or calling it or resolveActiveWorkspace outside
+// composition.ts.
 const USER_SETTING = /app\.user_id/;
 // AIV-P1-208: team notes are not evidence. What scores (modules/assessment) and the AI package never import the candidates
 // contract that holds them; no file importing @credalent/ai calls a notes method (the worker's main wires both modules).
 const AI_IMPORT = /['"]@credalent\/ai(?:\/[^'"]*)?['"]/;
 const CANDIDATES_IMPORT = /['"]@credalent\/candidates(?:\/[^'"]*)?['"]/;
 const NOTES_CALL = /\.(?:listNotes|addNote|deleteNote)\(/;
-const RESOLVE_CALL = /\bresolveActiveWorkspace\(/;
+const RESOLVE_CALL = /\b(?:resolveActiveWorkspace|listOwnMemberships)\(/;
 const WORKSPACES_FILE = (file: string, name: string) =>
   new RegExp(`modules[/\\\\]workspaces[/\\\\]src[/\\\\]${name.replace('/', '[/\\\\]')}\\.ts$`).test(file);
 const SKIP = new Set(['node_modules', '.next', 'dist', 'coverage', '.turbo', 'fixtures', '.venv']);
@@ -250,7 +251,7 @@ export function findViolations(root: string): Violation[] {
             rule: 'own-membership-read',
             file: rel,
             detail:
-              'app.user_id is set only by resolveActiveWorkspace, which only composition.ts calls, in its own transaction (ADR-005 point 4)',
+              'app.user_id is set only by listOwnMemberships, which (with resolveActiveWorkspace) only composition.ts calls, in its own transaction (ADR-005 point 4)',
           });
         if (
           ((unit === 'modules/assessment' || unit === 'packages/ai') &&

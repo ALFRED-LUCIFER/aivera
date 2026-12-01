@@ -1,10 +1,18 @@
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
+import { getSessionUserId } from '@/server/auth';
 import { enabledFlags } from '@/server/flags';
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { currentMembership, getWorkspaces, inActiveWorkspace, rejectionReason } from '@/server/workspace';
 import { canOpen, navigation, type ScreenId } from '../domain/navigation.ts';
-import { parseTheme, shellMember, themeCookie, type Member } from '../domain/shell.ts';
+import {
+  parseTheme,
+  shellMember,
+  switcherOptions,
+  themeCookie,
+  type Member,
+  type SwitcherOption,
+} from '../domain/shell.ts';
 
 /**
  * The signed-in member in their active workspace. Null when they belong to no workspace yet; a removed member gets
@@ -47,6 +55,12 @@ export async function sidebarClients(): Promise<{ id: string; name: string }[] |
       .toSorted((a, b) => a.name.localeCompare(b.name));
   });
   return result?.value ?? null;
+}
+
+/** The top bar's workspace switcher (AIV-P1-055): the signed-in user's own workspaces, null with fewer than two. */
+export async function switcherWorkspaces(member: Member): Promise<SwitcherOption[] | null> {
+  const userId = await getSessionUserId();
+  return userId ? switcherOptions(member.workspace.id, await getWorkspaces().listMyWorkspaces(userId)) : null;
 }
 
 export async function readTheme() {

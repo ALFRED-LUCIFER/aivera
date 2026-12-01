@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canOpen, navigation } from '@/features/shell/domain/navigation.ts';
-import type { Member } from '@/features/shell/domain/shell.ts';
+import type { Member, SwitcherOption } from '@/features/shell/domain/shell.ts';
 import { RecruiterShell } from './RecruiterShell.tsx';
 
 let pathname = '/app';
@@ -19,6 +19,10 @@ const setTheme = vi.fn(async (_theme: string) => {});
 vi.mock('@/features/shell/services/theme.ts', () => ({ setTheme: (theme: string) => setTheme(theme) }));
 const signOut = vi.fn(async () => {});
 vi.mock('@/features/sign-in/services/signOut.ts', () => ({ signOut: () => signOut() }));
+const switchWorkspace = vi.fn(async (_id: string) => {});
+vi.mock('@/features/shell/services/switchWorkspace.ts', () => ({
+  switchWorkspace: (id: string) => switchWorkspace(id),
+}));
 
 beforeEach(() => {
   pathname = '/app';
@@ -34,8 +38,12 @@ const member: Member = {
   name: 'AP',
   initials: 'AP',
   capabilities: ['member', 'recruiter'],
-  workspace: { synthetic: true, status: 'active' },
+  workspace: { id: 'own', name: 'Nadia Freelance', synthetic: true, status: 'active' },
 };
+const twoWorkspaces: SwitcherOption[] = [
+  { id: 'own', name: 'Nadia Freelance', role: 'admin', current: true },
+  { id: 'gulf', name: 'Gulf Talent Partners', role: 'recruiter', current: false },
+];
 // What the layout passes: no flag is on, so only built sections.
 const built = navigation.filter((entry) => canOpen(entry, ['member', 'recruiter'], new Set()));
 
@@ -43,15 +51,17 @@ const renderShell = ({
   synthetic = true,
   status = 'active' as Member['workspace']['status'],
   clients = null as { id: string; name: string }[] | null,
+  workspaces = null as SwitcherOption[] | null,
 } = {}) =>
   render(
     <RecruiterShell
       intl={intl}
       theme="light"
-      member={{ ...member, workspace: { synthetic, status } }}
+      member={{ ...member, workspace: { ...member.workspace, synthetic, status } }}
       screens={built}
       counts={{ interviews: 5 }}
       clients={clients}
+      workspaces={workspaces}
     >
       <p>Page body</p>
     </RecruiterShell>,
@@ -268,5 +278,50 @@ describe('Recruiter app shell', () => {
     expect(sidebar()).toBeTruthy();
     expect(screen.getByRole('main')).toBeTruthy();
     expect(screen.getByText('Signed in as AP')).toBeTruthy();
+  });
+
+  // AIV-P1-055
+  it('Scenario: One workspace, no switcher: the top bar shows its name only', () => {
+    renderShell();
+    expect(within(screen.getByRole('banner')).getByText('Nadia Freelance')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Switch workspace/ })).toBeNull();
+  });
+
+  it('Scenario: The switcher lists my workspaces with their role, the current one selected', async () => {
+    renderShell({ workspaces: twoWorkspaces });
+    await userEvent.click(screen.getByRole('button', { name: 'Switch workspace: Nadia Freelance' }));
+    const items = within(screen.getByRole('menu', { name: 'Your workspaces' })).getAllByRole('menuitemradio');
+    expect(items.map((item) => [item.textContent, item.getAttribute('aria-checked')])).toEqual([
+      ['Nadia Freelance · Workspace admin', 'true'],
+      ['Gulf Talent Partners · Recruiter', 'false'],
+    ]);
+  });
+
+  // SAFETY: mutation check: removed the arrow-key handler -> this test failed (Enter chose Nadia Freelance); removed the
+  // Escape branch -> this test failed (the menu stayed open)
+  it('Scenario: The switcher works from the keyboard, and Escape returns focus to the button', async () => {
+    renderShell({ workspaces: twoWorkspaces });
+    const button = screen.getByRole('button', { name: 'Switch workspace: Nadia Freelance' });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(document.activeElement?.textContent).toBe('Nadia Freelance · Workspace admin');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(button);
+
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.keyboard('{Enter}');
+    expect(switchWorkspace).toHaveBeenCalledWith('gulf');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  // SAFETY: mutation check: focused the first item instead of the checked one -> this test failed
+  it('opens with focus on the current workspace when it is not the first, and a press outside closes it', async () => {
+    renderShell({ workspaces: twoWorkspaces.map((w) => ({ ...w, current: w.id === 'gulf' })) });
+    await userEvent.click(screen.getByRole('button', { name: 'Switch workspace: Nadia Freelance' }));
+    expect(document.activeElement?.textContent).toBe('Gulf Talent Partners · Recruiter');
+    await userEvent.click(screen.getByText('Page body'));
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });
