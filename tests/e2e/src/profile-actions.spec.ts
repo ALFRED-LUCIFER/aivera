@@ -338,9 +338,19 @@ test('Scenario: "Start interview" from the profile opens the scorecard', async (
     await page.getByRole('button', { name: 'Choose for interview' }).click({ timeout: 1000 });
     await expect(preview(page)).toBeVisible({ timeout: 1000 });
   }).toPass();
+  // The confirm renders her profile once, in the action's own response: a refresh beside it rendered the page twice at
+  // once and, on a loaded CI shard, showed "Start interview" after 5 s (AIV-P1-171).
+  // SAFETY: mutation check: router.refresh() put back in useChooseController's onConfirm -> this test failed
+  const profile = new URL(page.url()).pathname;
+  const renders: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'GET' && request.headers()['rsc'] && new URL(request.url()).pathname === profile)
+      renders.push(request.url());
+  });
   await preview(page).getByRole('button', { name: 'Choose 1 for interview' }).click();
   const start = page.getByRole('button', { name: 'Start interview' });
   await expect(start).toBeVisible();
+  expect(renders).toEqual([]);
   await start.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Round 1 scorecard: Priya Nair' })).toBeVisible();
