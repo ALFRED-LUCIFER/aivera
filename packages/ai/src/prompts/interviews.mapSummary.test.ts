@@ -123,6 +123,7 @@ describe('interviews.mapSummary schema', () => {
     'Lina Panel: Did you ship version 2.0 of the set?',
     'Daniel Novak: I built the set from real support tickets and graded every answer with two reviewers.',
     'Lina Panel: Noted: Daniel walked through the 200-question evaluation set he built.',
+    'Lina Panel: Noted: Daniel and Rami Panel reviewed the latency dashboard he built.',
   ].join('\n');
   const quoting = (quote: string) =>
     mapSummarySchema(['C1', 'C2'], [TRANSCRIPT]).safeParse({
@@ -130,8 +131,8 @@ describe('interviews.mapSummary schema', () => {
     });
 
   // SAFETY: mutation check: removed the question_quoted refine -> every row of this test failed (the finding parsed)
-  // SAFETY: mutation check: looked for the whole quote, not each stretch between placeholders -> the two placeholder
-  // rows failed (the finding parsed)
+  // SAFETY: mutation check: looked for the whole quote, not its longest stretch between placeholders -> the two
+  // placeholder rows failed (the finding parsed)
   // SAFETY: mutation check: ended a sentence at any "." -> the "version 2" row failed (the finding parsed)
   it.each([
     'did you build the 200-question evaluation set and grade the answers',
@@ -150,6 +151,8 @@ describe('interviews.mapSummary schema', () => {
   it.each([
     'I built the set from real support tickets and graded every answer with two reviewers',
     'walked through the 200-question evaluation set he built',
+    // Only the longest stretch is looked for: "and" alone is in a question too.
+    'Noted: [CANDIDATE] and [PERSON] reviewed the latency dashboard he built',
   ])('the candidate\'s answer and the interviewer\'s note still count: "%s"', (quote) => {
     expect(quoting(quote).success).toBe(true);
   });

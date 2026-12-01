@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { cited, type Source } from '../citations.ts';
 import { fold, matchesFolded } from '../fold.ts';
+import { EDGE } from '../identifiers.ts';
 
 // "Meeting summary to proposed evidence changes" (AIV-P1-115), ADR-006 point 2: what an interviewer's pasted summary
 // says about each competency the interview tested, each finding quoting the summary's own words. Versioned here so
@@ -98,31 +99,32 @@ export const isOffRubric = (text: string) => matchesFolded(OFF_RUBRIC, text);
 /**
  * Whether a quote holds a question, or is cut from one: its sentence in a source runs on to a "?" (AIV-P2-101). A
  * question is context, never evidence, whoever asks it, so the schema rejects a finding that quotes one. The model
- * quotes the redacted text and `sourceTexts` are the stored ones, so each stretch of the quote between placeholders
- * ("[PERSON]: Did you build ...") is looked for, as the citation contract keeps it; a sentence ends at a line end or at
- * "." or "!" before a space, never inside "2.0".
+ * quotes the redacted text and `sourceTexts` are the stored ones, so the quote's longest stretch between placeholders
+ * ("[PERSON]: Did you build ...") is looked for, the stretch the citation contract keeps; a sentence ends at a line end
+ * or at "." or "!" before a space, never inside "2.0".
  * shortcut: refuses a quote found in any question, even when the candidate's own line repeats the same words, and so
- * fails that answer; test only the span the citation contract resolves when AIV-P2-101 part B stores lines by role.
+ * fails that answer; a quote holding a WebVTT escape (`&lt;`) is not found and passes. Test only the span the citation
+ * contract resolves when AIV-P2-101 part B stores lines by role.
  */
 export const quotesAQuestion = (quote: string, sourceTexts: readonly string[]) => {
   if (quote.includes('?')) return true;
-  const stretches = quote
+  const edges = new RegExp(`^${EDGE.source}+|${EDGE.source}+$`, 'g');
+  const [q = ''] = quote
     .split(/\[[A-Z]+(?:_\d+)?\]/)
-    .map((part) => fold(part).replace(/^[\s.,;:!·•|،–-]+|[\s.,;:!·•|،–-]+$/g, ''))
-    .filter((part) => part.length > 0);
+    .map((part) => fold(part).replace(edges, ''))
+    .toSorted((a, b) => b.length - a.length);
+  if (!q) return false;
   return sourceTexts.some((text) => {
     const folded = fold(text);
-    return stretches.some((q) => {
-      for (let i = folded.indexOf(q); i !== -1; i = folded.indexOf(q, i + 1))
-        if (
-          folded
-            .slice(i + q.length)
-            .split(/[.!](?=\s|$)|\n/, 1)[0]
-            ?.includes('?')
-        )
-          return true;
-      return false;
-    });
+    for (let i = folded.indexOf(q); i !== -1; i = folded.indexOf(q, i + 1))
+      if (
+        folded
+          .slice(i + q.length)
+          .split(/[.!](?=\s|$)|\n/, 1)[0]
+          ?.includes('?')
+      )
+        return true;
+    return false;
   });
 };
 
