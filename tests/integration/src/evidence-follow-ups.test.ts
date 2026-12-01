@@ -319,7 +319,11 @@ describe('Feature: Automatic follow-ups and quiet candidates (AIV-P1-040)', () =
     await deliver(sentEvent(id, HUDA));
     await fire(slotsOf(id)[0]);
     expect(await reminders(id)).toBe(0);
-    expect((await actions(id)).at(-1)).toEqual(['evidence_request.reminded', 'system', { emailed: false }]);
+    expect((await actions(id)).at(-1)).toEqual([
+      'evidence_request.reminded',
+      'system',
+      { followUpsSent: 1, emailed: false },
+    ]);
     expect(slotsOf(id)).toHaveLength(1);
     expect(await as((ctx) => evidence.getRequest(ctx, id))).toMatchObject({ status: 'sent' });
   });

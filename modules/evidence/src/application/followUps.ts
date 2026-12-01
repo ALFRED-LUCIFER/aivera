@@ -41,7 +41,11 @@ export async function followUpDue(ports: FollowUpPorts, tx: Tx, workspaceId: str
     const emailed = await ports.queueReminder(tx, workspaceId, requestId, slot === found.followUpMaxCount);
     // An email that never arrived (AIV-P1-170) ends the chain: "Not delivered" is the state to show, never "quiet".
     if (!emailed)
-      return ports.audit(tx, workspaceId, { action: 'evidence_request.reminded', subject, after: { emailed } });
+      return ports.audit(tx, workspaceId, {
+        action: 'evidence_request.reminded',
+        subject,
+        after: { followUpsSent: slot, emailed },
+      });
     // Scheduled on Service Bus before the commit: a rollback leaves a stray slot, which the compare-and-set ignores.
     await ports.schedule(
       workspaceId,
