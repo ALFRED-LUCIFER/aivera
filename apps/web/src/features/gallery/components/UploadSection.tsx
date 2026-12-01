@@ -10,6 +10,7 @@ const ignore = () => undefined;
 /** The file picker (AIV-P0-016) at rest, uploading and refused, with its product copy from packages/i18n. */
 export function UploadSection() {
   const t = useTranslations('files');
+  const ta = useTranslations('addApplicants');
   return (
     <Section id="upload" title={sample.sections.upload}>
       <State title={sample.uploadStates.resting}>
@@ -34,6 +35,9 @@ export function UploadSection() {
           onSelect={ignore}
           error={t('notAccepted')}
         />
+      </State>
+      <State title={sample.uploadStates.multiple}>
+        <FilePicker label={ta('choose')} hint={t('limits.cv')} accept=".pdf,.docx" onSelect={ignore} multiple />
       </State>
     </Section>
   );
