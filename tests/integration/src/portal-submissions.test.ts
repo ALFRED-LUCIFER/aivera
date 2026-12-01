@@ -427,6 +427,7 @@ describe('Feature: Portal submissions become evidence (AIV-P1-042)', () => {
     expect(fromExport.flatMap((i) => i.competencies.map((c) => c.competencyId))).toEqual([COST]);
 
     // "I cannot share this": her Arabic claim is "To check in interview" at Claim only.
+    // SAFETY: mutation check: removed the `awaitDefence(...)` call from mapEvidence -> this test failed (still 'claim')
     const arabic = mapped.filter((i) => i.competencies.some((c) => c.competencyId === ARABIC));
     expect(arabic.map((i) => [i.provenance, i.strength])).toEqual([['awaiting-defence', 'claim']]);
 
@@ -438,8 +439,14 @@ describe('Feature: Portal submissions become evidence (AIV-P1-042)', () => {
     const arabicResult = latest?.competencies.find((c) => c.competencyId === ARABIC);
     expect(arabicResult?.proven.level).toBe(0);
     expect(arabicResult?.claimedLevel).toBe(3);
-    expect(latest?.competencies.find((c) => c.competencyId === LLM)?.proven.level).toBe(0);
-    expect(latest?.backed_score).toBeGreaterThanOrEqual(before.at(-1)?.backed_score ?? 0);
+    // Her backed score can rise only by what the export backs: every competency but Cost and reliability is as it was.
+    const earlier = before.at(-1);
+    for (const c of latest?.competencies ?? [])
+      if (c.competencyId !== COST)
+        expect(c.proven.level, c.competencyId).toBe(
+          earlier?.competencies.find((e) => e.competencyId === c.competencyId)?.proven.level,
+        );
+    expect(latest?.backed_score).toBeGreaterThanOrEqual(earlier?.backed_score ?? 0);
   });
 
   it('Scenario: The recruiter is told: once processing finishes, the request is on her desk list, with no file refused', async () => {
@@ -450,6 +457,7 @@ describe('Feature: Portal submissions become evidence (AIV-P1-042)', () => {
     expect(await as(w2, (ctx) => evidence.listAnsweredRequests(ctx))).toEqual([]);
   });
 
+  // SAFETY: mutation check: dropped ENABLE ROW LEVEL SECURITY and the tenant policy from migration 0041 -> this test failed
   it('the new table holds its rows behind row-level security: another workspace reads none with no workspace filter', async () => {
     expect((await count(w1))[0]?.n).toBe(1);
     expect((await count(w2))[0]?.n).toBe(0);
@@ -498,7 +506,11 @@ describe('Feature: Portal submissions become evidence (AIV-P1-042)', () => {
     const [entry] = await admin.execute<{ actor_type: string; actor_id: string; after: unknown; note: string | null }>(
       sql`select actor_type, actor_id, after, note from audit.entry where action = 'evidence_request.submission_deleted'`,
     );
-    expect(entry).toMatchObject({ actor_type: 'candidate', actor_id: sara, after: { sources: 1, files: 1 } });
+    expect(entry).toMatchObject({
+      actor_type: 'candidate',
+      actor_id: sara,
+      after: { sources: 1, files: 1, answers: 2, otherRequestLines: 0 },
+    });
     expect(JSON.stringify(entry)).not.toMatch(/0\.042|dashboard|cost-dashboard|Gulf/i);
 
     // Re-assessed without them: a new snapshot citing nothing of the submission.
@@ -510,8 +522,50 @@ describe('Feature: Portal submissions become evidence (AIV-P1-042)', () => {
     expect(
       evidenceNow.filter((i) => i.competencies.some((c) => c.competencyId === ARABIC)).map((i) => i.provenance),
     ).toEqual(['claim']);
+    // Gone from My desk: nothing she sent is left to look at.
+    expect(await as(w1, (ctx) => evidence.listAnsweredRequests(ctx))).toEqual([]);
+    // Asked again: nothing is left, so nothing changes and nothing more is audited.
+    expect(await portal.deleteSubmission(token)).toBe('deleted');
+    const audits = await admin.execute<{ n: number }>(
+      sql`select count(*)::int as n from audit.entry where action = 'evidence_request.submission_deleted'`,
+    );
+    expect(audits[0]?.n).toBe(1);
   });
 
+  it("a person's close neither drops what was sent nor ends the candidate's right to delete it", async () => {
+    const daniel = await as(w1, async (ctx) => {
+      const created = await candidates.findOrCreatePerson(ctx, {
+        displayName: 'Daniel Novak',
+        identifiers: [{ type: 'email', value: 'daniel.novak@example.com' }],
+        synthetic: true,
+      });
+      await evidence.recordEvidence(ctx, claims(created.personId));
+      return created.personId;
+    });
+    await pump();
+    const request = await sent(daniel);
+    const file = await upload(request.token);
+    expect(
+      await portal.saveAnswers(
+        request.token,
+        [
+          { competencyId: COST, link: null, fileId: file, interview: false },
+          { competencyId: ARABIC, link: null, fileId: null, interview: true },
+        ],
+        true,
+      ),
+    ).toBe('sent');
+    // Closed before the worker ran: the answers are still turned into evidence.
+    await as(w1, (ctx) => evidence.closeRequest(ctx, request.requestId));
+    await pump();
+    expect(await portalSources(daniel)).toHaveLength(1);
+    // And the link still offers, and makes, the deletion.
+    expect((await portal.openPortal(request.token))?.answered).toBe(true);
+    expect(await portal.deleteSubmission(request.token)).toBe('deleted');
+    expect(await portalSources(daniel)).toEqual([]);
+  });
+
+  // SAFETY: mutation check: `when === 'answered'` gate in portal scoped() made to run work for any live request -> this test failed (a waiting link deleted)
   it('a link not yet answered, or another workspace’s, deletes nothing', async () => {
     const youssef = await as(w1, async (ctx) => {
       const created = await candidates.findOrCreatePerson(ctx, {

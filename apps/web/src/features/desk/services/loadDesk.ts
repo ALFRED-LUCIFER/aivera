@@ -25,6 +25,7 @@ async function answeredItems(ctx: WorkspaceContext): Promise<AnsweredItem[]> {
     )) ?? new Map<string, number>();
   const items: AnsweredItem[] = [];
   // One after another: the reads share the request's transaction.
+  // shortcut: two reads per answered request; batch them if a recruiter's desk holds more than a few dozen.
   for (const a of answered) {
     const person = await getCandidates().getPerson(ctx, a.candidateId);
     const job = await getJobs().getJob(ctx, a.jobId);

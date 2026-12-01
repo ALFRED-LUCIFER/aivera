@@ -32,6 +32,8 @@ export type EvidenceRequest = {
   /** How it was sent: `email` until then. */
   sentChannel: RequestChannel;
   createdAt: Date;
+  /** When the worker turned the sent answers into evidence (AIV-P1-042); null or absent before. */
+  ingestedAt?: Date | null;
 };
 
 export type EvidenceRequestView = EvidenceRequest & { items: OpenClaim[] };

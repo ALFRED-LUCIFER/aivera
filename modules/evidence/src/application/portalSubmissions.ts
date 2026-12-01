@@ -20,8 +20,11 @@ export type PortalSubmissionStore = {
   ): Promise<void>;
   /** The sources made from the request's answers. */
   sourcesOf(workspaceId: string, requestId: string): Promise<string[]>;
-  /** Deletes the sources, their items and every row that cites them (reads, notes, flags, links, comparisons). */
-  deleteSources(workspaceId: string, sourceIds: string[]): Promise<void>;
+  /**
+   * Deletes the sources, their items and every row that cites them (reads, notes, flags, links, comparisons, and a
+   * later request's line quoting one of their mapped items); returns how many such request lines went.
+   */
+  deleteSources(workspaceId: string, sourceIds: string[]): Promise<number>;
   /** Stamps the request as turned into evidence; false when it was already (a second delivery does nothing). */
   markIngested(workspaceId: string, requestId: string, at: Date): Promise<boolean>;
   /** True when every claim the request asks about is synthetic, so its sources are marked synthetic too. */
@@ -35,7 +38,10 @@ export type PortalSubmissionStore = {
     candidateId: string,
     jobId: string,
   ): Promise<{ requested: Map<string, Set<string>>; deferred: Set<string> }>;
-  /** Answered requests `requestedBy` sent, turned into evidence, with no read of theirs still to run; newest first. */
+  /**
+   * Answered requests `requestedBy` sent, turned into evidence, with answers left (none after a deletion) and no read of
+   * theirs still to run; newest first.
+   */
   answered(workspaceId: string, requestedBy: string): Promise<AnsweredRequest[]>;
 };
 
@@ -55,8 +61,9 @@ export type IngestPorts = Pick<Ports, 'storeFor' | 'publishMappingRequested' | '
  * Candidate-submitted: nothing here corroborates it (AIV-P1-029). Runs once per request; the request row is locked,
  * so it waits for a deletion in flight and then finds nothing to read.
  */
-// shortcut: a link the candidate already gave elsewhere (a CV link read before) is not read again or tied to the ask; it
-// maps as it did. Tie it to the ask too if pilot recruiters expect it under the requested competency only.
+// shortcut: a link the candidate already gave elsewhere (a CV link read before, or sent for an earlier request) is not
+// read again or tied to this ask; it maps as it did, and deleting the earlier request's submission removes it. Tie it to
+// each ask if pilot recruiters expect it under the requested competency only.
 export async function ingestAnswered(
   ports: IngestPorts,
   tx: Tx,
@@ -64,7 +71,8 @@ export async function ingestAnswered(
   requestId: string,
 ): Promise<{ sources: number; deferred: number } | null> {
   const request = await ports.requestStoreFor(tx).get(workspaceId, requestId, true);
-  if (request?.status !== 'answered') return null;
+  // Only this event runs it, so the request was answered; a person may have closed it since, and it is read anyway.
+  if (request?.status !== 'answered' && request?.status !== 'closed') return null;
   const store = ports.submissionStoreFor(tx);
   if (!(await store.markIngested(workspaceId, requestId, ports.now()))) return null;
   const { candidateId, jobId } = request;

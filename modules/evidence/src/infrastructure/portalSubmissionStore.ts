@@ -1,5 +1,5 @@
 import type { Tx } from '@credalent/db/client';
-import { and, desc, eq, inArray, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { PortalSubmissionStore } from '../application/portalSubmissions.ts';
 import {
@@ -46,7 +46,8 @@ export function portalSubmissionStore(tx: Tx): PortalSubmissionStore {
       return rows.map((r) => r.sourceId);
     },
     async deleteSources(workspaceId, sourceIds) {
-      if (!sourceIds.length) return;
+      if (!sourceIds.length) return 0;
+      let otherRequestLines = 0;
       const inWorkspace = (t: { workspaceId: PgColumn }) => eq(t.workspaceId, workspaceId);
       const items = (
         await tx
@@ -62,7 +63,12 @@ export function portalSubmissionStore(tx: Tx): PortalSubmissionStore {
           );
         await tx.delete(competencyLink).where(and(inWorkspace(competencyLink), inArray(competencyLink.itemId, items)));
         // A later request asking about a mapped line of this submission quotes it: it goes too (its answers cascade).
-        await tx.delete(requestItem).where(and(inWorkspace(requestItem), inArray(requestItem.itemId, items)));
+        otherRequestLines = (
+          await tx
+            .delete(requestItem)
+            .where(and(inWorkspace(requestItem), inArray(requestItem.itemId, items)))
+            .returning({ requestId: requestItem.requestId })
+        ).length;
       }
       await tx
         .delete(duplicateFlag)
@@ -78,6 +84,7 @@ export function portalSubmissionStore(tx: Tx): PortalSubmissionStore {
       await tx.delete(item).where(and(inWorkspace(item), inArray(item.sourceId, sourceIds)));
       // Its portal_submission rows cascade.
       await tx.delete(source).where(and(inWorkspace(source), inArray(source.id, sourceIds)));
+      return otherRequestLines;
     },
     async markIngested(workspaceId, requestId, at) {
       const changed = await tx
@@ -138,6 +145,14 @@ export function portalSubmissionStore(tx: Tx): PortalSubmissionStore {
             eq(request.requestedBy, requestedBy),
             eq(request.status, 'answered'),
             isNotNull(request.ingestedAt),
+            exists(
+              tx
+                .select({ one: sql`1` })
+                .from(requestAnswer)
+                .where(
+                  and(eq(requestAnswer.workspaceId, request.workspaceId), eq(requestAnswer.requestId, request.id)),
+                ),
+            ),
             notExists(pendingRead(documentRead)),
             notExists(pendingRead(linkRead)),
           ),

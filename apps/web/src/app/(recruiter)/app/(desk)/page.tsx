@@ -12,8 +12,9 @@ import { screenMetadata } from '../Placeholder.tsx';
 export const generateMetadata = screenMetadata('desk');
 
 // shortcut: My desk shows only rubrics to approve, answered evidence requests and rubric approvals (AIV-P1-084,
-// AIV-P1-042, AIV-P1-014); its queues, pace table and targets come with AIV-P2-017. Deviation from the Desk artboard: "Add a job" is the header's only button, the
-// page's one primary (AIV-P1-165); "Open inbox" comes with the inbox (AIV-P1-095).
+// AIV-P1-042, AIV-P1-014); its queues, pace table and targets come with AIV-P2-017. Deviation from the Desk artboard:
+// "Add a job" is the header's only button, the page's one primary (AIV-P1-165); "Open inbox" comes with the inbox
+// (AIV-P1-095).
 export default async function DeskPage() {
   await requireScreen('desk');
   const [desk, t] = await Promise.all([loadDesk(), getTranslations(defaultLocale, defaultTimeZone)]);
