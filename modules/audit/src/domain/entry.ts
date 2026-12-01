@@ -72,6 +72,9 @@ export const ACTIONS = [
   'candidate_note.deleted',
   // AIV-P1-126: a person's verdict on an AI output; the feedback id, subject kind and id, verdict and reason code.
   'ai_feedback.recorded',
+  // AIV-P1-040: the system sent an automatic reminder (its count, whether an email was queued), or flagged it quiet.
+  'evidence_request.reminded',
+  'evidence_request.quiet',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

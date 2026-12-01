@@ -5,6 +5,8 @@ import {
   canMove,
   claimGroups,
   DEFAULT_FOLLOW_UP,
+  followUpDueAt,
+  followUpStep,
   openClaims,
   portalOpen,
   REQUEST_STATUSES,
@@ -171,5 +173,30 @@ describe('the upload portal (AIV-P1-041)', () => {
     expect(answeredAll(items, [interview, answer('c2', { fileId: 'f1' })])).toBe(true);
     expect(answeredAll(items, [interview, answer('c2')])).toBe(false);
     expect(answeredAll(items, [interview])).toBe(false);
+  });
+});
+
+// AIV-P1-040: the follow-up slots of a sent request.
+describe('followUpStep', () => {
+  it('reminds twice under the default policy, flags quiet after, then does nothing', () => {
+    expect([1, 2, 3, 4].map((slot) => followUpStep(DEFAULT_FOLLOW_UP.maxCount, slot))).toEqual([
+      'remind',
+      'remind',
+      'quiet',
+      null,
+    ]);
+  });
+
+  it('with follow-up off, the first slot flags quiet and nothing reminds', () => {
+    expect([1, 2].map((slot) => followUpStep(0, slot))).toEqual(['quiet', null]);
+  });
+
+  it('falls due every interval from the send: 12, 14 and 16 Nov for a request sent on 10 Nov', () => {
+    const sentAt = new Date('2026-11-10T09:00:00.000Z');
+    expect([1, 2, 3].map((slot) => followUpDueAt(sentAt, 2, slot).toISOString().slice(0, 10))).toEqual([
+      '2026-11-12',
+      '2026-11-14',
+      '2026-11-16',
+    ]);
   });
 });

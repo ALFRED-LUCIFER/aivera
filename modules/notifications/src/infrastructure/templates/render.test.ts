@@ -80,6 +80,36 @@ describe('evidence-request template', () => {
   });
 });
 
+// AIV-P1-040: the reminder against the EEvRemind artboard.
+describe('evidence-request-reminder template', () => {
+  const reminder = { ...data, sentAt: new Date('2026-11-18T09:00:00.000Z'), last: false };
+
+  it('has the artboard subject and plain text: the original request, the same link, one more reminder at most', async () => {
+    const { subject, text } = await renderEmail('evidence-request-reminder', reminder, ctx(false));
+    expect(subject).toBe('A reminder about your application: Senior AI Engineer');
+    await expect(text).toMatchFileSnapshot('__snapshots__/evidence-request-reminder.txt');
+  });
+
+  it('renders the HTML with the confirmed message quoted, one button to the original link, nothing highlighted', async () => {
+    const { html } = await renderEmail('evidence-request-reminder', reminder, ctx(false));
+    expect(html).toContain('Your evidence request is still open.');
+    expect(html).toContain('A reminder: your evidence request is still open');
+    expect(html).toContain('Layla Haddad at Gulf Talent Partners asked for more evidence on 18 Nov.');
+    expect(html).toContain('The original request');
+    expect(html).toContain('the cost cut?<br/>A link or file is fine.');
+    expect(html).not.toMatch(/<span class="e-hl"/);
+    expect(html.match(/class="e-button"/g)).toHaveLength(1);
+    expect(html.match(/href="https:\/\/credalent.example\/l\/9fK2xQ7mT4vB"/g)).toHaveLength(1);
+    expect(html).toContain('You will get one more reminder at most. Replies go to Layla.');
+  });
+
+  it('says the last reminder is the last', async () => {
+    const { text } = await renderEmail('evidence-request-reminder', { ...reminder, last: true }, ctx(false));
+    expect(text).toContain('This is the last reminder. Replies go to Layla.');
+    expect(text).not.toContain('one more reminder');
+  });
+});
+
 describe('evidence-request data schema', () => {
   it('names a missing job title', () => {
     const { jobTitle: _missing, ...withoutTitle } = data;

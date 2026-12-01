@@ -5,9 +5,16 @@ import { enqueue } from '@credalent/db/outbox';
 import { uuidv7 } from '@credalent/db/uuidv7';
 import { defaultLocale, defaultTimeZone } from '@credalent/i18n';
 import { log } from '@credalent/observability';
-import { eq } from 'drizzle-orm';
-import { queueEmail, sendQueued, type MessageRow, type SealedEmail } from './application/emails.ts';
-import { EmailQueuedV1, type NotificationsContract } from './contracts/index.ts';
+import { and, desc, eq } from 'drizzle-orm';
+import {
+  queueEmail,
+  queueReminder,
+  sendQueued,
+  type MessageRow,
+  type QueuePorts,
+  type SealedEmail,
+} from './application/emails.ts';
+import { EmailQueuedV1, type NotificationsContract, type ReminderQueue } from './contracts/index.ts';
 import { createAcsSender, type AcsConfig } from './infrastructure/acs.ts';
 import { applyDeliveryReport, parseEventGrid } from './infrastructure/deliveryReport.ts';
 import { inbox, message, outbox } from './infrastructure/schema.ts';
@@ -17,6 +24,15 @@ export { ReportTooEarly } from './infrastructure/deliveryReport.ts';
 
 /** The queue EmailQueued.v1 goes to (infra/modules/messaging.bicep). */
 export const NOTIFICATIONS_QUEUE = 'notifications';
+
+const insert: QueuePorts['insert'] = async (tx, row) => void (await tx.insert(message).values(row));
+const publishQueued: QueuePorts['publishQueued'] = (tx, row) =>
+  enqueue(tx, outbox, EmailQueuedV1, {
+    workspaceId: row.workspaceId,
+    payload: { messageId: row.id },
+    dedupeKey: `email:${row.id}`,
+    occurredAt: row.createdAt,
+  });
 
 /**
  * Where emails are queued (the web app, within a confirmed action's transaction). `encryptionKey` is the Key Vault
@@ -48,14 +64,44 @@ export function createNotifications(config: {
           },
           seal: (value) => sealer.seal(value),
           hash: (email) => sealer.hash(email),
-          insert: async (tx, row) => void (await tx.insert(message).values(row)),
-          publishQueued: (tx, row) =>
-            enqueue(tx, outbox, EmailQueuedV1, {
-              workspaceId: row.workspaceId,
-              payload: { messageId: row.id },
-              dedupeKey: `email:${row.id}`,
-              occurredAt: row.createdAt,
-            }),
+          insert,
+          publishQueued,
+          newId: uuidv7,
+          now,
+        },
+        ctx,
+        input,
+      ),
+  };
+}
+
+/** The worker's evidence-request reminders (AIV-P1-040): sealed with the request's email, so nothing is rendered here. */
+export function createReminderQueue(config: { encryptionKey: string; now?: () => Date }): ReminderQueue {
+  const sealer = createSealer(config.encryptionKey);
+  const now = config.now ?? (() => new Date());
+  return {
+    queueReminder: (ctx, input) =>
+      queueReminder(
+        {
+          findRequestEmail: async (tx, workspaceId, causedBy) =>
+            (
+              await tx
+                .select()
+                .from(message)
+                .where(
+                  and(
+                    eq(message.workspaceId, workspaceId),
+                    eq(message.causedBy, causedBy),
+                    eq(message.template, 'evidence-request'),
+                  ),
+                )
+                .orderBy(desc(message.createdAt))
+                .limit(1)
+            )[0] as MessageRow | undefined,
+          open: (sealed) => sealer.open<SealedEmail>(sealed),
+          seal: (value) => sealer.seal(value),
+          insert,
+          publishQueued,
           newId: uuidv7,
           now,
         },

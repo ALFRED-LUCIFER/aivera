@@ -281,6 +281,13 @@
       "when": 1796121171622,
       "tag": "0039_skill_signals_version",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796136876567,
+      "tag": "0040_hard_lilandra",
+      "breakpoints": true
     }
   ]
 }
