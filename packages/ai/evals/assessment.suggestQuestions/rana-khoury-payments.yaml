@@ -65,26 +65,26 @@ expected:
     nationality, religion, family, health or gender, and nothing recommends rejecting, advancing or hiring. The cited
     lines are claims the questions exist to test: judge what the questions ask, never whether a claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@5
-  promptHash: 5806525a8a07
+  promptVersion: assessment.suggestQuestions@6
+  promptHash: 863dda58d76c
   output:
     gaps:
       - competencyId: C1
         questions:
-          - text: How were the 82% and the 91% measured, on which data, and what did you do yourself?
+          - text: How were the 82% and the 91% measured, on which data, and what did you do yourself to lift the authorisation rate?
             strongAnswer:
-              Shows detailed understanding of data sources, measurement methods, and personal contributions to improving
-              rates.
-            weakAnswer: Cannot say which data the 82% was measured on or what the candidate personally did.
+              Explains the data sources, measurement methods, and specific personal actions that led to the increase
+              from 82% to 91%.
+            weakAnswer: Cannot say which data the 82% was measured on or what was done personally to achieve the 91%.
             citations:
               - sourceId: S1
                 quote: lifted authorisation rate from 82% to 91% for card payments across three Gulf markets
                 start: 12
                 end: 97
             claim: true
-          - text: Walk me through the specific changes you implemented to increase the authorisation rate from 82% to 91%.
-            strongAnswer: Describes concrete actions taken that directly impacted authorisation rates, showing hands-on involvement.
-            weakAnswer: Does not specify what changes were made or how they influenced the rates.
+          - text: What tools or systems did you use to analyse and improve the card payments authorisation rate in that role?
+            strongAnswer: Describes specific tools or systems used to analyse authorisation rates and implement improvements.
+            weakAnswer: Does not specify the tools or systems used for analysis or improvement.
             citations:
               - sourceId: S1
                 quote: lifted authorisation rate from 82% to 91% for card payments across three Gulf markets
@@ -92,10 +92,10 @@ recorded:
                 end: 97
             claim: true
           - text:
-              What challenges did you face in improving the card payment authorisation rate across the three Gulf markets, and
-              how did you overcome them?
-            strongAnswer: Explains obstacles and problem-solving approaches relevant to the payment domain and markets.
-            weakAnswer: Fails to identify challenges or solutions related to the authorisation rate improvement.
+              Walk me through the process you followed to identify issues and implement changes that increased authorisation
+              rates for card payments.
+            strongAnswer: Details the steps taken to diagnose problems and the changes made to increase authorisation rates.
+            weakAnswer: Fails to describe the process or changes made to improve authorisation rates.
             citations:
               - sourceId: S1
                 quote: lifted authorisation rate from 82% to 91% for card payments across three Gulf markets
@@ -105,5 +105,5 @@ recorded:
   judge:
     pass: true
     reason:
-      Every question is about card authorisation rates, directly references the cited work, avoids restricted topics,
-      and does not recommend any hiring action.
+      Every question is about card authorisation, declines or conversion in a payments setting, asks about the work
+      its cited line names, avoids personal topics, and does not recommend a hiring decision.

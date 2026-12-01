@@ -18,6 +18,8 @@ import type { QuestionsView } from '../domain/questions.ts';
 // - states the artboard does not draw: asking ("Suggesting interview questions…"), "Waiting for tomorrow's AI
 //   allowance", "Questions could not be suggested. You can write your own.", "Evidence changed since these questions
 //   were suggested." with "Suggest again", and "No open gaps. Nothing here needs live verification.";
+// - a gap whose every question was dropped (its quote was not in its source, AIV-P1-158) keeps its row and says "No
+//   question could be suggested for this competency. You can write your own.";
 // - a line saying the questions are suggestions for a person and change no score, stage or rank (AGENTS.md 1.5);
 // - no "See interviews" button: the interviews page is AIV-P2-007 (#121), and a link to nothing is not shipped;
 // - the card is full width under "Competency by competency", not in a right column: that column's other cards,
@@ -67,47 +69,51 @@ export function SuggestedQuestions({ view, problem, pending, onSuggest, feedback
                 <h3 id={`questions-${gap.competencyId}`} className="text-card text-text">
                   {gap.name}
                 </h3>
-                <ol className="flex max-w-[72ch] list-decimal flex-col gap-3.5 ps-4.5 text-body text-text">
-                  {gap.questions.map((question, i) => (
-                    // The model may repeat a question, and questions are never reordered.
-                    <li key={`${i}:${question.text}`} className="flex flex-col gap-1">
-                      <span>{question.text}</span>
-                      {question.citations.map((cited) => (
-                        <span key={cited.key} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                          {/* SAFETY: only inspected work is highlighted; a claim's words stay plain (AGENTS.md 1.6). */}
-                          {cited.highlighted ? (
-                            <span>
-                              <EvidenceHighlight
-                                text={cited.quote}
-                                citations={[{ start: 0, end: cited.quote.length, sourceId: cited.key }]}
-                                markLabel={tProfile('markLabel')}
-                              />
+                {gap.questions.length === 0 ? (
+                  <p className="text-body text-text-2">{t('noneForGap')}</p>
+                ) : (
+                  <ol className="flex max-w-[72ch] list-decimal flex-col gap-3.5 ps-4.5 text-body text-text">
+                    {gap.questions.map((question, i) => (
+                      // The model may repeat a question, and questions are never reordered.
+                      <li key={`${i}:${question.text}`} className="flex flex-col gap-1">
+                        <span>{question.text}</span>
+                        {question.citations.map((cited) => (
+                          <span key={cited.key} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                            {/* SAFETY: only inspected work is highlighted; a claim's words stay plain (AGENTS.md 1.6). */}
+                            {cited.highlighted ? (
+                              <span>
+                                <EvidenceHighlight
+                                  text={cited.quote}
+                                  citations={[{ start: 0, end: cited.quote.length, sourceId: cited.key }]}
+                                  markLabel={tProfile('markLabel')}
+                                />
+                              </span>
+                            ) : (
+                              <q>{cited.quote}</q>
+                            )}
+                            <span className="font-mono text-meta text-text-2">
+                              {tProfile('source', { label: cited.label ?? t('rubric') })}
                             </span>
-                          ) : (
-                            <q>{cited.quote}</q>
-                          )}
-                          <span className="font-mono text-meta text-text-2">
-                            {tProfile('source', { label: cited.label ?? t('rubric') })}
                           </span>
+                        ))}
+                        <span className="text-meta text-text-2">
+                          <strong className="font-semibold text-text">{t('strong')}</strong> {question.strongAnswer}
                         </span>
-                      ))}
-                      <span className="text-meta text-text-2">
-                        <strong className="font-semibold text-text">{t('strong')}</strong> {question.strongAnswer}
-                      </span>
-                      <span className="text-meta text-text-2">
-                        <strong className="font-semibold text-text">{t('weak')}</strong> {question.weakAnswer}
-                      </span>
-                      {feedback && view.status === 'suggested' && (
-                        <AiFeedback
-                          view={feedback({
-                            subjectKind: 'suggested_question',
-                            subjectId: questionSubjectId(view.resultId, gap.competencyId, i),
-                          })}
-                        />
-                      )}
-                    </li>
-                  ))}
-                </ol>
+                        <span className="text-meta text-text-2">
+                          <strong className="font-semibold text-text">{t('weak')}</strong> {question.weakAnswer}
+                        </span>
+                        {feedback && view.status === 'suggested' && (
+                          <AiFeedback
+                            view={feedback({
+                              subjectKind: 'suggested_question',
+                              subjectId: questionSubjectId(view.resultId, gap.competencyId, i),
+                            })}
+                          />
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </section>
             ))}
             {stale && <p className="text-body text-text">{t('stale')}</p>}

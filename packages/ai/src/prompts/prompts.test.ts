@@ -4,7 +4,13 @@ import type { z } from 'zod';
 import { assistantAnswerSchema } from './assistant.answer.ts';
 import { compareTradeoffsSchema } from './assessment.compareTradeoffs.ts';
 import { explainRankingSchema } from './assessment.explainRanking.ts';
-import { asksProtectedTrait, suggestQuestionsSchema } from './assessment.suggestQuestions.ts';
+import {
+  asksProtectedTrait,
+  SUGGEST_QUESTIONS_SYSTEM,
+  SUGGEST_QUESTIONS_VERSION,
+  suggestQuestionsRequest,
+  suggestQuestionsSchema,
+} from './assessment.suggestQuestions.ts';
 import { checkOutput, SchemaMismatch, schemaRules } from '../citations.ts';
 import { compareExcerptsSchema } from './evidence.compareExcerpts.ts';
 import {
@@ -185,6 +191,66 @@ const rulesOf = (first: object, competencyId = 'C1') => {
   });
   return parsed.success ? [] : schemaRules(parsed.error.issues);
 };
+
+/** A question citing `quote` of S1 (AIV-P1-158). */
+const askCiting = (quote: string) => ({
+  text: 'How did you write them?',
+  strongAnswer: 'Names the suite.',
+  weakAnswer: 'Cannot name it.',
+  citations: [{ sourceId: 'S1', quote }],
+});
+// AIV-P1-158: questions probe the cited line's own words, name no organisation, and one bad quote drops one question.
+describe('assessment.suggestQuestions@6 (AIV-P1-158)', () => {
+  it("asks about the cited line, never the gap's meaning or an organisation, and quotes within one line", () => {
+    expect(SUGGEST_QUESTIONS_VERSION).toBe('assessment.suggestQuestions@6');
+    expect(SUGGEST_QUESTIONS_SYSTEM).toContain('uses at least one of those');
+    expect(SUGGEST_QUESTIONS_SYSTEM).toContain('It never copies a phrase from the gap\'s "What the job needs"');
+    expect(SUGGEST_QUESTIONS_SYSTEM).toContain('never holds one');
+    expect(SUGGEST_QUESTIONS_SYSTEM).toContain('quote the part on one line only');
+  });
+
+  // SAFETY: mutation check: set dropInvalidCitations false in suggestQuestionsRequest -> this test failed
+  it('drops a question whose quote was joined around another line and keeps the gap with its other question', () => {
+    const cv = { id: 'cv-1', kind: 'cv' as const, text: 'Wrote Postman collections\nEDUCATION\nand ran them in CI.' };
+    const request = suggestQuestionsRequest(
+      { title: 'QA Automation Engineer', domainPack: null },
+      [
+        {
+          id: 'C1',
+          name: 'CI',
+          meaning: 'Tests in CI.',
+          levelNeeded: 3,
+          provenLevel: 0,
+          claimedLevel: 3,
+          sources: [{ id: 'cv-1', evidence: 'supporting, claim' }],
+        },
+      ],
+      [cv],
+    );
+    let dropped = 0;
+    const out = checkOutput(
+      request.task,
+      JSON.stringify({
+        gaps: [
+          {
+            competencyId: 'C1',
+            questions: [
+              askCiting('Wrote Postman collections and ran them in CI'),
+              askCiting('Wrote Postman collections'),
+            ],
+          },
+        ],
+      }),
+      request.schema,
+      [cv],
+      request.dropInvalidCitations ? () => dropped++ : undefined,
+    );
+    expect([out.gaps[0]?.questions.map((q) => q.citations[0]?.quote), dropped]).toEqual([
+      ['Wrote Postman collections'],
+      1,
+    ]);
+  });
+});
 
 describe('assessment.suggestQuestions schema (AIV-P1-113)', () => {
   it('accepts an open question of 30 words with notes of 25', () => {

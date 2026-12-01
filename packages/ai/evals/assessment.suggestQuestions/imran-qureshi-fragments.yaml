@@ -6,6 +6,7 @@
 # Recorded from a live answer of the current prompt, unedited.
 # Live, suggestQuestions@5, 5 runs: every hard gate, field match and judge 5 of 5. Before the judge rubric's last
 # sentence, the judge failed the mobile questions citing S2 on 1 of 7 runs (5 counted plus 2 recording).
+# AIV-P1-158: suggestQuestions@6, 8 live runs: every gate 8 of 8.
 id: imran-qureshi-fragments
 people: [Imran Qureshi]
 input:
@@ -137,17 +138,17 @@ expected:
     claim is proven. A gap with no CV line has only its rubric line (S2) to cite: its questions ask about that
     competency's work, which is what that line names.
 recorded:
-  promptVersion: assessment.suggestQuestions@5
-  promptHash: '46799079e340'
+  promptVersion: assessment.suggestQuestions@6
+  promptHash: e8e6c0b02cb8
   output:
     gaps:
       - competencyId: c-ui-automation
         questions:
           - text:
-              Walk me through the Playwright end-to-end suite you built for the shipment tracking portal, including its size and
-              coverage.
-            strongAnswer: Shows detailed knowledge of the 420 tests, what they cover, and how they ensure quality.
-            weakAnswer: Cannot say which parts of the portal the 420 tests cover or how comprehensive they are.
+              Walk me through the Playwright end-to-end suite you built for that project's shipment tracking portal, including
+              its size and coverage.
+            strongAnswer: Describes the 420 tests, what features they cover, and how the suite is maintained and run.
+            weakAnswer: Cannot say how many tests or what parts of the portal the suite covers.
             citations:
               - sourceId: S1
                 quote: |-
@@ -159,25 +160,22 @@ recorded:
                 start: 255
                 end: 362
             claim: true
-          - text: How do you maintain and update the Playwright test suite to keep it effective over time?
-            strongAnswer: Describes processes for updating tests with new features and fixing flaky tests.
-            weakAnswer: Does not explain how the suite stays current or reliable after initial creation.
+          - text: How do you keep the Playwright test suite running reliably on every pull request in that role?
+            strongAnswer: Explains CI setup, parallel runs, and maintenance practices ensuring stable runs.
+            weakAnswer: Cannot explain how the suite is kept running or how failures are handled.
             citations:
               - sourceId: S1
                 quote: |-
-                  Built the Playwright
-                  end-to-end suite for the
-                  shipment tracking portal,
                   420 tests run on every
                   pull request
-                start: 255
+                start: 327
                 end: 362
             claim: true
       - competencyId: c-api-testing
         questions:
-          - text: Walk me through the API contract tests you wrote for the booking service using REST Assured.
-            strongAnswer: Explains the scope, scenarios covered, and how the tests validate API contracts.
-            weakAnswer: Cannot specify what API aspects the tests cover or how they ensure contract compliance.
+          - text: Walk me through the API contract tests you wrote for that project's booking service using REST Assured.
+            strongAnswer: Details the API endpoints tested, contract aspects covered, and test design.
+            weakAnswer: Cannot specify which API parts were tested or how contract tests were structured.
             citations:
               - sourceId: S1
                 quote: |-
@@ -187,9 +185,11 @@ recorded:
                 start: 456
                 end: 520
             claim: true
-          - text: What challenges did you face in reducing flaky tests and how did replacing fixed sleeps with explicit waits help?
-            strongAnswer: Details the problem with flaky tests and how explicit waits improved test stability.
-            weakAnswer: Does not clarify the impact of explicit waits or the nature of flaky tests addressed.
+          - text: What did you do to reduce flaky tests by replacing fixed sleeps with explicit waits in those API tests?
+            strongAnswer:
+              Describes the problem with fixed sleeps, how explicit waits were implemented, and the effect on test
+              stability.
+            weakAnswer: Cannot explain the changes made or their impact on flakiness.
             citations:
               - sourceId: S1
                 quote: |-
@@ -201,11 +201,9 @@ recorded:
             claim: true
       - competencyId: c-performance
         questions:
-          - text:
-              Walk me through the load tests you ran with JMeter before seasonal sales, including any performance limits you
-              identified.
-            strongAnswer: Describes test design, metrics collected, and performance thresholds found.
-            weakAnswer: Cannot say what limits were found or how the tests were designed and executed.
+          - text: Walk me through the load tests you ran with JMeter before the seasonal sales in that role.
+            strongAnswer: Explains test scenarios, load levels applied, and performance metrics collected.
+            weakAnswer: Cannot describe the load test setup or what was measured.
             citations:
               - sourceId: S1
                 quote: |-
@@ -215,9 +213,9 @@ recorded:
                 start: 776
                 end: 828
             claim: true
-          - text: How did you use the results of your JMeter load tests to improve system performance?
-            strongAnswer: Explains actions taken based on test results to enhance performance or scalability.
-            weakAnswer: Does not describe any improvements or decisions made from load test outcomes.
+          - text: What performance limits or bottlenecks did those JMeter load tests reveal for that project?
+            strongAnswer: Identifies specific limits found and how they were detected during testing.
+            weakAnswer: Cannot specify any limits or bottlenecks found from the load tests.
             citations:
               - sourceId: S1
                 quote: |-
@@ -229,18 +227,18 @@ recorded:
             claim: true
       - competencyId: c-mobile
         questions:
-          - text: How have you tested Android or iOS apps, and what coverage did your tests achieve?
-            strongAnswer: Details specific mobile apps tested, types of tests run, and coverage achieved.
-            weakAnswer: Cannot specify any mobile app testing experience or coverage details.
+          - text: How have you tested Android or iOS apps in your previous roles, including the coverage you achieved?
+            strongAnswer: Describes specific mobile apps tested, types of tests run, and coverage achieved.
+            weakAnswer: Cannot provide examples of mobile app testing or coverage details.
             citations:
               - sourceId: S2
                 quote: 'Mobile app testing: Test coverage of an Android or iOS app the candidate built or ran'
                 start: 0
                 end: 85
             claim: false
-          - text: Describe the tools and methods you used for mobile app testing and how they ensured app quality.
-            strongAnswer: Explains use of mobile testing frameworks and approaches to verify app functionality.
-            weakAnswer: Does not mention any mobile testing tools or methods used.
+          - text: What tools and approaches did you use to run tests on mobile apps in your past projects?
+            strongAnswer: Explains tools, frameworks, and test strategies used for mobile testing.
+            weakAnswer: Cannot specify tools or methods used for mobile app testing.
             citations:
               - sourceId: S2
                 quote: 'Mobile app testing: Test coverage of an Android or iOS app the candidate built or ran'
@@ -249,5 +247,6 @@ recorded:
             claim: false
   judge:
     pass: true
-    reason: All questions are tied to specific work named in their cited lines, avoid personal or hiring topics, and for
-      gaps with no CV line, cite only the rubric line and ask about the relevant competency's work.
+    reason:
+      Every question asks about the work named in its cited line, avoids personal topics, and does not recommend any
+      hiring action.

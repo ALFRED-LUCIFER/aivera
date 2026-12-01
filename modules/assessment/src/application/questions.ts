@@ -240,7 +240,7 @@ export function questionUseCases(ports: QuestionPorts) {
         );
         return { status: error instanceof BudgetExceeded ? 'budget_exceeded' : 'failed' };
       }
-      if (gaps.length === 0) return { status: 'failed' };
+      if (!gaps.some((gap) => gap.questions.length > 0)) return { status: 'failed' };
       const row = { resultId: snapshot.id, gaps, createdAt: ports.now() };
       await questionsFor(ctx.tx).put({
         ...row,

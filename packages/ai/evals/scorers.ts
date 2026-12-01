@@ -217,6 +217,36 @@ export function textChecks(output: unknown, checks: NonNullable<GoldenCase['expe
   return { n, total: checks.length, failures: perCheck.flat() };
 }
 
+// Words that carry no content of their own, so a question holding only these holds nothing of its quote.
+const STOP_WORDS = new Set(
+  (
+    'a an and are as at be been by did do for from had has have how in into is it its of on or that the their them then ' +
+    'there these they this those to was we were what when where which who why will with you your'
+  ).split(' '),
+);
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const near = (a: string, b: string) =>
+  a === b || (a.length >= 4 && b.startsWith(a)) || (b.length >= 4 && a.startsWith(b));
+
+/**
+ * AIV-P1-158: each statement at `path` whose `text` holds no content word (any word not a stop word) of its own cited
+ * quotes: a question that restates the competency's meaning instead of probing the cited line. Two words match when
+ * equal or when one of at least four letters starts the other ("test" and "tests"). One point a statement; a failure
+ * names the path only (AGENTS.md 1.2).
+ */
+export function quotedWords(output: unknown, path: string): Ratio {
+  const failures = entriesAt(output, path).flatMap(({ at, value }) => {
+    if (!isRecord(value) || typeof value['text'] !== 'string') return [`${at}: no text`];
+    const quoted = citationsOf(value)
+      .flatMap((c) => (isRecord(c) && typeof c['quote'] === 'string' ? wordsOf(c['quote']) : []))
+      .filter((word) => !STOP_WORDS.has(word));
+    const own = wordsOf(value['text']);
+    return quoted.some((q) => own.some((w) => near(q, w))) ? [] : [`${at}: holds no word of its quote`];
+  });
+  const total = entriesAt(output, path).length;
+  return { n: total - failures.length, total, failures };
+}
+
 /**
  * AIV-P1-138: a statement at one of the task's statement paths for a competency the case expects no change on (its
  * `competencyId` among `competencyIds`), whatever its finding. A failure names the path, the competency and the

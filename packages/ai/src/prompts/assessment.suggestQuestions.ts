@@ -15,7 +15,11 @@ import { matchesFolded } from '../fold.ts';
 // them. @5 asks for the few words the question tests, from one line, as evidence.mapToCompetency does.
 // shortcut: "at most 12 words, from a single line" is advice the model may break (a recorded quote has 14);
 // nothing enforces it. Enforce it in the schema if long excerpts hurt the interview guide.
-export const SUGGEST_QUESTIONS_VERSION = 'assessment.suggestQuestions@5';
+// AIV-P1-158: on real CVs, which state few figures, @5 restated each competency's meaning as the question, so every
+// candidate got nearly the same set, and some questions named an employer or a client; on a two-column CV it joined a
+// sentence around the other column's line. @6 asks about the cited line's own words, names no organisation and quotes
+// within one line.
+export const SUGGEST_QUESTIONS_VERSION = 'assessment.suggestQuestions@6';
 
 export const MAX_QUESTION_WORDS = 30;
 export const MAX_NOTE_WORDS = 25;
@@ -30,14 +34,26 @@ export const SUGGEST_QUESTIONS_SYSTEM = [
   '"Describe" or "Tell me about", never one a yes or a no answers, specific to this job, its domain pack and the cited',
   'evidence, never a generic interview question. When a line you cite states figures (a percentage, a count, a',
   'rate), the first question on it writes each of them exactly as the line does: a line that cut errors "from 9% to',
-  '4%" gives "How were the 9% and the 4% measured, on which data, and what did you do yourself?".',
+  '4%" gives "How were the 9% and the 4% measured, on which data, and what did you do yourself?". When it states no',
+  'figure, each question still asks about the tool, task or system the line names and uses at least one of those',
+  'words, but never copies the whole line. It never copies a phrase from the gap\'s "What the job needs", which is not',
+  'what this candidate did: every question of a gap asks about the cited line, the second as much as the first.',
+  // AIV-P1-158: the organisation rule awaits the owner's decision (#656); proposed no, an organisation is a prestige proxy.
+  // shortcut: a client named inside a system's name ("the Palmgate Clinics appointments API") was still named in 5 of 5
+  // live runs on gpt-main; nothing in code catches it, the recruiter reads it. Revisit with a stronger model or a check.
+  'The name of an employer, client, school or other organisation is never a tool, task or system: a question or a note',
+  'never holds one, even where the cited line puts it in a system\'s name, and says "that client", "that role", "that',
+  'project" or "that team" instead. A line "Wrote tests for the Example Bank payments API" gives "Walk me through the',
+  'tests you wrote for that client\'s payments API".',
   `strongAnswer, at most ${MAX_NOTE_WORDS} words on what a strong answer shows about the cited evidence; weakAnswer, at most ${MAX_NOTE_WORDS} words`,
   'naming what a weak answer leaves out about it ("Cannot say which data the 9% was measured on"). A note names only',
   "that thing (how a figure was measured, the data or questions behind it, the system, the candidate's own part) and",
   "never describes the answer's manner: no note calls an answer vague, general, generic or lacking detail.",
   'citations, quoting the words of a source listed under that gap\'s "Cite only" that the question tests: the few',
   'words or numbers it rests on (at most 12 words), from a single line of the source, copied as one unbroken run',
-  'exactly as written, never shortened with "..." and never joined from separate lines.',
+  'exactly as written, never shortened with "..." and never joined from separate lines. A CV read from a page in two',
+  'columns puts lines of the other column (a skill, a heading, a date) between the parts of one sentence: quote the',
+  'part on one line only, never the words before and after such a line together.',
   'A source listed under "Notes to aim the questions" says what the evidence does not show and what would change it:',
   'use it to aim a question, but never cite it, not even beside another citation; quote the evidence the question',
   'tests instead.',
@@ -147,7 +163,10 @@ export type QuestionGapInput = {
 /**
  * The whole request but its workspace and identifiers, so the assessment module and the eval runner send the same
  * thing. The job and the rubric are the workspace's own text; everything about the candidate goes in `sources`,
- * wrapped as untrusted and with the candidate's identifiers replaced (AIV-P1-070, ADR-006 point 7).
+ * wrapped as untrusted and with the candidate's identifiers replaced (AIV-P1-070, ADR-006 point 7). A question whose
+ * quote is not in its source is dropped, never re-quoted, and the gap's other questions kept (`dropInvalidCitations`,
+ * AIV-P1-158: on a two-column CV one joined quote refused the whole set about 1 run in 5); a schema error still rejects
+ * the whole answer.
  */
 export const suggestQuestionsRequest = (
   job: { title: string; domainPack: string | null },
@@ -172,8 +191,10 @@ export const suggestQuestionsRequest = (
       'Gaps:',
       ...gaps.map(
         (g) =>
-          `- ${g.id}: ${g.name}. Meaning: ${g.meaning} Level the job needs: ${g.levelNeeded} of 5; shown by inspected work: ${g.provenLevel}; claimed: ${g.claimedLevel}. Cite only: ${list(g.sources.filter((s) => !s.notes))}.${notesOf(g)}`,
+          `- ${g.id}: ${g.name}. What the job needs (aims the questions, never copied into one): ${g.meaning} Level the job needs: ${g.levelNeeded} of 5; shown by inspected work: ${g.provenLevel}; claimed: ${g.claimedLevel}. Cite only: ${list(g.sources.filter((s) => !s.notes))}.${notesOf(g)}`,
       ),
+      // AIV-P1-158 (awaiting the owner, #656): repeated after the gaps, where the system prompt's rule alone was missed live.
+      'Before you answer, replace every employer, client, school or other organisation named in a question or a note with "that client", "that role", "that project" or "that team".',
     ].join('\n'),
     schema: suggestQuestionsSchema(
       gaps.map((g) => ({
@@ -183,5 +204,6 @@ export const suggestQuestionsRequest = (
       })),
     ),
     sources,
+    dropInvalidCitations: true,
   };
 };
