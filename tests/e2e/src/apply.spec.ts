@@ -129,7 +129,7 @@ test('a name and a well-formed email are asked for, each with its own message', 
   await page.getByLabel('Email').fill('not-an-email');
   await send(page).click();
   await expect(page.getByText('Enter your full name.')).toBeVisible();
-  await expect(page.getByText('Enter an email address, like you@example.com.')).toBeVisible();
+  await expect(page.getByText('Enter an email address, like you@mail.example.')).toBeVisible();
   await expect(page.getByLabel('Full name')).toHaveAttribute('aria-invalid', 'true');
 });
 

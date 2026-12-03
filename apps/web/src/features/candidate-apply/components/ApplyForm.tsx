@@ -19,6 +19,8 @@ import { NAME_MAX } from '@credalent/candidates';
 // - no GitHub login field: the artboard has none, so a repository link is read by its address alone;
 // - error and failure lines (words in ink, never colour alone) are not drawn by the artboard;
 // - the sent state keeps the breadcrumb and heading but drops the lead, which describes the form it replaces;
+// - the email placeholder is "you@mail.example", not the artboard's @example.com (the ops console specs forbid that
+//   address in any page's messages);
 // - the heading uses the product type token (text-title), not the artboard's 32 px;
 // - the sent copy names the job's own competency count in words (the artboard says "six"); a signed-in candidate's email is
 //   the verified one and is read-only.

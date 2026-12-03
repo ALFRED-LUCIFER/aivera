@@ -193,7 +193,7 @@
       "about": "1. About you",
       "fullName": "Full name",
       "email": "Email",
-      "emailPlaceholder": "you@example.com",
+      "emailPlaceholder": "you@mail.example",
       "location": "Where you are based",
       "locationPlaceholder": "City, country",
       "cv": "2. Your CV",
@@ -212,7 +212,7 @@
       "cancel": "Cancel",
       "errors": {
         "fullNameRequired": "Enter your full name.",
-        "emailInvalid": "Enter an email address, like you@example.com.",
+        "emailInvalid": "Enter an email address, like you@mail.example.",
         "linkInvalid": "Enter a web link, like https://example.com.",
         "consentRequired": "Tick the box to agree before you send.",
         "alreadyApplied": "You have already applied. Add work to your application from My applications.",
