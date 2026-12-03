@@ -151,6 +151,8 @@ const OUTBOXES = [
   'interviews',
   'decisions',
   ...(fileReading ? ['files'] : []),
+  // Last, so a fault in one schema never holds back the recruiter outboxes above it.
+  'candidate_accounts',
 ];
 // Evidence mapping (AIV-P1-027) consumes evidence and rubric changes when the worker has a model and the evidence queue
 // has its consumer (the GitHub App or file reading, below), and its EvidenceMapped.v1 is scored on `assessment`;
@@ -161,6 +163,10 @@ const catalogueEval = model && env.CATALOGUE_EVAL === 'on';
 const QUEUES: Record<string, string> = {
   // Nothing handles a new person yet: completed on arrival by `acknowledgeUnhandled`, its row kept in candidates.outbox.
   [PersonCreatedV1.type]: UNHANDLED_QUEUE,
+  // shortcut: nothing consumes a withdrawn consent yet (applying is AIV-P3-008, erasure AIV-P3-014), so it is completed
+  // on arrival; its row stays in candidate_accounts.outbox. Those tickets map it to their queue.
+  // The type is a literal: the worker is a recruiter app and may not import candidate-accounts (ADR-009).
+  'ConsentWithdrawn.v1': UNHANDLED_QUEUE,
   [RubricApprovedV1.type]: mapping ? EVIDENCE_QUEUE : ASSESSMENT_QUEUE,
   [EvidenceRecordedV1.type]: mapping ? EVIDENCE_QUEUE : ASSESSMENT_QUEUE,
   [EvidenceMappingRequestedV1.type]: EVIDENCE_QUEUE,

@@ -36,6 +36,12 @@ export type Ports = {
   storeFor(tx: Tx): AccountStore;
   /** Runs `work` in a transaction scoped to the account (`withCandidateAccount`). */
   inAccount<T>(accountId: string, work: (tx: Tx) => Promise<T>): Promise<T>;
+  /** Writes `ConsentWithdrawn.v1` to the outbox in `tx`, so it commits only with the withdrawal (AIV-P0-014). */
+  publishConsentWithdrawn(
+    tx: Tx,
+    consent: { id: string; workspaceId: string; jobId: string },
+    withdrawnAt: Date,
+  ): Promise<void>;
   newId(): string;
   now(): Date;
 };
@@ -55,7 +61,7 @@ export type LinkToWorkspaceInput = {
   reason: LinkReason;
 };
 
-export function accountsUseCases({ storeFor, inAccount, newId, now }: Ports) {
+export function accountsUseCases({ storeFor, inAccount, publishConsentWithdrawn, newId, now }: Ports) {
   async function getMyAccount(ctx: CandidateAccountContext): Promise<Account> {
     const account = await storeFor(ctx.tx).getAccount(ctx.accountId);
     if (!account) throw new Error('candidate account missing inside withAccount');
@@ -102,8 +108,13 @@ export function accountsUseCases({ storeFor, inAccount, newId, now }: Ports) {
       if (!consent) throw new CandidateAccountError('consent_not_found');
       const withdrawnAt = withdrawalAt(consent, now());
       await store.setWithdrawn(ctx.accountId, consentId, withdrawnAt);
-      // shortcut: application.consent_withdrawn is not published; write it to the outbox here, in ctx.tx, once
-      // AIV-P0-014 lands (opaque workspace, job and consent ids only).
+      // A consent with no workspace (a CV check) reaches none, so there is nobody to tell.
+      if (consent.workspaceId && consent.jobId)
+        await publishConsentWithdrawn(
+          ctx.tx,
+          { id: consent.id, workspaceId: consent.workspaceId, jobId: consent.jobId },
+          withdrawnAt,
+        );
       return { ...consent, withdrawnAt };
     },
 
