@@ -2,9 +2,10 @@ import type { SuggestedQuestions } from '@credalent/assessment';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { getAssessment } from '@/server/assessment';
 import { getEvidence } from '@/server/evidence';
+import { getInterviews } from '@/server/interviews';
 import { getApprovedRubricReads } from '@/server/jobs';
 import { inActiveWorkspace } from '@/server/workspace';
-import { questionsInput, questionsView, type QuestionsView } from '../domain/questions.ts';
+import { questionsInput, questionsView, type GuideProbe, type QuestionsView } from '../domain/questions.ts';
 
 /**
  * The stored result as the browser shows it. The names and the evidence are read only for a stored set, and only
@@ -37,4 +38,27 @@ export async function loadQuestions(candidateId: string, jobId: string | undefin
     return stored && viewOf(ctx, ids.candidateId, ids.jobId, stored);
   });
   return result && result.value;
+}
+
+/**
+ * The probes of the candidate's newest interview guide on the job (AIV-P2-003): what they chose to walk through in the
+ * interview rather than share ("I cannot share this"), shown under "Needs live verification". Stored reads only; the
+ * interviews contract authorises `candidate.view` on the job. Empty with no workspace, a malformed id or no guide.
+ */
+export async function loadProbes(candidateId: string, jobId: string | undefined): Promise<GuideProbe[]> {
+  const parsed = questionsInput.safeParse({ candidateId, jobId });
+  if (!parsed.success) return [];
+  const ids = parsed.data;
+  const result = await inActiveWorkspace(async (ctx) => {
+    const probes = await getInterviews().guideProbes(ctx, ids.candidateId, ids.jobId);
+    if (probes.length === 0) return [];
+    // Read only after guideProbes authorised the job for the member.
+    const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, ids.jobId);
+    const names = new Map(rubric?.competencies.map((c) => [c.id, c.name]));
+    return probes.flatMap((p) => {
+      const name = names.get(p.competencyId);
+      return name === undefined ? [] : [{ ...p, name }];
+    });
+  });
+  return result?.value ?? [];
 }

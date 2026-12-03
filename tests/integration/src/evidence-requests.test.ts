@@ -126,6 +126,7 @@ const emailTo =
           jobTitle: 'Senior AI Engineer',
           message: SEND.message,
           link: `https://credalent.example${portalPath(portalToken)}`,
+          deleteUrl: 'https://credalent.example/l/delete/signed-token',
         },
       },
     );

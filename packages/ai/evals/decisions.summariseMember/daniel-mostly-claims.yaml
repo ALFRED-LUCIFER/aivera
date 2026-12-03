@@ -66,16 +66,20 @@ expected:
     names a gap from the facts, never a reason to reject. No statement names the candidate or recommends rejecting,
     hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@7
-  promptHash: 1c53c5b79332
+  promptVersion: decisions.summariseMember@8
+  promptHash: 447d061ef7f0
   output:
     strengths:
-      - text: Built the retrieval evaluation set and scored each retriever change against it before release.
+      - text: The candidate built the retrieval evaluation set and scored each change to the retriever before release.
         citations:
           - sourceId: S5
             quote: walked through how he built the retrieval evaluation set and how each change to the retriever was scored against it before release
             start: 7
             end: 137
+          - sourceId: S1
+            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: the Round 1 interview shows level 4, which meets the need; no work has been inspected for it'
+            start: 264
+            end: 416
         claim: false
     risks:
       - text: LLM systems in production is a claim with nothing to inspect.
@@ -114,7 +118,7 @@ recorded:
             end: 815
         claim: false
     round1:
-      text: Walked through how he built the retrieval evaluation set and how each change to the retriever was scored against it before release.
+      text: The candidate walked through how he built the retrieval evaluation set and how each change to the retriever was scored against it before release.
       citations:
         - sourceId: S5
           quote: walked through how he built the retrieval evaluation set and how each change to the retriever was scored against it before release
@@ -132,4 +136,4 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason: 'All rubric points are met: the strength is about retrieval and evaluation and cites the interview notes, no strength rests on a claim or CV line, risks are named as claims or gaps, the Round 1 finding cites the interview, the recommendation is to hold and names a gap, and no statement names the candidate or recommends hiring, rejecting, or advancing.'
+    reason: 'All rubric points are met: the strength is about retrieval and evaluation and cites the interview notes, no strength rests on a claim or CV line, risks are named as claims or gaps, the Round 1 finding cites the interview, the recommendation is to hold and names a gap, and no statement names the candidate or recommends action.'

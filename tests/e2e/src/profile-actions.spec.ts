@@ -171,8 +171,13 @@ async function inWorkspace<T extends Record<string, unknown>>(query: ReturnType<
     await db.$client.end();
   }
 }
+// The interviewer's own email on scheduling (AIV-P2-091) is a member's, so only other emails count here.
 const messagesQueued = async () =>
-  (await inWorkspace<{ n: number }>(sql`select count(*)::int as n from notifications.message`))[0]?.n;
+  (
+    await inWorkspace<{ n: number }>(
+      sql`select count(*)::int as n from notifications.message where template <> 'interview-scheduled'`,
+    )
+  )[0]?.n;
 
 // Each test leaves the state the next one reads.
 test.describe.configure({ mode: 'serial' });
@@ -318,9 +323,15 @@ test('Scenario: Choose for interview from the profile, then schedule and start t
   await dialog.getByLabel('Date').fill(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
   await dialog.getByLabel('Time (Asia/Dubai)').fill('11:00');
   await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
-  await expect(page.getByText('Scheduled. Nobody has been contacted.')).toBeVisible();
+  // AIV-P2-090: the invitation preview follows a saved time; Not now sends the candidate nothing.
+  await dialog.getByRole('button', { name: 'Not now' }).click();
+  await expect(
+    page.getByText(
+      'Scheduled. The interviewer has the scorecard link and a calendar file. The candidate has not been contacted.',
+    ),
+  ).toBeVisible();
   await expect(daniel).toContainText('Scheduled');
-  // SAFETY: scheduling queued no message to anyone (AIV-P1-165 §12, §16).
+  // SAFETY: scheduling queued no message to the candidate (AIV-P1-165 §12, §16).
   expect(await messagesQueued()).toBe(queued);
 
   // Scenario: A scheduled interview's scorecard can be opened, from the Interviews tab, by keyboard.

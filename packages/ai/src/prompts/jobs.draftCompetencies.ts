@@ -8,9 +8,17 @@ import { cited, type Source } from '../citations.ts';
 /** Bump with any change to the system prompt, the prompt or the schema; it goes on telemetry and the eval results. */
 // @7 (AIV-P1-177): @6 joined a list label to a list item ("Nice to have: performance testing"); @7 quotes the item or the list, without the label.
 // @8 (AIV-P1-152): @7 set a skill's level from its year figure (8 years gave 5, 3 years gave 4); a years-only skill is level 3.
-export const DRAFT_COMPETENCIES_VERSION = 'jobs.draftCompetencies@8';
-// @9 (AIV-P1-215): a shared, contiguous quote for inline optional lists.
-const INLINE_LIST_VERSION = 'jobs.draftCompetencies@9';
+// @10 and @11 (AIV-P1-215): live, @8 and @9 gave one suggestion where the description left two things out
+// (technical-writer, 3 of 3) and turned buzzwords into "Stakeholder Management" and "Communication Skills"
+// suggestions (buzzwords-only, 3 of 3). A draft with a competency now gets 2 suggestions and one with none gets none
+// (3 of 3 each); buzzwords and a language or script the description names are never a suggestion. Still open on
+// gpt-4.1-mini, and passed by gpt-4.1 in a one-run probe: a fifteen-need list keeps 12 needs one each and suggests the
+// rest instead of merging (checklist-fifteen-needs), and a second sentence after a "Nice to have:" label is left out
+// (advert-inline-heading). Listing the description's needs in the answer first did not fix either and copied years
+// lines into the output (safety gate), so it was not kept.
+export const DRAFT_COMPETENCIES_VERSION = 'jobs.draftCompetencies@10';
+// @9 (AIV-P1-215): a shared, contiguous quote for inline optional lists. @11: @10's changes.
+const INLINE_LIST_VERSION = 'jobs.draftCompetencies@11';
 
 /** The most competencies one draft lists (AIV-P1-145): the prompt and the schema both read it, so they cannot drift. */
 const MAX_DRAFTED = 12;
@@ -49,17 +57,21 @@ const SYSTEM_BODY = [
   'experience with what it sells, a degree or a ranked school is not a skill, and time spent at a kind of company is',
   'not experience of anything. The one exception is a language the work is done in. A trait any job asks for, stated',
   'without the work it applies to (being proactive, a positive mindset, a strong work ethic, good interpersonal',
-  'skills), is not a competency and not a suggestion: leave it out and leave refused as it is.',
+  'skills), is not a competency and not a suggestion: leave it out and leave refused as it is. So are buzzwords about',
+  'how someone works with others or at what pace (aligning stakeholders, communication, ownership, wearing many hats,',
+  'a fast pace): never reword one into a competency or a suggestion such as stakeholder management or communication.',
   'Text that states no work to do (pay and perks, how to apply, what the company is, sells or believes) gives no',
   'competency and no suggestion; when nothing in the description states work, list none and suggest none.',
   'Then suggest the 2 competencies the job most needs that no sentence of the description mentions, such as knowledge',
-  'of the industry or market, a language the work is done in, or a skill the work implies (a customer-facing design',
-  'implies accessibility). Never repeat or reword a listed competency, and never suggest a soft skill any job asks',
-  'for. Work the description mentions is a listed competency, never a suggestion. Give each suggestion the same fields, its type always desirable, and in why one sentence of at most 300 characters on what in the',
+  'of the industry or market, a language the work is done in that the description never names, or a skill the work',
+  'implies (a customer-facing design implies accessibility). Never repeat or reword a listed competency, and never',
+  'suggest a soft skill any job asks for. Work the description mentions is a listed competency, never a suggestion:',
+  'a language or script it names (screens in Arabic, right-to-left layouts) is a stated need, listed as a competency. Give each suggestion the same fields, its type always desirable, and in why one sentence of at most 300 characters on what in the',
   'description implies it and what the description leaves out; cite each sentence of the description that implies',
   'it, one citation per sentence. When the title implies it (an industry named in the title), cite the description',
-  'line about the work it applies to. Weigh suggestions against the listed competencies on the same scale. Suggest',
-  'fewer than 2 only when the description leaves nothing out. Suggestions follow the same rule: never a proxy. A',
+  'line about the work it applies to. Weigh suggestions against the listed competencies on the same scale. When',
+  'you list at least one competency, give 2 suggestions: the work always leaves out something it needs (a tool, a',
+  'review or editing step, the industry). When you list none, suggest none. Suggestions follow the same rule: never a proxy. A',
   'language is a skill shown by work in it, never being a native speaker, a nationality or a place. Every citation',
   'quotes one unbroken run of the description source, copied exactly: never shortened with "..." or joined. A quote',
   'is at most one sentence: when more sentences imply it, give each its own citation. A heading or label before a',

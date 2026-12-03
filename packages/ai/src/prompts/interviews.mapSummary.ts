@@ -8,12 +8,11 @@ import { EDGE } from '../identifiers.ts';
 // every change runs the eval set (evals/interviews.mapSummary/). A finding is a proposal: the interviews module maps
 // it to a scorecard rating in code, a person chooses which fill the scorecard draft, and only the submitted scorecard
 // changes anything (AGENTS.md 1.5, AIV-P2-097).
-// shortcut: a transcript arrives as one text with speaker labels (AIV-P2-097), so no code knows who said a line: the
-// schema rejects a quote cut from a question, whoever asked it (`quotesAQuestion`), and the rest is the prompt's. On a
-// 60,000-character transcript gpt-4.1-mini (gpt-main) still gave a competency that only the interviewer's questions
-// name a finding citing them, on every live run of @6 (2 Dec 2026), so the whole analysis fails rather than credit a
-// question, and that case is not in the eval set yet. AIV-P2-101 (#756) part B: stored lines by role, and only the
-// finding resting on an interviewer's question dropped, then add the hour-long case.
+// A pasted transcript arrives as one text with speaker labels (AIV-P2-097), so no code knows who said a line: the
+// schema rejects a quote cut from a question, whoever asked it (`quotesAQuestion`). A transcript stored by speaker
+// (AIV-P2-099) is sent as numbered lines with their roles (`transcript: true`, MAP_TRANSCRIPT_VERSION): there the schema
+// does not reject a question's quote, and the interviews module drops only the finding resting on one, by the line's
+// role, and keeps the rest of the answer (AIV-P2-101 part B).
 
 // AIV-P1-137: @3 could quote the sentence beside the work its finding rests on, and a reason could name the work in
 // the competency's words ("evaluation of retrieval quality" for a comparison of answer quality); the eval checks both.
@@ -22,6 +21,11 @@ import { EDGE } from '../identifiers.ts';
 // prompt is context, never evidence, and an interviewer's note of what the candidate showed counts like a summary.
 /** Bump with any change to the system prompt, the prompt or the schema; it is stored with every proposal set. */
 export const MAP_SUMMARY_VERSION = 'interviews.mapSummary@6';
+/**
+ * The same task for a transcript stored by speaker (AIV-P2-101 part B): the system prompt with
+ * MAP_TRANSCRIPT_RULES added, and no `question_quoted` rule. A pasted summary still sends MAP_SUMMARY_VERSION.
+ */
+export const MAP_TRANSCRIPT_VERSION = 'interviews.mapSummary@7';
 
 export const MAX_REASON_WORDS = 40;
 
@@ -67,6 +71,16 @@ export const MAP_SUMMARY_SYSTEM = [
   'finding.',
   'A quote never contains a placeholder ([CANDIDATE], [PERSON], [EMAIL_1], [PHONE_1]).',
   'Never suggest rejecting, advancing or contacting anyone: a person decides.',
+].join(' ');
+
+/** What the model is told about a stored transcript's numbered lines, after MAP_SUMMARY_SYSTEM. */
+export const MAP_TRANSCRIPT_RULES = [
+  'This source is a stored transcript, one turn per line: "L12 [14:17] [CANDIDATE]: ..." is line 12, said 14 minutes',
+  '17 seconds into the call by the candidate; "[PERSON]:" lines are the interviewer\'s, "[UNCLEAR]:" lines have no',
+  'known speaker. Quote only the words after the colon of one line, never its number, time or speaker, and never',
+  'across two lines. An interviewer line holding a question mark is a question: never quote it and give no finding',
+  'from it, even when the candidate never answers it. A line the speech recognition garbled, whose words do not make',
+  'sense, gives no finding.',
 ].join(' ');
 
 const words = (text: string) => text.trim().split(/\s+/).length;
@@ -138,7 +152,11 @@ const rule = (reason: string) => ({ params: { reason } });
  * `sourceTexts` (`question_quoted`). `cited` makes the quote mandatory and the citation contract checks it is the
  * summary's own words. Azure strict mode needs every property present: nothing here is optional.
  */
-export const mapSummarySchema = (competencyIds: readonly string[], sourceTexts: readonly string[]) =>
+export const mapSummarySchema = (
+  competencyIds: readonly string[],
+  sourceTexts: readonly string[],
+  transcript = false,
+) =>
   z.object({
     findings: z
       .array(
@@ -161,7 +179,11 @@ export const mapSummarySchema = (competencyIds: readonly string[], sourceTexts: 
         )
           .refine((f) => f.citations.length <= 1, rule('one_excerpt'))
           .refine((f) => !f.citations.some((c) => isOffRubric(c.quote)), rule('off_rubric'))
-          .refine((f) => !f.citations.some((c) => quotesAQuestion(c.quote, sourceTexts)), rule('question_quoted')),
+          // A stored transcript's question is dropped by its line's role in the interviews module, not rejected here.
+          .refine(
+            (f) => transcript || !f.citations.some((c) => quotesAQuestion(c.quote, sourceTexts)),
+            rule('question_quoted'),
+          ),
       )
       .refine((fs) => new Set(fs.map((f) => f.competencyId)).size === fs.length, rule('competency_repeated'))
       .describe(
@@ -182,10 +204,14 @@ export type SummaryCompetencyInput = {
  * thing. The competencies are the workspace's own rubric text; the summary goes in `sources`, wrapped as untrusted and
  * with the candidate's and the interviewer's identifiers replaced (AIV-P1-070, ADR-006 point 7).
  */
-export const mapSummaryRequest = (competencies: readonly SummaryCompetencyInput[], sources: readonly Source[]) => ({
+export const mapSummaryRequest = (
+  competencies: readonly SummaryCompetencyInput[],
+  sources: readonly Source[],
+  transcript = false,
+) => ({
   task: 'interviews.mapSummary' as const,
-  promptVersion: MAP_SUMMARY_VERSION,
-  system: MAP_SUMMARY_SYSTEM,
+  promptVersion: transcript ? MAP_TRANSCRIPT_VERSION : MAP_SUMMARY_VERSION,
+  system: transcript ? `${MAP_SUMMARY_SYSTEM} ${MAP_TRANSCRIPT_RULES}` : MAP_SUMMARY_SYSTEM,
   prompt: [
     'Map the interview summary to the competencies below.',
     'Competencies:',
@@ -194,6 +220,7 @@ export const mapSummaryRequest = (competencies: readonly SummaryCompetencyInput[
   schema: mapSummarySchema(
     competencies.map((c) => c.id),
     sources.map((s) => s.text),
+    transcript,
   ),
   sources,
 });

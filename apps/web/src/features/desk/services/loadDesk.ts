@@ -7,7 +7,9 @@ import { getFiles } from '@/server/files';
 import { getJobs } from '@/server/jobs';
 import { getCandidates } from '@/server/people';
 import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
-import { approvalItems, toApproveItems, type AnsweredItem, type Desk } from '../domain/desk.ts';
+import { packHref } from '@/features/ranking/domain/pack.ts';
+import { getDecisions } from '@/server/decisions';
+import { approvalItems, toApproveItems, type AnsweredItem, type ClientLinkItem, type Desk } from '../domain/desk.ts';
 
 /**
  * The member's answered evidence requests whose answers have been read (AIV-P1-042), each with the candidate's name, the
@@ -43,6 +45,24 @@ async function answeredItems(ctx: WorkspaceContext): Promise<AnsweredItem[]> {
 }
 
 /**
+ * The member's own client links (AIV-P2-015): those the client answered ("Client decisions received"), and the active
+ * ones still waiting on the client, which leave "Waiting on others" once the client responds. The decisions module lists
+ * only links on jobs the member can see; the jobs module names each job.
+ */
+async function clientLinkItems(ctx: WorkspaceContext): Promise<Desk['clients']> {
+  const received: ClientLinkItem[] = [];
+  const waiting: ClientLinkItem[] = [];
+  for (const link of await getDecisions().listMyClientLinks(ctx)) {
+    if (!link.respondedAt && link.state !== 'active') continue;
+    const job = await getJobs().getJob(ctx, link.jobId);
+    if (!job) continue;
+    const item = { shareId: link.id, job: job.title, client: link.clientName, href: packHref(link.jobId, link.packId) };
+    (link.respondedAt ? received : waiting).push(item);
+  }
+  return { received, waiting };
+}
+
+/**
  * My desk: the rubrics waiting for your approval (AIV-P1-084, admins and recruiters only, ADR-014), your answered
  * evidence requests (AIV-P1-042, admins and recruiters only) and the rubric approvals waiting on others (AIV-P1-014)
  * through `listRubricApprovals`, which checks `job.list` and the member's job scope, with each hiring owner named by
@@ -55,11 +75,12 @@ export async function loadDesk(): Promise<Desk | null> {
       rows: await getJobs().listRubricApprovals(ctx),
       toApprove: sends ? toApproveItems(await getJobs().listRubricsToApprove(ctx)) : null,
       answered: sends ? await answeredItems(ctx) : null,
+      clients: await clientLinkItems(ctx),
       workspaceId: ctx.workspaceId,
     };
   });
   if (!result) return null;
-  const { rows, toApprove, answered, workspaceId } = result.value;
+  const { rows, toApprove, answered, clients, workspaceId } = result.value;
   const ownerIds = [...new Set(rows.flatMap((r) => r.hiringOwnerUserId ?? []))];
   const owners = new Map(
     await Promise.all(
@@ -70,5 +91,5 @@ export async function loadDesk(): Promise<Desk | null> {
       }),
     ),
   );
-  return { toApprove, answered, approvals: approvalItems(rows, owners) };
+  return { toApprove, answered, approvals: approvalItems(rows, owners), clients };
 }

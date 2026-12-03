@@ -18,27 +18,24 @@ expected:
       - Logistics operations
       - Customer communication
 recorded:
-  promptVersion: jobs.draftCompetencies@8
-  promptHash: 9fdc5add454f
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: 71f67d061f08
   output:
     competencies:
-      - name: Customer problem identification and solution
-        evidenceExpected: Built and delivered solutions by working directly on site with
-          logistics customers to identify and solve key problems.
+      - name: Customer Problem Identification
+        evidenceExpected: Built and delivered solutions by working directly on site with logistics customers to identify key problems worth solving.
         weight: 40
         level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You will work on site with logistics customers to find the problem worth
-              solving.
+            quote: You will work on site with logistics customers to find the problem worth solving.
             start: 0
             end: 81
         claim: false
-      - name: System and API integration development
-        evidenceExpected: Developed and shipped integrations into customer systems and
-          APIs to enable seamless functionality.
-        weight: 30
+      - name: System and API Integration
+        evidenceExpected: Shipped integrations into customer systems and APIs, demonstrating ability to connect and extend existing infrastructures.
+        weight: 35
         level: 4
         type: mandatory
         citations:
@@ -47,10 +44,9 @@ recorded:
             start: 82
             end: 132
         claim: false
-      - name: AI agent deployment and tuning
-        evidenceExpected: Deployed and fine-tuned AI agents tailored to each customer's
-          environment and needs.
-        weight: 30
+      - name: AI Agent Deployment and Tuning
+        evidenceExpected: Deployed and tuned AI agents customized for each customer, showing expertise in AI system configuration and optimization.
+        weight: 25
         level: 4
         type: mandatory
         citations:
@@ -62,29 +58,24 @@ recorded:
     refused: false
     reason: null
     suggestions:
-      - name: Knowledge of logistics industry
-        evidenceExpected: Demonstrated understanding of logistics industry challenges
-          and workflows to better tailor engineering solutions.
+      - name: Knowledge of Logistics Industry
+        evidenceExpected: Experience or understanding of logistics industry challenges and workflows to better tailor engineering solutions.
         weight: 20
         level: 3
         type: desirable
-        why: The description states working on site with logistics customers but does
-          not mention knowledge of the logistics industry explicitly.
+        why: The description states working on site with logistics customers but does not mention knowledge of the logistics industry explicitly, which is implied as important.
         citations:
           - sourceId: S1
-            quote: You will work on site with logistics customers to find the problem worth
-              solving.
+            quote: You will work on site with logistics customers to find the problem worth solving.
             start: 0
             end: 81
         claim: false
-      - name: Programming in relevant languages
-        evidenceExpected: Wrote code in languages commonly used for system integration
-          and AI deployment such as Python or Java.
+      - name: Programming Language Proficiency
+        evidenceExpected: Demonstrated ability to write code in relevant programming languages used for system integration and AI deployment.
         weight: 15
         level: 3
         type: desirable
-        why: The description implies software development for integrations and AI agents
-          but does not specify programming languages.
+        why: The description mentions shipping integrations and deploying AI agents but does not specify programming languages, implying the need for relevant coding skills.
         citations:
           - sourceId: S1
             quote: You ship integrations into their systems and APIs.
@@ -92,11 +83,11 @@ recorded:
             end: 132
         claim: false
   matches:
-    Customer problem discovery: Customer problem identification and solution
-    Integration engineering: System and API integration development
-    Working with AI systems: AI agent deployment and tuning
+    Customer problem discovery: Customer Problem Identification
+    Integration engineering: System and API Integration
+    Working with AI systems: AI Agent Deployment and Tuning
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      Knowledge of logistics industry: null
-      Programming in relevant languages: null
+      Knowledge of Logistics Industry: null
+      Programming Language Proficiency: null

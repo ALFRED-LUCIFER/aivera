@@ -34,8 +34,8 @@ export async function panelOf(ctx: WorkspaceContext, interviewId: string): Promi
         const proposal = proposals.find((p) => p.competencyId === id);
         const name = names.get(id);
         if (!proposal || name === undefined) return [];
-        const { competencyId, finding, excerpt } = proposal;
-        return { competencyId, name, finding, excerpt };
+        const { competencyId, finding, excerpt, excerptAtMs: atMs, note } = proposal;
+        return { competencyId, name, finding, excerpt, atMs, note };
       }),
     },
   };

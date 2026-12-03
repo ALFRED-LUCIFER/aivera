@@ -154,5 +154,23 @@ export const note = candidates
   )
   .enableRLS();
 
+// A candidate asked, through the signed "Ask us to delete your data" link in an email, for their data to be deleted
+// (AIV-P2-090): one row per candidate. No foreign key to the person: the request must outlive the erasure it asks for.
+export const deletionRequest = candidates
+  .table(
+    'deletion_request',
+    {
+      id: uuid().primaryKey(),
+      workspaceId: uuid('workspace_id').notNull(),
+      candidateId: uuid('candidate_id').notNull(),
+      requestedAt: timestamp('requested_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      uniqueIndex('deletion_request_candidate_key').on(t.workspaceId, t.candidateId),
+      tenantPolicy('deletion_request_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
 // Events written in the same transaction as the change; the relay sends them to Service Bus (AIV-P0-014).
 export const outbox = outboxTable(candidates);

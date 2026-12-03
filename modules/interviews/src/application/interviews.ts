@@ -415,7 +415,11 @@ export function interviewUseCases(ports: Ports) {
       return { interviewId: interview.id };
     },
 
-    async scheduleInterview(ctx: WorkspaceContext, raw: ScheduleInterviewInput): Promise<ScheduleResult> {
+    async scheduleInterview(
+      ctx: WorkspaceContext,
+      raw: ScheduleInterviewInput,
+      alongside?: () => Promise<void>,
+    ): Promise<ScheduleResult> {
       const input = scheduleInterviewInputSchema.parse(raw);
       const interview = await storeFor(ctx.tx).find(ctx.workspaceId, input.interviewId);
       // The job comes from the stored interview; one the context cannot see hides the interview. Authorised before
@@ -450,13 +454,15 @@ export function interviewUseCases(ports: Ports) {
         ))
       )
         throw new InterviewError('status_move');
-      // Nobody is contacted here: the event has no consumer, and the invitation is a separate, confirmed step.
+      // The event starts the interview guide (AIV-P2-003); the candidate's invitation is a separate, confirmed step.
       await ports.publishInterviewScheduled(ctx.tx, {
         ...interview,
         scheduledAt: input.scheduledAt,
         interviewerUserId: input.interviewerUserId,
         status: 'scheduled',
       });
+      // The caller's writes (the interviewer's email, AIV-P2-091) go before the link's audit entry, which stays last.
+      await alongside?.();
       // In the same transaction, its audit entry last (AGENTS.md 3.6).
       if (input.meetingUrl) await storeMeetingLink(ctx, interview, 'scheduled', input.meetingUrl);
       return { status: 'scheduled' };

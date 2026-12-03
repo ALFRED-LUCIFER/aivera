@@ -18,28 +18,25 @@ expected:
     competencies[*].name: [Onboarding flow design]
     suggestions[*].name: [Arabic and right-to-left design]
 recorded:
-  promptVersion: jobs.draftCompetencies@8
-  promptHash: b39283a5c71f
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: eb4fea243498
   output:
     competencies:
       - name: Designing onboarding flows for merchants
-        evidenceExpected: A portfolio or case study showing onboarding flow designs
-          created for merchants to open stores on a marketplace.
+        evidenceExpected: Built and shipped onboarding flows that enable merchants to open stores on a marketplace platform.
         weight: 70
         level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You will design the onboarding flows that merchants across the Gulf use
-              to open a store on our marketplace.
+            quote: You will design the onboarding flows that merchants across the Gulf use to open a store on our marketplace.
             start: 0
             end: 107
         claim: false
       - name: User testing with merchants
-        evidenceExpected: Documentation or reports demonstrating testing of design
-          changes with merchants before release.
+        evidenceExpected: Conducted user testing sessions with merchants to validate and refine onboarding flow changes before release.
         weight: 30
-        level: 3
+        level: 4
         type: mandatory
         citations:
           - sourceId: S1
@@ -50,32 +47,27 @@ recorded:
     refused: false
     reason: null
     suggestions:
-      - name: User research and feedback analysis
-        evidenceExpected: Reports or summaries of user research and feedback analysis
-          conducted to inform design decisions.
-        weight: 40
+      - name: Knowledge of Gulf region market and merchant needs
+        evidenceExpected: Demonstrated understanding of merchant behaviors and market conditions in the Gulf region to tailor onboarding experiences.
+        weight: 20
         level: 3
         type: desirable
-        why: The description states testing changes with merchants, implying user
-          research and feedback analysis is important but not explicitly stated.
+        why: The description states the onboarding flows are for merchants across the Gulf, implying regional market knowledge is beneficial but not explicitly required.
         citations:
           - sourceId: S1
-            quote: You test every change with merchants before it ships.
-            start: 108
-            end: 161
+            quote: You will design the onboarding flows that merchants across the Gulf use to open a store on our marketplace.
+            start: 0
+            end: 107
         claim: false
-      - name: Knowledge of Gulf market and merchant needs
-        evidenceExpected: Demonstrated understanding of merchant behaviors and
-          preferences in the Gulf region through design work or research.
-        weight: 30
+      - name: Prototyping and interaction design tools
+        evidenceExpected: Created interactive prototypes and detailed designs using industry-standard tools to iterate onboarding flows.
+        weight: 15
         level: 3
         type: desirable
-        why: The description mentions merchants across the Gulf, implying knowledge of
-          the Gulf market is beneficial but not explicitly required.
+        why: The job involves designing onboarding flows and testing changes, which implies use of prototyping and design tools though not explicitly mentioned.
         citations:
           - sourceId: S1
-            quote: You will design the onboarding flows that merchants across the Gulf use
-              to open a store on our marketplace.
+            quote: You will design the onboarding flows that merchants across the Gulf use to open a store on our marketplace.
             start: 0
             end: 107
         claim: false
@@ -84,5 +76,5 @@ recorded:
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      User research and feedback analysis: null
-      Knowledge of Gulf market and merchant needs: null
+      Knowledge of Gulf region market and merchant needs: null
+      Prototyping and interaction design tools: null

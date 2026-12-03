@@ -209,6 +209,8 @@ describe('Migrations', () => {
       from pg_tables t join pg_class c on c.oid = format('%I.%I', t.schemaname, t.tablename)::regclass
       where t.schemaname = 'interviews' order by name`);
     expect([...tables]).toEqual([
+      { name: 'candidate_consents', owner: 'aivera_migrator', rls: true, forced: true },
+      { name: 'guides', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'inbox', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'interview', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'meeting_summaries', owner: 'aivera_migrator', rls: true, forced: true },
@@ -216,12 +218,14 @@ describe('Migrations', () => {
       { name: 'round_plans', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'scorecard_drafts', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'summary_proposals', owner: 'aivera_migrator', rls: true, forced: true },
+      { name: 'transcript_lines', owner: 'aivera_migrator', rls: true, forced: true },
+      { name: 'transcripts', owner: 'aivera_migrator', rls: true, forced: true },
     ]);
   });
 
   it('applying the migrations again is a no-op', async () => {
     const applied = await count('migrations.interviews');
-    expect(applied).toBe(11);
+    expect(applied).toBe(16);
     execFileSync(process.execPath, [dbCli, 'migrate'], {
       env: { ...process.env, DATABASE_MIGRATOR_URL: urlFor('aivera_migrator') },
     });
@@ -934,15 +938,28 @@ describe('Meeting link (AIV-P1-197)', () => {
         competencyIds: [idOf('Retrieval and evaluation')],
       }),
     );
+    // The caller's writes (the interviewer's email) run before the link and its audit entry, which stays last.
+    let linkWhenAlongside: unknown = 'not run';
     await as(AYESHA, w1, (ctx) =>
-      linked.scheduleInterview(ctx, {
-        interviewId: toSchedule,
-        scheduledAt: new Date('2026-11-25T07:00:00.000Z'),
-        interviewerUserId: LINA,
-        keepClash: true,
-        meetingUrl: 'https://us02web.zoom.us/j/81000000000',
-      }),
+      linked.scheduleInterview(
+        ctx,
+        {
+          interviewId: toSchedule,
+          scheduledAt: new Date('2026-11-25T07:00:00.000Z'),
+          interviewerUserId: LINA,
+          keepClash: true,
+          meetingUrl: 'https://us02web.zoom.us/j/81000000000',
+        },
+        async () => {
+          const [at] = await ctx.tx.execute<{ status: string; meeting_url: string | null }>(
+            sql`select status, meeting_url from interviews.interview where id = ${toSchedule}`,
+          );
+          linkWhenAlongside = at;
+        },
+      ),
     );
+    // SAFETY: mutation check: moved `alongside` after storeMeetingLink -> this assertion failed.
+    expect(linkWhenAlongside).toEqual({ status: 'scheduled', meeting_url: null });
     const [row] = await admin.execute<{ status: string; meeting_url: string }>(
       sql`select status, meeting_url from interviews.interview where id = ${toSchedule}`,
     );

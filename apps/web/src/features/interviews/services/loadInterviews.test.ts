@@ -23,6 +23,7 @@ vi.mock('@/server/workspace', () => ({
 vi.mock('@/server/interviews', () => ({
   getInterviews: () => ({
     listInterviews: fake.list,
+    guideStatuses: async () => new Map(),
     // AIV-P2-096: every job plans two rounds, the second named.
     getRoundPlan: async () => ({ rounds: [{ name: null }, { name: 'Technical' }], source: 'job' }),
   }),
@@ -33,6 +34,7 @@ vi.mock('@/server/jobs', () => ({
   getJobs: () => ({ getJob: fake.job }),
 }));
 vi.mock('@/server/auth', () => ({ getIdentity: () => ({ getUser: fake.user }) }));
+vi.mock('@/server/notifications', () => ({ outboundOn: () => true }));
 
 const interview = (over: Partial<InterviewView>): InterviewView => ({
   id: 'i1',
@@ -143,6 +145,7 @@ describe('loadInterviews', () => {
         applicationId: 'a-daniel',
         jobId: 'j-ai',
         nextRound: null,
+        guide: null,
         meetingUrl: null,
         meetingTool: null,
       },
@@ -162,6 +165,7 @@ describe('loadInterviews', () => {
         applicationId: 'a-anjali',
         jobId: 'j-ai',
         nextRound: null,
+        guide: null,
         meetingUrl: null,
         meetingTool: null,
       },

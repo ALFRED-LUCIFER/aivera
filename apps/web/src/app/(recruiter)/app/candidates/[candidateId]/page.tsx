@@ -5,7 +5,7 @@ import { interviewAction, neighbours, primaryAction } from '@/features/evidence-
 import { loadHistory, loadRoles } from '@/features/evidence-profile/services/loadHistory.ts';
 import { loadNotes } from '@/features/evidence-profile/services/loadNotes.ts';
 import { loadProfile } from '@/features/evidence-profile/services/loadProfile.ts';
-import { loadQuestions } from '@/features/evidence-profile/services/loadQuestions.ts';
+import { loadProbes, loadQuestions } from '@/features/evidence-profile/services/loadQuestions.ts';
 import { loadFollowUpPolicy } from '@/features/evidence-requests/services/loadFollowUpPolicy.ts';
 import { loadRanking } from '@/features/ranking/services/loadRanking.ts';
 import { mayOpen } from '@/features/shell/services/request.ts';
@@ -37,6 +37,8 @@ export default async function CandidateProfilePage({
   // "Needs live verification" (AIV-P1-113): read only after the profile's own checks passed; null when the candidate
   // has no result on the approved rubric version, so there is nothing to verify yet.
   const questions = await loadQuestions(candidateId, profile.jobId);
+  // The interview guide's "Walk through ..." probes (AIV-P2-003), for evidence the candidate could not share.
+  const probes = await loadProbes(candidateId, profile.jobId);
   // The job's team notes (AIV-P1-208): never read by the ranking or the AI; listNotes authorises the job again.
   const notes = await loadNotes(candidateId, profile.jobId);
   // The job's ranking as its page lists it (AIV-P1-165 §11, §12): its order is Previous and Next, and this
@@ -87,6 +89,7 @@ export default async function CandidateProfilePage({
           jobId={profile.jobId}
           initial={questions}
           canRateAi={profile.canRateAi}
+          probes={probes}
         />
       )}
     </ProfileLive>

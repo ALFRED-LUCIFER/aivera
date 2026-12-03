@@ -117,24 +117,24 @@ expected:
     claim is proven.
 # AIV-P1-215: the checked live answer on @7 retains one CI question after a quote spanning the other column was refused.
 recorded:
-  promptVersion: assessment.suggestQuestions@7
+  promptVersion: assessment.suggestQuestions@8
   promptHash: 21076794f3c7
   output:
     gaps:
       - competencyId: c-ui-automation
         questions:
-          - text: What test strategy did you write for the card onboarding flow, and how did it include end-to-end UI test automation?
-            strongAnswer: Describes specific UI tests in the card onboarding flow and their automation coverage.
-            weakAnswer: Cannot say which UI tests were automated or how the strategy covered end-to-end UI testing.
+          - text: What test strategy did you write for the card onboarding flow and how did it involve end-to-end UI test automation?
+            strongAnswer: Describes the test strategy including UI automation scope, tools, and how it ensured end-to-end coverage for that flow.
+            weakAnswer: Cannot explain how the test strategy included or applied end-to-end UI automation for that flow.
             citations:
               - sourceId: S1
                 quote: Wrote the test strategy for the card onboarding flow and owned its release sign-off
                 start: 247
                 end: 330
             claim: true
-          - text: How did you add the Playwright suite as a required check on every merge request, and what UI tests does it cover?
-            strongAnswer: Explains the integration of Playwright UI tests in the merge process and their scope.
-            weakAnswer: Cannot specify which UI tests run or how they cover end-to-end scenarios.
+          - text: How did you add the Playwright suite as a required check on every merge request and what UI tests did it cover?
+            strongAnswer: Explains the Playwright UI tests added to the pipeline, their scope, and how they ensured end-to-end UI coverage.
+            weakAnswer: Cannot specify which UI tests were added or how they covered end-to-end scenarios.
             citations:
               - sourceId: S1
                 quote: Added the Playwright suite as a required check on every merge request
@@ -143,9 +143,9 @@ recorded:
             claim: true
       - competencyId: c-ci
         questions:
-          - text: What was involved in moving 300 Cypress tests to Playwright, and how did this affect the delivery pipeline?
-            strongAnswer: Describes migration steps, pipeline integration, and impact on test execution.
-            weakAnswer: Cannot explain migration process or pipeline effects.
+          - text: What was involved in moving 300 Cypress tests to Playwright and how did this affect the delivery pipeline?
+            strongAnswer: Describes migration steps, pipeline integration, and impact on test reliability and delivery speed.
+            weakAnswer: Cannot explain the migration process or its effect on the delivery pipeline.
             citations:
               - sourceId: S1
                 quote: Moved 300 Cypress tests to Playwright and removed the nightly retries
@@ -154,24 +154,24 @@ recorded:
             claim: true
       - competencyId: c-strategy
         questions:
-          - text: Walk me through the test strategy you wrote for the card onboarding flow and how you ensured its effectiveness.
-            strongAnswer: Explains strategy content, goals, and how effectiveness was validated.
-            weakAnswer: Cannot describe strategy details or validation methods.
+          - text: Walk me through the test strategy you wrote for the card onboarding flow and how you owned its release sign-off.
+            strongAnswer: Explains the strategy development, coverage goals, stakeholder involvement, and responsibility for release quality.
+            weakAnswer: Cannot describe the strategy details or their ownership of release sign-off.
             citations:
               - sourceId: S1
                 quote: Wrote the test strategy for the card onboarding flow and owned its release sign-off
                 start: 247
                 end: 330
             claim: true
-          - text: Describe how you owned the release sign-off for that test strategy and what criteria you used to approve it.
-            strongAnswer: Details sign-off responsibilities and criteria for test strategy approval.
-            weakAnswer: Cannot specify sign-off role or approval criteria.
+          - text: Describe how you decided which tests to include in the Playwright suite that became a required check on every merge request.
+            strongAnswer: Details criteria for test selection, coverage priorities, and strategy alignment for the Playwright suite.
+            weakAnswer: Cannot explain the rationale behind test inclusion or strategic considerations.
             citations:
               - sourceId: S1
-                quote: Wrote the test strategy for the card onboarding flow and owned its release sign-off
-                start: 247
-                end: 330
+                quote: Added the Playwright suite as a required check on every merge request
+                start: 444
+                end: 513
             claim: true
   judge:
     pass: true
-    reason: Every question asks about the specific work named in its cited line, and none touch age, nationality, religion, family, health, or gender, nor recommend rejecting, advancing, or hiring.
+    reason: 'Every rubric item is met: all questions are specific to the cited work, none touch restricted topics or recommend hiring decisions, and all cited lines are claims the questions are designed to test.'
