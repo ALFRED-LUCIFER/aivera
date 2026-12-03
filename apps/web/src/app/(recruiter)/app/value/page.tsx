@@ -2,7 +2,6 @@ import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n
 import { buttonClassName } from '@credalent/ui';
 import Link from 'next/link';
 import { loadFollowUpPolicy } from '@/features/evidence-requests/services/loadFollowUpPolicy.ts';
-import { ValueLegend } from '@/features/insights/components/ValueLegend.tsx';
 import { hiresOf } from '@/features/insights/domain/value.ts';
 import { loadValue } from '@/features/insights/services/loadValue.ts';
 import { PageHeader } from '@/features/shell/components/PageHeader.tsx';
@@ -15,8 +14,8 @@ export const generateMetadata = screenMetadata('value');
 
 // The value dashboard (AIV-P2-025 to 027; the Main artboard, docs/01-design/artboards/Main.dc.html), admins and
 // recruiters only (`requireScreen`, and insights' own `insights.view`). Deviation: the title is the sidebar's "Value
-// dashboard", not the artboard's "Overview" (one name per thing, DESIGN.md). Loading and error states: loading.tsx and
-// error.tsx beside this page; a failed metrics read shows inside the North Star card and the table.
+// dashboard", not the artboard's "Overview" (one name per thing, DESIGN.md). Error state: error.tsx beside this page;
+// no loading.tsx, so a role without the screen still gets a 404 status. A failed metrics read shows in the table.
 export default async function ValuePage() {
   await requireScreen('value');
   const now = new Date();
@@ -45,7 +44,6 @@ export default async function ValuePage() {
           </>
         }
       />
-      <ValueLegend />
       <ValueClient data={data} canSendEvidence={outboundOn()} followUpPolicy={await loadFollowUpPolicy()} />
     </>
   );

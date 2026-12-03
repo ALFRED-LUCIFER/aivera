@@ -35,6 +35,7 @@ export function ThinEvidence({
   drafts: ReadonlyMap<string, ReactNode>;
 }) {
   const t = useTranslations('value.thin');
+  const tMetrics = useTranslations('value.supporting');
   return (
     <section
       id="thin-evidence"
@@ -49,7 +50,7 @@ export function ThinEvidence({
       </div>
       {rows === null ? (
         <p role="alert" className="border-t border-border px-5 py-4 text-body text-text-2">
-          {t('error')}
+          {tMetrics('error')}
         </p>
       ) : rows.length === 0 ? (
         <p className="border-t border-border px-5 py-4 text-body text-text-2">{t('none')}</p>

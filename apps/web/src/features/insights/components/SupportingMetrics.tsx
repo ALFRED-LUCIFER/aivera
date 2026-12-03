@@ -19,8 +19,7 @@ import { basisKind, figure, type MetricReading, type NextStep } from '../domain/
 type Key = keyof Messages['value']['supporting']['metrics'];
 export type SupportingRow = { reading: MetricReading; next: NextStep };
 
-export type SupportingView =
-  { status: 'loading' } | { status: 'ready'; rows: SupportingRow[] } | { status: 'error'; onRetry: () => void };
+export type SupportingView = { status: 'ready'; rows: SupportingRow[] } | { status: 'error'; onRetry: () => void };
 
 const definitions: readonly string[] = ['shortlist_acceptance_rate', 'evidence_coverage', 'time_to_decision'];
 const illustrative: readonly string[] = ['candidates_interviewed_per_completed_hire', 'hiring_manager_hours_per_hire'];
@@ -134,8 +133,6 @@ export function SupportingMetrics({ view }: { view: SupportingView }) {
         rows={view.status === 'ready' ? view.rows : []}
         getRowId={(row) => row.reading.key}
         emptyMessage={t('empty')}
-        loading={view.status === 'loading'}
-        loadingLabel={t('loading')}
         {...(view.status === 'error' && {
           error: { message: t('error'), retryLabel: t('retry'), onRetry: view.onRetry },
         })}

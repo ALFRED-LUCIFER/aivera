@@ -548,11 +548,18 @@ async function seed(
     );
     await ctx.tx.execute(sql`insert into decisions.inbox (consumer, message_id, workspace_id, handled_at)
       values ('decisions.pack.summarise', gen_random_uuid(), ${ctx.workspaceId}, now())`);
+    // A recorded hire on that decision (decisions.hire, AIV-P2-032), written as recordHire does.
+    await ctx.tx.execute(
+      sql`insert into decisions.hire (workspace_id, pack_id, candidate_id, job_id, recorded_by, recorded_at, note)
+          values (${ctx.workspaceId}, ${packId}, ${personId}, ${job.id}, ${creator}, ${NOW.toISOString()}, 'Synthetic')`,
+    );
     // The insights read models and a baseline (insights.*, AIV-P2-024), written as the consumers store them.
     await ctx.tx.execute(sql`insert into insights.interview (workspace_id, interview_id, job_id, completed_at)
       values (${ctx.workspaceId}, gen_random_uuid(), ${job.id}, ${NOW.toISOString()})`);
     await ctx.tx.execute(sql`insert into insights.hire (workspace_id, application_id, job_id, completed_at)
       values (${ctx.workspaceId}, gen_random_uuid(), ${job.id}, ${NOW.toISOString()})`);
+    await ctx.tx.execute(sql`insert into insights.pack (workspace_id, pack_id, job_id, ready_at)
+      values (${ctx.workspaceId}, ${packId}, ${job.id}, ${NOW.toISOString()})`);
     await ctx.tx.execute(sql`insert into insights.shortlist_decision
       (workspace_id, pack_id, candidate_id, job_id, accepted, decided_at)
       values (${ctx.workspaceId}, ${packId}, ${personId}, ${job.id}, false, ${NOW.toISOString()})`);

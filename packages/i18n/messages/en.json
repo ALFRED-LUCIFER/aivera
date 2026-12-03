@@ -3265,7 +3265,7 @@
     "deleted": "What you sent has been deleted."
   },
   "value": {
-    "headline": "{activeJobs, plural, one {# active job} other {# active jobs}}, {approved, plural, one {# rubric approved} other {# rubrics approved}}, {hires, plural, =0 {no completed hires yet} one {# completed hire} other {# completed hires}}. As of {date, date, ::d MMM yyyy}.",
+    "headline": "{activeJobs, plural, one {# active job} other {# active jobs}}, {approved, plural, one {# scoring guide approved} other {# scoring guides approved}}, {hires, plural, =0 {no completed hires yet} one {# completed hire} other {# completed hires}}. As of {date, date, ::d MMM yyyy}.",
     "seeRanked": "See ranked candidates",
     "addJob": "Add a job",
     "legend": {
@@ -3298,7 +3298,7 @@
       "value": "Interviews per completed hire",
       "valueError": "Enter a number above 0.",
       "source": "Where it comes from",
-      "sourceHint": "For example: Last 6 hires, 2025",
+      "sourceHint": "For example: Last 6 hires, last year",
       "sourceError": "Say where the figure comes from.",
       "save": "Save baseline",
       "saving": "Saving…",
@@ -3318,19 +3318,19 @@
       },
       "metrics": {
         "shortlist_acceptance_rate": "Shortlist acceptance rate",
-        "evidence_coverage": "Evidence coverage",
+        "evidence_coverage": "Evidence found",
         "time_to_decision": "Time to decision",
         "candidates_interviewed_per_completed_hire": "Candidates interviewed per completed hire",
-        "hiring_manager_hours_per_hire": "Hiring manager hours per hire"
+        "hiring_manager_hours_per_hire": "Hiring owner hours per hire"
       },
       "definitions": {
-        "shortlist_acceptance_rate": "Submitted candidates the hiring manager agreed to interview",
-        "evidence_coverage": "Competencies backed by real work, top 10 per approved role",
+        "shortlist_acceptance_rate": "Submitted candidates the hiring owner agreed to interview",
+        "evidence_coverage": "Competencies backed by real work, top 10 per job with an approved scoring guide",
         "time_to_decision": "Shortlist to go or no-go, median"
       },
       "sample": {
         "shortlist_acceptance_rate": "{n} of {of}",
-        "evidence_coverage": "{n, plural, one {# role} other {# roles}}",
+        "evidence_coverage": "{n, plural, one {# job} other {# jobs}}",
         "time_to_decision": "{n, plural, one {# decision} other {# decisions}}"
       },
       "projection": "Projection {value}",
@@ -3347,10 +3347,9 @@
         "afterFirstHire": "Available after the first hire",
         "none": "Nothing to do now"
       },
-      "error": "We could not load these metrics.",
+      "error": "We could not load these metrics. Try again.",
       "retry": "Try again",
-      "empty": "No metrics yet.",
-      "loading": "Loading metrics…"
+      "empty": "No metrics yet."
     },
     "decisions": {
       "title": "Needs a human decision",
@@ -3362,9 +3361,9 @@
       "scorecardDetail": "{candidate}, {job}.{hasTime, select, true { Interview {at, date, ::d MMM HH:mm}.} other {}}",
       "anApplicant": "An applicant",
       "openScorecard": "Open scorecard",
-      "rubric": "Approve the rubric",
-      "rubricDetail": "{job}. {count, plural, one {# competency drafted} other {# competencies drafted}}. Assessment stays paused until the hiring manager approves.",
-      "openRubric": "Open the rubric",
+      "rubric": "Approve the scoring guide",
+      "rubricDetail": "{job}. {count, plural, one {# competency drafted} other {# competencies drafted}}. Assessment stays paused until the hiring owner approves.",
+      "openRubric": "Open the scoring guide",
       "none": "Nothing is waiting on a decision."
     },
     "thin": {
@@ -3374,8 +3373,7 @@
       "backed": "{backed} of {of} backed",
       "draft": "Draft evidence request",
       "draftLabel": "Draft evidence request for {competency}, {job}",
-      "none": "No thin competencies on approved roles.",
-      "error": "We could not load the evidence."
+      "none": "No thin competencies on jobs with an approved scoring guide."
     },
     "jobs": {
       "title": "Active jobs",

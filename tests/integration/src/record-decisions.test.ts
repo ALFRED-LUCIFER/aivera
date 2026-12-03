@@ -10,12 +10,13 @@ import { createAudit } from '@credalent/audit/composition';
 import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates/composition';
 import { createDb, withWorkspace, type Db, type Envelope } from '@credalent/db';
 import { createConsumer, type Delivery } from '@credalent/db/consumer';
-import { DecisionsRecordedV1, type DecisionsContract } from '@credalent/decisions';
+import { DecisionsRecordedV1, HireCompletedV1, type DecisionsContract } from '@credalent/decisions';
 import { createDecisions, readDecisionsAsSystem } from '@credalent/decisions/composition';
 import type { EvidenceContract } from '@credalent/evidence';
 import { createEvidence } from '@credalent/evidence/composition';
 import type { IntakeContract } from '@credalent/intake';
-import { createDecisionStageHandler, createIntake } from '@credalent/intake/composition';
+import { createInsights, createHireHandler } from '@credalent/insights/composition';
+import { createDecisionStageHandler, createIntake, readApplicationIdAsSystem } from '@credalent/intake/composition';
 import type { JobsContract } from '@credalent/jobs';
 import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
 import { ForbiddenError, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
@@ -368,5 +369,93 @@ describe('intake.inbox row-level security (ADR-005)', () => {
       0,
     );
     expect(await app.transaction(async (tx) => (await tx.execute(sql`select 1 from intake.inbox`)).length)).toBe(0);
+  });
+});
+
+// AIV-P2-032: the hiring owner records the hire on the decided pack; the insights consumer counts it.
+const hireSara = () => ({ packId, candidateId: sara, reason: 'Offer accepted after Round 2.' });
+const hireEvent = async (): Promise<Envelope> => {
+  const [row] = await admin.execute<{ id: string; payload: unknown; occurred_at: Date }>(
+    sql`select id, payload, occurred_at from decisions.outbox where type = 'HireCompleted.v1'`,
+  );
+  if (!row) throw new Error('No HireCompleted.v1 in decisions.outbox');
+  const occurredAt = new Date(row.occurred_at).toISOString();
+  return {
+    id: row.id,
+    type: 'HireCompleted.v1',
+    workspaceId: w1,
+    payload: row.payload,
+    occurredAt,
+    correlationId: null,
+  };
+};
+const deliverHire = async (envelope: Envelope) => {
+  const settled: string[] = [];
+  const handler = createHireHandler({ event: HireCompletedV1, applicationOf: readApplicationIdAsSystem });
+  await createConsumer({ db: app, queue: 'assessment', handlers: [handler], now: () => NOW }).handle({
+    body: envelope,
+    deliveryCount: 1,
+    complete: async () => void settled.push('complete'),
+    abandon: async () => void settled.push('abandon'),
+    deadLetter: async (reason) => void settled.push(`deadLetter: ${reason}`),
+  });
+  return settled;
+};
+
+describe('Feature: Record hire completion and count interviews per completed hire', () => {
+  // SAFETY: mutation check: removed `if (!mayDecide(ctx, job)) throw new ForbiddenError()` from recordHire -> this test failed (Zaid's hire stored)
+  it('Scenario: Only the hiring owner records a hire: a recruiter gets 403 and nothing changes', async () => {
+    await expect(as(ZAID, w1, (ctx) => decisions.recordHire(ctx, hireSara()))).rejects.toThrow(ForbiddenError);
+    await expect(as(ALEX, w1, (ctx) => decisions.recordHire(ctx, hireSara()))).rejects.toThrow(ForbiddenError);
+    expect([
+      await count('decisions.hire'),
+      await count("decisions.outbox where type = 'HireCompleted.v1'"),
+      await count("audit.entry where action = 'hire.recorded'"),
+    ]).toEqual([0, 0, 0]);
+  });
+
+  it('a candidate not advanced on the pack cannot be recorded hired', async () => {
+    await expect(
+      as(HASSAN, w1, (ctx) => decisions.recordHire(ctx, { ...hireSara(), candidateId: arjun })),
+    ).rejects.toMatchObject({ code: 'not_advanced' });
+  });
+
+  it('Scenario: Recording a hire makes the metric observed, audited, and contacts nobody', async () => {
+    const before = await sideEffects();
+    // 11 interviews held on the job (submitted scorecards); 2 more cancelled before they took place, never completed.
+    await admin.execute(sql`insert into insights.interview (workspace_id, interview_id, job_id, completed_at)
+      select ${w1}, gen_random_uuid(), ${jobId}, ${NOW.toISOString()} from generate_series(1, 11)`);
+    await admin.execute(sql`insert into insights.interview (workspace_id, interview_id, job_id)
+      select ${w1}, gen_random_uuid(), ${jobId} from generate_series(1, 2)`);
+    expect(await as(HASSAN, w1, (ctx) => decisions.recordHire(ctx, hireSara()))).toEqual({ recordedAt: NOW });
+    const [entry] = await admin.execute<{ actor_id: string; occurred_at: Date; note: string; subject_id: string }>(
+      sql`select actor_id, occurred_at, note, subject_id from audit.entry where action = 'hire.recorded'`,
+    );
+    expect([entry?.actor_id, new Date(entry?.occurred_at ?? 0).getTime(), entry?.note, entry?.subject_id]).toEqual([
+      HASSAN,
+      NOW.getTime(),
+      'Offer accepted after Round 2.',
+      sara,
+    ]);
+    // Recording a hire contacts nobody: no notification, nothing in any other module's outbox.
+    expect(await sideEffects()).toEqual(before);
+    expect((await as(HASSAN, w1, (ctx) => decisions.getPack(ctx, packId)))?.hires.map((h) => h.candidateId)).toEqual([
+      sara,
+    ]);
+    await expect(as(HASSAN, w1, (ctx) => decisions.recordHire(ctx, hireSara()))).rejects.toMatchObject({
+      code: 'hire_recorded',
+    });
+
+    // Scenario: The event is processed once (the inbox), and a resend of the same hire as a new message too (the key).
+    const event = await hireEvent();
+    expect(await deliverHire(event)).toEqual(['complete']);
+    expect(await deliverHire(event)).toEqual(['complete']);
+    expect(await deliverHire({ ...event, id: crypto.randomUUID() })).toEqual(['complete']);
+    expect(await count('insights.hire')).toBe(1);
+
+    // Scenario: Cancelled interviews do not count: 11, observed, 1 hire.
+    const insights = createInsights(workspaces, audit);
+    const { actual } = await as(ZAID, w1, (ctx) => insights.getMetric(ctx, 'interviews_per_completed_hire'));
+    expect(actual).toEqual({ basis: 'observed', value: 11, sample: { n: 11, of: 1 }, note: 'small_sample' });
   });
 });

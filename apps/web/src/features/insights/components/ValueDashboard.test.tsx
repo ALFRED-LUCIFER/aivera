@@ -160,7 +160,7 @@ const cells = (name: string) =>
 describe('Feature: Supporting metrics with basis and next step (AIV-P2-026)', () => {
   it.each([
     ['Shortlist acceptance rate', ['78%', '7 of 9'], ['Observed', 'Small sample'], 'Review the 2 declined'],
-    ['Evidence coverage', ['64%', '4 roles'], ['Observed'], 'Close 3 thin competencies'],
+    ['Evidence found', ['64%', '4 jobs'], ['Observed'], 'Close 3 thin competencies'],
     ['Time to decision', ['6 days', '4 decisions'], ['Observed', 'No baseline recorded'], '1 decision pack is waiting'],
     [
       'Candidates interviewed per completed hire',
@@ -169,7 +169,7 @@ describe('Feature: Supporting metrics with basis and next step (AIV-P2-026)', ()
       'Available after the first hire',
     ],
     [
-      'Hiring manager hours per hire',
+      'Hiring owner hours per hire',
       ['Not yet available'],
       ['Projection', '7 h', 'Baseline: about 24 h'],
       'Available after the first hire',
@@ -184,7 +184,7 @@ describe('Feature: Supporting metrics with basis and next step (AIV-P2-026)', ()
 
   it('Scenario: A projection is never in the value column', () => {
     show(<SupportingMetrics view={ready} />);
-    const [, value, basis] = cells('Hiring manager hours per hire');
+    const [, value, basis] = cells('Hiring owner hours per hire');
     expect(value).toBe('Not yet available');
     expect(basis).toContain('Projection7 h');
   });
@@ -244,7 +244,7 @@ describe('Feature: Decisions needed, thin evidence and active jobs (AIV-P2-027)'
     expect(screen.getByRole('link', { name: 'Open scorecard' }).getAttribute('href')).toBe('/app/interviews/i1');
     expect(
       screen.getByText(
-        'Senior Product Designer. 6 competencies drafted. Assessment stays paused until the hiring manager approves.',
+        'Senior Product Designer. 6 competencies drafted. Assessment stays paused until the hiring owner approves.',
       ),
     ).toBeTruthy();
   });
@@ -271,6 +271,6 @@ describe('Feature: Decisions needed, thin evidence and active jobs (AIV-P2-027)'
 
   it('Scenario: Nothing thin', () => {
     show(<ThinEvidence rows={[]} drafts={new Map()} />);
-    expect(screen.getByText('No thin competencies on approved roles.')).toBeTruthy();
+    expect(screen.getByText('No thin competencies on jobs with an approved scoring guide.')).toBeTruthy();
   });
 });

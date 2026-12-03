@@ -7,9 +7,14 @@ import { createAudit } from '@credalent/audit/composition';
 import { createDb, withWorkspace, type Db, type Envelope } from '@credalent/db';
 import { createConsumer, type Delivery, type Handler } from '@credalent/db/consumer';
 import { inboxTable } from '@credalent/db/outbox';
-import { DecisionsRecordedV1 } from '@credalent/decisions';
+import { DecisionsRecordedV1, PackReadyV1 } from '@credalent/decisions';
 import { formatMetric, type InsightsContract } from '@credalent/insights';
-import { createInsights, createInterviewHandlers, createShortlistHandler } from '@credalent/insights/composition';
+import {
+  createInsights,
+  createInterviewHandlers,
+  createPackReadyHandler,
+  createShortlistHandler,
+} from '@credalent/insights/composition';
 import { InterviewCompletedV1, InterviewScheduledV1 } from '@credalent/interviews';
 import { ForbiddenError, type WorkspacesContract } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
@@ -28,6 +33,7 @@ const ALEX = '0190d4a2-0000-7000-8000-00000000a1e1'; // admin, creator of W1 (th
 const ZAID = '0190d4a2-0000-7000-8000-000000002a1d'; // recruiter
 const HASSAN = '0190d4a2-0000-7000-8000-0000000a55a0'; // hiring owner
 const OMAR = '0190d4a2-0000-7000-8000-00000000a6e0'; // admin, creator of W2
+const LINA = '0190d4a2-0000-7000-8000-0000000011aa'; // interviewer
 const NOW = new Date('2026-11-17T08:00:00.000Z');
 const SENIOR_AI = '0190d4a2-0000-7000-8000-0000000000b1';
 const PRODUCT = '0190d4a2-0000-7000-8000-0000000000b2';
@@ -108,7 +114,10 @@ beforeAll(async () => {
     app,
     createAudit(app, () => NOW),
   );
-  insights = createInsights(workspaces);
+  insights = createInsights(
+    workspaces,
+    createAudit(app, () => NOW),
+  );
   const newWorkspace = async (name: string, creatorUserId: string) =>
     (await workspaces.createWorkspace({ name, company: name, hiringFocus: 'AI', synthetic: true, creatorUserId })).id;
   w1 = await newWorkspace('Demo Hiring Co', ALEX);
@@ -116,7 +125,8 @@ beforeAll(async () => {
   await withWorkspace(app, w1, (tx) =>
     tx.execute(
       sql`insert into workspaces.member (workspace_id, user_id, role, status) values
-        (${w1}, ${ZAID}, 'recruiter', 'active'), (${w1}, ${HASSAN}, 'hiring_owner', 'active')`,
+        (${w1}, ${ZAID}, 'recruiter', 'active'), (${w1}, ${HASSAN}, 'hiring_owner', 'active'),
+        (${w1}, ${LINA}, 'interviewer', 'active')`,
     ),
   );
 }, 120_000);
@@ -191,6 +201,7 @@ describe('Scenario: Metrics are per workspace', () => {
     await admin.execute(sql`insert into insights.hire values
       (${w2}, ${uuid()}, ${SENIOR_AI}, ${NOW.toISOString()}), (${w2}, ${uuid()}, ${SENIOR_AI}, ${NOW.toISOString()}), (${w2}, ${uuid()}, ${PRODUCT}, ${NOW.toISOString()})`);
     await interview(w2, SENIOR_AI, true);
+    await admin.execute(sql`insert into insights.pack values (${w2}, ${uuid()}, ${SENIOR_AI}, ${NOW.toISOString()})`);
     const packId = uuid();
     packDecisions.set(packId, [{ candidateId: uuid(), decision: 'advance', decidedAt: NOW }]);
     await deliver([shortlistHandler], envelope('DecisionsRecorded.v1', w2, { packId, jobId: SENIOR_AI }));
@@ -204,7 +215,7 @@ describe('Scenario: Metrics are per workspace', () => {
   });
 
   // SAFETY: mutation check: removed ENABLE, FORCE and the policy of insights.interview -> this test failed (W2 rows visible)
-  it.each(['interview', 'hire', 'shortlist_decision', 'workspace_baseline'])(
+  it.each(['interview', 'hire', 'shortlist_decision', 'workspace_baseline', 'pack'])(
     'row-level security hides W2 insights.%s from W1 with the repository filter removed',
     async (table) => {
       const rows = await withWorkspace(app, w1, (tx) =>
@@ -224,6 +235,7 @@ describe('Scenario: Metrics are per workspace', () => {
       'hire',
       'inbox',
       'interview',
+      'pack',
       'shortlist_decision',
       'workspace_baseline',
     ]);
@@ -310,5 +322,127 @@ describe('who reads metrics', () => {
   it('admins and recruiters read them; a hiring owner is refused, as they span every job', async () => {
     await expect(metric(ALEX, w1, 'shortlist_acceptance_rate')).resolves.toBeTruthy();
     await expect(metric(HASSAN, w1, 'shortlist_acceptance_rate')).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+// AIV-P2-025 and AIV-P2-026: the value dashboard's reads and the workspace's own baseline.
+describe('Feature: the value dashboard', () => {
+  const W3_ADMIN = '0190d4a2-0000-7000-8000-0000000003a1';
+  let w3: string;
+  let dashboardInsights: InsightsContract;
+  const roles = [
+    {
+      jobId: SENIOR_AI,
+      jobTitle: 'Senior AI Engineer',
+      competencies: [
+        { id: 'nlp', name: 'Arabic and bilingual NLP', weightPercent: 10 },
+        { id: 'llm', name: 'LLM systems in production', weightPercent: 90 },
+      ],
+      ranked: Array.from({ length: 10 }, (_, i) => ({
+        candidateId: uuid(),
+        cells: [
+          { competencyId: 'nlp', strength: i < 2 ? 'strong' : 'claim' },
+          { competencyId: 'llm', strength: i < 8 ? 'medium' : null },
+        ],
+      })),
+    },
+  ];
+  const as3 = <T>(fn: (ctx: Parameters<Parameters<WorkspacesContract['withWorkspace']>[2]>[0]) => Promise<T>) =>
+    workspaces.withWorkspace({ userId: W3_ADMIN }, w3, fn);
+
+  beforeAll(async () => {
+    w3 = (
+      await workspaces.createWorkspace({
+        name: 'Value Co',
+        company: 'Value Co',
+        hiringFocus: 'AI',
+        synthetic: true,
+        creatorUserId: W3_ADMIN,
+      })
+    ).id;
+    dashboardInsights = createInsights(
+      workspaces,
+      createAudit(app, () => NOW),
+      async () => roles,
+    );
+  });
+
+  it('Scenario: Before the first hire: not yet available, the illustrative baseline and its 70% pass line', async () => {
+    const d = await as3((ctx) => dashboardInsights.getDashboard(ctx));
+    expect(d.northStar.actual.basis).toBe('not_yet_available');
+    expect(d.passLine).toEqual({ basis: 'baseline', value: 12.6 });
+    expect(formatMetric('interviews_per_completed_hire', d.passLine)).toBe('12.6');
+  });
+
+  it('Scenario: Adding our own baseline: 16, "Last 6 hires, 2025", pass line 11.2, audited', async () => {
+    await as3((ctx) =>
+      dashboardInsights.setBaseline(ctx, {
+        metric: 'interviews_per_completed_hire',
+        value: 16,
+        source: 'Last 6 hires, 2025',
+      }),
+    );
+    const d = await as3((ctx) => dashboardInsights.getDashboard(ctx));
+    expect(d.northStar.baseline).toEqual({ basis: 'baseline', value: 16, source: 'Last 6 hires, 2025' });
+    expect(formatMetric('interviews_per_completed_hire', d.passLine)).toBe('11.2');
+    const entries = await admin.execute<{ actor_id: string; after: unknown; note: string | null }>(
+      sql`select actor_id, after, note from audit.entry where action = 'insights.baseline_changed' and workspace_id = ${w3}`,
+    );
+    expect(entries).toEqual([
+      { actor_id: W3_ADMIN, after: { metric: 'interviews_per_completed_hire', value: 16 }, note: null },
+    ]);
+  });
+
+  it('Scenario: Invalid baseline: 0 or an empty source saves nothing', async () => {
+    for (const input of [
+      { metric: 'interviews_per_completed_hire' as const, value: 0, source: 'x' },
+      { metric: 'interviews_per_completed_hire' as const, value: 12, source: ' ' },
+    ])
+      await expect(as3((ctx) => dashboardInsights.setBaseline(ctx, input))).rejects.toThrow();
+    expect(await count(`audit.entry where action = 'insights.baseline_changed' and workspace_id = '${w3}'`)).toBe(1);
+  });
+
+  // SAFETY: mutation check: added interviewer to insights.baseline -> this test failed (Lina's baseline saved)
+  it('Scenario: Only admins and recruiters can change the baseline: an interviewer and a hiring owner get 403', async () => {
+    const input = { metric: 'interviews_per_completed_hire' as const, value: 20, source: 'Guess' };
+    for (const userId of [LINA, HASSAN])
+      await expect(
+        workspaces.withWorkspace({ userId }, w1, (ctx) => dashboardInsights.setBaseline(ctx, input)),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await count(`insights.workspace_baseline where workspace_id = '${w1}'`)).toBe(0);
+  });
+
+  it('time to decision is the median days from a pack made ready to its decision', async () => {
+    const packReady = createPackReadyHandler({ event: PackReadyV1 }) as Handler<unknown>;
+    for (const days of [4, 6, 9]) {
+      const packId = uuid();
+      await deliver([packReady], {
+        ...envelope('PackReady.v1', w3, { packId, jobId: SENIOR_AI }),
+        occurredAt: new Date(NOW.getTime() - days * 86_400_000).toISOString(),
+      });
+      packDecisions.set(packId, [{ candidateId: uuid(), decision: 'advance', decidedAt: NOW }]);
+      await deliver([shortlistHandler], envelope('DecisionsRecorded.v1', w3, { packId, jobId: SENIOR_AI }));
+    }
+    // A pack still waiting counts nothing.
+    await deliver([packReady], envelope('PackReady.v1', w3, { packId: uuid(), jobId: SENIOR_AI }));
+    const d = await as3((ctx) => dashboardInsights.getDashboard(ctx));
+    const time = d.supporting.find((r) => r.key === 'time_to_decision');
+    expect(time?.actual).toEqual({ basis: 'observed', value: 6, sample: { n: 3, of: 3 } });
+    expect(formatMetric('time_to_decision', time?.actual ?? { basis: 'not_yet_available', value: null })).toBe(
+      '6 days',
+    );
+  });
+
+  it('thin evidence and coverage come from the roles: 2 of 10 backed is thin, 8 of 10 is not', async () => {
+    const d = await as3((ctx) => dashboardInsights.getDashboard(ctx));
+    expect(d.thin.map((t) => [t.name, t.jobTitle, t.weightPercent, t.backed, t.of])).toEqual([
+      ['Arabic and bilingual NLP', 'Senior AI Engineer', 10, 2, 10],
+    ]);
+    expect(d.supporting.find((r) => r.key === 'evidence_coverage')?.actual).toEqual({
+      basis: 'observed',
+      value: 0.5,
+      sample: { n: 1, of: 1 },
+    });
+    expect(d.coverageByJob).toEqual({ [SENIOR_AI]: 50 });
   });
 });

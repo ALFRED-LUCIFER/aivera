@@ -11,6 +11,7 @@ import { DecisionsNeeded } from '@/features/insights/components/DecisionsNeeded.
 import { NorthStarCard } from '@/features/insights/components/NorthStarCard.tsx';
 import { SupportingMetrics } from '@/features/insights/components/SupportingMetrics.tsx';
 import { ThinEvidence } from '@/features/insights/components/ThinEvidence.tsx';
+import { ValueLegend } from '@/features/insights/components/ValueLegend.tsx';
 import { nextStep, thinKey, type ThinRow, type ValueDashboard } from '@/features/insights/domain/value.ts';
 import { useBaselineController, useRetry } from '@/features/insights/hooks/useBaselineController.ts';
 
@@ -50,7 +51,7 @@ function ThinDraft({ row, canSend, policy }: Sending & { row: ThinRow }) {
   );
 }
 
-/** The value dashboard's interactive parts: the baseline dialog, the metrics' "Try again" and each thin row's draft. */
+/** The value dashboard below its header (the legend, the cards and the tables), with its interactive parts: the baseline dialog, the metrics' "Try again" and each thin row's draft. */
 export function ValueClient({
   data,
   canSendEvidence,
@@ -66,6 +67,7 @@ export function ValueClient({
   const ready = metrics.status === 'ready' ? metrics : null;
   return (
     <div className="flex flex-col gap-6">
+      <ValueLegend />
       <div className="flex flex-wrap items-stretch gap-6">
         {ready && <NorthStarCard reading={ready.northStar} passLine={ready.passLine} baseline={baseline} />}
         <SupportingMetrics

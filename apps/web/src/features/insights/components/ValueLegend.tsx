@@ -6,7 +6,7 @@ export function ValueLegend() {
   const t = useTranslations('value.legend');
   const tBasis = useTranslations('insights.basis');
   return (
-    <div className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-card border border-border bg-surface px-4 py-2.5">
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-card border border-border bg-surface px-4 py-2.5">
       <span className="text-meta font-semibold text-text-2">{t('title')}</span>
       {(['observed', 'baseline', 'projection'] as const).map((basis) => (
         <span key={basis} className="flex items-center gap-2">

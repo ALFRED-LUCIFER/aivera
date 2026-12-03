@@ -44,6 +44,10 @@ describe('Scenario: Thin evidence is a gap to close', () => {
     expect(thinCompetencies([role('a', { x: 4, y: 10 })])).toEqual([]);
   });
 
+  it('backed for everyone on a short ranking (3 of 3) is not thin: there is nobody to ask', () => {
+    expect(thinCompetencies([role('a', { x: 3 }, 3)])).toEqual([]);
+  });
+
   it('a role with nobody ranked has no thin competencies and no coverage', () => {
     expect(thinCompetencies([role('a', { x: 0 }, 0)])).toEqual([]);
     expect(roleCoveragePercent(role('a', { x: 0 }, 0))).toBeNull();

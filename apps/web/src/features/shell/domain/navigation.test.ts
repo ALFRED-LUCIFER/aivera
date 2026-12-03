@@ -116,8 +116,8 @@ describe('unbuilt sections (AIV-P1-095)', () => {
   });
 
   // The route half (404 for a role without the capability) is tested against requireScreen in services/request.test.ts.
-  it('every placeholder section page guards itself with its own entry', () => {
-    for (const id of ['pool', 'packs', 'value']) {
+  it('every placeholder section page guards itself with its own entry (the value dashboard is built, AIV-P2-025)', () => {
+    for (const id of ['pool', 'packs']) {
       const source = readFileSync(join(appDir, '(recruiter)/app', id, 'page.tsx'), 'utf8');
       expect(source, id).toContain(`screen="${id}"`);
     }

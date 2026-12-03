@@ -58,13 +58,16 @@ export function roleCoveragePercent(role: RoleEvidence): number | null {
   return cells === 0 ? null : Math.round((backed / cells) * 100);
 }
 
-/** The thin competencies of roles with someone ranked, fewest backed first, then the heaviest. */
+/**
+ * The thin competencies of roles with someone ranked, fewest backed first, then the heaviest. A competency backed for
+ * everyone ranked (3 of 3 on a short ranking) is not thin: there is nobody to ask.
+ */
 export function thinCompetencies(roles: readonly RoleEvidence[]): ThinCompetency[] {
   return roles
     .filter((role) => role.ranked.length > 0)
     .flatMap((role) =>
       backedCounts(role)
-        .filter((c) => c.backed <= THIN_MAX)
+        .filter((c) => c.backed <= THIN_MAX && c.unbacked.length > 0)
         .map(({ competency, backed, of, unbacked }) => ({
           jobId: role.jobId,
           jobTitle: role.jobTitle,
