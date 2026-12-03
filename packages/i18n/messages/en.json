@@ -3396,6 +3396,168 @@
     "deleting": "Deleting…",
     "deleted": "What you sent has been deleted."
   },
+  "assistant": {
+    "open": "Ask Credalent",
+    "title": "Credalent assistant",
+    "close": "Close assistant",
+    "inputLabel": "Ask about what is on this page",
+    "ask": "Ask",
+    "footer": "Answers cite the evidence they use. Any change is shown as a preview and waits for your confirmation.",
+    "suggested": "Suggested from this page",
+    "you": "You asked:",
+    "thinking": "Thinking…",
+    "unanswered": "I could not answer that with sources.",
+    "unavailable": "Ask Credalent is unavailable right now. Try again in a minute.",
+    "claim": "Claim",
+    "sources": "Sources:",
+    "contextLoading": "Context: this page",
+    "context": {
+      "desk": "Context: My desk, {count, plural, one {# job} other {# jobs}}",
+      "inbox": "Context: Inbox, {count, plural, one {# person} other {# people}}",
+      "jobs": "Context: Jobs, {count} active",
+      "job_new": "Context: New job",
+      "job": "Context: {title}",
+      "candidates": "Context: {title}, {count, plural, one {# candidate} other {# candidates}}",
+      "rubric": "Context: {title}, scoring guide v{number}",
+      "evidence": "Context: {title}, evidence",
+      "import": "Context: {title}, import",
+      "calibrate": "Context: {title}, calibration",
+      "compare": "Context: {title}, comparison",
+      "candidate": "Context: {title}, {subtitle}",
+      "people": "Context: Candidates, {count, plural, one {# person} other {# people}}",
+      "pool": "Context: Talent pool",
+      "interviews": "Context: Interviews, {count} ongoing",
+      "interview": "Context: {title}, Round {number}",
+      "packs": "Context: Decision packs",
+      "pack": "Context: {title}",
+      "value": "Context: Overview, {count, plural, one {# job} other {# jobs}}",
+      "settings": "Context: Workspace settings"
+    },
+    "suggestions": {
+      "desk": {
+        "0": "What should I do first to close a job this week?",
+        "1": "Which job is most at risk, and why?",
+        "2": "Which job has the least evidence so far?"
+      },
+      "inbox": {
+        "0": "Which job has the most new applications?",
+        "1": "How many new applications are waiting in all?"
+      },
+      "jobs": {
+        "0": "Which job is furthest from a decision, and why?",
+        "1": "Which jobs still need an approved scoring guide?"
+      },
+      "job_new": {
+        "0": "Which job is furthest from a decision, and why?",
+        "1": "Which jobs still need an approved scoring guide?"
+      },
+      "job": {
+        "0": "Why is the first candidate ranked above the second?",
+        "1": "Who would move most if their claims hold?",
+        "2": "Draft evidence requests for the bottom three"
+      },
+      "candidates": {
+        "0": "Why is the first candidate ranked above the second?",
+        "1": "Who would move most if their claims hold?",
+        "2": "Draft evidence requests for the bottom three"
+      },
+      "rubric": {
+        "0": "Which competency carries the most weight?",
+        "1": "Which competencies are most often still to check in interview?"
+      },
+      "evidence": {
+        "0": "Which competencies are most often still to check in interview?",
+        "1": "Draft evidence requests for the bottom three"
+      },
+      "import": {
+        "0": "Who would move most if their claims hold?",
+        "1": "Which candidates rest most on claims?"
+      },
+      "calibrate": {
+        "0": "Why is the last candidate ranked where they are?",
+        "1": "Which competency carries the most weight?"
+      },
+      "compare": {
+        "0": "What separates the first and second candidates?",
+        "1": "Who would move most if their claims hold?"
+      },
+      "candidate": {
+        "0": "Explain this candidate's ranking with citations",
+        "1": "Which of this candidate's statements are only claims?",
+        "2": "What would change this candidate's score most?"
+      },
+      "people": {
+        "0": "What should I do first to close a job this week?",
+        "1": "Which job is most at risk, and why?",
+        "2": "Which job has the least evidence so far?"
+      },
+      "pool": {
+        "0": "Which job is furthest from a decision, and why?",
+        "1": "Which jobs still need an approved scoring guide?"
+      },
+      "interviews": {
+        "0": "Which scorecards are overdue?",
+        "1": "Which interviews are not scheduled yet?"
+      },
+      "interview": {
+        "0": "Summarise this candidate's evidence in three lines",
+        "1": "Which of this candidate's statements are only claims?"
+      },
+      "packs": {
+        "0": "Draft a two-line summary for the hiring owner",
+        "1": "What is still to check for each member?"
+      },
+      "pack": {
+        "0": "Draft a two-line summary for the hiring owner",
+        "1": "What is still to check for each member?"
+      },
+      "value": {
+        "0": "What should I do first to close a job this week?",
+        "1": "Which job is most at risk, and why?",
+        "2": "Which job has the least evidence so far?"
+      },
+      "settings": {
+        "0": "Which job is furthest from a decision, and why?",
+        "1": "Which jobs still need an approved scoring guide?"
+      }
+    },
+    "refused": {
+      "reject": "Credalent does not reject candidates. A person makes every decision.",
+      "protected_trait": "Credalent does not rank or judge people on personal characteristics. The ranking rests on evidence of work.",
+      "auto_send": "Credalent does not contact candidates. Anything to send is drafted for you to send yourself.",
+      "other_workspace": "Credalent answers only from this workspace."
+    },
+    "preview": {
+      "moveTitle": "Preview: move {name} to Round {round}",
+      "currentStage": "Current stage",
+      "proposedStage": "Proposed stage",
+      "roundComplete": "Round {round} complete",
+      "roundInterview": "Round {round} interview",
+      "moveConsequence": "The interviewer receives a scorecard with {count, plural, one {# evidence-linked question} other {# evidence-linked questions}}. The candidate is not contacted until you send the invite.",
+      "confirmMove": "Confirm move",
+      "moving": "Moving…",
+      "requestTitle": "Preview: draft an evidence request for {name}",
+      "requestConsequence": "The draft waits on their profile for their open claims. Nothing is sent until you send it.",
+      "confirmRequest": "Save draft",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "footer": "Nothing changes until you confirm.",
+      "failed": "That did not go through. Nothing was changed.",
+      "moved": "{name} is planned for Round {round}. Nobody was contacted.",
+      "drafted": "Draft evidence request saved for {name}. Nothing was sent.",
+      "cancelled": "Cancelled. Nothing changed.",
+      "stale": "This changed since the preview. Here is the new preview.",
+      "expired": "This preview has expired. Ask again.",
+      "skipped": {
+        "not_held": "No preview for {name}: their last interview round has not been held yet.",
+        "next_round_planned": "No preview for {name}: their next round is already planned.",
+        "no_next_round": "No preview for {name}: the job's interview plan has no next round.",
+        "nothing_to_request": "No preview for {name}: nothing of theirs rests on a claim.",
+        "open_request": "No preview for {name}: an evidence request is already open."
+      }
+    },
+    "tooLong": "Ask in 500 characters or fewer."
+  },
   "deleteData": {
     "title": "Ask us to delete your data",
     "body": "The hiring team that emailed you holds your application, your CV and anything you sent them. Ask, and they delete it. Nothing changes until you choose the button below.",

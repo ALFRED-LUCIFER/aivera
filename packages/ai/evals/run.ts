@@ -77,6 +77,8 @@ type CaseResult = {
 export type TaskReport = {
   task: string;
   passed: boolean;
+  /** The prompt version in code the cases were scored against (AIV-P2-031), on the results with the models; null with no runner. */
+  promptVersion?: string | null;
   cases: CaseResult[];
   /** Pooled across the task's cases; null when no case had anything to score. */
   rates: Record<Metric, number | null>;
@@ -576,7 +578,8 @@ export async function evaluateTask(
     // shortcut: an empty group passes (the failing fixtures fill one group only); eval.test.ts pins each group's case
     // count in the golden set. Upgrade to a per-group minimum count if a group can shrink outside that test.
     groups.every((group) => group.total === 0 || group.n / group.total >= group.min);
-  return { task, passed, cases: results, rates, thresholds, groups };
+  const promptVersion = cases[0] ? ((await promptOf(task, cases[0]).catch(() => null))?.version ?? null) : null;
+  return { task, passed, promptVersion, cases: results, rates, thresholds, groups };
 }
 
 const labels: Record<Metric, string> = {

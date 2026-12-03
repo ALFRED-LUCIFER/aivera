@@ -67,7 +67,7 @@ for (const theme of themes) {
 }
 
 // AIV-P0-920: from lg up the assistant drawer sits beside the page; "Ask Credalent" is top right, where the drawer is.
-// The app shell no longer shows the assistant (AIV-P1-095), so the gallery guards the padding rule that still ships.
+// The gallery guards the padding rule; the app shell's drawer is assistant.spec.ts's (AIV-P2-029).
 for (const theme of themes) {
   // mutation check: removed the onKeyDown edge handler in AssistantDrawer -> this test failed (Tab looped inside)
   // mutation check: removed the open-drawer padding in styles.css -> this test failed (Ask Credalent under the drawer)

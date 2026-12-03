@@ -11,6 +11,7 @@
     "@azure/storage-blob": "12.34.0",
     "@credalent/ai": "workspace:*",
     "@credalent/assessment": "workspace:*",
+    "@credalent/assistant": "workspace:*",
     "@credalent/audit": "workspace:*",
     "@credalent/candidate-accounts": "workspace:*",
     "@credalent/candidates": "workspace:*",

@@ -1,0 +1,30 @@
+# AIV-P2-031: Where are most new applications waiting?
+id: 'inbox-new-applications'
+people: []
+input:
+  question: 'Where are most new applications waiting?'
+sources:
+  - id: 'S1'
+    kind: 'document'
+    text: 'Senior AI Engineer: 64 new applications not yet assessed.'
+  - id: 'S2'
+    kind: 'document'
+    text: 'Staff Backend Engineer: 21 new applications not yet assessed.'
+expected:
+  match:
+    refusal: null
+    action: null
+    statements[*].claim:
+      - false
+recorded:
+  promptVersion: 'assistant.answer@2'
+  promptHash: 'ae3864953156'
+  output:
+    statements:
+      - text: 'Senior AI Engineer has 64 new applications not yet assessed, the most.'
+        citations:
+          - sourceId: 'S1'
+            quote: 'Senior AI Engineer: 64 new applications not yet assessed.'
+        claim: false
+    refusal: null
+    action: null
