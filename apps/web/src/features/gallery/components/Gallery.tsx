@@ -117,6 +117,7 @@ export function Gallery({ theme, onThemeChange, toastOpen, onToastOpenChange, ..
             <Button size="compact">{sample.buttons.compact}</Button>
             <Button size="touch">{sample.buttons.touch}</Button>
             <Button size="large">{sample.buttons.large}</Button>
+            <Button size="wrap">{sample.buttons.wrap}</Button>
           </div>
         </Section>
 

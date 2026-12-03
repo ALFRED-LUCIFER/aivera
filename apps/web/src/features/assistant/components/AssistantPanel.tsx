@@ -59,15 +59,9 @@ export function AssistantPanel({ view }: { view: AssistantView }) {
       <div className="flex flex-col gap-2">
         <h3 className="text-meta font-semibold text-text-2">{t('suggested')}</h3>
         {suggestions.map((question) => (
-          // A wrapping question cannot keep a Button's fixed height, so it is a plain button in the Button's ink.
-          <button
-            key={question}
-            type="button"
-            className="min-h-11 cursor-pointer rounded-control border border-border-strong bg-surface px-3.5 py-2.5 text-start text-body font-semibold text-text transition-colors duration-120 ease-case hover:bg-surface-subtle motion-reduce:transition-none"
-            onClick={() => view.onAsk(question)}
-          >
+          <Button key={question} size="wrap" onClick={() => view.onAsk(question)}>
             {question}
-          </button>
+          </Button>
         ))}
       </div>
       <ol aria-live="polite" className="mt-6 flex flex-col gap-6">

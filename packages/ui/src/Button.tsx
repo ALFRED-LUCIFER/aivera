@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 import { cx } from './cx.ts';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost';
-export type ButtonSize = 'compact' | 'standard' | 'touch' | 'large' | 'iconOnly';
+export type ButtonSize = 'compact' | 'standard' | 'touch' | 'large' | 'iconOnly' | 'wrap';
 
 // DESIGN.md: 36 compact, 40 standard, 44 touch and on any coarse pointer, 48 large (website and sign-in pages). One primary per view.
 const base =
@@ -24,6 +24,9 @@ const sizes: Record<ButtonSize, string> = {
   large: 'h-12 px-5 text-body',
   // Square, for an icon with an aria-label (close, more).
   iconOnly: 'size-10 pointer-coarse:min-w-11',
+  // Text that may run to two lines (the assistant's suggested questions, AIV-P2-029): at least 44 px, start-aligned.
+  // `whitespace-normal` after the base's `whitespace-nowrap` in Tailwind's order, so it wraps.
+  wrap: 'min-h-11 justify-start px-3.5 py-2.5 text-start text-body whitespace-normal',
 };
 
 /** The button's classes, for a link that must look like one (`<Link className={buttonClassName('secondary')}>`). */

@@ -144,6 +144,7 @@ export async function gather(reads: Reads, ctx: WorkspaceContext, context: PageC
   if (context.packId && !pack) throw new ForbiddenError();
   const candidate = context.candidateId ? await reads.person(ctx, context.candidateId) : null;
   if (context.candidateId && !candidate) throw new ForbiddenError();
+  let everyone: PersonRead[] | undefined;
   const jobId = job?.id ?? interview?.jobId ?? pack?.jobId ?? null;
   out.jobId = jobId;
   const theJob = job ?? (jobId ? await reads.job(ctx, jobId) : null);
@@ -199,16 +200,17 @@ export async function gather(reads: Reads, ctx: WorkspaceContext, context: PageC
   } else if (theJob) {
     // getRanking (and getPack): the ranked candidates' facts and the evidence each one's reason cites.
     out.ranking = await reads.ranking(ctx, theJob.id);
-    const everyone = new Map((await reads.people(ctx)).map((p) => [p.id, p]));
+    everyone = await reads.people(ctx);
+    const byId = new Map(everyone.map((p) => [p.id, p]));
     const named = (row: RankRead) => {
-      const name = everyone.get(row.candidateId)?.name ?? '';
+      const name = byId.get(row.candidateId)?.name ?? '';
       return name !== '' && toKeys(question, [{ key: 'C0', candidateId: row.candidateId, name }]) !== question;
     };
     const inPack = pack ? new Set(pack.candidateIds) : null;
     const rows = inPack ? out.ranking.filter((r) => inPack.has(r.candidateId)) : out.ranking;
     const chosen = rows.filter((r, i) => i < TOP || i >= rows.length - BOTTOM || named(r)).slice(0, RANKED_MAX);
     for (const row of chosen) {
-      const person = everyone.get(row.candidateId);
+      const person = byId.get(row.candidateId);
       if (!person) continue;
       const key = keyFor(person);
       add(
@@ -220,9 +222,10 @@ export async function gather(reads: Reads, ctx: WorkspaceContext, context: PageC
     }
   } else if (context.page === 'interviews') {
     // getInterviews: the member's ongoing interviews.
-    const everyone = new Map((await reads.people(ctx)).map((p) => [p.id, p]));
+    everyone = await reads.people(ctx);
+    const byId = new Map(everyone.map((p) => [p.id, p]));
     for (const i of await reads.interviews(ctx)) {
-      const person = everyone.get(i.candidateId);
+      const person = byId.get(i.candidateId);
       if (!person) continue;
       add(
         {
@@ -257,7 +260,9 @@ export async function gather(reads: Reads, ctx: WorkspaceContext, context: PageC
   }
   // SAFETY: anyone the question names gets a key too, on every page (one with no job reads no people otherwise), and
   // every person the member may list is passed for redaction, so no name reaches the model (ADR-006 point 7).
-  const listed = await reads.people(ctx);
+  // shortcut: every listed name is redacted, so a name part that is also a word ("Grace") becomes [PERSON] in every
+  // source and a quote touching it can fail the citation check; narrow to the page's people if pilot answers show it.
+  const listed = everyone ?? (await reads.people(ctx));
   for (const person of listed)
     if (toKeys(question, [{ key: 'C0', candidateId: person.id, name: person.name }]) !== question) keyFor(person);
   out.others = listed.map((p) => p.name);
