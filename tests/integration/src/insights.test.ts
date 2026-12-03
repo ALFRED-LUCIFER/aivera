@@ -405,6 +405,7 @@ describe('Feature: the value dashboard', () => {
   it('Scenario: a recruiter (the Background) reads the dashboard', async () => {
     const d = await workspaces.withWorkspace({ userId: ZAID }, w1, (ctx) => dashboardInsights.getDashboard(ctx));
     expect(d.passLine.basis).toBe('baseline');
+    expect(d.supporting).toHaveLength(5);
   });
 
   // SAFETY: mutation check: added interviewer to insights.baseline -> this test failed (Lina's baseline saved)

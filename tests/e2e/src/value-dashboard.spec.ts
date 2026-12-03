@@ -263,6 +263,13 @@ test('Scenarios: Invalid baseline, then adding our own baseline, by keyboard', a
   );
 });
 
+// The screen check is in value/layout.tsx, above loading.tsx, so the status is still 404.
+// SAFETY: mutation check: removed requireScreen from value/layout.tsx (page.tsx kept its own) -> this test failed (200)
+test('a hiring owner, who has no value dashboard, gets a 404 status', async ({ page }) => {
+  await signIn(page, { email: owner });
+  expect((await page.goto('/app/value'))?.status()).toBe(404);
+});
+
 for (const theme of themes) {
   test(`axe passes on the "Record the hire" preview and its reason error (${theme})`, async ({
     page,

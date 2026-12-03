@@ -30,7 +30,8 @@ export function insightsStore(tx: Tx): InsightsStore {
             sql`${interview.completedAt} <= (select max(h.completed_at) from ${hire} h where h.workspace_id = ${interview.workspaceId} and h.job_id = ${interview.jobId})`,
           ),
         ),
-      // shortcut: counts every scheduled interview on a job under way, including ones later cancelled (the read model never drops one); consume an interview-cancelled event when these projections leave Projection.
+      // shortcut: counts every scheduled interview on a job under way, including ones later cancelled (the read model
+      // never drops one); consume an interview-cancelled event when these projections leave Projection.
       tx
         .select({
           jobs: countDistinct(interview.jobId),

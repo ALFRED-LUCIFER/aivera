@@ -3619,6 +3619,7 @@
     }
   },
   "value": {
+    "loading": "Loading the value dashboard…",
     "headline": "{activeJobs, plural, one {# active job} other {# active jobs}}, {approved, plural, one {# scoring guide approved} other {# scoring guides approved}}, {hires, plural, =0 {no completed hires yet} one {# completed hire} other {# completed hires}}. As of {date, date, ::d MMM yyyy}.",
     "seeRanked": "See ranked candidates",
     "addJob": "Add a job",

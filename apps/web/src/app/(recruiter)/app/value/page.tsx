@@ -13,11 +13,11 @@ import { ValueClient } from './ValueClient.tsx';
 export const generateMetadata = screenMetadata('value');
 
 // The value dashboard (AIV-P2-025 to 027; the Main artboard, docs/01-design/artboards/Main.dc.html), admins and
-// recruiters only (`requireScreen`, and insights' own `insights.view`). Deviation: the title is the sidebar's "Value
+// recruiters only (`requireScreen` in layout.tsx, and insights' own `insights.view`). Deviation: the title is the sidebar's "Value
 // dashboard", not the artboard's "Overview" (one name per thing, DESIGN.md). Error state: error.tsx beside this page;
-// no loading.tsx, so a role without the screen still gets a 404 status. A failed metrics read shows in the table.
+// loading state: loading.tsx (the screen check is in layout.tsx, so the 404 status holds). A failed metrics read shows in the table.
 export default async function ValuePage() {
-  await requireScreen('value');
+  await requireScreen('value'); // also in layout.tsx, where it runs before loading.tsx streams; cached per request
   const now = new Date();
   const [data, t] = await Promise.all([loadValue(now), getTranslations(defaultLocale, defaultTimeZone)]);
   // No workspace: the recruiter layout shows the create-workspace page instead.
