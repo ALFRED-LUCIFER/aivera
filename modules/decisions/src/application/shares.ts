@@ -67,7 +67,7 @@ export type ShareSummary = Pick<
 };
 
 /** One of the member's own client links across the workspace, for My desk (AIV-P2-015). */
-export type MyClientLink = Pick<PackShare, 'id' | 'packId' | 'clientName' | 'respondedAt'> & {
+export type MyClientLink = Pick<PackShare, 'id' | 'packId' | 'clientName' | 'sharedAt' | 'respondedAt'> & {
   jobId: string;
   state: ShareState;
 };
@@ -156,8 +156,8 @@ export function shareUseCases(ports: SharePorts) {
       for (const s of await shareStoreFor(ctx.tx).listSharedBy(ctx.workspaceId, ctx.userId)) {
         // A link on a job the member can no longer see stays off their desk.
         if (!(await ports.job(ctx, s.jobId))) continue;
-        const { id, packId, clientName, respondedAt, jobId } = s;
-        links.push({ id, packId, clientName, respondedAt, jobId, state: shareState(s, at) });
+        const { id, packId, clientName, sharedAt, respondedAt, jobId } = s;
+        links.push({ id, packId, clientName, sharedAt, respondedAt, jobId, state: shareState(s, at) });
       }
       return links;
     },

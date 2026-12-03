@@ -141,6 +141,9 @@ importers:
       '@credalent/identity':
         specifier: workspace:*
         version: link:../../modules/identity
+      '@credalent/insights':
+        specifier: workspace:*
+        version: link:../../modules/insights
       '@credalent/intake':
         specifier: workspace:*
         version: link:../../modules/intake

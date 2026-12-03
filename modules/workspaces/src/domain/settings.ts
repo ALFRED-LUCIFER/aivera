@@ -16,6 +16,8 @@ export const SETTING_BOUNDS = {
   evidencePortalLinkDays: { default: 30, min: 7, max: 60 },
   scorecardReminderMax: { default: 3, min: 0, max: 5 },
   pilotPassLinePercent: { default: 70, min: 50, max: 95 },
+  // My desk's monthly target (AIV-P2-016): jobs to close each month; 0 is no target, so the desk shows no number.
+  monthlyCloseTarget: { default: 0, min: 0, max: 500 },
 } as const;
 
 export type NumberSetting = keyof typeof SETTING_BOUNDS;
