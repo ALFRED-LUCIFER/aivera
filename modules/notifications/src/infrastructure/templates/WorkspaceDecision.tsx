@@ -15,6 +15,8 @@ import type { TemplateContext } from './render.ts';
 // they follow EApproved and EReturned (docs/01-design/artboards) with the operator as sender. The subjects name no person
 // and no workspace. Deviations: "Sent by {operator}, Credalent" replaces "Sent by … at {workspace} through Credalent",
 // since the operator is not a member of the workspace; nothing is highlighted, because the creator has nothing to provide.
+// The rejection has no status line (EReturned's clock icon reads "waiting", which a final decision is not) and no
+// button, because there is nothing for the creator to do.
 
 const k = { approved: 'emails.workspaceApproved', rejected: 'emails.workspaceRejected' } as const;
 

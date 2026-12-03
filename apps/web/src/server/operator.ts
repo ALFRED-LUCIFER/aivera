@@ -223,9 +223,16 @@ async function decisionEmail(
 ): Promise<((tx: Tx) => Promise<void>) | undefined> {
   const email = getNotifications();
   if (!email) return undefined;
+  // shortcut: reads every pending workspace to find one, as listPending does; fine while a handful wait. Add a
+  // single-workspace creator read to the directory when the queue grows.
   const pending = (await opsReads().workspaces.listPending()).find((p) => p.summary.id === workspaceId);
-  const creator = pending?.creatorUserId ? await getIdentity().getUser(pending.creatorUserId) : null;
-  if (!pending || !creator) return undefined;
+  if (!pending) return undefined;
+  const creator = pending.creatorUserId ? await getIdentity().getUser(pending.creatorUserId) : null;
+  if (!creator) {
+    // The opaque id only, so the operator can tell the creator by hand (AGENTS.md 1.2).
+    log.warn({ area: 'ops', 'workspace.id': workspaceId }, 'decision email not queued: no creator');
+    return undefined;
+  }
   const sender = {
     name: operator.name,
     shortName: operator.name.split(' ')[0] ?? operator.name,
