@@ -91,6 +91,8 @@ const MATRIX: Record<Action, [string, string, string, string]> = {
   'evidence.matrix': ['YYY', 'YYY', 'Y--', '---'],
   'evidence_request.view': ['YYY', 'YYY', '---', '---'],
   'decision.record': ['YYY', 'YYY', 'Y--', '---'],
+  // SAFETY: mutation check: added hiring_owner to insights.view -> this matrix failed (AIV-P2-024)
+  'insights.view': ['YYY', 'YYY', '---', '---'],
   'application.add_link': ['YYY', 'YYY', 'Y--', 'Y--'],
   'file.upload': ['YYY', 'YYY', '---', '---'],
   // SAFETY: mutation check: re-added hiring_owner and interviewer to file.download -> this matrix failed (AIV-P1-091)
@@ -151,6 +153,7 @@ describe('Scenario: Members of a suspended workspace can read but not start work
     'pack.view',
     'evidence.matrix',
     'evidence_request.view',
+    'insights.view',
     'file.download',
   ];
 
