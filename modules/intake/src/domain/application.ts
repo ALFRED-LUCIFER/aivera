@@ -114,6 +114,8 @@ export type ApplicationSource = {
    * Links later added to an application inherit its batch.
    */
   batchId: string | null;
+  /** The apply form's random key for a careers-page arrival (AIV-P3-008), else null: one form is one application. */
+  applyKey: string | null;
   /** The applicant's own consent from the careers page (AIV-P3-008): the worker reads an arrival that has it, batch or not. */
   applicantConsented: boolean;
 };

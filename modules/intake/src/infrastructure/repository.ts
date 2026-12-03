@@ -60,6 +60,27 @@ export function intakeStore(tx: Tx): IntakeStore {
         .where(and(eq(application.workspaceId, workspaceId), inArray(application.personId, personIds)))
         .orderBy(asc(application.receivedAt), asc(application.id));
     },
+    async findSourceByApplyKey(workspaceId, applyKey) {
+      const [row] = await tx
+        .select({ id: applicationSource.id })
+        .from(applicationSource)
+        .where(and(eq(applicationSource.workspaceId, workspaceId), eq(applicationSource.applyKey, applyKey)));
+      return row ?? null;
+    },
+    async hasCareersSource(workspaceId, applicationId) {
+      const [row] = await tx
+        .select({ id: applicationSource.id })
+        .from(applicationSource)
+        .where(
+          and(
+            eq(applicationSource.workspaceId, workspaceId),
+            eq(applicationSource.applicationId, applicationId),
+            eq(applicationSource.source, 'careers_page'),
+          ),
+        )
+        .limit(1);
+      return row !== undefined;
+    },
     async hasApplicantConsent(workspaceId, applicationId) {
       const [row] = await tx
         .select({ id: applicationSource.id })

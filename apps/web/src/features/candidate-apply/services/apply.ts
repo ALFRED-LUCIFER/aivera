@@ -1,7 +1,7 @@
 'use server';
 
 import { createAudit } from '@credalent/audit/composition';
-import { candidateAccountsIn } from '@credalent/candidate-accounts/composition';
+import { candidateAccountsIn, CvNotAccepted, submitApplication } from '@credalent/candidate-accounts/composition';
 import { FileError, type FileStatus } from '@credalent/files';
 import { IntakeError } from '@credalent/intake';
 import { log } from '@credalent/observability';
@@ -15,9 +15,8 @@ import { getDb } from '@/server/db';
 import { candidateSite } from '@/server/flags';
 import { getIntake } from '@/server/intake';
 import { publicEntry } from '@/server/publicEntry';
-import { applyInput, type SendResult } from '../domain/apply.ts';
+import { applyInput, filledLinks, type SendResult } from '../domain/apply.ts';
 import { applyAllowed } from './limit.ts';
-import { CvNotAccepted, submitApplication } from './submitApplication.ts';
 
 // The apply form's actions (AIV-P3-008). Guests may apply: no session is required, and the job is named by its public
 // slug, never an id. A signed-in candidate's account comes from the candidate session only. Nothing about the
@@ -37,8 +36,8 @@ export const sendApplication = publicEntry(
     try {
       const target = await getApplyReads().findApplyTarget(parsed.data.slug);
       if (!target) return { ok: false, error: 'gone' };
-      // A signed-in candidate's email is the identity user's verified one, never the typed one: an account is linked to
-      // the record that email finds, so it must be the candidate's own (ADR-009).
+      // A signed-in candidate's email is the identity user's verified one, never the typed one (the account is linked to
+      // the record that email finds); a guest's typed email proves nothing and matches no one (AIV-P3-008, ADR-009).
       const accountId = await getCandidateSessionUserId();
       const verified = accountId ? await identityEmail(accountId) : null;
       if (accountId && !verified) return { ok: false, error: 'failed' };
@@ -49,14 +48,14 @@ export const sendApplication = publicEntry(
           site: getCandidateSite(),
           intake,
           accountsIn: (tx) => candidateAccountsIn(tx),
-          cleanCvHash: async (ctx, applyKey, fileId) =>
-            (await uploads?.cleanCvHash({ tx: ctx.tx, workspaceId: ctx.workspaceId, userId: applyKey }, fileId)) ??
-            null,
+          isOwnCleanCv: async (ctx, applyKey, fileId) =>
+            ((await uploads?.cleanCvHash({ tx: ctx.tx, workspaceId: ctx.workspaceId, userId: applyKey }, fileId)) ??
+              null) !== null,
           audit: createAudit(getDb()),
         },
         target,
-        verified ? { ...parsed.data, email: verified } : parsed.data,
-        accountId,
+        { ...parsed.data, links: filledLinks(parsed.data.workLinks) },
+        accountId && verified ? { accountId, verifiedEmail: verified } : null,
       );
       return { ok: true };
     } catch (error) {

@@ -6,6 +6,9 @@ import { uuidv7 } from '@credalent/db/uuidv7';
 import { withCandidateAccount } from '@credalent/db/with-workspace';
 import { sql } from 'drizzle-orm';
 import { accountsUseCases, type Ports } from './application/accounts.ts';
+
+export { CONSENT_TEXT_VERSION, CvNotAccepted, submitApplication } from './application/applyToJob.ts';
+export type { ApplyForm, ApplyPorts, SignedIn } from './application/applyToJob.ts';
 import { ConsentWithdrawnV1, type CandidateAccountsContract } from './contracts/index.ts';
 import { accountStore } from './infrastructure/repository.ts';
 import { outbox } from './infrastructure/schema.ts';
@@ -42,8 +45,16 @@ export function candidateAccountsIn(tx: Tx, now: () => Date = () => new Date()):
     storeFor: accountStore,
     inAccount: async (accountId, work) => {
       if (!UUID.test(accountId)) throw new Error('candidateAccountsIn needs a candidate account id (uuid)');
+      // Put back what the transaction had after the work, so a workspace transaction never keeps the account's scope
+      // (the files policies show an account's files to whoever holds its setting).
+      const [before] = await tx.execute<{ account: string | null }>(
+        sql`select current_setting('app.candidate_account_id', true) as account`,
+      );
       await tx.execute(sql`select set_config('app.candidate_account_id', ${accountId}, true)`);
-      return work(tx);
+      // Not in a `finally`: after a failed statement the transaction is aborted and rolls back anyway.
+      const result = await work(tx);
+      await tx.execute(sql`select set_config('app.candidate_account_id', ${before?.account ?? ''}, true)`);
+      return result;
     },
     publishConsentWithdrawn,
     newId: () => uuidv7(),

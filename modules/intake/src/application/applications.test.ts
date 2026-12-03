@@ -26,6 +26,7 @@ function setup(authorize: Ports['authorize']) {
     auditBatchConfirmed: vi.fn(),
     auditStageChanged: vi.fn(),
     findOrCreatePerson: vi.fn(),
+    createUnverifiedPerson: vi.fn(),
     findPerson: vi.fn(),
     jobSummary: vi.fn(),
     clientNames: vi.fn(),
@@ -101,6 +102,7 @@ describe('receiveBatch', () => {
       auditBatchConfirmed,
       auditStageChanged: vi.fn(),
       findOrCreatePerson: async () => ({ personId: 'p' }),
+      createUnverifiedPerson: vi.fn(),
       findPerson: vi.fn(),
       jobSummary: vi.fn(),
       clientNames: vi.fn(),
@@ -167,23 +169,26 @@ describe('receiveBatch', () => {
 // transaction and RLS are in tests/integration/src/apply.test.ts.
 describe('receiveCareersApplication', () => {
   const siteCtx = { workspaceId: 'w1', userId: 'site', role: 'recruiter', tx: {} } as WorkspaceContext;
-  const arrival = {
+  const KEY = '0190d4a2-0000-7000-8000-00000000a901';
+  const guest = {
     jobId: JOB.jobId,
-    person: {
-      displayName: 'Sara Al Qahtani',
-      synthetic: true,
-      identifiers: [{ type: 'email' as const, value: 'sara@example.com' }],
-    },
-    links: ['https://github.com/example/llm-eval-harness'],
+    applyKey: KEY,
     applicantConsented: true as const,
+    applicant: { displayName: 'Sara Al Qahtani', email: 'sara@example.com', synthetic: true, emailVerified: false },
+    links: ['https://github.com/example/llm-eval-harness'],
   };
-  const setupCareers = (existing = false) => {
+  const verified = { ...guest, applicant: { ...guest.applicant, emailVerified: true } };
+  // `existing`: the application the verified person already has (another id comes back); `careers`: it came from the careers page.
+  const setupCareers = ({ existing = false, careers = false, keyUsed = false } = {}) => {
     const sources: unknown[] = [];
     const publish = vi.fn();
+    const findOrCreatePerson = vi.fn(async () => ({ personId: 'matched' }));
+    const createUnverifiedPerson = vi.fn(async () => ({ personId: 'new' }));
     const useCases = applicationUseCases({
       storeFor: () =>
         ({
-          // An existing application comes back with another id: this person already applied.
+          findSourceByApplyKey: async () => (keyUsed ? { id: 's' } : null),
+          hasCareersSource: async () => careers,
           insertOrGetApplication: async (a: { id: string }) => (existing ? { ...a, id: 'earlier' } : a),
           insertSource: async (s: unknown) => void sources.push(s),
         }) as unknown as IntakeStore,
@@ -191,7 +196,8 @@ describe('receiveCareersApplication', () => {
       authorize: async () => undefined,
       auditBatchConfirmed: vi.fn(),
       auditStageChanged: vi.fn(),
-      findOrCreatePerson: async () => ({ personId: 'p' }),
+      findOrCreatePerson,
+      createUnverifiedPerson,
       findPerson: vi.fn(),
       jobSummary: vi.fn(),
       clientNames: vi.fn(),
@@ -201,40 +207,88 @@ describe('receiveCareersApplication', () => {
       newId: () => 'id',
       now: () => at,
     });
-    return { useCases, sources, publish };
+    return { useCases, sources, publish, findOrCreatePerson, createUnverifiedPerson };
   };
 
   it('Scenario: Sending an application: source "Careers page", carrying the applicant\'s consent, with the outbox event', async () => {
     const { useCases, sources, publish } = setupCareers();
-    await useCases.receiveCareersApplication(siteCtx, arrival);
+    await useCases.receiveCareersApplication(siteCtx, guest);
     expect(sources).toEqual([
-      expect.objectContaining({ source: 'careers_page', applicantConsented: true, batchId: null }),
+      expect.objectContaining({
+        source: 'careers_page',
+        applicantConsented: true,
+        batchId: null,
+        applyKey: KEY,
+        cvHash: null,
+      }),
     ]);
     expect(publish).toHaveBeenCalledOnce();
   });
 
-  // SAFETY: mutation check: removed the applicantConsented check from receiveCareersApplication -> this test failed (an arrival without consent was stored)
+  // SAFETY: mutation check: routed an unverified applicant through findOrCreatePerson -> this test failed (a guest was matched by the typed email)
+  it('a guest is a new unmatched person: nothing is looked up by their email, so none can join or reveal a record', async () => {
+    const { useCases, findOrCreatePerson, createUnverifiedPerson } = setupCareers();
+    await useCases.receiveCareersApplication(siteCtx, guest);
+    expect(findOrCreatePerson).not.toHaveBeenCalled();
+    expect(createUnverifiedPerson).toHaveBeenCalledWith(siteCtx, guest.applicant);
+  });
+
+  it("a signed-in candidate's verified email is the one the person is found by", async () => {
+    const { useCases, findOrCreatePerson, createUnverifiedPerson } = setupCareers();
+    await useCases.receiveCareersApplication(siteCtx, verified);
+    expect(createUnverifiedPerson).not.toHaveBeenCalled();
+    expect(findOrCreatePerson).toHaveBeenCalledWith(siteCtx, {
+      displayName: 'Sara Al Qahtani',
+      identifiers: [{ type: 'email', value: 'sara@example.com' }],
+      location: null,
+      synthetic: true,
+    });
+  });
+
+  // SAFETY: mutation check: removed the consent check from receiveCareersApplication -> this test failed (an arrival without consent was stored)
   it.each([false, undefined, 'true'])('refuses consent %s, writing nothing', async (value) => {
     const { useCases, sources, publish } = setupCareers();
     await expect(
-      useCases.receiveCareersApplication(siteCtx, { ...arrival, applicantConsented: value as never }),
+      useCases.receiveCareersApplication(siteCtx, { ...guest, applicantConsented: value as never }),
     ).rejects.toMatchObject({ code: 'consent_required' });
     expect([sources, publish.mock.calls]).toEqual([[], []]);
   });
 
-  // SAFETY: mutation check: removed the already_applied throw -> this test failed (a second source and a second event were written)
-  it('Scenario: Applying twice to the same job is refused, adding no source and no event', async () => {
-    const { useCases, sources, publish } = setupCareers(true);
-    await expect(useCases.receiveCareersApplication(siteCtx, arrival)).rejects.toMatchObject({
+  // SAFETY: mutation check: removed the findSourceByApplyKey guard -> this test failed (the same form filed twice)
+  it('Scenario: Sending the same form twice is one application: refused, with no person, source or event', async () => {
+    const { useCases, sources, publish, createUnverifiedPerson } = setupCareers({ keyUsed: true });
+    await expect(useCases.receiveCareersApplication(siteCtx, guest)).rejects.toMatchObject({ code: 'already_applied' });
+    expect([sources, publish.mock.calls, createUnverifiedPerson.mock.calls]).toEqual([[], [], []]);
+  });
+
+  // SAFETY: mutation check: made hasCareersSource always true -> this test failed (a recruiter-sourced application read as applied)
+  it('"Already applied" is raised only against an earlier careers-page arrival of the verified person, never a recruiter-sourced one', async () => {
+    const earlier = setupCareers({ existing: true, careers: true });
+    await expect(earlier.useCases.receiveCareersApplication(siteCtx, verified)).rejects.toMatchObject({
       code: 'already_applied',
     });
-    expect([sources, publish.mock.calls]).toEqual([[], []]);
+    expect([earlier.sources, earlier.publish.mock.calls]).toEqual([[], []]);
+    // A recruiter added them to this job: they apply as the owner of the email and the arrival joins that application.
+    const sourced = setupCareers({ existing: true, careers: false });
+    await sourced.useCases.receiveCareersApplication(siteCtx, verified);
+    expect(sourced.sources).toHaveLength(1);
+  });
+
+  it("a guest's arrival is never refused as already applied because of an email or CV: no such lookup exists", async () => {
+    // Every earlier careers application, whoever it was, is invisible to a guest: the person is new, so the application is new.
+    const { useCases, sources } = setupCareers({ careers: true });
+    await useCases.receiveCareersApplication(siteCtx, guest);
+    expect(sources).toHaveLength(1);
   });
 
   it("a recruiter-side arrival is not marked as the applicant's consent", async () => {
     const { useCases, sources } = setupCareers();
-    await useCases.receiveApplication(siteCtx, { ...arrival, source: 'email' });
-    expect(sources).toEqual([expect.objectContaining({ source: 'email', applicantConsented: false })]);
+    await useCases.receiveApplication(siteCtx, {
+      jobId: JOB.jobId,
+      source: 'email',
+      person: { displayName: 'Sara', synthetic: true, identifiers: [{ type: 'email', value: 'sara@example.com' }] },
+    });
+    expect(sources).toEqual([expect.objectContaining({ source: 'email', applicantConsented: false, applyKey: null })]);
   });
 });
 
@@ -280,6 +334,7 @@ function setupChoose(stored: Application[], authorize: Ports['authorize'] = asyn
     auditStageChanged,
     interviews: { createInterview },
     findOrCreatePerson: vi.fn(),
+    createUnverifiedPerson: vi.fn(),
     findPerson: vi.fn(),
     jobSummary: vi.fn(),
     clientNames: vi.fn(),
@@ -517,6 +572,7 @@ describe('checkBatch', () => {
       auditBatchConfirmed: vi.fn(),
       auditStageChanged: vi.fn(),
       findOrCreatePerson: vi.fn(),
+      createUnverifiedPerson: vi.fn(),
       findPerson,
       jobSummary: async (_ctx, jobId) =>
         jobId === OTHER_JOB

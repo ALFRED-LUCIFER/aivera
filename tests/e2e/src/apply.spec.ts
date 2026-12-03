@@ -156,24 +156,17 @@ test('Scenario: A link that is not a web address is refused before anything is s
   await expect(page.getByText('Application sent for')).toHaveCount(0);
 });
 
-test('Scenario: Applying twice to the same job: "You have already applied", no second application', async ({
+test('a guest who sends again with the same email is told nothing: a second, unmatched application, never "already applied"', async ({
   page,
 }) => {
   const email = `nour.${stamp()}@example.com`;
-  for (const attempt of [1, 2]) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     await openApply(page, 'Real Estate Sales Consultant');
     await fill(page, 'Nour Saleh', email);
     await consent(page).check();
     await send(page).click();
-    if (attempt === 1) await expect(page.getByText('Application sent for Real Estate Sales Consultant.')).toBeVisible();
+    await expect(page.getByText('Application sent for Real Estate Sales Consultant.')).toBeVisible();
   }
-  await expect(
-    page.getByRole('alert').filter({
-      hasText: 'You have already applied. Add work to your application from My applications.',
-    }),
-  ).toBeVisible();
-  // What was typed stays, so nothing is lost.
-  await expect(page.getByLabel('Full name')).toHaveValue('Nour Saleh');
 });
 
 for (const [file, payload] of [
@@ -190,7 +183,7 @@ for (const [file, payload] of [
     await expect(page.getByRole('main').getByText('PDF or Word, up to 10 MB.')).toHaveCount(2);
   });
 
-// A reused local database answers "already applied" on a second run: the signed-in email is fixed.
+// A reused local database answers "already applied" at the first send: the signed-in email is fixed.
 test('Scenario: A signed-in candidate has the fields filled in and is not offered an account', async ({ page }) => {
   await page.goto('/candidates/sign-in');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -207,6 +200,16 @@ test('Scenario: A signed-in candidate has the fields filled in and is not offere
   await consent(page).check();
   await send(page).click();
   await expect(page.getByText('Application sent for Senior AI Engineer.')).toBeVisible();
+  // Scenario: Applying twice to the same job: the verified candidate is told, and no second application is created.
+  await openApply(page, 'Senior AI Engineer');
+  await consent(page).check();
+  await send(page).click();
+  await expect(
+    page.getByRole('alert').filter({
+      hasText: 'You have already applied. Add work to your application from My applications.',
+    }),
+  ).toBeVisible();
+  await expect(page.getByLabel('Full name')).not.toHaveValue('');
 });
 
 test('a job that is no longer open, or a slug no job had, answers 404', async ({ page }) => {

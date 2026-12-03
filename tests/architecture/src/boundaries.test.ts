@@ -82,6 +82,17 @@ describe('architecture boundaries (ADR-002, AGENTS.md 1.8 and 9)', () => {
     ]);
   });
 
+  // AIV-P3-008: the candidate site's recruiter-role context is used by candidate-site code only.
+  // SAFETY: mutation check: removed the candidate-site-context-only check -> this test failed
+  // SAFETY: mutation check: allowed every apps file (dropped the CANDIDATE_SITE_CONTEXT_USERS test) -> this test failed (features/jobs missing)
+  it('a use of createCandidateSite or getCandidateSite outside the candidate site is reported', () => {
+    expect(
+      findViolations(fixture('candidate-site-context'))
+        .filter((v) => v.rule === 'candidate-site-context-only')
+        .map((v) => v.file),
+    ).toEqual(['apps/web/src/features/jobs/services/x.ts', 'apps/web/src/server/other.ts']);
+  });
+
   // AIV-P2-053 (ADR-012 point 8): only console code reads the platform audit log.
   // SAFETY: mutation check: removed the platform-audit-read-console-only check -> this test failed
   // SAFETY: mutation check: allowed every apps file (dropped the OPS_READ_AREA test) -> this test failed (features/jobs missing)

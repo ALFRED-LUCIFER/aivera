@@ -88,6 +88,7 @@ export const applicationSource = intake
       batchId: uuid('batch_id'),
       // The candidate agreed on the careers page that the hiring team may read what they sent (AIV-P3-008); the worker
       // reads such an arrival with no batch. Not a claim by the recruiter: only `receiveCareersApplication` sets it.
+      applyKey: uuid('apply_key'),
       applicantConsented: boolean('applicant_consented').notNull().default(false),
     },
     (t) => [
@@ -102,6 +103,8 @@ export const applicationSource = intake
         columns: [t.workspaceId, t.applicationId],
         foreignColumns: [application.workspaceId, application.id],
       }),
+      // One apply form is one application: a second send of the same key is refused (nulls are distinct).
+      unique('application_source_apply_key_key').on(t.workspaceId, t.applyKey),
       index('application_source_application_idx').on(t.workspaceId, t.applicationId),
       // Must list exactly SOURCES (domain/application.ts); changing it needs a new migration.
       check(

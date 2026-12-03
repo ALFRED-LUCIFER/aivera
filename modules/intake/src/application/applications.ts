@@ -32,6 +32,10 @@ export type IntakeStore = {
     workspaceId: string,
     personIds: string[],
   ): Promise<{ personId: string; jobId: string; submittedToClientAt: Date | null }[]>;
+  /** The source filed from the apply form with this key, or null: one form is one application (AIV-P3-008). */
+  findSourceByApplyKey(workspaceId: string, applyKey: string): Promise<{ id: string } | null>;
+  /** Whether any arrival of the application came from the careers page. */
+  hasCareersSource(workspaceId: string, applicationId: string): Promise<boolean>;
   /** Whether any arrival of the application carries the applicant's own consent (links added later inherit it). */
   hasApplicantConsent(workspaceId: string, applicationId: string): Promise<boolean>;
   /** The batch of any source of the application (links added later inherit it), or null when none has one. */
@@ -108,6 +112,11 @@ export type Ports = {
   interviews?: InterviewPorts;
   /** The candidates contract's `findOrCreatePerson`. */
   findOrCreatePerson(ctx: WorkspaceContext, input: FindOrCreatePersonInput): Promise<{ personId: string }>;
+  /** The candidates contract's `createUnverifiedPerson`: a person who is never matched to or merged into another. */
+  createUnverifiedPerson(
+    ctx: WorkspaceContext,
+    input: { displayName: string; email: string; location?: string | null; synthetic: boolean },
+  ): Promise<{ personId: string }>;
   /**
    * The candidates composition's `displayNamesInWorkspace`: unauthorised, so only `listApplicationsForJob`, `listNewApplications` and the
    * sheet import's duplicate check (its emails, AIV-P1-172) call it, after they authorised the job or the member's own
@@ -199,7 +208,26 @@ export type ChooseForInterviewResult = { chosen: { applicationId: string; interv
  * the job is published and holds the candidate's tick; `applicantConsented` states it again, so the use case refuses
  * anything else at runtime (AGENTS.md 3.7).
  */
-export type ReceiveCareersApplicationInput = Omit<ReceiveApplicationInput, 'source'> & { applicantConsented: true };
+export type ReceiveCareersApplicationInput = {
+  jobId: string;
+  /** The apply form's random key: sending the same form twice is one application. */
+  applyKey: string;
+  applicantConsented: true;
+  /**
+   * The applicant, as the form sent them. `emailVerified` is true only for a signed-in candidate, whose email the
+   * identity provider verified: then the person is found or created by that email. Otherwise the person is new and
+   * unmatched, so a typed email or CV never joins or reveals an existing record.
+   */
+  applicant: {
+    displayName: string;
+    email: string;
+    location?: string | null;
+    synthetic: boolean;
+    emailVerified: boolean;
+  };
+  fileIds?: string[];
+  links?: string[];
+};
 
 export type ReceiveApplicationResult = { applicationId: string; personId: string; sourceId: string; created: boolean };
 
@@ -235,6 +263,7 @@ export function applicationUseCases({
   auditStageChanged,
   interviews,
   findOrCreatePerson,
+  createUnverifiedPerson,
   findPerson,
   jobSummary,
   clientNames,
@@ -248,13 +277,30 @@ export function applicationUseCases({
     ctx: WorkspaceContext,
     input: ReceiveApplicationInput,
     batchId: string | null,
-    careers = false,
   ): Promise<ReceiveApplicationResult> {
     // shortcut: every arrival of a batch re-runs this authorize and a getJob read (200 CVs = 200 job reads in one transaction); hoist both into receiveBatch when a batch gets slow.
     await authorize(ctx, 'candidate.create');
     // Checked before the person is found or created, so a refused application writes nothing.
     if (!(await jobResource(ctx, input.jobId))) throw new IntakeError('job_not_found');
     const { personId } = await findOrCreatePerson(ctx, input.person);
+    // Normalised as candidates normalises it, so two arrivals of one CV compare equal.
+    const cvHash =
+      input.person.identifiers
+        .find((i) => i.type === 'cv_hash')
+        ?.value.trim()
+        .toLowerCase() ?? null;
+    return file(ctx, input, personId, cvHash, batchId, null);
+  }
+
+  /** Files the arrival under the person: the application (or the one it already has) and the source, then the event. */
+  async function file(
+    ctx: WorkspaceContext,
+    input: Pick<ReceiveApplicationInput, 'jobId' | 'source' | 'fileIds' | 'links' | 'githubLogin'>,
+    personId: string,
+    cvHash: string | null,
+    batchId: string | null,
+    careers: { applyKey: string } | null,
+  ): Promise<ReceiveApplicationResult> {
     const store = storeFor(ctx.tx);
     const receivedAt = now();
     const id = newId();
@@ -267,8 +313,10 @@ export function applicationUseCases({
       receivedAt,
       submittedToClientAt: null,
     });
-    // A second application to the same job from the careers page adds nothing: the throw rolls back the person too.
-    if (careers && application.id !== id) throw new IntakeError('already_applied');
+    // Only a verified person can reach an application already there; they already applied from the careers page: the
+    // throw rolls back the person too.
+    if (careers && application.id !== id && (await store.hasCareersSource(ctx.workspaceId, application.id)))
+      throw new IntakeError('already_applied');
     const source: ApplicationSource = {
       id: newId(),
       workspaceId: ctx.workspaceId,
@@ -278,14 +326,10 @@ export function applicationUseCases({
       fileIds: input.fileIds ?? [],
       links: input.links ?? [],
       githubLogin: input.githubLogin ?? null,
-      // Normalised as candidates normalises it, so two arrivals of one CV compare equal.
-      cvHash:
-        input.person.identifiers
-          .find((i) => i.type === 'cv_hash')
-          ?.value.trim()
-          .toLowerCase() ?? null,
+      cvHash,
       batchId,
-      applicantConsented: careers,
+      applyKey: careers?.applyKey ?? null,
+      applicantConsented: careers !== null,
     };
     await store.insertSource(source);
     // Every arrival can bring new files, so every arrival triggers ingestion.
@@ -304,7 +348,30 @@ export function applicationUseCases({
     ): Promise<ReceiveApplicationResult> {
       // Checked first, at runtime too: the type is no control for a caller from the browser (AGENTS.md 3.7).
       if ((input.applicantConsented as unknown) !== true) throw new IntakeError('consent_required');
-      return receive(ctx, { ...input, source: 'careers_page' }, null, true);
+      await authorize(ctx, 'candidate.create');
+      if (!(await jobResource(ctx, input.jobId))) throw new IntakeError('job_not_found');
+      // The same form sent twice: the only thing "already applied" is ever raised on besides a verified person's own earlier
+      // application, so it cannot be used to ask whether an email or CV is known (AIV-P3-008).
+      if (await storeFor(ctx.tx).findSourceByApplyKey(ctx.workspaceId, input.applyKey))
+        throw new IntakeError('already_applied');
+      const { applicant } = input;
+      const { personId } = applicant.emailVerified
+        ? await findOrCreatePerson(ctx, {
+            displayName: applicant.displayName,
+            identifiers: [{ type: 'email', value: applicant.email }],
+            location: applicant.location ?? null,
+            synthetic: applicant.synthetic,
+          })
+        : await createUnverifiedPerson(ctx, applicant);
+      return file(
+        ctx,
+        { jobId: input.jobId, source: 'careers_page', fileIds: input.fileIds ?? [], links: input.links ?? [] },
+        personId,
+        // No CV hash: a typed or uploaded CV is never a way to match a person (AIV-P3-008).
+        null,
+        null,
+        { applyKey: input.applyKey },
+      );
     },
 
     async receiveBatch(
@@ -423,6 +490,7 @@ export function applicationUseCases({
         cvHash: null,
         // shortcut: an application from before batches (AIV-P1-104) has none, so its new links are stored but not read; backfill a system batch if pilot data needs it.
         batchId: await store.batchOfApplication(ctx.workspaceId, applicationId),
+        applyKey: null,
         applicantConsented: await store.hasApplicantConsent(ctx.workspaceId, applicationId),
       };
       await store.insertSource(source);

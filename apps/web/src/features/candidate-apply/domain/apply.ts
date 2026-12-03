@@ -5,9 +5,6 @@ import type { DirectUpload } from '@/features/files/domain/files.ts';
 
 // The candidate site's apply form (AIV-P3-008). Pure: no React, no I/O (ADR-003).
 
-/** The consent text's version, stored with the consent (`candidate-accounts`); bump it when `apply.consent` changes. */
-export const CONSENT_TEXT_VERSION = 'apply-to-job-v1';
-
 /** Messages are keys under `apply.errors` in packages/i18n. */
 export type ApplyErrorKey = 'fullNameRequired' | 'emailInvalid' | 'linkInvalid' | 'consentRequired';
 type ApplyField = 'fullName' | 'email' | 'workLinks' | 'consent';
