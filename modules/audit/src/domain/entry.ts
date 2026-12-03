@@ -77,6 +77,8 @@ export const ACTIONS = [
   'evidence_request.quiet',
   // AIV-P1-042: the candidate asked, through the portal link, for what they sent to be deleted; counts, never contents.
   'evidence_request.submission_deleted',
+  // AIV-P2-003: the system stored an interview's guide; the round and the number of gaps, never a question.
+  'interview.guide_generated',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

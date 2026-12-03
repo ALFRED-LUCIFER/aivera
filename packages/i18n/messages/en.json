@@ -2695,6 +2695,8 @@
   },
   "suggestedQuestions": {
     "title": "Interview questions",
+    "probes": "To check in interview, from the interview guide",
+    "probeLine": "{name}: {text}",
     "intro": "Competencies whose evidence is below the job's need or rests on a claim. The questions are suggestions for the person who interviews: they change no score, stage or rank.",
     "suggest": "Suggest interview questions",
     "suggestAgain": "Suggest again",
@@ -2737,6 +2739,10 @@
     "start": "Start interview",
     "startFor": "Start interview with {name}",
     "noGuide": "No guide yet",
+    "guideReady": "Guide ready",
+    "guideReadyFor": "Open the interview guide for {name}",
+    "guideFailed": "Guide could not be generated",
+    "guideFailedFor": "Guide could not be generated for {name}. Open the scorecard",
     "summary": "{count, plural, one {# interview} other {# interviews}} completed with {people, plural, one {# person} other {# people}} across {jobs, plural, one {# job} other {# jobs}} so far.",
     "observed": "Observed",
     "empty": "No interviews yet. To choose candidates for interview, open a job’s ranking, tick them and choose “Choose for interview”.",
@@ -2885,6 +2891,20 @@
     "noQuestions": "No questions are suggested for this competency yet. Ask your own.",
     "suggestOnProfile": "Suggest questions on the candidate profile",
     "ownQuestions": "Your own questions on this competency",
+    "guide": {
+      "generated": "Round {round} guide generated from {gaps, plural, one {# evidence gap} other {# evidence gaps}}.",
+      "noGaps": "No open gaps. Use the structured questions for this round.",
+      "failed": "Guide could not be generated. Write your own questions on each competency.",
+      "forCandidate": "What the candidate is told",
+      "liveTask": "Live task (optional)",
+      "taskMeta": "Suggested time: {minutes} minutes · {policy}",
+      "aiPolicy": {
+        "allowed_with_disclosure": "AI use: allowed. Tell us what you used it for.",
+        "not_allowed": "AI use: not allowed for this task."
+      },
+      "probes": "Probes",
+      "noLiveTask": "No live task for this competency"
+    },
     "question": "Question {number}",
     "marks": {
       "not_asked": "Not asked",

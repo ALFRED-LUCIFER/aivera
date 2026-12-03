@@ -78,6 +78,20 @@
       "when": 1796008754631,
       "tag": "0010_mute_cobalt_man",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796189294738,
+      "tag": "0011_hesitant_ultragirl",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796189299988,
+      "tag": "0012_force_rls_guides",
+      "breakpoints": true
     }
   ]
 }

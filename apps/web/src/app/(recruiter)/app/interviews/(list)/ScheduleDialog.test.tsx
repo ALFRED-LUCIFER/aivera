@@ -33,6 +33,7 @@ const daniel: InterviewRow = {
   dueDays: null,
   competencies: ['Retrieval and evaluation'],
   nextRound: null,
+  guide: null,
   meetingUrl: null,
   meetingTool: null,
   applicationId: 'a-daniel',

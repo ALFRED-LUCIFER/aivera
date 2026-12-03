@@ -49,6 +49,13 @@ export const generateTasks = {
   },
   // One to three short statements for each of at most ten compared candidates, each with a quote (AIV-P1-047).
   'assessment.compareTradeoffs': { deployment: 'gpt-main', timeoutMs: 60_000, maxOutputTokens: 3_000, temperature: 0 },
+  // Up to three gaps an interview tests, each with a description, two or three questions and a live task (AIV-P2-003).
+  'interviews.generateGuide': {
+    deployment: 'gpt-main',
+    timeoutMs: 90_000,
+    maxOutputTokens: 4_000,
+    temperature: 0.2,
+  },
   // One short finding with a quote for each competency an interview tested (AIV-P1-115), as repeatable as the model allows.
   'interviews.mapSummary': { deployment: 'gpt-main', timeoutMs: 60_000, maxOutputTokens: 1_500, temperature: 0 },
   // At most six short cited statements on one pack member, in the worker when the member joins (AIV-P2-011).

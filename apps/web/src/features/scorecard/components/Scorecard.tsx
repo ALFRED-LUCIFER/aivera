@@ -43,8 +43,11 @@ import type { ScorecardCompetency, ScorecardData, SubmitOutcome } from '../domai
 // - a competency with no suggested question says so, links to the evidence profile where questions are suggested, and
 //   offers the two marks for "Your own questions on this competency", so it can be recorded as not tested;
 // - the questions are the stored suggested ones (AIV-P1-113, owner decision 24 Nov 2026), each with "A strong answer
-//   shows" and "A weak answer shows"; the interview guide and its live task are AIV-P2-003 (#117), so no live task is
-//   drawn. This page asks for no questions itself: it makes no AI call;
+//   shows" and "A weak answer shows"; once the worker has stored the interview's guide (AIV-P2-003) they are the guide's,
+//   with "What the candidate is told", its optional live task (time, AI-use policy, the words it probes) or "No live
+//   task for this competency", and "Round 1 guide generated from 2 evidence gaps." above the cards, not in the "Audit
+//   trail" card, which reads score changes only (the entry is in the audit log). This page asks for no questions
+//   itself: it makes no AI call;
 // - the evidence is each cited item's own words on a line, not a sentence written around them, with an item's own
 //   strength and tag when weaker than the row's, the sources and the "Limit:" lines, as on the evidence profile
 //   (AIV-P1-045): the evidence contract holds the exact words and nothing writes prose about them;
@@ -253,6 +256,13 @@ export function Scorecard({
           </p>
         )}
         <Rounds view={view} />
+        {view.guide && (
+          <p className="text-body text-text-2">
+            {view.guide.status === 'ready'
+              ? t('scorecard.guide.generated', { round: view.round, gaps: view.guide.gaps })
+              : t(view.guide.status === 'no_gaps' ? 'scorecard.guide.noGaps' : 'scorecard.guide.failed')}
+          </p>
+        )}
         <div className="flex flex-wrap items-start gap-6">
           <div className="flex min-w-0 flex-[8_1_600px] flex-col gap-6">
             {view.competencies.map((competency) => (
@@ -439,6 +449,12 @@ export function Competency({ competency, view }: { competency: ScorecardCompeten
           </ul>
         )}
         {evidence && <LimitLine card={evidence} />}
+        {competency.description && (
+          <p className="flex max-w-[72ch] flex-col gap-0.5 text-body text-text">
+            <span className="text-meta font-semibold">{t('scorecard.guide.forCandidate')}</span>
+            {competency.description}
+          </p>
+        )}
         <div className="flex flex-col gap-1.5">
           <span className="text-meta font-semibold text-text">{t('scorecard.questions')}</span>
           {competency.questions.length === 0 && (
@@ -495,6 +511,26 @@ export function Competency({ competency, view }: { competency: ScorecardCompeten
             })}
           </ol>
         </div>
+        {/* A ready guide's live task (AIV-P2-003); revealing it to the candidate is AIV-P2-055. */}
+        {view.guide?.status === 'ready' &&
+          (competency.liveTask ? (
+            <div className="flex max-w-[72ch] flex-col gap-1 text-body text-text">
+              <span className="text-meta font-semibold">{t('scorecard.guide.liveTask')}</span>
+              <span>{competency.liveTask.scenario}</span>
+              <span className="text-meta text-text-2">
+                {t('scorecard.guide.taskMeta', {
+                  minutes: competency.liveTask.minutes,
+                  policy: t(`scorecard.guide.aiPolicy.${competency.liveTask.aiPolicy}`),
+                })}
+              </span>
+              <span className="text-meta text-text-2">
+                <strong className="font-semibold text-text">{t('scorecard.guide.probes')}</strong>{' '}
+                {competency.liveTask.quotes.map((quote) => `“${quote}”`).join(' ')}
+              </span>
+            </div>
+          ) : (
+            <p className="text-meta text-text-2">{t('scorecard.guide.noLiveTask')}</p>
+          ))}
         {evidence && evidence.sources.length > 0 && (
           <ul
             aria-label={t('candidateProfile.sources')}

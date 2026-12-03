@@ -21,14 +21,16 @@ export type SubmitPorts = Pick<Ports, 'storeFor' | 'authorize' | 'jobResource' |
   Pick<SummaryPorts, 'rubric'> &
   Pick<DecisionPorts, 'latestAssessment' | 'applyScoreChange' | 'recordSummaryEvidence'> & {
     /**
-     * The questions the scorecard page shows per competency: the assessment's stored suggested ones (AIV-P1-113), and
-     * none unless its latest result is on the interview's rubric version, as the page reads them.
+     * The questions the scorecard page shows per competency: the interview's guide (AIV-P2-003), else the assessment's
+     * stored suggested ones (AIV-P1-113), and none unless its latest result is on the interview's rubric version, as
+     * the page reads them.
      */
     suggestedQuestions(
       ctx: WorkspaceContext,
       candidateId: string,
       jobId: string,
       rubricVersionId: string,
+      interviewId: string,
     ): Promise<ReadonlyMap<string, readonly string[]>>;
     /** Writes `InterviewCompleted.v1` to the outbox in `tx`, so it commits only with the submit. */
     publishInterviewCompleted(tx: Tx, interview: Interview): Promise<void>;
@@ -60,7 +62,7 @@ export function submitUseCases(ports: SubmitPorts) {
       const store = storeFor(ctx.tx);
       // SAFETY: rebuilt on the questions the page shows, so a request cannot leave a competency unrated ("not
       // assessed") by marking questions nobody was shown; the ratings are the stored draft's, never the request's.
-      const shown = await ports.suggestedQuestions(ctx, candidateId, jobId, interview.rubricVersionId);
+      const shown = await ports.suggestedQuestions(ctx, candidateId, jobId, interview.rubricVersionId, interviewId);
       const draft = rebuildDraft(
         interview.competencyIds.map((id) => ({
           competencyId: id,

@@ -25,8 +25,18 @@ describe('rowAction (AIV-P2-002: action per status)', () => {
     });
   });
 
-  it('a scheduled interview never claims a guide: none exists until AIV-P2-003', () => {
+  it('a scheduled interview claims a guide only once one is stored (AIV-P2-003)', () => {
     expect(rowAction({ id: 'i1', status: 'scheduled', dueDays: null })).toEqual({ kind: 'noGuide' });
+    expect(rowAction({ id: 'i1', status: 'scheduled', dueDays: null, guide: null })).toEqual({ kind: 'noGuide' });
+    for (const guide of ['ready', 'no_gaps'] as const)
+      expect(rowAction({ id: 'i1', status: 'scheduled', dueDays: null, guide })).toEqual({
+        kind: 'guideReady',
+        href: '/app/interviews/i1',
+      });
+    expect(rowAction({ id: 'i1', status: 'scheduled', dueDays: null, guide: 'failed' })).toEqual({
+      kind: 'guideFailed',
+      href: '/app/interviews/i1',
+    });
   });
 
   it.each(['to_schedule', 'completed', 'cancelled'] as const)('%s offers nothing', (status) => {
@@ -43,6 +53,7 @@ const held = (over: Partial<InterviewRow>) =>
     round: 1,
     status: 'completed',
     nextRound: null,
+    guide: null,
     ...over,
   }) as InterviewRow;
 

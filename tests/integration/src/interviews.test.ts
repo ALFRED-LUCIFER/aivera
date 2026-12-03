@@ -209,6 +209,7 @@ describe('Migrations', () => {
       from pg_tables t join pg_class c on c.oid = format('%I.%I', t.schemaname, t.tablename)::regclass
       where t.schemaname = 'interviews' order by name`);
     expect([...tables]).toEqual([
+      { name: 'guides', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'inbox', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'interview', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'meeting_summaries', owner: 'aivera_migrator', rls: true, forced: true },
@@ -221,7 +222,7 @@ describe('Migrations', () => {
 
   it('applying the migrations again is a no-op', async () => {
     const applied = await count('migrations.interviews');
-    expect(applied).toBe(11);
+    expect(applied).toBe(13);
     execFileSync(process.execPath, [dbCli, 'migrate'], {
       env: { ...process.env, DATABASE_MIGRATOR_URL: urlFor('aivera_migrator') },
     });
