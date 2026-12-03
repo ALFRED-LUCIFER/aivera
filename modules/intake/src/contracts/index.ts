@@ -15,6 +15,7 @@ import type {
   ReceiveApplicationInput,
   ReceiveApplicationResult,
   ReceiveBatchInput,
+  ReceiveCareersApplicationInput,
 } from '../application/applications.ts';
 import type { SheetImportView } from '../application/sheetImports.ts';
 import type { SheetMapping } from '../domain/sheet.ts';
@@ -45,6 +46,7 @@ export type {
   ReceiveApplicationInput,
   ReceiveApplicationResult,
   ReceiveBatchInput,
+  ReceiveCareersApplicationInput,
 } from '../application/applications.ts';
 
 /**
@@ -74,6 +76,18 @@ export interface IntakeContract {
    * `IntakeError('job_not_found')`, writing nothing, when the job is not in the workspace.
    */
   receiveApplication(ctx: WorkspaceContext, input: ReceiveApplicationInput): Promise<ReceiveApplicationResult>;
+  /**
+   * One application from the candidate site's apply form (AIV-P3-008): as `receiveApplication` with source "Careers
+   * page", but the arrival carries the applicant's own consent (`applicantConsented: true`), which is what lets the
+   * worker read it with no import batch. A second application by the same person to the same job throws
+   * `IntakeError('already_applied')`, writing nothing. Throws `IntakeError('consent_required')` for anything but `true`
+   * and `IntakeError('job_not_found')`. The caller is the candidate site's context, not a member: it has checked that
+   * the job is published and that the workspace is the job's.
+   */
+  receiveCareersApplication(
+    ctx: WorkspaceContext,
+    input: ReceiveCareersApplicationInput,
+  ): Promise<ReceiveApplicationResult>;
   /**
    * Adds the CVs of one save of "Add applicants" under one confirmation (AIV-P1-104): records the batch (who, when, job,
    * wording version, count), receives each arrival with its `batchId`, and audits `intake.batch_confirmed` last, all in

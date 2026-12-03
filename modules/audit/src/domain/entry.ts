@@ -77,6 +77,9 @@ export const ACTIONS = [
   'evidence_request.quiet',
   // AIV-P1-042: the candidate asked, through the portal link, for what they sent to be deleted; counts, never contents.
   'evidence_request.submission_deleted',
+  // AIV-P3-008: an application arrived from the candidate site's apply form, as the candidate (their record's id in this
+  // workspace, never an account id); the job id and the source, never a name, link or file.
+  'application.received',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

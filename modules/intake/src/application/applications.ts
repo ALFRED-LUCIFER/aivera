@@ -32,6 +32,8 @@ export type IntakeStore = {
     workspaceId: string,
     personIds: string[],
   ): Promise<{ personId: string; jobId: string; submittedToClientAt: Date | null }[]>;
+  /** Whether any arrival of the application carries the applicant's own consent (links added later inherit it). */
+  hasApplicantConsent(workspaceId: string, applicationId: string): Promise<boolean>;
   /** The batch of any source of the application (links added later inherit it), or null when none has one. */
   batchOfApplication(workspaceId: string, applicationId: string): Promise<string | null>;
   findApplication(workspaceId: string, applicationId: string): Promise<Application | null>;
@@ -52,6 +54,7 @@ export type IntakeStore = {
     githubLogin: string | null;
     fileIds: string[];
     batchId: string | null;
+    consented: boolean;
   } | null>;
   /** The job's applications, newest first, each with the source of its first arrival. */
   listForJob(
@@ -191,6 +194,13 @@ const INBOX_MOVE_REASON = {
 /** Who was chosen, each with their new interview, and who was skipped because they were already chosen. */
 export type ChooseForInterviewResult = { chosen: { applicationId: string; interviewId: string }[]; skipped: string[] };
 
+/**
+ * One application from the candidate site's apply form (AIV-P3-008). The caller (the apply server action) has checked
+ * the job is published and holds the candidate's tick; `applicantConsented` states it again, so the use case refuses
+ * anything else at runtime (AGENTS.md 3.7).
+ */
+export type ReceiveCareersApplicationInput = Omit<ReceiveApplicationInput, 'source'> & { applicantConsented: true };
+
 export type ReceiveApplicationResult = { applicationId: string; personId: string; sourceId: string; created: boolean };
 
 /** One row of a job's applicant list (AIV-P1-086). `displayName` is null only if the person record is gone. */
@@ -238,6 +248,7 @@ export function applicationUseCases({
     ctx: WorkspaceContext,
     input: ReceiveApplicationInput,
     batchId: string | null,
+    careers = false,
   ): Promise<ReceiveApplicationResult> {
     // shortcut: every arrival of a batch re-runs this authorize and a getJob read (200 CVs = 200 job reads in one transaction); hoist both into receiveBatch when a batch gets slow.
     await authorize(ctx, 'candidate.create');
@@ -256,6 +267,8 @@ export function applicationUseCases({
       receivedAt,
       submittedToClientAt: null,
     });
+    // A second application to the same job from the careers page adds nothing: the throw rolls back the person too.
+    if (careers && application.id !== id) throw new IntakeError('already_applied');
     const source: ApplicationSource = {
       id: newId(),
       workspaceId: ctx.workspaceId,
@@ -272,6 +285,7 @@ export function applicationUseCases({
           ?.value.trim()
           .toLowerCase() ?? null,
       batchId,
+      applicantConsented: careers,
     };
     await store.insertSource(source);
     // Every arrival can bring new files, so every arrival triggers ingestion.
@@ -280,9 +294,18 @@ export function applicationUseCases({
   }
 
   return {
-    // shortcut: an arrival with no batch is stored but never read by the worker; candidate-site applications carry the
-    // applicant's own consent and need their own exemption (AIV-P3-008).
+    // shortcut: an arrival with no batch is stored but never read by the worker; the candidate site's own applications
+    // (`receiveCareersApplication`) carry the applicant's consent instead.
     receiveApplication: (ctx: WorkspaceContext, input: ReceiveApplicationInput) => receive(ctx, input, null),
+
+    async receiveCareersApplication(
+      ctx: WorkspaceContext,
+      input: ReceiveCareersApplicationInput,
+    ): Promise<ReceiveApplicationResult> {
+      // Checked first, at runtime too: the type is no control for a caller from the browser (AGENTS.md 3.7).
+      if ((input.applicantConsented as unknown) !== true) throw new IntakeError('consent_required');
+      return receive(ctx, { ...input, source: 'careers_page' }, null, true);
+    },
 
     async receiveBatch(
       ctx: WorkspaceContext,
@@ -400,6 +423,7 @@ export function applicationUseCases({
         cvHash: null,
         // shortcut: an application from before batches (AIV-P1-104) has none, so its new links are stored but not read; backfill a system batch if pilot data needs it.
         batchId: await store.batchOfApplication(ctx.workspaceId, applicationId),
+        applicantConsented: await store.hasApplicantConsent(ctx.workspaceId, applicationId),
       };
       await store.insertSource(source);
       await publishApplicationReceived(ctx.tx, source);

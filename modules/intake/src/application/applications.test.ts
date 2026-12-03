@@ -163,6 +163,81 @@ describe('receiveBatch', () => {
   });
 });
 
+// AIV-P3-008: an application from the candidate site's apply form, over faked ports; the stored rows, the one
+// transaction and RLS are in tests/integration/src/apply.test.ts.
+describe('receiveCareersApplication', () => {
+  const siteCtx = { workspaceId: 'w1', userId: 'site', role: 'recruiter', tx: {} } as WorkspaceContext;
+  const arrival = {
+    jobId: JOB.jobId,
+    person: {
+      displayName: 'Sara Al Qahtani',
+      synthetic: true,
+      identifiers: [{ type: 'email' as const, value: 'sara@example.com' }],
+    },
+    links: ['https://github.com/example/llm-eval-harness'],
+    applicantConsented: true as const,
+  };
+  const setupCareers = (existing = false) => {
+    const sources: unknown[] = [];
+    const publish = vi.fn();
+    const useCases = applicationUseCases({
+      storeFor: () =>
+        ({
+          // An existing application comes back with another id: this person already applied.
+          insertOrGetApplication: async (a: { id: string }) => (existing ? { ...a, id: 'earlier' } : a),
+          insertSource: async (s: unknown) => void sources.push(s),
+        }) as unknown as IntakeStore,
+      publishApplicationReceived: publish,
+      authorize: async () => undefined,
+      auditBatchConfirmed: vi.fn(),
+      auditStageChanged: vi.fn(),
+      findOrCreatePerson: async () => ({ personId: 'p' }),
+      findPerson: vi.fn(),
+      jobSummary: vi.fn(),
+      clientNames: vi.fn(),
+      displayNames: vi.fn(),
+      jobResource: async () => JOB,
+      isSyntheticWorkspace: async () => false,
+      newId: () => 'id',
+      now: () => at,
+    });
+    return { useCases, sources, publish };
+  };
+
+  it('Scenario: Sending an application: source "Careers page", carrying the applicant\'s consent, with the outbox event', async () => {
+    const { useCases, sources, publish } = setupCareers();
+    await useCases.receiveCareersApplication(siteCtx, arrival);
+    expect(sources).toEqual([
+      expect.objectContaining({ source: 'careers_page', applicantConsented: true, batchId: null }),
+    ]);
+    expect(publish).toHaveBeenCalledOnce();
+  });
+
+  // SAFETY: mutation check: removed the applicantConsented check from receiveCareersApplication -> this test failed (an arrival without consent was stored)
+  it.each([false, undefined, 'true'])('refuses consent %s, writing nothing', async (value) => {
+    const { useCases, sources, publish } = setupCareers();
+    await expect(
+      useCases.receiveCareersApplication(siteCtx, { ...arrival, applicantConsented: value as never }),
+    ).rejects.toMatchObject({ code: 'consent_required' });
+    expect([sources, publish.mock.calls]).toEqual([[], []]);
+  });
+
+  // SAFETY: mutation check: removed the already_applied throw -> this test failed (a second source and a second event were written)
+  it('Scenario: Applying twice to the same job is refused, adding no source and no event', async () => {
+    const { useCases, sources, publish } = setupCareers(true);
+    await expect(useCases.receiveCareersApplication(siteCtx, arrival)).rejects.toMatchObject({
+      code: 'already_applied',
+    });
+    expect([sources, publish.mock.calls]).toEqual([[], []]);
+  });
+
+  it("a recruiter-side arrival is not marked as the applicant's consent", async () => {
+    const { useCases, sources } = setupCareers();
+    await useCases.receiveApplication(siteCtx, { ...arrival, source: 'email' });
+    expect(sources).toEqual([expect.objectContaining({ source: 'email', applicantConsented: false })]);
+  });
+});
+
 // AIV-P1-114: choosing for interview over faked ports; the stored rows, the rollback and RLS are in
 // tests/integration/src/choose-for-interview.test.ts. Synthetic cast, opaque ids.
 const OTHER_JOB = '0190d4a2-0000-7000-9000-000000001032';

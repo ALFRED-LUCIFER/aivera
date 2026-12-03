@@ -1071,6 +1071,26 @@ export default async function seed() {
       ['Learning from feedback', 'A change they made after a review'],
       ['Testing and quality', 'Tests or checks they wrote'],
     ];
+    // AIV-P3-008: the apply form asks for links to the two heaviest competencies (30 and 20 here), so the second one is
+    // named for four jobs as the ticket's examples are; the other job keeps the shared list.
+    const second: Record<string, [string, string]> = {
+      'Senior AI Engineer': [
+        'Retrieval and evaluation',
+        'Eval sets and retrieval metrics, and how they changed decisions',
+      ],
+      'QA Automation Engineer': [
+        'Defect finding and reporting',
+        'Defects they found, and how clearly they reported them',
+      ],
+      'Real Estate Sales Consultant': [
+        'Prospecting and pipeline',
+        'Leads they found, and how they kept the pipeline moving',
+      ],
+      'Senior Software Engineer, Banking': [
+        'Code quality and testing',
+        'Code they reviewed and tests they wrote, and why',
+      ],
+    };
     for (const [title, jobType, location, pay, descriptor, [name, evidence], daysAgo] of [
       [
         'Senior AI Engineer',
@@ -1130,7 +1150,11 @@ export default async function seed() {
           description: `${title}, synthetic demo job.`,
           synthetic: true,
         });
-        const competencies: Competency[] = [[name, evidence] as const, ...others].map(([n, e], i) => ({
+        const competencies: Competency[] = (
+          second[title]
+            ? [[name, evidence] as const, second[title], ...others.slice(1)]
+            : [[name, evidence] as const, ...others]
+        ).map(([n, e], i) => ({
           name: n,
           evidenceExpected: e,
           weightPercent: [30, 20, 15, 15, 10, 10][i] ?? 0,

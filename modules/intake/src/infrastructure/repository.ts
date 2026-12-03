@@ -60,6 +60,20 @@ export function intakeStore(tx: Tx): IntakeStore {
         .where(and(eq(application.workspaceId, workspaceId), inArray(application.personId, personIds)))
         .orderBy(asc(application.receivedAt), asc(application.id));
     },
+    async hasApplicantConsent(workspaceId, applicationId) {
+      const [row] = await tx
+        .select({ id: applicationSource.id })
+        .from(applicationSource)
+        .where(
+          and(
+            eq(applicationSource.workspaceId, workspaceId),
+            eq(applicationSource.applicationId, applicationId),
+            eq(applicationSource.applicantConsented, true),
+          ),
+        )
+        .limit(1);
+      return row !== undefined;
+    },
     async batchOfApplication(workspaceId, applicationId) {
       const [row] = await tx
         .select({ batchId: applicationSource.batchId })
@@ -83,6 +97,7 @@ export function intakeStore(tx: Tx): IntakeStore {
           githubLogin: applicationSource.githubLogin,
           fileIds: applicationSource.fileIds,
           batchId: applicationSource.batchId,
+          consented: applicationSource.applicantConsented,
         })
         .from(applicationSource)
         .innerJoin(
