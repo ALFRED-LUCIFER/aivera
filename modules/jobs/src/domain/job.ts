@@ -19,6 +19,12 @@ export const COMPETENCY_ORIGINS = [
   'domain_pack',
 ] as const;
 
+/** What a job's next deadline is for (AIV-P2-018). Must list exactly the `job_next_deadline_check` values. */
+export const DEADLINE_KINDS = ['shortlist', 'decision'] as const;
+export type DeadlineKind = (typeof DEADLINE_KINDS)[number];
+/** A job's next deadline: a calendar day (`YYYY-MM-DD`, in the workspace's time zone) and what is due on it. */
+export type NextDeadline = { on: string; kind: DeadlineKind };
+
 /** Integer minor units and an ISO currency (AGENTS.md 3.8). Stored as int4, so at most 2,147,483,647. */
 export type PayBand = { minMinor: number; maxMinor: number; currency: string };
 
@@ -48,6 +54,12 @@ export type Job = {
   synthetic: boolean;
   createdBy: string;
   createdAt: Date;
+  /** When the job entered its current stage (AIV-P2-018): its creation until the stage first changes. */
+  stageChangedAt: Date;
+  /** When it was closed (AIV-P2-016); null while open, and for a job closed before this was recorded. */
+  closedAt: Date | null;
+  /** Set from the job page (AIV-P2-018); null when none is set. */
+  nextDeadline: NextDeadline | null;
 };
 
 export type Competency = {
@@ -107,6 +119,7 @@ const MESSAGES = {
   public_descriptor: 'Describe the employer for candidates, without its name, in up to 80 characters.',
   owner_taken: 'This job already has a hiring owner.',
   reason: 'Say why, in up to 500 characters.',
+  deadline: 'A deadline is a real calendar day with what is due on it: a shortlist or a decision.',
 } as const;
 
 export type JobErrorCode = keyof typeof MESSAGES;
@@ -284,11 +297,29 @@ export function validReturnNote(value: string): string {
 }
 
 /** The fields a recruiter corrects after adding the job (AIV-P1-207). */
-export type JobDetails = Pick<Job, 'title' | 'description' | 'location'>;
+/** The details a job page edits; `nextDeadline` left out keeps the job's (AIV-P2-018). */
+export type JobDetails = Pick<Job, 'title' | 'description' | 'location'> & { nextDeadline?: NextDeadline | null };
+
+const same = (a: NextDeadline | null | undefined, b: NextDeadline | null | undefined) =>
+  (a ?? null) === (b ?? null) || (!!a && !!b && a.on === b.on && a.kind === b.kind);
 
 /** The names of the details that differ, in field order; the audit records these, never the text. */
 export const changedDetails = (job: JobDetails, next: JobDetails) =>
-  (['title', 'description', 'location'] as const).filter((field) => job[field] !== next[field]);
+  (['title', 'description', 'location', 'nextDeadline'] as const).filter((field) =>
+    field === 'nextDeadline'
+      ? next.nextDeadline !== undefined && !same(job.nextDeadline, next.nextDeadline)
+      : job[field] !== next[field],
+  );
+
+/** The deadline as given, or null; throws `JobError('deadline')` for a day that is not a real `YYYY-MM-DD` or an unknown kind. */
+export function validDeadline(value: NextDeadline | null): NextDeadline | null {
+  if (value === null) return null;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(value.on) ? new Date(`${value.on}T00:00:00Z`) : null;
+  if (!day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== value.on)
+    throw new JobError('deadline');
+  if (!DEADLINE_KINDS.includes(value.kind)) throw new JobError('deadline');
+  return { on: value.on, kind: value.kind };
+}
 
 export const REASON_MAX = 500;
 
@@ -370,6 +401,8 @@ export type RubricApproval = {
   version: number;
   status: Extract<RubricStatus, 'awaiting_approval' | 'approved'>;
   approvedAt: Date | null;
+  /** When it was last sent for approval, else created: how long it has waited (AIV-P2-017). */
+  sentAt: Date;
 };
 
 /**
@@ -381,6 +414,8 @@ export type RubricToApprove = {
   title: string;
   version: number;
   status: Extract<RubricStatus, 'draft' | 'returned'>;
+  /** When the version was created: how long it has waited (AIV-P2-017). */
+  since: Date;
 };
 
 /** A job's rubric as the Jobs list shows it: whether a version is in force, and the latest version's status. */

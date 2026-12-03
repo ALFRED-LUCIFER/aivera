@@ -53,6 +53,7 @@ export function ProfileLive({
   history,
   roles,
   notes,
+  openRequest = false,
   children,
 }: {
   profile: ProfileData;
@@ -67,6 +68,8 @@ export function ProfileLive({
   roles: RolesView | null;
   /** "Notes" (AIV-P1-208), below the interview history. */
   notes?: ReactNode;
+  /** My desk's "Step in" (AIV-P2-017): focus "Request evidence" on arrival; a URL never opens or creates anything. */
+  openRequest?: boolean;
   children?: ReactNode;
 }) {
   const t = useTranslations('ranking');
@@ -110,6 +113,7 @@ export function ProfileLive({
         requestEvidence: profile.canRequestEvidence
           ? () => request.onOpen([{ candidateId, name: profile.name }])
           : null,
+        focusRequestEvidence: openRequest,
       }}
       banner={
         <>

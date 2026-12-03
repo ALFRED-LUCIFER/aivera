@@ -288,7 +288,7 @@ function Neighbour({ href, label }: { href: string | null; label: string }) {
 /** The header's actions: one primary button, the interview, and Previous / Next in the ranking's order. */
 function Actions({ actions }: { actions: ProfileActions }) {
   const t = useTranslations();
-  const { primary, interview, previous, next, requestEvidence } = actions;
+  const { primary, interview, previous, next, requestEvidence, focusRequestEvidence } = actions;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Neighbour href={previous} label={t('candidateProfile.previous')} />
@@ -303,7 +303,12 @@ function Actions({ actions }: { actions: ProfileActions }) {
           {t('interviews.openScorecard')}
         </Link>
       )}
-      {requestEvidence && <Button onClick={requestEvidence}>{t('evidenceRequests.open')}</Button>}
+      {requestEvidence && (
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- My desk's "Step in" lands here on purpose; it opens nothing
+        <Button onClick={requestEvidence} autoFocus={focusRequestEvidence}>
+          {t('evidenceRequests.open')}
+        </Button>
+      )}
       {primary && (
         <Button variant="primary" onClick={primary.onOpen}>
           {t(primary.kind === 'choose' ? 'ranking.bulk.choose' : 'ranking.bulk.pack')}

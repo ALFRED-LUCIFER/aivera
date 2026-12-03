@@ -778,6 +778,7 @@ describe('listPacks', () => {
       id: packId,
       name: 'Round 3 shortlist',
       status: 'ready',
+      preparedAt: NOW,
       candidateIds: [arjun, sara],
     });
     expect(packs.map((p) => p.id)).toContain(shortlist);

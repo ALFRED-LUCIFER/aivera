@@ -3,7 +3,7 @@ import { signIn } from './auth.ts';
 import { expectAccessible, pickJobTypeAndTitle, primaryButtons, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
-// AIV-P1-084 (ADR-014): My desk's "Scoring guides to approve". A recruiter alone in a fresh workspace sees the
+// AIV-P1-084 (ADR-014): My desk's scoring guides to approve, rows of "Waiting on you" (AIV-P2-017). A recruiter alone in a fresh workspace sees the
 // draft she just saved, opens it from the keyboard, approves it, and it leaves the list. A hiring owner never sees the
 // section. Drafting answers from tests/e2e/ai-fixtures.json (senior-ai-engineer). The query, roles and row-level
 // security are in tests/integration jobs.test.ts.
@@ -45,12 +45,12 @@ for (const theme of themes) {
     await saveDraft(page, title);
 
     await page.goto('/app');
-    await expect(page.getByRole('heading', { level: 2, name: 'Scoring guides to approve' })).toBeVisible();
-    await expect(page.getByText(`${title}, version 1.`)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Waiting on you' })).toBeVisible();
+    await expect(page.getByText(`${title}. Assessment cannot start.`)).toBeVisible();
     await expectAccessible(page);
 
-    // SAFETY: mutation check: hid DeskToApprove on the desk page (dropped the `desk.toApprove &&` card) -> this test
-    // failed (no "Scoring guides to approve" heading)
+    // SAFETY: mutation check: dropped the rubrics to approve from loadDesk's "Waiting on you" -> this test failed (no
+    // "{title}, version 1." row)
     // Tab through the page to the row's link, which shows a focus ring, then open it with Enter.
     const open = page.getByRole('link', { name: `Open the ${title} scoring guide` });
     for (let i = 0; i < 80 && !(await open.evaluate((el) => el === document.activeElement)); i++)
@@ -75,10 +75,10 @@ for (const theme of themes) {
 test('Scenario Outline: Only members who may approve see the section (hiring owner)', async ({ page }) => {
   await signIn(page, { email: 'hana.owner@example.com' });
   await page.waitForURL(/\/app/);
-  // A hiring owner opens the desk (AIV-P1-091) but never sees the recruiters' section.
+  // A hiring owner opens the desk (AIV-P1-091) but is never asked to approve a recruiter's draft.
   await page.goto('/app');
   await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Scoring guides to approve' })).toHaveCount(0);
+  await expect(page.getByText(/Assessment cannot start\./)).toHaveCount(0);
   // Nor "Add a job": only admins and recruiters add jobs.
   await expect(page.getByRole('link', { name: 'Add a job' })).toHaveCount(0);
 });

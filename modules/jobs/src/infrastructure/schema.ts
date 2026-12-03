@@ -4,6 +4,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -21,6 +22,7 @@ import {
 import {
   COMPETENCY_ORIGINS,
   COMPETENCY_TYPES,
+  DEADLINE_KINDS,
   JOB_STAGES,
   RUBRIC_STATUSES,
   type PublicListing,
@@ -79,6 +81,15 @@ export const job = jobs
       createdBy: uuid('created_by').notNull(),
       // From the injected clock (AGENTS.md 3.9).
       createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+      // When the stage last changed (AIV-P2-018); jobs made before it count from migration 0026, which backfilled it.
+      stageChangedAt: timestamp('stage_changed_at', { withTimezone: true }).notNull().defaultNow(),
+      // When it was closed (AIV-P2-016), cleared on reopening; null for a job closed before this column existed.
+      // shortcut: closed_at is not backfilled (no close time was recorded), so jobs closed before 0025 never count towards
+      // a monthly target; backfill from the audit log through a contract if a pilot workspace needs its earlier closes.
+      closedAt: timestamp('closed_at', { withTimezone: true }),
+      // The job's next deadline (AIV-P2-018): a calendar day in the workspace's time zone and what is due on it.
+      nextDeadlineOn: date('next_deadline_on', { mode: 'string' }),
+      nextDeadlineKind: text('next_deadline_kind', { enum: DEADLINE_KINDS }),
     },
     (t) => [
       unique('job_workspace_id_key').on(t.workspaceId, t.id),
@@ -102,6 +113,11 @@ export const job = jobs
       check(
         'job_publication_check',
         sql`not ${t.published} or (coalesce(btrim(${t.publicDescriptor}), '') <> '' and char_length(${t.publicDescriptor}) <= 80 and ${t.publishedAt} is not null)`,
+      ),
+      // Must list exactly DEADLINE_KINDS; a day and its kind are set and cleared together.
+      check(
+        'job_next_deadline_check',
+        sql`(${t.nextDeadlineOn} is null and ${t.nextDeadlineKind} is null) or (${t.nextDeadlineOn} is not null and ${t.nextDeadlineKind} is not null and ${t.nextDeadlineKind} in ('shortlist', 'decision'))`,
       ),
       tenantPolicy('job_tenant_isolation', t.workspaceId),
       restrictive('job_scope', jobInScope(t.id, t.clientId)),
@@ -129,6 +145,8 @@ export const rubricVersion = jobs
       returnNote: text('return_note'),
       // Bumped on every save of a version not yet approved, so a save of an older copy is refused (AIV-P1-013).
       revision: integer().notNull().default(0),
+      // When it was last sent for approval (AIV-P2-017, the desk's waiting time); null before, or never sent.
+      submittedAt: timestamp('submitted_at', { withTimezone: true }),
     },
     (t) => [
       // Includes the workspace, so a version cannot hang off another workspace's job (key checks skip RLS).

@@ -10,8 +10,8 @@ import type { AnsweredItem } from '../domain/desk.ts';
  * My desk's answered evidence requests (AIV-P1-042): "Sara Al Qahtani answered your evidence request", once what she
  * sent has been read, each opening her profile for the job; a file the malware scan refused says so in words. The Desk
  * artboard draws these as rows of its "Waiting on you" card. Deviations, each with its reason:
- * - Its own card, "Evidence answered", beside "Scoring guides to approve", not rows of one "Waiting on you" queue: the
- *   full queue with its waiting times is desk queues (AIV-P2-017).
+ * - Its own card, "Evidence answered", beside the two queues, not rows of "Waiting on you": an answer read is news to
+ *   open, with no waiting time the queue's oldest-first order could place (AIV-P2-017 keeps it apart).
  * - "Open" is a text link, as in the other desk cards here, not a small button: one style for every card's rows.
  * Nothing is rendered when there is nothing answered, so the desk keeps its two cards.
  */

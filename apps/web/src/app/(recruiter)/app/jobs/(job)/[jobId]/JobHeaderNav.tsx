@@ -20,6 +20,8 @@ export function JobHeaderNav({ view, canImport }: { view: JobHeaderView; canImpo
     title: view.title,
     description: view.description,
     location: view.location ?? '',
+    deadlineOn: view.nextDeadline?.on ?? '',
+    deadlineKind: view.nextDeadline?.kind ?? 'shortlist',
   });
   const current = useCurrentJobPage();
   return (

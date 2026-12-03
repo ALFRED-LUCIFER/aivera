@@ -9,7 +9,8 @@ import type { ClientLinkItem } from '../domain/desk.ts';
 /**
  * My desk's "Client decisions received" (AIV-P2-015): a client answered one of the member's shortlist links, each row
  * opening the pack, where the client's choices sit next to each candidate. Deviation: the Desk artboard draws no such
- * row; it is its own card, as "Evidence answered" is, until the desk's queues (AIV-P2-017). Nothing renders when none.
+ * row; it is its own card, as "Evidence answered" is: news to open, with no waiting time for the queues' order
+ * (AIV-P2-017). Nothing renders when none.
  */
 export function DeskClientDecisions({ items }: { items: ClientLinkItem[] }) {
   const t = useTranslations('desk');
@@ -28,7 +29,7 @@ export function DeskClientDecisions({ items }: { items: ClientLinkItem[] }) {
             </div>
             <Link
               href={item.href as Route}
-              aria-label={t('openPack', { job: item.job })}
+              aria-label={t('openPackLabel', { job: item.job })}
               className="text-body underline underline-offset-2"
             >
               {t('open')}

@@ -318,7 +318,7 @@ test('Scenarios: Desk, and Pack shows the client view: the recruiter sees what t
   await page.goto('/app');
   await expect(page.getByText('Client decisions received: Senior AI Engineer')).toBeVisible();
   await expectAccessible(page);
-  await page.getByRole('link', { name: 'Open the Senior AI Engineer decision pack' }).first().click();
+  await page.getByRole('link', { name: 'Open pack: Senior AI Engineer' }).first().click();
   await expect(page.getByRole('heading', { level: 2, name: 'Round 2 shortlist: Senior AI Engineer' })).toBeVisible();
   await expect(page.getByText('Client said: Interview').first()).toBeVisible();
   await expect(page.getByText('Client said: Hold')).toBeVisible();

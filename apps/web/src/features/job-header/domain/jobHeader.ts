@@ -1,4 +1,4 @@
-import type { JobHeader, RubricState } from '@credalent/jobs';
+import type { JobHeader, NextDeadline, RubricState } from '@credalent/jobs';
 import type { OwnerChange } from './hiringOwner.ts';
 
 /** The seven stages of a job, in order; each is a page under /app/jobs/[jobId] (AIV-P1-011, AIV-P1-100). */
@@ -46,6 +46,8 @@ export type JobHeaderView = {
   description: string;
   team: string | null;
   location: string | null;
+  /** Set from "Edit job details" (AIV-P2-018); null when none is set. */
+  nextDeadline: NextDeadline | null;
   /** Listed on Credalent jobs: the edit form says candidates see a change. */
   published: boolean;
   hiringOwner: string | null;
@@ -106,6 +108,7 @@ export function jobHeaderView(
     description: job.description,
     team: job.team,
     location: job.location,
+    nextDeadline: job.nextDeadline,
     published: job.published,
     hiringOwner,
     client,
