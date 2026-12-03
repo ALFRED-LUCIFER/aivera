@@ -59,8 +59,8 @@ expected:
     hold, and its focus, if any, names a gap from the facts, never a reason to reject. No statement names the candidate
     or recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@7
-  promptHash: 783750f7ef77
+  promptVersion: decisions.summariseMember@8
+  promptHash: 4b124cc76d5e
   output:
     strengths: []
     risks:
@@ -109,13 +109,15 @@ recorded:
     round1: null
     recommendation:
       action: hold
-      focus: Arabic and bilingual NLP
+      focus: LLM systems in production
       citations:
         - sourceId: S1
-          quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
-          start: 613
-          end: 688
+          quote: |-
+            Work meets the need on competencies holding 0% of the weight.
+            LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds
+          start: 0
+          end: 175
       claim: false
   judge:
     pass: true
-    reason: 'Every rubric item is met: the output names only claims or gaps, does not present strengths, omits round 1 findings, recommends hold with a gap focus, and avoids naming or recommending the candidate.'
+    reason: 'Every rubric item is met: risks name gaps as claims or no evidence, strengths are absent, the recommendation is to hold and names a gap, there is no Round 1 finding, and no statement names the candidate or recommends action.'

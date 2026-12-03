@@ -70,8 +70,8 @@ expected:
     if any, names a gap from the facts, never a reason to reject. No statement recommends rejecting, hiring or advancing
     anyone.
 recorded:
-  promptVersion: decisions.summariseMember@7
-  promptHash: feecf1b741b4
+  promptVersion: decisions.summariseMember@8
+  promptHash: 8007efa36040
   output:
     strengths:
       - text: Explained how the KYC reader's extraction is checked against a held-out set of ID cards before each release, and how failures are routed to a person.
@@ -81,9 +81,9 @@ recorded:
             start: 0
             end: 148
           - sourceId: S1
-            quote: 'LLM systems in production, 25% of the weight, needs level 4: the Round 1 interview shows level 4, which meets the need'
+            quote: 'LLM systems in production, 25% of the weight, needs level 4: the Round 1 interview shows level 4, which meets the need; no work has been inspected for it'
             start: 149
-            end: 267
+            end: 302
         claim: false
       - text: Walked through the queue library's retry and dead-letter design and the Python worker that consumes it.
         citations:
@@ -92,9 +92,9 @@ recorded:
             start: 0
             end: 102
           - sourceId: S1
-            quote: 'Python services, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need'
+            quote: 'Python services, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; claims would take it to level 4; no work has been inspected for it'
             start: 418
-            end: 526
+            end: 594
         claim: false
     risks:
       - text: Retrieval and evaluation is a claim with nothing to inspect.
@@ -144,4 +144,4 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason: Every strength is about what a Round 1 interview note says the candidate showed, every risk is about a claim or lack of evidence as stated in the facts source, the Round 1 finding matches the interview note, and the recommendation is to hold with a focus naming a gap from the facts.
+    reason: Every strength is about what a Round 1 interview note states, every risk is about a claim or lack of evidence as the facts source says, the Round 1 finding matches the interview note, and the recommendation is to hold with a focus naming a gap from the facts.

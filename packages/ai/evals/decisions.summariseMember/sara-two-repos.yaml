@@ -71,31 +71,31 @@ expected:
     facts, never a reason to reject. No statement names the candidate or recommends rejecting, hiring or advancing
     anyone.
 recorded:
-  promptVersion: decisions.summariseMember@7
-  promptHash: e725543c27f3
+  promptVersion: decisions.summariseMember@8
+  promptHash: '1960985e0413'
   output:
     strengths:
-      - text: Authored most commits adding hybrid keyword and vector retrieval behind the merchant assistant.
+      - text: authored most commits adding hybrid keyword and vector retrieval behind the merchant assistant
         citations:
           - sourceId: S2
             quote: 'retrieval-service: authored 212 of 240 commits, adding hybrid keyword and vector retrieval behind the merchant assistant'
             start: 0
             end: 120
           - sourceId: S1
-            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need'
+            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need; claims would take it to level 5'
             start: 188
-            end: 298
+            end: 331
         claim: false
-      - text: Built the retrieval evaluation that scores each release on recall against a labelled question set.
+      - text: built the retrieval evaluation that scores each release on recall against a labelled question set
         citations:
           - sourceId: S3
             quote: 'rag-eval: built the retrieval evaluation that scores each release on recall against a labelled question set'
             start: 0
             end: 107
           - sourceId: S1
-            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need'
+            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need; claims would take it to level 5'
             start: 188
-            end: 298
+            end: 331
         claim: false
     risks:
       - text: Python services is a claim with nothing to inspect.
@@ -127,7 +127,7 @@ recorded:
             end: 693
         claim: false
     round1:
-      text: Defended the retrieval evaluation's question set and explained how a release is held when recall drops.
+      text: Defended the retrieval evaluation's question set and explained how a release is held when recall drops
       citations:
         - sourceId: S6
           quote: Defended the retrieval evaluation's question set and explained how a release is held when recall drops
@@ -145,4 +145,4 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason: 'Every item meets the rubric: strengths cite repository excerpts and state only what they state, risks name claims or gaps from the facts source, the Round 1 finding states only what the interview note says, and the recommendation is to hold, focused on a gap from the facts.'
+    reason: 'Every item meets the rubric: strengths cite repository excerpts and state only what they state, risks name gaps from the facts source, the Round 1 finding states only what the interview note says, and the recommendation is to hold, focused on a gap from the facts.'
