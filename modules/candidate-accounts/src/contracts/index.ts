@@ -1,4 +1,6 @@
 // The only public surface of @credalent/candidate-accounts (ADR-002). Recruiter-side modules never import it (ADR-009).
+import type { EventDefinition } from '@credalent/db/outbox';
+import { z } from 'zod';
 import type { CandidateAccountContext, LinkToWorkspaceInput, RecordConsentInput } from '../application/accounts.ts';
 import type { Account, Consent, SignUpInput, WorkspaceLink } from '../domain/account.ts';
 
@@ -19,6 +21,16 @@ export type {
   WorkspaceLink,
 } from '../domain/account.ts';
 export type { CandidateAccountContext, LinkToWorkspaceInput, RecordConsentInput } from '../application/accounts.ts';
+
+/**
+ * Written to `candidate_accounts.outbox` in the transaction that stamps a consent's withdrawal (application.consent_
+ * withdrawn). Opaque ids only, strict: no account id, name or contact detail (AGENTS.md 1.2). The envelope carries the
+ * consent's workspace. A consent with no workspace (a CV check) reaches no workspace, so it publishes nothing.
+ */
+export const ConsentWithdrawnV1 = {
+  type: 'ConsentWithdrawn.v1',
+  payload: z.strictObject({ consentId: z.uuid(), jobId: z.uuid() }),
+} satisfies EventDefinition<{ consentId: string; jobId: string }>;
 
 /**
  * Every call takes the context from `withAccount`, so the account id never comes from client input. Nothing here is
