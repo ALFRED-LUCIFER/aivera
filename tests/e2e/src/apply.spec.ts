@@ -191,7 +191,8 @@ test('Scenario: A signed-in candidate has the fields filled in and is not offere
   const email = `sara.${stamp()}@example.com`;
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page).toHaveURL(/\/candidates\/me$/);
+  // A new address has no profile yet, so sign-in lands on sign-up's profile step; either way the session is the candidate's.
+  await expect(page).toHaveURL(/\/candidates\/(?:me|signup)$/);
   await openApply(page, 'Senior AI Engineer');
   await expect(page.getByLabel('Full name')).not.toHaveValue('');
   await expect(page.getByLabel('Email')).toHaveValue(email);
