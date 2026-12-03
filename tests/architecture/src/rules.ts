@@ -14,6 +14,8 @@ export const FORBIDDEN_MODULE_IMPORTS: Record<string, string[]> = {
   interviews: ['billing', 'portfolio', 'ops'],
   // A hiring decision never depends on what a candidate pays for (AIV-P2-009).
   decisions: ['billing', 'portfolio', 'ops'],
+  // The assistant reads rankings and proposes stage moves (AIV-P2-028): what a candidate pays for never reaches it.
+  assistant: ['billing', 'portfolio', 'ops'],
 };
 
 /** Recruiter-side modules never import candidate-accounts, so none can tell a recruiter is also a candidate (ADR-009). */
@@ -26,6 +28,7 @@ export const RECRUITER_SIDE_MODULES = new Set([
   'assessment',
   'interviews',
   'decisions',
+  'assistant',
   'pool',
 ]);
 

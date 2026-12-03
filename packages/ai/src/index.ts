@@ -91,6 +91,6 @@ export {
   assistantAnswerRequest,
   assistantAnswerSchema,
 } from './prompts/assistant.answer.ts';
-export { aiServiceFromEnv, fakeService } from './service.ts';
+export { aiServiceFromEnv, fakeService, type AiService } from './service.ts';
 export { draftWithoutProxies } from './proxyGuard.ts';
 export { regionsNotAboutPeople } from './regionGuard.ts';
