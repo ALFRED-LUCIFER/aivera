@@ -1,6 +1,7 @@
 'use client';
 // Deviations from the Desk artboard's "Waiting on others", each with its reason:
-// - No "Client to confirm Round 2 slots": client decisions reach the desk with AIV-P2-015.
+// - A shortlist link waiting on the client reads "Client to respond · {job} shortlist. Waiting for {client}."
+//   (AIV-P2-015), not "Client to confirm Round 2 slots": the client answers the shortlist, not interview slots.
 // - Several open requests on one job are "Evidence from 5 candidates", not "Work samples from 5 candidates": a request
 //   asks for what each candidate's gaps need, not always a work sample.
 // - A scoring guide the hiring owner approved this past week stays here as "Done" (AIV-P1-014), after the waiting items.
@@ -74,6 +75,16 @@ export function WaitingOnOthers({ state }: { state: DeskState }) {
                       label: t('stepIn'),
                       name: t('stepInLabel', { job: item.job }),
                     }}
+                  />
+                );
+              case 'client':
+                return (
+                  <QueueRow
+                    key={item.key}
+                    title={t('clientWaiting')}
+                    context={t('clientWaitingFor', { job: item.job, client: item.client })}
+                    age={item.age}
+                    action={{ href: item.href, label: t('open'), name: t('openPackLabel', { job: item.job }) }}
                   />
                 );
               case 'evidenceGroup':

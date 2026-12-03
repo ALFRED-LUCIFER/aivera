@@ -2,6 +2,7 @@ import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n
 import { buttonClassName } from '@credalent/ui';
 import Link from 'next/link';
 import { DeskAnswered } from '@/features/desk/components/DeskAnswered.tsx';
+import { DeskClientDecisions } from '@/features/desk/components/DeskClientDecisions.tsx';
 import { DeskTarget } from '@/features/desk/components/DeskTarget.tsx';
 import { JobsByPace } from '@/features/desk/components/JobsByPace.tsx';
 import { WaitingOnOthers } from '@/features/desk/components/WaitingOnOthers.tsx';
@@ -17,7 +18,8 @@ export const generateMetadata = screenMetadata('desk');
 // and "Waiting on others", and "Jobs by pace". Deviations from the artboard, each with its reason:
 // - "Open inbox" is the primary button only once there are open jobs; a desk with none leads with "Add a job"
 //   (AIV-P1-165 "A new recruiter's desk leads with Add a job"). Each shows only to the roles that may use it.
-// - "Fastest moves today" is AIV-P2-019. Answered evidence requests keep their own card (AIV-P1-042).
+// - "Fastest moves today" is AIV-P2-019. Answered evidence requests (AIV-P1-042) and client decisions received
+//   (AIV-P2-015) keep their own cards.
 // - The target and the pace table are for admins and recruiters: they count every job.
 export default async function DeskPage() {
   await requireScreen('desk');
@@ -64,6 +66,11 @@ export default async function DeskPage() {
           <div className="min-w-0 flex-[1_1_420px]">
             <WaitingOnOthers state={{ status: 'ready', items: desk.others }} />
           </div>
+          {!!desk.clientsReceived.length && (
+            <div className="min-w-0 flex-[1_1_420px]">
+              <DeskClientDecisions items={desk.clientsReceived} />
+            </div>
+          )}
           {!!desk.answered?.length && (
             <div className="min-w-0 flex-[1_1_420px]">
               <DeskAnswered items={desk.answered} />

@@ -4,6 +4,7 @@ import { calendarDay, monthlyTarget } from '@credalent/insights';
 import type { DeskJob } from '@credalent/jobs';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { profileHref } from '@/features/evidence-profile/domain/profile.ts';
+import { packHref } from '@/features/ranking/domain/pack.ts';
 import { toInterviewRows } from '@/features/interviews';
 import { getIdentity } from '@/server/auth';
 import { getDecisions } from '@/server/decisions';
@@ -23,6 +24,7 @@ import {
   toApproveItems,
   WAITING_STATUSES,
   type AnsweredItem,
+  type ClientLinkItem,
   type Desk,
   type OthersItem,
   type Unaged,
@@ -115,6 +117,25 @@ async function jobItems(ctx: WorkspaceContext, jobs: DeskJob[], sends: boolean) 
   return { you, others, openRequests };
 }
 
+/**
+ * The member's own client links (AIV-P2-015): those the client answered ("Client decisions received"), and the active
+ * ones still waiting on the client, which leave "Waiting on others" once the client responds. The decisions module lists
+ * only links on jobs the member can see (admins and recruiters); the jobs module names each job.
+ */
+async function clientLinks(ctx: WorkspaceContext) {
+  const received: ClientLinkItem[] = [];
+  const waiting: Unaged<OthersItem>[] = [];
+  for (const link of await getDecisions().listMyClientLinks(ctx)) {
+    if (!link.respondedAt && link.state !== 'active') continue;
+    const job = await getJobs().getJob(ctx, link.jobId);
+    if (!job) continue;
+    const item = { shareId: link.id, job: job.title, client: link.clientName, href: packHref(link.jobId, link.packId) };
+    if (link.respondedAt) received.push(item);
+    else waiting.push({ kind: 'client', key: `client-${link.id}`, since: link.sharedAt, ...item });
+  }
+  return { received, waiting };
+}
+
 /** The member's own interviews whose scorecard is due, under way, or held today (AIV-P2-006). */
 async function scorecards(ctx: WorkspaceContext, now: Date): Promise<Unaged<YouItem>[]> {
   const mine = (await getInterviews().listInterviews(ctx, 'ongoing')).filter((i) => i.interviewerUserId === ctx.userId);
@@ -169,6 +190,7 @@ export async function loadDesk(): Promise<Desk | null> {
       ctx.workspaceId,
     );
     const held = ctx.role === 'interviewer' ? null : await jobItems(ctx, open, sends);
+    const clients = await clientLinks(ctx);
     const you = byAge(
       [
         ...(sends ? toApproveItems(await getJobs().listRubricsToApprove(ctx)) : []),
@@ -193,7 +215,7 @@ export async function loadDesk(): Promise<Desk | null> {
         now,
         timeZone,
       ),
-      ...(byAge(held?.others ?? [], now, timeZone) as OthersItem[]),
+      ...(byAge([...(held?.others ?? []), ...clients.waiting], now, timeZone) as OthersItem[]),
     ];
     return {
       summary: {
@@ -217,6 +239,7 @@ export async function loadDesk(): Promise<Desk | null> {
       others,
       pace: sends ? paceRows(open, held?.openRequests ?? new Map(), now, timeZone) : null,
       answered: sends ? await answeredItems(ctx) : null,
+      clientsReceived: clients.received,
       canAddJob: sends,
       canSetTarget: ctx.role === 'admin',
     };

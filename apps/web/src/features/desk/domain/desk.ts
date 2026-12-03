@@ -55,7 +55,12 @@ export type OthersItem = Queued &
         reminders: number;
       }
     | { kind: 'evidenceGroup'; jobId: string; count: number; opened: number }
+    /** A shortlist link the member shared, still waiting on the client (AIV-P2-015). */
+    | { kind: 'client'; shareId: string; client: string; href: string }
   );
+
+/** One of the member's client links on My desk (AIV-P2-015): the job, the client and the pack it opens. */
+export type ClientLinkItem = { shareId: string; job: string; client: string; href: string };
 
 /** A queue item before its age is known. */
 export type Unaged<T> = T extends unknown ? Omit<T, 'age'> : never;
@@ -95,6 +100,8 @@ export type Desk = {
   pace: PaceRow[] | null;
   /** Null for a role that sends no evidence requests. */
   answered: AnsweredItem[] | null;
+  /** The member's client links the client has answered (AIV-P2-015): "Client decisions received". */
+  clientsReceived: ClientLinkItem[];
   /** Admins and recruiters add jobs (`job.create`); the server refuses the rest. */
   canAddJob: boolean;
   /** Admins set the monthly target in Settings (`workspace.settings`). */

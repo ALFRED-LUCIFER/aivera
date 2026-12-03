@@ -111,3 +111,29 @@ describe('Scenario: Waiting on others shows what Credalent is chasing', () => {
     );
   });
 });
+
+describe('AIV-P2-015: a shortlist link waits on the client until they respond', () => {
+  it('reads "Client to respond" with the job and client, its age, and opens the pack', () => {
+    show({
+      status: 'ready',
+      items: [
+        {
+          kind: 'client',
+          key: 'c1',
+          shareId: 's1',
+          job: 'Senior AI Engineer',
+          client: 'Falcon Pay',
+          href: '/app/jobs/j1/packs/p1',
+          since,
+          age: 2,
+        },
+      ],
+    });
+    expect(screen.getByRole('listitem').textContent).toBe(
+      'Client to respondSenior AI Engineer shortlist. Waiting for Falcon Pay.2 daysOpen',
+    );
+    expect(screen.getByRole('link', { name: 'Open pack: Senior AI Engineer' }).getAttribute('href')).toBe(
+      '/app/jobs/j1/packs/p1',
+    );
+  });
+});
