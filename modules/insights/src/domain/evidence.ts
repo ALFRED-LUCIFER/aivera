@@ -28,8 +28,11 @@ export type ThinCompetency = {
   unbacked: string[];
 };
 
-/** Inspectable work backs a competency; a claim counts zero (AGENTS.md 1.6), and nothing cited backs nothing. */
-export const backedByWork = (strength: string | null) => strength !== null && strength !== 'claim';
+/**
+ * Medium or Strong inspectable work backs a competency, as for the first pass (assessment's `getFirstPass`): Supporting
+ * never backs one, a claim counts zero (AGENTS.md 1.6), and nothing cited backs nothing.
+ */
+const backedByWork = (strength: string | null) => strength === 'strong' || strength === 'medium';
 
 const backedCounts = (role: RoleEvidence) => {
   const top = role.ranked.slice(0, TOP);

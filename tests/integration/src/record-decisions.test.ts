@@ -457,5 +457,11 @@ describe('Feature: Record hire completion and count interviews per completed hir
     const insights = createInsights(workspaces, audit);
     const { actual } = await as(ZAID, w1, (ctx) => insights.getMetric(ctx, 'interviews_per_completed_hire'));
     expect(actual).toEqual({ basis: 'observed', value: 11, sample: { n: 11, of: 1 }, note: 'small_sample' });
+    // Held after the hire: it did not go into it, so the count stays 11.
+    await admin.execute(sql`insert into insights.interview (workspace_id, interview_id, job_id, completed_at)
+      values (${w1}, gen_random_uuid(), ${jobId}, ${new Date(NOW.getTime() + 86_400_000).toISOString()})`);
+    expect((await as(ZAID, w1, (ctx) => insights.getMetric(ctx, 'interviews_per_completed_hire'))).actual.value).toBe(
+      11,
+    );
   });
 });

@@ -38,7 +38,7 @@ export type PackStore = {
   listMembers(workspaceId: string, packId: string): Promise<PackMember[]>;
   insertDecisions(decisions: Decision[]): Promise<void>;
   listDecisions(workspaceId: string, packId: string): Promise<Decision[]>;
-  /** False, writing nothing, when the hire is already recorded (on this pack, or for this person on the job). */
+  /** False, writing nothing, when the job already has its hire recorded (one opening per job). */
   insertHire(hire: Hire): Promise<boolean>;
   /** The pack's recorded hires, oldest first. */
   listHires(workspaceId: string, packId: string): Promise<Hire[]>;

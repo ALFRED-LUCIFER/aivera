@@ -6,7 +6,7 @@ import { thinKey, type ThinRow } from '../domain/value.ts';
 // gap to close, never a reason to reject (AGENTS.md 1.6). Deviations:
 // - "Draft evidence request" opens the shared evidence request preview here, for the top-ranked candidates the
 //   competency's real work does not back yet ("Not sent yet": nothing is sent until the recruiter confirms), where the
-//   artboard links to a candidate's page; it is disabled when every one of them is already backed (none to ask);
+//   artboard links to a candidate's page (a competency backed for everyone ranked is not thin: nobody to ask);
 // - with nothing thin it says so; with the metrics unreadable it says that instead of listing nothing.
 
 function Segments({ backed, of }: { backed: number; of: number }) {

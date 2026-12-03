@@ -249,7 +249,8 @@ export const memberFacts = decisions
 
 // Events written in the same transaction as the change; the relay sends them to Service Bus (AIV-P0-014).
 // A hire the hiring owner recorded on a member they advanced (AIV-P2-032). Append-only: the app role may not UPDATE or
-// DELETE it (0010_force_rls_hire.sql).
+// DELETE it (0010_force_rls_hire.sql). Its note is free text about a candidate: never log a row.
+// shortcut: like pack_note and member_facts, a hire outlives a candidate's erasure; AIV-P3-014 must add it to its delete.
 export const hire = decisions
   .table(
     'hire',
@@ -271,8 +272,8 @@ export const hire = decisions
         columns: [t.workspaceId, t.packId, t.candidateId],
         foreignColumns: [decision.workspaceId, decision.packId, decision.candidateId],
       }),
-      // A person is hired once per job, whichever pack they were advanced on.
-      unique('hire_job_candidate_unique').on(t.workspaceId, t.jobId, t.candidateId),
+      // One opening per job (the shortcut on `Hire`, domain/pack.ts): a job is hired for once, whichever pack.
+      unique('hire_job_unique').on(t.workspaceId, t.jobId),
       // NOTE_MAX (domain/pack.ts).
       check('hire_note_check', sql`btrim(${t.note}) <> '' and char_length(${t.note}) <= 1000`),
       tenantPolicy('hire_tenant_isolation', t.workspaceId),

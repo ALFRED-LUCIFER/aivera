@@ -4,9 +4,7 @@ import type { BaselineInput, Dashboard } from '../application/dashboard.ts';
 import type { MetricKey, MetricReading } from '../domain/metrics.ts';
 
 export type { BaselineInput, Dashboard } from '../application/dashboard.ts';
-export { baselineInputSchema, SUPPORTING } from '../application/dashboard.ts';
 export type { RoleEvidence, ThinCompetency } from '../domain/evidence.ts';
-export { THIN_MAX, TOP } from '../domain/evidence.ts';
 
 export type { Basis, MetricKey, MetricNote, MetricReading, MetricValue } from '../domain/metrics.ts';
 export { formatMetric, METRIC_KEYS } from '../domain/metrics.ts';

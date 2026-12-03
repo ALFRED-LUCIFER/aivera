@@ -36,7 +36,6 @@ function ThinDraft({ row, canSend, policy }: Sending & { row: ThinRow }) {
     <>
       <Button
         size="compact"
-        disabled={row.candidates.length === 0}
         aria-label={t('draftLabel', { competency: row.name, job: row.jobTitle })}
         onClick={() => void request.onOpen(row.candidates)}
       >

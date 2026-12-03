@@ -6,6 +6,8 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { nextStep, type BaselineView, type MetricReading, type MetricValue, type ThinRow } from '../domain/value.ts';
+import type { JobRow } from '@/features/jobs-list/domain/jobsList.ts';
+import { ActiveJobs } from './ActiveJobs.tsx';
 import { DecisionsNeeded } from './DecisionsNeeded.tsx';
 import { NorthStarCard } from './NorthStarCard.tsx';
 import { SupportingMetrics, type SupportingView } from './SupportingMetrics.tsx';
@@ -219,6 +221,22 @@ const thin = (name: string, job: string, weight: number, backed: number): ThinRo
   candidates: [{ candidateId: 'p1', name: 'Daniel Novak' }],
 });
 
+const job = (id: string, title: string, over: Partial<JobRow> = {}): JobRow => ({
+  id,
+  title,
+  team: null,
+  location: null,
+  stage: 'round_1',
+  rubric: { approved: true, latest: 'approved' },
+  coveragePercent: 71,
+  nextAction: null,
+  hiringOwner: null,
+  assessed: 64,
+  client: null,
+  clientId: null,
+  ...over,
+});
+
 describe('Feature: Decisions needed, thin evidence and active jobs (AIV-P2-027)', () => {
   it('Scenario: Decisions waiting on a person', () => {
     show(
@@ -272,5 +290,34 @@ describe('Feature: Decisions needed, thin evidence and active jobs (AIV-P2-027)'
   it('Scenario: Nothing thin', () => {
     show(<ThinEvidence rows={[]} drafts={new Map()} />);
     expect(screen.getByText('No thin competencies on jobs with an approved scoring guide.')).toBeTruthy();
+  });
+
+  it('Scenario: Active jobs: every open job, the one still writing its scoring guide included, with "All jobs"', () => {
+    const rows = [
+      job('j1', 'Senior AI Engineer'),
+      job('j2', 'Senior Product Manager, Payments'),
+      job('j3', 'QA Automation Engineer', { stage: 'collecting_evidence' }),
+      job('j4', 'Staff Backend Engineer', { stage: 'collecting_evidence' }),
+      job('j5', 'Senior Product Designer', {
+        stage: 'defining_rubric',
+        rubric: { approved: false, latest: 'draft' },
+        coveragePercent: null,
+        assessed: 0,
+        nextAction: { kind: 'approve_rubric' },
+      }),
+    ];
+    show(<ActiveJobs rows={rows} canImport={false} />);
+    const region = screen.getByRole('region', { name: 'Active jobs' });
+    expect(within(region).getAllByRole('row')).toHaveLength(6);
+    const designer = within(region).getByRole('row', { name: /^Senior Product Designer/ });
+    for (const text of [
+      'Writing the scoring guide',
+      '0',
+      'Starts after scoring guide approval',
+      'Draft, needs approval',
+    ])
+      expect(designer.textContent).toContain(text);
+    expect(within(region).getByRole('link', { name: 'All jobs' }).getAttribute('href')).toBe('/app/jobs');
+    expect(within(region).queryByRole('tablist')).toBeNull();
   });
 });

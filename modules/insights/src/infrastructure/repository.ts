@@ -21,7 +21,15 @@ export function insightsStore(tx: Tx): InsightsStore {
           byOwner: sql<number>`count(*) filter (where ${interview.byHiringOwner})::int`,
         })
         .from(interview)
-        .where(and(inWorkspace, isNotNull(interview.completedAt), inArray(interview.jobId, hiredJobs))),
+        .where(
+          and(
+            inWorkspace,
+            isNotNull(interview.completedAt),
+            inArray(interview.jobId, hiredJobs),
+            // Held up to the job's last hire: an interview after it did not go into that hire.
+            sql`${interview.completedAt} <= (select max(h.completed_at) from ${hire} h where h.workspace_id = ${interview.workspaceId} and h.job_id = ${interview.jobId})`,
+          ),
+        ),
       tx
         .select({
           jobs: countDistinct(interview.jobId),

@@ -3,6 +3,7 @@ import type { AuditContract } from '@credalent/audit';
 import type { Tx } from '@credalent/db';
 import type { Handler } from '@credalent/db/consumer';
 import type { EventDefinition } from '@credalent/db/outbox';
+import { log } from '@credalent/observability';
 import type { WorkspaceContext, WorkspacesContract } from '@credalent/workspaces';
 import { dashboardUseCases } from './application/dashboard.ts';
 import { metricUseCases } from './application/metrics.ts';
@@ -141,13 +142,8 @@ export function createHireHandler(config: {
     consumer: 'insights.hire.completed',
     async handle(tx, { jobId, candidateId }, { workspaceId, occurredAt }) {
       const applicationId = await config.applicationOf(tx, workspaceId, candidateId, jobId);
-      if (applicationId)
-        await readModelWriter(tx).hireCompleted({
-          workspaceId,
-          applicationId,
-          jobId,
-          completedAt: new Date(occurredAt),
-        });
+      if (!applicationId) return log.warn({ area: 'insights', 'job.id': jobId }, 'hire skipped: no application');
+      await readModelWriter(tx).hireCompleted({ workspaceId, applicationId, jobId, completedAt: new Date(occurredAt) });
     },
   };
 }

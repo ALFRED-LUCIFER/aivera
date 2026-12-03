@@ -7,7 +7,7 @@ CREATE TABLE "decisions"."hire" (
 	"recorded_at" timestamp with time zone NOT NULL,
 	"note" text NOT NULL,
 	CONSTRAINT "hire_pkey" PRIMARY KEY("workspace_id","pack_id","candidate_id"),
-	CONSTRAINT "hire_job_candidate_unique" UNIQUE("workspace_id","job_id","candidate_id"),
+	CONSTRAINT "hire_job_unique" UNIQUE("workspace_id","job_id"),
 	CONSTRAINT "hire_note_check" CHECK (btrim("decisions"."hire"."note") <> '' and char_length("decisions"."hire"."note") <= 1000)
 );
 --> statement-breakpoint

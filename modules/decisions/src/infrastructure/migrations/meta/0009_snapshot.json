@@ -1,5 +1,5 @@
 {
-  "id": "d9c7d778-1f49-4cfd-9c84-59e48b4ca159",
+  "id": "bad00aac-dac8-4868-8d80-93e78bd08474",
   "prevId": "5f51a4e6-9792-41d3-81ca-3535e994167b",
   "version": "7",
   "dialect": "postgresql",
@@ -186,13 +186,12 @@
         }
       },
       "uniqueConstraints": {
-        "hire_job_candidate_unique": {
-          "name": "hire_job_candidate_unique",
+        "hire_job_unique": {
+          "name": "hire_job_unique",
           "nullsNotDistinct": false,
           "columns": [
             "workspace_id",
-            "job_id",
-            "candidate_id"
+            "job_id"
           ]
         }
       },

@@ -32,6 +32,12 @@ describe('Scenario: Thin evidence is a gap to close', () => {
     ]);
   });
 
+  it('Supporting work does not back a competency, as for the first pass', () => {
+    const r = role('a', { x: 0 });
+    for (const row of r.ranked) row.cells = [{ competencyId: 'x', strength: 'supporting' }];
+    expect(thinCompetencies([r])).toMatchObject([{ name: 'x', backed: 0 }]);
+  });
+
   it('fewest backed first, then the heaviest', () => {
     const thin = thinCompetencies([
       role('ai', { nlp: 2, cost: 3 }, 10, { nlp: 10, cost: 15 }),

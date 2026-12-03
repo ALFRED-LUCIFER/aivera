@@ -127,7 +127,7 @@ export interface DecisionsContract {
    * the hire completes (one opening per job). Writes `HireCompleted.v1` and audits `hire.recorded` (who, when, why)
    * last. Contacts no candidate. Only the member named as the job's hiring owner: `ForbiddenError` (HTTP 403) for anyone
    * else, storing nothing. Throws `PackError` `pack_not_found`, `pack_not_ready` (not decided yet), `not_advanced`,
-   * `hire_recorded` (already, on this pack or for this person on the job); a zod error for a malformed input.
+   * `hire_recorded` (the job already has its hire: one opening per job); a zod error for a malformed input.
    */
   recordHire(ctx: WorkspaceContext, input: RecordHireInput): Promise<{ recordedAt: Date }>;
   /**

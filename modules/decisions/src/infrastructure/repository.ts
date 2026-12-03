@@ -143,7 +143,7 @@ export function packStore(tx: Tx): PackStore {
         });
     },
     async insertHire(values) {
-      // The job's unique (workspace, job, candidate) or the pack's key: either way the hire is already recorded.
+      // The job's unique (one opening per job) or the pack's key: either way the job's hire is already recorded.
       const inserted = await tx.insert(hire).values(values).onConflictDoNothing().returning({ packId: hire.packId });
       return inserted.length > 0;
     },

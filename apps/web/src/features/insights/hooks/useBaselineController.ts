@@ -6,7 +6,10 @@ import * as actions from '../services/saveBaseline.ts';
 const EMPTY: BaselineForm = { value: '', source: '' };
 
 /**
- * "Add your baseline" on the North Star card (AIV-P2-025): a positive number and its source, checked before anything is
+ * "Add your baseline" on the North Star card (AIV-P2-025). Deviation from the ticket's React Hook Form: it is not
+ * installed, so a controller hook with the same zod schema (`baselineFormSchema`) checks the two fields, as "Edit job
+ * details" does (AGENTS.md 4 allows a small form); the server action and the insights contract check them again.
+ * A positive number and its source, checked before anything is
  * sent; a field error saves nothing. A failed save keeps what was typed. Saved, the dialog closes and the page is read
  * again, so the card shows "Your baseline" and the recomputed pass line.
  */

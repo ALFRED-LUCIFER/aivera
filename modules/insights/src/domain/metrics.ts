@@ -25,7 +25,7 @@ export type MetricValue =
 export type MetricReading = { key: MetricKey; actual: MetricValue; baseline: MetricValue; projection: MetricValue };
 
 /** How long an interview holds its interviewer: the interviews module's clash window (`INTERVIEW_MINUTES`). */
-export const INTERVIEW_HOURS = 1;
+const INTERVIEW_HOURS = 1;
 
 /** Below this many in the sample, an observed figure says "Small sample". */
 export const MIN_SAMPLE = 10;

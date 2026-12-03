@@ -66,7 +66,12 @@ export const shortlistDecision = insights
   )
   .enableRLS();
 
-/** A decision pack made ready (`PackReady.v1`, AIV-P2-026): time to decision runs from here to its first decision. */
+/**
+ * A decision pack made ready (`PackReady.v1`, AIV-P2-026): time to decision runs from here to its first decision.
+ * shortcut: no backfill: packs made ready before this table, and interviews kept before `application_id`, are not
+ * counted (time to decision and candidates interviewed read from new events); backfill from the decisions and interviews
+ * modules if a pilot workspace has history from before this deploy.
+ */
 export const pack = insights
   .table(
     'pack',

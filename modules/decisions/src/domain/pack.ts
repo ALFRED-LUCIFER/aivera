@@ -106,7 +106,7 @@ const MESSAGES = {
   not_synthetic: 'Only a synthetic workspace can be purged.',
   not_a_member: 'This candidate is not in the decision pack.',
   not_advanced: 'Only a candidate advanced on this pack can be recorded as hired.',
-  hire_recorded: 'This hire is already recorded.',
+  hire_recorded: 'A hire is already recorded on this job.',
 } as const;
 
 export type PackErrorCode = keyof typeof MESSAGES;
