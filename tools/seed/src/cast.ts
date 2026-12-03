@@ -307,10 +307,19 @@ export const JOBS: CastJob[] = [
       version: 1,
       approvedOn: null,
       competencies: [
-        row('Interaction design craft', 'Design files or case studies showing flows, states and edge cases', 35, 4),
-        row('Research to decisions', 'Research that changed a design', 25, 4),
-        row('Design systems', 'Components or tokens they defined and maintained', 20, 3),
-        row('Prototyping', 'A working prototype used to test an idea', 20, 3),
+        // AIV-P2-027: six competencies drafted ("6 competencies drafted"); the artboard's four, reweighted, plus two.
+        row('Interaction design craft', 'Design files or case studies showing flows, states and edge cases', 25, 4),
+        row('Research to decisions', 'Research that changed a design', 20, 4),
+        row('Design systems', 'Components or tokens they defined and maintained', 15, 3),
+        row('Prototyping', 'A working prototype used to test an idea', 15, 3),
+        row('Accessible design', 'A shipped flow with its accessibility checks and what they changed', 15, 3),
+        row(
+          'Right-to-left layouts',
+          'Arabic or other right-to-left screens they designed and tested',
+          10,
+          3,
+          'desirable',
+        ),
       ],
     },
   },
@@ -873,7 +882,7 @@ export const PACK = {
 /**
  * One ongoing interview of the Interviews artboard (AIV-P2-001); the candidate's application to the job is seeded with it.
  * `day` counts from the day the seed runs and `time` is Gulf time (UTC+4), so the list reads as the artboard does on
- * that day: "today", in two days, a scorecard two days overdue.
+ * that day: "today", in two days, a scorecard one day overdue (AIV-P2-027 moved it).
  */
 export type CastInterview = {
   candidate: string;
@@ -884,12 +893,13 @@ export type CastInterview = {
   interviewer?: string;
   day: number;
   time: string;
-  /** Started by the interviewer: "In progress". */
-  started?: true;
   /** Names in the job's approved rubric. */
   competencies: string[];
 };
 
+// AIV-P2-027 moves two rows off the Interviews artboard: Daniel Novak's Round 1 was yesterday with no scorecard yet
+// (the overview's "Complete a Round 1 scorecard" names him; so the demo has no "In progress" interview), and Anjali
+// Iyer's is tomorrow (the artboard's 16 Nov), so one scorecard is due.
 // Deviations from the artboard, whose payments rows name competencies the seeded rubric (personas.md) does not have:
 // Karim Nasser's "Payments domain" is left out, and Anjali Iyer's "Stakeholder communication" is the rubric's
 // "Working with engineering and design". Her "16 Nov" has no time on the artboard; 11:00 is synthetic.
@@ -898,9 +908,8 @@ export const INTERVIEWS: CastInterview[] = [
     candidate: 'Daniel Novak',
     job: 'Senior AI Engineer',
     round: 1,
-    day: 0,
+    day: -1,
     time: '14:00',
-    started: true,
     competencies: ['Retrieval and evaluation', 'Cost and reliability'],
   },
   {
@@ -932,7 +941,7 @@ export const INTERVIEWS: CastInterview[] = [
     candidate: 'Anjali Iyer',
     job: 'Senior Product Manager, Payments',
     round: 1,
-    day: -2,
+    day: 1,
     time: '11:00',
     competencies: ['Working with engineering and design'],
   },
