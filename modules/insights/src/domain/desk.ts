@@ -78,7 +78,7 @@ export type MonthlyTarget =
  */
 export function monthlyTarget(
   target: number,
-  counts: { closedThisMonth: number; likely: number; open: number },
+  counts: { closedThisMonth: number; likely: number },
   today: string,
 ): MonthlyTarget {
   if (target <= 0) return { set: false };

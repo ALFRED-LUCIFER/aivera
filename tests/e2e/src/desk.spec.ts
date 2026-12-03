@@ -125,7 +125,7 @@ test.beforeAll(async () => {
       await decisions.createPack(ctx, {
         reason: 'Shortlist for the hiring decision',
         jobId: job.id,
-        name: 'Round 2 shortlist',
+        name: 'Shortlist',
         members: [{ candidateId: personId }],
       });
       const draft = await evidence.createDraftRequest(ctx, { candidateId: personId, jobId: job.id });

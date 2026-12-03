@@ -46,11 +46,11 @@ for (const theme of themes) {
 
     await page.goto('/app');
     await expect(page.getByRole('heading', { level: 2, name: 'Waiting on you' })).toBeVisible();
+    // SAFETY: mutation check: dropped the rubrics to approve from loadDesk's "Waiting on you" -> this test failed (no
+    // "{title}. Assessment cannot start." row)
     await expect(page.getByText(`${title}. Assessment cannot start.`)).toBeVisible();
     await expectAccessible(page);
 
-    // SAFETY: mutation check: dropped the rubrics to approve from loadDesk's "Waiting on you" -> this test failed (no
-    // "{title}. Assessment cannot start." row)
     // Tab through the page to the row's link, which shows a focus ring, then open it with Enter.
     const open = page.getByRole('link', { name: `Open the ${title} scoring guide` });
     for (let i = 0; i < 80 && !(await open.evaluate((el) => el === document.activeElement)); i++)
