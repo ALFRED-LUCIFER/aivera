@@ -23,11 +23,12 @@ export const SETTING_GROUPS = [
   },
   { id: 'interviews', keys: ['scorecardReminderMax'] },
   { id: 'value', keys: ['pilotPassLinePercent'] },
+  { id: 'desk', keys: ['monthlyCloseTarget'] },
   { id: 'feedback', keys: ['candidateFeedbackEnabled'] },
 ] as const satisfies readonly { id: string; keys: readonly SettingKey[] }[];
 
 /** Each numeric setting's unit, for its hint ("1 to 30 days"). */
-export const SETTING_UNITS: Record<NumberSetting, 'days' | 'hours' | 'times' | 'percent'> = {
+export const SETTING_UNITS: Record<NumberSetting, 'days' | 'hours' | 'times' | 'percent' | 'jobs'> = {
   clientShareLinkDays: 'days',
   invitationDays: 'days',
   sessionIdleHours: 'hours',
@@ -38,6 +39,7 @@ export const SETTING_UNITS: Record<NumberSetting, 'days' | 'hours' | 'times' | '
   evidencePortalLinkDays: 'days',
   scorecardReminderMax: 'times',
   pilotPassLinePercent: 'percent',
+  monthlyCloseTarget: 'jobs',
 };
 
 /** What the form holds: numbers as typed, so "24" or "" can be shown and explained before anything is sent. */

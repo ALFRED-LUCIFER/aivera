@@ -1436,7 +1436,8 @@
       "days": "{min} to {max} days",
       "hours": "{min} to {max} hours",
       "times": "{min} to {max} times",
-      "percent": "{min} to {max}%"
+      "percent": "{min} to {max}%",
+      "jobs": "{min} to {max} jobs"
     },
     "default": "Default: {value}",
     "defaultOff": "Default: off",
@@ -1448,7 +1449,8 @@
       "candidates": "Candidates and evidence",
       "interviews": "Interviews",
       "value": "Value dashboard",
-      "feedback": "Candidate feedback"
+      "feedback": "Candidate feedback",
+      "desk": "My desk"
     },
     "fields": {
       "clientShareLinkDays": {
@@ -1490,6 +1492,10 @@
       "pilotPassLinePercent": {
         "label": "Pilot pass line (% of your baseline)",
         "help": "The pilot passes when interviews per completed hire are at or below this share of your baseline."
+      },
+      "monthlyCloseTarget": {
+        "label": "Monthly target: jobs closed",
+        "help": "How many jobs the team aims to close each month, shown on My desk. 0 means no target."
       },
       "candidateFeedbackEnabled": {
         "label": "Tell candidates which competencies fell short when they are not taken forward",
@@ -1591,6 +1597,14 @@
       "titleRequired": "Enter the job title.",
       "description": "Job description",
       "location": "Location (optional)",
+      "deadline": "Next deadline (optional)",
+      "deadlineHelp": "Jobs by pace on My desk measures the job against it. Leave the date empty for none.",
+      "deadlineKind": "What is due",
+      "deadlineOn": "Due on",
+      "kinds": {
+        "shortlist": "Shortlist",
+        "decision": "Decision"
+      },
       "save": "Save details",
       "saving": "Saving…",
       "failed": "We could not save the details. Your edits are still here. Try again."
@@ -1984,26 +1998,76 @@
     }
   },
   "desk": {
-    "toApprove": "Scoring guides to approve",
-    "nothingToApprove": "No scoring guides are waiting for you",
+    "summary": "{today, date, ::EEEE} {today, date, ::dMMMM}. {jobs, plural, one {# job} other {# jobs}} in play, {you, plural, =0 {nothing waiting on you} one {# thing waiting on you} other {# things waiting on you}}, {others, plural, =0 {nothing waiting on others} other {# waiting on others}}.",
     "returned": "Returned with a note",
     "answered": "Evidence answered",
     "answeredBy": "{named, select, yes {{name}} other {An applicant}} answered your evidence request",
     "refusedFiles": "{count, plural, =1 {1 file was} other {# files were}} rejected by the malware scan",
     "openAnswered": "Open {named, select, yes {{name}} other {the applicant}}’s evidence",
+    "age": "{days, plural, =0 {Today} one {# day} other {# days}}",
+    "waitingOnYou": "Waiting on you",
+    "youIntro": "Oldest first. Each one is holding a job up.",
+    "nothingOnYou": "Nothing is waiting on you.",
+    "rubricToApprove": "Approve the scoring guide",
+    "rubricContext": "{job}, version {version}. Assessment cannot start.",
+    "ownerRubricContext": "{job}, version {version}. Sent to you for approval.",
+    "pack": "Decide the shortlist",
+    "packContext": "{job}. Pack ready, {count, plural, one {# candidate} other {# candidates}}.",
+    "openPack": "Open pack",
+    "openPackLabel": "Open pack: {job}",
+    "scorecard": "Round {round} scorecard: {named, select, yes {{name}} other {an applicant}}",
+    "scorecardContext": "{job}. {when, select, today {Interview today at {at, time, ::HHmm}.} past {Interview held {at, date, ::dMMM}.} other {Not scheduled yet.}}",
+    "openScorecardLabel": "Open the round {round} scorecard for {job}",
+    "triage": "Triage new applications",
+    "triageContext": "{count, plural, one {# new application} other {# new applications}} across your jobs.",
+    "openInbox": "Open inbox",
     "waitingOnOthers": "Waiting on others",
+    "othersIntro": "Credalent chases these for you and tells you when to step in.",
     "nothingWaiting": "Nothing is waiting on others.",
     "rubricApproval": "Scoring guide approval",
     "rubricApproved": "Scoring guide approved",
     "approvalWith": "{job}, version {version}. Waiting for {owner}.",
     "approvalOf": "{job}, version {version}.",
+    "evidenceFrom": "Evidence from {named, select, yes {{name}} other {an applicant}}",
+    "evidenceContext": "{job}. {reminders, plural, =0 {Not reminded yet.} one {Reminded automatically once.} =2 {Reminded automatically twice.} other {Reminded automatically # times.}}",
+    "evidenceGroup": "Evidence from {count} candidates",
+    "evidenceGroupContext": "{job}. {opened} of {count} opened the request.",
+    "stepIn": "Step in",
+    "stepInLabel": "Step in: evidence for {job}",
     "done": "Done",
     "open": "Open",
     "openLabel": "Open the {job} scoring guide",
     "loading": "Loading what is waiting…",
     "error": "We could not load your desk. Try again.",
     "retry": "Try again",
-    "addJob": "Add a job"
+    "addJob": "Add a job",
+    "target": {
+      "title": "{today, date, ::MMMM} target: {target, plural, one {# job} other {# jobs}} closed",
+      "unsetTitle": "Monthly target",
+      "unset": "Set a monthly target",
+      "unsetHelp": "An admin sets it in Settings.",
+      "closed": "closed",
+      "likely": "likely to close",
+      "daysLeft": "{days, plural, =0 {Last day of the month} one {# day left in the month} other {# days left in the month}}"
+    },
+    "pace": {
+      "title": "Jobs by pace",
+      "intro": "Where each job stands against its next deadline.",
+      "empty": "No open jobs. Add a job to start.",
+      "job": "Job",
+      "daysOpen": "Days open",
+      "stage": "Stage",
+      "daysInStage": "Days in stage",
+      "deadline": "Next deadline",
+      "pace": "Pace",
+      "due": "{kind, select, decision {Decision} other {Shortlist}} {when, select, today {due today} past {was due {on, date, ::dMMM}} other {due {on, date, ::dMMM}}}",
+      "notStarted": "Not started",
+      "noDeadline": "No deadline set",
+      "on_track": "On track",
+      "evidence_slow": "At risk: evidence slow",
+      "requests_open": "At risk: {count, plural, one {# request open} other {# requests open}}",
+      "rubric_not_approved": "Blocked: scoring guide not approved"
+    }
   },
   "files": {
     "upload": "Upload a file",

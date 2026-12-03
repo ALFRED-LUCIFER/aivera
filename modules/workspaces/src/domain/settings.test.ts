@@ -14,6 +14,7 @@ describe('Scenario: A new workspace gets every approved default', () => {
       evidencePortalLinkDays: 30,
       scorecardReminderMax: 3,
       pilotPassLinePercent: 70,
+      monthlyCloseTarget: 0,
       candidateFeedbackEnabled: false,
     });
   });
@@ -33,6 +34,7 @@ describe('Scenario Outline: Values outside the allowed range are refused', () =>
     ['sessionIdleHours', 24, 1, 12],
     ['evidenceFollowUpMax', 5, 0, 3],
     ['pilotPassLinePercent', 40, 50, 95],
+    ['monthlyCloseTarget', 501, 0, 500],
   ])('%s = %i is refused with "must be between %i and %i"', (key, value, min, max) => {
     expect(() => parseSettingsPatch({ [key]: value })).toThrow(
       new SettingsError(`${key} must be between ${min} and ${max}`),

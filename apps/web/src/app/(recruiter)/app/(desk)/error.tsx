@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@credalent/i18n/react';
-import { DeskApprovals } from '@/features/desk/components/DeskApprovals.tsx';
+import { WaitingOnOthers } from '@/features/desk/components/WaitingOnOthers.tsx';
 import { PageHeader } from '@/features/shell/components/PageHeader.tsx';
 
 // The error itself is not shown or logged here: its message may carry data; the server log has it by digest.
@@ -10,7 +10,7 @@ export default function DeskError({ retry }: { error: unknown; retry: () => void
   return (
     <>
       <PageHeader title={t('shell.nav.desk')} />
-      <DeskApprovals state={{ status: 'error', onRetry: retry }} />
+      <WaitingOnOthers state={{ status: 'error', onRetry: retry }} />
     </>
   );
 }

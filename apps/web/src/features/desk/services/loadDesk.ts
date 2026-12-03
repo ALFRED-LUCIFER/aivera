@@ -1,13 +1,36 @@
 import { UNNAMED_APPLICANT } from '@credalent/candidates';
+import { defaultTimeZone } from '@credalent/i18n';
+import { calendarDay, monthlyTarget } from '@credalent/insights';
+import type { DeskJob } from '@credalent/jobs';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { profileHref } from '@/features/evidence-profile/domain/profile.ts';
+import { toInterviewRows } from '@/features/interviews';
 import { getIdentity } from '@/server/auth';
+import { getDecisions } from '@/server/decisions';
 import { getEvidence } from '@/server/evidence';
 import { getFiles } from '@/server/files';
+import { getIntake } from '@/server/intake';
+import { getInterviews } from '@/server/interviews';
 import { getJobs } from '@/server/jobs';
 import { getCandidates } from '@/server/people';
 import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
-import { approvalItems, toApproveItems, type AnsweredItem, type Desk } from '../domain/desk.ts';
+import {
+  approvalItems,
+  byAge,
+  closedThisMonth,
+  evidenceItems,
+  paceRows,
+  toApproveItems,
+  WAITING_STATUSES,
+  type AnsweredItem,
+  type Desk,
+  type OthersItem,
+  type Unaged,
+  type YouItem,
+} from '../domain/desk.ts';
+
+// An applicant still unnamed (no CV read yet) is "An applicant", never the intake placeholder.
+const shownName = (name: string | null | undefined) => (!name || name === UNNAMED_APPLICANT ? null : name);
 
 /**
  * The member's answered evidence requests whose answers have been read (AIV-P1-042), each with the candidate's name, the
@@ -32,8 +55,7 @@ async function answeredItems(ctx: WorkspaceContext): Promise<AnsweredItem[]> {
     if (!person || !job) continue;
     items.push({
       requestId: a.requestId,
-      // An applicant still unnamed (no CV read yet) is "An applicant", never the intake placeholder.
-      candidate: person.displayName === UNNAMED_APPLICANT ? null : person.displayName,
+      candidate: shownName(person.displayName),
       job: job.title,
       href: profileHref(a.candidateId, a.jobId),
       refused: refused.get(a.requestId) ?? 0,
@@ -43,32 +65,161 @@ async function answeredItems(ctx: WorkspaceContext): Promise<AnsweredItem[]> {
 }
 
 /**
- * My desk: the rubrics waiting for your approval (AIV-P1-084, admins and recruiters only, ADR-014), your answered
- * evidence requests (AIV-P1-042, admins and recruiters only) and the rubric approvals waiting on others (AIV-P1-014)
- * through `listRubricApprovals`, which checks `job.list` and the member's job scope, with each hiring owner named by
- * their title in the workspace, else their name. Null when there is no workspace.
+ * What the open jobs hold, read through each contract, which authorises it and the member's job scope: ready packs
+ * (admins, recruiters and hiring owners, `pack.view`), and for admins and recruiters the evidence requests still with
+ * candidates and the new applications. Reads one after another: they share the request's transaction.
+ * shortcut: up to three reads per open job; add workspace-wide reads to decisions, evidence and intake when a desk holds
+ * more than a few dozen open jobs.
  */
-export async function loadDesk(): Promise<Desk | null> {
-  const result = await inActiveWorkspace(async (ctx) => {
-    const sends = ctx.role === 'admin' || ctx.role === 'recruiter';
-    return {
-      rows: await getJobs().listRubricApprovals(ctx),
-      toApprove: sends ? toApproveItems(await getJobs().listRubricsToApprove(ctx)) : null,
-      answered: sends ? await answeredItems(ctx) : null,
-      workspaceId: ctx.workspaceId,
-    };
-  });
-  if (!result) return null;
-  const { rows, toApprove, answered, workspaceId } = result.value;
-  const ownerIds = [...new Set(rows.flatMap((r) => r.hiringOwnerUserId ?? []))];
-  const owners = new Map(
+async function jobItems(ctx: WorkspaceContext, jobs: DeskJob[], sends: boolean) {
+  const you: Unaged<YouItem>[] = [];
+  const others: Unaged<OthersItem>[] = [];
+  const openRequests = new Map<string, number>();
+  const arrivals: number[] = [];
+  for (const job of jobs) {
+    if (sends)
+      for (const a of await getIntake().listNewApplications(ctx, job.id))
+        arrivals.push(Math.min(...a.arrivals.map((r) => r.receivedAt.getTime())));
+    // Packs and evidence requests come after assessment, which needs an approved rubric.
+    if (!job.rubric.approved) continue;
+    for (const p of await getDecisions().listPacks(ctx, job.id))
+      if (p.status === 'ready')
+        you.push({
+          kind: 'pack',
+          key: `pack-${p.id}`,
+          jobId: job.id,
+          packId: p.id,
+          job: job.title,
+          members: p.candidateIds.length,
+          since: p.preparedAt,
+        });
+    if (!sends) continue;
+    const requests = await getEvidence().listOpenRequests(ctx, job.id);
+    const waiting = requests.filter((r) => WAITING_STATUSES.includes(r.status));
+    openRequests.set(job.id, waiting.length);
+    // Only a job's single waiting request names its candidate.
+    const names = new Map<string, string | null>();
+    const [only] = waiting;
+    if (only && waiting.length === 1)
+      names.set(only.candidateId, shownName((await getCandidates().getPerson(ctx, only.candidateId))?.displayName));
+    others.push(...evidenceItems({ id: job.id, title: job.title }, requests, names));
+  }
+  if (arrivals.length)
+    you.push({
+      kind: 'triage',
+      key: 'triage',
+      job: '',
+      count: arrivals.length,
+      since: new Date(Math.min(...arrivals)),
+    });
+  return { you, others, openRequests };
+}
+
+/** The member's own interviews whose scorecard is due, under way, or held today (AIV-P2-006). */
+async function scorecards(ctx: WorkspaceContext, now: Date): Promise<Unaged<YouItem>[]> {
+  const mine = (await getInterviews().listInterviews(ctx, 'ongoing')).filter((i) => i.interviewerUserId === ctx.userId);
+  return (await toInterviewRows(ctx, mine, now))
+    .filter((r) => r.status === 'scorecard_due' || r.status === 'in_progress' || (r.status === 'scheduled' && r.today))
+    .map((r) => ({
+      kind: 'scorecard',
+      key: `scorecard-${r.id}`,
+      interviewId: r.id,
+      job: r.job,
+      candidate: r.candidate,
+      round: r.round,
+      scheduledAt: r.scheduledAt,
+      today: r.today,
+      since: r.scheduledAt ? new Date(r.scheduledAt) : now,
+    }));
+}
+
+/** Each hiring owner named as their title in the workspace, else their name. */
+async function ownerNames(ids: string[], workspaceId: string) {
+  return new Map(
     await Promise.all(
-      ownerIds.map(async (id) => {
+      [...new Set(ids)].map(async (id) => {
         const title = (await getWorkspaces().getMembership(id, workspaceId))?.title;
         const user = title ? null : await getIdentity().getUser(id);
         return [id, title || user?.displayName || user?.email || ''] as const;
       }),
     ),
   );
-  return { toApprove, answered, approvals: approvalItems(rows, owners) };
+}
+
+/**
+ * My desk (AIV-P2-016 to AIV-P2-018), read through each source module's contract, which checks the member's role and
+ * job scope. Admins and recruiters get every queue, the jobs by pace and the monthly target; a hiring owner the rubrics
+ * sent to them, their jobs' packs and their own scorecards; an interviewer their own scorecards. Every member sees the
+ * rubric approvals waiting on others (AIV-P1-014). Null when there is no workspace.
+ */
+export async function loadDesk(): Promise<Desk | null> {
+  const now = new Date();
+  const timeZone = defaultTimeZone;
+  const today = calendarDay(now, timeZone);
+  const result = await inActiveWorkspace(async (ctx): Promise<Desk> => {
+    const sends = ctx.role === 'admin' || ctx.role === 'recruiter';
+    const all = await getJobs().listJobsForDesk(ctx);
+    const open = all.filter((j) => j.stage !== 'closed');
+    const approvals = await getJobs().listRubricApprovals(ctx);
+    // A version sent to this hiring owner waits on them, not on others.
+    const isMine = (r: (typeof approvals)[number]) =>
+      r.status === 'awaiting_approval' && ctx.role === 'hiring_owner' && r.hiringOwnerUserId === ctx.userId;
+    const owners = await ownerNames(
+      approvals.flatMap((r) => r.hiringOwnerUserId ?? []),
+      ctx.workspaceId,
+    );
+    const held = ctx.role === 'interviewer' ? null : await jobItems(ctx, open, sends);
+    const you = byAge(
+      [
+        ...(sends ? toApproveItems(await getJobs().listRubricsToApprove(ctx)) : []),
+        ...approvals.filter(isMine).map((r): Unaged<YouItem> => ({
+          kind: 'ownerRubric',
+          key: `owner-${r.versionId}`,
+          jobId: r.jobId,
+          job: r.title,
+          version: r.version,
+          since: r.sentAt,
+        })),
+        ...(held?.you ?? []),
+        ...(await scorecards(ctx, now)),
+      ],
+      now,
+      timeZone,
+    ) as YouItem[];
+    const others = [
+      ...approvalItems(
+        approvals.filter((r) => !isMine(r)),
+        owners,
+        now,
+        timeZone,
+      ),
+      ...(byAge(held?.others ?? [], now, timeZone) as OthersItem[]),
+    ];
+    return {
+      summary: {
+        today: now,
+        jobs: open.length,
+        you: you.length,
+        others: others.filter((o) => !(o.kind === 'approval' && o.done)).length,
+      },
+      target: sends
+        ? monthlyTarget(
+            (await getWorkspaces().getSettings(ctx)).monthlyCloseTarget,
+            {
+              closedThisMonth: closedThisMonth(all, today, timeZone),
+              likely: open.filter((j) => j.stage === 'decision').length,
+              open: open.length,
+            },
+            today,
+          )
+        : null,
+      you,
+      others,
+      pace: sends ? paceRows(open, held?.openRequests ?? new Map(), now, timeZone) : null,
+      answered: sends ? await answeredItems(ctx) : null,
+      canAddJob: sends,
+      canSetTarget: ctx.role === 'admin',
+    };
+  });
+  return result?.value ?? null;
 }

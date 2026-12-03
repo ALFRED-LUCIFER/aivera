@@ -4,6 +4,8 @@ import type { MetricKey, MetricReading } from '../domain/metrics.ts';
 
 export type { Basis, MetricKey, MetricNote, MetricReading, MetricValue } from '../domain/metrics.ts';
 export { formatMetric, METRIC_KEYS } from '../domain/metrics.ts';
+// My desk's rules (AIV-P2-016 to AIV-P2-018); the app reads the facts through the source modules' contracts.
+export * from '../domain/desk.ts';
 
 /** Every call takes the request context from `WorkspacesContract.withWorkspace` and runs in its scoped transaction. */
 export interface InsightsContract {
