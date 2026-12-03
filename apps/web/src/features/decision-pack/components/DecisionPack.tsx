@@ -110,7 +110,9 @@ export function DecisionPack({
         <Button onClick={view.onRetry}>{t('ranking.retry')}</Button>
       </div>
     );
-  return <Pack pack={view.pack} record={record} hire={hire} nameSelf={nameSelf} note={note} facts={facts} share={share} />;
+  return (
+    <Pack pack={view.pack} record={record} hire={hire} nameSelf={nameSelf} note={note} facts={facts} share={share} />
+  );
 }
 
 function Pack({
