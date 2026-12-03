@@ -35,7 +35,7 @@ import { inbox, outbox } from './infrastructure/schema.ts';
  */
 export function createIntake(
   workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace' | 'listClients'>,
-  candidates: Pick<CandidatesContract, 'findOrCreatePerson' | 'findPerson'>,
+  candidates: Pick<CandidatesContract, 'findOrCreatePerson' | 'findPerson' | 'createUnverifiedPerson'>,
   jobs: Pick<JobsContract, 'getJob'>,
   /** The candidates composition's `displayNamesInWorkspace` (AIV-P1-086). */
   displayNames: Ports['displayNames'],
@@ -83,6 +83,7 @@ export function createIntake(
       ),
     ...(interviews && { interviews }),
     findOrCreatePerson: (ctx, input) => candidates.findOrCreatePerson(ctx, input),
+    createUnverifiedPerson: (ctx, input) => candidates.createUnverifiedPerson(ctx, input),
     findPerson: (ctx, identifier) => candidates.findPerson(ctx, identifier),
     jobSummary: async (ctx, jobId) => {
       const job = await jobs.getJob(ctx, jobId);
@@ -126,6 +127,13 @@ export function createIntake(
  */
 export const readApplicationSourceAsSystem = (tx: Tx, workspaceId: string, sourceId: string) =>
   intakeStore(tx).findSource(workspaceId, sourceId);
+
+/**
+ * The id of a person's application to a job as the system reads it, or null: the insights hire job (AIV-P2-032), wired
+ * by the worker. Not authorised itself.
+ */
+export const readApplicationIdAsSystem = async (tx: Tx, workspaceId: string, personId: string, jobId: string) =>
+  (await intakeStore(tx).findForPersonAndJob(workspaceId, personId, jobId))?.id ?? null;
 
 /**
  * A person's applications for a duplicate merge (AIV-P1-018): apps wire it into `createCandidates`, whose merge

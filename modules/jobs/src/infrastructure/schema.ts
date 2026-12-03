@@ -231,7 +231,7 @@ export const competency = jobs
 /**
  * The candidate site's read model (AIV-P3-002): one row per job ever published, written in the publishing
  * transaction. Public reads run as aivera_public, which may select only the public columns (grants.sql) and, through
- * `public_job_public_read`, every row; the workspace and job ids stay for the writers. `open` is false once
+ * `public_job_public_read`, every row; `workspace_id` is the one private column it may also read (AIV-P3-008: the apply form's slug lookup, closed and paused rows included; ids are opaque), `job_id` stays for the writers. `open` is false once
  * unpublished, so an old link can say "no longer open". `paused` hides every listing of a suspended workspace.
  */
 export const publicJob = jobs

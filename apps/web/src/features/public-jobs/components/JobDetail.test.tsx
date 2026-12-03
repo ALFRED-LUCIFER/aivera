@@ -20,6 +20,7 @@ const props: JobDetailProps = {
   jobTypeLabel: 'AI and LLM engineering',
   pay: 'AED 35,000 to 48,000 a month',
   postedDays: 6,
+  slug: 'senior-ai-engineer-3f9a1c0b2d4e',
   competencies: [
     {
       name: 'LLM systems in production',
@@ -60,9 +61,11 @@ describe('JobDetail (AIV-P3-005)', () => {
       expect(judged.getByText(line)).toBeDefined();
   });
 
-  it('links to no page that is not built: no Apply, CV check or Plans', () => {
+  it('links to the apply form and to no other page: no CV check or Plans until they are built', () => {
     renderDetail();
-    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Apply', '/candidates/jobs/senior-ai-engineer-3f9a1c0b2d4e/apply'],
+    ]);
   });
 
   it('shows no weight, client name, candidate or score', () => {

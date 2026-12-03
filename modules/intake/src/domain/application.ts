@@ -114,6 +114,10 @@ export type ApplicationSource = {
    * Links later added to an application inherit its batch.
    */
   batchId: string | null;
+  /** The apply form's random key for a careers-page arrival (AIV-P3-008), else null: one form is one application. */
+  applyKey: string | null;
+  /** The applicant's own consent from the careers page (AIV-P3-008): the worker reads an arrival that has it, batch or not. */
+  applicantConsented: boolean;
 };
 
 /** One confirmation that the recruiter is responsible for the right to process the CVs added together (AIV-P1-104). */
@@ -195,6 +199,8 @@ const MESSAGES = {
   sheet_not_found: 'Sheet import not found',
   sheet_not_ready: 'This sheet import is not at that step',
   invalid_mapping: 'Choose a different column for each field, with Name and Email set',
+  consent_required: 'The applicant must agree before applying',
+  already_applied: 'This person has already applied to this job',
 } as const;
 
 export type IntakeErrorCode = keyof typeof MESSAGES;

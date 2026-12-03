@@ -21,6 +21,7 @@ import {
   JobPublishedV1,
   JobUnpublishedV1,
   RubricApprovedV1,
+  type ApplyReads,
   type ApprovedRubricReads,
   type CatalogueEditor,
   type CatalogueReads,
@@ -35,8 +36,9 @@ import { draftStore } from './infrastructure/catalogue-draft.ts';
 import { historyStore } from './infrastructure/catalogue-history.ts';
 import { CATALOGUE_EVAL_SCOPE, evalStore, runStore } from './infrastructure/catalogue-eval.ts';
 import { publishStore } from './infrastructure/catalogue-publish.ts';
-import { findBySlug, listOpen } from './infrastructure/public-reads.ts';
-import { approvedRubric, countJobs, jobStore, jobTitle } from './infrastructure/repository.ts';
+import { heaviestTwo } from './domain/apply.ts';
+import { findApplyJob, findBySlug, listOpen, workspaceOfOpenSlug } from './infrastructure/public-reads.ts';
+import { approvedRubric, countJobs, jobHiringOwner, jobStore, jobTitle } from './infrastructure/repository.ts';
 import { inbox, outbox } from './infrastructure/schema.ts';
 
 /**
@@ -90,6 +92,34 @@ export function createPublicJobs(db: Db): PublicJobsContract {
       return read(tx);
     });
   return { listPublicJobs: () => asPublic(listOpen), findPublicJob: (slug) => asPublic((tx) => findBySlug(tx, slug)) };
+}
+
+/**
+ * The apply form's read (AIV-P3-008): the slug's workspace as aivera_public (the one private column its grant adds),
+ * then the job and its approved rubric in that workspace's scoped transaction as aivera_app.
+ */
+export function createApplyReads(db: Db): ApplyReads {
+  return {
+    async findApplyTarget(slug) {
+      const workspaceId = await db.transaction(async (tx) => {
+        await tx.execute(sql`set local role aivera_public`);
+        return workspaceOfOpenSlug(tx, slug);
+      });
+      if (!workspaceId) return null;
+      return withWorkspace(db, workspaceId, async (tx) => {
+        const found = await findApplyJob(tx, workspaceId, slug);
+        const rubric = found && (await approvedRubric(tx, workspaceId, found.jobId));
+        return found && rubric
+          ? {
+              workspaceId,
+              ...found,
+              competencies: heaviestTwo(rubric.competencies),
+              competencyCount: rubric.competencies.length,
+            }
+          : null;
+      });
+    },
+  };
 }
 
 /** The operator console's job count (ADR-012 point 6), each call in the workspace's own scoped transaction. */
@@ -203,3 +233,5 @@ export async function readJobDomainAsSystem(tx: Tx, workspaceId: string, jobId: 
   const pack = key ? (await readPublishedCatalogue(tx)).packs.find((p) => p.key === key) : undefined;
   return { title, domainPack: pack?.label.en ?? null };
 }
+/** A job's hiring owner as the system reads it, for the insights read model's hiring manager hours (AIV-P2-026). */
+export const readJobHiringOwnerAsSystem = jobHiringOwner;

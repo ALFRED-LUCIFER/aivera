@@ -71,6 +71,28 @@ export type { ChangeRoleInput, CreateWorkspaceInput } from '../application/works
 export type WorkspaceContext = Context<Tx>;
 
 /**
+ * The candidate site's way into a workspace (AIV-P3-008): an application from the apply form comes from no member, so it
+ * runs as a fixed actor, not a person. Server-side only, for the one use case the apply form calls; never a way for a
+ * request to name its own role.
+ */
+export interface CandidateSite {
+  /**
+   * Runs `work` in `workspaceId`'s scoped transaction with a context whose actor is `CANDIDATE_SITE_ACTOR` and whose role
+   * is `recruiter` (the role the intake and candidates use cases need), so `authorize` still refuses new work while the
+   * workspace is suspended, pending or rejected (`WorkspacePausedError`). `ForbiddenError` for a workspace that does not
+   * exist. `workspace.synthetic` marks the people it creates (AGENTS.md 1.1). The caller has checked that the job is
+   * published in this workspace.
+   */
+  inWorkspace<T>(
+    workspaceId: string,
+    work: (ctx: WorkspaceContext, workspace: { synthetic: boolean }) => Promise<T>,
+  ): Promise<T>;
+}
+
+/** The audit actor of what the candidate site does on an applicant's behalf: opaque, never a member. */
+export const CANDIDATE_SITE_ACTOR = '0190d4a2-0000-7000-8000-00000000ca51';
+
+/**
  * Input plus output AI tokens per workspace and UTC day (`YYYY-MM-DD`), shared by every process (AIV-P0-033). The store
  * behind `@credalent/ai`'s daily budget; apps wire it into `createAiClient`. Server-side only: the workspace id comes from
  * the caller's checked context or job envelope, and each call runs in that workspace's scoped transaction.

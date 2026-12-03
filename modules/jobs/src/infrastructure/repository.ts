@@ -315,24 +315,32 @@ export async function approvedRubric(
   }
 }
 
-/**
- * The job's title for the candidate upload portal (AIV-P1-041), as the system in the workspace's scoped transaction,
- * with the job scope lifted for this read only, as `approvedRubric` does; null when the workspace has no such job.
- */
-export async function jobTitle(tx: Tx, workspaceId: string, jobId: string): Promise<string | null> {
+/** The job's title and hiring owner as the system reads them, with the job scope lifted for this read only. */
+async function jobAsSystem(tx: Tx, workspaceId: string, jobId: string) {
   const [before] = await tx.execute<{ scope: string | null }>(
     sql`select current_setting('app.job_scope', true) as scope, set_config('app.job_scope', 'all', true)`,
   );
   try {
     const [found] = await tx
-      .select({ title: job.title })
+      .select({ title: job.title, hiringOwnerUserId: job.hiringOwnerUserId })
       .from(job)
       .where(and(eq(job.workspaceId, workspaceId), eq(job.id, jobId)));
-    return found?.title ?? null;
+    return found ?? null;
   } finally {
     await tx.execute(sql`select set_config('app.job_scope', ${before?.scope ?? ''}, true)`);
   }
 }
+
+/**
+ * The job's title for the candidate upload portal (AIV-P1-041), as the system in the workspace's scoped transaction,
+ * with the job scope lifted for this read only, as `approvedRubric` does; null when the workspace has no such job.
+ */
+export const jobTitle = async (tx: Tx, workspaceId: string, jobId: string): Promise<string | null> =>
+  (await jobAsSystem(tx, workspaceId, jobId))?.title ?? null;
+
+/** The job's hiring owner's user id as the system reads it (AIV-P2-026); null with none, or no such job. */
+export const jobHiringOwner = async (tx: Tx, workspaceId: string, jobId: string): Promise<string | null> =>
+  (await jobAsSystem(tx, workspaceId, jobId))?.hiringOwnerUserId ?? null;
 
 async function readApproved(tx: Tx, workspaceId: string, jobId: string) {
   const [version] = await tx

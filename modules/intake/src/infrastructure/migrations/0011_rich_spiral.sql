@@ -1,0 +1,1 @@
+ALTER TABLE "intake"."application_source" ADD COLUMN "applicant_consented" boolean DEFAULT false NOT NULL;

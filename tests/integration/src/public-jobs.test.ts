@@ -184,12 +184,13 @@ describe('Feature: Public read model of published jobs', () => {
       sql`select * from jobs.job`,
       sql`select * from jobs.competency`,
       sql`select * from audit.entry`,
-      sql`select workspace_id from jobs.public_job`,
       sql`select job_id from jobs.public_job`,
       sql`update jobs.public_job set open = true`,
     ])
       expect(await asPublicRole(query)).toBe('42501');
     expect(await asPublicRole(sql`select slug, title from jobs.public_job`)).toBe('none');
+    // AIV-P3-008: the one private column the role may read, to find an open slug's workspace for the apply form.
+    expect(await asPublicRole(sql`select workspace_id from jobs.public_job`)).toBe('none');
   });
 
   // Catalogue-wide, so a table any module adds later (assessment, intake) is covered without editing this test.
@@ -204,7 +205,8 @@ describe('Feature: Public read model of published jobs', () => {
   it("aivera_public's only privileges are SELECT on public_job's public columns and the portal_token and pack_share lookup columns", async () => {
     const reach = await admin.execute<{ what: string }>(sql`
       with public_columns(name) as (values ('slug'), ('title'), ('job_type'), ('descriptor'), ('location'),
-        ('pay_min_minor'), ('pay_max_minor'), ('pay_currency'), ('competencies'), ('posted_at'), ('open'), ('paused'))
+        ('pay_min_minor'), ('pay_max_minor'), ('pay_currency'), ('competencies'), ('posted_at'), ('open'), ('paused'),
+        ('workspace_id'))
       select 'table ' || n.nspname || '.' || c.relname as what
         from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where c.relkind in ('r', 'p', 'v', 'm', 'f') and n.nspname not in ('pg_catalog', 'information_schema')

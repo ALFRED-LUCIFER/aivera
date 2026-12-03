@@ -20,6 +20,7 @@ import {
   PackError,
   type Decision,
   type DecisionPack,
+  type Hire,
   type PackMember,
   type PackStatus,
 } from '../domain/pack.ts';
@@ -37,6 +38,10 @@ export type PackStore = {
   listMembers(workspaceId: string, packId: string): Promise<PackMember[]>;
   insertDecisions(decisions: Decision[]): Promise<void>;
   listDecisions(workspaceId: string, packId: string): Promise<Decision[]>;
+  /** False, writing nothing, when the job already has its hire recorded (one opening per job). */
+  insertHire(hire: Hire): Promise<boolean>;
+  /** The pack's recorded hires, oldest first. */
+  listHires(workspaceId: string, packId: string): Promise<Hire[]>;
   /** The job's packs, newest first, each with its members' candidate ids in pack order. */
   listForJob(workspaceId: string, jobId: string): Promise<PackSummary[]>;
   /**
@@ -89,6 +94,8 @@ export type Ports = {
   publishMembersAdded(tx: Tx, pack: DecisionPack, position: number, at: Date): Promise<void>;
   /** Writes one `DecisionsRecorded.v1` for the pack to the outbox in `tx`. */
   publishDecisionsRecorded(tx: Tx, pack: DecisionPack, at: Date): Promise<void>;
+  /** Writes `HireCompleted.v1` for the hire to the outbox in `tx` (AIV-P2-032). */
+  publishHireCompleted(tx: Tx, hire: Hire): Promise<void>;
   authorize(ctx: WorkspaceContext, action: Action, resource?: JobResource): Promise<void>;
   /** Whether the context's workspace is flagged synthetic (the workspaces contract), for the demo seed's reset. */
   isSyntheticWorkspace(ctx: WorkspaceContext): Promise<boolean>;
@@ -104,6 +111,8 @@ export type Ports = {
   ): Promise<{ id: string; rubricVersionId: string; backedScore: number; upperBound: number } | null>;
   /** Writes `decision.recorded` to the audit log in `ctx.tx`: the last statements before commit (AGENTS.md 3.6). */
   auditDecision(ctx: WorkspaceContext, jobId: string, decision: Decision): Promise<void>;
+  /** Writes `hire.recorded` to the audit log in `ctx.tx`: the last statement before commit (AGENTS.md 3.6). */
+  auditHire(ctx: WorkspaceContext, hire: Hire): Promise<void>;
   /** Writes `pack.created` with the reason to the audit log in `ctx.tx`, after the pack's other writes (AGENTS.md 3.6). */
   auditPackCreated(ctx: WorkspaceContext, pack: DecisionPack, reason: string): Promise<void>;
   /** Writes `pack.member_added` for one member, with the reason, to the audit log in `ctx.tx`, after the pack's other writes. */
@@ -146,6 +155,9 @@ export const recordDecisionsInputSchema = z.strictObject({
 });
 export type RecordDecisionsInput = z.input<typeof recordDecisionsInputSchema>;
 
+export const recordHireInputSchema = z.strictObject({ packId: z.uuid(), candidateId: z.uuid(), reason: reasonInput });
+export type RecordHireInput = z.input<typeof recordHireInputSchema>;
+
 /**
  * A pack with its members in order, the decisions recorded on it (none until it is `decided`), and the members'
  * summaries written so far (AIV-P2-011): a member with none is still being prepared.
@@ -153,6 +165,8 @@ export type RecordDecisionsInput = z.input<typeof recordDecisionsInputSchema>;
 export type PackView = DecisionPack & {
   members: PackMember[];
   decisions: Decision[];
+  /** The hires recorded on the pack's members (AIV-P2-032), oldest first. */
+  hires: Hire[];
   summaries: StoredMemberSummary[];
   /** Whether the reader may record the pack's decisions (`mayDecide`), so the page shows the controls read-only otherwise. */
   mayDecide: boolean;
@@ -302,6 +316,7 @@ export function packUseCases(ports: Ports) {
         ...found.pack,
         members: await store.listMembers(ctx.workspaceId, packId),
         decisions: await store.listDecisions(ctx.workspaceId, packId),
+        hires: await store.listHires(ctx.workspaceId, packId),
         summaries: await store.listSummaries(ctx.workspaceId, packId),
         mayDecide: mayDecide(ctx, found.job),
         note: await store.findNote(ctx.workspaceId, packId),
@@ -383,6 +398,35 @@ export function packUseCases(ports: Ports) {
       await ports.publishDecisionsRecorded(ctx.tx, pack, decidedAt);
       for (const decision of decisions) await ports.auditDecision(ctx, job.jobId, decision);
       return { decidedAt };
+    },
+
+    async recordHire(ctx: WorkspaceContext, raw: RecordHireInput): Promise<{ recordedAt: Date }> {
+      const input = recordHireInputSchema.parse(raw);
+      const found = await visible(ctx, input.packId, true);
+      if (!found) throw new PackError('pack_not_found');
+      const { pack, job } = found;
+      await authorize(ctx, 'decision.record', job);
+      // SAFETY: the hiring owner named on the job alone records a hire, as they alone decide (AGENTS.md 1.5).
+      if (!mayDecide(ctx, job)) throw new ForbiddenError();
+      if (pack.status !== 'decided') throw new PackError('pack_not_ready');
+      const store = storeFor(ctx.tx);
+      const decided = (await store.listDecisions(ctx.workspaceId, pack.id)).find(
+        (d) => d.candidateId === input.candidateId,
+      );
+      if (decided?.decision !== 'advance') throw new PackError('not_advanced');
+      const hire: Hire = {
+        workspaceId: ctx.workspaceId,
+        packId: pack.id,
+        jobId: pack.jobId,
+        candidateId: input.candidateId,
+        recordedBy: ctx.userId,
+        recordedAt: now(),
+        note: input.reason,
+      };
+      if (!(await store.insertHire(hire))) throw new PackError('hire_recorded');
+      await ports.publishHireCompleted(ctx.tx, hire);
+      await ports.auditHire(ctx, hire);
+      return { recordedAt: hire.recordedAt };
     },
   };
 }

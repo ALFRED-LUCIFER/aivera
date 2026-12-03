@@ -175,12 +175,16 @@ async function openPack<T>(
   const decidedBy = pack.decisions[0]?.decidedBy;
   const adders = new Map(
     await Promise.all(
-      [...new Set([...pack.members.flatMap((m) => m.addedBy ?? []), ...(decidedBy ? [decidedBy] : [])])].map(
-        async (userId) => {
-          const user = await getIdentity().getUser(userId);
-          return [userId, user ? (user.displayName ?? user.email) : null] as const;
-        },
-      ),
+      [
+        ...new Set([
+          ...pack.members.flatMap((m) => m.addedBy ?? []),
+          ...(decidedBy ? [decidedBy] : []),
+          ...pack.hires.map((h) => h.recordedBy),
+        ]),
+      ].map(async (userId) => {
+        const user = await getIdentity().getUser(userId);
+        return [userId, user ? (user.displayName ?? user.email) : null] as const;
+      }),
     ),
   );
   // Every member's snapshot is on the pack's rubric version; once another is approved its competencies have no names.
@@ -231,6 +235,11 @@ async function openPack<T>(
       decided: pack.decisions[0]
         ? { by: (decidedBy && adders.get(decidedBy)) ?? null, at: pack.decisions[0].decidedAt }
         : null,
+      hires: pack.hires.map((h) => ({
+        candidateId: h.candidateId,
+        by: adders.get(h.recordedBy) ?? null,
+        at: h.recordedAt,
+      })),
     },
     { pack, header, rubric: onPack, applicants },
   );

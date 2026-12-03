@@ -95,7 +95,7 @@ const {
   readEvidenceForJobAsSystem,
 } = await import('@credalent/evidence/composition');
 const { createIdentity } = await import('@credalent/identity/composition');
-const { DecisionsRecordedV1, PackMembersAddedV1, PackReadyV1 } = await import('@credalent/decisions');
+const { DecisionsRecordedV1, HireCompletedV1, PackMembersAddedV1, PackReadyV1 } = await import('@credalent/decisions');
 const { createPackSummaryHandlers, PACK_SUMMARY_QUEUE, readDecisionsAsSystem } =
   await import('@credalent/decisions/composition');
 const { InterviewCompletedV1, InterviewScheduledV1, MeetingSummarySubmittedV1 } = await import('@credalent/interviews');
@@ -103,19 +103,30 @@ const {
   createGuideHandlers,
   createSummaryHandlers,
   createTranscriptPurgeJob,
+  isInterviewerAsSystem,
   readInterviewJobAsSystem,
   SUMMARY_QUEUE,
 } = await import('@credalent/interviews/composition');
-const { createInterviewHandlers, createShortlistHandler, INSIGHTS_QUEUE } =
+const { createHireHandler, createInterviewHandlers, createPackReadyHandler, createShortlistHandler, INSIGHTS_QUEUE } =
   await import('@credalent/insights/composition');
 const { ApplicationReceivedV1, SheetImportRequestedV1 } = await import('@credalent/intake');
-const { createApplicationReads, createDecisionStageHandler, createSheetImportHandler, readApplicationSourceAsSystem } =
-  await import('@credalent/intake/composition');
+const {
+  createApplicationReads,
+  createDecisionStageHandler,
+  createSheetImportHandler,
+  readApplicationIdAsSystem,
+  readApplicationSourceAsSystem,
+} = await import('@credalent/intake/composition');
 const { createAiTokenBudget, createWorkspaceDirectory } = await import('@credalent/workspaces/composition');
 const { CatalogueEvalRequestedV1, JobPublishedV1, JobUnpublishedV1, RubricApprovedV1 } =
   await import('@credalent/jobs');
-const { CATALOGUE_EVAL_QUEUE, createApprovedRubricReads, createCatalogueEvalHandler, readJobDomainAsSystem } =
-  await import('@credalent/jobs/composition');
+const {
+  CATALOGUE_EVAL_QUEUE,
+  createApprovedRubricReads,
+  createCatalogueEvalHandler,
+  readJobDomainAsSystem,
+  readJobHiringOwnerAsSystem,
+} = await import('@credalent/jobs/composition');
 const { evaluateCatalogue, runBudget } = await import('@credalent/ai/evals');
 const { EmailQueuedV1 } = await import('@credalent/notifications');
 const { createEmailHandler, createReminderQueue, NOTIFICATIONS_QUEUE } =
@@ -189,6 +200,8 @@ const QUEUES: Record<string, string> = {
   // shortcut: on the pack summaries' queue, which every environment has; move both to a `decisions` queue
   // (infra/modules/messaging.bicep) when the decision email drafts (AIV-P2-073) add a consumer of their own.
   [DecisionsRecordedV1.type]: PACK_SUMMARY_QUEUE,
+  // A recorded hire (AIV-P2-032): the insights read model counts it. Always consumed, on the same shared queue.
+  [HireCompletedV1.type]: PACK_SUMMARY_QUEUE,
   // A recruiter's sheet import (AIV-P1-103): read and its CV links fetched wherever there is Blob storage to read it from
   // and store the CVs in; otherwise its requests wait in intake.outbox.
   // shortcut: on the pack summaries' queue like DecisionsRecorded.v1 above, which every environment has; move it to an
@@ -390,10 +403,15 @@ const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display n
     scheduled: InterviewScheduledV1,
     completed: InterviewCompletedV1,
     interviewJobOf: readInterviewJobAsSystem,
+    heldByHiringOwner: async (tx, workspaceId, interviewId, jobId) =>
+      isInterviewerAsSystem(tx, workspaceId, interviewId, await readJobHiringOwnerAsSystem(tx, workspaceId, jobId)),
   }),
 );
+// Packs made ready (time to decision, AIV-P2-026) and recorded hires (AIV-P2-032) on the decisions events' own queue.
 (CONSUMERS[PACK_SUMMARY_QUEUE] ??= []).push(
   createShortlistHandler({ event: DecisionsRecordedV1, decisionsOf: readDecisionsAsSystem }),
+  createPackReadyHandler({ event: PackReadyV1 }),
+  createHireHandler({ event: HireCompletedV1, applicationOf: readApplicationIdAsSystem }),
 );
 // The sheet import's steps (AIV-P1-103): its header row, then its rows and their CV links, each fetched behind the SSRF
 // guard into quarantine for Defender's scan. Nothing is added to a job here; the recruiter confirms that.

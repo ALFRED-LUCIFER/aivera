@@ -15,6 +15,7 @@ import type {
   ClientLinks,
   DecisionPackView,
   FactsView,
+  HireView,
   NameSelfView,
   NoteView,
   PackPage,
@@ -24,6 +25,7 @@ import type {
 import { Needs, SummaryText } from './CardSummary.tsx';
 import { MemberFacts, PackNote } from './PackFacts.tsx';
 import { DecisionChoice, RecordSection } from './RecordDecisions.tsx';
+import { HireSection } from './RecordHire.tsx';
 import { ClientLinksList, ClientSaid, ShareWithClient } from './ShareWithClient.tsx';
 import { TopSummary } from './TopSummary.tsx';
 
@@ -56,7 +58,8 @@ import { TopSummary } from './TopSummary.tsx';
 //   which only shows advance (Credalent never recommends rejecting: AGENTS.md 1.6);
 // - "Credalent's recommendation" reads "Your recommendation:", marked "Prepared with Credalent" (AIV-P1-165): the pack
 //   is the recruiter's to hand over, and the recommendation theirs to stand behind;
-// - the decision choices and "Record the decision" (AIV-P2-012) are in RecordDecisions.tsx, with their deviations;
+// - the decision choices and "Record the decision" (AIV-P2-012) are in RecordDecisions.tsx, with their deviations, and
+//   "Record the hire" once decided (AIV-P2-032) in RecordHire.tsx;
 // - "Open comparison" shows for a pack of 2 to 10 candidates, what one comparison holds (AIV-P1-047);
 // - "Preview the client view" opens the branded preview inside Credalent; "Share with client" beside it and the pack's
 //   client links (AIV-P2-013) are in ShareWithClient.tsx, with their deviations;
@@ -79,9 +82,12 @@ export function DecisionPack({
   note,
   facts,
   share,
+  hire,
 }: {
   view: DecisionPackView;
   record?: RecordView;
+  /** "Record hire" for the hiring owner once the pack is decided (AIV-P2-032); without it the hires are read-only. */
+  hire?: HireView;
   nameSelf?: NameSelfView;
   note?: NoteView;
   facts?: FactsView;
@@ -104,12 +110,15 @@ export function DecisionPack({
         <Button onClick={view.onRetry}>{t('ranking.retry')}</Button>
       </div>
     );
-  return <Pack pack={view.pack} record={record} nameSelf={nameSelf} note={note} facts={facts} share={share} />;
+  return (
+    <Pack pack={view.pack} record={record} hire={hire} nameSelf={nameSelf} note={note} facts={facts} share={share} />
+  );
 }
 
 function Pack({
   pack,
   record,
+  hire,
   nameSelf,
   note,
   facts,
@@ -117,6 +126,7 @@ function Pack({
 }: {
   pack: PackPage;
   record: RecordView | undefined;
+  hire: HireView | undefined;
   nameSelf: NameSelfView | undefined;
   note: NoteView | undefined;
   facts: FactsView | undefined;
@@ -219,6 +229,7 @@ function Pack({
         </>
       )}
       {pack.members.length > 0 && <RecordSection pack={pack} record={record} nameSelf={nameSelf} names={names} />}
+      {pack.decided && <HireSection pack={pack} hire={hire} names={names} />}
       <p className="flex flex-wrap items-center gap-2 text-meta text-text-2">
         <ValueBasis basis="observed" label={t('ranking.observed')} />
         {t('decisionPack.basis')}

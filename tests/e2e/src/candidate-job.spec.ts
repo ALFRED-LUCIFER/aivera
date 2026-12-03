@@ -67,8 +67,10 @@ test('the page states how candidates are judged and links to no unbuilt page', a
     'What you state without evidence is treated as a claim, and you may be asked for more.',
   );
   await expect(judged).toContainText('A person makes every decision. Nobody is rejected automatically.');
-  // AIV-P1-095: no Apply, CV check or Plans link until those pages are built.
-  await expect(page.getByRole('main').getByRole('link')).toHaveCount(0);
+  // AIV-P1-095: no CV check or Plans link until those pages are built; Apply opens the form (AIV-P3-008).
+  await expect(page.getByRole('main').getByRole('link')).toHaveText(['Apply']);
+  await page.getByRole('link', { name: 'Apply' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Apply for Senior AI Engineer' })).toBeVisible();
 });
 
 test('a job that is no longer open answers 404 with a link to all jobs', async ({ page }) => {
