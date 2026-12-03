@@ -69,8 +69,9 @@ export type DecisionCounts = { decided: number; medianDays: number | null };
 /** The top 10 of each job with an approved rubric: competency cells, and those backed by real work (domain/evidence.ts). */
 export type CoverageCounts = { roles: number; cells: number; backed: number };
 
-/** The counts behind the shortlist acceptance rate, from `insights.shortlist_decision`. */
-export type ShortlistCounts = { decided: number; accepted: number };
+/**
+ * The counts behind the shortlist acceptance rate, from `insights.shortlist_decision`. `declined` is the members the hiring owner did not advance and did not put on hold: held candidates are not declined. */
+export type ShortlistCounts = { decided: number; accepted: number; declined: number };
 
 export type Counts = {
   interviews_per_completed_hire: HireCounts;

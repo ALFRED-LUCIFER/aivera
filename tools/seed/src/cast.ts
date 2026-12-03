@@ -217,7 +217,9 @@ export const JOBS: CastJob[] = [
         row('Discovery to decision', 'Research write-ups that show how evidence became a decision', 30, 4),
         row('Outcomes with metrics', 'Before-and-after numbers tied to something shipped', 30, 4),
         row('Prioritisation', 'A roadmap or trade-off document with the reasoning shown', 20, 3),
-        row('Working with engineering and design', 'A reference showing how they ran the team day to day', 20, 3),
+        row('Working with engineering and design', 'A reference showing how they ran the team day to day', 10, 3),
+        // AIV-P2-027: the value dashboard's thin evidence names it ("Stakeholder communication, weight 10%").
+        row('Stakeholder communication', 'A reference showing how they kept merchants and executives aligned', 10, 3),
       ],
     },
   },

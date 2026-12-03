@@ -22,14 +22,16 @@ describe('Scenario: No data means no figure', () => {
   });
 
   it('every metric is null, never 0, when nothing was counted', () => {
-    expect(readMetric('shortlist_acceptance_rate', { decided: 0, accepted: 0 }, null).actual.value).toBeNull();
+    expect(
+      readMetric('shortlist_acceptance_rate', { decided: 0, accepted: 0, declined: 0 }, null).actual.value,
+    ).toBeNull();
     expect(readMetric('interviews_per_completed_hire', noHires, null).projection.value).toBeNull();
   });
 });
 
 describe('Scenario: An observed value carries its sample', () => {
   it('7 of 9 agreed to interview is 78%, observed, small sample', () => {
-    const { actual } = readMetric('shortlist_acceptance_rate', { decided: 9, accepted: 7 }, null);
+    const { actual } = readMetric('shortlist_acceptance_rate', { decided: 9, accepted: 7, declined: 2 }, null);
     expect(actual).toEqual({ basis: 'observed', value: 7 / 9, sample: { n: 7, of: 9 }, note: 'small_sample' });
     expect(formatMetric('shortlist_acceptance_rate', actual)).toBe('78%');
   });
@@ -39,7 +41,7 @@ describe('Scenario: An observed value carries its sample', () => {
     [9, 'small_sample'],
     [10, undefined],
   ])('a sample of %i is noted %s', (of, note) => {
-    const { actual } = readMetric('shortlist_acceptance_rate', { decided: of, accepted: 1 }, null);
+    const { actual } = readMetric('shortlist_acceptance_rate', { decided: of, accepted: 1, declined: of - 1 }, null);
     expect('note' in actual ? actual.note : undefined).toBe(note);
   });
 

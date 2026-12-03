@@ -7,6 +7,7 @@ import { createDecisions } from '@credalent/decisions/composition';
 import { createEvidence } from '@credalent/evidence/composition';
 import { createIdentity } from '@credalent/identity/composition';
 import { createIntake, findApplication, markInterviewStageForSeed } from '@credalent/intake/composition';
+import { readModelWriter } from '@credalent/insights/composition';
 import { createInterviews } from '@credalent/interviews/composition';
 import type { Competency } from '@credalent/jobs';
 import { createApprovedRubricReads, createCatalogueReads, createJobs } from '@credalent/jobs/composition';
@@ -28,6 +29,7 @@ import {
   type CastUser,
 } from './cast.ts';
 import { adminSubject, parseAdminEmails } from './admins.ts';
+import { COHORTS, DECIDED_PACKS, historyId, INTERVIEW_HISTORY } from './history.ts';
 
 export { parseAdminEmails, SeedAdminEmailInvalid } from './admins.ts';
 
@@ -280,9 +282,67 @@ export async function seedDemo(
       });
   });
 
+  // AIV-P2-026, AIV-P2-027: every approved job ranked on 10 applicants (history.ts COHORTS), so the value dashboard's
+  // coverage and thin evidence read from real assessments. A candidate with no backed competency cites nothing.
+  await asRecruiter(async (ctx) => {
+    const people = new Map((await candidates.listPeople(ctx)).map((p) => [p.displayName, p.id]));
+    const jobIds = new Map((await jobs.listJobs(ctx)).map((j) => [j.title, j.id]));
+    for (const cohort of COHORTS) {
+      const jobId = jobIds.get(cohort.job);
+      const rubric = jobId ? await approvedRubric(ctx.tx, ctx.workspaceId, jobId) : null;
+      if (!jobId || !rubric) throw new Error(`The demo job ${cohort.job} has no approved rubric to rank on`);
+      const applied = new Set((await intake.listApplicationsForJob(ctx, jobId)).map((a) => a.displayName));
+      for (const [i, name] of cohort.candidates.entries()) {
+        const candidateId = people.get(name);
+        const candidate = CANDIDATES.find((c) => c.displayName === name);
+        if (!candidateId || !candidate) throw new Error('A cohort candidate is missing from the cast');
+        for (const lacking of Object.keys(cohort.backed))
+          if (!rubric.competencies.some((c) => c.name === lacking))
+            throw new Error(`The approved rubric of ${cohort.job} lacks ${lacking}: seed with --reset`);
+        const backed = rubric.competencies.filter((c) => i < (cohort.backed[c.name] ?? 0));
+        // A person who applies to several jobs has work linked to each job's own competencies.
+        const linked = (await evidence.listEvidenceForCandidate(ctx, candidateId, jobId)).some((item) =>
+          item.competencies.some((l) => rubric.competencies.some((c) => c.id === l.competencyId)),
+        );
+        if (backed.length > 0 && !linked)
+          await linkEvidence.recordEvidence(ctx, {
+            candidateId,
+            source: {
+              kind: 'repository',
+              label: 'Work sample',
+              url: `https://code.credalent.example/${candidateId}/${jobId}`,
+              blobFileId: null,
+              capturedAt: day('2026-11-10'),
+              checkedAt: null,
+              checkMethod: null,
+            },
+            items: backed.map((c) => ({
+              excerpt: `A synthetic work sample for ${c.name}.`,
+              excerptSpan: null,
+              provenance: 'submitted' as const,
+              strength: 'medium' as const,
+              limit: 'Synthetic demo evidence: inspectable, not yet confirmed by a second source.',
+              competencies: [{ jobId, competencyId: c.id, level: 1 }],
+            })),
+            synthetic: true,
+          });
+        // No batch: the worker never reads the arrival, so the demo's applications cost no AI call.
+        if (!applied.has(name))
+          await intake.receiveApplication(ctx, { jobId, person: personOf(candidate), source: 'linkedin' });
+        await assessment.assessCandidate(ctx, {
+          candidateId,
+          jobId,
+          rubric: { versionId: rubric.id, competencies: rubric.competencies },
+          evidence: await evidence.listEvidenceForCandidate(ctx, candidateId, jobId),
+        });
+      }
+    }
+  });
+
   // AIV-P2-001: the Interviews artboard's five ongoing interviews, each on its candidate's application to the job. A
   // rerun skips an application that has an interview.
   // shortcut: a cancelled interview is in neither list, so its application would get a second one; nothing cancels yet.
+  const ongoing: { interviewId: string; jobId: string; applicationId: string; byHiringOwner: boolean }[] = [];
   await asRecruiter(async (ctx) => {
     const jobIds = new Map((await jobs.listJobs(ctx)).map((j) => [j.title, j.id]));
     const planned = new Map(
@@ -320,6 +380,8 @@ export async function seedDemo(
         }));
         if (i.started) await interviews.startInterview(ctx, interviewId);
       }
+      const owns = i.interviewer !== undefined && i.interviewer === JOBS.find((j) => j.title === i.job)?.hiringOwner;
+      ongoing.push({ interviewId, jobId, applicationId, byHiringOwner: owns });
       // As choosing for interview would (AIV-P1-114): the stage and its audit entry, so the demo ranking never offers to
       // choose them twice. It also repairs a workspace seeded before; once at `interview`, a rerun moves nothing.
       const from = applied?.stage ?? 'new';
@@ -334,6 +396,112 @@ export async function seedDemo(
             after: { stage: 'interview', jobId, interviewId },
           },
         );
+    }
+  });
+
+  // AIV-P2-026: four decision packs prepared by the recruiter, each decided by its job's hiring owner on its own date
+  // (each module's clock), one transaction per step as above. A rerun finds the packs and decides none twice.
+  const on = (iso: string) => {
+    const date = new Date(iso);
+    return createDecisions(
+      workspaces,
+      jobs,
+      assessment,
+      createAudit(db, () => date),
+      () => date,
+    );
+  };
+  const packIds = new Map<string, string>();
+  const decisionOf = new Map<string, Map<string, 'advance' | 'do_not_advance'>>();
+  await asRecruiter(async (ctx) => {
+    const people = new Map((await candidates.listPeople(ctx)).map((p) => [p.displayName, p.id]));
+    const jobIds = new Map((await jobs.listJobs(ctx)).map((j) => [j.title, j.id]));
+    for (const p of DECIDED_PACKS) {
+      const jobId = jobIds.get(p.job);
+      if (!jobId) throw new Error(`No demo job ${p.job}`);
+      const members = p.members.map((m) => ({ name: m.name, candidateId: people.get(m.name), decision: m.decision }));
+      for (const m of members) if (!m.candidateId) throw new Error('A pack member is missing from the cast');
+      decisionOf.set(p.name, new Map(members.map((m) => [m.candidateId ?? '', m.decision])));
+      const found = (await decisions.listPacks(ctx, jobId)).find((x) => x.name === p.name);
+      packIds.set(
+        p.name,
+        found?.id ??
+          (
+            await on(p.readyAt).createPack(ctx, {
+              jobId,
+              name: p.name,
+              members: members.map(({ candidateId }) => {
+                if (!candidateId) throw new Error('A pack member is missing from the cast');
+                return { candidateId };
+              }),
+              reason: 'Demo seed: a shortlist decided before the demo.',
+            })
+          ).packId,
+      );
+    }
+  });
+  for (const p of DECIDED_PACKS) {
+    const owner = ownerOf(JOBS.find((j) => j.title === p.job)?.hiringOwner ?? '');
+    const packId = packIds.get(p.name);
+    const decided = decisionOf.get(p.name);
+    if (!owner || !packId || !decided) throw new Error(`No hiring owner or pack for ${p.job}`);
+    await workspaces.withWorkspace({ userId: owner }, workspaceId, async (ctx) => {
+      if ((await on(p.decidedAt).getPack(ctx, packId))?.status !== 'ready') return;
+      await on(p.decidedAt).recordDecisions(ctx, {
+        packId,
+        decisions: [...decided].map(([candidateId, decision]) => ({
+          candidateId,
+          decision,
+          note: 'Demo seed: decided by the hiring owner.',
+        })),
+      });
+    });
+  }
+
+  // AIV-P2-026: the insights read models, which the worker's consumers keep from events and nothing backfills: the
+  // packs made ready and their decisions as the demo holds them, the ongoing interviews, and the interview history of
+  // history.ts. Each write is idempotent on its key, so the worker relaying these same events later changes nothing.
+  // shortcut: --reset leaves the old workspace's insights rows under its old id (no reader reaches them); purge them
+  // with the other synthetic data if insights ever lists across workspaces.
+  await asRecruiter(async (ctx) => {
+    const write = readModelWriter(ctx.tx);
+    const jobIds = new Map((await jobs.listJobs(ctx)).map((j) => [j.title, j.id]));
+    const ready = [...DECIDED_PACKS, { job: 'Senior AI Engineer', name: PACK.name, readyAt: PACK.preparedAt }];
+    for (const r of ready) {
+      const jobId = jobIds.get(r.job);
+      const packId = jobId && (await decisions.listPacks(ctx, jobId)).find((x) => x.name === r.name)?.id;
+      if (!jobId || !packId) throw new Error('A demo pack is missing');
+      await write.packReady({ workspaceId: ctx.workspaceId, packId, jobId, readyAt: new Date(r.readyAt) });
+      const recorded = (await decisions.getPack(ctx, packId))?.decisions ?? [];
+      await write.shortlistDecided(
+        recorded.map((d) => ({
+          workspaceId: ctx.workspaceId,
+          packId,
+          candidateId: d.candidateId,
+          jobId,
+          accepted: d.decision === 'advance',
+          held: d.decision === 'hold',
+          decidedAt: d.decidedAt,
+        })),
+      );
+    }
+    for (const o of ongoing)
+      await write.interviewScheduled(ctx.workspaceId, o.interviewId, o.jobId, {
+        applicationId: o.applicationId,
+        byHiringOwner: o.byHiringOwner,
+      });
+    const heldAt = new Date(INTERVIEW_HISTORY.heldAt);
+    for (let k = 0; k < INTERVIEW_HISTORY.applications; k++) {
+      const jobId = jobIds.get(INTERVIEW_HISTORY.jobs[k % INTERVIEW_HISTORY.jobs.length] ?? '');
+      if (!jobId) throw new Error('A history job is missing from the demo');
+      const applicationId = historyId(1, k);
+      // One round by the recruiter, then the hiring owner's: 3 for the first applications, 2 for the rest.
+      const rounds = 1 + (k < INTERVIEW_HISTORY.ownerThree ? 3 : 2);
+      for (let round = 0; round < rounds; round++)
+        await write.interviewCompleted(ctx.workspaceId, historyId(2, k * 10 + round), jobId, heldAt, {
+          applicationId,
+          byHiringOwner: round > 0,
+        });
     }
   });
   return workspaceId;

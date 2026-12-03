@@ -30,6 +30,7 @@ let owner: string;
 let workspaceId: string;
 let jobId: string;
 let packPath: string;
+let waitingPackPath: string;
 
 test.beforeAll(async () => {
   const stamp = Date.now();
@@ -162,6 +163,14 @@ test.beforeAll(async () => {
         members,
       });
       packPath = `/app/jobs/${job.id}/packs/${packId}`;
+      // A second pack nobody decides: the one decision pack that is waiting (AIV-P2-026).
+      const waiting = await decisions.createPack(ctx, {
+        reason: 'A shortlist still waiting for the hiring owner',
+        jobId: job.id,
+        name: 'Round 3 shortlist',
+        members: members.slice(0, 1),
+      });
+      waitingPackPath = `/app/jobs/${job.id}/packs/${waiting.packId}`;
     });
     // The hiring owner decides: Sara advances, the others are held.
     await workspaces.withWorkspace({ userId: ownerId }, made.workspaceId, async (ctx) => {
@@ -224,6 +233,18 @@ test('J4 "read the North Star before any hire": not yet available, every value w
   await expect(thin.getByText('Python service engineering')).toHaveCount(0);
   const jobs = page.getByRole('region', { name: 'Active jobs' });
   await expect(jobs.getByRole('link', { name: 'Senior AI Engineer' })).toBeVisible();
+});
+
+// AIV-P2-026 "Next step opens the right place". The demo seed's figures (the Senior AI Engineer's waiting pack among
+// them) are asserted over the seeded workspace in tests/integration/src/seed.test.ts: the seed's recruiter shares
+// ap@example.com with this suite's own seed, so it cannot run here.
+test('Scenario: Next step opens the right place: "1 decision pack is waiting" opens that pack', async ({ page }) => {
+  await openValue(page);
+  const table = page.getByRole('table', { name: 'Supporting metrics' });
+  await table.getByRole('link', { name: '1 decision pack is waiting' }).click();
+  await expect(page).toHaveURL(waitingPackPath);
+  await expect(page.getByText('Round 3 shortlist').first()).toBeVisible();
+  await expect(page.getByText('Senior AI Engineer').first()).toBeVisible();
 });
 
 test('Scenario: Drafting an evidence request sends nothing', async ({ page }) => {

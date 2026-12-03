@@ -193,6 +193,10 @@ describe('Scenario: An observed value carries its sample', () => {
     const { actual } = await metric(ZAID, w1, 'shortlist_acceptance_rate');
     expect(actual).toEqual({ basis: 'observed', value: 7 / 9, sample: { n: 7, of: 9 }, note: 'small_sample' });
     expect(formatMetric('shortlist_acceptance_rate', actual)).toBe('78%');
+    // "Review the declined" counts the one the hiring owner declined, not the one on hold.
+    // SAFETY: mutation check: counted decided - accepted again in the repository -> this test failed (2, not 1)
+    const { declined } = await workspaces.withWorkspace({ userId: ZAID }, w1, (ctx) => insights.getDashboard(ctx));
+    expect(declined).toBe(1);
   });
 });
 

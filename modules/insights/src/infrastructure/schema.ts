@@ -57,6 +57,8 @@ export const shortlistDecision = insights
       candidateId: uuid('candidate_id').notNull(),
       jobId: uuid('job_id').notNull(),
       accepted: boolean().notNull(),
+      // On hold, neither accepted nor declined; rows kept before this column read as not held.
+      held: boolean().notNull().default(false),
       decidedAt: timestamp('decided_at', { withTimezone: true }).notNull(),
     },
     (t) => [
