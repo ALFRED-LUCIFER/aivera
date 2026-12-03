@@ -72,6 +72,7 @@ const stored = (jobId = JOB) => ({
   members: [{ candidateId: 'p1', backedScore: 68, upperBound: 84, addedBy: AYESHA, addedAt: at }],
   summaries: [],
   decisions: [] as { candidateId: string; decision: string; decidedBy: string; decidedAt: Date }[],
+  hires: [] as { candidateId: string; recordedBy: string; recordedAt: Date }[],
   mayDecide: false,
   // AIV-P1-174: what the recruiter knows, by member.
   note: 'Huda needs a Sunday slot.',
@@ -160,6 +161,7 @@ describe('loadPack', () => {
       mayDecide: false,
       mayNameSelf: false,
       decided: null,
+      hires: [],
     });
     expect(fake.getUser).toHaveBeenCalledWith(AYESHA);
   });

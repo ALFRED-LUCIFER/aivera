@@ -293,3 +293,10 @@ export function createTranscriptPurgeJob(config: {
  */
 export const readInterviewJobAsSystem = async (tx: Tx, workspaceId: string, interviewId: string) =>
   (await interviewStore(tx).find(workspaceId, interviewId))?.jobId ?? null;
+
+/**
+ * Whether the interview's interviewer is `userId` (the job's hiring owner, for the insights read model's hiring manager
+ * hours, AIV-P2-026), as the system reads it. Not authorised itself.
+ */
+export const isInterviewerAsSystem = async (tx: Tx, workspaceId: string, interviewId: string, userId: string | null) =>
+  userId !== null && (await interviewStore(tx).find(workspaceId, interviewId))?.interviewerUserId === userId;

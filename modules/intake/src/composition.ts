@@ -129,6 +129,13 @@ export const readApplicationSourceAsSystem = (tx: Tx, workspaceId: string, sourc
   intakeStore(tx).findSource(workspaceId, sourceId);
 
 /**
+ * The id of a person's application to a job as the system reads it, or null: the insights hire job (AIV-P2-032), wired
+ * by the worker. Not authorised itself.
+ */
+export const readApplicationIdAsSystem = async (tx: Tx, workspaceId: string, personId: string, jobId: string) =>
+  (await intakeStore(tx).findForPersonAndJob(workspaceId, personId, jobId))?.id ?? null;
+
+/**
  * A person's applications for a duplicate merge (AIV-P1-018): apps wire it into `createCandidates`, whose merge
  * authorises the change and calls it in the merge's transaction. Not authorised itself.
  */

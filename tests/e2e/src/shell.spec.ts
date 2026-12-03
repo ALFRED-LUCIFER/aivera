@@ -118,11 +118,10 @@ test("the shell shows the artboard's sections, the search, and Ask Credalent", a
   await expect(page.getByRole('button', { name: 'Ask Credalent' })).toBeVisible();
 });
 
-test('Talent pool, Decision packs and Value dashboard open their placeholder page', async ({ page }) => {
+test('Talent pool and Decision packs open their placeholder page', async ({ page }) => {
   for (const [section, title] of [
     ['pool', 'Talent pool'],
     ['packs', 'Decision packs'],
-    ['value', 'Value dashboard'],
   ] as const) {
     expect((await page.goto(`/app/${section}`))?.status(), section).toBe(200);
     await expect(page.getByRole('heading', { level: 1, name: title }), section).toBeVisible();
@@ -138,7 +137,7 @@ test('Talent pool, Decision packs and Value dashboard open their placeholder pag
 for (const theme of themes) {
   test(`axe passes on a placeholder section (${theme})`, async ({ page, context }) => {
     await context.addCookies([{ name: 'theme', value: theme, url: 'http://localhost:3200' }]);
-    await page.goto('/app/value');
+    await page.goto('/app/pool');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expectAccessible(page);
   });

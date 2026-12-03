@@ -7,6 +7,7 @@ import type { MemberFacts } from '../domain/facts.ts';
 import {
   clientResponse,
   decision,
+  hire,
   memberFacts,
   memberSummary,
   pack,
@@ -151,6 +152,18 @@ export function packStore(tx: Tx): PackStore {
           target: [memberFacts.workspaceId, memberFacts.packId, memberFacts.candidateId],
           set,
         });
+    },
+    async insertHire(values) {
+      // The job's unique (one opening per job) or the pack's key: either way the job's hire is already recorded.
+      const inserted = await tx.insert(hire).values(values).onConflictDoNothing().returning({ packId: hire.packId });
+      return inserted.length > 0;
+    },
+    listHires(workspaceId, packId) {
+      return tx
+        .select()
+        .from(hire)
+        .where(and(eq(hire.workspaceId, workspaceId), eq(hire.packId, packId)))
+        .orderBy(asc(hire.recordedAt));
     },
     listDecisions(workspaceId, packId) {
       return tx

@@ -38,7 +38,7 @@ import { CATALOGUE_EVAL_SCOPE, evalStore, runStore } from './infrastructure/cata
 import { publishStore } from './infrastructure/catalogue-publish.ts';
 import { heaviestTwo } from './domain/apply.ts';
 import { findApplyJob, findBySlug, listOpen, workspaceOfOpenSlug } from './infrastructure/public-reads.ts';
-import { approvedRubric, countJobs, jobStore, jobTitle } from './infrastructure/repository.ts';
+import { approvedRubric, countJobs, jobHiringOwner, jobStore, jobTitle } from './infrastructure/repository.ts';
 import { inbox, outbox } from './infrastructure/schema.ts';
 
 /**
@@ -233,3 +233,5 @@ export async function readJobDomainAsSystem(tx: Tx, workspaceId: string, jobId: 
   const pack = key ? (await readPublishedCatalogue(tx)).packs.find((p) => p.key === key) : undefined;
   return { title, domainPack: pack?.label.en ?? null };
 }
+/** A job's hiring owner as the system reads it, for the insights read model's hiring manager hours (AIV-P2-026). */
+export const readJobHiringOwnerAsSystem = jobHiringOwner;
