@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
 import { CANDIDATE_HOME } from '@/features/candidate-sign-in/domain/candidateSignIn.ts';
 import { signUpHref } from '@/features/candidate-account/domain/signup.ts';
-import type { ApplyModel } from '../domain/apply.ts';
+import { badLink, countWord, LOCATION_MAX, type ApplyModel } from '../domain/apply.ts';
+import { NAME_MAX } from '@credalent/candidates';
 
 // AIV-P3-008: the apply form, ported from the CApply artboards (docs/01-design/artboards/CApply.dc.html to CApply5):
 // one template, with the job's title and its two heaviest competencies as props. Deviations:
@@ -17,7 +18,10 @@ import type { ApplyModel } from '../domain/apply.ts';
 // - the artboard's header "My applications" button follows the shell's own links (AIV-P1-095);
 // - no GitHub login field: the artboard has none, so a repository link is read by its address alone;
 // - error and failure lines (words in ink, never colour alone) are not drawn by the artboard;
-// - the sent state keeps the breadcrumb and heading but drops the lead, which describes the form it replaces.
+// - the sent state keeps the breadcrumb and heading but drops the lead, which describes the form it replaces;
+// - the heading uses the product type token (text-title), not the artboard's 32 px;
+// - the sent copy names the job's own competency count in words (the artboard says "six"); a signed-in candidate's email is
+//   the verified one and is read-only.
 
 type Props = {
   title: string;
@@ -124,7 +128,7 @@ export function ApplyForm({ title, slug, competencies, signedIn, model }: Props)
               <Input
                 id={`${id}-name`}
                 autoComplete="name"
-                maxLength={200}
+                maxLength={NAME_MAX}
                 className="min-h-11"
                 aria-required
                 aria-invalid={Boolean(errors.fullName) || undefined}
@@ -146,6 +150,7 @@ export function ApplyForm({ title, slug, competencies, signedIn, model }: Props)
                 aria-required
                 aria-invalid={Boolean(errors.email) || undefined}
                 aria-describedby={errors.email ? `${id}-email-error` : undefined}
+                readOnly={signedIn}
                 value={values.email}
                 onChange={(e) => model.onChange('email', e.target.value)}
               />
@@ -156,7 +161,7 @@ export function ApplyForm({ title, slug, competencies, signedIn, model }: Props)
               <Input
                 id={`${id}-location`}
                 autoComplete="address-level2"
-                maxLength={120}
+                maxLength={LOCATION_MAX}
                 placeholder={t('locationPlaceholder')}
                 className="min-h-11"
                 value={values.location}
@@ -197,8 +202,8 @@ export function ApplyForm({ title, slug, competencies, signedIn, model }: Props)
                 maxLength={2048}
                 placeholder={t('linkPlaceholder')}
                 className="min-h-11"
-                aria-invalid={Boolean(errors.workLinks) || undefined}
-                aria-describedby={`${id}-link-${index}-hint`}
+                aria-invalid={Boolean(errors.workLinks && badLink(values.workLinks[index === 0 ? 0 : 1])) || undefined}
+                aria-describedby={`${id}-link-${index}-hint${errors.workLinks && badLink(values.workLinks[index === 0 ? 0 : 1]) ? ` ${id}-links-error` : ''}`}
                 value={values.workLinks[index === 0 ? 0 : 1]}
                 onChange={(e) => model.onLink(index === 0 ? 0 : 1, e.target.value)}
               />
@@ -251,7 +256,17 @@ function PlusTeaser({ text }: { text: string }) {
 }
 
 /** "Application sent for <job>." and where to follow it (the artboard's second state). */
-export function ApplySent({ title, slug, withoutLinks }: { title: string; slug: string; withoutLinks: boolean }) {
+export function ApplySent({
+  title,
+  slug,
+  competencyCount,
+  withoutLinks,
+}: {
+  title: string;
+  slug: string;
+  competencyCount: number;
+  withoutLinks: boolean;
+}) {
   const t = useTranslations('candidate.apply');
   return (
     <div className="flex max-w-205 flex-col gap-4">
@@ -269,7 +284,7 @@ export function ApplySent({ title, slug, withoutLinks }: { title: string; slug: 
         </svg>
         <span>{t('sent', { title })}</span>
       </output>
-      <p className="text-body text-text-2">{t('sentBody')}</p>
+      <p className="text-body text-text-2">{t('sentBody', { count: countWord(competencyCount) })}</p>
       {withoutLinks && <p className="text-body text-text-2">{t('sentNoEvidence')}</p>}
       <div>
         <Link href={CANDIDATE_HOME as Route} className={buttonClassName('primary')}>

@@ -143,7 +143,6 @@ export { HISTORY_PAGE_SIZE, SEED_ACTOR } from '../application/catalogue-history.
 export type { CatalogueVersionDetail, CatalogueVersionSummary } from '../application/catalogue-history.ts';
 export { evalAllowsPublish, evalRequestSchema } from '../domain/catalogue-eval.ts';
 export type { DraftEval, EvalRequestInput } from '../domain/catalogue-eval.ts';
-export { APPLY_LINKS, heaviestTwo } from '../domain/apply.ts';
 export type { ApplyCompetency } from '../domain/apply.ts';
 export { SLUG, toPublicJobJson } from '../domain/public-job.ts';
 export type { PublicJob, PublicJobLookup } from '../domain/public-job.ts';
@@ -475,6 +474,8 @@ export type ApplyTarget = {
   title: string;
   /** The two competencies the job weighs most, without their weights. */
   competencies: ApplyCompetency[];
+  /** How many competencies the approved rubric has, for "reviewed against the six competencies". */
+  competencyCount: number;
 };
 
 /**

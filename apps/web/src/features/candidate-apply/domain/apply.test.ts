@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { applyErrors, applyInput, filledLinks } from './apply.ts';
+import { applyErrors, applyInput, badLink, countWord, filledLinks } from './apply.ts';
+
+describe('countWord and badLink', () => {
+  it('writes the rubric size as the copy reads, and flags only a filled link that is not a web address', () => {
+    expect([countWord(6), countWord(4), countWord(11)]).toEqual(['six', 'four', '11']);
+    expect([badLink(''), badLink('  '), badLink('https://a.credalent.example'), badLink('nope')]).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+  });
+});
 
 // AIV-P3-008: the form's schema, which the browser and the server both parse. Synthetic cast only.
 const valid = {

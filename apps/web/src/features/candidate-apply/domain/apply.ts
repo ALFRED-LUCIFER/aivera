@@ -88,3 +88,10 @@ export type ApplyModel = {
   /** Whether the application went with no work link, for the evidence-later line. */
   sentWithoutLinks: boolean;
 };
+
+/** A filled link that is not a web address. */
+export const badLink = (value: string): boolean => value.trim() !== '' && !isWebAddress(value.trim());
+
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+/** "six" for 6, as the copy reads; the numeral past ten. */
+export const countWord = (n: number): string => WORDS[n] ?? String(n);

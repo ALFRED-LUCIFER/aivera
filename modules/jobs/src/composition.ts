@@ -109,7 +109,14 @@ export function createApplyReads(db: Db): ApplyReads {
       return withWorkspace(db, workspaceId, async (tx) => {
         const found = await findApplyJob(tx, workspaceId, slug);
         const rubric = found && (await approvedRubric(tx, workspaceId, found.jobId));
-        return found && rubric ? { workspaceId, ...found, competencies: heaviestTwo(rubric.competencies) } : null;
+        return found && rubric
+          ? {
+              workspaceId,
+              ...found,
+              competencies: heaviestTwo(rubric.competencies),
+              competencyCount: rubric.competencies.length,
+            }
+          : null;
       });
     },
   };

@@ -236,6 +236,7 @@ afterAll(async () => {
 describe('Feature: Apply for a job', () => {
   it('Scenario Outline: The work section asks for the two heaviest competencies, and no weight leaves the server', async () => {
     const saeTarget = await reads.findApplyTarget(saeSlug);
+    expect(saeTarget?.competencyCount).toBe(6);
     expect(saeTarget?.competencies.map((c) => c.name)).toEqual([
       'LLM systems in production',
       'Retrieval and evaluation',

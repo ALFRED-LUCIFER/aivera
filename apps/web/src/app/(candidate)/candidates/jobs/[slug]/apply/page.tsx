@@ -46,6 +46,7 @@ export default async function ApplyPage({ params }: Props) {
       title={found.title}
       slug={slug}
       competencies={found.competencies}
+      competencyCount={found.competencyCount}
       signedIn={userId !== null}
       prefill={prefill}
     />

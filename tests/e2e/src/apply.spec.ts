@@ -152,7 +152,7 @@ test('Scenario: A link that is not a web address is refused before anything is s
   await page.getByLabel('LLM systems in production').fill('javascript:alert(1)');
   await consent(page).check();
   await send(page).click();
-  await expect(page.getByText('Enter a link that starts with https://.')).toBeVisible();
+  await expect(page.getByText('Enter a web link, like https://example.com.')).toBeVisible();
   await expect(page.getByText('Application sent for')).toHaveCount(0);
 });
 
@@ -190,6 +190,7 @@ for (const [file, payload] of [
     await expect(page.getByRole('main').getByText('PDF or Word, up to 10 MB.')).toHaveCount(2);
   });
 
+// A reused local database answers "already applied" on a second run: the signed-in email is fixed.
 test('Scenario: A signed-in candidate has the fields filled in and is not offered an account', async ({ page }) => {
   await page.goto('/candidates/sign-in');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -201,8 +202,8 @@ test('Scenario: A signed-in candidate has the fields filled in and is not offere
   await expect(page.getByLabel('Full name')).not.toHaveValue('');
   await expect(page.getByLabel('Email')).toHaveValue('sara@example.com');
   await expect(page.getByRole('link', { name: 'Create a free account' })).toHaveCount(0);
-  // A new address each run, so a reused local database does not answer "already applied" (the link is the account's).
-  await page.getByLabel('Email').fill(`sara.${stamp()}@example.com`);
+  // The verified email is read-only: the account links to the record that email finds, so it cannot be another's.
+  await expect(page.getByLabel('Email')).toHaveAttribute('readonly', '');
   await consent(page).check();
   await send(page).click();
   await expect(page.getByText('Application sent for Senior AI Engineer.')).toBeVisible();

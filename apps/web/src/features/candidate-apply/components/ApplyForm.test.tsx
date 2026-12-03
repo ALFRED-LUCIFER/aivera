@@ -115,7 +115,12 @@ describe('ApplyForm', () => {
 const sent = (withoutLinks: boolean) =>
   render(
     <IntlProvider {...intl}>
-      <ApplySent title="Senior AI Engineer" slug="senior-ai-engineer-3f9a1c0b2d4e" withoutLinks={withoutLinks} />
+      <ApplySent
+        title="Senior AI Engineer"
+        slug="senior-ai-engineer-3f9a1c0b2d4e"
+        competencyCount={6}
+        withoutLinks={withoutLinks}
+      />
     </IntlProvider>,
   );
 

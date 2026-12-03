@@ -213,7 +213,7 @@
       "errors": {
         "fullNameRequired": "Enter your full name.",
         "emailInvalid": "Enter an email address, like you@example.com.",
-        "linkInvalid": "Enter a link that starts with https://.",
+        "linkInvalid": "Enter a web link, like https://example.com.",
         "consentRequired": "Tick the box to agree before you send.",
         "alreadyApplied": "You have already applied. Add work to your application from My applications.",
         "gone": "This job is no longer open.",
@@ -221,7 +221,7 @@
         "failed": "We could not send your application. Try again."
       },
       "sent": "Application sent for {title}.",
-      "sentBody": "A recruiter will review your work against the six competencies. You can follow each stage, and answer any evidence request, from My applications.",
+      "sentBody": "A recruiter will review your work against the {count} competencies. You can follow each stage, and answer any evidence request, from My applications.",
       "sentNoEvidence": "You sent no links to your work. You can add evidence later, and the recruiter may ask for it.",
       "myApplications": "Go to My applications"
     },

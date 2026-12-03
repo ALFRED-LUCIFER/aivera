@@ -9,6 +9,7 @@ import { ForbiddenError, WorkspacePausedError } from '@credalent/workspaces';
 import { unstable_rethrow } from 'next/navigation';
 import { fileIdSchema, uploadRequestSchema, type RequestUploadResult } from '@/features/files/domain/files.ts';
 import { getApplyReads, getApplyUploads, getCandidateSite } from '@/server/apply';
+import { identityEmail } from '@/server/candidateAccounts';
 import { getCandidateSessionUserId } from '@/server/candidateAuth';
 import { getDb } from '@/server/db';
 import { candidateSite } from '@/server/flags';
@@ -30,12 +31,17 @@ export const sendApplication = publicEntry(
   async (input: unknown): Promise<SendResult> => {
     // Closed while the recruiter pilot runs, before any input is read (AIV-P2-094).
     candidateSite();
-    if (!(await applyAllowed())) return { ok: false, error: 'limited' };
+    if (!(await applyAllowed('write'))) return { ok: false, error: 'limited' };
     const parsed = applyInput.safeParse(input);
     if (!parsed.success) return { ok: false, error: 'invalid' };
     try {
       const target = await getApplyReads().findApplyTarget(parsed.data.slug);
       if (!target) return { ok: false, error: 'gone' };
+      // A signed-in candidate's email is the identity user's verified one, never the typed one: an account is linked to
+      // the record that email finds, so it must be the candidate's own (ADR-009).
+      const accountId = await getCandidateSessionUserId();
+      const verified = accountId ? await identityEmail(accountId) : null;
+      if (accountId && !verified) return { ok: false, error: 'failed' };
       const intake = getIntake();
       const uploads = getApplyUploads();
       await submitApplication(
@@ -49,8 +55,8 @@ export const sendApplication = publicEntry(
           audit: createAudit(getDb()),
         },
         target,
-        parsed.data,
-        await getCandidateSessionUserId(),
+        verified ? { ...parsed.data, email: verified } : parsed.data,
+        accountId,
       );
       return { ok: true };
     } catch (error) {
@@ -72,11 +78,12 @@ async function asUploader<T>(
   slug: unknown,
   applyKey: unknown,
   work: (uploads: Uploads, u: Parameters<Uploads['getStatus']>[0]) => Promise<T>,
+  kind: 'write' | 'step' = 'step',
 ): Promise<T | null> {
   const uploads = getApplyUploads();
   const key = applyInput.shape.applyKey.safeParse(applyKey);
   const where = applyInput.shape.slug.safeParse(slug);
-  if (!uploads || !key.success || !where.success || !(await applyAllowed())) return null;
+  if (!uploads || !key.success || !where.success || !(await applyAllowed(kind))) return null;
   const target = await getApplyReads().findApplyTarget(where.data);
   return target ? uploads.inUploader(target.workspaceId, key.data, (u) => work(uploads, u)) : null;
 }
@@ -92,7 +99,7 @@ export const requestApplyUpload = publicEntry(
     if (!request.success || request.data.purpose !== 'cv') return { ok: false, error: 'failed' };
     const { purpose: _cv, ...file } = request.data;
     try {
-      const ticket = await asUploader(slug, applyKey, (uploads, u) => uploads.requestUpload(u, file));
+      const ticket = await asUploader(slug, applyKey, (uploads, u) => uploads.requestUpload(u, file), 'write');
       return ticket ? { ok: true, fileId: ticket.fileId, uploadUrl: ticket.uploadUrl } : { ok: false, error: 'failed' };
     } catch (error) {
       unstable_rethrow(error);
