@@ -12,6 +12,7 @@ import type {
 } from '../application/interviews.ts';
 import type { SubmitScorecardInput, SubmittedScorecard } from '../application/submit.ts';
 import type { MeetingSummaryView, ScorePreview } from '../application/summary.ts';
+import type { TranscriptView } from '../application/transcripts.ts';
 import type { InterviewView } from '../domain/interview.ts';
 import type { RoundPlan } from '../domain/roundPlan.ts';
 import type { ScorecardDraft, ScorecardRatings } from '../domain/scorecard.ts';
@@ -29,6 +30,16 @@ export {
   type RoundPlan,
 } from '../domain/roundPlan.ts';
 export type { MeetingSummaryView, ScorePreview } from '../application/summary.ts';
+export type { TranscriptView } from '../application/transcripts.ts';
+export {
+  LINE_TEXT_MAX,
+  SPEAKER_ROLES,
+  TRANSCRIPT_MAX_LINES,
+  TRANSCRIPT_RETENTION_DAYS,
+  transcriptLinesSchema,
+  type SpeakerRole,
+  type TranscriptLine,
+} from '../domain/transcript.ts';
 export {
   FINDINGS,
   includedByDefault,
@@ -253,6 +264,21 @@ export interface InterviewsContract {
     summaryId: string,
     competencyId: string,
   ): Promise<{ candidateId: string; jobId: string; promptVersion: string | null } | null>;
+  /**
+   * Keeps the call's transcript by speaker and time (AIV-P2-099): `lines` as `transcriptLinesSchema` (roles, never
+   * speaker names; at most 2,000 lines and 60,000 characters). Only with the candidate's consent to transcription in
+   * force at the call's start (AIV-P1-200; no answer counts as no), and only the lines that end before a later
+   * withdrawal. Its lines are purged `TRANSCRIPT_RETENTION_DAYS` later. Not audited: nothing is decided. Who: its
+   * interviewer or a workspace admin, on a job they reach; `ForbiddenError`, storing nothing, for anyone else, a
+   * recruiter included. Throws `InterviewError` `no_transcription_consent`, `transcript_empty`, `transcript_too_long`,
+   * `transcript_invalid`, `interview_not_found` (another workspace's too), `scorecard_submitted`, `scorecard_closed`.
+   */
+  storeTranscript(ctx: WorkspaceContext, interviewId: string, lines: unknown): Promise<{ transcriptId: string }>;
+  /**
+   * The interview's newest transcript with its lines (none once purged), or null with none. Who as `storeTranscript`;
+   * throws `ForbiddenError` or `interview_not_found` likewise. Writes nothing.
+   */
+  getTranscript(ctx: WorkspaceContext, interviewId: string): Promise<TranscriptView | null>;
   /**
    * The demo seed's reset (`pnpm db:seed --reset`): deletes the workspace's interviews. Admins. Throws
    * `InterviewError('not_synthetic')`, deleting nothing, unless the workspace is flagged synthetic. The flag is the only

@@ -39,6 +39,9 @@ export const SUMMARY_ERROR_KEYS = [
   'scorecard_submitted',
   'scorecard_closed',
   'competency_rated',
+  'no_transcription_consent',
+  'transcript_empty',
+  'transcript_too_long',
   'failed',
 ] as const;
 export type SummaryErrorKey = (typeof SUMMARY_ERROR_KEYS)[number];

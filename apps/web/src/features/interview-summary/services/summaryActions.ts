@@ -16,6 +16,7 @@ import {
   type SummaryOutcome,
   type SummaryPanel,
 } from '../domain/summary.ts';
+import { keepInput } from '../domain/transcript.ts';
 import { panelOf } from './loadSummary.ts';
 
 // The meeting-summary panel's actions (AIV-P1-115, AIV-P2-097). The interviews module authorises each on the stored
@@ -67,6 +68,20 @@ export async function submitSummary(input: unknown): Promise<SummaryOutcome> {
   return run('submit meeting summary', async (ctx) => {
     await getInterviews().submitMeetingSummary(ctx, interviewId, checked.data);
     return panelAfter(ctx, interviewId);
+  });
+}
+
+/**
+ * Keeps the uploaded transcript by speaker and time (AIV-P2-099): roles and lines only, never a speaker label. Only
+ * with the candidate's consent; refused for anyone but who holds the scorecard. It changes no score or draft.
+ */
+export async function keepTranscript(input: unknown): Promise<{ kept: true } | { error: SummaryErrorKey }> {
+  const parsed = keepInput.safeParse(input);
+  if (!parsed.success) notFound();
+  const { interviewId, lines } = parsed.data;
+  return run('keep transcript', async (ctx) => {
+    await getInterviews().storeTranscript(ctx, interviewId, lines);
+    return { kept: true as const };
   });
 }
 
