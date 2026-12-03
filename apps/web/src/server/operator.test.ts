@@ -391,12 +391,32 @@ describe('applyStatusChange: the creator is emailed the decision', () => {
     expect(queueEmail).not.toHaveBeenCalled();
   });
 
-  it('a workspace no longer waiting queues nothing (the change refuses it)', async () => {
+  it('a workspace no longer waiting gets no email step: the change runs without one, and refuses it', async () => {
     listPending.mockResolvedValue([]);
     session.mockResolvedValue(PIA);
     await applyStatusChange(NADIAS, 'approve', '');
+    expect(changeStatus).toHaveBeenCalledWith(expect.objectContaining({ change: 'approve' }), undefined);
     expect(queueEmail).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['has no creator', { creatorUserId: null }],
+    ["creator's identity is gone", { creatorUserId: '0190d4a2-0000-7000-8000-00000000dead' }],
+  ])(
+    'a waiting workspace whose %s: the decision goes through, no email, a warning with its id only',
+    async (_, row) => {
+      listPending.mockResolvedValue([{ summary: { ...summary, id: NADIAS, name: 'Nadia Freelance' }, ...row }]);
+      session.mockResolvedValue(PIA);
+      await applyStatusChange(NADIAS, 'approve', '');
+      expect(changeStatus).toHaveBeenCalledWith(expect.objectContaining({ change: 'approve' }), undefined);
+      expect(queueEmail).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        { area: 'ops', 'workspace.id': NADIAS },
+        'decision email not queued: no creator',
+      );
+    },
+  );
 
   it('Scenario: Non-operators cannot decide: 403, no change and no email', async () => {
     session.mockResolvedValue(NADIA);

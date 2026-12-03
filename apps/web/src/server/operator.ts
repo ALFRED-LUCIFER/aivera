@@ -233,6 +233,7 @@ async function decisionEmail(
     log.warn({ area: 'ops', 'workspace.id': workspaceId }, 'decision email not queued: no creator');
     return undefined;
   }
+  // Not senderFor: that reads a member in a workspace context, and the operator is not a member of this workspace.
   const sender = {
     name: operator.name,
     shortName: operator.name.split(' ')[0] ?? operator.name,

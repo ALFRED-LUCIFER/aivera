@@ -85,7 +85,10 @@ export type RubricReturnedData = z.infer<typeof rubricReturnedData>;
 export const workspaceApprovedData = z.strictObject({ link: appLink });
 export type WorkspaceApprovedData = z.infer<typeof workspaceApprovedData>;
 
-/** An operator did not approve it, with their reason (at least 10 characters, as the console requires). */
+/**
+ * An operator did not approve it, with their reason: 10 to 500 characters, as the console requires (MIN_REASON_LENGTH
+ * in modules/workspaces/src/domain/workspace.ts; the cap in apps/web features/ops/domain/workspaces.ts).
+ */
 export const workspaceRejectedData = z.strictObject({ reason: z.string().trim().min(10).max(500) });
 export type WorkspaceRejectedData = z.infer<typeof workspaceRejectedData>;
 

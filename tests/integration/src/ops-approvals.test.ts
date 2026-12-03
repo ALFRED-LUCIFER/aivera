@@ -203,6 +203,8 @@ describe('Feature: Approve new workspaces during the pilot', () => {
     });
     await expect(addJob(LATE, turnedAway)).rejects.toBeInstanceOf(WorkspacePausedError);
     // Only pending workspaces are decided: approving a rejected one is a conflict, and sends no second email.
+    // SAFETY: mutation check: removed the status_conflict check in status.ts -> this test failed. Moving `alongside`
+    // above that check did not fail it: the refused transaction rolls the queued row back, which is the protection.
     await expect(
       workspaces.changeStatus({ operatorId: PIA, workspaceId: turnedAway, change: 'approve', reason: '' }, (tx) =>
         queueDecision(tx, turnedAway, 'approve'),
