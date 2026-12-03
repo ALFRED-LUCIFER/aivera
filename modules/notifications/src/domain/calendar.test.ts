@@ -44,6 +44,8 @@ describe('buildIcs', () => {
   it('escapes commas, semicolons, backslashes and newlines in text', () => {
     const ics = buildIcs({ ...event, summary: 'Round 1; a, b\\c\nd' });
     expect(ics.replaceAll('\r\n ', '')).toContain('SUMMARY:Round 1\\; a\\, b\\\\c\\nd\r\n');
+    // A bare carriage return would end the content line early.
+    expect(buildIcs({ ...event, summary: 'a\rb' })).toContain('SUMMARY:a\\nb\r\n');
   });
 
   it('folds lines at 75 octets without splitting a character, and unfolds to the same line', () => {

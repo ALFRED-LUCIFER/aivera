@@ -7,7 +7,14 @@ import { scheduleInterview } from './scheduleInterview.ts';
 // proven against PostgreSQL in tests/integration/src/interviews.test.ts.
 const INTERVIEW = '0190d4a2-0000-7000-9000-000000000060';
 const LINA = '0190d4a2-0000-7000-8000-0000000011aa';
-const interviews = { scheduleInterview: vi.fn() };
+// A scheduled result runs the caller's `alongside`, as the module does; a clash or refusal never reaches it.
+const interviews = {
+  scheduleInterview: vi.fn(),
+};
+const scheduled = async (_ctx: unknown, _input: unknown, alongside?: () => Promise<void>) => {
+  await alongside?.();
+  return { status: 'scheduled' };
+};
 vi.mock('@/server/interviews', () => ({ getInterviews: () => interviews }));
 vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: async (fn: (ctx: object) => unknown) => ({ value: await fn({}) }),
@@ -47,7 +54,7 @@ describe('the schedule action', () => {
   });
 
   it('passes the instant as a Date and says it is scheduled', async () => {
-    interviews.scheduleInterview.mockResolvedValueOnce({ status: 'scheduled' });
+    interviews.scheduleInterview.mockImplementationOnce(scheduled);
     expect(await scheduleInterview(input())).toEqual({ ok: true });
     expect(interviews.scheduleInterview).toHaveBeenCalledWith(
       {},
@@ -57,6 +64,7 @@ describe('the schedule action', () => {
         keepClash: false,
         scheduledAt: new Date('2026-11-21T07:00:00.000Z'),
       },
+      expect.any(Function),
     );
     // AIV-P2-091: the interviewer's email, in the same transaction.
     expect(interviewerEmail).toHaveBeenCalledWith({}, INTERVIEW);
@@ -91,10 +99,14 @@ describe('the schedule action', () => {
 
 describe('the schedule action: meeting link (AIV-P1-197)', () => {
   it('passes a Zoom link with the time', async () => {
-    interviews.scheduleInterview.mockResolvedValueOnce({ status: 'scheduled' });
+    interviews.scheduleInterview.mockImplementationOnce(scheduled);
     const meetingUrl = 'https://us02web.zoom.us/j/81000000000';
     expect(await scheduleInterview(input({ meetingUrl }))).toEqual({ ok: true });
-    expect(interviews.scheduleInterview).toHaveBeenCalledWith({}, expect.objectContaining({ meetingUrl }));
+    expect(interviews.scheduleInterview).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ meetingUrl }),
+      expect.any(Function),
+    );
   });
 
   it('refuses another host or an over-long link without calling the module', async () => {

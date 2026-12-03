@@ -575,8 +575,8 @@ while (!stop.signal.aborted) {
     log.error({ err: error }, 'outbox relay pass failed');
   }
   // On start, then once a day. Idempotent, so a restart that runs it again purges nothing new.
-  if (Date.now() - purgedAt >= PURGE_EVERY_MS) {
-    purgedAt = Date.now();
+  if (now().getTime() - purgedAt >= PURGE_EVERY_MS) {
+    purgedAt = now().getTime();
     try {
       // Counts only, never a transcript's text (AGENTS.md 1.2).
       log.info(await purgeTranscripts(), 'transcripts past retention purged');

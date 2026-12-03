@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Tx } from '@credalent/db';
-import { EmailError } from '../domain/email.ts';
+import { LISTED } from '@credalent/observability';
+import { EmailError, TEMPLATES } from '../domain/email.ts';
 import {
   queueEmail,
   queueReminder,
@@ -116,5 +117,11 @@ describe('queueEmail with an attachment', () => {
     await expect(refused).rejects.toThrow(EmailError);
     await expect(refused).rejects.toThrow('The template data is missing or invalid: attachments');
     expect(p.insert).not.toHaveBeenCalled();
+  });
+});
+
+describe('the send log (AIV-P2-091)', () => {
+  it('every template name is on the telemetry allowlist, so a send logs its template, not "[redacted]"', () => {
+    expect(LISTED['notification.template'].toSorted()).toEqual(Object.keys(TEMPLATES).toSorted());
   });
 });

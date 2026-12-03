@@ -162,7 +162,12 @@ export interface InterviewsContract {
    * `time_in_past` (not after the clock's now), `interviewer_not_on_job`, `interviewer_has_draft` (a new interviewer
    * while the current one holds a scorecard draft), `status_move` (changed meanwhile).
    */
-  scheduleInterview(ctx: WorkspaceContext, input: ScheduleInterviewInput): Promise<ScheduleResult>;
+  /** `alongside` runs in the schedule's transaction once it is stored, before the meeting link's audit entry. */
+  scheduleInterview(
+    ctx: WorkspaceContext,
+    input: ScheduleInterviewInput,
+    alongside?: () => Promise<void>,
+  ): Promise<ScheduleResult>;
   /**
    * Sets, changes or (with null) removes the interview's meeting link (AIV-P1-197, ADR-019): an https Teams, Google
    * Meet or Zoom link, audited as `interview.meeting_link_set` or `interview.meeting_link_removed` with the tool's name,

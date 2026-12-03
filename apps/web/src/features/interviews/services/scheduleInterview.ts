@@ -32,10 +32,11 @@ export async function scheduleInterview(input: unknown): Promise<ScheduleResult>
   let result;
   try {
     result = await inActiveWorkspace(async (ctx) => {
-      const scheduled = await getInterviews().scheduleInterview(ctx, { ...rest, scheduledAt: new Date(scheduledAt) });
-      // The interviewer's email and calendar file, in the same transaction (AIV-P2-091); a clash writes nothing.
-      if (scheduled.status === 'scheduled') await queueInterviewerEmail(ctx, rest.interviewId);
-      return scheduled;
+      // The interviewer's email and calendar file, in the same transaction before its audit (AIV-P2-091); a clash
+      // never reaches it.
+      return getInterviews().scheduleInterview(ctx, { ...rest, scheduledAt: new Date(scheduledAt) }, () =>
+        queueInterviewerEmail(ctx, rest.interviewId),
+      );
     });
   } catch (error) {
     unstable_rethrow(error);
