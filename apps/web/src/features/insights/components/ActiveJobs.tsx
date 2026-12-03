@@ -7,10 +7,10 @@ import type { JobRow } from '@/features/jobs-list/domain/jobsList.ts';
 // (AIV-P1-006), open jobs only, with each approved job's evidence coverage from insights. Deviations: the Jobs list's
 // columns and copy as they are (the hiring owner in its own column, "scoring guide" for rubric, AIV-P1-165), not the
 // artboard's owner line under the title; no filter tabs or client filter: "All jobs" opens the Jobs list for those. The
-// first five open jobs only (AIV-P2-027 Gherkin), the rest behind "All jobs".
+// newest five open jobs only (AIV-P2-027 Gherkin), the rest behind "All jobs".
 
-/** The overview is a glance (Gherkin: "5 rows"); "All jobs" opens the rest. The rows arrive oldest job first. */
-export const ACTIVE_JOBS_SHOWN = 5;
+/** The overview is a glance (Gherkin: "5 rows"); "All jobs" opens the rest. The rows arrive newest job first. */
+const ACTIVE_JOBS_SHOWN = 5;
 
 export function ActiveJobs({ rows: all, canImport }: { rows: JobRow[]; canImport: boolean }) {
   const t = useTranslations('value.jobs');

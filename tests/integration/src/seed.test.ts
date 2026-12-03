@@ -709,7 +709,7 @@ describe('Scenario: Seeding a fresh database', () => {
       expect(seen.designer).toEqual({ approved: false, drafted: 6 });
     });
 
-    it('Active jobs: the first 5 open jobs, oldest first, are the five design jobs and end with the Senior Product Designer at Defining rubric, 0 assessed, not approved', async () => {
+    it('Active jobs: the newest 5 open jobs are the five design jobs, the Senior Product Designer at Defining rubric, 0 assessed, not approved', async () => {
       const audit = createAudit(app);
       const workspaces = createWorkspaces(app, audit);
       const jobs = createJobs(workspaces, audit);
@@ -719,9 +719,10 @@ describe('Scenario: Seeding a fresh database', () => {
         workspaceId,
         async (ctx) => {
           const open = (await jobs.listJobsForDesk(ctx)).filter((j) => j.stage !== 'closed');
-          const shown = open.slice(0, 5);
+          const shown = open.toReversed().slice(0, 5);
           return {
             open: open.length,
+            unapproved: open.filter((j) => !j.rubric.approved).length,
             shown: shown.map((j) => [j.title, j.stage, j.rubric.approved]),
             assessed: await assessment.countAssessed(
               ctx,
@@ -734,12 +735,14 @@ describe('Scenario: Seeding a fresh database', () => {
       // Ten open jobs in all (the industry jobs too): the panel shows the first five and "All jobs" opens the rest.
       expect(seen.open).toBe(10);
       expect(seen.shown).toEqual([
-        ['Senior Product Manager, Payments', 'round_1', true],
-        ['Senior AI Engineer', 'round_1', true],
-        ['Staff Backend Engineer', 'collecting_evidence', true],
-        ['QA Automation Engineer', 'collecting_evidence', true],
         ['Senior Product Designer', 'defining_rubric', false],
+        ['QA Automation Engineer', 'collecting_evidence', true],
+        ['Staff Backend Engineer', 'collecting_evidence', true],
+        ['Senior AI Engineer', 'round_1', true],
+        ['Senior Product Manager, Payments', 'round_1', true],
       ]);
+      // "Approve the rubric" rows: the designer's and the five industry jobs' drafts.
+      expect(seen.unapproved).toBe(6);
       expect(seen.assessed[seen.designerId]).toBe(0);
     });
   });

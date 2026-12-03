@@ -321,7 +321,7 @@ describe('Feature: Decisions needed, thin evidence and active jobs (AIV-P2-027)'
     expect(within(region).queryByRole('tablist')).toBeNull();
   });
 
-  it('Scenario: Active jobs shows the first 5 rows of more, the rest behind "All jobs"', () => {
+  it('Scenario: Active jobs shows only the first 5 of 7 rows given, the rest behind "All jobs"', () => {
     const rows = Array.from({ length: 7 }, (_, i) => job(`j${i}`, `Job ${i}`));
     show(<ActiveJobs rows={rows} canImport={false} />);
     const region = screen.getByRole('region', { name: 'Active jobs' });

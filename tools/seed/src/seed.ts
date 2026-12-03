@@ -150,9 +150,16 @@ export async function seedDemo(
     // AIV-P1-065: a job is found again by its title; each new one gets its draft rubric v1, audited as `job.created`.
     // shortcut: a demo job renamed in the app is seeded again on the next run; match on a seed key if that matters.
     const jobIds = new Map((await jobs.listJobs(ctx)).map((j) => [j.title, j.id]));
+    // Added before the design jobs (1 Nov 2026), so the overview's newest five open jobs are the design jobs.
+    const earlier = new Date('2026-11-01T08:00:00Z');
+    const industryJobs = createJobs(
+      workspaces,
+      createAudit(db, () => earlier),
+      () => earlier,
+    );
     for (const job of INDUSTRY_JOBS)
       if (!jobIds.has(job.title)) {
-        const created = await jobs.createJobWithDraftRubric(ctx, {
+        const created = await industryJobs.createJobWithDraftRubric(ctx, {
           title: job.title,
           jobType: job.jobType,
           team: job.team,
@@ -378,7 +385,6 @@ export async function seedDemo(
             return found.id;
           }),
         }));
-        if (i.started) await interviews.startInterview(ctx, interviewId);
       }
       const owns = i.interviewer !== undefined && i.interviewer === JOBS.find((j) => j.title === i.job)?.hiringOwner;
       ongoing.push({ interviewId, jobId, applicationId, byHiringOwner: owns });
