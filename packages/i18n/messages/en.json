@@ -1783,7 +1783,8 @@
       "copyLink": "Button not working? Copy this link:",
       "note": "Note:",
       "reasonInvited": "You are receiving this because a member of this workspace invited you.",
-      "reasonMember": "You are receiving this because you are a member of this workspace."
+      "reasonMember": "You are receiving this because you are a member of this workspace.",
+      "reasonClient": "You are receiving this because a recruiter shared a shortlist with you."
     },
     "evidenceRequest": {
       "subject": "A request about your application: {jobTitle}",
@@ -1889,6 +1890,27 @@
       "quoted": "“{note}”",
       "callout": "{inForce, select, yes {The previously approved version still applies.} other {Nothing is assessed until a version is approved.}}",
       "button": "Open the scoring guide"
+    },
+    "packShared": {
+      "subject": "Shortlist ready for your decision: {jobTitle}",
+      "preheader": "{count, plural, one {# candidate} other {# candidates}}, with what is proven and what still needs testing.",
+      "status": "Decision needed",
+      "detail": "Shortlist",
+      "heading": "The shortlist is ready for your decision",
+      "intro": "{sender} at {workspace} prepared a shortlist of {count} for {jobTitle}. Open it to choose who to interview.",
+      "body": "For each candidate you will see what their work proves against the {competencies, plural, =0 {competencies} one {# competency} other {# competencies}}, and what still rests on their word.",
+      "expires": "<hl>The link works until {expiresAt, date, ::d MMM yyyy}.</hl> Ask the recruiter for a new one after that.",
+      "callout": "Credalent recommends. You decide. No candidate is contacted from the shortlist page.",
+      "button": "Open the shortlist"
+    },
+    "clientResponded": {
+      "subject": "Client decisions received: {jobTitle}",
+      "preheader": "{client} sent their choices on the shortlist. Nothing changes for a candidate until you record a decision.",
+      "status": "Client decisions received",
+      "heading": "The client sent their decisions on the {jobTitle} shortlist",
+      "body": "{client} chose who to interview, hold or pass on the {jobTitle} shortlist, with any feedback for you. Open the pack to see them next to each candidate and arrange the next round.",
+      "callout": "The client's choice informs. No candidate's stage changes until a decision is recorded in the pack.",
+      "button": "Open the pack"
     }
   },
   "members": {
@@ -2011,7 +2033,13 @@
     "loading": "Loading what is waiting…",
     "error": "We could not load your desk. Try again.",
     "retry": "Try again",
-    "addJob": "Add a job"
+    "addJob": "Add a job",
+    "clientDecisions": "Client decisions received",
+    "clientDecisionsFor": "Client decisions received: {job}",
+    "clientDecisionsFrom": "From {client}",
+    "openPack": "Open the {job} decision pack",
+    "clientWaiting": "Client to respond",
+    "clientWaitingFor": "{job} shortlist. Waiting for {client}."
   },
   "files": {
     "upload": "Upload a file",
@@ -2191,7 +2219,7 @@
     "list": "Decision packs",
     "loading": "Loading the decision pack…",
     "error": "We could not load the decision pack. Try again.",
-    "openPreview": "Preview as the hiring owner sees it",
+    "openPreview": "Preview the client view",
     "empty": "A decision pack holds the candidates you put forward, with their scores and sources, for the hiring owner to decide on. This pack has no candidates yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
     "none": "A decision pack holds the candidates you put forward, with their scores and sources, for the hiring owner to decide on. This job has no decision pack yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
     "toRanking": "Go to ranking",
@@ -2269,7 +2297,9 @@
       "poweredBy": "Powered by Credalent",
       "sharedOn": "Shared {date, date, ::d MMM yyyy} · Confidential",
       "notShared": "Not shared yet. The link and how long it works are set when you share.",
-      "expires": "Link works until {date, date, ::d MMM yyyy}, for you only"
+      "expires": "Link works until {date, date, ::d MMM yyyy}, for you only",
+      "badge": "Preview",
+      "rawFiles": "You see summaries and sources, not candidates' raw files."
     },
     "record": {
       "title": "Record the decision",
@@ -2400,6 +2430,49 @@
       "none": "Nobody is proven at the level needed on any competency yet.",
       "closest": "Nobody is proven at the level needed on any competency yet. {name} comes closest on {list}.",
       "metLine": "{name} is proven at the level needed on {count} of {total}: {list}."
+    },
+    "share": {
+      "open": "Share with client",
+      "title": "Preview: share with the client",
+      "clientName": "Client name",
+      "clientNameHint": "How the link and email greet them, for example CPO, Payments.",
+      "clientEmail": "Client email",
+      "nameRequired": "Enter the client's name.",
+      "emailInvalid": "Enter a valid email address.",
+      "expiry": "The link works for {days, plural, one {# day} other {# days}}, until {date, date, ::d MMM yyyy}. Change this in Settings.",
+      "emailPreview": "Email to the client",
+      "notSent": "Not sent yet",
+      "subject": "Subject:",
+      "consequence": "{client} gets one email with the link, with replies to you. They see summaries and sources, not candidates' raw files or contact details.",
+      "consequenceLink": "Sending email is off here: you get the link to send to {client} yourself. They see summaries and sources, not candidates' raw files or contact details.",
+      "send": "Send link",
+      "createLink": "Create link",
+      "sending": "Sending…",
+      "cancel": "Cancel",
+      "close": "Close",
+      "footer": "Nothing changes until you confirm.",
+      "failed": "That did not go through. Nothing was sent.",
+      "linked": "Link created for {client}. Copy it and send it yourself: it is shown only now.",
+      "copy": "Link to send",
+      "copied": "Link copied",
+      "links": "Client links",
+      "none": "Not shared with a client yet.",
+      "state": {
+        "active": "Active",
+        "expired": "Expired",
+        "revoked": "Revoked"
+      },
+      "sharedWith": "{client} · shared {date, date, ::d MMM yyyy}",
+      "until": "Works until {date, date, ::d MMM yyyy}",
+      "opened": "Last opened {date, date, ::d MMM yyyy}",
+      "notOpened": "Not opened yet",
+      "revoke": "Revoke link",
+      "revokeFor": "Revoke link for {client}",
+      "revokeFailed": "The link was not revoked. Try again.",
+      "rawData": "This pack quotes a contact detail or a file link, so it cannot be shared. Nothing was sent.",
+      "clientSaid": "Client said: {choice, select, interview {Interview} hold {Hold} other {Pass}}",
+      "clientSaidBy": "{client}, {date, date, ::d MMM yyyy}",
+      "responded": "Responded {date, date, ::d MMM yyyy}"
     }
   },
   "ranking": {
@@ -3314,5 +3387,32 @@
     "invalid": "This link is not valid. Use the link in the email exactly as it came, or reply to the email to ask.",
     "limited": "Too many tries from here. Wait a minute, then try again.",
     "failed": "Your request did not go through. Try again in a moment."
+  },
+  "clientPack": {
+    "pageTitle": "Shortlist",
+    "expired": "This link has expired. Ask your recruiter for a new one.",
+    "revoked": "This link is no longer active. Ask your recruiter for a new one.",
+    "unknown": "This link is not valid.",
+    "limited": "Too many requests from here. Wait a minute and try again.",
+    "legend": "Your choice for {name}",
+    "choices": {
+      "interview": "Interview",
+      "hold": "Hold",
+      "pass": "Pass"
+    },
+    "feedback": "Feedback for the recruiter (optional)",
+    "choose": "Choose Interview, Hold or Pass for {name}.",
+    "send": "Send decisions to the recruiter",
+    "sending": "Sending…",
+    "sent": "Sent. Your recruiter has your decisions and will arrange the Round 2 interviews.",
+    "sentOn": "Sent on {date, date, ::d MMM yyyy}",
+    "notContacted": "Candidates are not contacted from this page.",
+    "unnamed": "Unnamed applicant",
+    "error": {
+      "already_sent": "Your decisions were already sent from this link.",
+      "gone": "This link is no longer active. Ask your recruiter for a new one.",
+      "limited": "Too many tries from this link. Wait a minute and try again.",
+      "failed": "That did not go through. Nothing was sent. Try again."
+    }
   }
 }

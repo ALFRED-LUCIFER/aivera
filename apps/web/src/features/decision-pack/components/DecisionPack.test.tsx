@@ -117,7 +117,7 @@ describe('DecisionPack', () => {
     expect(screen.getAllByText(/^Added by/)).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Arjun Menon' })).toBeTruthy();
     // AIV-P1-116: the branded preview of this pack.
-    expect(screen.getByRole('link', { name: 'Preview as the hiring owner sees it' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Preview the client view' }).getAttribute('href')).toBe(
       `/app/jobs/${JOB}/packs/${PACK}/preview`,
     );
   });
@@ -241,7 +241,8 @@ describe('DecisionPack', () => {
     cleanup();
     const { container } = show(page([member('p1', 'Sara Al Qahtani', { status: 'ready', summary: sara })]));
     expect(screen.queryByText(/^Prepared for/)).toBeNull();
-    expect(container.textContent).not.toMatch(/client/i);
+    // "Preview the client view" names the shared view, not an agency client.
+    expect(container.textContent?.replace('Preview the client view', '')).not.toMatch(/client/i);
   });
 
   // SAFETY: mutation check: set hasFocus to 'no' in SummaryText -> this test failed (no focus)

@@ -10,6 +10,15 @@ import type {
   RecordDecisionsInput,
 } from '../application/packs.ts';
 import type { MemberFactsInput } from '../domain/facts.ts';
+import type {
+  Alongside,
+  MyClientLink,
+  OpenedShare,
+  RespondAlongside,
+  RespondOutcome,
+  ShareInput,
+  ShareSummary,
+} from '../application/shares.ts';
 
 export { PackError } from '../domain/pack.ts';
 export type { Decision, DecisionPack, DecisionValue, PackMember, PackStatus } from '../domain/pack.ts';
@@ -34,6 +43,17 @@ export {
   SALARY_CURRENCIES,
 } from '../domain/facts.ts';
 export { DECISIONS, NAME_MAX, NOTE_MAX } from '../domain/pack.ts';
+export { CLIENT_CHOICES, CLIENT_NAME_MAX, FEEDBACK_MAX, carriesRawFileOrContact } from '../domain/share.ts';
+export type { ClientChoice, ClientResponse, ClientView, ShareState } from '../domain/share.ts';
+export type {
+  Alongside,
+  MyClientLink,
+  OpenedShare,
+  RespondAlongside,
+  RespondOutcome,
+  ShareInput,
+  ShareSummary,
+} from '../application/shares.ts';
 
 const packEvent = z.strictObject({ packId: z.uuid(), jobId: z.uuid() });
 
@@ -131,4 +151,49 @@ export interface DecisionsContract {
    * workspace and every pack in it are synthetic (`createPack` marks a pack from its workspace's flag).
    */
   purgeSyntheticPacks(ctx: WorkspaceContext): Promise<void>;
+  /**
+   * Shares the pack with a client by a secure link (AIV-P2-013): a random 256-bit token, of which only the SHA-256 is
+   * stored, opening `view` (the client read model the recruiter previewed) until the workspace's `clientShareLinkDays`
+   * setting from now. `alongside` runs in the transaction before the audit write: the caller queues the email with the
+   * link there. Audits `pack.shared` (the client's name as the note) last. Returns the token once, for the link; it is
+   * never stored or logged. Admins and recruiters on the job (`pack.prepare`). Throws, storing nothing:
+   * `PackError` `pack_not_found`, `raw_data_in_view` (a Blob or SAS URL, an email or a phone number in the view);
+   * `ForbiddenError`; a zod error.
+   */
+  sharePack(
+    ctx: WorkspaceContext,
+    input: ShareInput,
+    alongside?: Alongside,
+  ): Promise<{ shareId: string; token: string; expiresAt: Date }>;
+  /** The pack's client links, newest first, with their state; never a token or the view. Access as `sharePack`. */
+  listShares(ctx: WorkspaceContext, packId: string): Promise<ShareSummary[]>;
+  /**
+   * Revokes a link at once and audits `pack.share_revoked` last; an already revoked one changes nothing. Access as
+   * `sharePack`. Throws `PackError` `share_not_found`.
+   */
+  revokeShare(ctx: WorkspaceContext, shareId: string): Promise<void>;
+  /**
+   * The member's own client links on jobs they can see, newest first, each with its pack's job, the client's name, its
+   * state and when the client responded (AIV-P2-015): My desk's "Client decisions received" and what waits on a client.
+   * Empty for anyone but admins and recruiters.
+   */
+  listMyClientLinks(ctx: WorkspaceContext): Promise<MyClientLink[]>;
+}
+
+/**
+ * The client's side of a shared pack (AIV-P2-013), built by `createClientShares`: no session, the link's token is the
+ * only credential. A malformed or unknown token is `unknown`; an expired, revoked (or suspended workspace's) link says
+ * only which, with no candidate data. Each open of a live link sets its `last_opened_at` and audits
+ * `pack.share_opened` as the client.
+ */
+export interface ClientShares {
+  openShare(token: string): Promise<OpenedShare>;
+  /**
+   * The client's choices through the link (AIV-P2-014): Interview, Hold or Pass for every candidate in the shared view,
+   * each with optional feedback (up to 1,000 characters), once per link. Stored on the share as the client's responses,
+   * never as hiring decisions: it moves no stage and contacts no candidate (AGENTS.md 1.5). Audits
+   * `pack.client_responded` as the client last. `incomplete` names the candidates with no choice; `already_sent` once
+   * sent; `invalid` for a malformed input or a candidate the client was not shown; a dead link as `openShare`.
+   */
+  respond(token: string, responses: unknown, alongside?: RespondAlongside): Promise<RespondOutcome>;
 }

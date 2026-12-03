@@ -85,6 +85,12 @@ export const ACTIONS = [
   'interview.invitation_sent',
   // AIV-P2-090: the candidate asked, through the signed delete-data link in an email, for their data to be deleted.
   'candidate.deletion_requested',
+  // AIV-P2-013: a pack shared with a client by link, the link opened by the client, or revoked; never the token.
+  // AIV-P2-014: the client sent their choices through the link. One migration for the batch (AIV-P2-013 to 015).
+  'pack.shared',
+  'pack.share_opened',
+  'pack.share_revoked',
+  'pack.client_responded',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
