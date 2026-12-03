@@ -7,7 +7,7 @@ import { expectAccessible, primaryButtons, themes } from './gallery.ts';
 // stored here: the upload, the application, consent, link and outbox event in one transaction are proven against
 // Azurite and PostgreSQL in tests/integration/src/apply.test.ts, and the scan message in ApplyForm.test.tsx. This spec
 // covers the page, the guest path into the recruiter's Inbox, the keyboard path and axe. Synthetic people only; each
-// application uses a new address, so a reused local database does not answer "already applied".
+// signed-in candidate uses a new address, so a retry or a reused database never starts from "already applied".
 
 const EMPLOYER = 'employer@example.com';
 const stamp = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -183,17 +183,18 @@ for (const [file, payload] of [
     await expect(page.getByRole('main').getByText('PDF or Word, up to 10 MB.')).toHaveCount(2);
   });
 
-// A reused local database answers "already applied" at the first send: the signed-in email is fixed.
+// A new candidate address each run, so a retry or a reused database never starts from "already applied".
 test('Scenario: A signed-in candidate has the fields filled in and is not offered an account', async ({ page }) => {
   await page.goto('/candidates/sign-in');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Mock tenant sign-in' })).toBeVisible();
-  await page.getByLabel('Email', { exact: true }).fill('sara@example.com');
+  const email = `sara.${stamp()}@example.com`;
+  await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page).toHaveURL(/\/candidates\/me$/);
   await openApply(page, 'Senior AI Engineer');
   await expect(page.getByLabel('Full name')).not.toHaveValue('');
-  await expect(page.getByLabel('Email')).toHaveValue('sara@example.com');
+  await expect(page.getByLabel('Email')).toHaveValue(email);
   await expect(page.getByRole('link', { name: 'Create a free account' })).toHaveCount(0);
   // The verified email is read-only: the account links to the record that email finds, so it cannot be another's.
   await expect(page.getByLabel('Email')).toHaveAttribute('readonly', '');

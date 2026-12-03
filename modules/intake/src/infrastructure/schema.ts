@@ -86,9 +86,10 @@ export const applicationSource = intake
       cvHash: text('cv_hash'),
       // Null for an arrival with no confirmed batch; the database keeps a set value pointing at this workspace's batch.
       batchId: uuid('batch_id'),
+      // The apply form's random key for a careers-page arrival (AIV-P3-008); unique per workspace, so one form is one application.
+      applyKey: uuid('apply_key'),
       // The candidate agreed on the careers page that the hiring team may read what they sent (AIV-P3-008); the worker
       // reads such an arrival with no batch. Not a claim by the recruiter: only `receiveCareersApplication` sets it.
-      applyKey: uuid('apply_key'),
       applicantConsented: boolean('applicant_consented').notNull().default(false),
     },
     (t) => [
