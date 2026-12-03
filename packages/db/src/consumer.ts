@@ -120,6 +120,8 @@ export function createConsumer(opts: {
         try {
           // Each handler in its own transaction, so one's failure never rolls back another's work (its audit entry
           // stays its last statement, AGENTS.md 3.6); a redelivery reruns only the handlers whose inbox row is missing.
+          // A transient failure wins over a permanent one: a handler that may yet succeed is retried, not dead-lettered.
+          let failed = false;
           let failure: unknown;
           for (const each of forType) {
             await withWorkspace(db, message.workspaceId, async (tx) => {
@@ -136,10 +138,11 @@ export function createConsumer(opts: {
               if (!first) return log.info({ 'outbox.event_id': message.id }, 'duplicate delivery skipped');
               await each.handle(tx, payload.data, message, { last: delivery.deliveryCount >= MAX_DELIVERIES });
             }).catch((error: unknown) => {
-              failure ??= error;
+              if (!failed || failure instanceof PermanentFailure) failure = error;
+              failed = true;
             });
           }
-          if (failure) throw failure;
+          if (failed) throw failure;
           return 'handled';
         } catch (error) {
           span.setStatus({ code: SpanStatusCode.ERROR });
