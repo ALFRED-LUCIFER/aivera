@@ -668,6 +668,12 @@ async function seed(
         'saga-maintainer-credalent-example', false)`);
     await ctx.tx.execute(sql`insert into evidence.inbox (consumer, message_id, workspace_id, handled_at)
       values ('evidence.repository.read', ${crypto.randomUUID()}, ${workspaceId}, now())`);
+    // An assistant turn and a proposal (assistant.turn, .proposal, AIV-P2-028, AIV-P2-030).
+    await ctx.tx.execute(sql`insert into assistant.turn (id, workspace_id, user_id, page, question, answer, created_at)
+      values (${crypto.randomUUID()}, ${workspaceId}, ${crypto.randomUUID()}, 'desk', 'Synthetic question?',
+        '{"status":"unanswered"}'::jsonb, now())`);
+    await ctx.tx.execute(sql`insert into assistant.proposal (id, workspace_id, user_id, action, created_at, expires_at)
+      values (${crypto.randomUUID()}, ${workspaceId}, ${crypto.randomUUID()}, '{}'::jsonb, now(), now() + interval '15 minutes')`);
     // A handled jobs message (jobs.inbox, AIV-P2-048).
     await ctx.tx.execute(sql`insert into jobs.inbox (consumer, message_id, workspace_id, handled_at)
       values ('jobs.catalogue.eval', ${crypto.randomUUID()}, ${workspaceId}, now())`);
@@ -940,7 +946,8 @@ describe("Scenario: The app role cannot read or write another workspace's rows, 
 
       // Either RLS hides the rows (0 updated) or the role has no UPDATE at all (audit.entry is append-only; the app
       // cannot mark an outbox event, AIV-P0-014; an assessment result is history, AIV-P1-030, a first pass is written once, AIV-P1-020; of a decision pack the
-      // app may update only the status column, and never a member's snapshot or a recorded decision, AIV-P2-009).
+      // app may update only the status column, and never a member's snapshot or a recorded decision, AIV-P2-009; an
+      // assistant turn is written once and a proposal may only be marked used, AIV-P2-028).
       const updated = await as(w1Modules, ALEX, w1.workspaceId, ({ tx }) =>
         tx.execute(sql`update ${from} set ${key} = ${key} where ${key} = ${w2.workspaceId}`),
       ).then(
@@ -954,6 +961,7 @@ describe("Scenario: The app role cannot read or write another workspace's rows, 
         name === 'assessment.first_pass' ||
         name === 'interviews.candidate_consents' ||
         name.startsWith('decisions.') ||
+        name.startsWith('assistant.') ||
         name.endsWith('.outbox');
       expect(noUpdate ? [0, '42501'] : [0], name).toContain(updated);
     }

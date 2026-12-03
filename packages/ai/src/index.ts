@@ -96,9 +96,10 @@ export {
 export {
   ASSISTANT_ANSWER_SYSTEM,
   ASSISTANT_ANSWER_VERSION,
+  ASSISTANT_REFUSALS,
   assistantAnswerRequest,
   assistantAnswerSchema,
 } from './prompts/assistant.answer.ts';
-export { aiServiceFromEnv } from './service.ts';
+export { aiServiceFromEnv, fakeService, type AiService } from './service.ts';
 export { draftWithoutProxies } from './proxyGuard.ts';
 export { regionsNotAboutPeople } from './regionGuard.ts';

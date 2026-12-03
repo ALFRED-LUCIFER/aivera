@@ -94,8 +94,8 @@ for (const theme of themes) {
   });
 }
 
-// AIV-P1-095: the search field and the assistant return with their tickets (AIV-P1-049, AIV-P2-E06).
-test("the shell shows the artboard's sections, the search, and no Ask button", async ({ page }) => {
+// AIV-P1-095: the search field and the assistant returned with their tickets (AIV-P1-049, AIV-P2-029).
+test("the shell shows the artboard's sections, the search, and Ask Credalent", async ({ page }) => {
   await page.goto('/app');
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText([
     'Credalent',
@@ -115,7 +115,7 @@ test("the shell shows the artboard's sections, the search, and no Ask button", a
   ]);
   // AIV-P1-049: the search opens from the top bar; the box itself is in its palette.
   await expect(page.getByRole('button', { name: 'Search jobs and candidates' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Ask Credalent' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ask Credalent' })).toBeVisible();
 });
 
 test('Talent pool, Decision packs and Value dashboard open their placeholder page', async ({ page }) => {

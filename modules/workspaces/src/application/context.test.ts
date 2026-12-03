@@ -97,6 +97,8 @@ const MATRIX: Record<Action, [string, string, string, string]> = {
   'file.upload': ['YYY', 'YYY', '---', '---'],
   // SAFETY: mutation check: re-added hiring_owner and interviewer to file.download -> this matrix failed (AIV-P1-091)
   'file.download': ['YYY', 'YYY', '---', '---'],
+  // SAFETY: mutation check: added interviewer to assistant.ask -> this matrix failed (AIV-P2-030)
+  'assistant.ask': ['YYY', 'YYY', '---', '---'],
 };
 
 describe('authorize: the permission map', () => {

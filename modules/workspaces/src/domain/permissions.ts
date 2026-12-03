@@ -67,6 +67,9 @@ export const PERMISSIONS = {
   // Downloading a clean file: raw candidate files are for admins and recruiters; hiring owners and interviewers see
   // summaries and sources (AGENTS.md 1.9, AIV-P1-091).
   'file.download': { reads: true, scope: 'job', roles: ['admin', 'recruiter'] },
+  // Asking the assistant and confirming its proposals (AIV-P2-028, AIV-P2-030): the recruiter's drawer. Each read and
+  // each confirmed command is also checked by its own module, with the member's job scope.
+  'assistant.ask': { scope: 'workspace', roles: ['admin', 'recruiter'] },
 } as const satisfies Record<string, { scope: 'workspace' | 'job'; roles: readonly Role[]; reads?: true }>;
 
 export type Action = keyof typeof PERMISSIONS;
