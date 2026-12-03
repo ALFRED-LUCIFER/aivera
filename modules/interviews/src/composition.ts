@@ -12,6 +12,7 @@ import {
   UncitedOutput,
   type AiClient,
 } from '@credalent/ai';
+import type { Tx } from '@credalent/db';
 import type { Handler, Scheduler } from '@credalent/db/consumer';
 import { enqueue, newEnvelope } from '@credalent/db/outbox';
 import { uuidv7 } from '@credalent/db/uuidv7';
@@ -201,3 +202,11 @@ export function createSummaryHandlers(config: {
     } satisfies Handler<{ summaryId: string; interviewId: string }>,
   ];
 }
+
+/**
+ * The job an interview belongs to, or null when it is not found, as the system reads it in a worker job's
+ * workspace-scoped transaction with no member: the insights read model's interview jobs (AIV-P2-024), wired by the
+ * worker. Not authorised itself.
+ */
+export const readInterviewJobAsSystem = async (tx: Tx, workspaceId: string, interviewId: string) =>
+  (await interviewStore(tx).find(workspaceId, interviewId))?.jobId ?? null;

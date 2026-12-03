@@ -3222,5 +3222,21 @@
     "deleteNo": "Keep it",
     "deleting": "Deleting…",
     "deleted": "What you sent has been deleted."
+  },
+  "insights": {
+    "basis": {
+      "observed": "Observed",
+      "baseline": "Baseline",
+      "projection": "Projection",
+      "not_yet_available": "Not yet available"
+    },
+    "note": {
+      "small_sample": "Small sample",
+      "illustrative_baseline": "illustrative typical figure, not your own history"
+    },
+    "next": {
+      "add_baseline": "Add your baseline",
+      "review_declined": "Review the declined"
+    }
   }
 }

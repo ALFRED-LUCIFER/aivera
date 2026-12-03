@@ -67,7 +67,7 @@ const deadLettered = meter.createCounter('credalent.worker.dead_lettered', {
 });
 
 /**
- * The worker's consumer for one queue: parses the envelope, runs the handler for its type once per message id (the
+ * The worker's consumer for one queue: parses the envelope, runs each handler for its type once per message id (the
  * inbox row is written in the handler's workspace transaction, so a duplicate delivery is completed without work),
  * and settles by `decide`. Each message is handled in a trace of its own, linked to the span named by the envelope's
  * `correlationId`. Once `signal` aborts, a
@@ -81,15 +81,18 @@ export function createConsumer(opts: {
   signal?: AbortSignal | undefined;
 }) {
   const { db, queue, now, signal } = opts;
-  const handlers = new Map(opts.handlers.map((h) => [h.event.type, h]));
+  // Every handler of a type runs, each once per message id, in the one workspace transaction (AIV-P2-024: intake's
+  // stage job and the insights read model both consume DecisionsRecorded.v1).
+  const handlers = Map.groupBy(opts.handlers, (h) => h.event.type);
   const tracer = trace.getTracer('credalent');
   const inFlight = new Set<Promise<void>>();
 
   async function run(delivery: Delivery): Promise<Outcome> {
     const envelope = envelopeSchema.safeParse(delivery.body);
     if (!envelope.success) return { invalid: 'invalid payload' };
-    const handler = handlers.get(envelope.data.type);
-    if (!handler) return { invalid: 'unknown event type' };
+    const forType = handlers.get(envelope.data.type);
+    const [handler] = forType ?? [];
+    if (!forType || !handler) return { invalid: 'unknown event type' };
     const payload = handler.event.payload.safeParse(envelope.data.payload);
     if (!payload.success) return { invalid: 'invalid payload' };
     const message: Envelope = { ...envelope.data, payload: payload.data };
@@ -116,18 +119,23 @@ export function createConsumer(opts: {
         });
         try {
           await withWorkspace(db, message.workspaceId, async (tx) => {
-            const [first] = await tx
-              .insert(handler.inbox)
-              .values({
-                consumer: handler.consumer,
-                messageId: message.id,
-                workspaceId: message.workspaceId,
-                handledAt: now(),
-              })
-              .onConflictDoNothing()
-              .returning({ messageId: handler.inbox.messageId });
-            if (!first) return log.info({ 'outbox.event_id': message.id }, 'duplicate delivery skipped');
-            await handler.handle(tx, payload.data, message, { last: delivery.deliveryCount >= MAX_DELIVERIES });
+            for (const each of forType) {
+              const [first] = await tx
+                .insert(each.inbox)
+                .values({
+                  consumer: each.consumer,
+                  messageId: message.id,
+                  workspaceId: message.workspaceId,
+                  handledAt: now(),
+                })
+                .onConflictDoNothing()
+                .returning({ messageId: each.inbox.messageId });
+              if (!first) {
+                log.info({ 'outbox.event_id': message.id }, 'duplicate delivery skipped');
+                continue;
+              }
+              await each.handle(tx, payload.data, message, { last: delivery.deliveryCount >= MAX_DELIVERIES });
+            }
           });
           return 'handled';
         } catch (error) {
