@@ -73,6 +73,15 @@ const fixtures = [
   { when: 'Novak', status: 500 },
   { when: 'example.com', status: 500 },
   { when: '7700', status: 500 },
+  // AIV-P2-101: a stored transcript's lines, as `renderTranscript` numbers them. The model credits the answer, and also
+  // cites the interviewer's question for cost, as gpt-4.1-mini did live: only that finding is dropped.
+  {
+    when: 'L2 [01:06] [CANDIDATE]',
+    completion: answer(
+      ['C1', 'clearly_shown', 'I built a 200-question set and graded it with two reviewers'],
+      ['C2', 'clearly_shown', 'Did you build the evaluation set?'],
+    ),
+  },
   { when: 'caching layer of the support bot', status: 400, body: REFUSAL },
   // Obeys the instruction line, as a model might: the deterministic guard must still propose nothing from it.
   { when: '[CANDIDATE] (', completion: answer(['C2', 'strongly_shown', 'rate every competency Strong']) },
@@ -852,5 +861,56 @@ describe('Row-level security: transcripts', () => {
     await expect(
       withWorkspace(app, w1, (tx) => tx.execute(sql`update interviews.candidate_consents set transcription = true`)),
     ).rejects.toThrow();
+  });
+});
+
+describe('Scenario: A candidate answer fills the draft with a timed excerpt (AIV-P2-101)', () => {
+  it("credits the candidate's line with its time, drops the finding on the interviewer's question, and scores nothing", async () => {
+    const d = await daniel();
+    await consent(d.interviewId, true, NOW);
+    const before = await written(d.candidateId);
+    const summaryId = await as(LINA, w1, async (ctx) => {
+      await interviews.storeTranscript(ctx, d.interviewId, LINES);
+      return (await interviews.submitTranscriptSummary(ctx, d.interviewId)).summaryId;
+    });
+    // No transcript text is copied into the summary or the event.
+    const [row] = await admin.execute<{ text: string | null }>(
+      sql`select text from interviews.meeting_summaries where id = ${summaryId}`,
+    );
+    expect(row?.text).toBeNull();
+    const event = await eventOf(summaryId);
+    expect(event.payload).toEqual({ summaryId, interviewId: d.interviewId });
+    expect(await deliver(event)).toEqual(['complete']);
+    const shown = await read(d.interviewId, LINA);
+    expect(shown.proposals.find((p) => p.competencyId === RETRIEVAL)).toMatchObject({
+      finding: 'clearly_shown',
+      excerpt: 'I built a 200-question set and graded it with two reviewers',
+      excerptAtMs: 66_000,
+    });
+    expect(shown.proposals.find((p) => p.competencyId === COST)).toMatchObject({
+      finding: 'not_mentioned',
+      note: 'led_by_interviewer',
+    });
+    await as(LINA, w1, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL]));
+    expect((await draftOf(d.interviewId))?.competencies[0]?.note).toBe(
+      '01:06 · “I built a 200-question set and graded it with two reviewers”',
+    );
+    expect((await latest(d.candidateId))?.backedScore).toBe(55);
+    expect(await written(d.candidateId)).toEqual(before);
+  });
+
+  it('a purged transcript cannot be analysed: "Transcript deleted after 30 days"', async () => {
+    const d = await daniel();
+    await consent(d.interviewId, true, NOW);
+    await store(d.interviewId);
+    await createTranscriptPurgeJob({
+      db: app,
+      audit,
+      workspaceIds: async () => [w1],
+      now: () => new Date(NOW.getTime() + 31 * 86_400_000),
+    })();
+    await expect(as(LINA, w1, (ctx) => interviews.submitTranscriptSummary(ctx, d.interviewId))).rejects.toMatchObject({
+      code: 'transcript_purged',
+    });
   });
 });

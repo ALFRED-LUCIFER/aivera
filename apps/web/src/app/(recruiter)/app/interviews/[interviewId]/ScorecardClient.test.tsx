@@ -402,8 +402,22 @@ describe('a member who may not change the scorecard', () => {
 });
 
 const PROPOSALS = [
-  { competencyId: RETRIEVAL, name: 'Retrieval and evaluation', finding: 'clearly_shown' as const, excerpt: NOTE },
-  { competencyId: COST, name: 'Cost and reliability', finding: 'partly_shown' as const, excerpt: 'rolled it back' },
+  {
+    competencyId: RETRIEVAL,
+    name: 'Retrieval and evaluation',
+    finding: 'clearly_shown' as const,
+    excerpt: NOTE,
+    atMs: null,
+    note: null,
+  },
+  {
+    competencyId: COST,
+    name: 'Cost and reliability',
+    finding: 'partly_shown' as const,
+    excerpt: 'rolled it back',
+    atMs: null,
+    note: null,
+  },
 ];
 const summary = (status: 'proposed' | 'filled') => ({
   interviewId: '0190d4a2-0000-7000-9000-000000000060',

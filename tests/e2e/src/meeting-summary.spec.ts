@@ -365,7 +365,7 @@ for (const theme of themes) {
     // AIV-P2-099, Scenario: Upload a transcript and name the candidate's speaker, by keyboard. Light: no consent.
     const speakers = panel(page).getByRole('radiogroup', { name: 'Who is the candidate in this transcript?' });
     await expect(speakers.getByRole('radio')).toHaveCount(2);
-    const keep = panel(page).getByRole('button', { name: 'Keep the transcript' });
+    const keep = panel(page).getByRole('button', { name: 'Keep and analyse the transcript' });
     await expect(keep).toBeDisabled();
     await expectAccessible(page);
     await speakers.getByRole('radio', { name: 'Lina Panel' }).focus();
@@ -375,19 +375,26 @@ for (const theme of themes) {
     await expect(keep).toBeFocused();
     await page.keyboard.press('Enter');
     if (theme === 'light') {
-      // Scenario: No consent, no transcript.
+      // Scenario: No consent, no transcript. The box still holds the text, to analyse as a pasted transcript.
       await expect(panel(page).getByRole('alert')).toHaveText(
         'The candidate did not agree to transcription. Notes only.',
       );
     } else {
+      // AIV-P2-101: kept, and analysed by line from where it is kept.
       await expect(panel(page).getByText('Transcript kept by speaker. It is deleted after 30 days.')).toBeVisible();
-      await expect(speakers).toHaveCount(0);
+      await expect(panel(page).getByText('Analysing the summary…')).toBeVisible();
     }
     await expect(stored(interviewOf.get(theme) ?? '')).resolves.toEqual(
       theme === 'light' ? [] : ['interviewer', 'candidate', 'interviewer'],
     );
     await expectAccessible(page);
-    await analyseByKeyboard(page);
+    if (theme === 'light') await analyseByKeyboard(page);
+    else {
+      await analyse();
+      await expect(proposals(page)).toBeVisible({ timeout: 15_000 });
+      // Scenario: A candidate answer fills the draft with a timed excerpt (here the interviewer's note at 00:12).
+      await expect(proposals(page).getByText('00:12 ·', { exact: false })).toBeVisible();
+    }
 
     // Scenario: Analysing a transcript proposes ratings and changes nothing.
     await expect(proposals(page).getByText('Retrieval and evaluation: Clearly shown')).toBeVisible();
@@ -436,7 +443,9 @@ for (const theme of themes) {
     ).toBeVisible();
     const retrieval = card(page, 'Retrieval and evaluation');
     await expect(retrieval.getByRole('radio', { name: 'Clearly shown' })).toBeChecked();
-    await expect(retrieval.getByLabel('What you saw or heard')).toHaveValue(`“${QUOTE}”`);
+    await expect(retrieval.getByLabel('What you saw or heard')).toHaveValue(
+      theme === 'light' ? `“${QUOTE}”` : `00:12 · “${QUOTE}”`,
+    );
     await expect(card(page, 'Cost and reliability').getByRole('radio', { checked: true })).toHaveCount(0);
     await expectAccessible(page);
     const filled = await rankedRow(page, theme);

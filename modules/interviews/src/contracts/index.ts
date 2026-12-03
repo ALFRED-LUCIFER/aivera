@@ -32,11 +32,14 @@ export {
 export type { MeetingSummaryView, ScorePreview } from '../application/summary.ts';
 export type { TranscriptView } from '../application/transcripts.ts';
 export {
+  clock,
   LINE_TEXT_MAX,
+  PROPOSAL_NOTES,
   SPEAKER_ROLES,
   TRANSCRIPT_MAX_LINES,
   TRANSCRIPT_RETENTION_DAYS,
   transcriptLinesSchema,
+  type ProposalNote,
   type SpeakerRole,
   type TranscriptLine,
 } from '../domain/transcript.ts';
@@ -227,6 +230,15 @@ export interface InterviewsContract {
    * `summary_pending` (an earlier summary is being analysed or waits for a decision).
    */
   submitMeetingSummary(ctx: WorkspaceContext, interviewId: string, text: string): Promise<{ summaryId: string }>;
+  /**
+   * Queues the analysis of the interview's newest stored transcript (AIV-P2-101): as `submitMeetingSummary`, but the
+   * worker reads its lines by role, so a finding resting on an interviewer's question, or on a short reply to one, is
+   * dropped ("Answer led by the interviewer · not counted"), a short or unattributed one is "Unclear in the
+   * transcript", and each kept excerpt carries its line's time. No text is copied into the summary. Who as
+   * `storeTranscript` (never a recruiter). Throws `InterviewError` `transcript_not_found`, `transcript_purged`
+   * ("Transcript deleted after 30 days"), and those of `submitMeetingSummary` but the text's.
+   */
+  submitTranscriptSummary(ctx: WorkspaceContext, interviewId: string): Promise<{ summaryId: string }>;
   /**
    * The interview's newest meeting summary for who may act on it (as `submitMeetingSummary`), while its scorecard is
    * open (null otherwise): its status, "Unusual content in this summary", one proposal per competency the interview

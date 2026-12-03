@@ -72,16 +72,18 @@ export async function submitSummary(input: unknown): Promise<SummaryOutcome> {
 }
 
 /**
- * Keeps the uploaded transcript by speaker and time (AIV-P2-099): roles and lines only, never a speaker label. Only
- * with the candidate's consent; refused for anyone but who holds the scorecard. It changes no score or draft.
+ * Keeps the uploaded transcript by speaker and time (AIV-P2-099): roles and lines only, never a speaker label, and
+ * queues its analysis by line (AIV-P2-101), in one transaction. Only with the candidate's consent; refused for anyone
+ * but who holds the scorecard. It changes no score or draft: the worker only proposes.
  */
-export async function keepTranscript(input: unknown): Promise<{ kept: true } | { error: SummaryErrorKey }> {
+export async function keepTranscript(input: unknown): Promise<SummaryOutcome> {
   const parsed = keepInput.safeParse(input);
   if (!parsed.success) notFound();
   const { interviewId, lines } = parsed.data;
   return run('keep transcript', async (ctx) => {
     await getInterviews().storeTranscript(ctx, interviewId, lines);
-    return { kept: true as const };
+    await getInterviews().submitTranscriptSummary(ctx, interviewId);
+    return panelAfter(ctx, interviewId);
   });
 }
 

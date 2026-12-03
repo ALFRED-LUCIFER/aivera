@@ -125,6 +125,7 @@ export function createInterviews(
           ...ports,
           ...decisions,
           summariesFor: summaryStore,
+          transcriptsFor: transcriptStore,
           rubric: approvedRubric,
           unusualSpans,
           publishSubmitted: (tx, summary) =>
@@ -138,6 +139,7 @@ export function createInterviews(
       : {
           previewScorecardRatings: notWired,
           submitMeetingSummary: notWired,
+          submitTranscriptSummary: notWired,
           getMeetingSummary: notWired,
           fillScorecardFromSummary: notWired,
           declineSummaryProposals: notWired,
@@ -169,14 +171,15 @@ export function createSummaryHandlers(config: {
   const ports: AnalysisPorts = {
     storeFor: interviewStore,
     summariesFor: summaryStore,
+    transcriptsFor: transcriptStore,
     rubric: config.approvedRubric,
     unusualSpans,
     identifiersOf: config.identifiersOf,
     memberName: config.memberName,
     now,
-    async mapSummary({ workspaceId, competencies, text, identifiers }) {
+    async mapSummary({ workspaceId, competencies, text, transcript, identifiers }) {
       if (!config.ai) return 'failed';
-      const request = mapSummaryRequest(competencies, [{ id: 'summary', kind: 'interview', text }]);
+      const request = mapSummaryRequest(competencies, [{ id: 'summary', kind: 'interview', text }], transcript);
       try {
         const answer = await config.ai.generateStructured({ ...request, workspaceId, identifiers });
         return { promptVersion: request.promptVersion, answer };

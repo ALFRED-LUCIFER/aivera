@@ -19,6 +19,7 @@ export type TranscriptStore = {
   insert(transcript: Transcript, lines: readonly TranscriptLine[]): Promise<void>;
   /** The interview's newest transcript. */
   latest(workspaceId: string, interviewId: string): Promise<Transcript | null>;
+  find(workspaceId: string, transcriptId: string): Promise<Transcript | null>;
   /** The transcript's lines in order; none once purged. */
   lines(workspaceId: string, transcriptId: string): Promise<TranscriptLine[]>;
   /** The candidate's consent answers for the interview (AIV-P1-200), any order. */

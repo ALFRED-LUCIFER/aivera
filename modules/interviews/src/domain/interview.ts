@@ -130,6 +130,9 @@ const MESSAGES = {
   transcript_empty: 'The transcript has no lines to keep.',
   transcript_too_long: 'Shorten the transcript to 60,000 characters or fewer.',
   transcript_invalid: 'The transcript could not be read.',
+  // Its analysis (AIV-P2-101).
+  transcript_not_found: 'Keep the transcript first.',
+  transcript_purged: 'Transcript deleted after 30 days',
   preview_changed: 'The assessment changed since this preview. Preview the change again.',
 } as const;
 

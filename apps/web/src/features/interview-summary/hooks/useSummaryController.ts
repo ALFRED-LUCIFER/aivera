@@ -111,16 +111,12 @@ export function useSummaryController(
       setKept(false);
       setCues(read.cues && speakersOf(read.cues).length > 0 ? read.cues : null);
     },
-    /** Stores the transcript's lines by role, only once the candidate's speaker is chosen. */
+    /** Stores the transcript's lines by role and queues their analysis, only once the candidate's speaker is chosen. */
     onKeep: async () => {
       if (!cues || !candidate) return;
-      setBusy(true);
-      const outcome = await keepTranscript({ interviewId, lines: toTranscriptLines(cues, candidate) }).catch(
-        (): { error: SummaryErrorKey } => ({ error: 'failed' }),
-      );
-      setBusy(false);
-      if ('error' in outcome) return setError(outcome.error);
-      setError(null);
+      if (!(await act(() => keepTranscript({ interviewId, lines: toTranscriptLines(cues, candidate) })))) return;
+      // The transcript is analysed by line from where it is kept: the box no longer holds it.
+      setText('');
       setCues(null);
       setKept(true);
     },

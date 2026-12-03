@@ -1,4 +1,9 @@
-import { includedByDefault as included, type Finding, type SummaryStatus } from '@credalent/interviews';
+import {
+  includedByDefault as included,
+  type Finding,
+  type ProposalNote,
+  type SummaryStatus,
+} from '@credalent/interviews';
 import { z } from 'zod';
 
 // The meeting-summary panel on the interview page (AIV-P1-115, AIV-P2-097) as the server hands it to the browser.
@@ -11,6 +16,10 @@ export type SummaryProposal = {
   finding: Finding;
   /** The summary's own words the finding cites; null when the summary does not cover the competency. */
   excerpt: string | null;
+  /** A stored transcript's excerpt: its line's offset into the call (AIV-P2-101); null otherwise. */
+  atMs: number | null;
+  /** Why a stored transcript's finding fills nothing: led by the interviewer, or unclear; null otherwise. */
+  note: ProposalNote | null;
 };
 
 /** The panel's data: `summary` null before anything was pasted. Never the summary's text. */
@@ -42,6 +51,8 @@ export const SUMMARY_ERROR_KEYS = [
   'no_transcription_consent',
   'transcript_empty',
   'transcript_too_long',
+  'transcript_purged',
+  'summary_pending',
   'failed',
 ] as const;
 export type SummaryErrorKey = (typeof SUMMARY_ERROR_KEYS)[number];

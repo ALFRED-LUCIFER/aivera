@@ -19,7 +19,7 @@ import { STATUSES } from '../domain/interview.ts';
 import { MAX_ROUNDS, ROUND_FORMATS, type RoundPlan } from '../domain/roundPlan.ts';
 import { RECOMMENDATIONS, type ScorecardDraft } from '../domain/scorecard.ts';
 import { FINDINGS, PROPOSAL_STATUSES, SUMMARY_STATUSES } from '../domain/summary.ts';
-import { LINE_TEXT_MAX, SPEAKER_ROLES } from '../domain/transcript.ts';
+import { LINE_TEXT_MAX, PROPOSAL_NOTES, SPEAKER_ROLES } from '../domain/transcript.ts';
 
 export const interviews = pgSchema('interviews');
 
@@ -119,7 +119,10 @@ export const meetingSummaries = interviews
       workspaceId: uuid('workspace_id').notNull(),
       interviewId: uuid('interview_id').notNull(),
       authorUserId: uuid('author_user_id').notNull(),
-      text: text().notNull(),
+      // Null for a stored transcript's analysis (AIV-P2-101), which reads `transcript_id`'s lines: the call's words stay
+      // in one place and go with its purge.
+      text: text(),
+      transcriptId: uuid('transcript_id'),
       status: text({ enum: SUMMARY_STATUSES }).notNull(),
       unusual: boolean().notNull(),
       promptVersion: text('prompt_version'),
@@ -141,6 +144,7 @@ export const meetingSummaries = interviews
         sql`${t.status} in ('analysing', 'waiting', 'failed', 'refused', 'proposed', 'applied', 'filled', 'declined')`,
       ),
       check('meeting_summaries_text_check', sql`char_length(${t.text}) between 1 and 60000`),
+      check('meeting_summaries_source_check', sql`(${t.text} is null) <> (${t.transcriptId} is null)`),
       tenantPolicy('meeting_summaries_tenant_isolation', t.workspaceId),
     ],
   )
@@ -160,6 +164,9 @@ export const summaryProposals = interviews
       excerptStart: integer('excerpt_start'),
       excerptEnd: integer('excerpt_end'),
       reason: text(),
+      // A stored transcript's excerpt: its line's offset into the call, and why a finding was dropped (AIV-P2-101).
+      excerptAtMs: integer('excerpt_at_ms'),
+      note: text({ enum: PROPOSAL_NOTES }),
       proposedStrength: text('proposed_strength', { enum: ['claim', 'medium'] }),
       status: text({ enum: PROPOSAL_STATUSES }).notNull(),
     },
@@ -177,6 +184,11 @@ export const summaryProposals = interviews
         sql`${t.finding} in ('not_mentioned', 'not_shown', 'partly_shown', 'clearly_shown', 'strongly_shown')`,
       ),
       check('summary_proposals_status_check', sql`${t.status} in ('proposed', 'applied', 'declined')`),
+      // Must list exactly PROPOSAL_NOTES (domain/transcript.ts); a dropped finding fills nothing.
+      check(
+        'summary_proposals_note_check',
+        sql`${t.note} in ('led_by_interviewer', 'unclear') and ${t.finding} = 'not_mentioned' or ${t.note} is null`,
+      ),
       // SAFETY: never Strong: a summary is the interviewer's word (AGENTS.md 1.6).
       check('summary_proposals_strength_check', sql`${t.proposedStrength} in ('claim', 'medium')`),
       // A finding about the summary cites its excerpt; one the summary does not cover has none.

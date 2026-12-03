@@ -75,6 +75,8 @@ export {
 export {
   MAP_SUMMARY_SYSTEM,
   MAP_SUMMARY_VERSION,
+  MAP_TRANSCRIPT_RULES,
+  MAP_TRANSCRIPT_VERSION,
   mapSummaryRequest,
   type SummaryCompetencyInput,
 } from './prompts/interviews.mapSummary.ts';

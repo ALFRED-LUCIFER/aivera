@@ -2985,8 +2985,12 @@
     "uploadHint": "Read in your browser into the box below. The file itself is not uploaded.",
     "whoIsCandidate": "Who is the candidate in this transcript?",
     "keepNote": "Credalent keeps each line with its time and whether the candidate or the interviewer said it, never the speakers' names, and deletes it after {days, number} days. Only with the candidate's consent.",
-    "keep": "Keep the transcript",
+    "keep": "Keep and analyse the transcript",
     "kept": "Transcript kept by speaker. It is deleted after {days, number} days.",
+    "notes": {
+      "led_by_interviewer": "{name}: Answer led by the interviewer · not counted",
+      "unclear": "{name}: Unclear in the transcript"
+    },
     "label": "Summary or transcript of the interview",
     "count": "{count, number} of {max, number} characters",
     "redacted": "Names, emails and phone numbers are removed before Credalent reads it.",
@@ -3027,6 +3031,7 @@
       "no_transcription_consent": "The candidate did not agree to transcription. Notes only.",
       "transcript_empty": "The transcript has no lines to keep.",
       "transcript_too_long": "Shorten the transcript to 60,000 characters or fewer.",
+      "transcript_purged": "Transcript deleted after 30 days",
       "failed": "That did not go through. Nothing was changed."
     }
   },

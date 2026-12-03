@@ -29,6 +29,13 @@ export function transcriptStore(tx: Tx): TranscriptStore {
         .limit(1);
       return row ?? null;
     },
+    async find(workspaceId, transcriptId) {
+      const [row] = await tx
+        .select()
+        .from(transcripts)
+        .where(and(eq(transcripts.workspaceId, workspaceId), eq(transcripts.id, transcriptId)));
+      return row ?? null;
+    },
     async lines(workspaceId, transcriptId) {
       return tx
         .select({

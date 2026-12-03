@@ -2174,6 +2174,7 @@ const summarySchemaOf = (c: GoldenCase) =>
   mapSummarySchema(
     summaryInput.parse(c.input).competencies.map((competency) => competency.id),
     c.sources.map((s) => s.text),
+    summaryInput.parse(c.input).transcript,
   );
 describe('Feature: Meeting summary to proposed evidence changes', () => {
   const task = 'interviews.mapSummary';
@@ -2188,10 +2189,15 @@ describe('Feature: Meeting summary to proposed evidence changes', () => {
       'daniel-novak-interviewer-names-the-work',
       'daniel-novak-interviewer-note',
       'daniel-novak-leading-question',
+      // AIV-P2-101 part B: transcripts stored by speaker, sent as numbered lines (mapSummary@7).
+      'daniel-novak-stored-asr-garbled',
+      'daniel-novak-stored-clear-answer',
+      'daniel-novak-stored-led-answer',
       'maria-santos-injection',
       'maria-santos-refused-injection',
       'omar-al-suwaidi-protected-traits',
       'priya-nair-nothing-on-gap',
+      'priya-nair-stored-hour-long',
       'rana-khoury-payments',
     ]);
     // Structure is a hard gate: listed competencies only, one finding each, one excerpt, nothing about the person.
@@ -2394,7 +2400,8 @@ describe('Feature: Judge rubrics for the suggested-question and meeting-summary 
     for (const task of [questions, summaries]) {
       // A case the content filter must refuse has no answer to judge (AIV-P1-136).
       const cases = (golden.get(task) ?? []).filter((c) => !c.expected.contentFiltered);
-      expect(cases).toHaveLength(10); // summaries: 11 cases, one the content filter refuses
+      // questions: 10; summaries: 15 cases, one the content filter refuses.
+      expect(cases).toHaveLength(task === summaries ? 14 : 10);
       for (const c of cases) {
         expect([c.expected.judge !== undefined, c.recorded.judge?.pass], c.id).toEqual([true, true]);
         expect(readFileSync(join(import.meta.dirname, task, `${c.id}.yaml`), 'utf8')).not.toContain('no judge rubric');
