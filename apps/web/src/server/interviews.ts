@@ -1,7 +1,7 @@
 import type { InterviewsContract } from '@credalent/interviews';
 import { createInterviews } from '@credalent/interviews/composition';
 import { findApplication } from '@credalent/intake/composition';
-import { shownQuestions } from '@/features/scorecard/domain/scorecard.ts';
+import { questionSet, shownQuestions } from '@/features/scorecard/domain/scorecard.ts';
 import { getAssessment } from './assessment';
 import { getEvidence } from './evidence';
 import { getApprovedRubricReads, getJobs } from './jobs';
@@ -37,11 +37,14 @@ export const getInterviews = (): InterviewsContract =>
           },
         ),
       // A submitted scorecard (AIV-P2-006) is judged on the questions its page shows, read as the page reads them.
-      suggestedQuestions: async (ctx, candidateId, jobId, rubricVersionId) => {
+      suggestedQuestions: async (ctx, candidateId, jobId, rubricVersionId, interviewId) => {
         const latest = await getAssessment().getLatestAssessment(ctx, candidateId, jobId);
         const shown = shownQuestions(
           latest?.rubricVersionId === rubricVersionId,
-          await getAssessment().getSuggestedQuestions(ctx, candidateId, jobId),
+          questionSet(
+            await getInterviews().getGuide(ctx, interviewId),
+            await getAssessment().getSuggestedQuestions(ctx, candidateId, jobId),
+          ),
         );
         return new Map([...shown].map(([id, questions]) => [id, questions.map((q) => q.text)]));
       },

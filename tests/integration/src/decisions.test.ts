@@ -286,20 +286,29 @@ describe('Migrations', () => {
       from pg_tables t join pg_class c on c.oid = format('%I.%I', t.schemaname, t.tablename)::regclass
       where t.schemaname = 'decisions' order by name`);
     expect([...tables]).toEqual(
-      ['decision', 'inbox', 'member_facts', 'member_summary', 'outbox', 'pack', 'pack_member', 'pack_note'].map(
-        (name) => ({
-          name,
-          owner: 'aivera_migrator',
-          rls: true,
-          forced: true,
-        }),
-      ),
+      [
+        'client_response',
+        'decision',
+        'inbox',
+        'member_facts',
+        'member_summary',
+        'outbox',
+        'pack',
+        'pack_member',
+        'pack_note',
+        'pack_share',
+      ].map((name) => ({
+        name,
+        owner: 'aivera_migrator',
+        rls: true,
+        forced: true,
+      })),
     );
   });
 
   it('applying the migrations again is a no-op', async () => {
     const applied = await count('migrations.decisions');
-    expect(applied).toBe(9);
+    expect(applied).toBe(13);
     execFileSync(process.execPath, [dbCli, 'migrate'], {
       env: { ...process.env, DATABASE_MIGRATOR_URL: urlFor('aivera_migrator') },
     });

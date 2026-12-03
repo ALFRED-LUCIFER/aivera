@@ -73,8 +73,18 @@ export {
   type QuestionGapInput,
 } from './prompts/assessment.suggestQuestions.ts';
 export {
+  AI_POLICIES,
+  GENERATE_GUIDE_SYSTEM,
+  GENERATE_GUIDE_VERSION,
+  generateGuideRequest,
+  PROBE_START,
+  type GuideGapInput,
+} from './prompts/interviews.generateGuide.ts';
+export {
   MAP_SUMMARY_SYSTEM,
   MAP_SUMMARY_VERSION,
+  MAP_TRANSCRIPT_RULES,
+  MAP_TRANSCRIPT_VERSION,
   mapSummaryRequest,
   type SummaryCompetencyInput,
 } from './prompts/interviews.mapSummary.ts';

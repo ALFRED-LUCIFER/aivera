@@ -10,6 +10,7 @@ import type { WorkspacesContract } from '@credalent/workspaces';
 import { assessmentUseCases, type Ports } from './application/assessment.ts';
 import { explainUseCases, type ExplainPorts } from './application/explain.ts';
 import { feedbackUseCases, type FeedbackPorts } from './application/feedback.ts';
+import { draftGuide, type GuidePorts } from './application/guide.ts';
 import { firstPassUseCases, type FirstPassPorts } from './application/firstPass.ts';
 import { questionUseCases, type QuestionPorts } from './application/questions.ts';
 import { scoreChangeUseCases, type ScoreChangePorts } from './application/scoreChange.ts';
@@ -130,6 +131,20 @@ export function createAssessment(
  */
 export const readAssessmentAsSystem = (tx: Tx, workspaceId: string, id: string) =>
   assessmentStore(tx).byId(workspaceId, id);
+
+/**
+ * Drafts one interview's guide (AIV-P2-003) as the system, in the worker's workspace transaction: the interviews
+ * module's guide job calls it after `InterviewScheduled.v1`. The jobs, evidence and candidates reads come from the
+ * worker's composition root; `ai` undefined (no model) drafts a failed guide.
+ */
+export const createGuideDrafter =
+  (config: Omit<GuidePorts, 'latest'>) => (tx: Tx, workspaceId: string, input: Parameters<typeof draftGuide>[3]) =>
+    draftGuide(
+      { ...config, latest: (t, w, candidateId, jobId) => assessmentStore(t).latest(w, candidateId, jobId) },
+      tx,
+      workspaceId,
+      input,
+    );
 
 /** The operator console's AI quality read (AIV-P1-127) on the app's pool: one workspace-scoped transaction per call. */
 export function createQualitySignals(db: Db): QualitySignals {

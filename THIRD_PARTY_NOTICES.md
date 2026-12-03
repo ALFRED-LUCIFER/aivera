@@ -44,6 +44,36 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## FoloUp
+
+- Source: the question-generation prompt structure of FoloUp's `src/lib/prompts/generate-questions.ts` (open-ended questions of limited length that aim at depth, problem solving and hands-on work, and a short description of the interview for the candidate), and the "Not asked" / "Not answered" idea of its `src/lib/prompts/analytics.ts`.
+- Used in: `packages/ai/src/prompts/interviews.generateGuide.ts` (the interview guide, AIV-P2-003); the "Not asked" / "Not answered" marks are AIV-P2-004's (`modules/interviews/src/domain/scorecard.ts`).
+- Modified: rewritten per competency of a job's approved rubric and grounded in the candidate's cited evidence: questions of at most 30 words, a candidate-facing description of at most 50 words with no judgement, an optional live task with an AI-use policy, and citations checked in code. No other FoloUp text is copied.
+
+```text
+MIT License
+
+Copyright (c) 2025 FoloUp
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Resume-Matcher
 
 - Source: `restore_dates_from_markdown` and `restore_skills_from_markdown` in Resume-Matcher's

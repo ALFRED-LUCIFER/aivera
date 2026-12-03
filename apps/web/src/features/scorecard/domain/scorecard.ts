@@ -4,10 +4,13 @@ import {
   rebuildDraft,
   scorecardDraftSchema,
   scorecardRatingsSchema,
+  type GuideStatus,
   type MeetingTool,
   type ScorecardDraft,
   type ScorePreview,
+  type StoredGuide,
 } from '@credalent/interviews';
+import type { SuggestedQuestions } from '@credalent/assessment';
 import { z } from 'zod';
 import type { EvidenceCard } from '@/features/evidence-profile/domain/evidenceCards.ts';
 import type { QuestionView } from '@/features/evidence-profile/domain/questions.ts';
@@ -57,6 +60,15 @@ export const shownQuestions = <Q>(
   new Map(
     onVersion && stored?.status === 'suggested' ? (stored.gaps ?? []).map((g) => [g.competencyId, g.questions]) : [],
   );
+
+/**
+ * The questions the page shows and the submit judges marks on (AIV-P2-003): a ready guide's, else the stored suggested
+ * ones. Read the same way by both, so a mark is judged on the questions shown.
+ */
+export const questionSet = (guide: StoredGuide | null, suggested: SuggestedQuestions | null) =>
+  guide?.status === 'ready'
+    ? { status: 'suggested' as const, resultId: '', stale: false, gaps: guide.gaps, suggestedAt: guide.createdAt }
+    : suggested;
 
 type CompetencyState = ScorePreview['changes'][number]['from'];
 
@@ -119,8 +131,17 @@ export type ScorecardCompetency = {
   weightPercent: number;
   /** What the latest assessment cites for the competency; null when there is no result on the interview's rubric version. */
   evidence: EvidenceCard | null;
-  /** The stored suggested questions for the competency (AIV-P1-113); empty when none were suggested. */
+  /** The interview guide's questions (AIV-P2-003), else the stored suggested ones (AIV-P1-113); empty with neither. */
   questions: QuestionView[];
+  /** From a ready guide: what this part covers, as the candidate is told it; null without one. */
+  description: string | null;
+  /** From a ready guide: its optional live task, with the words of the evidence it probes; null without one. */
+  liveTask: {
+    scenario: string;
+    minutes: number;
+    aiPolicy: 'allowed_with_disclosure' | 'not_allowed';
+    quotes: string[];
+  } | null;
 };
 
 export type ScorecardData = {
@@ -155,6 +176,8 @@ export type ScorecardData = {
   /** The latest assessment on the interview's rubric version: basis "observed". Null: not yet available. */
   assessed: { at: string; backedScore: number } | null;
   competencies: ScorecardCompetency[];
+  /** The interview's guide (AIV-P2-003), with how many evidence gaps it covers; null before the worker stored one. */
+  guide: { status: GuideStatus; gaps: number } | null;
   /** False for a member who is not the interviewer or an admin, and once the interview is completed or cancelled. */
   canEdit: boolean;
   draft: ScorecardDraft;

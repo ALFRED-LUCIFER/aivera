@@ -22,12 +22,16 @@ const RETRIEVAL: SummaryProposal = {
   name: 'Retrieval and evaluation',
   finding: 'clearly_shown',
   excerpt: QUOTE,
+  atMs: null,
+  note: null,
 };
 const COST: SummaryProposal = {
   competencyId: 'c-cost',
   name: 'Cost and reliability',
   finding: 'not_mentioned',
   excerpt: null,
+  atMs: null,
+  note: null,
 };
 const panelOf = (
   status: NonNullable<SummaryPanel['summary']>['status'] | null,
@@ -50,6 +54,11 @@ function show(panel: SummaryPanel, more: Partial<MeetingSummaryView> = {}) {
     rated,
     onText: vi.fn(),
     onFile: vi.fn(),
+    speakers: [],
+    candidate: null,
+    kept: false,
+    onCandidate: vi.fn(),
+    onKeep: vi.fn(),
     onAnalyse: vi.fn(),
     onInclude: vi.fn(),
     onFill: vi.fn(async () => undefined),
@@ -68,7 +77,7 @@ describe('the summary box', () => {
   it('has the upload, the count, the note on what is removed, and "Analyse summary"', async () => {
     const view = show(panelOf(null), { text: 'Daniel walked through the set.' });
     expect(screen.getByRole('heading', { level: 2, name: 'Meeting summary' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Upload transcript (.txt or .vtt)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Upload transcript (.txt, .vtt or .docx)' })).toBeTruthy();
     expect(screen.getByText('30 of 60,000 characters')).toBeTruthy();
     expect(screen.getByText('Names, emails and phone numbers are removed before Credalent reads it.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Analyse summary' }));
@@ -80,9 +89,35 @@ describe('the summary box', () => {
     const view = show(panelOf(null));
     const file = new File(['WEBVTT'], 'call.vtt', { type: 'text/vtt' });
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
-    expect(input.accept).toBe('.txt,.vtt,text/plain,text/vtt');
+    expect(input.accept).toBe(
+      '.txt,.vtt,.docx,text/plain,text/vtt,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
     await userEvent.upload(input, file);
     expect(view.onFile).toHaveBeenCalledWith(file);
+  });
+
+  // AIV-P2-099: the speaker step.
+  it('asks which speaker is the candidate, and keeps the transcript only once one is chosen', async () => {
+    const view = show(panelOf(null), { speakers: ['Speaker 1', 'Speaker 2'] });
+    const group = screen.getByRole('radiogroup', { name: 'Who is the candidate in this transcript?' });
+    expect(group).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: 'Keep and analyse the transcript' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    await userEvent.click(screen.getByRole('radio', { name: 'Speaker 2' }));
+    expect(view.onCandidate).toHaveBeenCalledWith('Speaker 2');
+  });
+
+  it('with the candidate chosen, "Keep and analyse the transcript" keeps it, and says so once kept', async () => {
+    const view = show(panelOf(null), { speakers: ['Speaker 1', 'Speaker 2'], candidate: 'Speaker 2' });
+    await userEvent.click(screen.getByRole('button', { name: 'Keep and analyse the transcript' }));
+    expect(view.onKeep).toHaveBeenCalledOnce();
+  });
+
+  it('a kept transcript says it is deleted after 30 days; no consent says notes only', () => {
+    show(panelOf(null), { kept: true, error: 'no_transcription_consent' });
+    expect(screen.getByText('Transcript kept by speaker. It is deleted after 30 days.')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe('The candidate did not agree to transcription. Notes only.');
   });
 
   it.each([
@@ -219,5 +254,22 @@ describe('the panel domain', () => {
 
   it('gives a refusal it has no words for the general message', () => {
     expect([errorKey('summary_pending'), errorKey('proposal_not_found')]).toEqual(['summary_pending', 'failed']);
+  });
+});
+
+// AIV-P2-101 part B: a stored transcript's proposals.
+describe('proposals from a stored transcript', () => {
+  it('quote the line with its time, and say why a led or unclear finding fills nothing', () => {
+    show(
+      panelOf('proposed', [
+        { ...RETRIEVAL, atMs: 857_000 },
+        { ...COST, note: 'led_by_interviewer' },
+        { ...COST, competencyId: 'c-python', name: 'Python service engineering', note: 'unclear' },
+      ]),
+    );
+    expect(screen.getByText('14:17 ·', { exact: false })).toBeTruthy();
+    expect(screen.getByText('Cost and reliability: Answer led by the interviewer · not counted')).toBeTruthy();
+    expect(screen.getByText('Python service engineering: Unclear in the transcript')).toBeTruthy();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
   });
 });

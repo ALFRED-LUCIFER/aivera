@@ -579,7 +579,7 @@ const shortlist = (page: Page) => page.getByRole('article', { name: 'Round 2 sho
 async function openPreview(page: Page) {
   await signIn(page, { email: creator });
   await page.goto(packPath);
-  const open = page.getByRole('link', { name: 'Preview as the hiring owner sees it' });
+  const open = page.getByRole('link', { name: 'Preview the client view' });
   await open.focus();
   await page.keyboard.press('Enter');
   await expect(shortlist(page)).toBeVisible();
@@ -973,7 +973,7 @@ for (const theme of themes) {
     expect(await css(back, 'outline-style')).toBe('solid');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL((url) => url.pathname === packPath);
-    await expect(page.getByRole('link', { name: 'Preview as the hiring owner sees it' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Preview the client view' })).toBeVisible();
   });
 }
 

@@ -43,52 +43,66 @@ export const loadPack = (jobId: string, packId: string): Promise<PackPage | 'not
  * member's stored suggested questions, read only: no model is called.
  */
 export const loadPackPreview = (jobId: string, packId: string): Promise<PackPreview | 'notFound' | null> =>
-  withPack(jobId, packId, async (ctx, page, { pack, header, rubric, applicants }) => {
-    const workspace = await getWorkspaces().getWorkspace(ctx);
-    // In-house only: an agency job is prepared for its client, never the client's hiring owner by name.
-    const ownerId = !header?.job.clientId && header?.job.hiringOwnerUserId;
-    const owner = ownerId ? await getIdentity().getUser(ownerId) : null;
-    const assessment = getAssessment();
-    const statuses = await getEvidence().listCvStatuses(ctx, jobId, [...new Set(applicants.map((a) => a.personId))]);
-    const assessed = (await assessment.countAssessed(ctx, [jobId]))[jobId] ?? 0;
-    const names = new Map(rubric?.competencies.map((c) => [c.id, c.name] as const) ?? []);
-    const levels = new Map<string, NeedRow[] | null>();
-    const questions = new Map<string, PackQuestions>();
-    for (const m of pack.members) {
-      const latest = rubric ? await visible(() => assessment.getLatestAssessment(ctx, m.candidateId, jobId)) : null;
-      // SAFETY: only the assessment the member joined with; once a newer one replaced it, "Not yet available".
-      levels.set(m.candidateId, latest && latest.id === m.assessmentId ? needRows(latest.competencies, names) : null);
-      const stored = rubric ? await visible(() => assessment.getSuggestedQuestions(ctx, m.candidateId, jobId)) : null;
-      // The evidence names the sources; stale questions are not shown, so it is read only for a current set.
-      const fresh = stored?.status === 'suggested' && !stored.stale;
-      const evidence = fresh ? await getEvidence().listEvidenceForCandidate(ctx, m.candidateId, jobId) : [];
-      questions.set(m.candidateId, packQuestions(stored && questionsView(stored, names, evidence)));
-    }
-    return {
-      workspace: workspace?.name ?? '',
-      name: page.name,
-      job: page.job,
-      preparedFor: page.client ?? (owner ? (owner.displayName ?? owner.email) : null),
-      preparedAt: page.preparedAt,
-      note: page.note,
-      competencies:
-        rubric?.competencies
-          .toSorted((a, b) => b.weightPercent - a.weightPercent)
-          .map((c) => ({ competencyId: c.id, name: c.name, weightPercent: c.weightPercent, needed: c.levelNeeded })) ??
-        null,
-      counts: { cvsRead: statuses.filter((s) => s.cv?.status === 'parsed').length, assessed, asOf: new Date() },
-      members: page.members.map(({ candidateId, name, backedScore, upperBound, summary, facts }) => ({
-        candidateId,
-        name,
-        backedScore,
-        upperBound,
-        summary,
-        facts,
-        levels: levels.get(candidateId) ?? null,
-        questions: questions.get(candidateId) ?? { status: 'not_suggested' },
-      })),
-    };
-  });
+  withPack(jobId, packId, readPreview);
+
+/**
+ * `loadPackPreview` inside a context already open, for "Share with client" (AIV-P2-013), which shares what this returns.
+ * Throws what `getPack` throws (`ForbiddenError`, `PackError`).
+ */
+export const previewIn = (ctx: WorkspaceContext, jobId: string, packId: string): Promise<PackPreview | 'notFound'> =>
+  isId(jobId) && isId(packId) ? openPack(ctx, jobId, packId, readPreview) : Promise.resolve('notFound');
+
+const readPreview = async (
+  ctx: WorkspaceContext,
+  page: PackPage,
+  { pack, header, rubric, applicants }: Opened,
+): Promise<PackPreview> => {
+  const { jobId } = page;
+  const workspace = await getWorkspaces().getWorkspace(ctx);
+  // In-house only: an agency job is prepared for its client, never the client's hiring owner by name.
+  const ownerId = !header?.job.clientId && header?.job.hiringOwnerUserId;
+  const owner = ownerId ? await getIdentity().getUser(ownerId) : null;
+  const assessment = getAssessment();
+  const statuses = await getEvidence().listCvStatuses(ctx, jobId, [...new Set(applicants.map((a) => a.personId))]);
+  const assessed = (await assessment.countAssessed(ctx, [jobId]))[jobId] ?? 0;
+  const names = new Map(rubric?.competencies.map((c) => [c.id, c.name] as const) ?? []);
+  const levels = new Map<string, NeedRow[] | null>();
+  const questions = new Map<string, PackQuestions>();
+  for (const m of pack.members) {
+    const latest = rubric ? await visible(() => assessment.getLatestAssessment(ctx, m.candidateId, jobId)) : null;
+    // SAFETY: only the assessment the member joined with; once a newer one replaced it, "Not yet available".
+    levels.set(m.candidateId, latest && latest.id === m.assessmentId ? needRows(latest.competencies, names) : null);
+    const stored = rubric ? await visible(() => assessment.getSuggestedQuestions(ctx, m.candidateId, jobId)) : null;
+    // The evidence names the sources; stale questions are not shown, so it is read only for a current set.
+    const fresh = stored?.status === 'suggested' && !stored.stale;
+    const evidence = fresh ? await getEvidence().listEvidenceForCandidate(ctx, m.candidateId, jobId) : [];
+    questions.set(m.candidateId, packQuestions(stored && questionsView(stored, names, evidence)));
+  }
+  return {
+    workspace: workspace?.name ?? '',
+    name: page.name,
+    job: page.job,
+    preparedFor: page.client ?? (owner ? (owner.displayName ?? owner.email) : null),
+    preparedAt: page.preparedAt,
+    note: page.note,
+    competencies:
+      rubric?.competencies
+        .toSorted((a, b) => b.weightPercent - a.weightPercent)
+        .map((c) => ({ competencyId: c.id, name: c.name, weightPercent: c.weightPercent, needed: c.levelNeeded })) ??
+      null,
+    counts: { cvsRead: statuses.filter((s) => s.cv?.status === 'parsed').length, assessed, asOf: new Date() },
+    members: page.members.map(({ candidateId, name, backedScore, upperBound, summary, facts }) => ({
+      candidateId,
+      name,
+      backedScore,
+      upperBound,
+      summary,
+      facts,
+      levels: levels.get(candidateId) ?? null,
+      questions: questions.get(candidateId) ?? { status: 'not_suggested' },
+    })),
+  };
+};
 
 /** A read of a member's assessment, or null when the reader may no longer see the member (a merged person). */
 async function visible<T>(read: () => Promise<T>): Promise<T | null> {
@@ -135,83 +149,91 @@ async function withPack<T>(
 ): Promise<T | 'notFound' | null> {
   if (!isId(jobId) || !isId(packId)) return 'notFound';
   try {
-    const result = await inActiveWorkspace(async (ctx): Promise<T | 'notFound'> => {
-      const pack = await getDecisions().getPack(ctx, packId);
-      // SAFETY: the job comes from the stored pack; a pack of another job under this job's address is not found.
-      if (pack?.jobId !== jobId) return 'notFound';
-      const header = await getJobs().getJobHeader(ctx, jobId);
-      const applicants = await getIntake().listApplicationsForJob(ctx, jobId);
-      const names = new Map(applicants.map((a) => [a.personId, a.displayName] as const));
-      // The workspace members who added someone or recorded the decisions, shown as the job header shows its hiring owner.
-      const decidedBy = pack.decisions[0]?.decidedBy;
-      const adders = new Map(
-        await Promise.all(
-          [...new Set([...pack.members.flatMap((m) => m.addedBy ?? []), ...(decidedBy ? [decidedBy] : [])])].map(
-            async (userId) => {
-              const user = await getIdentity().getUser(userId);
-              return [userId, user ? (user.displayName ?? user.email) : null] as const;
-            },
-          ),
-        ),
-      );
-      // Every member's snapshot is on the pack's rubric version; once another is approved its competencies have no names.
-      // Not authorised itself: `getPack` authorised this job for the member.
-      const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, jobId);
-      const onPack = rubric?.id === pack.rubricVersionId && header?.approved?.id === rubric.id ? rubric : null;
-      const competencies = new Map(onPack?.competencies.map((c) => [c.id, c.name] as const) ?? []);
-      const summaries = new Map(pack.summaries.map((s) => [s.candidateId, s] as const));
-      const decisions = new Map(pack.decisions.map((d) => [d.candidateId, d.decision] as const));
-      const facts = new Map(pack.facts.map(({ candidateId, ...known }) => [candidateId, known] as const));
-      const members: PackPage['members'] = [];
-      // In reading order: highest backed score first (AIV-P1-165).
-      for (const m of byBackedScore(pack.members)) {
-        const by = m.addedBy && adders.get(m.addedBy);
-        members.push({
-          candidateId: m.candidateId,
-          name: names.get(m.candidateId) ?? null,
-          backedScore: m.backedScore,
-          upperBound: m.upperBound,
-          added: by && m.addedAt ? { by, at: m.addedAt } : null,
-          summary: await cardOf(ctx, m, summaries.get(m.candidateId), competencies),
-          decision: decisions.get(m.candidateId) ?? null,
-          facts: facts.get(m.candidateId) ?? null,
-        });
-      }
-      return read(
-        ctx,
-        {
-          jobId,
-          packId,
-          name: pack.name,
-          job: header?.job.title ?? '',
-          client: await clientName(ctx, header?.job.clientId ?? null),
-          preparedAt: pack.preparedAt,
-          rubricVersion: header?.approved?.id === pack.rubricVersionId ? header.approved.version : null,
-          role: onPack && {
-            successStatement: header?.approved?.successStatement ?? '',
-            competencies: onPack.competencies.map(({ name, weightPercent }) => ({ name, weightPercent })),
-          },
-          members,
-          note: pack.note,
-          mayPrepare: pack.mayPrepare,
-          others: new Set(applicants.map((a) => a.personId)).size - pack.members.length,
-          mayDecide: pack.mayDecide,
-          // Owner decision (b): an admin may decide once named; offered only while the job has no hiring owner.
-          mayNameSelf: !pack.mayDecide && ctx.role === 'admin' && !header?.job.hiringOwnerUserId,
-          // One record decides the whole pack: every decision has the same author and time.
-          decided: pack.decisions[0]
-            ? { by: (decidedBy && adders.get(decidedBy)) ?? null, at: pack.decisions[0].decidedAt }
-            : null,
-        },
-        { pack, header, rubric: onPack, applicants },
-      );
-    });
+    const result = await inActiveWorkspace((ctx) => openPack(ctx, jobId, packId, read));
     return result ? result.value : null;
   } catch (error) {
     if (error instanceof ForbiddenError) forbidden();
     if (error instanceof IntakeError || error instanceof PackError) return 'notFound';
     throw error;
   }
+}
+
+/** `withPack`'s reads in an open context. */
+async function openPack<T>(
+  ctx: WorkspaceContext,
+  jobId: string,
+  packId: string,
+  read: (ctx: WorkspaceContext, page: PackPage, opened: Opened) => Promise<T>,
+): Promise<T | 'notFound'> {
+  const pack = await getDecisions().getPack(ctx, packId);
+  // SAFETY: the job comes from the stored pack; a pack of another job under this job's address is not found.
+  if (pack?.jobId !== jobId) return 'notFound';
+  const header = await getJobs().getJobHeader(ctx, jobId);
+  const applicants = await getIntake().listApplicationsForJob(ctx, jobId);
+  const names = new Map(applicants.map((a) => [a.personId, a.displayName] as const));
+  // The workspace members who added someone or recorded the decisions, shown as the job header shows its hiring owner.
+  const decidedBy = pack.decisions[0]?.decidedBy;
+  const adders = new Map(
+    await Promise.all(
+      [...new Set([...pack.members.flatMap((m) => m.addedBy ?? []), ...(decidedBy ? [decidedBy] : [])])].map(
+        async (userId) => {
+          const user = await getIdentity().getUser(userId);
+          return [userId, user ? (user.displayName ?? user.email) : null] as const;
+        },
+      ),
+    ),
+  );
+  // Every member's snapshot is on the pack's rubric version; once another is approved its competencies have no names.
+  // Not authorised itself: `getPack` authorised this job for the member.
+  const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, jobId);
+  const onPack = rubric?.id === pack.rubricVersionId && header?.approved?.id === rubric.id ? rubric : null;
+  const competencies = new Map(onPack?.competencies.map((c) => [c.id, c.name] as const) ?? []);
+  const summaries = new Map(pack.summaries.map((s) => [s.candidateId, s] as const));
+  const decisions = new Map(pack.decisions.map((d) => [d.candidateId, d.decision] as const));
+  const facts = new Map(pack.facts.map(({ candidateId, ...known }) => [candidateId, known] as const));
+  const members: PackPage['members'] = [];
+  // In reading order: highest backed score first (AIV-P1-165).
+  for (const m of byBackedScore(pack.members)) {
+    const by = m.addedBy && adders.get(m.addedBy);
+    members.push({
+      candidateId: m.candidateId,
+      name: names.get(m.candidateId) ?? null,
+      backedScore: m.backedScore,
+      upperBound: m.upperBound,
+      added: by && m.addedAt ? { by, at: m.addedAt } : null,
+      summary: await cardOf(ctx, m, summaries.get(m.candidateId), competencies),
+      decision: decisions.get(m.candidateId) ?? null,
+      facts: facts.get(m.candidateId) ?? null,
+    });
+  }
+  return read(
+    ctx,
+    {
+      jobId,
+      packId,
+      name: pack.name,
+      job: header?.job.title ?? '',
+      client: await clientName(ctx, header?.job.clientId ?? null),
+      preparedAt: pack.preparedAt,
+      rubricVersion: header?.approved?.id === pack.rubricVersionId ? header.approved.version : null,
+      role: onPack && {
+        successStatement: header?.approved?.successStatement ?? '',
+        competencies: onPack.competencies.map(({ name, weightPercent }) => ({ name, weightPercent })),
+      },
+      members,
+      note: pack.note,
+      mayPrepare: pack.mayPrepare,
+      others: new Set(applicants.map((a) => a.personId)).size - pack.members.length,
+      mayDecide: pack.mayDecide,
+      // Owner decision (b): an admin may decide once named; offered only while the job has no hiring owner.
+      mayNameSelf: !pack.mayDecide && ctx.role === 'admin' && !header?.job.hiringOwnerUserId,
+      // One record decides the whole pack: every decision has the same author and time.
+      decided: pack.decisions[0]
+        ? { by: (decidedBy && adders.get(decidedBy)) ?? null, at: pack.decisions[0].decidedAt }
+        : null,
+    },
+    { pack, header, rubric: onPack, applicants },
+  );
 }
 
 /**

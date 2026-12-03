@@ -37,6 +37,8 @@ const competency = (competencyId: string, name: string): ScorecardCompetency => 
   name,
   weightPercent: 20,
   evidence: null,
+  description: null,
+  liveTask: null,
   questions: [
     { text: `How did you measure ${name}?`, strongAnswer: 'A method', weakAnswer: 'A number', citations: [] },
   ],
@@ -63,6 +65,7 @@ const data = (over: Partial<ScorecardData> = {}): ScorecardData => ({
   submitted: false,
   assessed: null,
   competencies,
+  guide: null,
   canEdit: true,
   draft: startingDraft(competencies, null),
   ...over,

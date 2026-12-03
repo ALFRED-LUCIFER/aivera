@@ -16,11 +16,14 @@ import {
 } from './application/emails.ts';
 import { EmailQueuedV1, type NotificationsContract, type ReminderQueue } from './contracts/index.ts';
 import { createAcsSender, type AcsConfig } from './infrastructure/acs.ts';
+import { createDeleteLinks } from './infrastructure/deleteLink.ts';
 import { applyDeliveryReport, parseEventGrid } from './infrastructure/deliveryReport.ts';
 import { inbox, message, outbox } from './infrastructure/schema.ts';
 import { createSealer } from './infrastructure/seal.ts';
 
 export { ReportTooEarly } from './infrastructure/deliveryReport.ts';
+/** The public delete-data page's check of a link's token (AIV-P2-090): the ids it was signed for, or null. */
+export { createDeleteLinks, type DeleteLinks } from './infrastructure/deleteLink.ts';
 
 /** The queue EmailQueued.v1 goes to (infra/modules/messaging.bicep). */
 export const NOTIFICATIONS_QUEUE = 'notifications';
@@ -46,8 +49,10 @@ export function createNotifications(config: {
   now?: () => Date;
 }): NotificationsContract {
   const sealer = createSealer(config.encryptionKey);
+  const deleteLinks = createDeleteLinks(config.encryptionKey);
   const now = config.now ?? (() => new Date());
   return {
+    deleteUrl: (workspaceId, candidateId) => `${config.origin}/l/delete/${deleteLinks.token(workspaceId, candidateId)}`,
     queueEmail: (ctx, input) =>
       queueEmail(
         {
@@ -135,7 +140,11 @@ export function createEmailHandler(config: {
           // The recipient appears only as its HMAC (AGENTS.md 1.2).
           logSent: (row, status) =>
             log.info(
-              { 'notification.id': row.id, 'notifications.recipient_hash': row.recipientHash },
+              {
+                'notification.id': row.id,
+                'notification.template': row.template,
+                'notifications.recipient_hash': row.recipientHash,
+              },
               status === 'sent' ? 'email sent' : 'email refused by ACS',
             ),
           now,

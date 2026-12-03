@@ -7,6 +7,7 @@ import { getIdentity } from '@/server/auth';
 import { getIntake } from '@/server/intake';
 import { getInterviews } from '@/server/interviews';
 import { getApprovedRubricReads, getJobs } from '@/server/jobs';
+import { outboundOn } from '@/server/notifications';
 import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
 import { inListOrder, sameDay, withNextRounds, type InterviewRow, type InterviewsData } from '../domain/interviews.ts';
 import type { InterviewerOption } from '../domain/schedule.ts';
@@ -76,6 +77,7 @@ export async function toInterviewRows(
       applicationId: i.applicationId,
       jobId: i.jobId,
       nextRound: null,
+      guide: null,
     };
   });
 }
@@ -128,7 +130,11 @@ export async function loadInterviews(jobId?: string): Promise<InterviewsData | n
       return jobId ? interviews.filter((i) => i.jobId === jobId) : interviews;
     };
     const completed = await list('completed');
-    const ongoing = await toInterviewRows(ctx, await list('ongoing'), now);
+    const guides = await getInterviews().guideStatuses(ctx);
+    const ongoing = (await toInterviewRows(ctx, await list('ongoing'), now)).map((r) => ({
+      ...r,
+      guide: guides.get(r.id) ?? null,
+    }));
     const held = await toInterviewRows(ctx, completed, now);
     const plans = ctx.role === 'admin' || ctx.role === 'recruiter' ? await nextRoundPlans(ctx, completed) : new Map();
     return {
@@ -137,6 +143,7 @@ export async function loadInterviews(jobId?: string): Promise<InterviewsData | n
       people: new Set(completed.map((i) => i.candidateId)).size,
       jobs: new Set(completed.map((i) => i.jobId)).size,
       interviewers: ctx.role === 'admin' || ctx.role === 'recruiter' ? await interviewerOptions(ctx) : null,
+      canInvite: outboundOn(),
     };
   });
   return result && result.value;

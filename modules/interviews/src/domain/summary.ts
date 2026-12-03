@@ -3,6 +3,7 @@
 // and submits: only the submit scores (AGENTS.md 1.5).
 import { z } from 'zod';
 import { NOTE_MAX, type DraftCompetency, type Rating, type ScorecardDraft } from './scorecard.ts';
+import { clock, type ProposalNote } from './transcript.ts';
 
 /** An hour-long call's transcript fits; the same as `MAX_SOURCE_CHARS` of `@credalent/ai`, which reads it. */
 export const SUMMARY_MAX_CHARS = 60_000;
@@ -67,9 +68,15 @@ export const includedByDefault = (p: { finding: Finding }, rated: boolean) =>
 /** The scorecard rating a finding fills in: the same scale; null when the summary does not cover the competency. */
 export const ratingOf = (finding: Finding): Rating | null => (finding === 'not_mentioned' ? null : finding);
 
-/** The note a filled competency starts with: the summary's own words, quoted, within `NOTE_MAX`. */
-export const fillNote = (excerpt: string) =>
-  excerpt.length + 2 <= NOTE_MAX ? `“${excerpt}”` : `“${excerpt.slice(0, NOTE_MAX - 3)}…”`;
+/**
+ * The note a filled competency starts with: the summary's own words, quoted, within `NOTE_MAX`; from a stored
+ * transcript, after the line's time ("14:17 · “I built a 200-question set”", AIV-P2-101).
+ */
+export const fillNote = (excerpt: string, atMs: number | null = null) => {
+  const time = atMs === null ? '' : `${clock(atMs)} · `;
+  const room = NOTE_MAX - time.length - 2;
+  return `${time}“${excerpt.length <= room ? excerpt : `${excerpt.slice(0, room - 1)}…`}”`;
+};
 
 /**
  * The stored draft with `fills` written in: each filled competency's rating and note replaced, its questions and marks
@@ -101,7 +108,9 @@ export type MeetingSummary = {
   interviewId: string;
   /** The member who pasted it: a workspace member is named by their user id. */
   authorUserId: string;
-  text: string;
+  /** The pasted text; null for a stored transcript's analysis, which reads `transcriptId`'s lines (AIV-P2-101). */
+  text: string | null;
+  transcriptId: string | null;
   status: SummaryStatus;
   /** The summary holds text aimed at an AI or a reviewer: "Unusual content in this summary". It changes nothing. */
   unusual: boolean;
@@ -119,6 +128,10 @@ export type Proposal = {
   excerptEnd: number | null;
   /** The model's reason, at most 40 words; null when `not_mentioned`. */
   reason: string | null;
+  /** A stored transcript's excerpt: its line's offset into the call; null otherwise. */
+  excerptAtMs: number | null;
+  /** Why a stored transcript's finding fills nothing (AIV-P2-101); null otherwise. */
+  note: ProposalNote | null;
   proposedStrength: ProposedStrength | null;
   status: ProposalStatus;
 };
@@ -131,6 +144,8 @@ export type SummaryFinding = {
   finding: Exclude<Finding, 'not_mentioned'>;
   reason: string;
   excerpt: Span & { quote: string };
+  /** A stored transcript's excerpt: its line's offset into the call. */
+  atMs?: number;
 };
 
 /**
@@ -142,6 +157,8 @@ export function toProposals(
   competencyIds: readonly string[],
   findings: readonly SummaryFinding[],
   unusual: readonly Span[],
+  /** Competencies whose transcript finding was dropped, and why (AIV-P2-101). */
+  notes: ReadonlyMap<string, ProposalNote> = new Map(),
 ): Proposal[] {
   return competencyIds.map((competencyId) => {
     const found = findings.find((f) => f.competencyId === competencyId);
@@ -154,6 +171,8 @@ export function toProposals(
         excerptStart: null,
         excerptEnd: null,
         reason: null,
+        excerptAtMs: null,
+        note: notes.get(competencyId) ?? null,
         proposedStrength: null,
         status: 'proposed',
       };
@@ -164,6 +183,8 @@ export function toProposals(
       excerptStart: found.excerpt.start,
       excerptEnd: found.excerpt.end,
       reason: found.reason,
+      excerptAtMs: found.atMs ?? null,
+      note: null,
       proposedStrength: proposedStrength(found.finding),
       status: 'proposed',
     };
