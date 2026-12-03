@@ -29,6 +29,7 @@ export const RECRUITER_SIDE_MODULES = new Set([
   'interviews',
   'decisions',
   'assistant',
+  'insights',
   'pool',
 ]);
 

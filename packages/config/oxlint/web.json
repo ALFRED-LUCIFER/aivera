@@ -2,7 +2,9 @@
   "$schema": "../../../node_modules/oxlint/configuration_schema.json",
   "extends": ["./base.json"],
   "plugins": ["typescript", "unicorn", "import", "oxc", "react", "react-hooks", "jsx-a11y", "nextjs"],
+  "jsPlugins": ["./plugins/credalent.mjs"],
   "rules": {
+    "credalent/metric-value-with-basis": "error",
     "react/react-in-jsx-scope": "off",
     "react/jsx-no-literals": ["error", { "restrictedAttributes": ["aria-label", "title", "placeholder"] }]
   },

@@ -74,7 +74,7 @@ While "New workspaces need approval" is on (the default for dev and the pilot), 
 
 - **Approve** opens the preview; Confirm makes the workspace active, and its creator can add jobs at once.
 - **Reject** needs a reason of at least 10 characters. The creator sees "Your workspace was not approved. Reason: …". The workspace stays, with no new work, for audit.
-- **Email the creator yourself** for now: the approval emails ("Your Credalent workspace is approved" / "… was not approved") arrive with AIV-P0-017, which is not built. The waiting page already promises an email, so do not leave a decision unsent.
+- **The creator is emailed** with the decision, from you, where sending is on (`OUTBOUND=on`, dev and test): "Your Credalent workspace is approved" with a link into the app, or "Your Credalent workspace was not approved" with your reason. Replies go to your email. The email is queued in the same transaction as the decision, so a refused decision sends nothing. Where sending is off (the pilot, AIV-P1-165) no email goes: tell the creator yourself.
 - **The switch** ("Turn off" / "Turn on", with a reason) changes only what happens to the next sign-ups. Turning it off approves nothing: workspaces already waiting stay waiting until you decide each one. Existing and seeded workspaces, and people invited into an existing workspace, are never affected.
 
 ## Audit

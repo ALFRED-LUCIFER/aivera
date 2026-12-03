@@ -1783,7 +1783,9 @@
       "copyLink": "Button not working? Copy this link:",
       "note": "Note:",
       "reasonInvited": "You are receiving this because a member of this workspace invited you.",
-      "reasonMember": "You are receiving this because you are a member of this workspace."
+      "reasonMember": "You are receiving this because you are a member of this workspace.",
+      "reasonCreator": "You are receiving this because you created this workspace on Credalent.",
+      "sentByOperator": "Sent by {sender}, Credalent"
     },
     "evidenceRequest": {
       "subject": "A request about your application: {jobTitle}",
@@ -1862,6 +1864,23 @@
       "quoted": "“{note}”",
       "callout": "{inForce, select, yes {The previously approved version still applies.} other {Nothing is assessed until a version is approved.}}",
       "button": "Open the scoring guide"
+    },
+    "workspaceApproved": {
+      "subject": "Your Credalent workspace is approved",
+      "preheader": "Your workspace is open. You can add your first job now.",
+      "status": "Approved",
+      "heading": "{workspace} is approved",
+      "body": "{operator} at Credalent approved your workspace. Sign in to add your first job.",
+      "button": "Open Credalent"
+    },
+    "workspaceRejected": {
+      "subject": "Your Credalent workspace was not approved",
+      "preheader": "A Credalent operator reviewed your workspace.",
+      "heading": "{workspace} was not approved",
+      "body": "{operator} at Credalent reviewed your workspace and did not approve it. It stays closed to new work.",
+      "reasonLabel": "Reason",
+      "quoted": "“{reason}”",
+      "next": "Questions? Reply to this email and it goes to {name}."
     }
   },
   "members": {
@@ -3384,5 +3403,21 @@
       }
     },
     "tooLong": "Ask in 500 characters or fewer."
+  },
+  "insights": {
+    "basis": {
+      "observed": "Observed",
+      "baseline": "Baseline",
+      "projection": "Projection",
+      "not_yet_available": "Not yet available"
+    },
+    "note": {
+      "small_sample": "Small sample",
+      "illustrative_baseline": "illustrative typical figure, not your own history"
+    },
+    "next": {
+      "add_baseline": "Add your baseline",
+      "review_declined": "Review the declined"
+    }
   }
 }

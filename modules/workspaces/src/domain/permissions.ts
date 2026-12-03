@@ -58,6 +58,8 @@ export const PERMISSIONS = {
   'pack.prepare': { scope: 'job', roles: ['admin', 'recruiter'] },
   'pack.view': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
   'decision.record': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
+  // Workspace metrics on Main and Desk (AIV-P2-024): they count across every job, so not job-scoped roles.
+  'insights.view': { reads: true, scope: 'workspace', roles: ['admin', 'recruiter'] },
   // Adding a work link on a candidate's application; a GitHub repository link is then read (AIV-P1-076).
   'application.add_link': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
   // Uploading a CV or evidence file, and reading one's own upload's status (AIV-P0-016).

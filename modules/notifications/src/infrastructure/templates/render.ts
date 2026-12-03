@@ -6,6 +6,7 @@ import type { Direction, LayoutCopy } from './components.tsx';
 import { evidenceRequest, evidenceRequestReminder } from './EvidenceRequest.tsx';
 import { memberInvitation } from './MemberInvitation.tsx';
 import { rubricApproval, rubricApproved, rubricReturned } from './Rubric.tsx';
+import { workspaceApproved, workspaceRejected } from './WorkspaceDecision.tsx';
 
 // Renders a template to subject, HTML and plain text with React Email, every string from packages/i18n.
 // Loaded only where an email is queued (the web app); the worker sends what was rendered and never imports JSX.
@@ -41,9 +42,12 @@ const TEMPLATES: {
   'rubric-approval': rubricApproval,
   'rubric-approved': rubricApproved,
   'rubric-returned': rubricReturned,
+  'workspace-approved': workspaceApproved,
+  'workspace-rejected': workspaceRejected,
 };
 
-/** Why the recipient gets the email: a member was invited, a member's job needs them, or a candidate applied. */
+/** Why the recipient gets the email: a member was invited, a member's job needs them, a candidate applied, or the
+ * creator's new workspace was decided. */
 const REASONS = {
   'evidence-request': 'emails.layout.reasonCandidate',
   'evidence-request-reminder': 'emails.layout.reasonCandidate',
@@ -51,6 +55,8 @@ const REASONS = {
   'rubric-approval': 'emails.layout.reasonMember',
   'rubric-approved': 'emails.layout.reasonMember',
   'rubric-returned': 'emails.layout.reasonMember',
+  'workspace-approved': 'emails.layout.reasonCreator',
+  'workspace-rejected': 'emails.layout.reasonCreator',
 } as const satisfies Record<TemplateName, string>;
 
 export async function renderEmail<T extends TemplateName>(
