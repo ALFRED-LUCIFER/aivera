@@ -7,7 +7,10 @@ import {
   type DecisionValue,
   type MemberFacts,
   type MemberSummary,
+  CLIENT_CHOICES,
   CLIENT_NAME_MAX,
+  FEEDBACK_MAX,
+  type ClientChoice,
   type ShareSummary,
 } from '@credalent/decisions';
 import { z } from 'zod';
@@ -405,4 +408,44 @@ export type ShareView = {
   revoking: string | null;
   revokeFailed: boolean;
   onRevoke: (shareId: string) => void;
+};
+
+/** The client's choice per candidate on the shortlist (AIV-P2-014): what they said; the recruiter decides. */
+export const CLIENT_CHOICE_VALUES = CLIENT_CHOICES;
+
+/** "Send decisions to the recruiter": a choice for every candidate, each with optional feedback. */
+export const clientDecisionsSchema = z.strictObject({
+  token: z.string().min(1).max(64),
+  responses: z
+    .array(
+      z.strictObject({
+        candidateId: z.uuid(),
+        choice: z.enum(CLIENT_CHOICES),
+        feedback: z.string().trim().max(FEEDBACK_MAX).optional(),
+      }),
+    )
+    .max(50),
+});
+
+/** What sending did, as the page shows it. */
+export type ClientDecisionsResult =
+  | { status: 'sent'; respondedAt: Date }
+  | { status: 'incomplete'; missing: string[] }
+  | { status: 'already_sent' | 'gone' | 'limited' | 'failed' };
+
+/** The client's choices as the shortlist draws them; read-only once sent. */
+export type ClientChoicesView = {
+  choices: Record<string, ClientChoice | undefined>;
+  feedback: Record<string, string>;
+  onChoose: (candidateId: string, choice: ClientChoice) => void;
+  onFeedback: (candidateId: string, text: string) => void;
+  /** Candidates a send found with no choice. */
+  missing: string[];
+  /** When the client sent them; null until then. */
+  sentAt: Date | null;
+  /** Just sent from this page, for the confirmation. */
+  justSent: boolean;
+  pending: boolean;
+  error: 'already_sent' | 'gone' | 'limited' | 'failed' | null;
+  onSend: () => void;
 };

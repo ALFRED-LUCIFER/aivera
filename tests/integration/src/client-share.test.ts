@@ -10,7 +10,7 @@ import type { AuditContract } from '@credalent/audit';
 import { createAudit } from '@credalent/audit/composition';
 import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates/composition';
 import { createDb, withWorkspace, type Db } from '@credalent/db';
-import type { ClientShares, DecisionsContract } from '@credalent/decisions';
+import type { ClientShares, ClientView, DecisionsContract } from '@credalent/decisions';
 import { createClientShares, createDecisions } from '@credalent/decisions/composition';
 import type { EvidenceContract } from '@credalent/evidence';
 import { createEvidence } from '@credalent/evidence/composition';
@@ -71,13 +71,26 @@ const view = () => ({
   job: 'Senior AI Engineer',
   members: [{ candidateId: sara, name: 'Sara Al Qahtani', backedScore: 68, upperBound: 84 }],
 });
-const share = (userId = ZAID, over: Partial<{ view: Record<string, unknown> }> = {}) =>
+const share = (userId = ZAID, over: Partial<{ view: ClientView }> = {}) =>
   as(userId, w1, (ctx) => decisions.sharePack(ctx, { packId, ...CLIENT, view: view(), ...over }));
 const shareRows = () => admin.execute<Record<string, unknown>>(sql`select * from decisions.pack_share`);
 const packAudits = (action: string) =>
   admin.execute<{ actor_type: string; actor_id: string; note: string | null; after: Record<string, unknown> }>(
     sql`select actor_type, actor_id, note, after from audit.entry where action = ${action} order by occurred_at, id`,
   );
+
+/** Everything that could reach a candidate: notifications.* and every outbox but the decisions one. */
+async function sideEffects() {
+  const tables = await admin.execute<{ name: string }>(sql`
+    select schemaname || '.' || tablename as name from pg_tables
+    where schemaname = 'notifications' or (tablename = 'outbox' and schemaname <> 'decisions') order by 1`);
+  const counts: Record<string, number> = {};
+  for (const { name } of tables)
+    counts[name] = Number(
+      (await admin.execute<{ n: number }>(sql`select count(*)::int as n from ${sql.raw(name)}`))[0]?.n,
+    );
+  return counts;
+}
 
 /** `query` as aivera_public, the role the token lookup switches to, with `hash` set as the lookup sets it. */
 const asPublic = (query: ReturnType<typeof sql>, hash?: string) =>
@@ -259,7 +272,7 @@ describe('Share with a client', () => {
     'Scenario: Summaries and sources, not raw files: a view with %s is refused, storing nothing',
     async (_w, extra) => {
       const rows = (await shareRows()).length;
-      const leaky = { ...view(), members: [{ ...view().members[0], ...extra }] };
+      const leaky = { ...view(), members: [{ candidateId: sara, ...extra }] };
       await expect(share(ZAID, { view: leaky })).rejects.toMatchObject({ code: 'raw_data_in_view' });
       expect(await shareRows()).toHaveLength(rows);
     },
@@ -283,6 +296,8 @@ describe('The client opens the link', () => {
       view: view(),
       sharedAt: NOW,
       expiresAt: new Date(NOW.getTime() + 14 * DAY),
+      respondedAt: null,
+      responses: [],
     });
     const [row] = await admin.execute<{ last_opened_at: Date }>(
       sql`select last_opened_at from decisions.pack_share where id = ${shareId}`,
@@ -320,6 +335,101 @@ describe('The client opens the link', () => {
   it('Scenario Outline: Invalid links (unknown): a malformed or unknown token opens nothing', async () => {
     expect(await shares.openShare('not-a-token')).toEqual({ status: 'unknown' });
     expect(await shares.openShare('A'.repeat(43))).toEqual({ status: 'unknown' });
+  });
+});
+
+// AIV-P2-014: the client chooses Interview, Hold or Pass for each candidate on the link, once.
+describe('The client sends decisions', () => {
+  const ARJUN = '0190d4a2-0000-7000-8000-0000000a7100';
+  const HUDA = '0190d4a2-0000-7000-8000-0000000a7200';
+  const three = () => ({
+    ...view(),
+    members: [{ candidateId: sara }, { candidateId: ARJUN }, { candidateId: HUDA }],
+  });
+  const sent = () => [
+    { candidateId: sara, choice: 'interview' },
+    { candidateId: HUDA, choice: 'interview' },
+    { candidateId: ARJUN, choice: 'hold', feedback: 'Arjun: ask about on-call' },
+  ];
+
+  // SAFETY: mutation check: enqueued an EmailQueued.v1 in notifications.outbox in markResponded -> this test failed (an email was queued)
+  it('Scenario: Send decisions: stored as the client said them, audited as the client, and no message to any candidate', async () => {
+    const { shareId, token } = await share(ZAID, { view: three() });
+    const before = await sideEffects();
+    clock = new Date(NOW.getTime() + DAY);
+    expect(await shares.respond(token, sent())).toEqual({ status: 'sent', respondedAt: clock });
+    expect(await sideEffects()).toEqual(before);
+    const opened = await shares.openShare(token);
+    expect(opened).toMatchObject({ status: 'open', respondedAt: clock });
+    expect(
+      opened.status === 'open' && opened.responses.toSorted((a, b) => a.candidateId.localeCompare(b.candidateId)),
+    ).toEqual(
+      [
+        { candidateId: sara, choice: 'interview', feedback: null },
+        { candidateId: ARJUN, choice: 'hold', feedback: 'Arjun: ask about on-call' },
+        { candidateId: HUDA, choice: 'interview', feedback: null },
+      ].toSorted((a, b) => a.candidateId.localeCompare(b.candidateId)),
+    );
+    expect((await packAudits('pack.client_responded')).at(-1)).toEqual({
+      actor_type: 'client',
+      actor_id: shareId,
+      note: null,
+      after: { shareId, count: 3 },
+    });
+  });
+
+  it('Scenario: Every candidate needs a choice: names who has none and stores nothing', async () => {
+    const { token } = await share(ZAID, { view: three() });
+    expect(await shares.respond(token, sent().slice(0, 2))).toEqual({ status: 'incomplete', missing: [ARJUN] });
+    expect(await shares.openShare(token)).toMatchObject({ respondedAt: null, responses: [] });
+  });
+
+  // SAFETY: mutation check: removed the respondedAt check from respond -> this test failed (a second send was taken)
+  it('Scenario: One submission per link: a second send, at once or later, is refused and changes nothing', async () => {
+    const { token } = await share(ZAID, { view: three() });
+    const outcomes = await Promise.all([1, 2].map(() => shares.respond(token, sent())));
+    expect(outcomes.map((o) => o.status).toSorted()).toEqual(['already_sent', 'sent']);
+    expect(await shares.respond(token, sent())).toEqual({ status: 'already_sent' });
+  });
+
+  it('refuses a candidate the client was not shown, a choice outside the three, or feedback over 1,000 characters', async () => {
+    const { token } = await share(ZAID, { view: three() });
+    const stranger = { candidateId: '0190d4a2-0000-7000-8000-0000000a7300', choice: 'pass' };
+    expect(await shares.respond(token, [...sent(), stranger])).toEqual({ status: 'invalid' });
+    expect(await shares.respond(token, [{ ...sent()[0], choice: 'hire' }, ...sent().slice(1)])).toEqual({
+      status: 'invalid',
+    });
+    expect(await shares.respond(token, [{ ...sent()[0], feedback: 'x'.repeat(1001) }, ...sent().slice(1)])).toEqual({
+      status: 'invalid',
+    });
+    expect(await shares.openShare(token)).toMatchObject({ respondedAt: null });
+  });
+
+  it('an expired or revoked link takes no choices', async () => {
+    const { shareId, token } = await share(ZAID, { view: three() });
+    clock = new Date(NOW.getTime() + 14 * DAY);
+    expect(await shares.respond(token, sent())).toEqual({ status: 'expired' });
+    clock = NOW;
+    await as(ZAID, w1, (ctx) => decisions.revokeShare(ctx, shareId));
+    expect(await shares.respond(token, sent())).toEqual({ status: 'revoked' });
+  });
+
+  it('the app role may not change or delete a choice', async () => {
+    const { token, shareId } = await share(ZAID, { view: three() });
+    await shares.respond(token, sent());
+    await expect(
+      raw(sql`update decisions.client_response set choice = 'pass' where share_id = ${shareId}`),
+    ).rejects.toThrow(/42501/);
+    await expect(raw(sql`delete from decisions.client_response where share_id = ${shareId}`)).rejects.toThrow(/42501/);
+  });
+
+  // SAFETY: mutation check: ALTER TABLE decisions.client_response DISABLE ROW LEVEL SECURITY -> this test failed (W1 rows read in W2)
+  it('RLS alone: in W2 with no WHERE clause no W1 choice comes back, and none without a workspace', async () => {
+    const { token } = await share(ZAID, { view: three() });
+    await shares.respond(token, sent());
+    const inW2 = await withWorkspace(app, w2, (tx) => tx.execute(sql`select 1 from decisions.client_response`));
+    expect(inW2).toHaveLength(0);
+    expect(await app.execute(sql`select 1 from decisions.client_response`)).toHaveLength(0);
   });
 });
 

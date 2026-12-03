@@ -198,6 +198,15 @@ export function createClientShares(config: {
         { tx, workspaceId: share.workspaceId, actor: { type: 'client', id: share.id } },
         { action: 'pack.share_opened', subject: { type: 'pack', id: share.packId }, after: { shareId: share.id } },
       ),
+    auditResponded: (tx, share, count) =>
+      audit.record(
+        { tx, workspaceId: share.workspaceId, actor: { type: 'client', id: share.id } },
+        {
+          action: 'pack.client_responded',
+          subject: { type: 'pack', id: share.packId },
+          after: { shareId: share.id, count },
+        },
+      ),
     now,
   });
 }

@@ -3,6 +3,7 @@ import { createAudit } from '@credalent/audit/composition';
 import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates/composition';
 import { withWorkspace, type Db } from '@credalent/db';
 import { createDb } from '@credalent/db/client';
+import type { ClientView } from '@credalent/decisions';
 import { createDecisions } from '@credalent/decisions/composition';
 import { createEvidence } from '@credalent/evidence/composition';
 import { createCandidateJobResolver, createIntake } from '@credalent/intake/composition';
@@ -58,7 +59,7 @@ async function linkMadeAt(at: Date): Promise<string> {
   try {
     const { workspaces, decisions } = modules(db, () => at);
     return await workspaces.withWorkspace({ userId: creatorUserId }, workspaceId, async (ctx) => {
-      const [latest] = await ctx.tx.execute<{ view: Record<string, unknown> }>(
+      const [latest] = await ctx.tx.execute<{ view: ClientView }>(
         sql`select view from decisions.pack_share order by shared_at desc limit 1`,
       );
       if (!latest) throw new Error('Nothing was shared yet.');
@@ -169,6 +170,7 @@ async function stored() {
         links: await n(sql`select count(*)::int as n from decisions.pack_share`),
         audited: await n(sql`select count(*)::int as n from audit.entry where action = 'pack.shared'`),
         emails: await n(sql`select count(*)::int as n from notifications.message where template = 'pack-shared'`),
+        messages: await n(sql`select count(*)::int as n from notifications.message`),
       };
     });
   } finally {
@@ -177,6 +179,10 @@ async function stored() {
 }
 
 const shareUrl = (token: string) => `/share/${token}`;
+
+/** The position of Arjun Menon's card among the candidates, for his feedback box. */
+const arjunIndex = async (page: Page) =>
+  (await page.getByRole('heading', { level: 4 }).allTextContents()).indexOf('Arjun Menon');
 
 async function openPack(page: Page) {
   await signIn(page, { email: recruiter });
@@ -218,6 +224,7 @@ test('Scenario: Send the link: the email preview reads "Not sent yet"; Send link
     links: before.links + 1,
     audited: before.audited + 1,
     emails: before.emails + 1,
+    messages: before.messages + 1,
   });
 });
 
@@ -246,6 +253,75 @@ test('Scenario Outline: Invalid links: expired and unknown links show only why',
   await page.goto(shareUrl('A'.repeat(43)));
   await expect(page.getByText('This link is not valid.')).toBeVisible();
   await context.close();
+});
+
+// AIV-P2-014, the J3 step "client sends decisions".
+test('Scenarios: Every candidate needs a choice, Send decisions, One submission per link, by keyboard, with no candidate contacted', async ({
+  browser,
+}) => {
+  const token = await linkMadeAt(new Date());
+  const before = await stored();
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(shareUrl(token));
+  const group = (name: string) => page.getByRole('radiogroup', { name: `Your choice for ${name}` });
+  for (const name of NAMES) await expect(group(name).getByRole('radio')).toHaveCount(3);
+  const send = page.getByRole('button', { name: 'Send decisions to the recruiter' });
+  await expect(page.getByText('Candidates are not contacted from this page.')).toBeVisible();
+  // Space chooses the focused option, repeated until the page has hydrated.
+  const choose = async (name: string, choice: string) => {
+    const radio = group(name).getByRole('radio', { name: choice });
+    await expect(async () => {
+      await radio.focus();
+      await page.keyboard.press('Space');
+      await expect(radio).toBeChecked({ timeout: 250 });
+    }).toPass();
+  };
+  await choose('Sara Al Qahtani', 'Interview');
+  await choose('Huda Al Mansoori', 'Interview');
+  await send.click();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Choose Interview, Hold or Pass for Arjun Menon.');
+  // Keyboard: focus Arjun's group, arrow to Hold.
+  await group('Arjun Menon').getByRole('radio', { name: 'Interview' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(group('Arjun Menon').getByRole('radio', { name: 'Hold' })).toBeChecked();
+  await page
+    .getByRole('textbox', { name: 'Feedback for the recruiter (optional)' })
+    .nth(await arjunIndex(page))
+    .fill('Arjun: ask about on-call');
+  await send.click();
+  await expect(
+    page.getByText('Sent. Your recruiter has your decisions and will arrange the Round 2 interviews.'),
+  ).toBeVisible();
+  const after = await stored();
+  expect(after.messages).toBe(before.messages);
+  // Opened again: read-only, with the date sent.
+  await page.reload();
+  await expect(page.getByText(/^Sent on \d{1,2} \w{3} \d{4}$/)).toBeVisible();
+  await expect(group('Arjun Menon').getByRole('radio', { name: 'Hold' })).toBeChecked();
+  await expect(group('Arjun Menon').getByRole('radio', { name: 'Hold' })).toBeDisabled();
+  await expect(send).toHaveCount(0);
+  await context.close();
+});
+
+test('Scenario: Accessible and usable on a phone: no horizontal scroll at 375 px, axe clean in light and dark', async ({
+  browser,
+}) => {
+  const token = await linkMadeAt(new Date());
+  for (const width of [1280, 375]) {
+    const context = await browser.newContext({ viewport: { width, height: 800 } });
+    const page = await context.newPage();
+    await page.goto(shareUrl(token));
+    await expect(page.getByRole('button', { name: 'Send decisions to the recruiter' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    for (const theme of themes) {
+      await page.evaluate((value) => {
+        document.documentElement.dataset['theme'] = value;
+      }, theme);
+      await expectAccessible(page);
+    }
+    await context.close();
+  }
 });
 
 test('Scenario: Revoke: the next open reads "This link is no longer active."', async ({ page, browser }) => {

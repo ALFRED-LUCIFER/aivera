@@ -36,6 +36,6 @@ describe('carriesRawFileOrContact', () => {
     ['an email', 'sara.alqahtani@example.com'],
     ['a phone number', '+971 50 123 4567'],
   ])('refuses %s anywhere in the view', (_what, value) => {
-    expect(carriesRawFileOrContact({ ...view, members: [{ ...view.members[0], cv: value }] })).toBe(true);
+    expect(carriesRawFileOrContact({ ...view, cv: value })).toBe(true);
   });
 });

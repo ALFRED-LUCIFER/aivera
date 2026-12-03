@@ -3,8 +3,18 @@
 
 export const CLIENT_NAME_MAX = 120;
 
-/** The client read model: what the client page shows, stored at share time. Opaque to this module. */
-export type ClientView = Record<string, unknown>;
+/** The client's choice per candidate (AIV-P2-014): what they said, never a hiring decision (AGENTS.md 1.5). */
+export const CLIENT_CHOICES = ['interview', 'hold', 'pass'] as const;
+export type ClientChoice = (typeof CLIENT_CHOICES)[number];
+export const FEEDBACK_MAX = 1000;
+
+export type ClientResponse = { candidateId: string; choice: ClientChoice; feedback: string | null };
+
+/**
+ * The client read model: what the client page shows, stored at share time. Opaque to this module but for its members'
+ * ids, which are who the client must choose for (AIV-P2-014).
+ */
+export type ClientView = Record<string, unknown> & { members: { candidateId: string }[] };
 
 export type PackShare = {
   id: string;
@@ -22,6 +32,7 @@ export type PackShare = {
   revokedAt: Date | null;
   revokedBy: string | null;
   lastOpenedAt: Date | null;
+  respondedAt: Date | null;
 };
 
 export type ShareState = 'active' | 'expired' | 'revoked';

@@ -1,4 +1,4 @@
-import { PackError } from '@credalent/decisions';
+import { PackError, type ClientResponse } from '@credalent/decisions';
 import { ForbiddenError } from '@credalent/workspaces';
 import { headers } from 'next/headers';
 import { z } from 'zod';
@@ -47,7 +47,14 @@ export async function loadClientLinks(packId: string): Promise<ClientLinks | nul
 const allow = windowLimiter(60, 60_000);
 
 export type ClientShareLoad =
-  { status: 'open'; view: ClientView; share: ShareDates } | { status: 'expired' | 'revoked' | 'unknown' | 'limited' };
+  | {
+      status: 'open';
+      view: ClientView;
+      share: ShareDates;
+      /** What the client sent and when (AIV-P2-014); null and empty until then. */
+      sent: { respondedAt: Date | null; responses: ClientResponse[] };
+    }
+  | { status: 'expired' | 'revoked' | 'unknown' | 'limited' };
 
 /**
  * The client shortlist page for a link (AIV-P2-013). No session: the token is the only credential, and it opens only its
@@ -65,6 +72,7 @@ export const loadClientShare = publicEntry(
       status: 'open',
       view: clientViewFrom(opened.view),
       share: { sharedAt: opened.sharedAt, expiresAt: opened.expiresAt },
+      sent: { respondedAt: opened.respondedAt, responses: opened.responses },
     };
   },
 );

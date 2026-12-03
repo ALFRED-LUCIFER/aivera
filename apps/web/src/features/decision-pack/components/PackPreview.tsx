@@ -5,6 +5,7 @@
 import { useTranslations } from '@credalent/i18n/react';
 import { BrandStrip, BrandTile, Chip, ValueBasis, buttonClassName } from '@credalent/ui';
 import type { Route } from 'next';
+import type { ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { BrandingView } from '@/features/branding/domain/branding.ts';
@@ -50,10 +51,12 @@ export function PackPreview({
   preview: Preview;
   branding: BrandingView;
 } & (
-  | { jobId: string; packId: string; share?: undefined }
+  | { jobId: string; packId: string; share?: undefined; renderChoice?: undefined }
   | {
       /** Only the shared link's page (AIV-P2-013) passes it: "Shared <date>" and until when the link works. */
       share: ShareDates;
+      /** The client's choice for each candidate (AIV-P2-014), in place of the preview's disabled one. */
+      renderChoice?: (candidateId: string, name: string) => ReactNode;
     }
 )) {
   const t = useTranslations();
@@ -126,7 +129,13 @@ export function PackPreview({
                   <p className="text-meta text-text-2">{t('decisionPack.preview.order')}</p>
                 </div>
                 {preview.members.map((m, i) => (
-                  <PreviewCard key={m.candidateId} members={preview.members} index={i} workspace={preview.workspace} />
+                  <PreviewCard
+                    key={m.candidateId}
+                    members={preview.members}
+                    index={i}
+                    workspace={preview.workspace}
+                    choice={where.renderChoice && ((name) => where.renderChoice?.(m.candidateId, name))}
+                  />
                 ))}
               </section>
             </>

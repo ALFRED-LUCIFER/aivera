@@ -4,7 +4,16 @@ import type { PackStore } from '../application/packs.ts';
 import type { ShareStore } from '../application/shares.ts';
 import { memberSummary as summaryRow } from '../domain/summary.ts';
 import type { MemberFacts } from '../domain/facts.ts';
-import { decision, memberFacts, memberSummary, pack, packMember, packNote, packShare } from './schema.ts';
+import {
+  clientResponse,
+  decision,
+  memberFacts,
+  memberSummary,
+  pack,
+  packMember,
+  packNote,
+  packShare,
+} from './schema.ts';
 
 type FactsRow = typeof memberFacts.$inferSelect;
 
@@ -179,6 +188,22 @@ export function shareStore(tx: Tx): ShareStore {
     },
     async markOpened(workspaceId, shareId, at) {
       await tx.update(packShare).set({ lastOpenedAt: at }).where(one(workspaceId, shareId));
+    },
+    async markResponded(workspaceId, shareId, at) {
+      await tx.update(packShare).set({ respondedAt: at }).where(one(workspaceId, shareId));
+    },
+    async insertResponses(workspaceId, shareId, responses) {
+      await tx.insert(clientResponse).values(responses.map((r) => ({ workspaceId, shareId, ...r })));
+    },
+    listResponses(workspaceId, shareId) {
+      return tx
+        .select({
+          candidateId: clientResponse.candidateId,
+          choice: clientResponse.choice,
+          feedback: clientResponse.feedback,
+        })
+        .from(clientResponse)
+        .where(and(eq(clientResponse.workspaceId, workspaceId), eq(clientResponse.shareId, shareId)));
     },
   };
 }

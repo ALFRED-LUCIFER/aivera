@@ -10,7 +10,7 @@ import type {
   RecordDecisionsInput,
 } from '../application/packs.ts';
 import type { MemberFactsInput } from '../domain/facts.ts';
-import type { Alongside, OpenedShare, ShareInput, ShareSummary } from '../application/shares.ts';
+import type { Alongside, OpenedShare, RespondOutcome, ShareInput, ShareSummary } from '../application/shares.ts';
 
 export { PackError } from '../domain/pack.ts';
 export type { Decision, DecisionPack, DecisionValue, PackMember, PackStatus } from '../domain/pack.ts';
@@ -35,9 +35,9 @@ export {
   SALARY_CURRENCIES,
 } from '../domain/facts.ts';
 export { DECISIONS, NAME_MAX, NOTE_MAX } from '../domain/pack.ts';
-export { CLIENT_NAME_MAX, carriesRawFileOrContact } from '../domain/share.ts';
-export type { ClientView, ShareState } from '../domain/share.ts';
-export type { Alongside, OpenedShare, ShareInput, ShareSummary } from '../application/shares.ts';
+export { CLIENT_CHOICES, CLIENT_NAME_MAX, FEEDBACK_MAX, carriesRawFileOrContact } from '../domain/share.ts';
+export type { ClientChoice, ClientResponse, ClientView, ShareState } from '../domain/share.ts';
+export type { Alongside, OpenedShare, RespondOutcome, ShareInput, ShareSummary } from '../application/shares.ts';
 
 const packEvent = z.strictObject({ packId: z.uuid(), jobId: z.uuid() });
 
@@ -166,4 +166,12 @@ export interface DecisionsContract {
  */
 export interface ClientShares {
   openShare(token: string): Promise<OpenedShare>;
+  /**
+   * The client's choices through the link (AIV-P2-014): Interview, Hold or Pass for every candidate in the shared view,
+   * each with optional feedback (up to 1,000 characters), once per link. Stored on the share as the client's responses,
+   * never as hiring decisions: it moves no stage and contacts no candidate (AGENTS.md 1.5). Audits
+   * `pack.client_responded` as the client last. `incomplete` names the candidates with no choice; `already_sent` once
+   * sent; `invalid` for a malformed input or a candidate the client was not shown; a dead link as `openShare`.
+   */
+  respond(token: string, responses: unknown): Promise<RespondOutcome>;
 }

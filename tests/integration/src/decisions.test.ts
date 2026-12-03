@@ -287,6 +287,7 @@ describe('Migrations', () => {
       where t.schemaname = 'decisions' order by name`);
     expect([...tables]).toEqual(
       [
+        'client_response',
         'decision',
         'inbox',
         'member_facts',
@@ -307,7 +308,7 @@ describe('Migrations', () => {
 
   it('applying the migrations again is a no-op', async () => {
     const applied = await count('migrations.decisions');
-    expect(applied).toBe(11);
+    expect(applied).toBe(13);
     execFileSync(process.execPath, [dbCli, 'migrate'], {
       env: { ...process.env, DATABASE_MIGRATOR_URL: urlFor('aivera_migrator') },
     });

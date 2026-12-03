@@ -17,7 +17,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { LANGUAGE_MAX, LANGUAGES_MAX } from '../domain/facts.ts';
 import { DECISIONS, STATUSES } from '../domain/pack.ts';
-import type { ClientView } from '../domain/share.ts';
+import { CLIENT_CHOICES, type ClientView } from '../domain/share.ts';
 import { SUMMARY_STATUSES, type MemberSummary } from '../domain/summary.ts';
 
 export const decisions = pgSchema('decisions');
@@ -272,6 +272,8 @@ export const packShare = decisions
       revokedAt: timestamp('revoked_at', { withTimezone: true }),
       revokedBy: uuid('revoked_by'),
       lastOpenedAt: timestamp('last_opened_at', { withTimezone: true }),
+      // When the client sent their choices (AIV-P2-014): once per link, then the page is read-only.
+      respondedAt: timestamp('responded_at', { withTimezone: true }),
     },
     (t) => [
       unique('pack_share_workspace_id_key').on(t.workspaceId, t.id),
@@ -296,6 +298,39 @@ export const packShare = decisions
         for: 'select',
         using: sql`current_user = 'aivera_public' and ${t.tokenHash} = nullif(current_setting('app.pack_share_token_hash', true), '')`,
       }),
+    ],
+  )
+  .enableRLS();
+
+// The client's choice and optional feedback on one candidate of a shared pack (AIV-P2-014): what the client said, never a
+// hiring decision, and it moves no stage (AGENTS.md 1.5). Written once per link, with the share's `responded_at`; the app
+// role may not change or delete it (0012_force_rls_client_response.sql). Free text about a candidate: never log a row.
+// shortcut: these rows outlive a candidate's erasure, as the share's view does; AIV-P3-014 must add them.
+export const clientResponse = decisions
+  .table(
+    'client_response',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      shareId: uuid('share_id').notNull(),
+      candidateId: uuid('candidate_id').notNull(),
+      choice: text({ enum: CLIENT_CHOICES }).notNull(),
+      feedback: text(),
+    },
+    (t) => [
+      primaryKey({ name: 'client_response_pkey', columns: [t.workspaceId, t.shareId, t.candidateId] }),
+      foreignKey({
+        name: 'client_response_share_fk',
+        columns: [t.workspaceId, t.shareId],
+        foreignColumns: [packShare.workspaceId, packShare.id],
+      }),
+      // Must list exactly CLIENT_CHOICES (domain/share.ts).
+      check('client_response_choice_check', sql`${t.choice} in ('interview', 'hold', 'pass')`),
+      // FEEDBACK_MAX (domain/share.ts).
+      check(
+        'client_response_feedback_check',
+        sql`${t.feedback} is null or (btrim(${t.feedback}) <> '' and char_length(${t.feedback}) <= 1000)`,
+      ),
+      tenantPolicy('client_response_tenant_isolation', t.workspaceId),
     ],
   )
   .enableRLS();

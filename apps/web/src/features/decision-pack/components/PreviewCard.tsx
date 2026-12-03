@@ -3,7 +3,7 @@
 import { defaultLocale, formatAmount, formatMoney } from '@credalent/i18n';
 import { useFormatter, useTranslations } from '@credalent/i18n/react';
 import { Button, Card, Label, ScoreWithUncertainty, Textarea } from '@credalent/ui';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { standing, type PackPreview, type PackQuestions } from '../domain/pack.ts';
 import { Needs, SummaryText } from './CardSummary.tsx';
 
@@ -29,7 +29,10 @@ export function PreviewCard({
   members,
   index,
   workspace,
+  choice,
 }: {
+  /** The client's live choice on the shared link (AIV-P2-014); without it, the disabled preview of it. */
+  choice?: ((name: string) => ReactNode) | undefined;
   /** The pack's members in reading order (`byBackedScore`); this card is `members[index]`. */
   members: readonly Member[];
   index: number;
@@ -111,7 +114,7 @@ export function PreviewCard({
             </>
           )}
           <Facts facts={member.facts} />
-          <Choice name={nameOf(member)} />
+          {choice ? choice(nameOf(member)) : <Choice name={nameOf(member)} />}
         </div>
       </Card>
     </section>

@@ -562,12 +562,17 @@ async function seed(
       availability: null,
     });
     // The pack shared with a client by link (decisions.pack_share, AIV-P2-013).
-    await decisions.sharePack(ctx, {
+    const { shareId } = await decisions.sharePack(ctx, {
       packId,
       clientName: 'CPO, Payments',
       clientEmail: 'cpo.payments@example.com',
       view: { members: [{ candidateId: personId }] },
     });
+    // The client's choice through that link (decisions.client_response, AIV-P2-014), as respond writes it.
+    await ctx.tx.execute(
+      sql`insert into decisions.client_response (workspace_id, share_id, candidate_id, choice)
+          values (${ctx.workspaceId}, ${shareId}, ${personId}, 'interview')`,
+    );
     // The same write-up from a second candidate id (opaque here), so a flag is raised (evidence.duplicate_flag, AIV-P1-071).
     for (const candidateId of [personId, crypto.randomUUID()])
       await evidence.recordEvidence(ctx, {

@@ -1,10 +1,13 @@
 import type { Tx } from '@credalent/db';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
-import { PackError, type DecisionPack } from '../domain/pack.ts';
+import { coversMembers, PackError, type DecisionPack } from '../domain/pack.ts';
 import {
   carriesRawFileOrContact,
+  CLIENT_CHOICES,
   CLIENT_NAME_MAX,
+  FEEDBACK_MAX,
+  type ClientResponse,
   shareExpiry,
   shareState,
   type ClientView,
@@ -22,6 +25,11 @@ export type ShareStore = {
   listForPack(workspaceId: string, packId: string): Promise<PackShare[]>;
   revoke(workspaceId: string, shareId: string, by: string, at: Date): Promise<void>;
   markOpened(workspaceId: string, shareId: string, at: Date): Promise<void>;
+  /** Sets `responded_at` (AIV-P2-014). */
+  markResponded(workspaceId: string, shareId: string, at: Date): Promise<void>;
+  insertResponses(workspaceId: string, shareId: string, responses: ClientResponse[]): Promise<void>;
+  /** In no particular order. */
+  listResponses(workspaceId: string, shareId: string): Promise<ClientResponse[]>;
 };
 
 export type SharePorts = Pick<PackPorts, 'storeFor' | 'authorize' | 'job' | 'newId' | 'now'> & {
@@ -41,14 +49,15 @@ export const shareInputSchema = z.strictObject({
   packId: z.uuid(),
   clientName: z.string().trim().min(1).max(CLIENT_NAME_MAX),
   clientEmail: z.email().max(254),
-  view: z.record(z.string(), z.unknown()),
+  // Who the client chooses for (AIV-P2-014); the rest is the web app's to draw.
+  view: z.looseObject({ members: z.array(z.looseObject({ candidateId: z.uuid() })).min(1) }),
 });
 export type ShareInput = z.input<typeof shareInputSchema>;
 
 /** A share as the pack page lists it: never the token or the view. */
 export type ShareSummary = Pick<
   PackShare,
-  'id' | 'clientName' | 'clientEmail' | 'sharedAt' | 'expiresAt' | 'revokedAt' | 'lastOpenedAt'
+  'id' | 'clientName' | 'clientEmail' | 'sharedAt' | 'expiresAt' | 'revokedAt' | 'lastOpenedAt' | 'respondedAt'
 > & { state: ShareState };
 
 /** Runs before the audit write in the share's transaction: the caller queues the email with the link there. */
@@ -94,6 +103,7 @@ export function shareUseCases(ports: SharePorts) {
         revokedAt: null,
         revokedBy: null,
         lastOpenedAt: null,
+        respondedAt: null,
       };
       await shareStoreFor(ctx.tx).insert(share);
       await alongside?.(share, token);
@@ -105,7 +115,7 @@ export function shareUseCases(ports: SharePorts) {
       const pack = await preparing(ctx, packId, false);
       const at = now();
       return (await shareStoreFor(ctx.tx).listForPack(ctx.workspaceId, pack.id)).map(
-        ({ id, clientName, clientEmail, sharedAt, expiresAt, revokedAt, lastOpenedAt }) => ({
+        ({ id, clientName, clientEmail, sharedAt, expiresAt, revokedAt, lastOpenedAt, respondedAt }) => ({
           id,
           clientName,
           clientEmail,
@@ -113,6 +123,7 @@ export function shareUseCases(ports: SharePorts) {
           expiresAt,
           revokedAt,
           lastOpenedAt,
+          respondedAt,
           state: shareState({ expiresAt, revokedAt }, at),
         }),
       );
@@ -141,8 +152,33 @@ export type OpenedShare =
       view: ClientView;
       sharedAt: Date;
       expiresAt: Date;
+      /** When the client sent their choices, and what they chose (AIV-P2-014); null and empty until then. */
+      respondedAt: Date | null;
+      responses: ClientResponse[];
     }
   | { status: 'expired' | 'revoked' | 'unknown' };
+
+/** What sending the client's choices did (AIV-P2-014); `incomplete` names who has no choice. */
+export type RespondOutcome =
+  | { status: 'sent'; respondedAt: Date }
+  | { status: 'already_sent' }
+  | { status: 'incomplete'; missing: string[] }
+  | { status: 'invalid' | 'expired' | 'revoked' | 'unknown' };
+
+const responsesInput = z
+  .array(
+    z.strictObject({
+      candidateId: z.uuid(),
+      choice: z.enum(CLIENT_CHOICES),
+      feedback: z
+        .string()
+        .trim()
+        .max(FEEDBACK_MAX)
+        .nullish()
+        .transform((f) => f || null),
+    }),
+  )
+  .max(50);
 
 export type ClientSharePorts = {
   hash(token: string): string;
@@ -153,6 +189,8 @@ export type ClientSharePorts = {
   shareStoreFor(tx: Tx): ShareStore;
   /** `pack.share_opened` as the client (`{ type: 'client', id: shareId }`), last. */
   auditOpened(tx: Tx, share: PackShare): Promise<void>;
+  /** `pack.client_responded` as the client, with the share id and how many choices, last (AIV-P2-014). */
+  auditResponded(tx: Tx, share: PackShare, count: number): Promise<void>;
   now(): Date;
 };
 
@@ -187,13 +225,43 @@ export function clientShareUseCases(p: ClientSharePorts) {
     /** The client's view of the pack; each open is recorded on the share and audited. */
     async openShare(token: string): Promise<OpenedShare> {
       const opened = await scoped(token, async (tx, share) => {
-        await p.shareStoreFor(tx).markOpened(share.workspaceId, share.id, p.now());
+        const store = p.shareStoreFor(tx);
+        await store.markOpened(share.workspaceId, share.id, p.now());
+        const responses = share.respondedAt ? await store.listResponses(share.workspaceId, share.id) : [];
         await p.auditOpened(tx, share);
-        return share;
+        return { share, responses };
       });
       if (opened.status !== 'open') return opened;
-      const { id, clientName, view, sharedAt, expiresAt } = opened.value;
-      return { status: 'open', shareId: id, clientName, view, sharedAt, expiresAt };
+      const { share, responses } = opened.value;
+      const { id, clientName, view, sharedAt, expiresAt, respondedAt } = share;
+      return { status: 'open', shareId: id, clientName, view, sharedAt, expiresAt, respondedAt, responses };
+    },
+
+    /**
+     * The client's choices, once per link (AIV-P2-014): one per candidate in the shared view, with optional feedback.
+     * Stored as the client's responses on the share, never as hiring decisions: nothing moves a stage or contacts a
+     * candidate (AGENTS.md 1.5). The share's row lock makes a second send wait and then find it sent.
+     */
+    async respond(token: string, raw: unknown): Promise<RespondOutcome> {
+      const parsed = responsesInput.safeParse(raw);
+      if (!parsed.success) return { status: 'invalid' };
+      const responses = parsed.data;
+      const done = await scoped(token, async (tx, share): Promise<RespondOutcome> => {
+        if (share.respondedAt) return { status: 'already_sent' };
+        const members = share.view.members.map((m) => m.candidateId);
+        const chosen = responses.map((r) => r.candidateId);
+        const missing = members.filter((id) => !chosen.includes(id));
+        if (missing.length > 0) return { status: 'incomplete', missing };
+        // SAFETY: a choice only for a candidate the client was shown, each once.
+        if (!coversMembers(members, chosen)) return { status: 'invalid' };
+        const at = p.now();
+        const store = p.shareStoreFor(tx);
+        await store.insertResponses(share.workspaceId, share.id, responses);
+        await store.markResponded(share.workspaceId, share.id, at);
+        await p.auditResponded(tx, share, responses.length);
+        return { status: 'sent', respondedAt: at };
+      });
+      return done.status === 'open' ? done.value : done;
     },
   };
 }
