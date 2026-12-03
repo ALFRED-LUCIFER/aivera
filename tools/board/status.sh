@@ -1,9 +1,9 @@
 #!/bin/sh
-# Set Project 2 fields for issues (AGENTS.md 2.1, CLAUDE.md 6: the board Status is the source of ticket status).
+# Set board fields (MINDSMITH-AI project 1) for issues (AGENTS.md 2.1, CLAUDE.md 6: the board Status is the source of ticket status).
 # Usage: sh tools/board/status.sh <Status> <issue> [<issue>...]      Status: Todo | "In progress" | "In review" | Done
 #        FIELD="Depends on" TEXT="AIV-P1-051" sh tools/board/status.sh - <issue>...   (set a text field instead)
 set -eu
-owner=ALFRED-LUCIFER project=2 project_id=PVT_kwHOBbb8PM4BsJF9
+owner=MINDSMITH-AI project=1 project_id=PVT_kwDOFaGf9c4Buety
 status=$1; shift
 fields=$(gh project field-list $project --owner $owner --format json)
 items=$(gh project item-list $project --owner $owner --format json --limit 1000 --jq '.items[]|[.content.number,.id]|@tsv')

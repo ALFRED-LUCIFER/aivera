@@ -21,7 +21,7 @@ Credalent ranks job candidates on evidence of their work and holds their CVs, do
 
 ## 2 · How to work
 
-1. **Work from a ticket.** Every change references its key (`AIV-P1-013`) in the branch name, commit and PR. Read its Gherkin acceptance criteria and linked docs first. **Ticket status lives on GitHub:** the issue's `status:` label plus a comment (what started, what was delivered, what is pending), **and** its Project 2 board Status. Close an issue only when every scenario passes.
+1. **Work from a ticket.** Every change references its key (`AIV-P1-013`) in the branch name, commit and PR. Read its Gherkin acceptance criteria and linked docs first. **Ticket status lives on GitHub:** the issue's `status:` label plus a comment (what started, what was delivered, what is pending), **and** its board Status (MINDSMITH-AI project 1). Close an issue only when every scenario passes.
 2. **Every ticket has Gherkin acceptance criteria** (a fenced `gherkin` block: Feature, user story, concrete Scenarios). A ticket without them is not ready to build; write them first (`.claude/agents/ticket-writer.md`).
 3. **Smallest complete change: the Ponytail discipline is mandatory for writing any code** (the `ponytail` plugin, level `full`; Claude Code loads it from `.claude/settings.json`). Solve the whole ticket with the least new code. Reuse before adding; no speculative abstractions or "for later" code. Finish every part the change touches: callers, tests, docs, translations.
 4. **Read before you write.** Find every caller, test and config your change reaches. Fix root causes in shared code, not symptoms at call sites.
@@ -136,16 +136,16 @@ When a ticket depends on another ticket that is not merged yet, do not wait and 
 
 ## 8 · Where things are
 
-| Need                                       | Look in                                                                           |
-| ------------------------------------------ | --------------------------------------------------------------------------------- |
-| What to build, acceptance criteria         | GitHub issues and [Project 2](https://github.com/users/ALFRED-LUCIFER/projects/2) |
-| Who Credalent is for, principles, surfaces | [PRODUCT.md](PRODUCT.md), [`docs/00-product/`](docs/00-product/)                  |
-| Design system and screen rules             | [DESIGN.md](DESIGN.md), [`docs/01-design/`](docs/01-design/)                      |
-| Screen artboards (the spec per screen)     | [`docs/01-design/artboards/`](docs/01-design/artboards/)                          |
-| User journeys J0–J7                        | [`docs/01-design/journeys.md`](docs/01-design/journeys.md)                        |
-| Modules and how they talk                  | [`docs/02-architecture/modules.md`](docs/02-architecture/modules.md)              |
-| Decisions                                  | [`docs/adr/`](docs/adr/)                                                          |
-| Working practice, local setup              | [`docs/runbooks/`](docs/runbooks/)                                                |
+| Need                                       | Look in                                                                        |
+| ------------------------------------------ | ------------------------------------------------------------------------------ |
+| What to build, acceptance criteria         | GitHub issues and [the board](https://github.com/orgs/MINDSMITH-AI/projects/1) |
+| Who Credalent is for, principles, surfaces | [PRODUCT.md](PRODUCT.md), [`docs/00-product/`](docs/00-product/)               |
+| Design system and screen rules             | [DESIGN.md](DESIGN.md), [`docs/01-design/`](docs/01-design/)                   |
+| Screen artboards (the spec per screen)     | [`docs/01-design/artboards/`](docs/01-design/artboards/)                       |
+| User journeys J0–J7                        | [`docs/01-design/journeys.md`](docs/01-design/journeys.md)                     |
+| Modules and how they talk                  | [`docs/02-architecture/modules.md`](docs/02-architecture/modules.md)           |
+| Decisions                                  | [`docs/adr/`](docs/adr/)                                                       |
+| Working practice, local setup              | [`docs/runbooks/`](docs/runbooks/)                                             |
 
 ## 9 · Repository layout ([ADR-002](docs/adr/ADR-002-repository-layout.md))
 
