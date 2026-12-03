@@ -44,14 +44,14 @@ test('Scenario Outline: each page has its own context and suggestions', async ({
     [
       `/app/jobs/${ids.job}/candidates`,
       /^Context: Senior AI Engineer, \d+ candidates$/,
-      'Why is Sara ranked above Arjun?',
+      'Why is the first candidate ranked above the second?',
     ],
     [
       `/app/candidates/${ids.sara}?job=${ids.job}`,
       /^Context: Sara Al Qahtani, Senior AI Engineer$/,
-      'Explain her ranking with citations',
+      "Explain this candidate's ranking with citations",
     ],
-    ['/app/pool', /^Context: Talent pool$/, 'Who in the pool was a near miss on another job?'],
+    ['/app/pool', /^Context: Talent pool$/, 'Which job is furthest from a decision, and why?'],
   ] as const) {
     await page.goto(path);
     const drawer = await openDrawer(page);
@@ -102,7 +102,7 @@ test('Scenario: Asking a suggested question: the answer arrives with each citati
   await signIn(page, { email: AP });
   await page.goto(`/app/jobs/${ids.job}/candidates`);
   const drawer = await openDrawer(page);
-  await drawer.getByRole('button', { name: 'Why is Sara ranked above Arjun?' }).click();
+  await drawer.getByRole('button', { name: 'Why is the first candidate ranked above the second?' }).click();
   await expect(drawer.getByText('Sara Al Qahtani authored 412 of 460 commits in an eval harness.')).toBeVisible();
   const evidence = drawer.getByRole('link', { name: /^Sara Al Qahtani · / });
   await expect(evidence).toHaveAttribute('href', `/app/candidates/${ids.sara}?job=${ids.job}#evidence`);

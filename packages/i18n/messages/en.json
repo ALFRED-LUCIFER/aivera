@@ -3264,89 +3264,88 @@
       "desk": {
         "0": "What should I do first to close a job this week?",
         "1": "Which job is most at risk, and why?",
-        "2": "Draft a nudge to the CPO, Payments about Round 2 slots"
+        "2": "Which job has the least evidence so far?"
       },
       "inbox": {
-        "0": "Why these 20 and not the others?",
-        "1": "Who has applied to several jobs, and where do they fit best?",
-        "2": "Which applicants were already submitted to a client?"
+        "0": "Which job has the most new applications?",
+        "1": "How many new applications are waiting in all?"
       },
       "jobs": {
         "0": "Which job is furthest from a decision, and why?",
-        "1": "Draft a scoring guide for a new job from its description"
+        "1": "Which jobs still need an approved scoring guide?"
       },
       "job_new": {
-        "0": "What else does this description leave out?",
-        "1": "Which competency is hardest to prove with real work?",
-        "2": "Rewrite the job description to include the accepted suggestions"
+        "0": "Which job is furthest from a decision, and why?",
+        "1": "Which jobs still need an approved scoring guide?"
       },
       "job": {
-        "0": "Why is Sara ranked above Arjun?",
+        "0": "Why is the first candidate ranked above the second?",
         "1": "Who would move most if their claims hold?",
         "2": "Draft evidence requests for the bottom three"
       },
       "candidates": {
-        "0": "Why is Sara ranked above Arjun?",
+        "0": "Why is the first candidate ranked above the second?",
         "1": "Who would move most if their claims hold?",
         "2": "Draft evidence requests for the bottom three"
       },
       "rubric": {
-        "0": "Is any competency hard to prove with real work?",
-        "1": "Show how a weight change would move the ranking"
+        "0": "Which competency carries the most weight?",
+        "1": "Which competencies are most often still to check in interview?"
       },
       "evidence": {
-        "0": "Which competency is thinnest across the top 10?",
-        "1": "Draft requests for the gaps that matter most"
+        "0": "Which competencies are most often still to check in interview?",
+        "1": "Draft evidence requests for the bottom three"
       },
       "import": {
-        "0": "Which imported CVs link to real work?",
-        "1": "Who has applied to more than one of my jobs?"
+        "0": "Who would move most if their claims hold?",
+        "1": "Which candidates rest most on claims?"
       },
       "calibrate": {
-        "0": "Why is Rana Malik ranked #19?",
-        "1": "What would change if Product judgement were 20%?"
+        "0": "Why is the last candidate ranked where they are?",
+        "1": "Which competency carries the most weight?"
       },
       "compare": {
-        "0": "What would have to be true for Huda to rank first?",
-        "1": "Which single Round 2 question separates Sara and Arjun?"
+        "0": "What separates the first and second candidates?",
+        "1": "Who would move most if their claims hold?"
       },
       "candidate": {
-        "0": "Explain her ranking with citations",
-        "1": "Suggest Round 2 questions for her two open claims",
-        "2": "What would change her score most?"
+        "0": "Explain this candidate's ranking with citations",
+        "1": "Which of this candidate's statements are only claims?",
+        "2": "What would change this candidate's score most?"
       },
       "people": {
-        "0": "Who is active in more than one job?",
-        "1": "Which candidates are closest to a decision?"
+        "0": "What should I do first to close a job this week?",
+        "1": "Which job is most at risk, and why?",
+        "2": "Which job has the least evidence so far?"
       },
       "pool": {
-        "0": "Who in the pool was a near miss on another job?",
-        "1": "Which pool matches need the least new evidence?"
+        "0": "Which job is furthest from a decision, and why?",
+        "1": "Which jobs still need an approved scoring guide?"
       },
       "interviews": {
         "0": "Which scorecards are overdue?",
-        "1": "Prepare questions for Priya from her evidence"
+        "1": "Which interviews are not scheduled yet?"
       },
       "interview": {
-        "0": "Suggest a follow-up if he cannot say how 71% was measured",
-        "1": "Summarise his evidence in three lines"
+        "0": "Summarise this candidate's evidence in three lines",
+        "1": "Which of this candidate's statements are only claims?"
       },
       "packs": {
         "0": "Draft a two-line summary for the hiring owner",
-        "1": "What is the strongest case against advancing Arjun?"
+        "1": "What is still to check for each member?"
       },
       "pack": {
         "0": "Draft a two-line summary for the hiring owner",
-        "1": "What is the strongest case against advancing Arjun?"
+        "1": "What is still to check for each member?"
       },
       "value": {
-        "0": "Explain why interviews per hire has no actual yet",
-        "1": "Draft an evidence request for Arabic and bilingual NLP",
-        "2": "Summarise the Round 2 shortlist pack with sources"
+        "0": "What should I do first to close a job this week?",
+        "1": "Which job is most at risk, and why?",
+        "2": "Which job has the least evidence so far?"
       },
       "settings": {
-        "0": "Who can see the Senior AI Engineer job?",
-        "1": "What do candidates see from this workspace?"
+        "0": "Which job is furthest from a decision, and why?",
+        "1": "Which jobs still need an approved scoring guide?"
       }
     },
     "refused": {
@@ -3383,6 +3382,7 @@
         "nothing_to_request": "No preview for {name}: nothing of theirs rests on a claim.",
         "open_request": "No preview for {name}: an evidence request is already open."
       }
-    }
+    },
+    "tooLong": "Ask in 500 characters or fewer."
   }
 }

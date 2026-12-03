@@ -1,6 +1,6 @@
 [
   {
-    "when": "Question: Why is C1 ranked above C2?",
+    "when": "Question: Why is the first candidate ranked above the second?",
     "completion": "{\"statements\": [{\"text\": \"C1 authored 412 of 460 commits in an eval harness.\", \"citations\": [{\"sourceId\": \"S3\", \"quote\": \"authored 412 of 460 commits\"}]}, {\"text\": \"Retrieval and evaluation is weighted in the scoring guide.\", \"citations\": [{\"sourceId\": \"S1\", \"quote\": \"Retrieval and evaluation: weight\"}]}], \"refusal\": null, \"action\": null}"
   },
   {

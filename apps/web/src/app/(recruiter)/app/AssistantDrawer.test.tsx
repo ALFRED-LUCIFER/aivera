@@ -69,7 +69,12 @@ describe('Scenario Outline: Each page has its own context and suggestions', () =
       'Context: My desk, 5 jobs',
       'What should I do first to close a job this week?',
     ],
-    ['/app/inbox', line('inbox', { count: 181 }), 'Context: Inbox, 181 people', 'Why these 20 and not the others?'],
+    [
+      '/app/inbox',
+      line('inbox', { count: 181 }),
+      'Context: Inbox, 181 people',
+      'Which job has the most new applications?',
+    ],
     [
       '/app/jobs',
       line('jobs', { count: 5 }),
@@ -80,20 +85,20 @@ describe('Scenario Outline: Each page has its own context and suggestions', () =
       `/app/jobs/${JOB}/candidates`,
       line('candidates', { title: 'Senior AI Engineer', count: 64 }),
       'Context: Senior AI Engineer, 64 candidates',
-      'Why is Sara ranked above Arjun?',
+      'Why is the first candidate ranked above the second?',
     ],
     [
       `/app/candidates/${SARA}`,
       line('candidate', { title: 'Sara Al Qahtani', subtitle: 'Senior AI Engineer' }),
       'Context: Sara Al Qahtani, Senior AI Engineer',
-      'Explain her ranking with citations',
+      "Explain this candidate's ranking with citations",
     ],
-    ['/app/pool', line('pool'), 'Context: Talent pool', 'Who in the pool was a near miss on another job?'],
+    ['/app/pool', line('pool'), 'Context: Talent pool', 'Which job is furthest from a decision, and why?'],
     [
       '/app/value',
       line('value', { count: 5 }),
       'Context: Overview, 5 jobs',
-      'Explain why interviews per hire has no actual yet',
+      'What should I do first to close a job this week?',
     ],
   ])('%s', async (path, context, shown, first) => {
     pathname = path;
@@ -111,11 +116,14 @@ describe('Scenario: Asking a suggested question', () => {
     const reply = Promise.withResolvers<Answer>();
     services.askAssistant.mockImplementationOnce(() => reply.promise);
     const drawer = await open();
-    await userEvent.click(within(drawer).getByRole('button', { name: 'Why is Sara ranked above Arjun?' }));
-    expect(within(drawer).getByRole('status').textContent).toBe('Thinking…');
+    await userEvent.click(
+      within(drawer).getByRole('button', { name: 'Why is the first candidate ranked above the second?' }),
+    );
+    const thinking = within(drawer).getByText('Thinking…');
+    expect(thinking.closest('[aria-live="polite"]')).toBeTruthy();
     expect(services.askAssistant).toHaveBeenCalledWith({
       context: { page: 'candidates', jobId: JOB },
-      question: 'Why is Sara ranked above Arjun?',
+      question: 'Why is the first candidate ranked above the second?',
     });
     reply.resolve({
       status: 'answered',
@@ -138,7 +146,7 @@ describe('Scenario: Asking a suggested question', () => {
     });
     const link = await within(drawer).findByRole('link', { name: 'Sara Al Qahtani · llm-eval-harness' });
     expect(link.getAttribute('href')).toBe(`/app/candidates/${SARA}?job=${JOB}#evidence`);
-    expect(within(drawer).queryByRole('status')).toBeNull();
+    expect(within(drawer).queryByText('Thinking…')).toBeNull();
   });
 });
 
@@ -150,6 +158,17 @@ describe('Scenario: The promise is always visible', () => {
         'Answers cite the evidence they use. Any change is shown as a preview and waits for your confirmation.',
       ),
     ).toBeTruthy();
+  });
+});
+
+describe('a question over 500 characters', () => {
+  it('is refused in the drawer and never sent', async () => {
+    const drawer = await open();
+    await userEvent.click(within(drawer).getByLabelText('Ask about what is on this page'));
+    await userEvent.paste('x'.repeat(501));
+    await userEvent.keyboard('{Enter}');
+    expect(await within(drawer).findByText('Ask in 500 characters or fewer.')).toBeTruthy();
+    expect(services.askAssistant).not.toHaveBeenCalled();
   });
 });
 

@@ -70,7 +70,8 @@ export type PreviewState = {
 export type Turn = {
   id: number;
   question: string;
-  answer: Answer | 'thinking';
+  /** `too_long`: over QUESTION_MAX, refused before it is sent. */
+  answer: Answer | 'thinking' | 'too_long';
   previews: PreviewState[];
   skipped: Skipped[];
 };

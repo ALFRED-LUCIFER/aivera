@@ -1,4 +1,4 @@
-import type { ContextLine } from '@credalent/assistant';
+import { QUESTION_MAX, type ContextLine } from '@credalent/assistant';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { afterConfirm, pageContextOf, type AssistantView, type Turn } from '../domain/assistant.ts';
@@ -47,7 +47,12 @@ export function useAssistantController(services: Services = actions): AssistantV
     turns,
     onAsk(question) {
       const id = ++next.current;
-      setTurns((all) => [...all, { id, question, answer: 'thinking', previews: [], skipped: [] }]);
+      const tooLong = question.length > QUESTION_MAX;
+      setTurns((all) => [
+        ...all,
+        { id, question, answer: tooLong ? 'too_long' : 'thinking', previews: [], skipped: [] },
+      ]);
+      if (tooLong) return;
       services
         .askAssistant({ context: current(), question })
         .catch(() => ({ status: 'unavailable' }) as const)
