@@ -77,6 +77,8 @@ export const ACTIONS = [
   'evidence_request.quiet',
   // AIV-P1-042: the candidate asked, through the portal link, for what they sent to be deleted; counts, never contents.
   'evidence_request.submission_deleted',
+  // AIV-P2-099: the daily purge deleted a transcript's lines past retention; the transcript id and line count, never text.
+  'interview.transcript_purged',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

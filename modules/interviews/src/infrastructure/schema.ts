@@ -19,6 +19,7 @@ import { STATUSES } from '../domain/interview.ts';
 import { MAX_ROUNDS, ROUND_FORMATS, type RoundPlan } from '../domain/roundPlan.ts';
 import { RECOMMENDATIONS, type ScorecardDraft } from '../domain/scorecard.ts';
 import { FINDINGS, PROPOSAL_STATUSES, SUMMARY_STATUSES } from '../domain/summary.ts';
+import { LINE_TEXT_MAX, PROPOSAL_NOTES, SPEAKER_ROLES } from '../domain/transcript.ts';
 
 export const interviews = pgSchema('interviews');
 
@@ -118,7 +119,10 @@ export const meetingSummaries = interviews
       workspaceId: uuid('workspace_id').notNull(),
       interviewId: uuid('interview_id').notNull(),
       authorUserId: uuid('author_user_id').notNull(),
-      text: text().notNull(),
+      // Null for a stored transcript's analysis (AIV-P2-101), which reads `transcript_id`'s lines: the call's words stay
+      // in one place and go with its purge.
+      text: text(),
+      transcriptId: uuid('transcript_id'),
       status: text({ enum: SUMMARY_STATUSES }).notNull(),
       unusual: boolean().notNull(),
       promptVersion: text('prompt_version'),
@@ -140,6 +144,7 @@ export const meetingSummaries = interviews
         sql`${t.status} in ('analysing', 'waiting', 'failed', 'refused', 'proposed', 'applied', 'filled', 'declined')`,
       ),
       check('meeting_summaries_text_check', sql`char_length(${t.text}) between 1 and 60000`),
+      check('meeting_summaries_source_check', sql`(${t.text} is null) <> (${t.transcriptId} is null)`),
       tenantPolicy('meeting_summaries_tenant_isolation', t.workspaceId),
     ],
   )
@@ -159,6 +164,9 @@ export const summaryProposals = interviews
       excerptStart: integer('excerpt_start'),
       excerptEnd: integer('excerpt_end'),
       reason: text(),
+      // A stored transcript's excerpt: its line's offset into the call, and why a finding was dropped (AIV-P2-101).
+      excerptAtMs: integer('excerpt_at_ms'),
+      note: text({ enum: PROPOSAL_NOTES }),
       proposedStrength: text('proposed_strength', { enum: ['claim', 'medium'] }),
       status: text({ enum: PROPOSAL_STATUSES }).notNull(),
     },
@@ -176,6 +184,11 @@ export const summaryProposals = interviews
         sql`${t.finding} in ('not_mentioned', 'not_shown', 'partly_shown', 'clearly_shown', 'strongly_shown')`,
       ),
       check('summary_proposals_status_check', sql`${t.status} in ('proposed', 'applied', 'declined')`),
+      // Must list exactly PROPOSAL_NOTES (domain/transcript.ts); a dropped finding fills nothing.
+      check(
+        'summary_proposals_note_check',
+        sql`${t.note} in ('led_by_interviewer', 'unclear') and ${t.finding} = 'not_mentioned' or ${t.note} is null`,
+      ),
       // SAFETY: never Strong: a summary is the interviewer's word (AGENTS.md 1.6).
       check('summary_proposals_strength_check', sql`${t.proposedStrength} in ('claim', 'medium')`),
       // A finding about the summary cites its excerpt; one the summary does not cover has none.
@@ -208,6 +221,96 @@ export const roundPlans = interviews
         sql`jsonb_typeof(${t.rounds}) = 'array' and jsonb_array_length(${t.rounds}) between 1 and ${sql.raw(String(MAX_ROUNDS))}`,
       ),
       tenantPolicy('round_plans_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// The candidate's consent answers for an interview (AIV-P1-200), append-only: the newest one at a time is the answer
+// in force. AIV-P2-099 reads `transcription`; the candidate's page that writes the rows, and its audit, are AIV-P1-200's.
+export const candidateConsents = interviews
+  .table(
+    'candidate_consents',
+    {
+      id: uuid().primaryKey(),
+      workspaceId: uuid('workspace_id').notNull(),
+      interviewId: uuid('interview_id').notNull(),
+      transcription: boolean().notNull(),
+      challenges: boolean().notNull(),
+      extraTime: boolean('extra_time').notNull(),
+      wordingVersion: text('wording_version').notNull(),
+      answeredAt: timestamp('answered_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      index('candidate_consents_interview_idx').on(t.workspaceId, t.interviewId, t.answeredAt),
+      foreignKey({
+        name: 'candidate_consents_interview_fk',
+        columns: [t.workspaceId, t.interviewId],
+        foreignColumns: [interview.workspaceId, interview.id],
+      }).onDelete('cascade'),
+      tenantPolicy('candidate_consents_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// A call transcript kept by speaker (AIV-P2-099). The row outlives its lines: the daily purge deletes the lines past
+// `purge_after` and sets `purged_at`, so the interview still reads "Transcript deleted after 30 days".
+export const transcripts = interviews
+  .table(
+    'transcripts',
+    {
+      id: uuid().primaryKey(),
+      workspaceId: uuid('workspace_id').notNull(),
+      interviewId: uuid('interview_id').notNull(),
+      source: text({ enum: ['upload', 'teams'] }).notNull(),
+      createdBy: uuid('created_by').notNull(),
+      // From the injected clock (AGENTS.md 3.9).
+      createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+      purgeAfter: timestamp('purge_after', { withTimezone: true }).notNull(),
+      purgedAt: timestamp('purged_at', { withTimezone: true }),
+    },
+    (t) => [
+      unique('transcripts_workspace_id_key').on(t.workspaceId, t.id),
+      index('transcripts_interview_idx').on(t.workspaceId, t.interviewId, t.createdAt),
+      index('transcripts_purge_idx')
+        .on(t.workspaceId, t.purgeAfter)
+        .where(sql`${t.purgedAt} is null`),
+      foreignKey({
+        name: 'transcripts_interview_fk',
+        columns: [t.workspaceId, t.interviewId],
+        foreignColumns: [interview.workspaceId, interview.id],
+      }).onDelete('cascade'),
+      check('transcripts_source_check', sql`${t.source} in ('upload', 'teams')`),
+      tenantPolicy('transcripts_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// One line of a transcript: the speaker's role, never their name, and the line's offsets into the call. `text` is
+// candidate personal data: database only, never logged, sent in an event or copied to the audit log (AGENTS.md 1.2).
+export const transcriptLines = interviews
+  .table(
+    'transcript_lines',
+    {
+      transcriptId: uuid('transcript_id').notNull(),
+      sequence: integer().notNull(),
+      workspaceId: uuid('workspace_id').notNull(),
+      role: text({ enum: SPEAKER_ROLES }).notNull(),
+      startMs: integer('start_ms').notNull(),
+      endMs: integer('end_ms').notNull(),
+      text: text().notNull(),
+    },
+    (t) => [
+      primaryKey({ columns: [t.transcriptId, t.sequence] }),
+      foreignKey({
+        name: 'transcript_lines_transcript_fk',
+        columns: [t.workspaceId, t.transcriptId],
+        foreignColumns: [transcripts.workspaceId, transcripts.id],
+      }).onDelete('cascade'),
+      // Must list exactly SPEAKER_ROLES and match LINE_TEXT_MAX (domain/transcript.ts); changing either needs a migration.
+      check('transcript_lines_role_check', sql`${t.role} in ('candidate', 'interviewer', 'other', 'unclear')`),
+      check('transcript_lines_text_check', sql`char_length(${t.text}) between 1 and ${sql.raw(String(LINE_TEXT_MAX))}`),
+      check('transcript_lines_offsets_check', sql`${t.startMs} >= 0 and ${t.endMs} >= ${t.startMs}`),
+      tenantPolicy('transcript_lines_tenant_isolation', t.workspaceId),
     ],
   )
   .enableRLS();

@@ -77,6 +77,8 @@ export const summaryInput = z.object({
   competencies: z
     .array(z.object({ id: z.string().min(1), name: z.string().min(1), meaning: z.string().min(1) }))
     .min(1),
+  /** A transcript stored by speaker, sent as numbered lines (AIV-P2-101 part B). */
+  transcript: z.boolean().default(false),
 });
 
 /** The catalogue version 1 snapshot committed with AIV-P2-043, which the jobs migration 0012 seeds (ADR-013 point 9). */
@@ -341,7 +343,11 @@ export const runners: Record<string, Runner> = {
   // sends them; the case's second person is its interviewer.
   'interviews.mapSummary': (ai, golden, workspaceId) =>
     ai.generateStructured({
-      ...mapSummaryRequest(summaryInput.parse(golden.input).competencies, golden.sources),
+      ...mapSummaryRequest(
+        summaryInput.parse(golden.input).competencies,
+        golden.sources,
+        summaryInput.parse(golden.input).transcript,
+      ),
       workspaceId,
       identifiers: { ...identifiersOf(golden), others: golden.people.slice(1) },
     }),
@@ -381,7 +387,8 @@ export const liveTaskTokenCap: Record<string, number> = {
   'evidence.firstPass': 25_000, // 19,626 (AIV-P1-020, one run)
   'evidence.mapToCompetency': 45_000, // 34,598 (AIV-P1-155, 20 cases)
   'evidence.parseCv': 30_000, // 23,133 (AIV-P1-155)
-  'interviews.mapSummary': 35_000, // 25,485 (AIV-P2-101: four transcript cases added)
+  // 71,373 and 90,703 on two live runs of all 15 cases, the 4 stored-transcript ones with Priya's hour-long call (AIV-P2-101)
+  'interviews.mapSummary': 130_000,
   'jobs.detectDomain': 40_000, // 31,068
   'jobs.draftCompetencies': 135_000, // 106,894
   'evals.judge': 30_000, // 20,514

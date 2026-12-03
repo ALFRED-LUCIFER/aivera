@@ -428,6 +428,14 @@ async function seed(
       values (${summaryId}, gen_random_uuid(), ${workspaceId}, 'not_mentioned', 'proposed')`);
     await ctx.tx.execute(sql`insert into interviews.inbox (consumer, message_id, workspace_id, handled_at)
       values ('interviews.summary.analyse', gen_random_uuid(), ${workspaceId}, now())`);
+    // The candidate's consent to transcription and a transcript kept by speaker (interviews.candidate_consents,
+    // .transcripts and .transcript_lines, AIV-P2-099), the consent as AIV-P1-200 writes it, the rest through the module.
+    await ctx.tx.execute(sql`insert into interviews.candidate_consents
+      (id, workspace_id, interview_id, transcription, challenges, extra_time, wording_version, answered_at)
+      values (gen_random_uuid(), ${workspaceId}, ${interviewId}, true, false, false, 'interview-consent@1', ${new Date(NOW.getTime() - 86_400_000).toISOString()})`);
+    await interviews.storeTranscript(ctx, interviewId, [
+      { role: 'candidate', startMs: 0, endMs: 1000, text: 'Synthetic line.' },
+    ]);
     // A team note on the person for a job (candidates.note, AIV-P1-208), written as the module stores it.
     await ctx.tx
       .execute(sql`insert into candidates.note (id, workspace_id, candidate_id, job_id, author_user_id, body, created_at)
@@ -907,6 +915,7 @@ describe("Scenario: The app role cannot read or write another workspace's rows, 
         name === 'assessment.result' ||
         name === 'assessment.interview_change' ||
         name === 'assessment.first_pass' ||
+        name === 'interviews.candidate_consents' ||
         name.startsWith('decisions.') ||
         name.endsWith('.outbox');
       expect(noUpdate ? [0, '42501'] : [0], name).toContain(updated);

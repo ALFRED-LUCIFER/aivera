@@ -98,11 +98,12 @@ const { DecisionsRecordedV1, PackMembersAddedV1, PackReadyV1 } = await import('@
 const { createPackSummaryHandlers, PACK_SUMMARY_QUEUE, readDecisionsAsSystem } =
   await import('@credalent/decisions/composition');
 const { InterviewCompletedV1, InterviewScheduledV1, MeetingSummarySubmittedV1 } = await import('@credalent/interviews');
-const { createSummaryHandlers, SUMMARY_QUEUE } = await import('@credalent/interviews/composition');
+const { createSummaryHandlers, createTranscriptPurgeJob, SUMMARY_QUEUE } =
+  await import('@credalent/interviews/composition');
 const { ApplicationReceivedV1, SheetImportRequestedV1 } = await import('@credalent/intake');
 const { createApplicationReads, createDecisionStageHandler, createSheetImportHandler, readApplicationSourceAsSystem } =
   await import('@credalent/intake/composition');
-const { createAiTokenBudget } = await import('@credalent/workspaces/composition');
+const { createAiTokenBudget, createWorkspaceDirectory } = await import('@credalent/workspaces/composition');
 const { CatalogueEvalRequestedV1, JobPublishedV1, JobUnpublishedV1, RubricApprovedV1 } =
   await import('@credalent/jobs');
 const { CATALOGUE_EVAL_QUEUE, createApprovedRubricReads, createCatalogueEvalHandler } =
@@ -532,12 +533,35 @@ const relayOnce = createRelay({
   signal: stop.signal,
 });
 
+// The daily purge of transcript lines past retention (AIV-P2-099), on the worker's one replica (worker.bicep).
+const purgeTranscripts = systemConsumer(
+  'purge transcripts past retention: every workspace in its own transaction, under its RLS',
+  createTranscriptPurgeJob({
+    db: appDb,
+    audit: createAudit(appDb, now),
+    workspaceIds: async () => (await createWorkspaceDirectory(appDb).listStatuses()).map((w) => w.id),
+    now,
+  }),
+);
+const PURGE_EVERY_MS = 24 * 60 * 60_000;
+let purgedAt = 0;
+
 log.info('worker started');
 while (!stop.signal.aborted) {
   try {
     await relayOnce();
   } catch (error) {
     log.error({ err: error }, 'outbox relay pass failed');
+  }
+  // On start, then once a day. Idempotent, so a restart that runs it again purges nothing new.
+  if (Date.now() - purgedAt >= PURGE_EVERY_MS) {
+    purgedAt = Date.now();
+    try {
+      // Counts only, never a transcript's text (AGENTS.md 1.2).
+      log.info(await purgeTranscripts(), 'transcripts past retention purged');
+    } catch (error) {
+      log.error({ 'error.type': error instanceof Error ? error.name : 'unknown' }, 'transcript purge failed');
+    }
   }
   // One pass a second keeps an event's send within the 5 seconds of AIV-P0-014.
   await sleep(1000, undefined, { signal: stop.signal }).catch(() => undefined);

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Interview } from '../domain/interview.ts';
 import type { ScorecardDraft } from '../domain/scorecard.ts';
 import type { MeetingSummary, Proposal } from '../domain/summary.ts';
+import { renderTranscript, type Transcript, type TranscriptLine } from '../domain/transcript.ts';
 import {
   analyseSummary,
   summaryUseCases,
@@ -12,6 +13,7 @@ import {
   type SummaryPorts,
   type SummaryStore,
 } from './summary.ts';
+import type { TranscriptStore } from './transcripts.ts';
 
 // AIV-P1-115, AIV-P2-097: the meeting-summary use cases over faked ports; the database scenarios are in
 // tests/integration/src/meeting-summary.test.ts. Synthetic cast and opaque ids only.
@@ -87,6 +89,13 @@ function setup(interview = INTERVIEW) {
       for (const p of proposals.get(summaryId) ?? []) if (ids.includes(p.competencyId) !== others) p.status = status;
     },
   };
+  // One stored transcript (AIV-P2-099) for the transcript analysis (AIV-P2-101 part B).
+  const transcript = { stored: null as (Transcript & { lines: TranscriptLine[] }) | null };
+  const transcripts = {
+    latest: async () => transcript.stored,
+    find: async () => transcript.stored,
+    lines: async () => transcript.stored?.lines ?? [],
+  } as unknown as TranscriptStore;
   const drafts: { draft: ScorecardDraft | null } = { draft: null };
   let next = 70;
   const clock = { now: NOW };
@@ -100,10 +109,14 @@ function setup(interview = INTERVIEW) {
       },
     }),
     summariesFor: () => store,
+    transcriptsFor: () => transcripts,
     rubric: async () => RUBRIC,
     unusualSpans: () => [],
     now: () => clock.now,
-  } as unknown as Pick<SummaryPorts, 'storeFor' | 'summariesFor' | 'rubric' | 'unusualSpans' | 'now'>;
+  } as unknown as Pick<
+    SummaryPorts,
+    'storeFor' | 'summariesFor' | 'transcriptsFor' | 'rubric' | 'unusualSpans' | 'now'
+  >;
   const decisions = {
     latestAssessment: vi.fn<DecisionPorts['latestAssessment']>(async () => ({ id: id(90) })),
     previewScoreChange: vi.fn<DecisionPorts['previewScoreChange']>(async () => PREVIEW),
@@ -158,6 +171,7 @@ function setup(interview = INTERVIEW) {
     analyse,
     clock,
     store,
+    transcript,
     drafts,
   };
 }
@@ -211,6 +225,7 @@ describe('Scenario: Analysing a summary proposes a change and applies nothing', 
         { id: 'C2', name: 'Cost and reliability', meaning: 'Latency and cost numbers.' },
       ],
       text: TEXT,
+      transcript: false,
       identifiers: {
         names: ['Daniel Novak'],
         emails: ['daniel@example.com'],
@@ -537,5 +552,115 @@ describe('previewScorecardRatings', () => {
       'One rating per competency',
     );
     await expect(s.useCases.previewScorecardRatings(lina, INTERVIEW.id, [])).rejects.toThrow();
+  });
+});
+
+// AIV-P2-101 part B: a transcript stored by speaker, analysed by line. Rami Panel interviews Daniel Novak.
+describe('analysing a stored transcript', () => {
+  const LINES: TranscriptLine[] = [
+    { role: 'interviewer', startMs: 853_000, endMs: 856_000, text: 'Did you build the 200-question evaluation set?' },
+    {
+      role: 'candidate',
+      startMs: 857_000,
+      endMs: 862_000,
+      text: 'I built a 200-question set and graded it with two reviewers',
+    },
+    {
+      role: 'interviewer',
+      startMs: 1_500_000,
+      endMs: 1_503_000,
+      text: 'So you also owned the cost dashboards, right?',
+    },
+    { role: 'candidate', startMs: 1_504_000, endMs: 1_505_000, text: 'Right.' },
+  ];
+  const { text } = renderTranscript(LINES);
+  const cite = (quote: string, at = text.indexOf(quote)) => ({ quote, start: at, end: at + quote.length });
+  const ANSWER = 'I built a 200-question set and graded it with two reviewers';
+
+  async function analysed(findings: { competencyId: string; quote: string; at?: number }[]) {
+    const s = setup();
+    s.transcript.stored = {
+      id: id(80),
+      workspaceId: 'w1',
+      interviewId: INTERVIEW.id,
+      source: 'upload',
+      createdBy: LINA,
+      createdAt: NOW,
+      purgeAfter: NOW,
+      purgedAt: null,
+      lines: LINES,
+    };
+    s.analysis.mapSummary.mockResolvedValueOnce({
+      promptVersion: 'interviews.mapSummary@7',
+      answer: {
+        findings: findings.map(({ competencyId, quote, at }) => ({
+          competencyId,
+          finding: 'clearly_shown' as const,
+          reason: 'What the line says.',
+          citations: [cite(quote, at)],
+        })),
+      },
+    });
+    const { summaryId } = await s.useCases.submitTranscriptSummary(ctxAs('interviewer', LINA), INTERVIEW.id);
+    expect(s.summaries.at(-1)).toMatchObject({ text: null, transcriptId: id(80) });
+    await s.analyse(summaryId);
+    return { s, summaryId, sent: s.analysis.mapSummary.mock.calls[0]?.[0] };
+  }
+
+  it('sends numbered lines with times and roles, never a speaker name, as a transcript', async () => {
+    const { sent } = await analysed([]);
+    expect(sent?.transcript).toBe(true);
+    expect(sent?.text.split('\n')[1]).toBe(`L2 [14:17] [CANDIDATE]: ${ANSWER}`);
+  });
+
+  it("a candidate's answer fills with its time: 14:17 · “…”, and only filling writes the draft", async () => {
+    const { s, summaryId } = await analysed([{ competencyId: 'C1', quote: ANSWER }]);
+    const [retrieval] = await s.store.proposals('w1', summaryId);
+    expect(retrieval).toMatchObject({ finding: 'clearly_shown', excerpt: ANSWER, excerptAtMs: 857_000, note: null });
+    await s.useCases.fillScorecardFromSummary(ctxAs('interviewer', LINA), summaryId, [RETRIEVAL]);
+    expect(s.calls).toContain('draft');
+  });
+
+  // SAFETY: mutation check: `isQuestion` always false in transcriptVerdict -> both rows failed (clearly_shown, no note)
+  it.each([
+    ["the interviewer's question", 'Did you build the 200-question evaluation set?'],
+    ['"Right." to a leading question', 'Right.'],
+  ])('%s earns nothing: "Answer led by the interviewer · not counted"', async (_case, quote) => {
+    const { s, summaryId } = await analysed([{ competencyId: 'C2', quote }]);
+    const cost = (await s.store.proposals('w1', summaryId)).find((p) => p.competencyId === COST);
+    expect(cost).toMatchObject({ finding: 'not_mentioned', excerpt: null, note: 'led_by_interviewer' });
+    expect(cost?.proposedStrength).toBeNull();
+  });
+
+  it('a quote across two lines, or holding a label, fills nothing', async () => {
+    const label = `[14:17] [CANDIDATE]: ${ANSWER.slice(0, 10)}`;
+    const { s, summaryId } = await analysed([{ competencyId: 'C1', quote: label }]);
+    expect((await s.store.proposals('w1', summaryId))[0]).toMatchObject({ finding: 'not_mentioned', note: null });
+  });
+
+  it('a purged transcript cannot be analysed: "Transcript deleted after 30 days"', async () => {
+    const s = setup();
+    s.transcript.stored = {
+      id: id(80),
+      workspaceId: 'w1',
+      interviewId: INTERVIEW.id,
+      source: 'upload',
+      createdBy: LINA,
+      createdAt: NOW,
+      purgeAfter: NOW,
+      purgedAt: NOW,
+      lines: [],
+    };
+    await expect(s.useCases.submitTranscriptSummary(ctxAs('interviewer', LINA), INTERVIEW.id)).rejects.toMatchObject({
+      code: 'transcript_purged',
+      message: 'Transcript deleted after 30 days',
+    });
+  });
+
+  it('a recruiter, who reads no transcript, cannot have it analysed', async () => {
+    const s = setup();
+    await expect(s.useCases.submitTranscriptSummary(ctxAs('recruiter'), INTERVIEW.id)).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
   });
 });

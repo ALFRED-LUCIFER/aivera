@@ -27,8 +27,10 @@ import {
   type SummaryFinding,
   type SummaryStatus,
 } from '../domain/summary.ts';
+import { renderTranscript, transcriptVerdict, type ProposalNote } from '../domain/transcript.ts';
 import { refusedByAssessment } from './decision.ts';
 import { draftOpen, holdsScorecard, scorecardHolder, type Ports } from './interviews.ts';
+import type { TranscriptStore } from './transcripts.ts';
 
 /** The summaries store over one workspace-scoped transaction. Every method filters by `workspaceId`. */
 export type SummaryStore = {
@@ -72,6 +74,7 @@ export type SummaryPorts = Pick<
   'storeFor' | 'authorize' | 'jobResource' | 'isSyntheticWorkspace' | 'newId' | 'now'
 > & {
   summariesFor(tx: Tx): SummaryStore;
+  transcriptsFor(tx: Tx): TranscriptStore;
   /** The job's approved rubric version with what each competency means (the jobs module's unauthorised read). */
   rubric(
     tx: Tx,
@@ -156,6 +159,39 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
   // 2026, AIV-P2-106); a hiring owner who is not its interviewer, and any other interviewer, is refused.
   const summaryHolder = (ctx: WorkspaceContext, interviewId: string) => scorecardHolder(ports, ctx, interviewId, true);
 
+  const unusual = (text: string) => ports.unusualSpans(text).length > 0;
+
+  /** Stores the summary to analyse and writes `MeetingSummarySubmitted.v1`: a pasted text, or a stored transcript. */
+  async function submit(
+    ctx: WorkspaceContext,
+    interviewId: string,
+    source: Pick<MeetingSummary, 'text' | 'transcriptId' | 'unusual'>,
+  ): Promise<{ summaryId: string }> {
+    const interview = await summaryHolder(ctx, interviewId);
+    draftOpen(interview);
+    if (!held(interview, now())) throw new InterviewError('interview_not_held');
+    const store = summariesFor(ctx.tx);
+    const earlier = await store.latest(ctx.workspaceId, interviewId);
+    if (earlier && PENDING.includes(shownStatus(earlier, now()))) throw new InterviewError('summary_pending');
+    // A stalled analysis ends here, so its message, should it ever run, finds it no longer analysing and stores nothing.
+    // One that landed since it was read has proposals waiting: this summary waits for them too.
+    if (earlier?.status === 'analysing' && !(await store.move(ctx.workspaceId, earlier.id, ['analysing'], 'failed')))
+      throw new InterviewError('summary_pending');
+    const summary: MeetingSummary = {
+      id: ports.newId(),
+      workspaceId: ctx.workspaceId,
+      interviewId,
+      authorUserId: ctx.userId,
+      ...source,
+      status: 'analysing',
+      promptVersion: null,
+      createdAt: now(),
+    };
+    await store.insert(summary);
+    await ports.publishSubmitted(ctx.tx, summary);
+    return { summaryId: summary.id };
+  }
+
   async function proposed(ctx: WorkspaceContext, summaryId: string) {
     const summary = await summariesFor(ctx.tx).find(ctx.workspaceId, summaryId);
     if (!summary) throw new InterviewError('summary_not_found');
@@ -189,30 +225,18 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
     ): Promise<{ summaryId: string }> {
       const text = summaryTextSchema.safeParse(raw);
       if (!text.success) throw new InterviewError(text.error.issues[0]?.message as InterviewErrorCode);
-      const interview = await summaryHolder(ctx, interviewId);
-      draftOpen(interview);
-      if (!held(interview, now())) throw new InterviewError('interview_not_held');
-      const store = summariesFor(ctx.tx);
-      const earlier = await store.latest(ctx.workspaceId, interviewId);
-      if (earlier && PENDING.includes(shownStatus(earlier, now()))) throw new InterviewError('summary_pending');
-      // A stalled analysis ends here, so its message, should it ever run, finds it no longer analysing and stores nothing.
-      // One that landed since it was read has proposals waiting: this summary waits for them too.
-      if (earlier?.status === 'analysing' && !(await store.move(ctx.workspaceId, earlier.id, ['analysing'], 'failed')))
-        throw new InterviewError('summary_pending');
-      const summary: MeetingSummary = {
-        id: ports.newId(),
-        workspaceId: ctx.workspaceId,
-        interviewId,
-        authorUserId: ctx.userId,
-        text: text.data,
-        status: 'analysing',
-        unusual: ports.unusualSpans(text.data).length > 0,
-        promptVersion: null,
-        createdAt: now(),
-      };
-      await store.insert(summary);
-      await ports.publishSubmitted(ctx.tx, summary);
-      return { summaryId: summary.id };
+      return submit(ctx, interviewId, { text: text.data, transcriptId: null, unusual: unusual(text.data) });
+    },
+
+    async submitTranscriptSummary(ctx: WorkspaceContext, interviewId: string): Promise<{ summaryId: string }> {
+      // SAFETY: who may read the transcript asks for its analysis: its interviewer or an admin, never a recruiter.
+      await scorecardHolder(ports, ctx, interviewId);
+      const transcripts = ports.transcriptsFor(ctx.tx);
+      const transcript = await transcripts.latest(ctx.workspaceId, interviewId);
+      if (!transcript) throw new InterviewError('transcript_not_found');
+      if (transcript.purgedAt) throw new InterviewError('transcript_purged');
+      const { text } = renderTranscript(await transcripts.lines(ctx.workspaceId, transcript.id));
+      return submit(ctx, interviewId, { text: null, transcriptId: transcript.id, unusual: unusual(text) });
     },
 
     async getMeetingSummary(
@@ -274,7 +298,7 @@ export function summaryUseCases(ports: SummaryPorts & DecisionPorts) {
         const rating = proposal && ratingOf(proposal.finding);
         if (!rating || !proposal.excerpt || !interview.competencyIds.includes(competencyId))
           throw new InterviewError('proposal_not_found');
-        return { competencyId, rating, note: fillNote(proposal.excerpt) };
+        return { competencyId, rating, note: fillNote(proposal.excerpt, proposal.excerptAtMs) };
       });
       const store = summariesFor(ctx.tx);
       // Decided once: a second fill, or a decline racing this one, finds the summary no longer `proposed`.
@@ -314,7 +338,10 @@ type MapSummaryAnswer = {
   }[];
 };
 
-export type AnalysisPorts = Pick<SummaryPorts, 'storeFor' | 'summariesFor' | 'rubric' | 'unusualSpans' | 'now'> & {
+export type AnalysisPorts = Pick<
+  SummaryPorts,
+  'storeFor' | 'summariesFor' | 'transcriptsFor' | 'rubric' | 'unusualSpans' | 'now'
+> & {
   /**
    * `interviews.mapSummary` through `@credalent/ai`, which replaces the identifiers, wraps the summary as an untrusted
    * source, charges the budget and checks every excerpt is the summary's own words. `budget_exceeded` when the
@@ -325,6 +352,8 @@ export type AnalysisPorts = Pick<SummaryPorts, 'storeFor' | 'summariesFor' | 'ru
     workspaceId: string;
     competencies: { id: string; name: string; meaning: string }[];
     text: string;
+    /** A stored transcript's numbered lines (`renderTranscript`), not a pasted text (AIV-P2-101). */
+    transcript: boolean;
     identifiers: { names: string[]; emails: string[]; phones: string[]; others: string[] };
   }): Promise<{ promptVersion: string; answer: MapSummaryAnswer } | 'budget_exceeded' | 'failed' | 'refused'>;
   /** The candidate's name, emails and phones (the candidates module's record), or null when there is no such person. */
@@ -358,13 +387,21 @@ export async function analyseSummary(ports: AnalysisPorts, tx: Tx, workspaceId: 
   // read (apps/web loadScorecard); read by version when the jobs contract offers it.
   const tested = interview.competencyIds.flatMap((id) => rubric?.competencies.find((c) => c.id === id) ?? []);
   if (!candidate || rubric?.id !== interview.rubricVersionId || tested.length === 0) return void (await end('failed'));
+  // A stored transcript is read by line; one purged since it was submitted cannot be analysed (AIV-P2-101).
+  const transcripts = ports.transcriptsFor(tx);
+  const stored = summary.transcriptId ? await transcripts.find(workspaceId, summary.transcriptId) : null;
+  const lines = stored && !stored.purgedAt ? await transcripts.lines(workspaceId, stored.id) : [];
+  const rendered = summary.transcriptId ? renderTranscript(lines) : null;
+  const text = rendered?.text ?? summary.text ?? '';
+  if (!text) return void (await end('failed'));
   // Labels, so no opaque id reaches the model.
   const labelled = tested.map((c, i) => ({ id: `C${i + 1}`, name: c.name, meaning: c.evidenceExpected, real: c.id }));
   const others = await Promise.all([interview.interviewerUserId, summary.authorUserId].map(ports.memberName));
   const result = await ports.mapSummary({
     workspaceId,
     competencies: labelled.map(({ real: _id, ...listed }) => listed),
-    text: summary.text,
+    text,
+    transcript: rendered !== null,
     identifiers: { ...candidate, others: others.filter((name) => name !== null) },
   });
   if (result === 'failed' || result === 'refused') return void (await end(result));
@@ -372,12 +409,19 @@ export async function analyseSummary(ports: AnalysisPorts, tx: Tx, workspaceId: 
     await end('waiting');
     return ports.retryAt(workspaceId, { summaryId, interviewId: interview.id }, budgetResetAt(ports.now()));
   }
+  const notes = new Map<string, ProposalNote>();
   const findings = result.answer.findings.flatMap((f): SummaryFinding[] => {
     const real = labelled.find((c) => c.id === f.competencyId)?.real;
     const [excerpt] = f.citations;
-    return real && excerpt ? [{ competencyId: real, finding: f.finding, reason: f.reason, excerpt }] : [];
+    if (!real || !excerpt) return [];
+    if (!rendered) return [{ competencyId: real, finding: f.finding, reason: f.reason, excerpt }];
+    const judged = transcriptVerdict(lines, rendered.words, excerpt);
+    if (judged.verdict === 'kept')
+      return [{ competencyId: real, finding: f.finding, reason: f.reason, excerpt, atMs: judged.atMs }];
+    if (judged.verdict !== 'dropped') notes.set(real, judged.verdict);
+    return [];
   });
-  const proposals = toProposals(interview.competencyIds, findings, ports.unusualSpans(summary.text));
+  const proposals = toProposals(interview.competencyIds, findings, ports.unusualSpans(text), notes);
   // Claimed first: a second analysis in flight finds the summary no longer waiting and stores nothing.
   if (await end('proposed', result.promptVersion)) await store.insertProposals(workspaceId, summaryId, proposals);
 }
