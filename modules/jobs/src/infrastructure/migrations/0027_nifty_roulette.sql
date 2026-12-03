@@ -1,1 +1,0 @@
-ALTER TABLE "jobs"."job" ALTER COLUMN "stage_changed_at" SET NOT NULL;
