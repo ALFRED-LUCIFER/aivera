@@ -170,7 +170,12 @@ async function stored() {
         links: await n(sql`select count(*)::int as n from decisions.pack_share`),
         audited: await n(sql`select count(*)::int as n from audit.entry where action = 'pack.shared'`),
         emails: await n(sql`select count(*)::int as n from notifications.message where template = 'pack-shared'`),
-        messages: await n(sql`select count(*)::int as n from notifications.message`),
+        messages: await n(
+          sql`select count(*)::int as n from notifications.message where template <> 'client-responded'`,
+        ),
+        responded: await n(
+          sql`select count(*)::int as n from notifications.message where template = 'client-responded'`,
+        ),
       };
     });
   } finally {
@@ -225,6 +230,7 @@ test('Scenario: Send the link: the email preview reads "Not sent yet"; Send link
     audited: before.audited + 1,
     emails: before.emails + 1,
     messages: before.messages + 1,
+    responded: before.responded,
   });
 });
 
@@ -294,7 +300,9 @@ test('Scenarios: Every candidate needs a choice, Send decisions, One submission 
     page.getByText('Sent. Your recruiter has your decisions and will arrange the Round 2 interviews.'),
   ).toBeVisible();
   const after = await stored();
+  // No message to any candidate; one email to the recruiter who shared the link (AIV-P2-015).
   expect(after.messages).toBe(before.messages);
+  expect(after.responded).toBe(before.responded + 1);
   // Opened again: read-only, with the date sent.
   await page.reload();
   await expect(page.getByText(/^Sent on \d{1,2} \w{3} \d{4}$/)).toBeVisible();
@@ -302,6 +310,19 @@ test('Scenarios: Every candidate needs a choice, Send decisions, One submission 
   await expect(group('Arjun Menon').getByRole('radio', { name: 'Hold' })).toBeDisabled();
   await expect(send).toHaveCount(0);
   await context.close();
+});
+
+// AIV-P2-015, the J3 step "after the client sends, the recruiter sees the desk item".
+test('Scenarios: Desk, and Pack shows the client view: the recruiter sees what the client chose', async ({ page }) => {
+  await signIn(page, { email: recruiter });
+  await page.goto('/app');
+  await expect(page.getByText('Client decisions received: Senior AI Engineer')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Open the Senior AI Engineer decision pack' }).first().click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Round 2 shortlist: Senior AI Engineer' })).toBeVisible();
+  await expect(page.getByText('Client said: Interview').first()).toBeVisible();
+  await expect(page.getByText('Client said: Hold')).toBeVisible();
+  await expect(page.getByText('Arjun: ask about on-call')).toBeVisible();
 });
 
 test('Scenario: Accessible and usable on a phone: no horizontal scroll at 375 px, axe clean in light and dark', async ({

@@ -195,6 +195,15 @@ export function shareStore(tx: Tx): ShareStore {
     async insertResponses(workspaceId, shareId, responses) {
       await tx.insert(clientResponse).values(responses.map((r) => ({ workspaceId, shareId, ...r })));
     },
+    async listSharedBy(workspaceId, userId) {
+      const rows = await tx
+        .select({ share: packShare, jobId: pack.jobId })
+        .from(packShare)
+        .innerJoin(pack, and(eq(pack.workspaceId, packShare.workspaceId), eq(pack.id, packShare.packId)))
+        .where(and(eq(packShare.workspaceId, workspaceId), eq(packShare.sharedBy, userId)))
+        .orderBy(desc(packShare.sharedAt), desc(packShare.id));
+      return rows.map((r) => ({ ...r.share, jobId: r.jobId }));
+    },
     listResponses(workspaceId, shareId) {
       return tx
         .select({

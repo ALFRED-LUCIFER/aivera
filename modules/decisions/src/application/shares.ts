@@ -30,6 +30,8 @@ export type ShareStore = {
   insertResponses(workspaceId: string, shareId: string, responses: ClientResponse[]): Promise<void>;
   /** In no particular order. */
   listResponses(workspaceId: string, shareId: string): Promise<ClientResponse[]>;
+  /** The links `userId` made, newest first, each with its pack's job (AIV-P2-015). */
+  listSharedBy(workspaceId: string, userId: string): Promise<(PackShare & { jobId: string })[]>;
 };
 
 export type SharePorts = Pick<PackPorts, 'storeFor' | 'authorize' | 'job' | 'newId' | 'now'> & {
@@ -58,7 +60,17 @@ export type ShareInput = z.input<typeof shareInputSchema>;
 export type ShareSummary = Pick<
   PackShare,
   'id' | 'clientName' | 'clientEmail' | 'sharedAt' | 'expiresAt' | 'revokedAt' | 'lastOpenedAt' | 'respondedAt'
-> & { state: ShareState };
+> & {
+  state: ShareState;
+  /** What the client chose through this link (AIV-P2-015), empty until they sent it. */
+  responses: ClientResponse[];
+};
+
+/** One of the member's own client links across the workspace, for My desk (AIV-P2-015). */
+export type MyClientLink = Pick<PackShare, 'id' | 'packId' | 'clientName' | 'respondedAt'> & {
+  jobId: string;
+  state: ShareState;
+};
 
 /** Runs before the audit write in the share's transaction: the caller queues the email with the link there. */
 export type Alongside = (share: { id: string; expiresAt: Date }, token: string) => Promise<void>;
@@ -114,19 +126,40 @@ export function shareUseCases(ports: SharePorts) {
     async listShares(ctx: WorkspaceContext, packId: string): Promise<ShareSummary[]> {
       const pack = await preparing(ctx, packId, false);
       const at = now();
-      return (await shareStoreFor(ctx.tx).listForPack(ctx.workspaceId, pack.id)).map(
-        ({ id, clientName, clientEmail, sharedAt, expiresAt, revokedAt, lastOpenedAt, respondedAt }) => ({
-          id,
-          clientName,
-          clientEmail,
-          sharedAt,
-          expiresAt,
-          revokedAt,
-          lastOpenedAt,
-          respondedAt,
-          state: shareState({ expiresAt, revokedAt }, at),
-        }),
-      );
+      const store = shareStoreFor(ctx.tx);
+      const summaries: ShareSummary[] = [];
+      for (const s of await store.listForPack(ctx.workspaceId, pack.id))
+        summaries.push({
+          id: s.id,
+          clientName: s.clientName,
+          clientEmail: s.clientEmail,
+          sharedAt: s.sharedAt,
+          expiresAt: s.expiresAt,
+          revokedAt: s.revokedAt,
+          lastOpenedAt: s.lastOpenedAt,
+          respondedAt: s.respondedAt,
+          state: shareState(s, at),
+          responses: s.respondedAt ? await store.listResponses(ctx.workspaceId, s.id) : [],
+        });
+      return summaries;
+    },
+
+    /**
+     * The member's own client links on jobs they can see (AIV-P2-015), newest first: My desk's "Client decisions
+     * received" and what still waits on a client. Admins and recruiters (`pack.prepare`); nobody else shares, so others
+     * get an empty list.
+     */
+    async listMyClientLinks(ctx: WorkspaceContext): Promise<MyClientLink[]> {
+      if (ctx.role !== 'admin' && ctx.role !== 'recruiter') return [];
+      const at = now();
+      const links: MyClientLink[] = [];
+      for (const s of await shareStoreFor(ctx.tx).listSharedBy(ctx.workspaceId, ctx.userId)) {
+        // A link on a job the member can no longer see stays off their desk.
+        if (!(await ports.job(ctx, s.jobId))) continue;
+        const { id, packId, clientName, respondedAt, jobId } = s;
+        links.push({ id, packId, clientName, respondedAt, jobId, state: shareState(s, at) });
+      }
+      return links;
     },
 
     /** Ends the link at once; revoking a revoked link changes and audits nothing. */
@@ -191,8 +224,16 @@ export type ClientSharePorts = {
   auditOpened(tx: Tx, share: PackShare): Promise<void>;
   /** `pack.client_responded` as the client, with the share id and how many choices, last (AIV-P2-014). */
   auditResponded(tx: Tx, share: PackShare, count: number): Promise<void>;
+  /** The pack's job, read in the link's workspace transaction. */
+  jobOf(tx: Tx, workspaceId: string, packId: string): Promise<string | null>;
   now(): Date;
 };
+
+/**
+ * Runs in the client's send before the audit write (AIV-P2-015): the web app queues the email to the recruiter who
+ * shared the link there, so it is queued exactly once, with the send.
+ */
+export type RespondAlongside = (tx: Tx, share: PackShare & { jobId: string }) => Promise<void>;
 
 /** 32 random bytes, base64url: 256 bits (AIV-P2-013 asks for at least 128). */
 export const shareToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -242,7 +283,7 @@ export function clientShareUseCases(p: ClientSharePorts) {
      * Stored as the client's responses on the share, never as hiring decisions: nothing moves a stage or contacts a
      * candidate (AGENTS.md 1.5). The share's row lock makes a second send wait and then find it sent.
      */
-    async respond(token: string, raw: unknown): Promise<RespondOutcome> {
+    async respond(token: string, raw: unknown, alongside?: RespondAlongside): Promise<RespondOutcome> {
       const parsed = responsesInput.safeParse(raw);
       if (!parsed.success) return { status: 'invalid' };
       const responses = parsed.data;
@@ -258,6 +299,8 @@ export function clientShareUseCases(p: ClientSharePorts) {
         const store = p.shareStoreFor(tx);
         await store.insertResponses(share.workspaceId, share.id, responses);
         await store.markResponded(share.workspaceId, share.id, at);
+        const jobId = await p.jobOf(tx, share.workspaceId, share.packId);
+        if (jobId) await alongside?.(tx, { ...share, jobId });
         await p.auditResponded(tx, share, responses.length);
         return { status: 'sent', respondedAt: at };
       });

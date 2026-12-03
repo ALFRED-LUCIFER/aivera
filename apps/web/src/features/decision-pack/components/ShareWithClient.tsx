@@ -140,7 +140,11 @@ export function ClientLinksList({ view, links }: { view: ShareView; links: Clien
                 <span className="text-meta text-text-2">
                   {[
                     t('until', { date: link.expiresAt }),
-                    link.lastOpenedAt ? t('opened', { date: link.lastOpenedAt }) : t('notOpened'),
+                    link.respondedAt
+                      ? t('responded', { date: link.respondedAt })
+                      : link.lastOpenedAt
+                        ? t('opened', { date: link.lastOpenedAt })
+                        : t('notOpened'),
                   ].join(' · ')}
                 </span>
               </div>
@@ -167,5 +171,27 @@ export function ClientLinksList({ view, links }: { view: ShareView; links: Clien
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * "Client said: Interview" with the client's feedback (AIV-P2-015), from the newest link the client answered. It informs:
+ * the hiring owner's recorded decision is what moves a stage (AGENTS.md 1.5).
+ */
+export function ClientSaid({ links, candidateId }: { links: ClientLinks; candidateId: string }) {
+  const t = useTranslations('decisionPack.share');
+  const said = links.links
+    .filter((l) => l.respondedAt)
+    .flatMap((l) => l.responses.filter((r) => r.candidateId === candidateId).map((r) => ({ ...r, link: l })))
+    .at(0);
+  if (!said) return null;
+  return (
+    <div className="flex flex-col gap-1 border-t border-border pt-4">
+      <span className="text-body font-semibold text-text">{t('clientSaid', { choice: said.choice })}</span>
+      <span className="text-meta text-text-2">
+        {t('clientSaidBy', { client: said.link.clientName, date: said.link.respondedAt ?? said.link.sharedAt })}
+      </span>
+      {said.feedback && <p className="text-body text-text">{said.feedback}</p>}
+    </div>
   );
 }

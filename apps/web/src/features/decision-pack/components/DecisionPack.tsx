@@ -24,7 +24,7 @@ import type {
 import { Needs, SummaryText } from './CardSummary.tsx';
 import { MemberFacts, PackNote } from './PackFacts.tsx';
 import { DecisionChoice, RecordSection } from './RecordDecisions.tsx';
-import { ClientLinksList, ShareWithClient } from './ShareWithClient.tsx';
+import { ClientLinksList, ClientSaid, ShareWithClient } from './ShareWithClient.tsx';
 import { TopSummary } from './TopSummary.tsx';
 
 // AIV-P2-010, AIV-P2-011: the decision pack, from the Pack artboard (docs/01-design/artboards/Pack.dc.html). Ported:
@@ -212,6 +212,7 @@ function Pack({
               {pack.mayPrepare && facts && (
                 <MemberFacts view={facts} member={m} name={names.get(m.candidateId) ?? ''} />
               )}
+              {share && <ClientSaid links={share.links} candidateId={m.candidateId} />}
               <DecisionChoice member={m} name={names.get(m.candidateId) ?? ''} record={record} readOnly={readOnly} />
             </Member>
           ))}

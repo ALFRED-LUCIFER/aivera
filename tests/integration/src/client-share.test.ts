@@ -55,6 +55,8 @@ let w2: string;
 let jobId: string;
 let sara: string;
 let packId: string;
+/** Sara's stage once the pack is made, before any client sends anything. */
+let saraStage: string | undefined;
 
 const urlFor = (role: string) =>
   `postgres://${role}:local_dev_only@${container.getHost()}:${container.getPort()}/${container.getDatabase()}`;
@@ -92,6 +94,9 @@ async function sideEffects() {
   return counts;
 }
 
+/** Sara's stage on the job now, as intake lists it. */
+const stageOfSara = async () =>
+  (await as(ALEX, w1, (ctx) => intake.listApplicationsForJob(ctx, jobId))).find((a) => a.personId === sara)?.stage;
 /** `query` as aivera_public, the role the token lookup switches to, with `hash` set as the lookup sets it. */
 const asPublic = (query: ReturnType<typeof sql>, hash?: string) =>
   app.transaction(async (tx) => {
@@ -203,6 +208,7 @@ beforeAll(async () => {
       members: [{ candidateId: sara }],
     }),
   ));
+  saraStage = await stageOfSara();
 }, 180_000);
 
 beforeEach(() => {
@@ -430,6 +436,58 @@ describe('The client sends decisions', () => {
     const inW2 = await withWorkspace(app, w2, (tx) => tx.execute(sql`select 1 from decisions.client_response`));
     expect(inW2).toHaveLength(0);
     expect(await app.execute(sql`select 1 from decisions.client_response`)).toHaveLength(0);
+  });
+});
+
+// AIV-P2-015: what the client sent reaches the recruiter who shared the link; nothing moves a stage.
+describe('Client decisions return to the recruiter', () => {
+  const ARJUN = '0190d4a2-0000-7000-8000-0000000a7100';
+  const two = () => ({ ...view(), members: [{ candidateId: sara }, { candidateId: ARJUN }] });
+  const chosen = () => [
+    { candidateId: sara, choice: 'interview' },
+    { candidateId: ARJUN, choice: 'hold', feedback: 'Arjun: ask about on-call' },
+  ];
+
+  it('Scenarios: Desk and Waiting on others: a link waits on the client until they respond, then reads received', async () => {
+    const { shareId, token } = await share(ZAID, { view: two() });
+    const mine = () => as(ZAID, w1, (ctx) => decisions.listMyClientLinks(ctx));
+    expect((await mine()).find((l) => l.id === shareId)).toMatchObject({ respondedAt: null, state: 'active', jobId });
+    await shares.respond(token, chosen());
+    expect((await mine()).find((l) => l.id === shareId)?.respondedAt).toEqual(clock);
+    // Another member's desk and a hiring owner's hold none of Zaid's links.
+    expect((await as(ALEX, w1, (ctx) => decisions.listMyClientLinks(ctx))).some((l) => l.id === shareId)).toBe(false);
+    expect(await as(HASSAN, w1, (ctx) => decisions.listMyClientLinks(ctx))).toEqual([]);
+  });
+
+  it("Scenario: Pack shows the client view: each choice and its feedback on the pack's links", async () => {
+    const { shareId, token } = await share(ZAID, { view: two() });
+    await shares.respond(token, chosen());
+    const listed = (await as(ZAID, w1, (ctx) => decisions.listShares(ctx, packId))).find((l) => l.id === shareId);
+    expect(listed?.responses.toSorted((a, b) => a.candidateId.localeCompare(b.candidateId))).toEqual(
+      [
+        { candidateId: sara, choice: 'interview', feedback: null },
+        { candidateId: ARJUN, choice: 'hold', feedback: 'Arjun: ask about on-call' },
+      ].toSorted((a, b) => a.candidateId.localeCompare(b.candidateId)),
+    );
+  });
+
+  it('Scenario: Duplicate event: the email is queued once, with the one send; a repeated send queues nothing more', async () => {
+    const { token } = await share(ZAID, { view: two() });
+    const queued: string[] = [];
+    const alongside = async (_tx: unknown, s: { id: string; sharedBy: string; jobId: string }) => {
+      queued.push(`${s.id}:${s.sharedBy}:${s.jobId}`);
+    };
+    await Promise.all([1, 2].map(() => shares.respond(token, chosen(), alongside)));
+    await shares.respond(token, chosen(), alongside);
+    expect(queued).toHaveLength(1);
+    expect(queued[0]?.endsWith(`:${ZAID}:${jobId}`)).toBe(true);
+  });
+
+  // SAFETY: mutation check: set intake.application stage to round2_shortlist in markResponded -> this test failed (the stage moved)
+  it('Scenario: Client choice does not change stages: after every send so far, Sara is where intake put her', async () => {
+    const { token } = await share(ZAID, { view: two() });
+    await shares.respond(token, chosen());
+    expect(await stageOfSara()).toBe(saraStage);
   });
 });
 

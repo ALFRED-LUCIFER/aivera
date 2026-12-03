@@ -96,6 +96,18 @@ export const packSharedData = z.strictObject({
 });
 export type PackSharedData = z.infer<typeof packSharedData>;
 
+/**
+ * A client sent their choices on a shared decision pack (AIV-P2-015), to the recruiter who shared it, from the client.
+ * The job and the client's name only: no choice, feedback or candidate evidence leaves in the email.
+ */
+export const clientRespondedData = z.strictObject({
+  jobTitle: z.string().min(1),
+  client: z.string().min(1),
+  /** The pack's page in the app: opaque ids only. http only for a local or end-to-end origin. */
+  link: appLink,
+});
+export type ClientRespondedData = z.infer<typeof clientRespondedData>;
+
 /** Each template's data schema. A later ticket adds its template here and in infrastructure/templates. */
 export const TEMPLATES = {
   'evidence-request': evidenceRequestData,
@@ -105,6 +117,7 @@ export const TEMPLATES = {
   'rubric-approved': rubricApprovedData,
   'rubric-returned': rubricReturnedData,
   'pack-shared': packSharedData,
+  'client-responded': clientRespondedData,
 } as const;
 export type TemplateName = keyof typeof TEMPLATES;
 export type TemplateData = { [T in TemplateName]: z.infer<(typeof TEMPLATES)[T]> };

@@ -10,7 +10,15 @@ import type {
   RecordDecisionsInput,
 } from '../application/packs.ts';
 import type { MemberFactsInput } from '../domain/facts.ts';
-import type { Alongside, OpenedShare, RespondOutcome, ShareInput, ShareSummary } from '../application/shares.ts';
+import type {
+  Alongside,
+  MyClientLink,
+  OpenedShare,
+  RespondAlongside,
+  RespondOutcome,
+  ShareInput,
+  ShareSummary,
+} from '../application/shares.ts';
 
 export { PackError } from '../domain/pack.ts';
 export type { Decision, DecisionPack, DecisionValue, PackMember, PackStatus } from '../domain/pack.ts';
@@ -37,7 +45,15 @@ export {
 export { DECISIONS, NAME_MAX, NOTE_MAX } from '../domain/pack.ts';
 export { CLIENT_CHOICES, CLIENT_NAME_MAX, FEEDBACK_MAX, carriesRawFileOrContact } from '../domain/share.ts';
 export type { ClientChoice, ClientResponse, ClientView, ShareState } from '../domain/share.ts';
-export type { Alongside, OpenedShare, RespondOutcome, ShareInput, ShareSummary } from '../application/shares.ts';
+export type {
+  Alongside,
+  MyClientLink,
+  OpenedShare,
+  RespondAlongside,
+  RespondOutcome,
+  ShareInput,
+  ShareSummary,
+} from '../application/shares.ts';
 
 const packEvent = z.strictObject({ packId: z.uuid(), jobId: z.uuid() });
 
@@ -156,6 +172,12 @@ export interface DecisionsContract {
    * `sharePack`. Throws `PackError` `share_not_found`.
    */
   revokeShare(ctx: WorkspaceContext, shareId: string): Promise<void>;
+  /**
+   * The member's own client links on jobs they can see, newest first, each with its pack's job, the client's name, its
+   * state and when the client responded (AIV-P2-015): My desk's "Client decisions received" and what waits on a client.
+   * Empty for anyone but admins and recruiters.
+   */
+  listMyClientLinks(ctx: WorkspaceContext): Promise<MyClientLink[]>;
 }
 
 /**
@@ -173,5 +195,5 @@ export interface ClientShares {
    * `pack.client_responded` as the client last. `incomplete` names the candidates with no choice; `already_sent` once
    * sent; `invalid` for a malformed input or a candidate the client was not shown; a dead link as `openShare`.
    */
-  respond(token: string, responses: unknown): Promise<RespondOutcome>;
+  respond(token: string, responses: unknown, alongside?: RespondAlongside): Promise<RespondOutcome>;
 }

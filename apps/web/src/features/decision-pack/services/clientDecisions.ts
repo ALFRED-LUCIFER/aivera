@@ -1,7 +1,10 @@
 'use server';
 
 import { log } from '@credalent/observability';
+import { packHref } from '@/features/ranking/domain/pack.ts';
+import { getIdentity } from '@/server/auth';
 import { getClientShares } from '@/server/decisions';
+import { getNotifications } from '@/server/notifications';
 import { publicEntry } from '@/server/publicEntry';
 import { windowLimiter } from '@/server/rateLimit';
 import { clientDecisionsSchema, type ClientDecisionsResult } from '../domain/pack.ts';
@@ -22,7 +25,32 @@ export const sendClientDecisions = publicEntry(
     const { token, responses } = parsed.data;
     if (!allow(token, Date.now())) return { status: 'limited' };
     try {
-      const outcome = await getClientShares().respond(token, responses);
+      const email = getNotifications();
+      // AIV-P2-015: the recruiter who shared the link hears once, with the send, by email (where sending is on) from the
+      // client, so replies reach the client; My desk shows it either way. Never the choices or a candidate's evidence.
+      const outcome = await getClientShares().respond(
+        token,
+        responses,
+        email
+          ? async (tx, share) => {
+              const recruiter = await getIdentity().getUser(share.sharedBy);
+              const workspace = typeof share.view['workspace'] === 'string' ? share.view['workspace'] : '';
+              const jobTitle = typeof share.view['job'] === 'string' ? share.view['job'] : '';
+              if (!recruiter || !workspace || !jobTitle) return;
+              const { clientName: client, clientEmail } = share;
+              await email.notifications.queueEmail(
+                { tx, workspaceId: share.workspaceId },
+                {
+                  template: 'client-responded',
+                  to: recruiter.email,
+                  causedBy: share.id,
+                  sender: { name: client, shortName: client, email: clientEmail, workspace },
+                  data: { jobTitle, client, link: `${email.origin}${packHref(share.jobId, share.packId)}` },
+                },
+              );
+            }
+          : undefined,
+      );
       if (outcome.status === 'sent' || outcome.status === 'incomplete' || outcome.status === 'already_sent')
         return outcome;
       return { status: outcome.status === 'invalid' ? 'failed' : 'gone' };

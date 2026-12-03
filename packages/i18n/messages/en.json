@@ -1875,6 +1875,15 @@
       "expires": "<hl>The link works until {expiresAt, date, ::d MMM yyyy}.</hl> Ask the recruiter for a new one after that.",
       "callout": "Credalent recommends. You decide. No candidate is contacted from the shortlist page.",
       "button": "Open the shortlist"
+    },
+    "clientResponded": {
+      "subject": "Client decisions received: {jobTitle}",
+      "preheader": "{client} sent their choices on the shortlist. Nothing changes for a candidate until you record a decision.",
+      "status": "Client decisions received",
+      "heading": "The client sent their decisions on the {jobTitle} shortlist",
+      "body": "{client} chose who to interview, hold or pass on the {jobTitle} shortlist, with any feedback for you. Open the pack to see them next to each candidate and arrange the next round.",
+      "callout": "The client's choice informs. No candidate's stage changes until a decision is recorded in the pack.",
+      "button": "Open the pack"
     }
   },
   "members": {
@@ -1997,7 +2006,13 @@
     "loading": "Loading what is waiting…",
     "error": "We could not load your desk. Try again.",
     "retry": "Try again",
-    "addJob": "Add a job"
+    "addJob": "Add a job",
+    "clientDecisions": "Client decisions received",
+    "clientDecisionsFor": "Client decisions received: {job}",
+    "clientDecisionsFrom": "From {client}",
+    "openPack": "Open the {job} decision pack",
+    "clientWaiting": "Client to respond",
+    "clientWaitingFor": "{job} shortlist. Waiting for {client}."
   },
   "files": {
     "upload": "Upload a file",
@@ -2427,7 +2442,10 @@
       "revoke": "Revoke link",
       "revokeFor": "Revoke link for {client}",
       "revokeFailed": "The link was not revoked. Try again.",
-      "rawData": "This pack quotes a contact detail or a file link, so it cannot be shared. Nothing was sent."
+      "rawData": "This pack quotes a contact detail or a file link, so it cannot be shared. Nothing was sent.",
+      "clientSaid": "Client said: {choice, select, interview {Interview} hold {Hold} other {Pass}}",
+      "clientSaidBy": "{client}, {date, date, ::d MMM yyyy}",
+      "responded": "Responded {date, date, ::d MMM yyyy}"
     }
   },
   "ranking": {
