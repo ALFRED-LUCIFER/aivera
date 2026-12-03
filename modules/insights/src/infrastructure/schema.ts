@@ -18,6 +18,10 @@ export const interview = insights
       interviewId: uuid('interview_id').notNull(),
       jobId: uuid('job_id').notNull(),
       completedAt: timestamp('completed_at', { withTimezone: true }),
+      // AIV-P2-026: the candidate's application (null on rows kept before it was stored) and whether the job's hiring
+      // owner holds the interview, as they stood at the last event.
+      applicationId: uuid('application_id'),
+      byHiringOwner: boolean('by_hiring_owner').notNull().default(false),
     },
     (t) => [
       primaryKey({ columns: [t.workspaceId, t.interviewId] }),
@@ -62,6 +66,20 @@ export const shortlistDecision = insights
   )
   .enableRLS();
 
+/** A decision pack made ready (`PackReady.v1`, AIV-P2-026): time to decision runs from here to its first decision. */
+export const pack = insights
+  .table(
+    'pack',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      packId: uuid('pack_id').notNull(),
+      jobId: uuid('job_id').notNull(),
+      readyAt: timestamp('ready_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [primaryKey({ columns: [t.workspaceId, t.packId] }), tenantPolicy('pack_tenant_isolation', t.workspaceId)],
+  )
+  .enableRLS();
+
 /** The workspace's own baseline for a metric, with where it came from; none means the illustrative one is shown. */
 export const workspaceBaseline = insights
   .table(
@@ -79,9 +97,9 @@ export const workspaceBaseline = insights
       // Must list exactly METRIC_KEYS (domain/metrics.ts); a new metric with a baseline needs a migration.
       check(
         'workspace_baseline_metric_check',
-        sql`${t.metric} in ('interviews_per_completed_hire', 'shortlist_acceptance_rate')`,
+        sql`${t.metric} in ('interviews_per_completed_hire', 'shortlist_acceptance_rate', 'evidence_coverage', 'time_to_decision', 'candidates_interviewed_per_completed_hire', 'hiring_manager_hours_per_hire')`,
       ),
-      check('workspace_baseline_value_check', sql`${t.value} >= 0`),
+      check('workspace_baseline_value_check', sql`${t.value} > 0`),
       check('workspace_baseline_source_check', sql`btrim(${t.source}) <> '' and char_length(${t.source}) <= 200`),
       tenantPolicy('workspace_baseline_tenant_isolation', t.workspaceId),
     ],
