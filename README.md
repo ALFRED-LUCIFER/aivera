@@ -2,7 +2,7 @@
 
 Evidence intelligence for hiring: candidates are ranked on work you can inspect, every score cites its source, and a person makes every decision. See [PRODUCT.md](PRODUCT.md).
 
-**Rules for humans and AI agents:** [AGENTS.md](AGENTS.md) (Claude Code reads it through [CLAUDE.md](CLAUDE.md)). **Design system:** [DESIGN.md](DESIGN.md). **Work:** GitHub issues on [the MINDSMITH-AI board](https://github.com/orgs/MINDSMITH-AI/projects/1); every ticket has Gherkin acceptance criteria.
+**Rules for humans and AI agents:** [AGENTS.md](AGENTS.md) (Claude Code reads it through [CLAUDE.md](CLAUDE.md)). **Design system:** [DESIGN.md](DESIGN.md). **Work:** GitHub issues on [the board (MINDSMITH-AI project 1)](https://github.com/orgs/MINDSMITH-AI/projects/1); every ticket has Gherkin acceptance criteria.
 
 ## Stack
 
