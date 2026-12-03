@@ -100,7 +100,8 @@ export const COHORTS: CastCohort[] = [
  * Four decision packs already decided, so time to decision reads "6 days from 4 decisions" (4, 6, 6 and 8 days from
  * ready to decided, median 6), and nine members, 7 advanced and 2 declined, none on hold, so shortlist acceptance reads
  * "7 of 9". Decided by each job's hiring owner. The "Round 2 shortlist" of PACK stays undecided: "1 decision pack is
- * waiting".
+ * waiting". Members have no demo interview: the worker's stage job moves a decided member's application, and the seed's
+ * interview-stage repair would move an interviewed one back.
  */
 export type CastDecidedPack = {
   job: string;
@@ -116,9 +117,9 @@ export const DECIDED_PACKS: CastDecidedPack[] = [
     readyAt: '2026-11-16T10:00:00Z',
     decidedAt: '2026-11-22T10:00:00Z',
     members: [
-      { name: 'Daniel Novak', decision: 'advance' },
-      { name: 'Priya Nair', decision: 'advance' },
-      { name: 'Omar Al Suwaidi', decision: 'do_not_advance' },
+      { name: 'Maria Santos', decision: 'advance' },
+      { name: 'Fatima Al Hammadi', decision: 'advance' },
+      { name: 'Sneha Kulkarni', decision: 'do_not_advance' },
     ],
   },
   {
@@ -127,8 +128,8 @@ export const DECIDED_PACKS: CastDecidedPack[] = [
     readyAt: '2026-11-16T11:00:00Z',
     decidedAt: '2026-11-20T11:00:00Z',
     members: [
-      { name: 'Karim Nasser', decision: 'advance' },
-      { name: 'Rana Khoury', decision: 'advance' },
+      { name: 'Anna Schmidt', decision: 'advance' },
+      { name: 'Mark Reyes', decision: 'advance' },
     ],
   },
   {

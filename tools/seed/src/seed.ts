@@ -296,6 +296,9 @@ export async function seedDemo(
         const candidateId = people.get(name);
         const candidate = CANDIDATES.find((c) => c.displayName === name);
         if (!candidateId || !candidate) throw new Error('A cohort candidate is missing from the cast');
+        for (const lacking of Object.keys(cohort.backed))
+          if (!rubric.competencies.some((c) => c.name === lacking))
+            throw new Error(`The approved rubric of ${cohort.job} lacks ${lacking}: seed with --reset`);
         const backed = rubric.competencies.filter((c) => i < (cohort.backed[c.name] ?? 0));
         // A person who applies to several jobs has work linked to each job's own competencies.
         const linked = (await evidence.listEvidenceForCandidate(ctx, candidateId, jobId)).some((item) =>
@@ -417,6 +420,7 @@ export async function seedDemo(
       const jobId = jobIds.get(p.job);
       if (!jobId) throw new Error(`No demo job ${p.job}`);
       const members = p.members.map((m) => ({ name: m.name, candidateId: people.get(m.name), decision: m.decision }));
+      for (const m of members) if (!m.candidateId) throw new Error('A pack member is missing from the cast');
       decisionOf.set(p.name, new Map(members.map((m) => [m.candidateId ?? '', m.decision])));
       const found = (await decisions.listPacks(ctx, jobId)).find((x) => x.name === p.name);
       packIds.set(
@@ -457,6 +461,8 @@ export async function seedDemo(
   // AIV-P2-026: the insights read models, which the worker's consumers keep from events and nothing backfills: the
   // packs made ready and their decisions as the demo holds them, the ongoing interviews, and the interview history of
   // history.ts. Each write is idempotent on its key, so the worker relaying these same events later changes nothing.
+  // shortcut: --reset leaves the old workspace's insights rows under its old id (no reader reaches them); purge them
+  // with the other synthetic data if insights ever lists across workspaces.
   await asRecruiter(async (ctx) => {
     const write = readModelWriter(ctx.tx);
     const jobIds = new Map((await jobs.listJobs(ctx)).map((j) => [j.title, j.id]));

@@ -244,6 +244,7 @@ test('Scenario: Next step opens the right place: "1 decision pack is waiting" op
   await table.getByRole('link', { name: '1 decision pack is waiting' }).click();
   await expect(page).toHaveURL(waitingPackPath);
   await expect(page.getByText('Round 3 shortlist').first()).toBeVisible();
+  await expect(page.getByText('Senior AI Engineer').first()).toBeVisible();
 });
 
 test('Scenario: Drafting an evidence request sends nothing', async ({ page }) => {
