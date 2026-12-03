@@ -108,6 +108,9 @@ importers:
       '@credalent/assessment':
         specifier: workspace:*
         version: link:../../modules/assessment
+      '@credalent/assistant':
+        specifier: workspace:*
+        version: link:../../modules/assistant
       '@credalent/audit':
         specifier: workspace:*
         version: link:../../modules/audit

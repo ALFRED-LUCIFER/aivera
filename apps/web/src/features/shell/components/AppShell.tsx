@@ -36,6 +36,8 @@ export type AppShellProps = {
   signOutAction: () => Promise<void>;
   /** The top-bar search (AIV-P1-049), composed by the app. */
   search: ReactNode;
+  /** The top bar's "Ask Credalent" and its drawer (AIV-P2-029), composed by the app; null for a member who may not ask. */
+  assistant?: ReactNode;
   children: ReactNode;
 };
 
@@ -64,6 +66,7 @@ export function AppShell({
   onToggleTheme,
   signOutAction,
   search,
+  assistant,
   children,
 }: AppShellProps) {
   const t = useTranslations('shell');
@@ -112,7 +115,6 @@ export function AppShell({
             <path d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </Button>
-        {/* Deviation from the Main artboard: no "Ask Credalent" until the assistant works (AIV-P2-E06); AIV-P1-095. */}
         <search className="min-w-0 flex-1 basis-64 sm:max-w-md">{search}</search>
         <div className="ms-auto flex flex-wrap items-center gap-2">
           <WorkspaceSwitcher
@@ -132,6 +134,7 @@ export function AppShell({
               {t('synthetic')}
             </span>
           )}
+          {assistant}
           <Button
             variant="ghost"
             size="iconOnly"

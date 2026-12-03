@@ -19,6 +19,12 @@ const setTheme = vi.fn(async (_theme: string) => {});
 vi.mock('@/features/shell/services/theme.ts', () => ({ setTheme: (theme: string) => setTheme(theme) }));
 const signOut = vi.fn(async () => {});
 vi.mock('@/features/sign-in/services/signOut.ts', () => ({ signOut: () => signOut() }));
+// AIV-P2-029: the assistant's actions, faked; the drawer's own behaviour is tested in features/assistant.
+vi.mock('@/features/assistant/services/assistant.ts', () => ({
+  describeAssistantContext: async () => null,
+  askAssistant: async () => ({ status: 'unavailable' }),
+  confirmAssistantAction: async () => ({ status: 'not_found' }),
+}));
 const switchWorkspace = vi.fn(async (_id: string) => {});
 vi.mock('@/features/shell/services/switchWorkspace.ts', () => ({
   switchWorkspace: (id: string) => switchWorkspace(id),
@@ -26,6 +32,13 @@ vi.mock('@/features/shell/services/switchWorkspace.ts', () => ({
 
 beforeEach(() => {
   pathname = '/app';
+  // jsdom has no matchMedia; the assistant drawer reads it to sit beside the page (wide) or over it.
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    matches: false,
+    media,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
 });
 afterEach(cleanup); // Vitest globals are off, so Testing Library cannot register its own cleanup.
 
@@ -52,12 +65,13 @@ const renderShell = ({
   status = 'active' as Member['workspace']['status'],
   clients = null as { id: string; name: string }[] | null,
   workspaces = null as SwitcherOption[] | null,
+  capabilities = member.capabilities,
 } = {}) =>
   render(
     <RecruiterShell
       intl={intl}
       theme="light"
-      member={{ ...member, workspace: { ...member.workspace, synthetic, status } }}
+      member={{ ...member, capabilities, workspace: { ...member.workspace, synthetic, status } }}
       screens={built}
       counts={{ inbox: 20, interviews: 5 }}
       clients={clients}
@@ -164,11 +178,16 @@ describe('Recruiter app shell', () => {
     expect(screen.queryByText(banner)).toBeNull();
   });
 
-  it('Scenario: the top bar has the search; the assistant stays absent until it works', () => {
+  it('Scenario: the top bar has the search and, for admins and recruiters, "Ask Credalent" (AIV-P2-029)', () => {
     renderShell();
     expect(screen.getByRole('button', { name: 'Search jobs and candidates' }).getAttribute('aria-keyshortcuts')).toBe(
       '/',
     );
+    expect(screen.getByRole('button', { name: 'Ask Credalent' })).toBeTruthy();
+  });
+
+  it('a hiring owner or interviewer has no "Ask Credalent" (the server refuses them too)', () => {
+    renderShell({ capabilities: ['member'] });
     expect(screen.queryByRole('button', { name: /^Ask/ })).toBeNull();
   });
 

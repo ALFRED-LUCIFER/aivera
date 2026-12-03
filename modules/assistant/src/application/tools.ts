@@ -154,7 +154,7 @@ export async function gather(reads: Reads, ctx: WorkspaceContext, context: PageC
           ),
         ].join('\n'),
       },
-      { label: `${theJob.title} · rubric v${rubric.version}`, href: `/app/jobs/${theJob.id}/rubric` },
+      { label: `${theJob.title} · scoring guide v${rubric.version}`, href: `/app/jobs/${theJob.id}/rubric` },
     );
 
   // The single person a candidate or interview page is about, and their evidence (getCandidateAssessment, getEvidence).
