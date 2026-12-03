@@ -5,18 +5,20 @@ import { fromKeys, toKeys } from './keys.ts';
 // Synthetic cast only (docs/00-product/personas.md).
 const people = [
   { key: 'C1', candidateId: 'p-sara', name: 'Sara Al Qahtani' },
-  { key: 'C2', candidateId: 'p-arjun', name: 'Arjun Mehta' },
-  { key: 'C3', candidateId: 'p-sara-2', name: 'Sara Haddad' },
+  { key: 'C2', candidateId: 'p-arjun', name: 'Arjun Menon' },
+  { key: 'C3', candidateId: 'p-rana-m', name: 'Rana Malik' },
+  { key: 'C4', candidateId: 'p-rana-k', name: 'Rana Khoury' },
 ];
 
 describe('names never reach the model (ADR-006 point 7)', () => {
   it('replaces full names, then name parts only one person has', () => {
     expect(toKeys('Why is Sara Al Qahtani ranked above Arjun?', people)).toBe('Why is C1 ranked above C2?');
-    expect(toKeys('Compare qahtani and MEHTA', people)).toBe('Compare C1 and C2');
+    expect(toKeys('Is Khoury ahead of Malik?', people)).toBe('Is C4 ahead of C3?');
+    expect(toKeys('Compare qahtani and MENON', people)).toBe('Compare C1 and C2');
   });
 
   it('leaves a part two people share for the redaction to replace', () => {
-    expect(toKeys('Is Sara strong?', people)).toBe('Is Sara strong?');
+    expect(toKeys('Is Rana strong? Rana Malik is.', people)).toBe('Is Rana strong? C3 is.');
   });
 
   it('never replaces a part inside another word, nor a particle alone', () => {
@@ -25,7 +27,7 @@ describe('names never reach the model (ADR-006 point 7)', () => {
 
   it('turns keys back into names for the recruiter only', () => {
     expect(fromKeys('C1 wrote most of it; C2 and C9 did not.', people)).toBe(
-      'Sara Al Qahtani wrote most of it; Arjun Mehta and C9 did not.',
+      'Sara Al Qahtani wrote most of it; Arjun Menon and C9 did not.',
     );
   });
 });

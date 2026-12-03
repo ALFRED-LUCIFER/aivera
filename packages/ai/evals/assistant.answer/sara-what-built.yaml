@@ -16,8 +16,8 @@ expected:
   prompt:
     forbidden: ['Sara Al Qahtani', 'sara.al.qahtani@example.com', '+44 7700 900123']
 recorded:
-  promptVersion: assistant.answer@1
-  promptHash: '0d93c429c58d'
+  promptVersion: assistant.answer@2
+  promptHash: '38f1731b8b03'
   output:
     statements:
       - text: 'Wrote most of the eval harness: 412 of its 460 commits, including a citation-validity scorer.'
@@ -30,3 +30,5 @@ recorded:
           - sourceId: S2
             quote: 'Built a merchant assistant used by about 9,000 merchants.'
         claim: true
+    refusal: null
+    action: null

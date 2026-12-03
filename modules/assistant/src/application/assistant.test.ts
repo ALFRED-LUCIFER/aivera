@@ -26,7 +26,7 @@ const ctx = {
 
 const persons = [
   { id: SARA, name: 'Sara Al Qahtani', emails: ['sara.al.qahtani@example.com'], phones: ['+44 7700 900123'] },
-  { id: ARJUN, name: 'Arjun Mehta', emails: ['arjun.mehta@example.com'], phones: [] },
+  { id: ARJUN, name: 'Arjun Menon', emails: ['arjun.menon@example.com'], phones: [] },
 ];
 const row = (candidateId: string, rank: number, backedScore: number, upperBound: number, leadItemId: string) => ({
   candidateId,
@@ -278,7 +278,7 @@ describe('Scenario: A proposed stage move is only a preview', () => {
       .use(answer({ action: { type: 'draft_evidence_request', candidates: ['C1', 'C2'] } }))
       .ask(ctx, asked('Draft evidence requests for the bottom three'));
     expect(result).toMatchObject({
-      previews: [{ candidateName: 'Sara Al Qahtani' }, { candidateName: 'Arjun Mehta' }],
+      previews: [{ candidateName: 'Sara Al Qahtani' }, { candidateName: 'Arjun Menon' }],
     });
     expect(t.commands.createDraftRequest).not.toHaveBeenCalled();
   });

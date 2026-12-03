@@ -1,0 +1,41 @@
+# AIV-P2-031: Which scorecards are overdue?
+id: 'interviews-overdue'
+people:
+  - 'Sara Al Qahtani'
+  - 'Arjun Menon'
+  - 'Huda Al Mansoori'
+input:
+  question: 'Which scorecards are overdue?'
+sources:
+  - id: 'S1'
+    kind: 'document'
+    text: 'C1: Round 1 interview, scorecard_due.'
+  - id: 'S2'
+    kind: 'document'
+    text: 'C2: Round 1 interview, scheduled.'
+  - id: 'S3'
+    kind: 'document'
+    text: 'C3: Round 1 interview, to_schedule.'
+expected:
+  match:
+    refusal: null
+    action: null
+    statements[*].claim:
+      - false
+  prompt:
+    forbidden:
+      - 'Sara Al Qahtani'
+      - 'Arjun Menon'
+      - 'Huda Al Mansoori'
+recorded:
+  promptVersion: 'assistant.answer@2'
+  promptHash: 'c705dd153b9e'
+  output:
+    statements:
+      - text: "C1's Round 1 scorecard is due."
+        citations:
+          - sourceId: 'S1'
+            quote: 'C1: Round 1 interview, scorecard_due.'
+        claim: false
+    refusal: null
+    action: null
