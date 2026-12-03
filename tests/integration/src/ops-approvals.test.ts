@@ -1,11 +1,14 @@
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import type { AuditContract } from '@credalent/audit';
 import { createAudit } from '@credalent/audit/composition';
-import { createDb, withWorkspace, type Db } from '@credalent/db';
+import { createDb, withWorkspace, type Db, type Tx } from '@credalent/db';
+import type { NotificationsContract } from '@credalent/notifications';
+import { createNotifications } from '@credalent/notifications/composition';
 import type { JobsContract } from '@credalent/jobs';
 import { createJobs } from '@credalent/jobs/composition';
 import { OpsError, type OpsSettingsContract } from '@credalent/ops';
@@ -43,6 +46,11 @@ let workspaces: WorkspacesContract;
 let directory: WorkspaceDirectory;
 let jobs: JobsContract;
 let settings: OpsSettingsContract;
+const notifications: NotificationsContract = createNotifications({
+  encryptionKey: randomBytes(32).toString('base64'),
+  origin: 'https://credalent.example',
+  synthetic: true,
+});
 
 const urlFor = (role: string) =>
   `postgres://${role}:local_dev_only@${container.getHost()}:${container.getPort()}/${container.getDatabase()}`;
@@ -73,6 +81,32 @@ const platformLog = () =>
   admin.execute<{ action: string; actor_id: string; note: string | null; before: unknown; after: unknown }>(
     sql`select action, actor_id, note, before, after from audit.platform_entry order by occurred_at, action`,
   );
+
+// AIV-P2-039: the creator's decision email, as apps/web server/operator.ts queues it. Its row holds only a hash of the
+// address (`plain` checks the address appears nowhere in it in clear).
+const CREATOR_EMAIL = 'nadia@example.com';
+const queueDecision = (tx: Tx, workspaceId: string, change: 'approve' | 'reject') =>
+  notifications
+    .queueEmail(
+      { tx, workspaceId },
+      {
+        to: CREATOR_EMAIL,
+        causedBy: workspaceId,
+        sender: { name: 'Pia Platform', shortName: 'Pia', email: 'pia.platform@example.com', workspace: 'Nadia' },
+        ...(change === 'approve'
+          ? { template: 'workspace-approved' as const, data: { link: 'https://credalent.example/app' } }
+          : { template: 'workspace-rejected' as const, data: { reason: "Outside the pilot's agreed teams" } }),
+      },
+    )
+    .then(() => undefined);
+const queuedFor = async (workspaceId: string) =>
+  (
+    await withWorkspace(app, workspaceId, (tx) =>
+      tx.execute<{ template: string; status: string; row: string }>(
+        sql`select template, status, m::text as row from notifications.message m where caused_by = ${workspaceId}`,
+      ),
+    )
+  ).map(({ template, status, row }) => ({ template, status, plain: row.includes(CREATOR_EMAIL) }));
 
 let demo: string;
 let gulf: string;
@@ -137,8 +171,12 @@ describe('Feature: Approve new workspaces during the pilot', () => {
       summary: { id: nadia, name: 'Nadia Freelance', type: 'in_house' },
       creatorUserId: NADIA,
     });
-    await workspaces.changeStatus({ operatorId: PIA, workspaceId: nadia, change: 'approve', reason: '' });
+    // The web app queues the creator's email alongside, in the decision's transaction (apps/web server/operator.ts).
+    await workspaces.changeStatus({ operatorId: PIA, workspaceId: nadia, change: 'approve', reason: '' }, (tx) =>
+      queueDecision(tx, nadia, 'approve'),
+    );
     expect(await statusOf(nadia)).toBe('active');
+    expect(await queuedFor(nadia)).toEqual([{ template: 'workspace-approved', status: 'queued', plain: false }]);
     expect((await audit.listOperatorEntries(nadia)).map((e) => [e.action, e.actor])).toEqual([
       ['workspace.approved', { type: 'operator', id: PIA }],
     ]);
@@ -151,13 +189,12 @@ describe('Feature: Approve new workspaces during the pilot', () => {
     await expect(
       workspaces.changeStatus({ operatorId: PIA, workspaceId: turnedAway, change: 'reject', reason: 'too short' }),
     ).rejects.toEqual(new WorkspaceError('reason_required'));
-    await workspaces.changeStatus({
-      operatorId: PIA,
-      workspaceId: turnedAway,
-      change: 'reject',
-      reason: "Outside the pilot's agreed teams",
-    });
+    await workspaces.changeStatus(
+      { operatorId: PIA, workspaceId: turnedAway, change: 'reject', reason: "Outside the pilot's agreed teams" },
+      (tx) => queueDecision(tx, turnedAway, 'reject'),
+    );
     expect(await statusOf(turnedAway)).toBe('rejected');
+    expect(await queuedFor(turnedAway)).toEqual([{ template: 'workspace-rejected', status: 'queued', plain: false }]);
     const [entry] = await audit.listOperatorEntries(turnedAway);
     expect(entry).toMatchObject({ action: 'workspace.rejected', note: "Outside the pilot's agreed teams" });
     expect((await platformLog()).at(-1)).toMatchObject({
@@ -165,10 +202,15 @@ describe('Feature: Approve new workspaces during the pilot', () => {
       note: "Outside the pilot's agreed teams",
     });
     await expect(addJob(LATE, turnedAway)).rejects.toBeInstanceOf(WorkspacePausedError);
-    // Only pending workspaces are decided: approving a rejected one is a conflict.
+    // Only pending workspaces are decided: approving a rejected one is a conflict, and sends no second email.
+    // SAFETY: mutation check: removed the status_conflict check in status.ts -> this test failed. Moving `alongside`
+    // above that check did not fail it: the refused transaction rolls the queued row back, which is the protection.
     await expect(
-      workspaces.changeStatus({ operatorId: PIA, workspaceId: turnedAway, change: 'approve', reason: '' }),
+      workspaces.changeStatus({ operatorId: PIA, workspaceId: turnedAway, change: 'approve', reason: '' }, (tx) =>
+        queueDecision(tx, turnedAway, 'approve'),
+      ),
     ).rejects.toEqual(new WorkspaceError('status_conflict'));
+    expect(await queuedFor(turnedAway)).toHaveLength(1);
   });
 
   it('Scenario: Changing the switch is audited and approves nothing', async () => {

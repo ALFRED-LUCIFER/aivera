@@ -1,8 +1,10 @@
 import { createAudit } from '@credalent/audit/composition';
+import { withWorkspace } from '@credalent/db';
 import { createDb, type Db } from '@credalent/db/client';
 import { createIdentity } from '@credalent/identity/composition';
 import { createWorkspaces } from '@credalent/workspaces/composition';
 import { expect, type Browser, type Page } from '@playwright/test';
+import { sql } from 'drizzle-orm';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 
@@ -60,6 +62,26 @@ export async function approvedWorkspace(
       reason: '',
     });
     return { workspaceId: id, creatorUserId };
+  } finally {
+    await db.$client.end();
+  }
+}
+
+/**
+ * The templates of the emails queued for the decision on `creatorEmail`'s workspace (AIV-P2-039), caused by its id: read
+ * inside that workspace, as the app does. The creator's active workspace is the one they signed up.
+ */
+export async function decisionEmails(creatorEmail: string): Promise<string[]> {
+  const db = createDb(databaseUrl, { max: 1 });
+  try {
+    const [user] = await db.execute<{ id: string }>(sql`select id from identity."user" where email = ${creatorEmail}`);
+    const workspaceId = (await createWorkspaces(db, createAudit(db)).activeWorkspace(user?.id ?? '')) ?? '';
+    const rows = await withWorkspace(db, workspaceId, (tx) =>
+      tx.execute<{ template: string }>(
+        sql`select template from notifications.message where caused_by = ${workspaceId}`,
+      ),
+    );
+    return rows.map((row) => row.template);
   } finally {
     await db.$client.end();
   }
