@@ -8,11 +8,13 @@ import { forbidden, notFound, unstable_rethrow } from 'next/navigation';
 import { getInterviews } from '@/server/interviews';
 import { inActiveWorkspace } from '@/server/workspace';
 import { scheduleSchema, type ScheduleResult } from '../domain/schedule.ts';
+import { queueInterviewerEmail } from './interviewerEmail.ts';
 
 /**
  * Gives an interview its time and interviewer (AIV-P2-007). The interviews module authorises it (admins and
  * recruiters on the job), refuses a past time and warns of the interviewer's clash; a hiring owner or interviewer gets
- * the 403 page. Nobody is contacted. Logs ids and error names only.
+ * the 403 page. The interviewer is emailed the scorecard link and a calendar file in the same transaction (AIV-P2-091);
+ * the candidate is contacted only by the invitation's own confirmed send (AIV-P2-090). Logs ids and error names only.
  */
 export async function scheduleInterview(input: unknown): Promise<ScheduleResult> {
   const parsed = scheduleSchema.safeParse(input);
@@ -29,9 +31,12 @@ export async function scheduleInterview(input: unknown): Promise<ScheduleResult>
   const { scheduledAt, ...rest } = parsed.data;
   let result;
   try {
-    result = await inActiveWorkspace((ctx) =>
-      getInterviews().scheduleInterview(ctx, { ...rest, scheduledAt: new Date(scheduledAt) }),
-    );
+    result = await inActiveWorkspace(async (ctx) => {
+      const scheduled = await getInterviews().scheduleInterview(ctx, { ...rest, scheduledAt: new Date(scheduledAt) });
+      // The interviewer's email and calendar file, in the same transaction (AIV-P2-091); a clash writes nothing.
+      if (scheduled.status === 'scheduled') await queueInterviewerEmail(ctx, rest.interviewId);
+      return scheduled;
+    });
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof ForbiddenError) forbidden();

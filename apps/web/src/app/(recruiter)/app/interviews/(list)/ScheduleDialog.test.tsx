@@ -194,7 +194,11 @@ describe('Schedule dialog: the invitation preview (AIV-P2-090)', () => {
     await userEvent.click(within(card).getByRole('button', { name: 'Not now' }));
     expect(send).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText('Scheduled. Nobody has been contacted.')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Scheduled. The interviewer has the scorecard link and a calendar file. The candidate has not been contacted.',
+      ),
+    ).toBeTruthy();
   });
 
   it('Scenario: Send invitation sends the slot shown, then says it is sent; a refusal stays in the card', async () => {

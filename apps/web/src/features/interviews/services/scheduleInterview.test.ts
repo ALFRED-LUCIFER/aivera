@@ -13,6 +13,8 @@ vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: async (fn: (ctx: object) => unknown) => ({ value: await fn({}) }),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+const interviewerEmail = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('./interviewerEmail.ts', () => ({ queueInterviewerEmail: interviewerEmail }));
 vi.mock('next/navigation', () => ({
   forbidden: () => {
     throw new Error('NEXT_HTTP_ERROR_FALLBACK;403');
@@ -36,6 +38,14 @@ const input = (over: Record<string, unknown> = {}) => ({
 beforeEach(() => vi.clearAllMocks());
 
 describe('the schedule action', () => {
+  it('Scenario: No email when no time is confirmed: a clash not kept, or a refusal, queues none (AIV-P2-091)', async () => {
+    interviews.scheduleInterview.mockResolvedValueOnce({ status: 'clash', clashAt: new Date('2026-11-21T07:30:00Z') });
+    await scheduleInterview(input());
+    interviews.scheduleInterview.mockRejectedValueOnce(new ForbiddenError());
+    await expect(scheduleInterview(input())).rejects.toThrow('403');
+    expect(interviewerEmail).not.toHaveBeenCalled();
+  });
+
   it('passes the instant as a Date and says it is scheduled', async () => {
     interviews.scheduleInterview.mockResolvedValueOnce({ status: 'scheduled' });
     expect(await scheduleInterview(input())).toEqual({ ok: true });
@@ -48,6 +58,8 @@ describe('the schedule action', () => {
         scheduledAt: new Date('2026-11-21T07:00:00.000Z'),
       },
     );
+    // AIV-P2-091: the interviewer's email, in the same transaction.
+    expect(interviewerEmail).toHaveBeenCalledWith({}, INTERVIEW);
   });
 
   it('returns the clash time, and maps the module refusals to the dialog messages', async () => {

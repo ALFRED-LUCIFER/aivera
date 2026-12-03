@@ -136,6 +136,7 @@ export const LISTED = {
     'evidence-request',
     'evidence-request-reminder',
     'interview-invitation',
+    'interview-scheduled',
     'member-invitation',
     'rubric-approval',
     'rubric-approved',

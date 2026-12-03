@@ -1,6 +1,5 @@
 'use server';
 
-import { createHash } from 'node:crypto';
 import { DbQueryError } from '@credalent/db/client';
 import { InterviewError } from '@credalent/interviews';
 import { log } from '@credalent/observability';
@@ -21,16 +20,7 @@ import {
   type SendInvitationResult,
 } from '../domain/invitation.ts';
 import { toInterviewRows } from './loadInterviews.ts';
-
-/**
- * The cause of a slot's invitation: a uuid (version 8) from the interview and its time, so the same slot always has
- * the same cause and `notifications.message_interview_invitation_key` queues it once.
- */
-function slotId(interviewId: string, scheduledAt: Date): string {
-  const h = createHash('sha256').update(`${interviewId}|${scheduledAt.toISOString()}`).digest('hex');
-  const variant = ((Number.parseInt(h.charAt(16), 16) & 3) | 8).toString(16);
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
+import { slotId } from './slot.ts';
 
 /** Thrown inside the send's transaction, so a refusal writes nothing. */
 class Refused extends Error {

@@ -377,3 +377,61 @@ describe('Scenario: Send invitation queues one email to the candidate, once per 
     }
   });
 });
+
+// AIV-P2-091: the interviewer's email with its calendar file, sealed on the row and sent through ACS as an attachment.
+describe('Scenario: The attachment is sealed and sent through ACS', () => {
+  const INTERVIEW = '0190d4a2-0000-7000-9000-000000000060';
+  const scheduled = (): QueueEmailInput<'interview-scheduled'> => ({
+    template: 'interview-scheduled',
+    to: 'hassan.barakat@example.com',
+    causedBy: uuidv7(),
+    sender: {
+      name: 'Ayesha Perera',
+      shortName: 'Ayesha',
+      email: 'ayesha.perera@example.com',
+      workspace: 'Meridian Talent',
+    },
+    data: {
+      interviewId: INTERVIEW,
+      jobTitle: 'Senior AI Engineer',
+      round: 2,
+      roundName: 'Round 2, evidence defence',
+      scheduledAt: new Date('2026-12-03T07:00:00Z'),
+      bookedAt: NOW,
+      link: `https://credalent.example/app/interviews/${INTERVIEW}`,
+      sequence: 0,
+    },
+  });
+
+  it('stores no readable calendar text, and sends interview.ics as text/calendar in base64', async () => {
+    const { messageId } = await confirm(scheduled());
+    expect((await row(messageId))?.sealed).not.toContain('VCALENDAR');
+    await relayAndConsume();
+    const body = acsCalls.at(-1)?.body as {
+      content: { subject: string };
+      replyTo: { address: string }[];
+      attachments: { name: string; contentType: string; contentInBase64: string }[];
+    };
+    expect(body.content.subject).toBe('Round 2 interview: Senior AI Engineer, 3 Dec 2026, 11:00 Gulf time');
+    expect(body.replyTo[0]?.address).toBe('ayesha.perera@example.com');
+    expect(body.attachments.map((a) => [a.name, a.contentType])).toEqual([['interview.ics', 'text/calendar']]);
+    const ics = Buffer.from(body.attachments[0]?.contentInBase64 ?? '', 'base64').toString('utf8');
+    expect(ics).toContain(`UID:${INTERVIEW}@credalent\r\n`);
+    expect(ics).toContain('DTSTART:20261203T070000Z\r\n');
+    expect((await row(messageId))?.status).toBe('sent');
+  });
+
+  it('a rolled-back schedule queues nothing', async () => {
+    const input = scheduled();
+    await expect(
+      withWorkspace(app, W1, async (tx) => {
+        await notifications().queueEmail({ tx, workspaceId: W1 }, input);
+        throw new Error('the schedule failed after the email was queued');
+      }),
+    ).rejects.toThrow('the schedule failed');
+    const [left] = await admin.execute<{ n: number }>(
+      sql`select count(*)::int as n from notifications.message where caused_by = ${input.causedBy}`,
+    );
+    expect(left?.n).toBe(0);
+  });
+});

@@ -203,7 +203,7 @@ test('Scenario: Preview, then confirm, by keyboard', async ({ page }) => {
   const daniel = interviews.getByRole('row').filter({ hasText: 'Daniel Novak' });
   await expect(() => daniel.getByRole('button', { name: 'Schedule Daniel Novak' }).click({ timeout: 1000 })).toPass();
   const dialog = page.getByRole('dialog', { name: 'Schedule Round 1' });
-  await expect(dialog).toContainText('Nobody is contacted when you schedule.');
+  await expect(dialog).toContainText('The interviewer gets the scorecard link and a calendar file.');
   await expectAccessible(page);
   // Scenario: Validation. No time yet: nothing is created.
   await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
@@ -212,9 +212,13 @@ test('Scenario: Preview, then confirm, by keyboard', async ({ page }) => {
   await dialog.getByLabel('Date').fill(nextWeek);
   await dialog.getByLabel('Time (Asia/Dubai)').fill('11:00');
   await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
-  // AIV-P2-090: the invitation preview follows a saved time; Not now sends nothing.
+  // AIV-P2-090: the invitation preview follows a saved time; Not now sends the candidate nothing.
   await dialog.getByRole('button', { name: 'Not now' }).click();
-  await expect(page.getByText('Scheduled. Nobody has been contacted.')).toBeVisible();
+  await expect(
+    page.getByText(
+      'Scheduled. The interviewer has the scorecard link and a calendar file. The candidate has not been contacted.',
+    ),
+  ).toBeVisible();
   await expect(dialog).toHaveCount(0);
   await expect(daniel).toContainText('Scheduled');
   await expect(daniel).toContainText('11:00');

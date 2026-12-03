@@ -1820,6 +1820,16 @@
       "expect": "Expect questions on {list}.",
       "reply": "<hl>Reply to this email</hl> if this time does not suit you."
     },
+    "interviewScheduled": {
+      "subject": "Round {round} interview: {jobTitle}, {at, date, ::dMMMyyyy}, {at, time, ::HHmm} Gulf time",
+      "preheader": "The calendar file is attached. The scorecard opens after you sign in.",
+      "heading": "You are interviewing for {jobTitle}",
+      "intro": "{sender} at {workspace} booked you for this interview. The calendar file is attached: open it to add the interview to your calendar.",
+      "callout": "The candidate's details are on the scorecard page, after you sign in.",
+      "button": "Open the scorecard",
+      "calendarSummary": "Round {round} interview · {jobTitle}",
+      "calendarDescription": "Open the scorecard: {link}"
+    },
     "memberInvitation": {
       "subject": "You are invited to {workspace} on Credalent",
       "preheader": "Accept to see what this role covers. The invitation expires on {expiresAt, date, short}.",
@@ -2794,7 +2804,7 @@
       "date": "Date",
       "time": "Time ({timeZone})",
       "noContact": "Nobody is contacted. The candidate and the interviewer are not emailed from here yet.",
-      "noContactYet": "Nobody is contacted when you schedule. You can send the candidate an invitation next.",
+      "noContactYet": "The interviewer gets the scorecard link and a calendar file. You can send the candidate an invitation next.",
       "save": "Schedule",
       "saving": "Scheduling…",
       "cancel": "Cancel",
@@ -2812,7 +2822,8 @@
       "keep": "Keep this time",
       "done": {
         "scheduled": "Scheduled. Nobody has been contacted.",
-        "sent": "Sent. The candidate has the invitation, and replies come to you."
+        "sent": "Sent. The candidate has the invitation, and replies come to you.",
+        "interviewerEmailed": "Scheduled. The interviewer has the scorecard link and a calendar file. The candidate has not been contacted."
       },
       "meetingLink": "Meeting link (optional)"
     },

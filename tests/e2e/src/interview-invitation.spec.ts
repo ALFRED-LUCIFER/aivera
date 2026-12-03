@@ -118,13 +118,11 @@ async function inWorkspace<T>(work: Parameters<typeof withWorkspace<T>>[2]): Pro
   }
 }
 
-/** Interview invitations queued in the workspace: only Sara's is ever sent here. */
-const queued = async () =>
+/** Emails of `template` queued in the workspace: only Sara's invitation is ever sent here. */
+const queued = async (template = 'interview-invitation') =>
   (
     await inWorkspace((tx) =>
-      tx.execute<{ n: number }>(
-        sql`select count(*)::int as n from notifications.message where template = 'interview-invitation'`,
-      ),
+      tx.execute<{ n: number }>(sql`select count(*)::int as n from notifications.message where template = ${template}`),
     )
   )[0]?.n ?? 0;
 
@@ -144,8 +142,14 @@ test('Scenario: Not now contacts nobody', async ({ page }) => {
   const card = await schedule(page, 'Arjun Menon', '09:00');
   await expect(card).toContainText('Not sent yet');
   await card.getByRole('button', { name: 'Not now' }).click();
-  await expect(page.getByText('Scheduled. Nobody has been contacted.')).toBeVisible();
+  await expect(
+    page.getByText(
+      'Scheduled. The interviewer has the scorecard link and a calendar file. The candidate has not been contacted.',
+    ),
+  ).toBeVisible();
   expect(await queued()).toBe(0);
+  // AIV-P2-091: the interviewer is emailed on "Not now" too.
+  expect(await queued('interview-scheduled')).toBe(1);
 });
 
 test('Scenario: The invitation is drafted as a preview, and Send invitation queues one email, by keyboard', async ({
@@ -167,6 +171,7 @@ test('Scenario: The invitation is drafted as a preview, and Send invitation queu
   await page.keyboard.press('Enter');
   await expect(page.getByText('Sent. The candidate has the invitation, and replies come to you.')).toBeVisible();
   expect(await queued()).toBe(1);
+  expect(await queued('interview-scheduled')).toBe(2);
 });
 
 for (const theme of themes)

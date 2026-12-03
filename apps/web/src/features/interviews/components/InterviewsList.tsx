@@ -144,7 +144,14 @@ export function InterviewsList({ view, empty }: { view: InterviewsListView; empt
   if (ready && total === 0 && empty) return empty;
   return (
     <div className="flex flex-col gap-6">
-      {schedule && <SuccessBanner>{schedule.done && t(`schedule.done.${schedule.done}`)}</SuccessBanner>}
+      {schedule && (
+        <SuccessBanner>
+          {schedule.done &&
+            t(
+              `schedule.done.${schedule.done === 'scheduled' && schedule.canInvite ? 'interviewerEmailed' : schedule.done}`,
+            )}
+        </SuccessBanner>
+      )}
       {meetingLink && <SuccessBanner>{meetingLink.done && t(`meetingLink.done.${meetingLink.done}`)}</SuccessBanner>}
       {ready && (
         <FilterTabs

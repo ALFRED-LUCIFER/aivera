@@ -109,11 +109,47 @@ export const interviewInvitationData = z.strictObject({
 });
 export type InterviewInvitationData = z.infer<typeof interviewInvitationData>;
 
+/**
+ * The interviewer's email when a recruiter confirms an interview time (EScore member pattern; AIV-P2-091): the job,
+ * round, time and the scorecard link only, never the candidate (the scorecard page shows them after sign-in). Its
+ * calendar file is built from the same data.
+ */
+export const interviewScheduledData = z.strictObject({
+  /** `interviewId` names the calendar event (`UID:<interviewId>@credalent`), the same across reschedules. */
+  interviewId: z.uuid(),
+  jobTitle: z.string().min(1),
+  round: z.int().min(1),
+  roundName: z.string().min(1).nullable(),
+  scheduledAt: z.date(),
+  /** When the time was confirmed: the calendar file's DTSTAMP. */
+  bookedAt: z.date(),
+  /** The scorecard page, `<origin>/app/interviews/<interviewId>`: an opaque id only. */
+  link: appLink,
+  /** The calendar file's SEQUENCE: 0 first, one more on each reschedule, so calendars update the event. */
+  sequence: z.int().min(0),
+});
+export type InterviewScheduledData = z.infer<typeof interviewScheduledData>;
+
+/** The most an attachment may hold, in bytes (AIV-P2-091). */
+export const ATTACHMENT_MAX_BYTES = 64 * 1024;
+
+/**
+ * A file a template renders beside its bodies, sealed on the row with them. Only calendar files (AIV-P2-091): any other
+ * type, or more than 64 KB, is refused before anything is written.
+ */
+export const attachmentSchema = z.strictObject({
+  name: z.string().regex(/^[\w.-]{1,64}$/),
+  contentType: z.enum(['text/calendar']),
+  content: z.string().refine((text) => new TextEncoder().encode(text).length <= ATTACHMENT_MAX_BYTES),
+});
+export type Attachment = z.infer<typeof attachmentSchema>;
+
 /** Each template's data schema. A later ticket adds its template here and in infrastructure/templates. */
 export const TEMPLATES = {
   'evidence-request': evidenceRequestData,
   'evidence-request-reminder': evidenceRequestReminderData,
   'interview-invitation': interviewInvitationData,
+  'interview-scheduled': interviewScheduledData,
   'member-invitation': memberInvitationData,
   'rubric-approval': rubricApprovalData,
   'rubric-approved': rubricApprovedData,
