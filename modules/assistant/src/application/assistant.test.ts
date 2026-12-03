@@ -195,6 +195,21 @@ describe('Scenario: An answer cites the evidence it uses', () => {
   });
 });
 
+describe('names on a page with no job', () => {
+  // SAFETY: mutation check: dropped the keying of people the question names in gather -> this test failed (the prompt held "Sara Al Qahtani")
+  it('a full name asked on the desk or the people page is a key, and every listed name is redacted', async () => {
+    const t = setup();
+    for (const page of ['desk', 'people'])
+      await t.use(answer({})).ask(ctx, asked('Tell me about Sara Al Qahtani and arjun menon', { page }));
+    for (const call of t.served.service?.mock.calls ?? []) {
+      const request = JSON.stringify(call[1]);
+      expect(request).toContain('Tell me about C1 and C2');
+      for (const value of ['Sara', 'Qahtani', 'Arjun', 'Menon'])
+        expect(request.toLowerCase()).not.toContain(value.toLowerCase());
+    }
+  });
+});
+
 describe('Scenario: An uncited claim is not shown', () => {
   it('rejects an answer citing a source it was not given, asks once more, then says it could not answer', async () => {
     const t = setup();

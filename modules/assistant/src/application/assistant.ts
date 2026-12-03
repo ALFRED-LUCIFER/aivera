@@ -182,7 +182,7 @@ export function assistantUseCases(ports: Ports) {
             names: [],
             emails: page.persons.flatMap((p) => p.emails),
             phones: page.persons.flatMap((p) => p.phones),
-            others: page.persons.map((p) => p.name),
+            others: page.others,
           },
         });
         const statements = checked.statements.map((s) => ({

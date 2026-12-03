@@ -83,6 +83,8 @@ export type Gathered = {
   /** The job the page is about, which a proposed change acts on; null on a page with no job. */
   jobId: string | null;
   ranking: RankRead[];
+  /** Every name the member may list, redacted as [PERSON] wherever a key missed it. */
+  others: string[];
 };
 
 /** At most this many ranked candidates are read for one question: the top, the bottom three and anyone named. */
@@ -111,7 +113,15 @@ const kindOf = (item: Pick<EvidenceRead, 'sourceKind' | 'provenance'>): SourceKi
 
 /** Reads the page's sources; a job, candidate, pack or interview id the member may not see is refused with 403. */
 export async function gather(reads: Reads, ctx: WorkspaceContext, context: PageContext, question: string) {
-  const out: Gathered = { sources: [], cite: new Map(), people: [], persons: [], jobId: null, ranking: [] };
+  const out: Gathered = {
+    sources: [],
+    cite: new Map(),
+    people: [],
+    persons: [],
+    jobId: null,
+    ranking: [],
+    others: [],
+  };
   const add = (source: Source, cited: Cited) => {
     out.sources.push(source);
     out.cite.set(source.id, cited);
@@ -245,6 +255,12 @@ export async function gather(reads: Reads, ctx: WorkspaceContext, context: PageC
         { label: j.title, href: `/app/jobs/${j.id}` },
       );
   }
+  // SAFETY: anyone the question names gets a key too, on every page (one with no job reads no people otherwise), and
+  // every person the member may list is passed for redaction, so no name reaches the model (ADR-006 point 7).
+  const listed = await reads.people(ctx);
+  for (const person of listed)
+    if (toKeys(question, [{ key: 'C0', candidateId: person.id, name: person.name }]) !== question) keyFor(person);
+  out.others = listed.map((p) => p.name);
   // Names in evidence text become keys too; anything missed is redacted by @credalent/ai.
   out.sources = out.sources.map((s) => ({ ...s, text: toKeys(s.text, out.people) }));
   return out;

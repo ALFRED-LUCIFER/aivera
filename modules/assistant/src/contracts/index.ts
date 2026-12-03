@@ -4,9 +4,9 @@ import type { Answer, ConfirmResult } from '../application/assistant.ts';
 import type { ContextLine } from '../domain/context.ts';
 
 export type { Answer, AnswerCitation, AnswerStatement, ConfirmResult, Refusal } from '../application/assistant.ts';
-export { askInputSchema, pageContextSchema, PAGES, QUESTION_MAX } from '../domain/context.ts';
-export type { AskInput, ContextLine, Page, PageContext } from '../domain/context.ts';
-export { AssistantError, PROPOSAL_TTL_MS } from '../domain/proposal.ts';
+export { QUESTION_MAX } from '../domain/context.ts';
+export type { ContextLine, Page, PageContext } from '../domain/context.ts';
+export { AssistantError } from '../domain/proposal.ts';
 export type { Preview, Skipped } from '../domain/proposal.ts';
 
 /** Every call takes the request context from `WorkspacesContract.withWorkspace` and runs in its scoped transaction. */

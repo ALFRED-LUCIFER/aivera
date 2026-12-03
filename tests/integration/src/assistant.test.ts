@@ -336,11 +336,11 @@ describe('Scenario: A proposed stage move is only a preview, then confirmed', ()
         after: { proposalId: preview.proposalId, jobId: job, type: 'move_stage' },
       },
     ]);
-    // The planned round's own entry, if interviews writes one, plus the confirmation: nothing else is audited.
-    expect((await count('audit.entry')) - entriesBefore).toBeLessThanOrEqual(2);
-    // No message to Sara: nothing new in the interviews outbox but what planning a round writes, and no notification.
+    // Exactly one change (the planned round) and one audit entry, the confirmation: planning a round audits nothing else.
+    expect((await count('audit.entry')) - entriesBefore).toBe(1);
+    // No message to Sara: nothing in any notification or the interviews outbox.
     expect(await count('notifications.message')).toBe(0);
-    expect((await count('interviews.outbox')) - outboxBefore).toBeLessThanOrEqual(1);
+    expect((await count('interviews.outbox')) - outboxBefore).toBe(0);
     // Single use.
     await expect(as(ZAID, w1, (ctx) => assistant.confirmAction(ctx, preview.proposalId))).rejects.toThrow(
       'This preview is not available.',

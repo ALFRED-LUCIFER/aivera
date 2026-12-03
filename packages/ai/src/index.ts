@@ -84,7 +84,6 @@ export {
   summariseMemberRequest,
 } from './prompts/decisions.summariseMember.ts';
 export {
-  ASSISTANT_ACTIONS,
   ASSISTANT_ANSWER_SYSTEM,
   ASSISTANT_ANSWER_VERSION,
   ASSISTANT_REFUSALS,
