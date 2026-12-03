@@ -21,8 +21,8 @@ expected:
       - Banking and payments domain
       - Working under regulation
 recorded:
-  promptVersion: jobs.draftCompetencies@8
-  promptHash: cf6ee0f86df0
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: 626a86e38d7e
   output:
     competencies:
       - name: System design in production

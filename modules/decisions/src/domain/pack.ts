@@ -89,6 +89,8 @@ const MESSAGES = {
   decisions_incomplete: 'Record one decision for every candidate in the pack.',
   not_synthetic: 'Only a synthetic workspace can be purged.',
   not_a_member: 'This candidate is not in the decision pack.',
+  share_not_found: 'Client link not found',
+  raw_data_in_view: 'A client view may not carry a file link or a contact detail.',
 } as const;
 
 export type PackErrorCode = keyof typeof MESSAGES;

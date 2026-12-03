@@ -35,25 +35,23 @@ expected:
     suggestions[*].name:
       - Payments domain testing
 recorded:
-  promptVersion: jobs.draftCompetencies@8
-  promptHash: 82a417e231ac
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: eb6a44fd8a2c
   output:
     competencies:
-      - name: Test Automation with Playwright
-        evidenceExpected: Built and maintained end-to-end automated tests for checkout
-          flows using Playwright.
+      - name: Test automation with Playwright
+        evidenceExpected: Built and maintained end-to-end automated tests for checkout flows using Playwright.
         weight: 15
         level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: Design and maintain end-to-end tests in Playwright for the checkout
-              flows.
+            quote: Design and maintain end-to-end tests in Playwright for the checkout flows.
             start: 116
             end: 190
         claim: false
-      - name: API Test Automation
-        evidenceExpected: Developed automated API tests for payments and refunds services.
+      - name: API testing
+        evidenceExpected: Developed and executed API tests for payments and refunds services to ensure functionality and reliability.
         weight: 12
         level: 4
         type: mandatory
@@ -63,9 +61,8 @@ recorded:
             start: 193
             end: 247
         claim: false
-      - name: CI Pipeline Test Execution and Maintenance
-        evidenceExpected: Integrated and ran automated tests in CI pipelines ensuring
-          tests are fast and stable.
+      - name: Continuous Integration (CI) test execution and maintenance
+        evidenceExpected: Managed running automated tests in CI pipelines, ensuring tests are fast and stable.
         weight: 12
         level: 4
         type: mandatory
@@ -75,8 +72,8 @@ recorded:
             start: 250
             end: 313
         claim: false
-      - name: Flaky Test Identification and Resolution
-        evidenceExpected: Identified flaky tests, fixed them, and reported root causes.
+      - name: Flaky test identification and resolution
+        evidenceExpected: Detected and fixed flaky tests, analyzing and reporting their causes to improve test reliability.
         weight: 10
         level: 4
         type: mandatory
@@ -86,22 +83,19 @@ recorded:
             start: 316
             end: 370
         claim: false
-      - name: Test Coverage Planning
-        evidenceExpected: Collaborated with product managers and engineers to plan test
-          coverage before development starts.
+      - name: Test coverage planning
+        evidenceExpected: Collaborated with product managers and engineers to plan test coverage before development work starts.
         weight: 8
         level: 3
         type: mandatory
         citations:
           - sourceId: S1
-            quote: Plan test coverage with product managers and engineers before work
-              starts.
+            quote: Plan test coverage with product managers and engineers before work starts.
             start: 373
             end: 447
         claim: false
-      - name: Accessibility Testing
-        evidenceExpected: Tested accessibility using screen readers and automated
-          accessibility checks.
+      - name: Accessibility testing
+        evidenceExpected: Performed accessibility testing using screen readers and automated checks to ensure compliance.
         weight: 8
         level: 3
         type: mandatory
@@ -111,8 +105,8 @@ recorded:
             start: 450
             end: 510
         claim: false
-      - name: Load Testing
-        evidenceExpected: Conducted load tests before sales events and reported results.
+      - name: Load testing
+        evidenceExpected: Conducted load tests prior to sales events and reported the results to stakeholders.
         weight: 8
         level: 3
         type: mandatory
@@ -122,8 +116,8 @@ recorded:
             start: 513
             end: 576
         claim: false
-      - name: Code Review for Testability
-        evidenceExpected: Reviewed pull requests focusing on testability aspects.
+      - name: Code review for testability
+        evidenceExpected: Reviewed pull requests focusing on testability aspects to improve test coverage and quality.
         weight: 7
         level: 3
         type: mandatory
@@ -133,8 +127,8 @@ recorded:
             start: 579
             end: 616
         claim: false
-      - name: Bug Reporting
-        evidenceExpected: Wrote clear, reproducible bug reports for engineers.
+      - name: Bug reporting
+        evidenceExpected: Wrote clear and reproducible bug reports that engineers can use to fix issues efficiently.
         weight: 7
         level: 3
         type: mandatory
@@ -144,10 +138,10 @@ recorded:
             start: 619
             end: 672
         claim: false
-      - name: Mentoring Junior Testers
-        evidenceExpected: Mentored junior testers to improve their skills and test quality.
-        weight: 8
-        level: 3
+      - name: Mentoring junior testers
+        evidenceExpected: Mentored junior testers, providing guidance and support to improve their skills and productivity.
+        weight: 13
+        level: 4
         type: mandatory
         citations:
           - sourceId: S1
@@ -158,48 +152,39 @@ recorded:
     refused: false
     reason: null
     suggestions:
-      - name: JavaScript/TypeScript Programming
-        evidenceExpected: Developed test automation scripts and frameworks using
-          JavaScript or TypeScript.
+      - name: JavaScript or TypeScript programming
+        evidenceExpected: Developed test scripts and automation code in JavaScript or TypeScript, commonly used with Playwright.
         weight: 10
         level: 3
         type: desirable
-        why: The use of Playwright for end-to-end tests implies the need for JavaScript
-          or TypeScript programming skills, but the description does not
-          explicitly state this.
+        why: The description requires designing and maintaining tests in Playwright, which typically uses JavaScript or TypeScript, but does not explicitly mention programming languages.
         citations:
           - sourceId: S1
-            quote: Design and maintain end-to-end tests in Playwright for the checkout
-              flows.
+            quote: Design and maintain end-to-end tests in Playwright for the checkout flows.
             start: 116
             end: 190
         claim: false
-      - name: E-commerce Domain Knowledge
-        evidenceExpected: Applied knowledge of e-commerce checkout and payment processes
-          to design effective tests.
-        weight: 8
+      - name: E-commerce domain knowledge
+        evidenceExpected: Applied understanding of e-commerce checkout and payment processes to design relevant tests and scenarios.
+        weight: 10
         level: 3
         type: desirable
-        why: The job focuses on checkout and payments web app used by merchants,
-          implying the need for e-commerce domain knowledge, which is not
-          explicitly mentioned.
+        why: The job focuses on checkout and payments web app used by merchants, implying the need for e-commerce domain knowledge, which the description does not explicitly state.
         citations:
           - sourceId: S1
-            quote: You will own test automation for the checkout and payments web app used
-              by merchants every day.
+            quote: You will own test automation for the checkout and payments web app used by merchants every day.
             start: 0
             end: 95
         claim: false
   matches:
-    End-to-end test automation: Test Automation with Playwright
-    API testing: API Test Automation
-    CI test reliability: CI Pipeline Test Execution and Maintenance
-    Test planning: Test Coverage Planning
-    Performance testing: Load Testing
-    Bug reporting and code review: Code Review for Testability
-    Mentoring testers: Mentoring Junior Testers
+    End-to-end test automation: Test automation with Playwright
+    CI test reliability: Continuous Integration (CI) test execution and maintenance
+    Test planning: Test coverage planning
+    Performance testing: Load testing
+    Bug reporting and code review: Code review for testability
+    Mentoring testers: Mentoring junior testers
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      JavaScript/TypeScript Programming: null
-      E-commerce Domain Knowledge: null
+      JavaScript or TypeScript programming: null
+      E-commerce domain knowledge: null

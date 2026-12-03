@@ -49,7 +49,16 @@ vi.mock('@/server/jobs', () => ({ getJobs: () => ({ getJob: async () => ({ title
 const person = vi.hoisted(() => ({ value: { emails: ['sara.al.qahtani@example.com'] } as { emails: string[] } }));
 vi.mock('@/server/people', () => ({ getCandidates: () => ({ getPerson: async () => person.value }) }));
 vi.mock('@/server/notifications', () => ({
-  getNotifications: () => (outbound.on ? { notifications: { queueEmail }, origin: 'https://credalent.example' } : null),
+  getNotifications: () =>
+    outbound.on
+      ? {
+          notifications: {
+            queueEmail,
+            deleteUrl: (w: string, c: string) => `https://credalent.example/l/delete/${w}.${c}`,
+          },
+          origin: 'https://credalent.example',
+        }
+      : null,
   senderFor: async () => ({ name: 'Alex Recruiter', shortName: 'Alex', email: 'alex@example.com', workspace: 'Demo' }),
 }));
 vi.mock('next/navigation', () => ({
@@ -175,7 +184,12 @@ describe('sendEvidenceRequests', () => {
       template: 'evidence-request',
       to: 'sara.al.qahtani@example.com',
       causedBy: REQUEST,
-      data: { jobTitle: 'Senior AI Engineer', message, link: `https://credalent.example/r/tok_${REQUEST}` },
+      data: {
+        jobTitle: 'Senior AI Engineer',
+        message,
+        link: `https://credalent.example/r/tok_${REQUEST}`,
+        deleteUrl: expect.stringMatching(/^https:\/\/credalent\.example\/l\/delete\//),
+      },
     });
   });
 

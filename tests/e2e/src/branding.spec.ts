@@ -188,7 +188,7 @@ test('Scenario: No branding set: the pack and its preview show the "GT" tile on 
   await open(page, context, baseURL, admin);
   await expectPackBranding(page, 'ink');
   await page.goto(packPath);
-  await page.getByRole('link', { name: 'Preview as the hiring owner sees it' }).click();
+  await page.getByRole('link', { name: 'Preview the client view' }).click();
   await expect(page).toHaveURL(new RegExp(`${packPath}/preview$`));
 });
 

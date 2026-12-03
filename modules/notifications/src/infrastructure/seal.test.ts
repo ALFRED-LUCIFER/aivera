@@ -32,3 +32,19 @@ describe('createSealer', () => {
     expect(() => createSealer(randomBytes(16).toString('base64'))).toThrow('32 bytes');
   });
 });
+
+// AIV-P2-091: an email with its calendar file round-trips sealed, and the sealed text holds no readable calendar.
+describe('sealing an attachment', () => {
+  it('opens to the same attachment, and the sealed value is not the calendar text', () => {
+    const sealer = createSealer(Buffer.from('test-only-not-a-secret-32-bytes!').toString('base64'));
+    const ics = 'BEGIN:VCALENDAR\r\nSUMMARY:Round 2 interview\r\nEND:VCALENDAR\r\n';
+    const value = {
+      subject: 's',
+      attachments: [{ name: 'interview.ics', contentType: 'text/calendar', content: ics }],
+    };
+    const sealed = sealer.seal(value);
+    expect(sealed).not.toContain('VCALENDAR');
+    expect(Buffer.from(sealed.split('.')[3] ?? '', 'base64').toString('utf8')).not.toContain('VCALENDAR');
+    expect(sealer.open(sealed)).toEqual(value);
+  });
+});

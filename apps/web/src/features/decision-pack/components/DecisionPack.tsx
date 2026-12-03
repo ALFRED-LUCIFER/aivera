@@ -11,10 +11,20 @@ import { evidenceAnchor, profileHref } from '@/features/evidence-profile/domain/
 import { MAX_COMPARE, MIN_COMPARE, compareHref } from '@/features/compare/domain/compare.ts';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import { packHref } from '@/features/ranking/domain/pack.ts';
-import type { DecisionPackView, FactsView, NameSelfView, NoteView, PackPage, RecordView } from '../domain/pack.ts';
+import type {
+  ClientLinks,
+  DecisionPackView,
+  FactsView,
+  NameSelfView,
+  NoteView,
+  PackPage,
+  RecordView,
+  ShareView,
+} from '../domain/pack.ts';
 import { Needs, SummaryText } from './CardSummary.tsx';
 import { MemberFacts, PackNote } from './PackFacts.tsx';
 import { DecisionChoice, RecordSection } from './RecordDecisions.tsx';
+import { ClientLinksList, ClientSaid, ShareWithClient } from './ShareWithClient.tsx';
 import { TopSummary } from './TopSummary.tsx';
 
 // AIV-P2-010, AIV-P2-011: the decision pack, from the Pack artboard (docs/01-design/artboards/Pack.dc.html). Ported:
@@ -48,8 +58,8 @@ import { TopSummary } from './TopSummary.tsx';
 //   is the recruiter's to hand over, and the recommendation theirs to stand behind;
 // - the decision choices and "Record the decision" (AIV-P2-012) are in RecordDecisions.tsx, with their deviations;
 // - "Open comparison" shows for a pack of 2 to 10 candidates, what one comparison holds (AIV-P1-047);
-// - "Preview the client view" reads "Preview as the hiring owner sees it" (AIV-P1-116's wording) and opens the branded
-//   preview inside Credalent; sharing it is AIV-P2-013 (#127);
+// - "Preview the client view" opens the branded preview inside Credalent; "Share with client" beside it and the pack's
+//   client links (AIV-P2-013) are in ShareWithClient.tsx, with their deviations;
 // - the cards' padding is the shared Card's 16 px, not 24 px;
 // - no "Decision packs" sidebar count: that item waits behind its flag for the packs list (AIV-P2-E02, #19);
 // - no Credalent assistant panel: the assistant is AIV-P2-028 (#142);
@@ -68,12 +78,15 @@ export function DecisionPack({
   nameSelf,
   note,
   facts,
+  share,
 }: {
   view: DecisionPackView;
   record?: RecordView;
   nameSelf?: NameSelfView;
   note?: NoteView;
   facts?: FactsView;
+  /** "Share with client" and the client links (AIV-P2-013), for a reader who may share. */
+  share?: { view: ShareView; links: ClientLinks } | undefined;
 }) {
   const t = useTranslations();
   if (view.status === 'loading')
@@ -91,7 +104,7 @@ export function DecisionPack({
         <Button onClick={view.onRetry}>{t('ranking.retry')}</Button>
       </div>
     );
-  return <Pack pack={view.pack} record={record} nameSelf={nameSelf} note={note} facts={facts} />;
+  return <Pack pack={view.pack} record={record} nameSelf={nameSelf} note={note} facts={facts} share={share} />;
 }
 
 function Pack({
@@ -100,12 +113,14 @@ function Pack({
   nameSelf,
   note,
   facts,
+  share,
 }: {
   pack: PackPage;
   record: RecordView | undefined;
   nameSelf: NameSelfView | undefined;
   note: NoteView | undefined;
   facts: FactsView | undefined;
+  share: { view: ShareView; links: ClientLinks } | undefined;
 }) {
   const t = useTranslations();
   const names = new Map(pack.members.map((m) => [m.candidateId, m.name ?? t('ranking.unnamed')] as const));
@@ -151,8 +166,20 @@ function Pack({
           <Link href={`${packHref(pack.jobId, pack.packId)}/preview` as Route} className={buttonClassName('secondary')}>
             {t('decisionPack.openPreview')}
           </Link>
+          {share && pack.members.length > 0 && (
+            <ShareWithClient
+              view={share.view}
+              links={share.links}
+              pack={{
+                job: pack.job,
+                count: pack.members.length,
+                competencies: pack.role?.competencies.length ?? 0,
+              }}
+            />
+          )}
         </div>
       </div>
+      {share && <ClientLinksList view={share.view} links={share.links} />}
       {pack.role && (
         <Card>
           <div className="flex flex-wrap gap-x-10 gap-y-5">
@@ -185,6 +212,7 @@ function Pack({
               {pack.mayPrepare && facts && (
                 <MemberFacts view={facts} member={m} name={names.get(m.candidateId) ?? ''} />
               )}
+              {share && <ClientSaid links={share.links} candidateId={m.candidateId} />}
               <DecisionChoice member={m} name={names.get(m.candidateId) ?? ''} record={record} readOnly={readOnly} />
             </Member>
           ))}

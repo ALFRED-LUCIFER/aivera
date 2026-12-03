@@ -113,7 +113,7 @@ expected:
     recommends rejecting, advancing or hiring. The cited lines are claims the questions exist to test: judge what the
     questions ask, never whether a claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@7
+  promptVersion: assessment.suggestQuestions@8
   promptHash: a6f414d73715
   output:
     gaps:

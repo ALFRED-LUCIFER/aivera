@@ -1,16 +1,20 @@
 import type { Tx } from '@credalent/db';
 import { z } from 'zod';
 import {
+  attachmentSchema,
   EmailError,
   senderSchema,
   TEMPLATES,
+  type Attachment,
   type MessageStatus,
   type Sender,
   type TemplateData,
   type TemplateName,
 } from '../domain/email.ts';
 
-type Rendered = { subject: string; html: string; text: string };
+/** A rendered email; a calendar invitation also carries its file (AIV-P2-091), sealed with the bodies. */
+type Rendered = { subject: string; html: string; text: string; attachments?: Attachment[] };
+const attachments = z.array(attachmentSchema).max(4);
 
 /**
  * What is sealed on the row: everything personal the worker needs to send (AIV-P0-017). An evidence request also seals
@@ -73,6 +77,9 @@ export async function queueEmail<T extends TemplateName>(
   if (!sender.success || !email.safeParse(input.to).success) throw new EmailError('invalid_address');
 
   const rendered = await ports.render(input.template, data.data as TemplateData[T], sender.data);
+  // Only calendar files, 64 KB at most (AIV-P2-091): refused before anything is written.
+  if (rendered.attachments && !attachments.safeParse(rendered.attachments).success)
+    throw new EmailError('invalid_data', ['attachments']);
   const request = input.template === 'evidence-request' ? (data.data as TemplateData['evidence-request']) : null;
   const sentAt = ports.now();
   const reminders: [Rendered, Rendered] | undefined = request

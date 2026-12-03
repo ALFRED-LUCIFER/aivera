@@ -20,7 +20,10 @@ import { matchesFolded } from '../fold.ts';
 // sentence around the other column's line. @6 asks about the cited line's own words, names no organisation and quotes
 // within one line.
 // @7 (AIV-P1-215): select the gap's source first and only include rubric wording as a citable fallback.
-export const SUGGEST_QUESTIONS_VERSION = 'assessment.suggestQuestions@7';
+// @8 (AIV-P1-215): a gap whose only source is its rubric line says so on its own line in the prompt. Live, @7 cited
+// the CV for such a gap's second question on 3 of 18 first attempts (noura-al-ketbi-personal-block, whose CV names
+// the same work), and on both attempts once on main, which refused the whole set (`citation_not_gap`).
+export const SUGGEST_QUESTIONS_VERSION = 'assessment.suggestQuestions@8';
 
 export const MAX_QUESTION_WORDS = 30;
 export const MAX_NOTE_WORDS = 25;
@@ -114,9 +117,9 @@ const question = cited(
  * is not listed (`competency_not_gap`), a listed gap left out (`gap_missing`) or answered twice (`gap_repeated`), and a
  * citation of another gap's evidence or of notes (`citation_not_gap`) (AGENTS.md 1.6, 3.7). A label listed for no gap
  * is left to the citation check, which drops that question (`dropInvalidCitations`).
- * shortcut: a gap whose only source is its rubric line still cites the CV now and then (`citation_not_gap`, about 1 run
- * in 6 on noura-al-ketbi-personal-block), which refuses the whole set; revisit when AIV-P1-159 (#657) stops the mapping
- * dropping the CV link, or decide whether such a gap may cite the CV.
+ * shortcut: a gap whose only source is its rubric line may still cite the CV (`citation_not_gap`: on @7 3 of 18 first
+ * attempts on noura-al-ketbi-personal-block, on @8 none of 14), which refuses the whole set if the retry repeats it;
+ * revisit when AIV-P1-159 (#657) stops the mapping dropping the CV link, or decide whether such a gap may cite the CV.
  * Azure strict mode needs every property present: nothing here is optional (client.ts generateStructured).
  */
 export const suggestQuestionsSchema = (
@@ -181,6 +184,14 @@ export const suggestQuestionsRequest = (
   sources: readonly Source[],
 ) => {
   const label = (id: string) => sourceLabel(sources.findIndex((s) => s.id === id));
+  // A gap with no evidence item cites only its rubric line, sent as a job_description source (assessment questions.ts).
+  const onlyRubric = (g: QuestionGapInput) => {
+    const citable = g.sources.filter((s) => !s.notes);
+    const rubric = citable.every((c) => sources.find((s) => s.id === c.id)?.kind === 'job_description');
+    return citable.length && rubric
+      ? ` This gap has no evidence yet: every question of it, the second as much as the first, asks for the candidate's own example of this work and cites ${citable.map((c) => label(c.id)).join(', ')} only, even where another source mentions the same work.`
+      : '';
+  };
   const list = (listed: QuestionGapInput['sources']) => listed.map((s) => `${label(s.id)} (${s.evidence})`).join(', ');
   // The notes are listed apart from what may be cited: listed beside the evidence, gpt-4.1-mini cited them live.
   const notesOf = (g: QuestionGapInput) => {
@@ -198,7 +209,7 @@ export const suggestQuestionsRequest = (
       'Gaps:',
       ...gaps.map(
         (g) =>
-          `- ${g.id}: ${g.name}. Level the job needs: ${g.levelNeeded} of 5; shown by inspected work: ${g.provenLevel}; claimed: ${g.claimedLevel}. Cite only: ${list(g.sources.filter((s) => !s.notes))}.${notesOf(g)}`,
+          `- ${g.id}: ${g.name}. Level the job needs: ${g.levelNeeded} of 5; shown by inspected work: ${g.provenLevel}; claimed: ${g.claimedLevel}. Cite only: ${list(g.sources.filter((s) => !s.notes))}.${onlyRubric(g)}${notesOf(g)}`,
       ),
       // AIV-P1-158 (awaiting the owner, #656): repeated after the gaps, where the system prompt's rule alone was missed live.
       'For each gap check every citation sourceId against that gap’s "Cite only" list. Change a question that cannot be supported by one of those sources.',

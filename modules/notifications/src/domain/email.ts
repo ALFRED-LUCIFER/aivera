@@ -3,6 +3,12 @@ import { z } from 'zod';
 // Pure rules of the notifications module (AIV-P0-017): which templates exist, what data each needs, and the send log's
 // states. No I/O here.
 
+/**
+ * The signed "Ask us to delete your data" link every candidate email carries (AIV-P2-090, AGENTS.md 1.9):
+ * `<origin>/l/delete/<token>`, an opaque signed token only. http only for a local or end-to-end origin.
+ */
+const deleteUrl = z.url({ protocol: /^https?$/ });
+
 /** The evidence request a recruiter confirmed (EEvidence artboard). Every field is shown to the candidate only. */
 export const evidenceRequestData = z.strictObject({
   jobTitle: z.string().min(1),
@@ -10,10 +16,7 @@ export const evidenceRequestData = z.strictObject({
   message: z.string().trim().min(1).max(5000),
   /** The candidate's upload page: an opaque token only (AGENTS.md 1.2). http only for a local or end-to-end origin. */
   link: z.url({ protocol: /^https?$/ }),
-  /** The signed "Ask us to delete your data" link. */
-  // shortcut: optional until the signed delete-data link exists (AIV-P2-090, #660); until then the candidate replies to
-  // the recruiter to ask, and the footer leaves the link out. Make it required when that link is built.
-  deleteUrl: z.url({ protocol: /^https$/ }).optional(),
+  deleteUrl,
 });
 export type EvidenceRequestData = z.infer<typeof evidenceRequestData>;
 
@@ -81,6 +84,93 @@ export const rubricReturnedData = z.strictObject({
 });
 export type RubricReturnedData = z.infer<typeof rubricReturnedData>;
 
+/**
+ * How long an interview is, for the invitation's "About 45 minutes" and the interviewer's calendar file (AIV-P2-090,
+ * AIV-P2-091).
+ * shortcut: fixed 45-minute length, until rounds carry a length.
+ */
+export const INTERVIEW_MINUTES = 45;
+
+/**
+ * The candidate's invitation to an interview at the slot the recruiter picked (Message artboard, Round 2 invitation
+ * draft; AIV-P2-090). The candidate does not choose a time: replies go to the recruiter.
+ */
+export const interviewInvitationData = z.strictObject({
+  jobTitle: z.string().min(1),
+  /** "Dear Sara,"; null when the person has no name yet ("Hello,"). */
+  firstName: z.string().min(1).nullable(),
+  round: z.int().min(1),
+  /** The plan's name for the round; null reads "Round N". */
+  roundName: z.string().min(1).nullable(),
+  interviewer: z.string().min(1),
+  scheduledAt: z.date(),
+  competencies: z.array(z.string().min(1)).max(50),
+  deleteUrl,
+});
+export type InterviewInvitationData = z.infer<typeof interviewInvitationData>;
+
+/**
+ * The interviewer's email when a recruiter confirms an interview time (EScore member pattern; AIV-P2-091): the job,
+ * round, time and the scorecard link only, never the candidate (the scorecard page shows them after sign-in). Its
+ * calendar file is built from the same data.
+ */
+export const interviewScheduledData = z.strictObject({
+  /** `interviewId` names the calendar event (`UID:<interviewId>@credalent`), the same across reschedules. */
+  interviewId: z.uuid(),
+  jobTitle: z.string().min(1),
+  round: z.int().min(1),
+  roundName: z.string().min(1).nullable(),
+  scheduledAt: z.date(),
+  /** When the time was confirmed: the calendar file's DTSTAMP. */
+  bookedAt: z.date(),
+  /** The scorecard page, `<origin>/app/interviews/<interviewId>`: an opaque id only. */
+  link: appLink,
+  /** The calendar file's SEQUENCE: 0 first, one more on each reschedule, so calendars update the event. */
+  sequence: z.int().min(0),
+});
+export type InterviewScheduledData = z.infer<typeof interviewScheduledData>;
+
+/** The most an attachment may hold, in bytes (AIV-P2-091). */
+export const ATTACHMENT_MAX_BYTES = 64 * 1024;
+
+/**
+ * A file a template renders beside its bodies, sealed on the row with them. Only calendar files (AIV-P2-091): any other
+ * type, or more than 64 KB, is refused before anything is written.
+ */
+export const attachmentSchema = z.strictObject({
+  name: z.string().regex(/^[\w.-]{1,64}$/),
+  contentType: z.enum(['text/calendar']),
+  content: z.string().refine((text) => new TextEncoder().encode(text).length <= ATTACHMENT_MAX_BYTES),
+});
+export type Attachment = z.infer<typeof attachmentSchema>;
+
+/**
+ * A decision pack shared with a client (EPack artboard, AIV-P2-013), from the recruiter who shared it. Counts and the
+ * job title only: no candidate's name, evidence or score leaves in the email; they stay behind the link.
+ */
+export const packSharedData = z.strictObject({
+  jobTitle: z.string().min(1),
+  count: z.int().min(1),
+  /** The competencies of the pack's rubric version; 0 when the job's approved version has moved on. */
+  competencies: z.int().min(0),
+  expiresAt: z.date(),
+  /** The client shortlist page: an opaque token in the path only. http only for a local or end-to-end origin. */
+  link: z.url({ protocol: /^https?$/ }),
+});
+export type PackSharedData = z.infer<typeof packSharedData>;
+
+/**
+ * A client sent their choices on a shared decision pack (AIV-P2-015), to the recruiter who shared it, from the client.
+ * The job and the client's name only: no choice, feedback or candidate evidence leaves in the email.
+ */
+export const clientRespondedData = z.strictObject({
+  jobTitle: z.string().min(1),
+  client: z.string().min(1),
+  /** The pack's page in the app: opaque ids only. http only for a local or end-to-end origin. */
+  link: appLink,
+});
+export type ClientRespondedData = z.infer<typeof clientRespondedData>;
+
 /** An operator approved the workspace its creator signed up (AIV-P2-039): the link opens the app. Sent to a recruiter. */
 export const workspaceApprovedData = z.strictObject({ link: appLink });
 export type WorkspaceApprovedData = z.infer<typeof workspaceApprovedData>;
@@ -96,10 +186,14 @@ export type WorkspaceRejectedData = z.infer<typeof workspaceRejectedData>;
 export const TEMPLATES = {
   'evidence-request': evidenceRequestData,
   'evidence-request-reminder': evidenceRequestReminderData,
+  'interview-invitation': interviewInvitationData,
+  'interview-scheduled': interviewScheduledData,
   'member-invitation': memberInvitationData,
   'rubric-approval': rubricApprovalData,
   'rubric-approved': rubricApprovedData,
   'rubric-returned': rubricReturnedData,
+  'pack-shared': packSharedData,
+  'client-responded': clientRespondedData,
   'workspace-approved': workspaceApprovedData,
   'workspace-rejected': workspaceRejectedData,
 } as const;

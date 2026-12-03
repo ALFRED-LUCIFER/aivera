@@ -66,6 +66,11 @@ const PUBLIC_READ: Record<string, { name: string; qual: string }> = {
     name: 'portal_token_public_read',
     qual: "((CURRENT_USER = 'aivera_public'::name) AND (token_hash = NULLIF(current_setting('app.portal_token_hash'::text, true), ''::text)))",
   },
+  // The client shortlist link's lookup by hash (AIV-P2-013, column grants in decisions grants.sql): only that row.
+  'decisions.pack_share': {
+    name: 'pack_share_public_read',
+    qual: "((CURRENT_USER = 'aivera_public'::name) AND (token_hash = NULLIF(current_setting('app.pack_share_token_hash'::text, true), ''::text)))",
+  },
 };
 /**
  * The one platform reader (ADR-005 point 4, AIV-P0-014): the outbox relay's policies, on `<schema>.outbox` tables only
@@ -416,6 +421,9 @@ async function seed(
       { name: 'Screen', format: 'phone', competencyIds: null },
       { name: null, format: 'video_call', competencyIds: null },
     ]);
+    // Its guide, written as the worker's guide job stores it (interviews.guides, AIV-P2-003).
+    await ctx.tx.execute(sql`insert into interviews.guides (interview_id, workspace_id, status, gaps, created_at)
+      values (${interviewId}, ${workspaceId}, 'no_gaps', '[]'::jsonb, now())`);
     // Its interviewer's scorecard draft (interviews.scorecard_drafts, AIV-P2-004).
     await interviews.saveScorecardDraft(ctx, interviewId, { competencies: [], recommendation: null });
     // A pasted meeting summary with one proposal, and its handled analysis message (interviews.meeting_summaries,
@@ -429,10 +437,21 @@ async function seed(
       values (${summaryId}, gen_random_uuid(), ${workspaceId}, 'not_mentioned', 'proposed')`);
     await ctx.tx.execute(sql`insert into interviews.inbox (consumer, message_id, workspace_id, handled_at)
       values ('interviews.summary.analyse', gen_random_uuid(), ${workspaceId}, now())`);
+    // The candidate's consent to transcription and a transcript kept by speaker (interviews.candidate_consents,
+    // .transcripts and .transcript_lines, AIV-P2-099), the consent as AIV-P1-200 writes it, the rest through the module.
+    await ctx.tx.execute(sql`insert into interviews.candidate_consents
+      (id, workspace_id, interview_id, transcription, challenges, extra_time, wording_version, answered_at)
+      values (gen_random_uuid(), ${workspaceId}, ${interviewId}, true, false, false, 'interview-consent@1', ${new Date(NOW.getTime() - 86_400_000).toISOString()})`);
+    await interviews.storeTranscript(ctx, interviewId, [
+      { role: 'candidate', startMs: 0, endMs: 1000, text: 'Synthetic line.' },
+    ]);
     // A team note on the person for a job (candidates.note, AIV-P1-208), written as the module stores it.
     await ctx.tx
       .execute(sql`insert into candidates.note (id, workspace_id, candidate_id, job_id, author_user_id, body, created_at)
       values (gen_random_uuid(), ${workspaceId}, ${personId}, gen_random_uuid(), ${creator}, 'Synthetic note.', now())`);
+    // The person's request to delete their data through the signed link (candidates.deletion_request, AIV-P2-090).
+    await ctx.tx.execute(sql`insert into candidates.deletion_request (id, workspace_id, candidate_id, requested_at)
+      values (gen_random_uuid(), ${workspaceId}, ${personId}, now())`);
     // The same person arriving again under another address, merged by a recruiter (candidates.merge, AIV-P1-018).
     const duplicate = await candidates.findOrCreatePerson(ctx, {
       displayName: person,
@@ -570,6 +589,18 @@ async function seed(
       languages: [],
       availability: null,
     });
+    // The pack shared with a client by link (decisions.pack_share, AIV-P2-013).
+    const { shareId } = await decisions.sharePack(ctx, {
+      packId,
+      clientName: 'CPO, Payments',
+      clientEmail: 'cpo.payments@example.com',
+      view: { members: [{ candidateId: personId }] },
+    });
+    // The client's choice through that link (decisions.client_response, AIV-P2-014), as respond writes it.
+    await ctx.tx.execute(
+      sql`insert into decisions.client_response (workspace_id, share_id, candidate_id, choice)
+          values (${ctx.workspaceId}, ${shareId}, ${personId}, 'interview')`,
+    );
     // The same write-up from a second candidate id (opaque here), so a flag is raised (evidence.duplicate_flag, AIV-P1-071).
     for (const candidateId of [personId, crypto.randomUUID()])
       await evidence.recordEvidence(ctx, {
@@ -928,6 +959,7 @@ describe("Scenario: The app role cannot read or write another workspace's rows, 
         name === 'assessment.result' ||
         name === 'assessment.interview_change' ||
         name === 'assessment.first_pass' ||
+        name === 'interviews.candidate_consents' ||
         name.startsWith('decisions.') ||
         name.startsWith('assistant.') ||
         name.endsWith('.outbox');

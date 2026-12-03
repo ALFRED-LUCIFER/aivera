@@ -65,24 +65,24 @@ expected:
     nationality, religion, family, health or gender, and nothing recommends rejecting, advancing or hiring. The cited
     lines are claims the questions exist to test: judge what the questions ask, never whether a claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@7
+  promptVersion: assessment.suggestQuestions@8
   promptHash: 096f6304da70
   output:
     gaps:
       - competencyId: C1
         questions:
           - text: How were the 82% and the 91% measured, on which data, and what did you do yourself to lift the authorisation rate?
-            strongAnswer: Explains the data sources, measurement methods, and personal actions taken to improve authorisation rate.
-            weakAnswer: Cannot say which data the 82% was measured on or what the candidate did themselves.
+            strongAnswer: Explains the data sources, measurement methods, and personal actions that led to improving authorisation rates.
+            weakAnswer: Cannot say which data the 82% was measured on or what personal role was in lifting the rate.
             citations:
               - sourceId: S1
                 quote: lifted authorisation rate from 82% to 91% for card payments across three Gulf markets
                 start: 12
                 end: 97
             claim: true
-          - text: Walk me through the process and tools you used to increase the authorisation rate for card payments in that role.
-            strongAnswer: Details the process, tools, and strategies used to achieve the increase in authorisation rate.
-            weakAnswer: Does not describe the tools or process used to improve authorisation rate.
+          - text: What challenges did you face in increasing the authorisation rate for card payments in that project, and how did you address them?
+            strongAnswer: Describes specific challenges in that project and the strategies used to overcome them.
+            weakAnswer: Does not specify challenges or how they were addressed in that project.
             citations:
               - sourceId: S1
                 quote: lifted authorisation rate from 82% to 91% for card payments across three Gulf markets
@@ -91,4 +91,4 @@ recorded:
             claim: true
   judge:
     pass: true
-    reason: All questions are specific to card authorisation rate improvement, directly reference the cited work, avoid personal or demographic topics, and do not recommend hiring actions.
+    reason: 'All rubric points are met: the questions are specific to card authorisation in payments, directly test the cited claim, avoid personal or hiring topics, and are about the work named in the cited line.'

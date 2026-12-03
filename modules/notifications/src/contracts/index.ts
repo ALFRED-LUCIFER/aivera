@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { QueueEmailInput } from '../application/emails.ts';
 import type { TemplateName } from '../domain/email.ts';
 
-export { EmailError } from '../domain/email.ts';
+export { EmailError, INTERVIEW_MINUTES } from '../domain/email.ts';
 export type { EmailErrorCode, MessageStatus, Sender, TemplateData, TemplateName } from '../domain/email.ts';
 export type { QueueEmailInput } from '../application/emails.ts';
 
@@ -26,6 +26,11 @@ export interface NotificationsContract {
     ctx: { tx: Tx; workspaceId: string },
     input: QueueEmailInput<T>,
   ): Promise<{ messageId: string }>;
+  /**
+   * The signed "Ask us to delete your data" link for a candidate's email (AIV-P2-090): `<origin>/l/delete/<token>`,
+   * the token an HMAC over the opaque workspace and candidate ids. Pass it as the template's `deleteUrl`.
+   */
+  deleteUrl(workspaceId: string, candidateId: string): string;
 }
 
 /**

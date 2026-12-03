@@ -22,6 +22,7 @@ import {
 import { draftRequestRequest, draftRequestSchema, namedWords } from './evidence.draftRequest.ts';
 import { firstPassRequest, firstPassSchema } from './evidence.firstPass.ts';
 import { parseCvSchema } from './evidence.parseCv.ts';
+import { generateGuideSchema } from './interviews.generateGuide.ts';
 import { mapSummarySchema } from './interviews.mapSummary.ts';
 import { summariseMemberRequest, summariseMemberSchema } from './decisions.summariseMember.ts';
 import { detectDomainSchema } from './jobs.detectDomain.ts';
@@ -39,13 +40,13 @@ const rubricRequest = (text: string) =>
 describe('rubric citations for optional lists (AIV-P1-215)', () => {
   it.each(['\n', '\r\n'])('gives whole-list citation guidance for %j line endings', (lineBreak) => {
     const request = rubricRequest(`Write tests.${lineBreak}Nice to have: Cypress, contract testing.`);
-    expect(request.promptVersion).toBe('jobs.draftCompetencies@9');
+    expect(request.promptVersion).toBe('jobs.draftCompetencies@11');
     expect(request.system).toContain('the full list after the label is a valid shared quote');
   });
 
   it('keeps the standard request for descriptions without an inline optional list', () => {
     const request = rubricRequest('Minimum 8 years of experience in Java. PhD from a reputed institute preferred.');
-    expect(request.promptVersion).toBe('jobs.draftCompetencies@8');
+    expect(request.promptVersion).toBe('jobs.draftCompetencies@10');
     expect(request.system).toBe(DRAFT_COMPETENCIES_SYSTEM);
   });
 });
@@ -88,6 +89,7 @@ const SCHEMAS: [string, z.ZodType][] = [
   ['assessment.explainRanking', explainRankingSchema],
   ['assessment.compareTradeoffs', compareTradeoffsSchema],
   ['assessment.suggestQuestions', suggestQuestionsSchema([{ id: 'C1', citable: ['S1'] }])],
+  ['interviews.generateGuide', generateGuideSchema([{ id: 'C1', citable: ['S1'], cannotShare: false }])],
   ['interviews.mapSummary', mapSummarySchema(['C1'], [])],
   ['decisions.summariseMember', summariseMemberSchema],
 ];
@@ -227,7 +229,7 @@ const askCiting = (quote: string) => ({
 // AIV-P1-158: questions probe the cited line's own words, name no organisation, and one bad quote drops one question.
 describe('assessment.suggestQuestions (AIV-P1-158, AIV-P1-215)', () => {
   it("asks about the cited line, never the gap's meaning or an organisation, and quotes within one line", () => {
-    expect(SUGGEST_QUESTIONS_VERSION).toBe('assessment.suggestQuestions@7');
+    expect(SUGGEST_QUESTIONS_VERSION).toBe('assessment.suggestQuestions@8');
     expect(SUGGEST_QUESTIONS_SYSTEM).toContain('uses at least one of those');
     expect(SUGGEST_QUESTIONS_SYSTEM).toContain('Select the citation before wording each question');
     expect(SUGGEST_QUESTIONS_SYSTEM).toContain('never holds one');
@@ -251,6 +253,28 @@ describe('assessment.suggestQuestions (AIV-P1-158, AIV-P1-215)', () => {
     );
     expect(request.prompt).not.toContain(workGap.meaning);
     expect(request.prompt).toContain('Cite only: S1');
+    expect(request.prompt).not.toContain('This gap has no evidence yet');
+  });
+
+  it('tells a gap whose only source is its rubric line to cite that line only', () => {
+    const rubricGap = {
+      id: 'C1',
+      name: 'Mobile app testing',
+      levelNeeded: 3,
+      provenLevel: 0,
+      claimedLevel: 0,
+      sources: [{ id: 'rubric', evidence: 'the rubric, no evidence yet' }],
+    };
+    const request = suggestQuestionsRequest(
+      { title: 'QA Engineer', domainPack: null },
+      [rubricGap],
+      [
+        { id: 'cv', kind: 'cv', text: 'Ran the booking app tests on Android and iOS devices.' },
+        { id: 'rubric', kind: 'job_description', text: 'Mobile app testing: coverage of an Android or iOS app.' },
+      ],
+    );
+    expect(request.prompt).toContain('This gap has no evidence yet');
+    expect(request.prompt).toContain('cites S2 only, even where another source mentions the same work');
   });
 
   // SAFETY: mutation check: set dropInvalidCitations false in suggestQuestionsRequest -> this test failed
@@ -587,16 +611,20 @@ describe('No guard is loosened (AIV-P1-173)', () => {
   const draft = (output: object) =>
     checkOutput('evidence.draftRequest', JSON.stringify(output), draftRequestRequest(items).schema, items);
   const member = [
-    { id: 'facts', kind: 'document' as const, text: 'Work meets the need on competencies holding 45% of the weight.' },
+    {
+      id: 'facts',
+      kind: 'document' as const,
+      text: 'Work meets the need on competencies holding 45% of the weight.\nRetrieval and evaluation, 45% of the weight, needs level 4: submitted work shows level 4, which meets the need.',
+    },
     { id: 'repo-a', kind: 'repo' as const, text: 'retrieval-service: added hybrid retrieval' },
     { id: 'repo-b', kind: 'repo' as const, text: 'rag-eval: built the retrieval evaluation' },
     { id: 'cv', kind: 'cv' as const, text: 'Wrote the Python services.' },
   ];
-  const card = (text: string, sourceId: string, quote: string) =>
+  const card = (text: string, sourceId: string, quote: string, ...more: object[]) =>
     checkOutput(
       'decisions.summariseMember',
       JSON.stringify({
-        strengths: [{ text, citations: [{ sourceId, quote }] }],
+        strengths: [{ text, citations: [{ sourceId, quote }] }, ...more],
         risks: [],
         round1: null,
         recommendation: { action: 'hold', focus: null, citations: [{ sourceId: 'S1', quote: 'Work meets the need' }] },
@@ -607,7 +635,7 @@ describe('No guard is loosened (AIV-P1-173)', () => {
 
   it('runs against the prompt versions that fixed the dry run', () => {
     expect(draftRequestRequest(items).promptVersion).toBe('evidence.draftRequest@4');
-    expect(summariseMemberRequest(member).promptVersion).toBe('decisions.summariseMember@7');
+    expect(summariseMemberRequest(member).promptVersion).toBe('decisions.summariseMember@8');
   });
 
   // SAFETY: mutation check: removed the ask_count issue in draftRequestSchema -> the "2 asks" row failed
@@ -615,7 +643,17 @@ describe('No guard is loosened (AIV-P1-173)', () => {
   // SAFETY: mutation check: removed the number_word refine in decisions.summariseMember.ts -> the "Both" row failed
   // SAFETY: mutation check: removed the not_backed issue in schemaFor -> the facts and CV rows failed
   // SAFETY: mutation check: removed unquoted_emphasis -> the unsupported intensity row accepted the card
+  // SAFETY: mutation check: removed the too_many_strengths issue in schemaFor -> the two-strengths row accepted the card
   it.each<[string, () => unknown, string]>([
+    [
+      'writes two strengths where the facts back one competency',
+      () =>
+        card('Added hybrid retrieval.', 'S2', 'added hybrid retrieval', {
+          text: 'Built the retrieval evaluation.',
+          citations: [{ sourceId: 'S3', quote: 'built the retrieval evaluation' }],
+        }),
+      'strengths:too_many_strengths',
+    ],
     [
       'adds unsupported intensity to a strength',
       () => card('Added extensive hybrid retrieval support.', 'S2', 'added hybrid retrieval'),

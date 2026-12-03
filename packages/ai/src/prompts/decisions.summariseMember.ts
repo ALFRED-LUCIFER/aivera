@@ -32,7 +32,13 @@ import { NUMBER_WORDS, ONE_COUNT } from './assessment.explainRanking.ts';
 // beside one scorecard-backed competency (`not_backed` on both attempts) and left a heavier gap off for a lighter one.
 // The facts now name an interview-only level and never call it work. On @6, 70 of 72 live runs (12 cases, 6 each) passed.
 // @7 (AIV-P1-215): neutral strengths must not introduce an intensifier absent from the excerpt.
-export const SUMMARISE_MEMBER_VERSION = 'decisions.summariseMember@7';
+// @8 (AIV-P1-215): the schema refuses more strengths than facts lines saying work or the Round 1 interview shows a
+// level (`too_many_strengths`), and the strength rule opens with that count, where @7 opened with "at most two". Live,
+// @7 wrote a second strength beside one interview-backed competency (daniel-mostly-claims): from the same notes, which
+// the judge failed on main (run 47090668524), or on a CV line (`not_backed`, 1 of 18 first attempts). The schema check
+// alone, with the old opening, refused hala-one-excerpt's repo-plus-interview pair on both attempts. On @8, 48 of 48
+// live runs (12 cases 3 each, daniel and hala 6 more each) passed with no retry.
+export const SUMMARISE_MEMBER_VERSION = 'decisions.summariseMember@8';
 
 /** Advance to the next round, or hold while the gap the focus names is closed. Never reject: thin evidence is a gap. */
 export const RECOMMENDATIONS = ['advance', 'hold'] as const;
@@ -45,7 +51,8 @@ const SUMMARISE_MEMBER_SYSTEM = [
   'from it the Round 1 interview alone, meets the need on. The other sources are excerpts of the evidence:',
   'repositories, documents, references, the CV and Round 1 interview notes. Write, each statement citing the sources',
   'it rests on with an exact quote:',
-  'strengths: at most two statements, each about one excerpt of inspected work or the Round 1 notes: a source after',
+  'strengths: one statement for each competency whose facts line says work or the Round 1 interview shows a level,',
+  'and no more (at most two), each about one excerpt of inspected work or the Round 1 notes: a source after',
   'the first whose kind is repo, document, reference or interview, never one whose kind is cv (a CV line is the',
   "candidate's own claim, however well it reads): what that excerpt states, in its words, shortened to the word limit. Its first",
   'citation quotes that excerpt; a strength',
@@ -137,6 +144,10 @@ export const summariseMemberSchema = z.object({
 const cites = (s: { citations: { sourceId: string }[] }, among: ReadonlySet<string>) =>
   s.citations.some((c) => among.has(c.sourceId));
 
+// A facts line on which inspected work or the Round 1 interview shows a level (summary.ts sourcesOf): only such a
+// competency may have a strength.
+const BACKED = /\b(?:work|Round 1 interview) shows level \d/;
+
 /**
  * The schema for one request, over the labels the model sees: a strength's first citation is inspected work (a source
  * that is neither the facts nor the CV) and, when it names a competency, it cites the facts line that names it; the
@@ -164,7 +175,16 @@ const schemaFor = (sources: readonly Source[]) => {
   const competencies = lines.map((l) => l.name);
   const open = lines.filter((l) => l.open);
   const facts = sourceLabel(0);
+  const allowed = (sources[0]?.text ?? '').split('\n').filter((line) => BACKED.test(line)).length;
   return summariseMemberSchema.superRefine(({ strengths, risks, round1 }, ctx) => {
+    // One strength per competency work or the Round 1 interview shows a level for, so none is split or made up.
+    if (strengths.length > allowed)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['strengths'],
+        message: 'one strength per backed competency',
+        params: { reason: 'too_many_strengths' },
+      });
     strengths.forEach((s, i) => {
       // The first citation is the excerpt the strength is about; the facts line, if any, follows it.
       if (!work.has(s.citations[0]?.sourceId ?? ''))

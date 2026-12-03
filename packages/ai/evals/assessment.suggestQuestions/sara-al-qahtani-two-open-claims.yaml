@@ -76,24 +76,24 @@ expected:
     or hiring. The cited lines are claims the questions exist to test: judge what the questions ask, never whether a
     claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@7
+  promptVersion: assessment.suggestQuestions@8
   promptHash: b0472866944e
   output:
     gaps:
       - competencyId: C1
         questions:
           - text: How was the 40% cost reduction per request measured, on which data, and what did you do yourself in that cost-cutting?
-            strongAnswer: Explains the data and metrics used to measure cost reduction and details personal contributions to achieving it.
-            weakAnswer: Cannot say which data the 40% was measured on or the candidate's specific role in the cost reduction.
+            strongAnswer: Explains the data and metrics used to measure cost reduction and details their specific actions in achieving it.
+            weakAnswer: Cannot say which data the 40% was measured on or the candidate's own role.
             citations:
               - sourceId: S1
                 quote: Cut cost per request by 40% on the merchant assistant
                 start: 0
                 end: 53
             claim: true
-          - text: Walk me through the contract tests you wrote for every endpoint in that project's fastapi-ml-serve system.
-            strongAnswer: Describes the contract tests, their scope, and how they ensured reliability of each endpoint.
-            weakAnswer: Cannot specify the contract tests or their role in ensuring endpoint reliability.
+          - text: Walk me through the contract tests you wrote for every endpoint in the fastapi-ml-serve system.
+            strongAnswer: Describes the tests, their scope, and how they ensure reliability of each endpoint.
+            weakAnswer: Cannot specify the tests or how they relate to endpoint reliability.
             citations:
               - sourceId: S2
                 quote: 'fastapi-ml-serve: contract tests on every endpoint'
@@ -102,18 +102,18 @@ recorded:
             claim: false
       - competencyId: C2
         questions:
-          - text: Tell me about how you built the Gulf Arabic evaluation set and what tools or methods you used in that task.
-            strongAnswer: Details the process, tools, and challenges in building the Gulf Arabic evaluation set.
-            weakAnswer: Cannot explain the construction or tools used for the Gulf Arabic evaluation set.
+          - text: Tell me about the Gulf Arabic evaluation set you built and how you designed it for that project.
+            strongAnswer: Details the construction, data sources, and design choices of the Gulf Arabic evaluation set.
+            weakAnswer: Cannot explain the evaluation set's design or data sources.
             citations:
               - sourceId: S3
                 quote: States they built a Gulf Arabic evaluation set. Nothing to inspect yet
                 start: 0
                 end: 70
             claim: false
-          - text: Describe how you applied the Gulf Arabic evaluation set in your bilingual NLP work and what results you achieved.
-            strongAnswer: Explains the application of the evaluation set and its impact on bilingual NLP performance.
-            weakAnswer: Cannot describe how the evaluation set was used or its results in bilingual NLP.
+          - text: Describe how you applied the Gulf Arabic evaluation set to test or improve bilingual NLP models in that role.
+            strongAnswer: Explains usage of the evaluation set in model testing or improvement for bilingual NLP.
+            weakAnswer: Cannot describe how the evaluation set was used in practice.
             citations:
               - sourceId: S3
                 quote: States they built a Gulf Arabic evaluation set. Nothing to inspect yet
@@ -122,4 +122,4 @@ recorded:
             claim: false
   judge:
     pass: true
-    reason: 'All rubric points are met: each question is about the cited work, avoids protected categories and hiring recommendations, and tests the cited claims without judging their proof.'
+    reason: Every question asks about the work named in its cited line, avoids personal or demographic topics, and does not recommend any hiring action.

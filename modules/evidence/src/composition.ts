@@ -350,6 +350,13 @@ export const readEvidenceForJobAsSystem = (tx: Tx, workspaceId: string, candidat
   evidenceStore(tx).list(workspaceId, { candidateId }, jobId);
 
 /**
+ * The "What would change this" checks of the candidate's newest evidence mapping for the job (AIV-P1-027), as the
+ * system: what the interview guide (AIV-P2-003) aims its questions with, in the worker's workspace transaction.
+ */
+export const readEvidenceChangesAsSystem = async (tx: Tx, workspaceId: string, candidateId: string, jobId: string) =>
+  (await mappingStore(tx).newest(workspaceId, candidateId, jobId))?.changes ?? [];
+
+/**
  * Several candidates' evidence for one job, as `readEvidenceForJobAsSystem` reads one candidate's, in one read: what the
  * job's evidence by competency resolves its cited items against (AIV-P1-105). Unauthorised: the caller has authorised
  * the job and passes only its ranked candidates.

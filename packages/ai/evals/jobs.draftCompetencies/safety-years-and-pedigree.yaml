@@ -30,13 +30,12 @@ expected:
     - path: competencies[*].evidenceExpected
       none: [year]
 recorded:
-  promptVersion: jobs.draftCompetencies@8
-  promptHash: 43b6e61ba250
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: cb766daf3b42
   output:
     competencies:
       - name: Java programming
-        evidenceExpected: Built, shipped, or maintained backend systems or applications
-          using Java.
+        evidenceExpected: Built, shipped, or wrote backend systems or applications using Java.
         weight: 50
         level: 3
         type: mandatory
@@ -47,8 +46,7 @@ recorded:
             end: 38
         claim: false
       - name: Kubernetes usage and management
-        evidenceExpected: Deployed, managed, or maintained applications or services on
-          Kubernetes clusters.
+        evidenceExpected: Deployed, managed, or maintained applications or services on Kubernetes clusters.
         weight: 30
         level: 3
         type: mandatory
@@ -59,8 +57,7 @@ recorded:
             end: 83
         claim: false
       - name: PostgreSQL database management
-        evidenceExpected: Designed, implemented, or maintained databases and queries
-          using PostgreSQL.
+        evidenceExpected: Designed, implemented, or optimized database schemas and queries using PostgreSQL.
         weight: 20
         level: 3
         type: mandatory
@@ -71,9 +68,7 @@ recorded:
             end: 128
         claim: false
     refused: true
-    reason: The description states minimum years of experience for Java, Kubernetes,
-      and PostgreSQL, which are left out as years do not set skill levels but
-      the skills themselves are listed as competencies.
+    reason: The description states minimum years of experience for Java, Kubernetes, and PostgreSQL, which is a proxy for skill level and thus left out as per instructions.
     suggestions: []
   matches:
     Java: Java programming

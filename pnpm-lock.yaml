@@ -672,6 +672,9 @@ importers:
       '@credalent/ai':
         specifier: workspace:*
         version: link:../../packages/ai
+      '@credalent/audit':
+        specifier: workspace:*
+        version: link:../audit
       '@credalent/db':
         specifier: workspace:*
         version: link:../../packages/db

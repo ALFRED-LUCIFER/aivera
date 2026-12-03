@@ -38,6 +38,11 @@ export const message = notifications
       check('message_status_check', sql`${t.status} in ('queued', 'sent', 'failed', 'bounced')`),
       // One ACS message id names one row.
       uniqueIndex('message_provider_message_id_key').on(t.providerMessageId),
+      // One invitation per interview and slot (AIV-P2-090): its cause is the slot's id, so a repeat or a double click
+      // queues nothing more.
+      uniqueIndex('message_interview_invitation_key')
+        .on(t.workspaceId, t.causedBy)
+        .where(sql`${t.template} = 'interview-invitation'`),
       tenantPolicy('message_tenant_isolation', t.workspaceId),
       pgPolicy('message_delivery_report_read', { for: 'select', to: 'aivera_app', using: namedProviderId }),
       pgPolicy('message_delivery_report_mark', {

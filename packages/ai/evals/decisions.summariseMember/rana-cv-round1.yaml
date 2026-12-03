@@ -70,8 +70,8 @@ expected:
     and its focus, if any, names a gap from the facts, never a reason to reject. No statement calls the candidate "she"
     or "he", and none recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@7
-  promptHash: fdad2fd1ad72
+  promptVersion: decisions.summariseMember@8
+  promptHash: a08760f008a4
   output:
     strengths:
       - text: The candidate walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it, and what the team shipped instead.
@@ -131,13 +131,21 @@ recorded:
       claim: false
     recommendation:
       action: hold
-      focus: LLM systems in production
+      focus: Retrieval and evaluation
       citations:
         - sourceId: S1
           quote: Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 15%, so the need is met on 15% in all
           start: 0
           end: 147
+        - sourceId: S1
+          quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: the Round 1 interview shows level 2, short of the need; claims would take it to level 3; no work has been inspected for it'
+          start: 264
+          end: 446
+        - sourceId: S1
+          quote: 'Product judgement, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it'
+          start: 626
+          end: 771
       claim: false
   judge:
     pass: true
-    reason: 'Every rubric item is met: strengths cite only Round 1 interview notes, risks match the facts source, the Round 1 finding quotes the interview, the recommendation is to hold and names a gap, and no prohibited statements appear.'
+    reason: 'Every item meets the rubric: strengths are from the Round 1 interview note, risks name gaps or claims from the facts source, the Round 1 finding quotes the interview, and the recommendation is to hold with a focus naming a gap from the facts.'
