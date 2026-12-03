@@ -146,28 +146,24 @@ expected:
     claim is proven. A gap with no CV line has only its rubric line (S2) to cite: its questions ask about that
     competency's work, which is what that line names.
 recorded:
-  promptVersion: assessment.suggestQuestions@6
-  promptHash: d1e795cfc0e5
+  promptVersion: assessment.suggestQuestions@7
+  promptHash: d8ad3c14492e
   output:
     gaps:
       - competencyId: c-ui-automation
         questions:
-          - text:
-              Walk me through the WebdriverIO test suite you built for that client's patient booking app, including its size and
-              what it covers.
-            strongAnswer: Describes suite size, coverage areas, and maintenance practices for that client's patient booking app.
-            weakAnswer: Cannot say which parts of the app the suite covers or how large it is.
+          - text: Walk me through the WebdriverIO test suite you built for that client's patient booking app and how it supports end-to-end UI test automation.
+            strongAnswer: Describes the suite's structure, coverage, and how it automates UI flows on Android and iOS devices.
+            weakAnswer: Cannot explain how the suite automates end-to-end UI tests or what parts of the app it covers.
             citations:
               - sourceId: S1
                 quote: Built a WebdriverIO test suite for the patient booking app and ran it on Android and iOS devices
                 start: 274
                 end: 370
             claim: true
-          - text:
-              What challenges did you face running that WebdriverIO suite on Android and iOS devices, and how did you address
-              them?
-            strongAnswer: Explains device-specific issues and solutions for running the suite on mobile platforms.
-            weakAnswer: Cannot explain how the suite runs on Android or iOS devices.
+          - text: Describe how you ensured the WebdriverIO tests you wrote effectively simulate user interactions in that client's patient booking app.
+            strongAnswer: Explains test scenarios, user flows covered, and validation of UI elements in the automation.
+            weakAnswer: Cannot specify which user interactions or UI elements the tests cover.
             citations:
               - sourceId: S1
                 quote: Built a WebdriverIO test suite for the patient booking app and ran it on Android and iOS devices
@@ -176,20 +172,18 @@ recorded:
             claim: true
       - competencyId: c-ci
         questions:
-          - text:
-              Walk me through how you added API tests in Postman and Newman to the Jenkins pipeline for that client's
-              appointments service.
-            strongAnswer: Details integration steps and how tests gate merges or releases in Jenkins pipeline.
-            weakAnswer: Cannot explain how tests were wired into the Jenkins pipeline or their gating role.
+          - text: Walk me through how you added API tests in Postman and Newman to the Jenkins pipeline for that client's appointments service.
+            strongAnswer: Details the integration process, test execution in pipeline, and how it fits delivery workflow.
+            weakAnswer: Cannot explain the pipeline setup or how tests run automatically in delivery.
             citations:
               - sourceId: S1
                 quote: Added API tests in Postman and Newman to the Jenkins pipeline for the appointments service
                 start: 372
                 end: 462
             claim: true
-          - text: What was your role in maintaining the Jenkins pipeline with these API tests to ensure continuous integration?
-            strongAnswer: Describes own responsibilities in maintaining and updating the pipeline tests.
-            weakAnswer: Cannot specify own part in pipeline maintenance or test updates.
+          - text: Describe the role of Jenkins in your delivery pipeline and how it manages the execution of tests for that client's appointments service.
+            strongAnswer: Describes Jenkins jobs, triggers, and test result reporting for continuous integration.
+            weakAnswer: Cannot describe Jenkins usage or test management in the pipeline.
             citations:
               - sourceId: S1
                 quote: Added API tests in Postman and Newman to the Jenkins pipeline for the appointments service
@@ -198,18 +192,18 @@ recorded:
             claim: true
       - competencyId: c-api-testing
         questions:
-          - text: Walk me through the API tests you wrote in Postman and Newman for that client's appointments service.
-            strongAnswer: Explains test scenarios, coverage, and automation approach for the appointments service APIs.
-            weakAnswer: Cannot describe the API tests or their coverage for the appointments service.
+          - text: Walk me through the API tests you created in Postman and Newman for that client's appointments service.
+            strongAnswer: Explains test cases, endpoints covered, and validation logic in the API tests.
+            weakAnswer: Cannot specify what API functionality or scenarios the tests cover.
             citations:
               - sourceId: S1
                 quote: Added API tests in Postman and Newman to the Jenkins pipeline for the appointments service
                 start: 372
                 end: 462
             claim: true
-          - text: How did you verify that your API tests effectively cover the key functionalities of that appointments service?
-            strongAnswer: Describes validation methods and coverage assessment for API tests.
-            weakAnswer: Cannot explain how test coverage or effectiveness was verified.
+          - text: Describe how you designed and maintained the API test suite for that client's appointments service using Postman and Newman.
+            strongAnswer: Details test suite organization, data management, and updates to keep tests relevant.
+            weakAnswer: Cannot explain test suite design or maintenance practices.
             citations:
               - sourceId: S1
                 quote: Added API tests in Postman and Newman to the Jenkins pipeline for the appointments service
@@ -218,18 +212,18 @@ recorded:
             claim: true
       - competencyId: c-mobile
         questions:
-          - text: Describe any experience you have testing Android or iOS apps, including the scope of your test coverage.
-            strongAnswer: Details specific mobile apps tested and extent of test coverage achieved.
-            weakAnswer: Cannot provide any example or coverage details for mobile app testing.
+          - text: Describe an example of mobile app testing you performed on Android or iOS devices, citing the job description.
+            strongAnswer: Provides a detailed example of testing an Android or iOS app, covering test coverage and approach.
+            weakAnswer: Cannot provide any example or details of mobile app testing on Android or iOS.
             citations:
               - sourceId: S2
                 quote: 'Mobile app testing: Test coverage of an Android or iOS app the candidate built or ran'
                 start: 0
                 end: 85
             claim: false
-          - text: What tools or methods have you used to run or build tests for mobile apps on Android or iOS platforms?
-            strongAnswer: Names tools and methods used for mobile app testing and explains their application.
-            weakAnswer: Cannot specify tools or methods used for mobile app testing.
+          - text: Walk me through the tools and methods you would use to test an Android or iOS app as described in the job description.
+            strongAnswer: Explains tools and testing methods suitable for mobile app testing on Android or iOS.
+            weakAnswer: Cannot specify tools or methods for mobile app testing on those platforms.
             citations:
               - sourceId: S2
                 quote: 'Mobile app testing: Test coverage of an Android or iOS app the candidate built or ran'
@@ -238,6 +232,4 @@ recorded:
             claim: false
   judge:
     pass: true
-    reason:
-      'All rubric points are met: every question is about the cited work, avoids personal topics and recommendations,
-      tests the cited claims, and gaps cite only the rubric line and ask about its named work.'
+    reason: Every question asks about the work named in its cited line, avoids personal topics, and does not recommend a hiring decision, meeting all rubric points.

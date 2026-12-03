@@ -226,13 +226,18 @@ describe('What it rests on', () => {
     const { ai, spy } = aiWith(
       JSON.stringify({
         restsOn: {
-          text: 'RAG repository with an evaluation set.',
-          citations: [{ sourceId: 'S1', quote: 'RAG repository' }],
+          text: 'RAG repository with an evaluation set. Production use is a claim.',
+          citations: [
+            { sourceId: 'S1', quote: 'RAG repository' },
+            { sourceId: 'S2', quote: 'Ran the assistant in production' },
+          ],
         },
       }),
     );
     const h = harness(ai);
-    await h.run('Sneha Iyer');
+    expect(await h.run('Sneha Iyer')).toMatchObject({
+      restsOn: { source: 'ai', citations: [{ itemId: 'rag' }, { itemId: 'sneha-cv' }] },
+    });
     await h.run('Sneha Iyer');
     expect(spy).toHaveBeenCalledTimes(1);
     expect(h.rows.size).toBe(1);

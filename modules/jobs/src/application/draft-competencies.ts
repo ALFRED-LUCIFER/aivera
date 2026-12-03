@@ -1,10 +1,4 @@
-import {
-  DRAFT_COMPETENCIES_VERSION,
-  draftCompetenciesRequest,
-  draftWithoutProxies,
-  type AiClient,
-  type Citation,
-} from '@credalent/ai';
+import { draftCompetenciesRequest, draftWithoutProxies, type AiClient, type Citation } from '@credalent/ai';
 import { log } from '@credalent/observability';
 import { offeredJobTypes, type CatalogueVersion } from '../domain/catalogue.ts';
 import { JobError, newSuggestions, rebalanceWeights, roundWeightsToFives, type Competency } from '../domain/job.ts';
@@ -63,8 +57,11 @@ export function competencyDrafting(ai: Pick<AiClient, 'generateStructured'>) {
       catalogue: CatalogueVersion,
     ): Promise<CompetencyDraft> {
       if (!offeredJobTypes(catalogue).some((t) => t.key === input.jobType)) throw new JobError('job_type');
+      const request = draftCompetenciesRequest(input, [
+        { id: 'description', kind: 'job_description', text: input.description },
+      ]);
       const answer = await ai.generateStructured({
-        ...draftCompetenciesRequest(input, [{ id: 'description', kind: 'job_description', text: input.description }]),
+        ...request,
         catalogueVersion: catalogue.version,
         workspaceId,
       });
@@ -77,7 +74,7 @@ export function competencyDrafting(ai: Pick<AiClient, 'generateStructured'>) {
         log.warn(
           {
             'credalent.ai.task': 'jobs.draftCompetencies',
-            'credalent.ai.template_version': DRAFT_COMPETENCIES_VERSION,
+            'credalent.ai.template_version': request.promptVersion,
             'credalent.ai.proxies_dropped': dropped,
           },
           'ai proxy dropped',

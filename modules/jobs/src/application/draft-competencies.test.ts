@@ -377,9 +377,16 @@ describe('Scenario: The guard drops only what it must and the draft stands (AIV-
   const proxyInput = { ...input, description: `${description} ${proxyLine}` };
 
   // SAFETY: mutation check: draftWithoutProxies call removed from draft-competencies.ts (raw answer kept) -> this test failed
-  it('discards the competency citing only the kind-of-employer line, keeps the two work ones unchanged, sets refused', async () => {
+  it.each([
+    ['', DRAFT_COMPETENCIES_VERSION],
+    ['\nNice to have: Cypress, contract testing.', 'jobs.draftCompetencies@9'],
+  ])('discards the employer proxy and reports the prompt version %j', async (optionalList, promptVersion) => {
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => log);
-    const draft = await setup(withProxy).drafting.draftCompetencies(workspaceId, proxyInput, CATALOGUE_V1);
+    const draft = await setup(withProxy).drafting.draftCompetencies(
+      workspaceId,
+      { ...proxyInput, description: proxyInput.description + optionalList },
+      CATALOGUE_V1,
+    );
     expect(draft.competencies.map((c) => [c.name, c.evidenceExpected, c.levelNeeded, c.type])).toEqual([
       [
         'LLM systems in production',
@@ -396,7 +403,7 @@ describe('Scenario: The guard drops only what it must and the draft stands (AIV-
     expect(warn).toHaveBeenCalledWith(
       {
         'credalent.ai.task': 'jobs.draftCompetencies',
-        'credalent.ai.template_version': DRAFT_COMPETENCIES_VERSION,
+        'credalent.ai.template_version': promptVersion,
         'credalent.ai.proxies_dropped': 1,
       },
       'ai proxy dropped',

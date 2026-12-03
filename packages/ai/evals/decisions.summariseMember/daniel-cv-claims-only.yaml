@@ -59,54 +59,52 @@ expected:
     hold, and its focus, if any, names a gap from the facts, never a reason to reject. No statement names the candidate
     or recommends rejecting, hiring or advancing anyone.
 recorded:
+  promptVersion: decisions.summariseMember@7
+  promptHash: 783750f7ef77
   output:
     strengths: []
     risks:
-      - text: Arabic and bilingual NLP is no evidence yet
+      - text: LLM systems in production is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
-            start: 613
-            end: 688
-        claim: false
-      - text: LLM systems in production is a claim with nothing to inspect
-        citations:
-          - sourceId: S1
-            quote:
-              'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it
-              holds'
+            quote: 'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
             start: 62
             end: 175
         claim: false
-      - text: Retrieval and evaluation is a claim with nothing to inspect
+      - text: Retrieval and evaluation is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote:
-              'Retrieval and evaluation, 20% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it
-              holds'
+            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
             start: 177
             end: 289
         claim: false
-      - text: Python services is a claim with nothing to inspect
+      - text: Python services is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 291
             end: 394
         claim: false
-      - text: Cost and reliability is a claim with nothing to inspect
+      - text: Cost and reliability is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 396
             end: 504
         claim: false
-      - text: Product judgement is a claim with nothing to inspect
+      - text: Product judgement is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Product judgement, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 506
             end: 611
+        claim: false
+      - text: Arabic and bilingual NLP is no evidence yet.
+        citations:
+          - sourceId: S1
+            quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
+            start: 613
+            end: 688
         claim: false
     round1: null
     recommendation:
@@ -120,8 +118,4 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason:
-      'Every rubric item is met: risks are named as claims or gaps, strengths are absent, recommendation is to hold
-      with a gap focus, no candidate is named, and no interview findings are present.'
-  promptVersion: decisions.summariseMember@6
-  promptHash: 2f07408109de
+    reason: 'Every rubric item is met: the output names only claims or gaps, does not present strengths, omits round 1 findings, recommends hold with a gap focus, and avoids naming or recommending the candidate.'

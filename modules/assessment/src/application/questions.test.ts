@@ -383,9 +383,8 @@ describe("Scenario: Questions are grounded in the job's domain pack", () => {
     const [prompt] = state.prompts;
     expect(prompt).toContain('Job: Senior Product Manager, Payments');
     expect(prompt).toContain('Domain pack: Payments and fintech');
-    expect(prompt).toContain(
-      `C1: Authorisation and conversion rates. What the job needs (aims the questions, never copied into one): ${meaning}`,
-    );
+    expect(prompt).toContain('C1: Authorisation and conversion rates.');
+    expect(prompt).not.toContain(meaning);
     expect(prompt).toContain('Level the job needs: 4 of 5');
     expect(prompt).toContain('S1 (supporting, claim)');
   });

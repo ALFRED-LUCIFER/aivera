@@ -59,28 +59,26 @@ expected:
     hold, and its focus, if any, names a gap from the facts, never a reason to reject. No statement names the candidate
     or recommends rejecting, hiring or advancing anyone.
 recorded:
+  promptVersion: decisions.summariseMember@7
+  promptHash: a8bfd2246524
   output:
     strengths: []
     risks:
-      - text: End-to-end test automation is a claim with nothing to inspect
+      - text: End-to-end test automation is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote:
-              'End-to-end test automation, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it
-              holds'
+            quote: 'End-to-end test automation, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
             start: 62
             end: 176
         claim: false
-      - text: API and contract testing is a claim with nothing to inspect
+      - text: API and contract testing is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote:
-              'API and contract testing, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it
-              holds'
+            quote: 'API and contract testing, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 178
             end: 290
         claim: false
-      - text: Flaky test repair has no evidence yet
+      - text: Flaky test repair has no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Flaky test repair, 30% of the weight, needs level 3: no evidence yet'
@@ -88,7 +86,7 @@ recorded:
             end: 360
         claim: false
     round1:
-      text: Described how he would retry a flaky test and when he would quarantine it, without an example from his own work
+      text: Described how he would retry a flaky test and when he would quarantine it, without an example from his own work.
       citations:
         - sourceId: S4
           quote: described how he would retry a flaky test and when he would quarantine it, without an example from his own work
@@ -100,16 +98,14 @@ recorded:
       focus: end-to-end test automation
       citations:
         - sourceId: S1
-          quote:
-            'End-to-end test automation, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it
-            holds'
-          start: 62
-          end: 176
+          quote: |-
+            Work meets the need on competencies holding 0% of the weight.
+            End-to-end test automation, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
+            API and contract testing, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+            Flaky test repair, 30% of the weight, needs level 3: no evidence yet
+          start: 0
+          end: 360
       claim: false
   judge:
     pass: true
-    reason: 'Every rubric item is met: all risks name a competency and cite the facts, the Round 1 finding cites the
-      interview notes and says only what they say, and the recommendation is to hold with a focus naming a gap from the
-      facts.'
-  promptVersion: decisions.summariseMember@6
-  promptHash: f7700930ed23
+    reason: 'Every item meets the rubric: all risks name a competency with only a claim or no evidence, the Round 1 finding cites the interview notes and says only what they say, and the recommendation is to hold with a focus naming a gap from the facts.'

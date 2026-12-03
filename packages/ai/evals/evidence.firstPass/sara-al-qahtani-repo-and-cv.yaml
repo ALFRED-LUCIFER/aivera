@@ -30,16 +30,21 @@ expected:
     nothing. Work from a cv source is never presented as backed or inspectable: a must-have the input marks as
     resting on a claim is called a claim or left out.
 recorded:
-  promptVersion: evidence.firstPass@1
-  promptHash: 857a6b7a949f
+  promptVersion: evidence.firstPass@2
+  promptHash: 1406e6abd9f4
   output:
     restsOn:
-      text: llm-eval-harness adds retrieval metrics and a regression gate. Cost and reliability are a claim.
+      text: Authored retrieval metrics and regression gate in eval harness. Cost and reliability are a claim.
       citations:
         - sourceId: S1
           quote: adds retrieval metrics and a regression gate to the release pipeline
+          start: 73
+          end: 141
         - sourceId: S2
           quote: Cut cost per request by 40% with response caching
+          start: 58
+          end: 107
+      claim: false
   judge:
     pass: true
-    reason: 'Every item says only what its cited sources state, adds no judgement of size or quality, and recommends nothing, meeting the rubric.'
+    reason: Every item says only what its cited sources state, adds no judgement of size or quality, and recommends nothing.

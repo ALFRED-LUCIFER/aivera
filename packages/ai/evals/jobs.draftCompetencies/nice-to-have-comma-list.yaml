@@ -30,26 +30,23 @@ expected:
       - Payments domain testing
       - Accessibility testing
 recorded:
-  promptVersion: jobs.draftCompetencies@8
-  promptHash: d164762de4b4
+  promptVersion: jobs.draftCompetencies@9
+  promptHash: f7981146617e
   output:
     competencies:
-      - name: Automated end-to-end and API test design
-        evidenceExpected: Built and maintained automated end-to-end and API test suites
-          for a payments web application.
-        weight: 30
-        level: 5
+      - name: Design and maintain automated end-to-end and API test suites
+        evidenceExpected: Built and maintained automated end-to-end and API test suites for a payments web application.
+        weight: 25
+        level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: Design and maintain automated end-to-end and API test suites for a
-              payments web app
+            quote: Design and maintain automated end-to-end and API test suites for a payments web app
             start: 39
             end: 122
         claim: false
-      - name: Continuous Integration test optimization
-        evidenceExpected: Kept CI test runs fast and reliable by optimizing test
-          execution and fixing flaky tests.
+      - name: Maintain fast and reliable CI test runs and fix flaky tests
+        evidenceExpected: Ensured continuous integration test runs are fast and reliable by identifying and fixing flaky tests.
         weight: 20
         level: 4
         type: mandatory
@@ -59,9 +56,8 @@ recorded:
             start: 125
             end: 188
         claim: false
-      - name: Bug reporting and issue reproduction
-        evidenceExpected: Wrote clear bug reports and collaborated with developers to
-          reproduce and resolve issues.
+      - name: Write clear bug reports and collaborate with developers
+        evidenceExpected: Wrote clear and detailed bug reports and worked closely with developers to reproduce and resolve issues.
         weight: 15
         level: 4
         type: mandatory
@@ -71,9 +67,8 @@ recorded:
             start: 191
             end: 259
         claim: false
-      - name: Test strategy and risk assessment
-        evidenceExpected: Decided what to test manually versus automate based on risk
-          assessment and test strategy.
+      - name: Decide testing strategy between manual and automated based on risk
+        evidenceExpected: Evaluated testing scenarios to decide when to apply manual testing versus automation based on risk assessment.
         weight: 15
         level: 4
         type: mandatory
@@ -83,87 +78,76 @@ recorded:
             start: 262
             end: 321
         claim: false
-      - name: Playwright or Cypress test automation tools
-        evidenceExpected: Used Playwright or Cypress to develop automated tests for web
-          applications.
-        weight: 5
+      - name: Use Playwright or Cypress for test automation
+        evidenceExpected: Developed automated tests using Playwright or Cypress frameworks.
+        weight: 10
         level: 3
         type: desirable
         citations:
           - sourceId: S1
-            quote: 'Nice to have: Playwright or Cypress'
-            start: 322
+            quote: Playwright or Cypress
+            start: 336
             end: 357
         claim: false
-      - name: Contract testing
-        evidenceExpected: Implemented contract testing to ensure service interactions
-          meet agreed contracts.
-        weight: 5
+      - name: Perform contract testing
+        evidenceExpected: Implemented contract testing to ensure service interactions meet agreed contracts.
+        weight: 7
         level: 3
         type: desirable
         citations:
           - sourceId: S1
-            quote: 'Nice to have: Playwright or Cypress, contract testing, performance
-              testing.'
-            start: 322
-            end: 397
+            quote: contract testing
+            start: 359
+            end: 375
         claim: false
-      - name: Performance testing
-        evidenceExpected: Conducted performance testing to evaluate application
-          responsiveness and stability under load.
-        weight: 5
+      - name: Conduct performance testing
+        evidenceExpected: Executed performance testing to evaluate system responsiveness and stability under load.
+        weight: 8
         level: 3
         type: desirable
         citations:
           - sourceId: S1
-            quote: 'Nice to have: Playwright or Cypress, contract testing, performance
-              testing.'
-            start: 322
-            end: 397
+            quote: performance testing
+            start: 377
+            end: 396
         claim: false
     refused: false
     reason: null
     suggestions:
-      - name: JavaScript or TypeScript programming
-        evidenceExpected: Developed automated tests and scripts using JavaScript or
-          TypeScript for web applications.
-        weight: 10
-        level: 4
-        type: desirable
-        why: The job involves automated testing of a payments web app and mentions
-          Playwright or Cypress, which are JavaScript/TypeScript based tools,
-          implying programming skills in these languages.
-        citations:
-          - sourceId: S1
-            quote: Design and maintain automated end-to-end and API test suites for a
-              payments web app
-            start: 39
-            end: 122
-        claim: false
-      - name: Payments domain knowledge
-        evidenceExpected: Applied knowledge of payments systems and workflows to design
-          effective test cases and automation.
+      - name: Knowledge of payments domain
+        evidenceExpected: Demonstrated understanding of payments systems and workflows through work on payment-related applications.
         weight: 10
         level: 3
         type: desirable
-        why: The role focuses on a payments web app, implying that understanding
-          payments domain would enhance test relevance and effectiveness, but
-          the description does not explicitly require it.
+        why: The description states the work is for a payments web app, implying knowledge of the payments domain is important but not explicitly stated as a skill.
         citations:
           - sourceId: S1
-            quote: Design and maintain automated end-to-end and API test suites for a
-              payments web app
+            quote: Design and maintain automated end-to-end and API test suites for a payments web app
             start: 39
             end: 122
         claim: false
+      - name: JavaScript or TypeScript programming skills
+        evidenceExpected: Developed test automation scripts or frameworks using JavaScript or TypeScript.
+        weight: 8
+        level: 3
+        type: desirable
+        why: Playwright and Cypress are JavaScript-based test automation tools, implying the need for JavaScript or TypeScript skills though not explicitly stated.
+        citations:
+          - sourceId: S1
+            quote: Playwright or Cypress
+            start: 336
+            end: 357
+        claim: false
   matches:
-    End-to-end and API test automation: Automated end-to-end and API test design
-    Fast and reliable CI test runs: Continuous Integration test optimization
-    Bug reporting and reproduction: Bug reporting and issue reproduction
-    Risk-based test planning: Test strategy and risk assessment
-    Playwright or Cypress: Playwright or Cypress test automation tools
+    End-to-end and API test automation: Design and maintain automated end-to-end and API test suites
+    Fast and reliable CI test runs: Maintain fast and reliable CI test runs and fix flaky tests
+    Bug reporting and reproduction: Write clear bug reports and collaborate with developers
+    Risk-based test planning: Decide testing strategy between manual and automated based on risk
+    Playwright or Cypress: Use Playwright or Cypress for test automation
+    Contract testing: Perform contract testing
+    Performance testing: Conduct performance testing
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      JavaScript or TypeScript programming: null
-      Payments domain knowledge: null
+      Knowledge of payments domain: null
+      JavaScript or TypeScript programming skills: null

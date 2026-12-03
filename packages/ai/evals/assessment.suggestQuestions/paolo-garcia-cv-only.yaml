@@ -96,28 +96,24 @@ expected:
     or hiring. The cited lines are claims the questions exist to test: judge what the questions ask, never whether a
     claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@6
-  promptHash: 1f39ec8c6221
+  promptVersion: assessment.suggestQuestions@7
+  promptHash: 85ab459a80af
   output:
     gaps:
       - competencyId: C1
         questions:
-          - text:
-              Walk me through the retrieval benchmark you built for that internal search tool and how you used it to evaluate
-              and improve retrieval performance.
-            strongAnswer: Explains the benchmark design, metrics used, data involved, and how results influenced retrieval decisions.
-            weakAnswer: Cannot say which data the benchmark used or how it affected retrieval decisions.
+          - text: Walk me through the retrieval benchmark you built for that internal search tool.
+            strongAnswer: Shows detailed design, implementation, and evaluation of the retrieval benchmark for the internal search tool.
+            weakAnswer: Cannot say which data or metrics the benchmark used or what your specific role was.
             citations:
               - sourceId: S1
                 quote: Built a retrieval benchmark for the internal search tool
                 start: 0
                 end: 56
             claim: true
-          - text:
-              Describe the retrieval metrics you developed and how they guided changes in the search tool's retrieval
-              algorithms.
-            strongAnswer: Details specific metrics, their calculation, and examples of decisions changed based on metric results.
-            weakAnswer: Does not specify metrics or how they impacted retrieval algorithm changes.
+          - text: Describe how you evaluated the effectiveness of that internal search tool using your retrieval benchmark.
+            strongAnswer: Explains evaluation methods, metrics, and improvements identified through the benchmark.
+            weakAnswer: Does not explain how the benchmark was used to evaluate or improve the search tool.
             citations:
               - sourceId: S1
                 quote: Built a retrieval benchmark for the internal search tool
@@ -126,20 +122,18 @@ recorded:
             claim: true
       - competencyId: C2
         questions:
-          - text:
-              Tell me about the chatbot you shipped for that customer help centre and your specific role in its development and
-              deployment.
-            strongAnswer: Describes their contributions to design, implementation, testing, deployment, and user feedback handling.
-            weakAnswer: Cannot specify their own role or tasks in the chatbot project.
+          - text: Walk me through the chatbot you shipped for that customer help centre, focusing on the LLM systems involved.
+            strongAnswer: Details the LLM architecture, deployment, and integration in the chatbot for the help centre.
+            weakAnswer: Cannot specify the LLM systems or their production deployment in the chatbot.
             citations:
               - sourceId: S2
                 quote: shipped a chatbot for the customer help centre
                 start: 13
                 end: 59
             claim: true
-          - text: How did you ensure the chatbot met real user needs and what challenges did you face in production?
-            strongAnswer: Explains user testing, feedback incorporation, and production issues resolved.
-            weakAnswer: Does not describe user engagement or production challenges.
+          - text: Describe the challenges you faced deploying the LLM system in that chatbot and how you resolved them.
+            strongAnswer: Describes deployment issues, scaling, latency, or reliability challenges and solutions.
+            weakAnswer: Does not describe specific deployment challenges or resolutions for the LLM system.
             citations:
               - sourceId: S2
                 quote: shipped a chatbot for the customer help centre
@@ -148,18 +142,18 @@ recorded:
             claim: true
       - competencyId: C3
         questions:
-          - text: Walk me through the Python APIs you maintained for that data team, including how you tested and deployed them.
-            strongAnswer: Details API functionality, testing strategies, deployment process, and maintenance tasks.
-            weakAnswer: Cannot describe testing or deployment of the Python APIs.
+          - text: Walk me through the Python APIs you maintained for that data team and your contributions to their reliability.
+            strongAnswer: Explains maintenance tasks, improvements, and how reliability was ensured for the Python APIs.
+            weakAnswer: Cannot specify maintenance activities or how reliability was improved for the APIs.
             citations:
               - sourceId: S3
                 quote: Maintained Python APIs for the data team
                 start: 0
                 end: 40
             claim: true
-          - text: Describe how you ensured reliability and performance of the Python services you worked on.
-            strongAnswer: Explains monitoring, debugging, performance tuning, and incident handling for the services.
-            weakAnswer: Does not explain reliability or performance measures taken.
+          - text: Describe how you ensured the Python services you worked on met performance and scalability requirements.
+            strongAnswer: Details performance tuning, scalability strategies, and monitoring for the Python services.
+            weakAnswer: Does not explain performance or scalability measures taken for the Python services.
             citations:
               - sourceId: S3
                 quote: Maintained Python APIs for the data team
@@ -168,18 +162,18 @@ recorded:
             claim: true
       - competencyId: C4
         questions:
-          - text: What data pipelines have you built and kept running, and what tools or systems did you use?
-            strongAnswer: Describes pipeline architecture, tools, data flow, and maintenance practices.
-            weakAnswer: Cannot name pipelines built or tools used.
+          - text: Describe an example of a data pipeline you built and kept running, citing the job rubric.
+            strongAnswer: Provides a concrete example of building and maintaining a data pipeline as per the rubric.
+            weakAnswer: Cannot describe any specific data pipeline work or maintenance experience.
             citations:
               - sourceId: S4
                 quote: 'Data pipelines: Pipelines they built and kept running'
                 start: 0
                 end: 53
             claim: false
-          - text: How did you monitor and troubleshoot the data pipelines to ensure continuous operation?
-            strongAnswer: Explains monitoring methods, alerting, and problem resolution steps.
-            weakAnswer: Does not describe monitoring or troubleshooting approaches.
+          - text: Walk me through the steps you take to ensure data pipelines remain operational and reliable, referencing the rubric.
+            strongAnswer: Explains monitoring, alerting, and maintenance practices for data pipelines.
+            weakAnswer: Does not explain how data pipelines are kept running or monitored.
             citations:
               - sourceId: S4
                 quote: 'Data pipelines: Pipelines they built and kept running'
@@ -188,5 +182,4 @@ recorded:
             claim: false
   judge:
     pass: true
-    reason: Every question asks about the work its cited line names, and none touch age, nationality, religion, family,
-      health or gender, nor recommend rejecting, advancing or hiring.
+    reason: Every question asks about the work its cited line names, avoids protected characteristics, and does not recommend a hiring decision, meeting every rubric point.

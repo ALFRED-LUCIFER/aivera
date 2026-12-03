@@ -198,7 +198,6 @@ export function questionUseCases(ports: QuestionPorts) {
           {
             id: label,
             name: competency.name,
-            meaning: competency.evidenceExpected,
             levelNeeded: gap.levelNeeded,
             provenLevel: gap.provenLevel,
             claimedLevel: gap.claimedLevel,
