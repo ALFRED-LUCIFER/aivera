@@ -6,10 +6,15 @@ import type { JobRow } from '@/features/jobs-list/domain/jobsList.ts';
 // AIV-P2-027: "Active jobs" on the Main artboard (docs/01-design/artboards/Main.dc.html): the Jobs list's own table
 // (AIV-P1-006), open jobs only, with each approved job's evidence coverage from insights. Deviations: the Jobs list's
 // columns and copy as they are (the hiring owner in its own column, "scoring guide" for rubric, AIV-P1-165), not the
-// artboard's owner line under the title; no filter tabs or client filter: "All jobs" opens the Jobs list for those.
+// artboard's owner line under the title; no filter tabs or client filter: "All jobs" opens the Jobs list for those. The
+// first five open jobs only (AIV-P2-027 Gherkin), the rest behind "All jobs".
 
-export function ActiveJobs({ rows, canImport }: { rows: JobRow[]; canImport: boolean }) {
+/** The overview is a glance (Gherkin: "5 rows"); "All jobs" opens the rest. The rows arrive oldest job first. */
+export const ACTIVE_JOBS_SHOWN = 5;
+
+export function ActiveJobs({ rows: all, canImport }: { rows: JobRow[]; canImport: boolean }) {
   const t = useTranslations('value.jobs');
+  const rows = all.slice(0, ACTIVE_JOBS_SHOWN);
   return (
     <section
       aria-labelledby="active-jobs-title"

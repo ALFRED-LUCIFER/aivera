@@ -502,16 +502,16 @@ describe('Scenario: Seeding a fresh database', () => {
     const pm = 'Senior Product Manager, Payments';
     expect([...rows].map((r) => Object.values(r))).toEqual([
       // Stored as scheduled: "Scorecard due" is computed from the time, never written.
-      ['Anjali Iyer', pm, 1, 'scheduled', '16 Nov 11:00', 'ap@example.com', ['Working with engineering and design']],
       [
         'Daniel Novak',
         'Senior AI Engineer',
         1,
-        'in_progress',
-        '18 Nov 14:00',
+        'scheduled',
+        '17 Nov 14:00',
         'ap@example.com',
         ['Retrieval and evaluation', 'Cost and reliability'],
       ],
+      ['Anjali Iyer', pm, 1, 'scheduled', '19 Nov 11:00', 'ap@example.com', ['Working with engineering and design']],
       [
         'Priya Nair',
         'Senior AI Engineer',
@@ -559,10 +559,10 @@ describe('Scenario: Seeding a fresh database', () => {
       }));
     const recruiter = await idOf('ap@example.com');
     const seen = await listsFor(recruiter);
-    // Soonest first, with the status to show on 18 Nov: Anjali's 16 Nov interview has its scorecard due.
+    // Soonest first, with the status to show on 18 Nov: Daniel's 17 Nov interview has its scorecard due.
     expect(seen.ongoing.map((i) => i.status)).toEqual([
       'scorecard_due',
-      'in_progress',
+      'scheduled',
       'scheduled',
       'scheduled',
       'scheduled',
@@ -658,6 +658,89 @@ describe('Scenario: Seeding a fresh database', () => {
         ['Cost and reliability', 'Senior AI Engineer', 15, '3 of 10'],
         ['Stakeholder communication', 'Senior Product Manager, Payments', 10, '3 of 10'],
       ]);
+    });
+  });
+
+  // AIV-P2-027: what the overview's "Needs a human decision" and "Active jobs" read, through the contracts the page calls,
+  // on the seed's day (18 Nov). The page's copy is proven on fixtures (ValueDashboard.test.tsx).
+  describe('Scenario: Decisions waiting and active jobs on the seeded workspace (AIV-P2-027)', () => {
+    it("Decisions waiting: the Round 2 shortlist, Daniel Novak's Round 1 scorecard, the Senior Product Designer's rubric of 6 competencies", async () => {
+      const audit = createAudit(app);
+      const workspaces = createWorkspaces(app, audit);
+      const jobs = createJobs(workspaces, audit);
+      const interviews = createInterviews(
+        workspaces,
+        jobs,
+        createApprovedRubricReads().approvedRubric,
+        findApplication,
+        () => NOW,
+      );
+      const names = new Map(
+        [
+          ...(await admin.execute<{
+            id: string;
+            name: string;
+          }>(sql`select id, display_name as name from candidates.person
+          where workspace_id = ${workspaceId}`)),
+        ].map((p) => [p.id, p.name]),
+      );
+      const seen = await workspaces.withWorkspace(
+        { userId: await userIdOf('ap@example.com') },
+        workspaceId,
+        async (ctx) => {
+          const desk = await jobs.listJobsForDesk(ctx);
+          const designer = desk.find((j) => j.title === 'Senior Product Designer');
+          return {
+            due: (await interviews.listInterviews(ctx, 'ongoing'))
+              .filter((i) => i.status === 'scorecard_due')
+              .map((i) => ({ round: i.round, candidate: names.get(i.candidateId) })),
+            designer: designer && {
+              approved: designer.rubric.approved,
+              drafted: (await jobs.listRubricVersions(ctx, designer.id))?.[0]?.competencies.length,
+            },
+          };
+        },
+      );
+      expect((await dashboardOf(workspaceId)).waiting).toEqual([
+        'Senior AI Engineer: Round 2 shortlist: Senior AI Engineer',
+      ]);
+      // Exactly one scorecard is due, so the list holds no other.
+      expect(seen.due).toEqual([{ round: 1, candidate: 'Daniel Novak' }]);
+      expect(seen.designer).toEqual({ approved: false, drafted: 6 });
+    });
+
+    it('Active jobs: the first 5 open jobs, oldest first, are the five design jobs and end with the Senior Product Designer at Defining rubric, 0 assessed, not approved', async () => {
+      const audit = createAudit(app);
+      const workspaces = createWorkspaces(app, audit);
+      const jobs = createJobs(workspaces, audit);
+      const assessment = createAssessment(workspaces, audit, jobs);
+      const seen = await workspaces.withWorkspace(
+        { userId: await userIdOf('ap@example.com') },
+        workspaceId,
+        async (ctx) => {
+          const open = (await jobs.listJobsForDesk(ctx)).filter((j) => j.stage !== 'closed');
+          const shown = open.slice(0, 5);
+          return {
+            open: open.length,
+            shown: shown.map((j) => [j.title, j.stage, j.rubric.approved]),
+            assessed: await assessment.countAssessed(
+              ctx,
+              shown.map((j) => j.id),
+            ),
+            designerId: shown.find((j) => j.title === 'Senior Product Designer')?.id ?? '',
+          };
+        },
+      );
+      // Ten open jobs in all (the industry jobs too): the panel shows the first five and "All jobs" opens the rest.
+      expect(seen.open).toBe(10);
+      expect(seen.shown).toEqual([
+        ['Senior Product Manager, Payments', 'round_1', true],
+        ['Senior AI Engineer', 'round_1', true],
+        ['Staff Backend Engineer', 'collecting_evidence', true],
+        ['QA Automation Engineer', 'collecting_evidence', true],
+        ['Senior Product Designer', 'defining_rubric', false],
+      ]);
+      expect(seen.assessed[seen.designerId]).toBe(0);
     });
   });
 

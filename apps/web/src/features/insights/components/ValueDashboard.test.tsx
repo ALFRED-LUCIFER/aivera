@@ -320,4 +320,12 @@ describe('Feature: Decisions needed, thin evidence and active jobs (AIV-P2-027)'
     expect(within(region).getByRole('link', { name: 'All jobs' }).getAttribute('href')).toBe('/app/jobs');
     expect(within(region).queryByRole('tablist')).toBeNull();
   });
+
+  it('Scenario: Active jobs shows the first 5 rows of more, the rest behind "All jobs"', () => {
+    const rows = Array.from({ length: 7 }, (_, i) => job(`j${i}`, `Job ${i}`));
+    show(<ActiveJobs rows={rows} canImport={false} />);
+    const region = screen.getByRole('region', { name: 'Active jobs' });
+    expect(within(region).getAllByRole('row')).toHaveLength(6);
+    expect(within(region).queryByRole('row', { name: /^Job 5/ })).toBeNull();
+  });
 });
