@@ -134,7 +134,6 @@ export function AppShell({
               {t('synthetic')}
             </span>
           )}
-          {assistant}
           <Button
             variant="ghost"
             size="iconOnly"
@@ -145,6 +144,8 @@ export function AppShell({
               <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
             </svg>
           </Button>
+          {/* AIV-P2-029: after the theme toggle, beside the avatar, as the artboards place it. */}
+          {assistant}
           <span className="grid size-9 place-items-center rounded-full border border-border bg-surface-subtle text-meta font-semibold text-text-2">
             <span aria-hidden="true">{member.initials}</span>
             <span className="sr-only">{t('account', { name: member.name })}</span>
