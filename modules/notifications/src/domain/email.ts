@@ -81,6 +81,21 @@ export const rubricReturnedData = z.strictObject({
 });
 export type RubricReturnedData = z.infer<typeof rubricReturnedData>;
 
+/**
+ * A decision pack shared with a client (EPack artboard, AIV-P2-013), from the recruiter who shared it. Counts and the
+ * job title only: no candidate's name, evidence or score leaves in the email; they stay behind the link.
+ */
+export const packSharedData = z.strictObject({
+  jobTitle: z.string().min(1),
+  count: z.int().min(1),
+  /** The competencies of the pack's rubric version; 0 when the job's approved version has moved on. */
+  competencies: z.int().min(0),
+  expiresAt: z.date(),
+  /** The client shortlist page: an opaque token in the path only. http only for a local or end-to-end origin. */
+  link: z.url({ protocol: /^https?$/ }),
+});
+export type PackSharedData = z.infer<typeof packSharedData>;
+
 /** Each template's data schema. A later ticket adds its template here and in infrastructure/templates. */
 export const TEMPLATES = {
   'evidence-request': evidenceRequestData,
@@ -89,6 +104,7 @@ export const TEMPLATES = {
   'rubric-approval': rubricApprovalData,
   'rubric-approved': rubricApprovedData,
   'rubric-returned': rubricReturnedData,
+  'pack-shared': packSharedData,
 } as const;
 export type TemplateName = keyof typeof TEMPLATES;
 export type TemplateData = { [T in TemplateName]: z.infer<(typeof TEMPLATES)[T]> };

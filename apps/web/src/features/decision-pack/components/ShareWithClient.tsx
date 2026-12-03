@@ -1,0 +1,171 @@
+'use client';
+
+import { useTranslations } from '@credalent/i18n/react';
+import { Button, Card, Chip, Input, Label, PreviewConfirmCard } from '@credalent/ui';
+import { useId } from 'react';
+import type { ClientLinks, ShareView } from '../domain/pack.ts';
+
+// AIV-P2-013: "Share with client" beside "Preview the client view", and the pack's client links with "Revoke link".
+// Deviations: the Pack artboard (docs/01-design/artboards/Pack.dc.html) draws neither; they use the shared
+// preview-confirm card ("Nothing changes until you confirm.") and the email's own copy (EPack.dc.html) as its preview.
+// The link's length is the workspace setting (AIV-P1-051), shown, not chosen here: an owner decision (18 Nov 2026).
+
+type PackFacts = { job: string; count: number; competencies: number };
+
+const error = (id: string, message: string) => (
+  <span id={id} role="alert" className="text-meta text-err-text">
+    {message}
+  </span>
+);
+
+/** The trigger and the preview-confirm card; the client's name and email, the link's expiry and the email preview. */
+export function ShareWithClient({ view, links, pack }: { view: ShareView; links: ClientLinks; pack: PackFacts }) {
+  const t = useTranslations('decisionPack.share');
+  const tEmail = useTranslations('emails.packShared');
+  const nameId = useId();
+  const emailId = useId();
+  const client = view.clientName.trim() || t('clientName');
+  const { expiresAt } = links;
+  return (
+    <PreviewConfirmCard
+      title={t('title')}
+      trigger={<Button>{t('open')}</Button>}
+      open={view.open}
+      onOpenChange={view.onOpenChange}
+      closeLabel={t('close')}
+      consequence={links.outbound ? t('consequence', { client }) : t('consequenceLink', { client })}
+      confirmLabel={links.outbound ? t('send') : t('createLink')}
+      pendingLabel={t('sending')}
+      cancelLabel={t('cancel')}
+      footer={t('footer')}
+      errorMessage={view.rawData ? t('rawData') : t('failed')}
+      onConfirm={view.onConfirm}
+      onCancel={() => {}}
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={nameId}>{t('clientName')}</Label>
+          <Input
+            id={nameId}
+            required
+            maxLength={120}
+            autoComplete="off"
+            aria-invalid={view.errors.clientName || undefined}
+            aria-describedby={`${nameId}-hint${view.errors.clientName ? ` ${nameId}-error` : ''}`}
+            value={view.clientName}
+            onChange={(event) => view.onClientNameChange(event.target.value)}
+          />
+          <span id={`${nameId}-hint`} className="text-meta text-text-2">
+            {t('clientNameHint')}
+          </span>
+          {view.errors.clientName && error(`${nameId}-error`, t('nameRequired'))}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={emailId}>{t('clientEmail')}</Label>
+          <Input
+            id={emailId}
+            type="email"
+            required
+            maxLength={254}
+            autoComplete="off"
+            aria-invalid={view.errors.clientEmail || undefined}
+            aria-describedby={view.errors.clientEmail ? `${emailId}-error` : undefined}
+            value={view.clientEmail}
+            onChange={(event) => view.onClientEmailChange(event.target.value)}
+          />
+          {view.errors.clientEmail && error(`${emailId}-error`, t('emailInvalid'))}
+        </div>
+        <p className="text-meta text-text-2">{t('expiry', { days: links.days, date: expiresAt })}</p>
+        {links.outbound && (
+          <section aria-label={t('emailPreview')} className="flex flex-col gap-2 rounded-card bg-surface-subtle p-4">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-meta font-semibold text-text-2">{t('emailPreview')}</span>
+              <Chip>{t('notSent')}</Chip>
+            </span>
+            <p className="text-body text-text">
+              <span className="text-text-2">{t('subject')}</span> {tEmail('subject', { jobTitle: pack.job })}
+            </p>
+            <p className="text-body font-semibold text-text">{tEmail('heading')}</p>
+            <p className="text-body text-text">
+              {tEmail('intro', {
+                sender: links.sender,
+                workspace: links.workspace,
+                count: pack.count,
+                jobTitle: pack.job,
+              })}
+            </p>
+            <p className="text-body text-text">{tEmail('body', { competencies: pack.competencies })}</p>
+            <p className="text-body text-text">{tEmail.markup('expires', { expiresAt, hl: (chunks) => chunks })}</p>
+          </section>
+        )}
+      </div>
+    </PreviewConfirmCard>
+  );
+}
+
+/** The pack's client links, newest first: who, when, until when, last opened, and "Revoke link" while active. */
+export function ClientLinksList({ view, links }: { view: ShareView; links: ClientLinks }) {
+  const t = useTranslations('decisionPack.share');
+  const linkId = useId();
+  return (
+    <section aria-labelledby="client-links" className="flex flex-col gap-3">
+      <h3 id="client-links" className="text-section text-text">
+        {t('links')}
+      </h3>
+      {view.linked && (
+        <Card>
+          <div className="flex flex-col gap-2">
+            <output className="block text-body text-text">{t('linked', { client: view.linked.client })}</output>
+            <Label htmlFor={linkId}>{t('copy')}</Label>
+            <Input id={linkId} readOnly value={view.linked.url} onFocus={(event) => event.target.select()} />
+            <Button className="self-start" onClick={view.onDismissLinked}>
+              {t('close')}
+            </Button>
+          </div>
+        </Card>
+      )}
+      {links.links.length === 0 ? (
+        <p className="text-body text-text-2">{t('none')}</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {links.links.map((link) => (
+            <li
+              key={link.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border p-3"
+            >
+              <div className="flex flex-col gap-0.5">
+                <span className="text-body text-text">
+                  {t('sharedWith', { client: link.clientName, date: link.sharedAt })}
+                </span>
+                <span className="text-meta text-text-2">
+                  {[
+                    t('until', { date: link.expiresAt }),
+                    link.lastOpenedAt ? t('opened', { date: link.lastOpenedAt }) : t('notOpened'),
+                  ].join(' · ')}
+                </span>
+              </div>
+              <span className="flex items-center gap-3">
+                {/* The word carries the state; the chip is neutral ink, so colour adds nothing alone. */}
+                <Chip>{t(`state.${link.state}`)}</Chip>
+                {link.state === 'active' && (
+                  <Button
+                    aria-label={t('revokeFor', { client: link.clientName })}
+                    disabled={view.revoking === link.id}
+                    onClick={() => view.onRevoke(link.id)}
+                  >
+                    {t('revoke')}
+                  </Button>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {view.revokeFailed && (
+        <p role="alert" className="text-meta text-err-text">
+          {t('revokeFailed')}
+        </p>
+      )}
+    </section>
+  );
+}

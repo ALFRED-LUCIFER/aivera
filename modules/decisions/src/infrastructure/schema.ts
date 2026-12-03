@@ -7,6 +7,7 @@ import {
   foreignKey,
   integer,
   jsonb,
+  pgPolicy,
   pgSchema,
   primaryKey,
   text,
@@ -16,6 +17,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { LANGUAGE_MAX, LANGUAGES_MAX } from '../domain/facts.ts';
 import { DECISIONS, STATUSES } from '../domain/pack.ts';
+import type { ClientView } from '../domain/share.ts';
 import { SUMMARY_STATUSES, type MemberSummary } from '../domain/summary.ts';
 
 export const decisions = pgSchema('decisions');
@@ -243,6 +245,57 @@ export const memberFacts = decisions
         sql`${t.availability} = btrim(${t.availability}) and ${t.availability} <> '' and char_length(${t.availability}) <= 120`,
       ),
       tenantPolicy('member_facts_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// A pack shared with a client by a secure link (AIV-P2-013). Only the SHA-256 of the token is stored, so a database read
+// cannot open a link. `view` is the client read model as the recruiter previewed it: summaries and sources, never a file
+// URL or contact detail (AGENTS.md 1.9). The app role may update the revocation and last-open columns only, and never
+// delete a share (0010_force_rls_pack_share.sql). Candidate personal data in `view`: never log a row (AGENTS.md 1.2).
+// shortcut: a share's view outlives a candidate's erasure, as the pack's rows do; AIV-P3-014 (delete my data) must add it.
+export const packShare = decisions
+  .table(
+    'pack_share',
+    {
+      id: uuid().primaryKey(),
+      workspaceId: uuid('workspace_id').notNull(),
+      packId: uuid('pack_id').notNull(),
+      tokenHash: text('token_hash').notNull(),
+      clientName: text('client_name').notNull(),
+      clientEmail: text('client_email').notNull(),
+      view: jsonb().$type<ClientView>().notNull(),
+      sharedBy: uuid('shared_by').notNull(),
+      // From the injected clock (AGENTS.md 3.9).
+      sharedAt: timestamp('shared_at', { withTimezone: true }).notNull(),
+      expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+      revokedAt: timestamp('revoked_at', { withTimezone: true }),
+      revokedBy: uuid('revoked_by'),
+      lastOpenedAt: timestamp('last_opened_at', { withTimezone: true }),
+    },
+    (t) => [
+      unique('pack_share_workspace_id_key').on(t.workspaceId, t.id),
+      unique('pack_share_token_hash_key').on(t.tokenHash),
+      foreignKey({
+        name: 'pack_share_pack_fk',
+        columns: [t.workspaceId, t.packId],
+        foreignColumns: [pack.workspaceId, pack.id],
+      }),
+      check('pack_share_token_hash_check', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
+      // CLIENT_NAME_MAX (domain/share.ts).
+      check('pack_share_client_name_check', sql`btrim(${t.clientName}) <> '' and char_length(${t.clientName}) <= 120`),
+      check('pack_share_client_email_check', sql`char_length(${t.clientEmail}) between 3 and 254`),
+      check('pack_share_expiry_check', sql`${t.expiresAt} > ${t.sharedAt}`),
+      check('pack_share_revoked_check', sql`(${t.revokedAt} is null) = (${t.revokedBy} is null)`),
+      tenantPolicy('pack_share_tenant_isolation', t.workspaceId),
+      // The client page's one cross-workspace read: aivera_public finds a link's workspace by its hash (grants.sql), and
+      // everything else is read in that workspace's scoped transaction. Reads only, as that role only, and only the row
+      // whose hash the transaction set in `app.pack_share_token_hash`: the role can never list the links.
+      pgPolicy('pack_share_public_read', {
+        as: 'permissive',
+        for: 'select',
+        using: sql`current_user = 'aivera_public' and ${t.tokenHash} = nullif(current_setting('app.pack_share_token_hash', true), '')`,
+      }),
     ],
   )
   .enableRLS();

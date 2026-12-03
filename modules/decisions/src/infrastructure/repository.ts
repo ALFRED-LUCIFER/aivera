@@ -1,9 +1,10 @@
 import type { Tx } from '@credalent/db/client';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { PackStore } from '../application/packs.ts';
+import type { ShareStore } from '../application/shares.ts';
 import { memberSummary as summaryRow } from '../domain/summary.ts';
 import type { MemberFacts } from '../domain/facts.ts';
-import { decision, memberFacts, memberSummary, pack, packMember, packNote } from './schema.ts';
+import { decision, memberFacts, memberSummary, pack, packMember, packNote, packShare } from './schema.ts';
 
 type FactsRow = typeof memberFacts.$inferSelect;
 
@@ -148,6 +149,36 @@ export function packStore(tx: Tx): PackStore {
         .from(decision)
         .where(and(eq(decision.workspaceId, workspaceId), eq(decision.packId, packId)))
         .orderBy(asc(decision.candidateId));
+    },
+  };
+}
+
+const one = (workspaceId: string, shareId: string) =>
+  and(eq(packShare.workspaceId, workspaceId), eq(packShare.id, shareId));
+
+/** The client links of the workspace's packs (AIV-P2-013), over a workspace-scoped transaction; both layers as above. */
+export function shareStore(tx: Tx): ShareStore {
+  return {
+    async insert(share) {
+      await tx.insert(packShare).values(share);
+    },
+    async find(workspaceId, shareId, lock = false) {
+      const query = tx.select().from(packShare).where(one(workspaceId, shareId));
+      const [row] = await (lock ? query.for('update') : query);
+      return row ?? null;
+    },
+    listForPack(workspaceId, packId) {
+      return tx
+        .select()
+        .from(packShare)
+        .where(and(eq(packShare.workspaceId, workspaceId), eq(packShare.packId, packId)))
+        .orderBy(desc(packShare.sharedAt), desc(packShare.id));
+    },
+    async revoke(workspaceId, shareId, by, at) {
+      await tx.update(packShare).set({ revokedAt: at, revokedBy: by }).where(one(workspaceId, shareId));
+    },
+    async markOpened(workspaceId, shareId, at) {
+      await tx.update(packShare).set({ lastOpenedAt: at }).where(one(workspaceId, shareId));
     },
   };
 }

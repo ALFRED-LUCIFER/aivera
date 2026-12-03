@@ -5,6 +5,7 @@ import type { Sender, TemplateData, TemplateName } from '../../domain/email.ts';
 import type { Direction, LayoutCopy } from './components.tsx';
 import { evidenceRequest, evidenceRequestReminder } from './EvidenceRequest.tsx';
 import { memberInvitation } from './MemberInvitation.tsx';
+import { packShared } from './PackShared.tsx';
 import { rubricApproval, rubricApproved, rubricReturned } from './Rubric.tsx';
 
 // Renders a template to subject, HTML and plain text with React Email, every string from packages/i18n.
@@ -41,6 +42,7 @@ const TEMPLATES: {
   'rubric-approval': rubricApproval,
   'rubric-approved': rubricApproved,
   'rubric-returned': rubricReturned,
+  'pack-shared': packShared,
 };
 
 /** Why the recipient gets the email: a member was invited, a member's job needs them, or a candidate applied. */
@@ -51,6 +53,7 @@ const REASONS = {
   'rubric-approval': 'emails.layout.reasonMember',
   'rubric-approved': 'emails.layout.reasonMember',
   'rubric-returned': 'emails.layout.reasonMember',
+  'pack-shared': 'emails.layout.reasonClient',
 } as const satisfies Record<TemplateName, string>;
 
 export async function renderEmail<T extends TemplateName>(

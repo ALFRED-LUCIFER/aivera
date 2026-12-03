@@ -77,6 +77,12 @@ export const ACTIONS = [
   'evidence_request.quiet',
   // AIV-P1-042: the candidate asked, through the portal link, for what they sent to be deleted; counts, never contents.
   'evidence_request.submission_deleted',
+  // AIV-P2-013: a pack shared with a client by link, the link opened by the client, or revoked; never the token.
+  // AIV-P2-014: the client sent their choices through the link. One migration for the batch (AIV-P2-013 to 015).
+  'pack.shared',
+  'pack.share_opened',
+  'pack.share_revoked',
+  'pack.client_responded',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

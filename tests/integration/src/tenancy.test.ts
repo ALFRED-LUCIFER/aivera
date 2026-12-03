@@ -66,6 +66,11 @@ const PUBLIC_READ: Record<string, { name: string; qual: string }> = {
     name: 'portal_token_public_read',
     qual: "((CURRENT_USER = 'aivera_public'::name) AND (token_hash = NULLIF(current_setting('app.portal_token_hash'::text, true), ''::text)))",
   },
+  // The client shortlist link's lookup by hash (AIV-P2-013, column grants in decisions grants.sql): only that row.
+  'decisions.pack_share': {
+    name: 'pack_share_public_read',
+    qual: "((CURRENT_USER = 'aivera_public'::name) AND (token_hash = NULLIF(current_setting('app.pack_share_token_hash'::text, true), ''::text)))",
+  },
 };
 /**
  * The one platform reader (ADR-005 point 4, AIV-P0-014): the outbox relay's policies, on `<schema>.outbox` tables only
@@ -555,6 +560,13 @@ async function seed(
       location: 'Dubai',
       languages: [],
       availability: null,
+    });
+    // The pack shared with a client by link (decisions.pack_share, AIV-P2-013).
+    await decisions.sharePack(ctx, {
+      packId,
+      clientName: 'CPO, Payments',
+      clientEmail: 'cpo.payments@example.com',
+      view: { members: [{ candidateId: personId }] },
     });
     // The same write-up from a second candidate id (opaque here), so a flag is raised (evidence.duplicate_flag, AIV-P1-071).
     for (const candidateId of [personId, crypto.randomUUID()])
