@@ -240,7 +240,6 @@ export async function loadDesk(): Promise<Desk | null> {
             {
               closedThisMonth: closedThisMonth(all, today, timeZone),
               likely: open.filter((j) => j.stage === 'decision').length,
-              open: open.length,
             },
             today,
           )
