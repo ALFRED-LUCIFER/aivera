@@ -132,6 +132,7 @@ const ACCOUNT_TABLES: Record<string, string> = {
   'candidate_accounts.profile': 'account_id',
   'candidate_accounts.consent': 'account_id',
   'candidate_accounts.workspace_link': 'account_id',
+  'candidate_accounts.outbox': 'candidate_account_id',
 };
 const isAccountTable = (table: string) => table.startsWith(`${ACCOUNT_SCHEMA}.`);
 
@@ -566,6 +567,19 @@ async function seed(
     );
     await ctx.tx.execute(sql`insert into decisions.inbox (consumer, message_id, workspace_id, handled_at)
       values ('decisions.pack.summarise', gen_random_uuid(), ${ctx.workspaceId}, now())`);
+    // The insights read models and a baseline (insights.*, AIV-P2-024), written as the consumers store them.
+    await ctx.tx.execute(sql`insert into insights.interview (workspace_id, interview_id, job_id, completed_at)
+      values (${ctx.workspaceId}, gen_random_uuid(), ${job.id}, ${NOW.toISOString()})`);
+    await ctx.tx.execute(sql`insert into insights.hire (workspace_id, application_id, job_id, completed_at)
+      values (${ctx.workspaceId}, gen_random_uuid(), ${job.id}, ${NOW.toISOString()})`);
+    await ctx.tx.execute(sql`insert into insights.shortlist_decision
+      (workspace_id, pack_id, candidate_id, job_id, accepted, decided_at)
+      values (${ctx.workspaceId}, ${packId}, ${personId}, ${job.id}, false, ${NOW.toISOString()})`);
+    await ctx.tx.execute(sql`insert into insights.workspace_baseline
+      (workspace_id, metric, value, source, entered_by, entered_at)
+      values (${ctx.workspaceId}, 'interviews_per_completed_hire', 18, 'Synthetic', ${creator}, ${NOW.toISOString()})`);
+    await ctx.tx.execute(sql`insert into insights.inbox (consumer, message_id, workspace_id, handled_at)
+      values ('insights.interview.scheduled', gen_random_uuid(), ${ctx.workspaceId}, now())`);
     // The recruiter's note and what they know about the member (decisions.pack_note, .member_facts, AIV-P1-174).
     await decisions.setPackNote(ctx, packId, 'Synthetic note.');
     await decisions.setMemberFacts(ctx, packId, personId, {

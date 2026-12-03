@@ -99,8 +99,15 @@ const { DecisionsRecordedV1, PackMembersAddedV1, PackReadyV1 } = await import('@
 const { createPackSummaryHandlers, PACK_SUMMARY_QUEUE, readDecisionsAsSystem } =
   await import('@credalent/decisions/composition');
 const { InterviewCompletedV1, InterviewScheduledV1, MeetingSummarySubmittedV1 } = await import('@credalent/interviews');
-const { createGuideHandlers, createSummaryHandlers, createTranscriptPurgeJob, SUMMARY_QUEUE } =
-  await import('@credalent/interviews/composition');
+const {
+  createGuideHandlers,
+  createSummaryHandlers,
+  createTranscriptPurgeJob,
+  readInterviewJobAsSystem,
+  SUMMARY_QUEUE,
+} = await import('@credalent/interviews/composition');
+const { createInterviewHandlers, createShortlistHandler, INSIGHTS_QUEUE } =
+  await import('@credalent/insights/composition');
 const { ApplicationReceivedV1, SheetImportRequestedV1 } = await import('@credalent/intake');
 const { createApplicationReads, createDecisionStageHandler, createSheetImportHandler, readApplicationSourceAsSystem } =
   await import('@credalent/intake/composition');
@@ -138,8 +145,8 @@ const githubApp = env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY && env.GITHUB_
 // on arrival, while an unmapped one waits in its outbox (retried by the relay) until the owner configures it.
 const fileReading = Boolean(env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT && env.AZURE_STORAGE_BLOB_URL);
 // shortcut: `files` (FileClean.v1, FileRejected.v1) is relayed only with file reading, their one consumer (AIV-P1-025).
-// `interviews` is relayed for MeetingSummarySubmitted.v1 (AIV-P1-115) and InterviewScheduled.v1 (the guide, AIV-P2-003);
-// InterviewCompleted.v1 is parked in QUEUES below.
+// `interviews` is relayed for MeetingSummarySubmitted.v1 (AIV-P1-115), InterviewScheduled.v1 (the guide, AIV-P2-003,
+// and insights) and InterviewCompleted.v1 (insights, AIV-P2-024).
 // `decisions` is relayed for PackReady.v1 and PackMembersAdded.v1, the pack summaries (AIV-P2-011), and for
 // DecisionsRecorded.v1, the stage change in intake (AIV-P2-012).
 const OUTBOXES = [
@@ -151,6 +158,8 @@ const OUTBOXES = [
   'interviews',
   'decisions',
   ...(fileReading ? ['files'] : []),
+  // Last, so a fault in one schema never holds back the recruiter outboxes above it.
+  'candidate_accounts',
 ];
 // Evidence mapping (AIV-P1-027) consumes evidence and rubric changes when the worker has a model and the evidence queue
 // has its consumer (the GitHub App or file reading, below), and its EvidenceMapped.v1 is scored on `assessment`;
@@ -161,6 +170,10 @@ const catalogueEval = model && env.CATALOGUE_EVAL === 'on';
 const QUEUES: Record<string, string> = {
   // Nothing handles a new person yet: completed on arrival by `acknowledgeUnhandled`, its row kept in candidates.outbox.
   [PersonCreatedV1.type]: UNHANDLED_QUEUE,
+  // shortcut: nothing consumes a withdrawn consent yet (applying is AIV-P3-008, erasure AIV-P3-014), so it is completed
+  // on arrival; its row stays in candidate_accounts.outbox. Those tickets map it to their queue.
+  // The type is a literal: the worker is a recruiter app and may not import candidate-accounts (ADR-009).
+  'ConsentWithdrawn.v1': UNHANDLED_QUEUE,
   [RubricApprovedV1.type]: mapping ? EVIDENCE_QUEUE : ASSESSMENT_QUEUE,
   [EvidenceRecordedV1.type]: mapping ? EVIDENCE_QUEUE : ASSESSMENT_QUEUE,
   [EvidenceMappingRequestedV1.type]: EVIDENCE_QUEUE,
@@ -185,12 +198,11 @@ const QUEUES: Record<string, string> = {
   // arrival like PersonCreated.v1 above; that ticket's consumer maps them to its own queue.
   [JobPublishedV1.type]: UNHANDLED_QUEUE,
   [JobUnpublishedV1.type]: UNHANDLED_QUEUE,
-  // A scheduled interview's guide (AIV-P2-003): always consumed; with no model its guide is stored "could not be generated".
-  [InterviewScheduledV1.type]: SUMMARY_QUEUE,
-  // shortcut: nothing consumes InterviewCompleted.v1 (the scorecard submit writes it, AIV-P2-006, and applies its change
-  // in its own transaction) yet, so it is completed on arrival rather than retried for ever unmapped; its first
-  // consumer maps it.
-  [InterviewCompletedV1.type]: UNHANDLED_QUEUE,
+  // Interviews scheduled and held, counted by the insights read model (AIV-P2-024), and a scheduled interview's guide
+  // (AIV-P2-003; with no model it is stored "could not be generated"): one queue, so createConsumer runs both handlers.
+  // Always consumed.
+  [InterviewScheduledV1.type]: INSIGHTS_QUEUE,
+  [InterviewCompletedV1.type]: INSIGHTS_QUEUE,
   [EmailQueuedV1.type]: NOTIFICATIONS_QUEUE,
   // The catalogue draft eval (AIV-P2-048) runs only with a model and CATALOGUE_EVAL=on; otherwise its requests wait in
   // jobs.outbox, and the page says the run could not run once it times out.
@@ -370,6 +382,18 @@ const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display n
     decisionsOf: readDecisionsAsSystem,
     audit: createAudit(appDb, now),
   }),
+);
+// The insights read models (AIV-P2-024): interviews and recorded shortlist decisions, as opaque ids, for the metrics on
+// Main and Desk. The shortlist job runs on the decisions event's own queue, beside intake's stage job.
+(CONSUMERS[INSIGHTS_QUEUE] ??= []).push(
+  ...createInterviewHandlers({
+    scheduled: InterviewScheduledV1,
+    completed: InterviewCompletedV1,
+    interviewJobOf: readInterviewJobAsSystem,
+  }),
+);
+(CONSUMERS[PACK_SUMMARY_QUEUE] ??= []).push(
+  createShortlistHandler({ event: DecisionsRecordedV1, decisionsOf: readDecisionsAsSystem }),
 );
 // The sheet import's steps (AIV-P1-103): its header row, then its rows and their CV links, each fetched behind the SSRF
 // guard into quarantine for Defender's scan. Nothing is added to a job here; the recruiter confirms that.

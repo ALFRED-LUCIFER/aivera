@@ -171,6 +171,17 @@ export const clientRespondedData = z.strictObject({
 });
 export type ClientRespondedData = z.infer<typeof clientRespondedData>;
 
+/** An operator approved the workspace its creator signed up (AIV-P2-039): the link opens the app. Sent to a recruiter. */
+export const workspaceApprovedData = z.strictObject({ link: appLink });
+export type WorkspaceApprovedData = z.infer<typeof workspaceApprovedData>;
+
+/**
+ * An operator did not approve it, with their reason: 10 to 500 characters, as the console requires (MIN_REASON_LENGTH
+ * in modules/workspaces/src/domain/workspace.ts; the cap in apps/web features/ops/domain/workspaces.ts).
+ */
+export const workspaceRejectedData = z.strictObject({ reason: z.string().trim().min(10).max(500) });
+export type WorkspaceRejectedData = z.infer<typeof workspaceRejectedData>;
+
 /** Each template's data schema. A later ticket adds its template here and in infrastructure/templates. */
 export const TEMPLATES = {
   'evidence-request': evidenceRequestData,
@@ -183,6 +194,8 @@ export const TEMPLATES = {
   'rubric-returned': rubricReturnedData,
   'pack-shared': packSharedData,
   'client-responded': clientRespondedData,
+  'workspace-approved': workspaceApprovedData,
+  'workspace-rejected': workspaceRejectedData,
 } as const;
 export type TemplateName = keyof typeof TEMPLATES;
 export type TemplateData = { [T in TemplateName]: z.infer<(typeof TEMPLATES)[T]> };

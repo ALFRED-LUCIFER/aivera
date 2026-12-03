@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { signIn } from './auth.ts';
 import { expectAccessible, themes } from './gallery.ts';
-import { approvalRow, PIA, signUpWorkspace, WAITING } from './workspaces.ts';
+import { approvalRow, decisionEmails, PIA, signUpWorkspace, WAITING } from './workspaces.ts';
 
 // AIV-P2-039 (ADR-012): new workspaces wait for an operator while the pilot runs. Each run signs up fresh synthetic
 // addresses (the Nadia Freelance persona), so a reused local database works too. "New workspaces need approval" stays
 // on here: turning it off would change every other spec's sign-up running in parallel, so the change itself is proven
 // in tests/integration/src/ops-approvals.test.ts and the card in Approvals.test.tsx; this spec opens its preview only.
-// The approval emails are not sent yet (AIV-P0-017 is not built). Synthetic people only.
+// Each decision queues the creator's email (OUTBOUND on here); nothing is delivered. Synthetic people only.
 
 for (const theme of themes) {
   test(`J1: sign up, wait, the operator approves, add a job, by keyboard (${theme})`, async ({
@@ -66,6 +66,8 @@ for (const theme of themes) {
     await page.keyboard.press('Enter');
     await expect(dialog).toBeHidden();
     await expect(row).toHaveCount(0);
+    // And Nadia receives "Your Credalent workspace is approved" (rendered in workspaceDecision.test.ts).
+    expect(await decisionEmails(email)).toEqual(['workspace-approved']);
 
     // Nadia can add a job now.
     expect((await nadia.page.goto('/app/jobs/new'))?.status()).toBe(200);
@@ -85,7 +87,8 @@ for (const theme of themes) {
     const base = baseURL ?? '';
     const stamp = `${theme}-${Date.now()}`;
     const name = `Turned Away ${stamp}`;
-    const creator = await signUpWorkspace(browser, base, `nadia+reject-${stamp}@example.com`, name);
+    const creatorEmail = `nadia+reject-${stamp}@example.com`;
+    const creator = await signUpWorkspace(browser, base, creatorEmail, name);
     await creator.context.addCookies([{ name: 'theme', value: theme, url: base }]);
     await signIn(page, { email: PIA });
     await page.goto('/ops/approvals');
@@ -101,6 +104,7 @@ for (const theme of themes) {
     await confirm.click();
     await expect(dialog).toBeHidden();
     await expect(approvalRow(page, name)).toHaveCount(0);
+    expect(await decisionEmails(creatorEmail)).toEqual(['workspace-rejected']);
 
     await creator.page.goto('/app/jobs');
     await expect(

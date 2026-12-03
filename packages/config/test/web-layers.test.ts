@@ -29,6 +29,7 @@ function lintFixtures(): Map<string, string[]> {
 // ADR-003: each layer rule fires on the fixture that breaks it, and a clean component passes.
 // SAFETY: mutation check: removed the components/ override from web.json -> the components/* cases failed
 // SAFETY: mutation check: removed restrictedAttributes from jsx-no-literals -> the HardCodedLabel.tsx case failed
+// SAFETY: mutation check: removed credalent/metric-value-with-basis from web.json -> the Metric*Bare.tsx cases failed
 describe('web layer lint rules', () => {
   const found = lintFixtures();
 
@@ -39,6 +40,9 @@ describe('web layer lint rules', () => {
     ['alpha/components/UsesStorage.tsx', 'eslint(no-restricted-properties)'],
     ['alpha/components/Literal.tsx', 'react(jsx-no-literals)'],
     ['alpha/components/CrossFeature.tsx', 'eslint(no-restricted-imports)'],
+    // AIV-P2-024: a metric's value rendered without its basis.
+    ['alpha/components/MetricBare.tsx', 'credalent(metric-value-with-basis)'],
+    ['alpha/components/MetricReadingBare.tsx', 'credalent(metric-value-with-basis)'],
     ['alpha/domain/ImportsReact.ts', 'eslint(no-restricted-imports)'],
     ['alpha/hooks/useAlphaController.ts', 'eslint(no-restricted-imports)'],
     ['alpha/services/ImportsReact.ts', 'eslint(no-restricted-imports)'],
@@ -53,6 +57,7 @@ describe('web layer lint rules', () => {
 
   it.each([
     ['a presentational component using only domain types and props', 'alpha/components/Good.tsx'],
+    ['a formatted metric through StatTile and its basis marker', 'alpha/components/MetricWithBasis.tsx'],
     ['the same copy through t("evidence.request.send")', 'test/fixtures/web/src/app/Translated.tsx'],
     ['literal text in a test file', 'test/fixtures/web/src/app/HardCoded.test.tsx'],
   ])('%s passes', (_, file) => {

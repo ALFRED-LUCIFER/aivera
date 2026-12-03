@@ -22,6 +22,7 @@
     "@credalent/files": "workspace:*",
     "@credalent/identity": "workspace:*",
     "@credalent/intake": "workspace:*",
+    "@credalent/insights": "workspace:*",
     "@credalent/interviews": "workspace:*",
     "@credalent/jobs": "workspace:*",
     "@credalent/notifications": "workspace:*",

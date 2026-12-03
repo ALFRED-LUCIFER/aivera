@@ -2,6 +2,7 @@ import type { QualitySignals } from '@credalent/assessment';
 import { createQualitySignals } from '@credalent/assessment/composition';
 import type { AuditContract, PlatformEntry, PlatformEntryQuery } from '@credalent/audit';
 import { createAudit } from '@credalent/audit/composition';
+import type { Tx } from '@credalent/db';
 import type {
   CatalogueEditor,
   CatalogueEditorView,
@@ -40,6 +41,7 @@ import { getIdentity, getSessionUserId, sessionSignedInAsOperator } from './auth
 import { getDb } from './db';
 import { env } from './env';
 import { getJobs } from './jobs';
+import { getNotifications } from './notifications';
 import { getPlatformSettings } from './platformSettings';
 import { getWorkspaces } from './workspace';
 
@@ -190,20 +192,64 @@ export async function listOperatorActions(workspaceId: string): Promise<Operator
 }
 
 /**
- * Suspends or reactivates a workspace (AIV-P2-037) as the signed-in operator: through the workspaces contract inside
- * withWorkspace(<it>), with its public listings hidden or shown in the same transaction, and audited in both logs.
- * Checks the policy itself too. Throws `WorkspaceError` from the contract.
+ * Suspends or reactivates a workspace (AIV-P2-037), or approves or rejects one waiting for approval (AIV-P2-039), as the
+ * signed-in operator: through the workspaces contract inside withWorkspace(<it>), with its public listings hidden or
+ * shown, or the creator's email queued, in the same transaction, and audited in both logs. Checks the policy itself too.
+ * Throws `WorkspaceError` from the contract.
  */
 export async function applyStatusChange(workspaceId: string, change: StatusChange, reason: string) {
-  const { userId } = await platformOperator();
-  // shortcut: no "approved" / "not approved" email to the creator (AIV-P2-039) until @credalent/notifications exists
-  // (AIV-P0-017); operators email the creator by hand (docs/runbooks/operator-console.md). Send it here then.
+  const operator = await platformOperator();
   // Approve and reject touch no listing: a workspace waiting for approval could never publish one.
   const pause = change === 'suspend' ? true : change === 'reactivate' ? false : null;
   await getWorkspaces().changeStatus(
-    { operatorId: userId, workspaceId, change, reason },
-    pause === null ? undefined : (tx) => getJobs().pausePublicListings(tx, workspaceId, pause),
+    { operatorId: operator.userId, workspaceId, change, reason },
+    pause === null
+      ? await decisionEmail(workspaceId, change, reason, operator)
+      : (tx) => getJobs().pausePublicListings(tx, workspaceId, pause),
   );
+}
+
+/**
+ * "Your Credalent workspace is approved" or "… was not approved" (with the reason) to the creator, from the operator,
+ * queued in the decision's transaction, so none is sent unless it commits. Undefined where sending is off (the pilot,
+ * AIV-P1-165: the operator emails the creator by hand, docs/runbooks/operator-console.md), or when the workspace is no
+ * longer waiting (the change then refuses it) or has no creator. Read before the transaction, which holds a connection.
+ */
+async function decisionEmail(
+  workspaceId: string,
+  change: StatusChange,
+  reason: string,
+  operator: PlatformOperator,
+): Promise<((tx: Tx) => Promise<void>) | undefined> {
+  const email = getNotifications();
+  if (!email) return undefined;
+  // shortcut: reads every pending workspace to find one, as listPending does; fine while a handful wait. Add a
+  // single-workspace creator read to the directory when the queue grows.
+  const pending = (await opsReads().workspaces.listPending()).find((p) => p.summary.id === workspaceId);
+  if (!pending) return undefined;
+  const creator = pending.creatorUserId ? await getIdentity().getUser(pending.creatorUserId) : null;
+  if (!creator) {
+    // The opaque id only, so the operator can tell the creator by hand (AGENTS.md 1.2).
+    log.warn({ area: 'ops', 'workspace.id': workspaceId }, 'decision email not queued: no creator');
+    return undefined;
+  }
+  // Not senderFor: that reads a member in a workspace context, and the operator is not a member of this workspace.
+  const sender = {
+    name: operator.name,
+    shortName: operator.name.split(' ')[0] ?? operator.name,
+    email: operator.email,
+    workspace: pending.summary.name,
+  };
+  // A workspace leaves pending_approval once, so its id names the one decision that caused the email.
+  const common = { to: creator.email, causedBy: workspaceId, sender };
+  return async (tx) => {
+    await email.notifications.queueEmail(
+      { tx, workspaceId },
+      change === 'approve'
+        ? { ...common, template: 'workspace-approved', data: { link: `${email.origin}/app` } }
+        : { ...common, template: 'workspace-rejected', data: { reason } },
+    );
+  };
 }
 
 /** A workspace waiting for approval with its creator's email (a recruiter's, so the operator can contact them). */

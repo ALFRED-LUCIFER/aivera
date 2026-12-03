@@ -143,6 +143,8 @@ export const LISTED = {
     'rubric-approval',
     'rubric-approved',
     'rubric-returned',
+    'workspace-approved',
+    'workspace-rejected',
   ],
 } as const satisfies Record<string, readonly string[]>;
 export type ListedValue<K extends keyof typeof LISTED> = (typeof LISTED)[K][number];

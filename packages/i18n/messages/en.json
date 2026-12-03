@@ -1784,7 +1784,9 @@
       "note": "Note:",
       "reasonInvited": "You are receiving this because a member of this workspace invited you.",
       "reasonMember": "You are receiving this because you are a member of this workspace.",
-      "reasonClient": "You are receiving this because a recruiter shared a shortlist with you."
+      "reasonClient": "You are receiving this because a recruiter shared a shortlist with you.",
+      "reasonCreator": "You are receiving this because you created this workspace on Credalent.",
+      "sentByOperator": "Sent by {sender}, Credalent"
     },
     "evidenceRequest": {
       "subject": "A request about your application: {jobTitle}",
@@ -1911,6 +1913,23 @@
       "body": "{client} chose who to interview, hold or pass on the {jobTitle} shortlist, with any feedback for you. Open the pack to see them next to each candidate and arrange the next round.",
       "callout": "The client's choice informs. No candidate's stage changes until a decision is recorded in the pack.",
       "button": "Open the pack"
+    },
+    "workspaceApproved": {
+      "subject": "Your Credalent workspace is approved",
+      "preheader": "Your workspace is open. You can add your first job now.",
+      "status": "Approved",
+      "heading": "{workspace} is approved",
+      "body": "{operator} at Credalent approved your workspace. Sign in to add your first job.",
+      "button": "Open Credalent"
+    },
+    "workspaceRejected": {
+      "subject": "Your Credalent workspace was not approved",
+      "preheader": "A Credalent operator reviewed your workspace.",
+      "heading": "{workspace} was not approved",
+      "body": "{operator} at Credalent reviewed your workspace and did not approve it. It stays closed to new work.",
+      "reasonLabel": "Reason",
+      "quoted": "“{reason}”",
+      "next": "Questions? Reply to this email and it goes to {name}."
     }
   },
   "members": {
@@ -3413,6 +3432,22 @@
       "gone": "This link is no longer active. Ask your recruiter for a new one.",
       "limited": "Too many tries from this link. Wait a minute and try again.",
       "failed": "That did not go through. Nothing was sent. Try again."
+    }
+  },
+  "insights": {
+    "basis": {
+      "observed": "Observed",
+      "baseline": "Baseline",
+      "projection": "Projection",
+      "not_yet_available": "Not yet available"
+    },
+    "note": {
+      "small_sample": "Small sample",
+      "illustrative_baseline": "illustrative typical figure, not your own history"
+    },
+    "next": {
+      "add_baseline": "Add your baseline",
+      "review_declined": "Review the declined"
     }
   }
 }
