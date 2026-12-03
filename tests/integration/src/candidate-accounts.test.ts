@@ -9,6 +9,7 @@ import { createCandidateAccounts } from '@credalent/candidate-accounts/compositi
 import type { CandidatesContract } from '@credalent/candidates';
 import { createCandidates } from '@credalent/candidates/composition';
 import { createDb, withCandidateAccount, type Db } from '@credalent/db';
+import { createRelay } from '@credalent/db/relay';
 import { createIdentity } from '@credalent/identity/composition';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
@@ -56,13 +57,19 @@ const link = (account: string, consentId: string) =>
       reason: 'applied',
     }),
   );
+const eventsOf = (account: string) =>
+  withCandidateAccount(app, account, (tx) =>
+    tx.execute<{ workspace_id: string; type: string; payload: unknown; occurred_at: string }>(
+      sql`select workspace_id, type, payload, occurred_at from candidate_accounts.outbox`,
+    ),
+  );
 const linksOf = (account: string) => accounts.withAccount(account, (ctx) => accounts.listMyWorkspaceLinks(ctx));
 
 /** Every table in the candidate_accounts schema, from the catalogue, so a new table is checked with no edit here. */
 const accountTables = async () => [
   ...(await admin.execute<{ name: string; key: string }>(sql`
       select c.relname as name,
-        case when c.relname = 'account' then 'identity_user_id' else 'account_id' end as key
+        case c.relname when 'account' then 'identity_user_id' when 'outbox' then 'candidate_account_id' else 'account_id' end as key
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'candidate_accounts' and c.relkind in ('r', 'p') order by name`)),
 ];
@@ -139,6 +146,8 @@ describe("Scenario: One candidate cannot read another's account", () => {
           reason: 'applied',
         }),
       );
+      // The withdrawal's event gives the outbox a row for each account too.
+      await accounts.withAccount(account, (ctx) => accounts.withdrawConsent(ctx, consent.id));
     }
   });
 
@@ -146,7 +155,7 @@ describe("Scenario: One candidate cannot read another's account", () => {
   // SAFETY: mutation check: dropped consent_owner_isolation from 0000_init -> the suite failed (Sara's own consent writes refused)
   it("as Sara's account, a query with no WHERE clause returns only Sara's rows, in every table", async () => {
     const tables = await accountTables();
-    expect(tables.map((t) => t.name)).toEqual(['account', 'consent', 'profile', 'workspace_link']);
+    expect(tables.map((t) => t.name)).toEqual(['account', 'consent', 'outbox', 'profile', 'workspace_link']);
     for (const { name, key } of tables) {
       const from = sql`candidate_accounts.${sql.identifier(name)}`;
       const [seeded] = await admin.execute<{ n: number }>(
@@ -295,6 +304,71 @@ describe('Scenario: Withdrawing consent is recorded, not deleted', () => {
     await expect(accounts.withAccount(SARA, (ctx) => accounts.withdrawConsent(ctx, consent.id))).rejects.toEqual(
       new CandidateAccountError('already_withdrawn'),
     );
+  });
+
+  // SAFETY: mutation check: removed the publishConsentWithdrawn call from withdrawConsent -> this test and the unit test failed
+  it('publishes application.consent_withdrawn as ConsentWithdrawn.v1 in the same transaction, with ids only', async () => {
+    const other = await consentFor(SARA);
+    await accounts.withAccount(SARA, (ctx) => accounts.withdrawConsent(ctx, other.id));
+    const [event] = [...(await eventsOf(SARA))].filter(
+      (e) => (e.payload as { consentId: string }).consentId === other.id,
+    );
+    expect(event).toEqual({
+      workspace_id: demo,
+      type: 'ConsentWithdrawn.v1',
+      payload: { consentId: other.id, jobId: JOB },
+      occurred_at: '2026-11-19 09:00:00+00',
+    });
+    // Arjun's account sees none of Sara's events (account policy, forced).
+    expect([...(await eventsOf(ARJUN))].map((e) => (e.payload as { consentId: string }).consentId)).not.toContain(
+      other.id,
+    );
+  });
+
+  it('the relay, signed in as aivera_relay, sends the event and marks it sent', async () => {
+    const other = await consentFor(SARA);
+    await accounts.withAccount(SARA, (ctx) => accounts.withdrawConsent(ctx, other.id));
+    const relayDb = createDb(urlFor('aivera_relay'), { max: 1 });
+    const sent: { workspaceId: string; type: string; payload: unknown }[] = [];
+    try {
+      const relayOnce = createRelay({
+        db: relayDb,
+        schemas: ['candidate_accounts'],
+        queueFor: () => 'unhandled',
+        send: async (_queue, envelope) => void sent.push(envelope),
+        now: () => new Date(NOW.getTime() + 1000),
+      });
+      const result = await relayOnce();
+      expect(result.failed).toBe(0);
+      expect(sent).toContainEqual(
+        expect.objectContaining({
+          workspaceId: demo,
+          type: 'ConsentWithdrawn.v1',
+          payload: { consentId: other.id, jobId: JOB },
+        }),
+      );
+      const [row] = await admin.execute<{ sent_at: string | null }>(
+        sql`select sent_at from candidate_accounts.outbox where payload ->> 'consentId' = ${other.id}`,
+      );
+      expect(row?.sent_at).not.toBeNull();
+    } finally {
+      await relayDb.$client.end();
+    }
+  });
+
+  it('a withdrawal that rolls back leaves neither the withdrawn time nor the event', async () => {
+    const other = await consentFor(SARA);
+    const before = [...(await eventsOf(SARA))].length;
+    // SAFETY: mutation check: enqueued on db instead of ctx.tx -> this test hung (one pooled connection, held by the open transaction); an out-of-transaction write also has no account default, so NOT NULL refuses it
+    await expect(
+      accounts.withAccount(SARA, async (ctx) => {
+        await accounts.withdrawConsent(ctx, other.id);
+        throw new Error('later step failed');
+      }),
+    ).rejects.toThrow('later step failed');
+    const [row] = await admin.execute(sql`select withdrawn_at from candidate_accounts.consent where id = ${other.id}`);
+    expect(row).toEqual({ withdrawn_at: null });
+    expect([...(await eventsOf(SARA))].length).toBe(before);
   });
 
   it("Arjun cannot withdraw Sara's consent", async () => {

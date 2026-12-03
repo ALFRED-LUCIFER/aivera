@@ -22,6 +22,20 @@
       "when": 1795144452216,
       "tag": "0002_work_type_key_check",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796312150795,
+      "tag": "0003_outbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796312153187,
+      "tag": "0004_outbox_grants",
+      "breakpoints": true
     }
   ]
 }

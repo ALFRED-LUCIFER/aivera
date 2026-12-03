@@ -127,6 +127,7 @@ const ACCOUNT_TABLES: Record<string, string> = {
   'candidate_accounts.profile': 'account_id',
   'candidate_accounts.consent': 'account_id',
   'candidate_accounts.workspace_link': 'account_id',
+  'candidate_accounts.outbox': 'candidate_account_id',
 };
 const isAccountTable = (table: string) => table.startsWith(`${ACCOUNT_SCHEMA}.`);
 
