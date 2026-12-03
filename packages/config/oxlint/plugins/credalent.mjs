@@ -1,5 +1,7 @@
 // Credalent's own lint rules, loaded by oxlint as a JS plugin (web.json `jsPlugins`).
 
+// shortcut: matches by name, not type (oxlint has no type information), so a value copied to another variable first
+// is missed; switch to a type-aware rule when oxlint gains one.
 const METRIC = /(?:metric|actual|baseline|projection)$/i;
 
 const nameOf = (node) =>

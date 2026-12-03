@@ -3,7 +3,7 @@ import type { WorkspaceContext } from '@credalent/workspaces';
 import type { MetricKey, MetricReading } from '../domain/metrics.ts';
 
 export type { Basis, MetricKey, MetricNote, MetricReading, MetricValue } from '../domain/metrics.ts';
-export { BASES, formatMetric, METRIC_KEYS, METRICS, MIN_SAMPLE } from '../domain/metrics.ts';
+export { formatMetric, METRIC_KEYS } from '../domain/metrics.ts';
 
 /** Every call takes the request context from `WorkspacesContract.withWorkspace` and runs in its scoped transaction. */
 export interface InsightsContract {

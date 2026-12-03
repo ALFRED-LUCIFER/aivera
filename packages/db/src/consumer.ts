@@ -81,8 +81,8 @@ export function createConsumer(opts: {
   signal?: AbortSignal | undefined;
 }) {
   const { db, queue, now, signal } = opts;
-  // Every handler of a type runs, each once per message id, in the one workspace transaction (AIV-P2-024: intake's
-  // stage job and the insights read model both consume DecisionsRecorded.v1).
+  // Every handler of a type runs, each once per message id (AIV-P2-024: intake's stage job and the insights read model
+  // both consume DecisionsRecorded.v1). The handlers of one type share one EventDefinition: the first one's parses.
   const handlers = Map.groupBy(opts.handlers, (h) => h.event.type);
   const tracer = trace.getTracer('credalent');
   const inFlight = new Set<Promise<void>>();
@@ -118,8 +118,11 @@ export function createConsumer(opts: {
           }),
         });
         try {
-          await withWorkspace(db, message.workspaceId, async (tx) => {
-            for (const each of forType) {
+          // Each handler in its own transaction, so one's failure never rolls back another's work (its audit entry
+          // stays its last statement, AGENTS.md 3.6); a redelivery reruns only the handlers whose inbox row is missing.
+          let failure: unknown;
+          for (const each of forType) {
+            await withWorkspace(db, message.workspaceId, async (tx) => {
               const [first] = await tx
                 .insert(each.inbox)
                 .values({
@@ -130,13 +133,13 @@ export function createConsumer(opts: {
                 })
                 .onConflictDoNothing()
                 .returning({ messageId: each.inbox.messageId });
-              if (!first) {
-                log.info({ 'outbox.event_id': message.id }, 'duplicate delivery skipped');
-                continue;
-              }
+              if (!first) return log.info({ 'outbox.event_id': message.id }, 'duplicate delivery skipped');
               await each.handle(tx, payload.data, message, { last: delivery.deliveryCount >= MAX_DELIVERIES });
-            }
-          });
+            }).catch((error: unknown) => {
+              failure ??= error;
+            });
+          }
+          if (failure) throw failure;
           return 'handled';
         } catch (error) {
           span.setStatus({ code: SpanStatusCode.ERROR });

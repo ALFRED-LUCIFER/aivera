@@ -64,7 +64,7 @@ export function createShortlistHandler(config: {
     tx: Tx,
     workspaceId: string,
     packId: string,
-  ): Promise<{ candidateId: string; decision: string; decidedAt: Date }[]>;
+  ): Promise<{ candidateId: string; decision: 'advance' | 'hold' | 'do_not_advance'; decidedAt: Date }[]>;
 }): Handler<{ packId: string; jobId: string }> {
   return {
     event: config.event,

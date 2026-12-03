@@ -77,7 +77,8 @@ const interviewHandlers = createInterviewHandlers({
   interviewJobOf: async (_tx, _workspaceId, interviewId) => interviewJobs.get(interviewId) ?? null,
 }) as Handler<unknown>[];
 
-const packDecisions = new Map<string, { candidateId: string; decision: string; decidedAt: Date }[]>();
+type Decided = { candidateId: string; decision: 'advance' | 'hold' | 'do_not_advance'; decidedAt: Date };
+const packDecisions = new Map<string, Decided[]>();
 const shortlistHandler = createShortlistHandler({
   event: DecisionsRecordedV1,
   decisionsOf: async (_tx, _workspaceId, packId) => packDecisions.get(packId) ?? [],
@@ -167,10 +168,10 @@ describe('Scenario: A projection is labelled as an estimate', () => {
 describe('Scenario: An observed value carries its sample', () => {
   it('9 submitted, 7 agreed to interview: 78%, observed, 7 of 9, small sample', async () => {
     const packId = uuid();
-    const decisions = ['advance', 'advance', 'advance', 'advance', 'advance', 'advance', 'advance', 'hold'];
+    const decisions = [...Array<'advance'>(7).fill('advance'), 'hold', 'do_not_advance'] as const;
     packDecisions.set(
       packId,
-      [...decisions, 'do_not_advance'].map((decision) => ({
+      decisions.map((decision) => ({
         candidateId: uuid(),
         decision,
         decidedAt: NOW,
@@ -282,6 +283,26 @@ describe('the read models are kept idempotently', () => {
     expect(await deliver([other, shortlistHandler], message)).toEqual(['complete']);
     expect(ran).toEqual(['other']);
     expect(await count(`insights.shortlist_decision where pack_id = '${packId}'`)).toBe(1);
+  });
+  // SAFETY: mutation check: ran every handler in one withWorkspace transaction -> this test failed (rows rolled back)
+  it("one handler's failure keeps the other's work; the redelivery reruns only the one that failed", async () => {
+    let fail = true;
+    const flaky: Handler<unknown> = {
+      event: DecisionsRecordedV1 as Handler<unknown>['event'],
+      inbox: inboxTable(pgSchema('decisions')),
+      consumer: 'test.flaky',
+      handle: async () => {
+        if (fail) throw new Error('synthetic outage');
+      },
+    };
+    const packId = uuid();
+    packDecisions.set(packId, [{ candidateId: uuid(), decision: 'advance', decidedAt: NOW }]);
+    const message = envelope('DecisionsRecorded.v1', w1, { packId, jobId: PRODUCT });
+    expect(await deliver([shortlistHandler, flaky], message)).toEqual(['abandon']);
+    expect(await count(`insights.shortlist_decision where pack_id = '${packId}'`)).toBe(1);
+    fail = false;
+    expect(await deliver([shortlistHandler, flaky], message)).toEqual(['complete']);
+    expect(await count(`decisions.inbox where message_id = '${message.id}'`)).toBe(1);
   });
 });
 
