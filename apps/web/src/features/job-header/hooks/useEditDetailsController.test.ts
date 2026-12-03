@@ -10,7 +10,13 @@ const refresh = vi.fn();
 const editJobDetails = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 
-const saved = { title: 'Senior AI Engineer', description: 'Builds LLM features.', location: 'DIFC, Dubai' };
+const saved = {
+  title: 'Senior AI Engineer',
+  description: 'Builds LLM features.',
+  location: 'DIFC, Dubai',
+  deadlineOn: '',
+  deadlineKind: 'shortlist' as const,
+};
 const open = () => {
   const hook = renderHook(() => useEditDetailsController(JOB, saved, { editJobDetails }));
   act(() => hook.result.current.onOpenChange(true));

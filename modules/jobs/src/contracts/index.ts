@@ -101,6 +101,7 @@ export {
   approvesAs,
   COMPETENCY_ORIGINS,
   COMPETENCY_TYPES,
+  DEADLINE_KINDS,
   JOB_STAGES,
   JobError,
   PUBLIC_DESCRIPTOR_MAX,
@@ -109,6 +110,7 @@ export {
 } from '../domain/job.ts';
 export type {
   Competency,
+  DeadlineKind,
   DeskJob,
   Job,
   JobDetails,
@@ -116,6 +118,7 @@ export type {
   JobHeader,
   JobStage,
   NextAction,
+  NextDeadline,
   PayBand,
   PublicListing,
   Rubric,
