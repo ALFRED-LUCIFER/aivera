@@ -2392,6 +2392,28 @@
       "none": "Nobody is proven at the level needed on any competency yet.",
       "closest": "Nobody is proven at the level needed on any competency yet. {name} comes closest on {list}.",
       "metLine": "{name} is proven at the level needed on {count} of {total}: {list}."
+    },
+    "hire": {
+      "title": "Record the hire",
+      "lead": "Record the candidate you hired once they accept. The hire completes, and interviews per completed hire becomes observed. No candidate is contacted.",
+      "open": "Record hire",
+      "openLabel": "Record hire for {name}",
+      "hired": "{name}: hired. Recorded by {by} on {date, date, ::d MMM yyyy}.",
+      "hiredUnknown": "{name}: hired. Recorded on {date, date, ::d MMM yyyy}.",
+      "onlyOwner": "Only the hiring owner can record a hire.",
+      "none": "Nobody was advanced on this pack, so there is no hire to record here.",
+      "preview": {
+        "title": "Preview: record {name} as hired",
+        "consequence": "The hire completes and is counted on the value dashboard. No candidate is contacted, and nobody else's stage changes.",
+        "reason": "Reason, recorded in the audit trail with the hire",
+        "reasonRequired": "Give a reason for this hire",
+        "confirm": "Record hire",
+        "pending": "Recording…",
+        "cancel": "Cancel",
+        "footer": "Nothing changes until you confirm.",
+        "recorded": "This hire is already recorded. Nothing was changed.",
+        "failed": "That did not go through. Nothing was recorded. Try again."
+      }
     }
   },
   "ranking": {
@@ -3241,6 +3263,124 @@
     "deleteNo": "Keep it",
     "deleting": "Deleting…",
     "deleted": "What you sent has been deleted."
+  },
+  "value": {
+    "headline": "{activeJobs, plural, one {# active job} other {# active jobs}}, {approved, plural, one {# rubric approved} other {# rubrics approved}}, {hires, plural, =0 {no completed hires yet} one {# completed hire} other {# completed hires}}. As of {date, date, ::d MMM yyyy}.",
+    "seeRanked": "See ranked candidates",
+    "addJob": "Add a job",
+    "legend": {
+      "title": "How values are labelled",
+      "observed": "measured in this workspace",
+      "baseline": "a reference, not your result",
+      "projection": "an estimate, not yet observed"
+    },
+    "northStar": {
+      "title": "Interviews per completed hire",
+      "tag": "North Star",
+      "noHire": "No hire has completed, so there is no actual figure. It appears when the first hire closes.",
+      "hires": "{count, plural, one {# hire} other {# hires}}{small, select, true {, small sample} other {}}",
+      "baseline": "Baseline",
+      "yourBaseline": "Your baseline",
+      "passLine": "Pilot pass line",
+      "projection": "Projection",
+      "observed": "Observed",
+      "notApplicable": "n/a",
+      "meaningLabel": "What it means.",
+      "projectionMeaning": "Current rounds point to {fraction, select, quarter {about a quarter of} third {about a third of} half {about half} two_thirds {about two thirds of} three_quarters {about three quarters of} same {about the same as} other {more than}} the typical interview load, but that is an estimate.",
+      "noProjection": "No interview rounds are under way yet, so there is no projection.",
+      "illustrative": "The baseline is an illustrative typical figure, not your own history.",
+      "own": "The baseline is your own: {source}."
+    },
+    "baseline": {
+      "open": "Add your baseline",
+      "title": "Add your baseline",
+      "description": "Interviews per completed hire before Credalent, from your own records. It replaces the illustrative figure from now on.",
+      "value": "Interviews per completed hire",
+      "valueError": "Enter a number above 0.",
+      "source": "Where it comes from",
+      "sourceHint": "For example: Last 6 hires, 2025",
+      "sourceError": "Say where the figure comes from.",
+      "save": "Save baseline",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "close": "Close",
+      "failed": "The baseline was not saved. Try again."
+    },
+    "supporting": {
+      "title": "Supporting metrics",
+      "lead": "Each value states its basis and the next step it points to.",
+      "caption": "Supporting metrics",
+      "columns": {
+        "metric": "Metric",
+        "value": "Value",
+        "basis": "Basis",
+        "next": "Next step"
+      },
+      "metrics": {
+        "shortlist_acceptance_rate": "Shortlist acceptance rate",
+        "evidence_coverage": "Evidence coverage",
+        "time_to_decision": "Time to decision",
+        "candidates_interviewed_per_completed_hire": "Candidates interviewed per completed hire",
+        "hiring_manager_hours_per_hire": "Hiring manager hours per hire"
+      },
+      "definitions": {
+        "shortlist_acceptance_rate": "Submitted candidates the hiring manager agreed to interview",
+        "evidence_coverage": "Competencies backed by real work, top 10 per approved role",
+        "time_to_decision": "Shortlist to go or no-go, median"
+      },
+      "sample": {
+        "shortlist_acceptance_rate": "{n} of {of}",
+        "evidence_coverage": "{n, plural, one {# role} other {# roles}}",
+        "time_to_decision": "{n, plural, one {# decision} other {# decisions}}"
+      },
+      "projection": "Projection {value}",
+      "baseline": "Baseline: {value}",
+      "illustrativeBaseline": {
+        "candidates_interviewed_per_completed_hire": "8 or more",
+        "hiring_manager_hours_per_hire": "about 24 h"
+      },
+      "noBaseline": "No baseline recorded",
+      "next": {
+        "reviewDeclined": "Review the {count} declined",
+        "closeThin": "Close {count, plural, one {# thin competency} other {# thin competencies}}",
+        "packsWaiting": "{count, plural, one {# decision pack is waiting} other {# decision packs are waiting}}",
+        "afterFirstHire": "Available after the first hire",
+        "none": "Nothing to do now"
+      },
+      "error": "We could not load these metrics.",
+      "retry": "Try again",
+      "empty": "No metrics yet.",
+      "loading": "Loading metrics…"
+    },
+    "decisions": {
+      "title": "Needs a human decision",
+      "lead": "Credalent recommends. You decide.",
+      "pack": "Decide on the Round 2 shortlist",
+      "packDetail": "{job}. Decision pack ready with {count, plural, one {# candidate} other {# candidates}}.",
+      "openPack": "Open decision pack",
+      "scorecard": "Complete a Round {round} scorecard",
+      "scorecardDetail": "{candidate}, {job}.{hasTime, select, true { Interview {at, date, ::d MMM HH:mm}.} other {}}",
+      "anApplicant": "An applicant",
+      "openScorecard": "Open scorecard",
+      "rubric": "Approve the rubric",
+      "rubricDetail": "{job}. {count, plural, one {# competency drafted} other {# competencies drafted}}. Assessment stays paused until the hiring manager approves.",
+      "openRubric": "Open the rubric",
+      "none": "Nothing is waiting on a decision."
+    },
+    "thin": {
+      "title": "Where evidence is thin",
+      "lead": "Competencies backed by real work for 3 or fewer of the top 10 candidates. Thin evidence is a gap to close, not a reason to reject.",
+      "detail": "{job} · weight {weight}%",
+      "backed": "{backed} of {of} backed",
+      "draft": "Draft evidence request",
+      "draftLabel": "Draft evidence request for {competency}, {job}",
+      "none": "No thin competencies on approved roles.",
+      "error": "We could not load the evidence."
+    },
+    "jobs": {
+      "title": "Active jobs",
+      "all": "All jobs"
+    }
   },
   "insights": {
     "basis": {

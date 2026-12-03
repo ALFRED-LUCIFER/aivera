@@ -60,12 +60,15 @@ function setup(over: Partial<Ports> = {}, stored: DecisionPack | null = pack(), 
     saveNote: vi.fn<PackStore['saveNote']>(async () => undefined),
     listFacts: vi.fn<PackStore['listFacts']>(async () => []),
     saveFacts: vi.fn<PackStore['saveFacts']>(async () => undefined),
+    insertHire: vi.fn<PackStore['insertHire']>(async () => true),
+    listHires: vi.fn<PackStore['listHires']>(async () => []),
   };
   const ports: Ports = {
     storeFor: () => store,
     publishPackReady: vi.fn(async () => undefined),
     publishMembersAdded: vi.fn(async () => undefined),
     publishDecisionsRecorded: vi.fn(async () => undefined),
+    publishHireCompleted: vi.fn(async () => undefined),
     authorize: vi.fn(async () => undefined),
     isSyntheticWorkspace: async () => false,
     job: async (_ctx, jobId) => (jobId === JOB.jobId ? JOB : null),
@@ -77,6 +80,7 @@ function setup(over: Partial<Ports> = {}, stored: DecisionPack | null = pack(), 
       upperBound: 84,
     })),
     auditDecision: vi.fn(async () => undefined),
+    auditHire: vi.fn(async () => undefined),
     auditPackCreated: vi.fn(async () => undefined),
     auditMemberAdded: vi.fn(async () => undefined),
     auditNoteUpdated: vi.fn(async () => undefined),
@@ -369,6 +373,90 @@ describe('recordDecisions', () => {
   });
 });
 
+describe('recordHire (AIV-P2-032)', () => {
+  const decided = (candidateId: string, decision: Decision['decision']): Decision => ({
+    workspaceId: 'w1',
+    packId: PACK,
+    candidateId,
+    decision,
+    decidedBy: FAISAL,
+    decidedAt: NOW,
+    note: 'Round 2 shortlist',
+  });
+  const hireSara = { packId: PACK, candidateId: SARA, reason: 'Offer accepted after Round 2.' };
+  const decidedSetup = (over: Partial<Ports> = {}) => {
+    const set = setup(over, pack({ status: 'decided' }));
+    set.store.listDecisions.mockResolvedValue([decided(SARA, 'advance'), decided(ARJUN, 'hold')]);
+    return set;
+  };
+
+  it('the hiring owner records Sara hired: stored with who, when and why, one event, audited last', async () => {
+    const { useCases, store, ports } = decidedSetup();
+    expect(await useCases.recordHire(ctxAs('hiring_owner', FAISAL), hireSara)).toEqual({ recordedAt: NOW });
+    const hire = {
+      workspaceId: 'w1',
+      packId: PACK,
+      jobId: JOB.jobId,
+      candidateId: SARA,
+      recordedBy: FAISAL,
+      recordedAt: NOW,
+      note: hireSara.reason,
+    };
+    expect(store.insertHire).toHaveBeenCalledWith(hire);
+    expect(ports.publishHireCompleted).toHaveBeenCalledWith({}, hire);
+    expect(ports.auditHire).toHaveBeenCalledWith(ctxAs('hiring_owner', FAISAL), hire);
+    expect(vi.mocked(ports.auditHire).mock.invocationCallOrder[0]).toBeGreaterThan(
+      Math.max(
+        store.insertHire.mock.invocationCallOrder[0] ?? 0,
+        vi.mocked(ports.publishHireCompleted).mock.invocationCallOrder[0] ?? 0,
+      ),
+    );
+  });
+
+  // SAFETY: mutation check: removed the mayDecide check from recordHire -> this test failed (hire stored)
+  it('a recruiter who is not the hiring owner gets 403 and nothing changes', async () => {
+    const { useCases, store, ports } = decidedSetup();
+    await expect(useCases.recordHire(ctxAs('recruiter'), hireSara)).rejects.toThrow(ForbiddenError);
+    expect(store.insertHire).not.toHaveBeenCalled();
+    expect(ports.publishHireCompleted).not.toHaveBeenCalled();
+    expect(ports.auditHire).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a candidate on hold', { ...hireSara, candidateId: ARJUN }, 'not_advanced'],
+    ['a candidate not decided on the pack', { ...hireSara, candidateId: HUDA }, 'not_advanced'],
+    ['an unknown pack', { ...hireSara, packId: id(31) }, 'pack_not_found'],
+  ] as const)('%s: refused (%s) and nothing is stored', async (_label, input, code) => {
+    const { useCases, store } = decidedSetup();
+    await expect(useCases.recordHire(ctxAs('hiring_owner', FAISAL), input)).rejects.toMatchObject({ code });
+    expect(store.insertHire).not.toHaveBeenCalled();
+  });
+
+  it('a pack not decided yet is refused', async () => {
+    const { useCases, store } = setup({}, pack());
+    await expect(useCases.recordHire(ctxAs('hiring_owner', FAISAL), hireSara)).rejects.toMatchObject({
+      code: 'pack_not_ready',
+    });
+    expect(store.insertHire).not.toHaveBeenCalled();
+  });
+
+  it('a hire already recorded is refused, with no second event or audit entry', async () => {
+    const { useCases, store, ports } = decidedSetup();
+    store.insertHire.mockResolvedValueOnce(false);
+    await expect(useCases.recordHire(ctxAs('hiring_owner', FAISAL), hireSara)).rejects.toMatchObject({
+      code: 'hire_recorded',
+    });
+    expect(ports.publishHireCompleted).not.toHaveBeenCalled();
+    expect(ports.auditHire).not.toHaveBeenCalled();
+  });
+
+  it('a hire with no reason is refused before anything is read', async () => {
+    const { useCases, store } = decidedSetup();
+    await expect(useCases.recordHire(ctxAs('hiring_owner', FAISAL), { ...hireSara, reason: ' ' })).rejects.toThrow();
+    expect(store.findPack).not.toHaveBeenCalled();
+  });
+});
+
 describe('getPack', () => {
   it("returns the pack with its members, decisions and the members' summaries so far", async () => {
     const { useCases, ports, store } = setup({}, pack(), [member(SARA, 0)]);
@@ -386,6 +474,7 @@ describe('getPack', () => {
       ...pack(),
       members: [member(SARA, 0)],
       decisions: [],
+      hires: [],
       summaries: [sara],
       mayDecide: true,
       note: null,

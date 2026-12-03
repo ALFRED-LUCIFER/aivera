@@ -11,10 +11,19 @@ import { evidenceAnchor, profileHref } from '@/features/evidence-profile/domain/
 import { MAX_COMPARE, MIN_COMPARE, compareHref } from '@/features/compare/domain/compare.ts';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import { packHref } from '@/features/ranking/domain/pack.ts';
-import type { DecisionPackView, FactsView, NameSelfView, NoteView, PackPage, RecordView } from '../domain/pack.ts';
+import type {
+  DecisionPackView,
+  FactsView,
+  HireView,
+  NameSelfView,
+  NoteView,
+  PackPage,
+  RecordView,
+} from '../domain/pack.ts';
 import { Needs, SummaryText } from './CardSummary.tsx';
 import { MemberFacts, PackNote } from './PackFacts.tsx';
 import { DecisionChoice, RecordSection } from './RecordDecisions.tsx';
+import { HireSection } from './RecordHire.tsx';
 import { TopSummary } from './TopSummary.tsx';
 
 // AIV-P2-010, AIV-P2-011: the decision pack, from the Pack artboard (docs/01-design/artboards/Pack.dc.html). Ported:
@@ -46,7 +55,8 @@ import { TopSummary } from './TopSummary.tsx';
 //   which only shows advance (Credalent never recommends rejecting: AGENTS.md 1.6);
 // - "Credalent's recommendation" reads "Your recommendation:", marked "Prepared with Credalent" (AIV-P1-165): the pack
 //   is the recruiter's to hand over, and the recommendation theirs to stand behind;
-// - the decision choices and "Record the decision" (AIV-P2-012) are in RecordDecisions.tsx, with their deviations;
+// - the decision choices and "Record the decision" (AIV-P2-012) are in RecordDecisions.tsx, with their deviations, and
+//   "Record the hire" once decided (AIV-P2-032) in RecordHire.tsx;
 // - "Open comparison" shows for a pack of 2 to 10 candidates, what one comparison holds (AIV-P1-047);
 // - "Preview the client view" reads "Preview as the hiring owner sees it" (AIV-P1-116's wording) and opens the branded
 //   preview inside Credalent; sharing it is AIV-P2-013 (#127);
@@ -68,9 +78,12 @@ export function DecisionPack({
   nameSelf,
   note,
   facts,
+  hire,
 }: {
   view: DecisionPackView;
   record?: RecordView;
+  /** "Record hire" for the hiring owner once the pack is decided (AIV-P2-032); without it the hires are read-only. */
+  hire?: HireView;
   nameSelf?: NameSelfView;
   note?: NoteView;
   facts?: FactsView;
@@ -91,18 +104,20 @@ export function DecisionPack({
         <Button onClick={view.onRetry}>{t('ranking.retry')}</Button>
       </div>
     );
-  return <Pack pack={view.pack} record={record} nameSelf={nameSelf} note={note} facts={facts} />;
+  return <Pack pack={view.pack} record={record} hire={hire} nameSelf={nameSelf} note={note} facts={facts} />;
 }
 
 function Pack({
   pack,
   record,
+  hire,
   nameSelf,
   note,
   facts,
 }: {
   pack: PackPage;
   record: RecordView | undefined;
+  hire: HireView | undefined;
   nameSelf: NameSelfView | undefined;
   note: NoteView | undefined;
   facts: FactsView | undefined;
@@ -191,6 +206,7 @@ function Pack({
         </>
       )}
       {pack.members.length > 0 && <RecordSection pack={pack} record={record} nameSelf={nameSelf} names={names} />}
+      {pack.decided && <HireSection pack={pack} hire={hire} names={names} />}
       <p className="flex flex-wrap items-center gap-2 text-meta text-text-2">
         <ValueBasis basis="observed" label={t('ranking.observed')} />
         {t('decisionPack.basis')}

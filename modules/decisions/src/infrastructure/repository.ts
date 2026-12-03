@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { PackStore } from '../application/packs.ts';
 import { memberSummary as summaryRow } from '../domain/summary.ts';
 import type { MemberFacts } from '../domain/facts.ts';
-import { decision, memberFacts, memberSummary, pack, packMember, packNote } from './schema.ts';
+import { decision, hire, memberFacts, memberSummary, pack, packMember, packNote } from './schema.ts';
 
 type FactsRow = typeof memberFacts.$inferSelect;
 
@@ -141,6 +141,18 @@ export function packStore(tx: Tx): PackStore {
           target: [memberFacts.workspaceId, memberFacts.packId, memberFacts.candidateId],
           set,
         });
+    },
+    async insertHire(values) {
+      // The job's unique (workspace, job, candidate) or the pack's key: either way the hire is already recorded.
+      const inserted = await tx.insert(hire).values(values).onConflictDoNothing().returning({ packId: hire.packId });
+      return inserted.length > 0;
+    },
+    listHires(workspaceId, packId) {
+      return tx
+        .select()
+        .from(hire)
+        .where(and(eq(hire.workspaceId, workspaceId), eq(hire.packId, packId)))
+        .orderBy(asc(hire.recordedAt));
     },
     listDecisions(workspaceId, packId) {
       return tx

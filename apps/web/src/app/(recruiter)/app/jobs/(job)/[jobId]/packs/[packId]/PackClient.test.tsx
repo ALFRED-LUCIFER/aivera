@@ -9,8 +9,9 @@ import { PackClient } from './PackClient.tsx';
 
 // AIV-P2-012: "Record the decision" on the pack, with its controller; the server action and the router are faked. The
 // hiring owner's authority and the stored decisions are proven against PostgreSQL in tests/integration. Synthetic cast.
-const fake = vi.hoisted(() => ({ record: vi.fn(), nameSelf: vi.fn(), refresh: vi.fn() }));
+const fake = vi.hoisted(() => ({ record: vi.fn(), nameSelf: vi.fn(), hire: vi.fn(), refresh: vi.fn() }));
 vi.mock('@/features/decision-pack/services/recordDecisions.ts', () => ({ recordDecisions: fake.record }));
+vi.mock('@/features/decision-pack/services/recordHire.ts', () => ({ recordHire: fake.hire }));
 vi.mock('@/features/decision-pack/services/nameSelfOwner.ts', () => ({ nameSelfOwner: fake.nameSelf }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: fake.refresh }) }));
 vi.mock('next/link', () => ({
@@ -71,6 +72,7 @@ const pack = (over: Partial<PackPage> = {}): PackPage => ({
   mayPrepare: false,
   mayNameSelf: false,
   decided: null,
+  hires: [],
   ...over,
 });
 const show = (page: PackPage) =>
@@ -260,5 +262,47 @@ describe('Scenario: Already decided', () => {
       screen.getByText(/^Decisions recorded by Hassan Haddad on 18 Nov 2026 and added to the audit trail\./),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Record decisions' })).toBeNull();
+  });
+});
+
+// AIV-P2-032: "Record the hire" once the pack is decided.
+const decided = (over: Partial<PackPage> = {}) =>
+  pack({
+    decided: { by: 'Hassan Al Amiri', at: decidedAt },
+    members: pack().members.map((m, i) => ({ ...m, decision: i === 0 ? 'advance' : 'hold' })),
+    ...over,
+  });
+
+describe('Scenario: Recording a hire makes the metric observed', () => {
+  it('the hiring owner records Sara hired after a preview with a reason, by keyboard', async () => {
+    fake.hire.mockResolvedValue({ ok: true });
+    show(decided());
+    const user = userEvent.setup();
+    // Only the advanced member is offered; nothing is recorded before the confirm.
+    expect(screen.queryByRole('button', { name: 'Record hire for Arjun Menon' })).toBeNull();
+    screen.getByRole('button', { name: 'Record hire for Sara Al Qahtani' }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('Preview: record Sara Al Qahtani as hired')).toBeTruthy();
+    expect(fake.hire).not.toHaveBeenCalled();
+    await user.keyboard('Offer accepted after Round 2.');
+    await user.click(screen.getByRole('button', { name: 'Record hire' }));
+    expect(fake.hire).toHaveBeenCalledWith({
+      packId: PACK,
+      candidateId: SARA,
+      reason: 'Offer accepted after Round 2.',
+    });
+    expect(fake.refresh).toHaveBeenCalled();
+  });
+
+  it('a recorded hire reads who recorded it and when', () => {
+    show(decided({ hires: [{ candidateId: SARA, by: 'Hassan Al Amiri', at: decidedAt }] }));
+    expect(screen.getByText('Sara Al Qahtani: hired. Recorded by Hassan Al Amiri on 18 Nov 2026.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Record hire/ })).toBeNull();
+  });
+
+  it('a recruiter who is not the hiring owner reads it only', () => {
+    show(decided({ mayDecide: false }));
+    expect(screen.getByText('Only the hiring owner can record a hire.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Record hire/ })).toBeNull();
   });
 });

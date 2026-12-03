@@ -22,7 +22,13 @@ import { log } from '@credalent/observability';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { packUseCases } from './application/packs.ts';
 import { summarisePack, type SummaryPorts } from './application/summaries.ts';
-import { DecisionsRecordedV1, PackMembersAddedV1, PackReadyV1, type DecisionsContract } from './contracts/index.ts';
+import {
+  DecisionsRecordedV1,
+  HireCompletedV1,
+  PackMembersAddedV1,
+  PackReadyV1,
+  type DecisionsContract,
+} from './contracts/index.ts';
 import { packStore } from './infrastructure/repository.ts';
 import { inbox, outbox } from './infrastructure/schema.ts';
 
@@ -63,6 +69,13 @@ export function createDecisions(
         dedupeKey: `decisions-recorded:${pack.id}`,
         occurredAt: at,
       }),
+    publishHireCompleted: (tx, hire) =>
+      enqueue(tx, outbox, HireCompletedV1, {
+        workspaceId: hire.workspaceId,
+        payload: { jobId: hire.jobId, candidateId: hire.candidateId },
+        dedupeKey: `hire-completed:${hire.jobId}:${hire.candidateId}`,
+        occurredAt: hire.recordedAt,
+      }),
     authorize: (ctx, action, resource) => workspaces.authorize(ctx, action, resource),
     isSyntheticWorkspace: async (ctx) => (await workspaces.getWorkspace(ctx))?.synthetic === true,
     job: async (ctx, jobId) => {
@@ -84,6 +97,16 @@ export function createDecisions(
           subject: { type: 'candidate', id: d.candidateId },
           note: d.note,
           after: { packId: d.packId, jobId, decision: d.decision },
+        },
+      ),
+    auditHire: (ctx, h) =>
+      audit.record(
+        { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: h.recordedBy } },
+        {
+          action: 'hire.recorded',
+          subject: { type: 'candidate', id: h.candidateId },
+          note: h.note,
+          after: { packId: h.packId, jobId: h.jobId },
         },
       ),
     auditPackCreated: (ctx, pack, reason) =>

@@ -77,6 +77,10 @@ export const ACTIONS = [
   'evidence_request.quiet',
   // AIV-P1-042: the candidate asked, through the portal link, for what they sent to be deleted; counts, never contents.
   'evidence_request.submission_deleted',
+  // AIV-P2-032: the hiring owner recorded a hire; the pack and job ids, the reason is the note.
+  'hire.recorded',
+  // AIV-P2-025: a workspace entered its own baseline for a metric; the metric key and the value, never the source text.
+  'insights.baseline_changed',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -140,6 +144,7 @@ export const NOTE_REQUIRED: readonly Action[] = [
   'application.stage_changed',
   'job.closed',
   'job.reopened',
+  'hire.recorded',
 ];
 
 /** `operator` is a Credalent operator acting on a workspace from the console, by identity user id (ADR-012 point 8). */

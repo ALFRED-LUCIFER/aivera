@@ -8,11 +8,12 @@ import type {
   PackSummary,
   PackView,
   RecordDecisionsInput,
+  RecordHireInput,
 } from '../application/packs.ts';
 import type { MemberFactsInput } from '../domain/facts.ts';
 
 export { PackError } from '../domain/pack.ts';
-export type { Decision, DecisionPack, DecisionValue, PackMember, PackStatus } from '../domain/pack.ts';
+export type { Decision, DecisionPack, DecisionValue, Hire, PackMember, PackStatus } from '../domain/pack.ts';
 export type { CitedStatement, MemberSummary, StoredMemberSummary } from '../domain/summary.ts';
 export type {
   CreatePackInput,
@@ -20,6 +21,7 @@ export type {
   PackSummary,
   PackView,
   RecordDecisionsInput,
+  RecordHireInput,
   StoredFacts,
 } from '../application/packs.ts';
 export type { FactField, MemberFacts, MemberFactsInput } from '../domain/facts.ts';
@@ -65,6 +67,18 @@ export const DecisionsRecordedV1 = {
   payload: packEvent,
 } satisfies EventDefinition<z.infer<typeof packEvent>>;
 
+const hireEvent = z.strictObject({ jobId: z.uuid(), candidateId: z.uuid() });
+
+/**
+ * Written in the transaction that records a hire (AIV-P2-032): the hire completes. Strict and opaque ids only. The
+ * insights consumer counts it for "Interviews per completed hire". It is not a notification: nothing contacts a
+ * candidate (AGENTS.md 1.5).
+ */
+export const HireCompletedV1 = {
+  type: 'HireCompleted.v1',
+  payload: hireEvent,
+} satisfies EventDefinition<z.infer<typeof hireEvent>>;
+
 /** Every call takes the request context from `WorkspacesContract.withWorkspace` and runs in its scoped transaction. */
 export interface DecisionsContract {
   /**
@@ -108,6 +122,14 @@ export interface DecisionsContract {
    * recorded, for the page's confirmation.
    */
   recordDecisions(ctx: WorkspaceContext, input: RecordDecisionsInput): Promise<{ decidedAt: Date }>;
+  /**
+   * Records "Hired" for a member the hiring owner advanced on the decided pack (AIV-P2-032), with the required reason:
+   * the hire completes (one opening per job). Writes `HireCompleted.v1` and audits `hire.recorded` (who, when, why)
+   * last. Contacts no candidate. Only the member named as the job's hiring owner: `ForbiddenError` (HTTP 403) for anyone
+   * else, storing nothing. Throws `PackError` `pack_not_found`, `pack_not_ready` (not decided yet), `not_advanced`,
+   * `hire_recorded` (already, on this pack or for this person on the job); a zod error for a malformed input.
+   */
+  recordHire(ctx: WorkspaceContext, input: RecordHireInput): Promise<{ recordedAt: Date }>;
   /**
    * Stores the recruiter's note for the hiring owner on the pack (AIV-P1-174), not checked by Credalent: trimmed, 1 to
    * 1,000 characters, or null (or empty) to clear it. Audits `pack.note.updated` (the pack, never the note) last; an

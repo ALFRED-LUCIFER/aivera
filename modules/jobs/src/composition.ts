@@ -36,7 +36,7 @@ import { historyStore } from './infrastructure/catalogue-history.ts';
 import { CATALOGUE_EVAL_SCOPE, evalStore, runStore } from './infrastructure/catalogue-eval.ts';
 import { publishStore } from './infrastructure/catalogue-publish.ts';
 import { findBySlug, listOpen } from './infrastructure/public-reads.ts';
-import { approvedRubric, countJobs, jobStore, jobTitle } from './infrastructure/repository.ts';
+import { approvedRubric, countJobs, jobHiringOwner, jobStore, jobTitle } from './infrastructure/repository.ts';
 import { inbox, outbox } from './infrastructure/schema.ts';
 
 /**
@@ -190,3 +190,6 @@ export const createApprovedRubricReads = (): ApprovedRubricReads => ({ approvedR
 
 /** A job's title as the system reads it, for the candidate upload portal (AIV-P1-041); null when there is no such job. */
 export const readJobTitleAsSystem = jobTitle;
+
+/** A job's hiring owner as the system reads it, for the insights read model's hiring manager hours (AIV-P2-026). */
+export const readJobHiringOwnerAsSystem = jobHiringOwner;

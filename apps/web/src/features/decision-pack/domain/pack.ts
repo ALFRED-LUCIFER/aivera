@@ -68,6 +68,8 @@ export type PackPage = {
   mayNameSelf: boolean;
   /** Who recorded the decisions and when; null while undecided. `by` is null once that account is gone. */
   decided: { by: string | null; at: Date } | null;
+  /** The hires recorded on the pack's members (AIV-P2-032): who recorded each and when. */
+  hires: { candidateId: string; by: string | null; at: Date }[];
 };
 
 /**
@@ -182,6 +184,30 @@ export const recordDecisionsSchema = z.strictObject({
 
 export type RecordDecisionsResult =
   { ok: true; decidedAt: Date } | { ok: false; error: 'invalid' | 'decided' | 'failed' };
+
+/** "Record hire" on a member advanced on the decided pack (AIV-P2-032), with the reason audited. */
+export const recordHireSchema = z.strictObject({
+  packId: z.uuid(),
+  candidateId: z.uuid(),
+  reason: z.string().trim().min(1).max(NOTE_MAX),
+});
+
+export type RecordHireResult = { ok: true } | { ok: false; error: 'invalid' | 'recorded' | 'failed' };
+
+/** What "Record the hire" shows and does; its controller hook builds it. */
+export type HireView = {
+  /** The member whose hire is being previewed, or null. */
+  choosing: string | null;
+  onOpen: (candidateId: string) => void;
+  onCancel: () => void;
+  reason: string;
+  onReasonChange: (reason: string) => void;
+  onReasonBlur: () => void;
+  reasonError: boolean;
+  error: 'recorded' | 'failed' | null;
+  /** Rejects when nothing was recorded; false, and nothing sent, when the reason is empty. */
+  onConfirm: () => Promise<boolean>;
+};
 
 /** An admin naming themselves the job's hiring owner, with the reason audited (AIV-P1-165, owner decision (b)). */
 export const nameSelfSchema = z.strictObject({ jobId: z.uuid(), reason: z.string().trim().min(1).max(NOTE_MAX) });

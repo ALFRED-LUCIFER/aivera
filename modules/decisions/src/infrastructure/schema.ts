@@ -248,6 +248,38 @@ export const memberFacts = decisions
   .enableRLS();
 
 // Events written in the same transaction as the change; the relay sends them to Service Bus (AIV-P0-014).
+// A hire the hiring owner recorded on a member they advanced (AIV-P2-032). Append-only: the app role may not UPDATE or
+// DELETE it (0010_force_rls_hire.sql).
+export const hire = decisions
+  .table(
+    'hire',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      packId: uuid('pack_id').notNull(),
+      candidateId: uuid('candidate_id').notNull(),
+      jobId: uuid('job_id').notNull(),
+      recordedBy: uuid('recorded_by').notNull(),
+      recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+      // A person's free text about a candidate: never log a row (AGENTS.md 1.2).
+      note: text().notNull(),
+    },
+    (t) => [
+      primaryKey({ name: 'hire_pkey', columns: [t.workspaceId, t.packId, t.candidateId] }),
+      // Only a decided member can be hired; the use case also requires the decision to be `advance`.
+      foreignKey({
+        name: 'hire_decision_fk',
+        columns: [t.workspaceId, t.packId, t.candidateId],
+        foreignColumns: [decision.workspaceId, decision.packId, decision.candidateId],
+      }),
+      // A person is hired once per job, whichever pack they were advanced on.
+      unique('hire_job_candidate_unique').on(t.workspaceId, t.jobId, t.candidateId),
+      // NOTE_MAX (domain/pack.ts).
+      check('hire_note_check', sql`btrim(${t.note}) <> '' and char_length(${t.note}) <= 1000`),
+      tenantPolicy('hire_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
 export const outbox = outboxTable(decisions);
 
 // One row per message the worker's summary job has handled (AIV-P2-011), so a redelivery is skipped.

@@ -58,6 +58,22 @@ export type Decision = {
 };
 
 /**
+ * A hire the hiring owner recorded (AIV-P2-032) for a member they advanced on the pack: the hire completes. It contacts
+ * nobody (AGENTS.md 1.5). shortcut: one opening per job, so recording a hire completes it; count openings when jobs
+ * stores a position count.
+ */
+export type Hire = {
+  workspaceId: string;
+  packId: string;
+  jobId: string;
+  candidateId: string;
+  recordedBy: string;
+  recordedAt: Date;
+  /** Why: required, and written to the audit log with the hire. */
+  note: string;
+};
+
+/**
  * Who may record a pack's decisions: the member named on the job as its hiring owner, while they are a hiring owner or
  * an admin (owner decision (b), AIV-P1-165: a solo recruiter names themselves, as `approvesAs` lets them approve the
  * rubric). The role and job grant are checked by `decision.record` first; this narrows it, so a recruiter, an admin not
@@ -89,6 +105,8 @@ const MESSAGES = {
   decisions_incomplete: 'Record one decision for every candidate in the pack.',
   not_synthetic: 'Only a synthetic workspace can be purged.',
   not_a_member: 'This candidate is not in the decision pack.',
+  not_advanced: 'Only a candidate advanced on this pack can be recorded as hired.',
+  hire_recorded: 'This hire is already recorded.',
 } as const;
 
 export type PackErrorCode = keyof typeof MESSAGES;
