@@ -40,6 +40,13 @@ export type CandidateStore = {
   ): Promise<{ id: string; displayName: string; emails: string[] }[]>;
   /** Deletes every merge, person and identifier in the workspace; false, with nothing deleted, if any person is not synthetic. */
   deleteSyntheticPeople(workspaceId: string): Promise<boolean>;
+  /** Records the candidate's deletion request (AIV-P2-090); false when one is already recorded. */
+  recordDeletionRequest(row: {
+    id: string;
+    workspaceId: string;
+    candidateId: string;
+    requestedAt: Date;
+  }): Promise<boolean>;
 };
 
 export type Ports = {

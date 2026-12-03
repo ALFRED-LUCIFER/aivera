@@ -366,6 +366,38 @@ export function CompetencyTable({
   );
 }
 
+/** Label and value rows, the label muted (the Message artboard's Round / With / When / Length). */
+export function DetailTable({ dir, rows }: { dir: Direction; rows: [string, ReactNode][] }) {
+  return (
+    <tr>
+      <td className="e-pad" style={{ padding: '0 32px 16px' }}>
+        <table
+          role="presentation"
+          width="100%"
+          cellPadding={0}
+          cellSpacing={0}
+          border={0}
+          className="e-rule"
+          style={{ borderBottom: `1px solid ${c.border}` }}
+        >
+          <tbody>
+            {rows.map(([label, value]) => (
+              <tr key={label}>
+                <td className="e-muted e-rule" style={{ ...cell(dir, false), color: c.textMuted, width: '96px' }}>
+                  {label}
+                </td>
+                <td className="e-text e-rule" style={cell(dir, false)}>
+                  {value}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </td>
+    </tr>
+  );
+}
+
 /** What changed between versions, one row each with its word ("Changed") and arrow (ERubric, ENewer artboards). */
 export function ChangeList({ dir, label, items }: { dir: Direction; label: string; items: string[] }) {
   return (

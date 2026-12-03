@@ -3,6 +3,12 @@ import { z } from 'zod';
 // Pure rules of the notifications module (AIV-P0-017): which templates exist, what data each needs, and the send log's
 // states. No I/O here.
 
+/**
+ * The signed "Ask us to delete your data" link every candidate email carries (AIV-P2-090, AGENTS.md 1.9):
+ * `<origin>/l/delete/<token>`, an opaque signed token only. http only for a local or end-to-end origin.
+ */
+const deleteUrl = z.url({ protocol: /^https?$/ });
+
 /** The evidence request a recruiter confirmed (EEvidence artboard). Every field is shown to the candidate only. */
 export const evidenceRequestData = z.strictObject({
   jobTitle: z.string().min(1),
@@ -10,10 +16,7 @@ export const evidenceRequestData = z.strictObject({
   message: z.string().trim().min(1).max(5000),
   /** The candidate's upload page: an opaque token only (AGENTS.md 1.2). http only for a local or end-to-end origin. */
   link: z.url({ protocol: /^https?$/ }),
-  /** The signed "Ask us to delete your data" link. */
-  // shortcut: optional until the signed delete-data link exists (AIV-P2-090, #660); until then the candidate replies to
-  // the recruiter to ask, and the footer leaves the link out. Make it required when that link is built.
-  deleteUrl: z.url({ protocol: /^https$/ }).optional(),
+  deleteUrl,
 });
 export type EvidenceRequestData = z.infer<typeof evidenceRequestData>;
 
@@ -81,10 +84,36 @@ export const rubricReturnedData = z.strictObject({
 });
 export type RubricReturnedData = z.infer<typeof rubricReturnedData>;
 
+/**
+ * How long an interview is, for the invitation's "About 45 minutes" and the interviewer's calendar file (AIV-P2-090,
+ * AIV-P2-091).
+ * shortcut: fixed 45-minute length, until rounds carry a length.
+ */
+export const INTERVIEW_MINUTES = 45;
+
+/**
+ * The candidate's invitation to an interview at the slot the recruiter picked (Message artboard, Round 2 invitation
+ * draft; AIV-P2-090). The candidate does not choose a time: replies go to the recruiter.
+ */
+export const interviewInvitationData = z.strictObject({
+  jobTitle: z.string().min(1),
+  /** "Dear Sara,"; null when the person has no name yet ("Hello,"). */
+  firstName: z.string().min(1).nullable(),
+  round: z.int().min(1),
+  /** The plan's name for the round; null reads "Round N". */
+  roundName: z.string().min(1).nullable(),
+  interviewer: z.string().min(1),
+  scheduledAt: z.date(),
+  competencies: z.array(z.string().min(1)).max(50),
+  deleteUrl,
+});
+export type InterviewInvitationData = z.infer<typeof interviewInvitationData>;
+
 /** Each template's data schema. A later ticket adds its template here and in infrastructure/templates. */
 export const TEMPLATES = {
   'evidence-request': evidenceRequestData,
   'evidence-request-reminder': evidenceRequestReminderData,
+  'interview-invitation': interviewInvitationData,
   'member-invitation': memberInvitationData,
   'rubric-approval': rubricApprovalData,
   'rubric-approved': rubricApprovedData,

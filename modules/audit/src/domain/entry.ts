@@ -77,6 +77,10 @@ export const ACTIONS = [
   'evidence_request.quiet',
   // AIV-P1-042: the candidate asked, through the portal link, for what they sent to be deleted; counts, never contents.
   'evidence_request.submission_deleted',
+  // AIV-P2-090: a recruiter sent the candidate's interview invitation for the slot; the interview id only.
+  'interview.invitation_sent',
+  // AIV-P2-090: the candidate asked, through the signed delete-data link in an email, for their data to be deleted.
+  'candidate.deletion_requested',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

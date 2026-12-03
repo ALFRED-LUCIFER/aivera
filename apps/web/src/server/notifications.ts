@@ -1,11 +1,12 @@
 import type { NotificationsContract, Sender } from '@credalent/notifications';
-import { createNotifications } from '@credalent/notifications/composition';
+import { createDeleteLinks, createNotifications, type DeleteLinks } from '@credalent/notifications/composition';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { getIdentity } from './auth';
 import { env } from './env';
 import { getWorkspaces } from './workspace';
 
 let notifications: NotificationsContract | undefined;
+let deleteLinks: DeleteLinks | undefined;
 
 /**
  * Whether anything may leave the app here: an email, an invitation or a public job listing (OUTBOUND, AIV-P1-165). Off
@@ -33,4 +34,15 @@ export async function senderFor(ctx: WorkspaceContext): Promise<Sender> {
   if (!user || !workspace) throw new Error('sender or workspace not found');
   const name = user.displayName ?? user.email;
   return { name, shortName: name.split(' ')[0] ?? name, email: user.email, workspace: workspace.name };
+}
+
+/**
+ * The check of a signed delete-data link's token (AIV-P2-090), wherever the email key is set: a link sent before
+ * sending was turned off still opens. Null without the key: no link can have been signed here.
+ */
+export function getDeleteLinks(): DeleteLinks | null {
+  const key = env().NOTIFICATIONS_ENCRYPTION_KEY;
+  if (!key) return null;
+  deleteLinks ??= createDeleteLinks(key);
+  return deleteLinks;
 }

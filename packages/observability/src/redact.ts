@@ -131,6 +131,16 @@ export const LISTED = {
   // The queue a worker message came from (AIV-P1-125): the namespace's queue names (infra/modules/messaging.bicep,
   // storage.bicep), never a payload value.
   'credalent.worker.queue': ['assessment', 'candidates', 'evidence', 'jobs', 'notifications', 'malware-scan-results'],
+  // Which email template a send was (AIV-P2-090): the notifications module's template names, never its data.
+  'notification.template': [
+    'evidence-request',
+    'evidence-request-reminder',
+    'interview-invitation',
+    'member-invitation',
+    'rubric-approval',
+    'rubric-approved',
+    'rubric-returned',
+  ],
 } as const satisfies Record<string, readonly string[]>;
 export type ListedValue<K extends keyof typeof LISTED> = (typeof LISTED)[K][number];
 const isAllowed = (key: string) =>

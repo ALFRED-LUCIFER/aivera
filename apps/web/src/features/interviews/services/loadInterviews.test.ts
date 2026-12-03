@@ -33,6 +33,7 @@ vi.mock('@/server/jobs', () => ({
   getJobs: () => ({ getJob: fake.job }),
 }));
 vi.mock('@/server/auth', () => ({ getIdentity: () => ({ getUser: fake.user }) }));
+vi.mock('@/server/notifications', () => ({ outboundOn: () => true }));
 
 const interview = (over: Partial<InterviewView>): InterviewView => ({
   id: 'i1',

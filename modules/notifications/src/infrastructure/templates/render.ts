@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 import type { Sender, TemplateData, TemplateName } from '../../domain/email.ts';
 import type { Direction, LayoutCopy } from './components.tsx';
 import { evidenceRequest, evidenceRequestReminder } from './EvidenceRequest.tsx';
+import { interviewInvitation } from './InterviewInvitation.tsx';
 import { memberInvitation } from './MemberInvitation.tsx';
 import { rubricApproval, rubricApproved, rubricReturned } from './Rubric.tsx';
 
@@ -37,6 +38,7 @@ const TEMPLATES: {
 } = {
   'evidence-request': evidenceRequest,
   'evidence-request-reminder': evidenceRequestReminder,
+  'interview-invitation': interviewInvitation,
   'member-invitation': memberInvitation,
   'rubric-approval': rubricApproval,
   'rubric-approved': rubricApproved,
@@ -47,6 +49,7 @@ const TEMPLATES: {
 const REASONS = {
   'evidence-request': 'emails.layout.reasonCandidate',
   'evidence-request-reminder': 'emails.layout.reasonCandidate',
+  'interview-invitation': 'emails.layout.reasonCandidate',
   'member-invitation': 'emails.layout.reasonInvited',
   'rubric-approval': 'emails.layout.reasonMember',
   'rubric-approved': 'emails.layout.reasonMember',

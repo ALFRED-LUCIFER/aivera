@@ -7,6 +7,7 @@ import { getIdentity } from '@/server/auth';
 import { getIntake } from '@/server/intake';
 import { getInterviews } from '@/server/interviews';
 import { getApprovedRubricReads, getJobs } from '@/server/jobs';
+import { outboundOn } from '@/server/notifications';
 import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
 import { inListOrder, sameDay, withNextRounds, type InterviewRow, type InterviewsData } from '../domain/interviews.ts';
 import type { InterviewerOption } from '../domain/schedule.ts';
@@ -137,6 +138,7 @@ export async function loadInterviews(jobId?: string): Promise<InterviewsData | n
       people: new Set(completed.map((i) => i.candidateId)).size,
       jobs: new Set(completed.map((i) => i.jobId)).size,
       interviewers: ctx.role === 'admin' || ctx.role === 'recruiter' ? await interviewerOptions(ctx) : null,
+      canInvite: outboundOn(),
     };
   });
   return result && result.value;

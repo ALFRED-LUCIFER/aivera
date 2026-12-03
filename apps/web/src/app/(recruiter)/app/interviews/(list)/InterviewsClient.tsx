@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 
 /** `empty` stands in for the table while there is no interview at all (a job's Interviews tab, AIV-P1-165 §12). */
 export function InterviewsClient({ empty, ...data }: InterviewsData & { empty?: ReactNode }) {
-  const schedule = useScheduleController(data.interviewers ?? []);
+  const schedule = useScheduleController(data.interviewers ?? [], undefined, data.canInvite);
   const start = useStartController();
   const planNext = usePlanNextController();
   const meetingLink = useMeetingLinkController();
