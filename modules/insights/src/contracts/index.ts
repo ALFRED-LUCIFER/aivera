@@ -22,7 +22,7 @@ export interface InsightsContract {
   /**
    * The value dashboard in one read (AIV-P2-025 to 027): the North Star and its pilot pass line (the baseline cut by the
    * workspace setting `pilotPassLinePercent`), the five supporting metrics in `SUPPORTING` order, the shortlisted
-   * candidates not advanced, the packs waiting on a decision, the thin competencies (backed by real work for
+   * candidates not advanced, the thin competencies (backed by real work for
    * `THIN_MAX` or fewer of each approved job's top `TOP`, a gap to close, never a reason to reject) and each approved
    * job's own coverage. Every value carries its basis. `insights.view`, as `getMetric`.
    */

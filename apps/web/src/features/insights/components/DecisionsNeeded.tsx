@@ -7,6 +7,7 @@ import type { DecisionItem } from '../domain/value.ts';
 // - the rubric row links to the job's scoring guide ("Open the rubric"), where it is approved, not to "See jobs";
 // - a scorecard row names an applicant not yet named from a CV "An applicant", and leaves out the time when the
 //   interview has none (the pilot records results without scheduling);
+// - a scheduled time reads as a date and time ("Interview 17 Nov 14:00"), not "today at 14:00", in the viewer's time zone;
 // - with nothing waiting it says so, which the artboard does not draw.
 
 const linkClass = 'self-start font-medium underline-offset-2 hover:underline';

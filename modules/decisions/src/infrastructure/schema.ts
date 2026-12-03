@@ -335,7 +335,6 @@ export const clientResponse = decisions
   )
   .enableRLS();
 
-// Events written in the same transaction as the change; the relay sends them to Service Bus (AIV-P0-014).
 // A hire the hiring owner recorded on a member they advanced (AIV-P2-032). Append-only: the app role may not UPDATE or
 // DELETE it (0014_force_rls_hire.sql). Its note is free text about a candidate: never log a row.
 // shortcut: like pack_note and member_facts, a hire outlives a candidate's erasure; AIV-P3-014 must add it to its delete.
@@ -369,6 +368,7 @@ export const hire = decisions
   )
   .enableRLS();
 
+// Events written in the same transaction as the change; the relay sends them to Service Bus (AIV-P0-014).
 export const outbox = outboxTable(decisions);
 
 // One row per message the worker's summary job has handled (AIV-P2-011), so a redelivery is skipped.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baselineOf, formatMetric, METRIC_KEYS, METRICS, readMetric, type HireCounts } from './metrics.ts';
+import { baselineOf, formatMetric, readMetric, type HireCounts } from './metrics.ts';
 
 // AIV-P2-024: metrics that state their basis.
 const noHires: HireCounts = {
@@ -76,10 +76,6 @@ describe('Scenario: A projection is labelled as an estimate', () => {
     expect(formatMetric('interviews_per_completed_hire', projection)).toBe('9.5');
     expect(actual.basis).toBe('not_yet_available');
   });
-});
-
-it('every metric has a definition with a next step', () => {
-  for (const key of METRIC_KEYS) expect(METRICS[key].nextStep).toMatch(/^[a-z_]+$/);
 });
 
 // AIV-P2-032 and AIV-P2-026: the counts behind the North Star once a hire completes, and the supporting metrics.

@@ -85,8 +85,6 @@ type Definition<K extends MetricKey> = {
   format: 'number' | 'percent' | 'days' | 'hours';
   /** Shown as the baseline until the workspace enters its own, labelled illustrative; null: no baseline at all. */
   illustrativeBaseline: number | null;
-  /** The action the metric points to, as an i18n key under `insights.next`. */
-  nextStep: string;
   actual(counts: Counts[K]): MetricValue;
   projection(counts: Counts[K]): MetricValue;
 };
@@ -106,7 +104,6 @@ export const METRICS: { [K in MetricKey]: Definition<K> } = {
   interviews_per_completed_hire: {
     format: 'number',
     illustrativeBaseline: 18,
-    nextStep: 'add_baseline',
     actual: (c) => measured('observed', c.interviewsOnHiredJobs, c.hires),
     projection: (c) => measured('projection', c.interviewsOnJobsUnderWay, c.jobsUnderWay),
   },
@@ -114,7 +111,6 @@ export const METRICS: { [K in MetricKey]: Definition<K> } = {
   shortlist_acceptance_rate: {
     format: 'percent',
     illustrativeBaseline: null,
-    nextStep: 'review_declined',
     actual: (c) => measured('observed', c.accepted, c.decided),
     projection: () => NOT_YET_AVAILABLE,
   },
@@ -122,7 +118,6 @@ export const METRICS: { [K in MetricKey]: Definition<K> } = {
   evidence_coverage: {
     format: 'percent',
     illustrativeBaseline: null,
-    nextStep: 'close_thin',
     actual: (c) =>
       c.cells === 0
         ? NOT_YET_AVAILABLE
@@ -133,7 +128,6 @@ export const METRICS: { [K in MetricKey]: Definition<K> } = {
   time_to_decision: {
     format: 'days',
     illustrativeBaseline: null,
-    nextStep: 'packs_waiting',
     actual: (c) =>
       c.medianDays === null || c.decided === 0
         ? NOT_YET_AVAILABLE
@@ -144,7 +138,6 @@ export const METRICS: { [K in MetricKey]: Definition<K> } = {
   candidates_interviewed_per_completed_hire: {
     format: 'number',
     illustrativeBaseline: 8,
-    nextStep: 'after_first_hire',
     actual: (c) => measured('observed', c.candidatesOnHiredJobs, c.hires),
     projection: (c) => measured('projection', c.candidatesOnJobsUnderWay, c.jobsUnderWay),
   },
@@ -154,7 +147,6 @@ export const METRICS: { [K in MetricKey]: Definition<K> } = {
   hiring_manager_hours_per_hire: {
     format: 'hours',
     illustrativeBaseline: 24,
-    nextStep: 'after_first_hire',
     actual: (c) => measured('observed', c.ownerInterviewsOnHiredJobs * INTERVIEW_HOURS, c.hires),
     projection: (c) => measured('projection', c.ownerInterviewsOnJobsUnderWay * INTERVIEW_HOURS, c.jobsUnderWay),
   },

@@ -263,6 +263,28 @@ test('Scenarios: Invalid baseline, then adding our own baseline, by keyboard', a
   );
 });
 
+for (const theme of themes) {
+  test(`axe passes on the "Record the hire" preview and its reason error (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await signIn(page, { email: owner });
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await page.goto(packPath);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const preview = page.getByRole('region', { name: 'Preview: record Sara Al Qahtani as hired' });
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Record hire for Sara Al Qahtani' }).click({ timeout: 1000 });
+      await expect(preview).toBeVisible({ timeout: 500 });
+    }).toPass();
+    await expectAccessible(page);
+    await preview.getByRole('button', { name: 'Record hire' }).click();
+    await expect(page.getByText('Give a reason for this hire')).toBeVisible();
+    await expectAccessible(page);
+  });
+}
+
 test('J4 "record the hire and see Observed": the hiring owner records Sara hired; with 11 interviews held it reads 11, Observed', async ({
   page,
 }) => {

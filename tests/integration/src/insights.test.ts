@@ -402,6 +402,11 @@ describe('Feature: the value dashboard', () => {
     expect(await count(`audit.entry where action = 'insights.baseline_changed' and workspace_id = '${w3}'`)).toBe(1);
   });
 
+  it('Scenario: a recruiter (the Background) reads the dashboard', async () => {
+    const d = await workspaces.withWorkspace({ userId: ZAID }, w1, (ctx) => dashboardInsights.getDashboard(ctx));
+    expect(d.passLine.basis).toBe('baseline');
+  });
+
   // SAFETY: mutation check: added interviewer to insights.baseline -> this test failed (Lina's baseline saved)
   it('Scenario: Only admins and recruiters can change the baseline: an interviewer and a hiring owner get 403', async () => {
     const input = { metric: 'interviews_per_completed_hire' as const, value: 20, source: 'Guess' };

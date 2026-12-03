@@ -58,7 +58,7 @@ function Row({
               bar === 'outline'
                 ? 'block h-4 rounded-xs border-[1.5px] border-text-2'
                 : bar === 'hatch'
-                  ? 'block h-4 rounded-xs border-[1.5px] border-dashed border-text'
+                  ? 'block h-4 rounded-xs score-hatch'
                   : 'block h-4 rounded-xs bg-text'
             }
             style={style}
