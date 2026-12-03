@@ -19,13 +19,12 @@ expected:
       - Cloud cost control
       - Infrastructure security
 recorded:
-  promptVersion: jobs.draftCompetencies@8
-  promptHash: 3dc638917940
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: 6f7a92dea53a
   output:
     competencies:
       - name: Cloud Infrastructure as Code Management
-        evidenceExpected: Built and maintained cloud infrastructure using code to
-          automate deployment and configuration.
+        evidenceExpected: Built and maintained cloud infrastructure using code to automate deployment and configuration.
         weight: 40
         level: 4
         type: mandatory
@@ -36,8 +35,7 @@ recorded:
             end: 49
         claim: false
       - name: Incident Response Leadership
-        evidenceExpected: Led incident response efforts and authored detailed incident
-          review reports.
+        evidenceExpected: Led incident response efforts and authored incident review documents to improve system reliability.
         weight: 30
         level: 4
         type: mandatory
@@ -48,8 +46,7 @@ recorded:
             end: 99
         claim: false
       - name: Dashboard and Alert Development
-        evidenceExpected: Developed and maintained operational dashboards and alerting
-          systems for monitoring.
+        evidenceExpected: Developed dashboards and alerts to monitor system health and performance effectively.
         weight: 30
         level: 3
         type: mandatory
@@ -62,15 +59,12 @@ recorded:
     refused: false
     reason: null
     suggestions:
-      - name: Cloud Security Practices
-        evidenceExpected: Implemented security best practices in cloud infrastructure
-          management to ensure compliance and protection.
+      - name: Cloud Security Best Practices
+        evidenceExpected: Implemented security measures and compliance controls in cloud infrastructure to protect data and services.
         weight: 20
         level: 3
         type: desirable
-        why: Managing cloud infrastructure as code implies working with cloud
-          environments where security is critical, but the description does not
-          mention security explicitly.
+        why: Managing cloud infrastructure as code implies working with cloud environments where security is critical, but the description does not mention security explicitly.
         citations:
           - sourceId: S1
             quote: You will manage our cloud infrastructure as code.
@@ -78,14 +72,11 @@ recorded:
             end: 49
         claim: false
       - name: Monitoring and Observability Tools Expertise
-        evidenceExpected: Configured and optimized monitoring and observability tools to
-          enhance system reliability and performance.
+        evidenceExpected: Configured and optimized monitoring and observability tools to enhance incident detection and system insights.
         weight: 20
         level: 3
         type: desirable
-        why: Building dashboards and alerts implies familiarity with monitoring tools
-          and observability, but the description does not specify which tools or
-          the depth of expertise.
+        why: Building dashboards and alerts implies familiarity with monitoring tools, but the description does not specify which tools or the depth of expertise required.
         citations:
           - sourceId: S1
             quote: You build the dashboards and alerts we run on.
@@ -99,5 +90,5 @@ recorded:
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      Cloud Security Practices: null
+      Cloud Security Best Practices: null
       Monitoring and Observability Tools Expertise: null
