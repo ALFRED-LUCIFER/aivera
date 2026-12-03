@@ -56,10 +56,14 @@ export function insightsStore(tx: Tx): InsightsStore {
 
   async function shortlistCounts(workspaceId: string): Promise<ShortlistCounts> {
     const [row] = await tx
-      .select({ decided: count(), accepted: sql<number>`count(*) filter (where ${shortlistDecision.accepted})::int` })
+      .select({
+        decided: count(),
+        accepted: sql<number>`count(*) filter (where ${shortlistDecision.accepted})::int`,
+        declined: sql<number>`count(*) filter (where not ${shortlistDecision.accepted} and not ${shortlistDecision.held})::int`,
+      })
       .from(shortlistDecision)
       .where(eq(shortlistDecision.workspaceId, workspaceId));
-    return { decided: row?.decided ?? 0, accepted: row?.accepted ?? 0 };
+    return { decided: row?.decided ?? 0, accepted: row?.accepted ?? 0, declined: row?.declined ?? 0 };
   }
 
   async function decisionCounts(workspaceId: string): Promise<DecisionCounts> {

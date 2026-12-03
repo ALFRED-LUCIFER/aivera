@@ -1,0 +1,1 @@
+ALTER TABLE "insights"."shortlist_decision" ADD COLUMN "held" boolean DEFAULT false NOT NULL;

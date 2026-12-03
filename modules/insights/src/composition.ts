@@ -12,6 +12,9 @@ import type { RoleEvidence } from './domain/evidence.ts';
 import { insightsStore, readModelWriter } from './infrastructure/repository.ts';
 import { inbox } from './infrastructure/schema.ts';
 
+// For the demo seed (tools/seed), which writes the read models' history as the consumers below would.
+export { readModelWriter } from './infrastructure/repository.ts';
+
 // shortcut: the read-model consumers share the `assessment` queue, which every environment already has and consumes,
 // so the pilot needs no infrastructure change; give insights its own queue (infra/modules/messaging.bicep) when its
 // consumers' volume shows on the assessment queue's lag.
@@ -120,6 +123,7 @@ export function createShortlistHandler(config: {
           candidateId: d.candidateId,
           jobId,
           accepted: d.decision === 'advance',
+          held: d.decision === 'hold',
           decidedAt: d.decidedAt,
         })),
       );

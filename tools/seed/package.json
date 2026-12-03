@@ -20,6 +20,7 @@
     "@credalent/decisions": "workspace:*",
     "@credalent/evidence": "workspace:*",
     "@credalent/identity": "workspace:*",
+    "@credalent/insights": "workspace:*",
     "@credalent/intake": "workspace:*",
     "@credalent/interviews": "workspace:*",
     "@credalent/jobs": "workspace:*",

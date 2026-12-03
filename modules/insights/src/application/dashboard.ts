@@ -21,7 +21,7 @@ export type Dashboard = {
   /** The pilot pass line: the baseline cut by the workspace's `pilotPassLinePercent`, a reference like its baseline. */
   passLine: MetricValue;
   supporting: MetricReading[];
-  /** Shortlisted candidates the hiring owner did not advance: "Review the 2 declined". */
+  /** Shortlisted candidates the hiring owner declined (`do_not_advance`); candidates on hold are not counted: "Review the 2 declined". */
   declined: number;
   /** Competencies backed by real work for 3 or fewer of the top 10, fewest first. */
   thin: ThinCompetency[];
@@ -64,7 +64,7 @@ export function dashboardUseCases(
             ? northStar.baseline
             : { basis: 'baseline', value: (northStar.baseline.value * pilotPassLinePercent) / 100 },
         supporting,
-        declined: shortlist.decided - shortlist.accepted,
+        declined: shortlist.declined,
         thin: thinCompetencies(roles),
         coverageByJob: Object.fromEntries(roles.map((role) => [role.jobId, roleCoveragePercent(role)])),
       };
