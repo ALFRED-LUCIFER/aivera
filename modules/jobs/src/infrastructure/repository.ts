@@ -5,8 +5,18 @@ import type { JobStore } from '../application/jobs.ts';
 import type { Competency, Job, RubricStatus } from '../domain/job.ts';
 import { competency, job, jobInScope, publicJob, rubricVersion } from './schema.ts';
 
-const toJob = ({ payMinMinor, payMaxMinor, payCurrency, ...row }: typeof job.$inferSelect): Job => ({
+const toJob = ({
+  payMinMinor,
+  payMaxMinor,
+  payCurrency,
+  stageChangedAt,
+  nextDeadlineOn,
+  nextDeadlineKind,
+  ...row
+}: typeof job.$inferSelect): Job => ({
   ...row,
+  stageChangedAt: stageChangedAt ?? row.createdAt,
+  nextDeadline: nextDeadlineOn && nextDeadlineKind ? { on: nextDeadlineOn, kind: nextDeadlineKind } : null,
   payBand:
     payMinMinor !== null && payMaxMinor !== null && payCurrency !== null
       ? { minMinor: payMinMinor, maxMinor: payMaxMinor, currency: payCurrency }
@@ -38,9 +48,11 @@ export function jobStore(tx: Tx): JobStore {
   };
 
   return {
-    async insertJob({ payBand, ...values }) {
+    async insertJob({ payBand, nextDeadline, ...values }) {
       await tx.insert(job).values({
         ...values,
+        nextDeadlineOn: nextDeadline?.on ?? null,
+        nextDeadlineKind: nextDeadline?.kind ?? null,
         payMinMinor: payBand?.minMinor ?? null,
         payMaxMinor: payBand?.maxMinor ?? null,
         payCurrency: payBand?.currency ?? null,
@@ -144,6 +156,9 @@ export function jobStore(tx: Tx): JobStore {
           status: rubricVersion.status,
           approvedAt: rubricVersion.approvedAt,
           approvedBy: rubricVersion.approvedBy,
+          sentAt: sql<Date>`coalesce(${rubricVersion.submittedAt}, ${rubricVersion.createdAt})`.mapWith(
+            rubricVersion.createdAt,
+          ),
         })
         .from(rubricVersion)
         .innerJoin(job, and(eq(job.workspaceId, rubricVersion.workspaceId), eq(job.id, rubricVersion.jobId)))
@@ -165,6 +180,7 @@ export function jobStore(tx: Tx): JobStore {
           title: job.title,
           version: rubricVersion.version,
           status: rubricVersion.status,
+          since: rubricVersion.createdAt,
         })
         .from(rubricVersion)
         .innerJoin(job, and(eq(job.workspaceId, rubricVersion.workspaceId), eq(job.id, rubricVersion.jobId)))
@@ -180,16 +196,22 @@ export function jobStore(tx: Tx): JobStore {
         .set({ hiringOwnerUserId })
         .where(and(jobWhere(workspaceId), eq(job.id, jobId)));
     },
-    async setDetails(workspaceId, jobId, details) {
+    async setDetails(workspaceId, jobId, { nextDeadline, ...details }) {
       await tx
         .update(job)
-        .set(details)
+        .set({
+          ...details,
+          ...(nextDeadline !== undefined && {
+            nextDeadlineOn: nextDeadline?.on ?? null,
+            nextDeadlineKind: nextDeadline?.kind ?? null,
+          }),
+        })
         .where(and(jobWhere(workspaceId), eq(job.id, jobId)));
     },
-    async setStage(workspaceId, jobId, stage, stageBeforeClose = null) {
+    async setStage(workspaceId, jobId, stage, at, stageBeforeClose = null) {
       await tx
         .update(job)
-        .set({ stage, stageBeforeClose })
+        .set({ stage, stageBeforeClose, stageChangedAt: at, closedAt: stage === 'closed' ? at : null })
         .where(and(jobWhere(workspaceId), eq(job.id, jobId)));
     },
     async setPublication(workspaceId, jobId, publication) {

@@ -22,6 +22,7 @@ import {
   rebalanceWeights,
   toPublicListing,
   validPublicDescriptor,
+  validDeadline,
   validReason,
   validReturnNote,
   type Competency,
@@ -60,8 +61,17 @@ export type JobStore = {
   replaceDraft(version: RubricVersion, competencies: Competency[]): Promise<void>;
   setHiringOwner(workspaceId: string, jobId: string, hiringOwnerUserId: string | null): Promise<void>;
   setDetails(workspaceId: string, jobId: string, details: JobDetails): Promise<void>;
-  /** Sets the stage; `stageBeforeClose` is kept only while the job is closed, and cleared otherwise. */
-  setStage(workspaceId: string, jobId: string, stage: JobStage, stageBeforeClose?: JobStage | null): Promise<void>;
+  /**
+   * Sets the stage and when it changed (`at`, also the close time when `closed`, cleared otherwise); `stageBeforeClose`
+   * is kept only while the job is closed, and cleared otherwise.
+   */
+  setStage(
+    workspaceId: string,
+    jobId: string,
+    stage: JobStage,
+    at: Date,
+    stageBeforeClose?: JobStage | null,
+  ): Promise<void>;
   /** Sets whether the job is listed on the candidate site, with its descriptor and publish time. */
   setPublication(
     workspaceId: string,
@@ -83,7 +93,9 @@ export type JobStore = {
     workspaceId: string,
     versionId: string,
     status: RubricVersion['status'],
-    change?: Partial<Pick<RubricVersion, 'approvedBy' | 'approvedAt' | 'submittedBy' | 'returnNote'>>,
+    change?: Partial<Pick<RubricVersion, 'approvedBy' | 'approvedAt' | 'submittedBy' | 'returnNote'>> & {
+      submittedAt?: Date;
+    },
   ): Promise<void>;
   /** Per visible job: the version awaiting approval, and any version approved at or after `approvedSince`. */
   rubricApprovals(
@@ -294,6 +306,9 @@ export function jobsUseCases({
       synthetic: input.synthetic,
       createdBy: ctx.userId,
       createdAt: now(),
+      stageChangedAt: now(),
+      closedAt: null,
+      nextDeadline: null,
     };
     await storeFor(ctx.tx).insertJob(job);
     return job;
@@ -405,7 +420,7 @@ export function jobsUseCases({
       const store = storeFor(ctx.tx);
       if (stage !== 'defining_rubric' && !(await store.approvedVersion(ctx.workspaceId, job.id)))
         throw new JobError('stage_needs_rubric');
-      await store.setStage(ctx.workspaceId, job.id, stage);
+      await store.setStage(ctx.workspaceId, job.id, stage, now());
       await audit(ctx, {
         action: 'job.stage_changed',
         subject: { type: 'job', id: job.id },
@@ -422,7 +437,7 @@ export function jobsUseCases({
       const job = await visibleJob(ctx, jobId, 'job.change_stage', true);
       const note = validReason(reason);
       if (job.stage === 'closed') return;
-      await storeFor(ctx.tx).setStage(ctx.workspaceId, job.id, 'closed', job.stage);
+      await storeFor(ctx.tx).setStage(ctx.workspaceId, job.id, 'closed', now(), job.stage);
       if (job.published) await takeDown(ctx, job);
       await audit(ctx, {
         action: 'job.closed',
@@ -440,7 +455,7 @@ export function jobsUseCases({
       if (job.stage !== 'closed') return;
       // A job closed through changeStage has no stage kept; it starts again from its rubric.
       const stage = job.stageBeforeClose ?? 'defining_rubric';
-      await storeFor(ctx.tx).setStage(ctx.workspaceId, job.id, stage);
+      await storeFor(ctx.tx).setStage(ctx.workspaceId, job.id, stage, now());
       await audit(ctx, {
         action: 'job.reopened',
         subject: { type: 'job', id: job.id },
@@ -463,6 +478,7 @@ export function jobsUseCases({
         title,
         description: input.description.trim(),
         location: input.location?.trim() || null,
+        ...(input.nextDeadline !== undefined && { nextDeadline: validDeadline(input.nextDeadline) }),
       };
       const changed = changedDetails(job, next);
       if (changed.length === 0) return;
@@ -629,6 +645,7 @@ export function jobsUseCases({
       assertTransition(version.status, 'awaiting_approval');
       await store.setStatus(ctx.workspaceId, versionId, 'awaiting_approval', {
         submittedBy: ctx.userId,
+        submittedAt: now(),
         returnNote: null,
       });
       const sent: RubricVersion = {

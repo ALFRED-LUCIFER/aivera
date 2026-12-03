@@ -16,7 +16,13 @@ beforeAll(async () => {
 const view: EditDetailsView = {
   open: true,
   onOpenChange: vi.fn(),
-  values: { title: 'Senior AI Engineer', description: 'Builds LLM features.', location: 'DIFC, Dubai' },
+  values: {
+    title: 'Senior AI Engineer',
+    description: 'Builds LLM features.',
+    location: 'DIFC, Dubai',
+    deadlineOn: '2026-11-21',
+    deadlineKind: 'shortlist',
+  },
   onChange: vi.fn(),
   titleError: false,
   pending: false,
