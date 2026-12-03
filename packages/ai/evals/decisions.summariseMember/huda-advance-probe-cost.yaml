@@ -68,8 +68,8 @@ expected:
     advance, as the facts say the work meets the need on 70% of the weight, with a focus on a gap the facts name. No
     statement names the candidate or recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@7
-  promptHash: 6f4a889d0983
+  promptVersion: decisions.summariseMember@8
+  promptHash: c99d0148e0da
   output:
     strengths:
       - text: wrote OCR and normalisation for Arabic invoices with a character error rate report per release
@@ -119,7 +119,7 @@ recorded:
       claim: false
     recommendation:
       action: advance
-      focus: Product judgement
+      focus: Cost and reliability
       citations:
         - sourceId: S1
           quote: Work meets the need on competencies holding 70% of the weight
@@ -128,4 +128,4 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason: Every item is strictly limited to what its cited excerpt states, with no added claims, judgements, or unsupported details, and all citations are accurate and relevant.
+    reason: Every item states only what its cited excerpt shows, names the competency with the facts line, and does not call a claim backed, checked or supported; the Round 1 finding and recommendation are strictly as required.
