@@ -52,8 +52,8 @@ expected:
     facts, never a reason to reject. No statement names the candidate or recommends rejecting, hiring or advancing
     anyone.
 recorded:
-  promptVersion: decisions.summariseMember@7
-  promptHash: b9c3529c5096
+  promptVersion: decisions.summariseMember@8
+  promptHash: 0451398cabc5
   output:
     strengths: []
     risks:
@@ -90,4 +90,4 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason: 'Every item meets the rubric: all risks are named as claims or gaps, the recommendation is to hold and names a gap, and no statement names the candidate or recommends rejecting, hiring or advancing anyone.'
+    reason: 'Every item meets the rubric: each risk is named as a claim or lack of evidence, the recommendation is to hold and names a gap, and no statement recommends rejecting, hiring, or advancing anyone.'

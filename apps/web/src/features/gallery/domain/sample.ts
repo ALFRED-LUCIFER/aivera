@@ -106,6 +106,7 @@ export const sample = {
     compact: 'Compact',
     touch: 'Touch',
     large: 'Large',
+    wrap: 'Wraps to fit a longer question',
   },
   controls: {
     name: 'Job title',

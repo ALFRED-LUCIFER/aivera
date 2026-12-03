@@ -59,7 +59,7 @@ const { credentialFor } = await import('./credentials.ts');
 const { ServiceBusClient } = await import('@azure/service-bus');
 const { PersonCreatedV1 } = await import('@credalent/candidates');
 const { createAiClient, providerFromEnv } = await import('@credalent/ai');
-const { ASSESSMENT_QUEUE, createAssessmentHandlers, readAssessmentAsSystem } =
+const { ASSESSMENT_QUEUE, createAssessmentHandlers, createGuideDrafter, readAssessmentAsSystem } =
   await import('@credalent/assessment/composition');
 const { createAudit } = await import('@credalent/audit/composition');
 const { createContactRecorder, nameUnnamedPerson, readPersonAsSystem } =
@@ -91,6 +91,7 @@ const {
   createRequestAnsweredHandler,
   createRepositoryRefreshHandler,
   EVIDENCE_QUEUE,
+  readEvidenceChangesAsSystem,
   readEvidenceForJobAsSystem,
 } = await import('@credalent/evidence/composition');
 const { createIdentity } = await import('@credalent/identity/composition');
@@ -98,8 +99,14 @@ const { DecisionsRecordedV1, HireCompletedV1, PackMembersAddedV1, PackReadyV1 } 
 const { createPackSummaryHandlers, PACK_SUMMARY_QUEUE, readDecisionsAsSystem } =
   await import('@credalent/decisions/composition');
 const { InterviewCompletedV1, InterviewScheduledV1, MeetingSummarySubmittedV1 } = await import('@credalent/interviews');
-const { createSummaryHandlers, isInterviewerAsSystem, readInterviewJobAsSystem, SUMMARY_QUEUE } =
-  await import('@credalent/interviews/composition');
+const {
+  createGuideHandlers,
+  createSummaryHandlers,
+  createTranscriptPurgeJob,
+  isInterviewerAsSystem,
+  readInterviewJobAsSystem,
+  SUMMARY_QUEUE,
+} = await import('@credalent/interviews/composition');
 const { createHireHandler, createInterviewHandlers, createPackReadyHandler, createShortlistHandler, INSIGHTS_QUEUE } =
   await import('@credalent/insights/composition');
 const { ApplicationReceivedV1, SheetImportRequestedV1 } = await import('@credalent/intake');
@@ -110,11 +117,16 @@ const {
   readApplicationIdAsSystem,
   readApplicationSourceAsSystem,
 } = await import('@credalent/intake/composition');
-const { createAiTokenBudget } = await import('@credalent/workspaces/composition');
+const { createAiTokenBudget, createWorkspaceDirectory } = await import('@credalent/workspaces/composition');
 const { CatalogueEvalRequestedV1, JobPublishedV1, JobUnpublishedV1, RubricApprovedV1 } =
   await import('@credalent/jobs');
-const { CATALOGUE_EVAL_QUEUE, createApprovedRubricReads, createCatalogueEvalHandler, readJobHiringOwnerAsSystem } =
-  await import('@credalent/jobs/composition');
+const {
+  CATALOGUE_EVAL_QUEUE,
+  createApprovedRubricReads,
+  createCatalogueEvalHandler,
+  readJobDomainAsSystem,
+  readJobHiringOwnerAsSystem,
+} = await import('@credalent/jobs/composition');
 const { evaluateCatalogue, runBudget } = await import('@credalent/ai/evals');
 const { EmailQueuedV1 } = await import('@credalent/notifications');
 const { createEmailHandler, createReminderQueue, NOTIFICATIONS_QUEUE } =
@@ -144,7 +156,8 @@ const githubApp = env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY && env.GITHUB_
 // on arrival, while an unmapped one waits in its outbox (retried by the relay) until the owner configures it.
 const fileReading = Boolean(env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT && env.AZURE_STORAGE_BLOB_URL);
 // shortcut: `files` (FileClean.v1, FileRejected.v1) is relayed only with file reading, their one consumer (AIV-P1-025).
-// `interviews` is relayed for MeetingSummarySubmitted.v1 (AIV-P1-115) and its two interview events (insights, AIV-P2-024).
+// `interviews` is relayed for MeetingSummarySubmitted.v1 (AIV-P1-115), InterviewScheduled.v1 (the guide, AIV-P2-003,
+// and insights) and InterviewCompleted.v1 (insights, AIV-P2-024).
 // `decisions` is relayed for PackReady.v1 and PackMembersAdded.v1, the pack summaries (AIV-P2-011), and for
 // DecisionsRecorded.v1, the stage change in intake (AIV-P2-012).
 const OUTBOXES = [
@@ -198,7 +211,9 @@ const QUEUES: Record<string, string> = {
   // arrival like PersonCreated.v1 above; that ticket's consumer maps them to its own queue.
   [JobPublishedV1.type]: UNHANDLED_QUEUE,
   [JobUnpublishedV1.type]: UNHANDLED_QUEUE,
-  // Interviews scheduled and held, counted by the insights read model (AIV-P2-024). Always consumed.
+  // Interviews scheduled and held, counted by the insights read model (AIV-P2-024), and a scheduled interview's guide
+  // (AIV-P2-003; with no model it is stored "could not be generated"): one queue, so createConsumer runs both handlers.
+  // Always consumed.
   [InterviewScheduledV1.type]: INSIGHTS_QUEUE,
   [InterviewCompletedV1.type]: INSIGHTS_QUEUE,
   [EmailQueuedV1.type]: NOTIFICATIONS_QUEUE,
@@ -337,6 +352,24 @@ const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display n
     identifiersOf,
     memberName: async (userId) => (await identity.getUser(userId))?.displayName ?? null,
     scheduler,
+    now,
+  }),
+);
+// The interview guide (AIV-P2-003): questions and an optional live task per evidence gap, stored once when the
+// interview gets its time. Guidance for the interviewer: it changes no score, stage or status.
+(CONSUMERS[SUMMARY_QUEUE] ??= []).push(
+  ...createGuideHandlers({
+    draftGuide: createGuideDrafter({
+      ai: model
+        ? createAiClient({ provider: providerFromEnv(process.env, appCredential), budget: createAiTokenBudget(appDb) })
+        : undefined,
+      ...createApprovedRubricReads(),
+      evidence: readEvidenceForJobAsSystem,
+      changes: readEvidenceChangesAsSystem,
+      jobOf: readJobDomainAsSystem,
+      identifiersOf,
+    }),
+    audit: createAudit(appDb, now),
     now,
   }),
 );
@@ -563,12 +596,35 @@ const relayOnce = createRelay({
   signal: stop.signal,
 });
 
+// The daily purge of transcript lines past retention (AIV-P2-099), on the worker's one replica (worker.bicep).
+const purgeTranscripts = systemConsumer(
+  'purge transcripts past retention: every workspace in its own transaction, under its RLS',
+  createTranscriptPurgeJob({
+    db: appDb,
+    audit: createAudit(appDb, now),
+    workspaceIds: async () => (await createWorkspaceDirectory(appDb).listStatuses()).map((w) => w.id),
+    now,
+  }),
+);
+const PURGE_EVERY_MS = 24 * 60 * 60_000;
+let purgedAt = 0;
+
 log.info('worker started');
 while (!stop.signal.aborted) {
   try {
     await relayOnce();
   } catch (error) {
     log.error({ err: error }, 'outbox relay pass failed');
+  }
+  // On start, then once a day. Idempotent, so a restart that runs it again purges nothing new.
+  if (now().getTime() - purgedAt >= PURGE_EVERY_MS) {
+    purgedAt = now().getTime();
+    try {
+      // Counts only, never a transcript's text (AGENTS.md 1.2).
+      log.info(await purgeTranscripts(), 'transcripts past retention purged');
+    } catch (error) {
+      log.error({ 'error.type': error instanceof Error ? error.name : 'unknown' }, 'transcript purge failed');
+    }
   }
   // One pass a second keeps an event's send within the 5 seconds of AIV-P0-014.
   await sleep(1000, undefined, { signal: stop.signal }).catch(() => undefined);

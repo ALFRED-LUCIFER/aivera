@@ -151,3 +151,29 @@ export function createContactRecorder() {
  */
 export const displayNamesInWorkspace = (tx: Tx, workspaceId: string, personIds: string[]) =>
   candidateStore(tx).displayNames(workspaceId, personIds);
+
+/**
+ * The candidate's own request to delete their data, through the signed link in an email (AIV-P2-090), in a transaction
+ * scoped to the link's workspace (`withWorkspace`): one per candidate, audited as `candidate.deletion_requested` by the
+ * candidate, last. `already` records nothing more. The caller has verified the link's signature.
+ */
+export async function recordDeletionRequest(
+  tx: Tx,
+  workspaceId: string,
+  candidateId: string,
+  audit: Pick<AuditContract, 'record'>,
+  now: Date,
+): Promise<'recorded' | 'already'> {
+  const recorded = await candidateStore(tx).recordDeletionRequest({
+    id: uuidv7(),
+    workspaceId,
+    candidateId,
+    requestedAt: now,
+  });
+  if (!recorded) return 'already';
+  await audit.record(
+    { tx, workspaceId, actor: { type: 'candidate', id: candidateId } },
+    { action: 'candidate.deletion_requested', subject: { type: 'candidate', id: candidateId }, note: 'signed link' },
+  );
+  return 'recorded';
+}

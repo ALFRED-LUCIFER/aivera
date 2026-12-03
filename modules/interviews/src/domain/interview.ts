@@ -125,6 +125,14 @@ const MESSAGES = {
   proposal_not_found: 'This summary does not cover that competency.',
   interview_not_held: 'This interview has not been held.',
   not_assessed: 'The candidate has no assessment to change yet.',
+  // The transcript by speaker (AIV-P2-099).
+  no_transcription_consent: 'The candidate did not agree to transcription. Notes only.',
+  transcript_empty: 'The transcript has no lines to keep.',
+  transcript_too_long: 'Shorten the transcript to 60,000 characters or fewer.',
+  transcript_invalid: 'The transcript could not be read.',
+  // Its analysis (AIV-P2-101).
+  transcript_not_found: 'Keep the transcript first.',
+  transcript_purged: 'Transcript deleted after 30 days',
   preview_changed: 'The assessment changed since this preview. Preview the change again.',
 } as const;
 

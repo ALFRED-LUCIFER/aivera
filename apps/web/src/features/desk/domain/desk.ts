@@ -42,7 +42,16 @@ export type AnsweredItem = {
  * What My desk shows: rubrics waiting for you (null when you are not one who approves drafts), answered evidence
  * requests (null for a role that sends none), then what waits on others.
  */
-export type Desk = { toApprove: ToApproveItem[] | null; answered: AnsweredItem[] | null; approvals: ApprovalItem[] };
+export type Desk = {
+  toApprove: ToApproveItem[] | null;
+  answered: AnsweredItem[] | null;
+  approvals: ApprovalItem[];
+  /** The member's client links (AIV-P2-015): answered, and still waiting on the client while the link is active. */
+  clients: { received: ClientLinkItem[]; waiting: ClientLinkItem[] };
+};
+
+/** One of the member's client links on My desk (AIV-P2-015): the job, the client and the pack it opens. */
+export type ClientLinkItem = { shareId: string; job: string; client: string; href: string };
 
 /** In the jobs' order, as `listRubricsToApprove` returns them. */
 export const toApproveItems = (rows: RubricToApprove[]): ToApproveItem[] =>

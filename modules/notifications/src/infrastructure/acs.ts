@@ -39,6 +39,13 @@ export function createAcsSender(config: AcsConfig) {
         recipients: { to: [{ address: email.to }] },
         replyTo: [{ address: email.replyTo.email, displayName: email.replyTo.name }],
         content: { subject: email.subject, html: email.html, plainText: email.text },
+        ...(email.attachments?.length && {
+          attachments: email.attachments.map(({ name, contentType, content }) => ({
+            name,
+            contentType,
+            contentInBase64: Buffer.from(content, 'utf8').toString('base64'),
+          })),
+        }),
         userEngagementTrackingDisabled: true,
       }),
     });

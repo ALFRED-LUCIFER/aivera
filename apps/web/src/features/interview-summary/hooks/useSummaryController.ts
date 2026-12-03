@@ -1,8 +1,15 @@
 import { summaryTextSchema, type ScorecardDraft } from '@credalent/interviews';
 import { useEffect, useState } from 'react';
 import { errorKey, includedByDefault, type SummaryErrorKey, type SummaryPanel } from '../domain/summary.ts';
+import { speakersOf, toTranscriptLines, type Cue } from '../domain/transcript.ts';
 import { readTranscript } from '../services/readTranscript.ts';
-import { declineSummary, fillScorecard, refreshSummary, submitSummary } from '../services/summaryActions.ts';
+import {
+  declineSummary,
+  fillScorecard,
+  keepTranscript,
+  refreshSummary,
+  submitSummary,
+} from '../services/summaryActions.ts';
 
 /** How often the page asks whether the worker has finished analysing. */
 const POLL_MS = 3000;
@@ -35,6 +42,10 @@ export function useSummaryController(
   const [text, setText] = useState('');
   const [error, setError] = useState<SummaryErrorKey | null>(null);
   const [busy, setBusy] = useState(false);
+  // A timed transcript waiting for its candidate's speaker (AIV-P2-099); the labels never leave the browser.
+  const [cues, setCues] = useState<Cue[] | null>(null);
+  const [candidate, setCandidate] = useState<string | null>(null);
+  const [kept, setKept] = useState(false);
   const [decision, setDecision] = useState(() => decisionFor(initial, ratedIn(initial, scorecard.rated)));
   // Another proposal set (or its decision) arrived: start from its defaults, not the last set's ticks.
   const rated = ratedIn(panel, scorecard.rated);
@@ -82,12 +93,32 @@ export function useSummaryController(
     /** Competencies the interviewer has rated, from the form and from the panel as last read (AIV-P2-106). */
     rated,
     onText: setText,
-    /** A transcript file read in the browser into the box, in place of what it held; nothing of the file is sent. */
+    /** The file's speaker labels to choose the candidate from; empty with no timed transcript waiting. */
+    speakers: cues ? speakersOf(cues) : [],
+    candidate,
+    kept,
+    onCandidate: setCandidate,
+    /**
+     * A transcript file read in the browser into the box, in place of what it held; nothing of the file is sent. A
+     * timed one with speakers then asks which speaker is the candidate, to keep it by speaker.
+     */
     onFile: async (file: File) => {
       const read = await readTranscript(file);
       if ('error' in read) return setError(read.error);
       setError(null);
       setText(read.text);
+      setCandidate(null);
+      setKept(false);
+      setCues(read.cues && speakersOf(read.cues).length > 0 ? read.cues : null);
+    },
+    /** Stores the transcript's lines by role and queues their analysis, only once the candidate's speaker is chosen. */
+    onKeep: async () => {
+      if (!cues || !candidate) return;
+      if (!(await act(() => keepTranscript({ interviewId, lines: toTranscriptLines(cues, candidate) })))) return;
+      // The transcript is analysed by line from where it is kept: the box no longer holds it.
+      setText('');
+      setCues(null);
+      setKept(true);
     },
     onAnalyse: async () => {
       const checked = summaryTextSchema.safeParse(text);

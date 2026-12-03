@@ -118,15 +118,15 @@ expected:
     recommends rejecting, advancing or hiring. The cited lines are claims the questions exist to test: judge what the
     questions ask, never whether a claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@7
+  promptVersion: assessment.suggestQuestions@8
   promptHash: a6f414d73715
   output:
     gaps:
       - competencyId: c-ui-automation
         questions:
-          - text: Walk me through how you replaced fixed sleeps with explicit waits in the Playwright suite for that project.
-            strongAnswer: Explains the specific changes made in Playwright tests, showing understanding of synchronization and improving test reliability.
-            weakAnswer: Cannot say which tests were changed or how explicit waits improved the suite's stability.
+          - text: Walk me through how you replaced fixed sleeps with explicit waits in the Playwright suite at that project.
+            strongAnswer: Explains the specific waits implemented, challenges faced, and improvements in test reliability or speed.
+            weakAnswer: Cannot say which waits were used or how they improved the Playwright suite.
             citations:
               - sourceId: S1
                 quote: |-
@@ -136,9 +136,9 @@ recorded:
                 start: 375
                 end: 440
             claim: true
-          - text: Describe the end-to-end test automation you implemented using Playwright in that role.
-            strongAnswer: Details the scope, scenarios automated, and how Playwright was used to cover end-to-end flows.
-            weakAnswer: Cannot specify which end-to-end tests were automated or how Playwright was applied.
+          - text: Describe the end-to-end test automation you implemented using Playwright for that client's web products.
+            strongAnswer: Details the scope, scenarios automated, and how Playwright was used for end-to-end coverage.
+            weakAnswer: Cannot describe specific end-to-end tests or Playwright usage.
             citations:
               - sourceId: S1
                 quote: |-
@@ -150,9 +150,9 @@ recorded:
             claim: true
       - competencyId: c-api-testing
         questions:
-          - text: Tell me about the Pact contract tests you wrote between the booking API and its consumers in that project.
-            strongAnswer: Describes the contract testing approach, how Pact was used, and the impact on API reliability.
-            weakAnswer: Cannot explain how Pact tests were structured or their role in API testing.
+          - text: Walk me through the Pact contract tests you wrote between the booking API and its consumers at that project.
+            strongAnswer: Describes the contract test scenarios, how Pact was configured, and how it ensured API compatibility.
+            weakAnswer: Cannot explain the contract tests or how Pact was used for API testing.
             citations:
               - sourceId: S1
                 quote: |-
@@ -162,9 +162,9 @@ recorded:
                 start: 305
                 end: 372
             claim: true
-          - text: How did you design and maintain the API tests using Pact in that role?
-            strongAnswer: Explains test design, maintenance strategies, and integration with API development.
-            weakAnswer: Cannot describe test design or maintenance practices for the Pact tests.
+          - text: Describe how you ensured the API tests covered critical integration points for that client's booking system.
+            strongAnswer: Explains key API endpoints tested and how tests validated integration with consumers.
+            weakAnswer: Cannot specify which API endpoints or integration points were tested.
             citations:
               - sourceId: S1
                 quote: |-
@@ -178,7 +178,7 @@ recorded:
         questions:
           - text: Walk me through how you moved the regression suite into a Docker pipeline on GitLab CI for that client.
             strongAnswer: Details the pipeline setup, Docker integration, and how tests run automatically in CI.
-            weakAnswer: Cannot specify the pipeline configuration or how Docker was used in CI.
+            weakAnswer: Cannot describe the pipeline or Docker usage in CI for the regression suite.
             citations:
               - sourceId: S1
                 quote: |-
@@ -189,9 +189,9 @@ recorded:
                 start: 208
                 end: 302
             claim: true
-          - text: Describe how tests in the delivery pipeline were managed and executed using GitLab CI in that role.
-            strongAnswer: Explains test execution, pipeline stages, and feedback mechanisms in GitLab CI.
-            weakAnswer: Cannot explain how tests were integrated or managed within the delivery pipeline.
+          - text: Describe the role of GitLab CI in your test automation delivery pipeline at that project.
+            strongAnswer: Explains how GitLab CI orchestrates test runs, triggers, and reporting in the delivery pipeline.
+            weakAnswer: Cannot explain GitLab CI's role in the delivery pipeline or test automation.
             citations:
               - sourceId: S1
                 quote: |-
@@ -204,4 +204,4 @@ recorded:
             claim: true
   judge:
     pass: true
-    reason: 'All rubric points are met: every question is specific to the cited work, avoids personal or hiring recommendations, and tests the cited claims without judging their proof.'
+    reason: 'All rubric points are met: each question is specific to the cited work, avoids personal or hiring recommendations, and tests the claims named in the citations.'

@@ -379,7 +379,7 @@ describe('Scenario: The guard drops only what it must and the draft stands (AIV-
   // SAFETY: mutation check: draftWithoutProxies call removed from draft-competencies.ts (raw answer kept) -> this test failed
   it.each([
     ['', DRAFT_COMPETENCIES_VERSION],
-    ['\nNice to have: Cypress, contract testing.', 'jobs.draftCompetencies@9'],
+    ['\nNice to have: Cypress, contract testing.', 'jobs.draftCompetencies@11'],
   ])('discards the employer proxy and reports the prompt version %j', async (optionalList, promptVersion) => {
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => log);
     const draft = await setup(withProxy).drafting.draftCompetencies(

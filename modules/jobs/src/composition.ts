@@ -191,5 +191,17 @@ export const createApprovedRubricReads = (): ApprovedRubricReads => ({ approvedR
 /** A job's title as the system reads it, for the candidate upload portal (AIV-P1-041); null when there is no such job. */
 export const readJobTitleAsSystem = jobTitle;
 
+/**
+ * A job's title and its approved rubric's domain pack by name ("Payments and fintech"; null: none), as the system:
+ * what the interview guide (AIV-P2-003) grounds its questions in. Null when there is no such job.
+ */
+export async function readJobDomainAsSystem(tx: Tx, workspaceId: string, jobId: string) {
+  const title = await jobTitle(tx, workspaceId, jobId);
+  if (title === null) return null;
+  // A rubric's pack competencies name their domain pack; the published catalogue has its name.
+  const key = (await approvedRubric(tx, workspaceId, jobId))?.competencies.find((c) => c.packKey)?.packKey;
+  const pack = key ? (await readPublishedCatalogue(tx)).packs.find((p) => p.key === key) : undefined;
+  return { title, domainPack: pack?.label.en ?? null };
+}
 /** A job's hiring owner as the system reads it, for the insights read model's hiring manager hours (AIV-P2-026). */
 export const readJobHiringOwnerAsSystem = jobHiringOwner;

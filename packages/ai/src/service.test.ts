@@ -13,6 +13,7 @@ import {
   aiService,
   aiServiceFromEnv,
   contractSchemas,
+  fakeService as fakeAiService,
   serviceTasks,
   serviceRequest,
   serviceResponse,
@@ -34,7 +35,7 @@ const sources: Source[] = [
   { id: 'ev-2', kind: 'cv', text: 'Phone +44 7700 900123. Built a merchant assistant used by about 9,000 merchants.' },
 ];
 const example = (name: string): unknown => JSON.parse(readFileSync(join(contractDir, 'examples', name), 'utf8'));
-const answer = (statements: unknown[]) => JSON.stringify({ statements });
+const answer = (statements: unknown[]) => JSON.stringify({ statements, refusal: null, action: null });
 const good = answer([
   { text: 'Wrote most of the eval harness.', citations: [{ sourceId: 'S1', quote: 'wrote 412 of the 460 commits' }] },
 ]);
@@ -197,6 +198,13 @@ describe('aiService: the HTTP caller', () => {
     expect(error).toBeInstanceOf(AiUnavailable);
     expect((error as Error).message).toBe('AI task assistant.answer unavailable: http 401');
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('has a fake stand-in that answers from the fake provider, checked like any answer (AIV-P2-029)', async () => {
+    const ai = client(fakeAiService(fakeProvider({ fixtures: [{ when: 'Question: What did', completion: good }] })));
+    expect((await ask(ai)).statements[0]?.citations[0]?.sourceId).toBe('ev-1');
+    const down = client(fakeAiService(fakeProvider({ fixtures: [{ when: 'Question:', status: 503 }] })));
+    await expect(ask(down)).rejects.toThrow(AiUnavailable);
   });
 
   it('is configured from both variables or neither', () => {

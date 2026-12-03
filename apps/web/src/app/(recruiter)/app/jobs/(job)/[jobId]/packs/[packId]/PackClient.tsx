@@ -1,11 +1,12 @@
 'use client';
 
 import { DecisionPack } from '@/features/decision-pack/components/DecisionPack.tsx';
-import type { PackPage } from '@/features/decision-pack/domain/pack.ts';
+import type { ClientLinks, PackPage } from '@/features/decision-pack/domain/pack.ts';
 import { useMemberFactsController } from '@/features/decision-pack/hooks/useMemberFactsController.ts';
 import { useNameSelfController } from '@/features/decision-pack/hooks/useNameSelfController.ts';
 import { usePackNoteController } from '@/features/decision-pack/hooks/usePackNoteController.ts';
 import { useRecordDecisionsController } from '@/features/decision-pack/hooks/useRecordDecisionsController.ts';
+import { useShareController } from '@/features/decision-pack/hooks/useShareController.ts';
 import { useRecordHireController } from '@/features/decision-pack/hooks/useRecordHireController.ts';
 
 /**
@@ -14,11 +15,12 @@ import { useRecordHireController } from '@/features/decision-pack/hooks/useRecor
  * the hiring owner and what they know about each member (AIV-P1-174). Once decided, the hiring owner records the hire
  * (AIV-P2-032).
  */
-export function PackClient({ pack }: { pack: PackPage }) {
+export function PackClient({ pack, links = null }: { pack: PackPage; links?: ClientLinks | null }) {
   const record = useRecordDecisionsController(pack);
   const nameSelf = useNameSelfController(pack.jobId);
   const note = usePackNoteController(pack);
   const facts = useMemberFactsController(pack);
+  const share = useShareController(pack);
   const hire = useRecordHireController(pack);
   return (
     <DecisionPack
@@ -28,6 +30,7 @@ export function PackClient({ pack }: { pack: PackPage }) {
       nameSelf={nameSelf}
       note={note}
       facts={facts}
+      share={links ? { view: share, links } : undefined}
     />
   );
 }

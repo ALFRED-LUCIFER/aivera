@@ -106,6 +106,7 @@ const send = async (candidateId: string, how: { followUp: boolean } | 'link') =>
               jobTitle: 'Senior AI Engineer',
               message,
               link: `https://credalent.example${portalPath(portalToken)}`,
+              deleteUrl: 'https://credalent.example/l/delete/signed-token',
             },
           },
         ),

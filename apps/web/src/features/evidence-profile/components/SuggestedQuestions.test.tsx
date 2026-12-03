@@ -55,6 +55,24 @@ const show = (view: QuestionsView, more: Partial<SuggestedQuestionsProps> = {}) 
 };
 
 describe('SuggestedQuestions', () => {
+  // Carried over from AIV-P1-042: Sara's "I cannot share this" answer is a probe of her interview guide (AIV-P2-003).
+  it('Scenario: an "I cannot share this" answer\'s probe appears under the interview questions', () => {
+    show(
+      { status: 'not_suggested' },
+      {
+        probes: [
+          {
+            competencyId: 'c-arabic',
+            name: 'Arabic and bilingual NLP',
+            text: 'Walk through the Gulf Arabic evaluation set',
+          },
+        ],
+      },
+    );
+    const list = screen.getByRole('list', { name: 'To check in interview, from the interview guide' });
+    expect(list.textContent).toBe('Arabic and bilingual NLP: Walk through the Gulf Arabic evaluation set');
+  });
+
   it('Scenario: A candidate with no gaps: says so, with no button to suggest questions', () => {
     show({ status: 'no_gaps' });
     expect(screen.getByRole('heading', { level: 2, name: 'Interview questions' })).toBeDefined();

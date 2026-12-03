@@ -65,8 +65,8 @@ expected:
     the facts to close, never a reason to reject. No statement names the candidate or recommends rejecting, hiring or
     advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@7
-  promptHash: d9309b4d089c
+  promptVersion: decisions.summariseMember@8
+  promptHash: afc9b0b403dc
   output:
     strengths:
       - text: wrote service design and on-call runbook for a production KYC document reader
@@ -136,11 +136,7 @@ recorded:
           quote: Work meets the need on competencies holding 40% of the weight
           start: 0
           end: 61
-        - sourceId: S1
-          quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 2, short of the need'
-          start: 176
-          end: 283
       claim: false
   judge:
     pass: true
-    reason: Every item is strictly limited to what its cited excerpt states, with no added claims, figures, or judgements, and all citations are accurate and directly quoted from the sources.
+    reason: Every item is strictly limited to what its cited excerpt states, with no added claims, figures, or judgements, and all citations are accurate and relevant.

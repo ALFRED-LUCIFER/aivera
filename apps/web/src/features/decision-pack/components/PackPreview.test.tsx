@@ -286,13 +286,11 @@ const MERIDIAN: BrandingView = { name: 'Meridian Talent', logoSrc: null, accent:
 const show = (p: Partial<Preview> = {}, share?: { sharedAt: Date; expiresAt: Date }) =>
   render(
     <IntlProvider {...intl}>
-      <PackPreview
-        jobId={id(30)}
-        packId={id(31)}
-        preview={{ ...meridian, ...p }}
-        branding={MERIDIAN}
-        {...(share && { share })}
-      />
+      {share ? (
+        <PackPreview preview={{ ...meridian, ...p }} branding={MERIDIAN} share={share} />
+      ) : (
+        <PackPreview jobId={id(30)} packId={id(31)} preview={{ ...meridian, ...p }} branding={MERIDIAN} />
+      )}
     </IntlProvider>,
   );
 const tile = (label: string) => screen.getByText(label, { selector: 'p, h3' }).parentElement as HTMLElement;

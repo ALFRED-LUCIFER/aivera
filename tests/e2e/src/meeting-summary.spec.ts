@@ -171,6 +171,12 @@ test.beforeAll(async () => {
           competencyIds: [idOf('Retrieval and evaluation'), idOf('Cost and reliability')],
         });
         interviewOf.set(theme, interviewId);
+        // AIV-P2-099: Daniel agreed to transcription before the call on the dark theme's interview, and never answered
+        // on the light one's (no answer counts as no). Written as AIV-P1-200's page will write it.
+        if (theme === 'dark')
+          await ctx.tx.execute(sql`insert into interviews.candidate_consents
+            (id, workspace_id, interview_id, transcription, challenges, extra_time, wording_version, answered_at)
+            values (gen_random_uuid(), ${workspaceId}, ${interviewId}, true, false, false, 'interview-consent@1', now())`);
       }
     });
   } finally {
@@ -231,6 +237,21 @@ async function analyse() {
       // A summary analysed earlier is skipped by the consumer's inbox and completed all the same.
       expect(settled).toBe('complete');
     }
+  } finally {
+    await db.$client.end();
+  }
+}
+
+/** The roles of the interview's stored transcript lines, in order (AIV-P2-099); never a speaker's name. */
+async function stored(interviewId: string) {
+  const db = createDb(databaseUrl, { max: 1 });
+  try {
+    const rows = await withWorkspace(db, workspaceId, (tx) =>
+      tx.execute<{ role: string }>(sql`select l.role from interviews.transcript_lines l
+        join interviews.transcripts t on t.id = l.transcript_id where t.interview_id = ${interviewId}
+        order by l.sequence`),
+    );
+    return [...rows].map((r) => r.role);
   } finally {
     await db.$client.end();
   }
@@ -336,12 +357,44 @@ for (const theme of themes) {
 
     // Scenario: Uploading a transcript reads it in the browser: the WEBVTT header, cue numbers and timings are gone.
     const chooser = page.waitForEvent('filechooser');
-    await panel(page).getByRole('button', { name: 'Upload transcript (.txt or .vtt)' }).click();
+    await panel(page).getByRole('button', { name: 'Upload transcript (.txt, .vtt or .docx)' }).click();
     await (await chooser).setFiles({ name: 'round-1.vtt', mimeType: 'text/vtt', buffer: Buffer.from(TRANSCRIPT) });
     await expect(box(page)).toHaveValue(TRANSCRIPT_TEXT);
     await expect(panel(page).getByText(`${TRANSCRIPT_TEXT.length} of 60,000 characters`)).toBeVisible();
+
+    // AIV-P2-099, Scenario: Upload a transcript and name the candidate's speaker, by keyboard. Light: no consent.
+    const speakers = panel(page).getByRole('radiogroup', { name: 'Who is the candidate in this transcript?' });
+    await expect(speakers.getByRole('radio')).toHaveCount(2);
+    const keep = panel(page).getByRole('button', { name: 'Keep and analyse the transcript' });
+    await expect(keep).toBeDisabled();
     await expectAccessible(page);
-    await analyseByKeyboard(page);
+    await speakers.getByRole('radio', { name: 'Lina Panel' }).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(speakers.getByRole('radio', { name: 'Daniel Novak' })).toBeChecked();
+    await page.keyboard.press('Tab');
+    await expect(keep).toBeFocused();
+    await page.keyboard.press('Enter');
+    if (theme === 'light') {
+      // Scenario: No consent, no transcript. The box still holds the text, to analyse as a pasted transcript.
+      await expect(panel(page).getByRole('alert')).toHaveText(
+        'The candidate did not agree to transcription. Notes only.',
+      );
+    } else {
+      // AIV-P2-101: kept, and analysed by line from where it is kept.
+      await expect(panel(page).getByText('Transcript kept by speaker. It is deleted after 30 days.')).toBeVisible();
+      await expect(panel(page).getByText('Analysing the summary…')).toBeVisible();
+    }
+    await expect(stored(interviewOf.get(theme) ?? '')).resolves.toEqual(
+      theme === 'light' ? [] : ['interviewer', 'candidate', 'interviewer'],
+    );
+    await expectAccessible(page);
+    if (theme === 'light') await analyseByKeyboard(page);
+    else {
+      await analyse();
+      await expect(proposals(page)).toBeVisible({ timeout: 15_000 });
+      // Scenario: A candidate answer fills the draft with a timed excerpt (here the interviewer's note at 00:12).
+      await expect(proposals(page).getByText('00:12 ·', { exact: false })).toBeVisible();
+    }
 
     // Scenario: Analysing a transcript proposes ratings and changes nothing.
     await expect(proposals(page).getByText('Retrieval and evaluation: Clearly shown')).toBeVisible();
@@ -390,7 +443,9 @@ for (const theme of themes) {
     ).toBeVisible();
     const retrieval = card(page, 'Retrieval and evaluation');
     await expect(retrieval.getByRole('radio', { name: 'Clearly shown' })).toBeChecked();
-    await expect(retrieval.getByLabel('What you saw or heard')).toHaveValue(`“${QUOTE}”`);
+    await expect(retrieval.getByLabel('What you saw or heard')).toHaveValue(
+      theme === 'light' ? `“${QUOTE}”` : `00:12 · “${QUOTE}”`,
+    );
     await expect(card(page, 'Cost and reliability').getByRole('radio', { checked: true })).toHaveCount(0);
     await expectAccessible(page);
     const filled = await rankedRow(page, theme);

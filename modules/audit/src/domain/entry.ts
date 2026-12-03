@@ -77,6 +77,20 @@ export const ACTIONS = [
   'evidence_request.quiet',
   // AIV-P1-042: the candidate asked, through the portal link, for what they sent to be deleted; counts, never contents.
   'evidence_request.submission_deleted',
+  // AIV-P2-099: the daily purge deleted a transcript's lines past retention; the transcript id and line count, never text.
+  'interview.transcript_purged',
+  // AIV-P2-003: the system stored an interview's guide; the round and the number of gaps, never a question.
+  'interview.guide_generated',
+  // AIV-P2-090: a recruiter sent the candidate's interview invitation for the slot; the interview id only.
+  'interview.invitation_sent',
+  // AIV-P2-090: the candidate asked, through the signed delete-data link in an email, for their data to be deleted.
+  'candidate.deletion_requested',
+  // AIV-P2-013: a pack shared with a client by link, the link opened by the client, or revoked; never the token.
+  // AIV-P2-014: the client sent their choices through the link. One migration for the batch (AIV-P2-013 to 015).
+  'pack.shared',
+  'pack.share_opened',
+  'pack.share_revoked',
+  'pack.client_responded',
   // AIV-P2-032: the hiring owner recorded a hire; the pack and job ids, the reason is the note.
   'hire.recorded',
   // AIV-P2-025: a workspace entered its own baseline for a metric; the metric key and the value, never the source text.

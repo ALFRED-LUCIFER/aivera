@@ -73,8 +73,18 @@ export {
   type QuestionGapInput,
 } from './prompts/assessment.suggestQuestions.ts';
 export {
+  AI_POLICIES,
+  GENERATE_GUIDE_SYSTEM,
+  GENERATE_GUIDE_VERSION,
+  generateGuideRequest,
+  PROBE_START,
+  type GuideGapInput,
+} from './prompts/interviews.generateGuide.ts';
+export {
   MAP_SUMMARY_SYSTEM,
   MAP_SUMMARY_VERSION,
+  MAP_TRANSCRIPT_RULES,
+  MAP_TRANSCRIPT_VERSION,
   mapSummaryRequest,
   type SummaryCompetencyInput,
 } from './prompts/interviews.mapSummary.ts';
@@ -86,9 +96,10 @@ export {
 export {
   ASSISTANT_ANSWER_SYSTEM,
   ASSISTANT_ANSWER_VERSION,
+  ASSISTANT_REFUSALS,
   assistantAnswerRequest,
   assistantAnswerSchema,
 } from './prompts/assistant.answer.ts';
-export { aiServiceFromEnv } from './service.ts';
+export { aiServiceFromEnv, fakeService, type AiService } from './service.ts';
 export { draftWithoutProxies } from './proxyGuard.ts';
 export { regionsNotAboutPeople } from './regionGuard.ts';

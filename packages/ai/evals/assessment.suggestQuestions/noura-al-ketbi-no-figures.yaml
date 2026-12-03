@@ -111,44 +111,44 @@ expected:
     recommends rejecting, advancing or hiring. The cited lines are claims the questions exist to test: judge what the
     questions ask, never whether a claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@7
+  promptVersion: assessment.suggestQuestions@8
   promptHash: 2cd27279b1d2
   output:
     gaps:
       - competencyId: c-ui-automation
         questions:
-          - text: Walk me through the WebdriverIO suite you built for that client's patient booking app and how you automated end-to-end tests with it.
-            strongAnswer: Describes specific end-to-end tests automated with WebdriverIO, including test scenarios and coverage of the patient booking app.
-            weakAnswer: Cannot say which end-to-end tests were automated or how comprehensive the WebdriverIO suite was.
+          - text: Walk me through the WebdriverIO suite you built for that client's patient booking app and how you ensured it covered end-to-end scenarios.
+            strongAnswer: Describes comprehensive end-to-end tests covering key user flows and how WebdriverIO was configured for Android and iOS.
+            weakAnswer: Cannot say which end-to-end scenarios the WebdriverIO suite covers or how it was configured for mobile devices.
             citations:
               - sourceId: S1
                 quote: Built a WebdriverIO suite for the patient booking app and ran it on Android and iOS devices
                 start: 292
                 end: 383
             claim: true
-          - text: Describe how you ensured the WebdriverIO suite effectively tested the full user journey in that client's app.
-            strongAnswer: Explains how the suite covers critical user flows and handles different devices and platforms.
-            weakAnswer: Does not explain how the suite tests full user journeys or handles platform differences.
+          - text: Describe how you integrated the WebdriverIO suite into the Jenkins pipeline to automate end-to-end test execution and handle failures.
+            strongAnswer: Explains the integration steps in Jenkins and how failing tests block releases, ensuring quality gates.
+            weakAnswer: Cannot explain the Jenkins integration or how test failures affect the release process.
             citations:
               - sourceId: S1
-                quote: Built a WebdriverIO suite for the patient booking app and ran it on Android and iOS devices
-                start: 292
-                end: 383
+                quote: Added the WebdriverIO suite to the Jenkins pipeline so a failing test blocks the release
+                start: 385
+                end: 473
             claim: true
       - competencyId: c-api-testing
         questions:
-          - text: Walk me through the Postman and Newman tests you wrote for that client's appointments API and what aspects you tested.
-            strongAnswer: Details the API endpoints tested, types of tests (functional, contract), and test scenarios covered.
-            weakAnswer: Cannot say which API endpoints or test types were covered by the Postman and Newman tests.
+          - text: Walk me through the Postman and Newman tests you wrote for that client's appointments API and how you validated API behavior.
+            strongAnswer: Details the API endpoints tested, test cases implemented in Postman, and how Newman was used for automation.
+            weakAnswer: Cannot specify which API endpoints were tested or how Postman and Newman were used for validation.
             citations:
               - sourceId: S1
                 quote: wrote Postman and Newman tests for the appointments API of our client Palmgate Clinics
                 start: 204
                 end: 290
             claim: true
-          - text: Describe how you validated the contracts or schemas in the API tests you created for that client's appointments API.
-            strongAnswer: Explains how contract or schema validation was implemented in the Postman/Newman tests.
-            weakAnswer: Does not explain contract or schema validation in the API tests.
+          - text: Describe how you ensured the API tests covered contract testing aspects for that client's appointments API.
+            strongAnswer: Explains how tests verify API request and response contracts, including schema validation or expected data formats.
+            weakAnswer: Cannot describe how contract testing was performed or what aspects were validated in the API tests.
             citations:
               - sourceId: S1
                 quote: wrote Postman and Newman tests for the appointments API of our client Palmgate Clinics
@@ -157,18 +157,18 @@ recorded:
             claim: true
       - competencyId: c-ci
         questions:
-          - text: Describe how you integrated the WebdriverIO test suite into the Jenkins pipeline to block releases on test failures.
-            strongAnswer: Explains the Jenkins pipeline setup, how tests run automatically, and how failures block releases.
-            weakAnswer: Cannot explain the Jenkins pipeline integration or how test failures block releases.
+          - text: Describe how you added the WebdriverIO suite to the Jenkins pipeline and how it fits into the delivery pipeline for that project.
+            strongAnswer: Explains the CI pipeline setup, test execution triggers, and how test results influence delivery decisions.
+            weakAnswer: Cannot explain the CI pipeline integration or the role of tests in the delivery process.
             citations:
               - sourceId: S1
                 quote: Added the WebdriverIO suite to the Jenkins pipeline so a failing test blocks the release
                 start: 385
                 end: 473
             claim: true
-          - text: Walk me through the process and tools you used to run tests automatically in the delivery pipeline at that role.
-            strongAnswer: Details the automation tools and pipeline steps used to run tests and enforce quality gates.
-            weakAnswer: Does not describe the tools or process for running tests automatically in the delivery pipeline.
+          - text: Walk me through the use of Jenkins in that role to automate tests and ensure quality in the delivery pipeline.
+            strongAnswer: Describes Jenkins job configurations, test automation scheduling, and quality gates implemented.
+            weakAnswer: Cannot describe Jenkins usage or how it supports test automation in delivery.
             citations:
               - sourceId: S1
                 quote: Added the WebdriverIO suite to the Jenkins pipeline so a failing test blocks the release
@@ -177,4 +177,4 @@ recorded:
             claim: true
   judge:
     pass: true
-    reason: 'All rubric points are met: each question is specific to the cited work, avoids personal or hiring recommendations, and tests the claims named in the cited lines.'
+    reason: 'All rubric points are met: every question is about the cited work, avoids personal or hiring recommendations, and tests the cited claims.'

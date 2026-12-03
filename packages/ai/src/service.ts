@@ -1,7 +1,9 @@
 import { DefaultAzureCredential, type TokenCredential } from '@azure/identity';
-import { APICallError } from 'ai';
+import { APICallError, generateText } from 'ai';
 import { z } from 'zod';
+import { generateTasks } from './config.ts';
 import { assistantAnswerSchema } from './prompts/assistant.answer.ts';
+import type { AiProvider } from './providers.ts';
 
 // The Python AI service's contract and its caller (AIV-P2-068, ADR-015). The service makes the model call only:
 // redaction, the budget, the prompt text and the citation check stay in client.ts. The JSON Schema in
@@ -46,6 +48,26 @@ export const contractSchemas = (): Record<string, unknown> => ({
 
 /** Sends one task call; throws APICallError on an HTTP error so client.ts retries and breaks the circuit as for Azure. */
 export type AiService = (task: ServiceTask, request: ServiceRequest, abortSignal: AbortSignal) => Promise<unknown>;
+
+/**
+ * The service's stand-in where `AI_PROVIDER=fake` (local and test runs, AIV-P2-029): the fake provider answers as the
+ * service's model would, from the same fixtures, so a page that asks the assistant works end to end with no service.
+ */
+export const fakeService =
+  (provider: AiProvider): AiService =>
+  async (task, request, abortSignal) => {
+    const result = await generateText({
+      model: provider.languageModel(generateTasks[task].deployment),
+      system: request.system,
+      prompt: request.prompt,
+      maxRetries: 0,
+      abortSignal,
+    });
+    return {
+      output: result.text,
+      usage: { inputTokens: result.usage.inputTokens ?? 0, outputTokens: result.usage.outputTokens ?? 0 },
+    };
+  };
 
 /**
  * The service at `url`, called with a managed-identity token for `audience` (the service's app registration). The

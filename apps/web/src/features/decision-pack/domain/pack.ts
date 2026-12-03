@@ -7,8 +7,14 @@ import {
   type DecisionValue,
   type MemberFacts,
   type MemberSummary,
+  CLIENT_CHOICES,
+  CLIENT_NAME_MAX,
+  FEEDBACK_MAX,
+  type ClientChoice,
+  type ShareSummary,
 } from '@credalent/decisions';
 import { z } from 'zod';
+import type { Accent } from '@/features/branding/domain/branding.ts';
 import type { NeedRow } from '@/features/evidence-profile/domain/needs.ts';
 import type { QuestionsView } from '@/features/evidence-profile/domain/questions.ts';
 import type { OverviewCompetency } from './overview.ts';
@@ -354,4 +360,118 @@ export type FactsView = {
   failed: boolean;
   pending: boolean;
   onSave: () => void;
+};
+
+/** The client shortlist page for a link's token (AIV-P2-013): the token is the only thing in the path. */
+export const sharePath = (token: string) => `/share/${token}`;
+
+/**
+ * What the client page shows, stored with the link when it is shared (AIV-P2-013): the preview the recruiter saw,
+ * prepared for the client by the name the recruiter gave, and the workspace's accent. The logo stays out: it is served
+ * to signed-in members only. Summaries and sources only, by construction (`PackPreview`), and the decisions module
+ * refuses any view carrying a file link or contact detail.
+ */
+export type ClientView = PackPreview & { accent: Accent };
+
+export const clientViewOf = (preview: PackPreview, clientName: string, accent: Accent): ClientView => ({
+  ...preview,
+  preparedFor: clientName,
+  accent,
+});
+
+/** The stored view as the page reads it: our own write at share time, so only its dates need reviving from JSON. */
+export function clientViewFrom(stored: Record<string, unknown>): ClientView {
+  const view = stored as unknown as ClientView;
+  return {
+    ...view,
+    preparedAt: new Date(view.preparedAt),
+    counts: { ...view.counts, asOf: new Date(view.counts.asOf) },
+  };
+}
+
+/** "Share with client": who it goes to; the view is built on the server from the pack, never sent by the browser. */
+export const shareInputSchema = z.strictObject({
+  jobId: z.uuid(),
+  packId: z.uuid(),
+  clientName: z.string().trim().min(1).max(CLIENT_NAME_MAX),
+  clientEmail: z.email().max(254),
+});
+
+/** `sent`: the email is queued. `linked`: sending is off here, so the link is returned once for the person to send. */
+export type ShareResult =
+  { status: 'sent' } | { status: 'linked'; url: string } | { status: 'error'; error: 'invalid' | 'rawData' | 'failed' };
+
+/** The pack's client links and what "Share with client" needs; null for a reader who may not share. */
+export type ClientLinks = {
+  links: ShareSummary[];
+  /** The workspace's `clientShareLinkDays` setting now, and when a link made now would expire. */
+  days: number;
+  expiresAt: Date;
+  /** Whether email leaves here (OUTBOUND); off, the link is shown once to copy. */
+  outbound: boolean;
+  /** The member sharing and their workspace, as the email names them. */
+  sender: string;
+  workspace: string;
+};
+
+/** "Share with client" and "Revoke link" as the pack page draws them. */
+export type ShareView = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  clientName: string;
+  onClientNameChange: (value: string) => void;
+  clientEmail: string;
+  onClientEmailChange: (value: string) => void;
+  /** Field errors once a confirm was tried. */
+  errors: { clientName?: true; clientEmail?: true };
+  /** The pack carries a contact detail or a file link in a quote, so it cannot be shared. */
+  rawData: boolean;
+  /** Resolves false with a field error; rejects when nothing was sent. */
+  onConfirm: () => Promise<boolean>;
+  /** The link to copy once, when sending is off here. */
+  linked: { url: string; client: string } | null;
+  onDismissLinked: () => void;
+  revoking: string | null;
+  revokeFailed: boolean;
+  onRevoke: (shareId: string) => void;
+};
+
+/** The client's choice per candidate on the shortlist (AIV-P2-014): what they said; the recruiter decides. */
+export const CLIENT_CHOICE_VALUES = CLIENT_CHOICES;
+
+/** "Send decisions to the recruiter": a choice for every candidate, each with optional feedback. */
+export const clientDecisionsSchema = z.strictObject({
+  token: z.string().min(1).max(64),
+  responses: z
+    .array(
+      z.strictObject({
+        candidateId: z.uuid(),
+        choice: z.enum(CLIENT_CHOICES),
+        feedback: z.string().trim().max(FEEDBACK_MAX).optional(),
+      }),
+    )
+    .max(50),
+});
+
+/** What sending did, as the page shows it. */
+export type ClientDecisionsResult =
+  | { status: 'sent'; respondedAt: Date }
+  | { status: 'incomplete'; missing: string[] }
+  | { status: 'already_sent' | 'gone' | 'limited' | 'failed' };
+
+/** The client's choices as the shortlist draws them; read-only once sent. */
+export type ClientChoicesView = {
+  choices: Record<string, ClientChoice | undefined>;
+  feedback: Record<string, string>;
+  onChoose: (candidateId: string, choice: ClientChoice) => void;
+  onFeedback: (candidateId: string, text: string) => void;
+  /** Candidates a send found with no choice. */
+  missing: string[];
+  /** When the client sent them; null until then. */
+  sentAt: Date | null;
+  /** Just sent from this page, for the confirmation. */
+  justSent: boolean;
+  pending: boolean;
+  error: 'already_sent' | 'gone' | 'limited' | 'failed' | null;
+  onSend: () => void;
 };

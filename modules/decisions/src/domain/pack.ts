@@ -105,6 +105,8 @@ const MESSAGES = {
   decisions_incomplete: 'Record one decision for every candidate in the pack.',
   not_synthetic: 'Only a synthetic workspace can be purged.',
   not_a_member: 'This candidate is not in the decision pack.',
+  share_not_found: 'Client link not found',
+  raw_data_in_view: 'A client view may not carry a file link or a contact detail.',
   not_advanced: 'Only a candidate advanced on this pack can be recorded as hired.',
   hire_recorded: 'A hire is already recorded on this job.',
 } as const;

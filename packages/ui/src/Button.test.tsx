@@ -35,6 +35,14 @@ describe('Button', () => {
   });
 
   // SAFETY: mutation check: touch h-11 -> h-10 -> the touch row failed
+  it('wrap grows with its text from 44px, never a fixed height (AIV-P2-029)', () => {
+    render(<Button size="wrap">Why is the first candidate ranked above the second?</Button>);
+    const classes = classesOf(screen.getByRole('button'));
+    expect(classes).toContain('min-h-11');
+    expect(classes).toContain('whitespace-normal');
+    expect(classes.filter((c) => /^h-\d/.test(c))).toEqual([]);
+  });
+
   describe('Scenario Outline: Control heights follow the size scale', () => {
     it.each<[ButtonSize, number]>([
       ['compact', 36],

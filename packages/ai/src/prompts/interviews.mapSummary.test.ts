@@ -148,6 +148,19 @@ describe('interviews.mapSummary schema', () => {
     expect(parsed.success ? [] : schemaRules(parsed.error.issues)).toEqual(['findings.0:question_quoted']);
   });
 
+  // AIV-P2-101 part B: a stored transcript's question is dropped by its line's role in the interviews module
+  // (transcriptVerdict), so only that finding fills nothing and the rest of the answer is kept.
+  it('a stored transcript (mapSummary@7) does not reject the answer for a question; a pasted one (@6) still does', () => {
+    const sources = [{ id: 'S1', kind: 'interview' as const, text: TRANSCRIPT }];
+    const [stored, pasted] = [mapSummaryRequest(COMPETENCIES, sources, true), mapSummaryRequest(COMPETENCIES, sources)];
+    const quoted = { findings: [finding({ citations: [{ sourceId: 'S1', quote: 'owned the cost dashboards' }] })] };
+    expect(stored).toMatchObject({ promptVersion: 'interviews.mapSummary@7' });
+    expect(stored.system).toContain('L12 [14:17] [CANDIDATE]');
+    expect(stored.schema.safeParse(quoted).success).toBe(true);
+    expect(pasted).toMatchObject({ promptVersion: 'interviews.mapSummary@6' });
+    expect(pasted.schema.safeParse(quoted).success).toBe(false);
+  });
+
   it.each([
     'I built the set from real support tickets and graded every answer with two reviewers',
     'walked through the 200-question evaluation set he built',

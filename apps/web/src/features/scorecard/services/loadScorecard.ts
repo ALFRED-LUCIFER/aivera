@@ -10,7 +10,7 @@ import { getFiles } from '@/server/files';
 import { getInterviews } from '@/server/interviews';
 import { getApprovedRubricReads } from '@/server/jobs';
 import { inActiveWorkspace } from '@/server/workspace';
-import { shownQuestions, startingDraft, type ScorecardData } from '../domain/scorecard.ts';
+import { questionSet, shownQuestions, startingDraft, type ScorecardData } from '../domain/scorecard.ts';
 
 /**
  * Whether the member may see the interview, by the interviews contract (`getInterview`): false for a malformed id too.
@@ -55,19 +55,30 @@ export async function loadScorecard(interviewId: string): Promise<ScorecardData 
     const cards = new Map(
       evidenceCards(assessed?.competencies ?? [], names, evidence, opensFiles).map((c) => [c.competencyId, c]),
     );
-    // The stored set only (`getSuggestedQuestions` calls no model); questions are asked for on the evidence profile.
-    const stored = assessed && (await getAssessment().getSuggestedQuestions(ctx, candidateId, jobId));
+    // Stored reads only: the guide the worker wrote (AIV-P2-003), else the suggested questions, which are asked for on
+    // the evidence profile. Neither calls a model.
+    const guide = await getInterviews().getGuide(ctx, interviewId);
+    const stored = assessed && questionSet(guide, await getAssessment().getSuggestedQuestions(ctx, candidateId, jobId));
     const view = stored && questionsView(stored, names, evidence);
     const questions = shownQuestions(assessed !== null, view);
+    const guideGaps = new Map(guide?.status === 'ready' ? guide.gaps.map((g) => [g.competencyId, g]) : []);
     const competencies = interview.competencyIds.flatMap((id) => {
       const competency = rubric.find((c) => c.id === id);
       if (!competency) return [];
+      const task = guideGaps.get(id)?.liveTask ?? null;
       return {
         competencyId: id,
         name: competency.name,
         weightPercent: competency.weightPercent,
         evidence: cards.get(id) ?? null,
         questions: questions.get(id) ?? [],
+        description: guideGaps.get(id)?.description ?? null,
+        liveTask: task && {
+          scenario: task.scenario,
+          minutes: task.minutes,
+          aiPolicy: task.aiPolicy,
+          quotes: task.citations.map((c) => c.quote),
+        },
       };
     });
     return {
@@ -91,6 +102,7 @@ export async function loadScorecard(interviewId: string): Promise<ScorecardData 
       submitted: interview.status === 'completed',
       assessed: assessed && { at: assessed.assessedAt.toISOString(), backedScore: assessed.backedScore },
       competencies,
+      guide: guide && { status: guide.status, gaps: guide.gaps.length },
       canEdit,
       draft: startingDraft(competencies, scorecard.draft),
     };

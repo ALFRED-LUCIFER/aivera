@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@credalent/i18n/react';
-import { lowersEvidence, SUMMARY_MAX_CHARS } from '@credalent/interviews';
+import { clock, lowersEvidence, SUMMARY_MAX_CHARS, TRANSCRIPT_RETENTION_DAYS } from '@credalent/interviews';
 import {
   Button,
   Card,
@@ -10,6 +10,7 @@ import {
   FilePicker,
   Label,
   PreviewBanner,
+  RadioGroup,
   SuccessBanner,
   Textarea,
 } from '@credalent/ui';
@@ -35,8 +36,11 @@ import type { SummaryErrorKey, SummaryPanel, SummaryProposal } from '../domain/s
 //   "Unusual content in this summary" are the ticket's states;
 // - "Helpful", "Not helpful" and "Correct…" under each covered proposal (AiFeedback, AIV-P1-126), for members other
 //   than interviewers: awaiting the owner's or designer's approval.
-// shortcut: a .docx transcript is not read (Teams, Zoom and Meet all export .vtt or .txt); add it if pilot
-// interviewers ask, with a parser on the server.
+// - AIV-P2-099: "Who is the candidate in this transcript?" (the shared RadioGroup) and "Keep the transcript" (a default
+//   button) show under the upload once a timed transcript with speakers is read; the ticket names no artboard for it;
+// - AIV-P2-101: a stored transcript's excerpt starts with its time ("14:17 ·"), and a finding dropped by its line's role
+//   reads "Answer led by the interviewer · not counted" or "Unclear in the transcript"; "To verify", "Check against the
+//   CV" and "Request evidence" on an unclear finding are not built yet (issue #756).
 
 export type MeetingSummaryView = {
   panel: SummaryPanel;
@@ -47,6 +51,13 @@ export type MeetingSummaryView = {
   rated: ReadonlySet<string>;
   onText: (text: string) => void;
   onFile: (file: File) => void;
+  /** The uploaded transcript's speaker labels (AIV-P2-099); empty with none waiting. */
+  speakers: string[];
+  candidate: string | null;
+  /** The transcript was kept by speaker. */
+  kept: boolean;
+  onCandidate: (speaker: string) => void;
+  onKeep: () => void;
   onAnalyse: () => void;
   onInclude: (competencyId: string, on: boolean) => void;
   onFill: () => Promise<void>;
@@ -82,6 +93,9 @@ export function MeetingSummary({ view }: { view: MeetingSummaryView }) {
         <SuccessBanner>
           {status === 'filled' || status === 'applied' ? t(`interviewSummary.${status}`) : undefined}
         </SuccessBanner>
+        <SuccessBanner>
+          {view.kept ? t('interviewSummary.kept', { days: TRANSCRIPT_RETENTION_DAYS }) : undefined}
+        </SuccessBanner>
         {summary?.unusual && status !== 'failed' && status !== 'refused' && (
           <p className="text-meta font-semibold text-text">{t('interviewSummary.unusual')}</p>
         )}
@@ -108,10 +122,31 @@ function SummaryBox({ view }: { view: MeetingSummaryView }) {
       <FilePicker
         label={t('interviewSummary.upload')}
         hint={t('interviewSummary.uploadHint')}
-        accept=".txt,.vtt,text/plain,text/vtt"
+        accept=".txt,.vtt,.docx,text/plain,text/vtt,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         disabled={view.busy}
         onSelect={([file]) => file && view.onFile(file)}
       />
+      {view.speakers.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <RadioGroup
+            legend={t('interviewSummary.whoIsCandidate')}
+            name="transcript-candidate"
+            options={view.speakers.map((speaker) => ({ value: speaker, label: speaker }))}
+            value={view.candidate ?? ''}
+            onValueChange={view.onCandidate}
+            disabled={view.busy}
+            aria-describedby="transcript-keep-note"
+          />
+          <p id="transcript-keep-note" className="text-meta text-text-2">
+            {t('interviewSummary.keepNote', { days: TRANSCRIPT_RETENTION_DAYS })}
+          </p>
+          <div>
+            <Button disabled={view.busy || !view.candidate} onClick={view.onKeep}>
+              {t('interviewSummary.keep')}
+            </Button>
+          </div>
+        </div>
+      )}
       <Label htmlFor="meeting-summary-text">{t('interviewSummary.label')}</Label>
       <Textarea
         id="meeting-summary-text"
@@ -173,8 +208,9 @@ function Proposals({ view, proposals }: { view: MeetingSummaryView; proposals: S
 
 function Proposal({ view, proposal }: { view: MeetingSummaryView; proposal: SummaryProposal }) {
   const t = useTranslations();
-  const { competencyId, name, finding, excerpt } = proposal;
-  if (finding === 'not_mentioned' || !excerpt) return <span>{t('interviewSummary.notCovered', { name })}</span>;
+  const { competencyId, name, finding, excerpt, atMs, note } = proposal;
+  if (finding === 'not_mentioned' || !excerpt)
+    return <span>{t(note ? `interviewSummary.notes.${note}` : 'interviewSummary.notCovered', { name })}</span>;
   const lowers = lowersEvidence(finding);
   const rated = view.rated.has(competencyId);
   const noteId = `summary-note-${competencyId}`;
@@ -185,6 +221,7 @@ function Proposal({ view, proposal }: { view: MeetingSummaryView; proposal: Summ
         {t('interviewSummary.rating', { name, rating: t(`scorecard.ratings.${finding}`) })}
       </span>
       <q className="text-body text-text">
+        {atMs !== null && <span className="tabular-nums">{`${clock(atMs)} · `}</span>}
         <EvidenceHighlight
           text={excerpt}
           citations={[{ start: 0, end: excerpt.length, sourceId: competencyId }]}

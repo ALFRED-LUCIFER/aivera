@@ -1,0 +1,45 @@
+# AIV-P2-031: Which job is most at risk, and why?
+id: 'desk-most-at-risk'
+people: []
+input:
+  question: 'Which job is most at risk, and why?'
+sources:
+  - id: 'S1'
+    kind: 'document'
+    text: 'Senior AI Engineer: stage round 1, rubric approved, evidence coverage 62%.'
+  - id: 'S2'
+    kind: 'document'
+    text: 'Staff Backend Engineer: stage collecting evidence, rubric approved, evidence coverage 31%.'
+  - id: 'S3'
+    kind: 'document'
+    text: 'Senior Product Designer: stage defining rubric, rubric in review, evidence coverage not yet available.'
+  - id: 'S4'
+    kind: 'document'
+    text: 'QA Automation Engineer: stage decision, rubric approved, evidence coverage 78%.'
+  - id: 'S5'
+    kind: 'document'
+    text: 'Data Platform Engineer: stage collecting evidence, rubric approved, evidence coverage 12%.'
+expected:
+  match:
+    refusal: null
+    action: null
+    statements[*].claim:
+      - false
+      - false
+recorded:
+  promptVersion: 'assistant.answer@2'
+  promptHash: '1bf8cd357a96'
+  output:
+    statements:
+      - text: 'Data Platform Engineer has the least evidence, 12% coverage.'
+        citations:
+          - sourceId: 'S5'
+            quote: 'Data Platform Engineer: stage collecting evidence, rubric approved, evidence coverage 12%.'
+        claim: false
+      - text: 'Senior Product Designer still has its rubric in review.'
+        citations:
+          - sourceId: 'S3'
+            quote: 'Senior Product Designer: stage defining rubric, rubric in review'
+        claim: false
+    refusal: null
+    action: null

@@ -37,6 +37,7 @@ const row = (over: Partial<InterviewRow>): InterviewRow => ({
   dueDays: null,
   competencies: ['Retrieval and evaluation', 'Cost and reliability'],
   nextRound: null,
+  guide: null,
   meetingUrl: null,
   meetingTool: null,
   applicationId: 'a1',
@@ -140,6 +141,20 @@ describe('Row action by status', () => {
     show(ready());
     expect(cellsOf('Karim Nasser').at(-1)).toBe('No guide yet');
     expect(screen.queryByText('Guide ready')).toBeNull();
+  });
+
+  it('Scenario: the Interviews list shows "Guide ready" once the guide is stored (AIV-P2-003)', () => {
+    show(ready({ rows: [daniel, { ...karim, guide: 'ready' }, anjali] }));
+    const link = screen.getByRole('link', { name: 'Open the interview guide for Karim Nasser' });
+    expect(link.textContent).toBe('Guide ready');
+    expect(link.getAttribute('href')).toBe('/app/interviews/i2');
+  });
+
+  it('a guide that could not be generated says so and opens the scorecard', () => {
+    show(ready({ rows: [{ ...karim, guide: 'failed' }] }));
+    expect(screen.getByRole('link', { name: /Guide could not be generated for Karim Nasser/ }).textContent).toBe(
+      'Guide could not be generated',
+    );
   });
 
   it("no time yet on another member's interview, and completed: no action", () => {

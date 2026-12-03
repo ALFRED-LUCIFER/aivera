@@ -72,11 +72,9 @@ describe('evidence-request template', () => {
     expect(text.split('\n')[0]).toBe('Practice data: nothing here is a real person');
   });
 
-  it('leaves out the delete-data link until it exists (AIV-P2-090)', async () => {
+  it('refuses an evidence request without its signed delete-data link (AIV-P2-090)', () => {
     const { deleteUrl: _none, ...withoutDelete } = data;
-    const { html, text } = await renderEmail('evidence-request', withoutDelete, ctx(false));
-    expect(html).not.toContain('Ask us to delete your data');
-    expect(text).not.toContain('Ask us to delete your data');
+    expect(evidenceRequestData.safeParse(withoutDelete).success).toBe(false);
   });
 });
 

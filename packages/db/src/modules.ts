@@ -34,6 +34,7 @@ export const MODULES: MigratableModule[] = [
   'files',
   'interviews',
   'decisions',
+  'assistant',
   'insights',
 ]
   .map(moduleAt)

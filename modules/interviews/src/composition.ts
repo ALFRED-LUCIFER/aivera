@@ -12,13 +12,16 @@ import {
   UncitedOutput,
   type AiClient,
 } from '@credalent/ai';
-import type { Tx } from '@credalent/db';
+import type { AuditContract } from '@credalent/audit';
+import type { Db, Tx } from '@credalent/db';
 import type { Handler, Scheduler } from '@credalent/db/consumer';
 import { enqueue, newEnvelope } from '@credalent/db/outbox';
+import { withWorkspace } from '@credalent/db/with-workspace';
 import { uuidv7 } from '@credalent/db/uuidv7';
 import type { ApprovedRubricReads, JobsContract } from '@credalent/jobs';
 import { log } from '@credalent/observability';
 import { grantsCover, JOB_SCOPED_ROLES, type WorkspacesContract } from '@credalent/workspaces';
+import { generateGuide, guideUseCases, type GuidePorts } from './application/guide.ts';
 import { interviewUseCases, type Ports } from './application/interviews.ts';
 import {
   analyseSummary,
@@ -28,15 +31,18 @@ import {
   type SummaryPorts,
 } from './application/summary.ts';
 import { submitUseCases, type SubmitPorts } from './application/submit.ts';
+import { purgeTranscripts, transcriptUseCases } from './application/transcripts.ts';
 import {
   InterviewCompletedV1,
   InterviewScheduledV1,
   MeetingSummarySubmittedV1,
   type InterviewsContract,
 } from './contracts/index.ts';
+import { guideStore } from './infrastructure/guideRepository.ts';
 import { interviewStore } from './infrastructure/repository.ts';
 import { inbox, outbox } from './infrastructure/schema.ts';
 import { summaryStore } from './infrastructure/summaryRepository.ts';
+import { transcriptStore } from './infrastructure/transcriptRepository.ts';
 
 // shortcut: the summary analysis shares the `assessment` queue, which every environment already has and consumes, so
 // the pilot needs no infrastructure change; give interviews its own queue (infra/modules/messaging.bicep) with the
@@ -98,8 +104,11 @@ export function createInterviews(
     newId: () => uuidv7(),
     now,
   };
+  const interviewReads = interviewUseCases(ports);
   return {
-    ...interviewUseCases(ports),
+    ...interviewReads,
+    ...transcriptUseCases({ ...ports, transcriptsFor: transcriptStore }),
+    ...guideUseCases({ ...ports, guidesFor: guideStore }, interviewReads),
     ...(decisions?.suggestedQuestions
       ? submitUseCases({
           ...ports,
@@ -120,6 +129,7 @@ export function createInterviews(
           ...ports,
           ...decisions,
           summariesFor: summaryStore,
+          transcriptsFor: transcriptStore,
           rubric: approvedRubric,
           unusualSpans,
           publishSubmitted: (tx, summary) =>
@@ -133,12 +143,50 @@ export function createInterviews(
       : {
           previewScorecardRatings: notWired,
           submitMeetingSummary: notWired,
+          submitTranscriptSummary: notWired,
           getMeetingSummary: notWired,
           fillScorecardFromSummary: notWired,
           declineSummaryProposals: notWired,
           proposalSubject: notWired,
         }),
   };
+}
+
+/**
+ * The worker's job `interviews.guide.generate` (AIV-P2-003), on `SUMMARY_QUEUE`: after `InterviewScheduled.v1` it asks
+ * the assessment's guide drafter (`createGuideDrafter` in `@credalent/assessment/composition`, wired by the worker) for
+ * the interview's guide and stores it once, in the envelope's workspace transaction, once per message id
+ * (`interviews.inbox`). `audit` records a ready guide as the system.
+ */
+export function createGuideHandlers(config: {
+  draftGuide: GuidePorts['draftGuide'];
+  audit: Pick<AuditContract, 'record'>;
+  now?: () => Date;
+}): Handler<unknown>[] {
+  const ports: GuidePorts = {
+    storeFor: interviewStore,
+    guidesFor: guideStore,
+    draftGuide: config.draftGuide,
+    now: config.now ?? (() => new Date()),
+    auditGuide: (tx, workspaceId, { interviewId, round, gaps, note }) =>
+      config.audit.record(
+        { tx, workspaceId, actor: { type: 'system' } },
+        {
+          action: 'interview.guide_generated',
+          subject: { type: 'interview', id: interviewId },
+          note,
+          after: { round, gaps },
+        },
+      ),
+  };
+  return [
+    {
+      event: InterviewScheduledV1,
+      inbox,
+      consumer: 'interviews.guide.generate',
+      handle: (tx, { interviewId }, envelope) => generateGuide(ports, tx, envelope.workspaceId, interviewId),
+    } satisfies Handler<{ interviewId: string; applicationId: string }>,
+  ];
 }
 
 // The answers a redelivery cannot change, and a model that stayed unavailable through the client's own retries: the
@@ -164,14 +212,15 @@ export function createSummaryHandlers(config: {
   const ports: AnalysisPorts = {
     storeFor: interviewStore,
     summariesFor: summaryStore,
+    transcriptsFor: transcriptStore,
     rubric: config.approvedRubric,
     unusualSpans,
     identifiersOf: config.identifiersOf,
     memberName: config.memberName,
     now,
-    async mapSummary({ workspaceId, competencies, text, identifiers }) {
+    async mapSummary({ workspaceId, competencies, text, transcript, identifiers }) {
       if (!config.ai) return 'failed';
-      const request = mapSummaryRequest(competencies, [{ id: 'summary', kind: 'interview', text }]);
+      const request = mapSummaryRequest(competencies, [{ id: 'summary', kind: 'interview', text }], transcript);
       try {
         const answer = await config.ai.generateStructured({ ...request, workspaceId, identifiers });
         return { promptVersion: request.promptVersion, answer };
@@ -201,6 +250,40 @@ export function createSummaryHandlers(config: {
       handle: (tx, { summaryId }, envelope) => analyseSummary(ports, tx, envelope.workspaceId, summaryId),
     } satisfies Handler<{ summaryId: string; interviewId: string }>,
   ];
+}
+
+/**
+ * The worker's daily purge of transcript lines past retention (AIV-P2-099): every workspace in its own transaction under
+ * its RLS, each purged transcript audited `interview.transcript_purged` (system actor, transcript id, line count) last.
+ * Idempotent. Returns counts only.
+ */
+export function createTranscriptPurgeJob(config: {
+  db: Db;
+  audit: Pick<AuditContract, 'record'>;
+  /** Every workspace's opaque id, suspended ones included: retention runs whatever the workspace's state. */
+  workspaceIds(): Promise<string[]>;
+  now?: () => Date;
+}): () => Promise<{ workspaces: number; transcripts: number }> {
+  const ports = {
+    transcriptsFor: transcriptStore,
+    now: config.now ?? (() => new Date()),
+    audit: (tx: Tx, workspaceId: string, entry: { transcriptId: string; lines: number }) =>
+      config.audit.record(
+        { tx, workspaceId, actor: { type: 'system' } },
+        {
+          action: 'interview.transcript_purged',
+          subject: { type: 'transcript', id: entry.transcriptId },
+          after: { lines: entry.lines },
+        },
+      ),
+  };
+  return async () => {
+    const ids = await config.workspaceIds();
+    let transcripts = 0;
+    for (const workspaceId of ids)
+      transcripts += await withWorkspace(config.db, workspaceId, (tx) => purgeTranscripts(ports, tx, workspaceId));
+    return { workspaces: ids.length, transcripts };
+  };
 }
 
 /**

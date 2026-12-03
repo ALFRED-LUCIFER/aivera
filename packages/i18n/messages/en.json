@@ -1784,6 +1784,7 @@
       "note": "Note:",
       "reasonInvited": "You are receiving this because a member of this workspace invited you.",
       "reasonMember": "You are receiving this because you are a member of this workspace.",
+      "reasonClient": "You are receiving this because a recruiter shared a shortlist with you.",
       "reasonCreator": "You are receiving this because you created this workspace on Credalent.",
       "sentByOperator": "Sent by {sender}, Credalent"
     },
@@ -1804,6 +1805,33 @@
       "original": "The original request",
       "more": "You will get one more reminder at most. Replies go to {name}.",
       "last": "This is the last reminder. Replies go to {name}."
+    },
+    "interviewInvitation": {
+      "subject": "An update on your application: {jobTitle}",
+      "preheader": "Your interview time for {jobTitle}, and who you will meet.",
+      "heading": "Through to Round {round}",
+      "greeting": "Dear {name},",
+      "greetingUnnamed": "Hello,",
+      "intro": "Good news about your application for {jobTitle}. The hiring team would like to meet you in Round {round}.",
+      "round": "Round",
+      "roundNumber": "Round {n}",
+      "with": "With",
+      "when": "When",
+      "whenValue": "{at, date, ::EEEE} {at, date, ::dMMMMyyyy}, {at, time, ::HHmm} Gulf time",
+      "length": "Length",
+      "lengthValue": "About {minutes} minutes",
+      "expect": "Expect questions on {list}.",
+      "reply": "<hl>Reply to this email</hl> if this time does not suit you."
+    },
+    "interviewScheduled": {
+      "subject": "Round {round} interview: {jobTitle}, {at, date, ::dMMMyyyy}, {at, time, ::HHmm} Gulf time",
+      "preheader": "The calendar file is attached. The scorecard opens after you sign in.",
+      "heading": "You are interviewing for {jobTitle}",
+      "intro": "{sender} at {workspace} booked you for this interview. The calendar file is attached: open it to add the interview to your calendar.",
+      "callout": "The candidate's details are on the scorecard page, after you sign in.",
+      "button": "Open the scorecard",
+      "calendarSummary": "Round {round} interview · {jobTitle}",
+      "calendarDescription": "Open the scorecard: {link}"
     },
     "memberInvitation": {
       "subject": "You are invited to {workspace} on Credalent",
@@ -1864,6 +1892,27 @@
       "quoted": "“{note}”",
       "callout": "{inForce, select, yes {The previously approved version still applies.} other {Nothing is assessed until a version is approved.}}",
       "button": "Open the scoring guide"
+    },
+    "packShared": {
+      "subject": "Shortlist ready for your decision: {jobTitle}",
+      "preheader": "{count, plural, one {# candidate} other {# candidates}}, with what is proven and what still needs testing.",
+      "status": "Decision needed",
+      "detail": "Shortlist",
+      "heading": "The shortlist is ready for your decision",
+      "intro": "{sender} at {workspace} prepared a shortlist of {count} for {jobTitle}. Open it to choose who to interview.",
+      "body": "For each candidate you will see what their work proves against the {competencies, plural, =0 {competencies} one {# competency} other {# competencies}}, and what still rests on their word.",
+      "expires": "<hl>The link works until {expiresAt, date, ::d MMM yyyy}.</hl> Ask the recruiter for a new one after that.",
+      "callout": "Credalent recommends. You decide. No candidate is contacted from the shortlist page.",
+      "button": "Open the shortlist"
+    },
+    "clientResponded": {
+      "subject": "Client decisions received: {jobTitle}",
+      "preheader": "{client} sent their choices on the shortlist. Nothing changes for a candidate until you record a decision.",
+      "status": "Client decisions received",
+      "heading": "The client sent their decisions on the {jobTitle} shortlist",
+      "body": "{client} chose who to interview, hold or pass on the {jobTitle} shortlist, with any feedback for you. Open the pack to see them next to each candidate and arrange the next round.",
+      "callout": "The client's choice informs. No candidate's stage changes until a decision is recorded in the pack.",
+      "button": "Open the pack"
     },
     "workspaceApproved": {
       "subject": "Your Credalent workspace is approved",
@@ -2003,7 +2052,13 @@
     "loading": "Loading what is waiting…",
     "error": "We could not load your desk. Try again.",
     "retry": "Try again",
-    "addJob": "Add a job"
+    "addJob": "Add a job",
+    "clientDecisions": "Client decisions received",
+    "clientDecisionsFor": "Client decisions received: {job}",
+    "clientDecisionsFrom": "From {client}",
+    "openPack": "Open the {job} decision pack",
+    "clientWaiting": "Client to respond",
+    "clientWaitingFor": "{job} shortlist. Waiting for {client}."
   },
   "files": {
     "upload": "Upload a file",
@@ -2183,7 +2238,7 @@
     "list": "Decision packs",
     "loading": "Loading the decision pack…",
     "error": "We could not load the decision pack. Try again.",
-    "openPreview": "Preview as the hiring owner sees it",
+    "openPreview": "Preview the client view",
     "empty": "A decision pack holds the candidates you put forward, with their scores and sources, for the hiring owner to decide on. This pack has no candidates yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
     "none": "A decision pack holds the candidates you put forward, with their scores and sources, for the hiring owner to decide on. This job has no decision pack yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
     "toRanking": "Go to ranking",
@@ -2261,7 +2316,9 @@
       "poweredBy": "Powered by Credalent",
       "sharedOn": "Shared {date, date, ::d MMM yyyy} · Confidential",
       "notShared": "Not shared yet. The link and how long it works are set when you share.",
-      "expires": "Link works until {date, date, ::d MMM yyyy}, for you only"
+      "expires": "Link works until {date, date, ::d MMM yyyy}, for you only",
+      "badge": "Preview",
+      "rawFiles": "You see summaries and sources, not candidates' raw files."
     },
     "record": {
       "title": "Record the decision",
@@ -2392,6 +2449,49 @@
       "none": "Nobody is proven at the level needed on any competency yet.",
       "closest": "Nobody is proven at the level needed on any competency yet. {name} comes closest on {list}.",
       "metLine": "{name} is proven at the level needed on {count} of {total}: {list}."
+    },
+    "share": {
+      "open": "Share with client",
+      "title": "Preview: share with the client",
+      "clientName": "Client name",
+      "clientNameHint": "How the link and email greet them, for example CPO, Payments.",
+      "clientEmail": "Client email",
+      "nameRequired": "Enter the client's name.",
+      "emailInvalid": "Enter a valid email address.",
+      "expiry": "The link works for {days, plural, one {# day} other {# days}}, until {date, date, ::d MMM yyyy}. Change this in Settings.",
+      "emailPreview": "Email to the client",
+      "notSent": "Not sent yet",
+      "subject": "Subject:",
+      "consequence": "{client} gets one email with the link, with replies to you. They see summaries and sources, not candidates' raw files or contact details.",
+      "consequenceLink": "Sending email is off here: you get the link to send to {client} yourself. They see summaries and sources, not candidates' raw files or contact details.",
+      "send": "Send link",
+      "createLink": "Create link",
+      "sending": "Sending…",
+      "cancel": "Cancel",
+      "close": "Close",
+      "footer": "Nothing changes until you confirm.",
+      "failed": "That did not go through. Nothing was sent.",
+      "linked": "Link created for {client}. Copy it and send it yourself: it is shown only now.",
+      "copy": "Link to send",
+      "copied": "Link copied",
+      "links": "Client links",
+      "none": "Not shared with a client yet.",
+      "state": {
+        "active": "Active",
+        "expired": "Expired",
+        "revoked": "Revoked"
+      },
+      "sharedWith": "{client} · shared {date, date, ::d MMM yyyy}",
+      "until": "Works until {date, date, ::d MMM yyyy}",
+      "opened": "Last opened {date, date, ::d MMM yyyy}",
+      "notOpened": "Not opened yet",
+      "revoke": "Revoke link",
+      "revokeFor": "Revoke link for {client}",
+      "revokeFailed": "The link was not revoked. Try again.",
+      "rawData": "This pack quotes a contact detail or a file link, so it cannot be shared. Nothing was sent.",
+      "clientSaid": "Client said: {choice, select, interview {Interview} hold {Hold} other {Pass}}",
+      "clientSaidBy": "{client}, {date, date, ::d MMM yyyy}",
+      "responded": "Responded {date, date, ::d MMM yyyy}"
     },
     "hire": {
       "title": "Record the hire",
@@ -2736,6 +2836,8 @@
   },
   "suggestedQuestions": {
     "title": "Interview questions",
+    "probes": "To check in interview, from the interview guide",
+    "probeLine": "{name}: {text}",
     "intro": "Competencies whose evidence is below the job's need or rests on a claim. The questions are suggestions for the person who interviews: they change no score, stage or rank.",
     "suggest": "Suggest interview questions",
     "suggestAgain": "Suggest again",
@@ -2778,6 +2880,10 @@
     "start": "Start interview",
     "startFor": "Start interview with {name}",
     "noGuide": "No guide yet",
+    "guideReady": "Guide ready",
+    "guideReadyFor": "Open the interview guide for {name}",
+    "guideFailed": "Guide could not be generated",
+    "guideFailedFor": "Guide could not be generated for {name}. Open the scorecard",
     "summary": "{count, plural, one {# interview} other {# interviews}} completed with {people, plural, one {# person} other {# people}} across {jobs, plural, one {# job} other {# jobs}} so far.",
     "observed": "Observed",
     "empty": "No interviews yet. To choose candidates for interview, open a job’s ranking, tick them and choose “Choose for interview”.",
@@ -2818,6 +2924,7 @@
       "date": "Date",
       "time": "Time ({timeZone})",
       "noContact": "Nobody is contacted. The candidate and the interviewer are not emailed from here yet.",
+      "noContactYet": "The interviewer gets the scorecard link and a calendar file. You can send the candidate an invitation next.",
       "save": "Schedule",
       "saving": "Scheduling…",
       "cancel": "Cancel",
@@ -2833,7 +2940,11 @@
       },
       "clash": "The interviewer already has an interview at this time ({at, date, ::dMMM}, {at, time, ::HHmm}).",
       "keep": "Keep this time",
-      "done": "Scheduled. Nobody has been contacted.",
+      "done": {
+        "scheduled": "Scheduled. Nobody has been contacted.",
+        "sent": "Sent. The candidate has the invitation, and replies come to you.",
+        "interviewerEmailed": "Scheduled. The interviewer has the scorecard link and a calendar file. The candidate has not been contacted."
+      },
       "meetingLink": "Meeting link (optional)"
     },
     "meetingLink": {
@@ -2864,6 +2975,23 @@
       "teams": "Teams",
       "meet": "Google Meet",
       "zoom": "Zoom"
+    },
+    "invitation": {
+      "title": "Preview: invitation to {name}",
+      "unnamed": "the candidate",
+      "notSent": "Not sent yet",
+      "subject": "Subject:",
+      "consequence": "{name} gets this email from you. Replies go to your work email.",
+      "send": "Send invitation",
+      "sending": "Sending…",
+      "notNow": "Not now",
+      "footer": "Nothing changes until you confirm.",
+      "errors": {
+        "pastTime": "This time has passed. Choose a new time first.",
+        "noEmail": "There is no email address for this candidate.",
+        "changed": "This interview has changed. Reload the page to see it.",
+        "failed": "The invitation was not sent. Try again."
+      }
     }
   },
   "roundPlan": {
@@ -2926,6 +3054,20 @@
     "noQuestions": "No questions are suggested for this competency yet. Ask your own.",
     "suggestOnProfile": "Suggest questions on the candidate profile",
     "ownQuestions": "Your own questions on this competency",
+    "guide": {
+      "generated": "Round {round} guide generated from {gaps, plural, one {# evidence gap} other {# evidence gaps}}.",
+      "noGaps": "No open gaps. Use the structured questions for this round.",
+      "failed": "Guide could not be generated. Write your own questions on each competency.",
+      "forCandidate": "What the candidate is told",
+      "liveTask": "Live task (optional)",
+      "taskMeta": "Suggested time: {minutes} minutes · {policy}",
+      "aiPolicy": {
+        "allowed_with_disclosure": "AI use: allowed. Tell us what you used it for.",
+        "not_allowed": "AI use: not allowed for this task."
+      },
+      "probes": "Probes",
+      "noLiveTask": "No live task for this competency"
+    },
     "question": "Question {number}",
     "marks": {
       "not_asked": "Not asked",
@@ -3022,8 +3164,16 @@
   "interviewSummary": {
     "title": "Meeting summary",
     "intro": "Paste the summary of this interview, or upload the call's transcript. Credalent fills the scorecard from it, to be checked, and nothing changes until the scorecard is submitted.",
-    "upload": "Upload transcript (.txt or .vtt)",
+    "upload": "Upload transcript (.txt, .vtt or .docx)",
     "uploadHint": "Read in your browser into the box below. The file itself is not uploaded.",
+    "whoIsCandidate": "Who is the candidate in this transcript?",
+    "keepNote": "Credalent keeps each line with its time and whether the candidate or the interviewer said it, never the speakers' names, and deletes it after {days, number} days. Only with the candidate's consent.",
+    "keep": "Keep and analyse the transcript",
+    "kept": "Transcript kept by speaker. It is deleted after {days, number} days.",
+    "notes": {
+      "led_by_interviewer": "{name}: Answer led by the interviewer · not counted",
+      "unclear": "{name}: Unclear in the transcript"
+    },
     "label": "Summary or transcript of the interview",
     "count": "{count, number} of {max, number} characters",
     "redacted": "Names, emails and phone numbers are removed before Credalent reads it.",
@@ -3061,6 +3211,10 @@
       "scorecard_submitted": "This scorecard is already submitted.",
       "scorecard_closed": "This interview is cancelled, so its scorecard takes no changes.",
       "competency_rated": "The interviewer has already rated a ticked competency. Untick it, then fill the rest. Nothing was changed.",
+      "no_transcription_consent": "The candidate did not agree to transcription. Notes only.",
+      "transcript_empty": "The transcript has no lines to keep.",
+      "transcript_too_long": "Shorten the transcript to 60,000 characters or fewer.",
+      "transcript_purged": "Transcript deleted after 30 days",
       "failed": "That did not go through. Nothing was changed."
     }
   },
@@ -3263,6 +3417,206 @@
     "deleteNo": "Keep it",
     "deleting": "Deleting…",
     "deleted": "What you sent has been deleted."
+  },
+  "assistant": {
+    "open": "Ask Credalent",
+    "title": "Credalent assistant",
+    "close": "Close assistant",
+    "inputLabel": "Ask about what is on this page",
+    "ask": "Ask",
+    "footer": "Answers cite the evidence they use. Any change is shown as a preview and waits for your confirmation.",
+    "suggested": "Suggested from this page",
+    "you": "You asked:",
+    "thinking": "Thinking…",
+    "unanswered": "I could not answer that with sources.",
+    "unavailable": "Ask Credalent is unavailable right now. Try again in a minute.",
+    "claim": "Claim",
+    "sources": "Sources:",
+    "contextLoading": "Context: this page",
+    "context": {
+      "desk": "Context: My desk, {count, plural, one {# job} other {# jobs}}",
+      "inbox": "Context: Inbox, {count, plural, one {# person} other {# people}}",
+      "jobs": "Context: Jobs, {count} active",
+      "job_new": "Context: New job",
+      "job": "Context: {title}",
+      "candidates": "Context: {title}, {count, plural, one {# candidate} other {# candidates}}",
+      "rubric": "Context: {title}, scoring guide v{number}",
+      "evidence": "Context: {title}, evidence",
+      "import": "Context: {title}, import",
+      "calibrate": "Context: {title}, calibration",
+      "compare": "Context: {title}, comparison",
+      "candidate": "Context: {title}, {subtitle}",
+      "people": "Context: Candidates, {count, plural, one {# person} other {# people}}",
+      "pool": "Context: Talent pool",
+      "interviews": "Context: Interviews, {count} ongoing",
+      "interview": "Context: {title}, Round {number}",
+      "packs": "Context: Decision packs",
+      "pack": "Context: {title}",
+      "value": "Context: Overview, {count, plural, one {# job} other {# jobs}}",
+      "settings": "Context: Workspace settings"
+    },
+    "suggestions": {
+      "desk": {
+        "0": "What should I do first to close a job this week?",
+        "1": "Which job is most at risk, and why?",
+        "2": "Which job has the least evidence so far?"
+      },
+      "inbox": {
+        "0": "Which job has the most new applications?",
+        "1": "How many new applications are waiting in all?"
+      },
+      "jobs": {
+        "0": "Which job is furthest from a decision, and why?",
+        "1": "Which jobs still need an approved scoring guide?"
+      },
+      "job_new": {
+        "0": "Which job is furthest from a decision, and why?",
+        "1": "Which jobs still need an approved scoring guide?"
+      },
+      "job": {
+        "0": "Why is the first candidate ranked above the second?",
+        "1": "Who would move most if their claims hold?",
+        "2": "Draft evidence requests for the bottom three"
+      },
+      "candidates": {
+        "0": "Why is the first candidate ranked above the second?",
+        "1": "Who would move most if their claims hold?",
+        "2": "Draft evidence requests for the bottom three"
+      },
+      "rubric": {
+        "0": "Which competency carries the most weight?",
+        "1": "Which competencies are most often still to check in interview?"
+      },
+      "evidence": {
+        "0": "Which competencies are most often still to check in interview?",
+        "1": "Draft evidence requests for the bottom three"
+      },
+      "import": {
+        "0": "Who would move most if their claims hold?",
+        "1": "Which candidates rest most on claims?"
+      },
+      "calibrate": {
+        "0": "Why is the last candidate ranked where they are?",
+        "1": "Which competency carries the most weight?"
+      },
+      "compare": {
+        "0": "What separates the first and second candidates?",
+        "1": "Who would move most if their claims hold?"
+      },
+      "candidate": {
+        "0": "Explain this candidate's ranking with citations",
+        "1": "Which of this candidate's statements are only claims?",
+        "2": "What would change this candidate's score most?"
+      },
+      "people": {
+        "0": "What should I do first to close a job this week?",
+        "1": "Which job is most at risk, and why?",
+        "2": "Which job has the least evidence so far?"
+      },
+      "pool": {
+        "0": "Which job is furthest from a decision, and why?",
+        "1": "Which jobs still need an approved scoring guide?"
+      },
+      "interviews": {
+        "0": "Which scorecards are overdue?",
+        "1": "Which interviews are not scheduled yet?"
+      },
+      "interview": {
+        "0": "Summarise this candidate's evidence in three lines",
+        "1": "Which of this candidate's statements are only claims?"
+      },
+      "packs": {
+        "0": "Draft a two-line summary for the hiring owner",
+        "1": "What is still to check for each member?"
+      },
+      "pack": {
+        "0": "Draft a two-line summary for the hiring owner",
+        "1": "What is still to check for each member?"
+      },
+      "value": {
+        "0": "What should I do first to close a job this week?",
+        "1": "Which job is most at risk, and why?",
+        "2": "Which job has the least evidence so far?"
+      },
+      "settings": {
+        "0": "Which job is furthest from a decision, and why?",
+        "1": "Which jobs still need an approved scoring guide?"
+      }
+    },
+    "refused": {
+      "reject": "Credalent does not reject candidates. A person makes every decision.",
+      "protected_trait": "Credalent does not rank or judge people on personal characteristics. The ranking rests on evidence of work.",
+      "auto_send": "Credalent does not contact candidates. Anything to send is drafted for you to send yourself.",
+      "other_workspace": "Credalent answers only from this workspace."
+    },
+    "preview": {
+      "moveTitle": "Preview: move {name} to Round {round}",
+      "currentStage": "Current stage",
+      "proposedStage": "Proposed stage",
+      "roundComplete": "Round {round} complete",
+      "roundInterview": "Round {round} interview",
+      "moveConsequence": "The interviewer receives a scorecard with {count, plural, one {# evidence-linked question} other {# evidence-linked questions}}. The candidate is not contacted until you send the invite.",
+      "confirmMove": "Confirm move",
+      "moving": "Moving…",
+      "requestTitle": "Preview: draft an evidence request for {name}",
+      "requestConsequence": "The draft waits on their profile for their open claims. Nothing is sent until you send it.",
+      "confirmRequest": "Save draft",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "footer": "Nothing changes until you confirm.",
+      "failed": "That did not go through. Nothing was changed.",
+      "moved": "{name} is planned for Round {round}. Nobody was contacted.",
+      "drafted": "Draft evidence request saved for {name}. Nothing was sent.",
+      "cancelled": "Cancelled. Nothing changed.",
+      "stale": "This changed since the preview. Here is the new preview.",
+      "expired": "This preview has expired. Ask again.",
+      "skipped": {
+        "not_held": "No preview for {name}: their last interview round has not been held yet.",
+        "next_round_planned": "No preview for {name}: their next round is already planned.",
+        "no_next_round": "No preview for {name}: the job's interview plan has no next round.",
+        "nothing_to_request": "No preview for {name}: nothing of theirs rests on a claim.",
+        "open_request": "No preview for {name}: an evidence request is already open."
+      }
+    },
+    "tooLong": "Ask in 500 characters or fewer."
+  },
+  "deleteData": {
+    "title": "Ask us to delete your data",
+    "body": "The hiring team that emailed you holds your application, your CV and anything you sent them. Ask, and they delete it. Nothing changes until you choose the button below.",
+    "ask": "Ask us to delete my data",
+    "asking": "Sending your request…",
+    "recorded": "We have your request. The hiring team acts on it and may reply to the email to confirm.",
+    "already": "We already have your request. You do not need to ask again.",
+    "invalid": "This link is not valid. Use the link in the email exactly as it came, or reply to the email to ask.",
+    "limited": "Too many tries from here. Wait a minute, then try again.",
+    "failed": "Your request did not go through. Try again in a moment."
+  },
+  "clientPack": {
+    "pageTitle": "Shortlist",
+    "expired": "This link has expired. Ask your recruiter for a new one.",
+    "revoked": "This link is no longer active. Ask your recruiter for a new one.",
+    "unknown": "This link is not valid.",
+    "limited": "Too many requests from here. Wait a minute and try again.",
+    "legend": "Your choice for {name}",
+    "choices": {
+      "interview": "Interview",
+      "hold": "Hold",
+      "pass": "Pass"
+    },
+    "feedback": "Feedback for the recruiter (optional)",
+    "choose": "Choose Interview, Hold or Pass for {name}.",
+    "send": "Send decisions to the recruiter",
+    "sending": "Sending…",
+    "sent": "Sent. Your recruiter has your decisions and will arrange the Round 2 interviews.",
+    "sentOn": "Sent on {date, date, ::d MMM yyyy}",
+    "notContacted": "Candidates are not contacted from this page.",
+    "unnamed": "Unnamed applicant",
+    "error": {
+      "already_sent": "Your decisions were already sent from this link.",
+      "gone": "This link is no longer active. Ask your recruiter for a new one.",
+      "limited": "Too many tries from this link. Wait a minute and try again.",
+      "failed": "That did not go through. Nothing was sent. Try again."
+    }
   },
   "value": {
     "headline": "{activeJobs, plural, one {# active job} other {# active jobs}}, {approved, plural, one {# scoring guide approved} other {# scoring guides approved}}, {hires, plural, =0 {no completed hires yet} one {# completed hire} other {# completed hires}}. As of {date, date, ::d MMM yyyy}.",

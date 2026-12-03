@@ -148,7 +148,12 @@ const send = workspaceAction(
               to,
               causedBy: sent.id,
               sender,
-              data: { jobTitle: job.title, message, link: `${email.origin}${portalPath(portalToken)}` },
+              data: {
+                jobTitle: job.title,
+                message,
+                link: `${email.origin}${portalPath(portalToken)}`,
+                deleteUrl: email.notifications.deleteUrl(ctx.workspaceId, person.id),
+              },
             },
           ),
       });

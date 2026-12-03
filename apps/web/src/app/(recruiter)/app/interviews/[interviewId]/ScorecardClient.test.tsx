@@ -68,6 +68,8 @@ const competencies: ScorecardCompetency[] = [
       claimOnly: true,
       limits: [],
     },
+    description: null,
+    liveTask: null,
     questions: [
       question('How was the 71% measured, on which questions, and who built that set?'),
       question('What did you change between 71% and 88%, and what did you try that did not work?'),
@@ -87,6 +89,8 @@ const competencies: ScorecardCompetency[] = [
       claimOnly: false,
       limits: ['It shows the fix, but not his part in the on-call response.'],
     },
+    description: null,
+    liveTask: null,
     questions: [
       question('In the March incident, what did you do in the first thirty minutes?'),
       question('What would you watch to catch it earlier next time?'),
@@ -112,6 +116,7 @@ const data = (over: Partial<ScorecardData> = {}): ScorecardData => ({
   submitted: false,
   assessed: { at: '2026-11-12T08:00:00.000Z', backedScore: 55 },
   competencies,
+  guide: null,
   canEdit: true,
   draft: startingDraft(competencies, null),
   ...over,
@@ -194,6 +199,44 @@ describe('Scenario: Scorecard shows what to test', () => {
 });
 
 describe('Scenario: No AI or overall judgement of the person', () => {
+  it('Scenario: the guide shows its gaps line, what the candidate is told, the live task and its AI-use policy (AIV-P2-003)', () => {
+    const [retrieval, cost] = competencies;
+    if (!retrieval || !cost) throw new Error('fixture');
+    show({
+      guide: { status: 'ready', gaps: 2 },
+      competencies: [
+        {
+          ...retrieval,
+          description: 'In this part you will walk us through how you measured answer quality.',
+          liveTask: {
+            scenario: 'Design how you would grade 200 made-up answers.',
+            minutes: 15,
+            aiPolicy: 'allowed_with_disclosure',
+            quotes: ['raised answer accuracy from 71% to 88%'],
+          },
+        },
+        cost,
+      ],
+    });
+    expect(screen.getByText('Round 1 guide generated from 2 evidence gaps.')).toBeTruthy();
+    const first = within(card('Retrieval and evaluation'));
+    expect(first.getByText('In this part you will walk us through how you measured answer quality.')).toBeTruthy();
+    expect(first.getByText('Design how you would grade 200 made-up answers.')).toBeTruthy();
+    expect(
+      first.getByText(/Suggested time: 15 minutes · AI use: allowed\. Tell us what you used it for\./),
+    ).toBeTruthy();
+    expect(within(card('Cost and reliability')).getByText('No live task for this competency')).toBeTruthy();
+  });
+
+  it.each([
+    ['no_gaps', 'No open gaps. Use the structured questions for this round.'],
+    ['failed', 'Guide could not be generated. Write your own questions on each competency.'],
+  ] as const)('a %s guide says so', (status, text) => {
+    show({ guide: { status, gaps: 0 } });
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText('No live task for this competency')).toBeNull();
+  });
+
   it('shows no overall score, interview summary, communication, English, confidence, attitude or soft-skill score', () => {
     const { container } = show();
     expect(container.textContent).not.toMatch(/overall|summary|communication|english|confidence|attitude|soft.skill/i);
@@ -402,8 +445,22 @@ describe('a member who may not change the scorecard', () => {
 });
 
 const PROPOSALS = [
-  { competencyId: RETRIEVAL, name: 'Retrieval and evaluation', finding: 'clearly_shown' as const, excerpt: NOTE },
-  { competencyId: COST, name: 'Cost and reliability', finding: 'partly_shown' as const, excerpt: 'rolled it back' },
+  {
+    competencyId: RETRIEVAL,
+    name: 'Retrieval and evaluation',
+    finding: 'clearly_shown' as const,
+    excerpt: NOTE,
+    atMs: null,
+    note: null,
+  },
+  {
+    competencyId: COST,
+    name: 'Cost and reliability',
+    finding: 'partly_shown' as const,
+    excerpt: 'rolled it back',
+    atMs: null,
+    note: null,
+  },
 ];
 const summary = (status: 'proposed' | 'filled') => ({
   interviewId: '0190d4a2-0000-7000-9000-000000000060',
