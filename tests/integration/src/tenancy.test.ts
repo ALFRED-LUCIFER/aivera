@@ -415,6 +415,9 @@ async function seed(
       { name: 'Screen', format: 'phone', competencyIds: null },
       { name: null, format: 'video_call', competencyIds: null },
     ]);
+    // Its guide, written as the worker's guide job stores it (interviews.guides, AIV-P2-003).
+    await ctx.tx.execute(sql`insert into interviews.guides (interview_id, workspace_id, status, gaps, created_at)
+      values (${interviewId}, ${workspaceId}, 'no_gaps', '[]'::jsonb, now())`);
     // Its interviewer's scorecard draft (interviews.scorecard_drafts, AIV-P2-004).
     await interviews.saveScorecardDraft(ctx, interviewId, { competencies: [], recommendation: null });
     // A pasted meeting summary with one proposal, and its handled analysis message (interviews.meeting_summaries,

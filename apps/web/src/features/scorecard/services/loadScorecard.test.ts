@@ -17,6 +17,7 @@ const fake = vi.hoisted(() => ({
   rows: vi.fn(),
   latest: vi.fn(),
   questions: vi.fn(),
+  guide: vi.fn(),
   rubric: vi.fn(),
   evidence: vi.fn(),
   notFound: vi.fn(() => {
@@ -43,6 +44,7 @@ vi.mock('@/server/interviews', () => ({
     getScorecard: fake.scorecard,
     saveScorecardDraft: fake.save,
     getInterview: fake.interview,
+    getGuide: fake.guide,
     getRoundPlan: async () => ({ rounds: [{ name: 'Screen' }, { name: 'Technical' }], source: 'job' }),
   }),
 }));
@@ -91,6 +93,7 @@ function daniel() {
   inWorkspace();
   fake.scorecard.mockResolvedValue({ interview, canEdit: true, draft: null });
   fake.rows.mockResolvedValue([row]);
+  fake.guide.mockResolvedValue(null);
   fake.rubric.mockResolvedValue({
     id: 'v2',
     competencies: [
@@ -182,6 +185,50 @@ describe('loadScorecard', () => {
     ]);
     // The rows are named only for the interview the contract returned for this context.
     expect(fake.rows).toHaveBeenCalledWith(ctx, [interview], expect.any(Date));
+  });
+
+  it("Scenario: a ready guide's questions, description and live task replace the suggested questions (AIV-P2-003)", async () => {
+    daniel();
+    const question = {
+      text: 'How was the 71% measured, on which questions, and who built that set?',
+      strongAnswer: 'Names the set.',
+      weakAnswer: 'Cannot say.',
+      citations: [{ itemId: 'e-cv', quote: 'raised answer accuracy from 71% to 88%' }],
+    };
+    fake.guide.mockResolvedValue({
+      status: 'ready',
+      createdAt: new Date('2026-11-15T08:00:00.000Z'),
+      gaps: [
+        {
+          competencyId: 'c-retrieval',
+          description: 'In this part you will walk us through how you measured answer quality.',
+          questions: [question, { ...question, text: 'Which grading rules did you use?' }],
+          liveTask: {
+            scenario: 'Design how you would grade 200 made-up answers.',
+            minutes: 15,
+            aiPolicy: 'not_allowed',
+            citations: [{ itemId: 'e-cv', quote: 'raised answer accuracy from 71% to 88%' }],
+          },
+          probe: null,
+        },
+      ],
+    });
+    const data = await loadScorecard(ID);
+    if (!data || data === 'notFound') throw new Error('no scorecard');
+    expect(data.guide).toEqual({ status: 'ready', gaps: 1 });
+    expect(data.competencies[0]?.questions.map((q) => q.text)).toEqual([
+      question.text,
+      'Which grading rules did you use?',
+    ]);
+    expect(data.competencies[0]?.description).toMatch(/^In this part/);
+    expect(data.competencies[0]?.liveTask).toEqual({
+      scenario: 'Design how you would grade 200 made-up answers.',
+      minutes: 15,
+      aiPolicy: 'not_allowed',
+      quotes: ['raised answer accuracy from 71% to 88%'],
+    });
+    // "Cost and reliability" is not in the guide: no description and no live task.
+    expect(data.competencies[1]).toMatchObject({ description: null, liveTask: null, questions: [] });
   });
 
   it('with no result on the interview’s rubric version: no evidence or questions are read, and no score is shown', async () => {

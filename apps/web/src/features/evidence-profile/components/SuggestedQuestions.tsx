@@ -3,7 +3,7 @@
 import { useTranslations } from '@credalent/i18n/react';
 import { Button, Card, EvidenceHighlight } from '@credalent/ui';
 import { AiFeedback, questionSubjectId, type FeedbackTarget, type FeedbackView } from '@/features/ai-feedback';
-import type { QuestionsView } from '../domain/questions.ts';
+import type { GuideProbe, QuestionsView } from '../domain/questions.ts';
 
 // AIV-P1-113: "Needs live verification" of the Candidate artboard (docs/01-design/artboards/Candidate.dc.html): a
 // card with the heading and, under it, what to test live with this candidate.
@@ -41,9 +41,18 @@ export type SuggestedQuestionsProps = {
   onSuggest: () => void;
   /** Feedback on each question (AIV-P1-126); absent for a member who may not give it. */
   feedback?: ((target: FeedbackTarget) => FeedbackView) | undefined;
+  /** The interview guide's probes for evidence the candidate could not share (AIV-P2-003). */
+  probes?: readonly GuideProbe[];
 };
 
-export function SuggestedQuestions({ view, problem, pending, onSuggest, feedback }: SuggestedQuestionsProps) {
+export function SuggestedQuestions({
+  view,
+  problem,
+  pending,
+  onSuggest,
+  feedback,
+  probes = [],
+}: SuggestedQuestionsProps) {
   const t = useTranslations('suggestedQuestions');
   const tProfile = useTranslations('candidateProfile');
   const gaps = view.status === 'suggested' ? view.gaps : [];
@@ -54,6 +63,14 @@ export function SuggestedQuestions({ view, problem, pending, onSuggest, feedback
         <h2 id="questions" tabIndex={-1} className="scroll-mt-6 font-display text-section text-text">
           {t('title')}
         </h2>
+        {probes.length > 0 && <p className="text-meta font-semibold text-text">{t('probes')}</p>}
+        {probes.length > 0 && (
+          <ul aria-label={t('probes')} className="flex max-w-[72ch] flex-col gap-1 text-body text-text">
+            {probes.map((probe) => (
+              <li key={probe.competencyId}>{t('probeLine', { name: probe.name, text: probe.text })}</li>
+            ))}
+          </ul>
+        )}
         {view.status === 'no_gaps' ? (
           <p className="text-body text-text-2">{t('noGaps')}</p>
         ) : (

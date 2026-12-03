@@ -79,6 +79,8 @@ export const ACTIONS = [
   'evidence_request.submission_deleted',
   // AIV-P2-099: the daily purge deleted a transcript's lines past retention; the transcript id and line count, never text.
   'interview.transcript_purged',
+  // AIV-P2-003: the system stored an interview's guide; the round and the number of gaps, never a question.
+  'interview.guide_generated',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

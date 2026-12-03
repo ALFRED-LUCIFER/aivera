@@ -23,6 +23,7 @@ vi.mock('@/server/workspace', () => ({
 vi.mock('@/server/interviews', () => ({
   getInterviews: () => ({
     listInterviews: fake.list,
+    guideStatuses: async () => new Map(),
     // AIV-P2-096: every job plans two rounds, the second named.
     getRoundPlan: async () => ({ rounds: [{ name: null }, { name: 'Technical' }], source: 'job' }),
   }),
@@ -143,6 +144,7 @@ describe('loadInterviews', () => {
         applicationId: 'a-daniel',
         jobId: 'j-ai',
         nextRound: null,
+        guide: null,
         meetingUrl: null,
         meetingTool: null,
       },
@@ -162,6 +164,7 @@ describe('loadInterviews', () => {
         applicationId: 'a-anjali',
         jobId: 'j-ai',
         nextRound: null,
+        guide: null,
         meetingUrl: null,
         meetingTool: null,
       },

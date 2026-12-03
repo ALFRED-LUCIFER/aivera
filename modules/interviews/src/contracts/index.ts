@@ -10,7 +10,9 @@ import type {
   ScheduleResult,
   Scorecard,
 } from '../application/interviews.ts';
+import type { StoredGuide } from '../application/guide.ts';
 import type { SubmitScorecardInput, SubmittedScorecard } from '../application/submit.ts';
+import type { GuideStatus } from '../domain/guide.ts';
 import type { MeetingSummaryView, ScorePreview } from '../application/summary.ts';
 import type { TranscriptView } from '../application/transcripts.ts';
 import type { InterviewView } from '../domain/interview.ts';
@@ -19,6 +21,8 @@ import type { ScorecardDraft, ScorecardRatings } from '../domain/scorecard.ts';
 
 export { InterviewError, scorecardDueDays } from '../domain/interview.ts';
 export type { Interview, InterviewErrorCode, InterviewStatus, InterviewView } from '../domain/interview.ts';
+export type { StoredGuide } from '../application/guide.ts';
+export { AI_POLICIES, GUIDE_STATUSES, type GuideGap, type GuideStatus } from '../domain/guide.ts';
 export { MEETING_URL_MAX, meetingUrlSchema, type MeetingTool } from '../domain/meetingLink.ts';
 export {
   MAX_ROUNDS,
@@ -186,6 +190,23 @@ export interface InterviewsContract {
    * completed or cancelled. Reads nothing of the assessment.
    */
   getScorecard(ctx: WorkspaceContext, interviewId: string): Promise<Scorecard | null>;
+  /**
+   * The interview's guide (AIV-P2-003): `ready` with its competencies' descriptions, questions, live tasks and probes,
+   * `no_gaps`, or `failed` ("Guide could not be generated"). Null before the worker has stored one, or when the
+   * context cannot see the interview (as `getInterview`). Reads only.
+   */
+  getGuide(ctx: WorkspaceContext, interviewId: string): Promise<StoredGuide | null>;
+  /** Each ongoing interview the context sees (as `listInterviews`) that has a guide, with its status. */
+  guideStatuses(ctx: WorkspaceContext): Promise<Map<string, GuideStatus>>;
+  /**
+   * The "Walk through ..." probes of the candidate's newest ready guide on the job, for the profile's "Needs live
+   * verification" (`candidate.view` on the job; none for a job the context cannot see).
+   */
+  guideProbes(
+    ctx: WorkspaceContext,
+    candidateId: string,
+    jobId: string,
+  ): Promise<{ competencyId: string; text: string }[]>;
   /**
    * Stores the interview's scorecard draft, replacing the earlier one. It changes no score, stage or status: the
    * assessment changes only when the scorecard is submitted (AIV-P2-006). Only the interview's interviewer, on a job

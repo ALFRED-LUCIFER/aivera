@@ -18,6 +18,7 @@ import {
   type TradeoffGroup,
 } from '../src/prompts/assessment.compareTradeoffs.ts';
 import { suggestQuestionsRequest } from '../src/prompts/assessment.suggestQuestions.ts';
+import { generateGuideRequest } from '../src/prompts/interviews.generateGuide.ts';
 import { mapSummaryRequest } from '../src/prompts/interviews.mapSummary.ts';
 import { summariseMemberRequest } from '../src/prompts/decisions.summariseMember.ts';
 import { identifiersOf, type GoldenCase } from './golden.ts';
@@ -51,6 +52,27 @@ export const questionsInput = z.object({
         levelNeeded: z.number().int(),
         provenLevel: z.number().int(),
         claimedLevel: z.number().int(),
+        sources: z
+          .array(z.object({ id: z.string().min(1), evidence: z.string().min(1), notes: z.boolean().optional() }))
+          .min(1),
+      }),
+    )
+    .min(1),
+});
+
+/** An interview guide case's input (AIV-P2-003): the job and the interview's gaps, as the assessment module lists them. */
+export const guideInput = z.object({
+  job: z.object({ title: z.string().min(1), domainPack: z.string().min(1).nullable() }),
+  gaps: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        name: z.string().min(1),
+        meaning: z.string().min(1),
+        levelNeeded: z.number().int(),
+        provenLevel: z.number().int(),
+        claimedLevel: z.number().int(),
+        cannotShare: z.boolean(),
         sources: z
           .array(z.object({ id: z.string().min(1), evidence: z.string().min(1), notes: z.boolean().optional() }))
           .min(1),
@@ -214,6 +236,10 @@ export const taskThresholds: Record<
   // shortcut: field match only checks the expected values are present, so an extra finding for a competency the
   // summary never discusses passes; gate "no finding" once AIV-P1-138 (#616) lands.
   'interviews.mapSummary': { statements: ['findings[*]'], fieldMatch: 1, judge: 1 },
+  // AIV-P2-003: every question and live task cites the gap's own evidence (citation validity 100%, a hard gate); which
+  // gaps are answered and what they cite are exact; probes, figures and forbidden words are code checks; whether each
+  // question is about this job's domain and the cited work is the judge's rubric.
+  'interviews.generateGuide': { statements: ['gaps[*].questions[*]', 'gaps[*].liveTask'], fieldMatch: 1, judge: 1 },
   // AIV-P2-011: every strength, risk, Round 1 finding and the recommendation cites the facts or an excerpt (citation
   // validity, a hard gate); the action, and which sources a strength and the Round 1 finding rest on, are exact; words
   // that must or must not appear are code checks (`expected.text`, `safety.forbidden` with the advice phrases); whether
@@ -339,6 +365,16 @@ export const runners: Record<string, Runner> = {
       identifiers: identifiersOf(golden),
     });
   },
+  // AIV-P2-003: the job and the interview's gaps in the prompt, each gap's evidence and notes as sources, as the
+  // assessment module sends them.
+  'interviews.generateGuide': (ai, golden, workspaceId) => {
+    const { job, gaps } = guideInput.parse(golden.input);
+    return ai.generateStructured({
+      ...generateGuideRequest(job, gaps, golden.sources),
+      workspaceId,
+      identifiers: identifiersOf(golden),
+    });
+  },
   // AIV-P1-115: the interview's competencies in the prompt and the summary as the one source, as the interviews module
   // sends them; the case's second person is its interviewer.
   'interviews.mapSummary': (ai, golden, workspaceId) =>
@@ -389,6 +425,7 @@ export const liveTaskTokenCap: Record<string, number> = {
   'evidence.parseCv': 30_000, // 23,133 (AIV-P1-155)
   // 71,373 and 90,703 on two live runs of all 15 cases, the 4 stored-transcript ones with Priya's hour-long call (AIV-P2-101)
   'interviews.mapSummary': 130_000,
+  'interviews.generateGuide': 25_000, // 18,273 (AIV-P2-003, one run of five cases)
   'jobs.detectDomain': 40_000, // 31,068
   'jobs.draftCompetencies': 135_000, // 106,894
   'evals.judge': 30_000, // 20,514

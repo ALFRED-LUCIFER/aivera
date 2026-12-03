@@ -47,6 +47,7 @@ export type { HistoryStep } from '../domain/history.ts';
 export type { CitedLead, ExplanationCitation, ExplanationStatement } from '../domain/explain.ts';
 export type { SuggestQuestionsResult, SuggestedQuestions } from '../application/questions.ts';
 export type { QuestionCitation, SuggestedGap, SuggestedQuestion } from '../domain/questions.ts';
+export type { GuideDraft, GuideGap } from '../application/guide.ts';
 export type { Tradeoffs } from '../application/tradeoffs.ts';
 export { MAX_COMPARED } from '../domain/tradeoffs.ts';
 export { proposalSubjectId, questionSubjectId, REASON_CODES, SUBJECT_KINDS, VERDICTS } from '../domain/feedback.ts';

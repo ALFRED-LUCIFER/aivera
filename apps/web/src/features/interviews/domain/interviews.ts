@@ -1,4 +1,4 @@
-import type { InterviewStatus, MeetingTool } from '@credalent/interviews';
+import type { GuideStatus, InterviewStatus, MeetingTool } from '@credalent/interviews';
 import type { InterviewerOption } from './schedule.ts';
 
 /** One row of the Interviews list (AIV-P2-002): names for people to read, joined on the server from opaque ids. */
@@ -28,6 +28,8 @@ export type InterviewRow = {
    * member cannot plan interviews.
    */
   nextRound: { round: number; name: string | null } | null;
+  /** The interview guide's status (AIV-P2-003): null before the worker stored one; read for ongoing rows only. */
+  guide: GuideStatus | null;
   /**
    * The call's meeting link (AIV-P1-197): for admins, recruiters and the interviewer; null for anyone else, who reads
    * only which tool is saved (`meetingTool`), and with none.
@@ -90,7 +92,9 @@ export type RowAction =
   /** No time yet: admins and recruiters schedule it (AIV-P2-007). */
   | { kind: 'schedule' }
   | { kind: 'scorecardDue'; days: number; href: string }
-  // shortcut: "Guide ready" needs the interview guide, which does not exist yet; AIV-P2-003 adds it and that state here.
+  /** A scheduled interview's guide (AIV-P2-003): ready (questions, or "No open gaps"), could not be generated, or none yet. */
+  | { kind: 'guideReady'; href: string }
+  | { kind: 'guideFailed'; href: string }
   | { kind: 'noGuide' }
   | null;
 
@@ -99,13 +103,16 @@ export type RowAction =
  * those who may), the scorecard once the interview has started or its time has passed, nothing once completed.
  */
 export function rowAction(
-  { id, status, dueDays }: Pick<InterviewRow, 'id' | 'status' | 'dueDays'>,
+  { id, status, dueDays, guide }: Pick<InterviewRow, 'id' | 'status' | 'dueDays'> & { guide?: InterviewRow['guide'] },
   canSchedule = false,
 ): RowAction {
   if (status === 'to_schedule') return canSchedule ? { kind: 'schedule' } : null;
   if (status === 'in_progress') return { kind: 'openScorecard', href: scorecardHref(id) };
   // A scheduled interview whose time has passed reads as due, so this is how its scorecard is reached.
   if (status === 'scorecard_due') return { kind: 'scorecardDue', days: dueDays ?? 0, href: scorecardHref(id) };
+  // "Guide ready" opens the guide on the scorecard page; claimed only once one is stored (AGENTS.md 1.6).
+  if (status === 'scheduled' && guide === 'failed') return { kind: 'guideFailed', href: scorecardHref(id) };
+  if (status === 'scheduled' && guide) return { kind: 'guideReady', href: scorecardHref(id) };
   if (status === 'scheduled') return { kind: 'noGuide' };
   return null;
 }

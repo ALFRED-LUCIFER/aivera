@@ -1,8 +1,9 @@
 'use client';
 // Built from docs/01-design/artboards/Interviews.dc.html (AIV-P2-002). Deviations:
 // - Copy follows the plain-words pass (AIV-P1-165 §15), not the artboard's terms.
-// - "Guide ready" is not shown: the interview guide does not exist until AIV-P2-003. A scheduled interview says
-//   "No guide yet" instead, which is true of every one today (AGENTS.md 1.6: nothing is claimed that cannot be opened).
+// - "Guide ready" (AIV-P2-003) shows only once the worker has stored the guide, and opens it on the scorecard page; until
+//   then a scheduled interview says "No guide yet", and "Guide could not be generated" when the model could not write
+//   one (AGENTS.md 1.6: nothing is claimed that cannot be opened). It sits beside "Start interview" when that shows.
 // - The tabs are the shared FilterTabs (a radio group over one table), not two page links; its count sits in a pill.
 // - The table is the shared DataTable: its cell padding and middle alignment, not the artboard's 14 px and top.
 // - The summary line says "across 2 jobs", not "roles", and the error and loading texts follow the catalogue's one
@@ -264,6 +265,17 @@ function RowAction({ row }: { row: InterviewRow }) {
       {t('start')}
     </Button>
   );
+  // The guide (AIV-P2-003) opens on the scorecard page, beside "Start interview".
+  const guideLink = (action?.kind === 'guideReady' || action?.kind === 'guideFailed') && (
+    // scorecardHref builds the path from the interview id, which typed routes cannot check.
+    <Link
+      href={action.href as Route}
+      aria-label={t(action.kind === 'guideReady' ? 'guideReadyFor' : 'guideFailedFor', { name })}
+      className="inline-flex min-h-10 items-center font-semibold whitespace-nowrap text-text underline underline-offset-2"
+    >
+      {t(action.kind === 'guideReady' ? 'guideReady' : 'guideFailed')}
+    </Link>
+  );
   if (starts || action?.kind === 'schedule')
     return (
       <span className="flex flex-wrap gap-2">
@@ -273,6 +285,7 @@ function RowAction({ row }: { row: InterviewRow }) {
           </Button>
         )}
         {starts}
+        {guideLink}
       </span>
     );
   const { nextRound } = row;
@@ -290,6 +303,7 @@ function RowAction({ row }: { row: InterviewRow }) {
   }
   if (!action) return null;
   if (action.kind === 'noGuide') return <span className="whitespace-nowrap text-text-2">{t('noGuide')}</span>;
+  if (action.kind === 'guideReady' || action.kind === 'guideFailed') return guideLink;
   return (
     // scorecardHref builds the path from the interview id, which typed routes cannot check.
     <Link

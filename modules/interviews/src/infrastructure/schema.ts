@@ -15,6 +15,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { GUIDE_STATUSES, type GuideGap } from '../domain/guide.ts';
 import { STATUSES } from '../domain/interview.ts';
 import { MAX_ROUNDS, ROUND_FORMATS, type RoundPlan } from '../domain/roundPlan.ts';
 import { RECOMMENDATIONS, type ScorecardDraft } from '../domain/scorecard.ts';
@@ -105,6 +106,40 @@ export const scorecardDrafts = interviews
         sql`${t.recommendation} in ('shortlist', 'more_evidence', 'not_recommended')`,
       ),
       tenantPolicy('scorecard_drafts_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// An interview's guide (AIV-P2-003), written once by the worker after InterviewScheduled.v1: per competency the
+// questions, the candidate-facing description and the live task, citing evidence item ids. `gaps` holds questions about
+// a candidate's work: it stays here and is never logged or sent in an event (AGENTS.md 1.2).
+export const guides = interviews
+  .table(
+    'guides',
+    {
+      interviewId: uuid('interview_id').primaryKey(),
+      workspaceId: uuid('workspace_id').notNull(),
+      status: text({ enum: GUIDE_STATUSES }).notNull(),
+      gaps: jsonb().$type<GuideGap[]>().notNull(),
+      promptVersion: text('prompt_version'),
+      // From the injected clock (AGENTS.md 3.9).
+      createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      // A guide belongs to an interview of its own workspace and goes when the interview does.
+      foreignKey({
+        name: 'guides_interview_fk',
+        columns: [t.workspaceId, t.interviewId],
+        foreignColumns: [interview.workspaceId, interview.id],
+      }).onDelete('cascade'),
+      // Must list exactly GUIDE_STATUSES (domain/guide.ts); changing it needs a migration.
+      check('guides_status_check', sql`${t.status} in ('ready', 'no_gaps', 'failed')`),
+      // Only a ready guide has questions, and it names the prompt that wrote them.
+      check(
+        'guides_ready_check',
+        sql`(${t.status} = 'ready') = (jsonb_array_length(${t.gaps}) > 0 and ${t.promptVersion} is not null)`,
+      ),
+      tenantPolicy('guides_tenant_isolation', t.workspaceId),
     ],
   )
   .enableRLS();

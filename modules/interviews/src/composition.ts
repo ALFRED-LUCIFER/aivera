@@ -21,6 +21,7 @@ import { uuidv7 } from '@credalent/db/uuidv7';
 import type { ApprovedRubricReads, JobsContract } from '@credalent/jobs';
 import { log } from '@credalent/observability';
 import { grantsCover, JOB_SCOPED_ROLES, type WorkspacesContract } from '@credalent/workspaces';
+import { generateGuide, guideUseCases, type GuidePorts } from './application/guide.ts';
 import { interviewUseCases, type Ports } from './application/interviews.ts';
 import {
   analyseSummary,
@@ -37,6 +38,7 @@ import {
   MeetingSummarySubmittedV1,
   type InterviewsContract,
 } from './contracts/index.ts';
+import { guideStore } from './infrastructure/guideRepository.ts';
 import { interviewStore } from './infrastructure/repository.ts';
 import { inbox, outbox } from './infrastructure/schema.ts';
 import { summaryStore } from './infrastructure/summaryRepository.ts';
@@ -102,9 +104,11 @@ export function createInterviews(
     newId: () => uuidv7(),
     now,
   };
+  const interviewReads = interviewUseCases(ports);
   return {
-    ...interviewUseCases(ports),
+    ...interviewReads,
     ...transcriptUseCases({ ...ports, transcriptsFor: transcriptStore }),
+    ...guideUseCases({ ...ports, guidesFor: guideStore }, interviewReads),
     ...(decisions?.suggestedQuestions
       ? submitUseCases({
           ...ports,
@@ -146,6 +150,43 @@ export function createInterviews(
           proposalSubject: notWired,
         }),
   };
+}
+
+/**
+ * The worker's job `interviews.guide.generate` (AIV-P2-003), on `SUMMARY_QUEUE`: after `InterviewScheduled.v1` it asks
+ * the assessment's guide drafter (`createGuideDrafter` in `@credalent/assessment/composition`, wired by the worker) for
+ * the interview's guide and stores it once, in the envelope's workspace transaction, once per message id
+ * (`interviews.inbox`). `audit` records a ready guide as the system.
+ */
+export function createGuideHandlers(config: {
+  draftGuide: GuidePorts['draftGuide'];
+  audit: Pick<AuditContract, 'record'>;
+  now?: () => Date;
+}): Handler<unknown>[] {
+  const ports: GuidePorts = {
+    storeFor: interviewStore,
+    guidesFor: guideStore,
+    draftGuide: config.draftGuide,
+    now: config.now ?? (() => new Date()),
+    auditGuide: (tx, workspaceId, { interviewId, round, gaps, note }) =>
+      config.audit.record(
+        { tx, workspaceId, actor: { type: 'system' } },
+        {
+          action: 'interview.guide_generated',
+          subject: { type: 'interview', id: interviewId },
+          note,
+          after: { round, gaps },
+        },
+      ),
+  };
+  return [
+    {
+      event: InterviewScheduledV1,
+      inbox,
+      consumer: 'interviews.guide.generate',
+      handle: (tx, { interviewId }, envelope) => generateGuide(ports, tx, envelope.workspaceId, interviewId),
+    } satisfies Handler<{ interviewId: string; applicationId: string }>,
+  ];
 }
 
 // The answers a redelivery cannot change, and a model that stayed unavailable through the client's own retries: the

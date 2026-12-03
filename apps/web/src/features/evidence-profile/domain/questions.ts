@@ -38,6 +38,9 @@ export type QuestionsView =
     };
 
 /** What asking gives: the new view, or why there is none (`waiting`: today's AI allowance is spent). */
+/** A "Walk through ..." probe of the candidate's interview guide (AIV-P2-003), for evidence they could not share. */
+export type GuideProbe = { competencyId: string; name: string; text: string };
+
 export type SuggestOutcome = QuestionsView | { status: 'waiting' } | { status: 'failed' };
 
 /**
