@@ -74,9 +74,11 @@ export function candidateStore(tx: Tx): CandidateStore & MergeStore {
         // A savepoint, so a concurrent insert of the same identifier leaves the caller's transaction usable.
         await tx.transaction(async (sp) => {
           await sp.insert(person).values(values);
-          await sp
-            .insert(personIdentifier)
-            .values(identifiers.map((i) => ({ ...i, workspaceId: values.workspaceId, personId: values.id })));
+          // A person with no identifier (an unverified guest, `createUnverifiedPerson`) has no rows to add.
+          if (identifiers.length > 0)
+            await sp
+              .insert(personIdentifier)
+              .values(identifiers.map((i) => ({ ...i, workspaceId: values.workspaceId, personId: values.id })));
         });
         return true;
       } catch (error) {

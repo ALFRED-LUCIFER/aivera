@@ -11,6 +11,8 @@ export type JobDetailProps = {
   /** "AED 35,000 to 48,000 a month" or "Pay band not disclosed", formatted on the server. */
   pay: string;
   postedDays: number;
+  /** The job's public slug: Apply opens `/candidates/jobs/<slug>/apply` (AIV-P3-008). */
+  slug: string;
   competencies: { name: string; evidenceExpected: string; levelNeeded: number }[];
 };
 
@@ -18,7 +20,7 @@ const section = 'font-display text-section tracking-tight';
 
 export function JobDetail(props: JobDetailProps) {
   const t = useTranslations();
-  const { title, descriptor, location, jobTypeLabel, pay, postedDays, competencies } = props;
+  const { title, descriptor, location, jobTypeLabel, pay, postedDays, slug, competencies } = props;
   return (
     <article className="max-w-3xl">
       <div className="flex min-w-0 flex-col gap-8">
@@ -32,6 +34,11 @@ export function JobDetail(props: JobDetailProps) {
             <span>{pay}</span>
             <span>{t('candidate.jobs.posted', { days: postedDays })}</span>
           </p>
+          <div>
+            <Link href={`/candidates/jobs/${slug}/apply`} className={buttonClassName('primary', 'large')}>
+              {t('candidate.job.apply')}
+            </Link>
+          </div>
         </header>
 
         <section aria-labelledby="needs" className="flex flex-col gap-3">
@@ -69,7 +76,7 @@ export function JobDetail(props: JobDetailProps) {
           </ul>
         </section>
       </div>
-      {/* Deviation from the CJob artboard: no Apply, CV check or Plus gap-report cards until their tickets ship (AIV-P1-095). */}
+      {/* Deviation from the CJob artboard: no CV check or Plus gap-report cards until their tickets ship (AIV-P1-095). */}
     </article>
   );
 }

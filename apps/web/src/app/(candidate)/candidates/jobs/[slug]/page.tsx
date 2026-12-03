@@ -30,7 +30,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // every job type: the competencies and evidence wording come from the read model.
 export default async function JobPage({ params }: Props) {
   candidateSite();
-  const job = await openJob((await params).slug);
+  const slug = (await params).slug;
+  const job = await openJob(slug);
   if (!job) notFound();
   const [t, catalogue] = await Promise.all([
     getTranslations(defaultLocale, defaultTimeZone),
@@ -52,6 +53,7 @@ export default async function JobPage({ params }: Props) {
       // shortcut: the system clock, not the injected Clock port (AGENTS.md 3.9); take it from the port when the web app
       // has one.
       postedDays={postedDaysAgo(job.postedAt, new Date())}
+      slug={slug}
       competencies={job.competencies}
     />
   );

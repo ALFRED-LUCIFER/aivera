@@ -91,6 +91,9 @@ export const ACTIONS = [
   'pack.share_opened',
   'pack.share_revoked',
   'pack.client_responded',
+  // AIV-P3-008: an application arrived from the candidate site's apply form, as the candidate (their record's id in this
+  // workspace, never an account id); the job id and the source, never a name, link or file.
+  'application.received',
   // AIV-P2-032: the hiring owner recorded a hire; the pack and job ids, the reason is the note.
   'hire.recorded',
   // AIV-P2-025: a workspace entered its own baseline for a metric; the metric key and the value, never the source text.

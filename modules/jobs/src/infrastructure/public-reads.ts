@@ -50,3 +50,32 @@ export async function findBySlug(tx: Tx, slug: string): Promise<PublicJobLookup>
   const { open, paused, ...listing } = row;
   return open && !paused ? { open: true, job: toPublicJob(listing) } : { open: false };
 }
+
+/** The workspace of an open job at this slug, or null. `tx` runs as aivera_public, which may read this column only for this. */
+export async function workspaceOfOpenSlug(tx: Tx, slug: string): Promise<string | null> {
+  const [row] = await tx
+    .select({ workspaceId: publicJob.workspaceId })
+    .from(publicJob)
+    .where(and(eq(publicJob.slug, slug), eq(publicJob.open, true), eq(publicJob.paused, false)));
+  return row?.workspaceId ?? null;
+}
+
+/** The job's id and title for an open slug, in the workspace's scoped transaction (the tenant policy). */
+export async function findApplyJob(
+  tx: Tx,
+  workspaceId: string,
+  slug: string,
+): Promise<{ jobId: string; title: string } | null> {
+  const [row] = await tx
+    .select({ jobId: publicJob.jobId, title: publicJob.title })
+    .from(publicJob)
+    .where(
+      and(
+        eq(publicJob.workspaceId, workspaceId),
+        eq(publicJob.slug, slug),
+        eq(publicJob.open, true),
+        eq(publicJob.paused, false),
+      ),
+    );
+  return row ?? null;
+}
