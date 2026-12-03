@@ -26,8 +26,8 @@ expected:
     suggestions[*].name:
       - Arabic and right-to-left design
 recorded:
-  promptVersion: jobs.draftCompetencies@8
-  promptHash: b39283a5c71f
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: eb4fea243498
   output:
     competencies:
       - name: Onboarding flow design

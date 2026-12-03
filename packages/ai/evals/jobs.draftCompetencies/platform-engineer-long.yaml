@@ -28,26 +28,23 @@ expected:
       - Platform security
       - Location data at scale
 recorded:
-  promptVersion: jobs.draftCompetencies@8
-  promptHash: 4269eb8993e7
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: 0d8d61937bd1
   output:
     competencies:
       - name: Kubernetes Cluster Management
-        evidenceExpected: Built and maintained Kubernetes clusters hosting multiple
-          services, ensuring stability and routine upgrades.
+        evidenceExpected: Built and maintained Kubernetes clusters hosting production services, ensuring stability and routine upgrades.
         weight: 25
         level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You will run the Kubernetes clusters that host every service of our
-              logistics platform.
+            quote: You will run the Kubernetes clusters that host every service of our logistics platform.
             start: 0
             end: 87
         claim: false
       - name: Infrastructure as Code with Terraform
-        evidenceExpected: Managed cluster infrastructure and networking using Terraform
-          to automate and maintain environments.
+        evidenceExpected: Managed cluster networking and infrastructure using Terraform scripts to automate deployment and configuration.
         weight: 15
         level: 4
         type: mandatory
@@ -57,36 +54,31 @@ recorded:
             start: 88
             end: 147
         claim: false
-      - name: Deployment Pipeline Development
-        evidenceExpected: Designed and implemented deployment pipelines enabling
-          frequent service releases with safe rollback capabilities.
+      - name: CI/CD Pipeline Development
+        evidenceExpected: Built deployment pipelines enabling multiple daily releases with safe rollback capabilities.
         weight: 15
         level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You build the deployment pipelines that teams use to ship many times a
-              day, with safe rollbacks.
+            quote: You build the deployment pipelines that teams use to ship many times a day, with safe rollbacks.
             start: 175
             end: 271
         claim: false
       - name: Monitoring and Alerting Setup
-        evidenceExpected: Defined metrics, logs, and alerts to detect service health
-          issues and trigger appropriate responses.
+        evidenceExpected: Defined metrics, logs, and alerts to detect unhealthy services and maintain platform health.
         weight: 10
         level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You define the metrics, logs and alerts that tell us a service is
-              unhealthy
+            quote: You define the metrics, logs and alerts that tell us a service is unhealthy
             start: 272
             end: 347
         claim: false
-      - name: Runbook Authoring
-        evidenceExpected: Wrote runbooks documenting incident response procedures and
-          operational tasks for platform services.
-        weight: 5
+      - name: Runbook Creation and Documentation
+        evidenceExpected: Authored runbooks for incident response and operational procedures to guide teams during outages.
+        weight: 10
         level: 3
         type: mandatory
         citations:
@@ -95,77 +87,64 @@ recorded:
             start: 353
             end: 385
         claim: false
-      - name: Incident Management and On-Call Participation
-        evidenceExpected: Participated in on-call rotations and led blameless incident
-          reviews to improve platform reliability.
+      - name: Incident Management and On-call Participation
+        evidenceExpected: Participated in on-call rotations and led incident reviews fostering a blameless culture.
         weight: 10
         level: 4
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You take part in the on-call rota and lead incident reviews without
-              blame.
+            quote: You take part in the on-call rota and lead incident reviews without blame.
             start: 386
             end: 460
         claim: false
       - name: Cloud Cost Management and Reporting
-        evidenceExpected: Monitored and controlled monthly cloud expenses and
-          communicated service costs to teams.
-        weight: 10
+        evidenceExpected: Monitored and controlled cloud spending, providing cost visibility to service teams.
+        weight: 15
         level: 3
         type: mandatory
         citations:
           - sourceId: S1
-            quote: You keep the monthly cloud bill in check and show teams what their
-              services cost.
+            quote: You keep the monthly cloud bill in check and show teams what their services cost.
             start: 461
             end: 542
         claim: false
     refused: false
     reason: null
     suggestions:
-      - name: Logistics Industry Knowledge
-        evidenceExpected: Demonstrated understanding of logistics platform requirements
-          and challenges through project work or deployments.
-        weight: 5
+      - name: Log Analysis and Troubleshooting
+        evidenceExpected: Analyzed logs to diagnose and resolve platform issues proactively.
+        weight: 10
         level: 3
         type: desirable
-        why: The platform tracks delivery drivers across three countries, and drivers
-          and dispatchers depend on it around the clock implies the need to
-          understand logistics domain specifics, which the description does not
-          explicitly state.
+        why: The description mentions defining logs and alerts but does not explicitly state log analysis or troubleshooting skills, which are implied for effective incident management.
         citations:
           - sourceId: S1
-            quote: The platform tracks delivery drivers across three countries, and drivers
-              and dispatchers depend on it around the clock.
-            start: 543
-            end: 662
+            quote: You define the metrics, logs and alerts that tell us a service is unhealthy
+            start: 272
+            end: 347
         claim: false
-      - name: Cloud Platform Expertise
-        evidenceExpected: Experience deploying and managing services on cloud platforms
-          such as AWS, Azure, or GCP.
-        weight: 5
+      - name: Networking Fundamentals
+        evidenceExpected: Designed and troubleshot network configurations to ensure cluster connectivity and performance.
+        weight: 10
         level: 3
         type: desirable
-        why: Managing Kubernetes clusters and cloud costs implies working on cloud
-          platforms, but the description does not specify which cloud provider
-          or platform expertise is required.
+        why: Managing cluster networking with Terraform implies a need for networking knowledge, but the description does not explicitly state networking skills.
         citations:
           - sourceId: S1
-            quote: You keep the monthly cloud bill in check and show teams what their
-              services cost.
-            start: 461
-            end: 542
+            quote: You manage the clusters and their networking with Terraform
+            start: 88
+            end: 147
         claim: false
   matches:
     Kubernetes operations: Kubernetes Cluster Management
     Infrastructure as code: Infrastructure as Code with Terraform
-    Deployment pipelines: Deployment Pipeline Development
+    Deployment pipelines: CI/CD Pipeline Development
     Observability and alerting: Monitoring and Alerting Setup
-    Incident response: Incident Management and On-Call Participation
+    Incident response: Incident Management and On-call Participation
     Cloud cost management: Cloud Cost Management and Reporting
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      Logistics Industry Knowledge: null
-      Cloud Platform Expertise: null
+      Log Analysis and Troubleshooting: null
+      Networking Fundamentals: null

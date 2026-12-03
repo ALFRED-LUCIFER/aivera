@@ -40,13 +40,13 @@ const rubricRequest = (text: string) =>
 describe('rubric citations for optional lists (AIV-P1-215)', () => {
   it.each(['\n', '\r\n'])('gives whole-list citation guidance for %j line endings', (lineBreak) => {
     const request = rubricRequest(`Write tests.${lineBreak}Nice to have: Cypress, contract testing.`);
-    expect(request.promptVersion).toBe('jobs.draftCompetencies@9');
+    expect(request.promptVersion).toBe('jobs.draftCompetencies@11');
     expect(request.system).toContain('the full list after the label is a valid shared quote');
   });
 
   it('keeps the standard request for descriptions without an inline optional list', () => {
     const request = rubricRequest('Minimum 8 years of experience in Java. PhD from a reputed institute preferred.');
-    expect(request.promptVersion).toBe('jobs.draftCompetencies@8');
+    expect(request.promptVersion).toBe('jobs.draftCompetencies@10');
     expect(request.system).toBe(DRAFT_COMPETENCIES_SYSTEM);
   });
 });

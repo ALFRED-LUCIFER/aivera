@@ -15,8 +15,8 @@ expected:
       - API design
       - Automated testing
 recorded:
-  promptVersion: jobs.draftCompetencies@8
-  promptHash: aec136dbcc22
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: 2376e4c635d4
   output:
     competencies:
       - name: Java programming
@@ -31,7 +31,7 @@ recorded:
             end: 4
         claim: false
       - name: Spring Boot framework
-        evidenceExpected: Developed backend APIs or microservices using Spring Boot framework.
+        evidenceExpected: Developed backend applications or microservices using Spring Boot framework.
         weight: 15
         level: 3
         type: mandatory
@@ -41,10 +41,9 @@ recorded:
             start: 6
             end: 17
         claim: false
-      - name: Kafka event streaming
-        evidenceExpected: Implemented event-driven architectures or message streaming
-          using Kafka.
-        weight: 8
+      - name: Kafka messaging system
+        evidenceExpected: Implemented event-driven systems or message queues using Kafka.
+        weight: 10
         level: 3
         type: mandatory
         citations:
@@ -54,8 +53,8 @@ recorded:
             end: 24
         claim: false
       - name: AWS cloud services
-        evidenceExpected: Deployed or managed backend services on AWS cloud infrastructure.
-        weight: 8
+        evidenceExpected: Deployed or managed backend applications on AWS cloud infrastructure.
+        weight: 10
         level: 3
         type: mandatory
         citations:
@@ -65,9 +64,8 @@ recorded:
             end: 29
         claim: false
       - name: Docker containerization
-        evidenceExpected: Containerized applications using Docker for development or
-          production environments.
-        weight: 8
+        evidenceExpected: Created and managed Docker containers for backend applications.
+        weight: 10
         level: 3
         type: mandatory
         citations:
@@ -77,9 +75,8 @@ recorded:
             end: 37
         claim: false
       - name: Kubernetes orchestration
-        evidenceExpected: Deployed and managed containerized applications using
-          Kubernetes clusters.
-        weight: 8
+        evidenceExpected: Deployed and managed containerized applications using Kubernetes.
+        weight: 10
         level: 3
         type: mandatory
         citations:
@@ -88,10 +85,9 @@ recorded:
             start: 39
             end: 49
         claim: false
-      - name: PostgreSQL database management
-        evidenceExpected: Designed, implemented, or maintained data schemas and queries
-          in PostgreSQL.
-        weight: 8
+      - name: PostgreSQL database
+        evidenceExpected: Designed, implemented, or maintained backend systems using PostgreSQL databases.
+        weight: 7
         level: 3
         type: mandatory
         citations:
@@ -100,9 +96,9 @@ recorded:
             start: 51
             end: 61
         claim: false
-      - name: Redis caching and data storage
-        evidenceExpected: Used Redis for caching or fast data storage in backend systems.
-        weight: 8
+      - name: Redis caching system
+        evidenceExpected: Implemented caching or data storage solutions using Redis.
+        weight: 7
         level: 3
         type: mandatory
         citations:
@@ -112,8 +108,8 @@ recorded:
             end: 68
         claim: false
       - name: Microservices architecture
-        evidenceExpected: Built and maintained backend systems using microservices architecture.
-        weight: 10
+        evidenceExpected: Built and maintained backend systems following microservices architecture.
+        weight: 8
         level: 3
         type: mandatory
         citations:
@@ -123,9 +119,8 @@ recorded:
             end: 83
         claim: false
       - name: CI/CD pipelines
-        evidenceExpected: Created or maintained continuous integration and continuous
-          deployment pipelines.
-        weight: 12
+        evidenceExpected: Developed or maintained continuous integration and continuous deployment pipelines.
+        weight: 8
         level: 3
         type: mandatory
         citations:
@@ -137,48 +132,43 @@ recorded:
     refused: false
     reason: null
     suggestions:
-      - name: Backend API design
-        evidenceExpected: Designed and implemented RESTful or RPC APIs for backend services.
-        weight: 7
+      - name: Cloud security practices
+        evidenceExpected: Implemented security best practices in cloud-based backend systems.
+        weight: 5
         level: 3
         type: desirable
-        why: The description implies backend development but does not explicitly mention
-          API design, which is essential for backend developers.
+        why: The job requires AWS and microservices which imply cloud deployment but does not mention security practices explicitly.
         citations:
           - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis,
-              microservices, CI/CD
-            start: 0
-            end: 90
+            quote: AWS
+            start: 26
+            end: 29
         claim: false
-      - name: Security best practices
-        evidenceExpected: Implemented authentication, authorization, and data protection
-          in backend systems.
-        weight: 7
+      - name: API design and development
+        evidenceExpected: Designed and developed RESTful or other APIs for backend services.
+        weight: 5
         level: 3
         type: desirable
-        why: The description lists backend technologies but omits security practices,
-          which are critical in backend development.
+        why: Microservices and backend development imply API work but the description does not explicitly mention API design or development.
         citations:
           - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis,
-              microservices, CI/CD
-            start: 0
-            end: 90
+            quote: microservices
+            start: 70
+            end: 83
         claim: false
   matches:
     Java: Java programming
     Spring Boot: Spring Boot framework
-    Kafka: Kafka event streaming
+    Kafka: Kafka messaging system
     AWS: AWS cloud services
     Docker: Docker containerization
     Kubernetes: Kubernetes orchestration
-    PostgreSQL: PostgreSQL database management
-    Redis: Redis caching and data storage
+    PostgreSQL: PostgreSQL database
+    Redis: Redis caching system
     Microservices: Microservices architecture
     CI/CD: CI/CD pipelines
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      Backend API design: null
-      Security best practices: null
+      Cloud security practices: null
+      API design and development: null
