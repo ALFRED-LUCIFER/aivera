@@ -20,6 +20,8 @@ export const generateMetadata = screenMetadata('desk');
 //   (AIV-P1-165 "A new recruiter's desk leads with Add a job"). Each shows only to the roles that may use it.
 // - "Fastest moves today" is AIV-P2-019. Answered evidence requests (AIV-P1-042) and client decisions received
 //   (AIV-P2-015) keep their own cards.
+// - "Add a job" has no plus icon: @credalent/ui has none. Copy says "job", not "role" (copy rule in
+//   packages/i18n/test/copy.test.ts).
 // - The target and the pace table are for admins and recruiters: they count every job.
 export default async function DeskPage() {
   await requireScreen('desk');

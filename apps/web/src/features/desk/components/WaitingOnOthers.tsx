@@ -5,6 +5,8 @@
 // - Several open requests on one job are "Evidence from 5 candidates", not "Work samples from 5 candidates": a request
 //   asks for what each candidate's gaps need, not always a work sample.
 // - A scoring guide the hiring owner approved this past week stays here as "Done" (AIV-P1-014), after the waiting items.
+// - An approval row has an "Open" button (the scoring guide), which the artboard's row lacks, so a keyboard user can reach it.
+// - Copy says "job", not "role" (copy rule in packages/i18n/test/copy.test.ts).
 // - Each row's button is 40 px (AGENTS.md 4 targets), not the artboard's small button.
 
 import { useTranslations } from '@credalent/i18n/react';
@@ -19,7 +21,7 @@ export type DeskState =
 /**
  * My desk's "Waiting on others" (AIV-P2-017): what another person holds or Credalent chases, oldest first. Rubric
  * approvals with the hiring owner (AIV-P1-014), and evidence requests still with candidates: one request is its
- * candidate's row, whose "Step in" opens their profile with the request panel (which sends nothing by itself); several
+ * candidate's row, whose "Step in" opens their profile with "Request evidence" focused (nothing opens or sends by itself); several
  * on one job are one row with how many opened it. Its loading and error states stand for the whole desk.
  */
 export function WaitingOnOthers({ state }: { state: DeskState }) {
@@ -52,7 +54,8 @@ export function WaitingOnOthers({ state }: { state: DeskState }) {
                     context={t(item.owner ? 'approvalWith' : 'approvalOf', {
                       job: item.job,
                       version: item.version,
-                      owner: item.owner ?? '',
+                      owner: item.owner?.name ?? '',
+                      titled: item.owner?.titled ? 'yes' : 'no',
                     })}
                     age={item.done ? null : item.age}
                     badge={item.done && <StatusBadge status="supported" label={t('done')} />}

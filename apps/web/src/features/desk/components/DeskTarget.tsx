@@ -54,8 +54,8 @@ export function DeskTarget({
     <Card title={t('title', { today, target: target.target })} level={2}>
       <div className="flex flex-col gap-3.5">
         {target.target <= BOXES_MAX && (
-          // Decorative: the figures below say the same in words, each with its basis.
-          <div aria-hidden="true" className="flex gap-1">
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a row of boxes has no HTML tag; ARIA img names it
+          <div role="img" aria-label={t('chart', { closed, target: target.target, likely })} className="flex gap-1">
             {Array.from({ length: target.target }, (_, i) => (
               <i
                 key={i}

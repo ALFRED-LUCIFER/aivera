@@ -5,7 +5,7 @@ import { useTranslations } from '@credalent/i18n/react';
 import { SuccessBanner } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
-import { useEffect, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useFeedbackController } from '@/features/ai-feedback';
 import { useCvRetryController, useLiveRefresh } from '@/features/evidence-profile';
 import type { HistoryView, RolesView } from '@/features/evidence-profile/domain/history.ts';
@@ -68,7 +68,7 @@ export function ProfileLive({
   roles: RolesView | null;
   /** "Notes" (AIV-P1-208), below the interview history. */
   notes?: ReactNode;
-  /** My desk's "Step in" (AIV-P2-017): open the evidence request panel once on arrival; it sends nothing by itself. */
+  /** My desk's "Step in" (AIV-P2-017): focus "Request evidence" on arrival; a URL never opens or creates anything. */
   openRequest?: boolean;
   children?: ReactNode;
 }) {
@@ -89,12 +89,6 @@ export function ProfileLive({
     canSend: canSendEvidence,
     policy: followUpPolicy,
   });
-  const openOnArrival = useRef(openRequest && profile.canRequestEvidence);
-  useEffect(() => {
-    if (!openOnArrival.current) return;
-    openOnArrival.current = false;
-    request.onOpen([{ candidateId, name: profile.name }]);
-  }, [request, candidateId, profile.name]);
   const open = next.primary === 'choose' ? choose.onPreview : pack.onPreview;
   const { row, interview } = next;
   return (
@@ -119,6 +113,7 @@ export function ProfileLive({
         requestEvidence: profile.canRequestEvidence
           ? () => request.onOpen([{ candidateId, name: profile.name }])
           : null,
+        focusRequestEvidence: openRequest,
       }}
       banner={
         <>

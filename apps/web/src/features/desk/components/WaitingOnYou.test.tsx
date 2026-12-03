@@ -46,7 +46,7 @@ describe('Scenario: Waiting on you is ordered oldest first', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Waiting on you' })).toBeTruthy();
     const rows = screen.getAllByRole('listitem');
     expect(rows.map((r) => r.textContent)).toEqual([
-      'Approve the scoring guideSenior Product Designer, version 1. Assessment cannot start.3 daysOpen',
+      'Approve the scoring guideSenior Product Designer. Assessment cannot start.3 daysOpen',
       'Decide the shortlistSenior AI Engineer. Pack ready, 3 candidates.1 dayOpen pack',
       'Round 1 scorecard: Daniel NovakSenior AI Engineer. Interview today at 14:00.TodayOpen',
       'Triage new applications212 new applications across your jobs.TodayOpen inbox',

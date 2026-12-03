@@ -179,7 +179,7 @@ for (const theme of themes)
     await expect(card(page, 'Monthly target')).not.toContainText(/\d/);
 
     await expect(card(page, 'Waiting on you')).toContainText(
-      'Approve the scoring guideSenior Product Designer, version 1. Assessment cannot start.',
+      'Approve the scoring guideSenior Product Designer. Assessment cannot start.',
     );
     const omar = card(page, 'Waiting on others').getByRole('listitem').filter({ hasText: 'Omar Al Suwaidi' });
     await expect(omar).toHaveText(
@@ -213,7 +213,10 @@ test('Scenario: Stepping in opens the request and sends nothing (keyboard)', asy
   await expect(stepIn).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/app/candidates/[0-9a-f-]+\\?job=${aiJob}&request=open$`));
-  // The request panel opens on its own and says the request is already on its way: nothing is sent again.
+  // The URL opens nothing: the button has focus, and the person's Enter opens the panel, which says the request is
+  // already on its way: nothing is sent again.
+  await expect(page.getByRole('button', { name: 'Request evidence' })).toBeFocused({ timeout: 30_000 });
+  await page.keyboard.press('Enter');
   await expect(
     page
       .getByRole('status')
@@ -246,5 +249,7 @@ test('Scenario: The monthly target separates observed from projected', async ({ 
   await expect(page.getByText('Observed', { exact: true }).locator('..')).toHaveText('0 closedObserved');
   await expect(page.getByText('Projection', { exact: true }).locator('..')).toHaveText('0 likely to closeProjection');
   await expect(page.getByText(/^(\d+ days? left in the month|Last day of the month)$/)).toBeVisible();
+  // The row of boxes is a picture with a name, not hidden: its words say the same as the figures.
+  await expect(page.getByRole('img', { name: '0 of 15 jobs closed, 0 projected to close this month' })).toBeVisible();
   await expectAccessible(page);
 });

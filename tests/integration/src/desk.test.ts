@@ -213,3 +213,33 @@ describe('AIV-P2-016 Scenario: Counts never cross workspaces', () => {
     expect(listed.filter((j) => j.closedAt)).toEqual([]);
   });
 });
+
+describe('AIV-P2-017 and AIV-P2-018: empty desks and an interviewer', () => {
+  it('Scenario: Empty queues: a new workspace has no jobs, nothing to approve and nothing waiting on others', async () => {
+    const fresh = (
+      await workspaces.createWorkspace({
+        name: 'Fresh',
+        company: 'Fresh',
+        hiringFocus: 'AI',
+        synthetic: true,
+        creatorUserId: ALEX,
+      })
+    ).id;
+    expect(await as(ALEX, fresh, (ctx) => jobs.listJobsForDesk(ctx))).toEqual([]);
+    expect(await as(ALEX, fresh, (ctx) => jobs.listRubricsToApprove(ctx))).toEqual([]);
+    expect(await as(ALEX, fresh, (ctx) => jobs.listRubricApprovals(ctx))).toEqual([]);
+  });
+
+  it('Scenario: An interviewer has no scoring guide to approve, whatever the workspace holds', async () => {
+    const LINA = '0190d4a2-0000-7000-8000-0000000000b1';
+    await withWorkspace(app, demo, (tx) =>
+      tx.execute(
+        sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${demo}, ${LINA}, 'interviewer', 'active')`,
+      ),
+    );
+    await saveRubric((await as(RANA, demo, (ctx) => jobs.createJob(ctx, job('Data Engineer')))).id);
+    // The recruiter has a draft to approve in the same workspace, so the empty answer is the role's.
+    expect((await as(RANA, demo, (ctx) => jobs.listRubricsToApprove(ctx))).length).toBeGreaterThan(0);
+    expect(await as(LINA, demo, (ctx) => jobs.listRubricsToApprove(ctx))).toEqual([]);
+  });
+});

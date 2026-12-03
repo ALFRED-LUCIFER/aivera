@@ -76,7 +76,7 @@ describe('Scenario: Waiting on others shows what Credalent is chasing', () => {
           jobId: 'j2',
           job: 'Staff Backend Engineer',
           version: 2,
-          owner: 'VP Engineering',
+          owner: { name: 'VP Engineering', titled: true },
           done: false,
           since,
           age: 1,
@@ -98,7 +98,7 @@ describe('Scenario: Waiting on others shows what Credalent is chasing', () => {
     expect(rows).toEqual([
       'Evidence from Omar Al SuwaidiSenior AI Engineer. Reminded automatically twice.8 daysStep in',
       'Evidence from 5 candidatesQA Automation Engineer. 2 of 5 opened the request.2 days',
-      'Scoring guide approvalStaff Backend Engineer, version 2. Waiting for VP Engineering.1 dayOpen',
+      'Scoring guide approvalStaff Backend Engineer, version 2. With the VP Engineering.1 dayOpen',
       'Scoring guide approvedSenior AI Engineer, version 2.DoneOpen',
     ]);
     // SAFETY: mutation check: dropped `&request=open` from the Step in href -> this test failed

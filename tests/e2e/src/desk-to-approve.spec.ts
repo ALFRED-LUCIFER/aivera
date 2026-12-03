@@ -46,7 +46,7 @@ for (const theme of themes) {
 
     await page.goto('/app');
     await expect(page.getByRole('heading', { level: 2, name: 'Waiting on you' })).toBeVisible();
-    await expect(page.getByText(`${title}, version 1. Assessment cannot start.`)).toBeVisible();
+    await expect(page.getByText(`${title}. Assessment cannot start.`)).toBeVisible();
     await expectAccessible(page);
 
     // SAFETY: mutation check: dropped the rubrics to approve from loadDesk's "Waiting on you" -> this test failed (no

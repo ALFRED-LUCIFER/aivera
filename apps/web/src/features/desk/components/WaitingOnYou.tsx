@@ -6,6 +6,7 @@
 // - "Triage new applications" counts the applications not yet assessed across the member's jobs; it does not say "212
 //   arrived since Friday" or "20 flagged as worth your time": no contract reports a first-pass flag yet.
 // - "Decide the shortlist", not "Decide the Round 2 shortlist": a pack's name is free text, so the job names it.
+// - "Add a job" has no plus icon (none in @credalent/ui); copy says "job", not "role" (packages/i18n/test/copy.test.ts).
 // - Each row's button is 40 px (AGENTS.md 4 targets), not the artboard's small button.
 
 import { useTranslations } from '@credalent/i18n/react';
