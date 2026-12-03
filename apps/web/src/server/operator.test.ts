@@ -18,6 +18,7 @@ import {
 const PIA = '0190d4a2-0000-7000-8000-00000000a001';
 const THEO = '0190d4a2-0000-7000-8000-00000000a002';
 const ALEX = '0190d4a2-0000-7000-8000-00000000a003';
+const NADIA = '0190d4a2-0000-7000-8000-00000000a004';
 const users: Record<string, User> = {
   [PIA]: {
     id: PIA,
@@ -35,6 +36,12 @@ const users: Record<string, User> = {
     id: ALEX,
     email: 'alex@example.com',
     displayName: 'Alex Recruiter',
+    createdAt: new Date('2026-11-19T00:00:00Z'),
+  },
+  [NADIA]: {
+    id: NADIA,
+    email: 'nadia@example.com',
+    displayName: 'Nadia Freelance',
     createdAt: new Date('2026-11-19T00:00:00Z'),
   },
 };
@@ -58,6 +65,16 @@ const summary = {
 };
 const ai = vi.hoisted(() => ({ usage: vi.fn(), setDailyBudget: vi.fn(async (_input: unknown) => undefined) }));
 const listStatuses = vi.hoisted(() => vi.fn());
+const listPending = vi.hoisted(() => vi.fn());
+// AIV-P2-039: the creator's decision email, queued in the change's transaction; null is "sending is off".
+const queueEmail = vi.hoisted(() => vi.fn(async (_ctx: unknown, _input: unknown) => ({ messageId: 'm' })));
+const notifications = vi.hoisted(() => ({
+  on: true as boolean,
+}));
+vi.mock('./notifications', () => ({
+  getNotifications: () =>
+    notifications.on ? { notifications: { queueEmail }, origin: 'https://app.credalent.example' } : null,
+}));
 const listSummaries = vi.hoisted(() => vi.fn(async (_search: unknown) => ({ total: 1, summaries: [summary] })));
 // The dashboard's reads (AIV-P2-051) and the catalogue history's (AIV-P2-050).
 const catalogue = vi.hoisted(() => ({
@@ -71,6 +88,7 @@ vi.mock('@credalent/workspaces/composition', () => ({
     getSummary: async () => summary,
     listSummaries: (search: unknown) => listSummaries(search),
     listStatuses: () => listStatuses(),
+    listPending: () => listPending(),
   }),
   createAiBudgetConsole: () => ai,
 }));
@@ -93,7 +111,7 @@ vi.mock('./db', () => ({ getDb: () => ({}) }));
 const listOperatorEntries = vi.fn();
 const listPlatformEntries = vi.fn();
 vi.mock('@credalent/audit/composition', () => ({ createAudit: () => ({ listOperatorEntries, listPlatformEntries }) }));
-const changeStatus = vi.fn(async (_input: unknown, alongside: (tx: string) => Promise<void>) => alongside('tx'));
+const changeStatus = vi.fn(async (_input: unknown, alongside?: (tx: string) => Promise<void>) => alongside?.('tx'));
 const pausePublicListings = vi.fn(async () => {});
 vi.mock('./workspace', () => ({ getWorkspaces: () => ({ changeStatus }) }));
 vi.mock('./jobs', () => ({
@@ -321,6 +339,70 @@ describe('applyStatusChange', () => {
     session.mockResolvedValue(ALEX);
     await expect(applyStatusChange(GULF, 'suspend', 'Pilot ended on 30 Nov 2026')).rejects.toThrow('403');
     expect(changeStatus).not.toHaveBeenCalled();
+  });
+});
+
+// AIV-P2-039: the creator hears the decision by email, from the operator, in the decision's transaction.
+const NADIAS = '0190d4a2-0000-7000-8000-0000000000c1';
+describe('applyStatusChange: the creator is emailed the decision', () => {
+  beforeEach(() => {
+    notifications.on = true;
+    listPending.mockResolvedValue([
+      { summary: { ...summary, id: NADIAS, name: 'Nadia Freelance' }, creatorUserId: NADIA },
+    ]);
+  });
+  const pia = {
+    name: 'Pia Platform',
+    shortName: 'Pia',
+    email: 'pia.platform@example.com',
+    workspace: 'Nadia Freelance',
+  };
+
+  it('Scenario: The operator approves: Nadia gets "workspace-approved" linking to the app, in the same transaction', async () => {
+    session.mockResolvedValue(PIA);
+    await applyStatusChange(NADIAS, 'approve', '');
+    expect(queueEmail).toHaveBeenCalledWith(
+      { tx: 'tx', workspaceId: NADIAS },
+      {
+        template: 'workspace-approved',
+        to: 'nadia@example.com',
+        causedBy: NADIAS,
+        sender: pia,
+        data: { link: 'https://app.credalent.example/app' },
+      },
+    );
+    expect(pausePublicListings).not.toHaveBeenCalled();
+  });
+
+  it('Scenario: The operator rejects with a reason: the email carries the reason', async () => {
+    session.mockResolvedValue(PIA);
+    await applyStatusChange(NADIAS, 'reject', "Outside the pilot's agreed teams");
+    expect(queueEmail).toHaveBeenCalledWith(
+      { tx: 'tx', workspaceId: NADIAS },
+      expect.objectContaining({ template: 'workspace-rejected', data: { reason: "Outside the pilot's agreed teams" } }),
+    );
+  });
+
+  it('where sending is off (the pilot), the decision goes through and nothing is queued', async () => {
+    notifications.on = false;
+    session.mockResolvedValue(PIA);
+    await applyStatusChange(NADIAS, 'approve', '');
+    expect(changeStatus).toHaveBeenCalledWith(expect.objectContaining({ change: 'approve' }), undefined);
+    expect(queueEmail).not.toHaveBeenCalled();
+  });
+
+  it('a workspace no longer waiting queues nothing (the change refuses it)', async () => {
+    listPending.mockResolvedValue([]);
+    session.mockResolvedValue(PIA);
+    await applyStatusChange(NADIAS, 'approve', '');
+    expect(queueEmail).not.toHaveBeenCalled();
+  });
+
+  it('Scenario: Non-operators cannot decide: 403, no change and no email', async () => {
+    session.mockResolvedValue(NADIA);
+    await expect(applyStatusChange(NADIAS, 'approve', '')).rejects.toThrow('403');
+    expect(changeStatus).not.toHaveBeenCalled();
+    expect(queueEmail).not.toHaveBeenCalled();
   });
 });
 
