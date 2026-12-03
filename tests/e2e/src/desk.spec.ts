@@ -216,6 +216,7 @@ test('Scenario: Stepping in opens the request and sends nothing (keyboard)', asy
   // The URL opens nothing: the button has focus, and the person's Enter opens the panel, which says the request is
   // already on its way: nothing is sent again.
   await expect(page.getByRole('button', { name: 'Request evidence' })).toBeFocused({ timeout: 30_000 });
+  await expect(page.getByText('An evidence request to this candidate is already on its way')).toHaveCount(0);
   await page.keyboard.press('Enter');
   await expect(
     page

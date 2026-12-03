@@ -9,13 +9,11 @@ const toJob = ({
   payMinMinor,
   payMaxMinor,
   payCurrency,
-  stageChangedAt,
   nextDeadlineOn,
   nextDeadlineKind,
   ...row
 }: typeof job.$inferSelect): Job => ({
   ...row,
-  stageChangedAt: stageChangedAt ?? row.createdAt,
   nextDeadline: nextDeadlineOn && nextDeadlineKind ? { on: nextDeadlineOn, kind: nextDeadlineKind } : null,
   payBand:
     payMinMinor !== null && payMaxMinor !== null && payCurrency !== null

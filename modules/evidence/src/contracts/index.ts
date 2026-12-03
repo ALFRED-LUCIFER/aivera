@@ -477,7 +477,7 @@ export interface EvidenceContract {
   /** The candidate's open (not closed) request for the job, or null. Admins and recruiters. */
   getOpenRequest(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
   /**
-   * Each open (not closed) request of the job, one per candidate at most: the candidate, status and send time, for the
+   * Each open (not closed) request of the job, one per candidate at most: the candidate, status, send time and reminders sent, for the
    * job's evidence by competency (AIV-P1-105). Admins and recruiters.
    */
   listOpenRequests(ctx: WorkspaceContext, jobId: string): Promise<OpenRequestStatus[]>;

@@ -10,7 +10,7 @@ const at = new Date('2026-11-14T08:00:00.000Z');
 const deskJob = {
   id: 'j1',
   title: 'Senior AI Engineer',
-  stage: 'sourcing',
+  stage: 'collecting_evidence',
   stageChangedAt: at,
   closedAt: null,
   rubric: { approved: true },
