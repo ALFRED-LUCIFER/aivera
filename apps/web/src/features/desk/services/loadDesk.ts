@@ -26,6 +26,7 @@ import {
   type AnsweredItem,
   type ClientLinkItem,
   type Desk,
+  type Owner,
   type OthersItem,
   type Unaged,
   type YouItem,
@@ -73,7 +74,7 @@ async function answeredItems(ctx: WorkspaceContext): Promise<AnsweredItem[]> {
  * shortcut: up to three reads per open job; add workspace-wide reads to decisions, evidence and intake when a desk holds
  * more than a few dozen open jobs.
  */
-async function jobItems(ctx: WorkspaceContext, jobs: DeskJob[], sends: boolean) {
+async function jobItems(ctx: WorkspaceContext, jobs: DeskJob[], sends: boolean, now: Date) {
   const you: Unaged<YouItem>[] = [];
   const others: Unaged<OthersItem>[] = [];
   const openRequests = new Map<string, number>();
@@ -81,7 +82,8 @@ async function jobItems(ctx: WorkspaceContext, jobs: DeskJob[], sends: boolean) 
   for (const job of jobs) {
     if (sends)
       for (const a of await getIntake().listNewApplications(ctx, job.id))
-        arrivals.push(Math.min(...a.arrivals.map((r) => r.receivedAt.getTime())));
+        // Floored at now: an application with no arrival recorded waits since today, never since Math.min()'s Infinity.
+        arrivals.push(Math.min(now.getTime(), ...a.arrivals.map((r) => r.receivedAt.getTime())));
     // Packs and evidence requests come after assessment, which needs an approved rubric.
     if (!job.rubric.approved) continue;
     for (const p of await getDecisions().listPacks(ctx, job.id))
@@ -154,17 +156,25 @@ async function scorecards(ctx: WorkspaceContext, now: Date): Promise<Unaged<YouI
     }));
 }
 
-/** Each hiring owner named as their title in the workspace, else their name. */
-async function ownerNames(ids: string[], workspaceId: string) {
-  return new Map(
-    await Promise.all(
-      [...new Set(ids)].map(async (id) => {
-        const title = (await getWorkspaces().getMembership(id, workspaceId))?.title;
-        const user = title ? null : await getIdentity().getUser(id);
-        return [id, title || user?.displayName || user?.email || ''] as const;
-      }),
-    ),
-  );
+/**
+ * Each hiring owner named as their title in the workspace ("the VP Engineering"), else their name. Every read in the
+ * context's transaction: a second pooled connection while it is held can exhaust the pool (as loadMembers).
+ */
+async function ownerNames(ctx: WorkspaceContext, ids: string[]): Promise<Map<string, Owner>> {
+  const wanted = new Set(ids);
+  if (!wanted.size) return new Map();
+  const titles = new Map((await getWorkspaces().listMembers(ctx)).map((m) => [m.userId, m.title] as const));
+  const owners = new Map<string, Owner>();
+  // shortcut: one identity read per untitled owner; a batch read in identity once workspaces grow.
+  for (const id of wanted) {
+    const title = titles.get(id);
+    const user = title ? null : await getIdentity().getUser(id, ctx);
+    owners.set(
+      id,
+      title ? { name: title, titled: true } : { name: user?.displayName || user?.email || '', titled: false },
+    );
+  }
+  return owners;
 }
 
 /**
@@ -186,10 +196,10 @@ export async function loadDesk(): Promise<Desk | null> {
     const isMine = (r: (typeof approvals)[number]) =>
       r.status === 'awaiting_approval' && ctx.role === 'hiring_owner' && r.hiringOwnerUserId === ctx.userId;
     const owners = await ownerNames(
+      ctx,
       approvals.flatMap((r) => r.hiringOwnerUserId ?? []),
-      ctx.workspaceId,
     );
-    const held = ctx.role === 'interviewer' ? null : await jobItems(ctx, open, sends);
+    const held = ctx.role === 'interviewer' ? null : await jobItems(ctx, open, sends, now);
     const clients = await clientLinks(ctx);
     const you = byAge(
       [

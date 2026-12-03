@@ -27,8 +27,8 @@ describe('My desk rubric approvals (AIV-P1-014, AIV-P2-017)', () => {
         row('QA Automation Engineer', 'awaiting_approval', 'vp', daysAgo(3)),
       ],
       new Map([
-        ['head', 'Head of Engineering'],
-        ['vp', 'VP Engineering'],
+        ['head', { name: 'Head of Engineering', titled: true }],
+        ['vp', { name: 'VP Engineering', titled: true }],
       ]),
       now,
       TZ,
@@ -38,12 +38,14 @@ describe('My desk rubric approvals (AIV-P1-014, AIV-P2-017)', () => {
       ['Staff Backend Engineer', false, 1],
       ['Senior AI Engineer', true, 1],
     ]);
-    expect(items[1]).toMatchObject({ owner: 'VP Engineering' });
+    expect(items[1]).toMatchObject({ owner: { name: 'VP Engineering', titled: true } });
   });
 
   it('a job with no hiring owner, or one whose name cannot be read, names no one', () => {
     expect(approvalItems([row('QA', 'awaiting_approval', null)], new Map(), now, TZ)[0]).toMatchObject({ owner: null });
-    expect(approvalItems([row('QA', 'awaiting_approval', 'x')], new Map([['x', '']]), now, TZ)[0]).toMatchObject({
+    expect(
+      approvalItems([row('QA', 'awaiting_approval', 'x')], new Map([['x', { name: '', titled: false }]]), now, TZ)[0],
+    ).toMatchObject({
       owner: null,
     });
   });

@@ -81,9 +81,11 @@ export const job = jobs
       createdBy: uuid('created_by').notNull(),
       // From the injected clock (AGENTS.md 3.9).
       createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-      // When the stage last changed (AIV-P2-018); null: it is still the stage the job was created in, since created_at.
+      // When the stage last changed (AIV-P2-018); jobs made before it count from migration 0026, which backfilled it.
       stageChangedAt: timestamp('stage_changed_at', { withTimezone: true }),
       // When it was closed (AIV-P2-016), cleared on reopening; null for a job closed before this column existed.
+      // shortcut: closed_at is not backfilled (no close time was recorded), so jobs closed before 0025 never count towards
+      // a monthly target; backfill from the audit log through a contract if a pilot workspace needs its earlier closes.
       closedAt: timestamp('closed_at', { withTimezone: true }),
       // The job's next deadline (AIV-P2-018): a calendar day in the workspace's time zone and what is due on it.
       nextDeadlineOn: date('next_deadline_on', { mode: 'string' }),

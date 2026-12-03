@@ -41,8 +41,8 @@ export type OthersItem = Queued &
         kind: 'approval';
         jobId: string;
         version: number;
-        /** The owner's title in the workspace ("Head of Engineering"), else their name; null when the job has none. */
-        owner: string | null;
+        /** The hiring owner, by title in the workspace or else by name; null when the job has none. */
+        owner: Owner | null;
         /** Approved by the hiring owner in the past week. */
         done: boolean;
       }
@@ -58,6 +58,9 @@ export type OthersItem = Queued &
     /** A shortlist link the member shared, still waiting on the client (AIV-P2-015). */
     | { kind: 'client'; shareId: string; client: string; href: string }
   );
+
+/** A hiring owner as the desk names them: their title in the workspace ("VP Engineering", `titled`), else their name. */
+export type Owner = { name: string; titled: boolean };
 
 /** One of the member's client links on My desk (AIV-P2-015): the job, the client and the pack it opens. */
 export type ClientLinkItem = { shareId: string; job: string; client: string; href: string };
@@ -115,17 +118,21 @@ export const byAge = <T extends { since: Date; job: string }>(items: readonly T[
 /** The rubric approvals (AIV-P1-014): waiting ones oldest first, then those the hiring owner approved this week. */
 export function approvalItems(
   rows: RubricApproval[],
-  owners: ReadonlyMap<string, string>,
+  owners: ReadonlyMap<string, Owner>,
   now: Date,
   timeZone: string,
 ): OthersItem[] {
+  const ownerOf = (id: string | null) => {
+    const owner = id ? owners.get(id) : undefined;
+    return owner?.name ? owner : null;
+  };
   const items = rows.map((r) => ({
     kind: 'approval' as const,
     key: `approval-${r.versionId}`,
     jobId: r.jobId,
     job: r.title,
     version: r.version,
-    owner: (r.hiringOwnerUserId && owners.get(r.hiringOwnerUserId)) || null,
+    owner: ownerOf(r.hiringOwnerUserId),
     done: r.status === 'approved',
     since: r.sentAt,
   }));
