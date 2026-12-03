@@ -48,7 +48,6 @@ export const questionsInput = z.object({
       z.object({
         id: z.string().min(1),
         name: z.string().min(1),
-        meaning: z.string().min(1),
         levelNeeded: z.number().int(),
         provenLevel: z.number().int(),
         claimedLevel: z.number().int(),

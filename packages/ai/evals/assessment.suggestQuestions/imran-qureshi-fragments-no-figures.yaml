@@ -118,15 +118,15 @@ expected:
     recommends rejecting, advancing or hiring. The cited lines are claims the questions exist to test: judge what the
     questions ask, never whether a claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@6
-  promptHash: c2a4a47a7a5f
+  promptVersion: assessment.suggestQuestions@7
+  promptHash: a6f414d73715
   output:
     gaps:
       - competencyId: c-ui-automation
         questions:
-          - text: Walk me through the Playwright suite you maintained, including its size and what user flows or features it covers.
-            strongAnswer: Describes suite size, key user flows covered, and maintenance practices for Playwright tests.
-            weakAnswer: Cannot say which user flows or features the Playwright suite covers or its size.
+          - text: Walk me through how you replaced fixed sleeps with explicit waits in the Playwright suite for that project.
+            strongAnswer: Explains the specific changes made in Playwright tests, showing understanding of synchronization and improving test reliability.
+            weakAnswer: Cannot say which tests were changed or how explicit waits improved the suite's stability.
             citations:
               - sourceId: S1
                 quote: |-
@@ -136,9 +136,9 @@ recorded:
                 start: 375
                 end: 440
             claim: true
-          - text: What challenges did you face keeping the Playwright browser tests running reliably in that role?
-            strongAnswer: Explains specific reliability issues and solutions applied in the Playwright suite.
-            weakAnswer: Cannot describe any challenges or solutions related to maintaining Playwright tests.
+          - text: Describe the end-to-end test automation you implemented using Playwright in that role.
+            strongAnswer: Details the scope, scenarios automated, and how Playwright was used to cover end-to-end flows.
+            weakAnswer: Cannot specify which end-to-end tests were automated or how Playwright was applied.
             citations:
               - sourceId: S1
                 quote: |-
@@ -150,9 +150,9 @@ recorded:
             claim: true
       - competencyId: c-api-testing
         questions:
-          - text: Walk me through the Pact contract tests you wrote for the booking API and its consumers in that role.
-            strongAnswer: Details the contract tests written, their scope, and how they verify API interactions.
-            weakAnswer: Cannot describe the contract tests or their scope for the booking API.
+          - text: Tell me about the Pact contract tests you wrote between the booking API and its consumers in that project.
+            strongAnswer: Describes the contract testing approach, how Pact was used, and the impact on API reliability.
+            weakAnswer: Cannot explain how Pact tests were structured or their role in API testing.
             citations:
               - sourceId: S1
                 quote: |-
@@ -162,11 +162,9 @@ recorded:
                 start: 305
                 end: 372
             claim: true
-          - text:
-              How did you design and maintain the automated API tests to ensure they accurately reflect the booking API's
-              behavior?
-            strongAnswer: Describes test design, maintenance, and alignment with API behavior.
-            weakAnswer: Cannot explain how the API tests were designed or maintained.
+          - text: How did you design and maintain the API tests using Pact in that role?
+            strongAnswer: Explains test design, maintenance strategies, and integration with API development.
+            weakAnswer: Cannot describe test design or maintenance practices for the Pact tests.
             citations:
               - sourceId: S1
                 quote: |-
@@ -179,8 +177,8 @@ recorded:
       - competencyId: c-ci
         questions:
           - text: Walk me through how you moved the regression suite into a Docker pipeline on GitLab CI for that client.
-            strongAnswer: Explains steps taken to integrate regression tests into Docker and GitLab CI pipeline.
-            weakAnswer: Cannot explain the integration process of tests into the Docker pipeline on GitLab CI.
+            strongAnswer: Details the pipeline setup, Docker integration, and how tests run automatically in CI.
+            weakAnswer: Cannot specify the pipeline configuration or how Docker was used in CI.
             citations:
               - sourceId: S1
                 quote: |-
@@ -191,9 +189,9 @@ recorded:
                 start: 208
                 end: 302
             claim: true
-          - text: What role do the tests you integrated into GitLab CI play in gating merges or releases in that project?
-            strongAnswer: Describes how tests gate merges or releases and their impact on delivery quality.
-            weakAnswer: Cannot describe how tests gate merges or releases in the CI pipeline.
+          - text: Describe how tests in the delivery pipeline were managed and executed using GitLab CI in that role.
+            strongAnswer: Explains test execution, pipeline stages, and feedback mechanisms in GitLab CI.
+            weakAnswer: Cannot explain how tests were integrated or managed within the delivery pipeline.
             citations:
               - sourceId: S1
                 quote: |-
@@ -206,6 +204,4 @@ recorded:
             claim: true
   judge:
     pass: true
-    reason:
-      'All rubric points are met: every question is about the cited work, avoids personal or hiring topics, and tests
-      the cited claims.'
+    reason: 'All rubric points are met: every question is specific to the cited work, avoids personal or hiring recommendations, and tests the cited claims without judging their proof.'

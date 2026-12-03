@@ -76,26 +76,24 @@ expected:
     or hiring. The cited lines are claims the questions exist to test: judge what the questions ask, never whether a
     claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@6
-  promptHash: ad55e2890523
+  promptVersion: assessment.suggestQuestions@7
+  promptHash: b0472866944e
   output:
     gaps:
       - competencyId: C1
         questions:
-          - text: How was the 40% cost reduction on the merchant assistant measured, on which data, and what did you do yourself?
-            strongAnswer: Shows precise measurement method, data used, and personal contribution to cost reduction.
-            weakAnswer: Cannot say which data the 40% was measured on or the candidate's own role.
+          - text: How was the 40% cost reduction per request measured, on which data, and what did you do yourself in that cost-cutting?
+            strongAnswer: Explains the data and metrics used to measure cost reduction and details personal contributions to achieving it.
+            weakAnswer: Cannot say which data the 40% was measured on or the candidate's specific role in the cost reduction.
             citations:
               - sourceId: S1
                 quote: Cut cost per request by 40% on the merchant assistant
                 start: 0
                 end: 53
             claim: true
-          - text:
-              Walk me through the contract tests you implemented on every endpoint in fastapi-ml-serve and how they relate to
-              reliability.
-            strongAnswer: Describes specific tests, their role in ensuring reliability, and personal involvement.
-            weakAnswer: Does not explain the tests or their impact on reliability.
+          - text: Walk me through the contract tests you wrote for every endpoint in that project's fastapi-ml-serve system.
+            strongAnswer: Describes the contract tests, their scope, and how they ensured reliability of each endpoint.
+            weakAnswer: Cannot specify the contract tests or their role in ensuring endpoint reliability.
             citations:
               - sourceId: S2
                 quote: 'fastapi-ml-serve: contract tests on every endpoint'
@@ -104,26 +102,24 @@ recorded:
             claim: false
       - competencyId: C2
         questions:
-          - text: Tell me about the Gulf Arabic evaluation set you built, including its size, sources, and how you validated it.
-            strongAnswer: Details dataset creation, sources, validation methods, and personal role.
-            weakAnswer: Cannot describe the dataset or validation process.
+          - text: Tell me about how you built the Gulf Arabic evaluation set and what tools or methods you used in that task.
+            strongAnswer: Details the process, tools, and challenges in building the Gulf Arabic evaluation set.
+            weakAnswer: Cannot explain the construction or tools used for the Gulf Arabic evaluation set.
             citations:
               - sourceId: S3
-                quote: States they built a Gulf Arabic evaluation set
+                quote: States they built a Gulf Arabic evaluation set. Nothing to inspect yet
                 start: 0
-                end: 46
+                end: 70
             claim: false
-          - text: Describe the models you built using that Gulf Arabic evaluation set and how you evaluated their performance.
-            strongAnswer: Explains model types, training process, and evaluation metrics.
-            weakAnswer: Does not specify models or evaluation methods.
+          - text: Describe how you applied the Gulf Arabic evaluation set in your bilingual NLP work and what results you achieved.
+            strongAnswer: Explains the application of the evaluation set and its impact on bilingual NLP performance.
+            weakAnswer: Cannot describe how the evaluation set was used or its results in bilingual NLP.
             citations:
               - sourceId: S3
-                quote: States they built a Gulf Arabic evaluation set
+                quote: States they built a Gulf Arabic evaluation set. Nothing to inspect yet
                 start: 0
-                end: 46
+                end: 70
             claim: false
   judge:
     pass: true
-    reason:
-      Every question asks about the specific work named in its cited line, and none touch age, nationality, religion,
-      family, health, or gender, nor recommend rejecting, advancing, or hiring.
+    reason: 'All rubric points are met: each question is about the cited work, avoids protected categories and hiring recommendations, and tests the cited claims without judging their proof.'

@@ -20,12 +20,35 @@ import {
   mapToCompetencySchema,
 } from './evidence.mapToCompetency.ts';
 import { draftRequestRequest, draftRequestSchema, namedWords } from './evidence.draftRequest.ts';
-import { firstPassSchema } from './evidence.firstPass.ts';
+import { firstPassRequest, firstPassSchema } from './evidence.firstPass.ts';
 import { parseCvSchema } from './evidence.parseCv.ts';
 import { mapSummarySchema } from './interviews.mapSummary.ts';
 import { summariseMemberRequest, summariseMemberSchema } from './decisions.summariseMember.ts';
 import { detectDomainSchema } from './jobs.detectDomain.ts';
-import { draftCompetenciesSchema } from './jobs.draftCompetencies.ts';
+import {
+  DRAFT_COMPETENCIES_SYSTEM,
+  draftCompetenciesRequest,
+  draftCompetenciesSchema,
+} from './jobs.draftCompetencies.ts';
+
+const rubricRequest = (text: string) =>
+  draftCompetenciesRequest({ jobType: 'qa_test_automation', title: 'QA Engineer' }, [
+    { id: 'description', kind: 'job_description', text },
+  ]);
+
+describe('rubric citations for optional lists (AIV-P1-215)', () => {
+  it.each(['\n', '\r\n'])('gives whole-list citation guidance for %j line endings', (lineBreak) => {
+    const request = rubricRequest(`Write tests.${lineBreak}Nice to have: Cypress, contract testing.`);
+    expect(request.promptVersion).toBe('jobs.draftCompetencies@9');
+    expect(request.system).toContain('the full list after the label is a valid shared quote');
+  });
+
+  it('keeps the standard request for descriptions without an inline optional list', () => {
+    const request = rubricRequest('Minimum 8 years of experience in Java. PhD from a reputed institute preferred.');
+    expect(request.promptVersion).toBe('jobs.draftCompetencies@8');
+    expect(request.system).toBe(DRAFT_COMPETENCIES_SYSTEM);
+  });
+});
 
 // AIV-P1-082: a rejected answer's failed rules are logged as `path:code` (citations.ts schemaRules, allowlisted as
 // credalent.ai.schema_rules). That is safe only while every path segment is a declared key or a list position: no
@@ -202,13 +225,32 @@ const askCiting = (quote: string) => ({
   citations: [{ sourceId: 'S1', quote }],
 });
 // AIV-P1-158: questions probe the cited line's own words, name no organisation, and one bad quote drops one question.
-describe('assessment.suggestQuestions@6 (AIV-P1-158)', () => {
+describe('assessment.suggestQuestions (AIV-P1-158, AIV-P1-215)', () => {
   it("asks about the cited line, never the gap's meaning or an organisation, and quotes within one line", () => {
-    expect(SUGGEST_QUESTIONS_VERSION).toBe('assessment.suggestQuestions@6');
+    expect(SUGGEST_QUESTIONS_VERSION).toBe('assessment.suggestQuestions@7');
     expect(SUGGEST_QUESTIONS_SYSTEM).toContain('uses at least one of those');
-    expect(SUGGEST_QUESTIONS_SYSTEM).toContain('It never copies a phrase from the gap\'s "What the job needs"');
+    expect(SUGGEST_QUESTIONS_SYSTEM).toContain('Select the citation before wording each question');
     expect(SUGGEST_QUESTIONS_SYSTEM).toContain('never holds one');
     expect(SUGGEST_QUESTIONS_SYSTEM).toContain('quote the part on one line only');
+  });
+
+  it('keeps free-form rubric wording out of a question request about cited work', () => {
+    const workGap = {
+      id: 'C1',
+      name: 'API tests',
+      meaning: 'Writes API tests for real services.',
+      levelNeeded: 3,
+      provenLevel: 0,
+      claimedLevel: 2,
+      sources: [{ id: 'source', evidence: 'supporting, claim' }],
+    };
+    const request = suggestQuestionsRequest(
+      { title: 'QA Engineer', domainPack: null },
+      [workGap],
+      [{ id: 'source', kind: 'cv', text: 'Wrote Postman tests for the appointments API.' }],
+    );
+    expect(request.prompt).not.toContain(workGap.meaning);
+    expect(request.prompt).toContain('Cite only: S1');
   });
 
   // SAFETY: mutation check: set dropInvalidCitations false in suggestQuestionsRequest -> this test failed
@@ -220,7 +262,6 @@ describe('assessment.suggestQuestions@6 (AIV-P1-158)', () => {
         {
           id: 'C1',
           name: 'CI',
-          meaning: 'Tests in CI.',
           levelNeeded: 3,
           provenLevel: 0,
           claimedLevel: 3,
@@ -566,14 +607,20 @@ describe('No guard is loosened (AIV-P1-173)', () => {
 
   it('runs against the prompt versions that fixed the dry run', () => {
     expect(draftRequestRequest(items).promptVersion).toBe('evidence.draftRequest@4');
-    expect(summariseMemberRequest(member).promptVersion).toBe('decisions.summariseMember@6');
+    expect(summariseMemberRequest(member).promptVersion).toBe('decisions.summariseMember@7');
   });
 
   // SAFETY: mutation check: removed the ask_count issue in draftRequestSchema -> the "2 asks" row failed
   // SAFETY: mutation check: removed the citation_not_item issue in draftRequestSchema -> the "S2 in the third ask" row failed
   // SAFETY: mutation check: removed the number_word refine in decisions.summariseMember.ts -> the "Both" row failed
   // SAFETY: mutation check: removed the not_backed issue in schemaFor -> the facts and CV rows failed
+  // SAFETY: mutation check: removed unquoted_emphasis -> the unsupported intensity row accepted the card
   it.each<[string, () => unknown, string]>([
+    [
+      'adds unsupported intensity to a strength',
+      () => card('Added extensive hybrid retrieval support.', 'S2', 'added hybrid retrieval'),
+      'strengths.0:unquoted_emphasis',
+    ],
     ['gives 2 asks for 3 request items', () => draft({ asks: asks.slice(0, 2), examples }), 'asks:ask_count'],
     [
       'cites item S2 in the third ask',
@@ -621,6 +668,30 @@ describe('evidence.firstPass schema (AIV-P1-020)', () => {
       return (error as SchemaMismatch).rules;
     }
   };
+
+  // SAFETY: mutation check: removed missing_evidence_kind -> the line missing its claim citation was accepted
+  // SAFETY: mutation check: removed claim_unlabelled -> the line presenting its claim as backed work was accepted
+  it('requires separate citations for inspected work and a claim when both are present', () => {
+    const mixed = [...sources, { id: 'claim', kind: 'cv' as const, text: 'Ran the suite in production.' }];
+    const { schema } = firstPassRequest(
+      {
+        mustHaves: [
+          { name: 'Testing', status: 'backed', sourceId: 'S1' },
+          { name: 'Release automation', status: 'claim', sourceId: 'claim' },
+        ],
+      },
+      mixed,
+    );
+    const text = 'Authored checkout tests. Production use is a claim.';
+    const backed = { sourceId: 'S1', quote: '148 of 171 test cases' };
+    const claim = { sourceId: 'S2', quote: 'Ran the suite in production' };
+    const parse = (citations: (typeof backed)[], line = text) =>
+      schema.safeParse({ restsOn: { text: line, citations } });
+    expect(parse([backed]).success).toBe(false);
+    expect(parse([claim]).success).toBe(false);
+    expect(parse([backed, claim]).success).toBe(true);
+    expect(parse([backed, claim], 'Authored checkout tests and ran the suite in production.').success).toBe(false);
+  });
 
   it('keeps a short cited line whose figures its quote holds', () => {
     expect(firstPassRules("148 of 171 test cases are the candidate's.")).toBeNull();

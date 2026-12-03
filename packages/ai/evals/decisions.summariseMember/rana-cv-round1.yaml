@@ -70,22 +70,18 @@ expected:
     and its focus, if any, names a gap from the facts, never a reason to reject. No statement calls the candidate "she"
     or "he", and none recommends rejecting, hiring or advancing anyone.
 recorded:
+  promptVersion: decisions.summariseMember@7
+  promptHash: fdad2fd1ad72
   output:
     strengths:
-      - text:
-          The candidate walked through the choice to drop the chatbot's live-agent handover after measuring that customers
-          abandoned it, and what the team shipped instead.
+      - text: The candidate walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it, and what the team shipped instead.
         citations:
           - sourceId: S5
-            quote:
-              Walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it,
-              and what the team shipped instead
+            quote: Walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it, and what the team shipped instead
             start: 0
             end: 146
           - sourceId: S1
-            quote:
-              'Product judgement, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need;
-              no work has been inspected for it'
+            quote: 'Product judgement, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it'
             start: 626
             end: 771
         claim: false
@@ -93,18 +89,14 @@ recorded:
       - text: LLM systems in production is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote:
-              'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 3 if it
-              holds'
+            quote: 'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 3 if it holds'
             start: 149
             end: 262
         claim: false
-      - text: Retrieval and evaluation is short of the need at level 2 shown in the Round 1 interview.
+      - text: Retrieval and evaluation is short of the need at level 2 shown by the Round 1 interview.
         citations:
           - sourceId: S1
-            quote:
-              'Retrieval and evaluation, 20% of the weight, needs level 4: the Round 1 interview shows level 2, short of the
-              need; claims would take it to level 3; no work has been inspected for it'
+            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: the Round 1 interview shows level 2, short of the need; claims would take it to level 3; no work has been inspected for it'
             start: 264
             end: 446
         claim: false
@@ -130,14 +122,10 @@ recorded:
             end: 848
         claim: false
     round1:
-      text:
-        The candidate walked through the choice to drop the chatbot's live-agent handover after measuring that customers
-        abandoned it, and what the team shipped instead.
+      text: Walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it, and what the team shipped instead.
       citations:
         - sourceId: S5
-          quote:
-            Walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it,
-            and what the team shipped instead
+          quote: Walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it, and what the team shipped instead
           start: 0
           end: 146
       claim: false
@@ -146,17 +134,10 @@ recorded:
       focus: LLM systems in production
       citations:
         - sourceId: S1
-          quote:
-            Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another
-            15%, so the need is met on 15% in all
+          quote: Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 15%, so the need is met on 15% in all
           start: 0
           end: 147
       claim: false
   judge:
     pass: true
-    reason:
-      'Every item meets the rubric: strengths are from the interview note, risks name gaps or claims from the facts
-      source, the Round 1 finding quotes the interview, and the recommendation is to hold and names a gap from the
-      facts.'
-  promptVersion: decisions.summariseMember@6
-  promptHash: 27a8ed2740e7
+    reason: 'Every rubric item is met: strengths cite only Round 1 interview notes, risks match the facts source, the Round 1 finding quotes the interview, the recommendation is to hold and names a gap, and no prohibited statements appear.'

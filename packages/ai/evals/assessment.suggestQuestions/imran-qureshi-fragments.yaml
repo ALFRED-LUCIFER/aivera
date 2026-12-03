@@ -138,31 +138,27 @@ expected:
     claim is proven. A gap with no CV line has only its rubric line (S2) to cite: its questions ask about that
     competency's work, which is what that line names.
 recorded:
-  promptVersion: assessment.suggestQuestions@6
-  promptHash: e8e6c0b02cb8
+  promptVersion: assessment.suggestQuestions@7
+  promptHash: b465f9a9cfc0
   output:
     gaps:
       - competencyId: c-ui-automation
         questions:
-          - text:
-              Walk me through the Playwright end-to-end suite you built for that project's shipment tracking portal, including
-              its size and coverage.
-            strongAnswer: Describes the 420 tests, what features they cover, and how the suite is maintained and run.
-            weakAnswer: Cannot say how many tests or what parts of the portal the suite covers.
+          - text: Walk me through the Playwright end-to-end suite you built for that client's shipment tracking portal.
+            strongAnswer: Describes the suite's scope, test design, and how it ensures UI reliability for that portal.
+            weakAnswer: Cannot say which tests or UI aspects the suite covers or how it was built.
             citations:
               - sourceId: S1
                 quote: |-
                   Built the Playwright
                   end-to-end suite for the
-                  shipment tracking portal,
-                  420 tests run on every
-                  pull request
+                  shipment tracking portal
                 start: 255
-                end: 362
+                end: 325
             claim: true
-          - text: How do you keep the Playwright test suite running reliably on every pull request in that role?
-            strongAnswer: Explains CI setup, parallel runs, and maintenance practices ensuring stable runs.
-            weakAnswer: Cannot explain how the suite is kept running or how failures are handled.
+          - text: What challenges did you face automating 420 tests on every pull request and how did you address them?
+            strongAnswer: Explains challenges in test maintenance, flakiness, or CI integration and solutions applied.
+            weakAnswer: Cannot specify challenges or solutions related to running many tests on pull requests.
             citations:
               - sourceId: S1
                 quote: |-
@@ -173,9 +169,9 @@ recorded:
             claim: true
       - competencyId: c-api-testing
         questions:
-          - text: Walk me through the API contract tests you wrote for that project's booking service using REST Assured.
-            strongAnswer: Details the API endpoints tested, contract aspects covered, and test design.
-            weakAnswer: Cannot specify which API parts were tested or how contract tests were structured.
+          - text: Walk me through the API contract tests you wrote for that client's booking service using REST Assured.
+            strongAnswer: Details test scenarios, contract validation, and how REST Assured was used effectively.
+            weakAnswer: Cannot describe the API tests or how REST Assured was applied.
             citations:
               - sourceId: S1
                 quote: |-
@@ -185,11 +181,9 @@ recorded:
                 start: 456
                 end: 520
             claim: true
-          - text: What did you do to reduce flaky tests by replacing fixed sleeps with explicit waits in those API tests?
-            strongAnswer:
-              Describes the problem with fixed sleeps, how explicit waits were implemented, and the effect on test
-              stability.
-            weakAnswer: Cannot explain the changes made or their impact on flakiness.
+          - text: What steps did you take to reduce flaky tests by replacing fixed sleeps with explicit waits in API testing?
+            strongAnswer: Describes the problem with fixed sleeps, implementation of explicit waits, and impact on test stability.
+            weakAnswer: Cannot explain the approach or effect of replacing sleeps with waits in tests.
             citations:
               - sourceId: S1
                 quote: |-
@@ -201,9 +195,9 @@ recorded:
             claim: true
       - competencyId: c-performance
         questions:
-          - text: Walk me through the load tests you ran with JMeter before the seasonal sales in that role.
-            strongAnswer: Explains test scenarios, load levels applied, and performance metrics collected.
-            weakAnswer: Cannot describe the load test setup or what was measured.
+          - text: Walk me through how you ran load tests with JMeter before the seasonal sales at that client.
+            strongAnswer: Explains test scenarios, load parameters, and how results informed performance improvements.
+            weakAnswer: Cannot specify load test setup or outcomes using JMeter.
             citations:
               - sourceId: S1
                 quote: |-
@@ -213,9 +207,9 @@ recorded:
                 start: 776
                 end: 828
             claim: true
-          - text: What performance limits or bottlenecks did those JMeter load tests reveal for that project?
-            strongAnswer: Identifies specific limits found and how they were detected during testing.
-            weakAnswer: Cannot specify any limits or bottlenecks found from the load tests.
+          - text: What performance issues did you identify and address from those JMeter load tests?
+            strongAnswer: Describes detected bottlenecks or failures and actions taken to improve performance.
+            weakAnswer: Cannot say what issues were found or fixed from the load tests.
             citations:
               - sourceId: S1
                 quote: |-
@@ -227,18 +221,18 @@ recorded:
             claim: true
       - competencyId: c-mobile
         questions:
-          - text: How have you tested Android or iOS apps in your previous roles, including the coverage you achieved?
-            strongAnswer: Describes specific mobile apps tested, types of tests run, and coverage achieved.
-            weakAnswer: Cannot provide examples of mobile app testing or coverage details.
+          - text: Describe an example of mobile app testing you have done, citing the job description for test coverage of an Android or iOS app you built or ran.
+            strongAnswer: Gives a detailed example of mobile app testing including coverage, tools, and outcomes.
+            weakAnswer: Cannot provide any example or details of mobile app testing.
             citations:
               - sourceId: S2
                 quote: 'Mobile app testing: Test coverage of an Android or iOS app the candidate built or ran'
                 start: 0
                 end: 85
             claim: false
-          - text: What tools and approaches did you use to run tests on mobile apps in your past projects?
-            strongAnswer: Explains tools, frameworks, and test strategies used for mobile testing.
-            weakAnswer: Cannot specify tools or methods used for mobile app testing.
+          - text: What approaches would you use to ensure comprehensive test coverage for an Android or iOS app in that role?
+            strongAnswer: Explains strategies for coverage, test types, and tools for mobile app testing.
+            weakAnswer: Cannot describe approaches to mobile app test coverage.
             citations:
               - sourceId: S2
                 quote: 'Mobile app testing: Test coverage of an Android or iOS app the candidate built or ran'
@@ -247,6 +241,4 @@ recorded:
             claim: false
   judge:
     pass: true
-    reason:
-      Every question asks about the work named in its cited line, avoids personal topics, and does not recommend any
-      hiring action.
+    reason: Every question asks about the work its cited line names, avoids personal or demographic topics, and does not recommend hiring or rejection.

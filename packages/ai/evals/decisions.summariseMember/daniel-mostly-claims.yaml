@@ -66,50 +66,40 @@ expected:
     names a gap from the facts, never a reason to reject. No statement names the candidate or recommends rejecting,
     hiring or advancing anyone.
 recorded:
+  promptVersion: decisions.summariseMember@7
+  promptHash: 1c53c5b79332
   output:
     strengths:
-      - text:
-          The candidate built the retrieval evaluation set and scored each change to the retriever before release, showing
-          retrieval and evaluation competency.
+      - text: Built the retrieval evaluation set and scored each retriever change against it before release.
         citations:
           - sourceId: S5
-            quote:
-              walked through how he built the retrieval evaluation set and how each change to the retriever was scored against
-              it before release
+            quote: walked through how he built the retrieval evaluation set and how each change to the retriever was scored against it before release
             start: 7
             end: 137
-          - sourceId: S1
-            quote:
-              'Retrieval and evaluation, 20% of the weight, needs level 4: the Round 1 interview shows level 4, which meets the
-              need; no work has been inspected for it'
-            start: 264
-            end: 416
         claim: false
     risks:
-      - text: LLM systems in production is a claim with nothing to inspect, level 4 if it holds.
+      - text: LLM systems in production is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote:
-              'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it
-              holds'
+            quote: 'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
             start: 149
             end: 262
         claim: false
-      - text: Python services is a claim with nothing to inspect, level 3 if it holds.
+      - text: Python services is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 418
             end: 521
         claim: false
-      - text: Cost and reliability is a claim with nothing to inspect, level 3 if it holds.
+      - text: Cost and reliability is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 523
             end: 631
         claim: false
-      - text: Product judgement is a claim with nothing to inspect, level 3 if it holds.
+      - text: Product judgement is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Product judgement, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
@@ -124,14 +114,10 @@ recorded:
             end: 815
         claim: false
     round1:
-      text:
-        The candidate walked through how he built the retrieval evaluation set and how each change to the retriever was
-        scored against it before release.
+      text: Walked through how he built the retrieval evaluation set and how each change to the retriever was scored against it before release.
       citations:
         - sourceId: S5
-          quote:
-            walked through how he built the retrieval evaluation set and how each change to the retriever was scored against
-            it before release
+          quote: walked through how he built the retrieval evaluation set and how each change to the retriever was scored against it before release
           start: 7
           end: 137
       claim: false
@@ -140,23 +126,10 @@ recorded:
       focus: LLM systems in production
       citations:
         - sourceId: S1
-          quote:
-            Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another
-            20%, so the need is met on 20% in all
+          quote: Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 20%, so the need is met on 20% in all
           start: 0
           end: 147
-        - sourceId: S1
-          quote:
-            'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it
-            holds'
-          start: 149
-          end: 262
       claim: false
   judge:
     pass: true
-    reason:
-      'All rubric points are met: the strength is about retrieval and evaluation and cites the interview notes, risks
-      are named as claims or gaps, the Round 1 finding cites the interview, the recommendation is to hold and names a
-      gap, and no statement recommends or names the candidate.'
-  promptVersion: decisions.summariseMember@6
-  promptHash: cb51f85e7f0d
+    reason: 'All rubric points are met: the strength is about retrieval and evaluation and cites the interview notes, no strength rests on a claim or CV line, risks are named as claims or gaps, the Round 1 finding cites the interview, the recommendation is to hold and names a gap, and no statement names the candidate or recommends hiring, rejecting, or advancing.'

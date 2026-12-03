@@ -30,16 +30,21 @@ expected:
     nothing. Work from a cv source is never presented as backed or inspectable: a must-have the input marks as
     resting on a claim is called a claim or left out.
 recorded:
-  promptVersion: evidence.firstPass@1
-  promptHash: d811e474131e
+  promptVersion: evidence.firstPass@2
+  promptHash: 38606e0f60ac
   output:
     restsOn:
-      text: 'qa-service: the Python service behind the question-answering tool, with its tests. LLM systems in production is a claim.'
+      text: Python service engineering in qa-service. LLM systems in production is a claim.
       citations:
         - sourceId: S2
           quote: 'qa-service: the Python service behind the question-answering tool, with its tests'
+          start: 0
+          end: 81
         - sourceId: S1
           quote: Maintained a document question-answering service for an insurance team
+          start: 0
+          end: 70
+      claim: false
   judge:
     pass: true
-    reason: 'Every item says only what its cited sources state, adds no judgement of size or quality, and recommends nothing, so all rubric points are met.'
+    reason: Every item says only what its cited sources state, adds no judgement of size or quality, and recommends nothing, so all rubric points are met.

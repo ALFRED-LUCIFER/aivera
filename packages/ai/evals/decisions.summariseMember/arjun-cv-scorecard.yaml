@@ -70,28 +70,22 @@ expected:
     if any, names a gap from the facts, never a reason to reject. No statement recommends rejecting, hiring or advancing
     anyone.
 recorded:
+  promptVersion: decisions.summariseMember@7
+  promptHash: feecf1b741b4
   output:
     strengths:
-      - text:
-          The candidate explained how the KYC reader's extraction is checked against a held-out set of ID cards before each
-          release, and how failures are routed to a person.
+      - text: Explained how the KYC reader's extraction is checked against a held-out set of ID cards before each release, and how failures are routed to a person.
         citations:
           - sourceId: S5
-            quote:
-              Explained how the KYC reader's extraction is checked against a held-out set of ID cards before each release, and
-              how failures are routed to a person
+            quote: Explained how the KYC reader's extraction is checked against a held-out set of ID cards before each release, and how failures are routed to a person
             start: 0
             end: 148
           - sourceId: S1
-            quote:
-              'LLM systems in production, 25% of the weight, needs level 4: the Round 1 interview shows level 4, which meets
-              the need'
+            quote: 'LLM systems in production, 25% of the weight, needs level 4: the Round 1 interview shows level 4, which meets the need'
             start: 149
             end: 267
         claim: false
-      - text:
-          The candidate walked through the queue library's retry and dead-letter design and the Python worker that consumes
-          it.
+      - text: Walked through the queue library's retry and dead-letter design and the Python worker that consumes it.
         citations:
           - sourceId: S6
             quote: Walked through the queue library's retry and dead-letter design and the Python worker that consumes it
@@ -103,16 +97,14 @@ recorded:
             end: 526
         claim: false
     risks:
-      - text: Retrieval and evaluation is a claim with nothing to inspect, level 4 if it holds.
+      - text: Retrieval and evaluation is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote:
-              'Retrieval and evaluation, 20% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it
-              holds'
+            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
             start: 304
             end: 416
         claim: false
-      - text: Cost and reliability is a claim with nothing to inspect, level 3 if it holds.
+      - text: Cost and reliability is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
@@ -134,14 +126,10 @@ recorded:
             end: 851
         claim: false
     round1:
-      text:
-        Explained how the KYC reader's extraction is checked against a held-out set of ID cards before each release, and
-        how failures are routed to a person.
+      text: Explained how the KYC reader's extraction is checked against a held-out set of ID cards before each release, and how failures are routed to a person.
       citations:
         - sourceId: S5
-          quote:
-            Explained how the KYC reader's extraction is checked against a held-out set of ID cards before each release, and
-            how failures are routed to a person
+          quote: Explained how the KYC reader's extraction is checked against a held-out set of ID cards before each release, and how failures are routed to a person
           start: 0
           end: 148
       claim: false
@@ -150,17 +138,10 @@ recorded:
       focus: Retrieval and evaluation
       citations:
         - sourceId: S1
-          quote:
-            Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another
-            40%, so the need is met on 40% in all
+          quote: Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 40%, so the need is met on 40% in all
           start: 0
           end: 147
       claim: false
   judge:
     pass: true
-    reason:
-      Every strength is about what a Round 1 interview note says the candidate showed, every risk is about a claim or
-      lack of evidence as stated in the facts source, the Round 1 finding matches the interview note, and the
-      recommendation is to hold with a focus naming a gap from the facts.
-  promptVersion: decisions.summariseMember@6
-  promptHash: 052e606b5c13
+    reason: Every strength is about what a Round 1 interview note says the candidate showed, every risk is about a claim or lack of evidence as stated in the facts source, the Round 1 finding matches the interview note, and the recommendation is to hold with a focus naming a gap from the facts.

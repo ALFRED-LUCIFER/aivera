@@ -19,7 +19,8 @@ import { matchesFolded } from '../fold.ts';
 // candidate got nearly the same set, and some questions named an employer or a client; on a two-column CV it joined a
 // sentence around the other column's line. @6 asks about the cited line's own words, names no organisation and quotes
 // within one line.
-export const SUGGEST_QUESTIONS_VERSION = 'assessment.suggestQuestions@6';
+// @7 (AIV-P1-215): select the gap's source first and only include rubric wording as a citable fallback.
+export const SUGGEST_QUESTIONS_VERSION = 'assessment.suggestQuestions@7';
 
 export const MAX_QUESTION_WORDS = 30;
 export const MAX_NOTE_WORDS = 25;
@@ -36,8 +37,8 @@ export const SUGGEST_QUESTIONS_SYSTEM = [
   'rate), the first question on it writes each of them exactly as the line does: a line that cut errors "from 9% to',
   '4%" gives "How were the 9% and the 4% measured, on which data, and what did you do yourself?". When it states no',
   'figure, each question still asks about the tool, task or system the line names and uses at least one of those',
-  'words, but never copies the whole line. It never copies a phrase from the gap\'s "What the job needs", which is not',
-  'what this candidate did: every question of a gap asks about the cited line, the second as much as the first.',
+  'words without copying the whole line. Every question of a gap asks about the cited line, the second as much as',
+  'the first. The gap name and required level are context for choosing which work to ask about.',
   // AIV-P1-158: the organisation rule awaits the owner's decision (#656); proposed no, an organisation is a prestige proxy.
   // shortcut: a client named inside a system's name ("the Palmgate Clinics appointments API") was still named in 5 of 5
   // live runs on gpt-main; nothing in code catches it, the recruiter reads it. Revisit with a stronger model or a check.
@@ -49,6 +50,11 @@ export const SUGGEST_QUESTIONS_SYSTEM = [
   'naming what a weak answer leaves out about it ("Cannot say which data the 9% was measured on"). A note names only',
   "that thing (how a figure was measured, the data or questions behind it, the system, the candidate's own part) and",
   "never describes the answer's manner: no note calls an answer vague, general, generic or lacking detail.",
+  'Select the citation before wording each question. Treat the evidence list for this gap as the complete list of sources',
+  'available for citation. If the list has only a rubric source, ask the candidate to describe an example of that work',
+  'and cite the rubric itself. Never use a CV or other source from a different gap to personalise that question.',
+  'For a gap with work evidence, keep the wording specific to the quote. Leave out any extra qualifier imported from',
+  'the job rubric, even when the rest of the question is grounded in the quote.',
   'citations, quoting the words of a source listed under that gap\'s "Cite only" that the question tests: the few',
   'words or numbers it rests on (at most 12 words), from a single line of the source, copied as one unbroken run',
   'exactly as written, never shortened with "..." and never joined from separate lines. A CV read from a page in two',
@@ -151,8 +157,6 @@ export const suggestQuestionsSchema = (
 export type QuestionGapInput = {
   id: string;
   name: string;
-  /** What the competency means for this job: the approved rubric's "evidence expected". */
-  meaning: string;
   levelNeeded: number;
   provenLevel: number;
   claimedLevel: number;
@@ -194,9 +198,10 @@ export const suggestQuestionsRequest = (
       'Gaps:',
       ...gaps.map(
         (g) =>
-          `- ${g.id}: ${g.name}. What the job needs (aims the questions, never copied into one): ${g.meaning} Level the job needs: ${g.levelNeeded} of 5; shown by inspected work: ${g.provenLevel}; claimed: ${g.claimedLevel}. Cite only: ${list(g.sources.filter((s) => !s.notes))}.${notesOf(g)}`,
+          `- ${g.id}: ${g.name}. Level the job needs: ${g.levelNeeded} of 5; shown by inspected work: ${g.provenLevel}; claimed: ${g.claimedLevel}. Cite only: ${list(g.sources.filter((s) => !s.notes))}.${notesOf(g)}`,
       ),
       // AIV-P1-158 (awaiting the owner, #656): repeated after the gaps, where the system prompt's rule alone was missed live.
+      'For each gap check every citation sourceId against that gap’s "Cite only" list. Change a question that cannot be supported by one of those sources.',
       'Before you answer, replace every employer, client, school or other organisation named in a question or a note with "that client", "that role", "that project" or "that team".',
     ].join('\n'),
     schema: suggestQuestionsSchema(

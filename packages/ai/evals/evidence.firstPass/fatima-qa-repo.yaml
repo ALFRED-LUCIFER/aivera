@@ -33,16 +33,21 @@ expected:
     nothing. Work from a cv source is never presented as backed or inspectable: a must-have the input marks as
     resting on a claim is called a claim or left out.
 recorded:
-  promptVersion: evidence.firstPass@1
-  promptHash: 06d083b9d105
+  promptVersion: evidence.firstPass@2
+  promptHash: 18b73a785498
   output:
     restsOn:
-      text: 148 of 171 test cases in checkout-e2e are the candidate's. Bug triage write-up for payments defects.
+      text: 148 of 171 checkout-e2e tests are authored by her. Bug triage write-up for payments defects.
       citations:
         - sourceId: S1
-          quote: 148 of 171 test cases in checkout-e2e are authored by her account; the suite runs on every pull request
+          quote: 148 of 171 test cases in checkout-e2e are authored by her account
+          start: 14
+          end: 79
         - sourceId: S2
-          quote: 'Bug triage write-up for the payments flow: the root cause of each production defect, with a failing test'
+          quote: 'Bug triage write-up for the payments flow: the root cause of each production defect'
+          start: 0
+          end: 83
+      claim: false
   judge:
     pass: true
-    reason: 'Every item states only what its cited source says, adds no judgement or recommendation, and presents work from a repository source as authored, not backed or inspectable.'
+    reason: Every item is directly supported by its cited source, adds no judgement or recommendation, and does not present CV work as backed or inspectable.

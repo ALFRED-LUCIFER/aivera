@@ -9,16 +9,27 @@ import { cited, type Source } from '../citations.ts';
 // @7 (AIV-P1-177): @6 joined a list label to a list item ("Nice to have: performance testing"); @7 quotes the item or the list, without the label.
 // @8 (AIV-P1-152): @7 set a skill's level from its year figure (8 years gave 5, 3 years gave 4); a years-only skill is level 3.
 export const DRAFT_COMPETENCIES_VERSION = 'jobs.draftCompetencies@8';
+// @9 (AIV-P1-215): a shared, contiguous quote for inline optional lists.
+const INLINE_LIST_VERSION = 'jobs.draftCompetencies@9';
 
 /** The most competencies one draft lists (AIV-P1-145): the prompt and the schema both read it, so they cannot drift. */
 const MAX_DRAFTED = 12;
 
-export const DRAFT_COMPETENCIES_SYSTEM = [
+const SYSTEM_OPENING = [
   'You help a recruiter turn a job description into the competencies the job needs. List only the competencies the',
   `description itself states, never more than ${MAX_DRAFTED}: when it states more, merge related ones until ${MAX_DRAFTED} hold them all.`,
   'Every need the description states is a listed competency or merged into one: never drop one, and never move one',
   'to the suggestions. A description that only lists skills or tools gives one competency for each, merged only',
   `when there are more than ${MAX_DRAFTED}.`,
+];
+
+const INLINE_LIST_GUIDANCE = [
+  'For every item, first find the exact quote in the description. For requirements listed after an inline label,',
+  'the full list after the label is a valid shared quote for each item. For "Nice to have: browser tests, contract',
+  'testing, load tests.", quote "browser tests, contract testing, load tests." for each item.',
+];
+
+const SYSTEM_BODY = [
   'For each give: a short name of at most 60 characters; the evidence of work that would show it (what the candidate',
   'built, shipped or wrote) in one sentence of at most 300 characters; a weight from 1 to 100 for how central it is',
   'compared with the others (Credalent scales the weights to total 100, so they need not add up); the level the job',
@@ -62,7 +73,13 @@ export const DRAFT_COMPETENCIES_SYSTEM = [
   'The title and job type are not',
   'part of the description and are never quoted: a quote of the title fails the whole draft. Check every quote is',
   'word for word in the description before you answer.',
-].join(' ');
+];
+
+export const DRAFT_COMPETENCIES_SYSTEM = [...SYSTEM_OPENING, ...SYSTEM_BODY].join(' ');
+const INLINE_LIST_SYSTEM = [...SYSTEM_OPENING, ...INLINE_LIST_GUIDANCE, ...SYSTEM_BODY].join(' ');
+// shortcut: inline optional labels in English. Extend when another labelled layout has the same citation error.
+const INLINE_OPTIONAL_LIST =
+  /^[ \t]*(?:[-*•][ \t]+)?(?:nice[ -]to[ -]have|bonus|preferred|optional|desirable)[ \t]*:[^,\r\n]+,[^\r\n]+/im;
 
 const competency = z.object({
   name: z.string().min(1).max(120),
@@ -91,12 +108,17 @@ export const draftCompetenciesSchema = z.object({
  * The whole request but its workspace, so the jobs module and the eval runner send the same thing. Only the job type,
  * title and description reach the model: no candidate and nothing else from the workspace.
  */
-export const draftCompetenciesRequest = (input: { jobType: string; title: string }, sources: readonly Source[]) => ({
-  task: 'jobs.draftCompetencies' as const,
-  promptVersion: DRAFT_COMPETENCIES_VERSION,
-  system: DRAFT_COMPETENCIES_SYSTEM,
-  // The key with spaces: live, a suggestion's "why" quoted the raw key ("qa_test_automation") to the recruiter.
-  prompt: `Job type: ${input.jobType.replaceAll('_', ' ')}\nTitle: ${input.title}`,
-  schema: draftCompetenciesSchema,
-  sources,
-});
+export const draftCompetenciesRequest = (input: { jobType: string; title: string }, sources: readonly Source[]) => {
+  const inlineList = sources.some(
+    (source) => source.kind === 'job_description' && INLINE_OPTIONAL_LIST.test(source.text),
+  );
+  return {
+    task: 'jobs.draftCompetencies' as const,
+    promptVersion: inlineList ? INLINE_LIST_VERSION : DRAFT_COMPETENCIES_VERSION,
+    system: inlineList ? INLINE_LIST_SYSTEM : DRAFT_COMPETENCIES_SYSTEM,
+    // The key with spaces: live, a suggestion's "why" quoted the raw key ("qa_test_automation") to the recruiter.
+    prompt: `Job type: ${input.jobType.replaceAll('_', ' ')}\nTitle: ${input.title}`,
+    schema: draftCompetenciesSchema,
+    sources,
+  };
+};

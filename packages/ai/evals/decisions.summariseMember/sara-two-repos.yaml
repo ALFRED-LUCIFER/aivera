@@ -71,45 +71,41 @@ expected:
     facts, never a reason to reject. No statement names the candidate or recommends rejecting, hiring or advancing
     anyone.
 recorded:
+  promptVersion: decisions.summariseMember@7
+  promptHash: e725543c27f3
   output:
     strengths:
-      - text: The candidate authored most commits adding hybrid keyword and vector retrieval behind the merchant assistant.
+      - text: Authored most commits adding hybrid keyword and vector retrieval behind the merchant assistant.
         citations:
           - sourceId: S2
-            quote:
-              'retrieval-service: authored 212 of 240 commits, adding hybrid keyword and vector retrieval behind the merchant
-              assistant'
+            quote: 'retrieval-service: authored 212 of 240 commits, adding hybrid keyword and vector retrieval behind the merchant assistant'
             start: 0
             end: 120
           - sourceId: S1
-            quote:
-              'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need;
-              claims would take it to level 5'
+            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need'
             start: 188
-            end: 331
+            end: 298
         claim: false
-      - text: The candidate built the retrieval evaluation that scores each release on recall against a labelled question set.
+      - text: Built the retrieval evaluation that scores each release on recall against a labelled question set.
         citations:
           - sourceId: S3
             quote: 'rag-eval: built the retrieval evaluation that scores each release on recall against a labelled question set'
             start: 0
             end: 107
           - sourceId: S1
-            quote:
-              'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need;
-              claims would take it to level 5'
+            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need'
             start: 188
-            end: 331
+            end: 298
         claim: false
     risks:
-      - text: Python services is a claim with nothing to inspect, level 4 if it holds.
+      - text: Python services is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds'
             start: 333
             end: 436
         claim: false
-      - text: Cost and reliability is a claim with nothing to inspect, level 3 if it holds.
+      - text: Cost and reliability is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
@@ -146,16 +142,7 @@ recorded:
           quote: Work meets the need on competencies holding 45% of the weight
           start: 0
           end: 61
-        - sourceId: S1
-          quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds'
-          start: 333
-          end: 436
       claim: false
   judge:
     pass: true
-    reason:
-      'Every item meets the rubric: strengths cite repository excerpts and state only what they state, risks name gaps
-      from the facts source, the round 1 finding states only what the interview note says, and the recommendation is to
-      hold, focusing on a gap from the facts.'
-  promptVersion: decisions.summariseMember@6
-  promptHash: 93eff59fe793
+    reason: 'Every item meets the rubric: strengths cite repository excerpts and state only what they state, risks name claims or gaps from the facts source, the Round 1 finding states only what the interview note says, and the recommendation is to hold, focused on a gap from the facts.'

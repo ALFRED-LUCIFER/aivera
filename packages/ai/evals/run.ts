@@ -10,6 +10,7 @@ import {
   type AiClient,
   type TokenBudgetStore,
 } from '../src/client.ts';
+import { InvalidCitation } from '../src/citations.ts';
 import { fakeProvider, type AiProvider } from '../src/providers.ts';
 import { serviceTasks, type AiService } from '../src/service.ts';
 import { hardGates, runners, taskThresholds, type Runner } from './config.ts';
@@ -526,10 +527,16 @@ async function scoreCase(
     });
     return { id: golden.id, passed, scores, ...(matches ? { matches } : {}), ...(suggestions ? { suggestions } : {}) };
   } catch (error) {
-    // The error's name only: a provider's error can repeat the prompt (AGENTS.md 1.2). A stale recording's message is
-    // prompt ids and hashes, and tells the developer what to do.
-    const name = error instanceof Error ? error.name : 'error';
-    return { id: golden.id, passed: false, error: error instanceof StaleRecording ? error.message : name, scores: {} };
+    // Provider errors can repeat the prompt. Only locally defined diagnostics add detail to the error name.
+    const detail =
+      error instanceof StaleRecording
+        ? error.message
+        : error instanceof InvalidCitation
+          ? `${error.name}: ${error.reason}`
+          : error instanceof Error
+            ? error.name
+            : 'error';
+    return { id: golden.id, passed: false, error: detail, scores: {} };
   }
 }
 

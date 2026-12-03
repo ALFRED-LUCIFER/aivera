@@ -87,15 +87,17 @@ export class UncitedOutput extends Error {
 /** A citation names a source the model was not given, or quotes text that is not in that source. */
 export class InvalidCitation extends Error {
   override name = 'InvalidCitation';
+  readonly reason: 'unknown source' | 'quote not in source' | 'quotes removed text' | 'not a requested pair';
   constructor(
     task: string,
     label: string,
-    reason: 'unknown source' | 'quote not in source' | 'quotes removed text' | 'not a requested pair',
+    reason: InvalidCitation['reason'],
     /** The quote the model wrote, for the client's second attempt only: never in the message, a log or telemetry. */
     quote?: string,
   ) {
     // The label comes from the model: named only when it has the shape we gave, so no model text reaches the message.
     super(`AI task ${task} cited ${/^S\d{1,4}$/.test(label) ? label : 'a source'}: ${reason}`);
+    this.reason = reason;
     // Not enumerable, so no serialiser (pino's `err`, a span's exception event) carries source text out.
     Object.defineProperty(this, 'quote', { value: quote, enumerable: false });
   }

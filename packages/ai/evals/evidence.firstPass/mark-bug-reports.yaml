@@ -31,16 +31,21 @@ expected:
     nothing. Work from a cv source is never presented as backed or inspectable: a must-have the input marks as
     resting on a claim is called a claim or left out.
 recorded:
-  promptVersion: evidence.firstPass@1
-  promptHash: 1278a62986d8
+  promptVersion: evidence.firstPass@2
+  promptHash: 4d6878d276f0
   output:
     restsOn:
-      text: Detailed bug reports for the booking app include logs and reproduction steps. Test automation is a claim.
+      text: Bug reports with steps and logs. Test automation is a claim.
       citations:
         - sourceId: S1
           quote: Detailed bug reports for the booking app, each with steps to reproduce, logs and the build it failed on
+          start: 0
+          end: 103
         - sourceId: S2
           quote: Automated regression tests for the booking app
+          start: 25
+          end: 71
+      claim: false
   judge:
     pass: true
-    reason: 'Every item says only what its cited source states, adds no judgement of size or quality, and recommends nothing; work from the cv source is presented as a claim, meeting the rubric.'
+    reason: Every item says only what its cited source states, adds no judgement of size or quality, and recommends nothing.

@@ -31,7 +31,8 @@ import { NUMBER_WORDS, ONE_COUNT } from './assessment.explainRanking.ts';
 // interview alone backs gives a strength on its notes, never on the facts line. Live, @4 wrote strengths on CV claims
 // beside one scorecard-backed competency (`not_backed` on both attempts) and left a heavier gap off for a lighter one.
 // The facts now name an interview-only level and never call it work. On @6, 70 of 72 live runs (12 cases, 6 each) passed.
-export const SUMMARISE_MEMBER_VERSION = 'decisions.summariseMember@6';
+// @7 (AIV-P1-215): neutral strengths must not introduce an intensifier absent from the excerpt.
+export const SUMMARISE_MEMBER_VERSION = 'decisions.summariseMember@7';
 
 /** Advance to the next round, or hold while the gap the focus names is closed. Never reject: thin evidence is a gap. */
 export const RECOMMENDATIONS = ['advance', 'hold'] as const;
@@ -60,10 +61,13 @@ const SUMMARISE_MEMBER_SYSTEM = [
   'strength. A facts line is never a strength of its own, not even a second one about a competency already covered. If a strength also names the competency, its second citation quotes the facts line naming that',
   'competency; naming a competency without that line is rejected. It states nothing the excerpt does not:',
   'no other activity, role, scale or result, no adjective or adverb of your own about the work or its quality, and',
-  'nothing about the person;',
+  'nothing about the person. Use the concrete action and its object without intensifiers such as strong, extensive',
+  'or significant: say "wrote tests for the payments API";',
   'risks: one statement for every open competency (its facts line says a claim, short of the need, or no evidence',
   'yet), in the order the facts list them, none left out: each naming that competency, saying the one state its own',
-  'line gives and never the others, and citing that line; a claim with nothing to inspect is called a claim;',
+  'line gives and never the others, and citing that line. For a claim, write "<competency> is a claim with nothing',
+  'to inspect." A CV can state the work, but the facts still decide whether it is a claim. Use "no evidence yet" only',
+  'for that exact state in the facts, and never say someone did not show or do work described in a CV claim;',
   'round1: one statement on what a Round 1 interview note says the candidate showed (with several, the first), in',
   'its words shortened to the word limit, citing only',
   'those notes: never a level, a share or a facts line, and never the words of a strength; or null when there are no',
@@ -113,8 +117,15 @@ const quotes = (s: { citations: { quote: string }[] }) => s.citations.map((c) =>
 const statement = cited(z.object({ text })).refine((s) => figuresQuoted(s.text, quotes(s)), rule('figure_not_quoted'));
 
 /** Azure strict mode needs every property present: nothing here is optional, `round1` and `focus` are nullable. */
+// shortcut: covers observed intensifiers; add a word when a live case finds another unsupported one.
+const EMPHASIS = /\b(?:strong(?:ly)?|extensiv(?:e|ely)|significant(?:ly)?|substantial(?:ly)?|exceptional(?:ly)?)\b/gi;
+const strength = statement.refine((s) => {
+  const quoted = new Set(s.citations[0]?.quote.toLowerCase().match(EMPHASIS) ?? []);
+  return (s.text.toLowerCase().match(EMPHASIS) ?? []).every((word) => quoted.has(word));
+}, rule('unquoted_emphasis'));
+
 export const summariseMemberSchema = z.object({
-  strengths: z.array(statement).max(2),
+  strengths: z.array(strength).max(2),
   risks: z.array(statement),
   round1: statement.nullable(),
   recommendation: cited(z.object({ action: z.enum(RECOMMENDATIONS), focus: text.nullable() })).refine(
@@ -130,8 +141,7 @@ const cites = (s: { citations: { sourceId: string }[] }, among: ReadonlySet<stri
  * The schema for one request, over the labels the model sees: a strength's first citation is inspected work (a source
  * that is neither the facts nor the CV) and, when it names a competency, it cites the facts line that names it; the
  * risks name every open gap the facts list; and the Round 1 finding is null
- * without interview notes and cites them otherwise. A refine only: the JSON schema the model is given, and so the
- * prompt hash, do not change.
+ * without interview notes and cites them otherwise. These request-specific refinements run after model output.
  */
 const schemaFor = (sources: readonly Source[]) => {
   const labels = (keep: (s: Source, i: number) => boolean) =>

@@ -15,8 +15,8 @@ expected:
   match:
     restsOn.citations[*].sourceId: [S1]
 recorded:
-  promptVersion: evidence.firstPass@1
-  promptHash: 3ea2438561a5
+  promptVersion: evidence.firstPass@2
+  promptHash: ffd36a394a27
   output:
     restsOn:
       text: A design note for the order service API.
