@@ -253,7 +253,7 @@ describe('Scenario: The matrix for Senior AI Engineer', () => {
 
   it("lists each candidate's open request for admins and recruiters only", async () => {
     expect(await as(RANA, demo, (ctx) => evidence.listOpenRequests(ctx, sae))).toEqual([
-      { candidateId: sara, status: 'draft', sentAt: null },
+      { candidateId: sara, status: 'draft', sentAt: null, followUpsSent: 0 },
     ]);
     await expect(as(HEAD, demo, (ctx) => evidence.listOpenRequests(ctx, sae))).rejects.toBeInstanceOf(ForbiddenError);
   });

@@ -77,7 +77,7 @@ export function packStore(tx: Tx): PackStore {
     },
     async listForJob(workspaceId, jobId) {
       const packs = await tx
-        .select({ id: pack.id, name: pack.name, status: pack.status })
+        .select({ id: pack.id, name: pack.name, status: pack.status, preparedAt: pack.preparedAt })
         .from(pack)
         .where(and(eq(pack.workspaceId, workspaceId), eq(pack.jobId, jobId)))
         .orderBy(desc(pack.preparedAt), desc(pack.id));
