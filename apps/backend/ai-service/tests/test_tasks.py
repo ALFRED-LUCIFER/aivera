@@ -30,7 +30,7 @@ def test_the_task_calls_the_model_with_the_request_and_its_output_schema(
     task, request, schema = model.calls[0]
     assert (task, request.promptVersion, request.tokenCap) == ("assistant.answer", "assistant.answer@1", 30000)
     assert "$schema" not in schema
-    assert schema["required"] == ["statements"]
+    assert schema["required"] == ["statements", "refusal", "action"]
     assert schema["additionalProperties"] is False
 
 

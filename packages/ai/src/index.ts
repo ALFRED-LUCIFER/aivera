@@ -84,11 +84,13 @@ export {
   summariseMemberRequest,
 } from './prompts/decisions.summariseMember.ts';
 export {
+  ASSISTANT_ACTIONS,
   ASSISTANT_ANSWER_SYSTEM,
   ASSISTANT_ANSWER_VERSION,
+  ASSISTANT_REFUSALS,
   assistantAnswerRequest,
   assistantAnswerSchema,
 } from './prompts/assistant.answer.ts';
-export { aiServiceFromEnv } from './service.ts';
+export { aiServiceFromEnv, fakeService } from './service.ts';
 export { draftWithoutProxies } from './proxyGuard.ts';
 export { regionsNotAboutPeople } from './regionGuard.ts';

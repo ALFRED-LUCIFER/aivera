@@ -1,0 +1,37 @@
+{
+  "name": "@credalent/assistant",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/contracts/index.ts",
+    "./composition": "./src/composition.ts"
+  },
+  "scripts": {
+    "lint": "oxlint --deny-warnings .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@credalent/ai": "workspace:*",
+    "@credalent/assessment": "workspace:*",
+    "@credalent/audit": "workspace:*",
+    "@credalent/candidates": "workspace:*",
+    "@credalent/db": "workspace:*",
+    "@credalent/decisions": "workspace:*",
+    "@credalent/evidence": "workspace:*",
+    "@credalent/intake": "workspace:*",
+    "@credalent/interviews": "workspace:*",
+    "@credalent/jobs": "workspace:*",
+    "@credalent/observability": "workspace:*",
+    "@credalent/workspaces": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@credalent/config": "workspace:*",
+    "@types/node": "26.6.6",
+    "oxlint": "1.94.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  }
+}

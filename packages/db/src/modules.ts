@@ -34,6 +34,7 @@ export const MODULES: MigratableModule[] = [
   'files',
   'interviews',
   'decisions',
+  'assistant',
 ]
   .map(moduleAt)
   // search.chunk (AIV-P0-030) is owned by the AI platform package, not a module.
