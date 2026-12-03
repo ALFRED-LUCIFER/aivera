@@ -50,7 +50,7 @@ for (const theme of themes) {
     await expectAccessible(page);
 
     // SAFETY: mutation check: dropped the rubrics to approve from loadDesk's "Waiting on you" -> this test failed (no
-    // "{title}, version 1." row)
+    // "{title}. Assessment cannot start." row)
     // Tab through the page to the row's link, which shows a focus ring, then open it with Enter.
     const open = page.getByRole('link', { name: `Open the ${title} scoring guide` });
     for (let i = 0; i < 80 && !(await open.evaluate((el) => el === document.activeElement)); i++)

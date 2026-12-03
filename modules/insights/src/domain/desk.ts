@@ -89,7 +89,7 @@ export function monthlyTarget(
     target,
     month,
     closed: { basis: 'observed', value: counts.closedThisMonth },
-    likely: { basis: 'projection', value: counts.likely, sample: { n: counts.likely, of: counts.open } },
+    likely: { basis: 'projection', value: counts.likely },
     daysLeft: daysInMonth - day,
   };
 }

@@ -125,7 +125,7 @@ describe('monthlyTarget (AIV-P2-016)', () => {
       target: 15,
       month: 11,
       closed: { basis: 'observed', value: 0 },
-      likely: { basis: 'projection', value: 2, sample: { n: 2, of: 5 } },
+      likely: { basis: 'projection', value: 2 },
       daysLeft: 12,
     });
   });

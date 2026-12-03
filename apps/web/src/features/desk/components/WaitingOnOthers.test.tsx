@@ -101,8 +101,7 @@ describe('Scenario: Waiting on others shows what Credalent is chasing', () => {
       'Scoring guide approvalStaff Backend Engineer, version 2. With the VP Engineering.1 dayOpen',
       'Scoring guide approvedSenior AI Engineer, version 2.DoneOpen',
     ]);
-    // SAFETY: mutation check: dropped `&request=open` from the Step in href -> this test failed
-    // "Step in" opens the profile with the request panel; it is a link, so it sends nothing by itself.
+    // "Step in" is a link that lands on the profile with "Request evidence" focused (`request=open`); it sends nothing.
     const stepIn = screen.getByRole('link', { name: 'Step in: evidence for Senior AI Engineer' });
     expect(stepIn.getAttribute('href')).toBe('/app/candidates/omar?job=j1&request=open');
     expect(stepIn.tagName).toBe('A');
