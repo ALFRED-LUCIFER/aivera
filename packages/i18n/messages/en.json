@@ -1803,6 +1803,33 @@
       "more": "You will get one more reminder at most. Replies go to {name}.",
       "last": "This is the last reminder. Replies go to {name}."
     },
+    "interviewInvitation": {
+      "subject": "An update on your application: {jobTitle}",
+      "preheader": "Your interview time for {jobTitle}, and who you will meet.",
+      "heading": "Through to Round {round}",
+      "greeting": "Dear {name},",
+      "greetingUnnamed": "Hello,",
+      "intro": "Good news about your application for {jobTitle}. The hiring team would like to meet you in Round {round}.",
+      "round": "Round",
+      "roundNumber": "Round {n}",
+      "with": "With",
+      "when": "When",
+      "whenValue": "{at, date, ::EEEE} {at, date, ::dMMMMyyyy}, {at, time, ::HHmm} Gulf time",
+      "length": "Length",
+      "lengthValue": "About {minutes} minutes",
+      "expect": "Expect questions on {list}.",
+      "reply": "<hl>Reply to this email</hl> if this time does not suit you."
+    },
+    "interviewScheduled": {
+      "subject": "Round {round} interview: {jobTitle}, {at, date, ::dMMMyyyy}, {at, time, ::HHmm} Gulf time",
+      "preheader": "The calendar file is attached. The scorecard opens after you sign in.",
+      "heading": "You are interviewing for {jobTitle}",
+      "intro": "{sender} at {workspace} booked you for this interview. The calendar file is attached: open it to add the interview to your calendar.",
+      "callout": "The candidate's details are on the scorecard page, after you sign in.",
+      "button": "Open the scorecard",
+      "calendarSummary": "Round {round} interview · {jobTitle}",
+      "calendarDescription": "Open the scorecard: {link}"
+    },
     "memberInvitation": {
       "subject": "You are invited to {workspace} on Credalent",
       "preheader": "Accept to see what this role covers. The invitation expires on {expiresAt, date, short}.",
@@ -2783,6 +2810,7 @@
       "date": "Date",
       "time": "Time ({timeZone})",
       "noContact": "Nobody is contacted. The candidate and the interviewer are not emailed from here yet.",
+      "noContactYet": "The interviewer gets the scorecard link and a calendar file. You can send the candidate an invitation next.",
       "save": "Schedule",
       "saving": "Scheduling…",
       "cancel": "Cancel",
@@ -2798,7 +2826,11 @@
       },
       "clash": "The interviewer already has an interview at this time ({at, date, ::dMMM}, {at, time, ::HHmm}).",
       "keep": "Keep this time",
-      "done": "Scheduled. Nobody has been contacted.",
+      "done": {
+        "scheduled": "Scheduled. Nobody has been contacted.",
+        "sent": "Sent. The candidate has the invitation, and replies come to you.",
+        "interviewerEmailed": "Scheduled. The interviewer has the scorecard link and a calendar file. The candidate has not been contacted."
+      },
       "meetingLink": "Meeting link (optional)"
     },
     "meetingLink": {
@@ -2829,6 +2861,23 @@
       "teams": "Teams",
       "meet": "Google Meet",
       "zoom": "Zoom"
+    },
+    "invitation": {
+      "title": "Preview: invitation to {name}",
+      "unnamed": "the candidate",
+      "notSent": "Not sent yet",
+      "subject": "Subject:",
+      "consequence": "{name} gets this email from you. Replies go to your work email.",
+      "send": "Send invitation",
+      "sending": "Sending…",
+      "notNow": "Not now",
+      "footer": "Nothing changes until you confirm.",
+      "errors": {
+        "pastTime": "This time has passed. Choose a new time first.",
+        "noEmail": "There is no email address for this candidate.",
+        "changed": "This interview has changed. Reload the page to see it.",
+        "failed": "The invitation was not sent. Try again."
+      }
     }
   },
   "roundPlan": {
@@ -3254,5 +3303,16 @@
     "deleteNo": "Keep it",
     "deleting": "Deleting…",
     "deleted": "What you sent has been deleted."
+  },
+  "deleteData": {
+    "title": "Ask us to delete your data",
+    "body": "The hiring team that emailed you holds your application, your CV and anything you sent them. Ask, and they delete it. Nothing changes until you choose the button below.",
+    "ask": "Ask us to delete my data",
+    "asking": "Sending your request…",
+    "recorded": "We have your request. The hiring team acts on it and may reply to the email to confirm.",
+    "already": "We already have your request. You do not need to ask again.",
+    "invalid": "This link is not valid. Use the link in the email exactly as it came, or reply to the email to ask.",
+    "limited": "Too many tries from here. Wait a minute, then try again.",
+    "failed": "Your request did not go through. Try again in a moment."
   }
 }

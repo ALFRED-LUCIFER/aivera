@@ -46,3 +46,24 @@ describe('createAcsSender', () => {
     });
   });
 });
+
+// AIV-P2-091: a calendar file goes to ACS as an attachment, in base64.
+describe('createAcsSender with an attachment', () => {
+  it('sends attachments with name, content type and the file in base64', async () => {
+    const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+      Response.json({ id: 'acs-2' }, { status: 202 }),
+    );
+    const send = createAcsSender({
+      endpoint: 'https://acs-aivera-dev.communication.azure.com',
+      senderAddress: 'DoNotReply@credalent.example',
+      token: async () => 'test-token',
+      fetch,
+    });
+    const ics = 'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n';
+    await send(ID, { ...email, attachments: [{ name: 'interview.ics', contentType: 'text/calendar', content: ics }] });
+    const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as { attachments: unknown };
+    expect(body.attachments).toEqual([
+      { name: 'interview.ics', contentType: 'text/calendar', contentInBase64: Buffer.from(ics).toString('base64') },
+    ]);
+  });
+});

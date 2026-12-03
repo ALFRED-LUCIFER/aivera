@@ -5,6 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { InterviewRow } from '@/features/interviews/domain/interviews.ts';
+import type { SendInvitationResult } from '@/features/interviews/domain/invitation.ts';
 import type { ScheduleResult } from '@/features/interviews/domain/schedule.ts';
 import { useScheduleController } from '@/features/interviews/hooks/useScheduleController.ts';
 import { InterviewsList } from '@/features/interviews/components/InterviewsList.tsx';
@@ -40,8 +41,20 @@ const daniel: InterviewRow = {
   jobId: 'j-ai',
 };
 
-function Harness({ schedule }: { schedule: (input: unknown) => Promise<ScheduleResult> }) {
-  const view = useScheduleController([{ value: LINA, label: 'Lina Haddad' }], { scheduleInterview: schedule });
+type Send = (input: unknown) => Promise<SendInvitationResult>;
+
+function Harness({
+  schedule,
+  send,
+}: {
+  schedule: (input: unknown) => Promise<ScheduleResult>;
+  send?: Send | undefined;
+}) {
+  const view = useScheduleController(
+    [{ value: LINA, label: 'Lina Haddad' }],
+    { scheduleInterview: schedule, ...(send && { sendInterviewInvitation: send }) },
+    !!send,
+  );
   return (
     <InterviewsList
       view={{
@@ -61,10 +74,10 @@ function Harness({ schedule }: { schedule: (input: unknown) => Promise<ScheduleR
   );
 }
 
-const show = (schedule: (input: unknown) => Promise<ScheduleResult>) =>
+const show = (schedule: (input: unknown) => Promise<ScheduleResult>, send?: Send) =>
   render(
     <IntlProvider {...intl}>
-      <Harness schedule={schedule} />
+      <Harness schedule={schedule} send={send} />
     </IntlProvider>,
   );
 
@@ -143,5 +156,63 @@ describe('Schedule dialog: meeting link (AIV-P1-197)', () => {
     expect(alert.textContent).toBe('Paste the meeting link from your Teams, Google Meet or Zoom invitation.');
     expect(alert.textContent).not.toContain('meetup-join');
     expect(schedule).not.toHaveBeenCalled();
+  });
+});
+
+/** Saves next 3 Dec at 11:00 with email on, and returns the invitation preview that follows. */
+const saved = async (send: Send) => {
+  show(async () => ({ ok: true }), send);
+  await userEvent.click(screen.getByRole('button', { name: 'Schedule Daniel Novak' }));
+  const dialog = screen.getByRole('dialog');
+  await userEvent.selectOptions(within(dialog).getByLabelText('Interviewer'), LINA);
+  await userEvent.type(within(dialog).getByLabelText('Date'), '2099-12-03');
+  await userEvent.type(within(dialog).getByLabelText('Time (Asia/Dubai)'), '11:00');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Schedule' }));
+  return within(dialog).getByRole('region', { name: 'Preview: invitation to Daniel Novak' });
+};
+
+// AIV-P2-090: where email can be sent, a saved time turns the dialog into the candidate's invitation preview.
+describe('Schedule dialog: the invitation preview (AIV-P2-090)', () => {
+  it('Scenario: The invitation is drafted as a preview', async () => {
+    const card = await saved(vi.fn());
+    const text = card.textContent ?? '';
+    expect(text).toContain('Not sent yet');
+    expect(text).toContain('An update on your application: Senior AI Engineer');
+    expect(text).toContain('WithLina Haddad');
+    expect(text).toContain('WhenThursday 3 December 2099, 11:00 Gulf time');
+    expect(text).toContain('LengthAbout 45 minutes');
+    expect(text).toContain('Reply to this email if this time does not suit you.');
+    expect(text).toContain('Nothing changes until you confirm.');
+    expect(text).not.toMatch(/choose a time/i);
+    expect(within(card).getByRole('button', { name: 'Send invitation' })).toBeTruthy();
+    expect(within(card).getByRole('button', { name: 'Not now' })).toBeTruthy();
+  });
+
+  it('Scenario: Not now contacts nobody', async () => {
+    const send = vi.fn<Send>();
+    const card = await saved(send);
+    // SAFETY: mutation check: called onSendInvitation from onNotNow -> this test failed (send was called)
+    await userEvent.click(within(card).getByRole('button', { name: 'Not now' }));
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      screen.getByText(
+        'Scheduled. The interviewer has the scorecard link and a calendar file. The candidate has not been contacted.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('Scenario: Send invitation sends the slot shown, then says it is sent; a refusal stays in the card', async () => {
+    const send = vi
+      .fn<Send>()
+      .mockResolvedValueOnce({ ok: false, error: 'noEmail' })
+      .mockResolvedValueOnce({ ok: true });
+    const card = await saved(send);
+    await userEvent.click(within(card).getByRole('button', { name: 'Send invitation' }));
+    expect(within(card).getByRole('alert').textContent).toBe('There is no email address for this candidate.');
+    await userEvent.click(within(card).getByRole('button', { name: 'Send invitation' }));
+    expect(send).toHaveBeenLastCalledWith({ interviewId: daniel.id, scheduledAt: '2099-12-03T07:00:00.000Z' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Sent. The candidate has the invitation, and replies come to you.')).toBeTruthy();
   });
 });

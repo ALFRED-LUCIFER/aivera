@@ -81,6 +81,10 @@ export const ACTIONS = [
   'interview.transcript_purged',
   // AIV-P2-003: the system stored an interview's guide; the round and the number of gaps, never a question.
   'interview.guide_generated',
+  // AIV-P2-090: a recruiter sent the candidate's interview invitation for the slot; the interview id only.
+  'interview.invitation_sent',
+  // AIV-P2-090: the candidate asked, through the signed delete-data link in an email, for their data to be deleted.
+  'candidate.deletion_requested',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

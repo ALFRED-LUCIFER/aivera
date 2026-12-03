@@ -372,6 +372,7 @@ describe('Feature: Ask for a public repository when the GitHub profile on a CV c
               jobTitle: 'Senior AI Engineer',
               message: 'Hi Maria, a link please.',
               link: `https://credalent.example/r/${sent.portalToken}`,
+              deleteUrl: 'https://credalent.example/l/delete/signed-token',
             },
           },
         ),

@@ -443,6 +443,9 @@ async function seed(
     await ctx.tx
       .execute(sql`insert into candidates.note (id, workspace_id, candidate_id, job_id, author_user_id, body, created_at)
       values (gen_random_uuid(), ${workspaceId}, ${personId}, gen_random_uuid(), ${creator}, 'Synthetic note.', now())`);
+    // The person's request to delete their data through the signed link (candidates.deletion_request, AIV-P2-090).
+    await ctx.tx.execute(sql`insert into candidates.deletion_request (id, workspace_id, candidate_id, requested_at)
+      values (gen_random_uuid(), ${workspaceId}, ${personId}, now())`);
     // The same person arriving again under another address, merged by a recruiter (candidates.merge, AIV-P1-018).
     const duplicate = await candidates.findOrCreatePerson(ctx, {
       displayName: person,

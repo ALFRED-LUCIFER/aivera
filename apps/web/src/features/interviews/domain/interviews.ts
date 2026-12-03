@@ -82,6 +82,8 @@ export type InterviewsData = Record<InterviewView, InterviewRow[]> & {
   jobs: number;
   /** Who may be chosen as interviewer, for admins and recruiters; null for members who cannot schedule (AIV-P2-007). */
   interviewers: InterviewerOption[] | null;
+  /** Email can be sent here (OUTBOUND, AIV-P1-165), so a saved time offers the candidate's invitation (AIV-P2-090). */
+  canInvite: boolean;
 };
 
 /** The scorecard page of one interview (AIV-P2-004). */

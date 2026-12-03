@@ -5,7 +5,7 @@ import type { NoteStore } from '../application/notes.ts';
 import type { CandidateStore } from '../application/people.ts';
 import { UNNAMED_APPLICANT, type IdentifierType, type Person } from '../domain/person.ts';
 import type { Note } from '../domain/note.ts';
-import { merge, note, person, personIdentifier } from './schema.ts';
+import { deletionRequest, merge, note, person, personIdentifier } from './schema.ts';
 
 // Thrown inside a locking round's savepoint to roll it back and lock a larger set (findPeople).
 const relock = new Error('relock');
@@ -151,7 +151,16 @@ export function candidateStore(tx: Tx): CandidateStore & MergeStore {
       await tx.delete(note).where(eq(note.workspaceId, workspaceId));
       await tx.delete(personIdentifier).where(eq(personIdentifier.workspaceId, workspaceId));
       await tx.delete(person).where(eq(person.workspaceId, workspaceId));
+      await tx.delete(deletionRequest).where(eq(deletionRequest.workspaceId, workspaceId));
       return true;
+    },
+    async recordDeletionRequest(row) {
+      const inserted = await tx
+        .insert(deletionRequest)
+        .values(row)
+        .onConflictDoNothing({ target: [deletionRequest.workspaceId, deletionRequest.candidateId] })
+        .returning({ id: deletionRequest.id });
+      return inserted.length > 0;
     },
     async nameUnnamed(workspaceId, personId, name) {
       const updated = await tx
