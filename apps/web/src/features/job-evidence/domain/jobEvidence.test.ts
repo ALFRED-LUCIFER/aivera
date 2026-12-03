@@ -44,13 +44,13 @@ describe('the request line', () => {
   const sent = new Date('2026-11-10T06:00:00.000Z');
   it('says where the open request stands, with its send time, and "Not needed yet" with none open', () => {
     const requests = [
-      { candidateId: 'omar', status: 'quiet' as const, sentAt: sent },
-      { candidateId: 'priya', status: 'draft' as const, sentAt: null },
+      { candidateId: 'omar', status: 'quiet' as const, sentAt: sent, followUpsSent: 2 },
+      { candidateId: 'priya', status: 'draft' as const, sentAt: null, followUpsSent: 0 },
     ];
     expect(requestLine(requests, 'omar')).toEqual({ status: 'quiet', sentAt: sent.toISOString() });
     expect(requestLine(requests, 'priya')).toEqual({ status: 'draft', sentAt: null });
     expect(requestLine(requests, 'arjun')).toEqual({ status: 'none' });
-    expect(requestLine([{ candidateId: 'arjun', status: 'closed', sentAt: sent }], 'arjun')).toEqual({
+    expect(requestLine([{ candidateId: 'arjun', status: 'closed', sentAt: sent, followUpsSent: 0 }], 'arjun')).toEqual({
       status: 'none',
     });
   });

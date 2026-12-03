@@ -78,7 +78,12 @@ export function requestStore(tx: Tx): RequestStore {
     },
     openForJob: (workspaceId, jobId) =>
       tx
-        .select({ candidateId: request.candidateId, status: request.status, sentAt: request.sentAt })
+        .select({
+          candidateId: request.candidateId,
+          status: request.status,
+          sentAt: request.sentAt,
+          followUpsSent: request.followUpsSent,
+        })
         .from(request)
         .where(and(eq(request.workspaceId, workspaceId), eq(request.jobId, jobId), ne(request.status, 'closed'))),
     async setMessage(workspaceId, requestId, message) {

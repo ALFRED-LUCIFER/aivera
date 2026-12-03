@@ -27,7 +27,7 @@ export default async function CandidateProfilePage({
   params,
   searchParams,
 }: PageProps<'/app/candidates/[candidateId]'>) {
-  const job = (await searchParams)['job'];
+  const { job, request } = await searchParams;
   const { candidateId } = await params;
   const profile = await loadProfile(candidateId, typeof job === 'string' ? job : undefined);
   // No workspace: the recruiter layout shows the create-workspace page instead.
@@ -67,6 +67,7 @@ export default async function CandidateProfilePage({
       // Read only after the profile's own checks passed (AIV-P1-046); each read authorises its jobs again.
       history={await loadHistory(candidateId, profile.jobId)}
       roles={await loadRoles(candidateId)}
+      openRequest={request === 'open'}
       notes={
         notes && (
           <ProfileNotes
