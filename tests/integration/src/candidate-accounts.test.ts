@@ -9,6 +9,7 @@ import { createCandidateAccounts } from '@credalent/candidate-accounts/compositi
 import type { CandidatesContract } from '@credalent/candidates';
 import { createCandidates } from '@credalent/candidates/composition';
 import { createDb, withCandidateAccount, type Db } from '@credalent/db';
+import { createRelay } from '@credalent/db/relay';
 import { createIdentity } from '@credalent/identity/composition';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
@@ -324,10 +325,41 @@ describe('Scenario: Withdrawing consent is recorded, not deleted', () => {
     );
   });
 
+  it('the relay, signed in as aivera_relay, sends the event and marks it sent', async () => {
+    const other = await consentFor(SARA);
+    await accounts.withAccount(SARA, (ctx) => accounts.withdrawConsent(ctx, other.id));
+    const relayDb = createDb(urlFor('aivera_relay'), { max: 1 });
+    const sent: { workspaceId: string; type: string; payload: unknown }[] = [];
+    try {
+      const relayOnce = createRelay({
+        db: relayDb,
+        schemas: ['candidate_accounts'],
+        queueFor: () => 'unhandled',
+        send: async (_queue, envelope) => void sent.push(envelope),
+        now: () => new Date(NOW.getTime() + 1000),
+      });
+      const result = await relayOnce();
+      expect(result.failed).toBe(0);
+      expect(sent).toContainEqual(
+        expect.objectContaining({
+          workspaceId: demo,
+          type: 'ConsentWithdrawn.v1',
+          payload: { consentId: other.id, jobId: JOB },
+        }),
+      );
+      const [row] = await admin.execute<{ sent_at: string | null }>(
+        sql`select sent_at from candidate_accounts.outbox where payload ->> 'consentId' = ${other.id}`,
+      );
+      expect(row?.sent_at).not.toBeNull();
+    } finally {
+      await relayDb.$client.end();
+    }
+  });
+
   it('a withdrawal that rolls back leaves neither the withdrawn time nor the event', async () => {
     const other = await consentFor(SARA);
     const before = [...(await eventsOf(SARA))].length;
-    // SAFETY: mutation check: enqueued on `db` instead of ctx.tx -> this test hung (the one pooled connection is held by the open transaction), so no event can be written outside it
+    // SAFETY: mutation check: enqueued on db instead of ctx.tx -> this test hung (one pooled connection, held by the open transaction); an out-of-transaction write also has no account default, so NOT NULL refuses it
     await expect(
       accounts.withAccount(SARA, async (ctx) => {
         await accounts.withdrawConsent(ctx, other.id);

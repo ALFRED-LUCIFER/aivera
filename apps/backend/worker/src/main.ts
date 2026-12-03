@@ -144,7 +144,6 @@ const fileReading = Boolean(env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT && env.AZUR
 // DecisionsRecorded.v1, the stage change in intake (AIV-P2-012).
 const OUTBOXES = [
   'candidates',
-  'candidate_accounts',
   'jobs',
   'intake',
   'evidence',
@@ -152,6 +151,8 @@ const OUTBOXES = [
   'interviews',
   'decisions',
   ...(fileReading ? ['files'] : []),
+  // Last, so a fault in one schema never holds back the recruiter outboxes above it.
+  'candidate_accounts',
 ];
 // Evidence mapping (AIV-P1-027) consumes evidence and rubric changes when the worker has a model and the evidence queue
 // has its consumer (the GitHub App or file reading, below), and its EvidenceMapped.v1 is scored on `assessment`;

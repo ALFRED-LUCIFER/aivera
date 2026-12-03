@@ -41,7 +41,7 @@ describe('withdrawing a consent publishes ConsentWithdrawn.v1', () => {
   it('in the caller transaction, with the consent, its workspace and job, and the withdrawal time', async () => {
     const { accounts, published } = build(open);
     await accounts.withdrawConsent({ accountId: ACCOUNT, tx }, open.id);
-    expect(published).toEqual([[tx, { ...open, workspaceId: WS, jobId: JOB }, NOW]]);
+    expect(published).toEqual([[tx, { id: open.id, workspaceId: WS, jobId: JOB }, NOW]]);
   });
 
   it('publishes nothing for a CV check, which reaches no workspace', async () => {

@@ -101,7 +101,7 @@ export function outboxTable(schema: PgSchema) {
 /**
  * The outbox of a module whose events are written in a candidate-account transaction (ADR-009), where
  * `app.workspace_id` is not set: the row carries `candidate_account_id`, defaulted from `app.candidate_account_id`, and
- * the account policy isolates it instead. `workspace_id` stays the envelope's workspace. Migration grants: as above.
+ * the account policy isolates it instead. `workspace_id` stays the envelope's workspace. Migration grants: as above, except the relay's SELECT leaves out `candidate_account_id`.
  */
 export function accountOutboxTable(schema: PgSchema) {
   return schema

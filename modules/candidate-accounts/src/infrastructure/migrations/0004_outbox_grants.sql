@@ -7,4 +7,6 @@ REVOKE UPDATE, DELETE, TRUNCATE ON "candidate_accounts"."outbox" FROM aivera_app
 --> statement-breakpoint
 GRANT USAGE ON SCHEMA "candidate_accounts" TO aivera_relay;
 --> statement-breakpoint
-GRANT SELECT, UPDATE (attempts, next_attempt_at, sent_at) ON "candidate_accounts"."outbox" TO aivera_relay;
+-- Not candidate_account_id: the relay never needs the account behind an event (ADR-009).
+GRANT SELECT (id, workspace_id, type, payload, correlation_id, dedupe_key, occurred_at, attempts, next_attempt_at, sent_at),
+  UPDATE (attempts, next_attempt_at, sent_at) ON "candidate_accounts"."outbox" TO aivera_relay;

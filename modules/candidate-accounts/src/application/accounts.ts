@@ -112,7 +112,7 @@ export function accountsUseCases({ storeFor, inAccount, publishConsentWithdrawn,
       if (consent.workspaceId && consent.jobId)
         await publishConsentWithdrawn(
           ctx.tx,
-          { ...consent, workspaceId: consent.workspaceId, jobId: consent.jobId },
+          { id: consent.id, workspaceId: consent.workspaceId, jobId: consent.jobId },
           withdrawnAt,
         );
       return { ...consent, withdrawnAt };
