@@ -31,6 +31,7 @@ const pages = () => [
   '/candidates',
   '/candidates/jobs',
   `/candidates/jobs/${slug}`,
+  `/candidates/jobs/${slug}/apply`,
   '/candidates/signup',
   '/candidates/sign-in',
   '/candidates/me',

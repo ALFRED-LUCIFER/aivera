@@ -95,6 +95,11 @@ const SOURCE = /\.(?:ts|tsx|mts|js|mjs)$/;
 const OPERATOR_ONLY_CALL =
   /\.(?:changeStatus|pausePublicListings|setApprovalRequired|openDraft|publishDraft|discardDraft|saveDraftPack|saveDraftCompetency|saveDraftJobType|saveDraftHint|saveDraftRegion|retireDraftEntry|requestEval)\(/;
 const OPERATOR_SERVER = /[/\\]src[/\\]server[/\\]operator\.ts$/;
+// AIV-P3-008: the candidate site's workspace context runs as a fixed recruiter-role actor with no member, so only the
+// candidate site (its server wiring, features and pages) may get or build it.
+const CANDIDATE_SITE_CONTEXT = /\b(?:createCandidateSite|getCandidateSite)\b/;
+const CANDIDATE_SITE_CONTEXT_USERS =
+  /[/\\]src[/\\](?:server[/\\]apply\.ts$|app[/\\]\(candidate\)[/\\]|features[/\\]candidate-[^/\\]+[/\\])/;
 // AIV-P2-053 (ADR-012 point 8): the platform audit log is read only by console code (and server/operator.ts, which
 // wires the console's reads).
 const PLATFORM_AUDIT_READ = /\.listPlatformEntries\(/;
@@ -210,6 +215,19 @@ export function findViolations(root: string): Violation[] {
               'every exported candidate-site page, layout, metadata, route handler and server action calls candidateSite() (AIV-P2-094)',
           });
       }
+
+      if (
+        kind === 'apps' &&
+        !CANDIDATE_SITE_CONTEXT_USERS.test(file) &&
+        !/\.test\.tsx?$/.test(file) &&
+        CANDIDATE_SITE_CONTEXT.test(readFileSync(file, 'utf8'))
+      )
+        violations.push({
+          rule: 'candidate-site-context-only',
+          file: rel,
+          detail:
+            'createCandidateSite and getCandidateSite (a recruiter-role context with no member) are used only by the candidate site (AIV-P3-008)',
+        });
 
       if (
         kind === 'apps' &&

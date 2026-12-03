@@ -91,6 +91,9 @@ export const ACTIONS = [
   'pack.share_opened',
   'pack.share_revoked',
   'pack.client_responded',
+  // AIV-P3-008: an application arrived from the candidate site's apply form, as the candidate (their record's id in this
+  // workspace, never an account id); the job id and the source, never a name, link or file.
+  'application.received',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

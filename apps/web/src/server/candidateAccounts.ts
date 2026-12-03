@@ -12,3 +12,7 @@ export const getCandidateAccounts = (): CandidateAccountsContract => (accounts ?
 /** The identity user's display name from the tenant, to prefill sign-up; null when there is none. */
 export const identityDisplayName = async (userId: string): Promise<string | null> =>
   (await getIdentity().getUser(userId))?.displayName ?? null;
+
+/** The identity user's verified email, to prefill the apply form (AIV-P3-008); null when there is none. */
+export const identityEmail = async (userId: string): Promise<string | null> =>
+  (await getIdentity().getUser(userId))?.email ?? null;

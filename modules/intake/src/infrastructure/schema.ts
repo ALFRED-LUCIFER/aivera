@@ -1,7 +1,19 @@
 import { inboxTable, outboxTable } from '@credalent/db/outbox';
 import { tenantPolicy } from '@credalent/db/tenant-policy';
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgSchema,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { SOURCES, STAGES } from '../domain/application.ts';
 import { SHEET_STATUSES, type SheetMapping, type SheetRow, type SheetUnreadable } from '../domain/sheet.ts';
 
@@ -74,6 +86,11 @@ export const applicationSource = intake
       cvHash: text('cv_hash'),
       // Null for an arrival with no confirmed batch; the database keeps a set value pointing at this workspace's batch.
       batchId: uuid('batch_id'),
+      // The apply form's random key for a careers-page arrival (AIV-P3-008); unique per workspace, so one form is one application.
+      applyKey: uuid('apply_key'),
+      // The candidate agreed on the careers page that the hiring team may read what they sent (AIV-P3-008); the worker
+      // reads such an arrival with no batch. Not a claim by the recruiter: only `receiveCareersApplication` sets it.
+      applicantConsented: boolean('applicant_consented').notNull().default(false),
     },
     (t) => [
       foreignKey({
@@ -87,6 +104,8 @@ export const applicationSource = intake
         columns: [t.workspaceId, t.applicationId],
         foreignColumns: [application.workspaceId, application.id],
       }),
+      // One apply form is one application: a second send of the same key is refused (nulls are distinct).
+      unique('application_source_apply_key_key').on(t.workspaceId, t.applyKey),
       index('application_source_application_idx').on(t.workspaceId, t.applicationId),
       // Must list exactly SOURCES (domain/application.ts); changing it needs a new migration.
       check(

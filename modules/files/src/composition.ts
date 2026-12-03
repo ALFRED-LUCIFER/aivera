@@ -102,6 +102,43 @@ export function createPortalUploads(config: { db: Db; blobs: BlobStore; malwareS
   };
 }
 
+/** The most CV files one apply form's key may upload, so one key cannot fill storage (AIV-P3-008). */
+export const APPLY_FILES_PER_KEY = 3;
+
+/**
+ * CV uploads from the candidate site's apply form (AIV-P3-008), where a guest has no member and no account: the
+ * form's random `applyKey` is the uploader, in the job's workspace-scoped transaction. Only `cv` files (10 MB, PDF or
+ * Word), at most `APPLY_FILES_PER_KEY` per key. The caller has checked the job is published; nothing here does.
+ * shortcut: nothing deletes the files of a form that was never sent, and a client can mint any number of keys; the web
+ * app rate limits the actions per address, and unsent uploads should be swept if pilot storage shows it matters.
+ */
+export function createApplyUploads(config: { db: Db; blobs: BlobStore; malwareScanning: boolean; now?: () => Date }) {
+  const { uploader } = buildUseCases({
+    ...config,
+    workspaces: { authorize: () => Promise.reject(new Error('no member on the apply form')) },
+    audit: { record: () => Promise.reject(new Error('no member on the apply form')) },
+  });
+  return {
+    /** Runs `work` as this form's uploader in the workspace's row-level security scope. */
+    inUploader: <T>(workspaceId: string, applyKey: string, work: (u: Uploader) => Promise<T>) =>
+      withWorkspace(config.db, workspaceId, (tx) => work({ tx, workspaceId, userId: applyKey })),
+    /** Refused with `FileError('too_many')` once the key has `APPLY_FILES_PER_KEY` files. */
+    async requestUpload(u: Uploader, input: Omit<UploadRequest, 'purpose'>) {
+      if ((await uploader.countUploads(u)) >= APPLY_FILES_PER_KEY) throw new FileError('too_many');
+      return uploader.requestUpload(u, { ...input, purpose: 'cv' });
+    },
+    getStatus: uploader.getStatus,
+    /** Dev only, as `markCleanWithoutScan`; with scanning on, the status the scan left. */
+    complete: (u: Uploader, fileId: string) =>
+      config.malwareScanning ? uploader.getStatus(u, fileId) : uploader.markCleanWithoutScan(u, fileId),
+    /** The hash of this key's own clean `cv` file, or null for any other file, state or uploader. */
+    async cleanCvHash(u: Uploader, fileId: string): Promise<string | null> {
+      const file = await uploader.findCleanUpload(u, fileId);
+      return file?.purpose === 'cv' ? file.sha256 : null;
+    },
+  };
+}
+
 /**
  * The worker's fetch of a CV link from an imported sheet (AIV-P1-103): the SSRF-guarded GET, then the file stored as a
  * pending `cv` in quarantine for Defender's scan (settled at once where scanning is off, dev only), as if `uploadedBy`

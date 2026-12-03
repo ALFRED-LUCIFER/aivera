@@ -38,6 +38,7 @@ import type {
   RubricToApprove,
   RubricVersion,
 } from '../domain/job.ts';
+import type { ApplyCompetency } from '../domain/apply.ts';
 import type { PublicJob, PublicJobLookup } from '../domain/public-job.ts';
 
 export {
@@ -142,6 +143,7 @@ export { HISTORY_PAGE_SIZE, SEED_ACTOR } from '../application/catalogue-history.
 export type { CatalogueVersionDetail, CatalogueVersionSummary } from '../application/catalogue-history.ts';
 export { evalAllowsPublish, evalRequestSchema } from '../domain/catalogue-eval.ts';
 export type { DraftEval, EvalRequestInput } from '../domain/catalogue-eval.ts';
+export type { ApplyCompetency } from '../domain/apply.ts';
 export { SLUG, toPublicJobJson } from '../domain/public-job.ts';
 export type { PublicJob, PublicJobLookup } from '../domain/public-job.ts';
 
@@ -463,6 +465,26 @@ export interface PublicJobsContract {
   listPublicJobs(): Promise<PublicJob[]>;
   /** The job at this slug: open, no longer open, or null when no job ever had it. */
   findPublicJob(slug: string): Promise<PublicJobLookup>;
+}
+
+/** What the apply form needs of a published job, read on the server only (AIV-P3-008): never sent to the browser. */
+export type ApplyTarget = {
+  workspaceId: string;
+  jobId: string;
+  title: string;
+  /** The two competencies the job weighs most, without their weights. */
+  competencies: ApplyCompetency[];
+  /** How many competencies the approved rubric has, for "reviewed against the six competencies". */
+  competencyCount: number;
+};
+
+/**
+ * The candidate site's apply form's read (AIV-P3-008). No session: the slug's workspace is found as aivera_public, then
+ * the job and its approved rubric are read in that workspace's scoped transaction. Null for a slug no open job has, or
+ * a job with no approved rubric. The ids are for the server's use in the same request and never reach the browser.
+ */
+export interface ApplyReads {
+  findApplyTarget(slug: string): Promise<ApplyTarget | null>;
 }
 
 /**

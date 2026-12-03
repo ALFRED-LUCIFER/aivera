@@ -1,0 +1,2 @@
+ALTER TABLE "intake"."application_source" ADD COLUMN "apply_key" uuid;--> statement-breakpoint
+ALTER TABLE "intake"."application_source" ADD CONSTRAINT "application_source_apply_key_key" UNIQUE("workspace_id","apply_key");

@@ -54,6 +54,16 @@ export interface CandidatesContract {
    * Admins and recruiters. Throws `CandidateError('invalid_identifier')`.
    */
   findPerson(ctx: WorkspaceContext, identifier: Identifier): Promise<Person | null>;
+  /**
+   * A new person whose email is held as contact only, never as an identifier (AIV-P3-008): for an applicant nobody has
+   * verified, so it is never matched to or merged into an existing person and reveals nothing about one. The
+   * likely-duplicate prompt (same contact) leaves the merge to a person. Admins and recruiters. Throws `CandidateError`
+   * (`display_name`, `invalid_identifier`).
+   */
+  createUnverifiedPerson(
+    ctx: WorkspaceContext,
+    input: { displayName: string; email: string; location?: string | null; synthetic: boolean },
+  ): Promise<{ personId: string }>;
   /** The person, or null when the workspace has no such person. Admins and recruiters. */
   getPerson(ctx: WorkspaceContext, personId: string): Promise<Person | null>;
   /** Every person not merged into another, oldest first. Admins and recruiters. */
