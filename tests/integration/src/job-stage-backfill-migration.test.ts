@@ -36,7 +36,7 @@ beforeAll(async () => {
   await admin.$client.unsafe(rolesSql);
   await admin.$client.end();
   migrator = createDb(migratorUrl(), { max: 1 });
-  // The jobs migrations as dev had them before the desk backfill: 0000 to 0025.
+  // The jobs migrations before the desk backfill: 0000 to 0025, so jobs are stored with no stage_changed_at before 0026 runs.
   before = mkdtempSync(join(tmpdir(), 'jobs-0025-'));
   cpSync(migrations, before, { recursive: true });
   const journal = JSON.parse(readFileSync(join(before, 'meta', '_journal.json'), 'utf8')) as {
