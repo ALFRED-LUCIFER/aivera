@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Tx } from '@credalent/db';
 import { LISTED } from '@credalent/observability';
 import { EmailError, TEMPLATES } from '../domain/email.ts';
+import { EmailNotDeliveredV1 } from '../contracts/index.ts';
 import {
   queueEmail,
   queueReminder,
+  sendQueued,
+  type SendPorts,
   type MessageRow,
   type QueuePorts,
   type ReminderPorts,
@@ -123,5 +126,59 @@ describe('queueEmail with an attachment', () => {
 describe('the send log (AIV-P2-091)', () => {
   it('every template name is on the telemetry allowlist, so a send logs its template, not "[redacted]"', () => {
     expect(LISTED['notification.template'].toSorted()).toEqual(Object.keys(TEMPLATES).toSorted());
+  });
+});
+
+// AIV-P1-170: an email ACS refuses for good is marked failed and reported, in the same transaction, with ids only.
+const sendPorts = (accepted: boolean) =>
+  ({
+    find: async () => ({ ...original, status: 'queued' as const }),
+    open: () => sealed,
+    send: async () =>
+      accepted ? { accepted: true as const, providerMessageId: 'acs-1' } : { accepted: false as const },
+    mark: vi.fn(async () => undefined),
+    logSent: vi.fn(),
+    publishNotDelivered: vi.fn(async () => undefined),
+    now: () => new Date('2026-11-12T09:00:00.000Z'),
+  }) satisfies SendPorts;
+
+describe('an email that is not delivered', () => {
+  it('a final refusal marks the row failed and publishes EmailNotDelivered.v1 in the same transaction', async () => {
+    const p = sendPorts(false);
+    await sendQueued(p, ctx.tx, 'm1');
+    expect(p.mark).toHaveBeenCalledWith(ctx.tx, 'm1', { status: 'failed' });
+    expect(p.publishNotDelivered).toHaveBeenCalledExactlyOnceWith(
+      ctx.tx,
+      expect.objectContaining({ id: 'm1' }),
+      'failed',
+    );
+  });
+
+  it('an accepted email publishes nothing', async () => {
+    const p = sendPorts(true);
+    await sendQueued(p, ctx.tx, 'm1');
+    expect(p.publishNotDelivered).not.toHaveBeenCalled();
+  });
+
+  const payload = {
+    messageId: '0190d4a2-0000-7000-8000-0000000000e1',
+    causedBy: '0190d4a2-0000-7000-8000-0000000000e2',
+    template: 'evidence-request',
+    status: 'bounced',
+  };
+
+  // SAFETY: mutation check: EmailNotDeliveredV1's payload made z.object (extra fields stripped, not refused) -> this test failed
+  it.each([
+    ['the recipient address', { to: 'sara.al.qahtani@example.com' }],
+    ["the provider's diagnostic text", { detail: '550 5.1.1 mailbox unavailable' }],
+    ['the subject', { subject: 'Evidence request for Senior AI Engineer' }],
+  ])('the event refuses %s: opaque ids, the template and the status only', (_case, extra) => {
+    expect(EmailNotDeliveredV1.payload.parse(payload)).toEqual(payload);
+    expect(EmailNotDeliveredV1.payload.safeParse({ ...payload, ...extra }).success).toBe(false);
+  });
+
+  it('the event refuses an unknown template or status', () => {
+    expect(EmailNotDeliveredV1.payload.safeParse({ ...payload, template: 'Hi Sara' }).success).toBe(false);
+    expect(EmailNotDeliveredV1.payload.safeParse({ ...payload, status: 'sent' }).success).toBe(false);
   });
 });

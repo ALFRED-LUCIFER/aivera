@@ -3,7 +3,7 @@ import type { Tx } from '@credalent/db';
 import type { EventDefinition } from '@credalent/db/outbox';
 import { z } from 'zod';
 import type { QueueEmailInput } from '../application/emails.ts';
-import type { TemplateName } from '../domain/email.ts';
+import { TEMPLATES, type TemplateName } from '../domain/email.ts';
 
 export { EmailError, INTERVIEW_MINUTES } from '../domain/email.ts';
 export type { EmailErrorCode, MessageStatus, Sender, TemplateData, TemplateName } from '../domain/email.ts';
@@ -14,6 +14,28 @@ export const EmailQueuedV1 = {
   type: 'EmailQueued.v1',
   payload: z.strictObject({ messageId: z.uuid() }),
 } satisfies EventDefinition<{ messageId: string }>;
+
+/**
+ * An email that never reached its recipient (AIV-P1-170): written to `notifications.outbox` in the transaction that marks
+ * its row `failed` (ACS refused it for good) or `bounced`/`failed` (a delivery report). Opaque ids and fixed enums only:
+ * never an address, a subject or the provider's text (AGENTS.md 1.2). `causedBy` is the action that queued it, so the
+ * module that caused it can say so on its own record.
+ */
+export const EmailNotDeliveredV1 = {
+  type: 'EmailNotDelivered.v1',
+  payload: z.strictObject({
+    messageId: z.uuid(),
+    causedBy: z.uuid(),
+    template: z.enum(Object.keys(TEMPLATES) as [TemplateName, ...TemplateName[]]),
+    status: z.enum(['failed', 'bounced']),
+  }),
+} satisfies EventDefinition<EmailNotDelivered>;
+export type EmailNotDelivered = {
+  messageId: string;
+  causedBy: string;
+  template: TemplateName;
+  status: 'failed' | 'bounced';
+};
 
 export interface NotificationsContract {
   /**

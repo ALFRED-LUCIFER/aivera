@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { intlConfig } from '@credalent/i18n';
 import { IntlProvider } from '@credalent/i18n/react';
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { YouItem } from '../domain/desk.ts';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { ResendView, YouItem } from '../domain/desk.ts';
 import { WaitingOnYou } from './WaitingOnYou.tsx';
 
 // AIV-P2-017 (and AIV-P1-084's rubrics to approve): My desk's "Waiting on you". Synthetic job titles and names.
@@ -81,5 +81,65 @@ describe('Scenario: Empty queues', () => {
     show([]);
     expect(screen.getByText('Nothing is waiting on you.')).toBeTruthy();
     expect(screen.queryByRole('listitem')).toBeNull();
+  });
+});
+
+const view = (over: Partial<ResendView> = {}): ResendView => ({
+  opened: null,
+  done: null,
+  sent: [],
+  onOpen: vi.fn(),
+  onCancel: vi.fn(),
+  onConfirm: vi.fn(async () => undefined),
+  ...over,
+});
+const showWith = (items: YouItem[], resend: ResendView) =>
+  render(
+    <IntlProvider {...intl}>
+      <WaitingOnYou items={items} resend={resend} />
+    </IntlProvider>,
+  );
+
+describe('An evidence request not delivered (AIV-P1-170)', () => {
+  const sara: YouItem & { kind: 'undelivered' } = {
+    kind: 'undelivered',
+    key: 'u',
+    requestId: 'r1',
+    job: 'Senior AI Engineer',
+    candidate: 'Sara Al Qahtani',
+    failure: 'bounced',
+    message: 'Hi Sara,\n\nCould you share the evaluation set?',
+    since,
+    age: 1,
+  };
+  it('its row says why, its age, and has one "Send again" button that only opens the preview', () => {
+    const resend = view();
+    showWith([sara, { ...sara, key: 'a', requestId: 'r2', candidate: null, failure: 'failed', age: 0 }], resend);
+    expect(screen.getAllByRole('listitem').map((r) => r.textContent)).toEqual([
+      'Evidence request not delivered: Sara Al QahtaniSenior AI Engineer. The email bounced.1 daySend again',
+      'Evidence request not delivered: an applicantSenior AI Engineer. The email could not be delivered.TodaySend again',
+    ]);
+    const [first] = screen.getAllByRole('button', { name: 'Send again: evidence request for Senior AI Engineer' });
+    fireEvent.click(first as HTMLElement);
+    expect(resend.onOpen).toHaveBeenCalledWith(sara);
+    expect(resend.onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('the preview shows the message as sent and "Nothing is sent until you confirm."; only its Send again sends', () => {
+    const resend = view({ opened: sara });
+    showWith([sara], resend);
+    const preview = screen.getByRole('region', { name: 'Send the evidence request to Sara Al Qahtani again' });
+    expect(preview.textContent).toContain('Could you share the evaluation set?');
+    expect(preview.textContent).toContain('Nothing is sent until you confirm.');
+    fireEvent.click(within(preview).getByRole('button', { name: 'Send again' }));
+    expect(resend.onConfirm).toHaveBeenCalledOnce();
+  });
+
+  it('a request sent again leaves the list, and the success line names who it went to', () => {
+    showWith([sara], view({ sent: ['r1'], done: { candidate: 'Sara Al Qahtani' } }));
+    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe(
+      'Evidence request sent to Sara Al Qahtani again. Nothing else changed.',
+    );
   });
 });

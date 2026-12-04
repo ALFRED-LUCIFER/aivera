@@ -34,6 +34,8 @@ const DANIEL = '0190d4a2-0000-7000-8000-00000000c004';
 const ARJUN = '0190d4a2-0000-7000-8000-00000000c005';
 const LAYLA = '0190d4a2-0000-7000-8000-00000000c006';
 const HUDA = '0190d4a2-0000-7000-8000-00000000c007';
+// AIV-P1-170: an applicant whose request email the notifications module reported as not delivered.
+const SAMIR = '0190d4a2-0000-7000-8000-00000000c011';
 const JOB = '0190d4a2-0000-7000-8000-000000000b01';
 const COST = '0190d4a2-0000-7000-8000-0000000c0e02';
 const SENT_ON = new Date('2026-11-10T09:00:00.000Z');
@@ -327,5 +329,23 @@ describe('Feature: Automatic follow-ups and quiet candidates (AIV-P1-040)', () =
     ]);
     expect(slotsOf(id)).toHaveLength(1);
     expect(await as((ctx) => evidence.getRequest(ctx, id))).toMatchObject({ status: 'sent' });
+  });
+
+  // SAFETY: mutation check: `|| found.deliveryFailedAt` removed from followUpDue -> this test failed (flagged quiet)
+  it('A request recorded "Not delivered" (AIV-P1-170) is never flagged quiet, even with follow-up off', async () => {
+    clock = SENT_ON;
+    const id = await send(SAMIR, { followUp: false });
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute(
+        sql`update evidence.request set delivery_failure = 'bounced', delivery_failed_at = ${SENT_ON.toISOString()} where id = ${id}`,
+      ),
+    );
+    await deliver(sentEvent(id, SAMIR));
+    await fire(slotsOf(id)[0]);
+    expect(await as((ctx) => evidence.getRequest(ctx, id))).toMatchObject({
+      status: 'sent',
+      deliveryFailure: 'bounced',
+    });
+    expect((await actions(id)).map(([action]) => action)).not.toContain('evidence_request.quiet');
   });
 });

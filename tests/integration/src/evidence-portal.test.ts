@@ -91,7 +91,9 @@ const portal = (): EvidencePortal =>
 async function sent(workspaceId: string, candidateId: string) {
   const draft = await as(workspaceId, (ctx) => evidence.createDraftRequest(ctx, { candidateId, jobId: JOB }));
   const { portalToken } = await as(workspaceId, (ctx) =>
-    evidence.sendRequest(ctx, draft.id, { message: 'Hi, a link please.', followUp: false }, async () => undefined),
+    evidence.sendRequest(ctx, draft.id, { message: 'Hi, a link please.', followUp: false }, async () => ({
+      messageId: crypto.randomUUID(),
+    })),
   );
   return { requestId: draft.id, token: portalToken };
 }

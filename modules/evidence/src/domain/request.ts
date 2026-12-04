@@ -11,6 +11,10 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 export const REQUEST_CHANNELS = ['email', 'link'] as const;
 export type RequestChannel = (typeof REQUEST_CHANNELS)[number];
 
+/** How a request's email was not delivered (AIV-P1-170): refused for good by the provider, or bounced. */
+export const DELIVERY_FAILURES = ['failed', 'bounced'] as const;
+export type DeliveryFailure = (typeof DELIVERY_FAILURES)[number];
+
 /** A link request still waiting for the candidate: the only kind whose link "Make a new link" may replace. */
 export const REISSUABLE: readonly RequestStatus[] = ['sent', 'opened', 'quiet'];
 

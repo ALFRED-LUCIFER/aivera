@@ -1,5 +1,5 @@
 import { DbQueryError, type Tx } from '@credalent/db/client';
-import { and, asc, eq, inArray, isNotNull, ne, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { EvidenceError } from '../domain/evidence.ts';
 import { WAITING } from '../domain/request.ts';
 import type { AnswerStore } from '../application/portal.ts';
@@ -86,6 +86,61 @@ export function requestStore(tx: Tx): RequestStore {
         })
         .from(request)
         .where(and(eq(request.workspaceId, workspaceId), eq(request.jobId, jobId), ne(request.status, 'closed'))),
+    async setEmailMessage(workspaceId, requestId, messageId) {
+      await tx
+        .update(request)
+        .set({ emailMessageId: messageId })
+        .where(and(eq(request.workspaceId, workspaceId), eq(request.id, requestId)));
+    },
+    async markNotDelivered(workspaceId, requestId, messageId, failure, at) {
+      const changed = await tx
+        .update(request)
+        .set({ deliveryFailure: failure, deliveryFailedAt: at })
+        .where(
+          and(
+            eq(request.workspaceId, workspaceId),
+            eq(request.id, requestId),
+            eq(request.emailMessageId, messageId),
+            eq(request.status, 'sent'),
+            isNull(request.deliveryFailedAt),
+          ),
+        )
+        .returning({ id: request.id });
+      return changed.length === 1;
+    },
+    async clearNotDelivered(workspaceId, requestId) {
+      // Compare-and-set: a racing second resend waits on the row lock, then finds no failure and changes nothing.
+      const changed = await tx
+        .update(request)
+        .set({ deliveryFailure: null, deliveryFailedAt: null })
+        .where(
+          and(eq(request.workspaceId, workspaceId), eq(request.id, requestId), isNotNull(request.deliveryFailedAt)),
+        )
+        .returning({ id: request.id });
+      return changed.length === 1;
+    },
+    async listUndelivered(workspaceId) {
+      const rows = await tx
+        .select({
+          requestId: request.id,
+          candidateId: request.candidateId,
+          jobId: request.jobId,
+          failure: request.deliveryFailure,
+          failedAt: request.deliveryFailedAt,
+          message: request.message,
+        })
+        .from(request)
+        .where(
+          and(eq(request.workspaceId, workspaceId), eq(request.status, 'sent'), isNotNull(request.deliveryFailedAt)),
+        )
+        .orderBy(asc(request.deliveryFailedAt));
+      // request_delivery_check keeps failure and time together, and a sent request always has its message.
+      return rows.flatMap((r) =>
+        r.failure && r.failedAt && r.message !== null
+          ? [{ ...r, failure: r.failure, failedAt: r.failedAt, message: r.message }]
+          : [],
+      );
+    },
     async setMessage(workspaceId, requestId, message) {
       const changed = await tx
         .update(request)

@@ -6,11 +6,11 @@ import { DeskClientDecisions } from '@/features/desk/components/DeskClientDecisi
 import { DeskTarget } from '@/features/desk/components/DeskTarget.tsx';
 import { JobsByPace } from '@/features/desk/components/JobsByPace.tsx';
 import { WaitingOnOthers } from '@/features/desk/components/WaitingOnOthers.tsx';
-import { WaitingOnYou } from '@/features/desk/components/WaitingOnYou.tsx';
 import { loadDesk } from '@/features/desk/services/loadDesk.ts';
 import { PageHeader } from '@/features/shell/components/PageHeader.tsx';
 import { mayOpen, requireScreen } from '@/features/shell/services/request.ts';
 import { screenMetadata } from '../Placeholder.tsx';
+import { DeskWaitingOnYou } from './DeskWaitingOnYou.tsx';
 
 export const generateMetadata = screenMetadata('desk');
 
@@ -63,7 +63,7 @@ export default async function DeskPage() {
         {/* The Desk artboard's row of cards: side by side, wrapping on narrow screens. */}
         <div className="flex flex-wrap items-start gap-6">
           <div className="min-w-0 flex-[1_1_420px]">
-            <WaitingOnYou items={desk.you} />
+            <DeskWaitingOnYou items={desk.you} />
           </div>
           <div className="min-w-0 flex-[1_1_420px]">
             <WaitingOnOthers state={{ status: 'ready', items: desk.others }} />

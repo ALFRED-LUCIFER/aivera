@@ -27,7 +27,7 @@ import { PROVENANCES, SOURCE_KINDS, STRENGTHS } from '../domain/evidence.ts';
 import { DUPLICATE_RESOLUTIONS } from '../domain/fingerprint.ts';
 import { GAP_KINDS, MAPPING_FAILURE_REASONS, type StoredChange } from '../domain/mapping.ts';
 import { PROFILE_EXPANSION_STATUSES, REPOSITORY_READ_STATUSES, REPOSITORY_VIAS } from '../domain/repository.ts';
-import { DEFAULT_FOLLOW_UP, REQUEST_CHANNELS, REQUEST_STATUSES } from '../domain/request.ts';
+import { DEFAULT_FOLLOW_UP, DELIVERY_FAILURES, REQUEST_CHANNELS, REQUEST_STATUSES } from '../domain/request.ts';
 import {
   type Citation,
   COVERAGE_GAPS,
@@ -416,6 +416,11 @@ export const request = evidence
       createdAt: timestamp('created_at', tz).notNull(),
       // When the worker turned the sent answers into evidence (AIV-P1-042); null before, and for a request not answered.
       ingestedAt: timestamp('ingested_at', tz),
+      // The notifications module's id of the request's latest email (AIV-P1-170): only its own failure is recorded.
+      emailMessageId: uuid('email_message_id'),
+      // That email was not delivered, and how (AIV-P1-170); null while none failed. The status stays as it was.
+      deliveryFailedAt: timestamp('delivery_failed_at', tz),
+      deliveryFailure: text('delivery_failure', { enum: DELIVERY_FAILURES }),
     },
     (t) => [
       unique('request_workspace_id_key').on(t.workspaceId, t.id),
@@ -435,6 +440,11 @@ export const request = evidence
       check(
         'request_sent_channel_check',
         sql`${t.sentChannel} in ('email', 'link') and (${t.sentChannel} = 'email' or ${t.followUpMaxCount} = 0)`,
+      ),
+      // Must list exactly DELIVERY_FAILURES; a failure always has its time.
+      check(
+        'request_delivery_check',
+        sql`(${t.deliveryFailure} is null) = (${t.deliveryFailedAt} is null) and (${t.deliveryFailure} is null or ${t.deliveryFailure} in ('failed', 'bounced'))`,
       ),
       tenantPolicy('request_tenant_isolation', t.workspaceId),
     ],

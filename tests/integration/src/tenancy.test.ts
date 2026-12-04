@@ -487,7 +487,9 @@ async function seed(
     // An evidence request on that claim, sent, so its item and hashed portal token exist (evidence.request*, AIV-P1-037).
     const draft = await evidence.createDraftRequest(ctx, { candidateId: personId, jobId: job.id });
     // This suite checks tenancy of the rows only; the email itself: evidence-requests.test.ts.
-    await evidence.sendRequest(ctx, draft.id, { message: 'Hi, a link please.', followUp: true }, async () => undefined);
+    await evidence.sendRequest(ctx, draft.id, { message: 'Hi, a link please.', followUp: true }, async () => ({
+      messageId: crypto.randomUUID(),
+    }));
     // The candidate's answer on the upload portal (evidence.request_answer, AIV-P1-041).
     await ctx.tx.execute(
       sql`insert into evidence.request_answer (workspace_id, request_id, competency_id, interview, updated_at)

@@ -1,0 +1,4 @@
+ALTER TABLE "evidence"."request" ADD COLUMN "email_message_id" uuid;--> statement-breakpoint
+ALTER TABLE "evidence"."request" ADD COLUMN "delivery_failed_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "evidence"."request" ADD COLUMN "delivery_failure" text;--> statement-breakpoint
+ALTER TABLE "evidence"."request" ADD CONSTRAINT "request_delivery_check" CHECK (("evidence"."request"."delivery_failure" is null) = ("evidence"."request"."delivery_failed_at" is null) and ("evidence"."request"."delivery_failure" is null or "evidence"."request"."delivery_failure" in ('failed', 'bounced')));

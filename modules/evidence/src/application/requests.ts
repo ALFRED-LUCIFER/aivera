@@ -11,6 +11,7 @@ import {
   PORTAL_TOKEN_DAYS,
   REISSUABLE,
   type FollowUpPolicy,
+  type DeliveryFailure,
   type ListedProfileItem,
   type OpenClaim,
   type RequestChannel,
@@ -38,7 +39,24 @@ export type EvidenceRequest = {
   createdAt: Date;
   /** When the worker turned the sent answers into evidence (AIV-P1-042); null or absent before. */
   ingestedAt?: Date | null;
+  /** Its latest email was not delivered (AIV-P1-170), and when; null or absent while none failed. */
+  deliveryFailure?: DeliveryFailure | null;
+  deliveryFailedAt?: Date | null;
 };
+
+/** A sent request whose email was not delivered (AIV-P1-170), for My desk: ids, the failure and the message sent. */
+export type UndeliveredRequest = {
+  requestId: string;
+  candidateId: string;
+  jobId: string;
+  failure: DeliveryFailure;
+  failedAt: Date;
+  /** The message as the candidate was sent it. */
+  message: string;
+};
+
+/** EmailNotDelivered.v1 as the evidence module reads it (the notifications module's event, passed in by the worker). */
+export type NotDelivered = { messageId: string; causedBy: string; template: string; status: DeliveryFailure };
 
 /** A request with its claim items and, when it asks for one, its listed-profile item (AIV-P1-210). */
 export type EvidenceRequestView = EvidenceRequest & { items: OpenClaim[]; listedProfile: ListedProfileItem | null };
@@ -63,8 +81,8 @@ export type RequestDraft = { request: EvidenceRequestView; drafted: DraftedAsks 
 
 /** A sent request and its portal token, returned once (only its SHA-256 is stored). */
 export type SentRequest = { request: EvidenceRequestView; portalToken: string };
-/** Queues the candidate's email for a sent request, in the send's transaction. */
-export type QueueRequestEmail = (sent: SentRequest) => Promise<unknown>;
+/** Queues the candidate's email for a sent request, in the send's transaction; the notifications module's message id. */
+export type QueueRequestEmail = (sent: SentRequest) => Promise<{ messageId: string }>;
 /**
  * One draft a person sends: the message they confirmed, their follow-up choice, and how: its email queued by Credalent,
  * or a link the person copies and sends themselves (AIV-P1-204), which queues nothing and is never followed up.
@@ -109,6 +127,23 @@ export type RequestStore = {
   getOpen(workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
   /** The job's open (not closed) requests, without their items. */
   openForJob(workspaceId: string, jobId: string): Promise<OpenRequestStatus[]>;
+  /** Stores the id of the request's latest email (AIV-P1-170). */
+  setEmailMessage(workspaceId: string, requestId: string, messageId: string): Promise<void>;
+  /**
+   * Records that the email `messageId` was not delivered, only while it is the request's latest and the request is
+   * still `sent` with no failure recorded; false otherwise (an older email, a repeat, a request opened or closed).
+   */
+  markNotDelivered(
+    workspaceId: string,
+    requestId: string,
+    messageId: string,
+    failure: DeliveryFailure,
+    at: Date,
+  ): Promise<boolean>;
+  /** Clears a recorded failure only if one is still recorded (compare-and-set); false when another resend cleared it. */
+  clearNotDelivered(workspaceId: string, requestId: string): Promise<boolean>;
+  /** The workspace's `sent` requests whose email was not delivered, oldest failure first. */
+  listUndelivered(workspaceId: string): Promise<UndeliveredRequest[]>;
   /** Saves the message on a draft; false when the request is no longer a draft. */
   setMessage(workspaceId: string, requestId: string, message: string): Promise<boolean>;
   /**
@@ -213,7 +248,10 @@ export function requestUseCases(ports: RequestPorts) {
       const request = { ...found, status: 'sent' as const, ...sent };
       await publishRequestEvent(ctx.tx, request, 'sent');
       // SAFETY: "sent" by email only with its email queued in the same transaction; a failure rolls the send back.
-      if (send.channel === 'email') await send.queueEmail({ request, portalToken: token });
+      if (send.channel === 'email') {
+        const { messageId } = await send.queueEmail({ request, portalToken: token });
+        await requests.setEmailMessage(ctx.workspaceId, requestId, messageId);
+      }
       done.push({
         sent: { request, portalToken: token },
         entry: {
@@ -339,6 +377,43 @@ export function requestUseCases(ports: RequestPorts) {
       return { request: found, portalToken: token };
     },
 
+    /** The workspace's sent requests whose email was not delivered (AIV-P1-170), oldest first. Admins and recruiters. */
+    async listUndeliveredRequests(ctx: WorkspaceContext): Promise<UndeliveredRequest[]> {
+      await authorize(ctx, 'candidate.create');
+      return requestStoreFor(ctx.tx).listUndelivered(ctx.workspaceId);
+    },
+
+    /**
+     * "Send again" on My desk (AIV-P1-170), only from a person's confirm: a sent request whose email was not delivered
+     * gets a new email with the message it was sent with and a new portal link (the old one opens nothing), returned
+     * once; the failure is cleared and the new email's id stored. Audited (`evidence_request.resent`) last. Throws
+     * `EvidenceError('request_status')` for any other request, or when a racing resend cleared the failure first.
+     */
+    async resendRequest(ctx: WorkspaceContext, requestId: string, queueEmail: QueueRequestEmail): Promise<SentRequest> {
+      await authorize(ctx, 'candidate.create');
+      const found = await load(ctx, requestId);
+      if (found.status !== 'sent' || found.sentChannel !== 'email' || !found.deliveryFailedAt || found.message === null)
+        throw new EvidenceError('request_status');
+      const requests = requestStoreFor(ctx.tx);
+      // SAFETY: compare-and-set on the recorded failure: of two racing resends (a double click) only one sends.
+      if (!(await requests.clearNotDelivered(ctx.workspaceId, requestId))) throw new EvidenceError('request_status');
+      const current = await requests.tokenHash(ctx.workspaceId, requestId);
+      const at = now();
+      const { token, hash } = newToken();
+      if (current === null || !(await requests.replaceToken(ctx.workspaceId, requestId, current, hash, expiry(at), at)))
+        throw new EvidenceError('request_status');
+      const request = { ...found, deliveryFailure: null, deliveryFailedAt: null };
+      const { messageId } = await queueEmail({ request, portalToken: token });
+      await requests.setEmailMessage(ctx.workspaceId, requestId, messageId);
+      await audit(ctx, {
+        action: 'evidence_request.resent',
+        subject: { type: 'evidence_request', id: requestId },
+        before: { status: 'not_delivered', failure: found.deliveryFailure ?? null },
+        after: { status: 'sent' },
+      });
+      return { request, portalToken: token };
+    },
+
     /** A person closes the request. Audited. Throws `EvidenceError('request_status')` when it is already closed. */
     async closeRequest(ctx: WorkspaceContext, requestId: string): Promise<void> {
       await authorize(ctx, 'candidate.create');
@@ -448,4 +523,20 @@ export async function recordRequestOutcome(
   )
     throw new EvidenceError('request_status');
   await publishRequestEvent(tx, { ...found, status: outcome }, outcome);
+}
+
+/**
+ * On EmailNotDelivered.v1 (AIV-P1-170), as the system in the event's workspace transaction: an evidence request's own
+ * latest email that was not delivered is recorded on the request, whose status stays `sent`. Any other template, an
+ * older email of the request or a repeat changes nothing. True when it was recorded.
+ */
+export async function recordNotDelivered(
+  { requestStoreFor }: Pick<RequestPorts, 'requestStoreFor'>,
+  tx: Tx,
+  workspaceId: string,
+  event: NotDelivered,
+  at: Date,
+): Promise<boolean> {
+  if (event.template !== 'evidence-request') return false;
+  return requestStoreFor(tx).markNotDelivered(workspaceId, event.causedBy, event.messageId, event.status, at);
 }

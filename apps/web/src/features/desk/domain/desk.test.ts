@@ -1,7 +1,15 @@
 import { getTranslations } from '@credalent/i18n';
 import type { DeskJob } from '@credalent/jobs';
 import { describe, expect, it } from 'vitest';
-import { approvalItems, byAge, closedThisMonth, evidenceItems, paceRows, toApproveItems } from './desk.ts';
+import {
+  approvalItems,
+  byAge,
+  closedThisMonth,
+  evidenceItems,
+  paceRows,
+  toApproveItems,
+  undeliveredItems,
+} from './desk.ts';
 
 const TZ = 'Asia/Dubai';
 const now = new Date('2026-11-18T08:00:00Z'); // 18 November, 12:00 in Dubai
@@ -206,5 +214,37 @@ describe('the summary line (AIV-P2-016)', () => {
     expect(t('desk.summary', { today: new Date('2026-11-17T20:30:00Z'), jobs: 0, you: 0, others: 0 })).toBe(
       'Wednesday 18 November. 0 jobs in play, nothing waiting on you, nothing waiting on others.',
     );
+  });
+});
+
+describe('Scenario: My desk lists the request to send again, oldest first (AIV-P1-170)', () => {
+  it("Sara's request, not delivered yesterday, comes before Arjun's of today; one with no job title is left out", () => {
+    const rows = [
+      { requestId: 'r-arjun', jobId: 'j1', failure: 'failed' as const, failedAt: daysAgo(0), message: 'Hi Arjun,' },
+      { requestId: 'r-sara', jobId: 'j1', failure: 'bounced' as const, failedAt: daysAgo(1), message: 'Hi Sara,' },
+      { requestId: 'r-gone', jobId: 'j-gone', failure: 'failed' as const, failedAt: daysAgo(2), message: 'Hi,' },
+    ];
+    const items = byAge(
+      undeliveredItems(
+        rows,
+        new Map([['j1', 'Senior AI Engineer']]),
+        new Map([
+          ['r-sara', 'Sara Al Qahtani'],
+          ['r-arjun', 'Arjun Menon'],
+        ]),
+      ),
+      now,
+      TZ,
+    );
+    expect(items.map((i) => [i.kind === 'undelivered' && i.candidate, i.age])).toEqual([
+      ['Sara Al Qahtani', 1],
+      ['Arjun Menon', 0],
+    ]);
+    expect(items[0]).toMatchObject({
+      requestId: 'r-sara',
+      job: 'Senior AI Engineer',
+      failure: 'bounced',
+      message: 'Hi Sara,',
+    });
   });
 });

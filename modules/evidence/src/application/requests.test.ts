@@ -1,7 +1,7 @@
 import { recordFallback, SchemaMismatch } from '@credalent/ai';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { describe, expect, it, vi } from 'vitest';
-import { requestUseCases, type EvidenceRequestView, type RequestPorts } from './requests.ts';
+import { recordNotDelivered, requestUseCases, type EvidenceRequestView, type RequestPorts } from './requests.ts';
 
 // The fallback count goes to telemetry (AIV-P1-125); the span itself is checked in packages/ai citations.test.ts.
 vi.mock('@credalent/ai', async (original) => ({
@@ -156,6 +156,7 @@ describe('sendRequests (AIV-P1-039)', () => {
           get: async (_w: string, id: string) => ({ ...draft, id }),
           setStatus: log('status'),
           insertToken: log('token'),
+          setEmailMessage: async () => undefined,
         }) as never,
       publishRequestEvent: async (_tx, request) => void calls.push(`event ${request.id}`),
       audit: async (_c, entry) => void calls.push(`audit ${entry.subject.id}`),
@@ -168,7 +169,10 @@ describe('sendRequests (AIV-P1-039)', () => {
         message: 'Hi,',
         followUp: true,
         channel: 'email' as const,
-        queueEmail: async () => void calls.push(`email ${requestId}`),
+        queueEmail: async () => {
+          calls.push(`email ${requestId}`);
+          return { messageId: `m-${requestId}` };
+        },
       })),
     );
     expect(calls).toEqual([
@@ -225,9 +229,10 @@ describe('A request sent by a copied link (AIV-P1-204)', () => {
   it("an emailed send stores the workspace's policy at the send, as its preview stated (AIV-P1-107)", async () => {
     const setStatus = vi.fn(async () => true);
     const audit = vi.fn();
-    const queueEmail = vi.fn(async () => undefined);
+    const queueEmail = vi.fn(async () => ({ messageId: 'm1' }));
+    const setEmailMessage = vi.fn(async () => undefined);
     await useCases(
-      ports({ get: async () => draft, setStatus, insertToken: async () => undefined }, audit),
+      ports({ get: async () => draft, setStatus, insertToken: async () => undefined, setEmailMessage }, audit),
     ).sendRequests(ctx, [{ requestId: 'r1', message: 'Hi Sara,', followUp: true, channel: 'email', queueEmail }]);
     expect(setStatus).toHaveBeenCalledWith('w1', 'r1', 'draft', 'sent', {
       sentAt: at,
@@ -237,6 +242,8 @@ describe('A request sent by a copied link (AIV-P1-204)', () => {
       sentChannel: 'email',
     });
     expect(queueEmail).toHaveBeenCalledOnce();
+    // AIV-P1-170: the email's id is kept, so only its own failure is recorded on the request.
+    expect(setEmailMessage).toHaveBeenCalledWith('w1', 'r1', 'm1');
     expect(audit).toHaveBeenCalledWith(
       ctx,
       expect.objectContaining({ after: expect.objectContaining({ followUpMaxCount: 1 }) }),
@@ -389,5 +396,103 @@ describe('A listed GitHub profile is its own request item (AIV-P1-210)', () => {
       code: 'nothing_to_request',
     });
     expect(only.removeListedProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe('An email that was not delivered (AIV-P1-170)', () => {
+  const at = new Date('2026-11-21T09:00:00.000Z');
+  const undelivered: EvidenceRequestView = {
+    ...draft,
+    status: 'sent',
+    message: 'Hi Sara, could you share the evaluation set?',
+    sentAt: new Date('2026-11-20T09:00:00.000Z'),
+    deliveryFailure: 'bounced',
+    deliveryFailedAt: at,
+  };
+  const event = { messageId: 'm1', causedBy: 'r1', template: 'evidence-request', status: 'bounced' as const };
+
+  it('is recorded for an evidence request only, against its latest email', async () => {
+    const markNotDelivered = vi.fn(async () => true);
+    const ports = { requestStoreFor: () => ({ markNotDelivered }) as never };
+    expect(await recordNotDelivered(ports, {} as never, 'w1', event, at)).toBe(true);
+    expect(markNotDelivered).toHaveBeenCalledExactlyOnceWith('w1', 'r1', 'm1', 'bounced', at);
+    for (const template of ['evidence-request-reminder', 'member-invitation', 'interview-invitation'])
+      expect(await recordNotDelivered(ports, {} as never, 'w1', { ...event, template }, at)).toBe(false);
+    expect(markNotDelivered).toHaveBeenCalledOnce();
+  });
+
+  const resendPorts = (found: EvidenceRequestView, cleared = true) => {
+    const calls: string[] = [];
+    const track =
+      <T>(name: string, value: T) =>
+      async () => {
+        calls.push(name);
+        return value;
+      };
+    const audit = vi.fn(async () => void calls.push('audit'));
+    const queueEmail = vi.fn(async () => {
+      calls.push('email');
+      return { messageId: 'm2' };
+    });
+    const cases = useCases({
+      requestStoreFor: () =>
+        ({
+          get: async () => found,
+          clearNotDelivered: track('clear', cleared),
+          tokenHash: async () => 'a'.repeat(64),
+          replaceToken: track('token', true),
+          setEmailMessage: vi.fn(track('message', undefined)),
+        }) as never,
+      audit,
+      newToken: () => ({ token: 'new-token', hash: 'b'.repeat(64) }),
+      now: () => at,
+    });
+    return { calls, audit, queueEmail, resend: () => cases.resendRequest(ctx, 'r1', queueEmail) };
+  };
+
+  it('"Send again" queues one email with the message as sent and a new link, and audits it last', async () => {
+    const { calls, audit, queueEmail, resend } = resendPorts(undelivered);
+    const sent = await resend();
+    expect(sent.portalToken).toBe('new-token');
+    expect(queueEmail).toHaveBeenCalledExactlyOnceWith({
+      request: expect.objectContaining({ message: undelivered.message, deliveryFailure: null }),
+      portalToken: 'new-token',
+    });
+    expect(calls).toEqual(['clear', 'token', 'email', 'message', 'audit']);
+    expect(audit).toHaveBeenCalledWith(ctx, {
+      action: 'evidence_request.resent',
+      subject: { type: 'evidence_request', id: 'r1' },
+      before: { status: 'not_delivered', failure: 'bounced' },
+      after: { status: 'sent' },
+    });
+  });
+
+  // SAFETY: mutation check: removed the clearNotDelivered compare-and-set from resendRequest -> this test failed (a second email)
+  it('a second press after the first cleared the failure sends nothing', async () => {
+    const { queueEmail, audit, resend } = resendPorts(undelivered, false);
+    await expect(resend()).rejects.toMatchObject({ code: 'request_status' });
+    expect(queueEmail).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a delivered request', { ...undelivered, deliveryFailure: null, deliveryFailedAt: null }],
+    ['a draft', { ...undelivered, status: 'draft' as const, sentAt: null }],
+    ['a closed request', { ...undelivered, status: 'closed' as const }],
+    ['a copied-link request', { ...undelivered, sentChannel: 'link' as const }],
+  ])('%s is not sent again', async (_, found) => {
+    const { queueEmail, calls, resend } = resendPorts(found);
+    await expect(resend()).rejects.toMatchObject({ code: 'request_status' });
+    expect(queueEmail).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  });
+
+  it('a refused member (a hiring owner, an interviewer) sends nothing', async () => {
+    const refused = new Error('Forbidden');
+    const queueEmail = vi.fn();
+    const cases = useCases({ authorize: async () => Promise.reject(refused) });
+    await expect(cases.resendRequest(ctx, 'r1', queueEmail)).rejects.toBe(refused);
+    await expect(cases.listUndeliveredRequests(ctx)).rejects.toBe(refused);
+    expect(queueEmail).not.toHaveBeenCalled();
   });
 });

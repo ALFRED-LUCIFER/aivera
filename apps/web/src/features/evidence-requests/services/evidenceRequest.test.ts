@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   openEvidenceRequest,
   reissueEvidenceRequestLink,
+  resendEvidenceRequest,
   saveEvidenceRequestMessage,
   sendEvidenceRequests,
 } from './evidenceRequest.ts';
@@ -24,6 +25,7 @@ const evidence = vi.hoisted(() => ({
   saveRequestMessage: vi.fn(),
   sendRequests: vi.fn(),
   reissuePortalLink: vi.fn(),
+  resendRequest: vi.fn(),
   getRequest: vi.fn(),
 }));
 const authorize = vi.hoisted(() => vi.fn());
@@ -337,5 +339,55 @@ describe('reissueEvidenceRequestLink (AIV-P1-204)', () => {
     evidence.reissuePortalLink.mockRejectedValueOnce(new EvidenceError('request_status'));
     expect(await reissueEvidenceRequestLink({ requestId: REQUEST })).toEqual({ status: 'failed' });
     expect(await reissueEvidenceRequestLink({ requestId: 'r1' })).toEqual({ status: 'failed' });
+  });
+});
+
+describe('resendEvidenceRequest (AIV-P1-170)', () => {
+  const sent = {
+    ...draft,
+    status: 'sent',
+    message: 'Hi Sara, could you share the cost dashboard?',
+    candidateId: CANDIDATE,
+  };
+  beforeEach(() => {
+    authorize.mockReset();
+    evidence.getRequest.mockResolvedValue(sent);
+    evidence.resendRequest.mockImplementation(
+      async (_c: object, id: string, queue: (s: { request: { id: string }; portalToken: string }) => unknown) =>
+        queue({ request: { id }, portalToken: 'tok_new' }),
+    );
+  });
+
+  // SAFETY: mutation check: changed the resend policy to workspaceAction('candidate.view', …) -> this test failed
+  it('Scenario: Sending again queues one email with the message as sent and a new link only', async () => {
+    expect(await resendEvidenceRequest({ requestId: REQUEST })).toEqual({ status: 'sent' });
+    expect(authorize).toHaveBeenCalledWith(ctx, 'candidate.create');
+    expect(evidence.resendRequest).toHaveBeenCalledWith(ctx, REQUEST, expect.any(Function));
+    expect(queueEmail).toHaveBeenCalledOnce();
+    const [, email] = queueEmail.mock.calls[0] ?? [];
+    expect(email).toMatchObject({
+      template: 'evidence-request',
+      to: 'sara.al.qahtani@example.com',
+      causedBy: REQUEST,
+      data: { jobTitle: 'Senior AI Engineer', message: sent.message, link: 'https://credalent.example/r/tok_new' },
+    });
+  });
+
+  it('a hiring owner or an interviewer gets the 403 page and nothing is queued', async () => {
+    authorize.mockRejectedValueOnce(new ForbiddenError());
+    await expect(resendEvidenceRequest({ requestId: REQUEST })).rejects.toThrow('403');
+    expect(evidence.resendRequest).not.toHaveBeenCalled();
+    expect(queueEmail).not.toHaveBeenCalled();
+  });
+
+  it('a second press, no email on record, sending off or a malformed id sends nothing', async () => {
+    evidence.resendRequest.mockRejectedValueOnce(new EvidenceError('request_status'));
+    expect(await resendEvidenceRequest({ requestId: REQUEST })).toEqual({ status: 'alreadySent' });
+    person.value = { emails: [] };
+    expect(await resendEvidenceRequest({ requestId: REQUEST })).toEqual({ status: 'noEmail' });
+    outbound.on = false;
+    expect(await resendEvidenceRequest({ requestId: REQUEST })).toEqual({ status: 'failed' });
+    expect(await resendEvidenceRequest({ requestId: 'r1' })).toEqual({ status: 'failed' });
+    expect(queueEmail).not.toHaveBeenCalled();
   });
 });

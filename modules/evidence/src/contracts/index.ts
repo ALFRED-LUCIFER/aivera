@@ -22,6 +22,7 @@ import type {
   RequestDraft,
   RequestSend,
   SentRequest,
+  UndeliveredRequest,
 } from '../application/requests.ts';
 import type { portalUseCases } from '../application/portal.ts';
 import type { AnsweredRequest } from '../application/portalSubmissions.ts';
@@ -72,6 +73,7 @@ export type {
   RequestOutcome,
   RequestSend,
   SentRequest,
+  UndeliveredRequest,
 } from '../application/requests.ts';
 export type { CvParseView, CvStatusView, RequestCvParseInput } from '../application/cvParse.ts';
 export type { ListedProfileClaim } from '../application/profileExpansion.ts';
@@ -98,6 +100,7 @@ export { CV_SKILL_LIMIT } from '../domain/cv.ts';
 export type { EvidenceGap, GapKind, StoredChange } from '../domain/mapping.ts';
 export type {
   ClaimGroup,
+  DeliveryFailure,
   ListedProfileItem,
   OpenClaim,
   PortalAnswer,
@@ -470,6 +473,18 @@ export interface EvidenceContract {
    * `EvidenceError('request_status')` for an emailed request, one no longer waiting, or a racing second reissue.
    */
   reissuePortalLink(ctx: WorkspaceContext, requestId: string): Promise<SentRequest>;
+  /**
+   * The workspace's sent requests whose email was not delivered (AIV-P1-170), oldest failure first: ids, the failure,
+   * when, and the message as sent, for My desk. Admins and recruiters.
+   */
+  listUndeliveredRequests(ctx: WorkspaceContext): Promise<UndeliveredRequest[]>;
+  /**
+   * "Send again" (AIV-P1-170), only from a person's confirm: a sent request whose email was not delivered gets a new
+   * email (`queueEmail`, in `ctx.tx`) with the message it was sent with and a new portal token, returned once; the old
+   * link opens nothing. Admins and recruiters. Audited (`evidence_request.resent`) last. Throws
+   * `EvidenceError('request_status')` for any other request or a racing second resend, which sends nothing.
+   */
+  resendRequest(ctx: WorkspaceContext, requestId: string, queueEmail: QueueRequestEmail): Promise<SentRequest>;
   /** A person closes the request. Audited. Throws `EvidenceError('request_status')` when already closed. */
   closeRequest(ctx: WorkspaceContext, requestId: string): Promise<void>;
   /** The request with its items, or null when the workspace has none. Admins and recruiters. */
