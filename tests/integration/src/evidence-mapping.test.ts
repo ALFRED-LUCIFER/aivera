@@ -1128,8 +1128,95 @@ const runsFor = async (workspaceId: string, candidateId: string, jobId: string) 
 const EARLIER = new Date(NOW.getTime() - 10_000);
 
 describe("Feature: A candidate's score arrives sooner after her CV (AIV-P1-184)", () => {
+  // SAFETY: mutation check: servedBy always false (no coalescing) -> this test failed (4 runs for Maria)
+  it('Scenario: Mapping requests for one candidate and job are coalesced: one run in flight and one follow-up of all 4 sources; another candidate is not held back', async () => {
+    approved = { [JOB]: V1 };
+    const claims = [
+      'ran the eval harness weekly',
+      'wrote the retrieval scorer',
+      'kept the regression gate',
+      'ported the index',
+    ];
+    const maria = await newCandidate('Maria Santos', 'maria.santos.inflight@example.com');
+    const rana = await newCandidate('Rana Haddad', 'rana.haddad.inflight@example.com');
+    await recordCv(maria, claims[0] ?? '');
+    await recordCv(rana, claim);
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const { promise: started, resolve: firstStarted } = Promise.withResolvers<void>();
+    const prompts: string[] = [];
+    const fake = fakeProvider();
+    const gated: typeof fake = {
+      ...fake,
+      languageModel: (deployment) => {
+        const model = fakeProvider({ completion: answerAt(3) }).languageModel(deployment) as MockLanguageModelV4;
+        const generate = model.doGenerate.bind(model);
+        return Object.assign(model, {
+          doGenerate: async (options: Parameters<typeof generate>[0]) => {
+            const n = prompts.push(JSON.stringify(options.prompt)) - 1;
+            if (n === 0) {
+              firstStarted();
+              await held;
+            }
+            return generate(options);
+          },
+        });
+      },
+    };
+    let tick = NOW.getTime();
+    const rescheduled: Envelope[] = [];
+    const handler = createEvidenceMappingHandlers({
+      db: app,
+      ai: createAiClient({
+        provider: gated,
+        budget: { spentToday: async () => ({ spent: 0, limit: 10_000_000 }), add: async () => {} },
+        sleep: async () => {},
+      }),
+      approvedRubric: async (_tx, _workspaceId, jobId) => (approved[jobId] ? { id: V1, competencies } : null),
+      applications: { jobsForCandidate: async () => [], candidatesForJob: async () => [] },
+      readPerson: readPersonAsSystem,
+      scheduler: { schedule: async (_q, envelope) => (rescheduled.push(envelope), '1'), cancel: async () => undefined },
+      now: () => new Date((tick += 1000)),
+    }).find((h) => h.event.type === EvidenceMappingRequestedV1.type);
+    if (!handler) throw new Error('no mapping handler');
+    const pool = createDb(urlFor('aivera_app'), { max: 3 });
+    const deliver = (envelope: Envelope) =>
+      withWorkspace(pool, w1, (tx) => handler.handle(tx, envelope.payload, envelope));
+    const request = (candidateId: string) =>
+      newEnvelope(EvidenceMappingRequestedV1, {
+        workspaceId: w1,
+        payload: { candidateId, jobId: JOB },
+        occurredAt: new Date(tick),
+      });
+    try {
+      const first = deliver(request(maria));
+      await started;
+      // The 3 repository reads record while the CV's run is in flight, and each asks for a mapping: all wait behind it.
+      for (const [i, label] of ['Repository one', 'Repository two', 'Repository three'].entries()) {
+        await recordCv(maria, claims[i + 1] ?? '', label);
+        await deliver(request(maria));
+      }
+      expect(rescheduled).toHaveLength(3);
+      // Scenario: Requests for different candidates are not held back: Rana's runs at once.
+      await deliver(request(rana));
+      expect(rescheduled).toHaveLength(3);
+      expect(await runsFor(w1, rana, JOB)).toBe(1);
+      release();
+      await first;
+      tick += 5000;
+      for (const envelope of rescheduled.splice(0)) await deliver(envelope);
+    } finally {
+      release();
+      await pool.$client.end();
+    }
+    // One run in flight, one follow-up for Maria (Rana's own run between them): no call per source.
+    expect(await runsFor(w1, maria, JOB)).toBe(2);
+    expect(prompts).toHaveLength(3);
+    const followUp = prompts.at(-1) ?? '';
+    for (const c of claims) expect(followUp).toContain(c);
+  });
+
   // SAFETY: mutation check: left the job out of the newest-run query (mappingStore.newest) -> this test failed
-  it('Scenario: Mapping requests for one candidate and job are coalesced, and each job maps once', async () => {
+  it('each job maps once for requests a newer run already served (the threshold, two jobs)', async () => {
     approved = { [JOB]: V1, [DESIGN_JOB]: V2 };
     completion = answerAt(3);
     const maria = await newCandidate('Maria Santos', 'maria.santos.coalesce@example.com');

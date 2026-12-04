@@ -564,8 +564,9 @@ async function rescheduleForBudget<P>(
   now: () => Date,
 ) {
   const at = now();
-  // shortcut: every request lands at 00:05 exactly and per-source duplicates are not coalesced; add jitter and a
-  // deterministic message id per candidate, job and day if a spent budget fans out many calls.
+  // shortcut: every request lands at 00:05 exactly (mapping requests then coalesce behind the first, AIV-P1-184; CV
+  // parses do not); add jitter and a deterministic message id per candidate, job and day if a spent budget fans out
+  // many calls.
   await scheduler.schedule(
     EVIDENCE_QUEUE,
     newEnvelope(event, { workspaceId, payload, occurredAt: at }),
