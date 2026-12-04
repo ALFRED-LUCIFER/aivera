@@ -524,7 +524,7 @@
     "tools": {
       "whoami": "Who you are in Credalent: your name, your role and the workspace you are working in.",
       "list_workspaces": "The workspaces you belong to in Credalent: each one's name, your role in it, whether ChatGPT and Claude are on there, and which one you are working in.",
-      "switch_workspace": "Work in another of your workspaces, by its id from list_workspaces. Changes nothing else.",
+      "switch_workspace": "Work in another of your workspaces, by its id from list_workspaces, or say to keep the active one by giving its id. Credalent then opens it for you everywhere, your browser included. Changes nothing else.",
       "list_jobs": "The jobs you can see in the workspace you are working in: each one's stage, scoring guide status, how many candidates are assessed, and a link to open it in Credalent. Give a stage to list only the jobs at that stage.",
       "get_job": "One job, by its id from list_jobs: title, team, location, stage, scoring guide status, the competencies it is scored on with their weights and levels needed, and links to the job and its scoring guide in Credalent."
     },
@@ -532,7 +532,15 @@
       "active": "active",
       "on": "ChatGPT and Claude on",
       "off": "ChatGPT and Claude off",
-      "switched": "You are now working in {workspace}."
+      "switched": "Credalent now opens {workspace} for you everywhere, including in your browser."
+    },
+    "firstRun": {
+      "noWorkspace": "You are signed in and not in a workspace yet. Create your workspace in Credalent: {link}",
+      "choose": "You are in {count, number} workspaces: {workspaces}. Which one should I use?",
+      "active": "{workspace} (active)",
+      "waiting": "A Credalent operator reviews every new workspace before it opens.",
+      "rejected": "Credalent did not approve this workspace. Open Credalent to see why: {link}",
+      "paused": "New work is paused until Credalent reactivates the workspace."
     },
     "rubricStatus": {
       "draft": "Draft",

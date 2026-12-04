@@ -1,6 +1,6 @@
 // The only public surface of @credalent/identity (ADR-002).
 import type { Tx } from '@credalent/db/client';
-import type { Tokens } from '../application/oauth.ts';
+import type { TokenHolder, Tokens } from '../application/oauth.ts';
 import type { AuthorizeRequest, RefreshRequest, TokenRequest } from '../domain/oauth.ts';
 import type { IdTokenIdentity, User } from '../domain/user.ts';
 
@@ -16,7 +16,7 @@ export {
   parseTokenRequest,
 } from '../domain/oauth.ts';
 export type { AuthorizeRequest, OAuthServer, RefreshRequest, TokenRequest } from '../domain/oauth.ts';
-export type { Tokens } from '../application/oauth.ts';
+export type { TokenHolder, Tokens } from '../application/oauth.ts';
 
 /** Credalent's OAuth authorization server for MCP clients (AIV-P1-224, ADR-021 point 9). */
 export interface OAuthContract {
@@ -43,8 +43,10 @@ export interface OAuthContract {
   registerClient(redirectUris: string[]): Promise<string>;
   /** A registered client's id and redirects, the shape `checkClientMetadata` takes, marking it used; or null. */
   findClient(id: string): Promise<{ client_id: string; redirect_uris: string[] } | null>;
-  /** Who a live access token acts for, when its audience is `resource`; otherwise null. */
-  findAccessToken(token: string, resource: string): Promise<{ userId: string; clientId: string } | null>;
+  /** Who a live access token acts for, on which grant, when its audience is `resource`; otherwise null. */
+  findAccessToken(token: string, resource: string): Promise<TokenHolder | null>;
+  /** Records that the grant's user chose a workspace on it, so the MCP guard stops asking on this grant (AIV-P1-245). */
+  markWorkspaceChosen(grantId: string): Promise<void>;
 }
 
 export interface IdentityContract {

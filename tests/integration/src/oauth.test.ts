@@ -101,7 +101,11 @@ describe('the authorization code grant on PostgreSQL', () => {
     const code = await oauth.issueCode(userId, request);
     const { accessToken, expiresIn } = await exchange(code);
     expect(expiresIn).toBe(600);
-    expect(await oauth.findAccessToken(accessToken, RESOURCE)).toEqual({ userId, clientId: CLIENT });
+    expect(await oauth.findAccessToken(accessToken, RESOURCE)).toMatchObject({
+      userId,
+      clientId: CLIENT,
+      workspaceChosen: false,
+    });
     // SAFETY: mutation check: dropped `grant.resource !== resource` in findAccessToken -> this test failed
     expect(await oauth.findAccessToken(accessToken, 'https://app.credalent.example/api/other')).toBeNull();
     // SAFETY: mutation check: newSecret in createOAuth prefixed an email -> this test failed (no email or id in the token)
@@ -156,7 +160,11 @@ describe('refresh tokens on PostgreSQL (AIV-P1-225)', () => {
     const second = await refresh(first.refreshToken);
     expect(second.expiresIn).toBe(600);
     expect(second.refreshToken).not.toBe(first.refreshToken);
-    expect(await oauth.findAccessToken(second.accessToken, RESOURCE)).toEqual({ userId, clientId: CLIENT });
+    expect(await oauth.findAccessToken(second.accessToken, RESOURCE)).toMatchObject({
+      userId,
+      clientId: CLIENT,
+      workspaceChosen: false,
+    });
     expect(await oauth.findAccessToken(first.accessToken, RESOURCE)).toBeNull();
     const stored = JSON.stringify(await admin.execute(sql`select * from identity.oauth_refresh_token`));
     for (const token of [first.refreshToken, second.refreshToken]) expect(stored).not.toContain(token);
@@ -270,7 +278,11 @@ describe("a member's grants on PostgreSQL (AIV-P1-225)", () => {
       expect(await oauth.findAccessToken(grant.accessToken, RESOURCE)).toBeNull();
       expect(await refusal(refresh(grant.refreshToken))).toBe('invalid_grant');
     }
-    expect(await oauth.findAccessToken(ayesha.accessToken, RESOURCE)).toEqual({ userId, clientId: CLIENT });
+    expect(await oauth.findAccessToken(ayesha.accessToken, RESOURCE)).toMatchObject({
+      userId,
+      clientId: CLIENT,
+      workspaceChosen: false,
+    });
     const entries = await audit.listFor(workspaceId, { type: 'member', id: rami.id });
     expect(entries.map((e) => [e.action, e.note])).toEqual([
       ['connector.grant_revoked', 'membership_ended'],
@@ -284,7 +296,10 @@ describe("a member's grants on PostgreSQL (AIV-P1-225)", () => {
     const outsider = await signedIn('hassan');
     const grant = await connect(outsider.id);
     await expect(remove(outsider.id)).rejects.toThrow();
-    expect(await oauth.findAccessToken(grant.accessToken, RESOURCE)).toEqual({ userId: outsider.id, clientId: CLIENT });
+    expect(await oauth.findAccessToken(grant.accessToken, RESOURCE)).toMatchObject({
+      userId: outsider.id,
+      clientId: CLIENT,
+    });
     expect(await audit.listFor(workspaceId, { type: 'member', id: outsider.id })).toEqual([]);
   });
 });

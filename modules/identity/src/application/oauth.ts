@@ -25,12 +25,17 @@ export type Grant = {
 };
 
 export type AccessGrant = {
+  id: string;
   userId: string;
   clientId: string;
   resource: string;
   expiresAt: Date;
   revokedAt: Date | null;
+  workspaceChosenAt: Date | null;
 };
+
+/** Who a live access token acts for, on which grant, and whether its user has chosen a workspace on it (AIV-P1-245). */
+export type TokenHolder = { grantId: string; userId: string; clientId: string; workspaceChosen: boolean };
 
 export type Tokens = { accessToken: string; refreshToken: string; expiresIn: number };
 
@@ -57,6 +62,7 @@ export type OAuthStore = {
   /** Revokes every grant of the user not yet revoked or ended, returning their ids. */
   revokeAllOf(userId: string, at: Date): Promise<string[]>;
   findByAccessToken(tokenHash: string): Promise<AccessGrant | null>;
+  markWorkspaceChosen(id: string, at: Date): Promise<void>;
   /** The grant an access or refresh token (used or not) belongs to. */
   findGrantIdByToken(tokenHash: string): Promise<string | null>;
   /** Deletes grants whose code expired unused, or which ended, with their refresh tokens. */
@@ -215,11 +221,21 @@ export function oauthUseCases<Tx>({ inTransaction, storeFor, newId, newSecret, n
     },
 
     /** Who an access token acts for, when it is live and its audience is `resource`; otherwise null (AIV-P1-226). */
-    async findAccessToken(token: string, resource: string): Promise<{ userId: string; clientId: string } | null> {
+    async findAccessToken(token: string, resource: string): Promise<TokenHolder | null> {
       const grant = await inTransaction((store) => store.findByAccessToken(sha256(token)));
       // SAFETY: a token is only good for the resource it was issued for (its audience).
       if (!grant || grant.revokedAt || grant.expiresAt <= now() || grant.resource !== resource) return null;
-      return { userId: grant.userId, clientId: grant.clientId };
+      return {
+        grantId: grant.id,
+        userId: grant.userId,
+        clientId: grant.clientId,
+        workspaceChosen: grant.workspaceChosenAt !== null,
+      };
+    },
+
+    /** Records that the grant's user chose a workspace on it (AIV-P1-245); the grant comes from the token, never input. */
+    async markWorkspaceChosen(grantId: string): Promise<void> {
+      await inTransaction((store) => store.markWorkspaceChosen(grantId, now()));
     },
   };
 }

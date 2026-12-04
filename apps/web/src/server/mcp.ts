@@ -1,10 +1,18 @@
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { annotateSpan, log, withSpan, type ListedValue } from '@credalent/observability';
-import { ForbiddenError, type Action, type JobResource, type WorkspaceContext } from '@credalent/workspaces';
+import {
+  ForbiddenError,
+  WorkspacePausedError,
+  type Action,
+  type JobResource,
+  type MyWorkspace,
+  type WorkspaceContext,
+} from '@credalent/workspaces';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { z } from 'zod';
+import { firstRun, firstRunText, type FirstRun } from '@/features/mcp/domain/firstRun';
 import { clientOf, type McpClient } from '@/features/mcp/domain/tools';
 import { env } from './env';
 import { getOAuth, oauthServer } from './oauth';
@@ -12,12 +20,14 @@ import { windowLimiter } from './rateLimit';
 import { getWorkspaces } from './workspace';
 
 // The MCP server's bearer-token workspace guard (AIV-P1-226, ADR-021 point 4): the counterpart of `workspaceAction` for
-// ChatGPT and Claude. The token names the user; the workspace is that user's active one, held server-side; every
-// `mcpTool` call is authorised exactly as the app's actions are, in the workspace's scoped transaction. An
-// `mcpSessionTool` (the member's own workspaces, AIV-P1-229) opens none: it is keyed on the token's user only.
+// ChatGPT and Claude. The token names the user and the grant; the workspace is that user's active one, held
+// server-side; every `mcpTool` call is authorised exactly as the app's actions are, in the workspace's scoped
+// transaction, once the first run allows it (AIV-P1-245). An `mcpSessionTool` (the member's own workspaces, AIV-P1-229)
+// opens none: it is keyed on the token's user only.
 
 type ToolName = ListedValue<'credalent.mcp.tool'>;
-type Caller = { userId: string; client: McpClient };
+/** The token's user and grant, never ids from the chat; `workspaceChosen` once they said which workspace on it. */
+export type Caller = { userId: string; grantId: string; workspaceChosen: boolean; client: McpClient };
 type ToolConfig = {
   description: string;
   inputSchema: z.ZodObject;
@@ -48,18 +58,38 @@ class Tool {
 // 60 tool calls a minute per user; windowLimiter's shortcut applies: per replica, so N replicas allow N times as many.
 const allowCall = windowLimiter(60, 60_000);
 
-const refusal = async (
-  key: 'access.forbidden' | 'mcp.rateLimited' | 'mcp.failed' | 'mcp.connectorOff',
-  values?: { workspace: string },
-): Promise<CallToolResult> => ({
-  content: [{ type: 'text', text: (await getTranslations(defaultLocale, defaultTimeZone))(key, values) }],
+const toolError = (sentence: string): CallToolResult => ({
+  content: [{ type: 'text', text: sentence }],
   isError: true,
 });
 
-// ADR-021 point 2: while a workspace admin has not turned ChatGPT and Claude on, every tool refuses except these. The
-// session tools (`list_workspaces`, `switch_workspace`, AIV-P1-229) open no workspace, so they never meet the check: they
+const refusal = async (
+  key: 'access.forbidden' | 'mcp.rateLimited' | 'mcp.failed' | 'mcp.connectorOff' | 'mcp.firstRun.paused',
+  values?: { workspace: string },
+): Promise<CallToolResult> => toolError((await getTranslations(defaultLocale, defaultTimeZone))(key, values));
+
+/** The public origin links in the chat start with; the endpoint answers 404 without one (`mcpEndpoint`). */
+export const mcpOrigin = () => oauthServer()?.issuer ?? '';
+
+/**
+ * Thrown before a workspace tool runs when the first run stops it (AIV-P1-245): no workspace, several and none chosen on
+ * this grant, or one not open. Carries the member's own memberships only, for the sentence.
+ */
+export class FirstRunStop extends Error {
+  readonly why: Exclude<FirstRun, 'run'>;
+  readonly activeId: string | null;
+  readonly mine: readonly MyWorkspace[];
+  constructor(why: Exclude<FirstRun, 'run'>, activeId: string | null = null, mine: readonly MyWorkspace[] = []) {
+    super(why);
+    this.why = why;
+    this.activeId = activeId;
+    this.mine = mine;
+  }
+}
+
+// ADR-021 point 2: while a workspace admin has not turned ChatGPT and Claude on, every workspace tool refuses. The
+// session tools (`whoami`, `list_workspaces`, `switch_workspace`) open no workspace, so they never meet the check: they
 // answer only about the member's own memberships, so the member can see where it is on and move there.
-const CONNECTOR_OFF_TOOLS: ReadonlySet<ToolName> = new Set(['whoami']);
 
 /** Thrown inside the workspace's transaction when the connector is off there; carries the workspace's name only. */
 class ConnectorOff extends Error {
@@ -77,7 +107,7 @@ class ConnectorOff extends Error {
 function toolCall<I extends z.ZodObject>(
   name: ToolName,
   input: I,
-  run: (userId: string, input: z.output<I>) => Promise<Record<string, unknown>>,
+  run: (caller: Caller, input: z.output<I>) => Promise<Record<string, unknown>>,
 ): (caller: Caller, args: unknown) => Promise<CallToolResult> {
   // Tool name, client, outcome and the workspace id only on the span (its duration is the latency); never the arguments
   // or the result (AGENTS.md 1.2).
@@ -92,11 +122,21 @@ function toolCall<I extends z.ZodObject>(
         }
         // The SDK has parsed `args` with this schema already (invalid input never reaches here, so it is neither counted
         // nor traced); parsed again so the handler gets typed input. Input schemas therefore carry no transforms.
-        const result = await run(caller.userId, input.parse(args));
+        const result = await run(caller, input.parse(args));
         outcome = 'ok';
         const text = typeof result.summary === 'string' ? result.summary : JSON.stringify(result);
         return { content: [{ type: 'text', text }], structuredContent: result };
       } catch (error) {
+        if (error instanceof FirstRunStop) {
+          outcome = error.why;
+          const t = await getTranslations(defaultLocale, defaultTimeZone);
+          return toolError(firstRunText(t, mcpOrigin(), error.why, error.activeId, error.mine));
+        }
+        // A suspended workspace keeps its reads; `authorize` refuses its writes (AIV-P2-037).
+        if (error instanceof WorkspacePausedError) {
+          outcome = 'paused';
+          return await refusal('mcp.firstRun.paused');
+        }
         if (error instanceof ConnectorOff) {
           outcome = 'connector_off';
           return await refusal('mcp.connectorOff', { workspace: error.workspace });
@@ -116,8 +156,9 @@ function toolCall<I extends z.ZodObject>(
 }
 
 /**
- * Declares an MCP tool with its policy, as `workspaceAction` declares a server action: validate the input, open the
- * caller's active workspace, refuse when ChatGPT and Claude are off there (AIV-P1-227), `authorize(action, resource)`,
+ * Declares an MCP tool with its policy, as `workspaceAction` declares a server action: validate the input, stop on the
+ * first run (AIV-P1-245: no workspace, several and none chosen on this grant, or one not open), open the caller's
+ * active workspace, refuse when ChatGPT and Claude are off there (AIV-P1-227), `authorize(action, resource)`,
  * run `handler`, and return only what `output` names. A refusal is the tool error "You do not have access to this. Ask your workspace admin." with no record detail. For a
  * job-scoped tool `resource` loads the job of the stored record through `ctx.tx`, never from the input. A tool answers
  * within 10 s (Claude's limit): longer work is started and returns its status.
@@ -136,14 +177,18 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
   },
 ): Tool {
   const { name, input, output, annotations, resource } = options;
-  const call = toolCall(name, input, async (userId, parsed) => {
-    // shortcut: no active workspace is refused until AIV-P1-245 (#907) asks the user which workspace to use
+  const call = toolCall(name, input, async ({ userId, workspaceChosen }, parsed) => {
+    // The workspace is the user's active one, never one from the input (input schemas are strict, AIV-P1-245).
     const workspaceId = await getWorkspaces().activeWorkspace(userId);
-    if (!workspaceId) throw new ForbiddenError();
+    const mine = await getWorkspaces().listMyWorkspaces(userId);
+    // SAFETY: see "Scenario: A user with no workspace is sent to create one" and "Several workspaces are asked about
+    // once per grant" in mcp.test.ts (AIV-P1-245).
+    const why = firstRun(workspaceId, mine, workspaceChosen);
+    if (why !== 'run' || !workspaceId) throw new FirstRunStop(why === 'run' ? 'no_workspace' : why, workspaceId, mine);
     annotateSpan({ 'workspace.id': workspaceId });
     return getWorkspaces().withWorkspace({ userId }, workspaceId, async (ctx) => {
       // SAFETY: see "Scenario: A new workspace starts with the connector off" in mcp.test.ts (AIV-P1-227).
-      if (!CONNECTOR_OFF_TOOLS.has(name) && !(await getWorkspaces().getSettings(ctx)).connectorEnabled)
+      if (!(await getWorkspaces().getSettings(ctx)).connectorEnabled)
         throw new ConnectorOff((await getWorkspaces().getWorkspace(ctx))?.name ?? '');
       await getWorkspaces().authorize(ctx, action, await resource?.(ctx, parsed));
       return output.parse(await handler(ctx, parsed));
@@ -154,22 +199,23 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
 
 /**
  * Declares an MCP tool about the member's own memberships, which opens no workspace (as the app's workspace switcher,
- * a `sessionEntry`): `handler` gets the token's user id only, never one from the chat, and reads through a contract
- * keyed on it that re-checks membership. No workspace transaction is held while it opens its own, and no workspace's
+ * a `sessionEntry`): `handler` gets the token's user and grant only, never ids from the chat, and reads through a
+ * contract keyed on the user that re-checks membership. The first run does not stop it: it is how the member sees and
+ * answers it. No workspace transaction is held while it opens its own, and no workspace's
  * connector switch applies (ADR-021 point 2). Input, rate limit, tracing and refusals are `mcpTool`'s.
  */
 export function mcpSessionTool<I extends z.ZodObject, O extends z.ZodObject>(
-  handler: (userId: string, input: z.output<I>) => Promise<z.input<O>>,
+  handler: (caller: Pick<Caller, 'userId' | 'grantId'>, input: z.output<I>) => Promise<z.input<O>>,
   // Only these: a session tool skips the connector switch and `authorize`, so a new one needs a deliberate change here.
   options: {
-    name: Extract<ToolName, 'list_workspaces' | 'switch_workspace'>;
+    name: Extract<ToolName, 'whoami' | 'list_workspaces' | 'switch_workspace'>;
     input: I;
     output: O;
     annotations: ToolAnnotations;
   },
 ): Tool {
   const { name, input, output, annotations } = options;
-  const call = toolCall(name, input, async (userId, parsed) => output.parse(await handler(userId, parsed)));
+  const call = toolCall(name, input, async (caller, parsed) => output.parse(await handler(caller, parsed)));
   return new Tool(name, { inputSchema: input, outputSchema: output, annotations }, call);
 }
 
@@ -193,7 +239,12 @@ export function mcpEndpoint(tools: readonly Tool[]): (request: Request) => Promi
         headers: { 'WWW-Authenticate': challenge, 'Cache-Control': 'no-store' },
       });
     }
-    const caller: Caller = { userId: grant.userId, client: clientOf(grant.clientId) };
+    const caller: Caller = {
+      userId: grant.userId,
+      grantId: grant.grantId,
+      workspaceChosen: grant.workspaceChosen,
+      client: clientOf(grant.clientId),
+    };
     const t = await getTranslations(defaultLocale, defaultTimeZone);
     const mcp = new McpServer({ name: 'credalent', version: env().COMMIT_SHA });
     for (const tool of tools)

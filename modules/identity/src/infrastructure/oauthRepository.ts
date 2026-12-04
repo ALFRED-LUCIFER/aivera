@@ -66,16 +66,21 @@ export function oauthStore(tx: Tx): OAuthStore {
     async findByAccessToken(tokenHash) {
       const [row] = await tx
         .select({
+          id: oauthGrant.id,
           userId: oauthGrant.userId,
           clientId: oauthGrant.clientId,
           resource: oauthGrant.resource,
           expiresAt: oauthGrant.accessTokenExpiresAt,
           revokedAt: oauthGrant.revokedAt,
+          workspaceChosenAt: oauthGrant.workspaceChosenAt,
         })
         .from(oauthGrant)
         .where(eq(oauthGrant.accessTokenHash, tokenHash));
       // The check constraint gives every row with a token its expiry.
       return row?.expiresAt ? { ...row, expiresAt: row.expiresAt } : null;
+    },
+    async markWorkspaceChosen(id, at) {
+      await tx.update(oauthGrant).set({ workspaceChosenAt: at }).where(eq(oauthGrant.id, id));
     },
     async findGrantIdByToken(tokenHash) {
       const [access] = await tx
