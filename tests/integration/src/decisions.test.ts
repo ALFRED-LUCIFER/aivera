@@ -820,15 +820,19 @@ describe('listWorkspacePacks', () => {
         members: [{ candidateId: sara }, { candidateId: huda }],
       }),
     );
+    // One recipient per share (AIV-P1-218), so each share is one link.
     const share = (module: DecisionsContract) =>
-      as(ZAID, w1, (ctx) =>
-        module.sharePack(ctx, {
+      as(ZAID, w1, async (ctx) => {
+        const { links } = await module.sharePack(ctx, {
           packId,
-          clientName: 'CPO, Payments',
-          clientEmail: 'cpo.payments@example.com',
-          view: { members: [{ candidateId: sara }] },
-        }),
-      );
+          recipients: [
+            { name: 'CPO, Payments', email: 'cpo.payments@example.com', view: { members: [{ candidateId: sara }] } },
+          ],
+        });
+        const [link] = links;
+        if (!link) throw new Error('No link was made');
+        return link;
+      });
     await share(decisions);
     const { shareId } = await share(decisions);
     await as(ZAID, w1, (ctx) => decisions.revokeShare(ctx, shareId));
