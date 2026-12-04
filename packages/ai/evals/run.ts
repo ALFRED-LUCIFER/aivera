@@ -87,7 +87,84 @@ export type TaskReport = {
   groups: (Ratio & { group: string; label: string; min: number })[];
   /** A live run's input plus output tokens, the task's runner and the judges grading it, against its cap (AIV-P1-211). */
   tokens?: { spent: number; cap: number };
+  /** `--repeat`'s spreads (AIV-P1-160), on a task's last repeat only: reported, never gated. */
+  spreads?: CaseSpread[];
 };
+
+/**
+ * One case's answers over repeated live runs (AIV-P1-160): each rubric competency's lowest and highest level (0 in a run
+ * that did not link it), and the lowest and highest "up to" bound, assessment's formula (`assess`): the highest level per
+ * competency, weighted, as if every link were a claim. Weights are the case's `weightPercent`, equal when it states none.
+ * The bound is computed from the model's links after the evidence module's CV rule (`guardLinks`: a citation of a CV
+ * above Supporting is discarded). Ids and numbers only: no quote or CV text.
+ * shortcut: guardLinks' other rules are not applied (the source-kind level caps, e.g. a document's level at most 4, and
+ * the unknown-source discard), so a live bound can read higher than assessment's; apply them if a golden case hits one.
+ */
+export type CaseSpread = {
+  task: string;
+  id: string;
+  runs: number;
+  levels: Record<string, { min: number; max: number }>;
+  bound: { min: number; max: number };
+};
+
+const linksOf = z
+  .object({
+    links: z.array(
+      z
+        .object({
+          competencyId: z.string(),
+          level: z.number(),
+          strength: z.string(),
+          citations: z.array(z.object({ sourceId: z.string() }).loose()),
+        })
+        .loose(),
+    ),
+  })
+  .loose();
+const rubricOf = z.object({
+  competencies: z.array(z.object({ id: z.string(), weightPercent: z.number().optional() }).loose()),
+});
+
+/** Null when no answer holds links or the case lists no competencies: the task is not a mapping. */
+export function spreadOf(task: string, golden: GoldenCase, outputs: unknown[]): CaseSpread | null {
+  const rubric = rubricOf.safeParse(golden.input).data?.competencies;
+  if (!rubric?.length || !outputs.length || outputs.some((output) => !linksOf.safeParse(output).success)) return null;
+  const cv = new Set(golden.sources.filter((source) => source.kind === 'cv').map((source) => source.id));
+  // guardLinks' CV rule: a link stands on the citations it keeps, and a CV citation above Supporting is discarded.
+  // shortcut: a copy of guardLinks' rule (modules/evidence/src/domain/mapping.ts), not parity-tested because the evidence
+  // module does not expose the guard; test against it (or call it) if its contract ever does.
+  const kept = (link: z.infer<typeof linksOf>['links'][number]) =>
+    link.citations.some((c) => !cv.has(c.sourceId) || link.strength === 'claim' || link.strength === 'supporting');
+  const levelsPerRun = outputs.map((output) => {
+    const highest = new Map<string, number>();
+    for (const link of linksOf.parse(output).links.filter(kept))
+      highest.set(link.competencyId, Math.max(highest.get(link.competencyId) ?? 0, link.level));
+    return highest;
+  });
+  // No golden case states weights yet, so every case weighs its competencies equally.
+  const weight = (c: (typeof rubric)[number]) => c.weightPercent ?? 100 / rubric.length;
+  const bounds = levelsPerRun.map((highest) =>
+    Math.round(rubric.reduce((sum, c) => sum + (weight(c) * (highest.get(c.id) ?? 0)) / 5, 0)),
+  );
+  const levels = Object.fromEntries(
+    rubric.map(({ id }) => {
+      const each = levelsPerRun.map((highest) => highest.get(id) ?? 0);
+      return [id, { min: Math.min(...each), max: Math.max(...each) }];
+    }),
+  );
+  return {
+    task,
+    id: golden.id,
+    runs: outputs.length,
+    levels,
+    bound: { min: Math.min(...bounds), max: Math.max(...bounds) },
+  };
+}
+
+/** The console and summary line of a spread: the case id and the bound's spread in points. */
+export const spreadLine = (s: CaseSpread) =>
+  `SPREAD ${s.task} ${s.id}: up to ${s.bound.min} to ${s.bound.max} (${s.bound.max - s.bound.min} points) over ${s.runs} runs`;
 
 // A fixed synthetic workspace: the live run's budget is counted apart from any real workspace.
 export const evalWorkspaceId = '0190d4a2-0000-7000-8000-0000000e7a1e';
@@ -637,6 +714,9 @@ export function tokenTotals(reports: TaskReport[]) {
 export function summaryTable(reports: TaskReport[]): string {
   const totals = tokenTotals(reports);
   const rows = reports.map((report) => {
+    const passes = reports.filter((other) => other.task === report.task);
+    const task =
+      passes.length > 1 ? `${report.task}, pass ${passes.indexOf(report) + 1} of ${passes.length}` : report.task;
     const cells = metrics.map((metric) => {
       const rate = report.rates[metric];
       return rate === null ? 'n/a' : `${percent(rate)} (min ${percent(report.thresholds[metric])})`;
@@ -644,7 +724,7 @@ export function summaryTable(reports: TaskReport[]): string {
     const failing = report.cases.filter((result) => !result.passed).map((result) => result.id);
     const result = report.passed ? 'pass' : `**fail**${failing.length ? `: ${failing.join(', ')}` : ''}`;
     const tokens = report.tokens ? `${report.tokens.spent} of ${report.tokens.cap}` : 'n/a';
-    return `| ${report.task} | ${report.cases.length} | ${cells.join(' | ')} | ${tokens} | ${result} |`;
+    return `| ${task} | ${report.cases.length} | ${cells.join(' | ')} | ${tokens} | ${result} |`;
   });
   return [
     ...(totals
@@ -812,6 +892,8 @@ export async function runEval(
   judgeCases: JudgeCase[],
   live: LiveRun | undefined,
   log: (line: string) => void,
+  /** `--repeat` (AIV-P1-160): each task's cases this many times, each pass on its own budget; the judge's once. */
+  repeat = 1,
 ): Promise<TaskReport[]> {
   const reports: TaskReport[] = [];
   const keep = (report: TaskReport, tokens: TaskReport['tokens']) => {
@@ -830,8 +912,26 @@ export async function runEval(
       log(`SKIP ${task}: served by the AI service and AI_SERVICE_URL is not set`);
       continue;
     }
-    const run = live ? liveTask(task, live) : recorded;
-    keep(await evaluateTask(task, cases, run.answer, run.judge, run.matcher, run.suggestionJudge), run.tokens());
+    const outputs = new Map<string, unknown[]>();
+    for (let pass = 1; pass <= repeat; pass++) {
+      const run = live ? liveTask(task, live) : recorded;
+      const answer: Answer = async (name, golden) => {
+        const output = await run.answer(name, golden);
+        outputs.set(golden.id, [...(outputs.get(golden.id) ?? []), output]);
+        return output;
+      };
+      const report = await evaluateTask(task, cases, answer, run.judge, run.matcher, run.suggestionJudge);
+      // The last of several passes carries the spreads; a run that errored gave no answer, so its case spreads over the rest.
+      keep(
+        repeat > 1 && pass === repeat
+          ? {
+              ...report,
+              spreads: cases.flatMap((golden) => spreadOf(task, golden, outputs.get(golden.id) ?? []) ?? []),
+            }
+          : report,
+        run.tokens(),
+      );
+    }
   }
   if (judgeCases.length) {
     const run = live ? liveTask('evals.judge', live) : recorded;

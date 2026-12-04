@@ -98,7 +98,7 @@ The owner delegated these ("choose best") and asked for nothing named aivera and
 6. **Tenant name:** a new External ID tenant `credalentdev`; `aiveradev` is deleted with the rest.
 7. **The pilot's tenant:** still open; decided before the pilot is applied.
 8. **One Container Apps environment for dev and test** (`cae-credalent-nonprod`), chosen the same day: every VNet-integrated environment brings a load balancer and an IP of its own, about $22 a month each, which the cost table above leaves out. Each environment's apps, identities, vault and database stay its own.
-9. **Models, tried the same day with the live eval set** (`pnpm ai:eval --live`, then at most `liveTokenCap` tokens a run; each task has its own cap since AIV-P1-211):
+9. **Models, tried the same day with the live eval set** (`pnpm ai:eval --live`, then at most `liveTokenCap` tokens a run; each task has its own cap since AIV-P1-211; `--repeat n` may spend n times it):
    - `gpt-main` on **gpt-5.6-luna** (half gpt-4.1-mini's price) **failed**: `AiUnavailable` on 6 long `parseCv` and `mapToCompetency` cases (its reasoning tokens exceed limits set for gpt-4.1-mini), a `draftRequest` naming another person, and 4 of 5 `suggestQuestions` judged off the cited work. `gpt-main` stays gpt-4.1-mini.
    - `gpt-judge` on **gpt-4.1-mini** (the owner's first choice for cost) passed answers built to fail on 4 of 16 judge cases, so non-prod's judge stays **gpt-4.1**: it costs only when an eval runs, so the runs are what to limit.
    - gpt-5.6-terra and o3 for the comparison tasks, and Claude models (outside UAE North on Azure), are later tickets, each through the eval set first.
