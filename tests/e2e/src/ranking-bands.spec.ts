@@ -500,6 +500,43 @@ test('Scenario: Readers outside the job see no status line, CV fact or listed pr
   );
 });
 
+// AIV-P1-257 "The counts and the score do not change": Kristine has CV claims only, on competencies 1 and 3 of 8.
+// SAFETY: mutation check: `row.inspected === false` -> `false` in AgainstNeed.tsx -> this test failed (her rows read
+// "3 short, claimed" and "3 short")
+for (const theme of themes) {
+  test(`Scenario: A claims-only candidate's rows read "Not inspected yet", never "short" (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await openRanking(page);
+    await row(page, 'Kristine Dela Cruz').getByRole('link', { name: 'Kristine Dela Cruz' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1, name: 'Kristine Dela Cruz' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const needs = page.getByRole('region', { name: 'Against what the job needs' });
+    await expect(
+      needs.getByRole('heading', { level: 3, name: 'At the needed level on 0 of 8 competencies' }),
+    ).toBeVisible();
+    const rows = needs.getByRole('listitem').filter({ hasText: 'job needs 3' });
+    await expect(rows).toHaveCount(8);
+    await expect(rows.getByText('Not inspected yet · claimed', { exact: true })).toHaveCount(2);
+    await expect(rows.getByText('Not inspected yet', { exact: true })).toHaveCount(6);
+    await expect(needs.getByText(/short/)).toHaveCount(0);
+    // Status is never colour alone: each chip carries its icon and words.
+    await expect(rows.locator('svg[aria-hidden="true"]')).toHaveCount(8);
+    // The score is untouched: a claim counts 0 (AGENTS.md 1.6).
+    await expect(page.getByText(/^0 of 100 backed by evidence · up to 47 if /)).toBeVisible();
+    // Her claimed competencies are collapsed with their state; the six with nothing cited say so.
+    const cards = page.getByRole('article');
+    await expect(cards.getByRole('button', { name: /^Show the evidence for Testing competency / })).toHaveCount(2);
+    await expect(cards.getByText('No evidence is cited for this competency yet.')).toHaveCount(6);
+    await expect(page.getByText('built the regression suite for the checkout flow')).toHaveCount(0);
+    await expectAccessible(page);
+  });
+}
+
 for (const theme of themes) {
   test(`Scenario: The bands are accessible (${theme})`, async ({ page, context, baseURL }) => {
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);

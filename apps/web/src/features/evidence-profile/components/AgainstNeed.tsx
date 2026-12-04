@@ -40,8 +40,11 @@ import {
 //   do: the artboard draws one case, and a claim that does not reach the need closes nothing (AGENTS.md 1.6);
 // - the padding is the shared Card's 16 px, not 24 px, and the summary is the 16 px card heading, not 15 px:
 //   @credalent/ui and the tokens have neither;
-// - the verdict chips keep the shared Chip's "ok" and "warn" tones, as the artboard draws them (chip-ok, chip-warn),
-//   each with its icon and words; the bars and the radar are neutral ink.
+// - AIV-P1-257 (owner's word, 4 Dec 2026): a row nothing was inspected for reads "Not inspected yet" or "Not inspected
+//   yet · claimed" on the shared Chip's neutral tone, where the artboard draws a warning "N short" chip on every row
+//   below the need: with nothing looked at there is no shortfall to report (AGENTS.md 1.6). Every other verdict keeps
+//   the Chip's "ok" and "warn" tones as drawn (chip-ok, chip-warn), each with its icon and words; the bars and the
+//   radar are neutral ink.
 
 function Radar({ rows }: { rows: readonly NeedRow[] }) {
   const t = useTranslations('againstNeed');
@@ -53,7 +56,10 @@ function Radar({ rows }: { rows: readonly NeedRow[] }) {
       // A group, not an image: its axis labels are tab stops (AIV-P1-172). The label still names every competency.
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG chart has no HTML grouping tag
       role="group"
-      aria-label={t('radar', { count: n, levels: rows.map((row) => t('bar', row)).join('; ') })}
+      aria-label={t('radar', {
+        count: n,
+        levels: rows.map(({ name, proven, claimed, needed }) => t('bar', { name, proven, claimed, needed })).join('; '),
+      })}
       className="block h-auto w-full max-w-130"
     >
       {rings.map((level) => (
@@ -194,6 +200,12 @@ export function AgainstNeed({ rows }: { rows: readonly NeedRow[] }) {
                   meetsLabel={t('score.meetsNeed')}
                   shortLabel={(short, claimed) => t(claimed ? 'score.shortClaimed' : 'score.short', { short })}
                   partlyLabel={(short) => t('score.shortPartlyClaimed', { short })}
+                  // SAFETY: only for a row nothing was inspected for; inspected work below the need stays "N short".
+                  notInspectedLabel={
+                    row.inspected === false
+                      ? (claimed) => t(claimed ? 'score.notInspectedClaimed' : 'score.notInspected')
+                      : undefined
+                  }
                   unavailableLabel={t('score.unavailable')}
                 />
               </li>

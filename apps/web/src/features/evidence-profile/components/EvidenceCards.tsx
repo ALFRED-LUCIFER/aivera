@@ -2,7 +2,7 @@
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Card, EvidenceHighlight } from '@credalent/ui';
-import { useRef, type MouseEvent } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
 import type { DuplicateView } from '../domain/duplicates.ts';
 import type { EvidenceCard, SourceChip, SourceNoteView } from '../domain/evidenceCards.ts';
 import { competencyAnchor, evidenceAnchor } from '../domain/profile.ts';
@@ -14,6 +14,10 @@ import { LimitLine, Standing } from './Standing.tsx';
 // heading and intro, then one row per competency, heaviest first: name and weight, strength, provenance tag, the cited
 // text highlighted, source chips and the "Limit:" line.
 // Deviations, each for a rule, the data or a later ticket:
+// - AIV-P1-257 (owner's word, 4 Dec 2026): each competency is collapsed to its name, weight, strength and provenance
+//   until its name, a button, is pressed; the artboard draws every competency open. A link to a cited item or to the
+//   competency opens it. Which are open is held here only: never in the address or browser storage (AGENTS.md 1.2).
+//   A competency with nothing cited has nothing to open, so its name is not a button; there is no "Expand all";
 // - the body is each cited item's excerpt on its own line, highlighted whole, not a sentence with phrases highlighted
 //   inside it: the evidence contract holds the exact words a score rests on (AIV-P1-024), and nothing writes a
 //   sentence around them;
@@ -57,6 +61,20 @@ import { LimitLine, Standing } from './Standing.tsx';
 const linkIcon = icon(
   <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
 );
+const chevron = (open: boolean) => (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    className={`size-4 flex-none ${open ? 'rotate-90' : 'rtl:rotate-180'}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="m9 6 6 6-6 6" />
+  </svg>
+);
 const noteIcon = icon(
   <>
     <circle cx="12" cy="12" r="8.5" />
@@ -91,13 +109,39 @@ export function EvidenceCards({
   cards,
   notes,
   resolve,
+  target = '',
+  onTargetClosed,
 }: {
   cards: EvidenceCard[];
   notes: SourceNoteView[];
   /** "Resolve" on a duplicate note; absent, the notes offer no action. */
   resolve?: DuplicateView | undefined;
+  /** The element id a link names (the address's #fragment): its competency is opened, so the citation is reachable. */
+  target?: string | undefined;
+  /** The competency holding `target` was closed by hand: the page drops the fragment, so the same link opens it again. */
+  onTargetClosed?: (() => void) | undefined;
 }) {
   const t = useTranslations();
+  // An item backing two competencies is drawn on both rows; only the first carries the id a cited phrase scrolls to.
+  const anchored = new Map(cards.toReversed().flatMap((card) => card.items.map((i) => [i.id, card.competencyId])));
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [followed, setFollowed] = useState('');
+  // A new link target opens its competency during this render, before the page scrolls to it; pressing the name still
+  // closes it afterwards.
+  const holder = cards.find(
+    (card) =>
+      competencyAnchor(card.competencyId) === target ||
+      card.items.some((i) => evidenceAnchor(i.id) === target && anchored.get(i.id) === card.competencyId),
+  )?.competencyId;
+  if (target !== followed) {
+    setFollowed(target);
+    if (holder) setOpen(new Set(open).add(holder));
+  }
+  const toggle = (id: string) => {
+    // Closing the competency a link opened: without this the address still names it, and the same link does nothing.
+    if (open.has(id) && id === holder) onTargetClosed?.();
+    setOpen((was) => new Set(was.has(id) ? [...was].filter((v) => v !== id) : [...was, id]));
+  };
   // The dialog has no trigger, so focus goes back by hand to the "Resolve" button that opened it.
   const opener = useRef<HTMLElement | null>(null);
   const onResolve =
@@ -121,8 +165,6 @@ export function EvidenceCards({
     ) : (
       text
     );
-  // An item backing two competencies is drawn on both rows; only the first carries the id a cited phrase scrolls to.
-  const anchored = new Map(cards.toReversed().flatMap((card) => card.items.map((i) => [i.id, card.competencyId])));
   return (
     <Card>
       <section aria-labelledby="evidence" className="flex flex-col">
@@ -132,70 +174,95 @@ export function EvidenceCards({
           </h2>
           <p className="text-meta text-text-2">{t('candidateProfile.evidenceIntro')}</p>
         </div>
-        {cards.map((card) => (
-          <article
-            key={card.competencyId}
-            aria-labelledby={competencyAnchor(card.competencyId)}
-            className="-mx-4 flex flex-col gap-2.5 border-t border-border px-4 py-4.5 last:pb-0.5"
-          >
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <h3
-                id={competencyAnchor(card.competencyId)}
-                tabIndex={-1}
-                className="flex-[1_1_200px] scroll-mt-6 text-card text-text"
-              >
-                {card.name}{' '}
-                <span className="text-meta font-normal text-text-2 tabular-nums">
-                  {t('candidateProfile.weight', { weight: card.weightPercent })}
-                </span>
-              </h3>
-              {card.lead && <Standing {...card.lead} />}
-            </div>
-            {card.items.length === 0 ? (
-              <p className="text-body text-text-2">{t('candidateProfile.noEvidence')}</p>
-            ) : (
-              <ul className="flex max-w-[72ch] flex-col gap-1.5 text-body text-text">
-                {card.items.map((item) => (
-                  <li
-                    key={item.id}
-                    id={anchored.get(item.id) === card.competencyId ? evidenceAnchor(item.id) : undefined}
-                    className="flex scroll-mt-6 flex-wrap items-center gap-x-3 gap-y-1"
-                  >
-                    {/* SAFETY: the highlighter marks only what the proven level rests on; a claim stays plain (AGENTS.md 1.6). */}
-                    <span>
-                      {cited(item.excerpt, item.id, item.highlighted)}
-                      {item.date && (
-                        <>
-                          {' · '}
-                          {cited(item.date, item.id, item.highlighted)}
-                        </>
-                      )}
-                    </span>
-                    {/* SAFETY: an item weaker than the row's lead says so itself; it never reads under the lead's tag. */}
-                    {item.own && <Standing {...item.own} under={card.lead} />}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {card.sources.length > 0 && (
-              <ul
-                aria-label={t('candidateProfile.sources')}
-                className="flex flex-wrap gap-x-4.5 gap-y-1.5 font-mono text-meta text-text-2"
-              >
-                {card.sources.map((chip) => (
-                  <li key={chip.key} className="inline-flex items-center gap-1.5">
-                    {linkIcon}
-                    <span>
-                      <Chip chip={chip} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {card.duplicates && <DuplicateNotes notes={card.duplicates} onResolve={onResolve} />}
-            <LimitLine card={card} />
-          </article>
-        ))}
+        {cards.map((card) => {
+          const shown = open.has(card.competencyId);
+          return (
+            <article
+              key={card.competencyId}
+              // Named by the competency alone: the heading's button says "Show the evidence for …".
+              aria-label={card.name}
+              className="-mx-4 flex flex-col gap-2.5 border-t border-border px-4 py-4.5 last:pb-0.5"
+            >
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <h3
+                  id={competencyAnchor(card.competencyId)}
+                  tabIndex={-1}
+                  className="flex flex-[1_1_200px] scroll-mt-6 flex-wrap items-center gap-x-1.5 text-card text-text"
+                >
+                  {card.items.length === 0 ? (
+                    card.name
+                  ) : (
+                    <button
+                      type="button"
+                      aria-expanded={shown}
+                      aria-label={t(shown ? 'candidateProfile.hideEvidence' : 'candidateProfile.showEvidence', {
+                        competency: card.name,
+                      })}
+                      onClick={() => toggle(card.competencyId)}
+                      className="-ms-1 inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-control px-1 text-start hover:bg-surface-subtle pointer-coarse:min-h-11"
+                    >
+                      {chevron(shown)}
+                      {card.name}
+                    </button>
+                  )}{' '}
+                  <span className="text-meta font-normal text-text-2 tabular-nums">
+                    {t('candidateProfile.weight', { weight: card.weightPercent })}
+                  </span>
+                </h3>
+                {card.lead && <Standing {...card.lead} />}
+              </div>
+              {card.items.length === 0 && <p className="text-body text-text-2">{t('candidateProfile.noEvidence')}</p>}
+              {shown && card.items.length > 0 && (
+                <>
+                  <ul className="flex max-w-[72ch] flex-col gap-1.5 text-body text-text">
+                    {card.items.map((item) => {
+                      const first = anchored.get(item.id) === card.competencyId;
+                      return (
+                        <li
+                          key={item.id}
+                          id={first ? evidenceAnchor(item.id) : undefined}
+                          // A link to the cited item moves focus here (useHashTarget).
+                          tabIndex={first ? -1 : undefined}
+                          className="flex scroll-mt-6 flex-wrap items-center gap-x-3 gap-y-1 rounded-xs"
+                        >
+                          {/* SAFETY: the highlighter marks only what the proven level rests on; a claim stays plain (AGENTS.md 1.6). */}
+                          <span>
+                            {cited(item.excerpt, item.id, item.highlighted)}
+                            {item.date && (
+                              <>
+                                {' · '}
+                                {cited(item.date, item.id, item.highlighted)}
+                              </>
+                            )}
+                          </span>
+                          {/* SAFETY: an item weaker than the row's lead says so itself; it never reads under the lead's tag. */}
+                          {item.own && <Standing {...item.own} under={card.lead} />}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {card.sources.length > 0 && (
+                    <ul
+                      aria-label={t('candidateProfile.sources')}
+                      className="flex flex-wrap gap-x-4.5 gap-y-1.5 font-mono text-meta text-text-2"
+                    >
+                      {card.sources.map((chip) => (
+                        <li key={chip.key} className="inline-flex items-center gap-1.5">
+                          {linkIcon}
+                          <span>
+                            <Chip chip={chip} />
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {card.duplicates && <DuplicateNotes notes={card.duplicates} onResolve={onResolve} />}
+                  <LimitLine card={card} />
+                </>
+              )}
+            </article>
+          );
+        })}
         {notes.length > 0 && (
           <ul className="-mx-4 flex flex-col gap-3 border-t border-border px-4 pt-4.5 pb-0.5">
             {notes.map((note) => (

@@ -152,7 +152,7 @@ export async function loadProfile(
       explanation: explanation && { source: explanation.source, statements: explanation.statements },
       // With no storage account no file can be opened, so no file link is drawn.
       competencies: evidenceCards(results, names, evidence, seesFiles && getFiles() !== null, duplicates),
-      needs: needRows(results, names),
+      needs: needRows(results, names, evidence),
       notes: seesFiles ? await notesOf(ctx, evidence) : [],
       // From the evidence already read above; a job-scoped member gets the count, not the CV's lines (AGENTS.md 1.9).
       cvFacts: cvFacts(evidence, seesFiles),
