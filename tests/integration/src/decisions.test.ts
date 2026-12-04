@@ -799,6 +799,87 @@ describe('listPacks', () => {
   });
 });
 
+/** The workspace's packs straight from the table, newest first, as the owner role reads them (no RLS). */
+const tablePacks = async (workspaceId: string) =>
+  (
+    await admin.execute<{ id: string }>(
+      sql`select id from decisions.pack where workspace_id = ${workspaceId} order by prepared_at desc, id desc`,
+    )
+  ).map((r) => r.id);
+
+// AIV-P1-219: the Decision packs page's cross-job read.
+describe('listWorkspacePacks', () => {
+  it('an admin gets every pack of the workspace, newest first, with its members and its links by state', async () => {
+    const { packId } = await as(ZAID, w1, (ctx) =>
+      decisions.createPack(ctx, {
+        reason: 'Shortlist for the hiring decision',
+        jobId: seniorAi.jobId,
+        name: 'Shared shortlist',
+        members: [{ candidateId: sara }, { candidateId: huda }],
+      }),
+    );
+    const share = (module: DecisionsContract) =>
+      as(ZAID, w1, (ctx) =>
+        module.sharePack(ctx, {
+          packId,
+          clientName: 'CPO, Payments',
+          clientEmail: 'cpo.payments@example.com',
+          view: { members: [{ candidateId: sara }] },
+        }),
+      );
+    await share(decisions);
+    const { shareId } = await share(decisions);
+    await as(ZAID, w1, (ctx) => decisions.revokeShare(ctx, shareId));
+    // Made 60 days ago, so its 14 days ran out long before NOW.
+    await share(createDecisions(workspaces, jobs, assessment, audit, () => new Date(NOW.getTime() - 60 * 86_400_000)));
+
+    const packs = await as(ALEX, w1, (ctx) => decisions.listWorkspacePacks(ctx));
+    expect(packs.map((p) => p.id)).toEqual(await tablePacks(w1));
+    expect(packs.find((p) => p.id === packId)).toEqual({
+      id: packId,
+      jobId: seniorAi.jobId,
+      name: 'Shared shortlist',
+      status: 'ready',
+      preparedAt: NOW,
+      members: 2,
+      links: { active: 1, expired: 1, revoked: 1 },
+    });
+    expect(packs.find((p) => p.id === shortlist)).toMatchObject({
+      name: SHORTLIST,
+      members: 3,
+      links: { active: 0, expired: 0, revoked: 0 },
+    });
+    // A recruiter reads the same list.
+    expect(await as(ZAID, w1, (ctx) => decisions.listWorkspacePacks(ctx))).toEqual(packs);
+  });
+
+  // SAFETY: mutation check: dropped the job lookup and authorize loop from listWorkspacePacks (returned every row) -> this test failed (Faisal got Senior AI Engineer's packs)
+  it('a hiring owner gets only the packs of the jobs they are granted; an interviewer is refused', async () => {
+    const titles = new Map((await as(ALEX, w1, (ctx) => jobs.listJobs(ctx))).map((j) => [j.id, j.title]));
+    const faisal = await as(FAISAL, w1, (ctx) => decisions.listWorkspacePacks(ctx));
+    expect(faisal.length).toBeGreaterThan(0);
+    expect(new Set(faisal.map((p) => titles.get(p.jobId)))).toEqual(new Set(['Staff Backend Engineer']));
+    const hassan = await as(HASSAN, w1, (ctx) => decisions.listWorkspacePacks(ctx));
+    expect(new Set(hassan.map((p) => p.jobId))).toEqual(new Set([seniorAi.jobId]));
+    await expect(as(LINA, w1, (ctx) => decisions.listWorkspacePacks(ctx))).rejects.toThrow(ForbiddenError);
+  });
+
+  // The jobs port here finds any id, so only the repository's workspace filter and RLS on decisions.pack stand between
+  // W1 and W2's packs.
+  // SAFETY: mutation check: removed the workspace filter from infrastructure/workspacePacks.ts -> this test still passed (RLS)
+  // SAFETY: mutation check: removed the workspace filter and ALTER TABLE decisions.pack DISABLE ROW LEVEL SECURITY -> this test failed (W2's pack listed in W1)
+  it("another workspace's packs never appear, even with the job check out of the way", async () => {
+    const anyJob = {
+      getJob: async (_ctx: WorkspaceContext, id: string) => ({ id, clientId: null, hiringOwnerUserId: null }),
+    } as unknown as Pick<JobsContract, 'getJob'>;
+    const open = createDecisions(workspaces, anyJob, assessment, audit, () => NOW);
+    const w2Packs = await tablePacks(w2);
+    expect(w2Packs.length).toBeGreaterThan(0);
+    expect((await as(ALEX, w1, (ctx) => open.listWorkspacePacks(ctx))).map((p) => p.id)).toEqual(await tablePacks(w1));
+    expect((await as(OMAR, w2, (ctx) => open.listWorkspacePacks(ctx))).map((p) => p.id)).toEqual(w2Packs);
+  });
+});
+
 // AIV-P1-139: who added each member and when, and the audit of a pack and its members (AGENTS.md 3.6).
 describe('Scenario: Pack creation and member additions are audited', () => {
   let round4: string;

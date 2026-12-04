@@ -15,8 +15,8 @@ sources:
       Skills: Python, Kafka, dbt'
 expected: { 'match': { 'workHistory[*].dates': ['Jan 2021 - Present'], 'skills[*].skill': ['Python', 'Kafka', 'dbt'] } }
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: a9a803db2c5f
+  promptVersion: evidence.parseCv@6
+  promptHash: 15c0c22d5d32
   output:
     contact:
       emails: []

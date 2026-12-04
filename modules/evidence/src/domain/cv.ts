@@ -438,9 +438,19 @@ export function cvClaims(
     for (const c of s.citations.slice(0, 1)) found.push({ value: c.quote, ...c });
   for (const w of extraction.workHistory)
     for (const c of w.citations.slice(0, 1)) {
-      const date = restoreDate(text, w.dates, c);
-      const start = Math.min(c.start, date?.start ?? c.start);
-      const stop = Math.max(c.end, date?.end ?? c.end);
+      // The role's own line, and its date only when at most one line (the employer's) lies between: on a two-column CV
+      // read interleaved, a quote's later lines and the lines before a far date are the other column's (AIV-P1-159).
+      // shortcut: a role whose date is 2 or more lines away is stored with no date: every two-column role, and
+      // one-column layouts such as role / employer / location / date or a blank line before the date; and one
+      // other-column line between a role and its date still joins the item. The fix is a code change, not a prompt
+      // one: store the date as its own span (or read the layout's line positions) when pilot CVs show it (#657).
+      const lineEnd = text.indexOf('\n', c.start);
+      const role = { start: c.start, end: lineEnd >= 0 && lineEnd < c.end ? lineEnd : c.end };
+      const near = restoreDate(text, w.dates, role);
+      const gap = near ? text.slice(Math.min(role.end, near.end), Math.max(role.start, near.start)) : '';
+      const date = near && (gap.match(/\n/g)?.length ?? 0) <= 2 ? near : null;
+      const start = Math.min(role.start, date?.start ?? role.start);
+      const stop = Math.max(role.end, date?.end ?? role.end);
       found.push({ value: text.slice(start, stop), start, end: stop, role: true });
     }
   const skills = extraction.skills.flatMap((s) =>
@@ -456,11 +466,13 @@ export function cvClaims(
   found.push(...mentions);
 
   const seen = new Set<string>();
+  // A skill is listed once, at its first place in the CV, however often the CV or the model names it (AIV-P1-159).
+  const keyOf = (f: (typeof found)[number]) => (f.skill ? `skill:${f.value.toLowerCase()}` : `${f.start}:${f.value}`);
   const claims = found
     .filter((f) => !instructions.some((i) => overlaps(i, f)))
     .filter((f) => !EMAIL.test(f.value) && !PHONE.test(f.value) && !contacts.some((c) => f.value.includes(c)))
     .toSorted((a, b) => a.start - b.start)
-    .filter((f) => !seen.has(`${f.start}:${f.value}`) && seen.add(`${f.start}:${f.value}`))
+    .filter((f) => !seen.has(keyOf(f)) && seen.add(keyOf(f)))
     .map((f): CvClaim => ({
       excerpt: f.value,
       excerptSpan: pageSpan(layout, f.start),

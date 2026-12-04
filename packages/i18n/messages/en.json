@@ -298,6 +298,26 @@
       "flag": "Also submitted by another applicant",
       "resolve": "Resolve",
       "resolved": "Resolved: {reason}",
+      "cites": "{kind} \"{label}\" from {name}, {at, date, short}",
+      "kind": {
+        "cv": "CV",
+        "repository": "Repository",
+        "document": "Document",
+        "shipped_product": "Live product",
+        "reference_call": "Reference call",
+        "portal_submission": "Write-up",
+        "interview_note": "Interview note"
+      },
+      "dialog": {
+        "title": "Resolve: also submitted by another applicant",
+        "description": "Your reason shows on both applicants' profiles and is recorded in the audit log with your name and the time. It changes no score, rank or stage.",
+        "legend": "Reason",
+        "confirm": "Confirm",
+        "confirming": "Confirming…",
+        "cancel": "Cancel",
+        "close": "Close",
+        "failed": "That did not go through. Nothing was changed. Try again."
+      },
       "resolution": {
         "shared_group_project": "Shared group project",
         "same_template": "Same template, different work",
@@ -2351,6 +2371,33 @@
       "failed": "That did not go through. Try again."
     }
   },
+  "packsList": {
+    "caption": "Decision packs in this workspace",
+    "columns": {
+      "job": "Job",
+      "pack": "Pack",
+      "candidates": "Candidates",
+      "prepared": "Prepared",
+      "shared": "Shared",
+      "decision": "Decision"
+    },
+    "members": "{count, plural, one {# candidate} other {# candidates}}",
+    "prepared": "{date, date, ::d MMM yyyy}",
+    "shared": {
+      "none": "Not shared yet",
+      "active": "Shared with {count}",
+      "inactive": "No active link"
+    },
+    "decision": {
+      "waiting": "Waiting for decisions",
+      "decided": "Decided"
+    },
+    "empty": "No decision packs yet. In a job’s ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
+    "toJobs": "Go to jobs",
+    "loading": "Loading decision packs…",
+    "error": "We could not load decision packs. Try again.",
+    "retry": "Try again"
+  },
   "decisionPack": {
     "title": "{name}: {job}",
     "prepared": "Decision pack · prepared {date, date, ::d MMM yyyy}",
@@ -2897,6 +2944,7 @@
       "first": "First assessment. Evidence score {to} of 100.",
       "moved": "Evidence score {from} to {to}, out of 100.",
       "unchanged": "Evidence score unchanged at {to} of 100.",
+      "repeated": "Assessed {count, number} times, nothing changed.",
       "change": "{name}: {from} to {to}.",
       "noChange": "{name}: no change.",
       "noStrength": "No evidence",
@@ -3007,7 +3055,7 @@
     "startFor": "Start interview with {name}",
     "noGuide": "No guide yet",
     "guideReady": "Guide ready",
-    "guideReadyFor": "Open the interview guide for {name}",
+    "guideReadyFor": "Guide ready: open the interview guide for {name}",
     "guideFailed": "Guide could not be generated",
     "guideFailedFor": "Guide could not be generated for {name}. Open the scorecard",
     "summary": "{count, plural, one {# interview} other {# interviews}} completed with {people, plural, one {# person} other {# people}} across {jobs, plural, one {# job} other {# jobs}} so far.",

@@ -27,7 +27,7 @@ const causeOf = (cause: string) => scoreHistory(new Set(['r3']), [withCause(caus
 describe('scoreHistory', () => {
   it('a candidate assessed once has only "Evidence assessed" with the first backed score', () => {
     expect(scoreHistory(new Set(['r1']), [assessed(10, 'r1', 55)])).toEqual([
-      { kind: 'assessed', at: day(10), actorId: null, from: null, to: 55, cause: null },
+      { kind: 'assessed', at: day(10), actorId: null, from: null, to: 55, cause: null, count: 1 },
     ]);
   });
 
@@ -50,7 +50,7 @@ describe('scoreHistory', () => {
           { competencyId: 'c-cost', from: 'medium', to: 'medium', note: 'Could not produce figures.' },
         ],
       },
-      { kind: 'assessed', at: day(10), actorId: null, from: null, to: 55, cause: null },
+      { kind: 'assessed', at: day(10), actorId: null, from: null, to: 55, cause: null, count: 1 },
     ]);
   });
 
@@ -79,5 +79,76 @@ describe('scoreHistory', () => {
         assessed(16, 'r3', 61, { resultId: 'r1', backedScore: 55 }),
       ])[0],
     ).toMatchObject({ kind: 'assessed', from: 55, to: 61 });
+  });
+
+  describe('re-assessments that changed nothing a person sees (AIV-P1-221)', () => {
+    // Sara Al Qahtani's summaries as `summarise()` writes them: first 63 up to 83, then new citations at the same levels.
+    const summary = { rubricVersionId: 'v1', backedScore: 63, upperBound: 83, meetsNeed: 3, confidence: 'medium' };
+    const levels = { 'proven:c-llm': 4, 'proven:c-eval': 3 };
+    const first: ScoreEntry = {
+      occurredAt: day(1),
+      actorId: null,
+      note: null,
+      before: null,
+      after: { resultId: 'r0', ...summary, ...levels, cause: 'evidence', causeId: 'm-0' },
+    };
+    const again = (n: number, change: Record<string, string | number> = {}, cause = 'evidence'): ScoreEntry => ({
+      occurredAt: day(n + 1),
+      actorId: null,
+      note: null,
+      before: { resultId: `r${n - 1}`, ...summary, ...levels },
+      after: { resultId: `r${n}`, ...summary, ...levels, ...change, cause, causeId: `m-${n}` },
+    });
+    const ids = new Set(Array.from({ length: 20 }, (_, i) => `r${i}`).concat('r2i'));
+    const lines = (entries: ScoreEntry[]) =>
+      scoreHistory(ids, entries).map((s) =>
+        s.kind === 'assessed' ? `${s.cause}:${s.from}>${s.to}x${s.count}` : 'interview',
+      );
+
+    it('Scenario: Repeated unchanged re-assessments collapse into one line, the newest, after the first', () => {
+      const steps = scoreHistory(ids, [first, ...[1, 2, 3, 4, 5, 6].map((n) => again(n))]);
+      expect(steps).toEqual([
+        { kind: 'assessed', at: day(7), actorId: null, from: 63, to: 63, cause: 'evidence', count: 6 },
+        { kind: 'assessed', at: day(1), actorId: null, from: null, to: 63, cause: 'evidence', count: 1 },
+      ]);
+    });
+
+    // SAFETY: mutation check: compared only backedScore instead of the full summary -> this test failed (collapsed x2).
+    it('Scenario: A change in the "up to" or a level is never collapsed', () => {
+      expect(lines([first, again(1), again(2, { upperBound: 80 })])).toEqual([
+        'evidence:63>63x1',
+        'evidence:63>63x1',
+        'evidence:null>63x1',
+      ]);
+      expect(lines([first, again(1), again(2, { 'proven:c-eval': 2 })])).toHaveLength(3);
+    });
+
+    it('Scenario: An interview step splits a run', () => {
+      const interview: ScoreEntry = {
+        occurredAt: day(4),
+        actorId: 'u-ayesha',
+        note: 'Walked through the eval set.',
+        before: { resultId: 'r2', competencyId: 'c-eval', strength: 'medium', backedScore: 63 },
+        after: { resultId: 'r2i', competencyId: 'c-eval', strength: 'medium', backedScore: 63, interviewId: 'i-1' },
+      };
+      expect(lines([first, again(1), again(2), interview, again(3), again(4)])).toEqual([
+        'evidence:63>63x2',
+        'interview',
+        'evidence:63>63x2',
+        'evidence:null>63x1',
+      ]);
+    });
+
+    it.each(['contradiction', 'rubric'])('Scenario Outline: causes "evidence" and "%s" are not merged', (other) => {
+      expect(lines([first, again(1), again(2, {}, other)])).toEqual([
+        `${other}:63>63x1`,
+        'evidence:63>63x1',
+        'evidence:null>63x1',
+      ]);
+    });
+
+    it("a member's own unchanged re-assessment does not fold into the worker's", () => {
+      expect(lines([first, again(1), { ...again(2), actorId: 'u-ayesha' }])).toHaveLength(3);
+    });
   });
 });
