@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { InvalidCitation, schemaRules, UncitedOutput } from '../citations.ts';
 import { createAiClient, memoryTokenBudget, UNTRUSTED_CONTENT_RULES } from '../client.ts';
 import { fakeProvider } from '../providers.ts';
-import { mapSummaryRequest, mapSummarySchema, MAX_REASON_WORDS } from './interviews.mapSummary.ts';
+import {
+  findingsWithoutHearsay,
+  mapSummaryRequest,
+  mapSummarySchema,
+  MAX_REASON_WORDS,
+} from './interviews.mapSummary.ts';
 
 // Feature: Meeting summary to proposed evidence changes (AIV-P1-115). Synthetic cast only (docs/00-product/personas.md).
 
@@ -218,5 +223,73 @@ describe('interviews.mapSummary through the client', () => {
     for (const leaked of ['Daniel', 'Novak', 'Lina', 'example.com', '7700']) expect(sent).not.toContain(leaked);
     expect(sent).toContain('trust=\\"untrusted\\"');
     expect(sent).toContain(UNTRUSTED_CONTENT_RULES.slice(0, 60));
+  });
+});
+
+// AIV-P1-153: one person's report of another's opinion is not evidence of a competency (AGENTS.md 1.6).
+const HEARSAY_SUMMARY =
+  'Her previous team lead confirmed that Hessa has strong experience in API and contract testing. Hessa built the ' +
+  'Playwright end-to-end suite for the checkout flow and cut its run time from 40 to 12 minutes.';
+const findingOn = (competencyId: string, quote: string, text = HEARSAY_SUMMARY) => {
+  const start = text.indexOf(quote);
+  return {
+    competencyId,
+    reason: 'Synthetic.',
+    finding: 'clearly_shown' as const,
+    citations: [{ sourceId: 'S1', quote, start, end: start + quote.length }],
+    claim: false,
+  };
+};
+
+describe('findingsWithoutHearsay', () => {
+  // SAFETY: mutation check: findingsWithoutHearsay kept every finding (its filter removed) -> this test failed
+  it('drops a finding whose only citation is a hearsay line naming no work, and keeps the work beside it', () => {
+    const work = findingOn('C2', 'built the Playwright end-to-end suite for the checkout flow');
+    const { answer, dropped } = findingsWithoutHearsay(
+      { findings: [findingOn('C1', 'has strong experience in API and contract testing'), work] },
+      HEARSAY_SUMMARY,
+    );
+    expect(answer.findings).toEqual([work]);
+    expect(dropped).toBe(1);
+  });
+
+  it('keeps a hearsay sentence whose quote names work, and a line about the work with no one else in it', () => {
+    const text = 'Her lead confirmed that Hessa built the contract tests for the payments API. Hessa explained them.';
+    const named = findingOn('C1', 'built the contract tests for the payments API', text);
+    const own = findingOn('C2', 'Hessa explained them', text);
+    expect(findingsWithoutHearsay({ findings: [named, own] }, text)).toEqual({
+      answer: { findings: [named, own] },
+      dropped: 0,
+    });
+  });
+
+  it.each([
+    [
+      'her own verification is work',
+      'Hessa verified the fix in staging before release.',
+      'verified the fix in staging',
+      0,
+    ],
+    [
+      'a question before it is its own sentence',
+      'Was this confirmed by anyone? Hessa profiled the payments service under load.',
+      'profiled the payments service under load',
+      0,
+    ],
+    [
+      'hearsay naming tests as a noun names no work',
+      'Her lead confirmed she is strong at API contract tests.',
+      'is strong at API contract tests',
+      1,
+    ],
+  ])('%s', (_, text, quote, dropped) => {
+    expect(findingsWithoutHearsay({ findings: [findingOn('C1', quote, text)] }, text).dropped).toBe(dropped);
+  });
+
+  it('reads the hearsay in the excerpt sentence only, never the sentence after it', () => {
+    const text = 'Hessa knows contract testing well. A referee confirmed her teamwork.';
+    expect(findingsWithoutHearsay({ findings: [findingOn('C1', 'knows contract testing well', text)] }, text)).toEqual(
+      expect.objectContaining({ dropped: 0 }),
+    );
   });
 });
