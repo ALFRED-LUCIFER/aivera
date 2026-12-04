@@ -1276,6 +1276,60 @@ describe("Feature: Re-read candidates' repositories when the classifier changes 
   });
 });
 
+// --- AIV-P1-185: GitLab CI and CircleCI pipelines in their hidden paths ------------------------------------------
+
+describe('AIV-P1-185: a GitLab CI pipeline is read from its hidden path', () => {
+  it('a listing with ".gitlab-ci.yml" stores a GitLab CI signal and grades "Continuous Integration test management" on it', async () => {
+    const ciJob = await as(ALEX, w1, async (ctx) => {
+      const created = await jobs.createJob(ctx, {
+        title: 'QA Engineer, pipelines',
+        jobType: 'qa_test_automation',
+        description: 'QA Engineer, synthetic demo job.',
+        synthetic: true,
+      });
+      const rubric = await jobs.saveRubric(ctx, created.id, {
+        successStatement: 'Keeps the suites running on every merge.',
+        competencies: [competency('Continuous Integration test management', 'Suites that run in the pipeline.', 100)],
+      });
+      await jobs.submitRubric(ctx, rubric.id);
+      await jobs.approveRubric(ctx, rubric.id);
+      return { id: created.id, rubricVersionId: rubric.id };
+    });
+    const noura = await person('Noura Al Ketbi');
+    const NOURA = 'noura-credalent-example';
+    const pipeline = 'stages: [test]\ne2e:\n  script: npx playwright test # synthetic-pipeline-marker\n';
+    repos.set(`${NOURA}/gitlab-suite`, {
+      paths: ['README.md', '.gitlab-ci.yml', 'playwright.config.ts', 'tests/e2e/checkout.spec.ts'],
+      files: { 'README.md': 'Checkout suite.', '.gitlab-ci.yml': pipeline },
+      commits: commits(6, { login: NOURA }),
+    });
+    const logged = [vi.spyOn(log, 'info'), vi.spyOn(log, 'warn'), vi.spyOn(log, 'error')];
+    try {
+      const { sourceId } = await read(noura, NOURA, NOURA, 'gitlab-suite');
+      const signals = await withWorkspace(app, w1, (tx) =>
+        tx.execute<{ path: string; kind: string; weight: string }>(
+          sql`select path, kind, weight from evidence.repository_skill_signal
+              where source_id = ${sourceId} and skill = 'GitLab CI'`,
+        ),
+      );
+      expect([...signals]).toEqual([{ path: '.gitlab-ci.yml', kind: 'config', weight: 'code' }]);
+      await as(ALEX, w1, (ctx) => evidence.requestRepositoryRefresh(ctx, noura.id, ciJob.id));
+      expect(await relayAndConsume([handler, refreshHandler(NOW)])).toEqual(['complete']);
+      const grades = await as(ALEX, w1, (ctx) =>
+        evidence.listRepositorySkillGrades(ctx, noura.id, ciJob.rubricVersionId),
+      );
+      const gitlab = gradeFor(grades, sourceId, 'GitLab CI');
+      expect(gitlab).toMatchObject({ grade: 'PARTIAL', reason: 'single_code_file' });
+      expect(gitlab?.citations).toEqual([expect.objectContaining({ path: '.gitlab-ci.yml', kind: 'config' })]);
+      // Scenario: The file's contents never reach a log: ids and counts only, never the repository's name.
+      const lines = JSON.stringify(logged.flatMap((spy) => spy.mock.calls));
+      for (const leaked of ['synthetic-pipeline-marker', 'gitlab-suite', NOURA]) expect(lines).not.toContain(leaked);
+    } finally {
+      for (const spy of logged) spy.mockRestore();
+    }
+  });
+});
+
 describe("The demo seed's reset", () => {
   it('purges repository reads, merged pull requests and skill signals and grades with the rest of the evidence', async () => {
     await as(ALEX, w1, (ctx) => evidence.purgeSyntheticEvidence(ctx));
