@@ -303,23 +303,26 @@ export function rankChanges(input: {
 
 /**
  * The text the model sees for one source: its label, its items' excerpts, then a repository's skill grades and their
- * file citations as measured facts, one per line, then any documents (a repository's test plan, AIV-P1-186). Returns
- * the spans that show no use on their own (the label, grade lines below STRONG and declaration-level citation lines),
- * and each document's span.
+ * file citations as measured facts, one per line, then a repository's test files as "<path>:" and their text (AIV-P1-186),
+ * test plans first, so a sentence a candidate copied from her plan into a spec resolves to the plan (a quote is found at
+ * its first occurrence). Returns the spans that show no use on their own (the label, grade lines below STRONG and
+ * declaration-level citation lines), each file's span with its path, and the spans of the documents among them.
  */
 export function sourceText(
   label: string,
   excerpts: readonly string[],
   grades: readonly { skill: string; grade: SkillGrade; reason: GradeReason; citations: readonly Citation[] }[],
-  documents: readonly string[] = [],
+  files: readonly { path: string; text: string; document: boolean }[] = [],
 ): {
   text: string;
   declarationSpans: { start: number; end: number }[];
+  fileSpans: { start: number; end: number; path: string }[];
   documentSpans: { start: number; end: number }[];
 } {
   // The label (a repository name the candidate chose) shows nothing by itself: quoting it caps like a declaration.
   let text = [label, ...excerpts].join('\n');
   const declarationSpans: { start: number; end: number }[] = [{ start: 0, end: label.length }];
+  const fileSpans: { start: number; end: number; path: string }[] = [];
   const documentSpans: { start: number; end: number }[] = [];
   const line = (value: string, declaration: boolean) => {
     text += '\n';
@@ -333,10 +336,12 @@ export function sourceText(
     for (const c of g.citations)
       line(`${g.skill} in ${c.path} (${c.kind}, ${c.weight}): ${c.detail}`, c.weight === 'declaration');
   }
-  for (const d of documents) {
+  for (const f of files.toSorted((a, b) => Number(b.document) - Number(a.document))) {
     text += '\n';
-    documentSpans.push({ start: text.length, end: text.length + d.length });
-    text += d;
+    const span = { start: text.length, end: text.length + f.path.length + 2 + f.text.length };
+    fileSpans.push({ ...span, path: f.path });
+    if (f.document) documentSpans.push(span);
+    text += `${f.path}:\n${f.text}`;
   }
-  return { text, declarationSpans, documentSpans };
+  return { text, declarationSpans, fileSpans, documentSpans };
 }

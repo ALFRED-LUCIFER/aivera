@@ -1150,11 +1150,14 @@ describe('Feature: Read a test plan and a sample of spec files for testing compe
       (i) => i.competencies.length,
     );
     expect(
-      linked.map((i) => [i.competencies[0]?.competencyId, i.excerpt, i.strength, i.provenance]).toSorted(),
+      linked
+        .map((i) => [i.competencies[0]?.competencyId, i.excerpt, i.excerptSpan, i.strength, i.provenance])
+        .toSorted(),
     ).toEqual(
+      // Scenario 1: each link cites its file by path.
       [
-        [RETRIEVAL, PLAN, 'medium', 'submitted'],
-        [COST, SPEC, 'strong', 'submitted'],
+        [RETRIEVAL, PLAN, 'docs/test-plan.md', 'medium', 'submitted'],
+        [COST, SPEC, 'tests/hybrid/refund.spec.ts', 'strong', 'submitted'],
       ].toSorted(),
     );
     // The older read's plan was never sent, so the quote of it is not in the source and is dropped.

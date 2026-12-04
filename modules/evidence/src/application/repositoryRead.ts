@@ -630,6 +630,8 @@ async function readSource(
       limit: who.login ? AUTHORSHIP_LIMIT : `${NO_LOGIN_LIMIT} ${AUTHORSHIP_LIMIT}`,
     };
     // AIV-P1-186: each test plan or spec file read is an excerpt of this source, cited by its path, mapped with it.
+    // shortcut: text aimed at the AI is cut out but not kept as an "Unusual content" note for a person, as link and
+    // document reads keep it; store the notes once the repository source shows notes on the profile.
     const files = measured.testFiles.flatMap(({ path, text }) => {
       const excerpt = testFileExcerpt(text, detectUnusualContent(text));
       return excerpt === null

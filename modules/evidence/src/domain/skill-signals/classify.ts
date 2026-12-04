@@ -179,7 +179,7 @@ export function selectFiles(
 /** A test plan or strategy document by its conventional names (AIV-P1-186). */
 const TEST_PLAN = /^(?:docs\/test-(?:plan|strategy)\.md|test_plan\.md|testing\.md)$/i;
 export const isTestPlan = (path: string) => TEST_PLAN.test(path);
-export const MAX_SPEC_SAMPLE = 3;
+const MAX_SPEC_SAMPLE = 3;
 
 /** Whether a rubric has a testing competency: one whose named or implied skills include a test tool (AIV-P1-186). */
 export const isTestingRubric = (competencies: readonly { id: string; name: string; evidenceExpected: string }[]) =>

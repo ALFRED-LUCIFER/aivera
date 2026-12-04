@@ -235,9 +235,6 @@ const idOf = (rows: readonly { id: string }[], i: number) => {
   return row.id;
 };
 
-/** A test file's excerpt as the model reads it: its path, then its text (AIV-P1-186). */
-const file = (i: EvidenceItemView) => `${i.excerptSpan}:\n${i.excerpt}`;
-
 /** Another mapping run for the candidate and job is in flight; the request runs again after it (AIV-P2-062). */
 export class MappingBusy extends Error {
   override name = 'MappingBusy';
@@ -287,6 +284,8 @@ export async function mapEvidence(
   const { logins, pulls } = await reads.pullRequestOrigins(workspaceId, candidateId);
   const aiSources: Parameters<MappingPorts['mapToCompetencies']>[3] = [];
   const synthetic = new Map<string, boolean>();
+  // Each source's test files by their span of the text the model saw, so a link quoting one cites its path.
+  const pathsOf = new Map<string, { start: number; end: number; path: string }[]>();
   for (const [sourceId, own] of bySource) {
     const { source } = own[0] as EvidenceItemView;
     const read = source.kind === 'repository' ? await reads.find(workspaceId, sourceId) : null;
@@ -297,15 +296,17 @@ export async function mapEvidence(
     const recent = read ? own.filter((i) => i.createdAt.getTime() === newest) : own;
     const files = read ? recent.filter((i) => i.excerptSpan !== null) : [];
     // A recruiter-typed label could carry a name (AGENTS.md 3.12): only a repository's own name goes to the model.
-    const { text, declarationSpans, documentSpans } = sourceText(
+    const { text, declarationSpans, fileSpans, documentSpans } = sourceText(
       source.kind === 'repository' ? source.label : source.kind,
-      [
-        ...recent.filter((i) => !files.includes(i)).map((i) => i.excerpt),
-        ...files.filter((i) => !isTestPlan(i.excerptSpan ?? '')).map(file),
-      ],
+      recent.filter((i) => !files.includes(i)).map((i) => i.excerpt),
       grades.filter((g) => g.repositorySourceId === sourceId),
-      files.filter((i) => isTestPlan(i.excerptSpan ?? '')).map(file),
+      files.map((i) => ({
+        path: i.excerptSpan ?? '',
+        text: i.excerpt,
+        document: isTestPlan(i.excerptSpan ?? ''),
+      })),
     );
+    pathsOf.set(sourceId, fileSpans);
     mapSources.push({
       id: sourceId,
       kind: source.kind,
@@ -401,9 +402,10 @@ export async function mapEvidence(
     sourceId: l.sourceId,
     candidateId,
     excerpt: l.excerpt,
-    // shortcut: the span indexes the text the model saw (the source's excerpts and signal lines), so none is stored;
-    // store it once mapping reads the source's own text (CV parsing, AIV-P1-025).
-    excerptSpan: null,
+    // A quote of a repository's test file cites its path (AIV-P1-186).
+    // shortcut: any other span indexes the text the model saw (the source's excerpts and signal lines), so none is
+    // stored; store it once mapping reads the source's own text (CV parsing, AIV-P1-025).
+    excerptSpan: pathsOf.get(l.sourceId)?.find((f) => f.start <= l.start && l.start < f.end)?.path ?? null,
     provenance: l.provenance,
     strength: l.strength,
     limit: l.limit,
