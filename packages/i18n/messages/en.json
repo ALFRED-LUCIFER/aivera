@@ -1196,6 +1196,7 @@
           "eval_running": "An eval run is already in progress.",
           "eval_required": "Run the eval before publishing.",
           "no_changes": "This draft changes nothing yet.",
+          "code_anchors": "Code anchors need at least one statement for levels 1, 3 and 5, each at most 200 characters.",
           "fairness_region": "A region is a market whose rules a candidate can show skill in, never where someone lives or is from."
         },
         "eval": {
@@ -1276,6 +1277,7 @@
             "label": "label",
             "evidence": "evidence",
             "starters": "starters",
+            "codeAnchors": "code anchors",
             "order": "Add a job order",
             "name": "name",
             "meaning": "meaning",
@@ -1744,6 +1746,8 @@
     "successEmpty": "Not written yet.",
     "scoring": "Scoring definitions",
     "showScoring": "Show scoring definitions",
+    "codeAnchors": "What each level looks like in code",
+    "codeAnchorLevel": "Level {level}",
     "strength": {
       "strong": "Strong",
       "medium": "Medium",

@@ -55,7 +55,7 @@ export function createJobs(
     authorize: (ctx, action, resource) => workspaces.authorize(ctx, action, resource),
     listClients: (ctx) => workspaces.listClients(ctx),
     setJobOwner: (ctx, input) => workspaces.setJobOwner(ctx, input),
-    publishedCatalogue: (ctx) => readPublishedCatalogue(ctx.tx),
+    publishedCatalogue: (ctx, version) => readPublishedCatalogue(ctx.tx, version),
     isSyntheticWorkspace: async (ctx) => (await workspaces.getWorkspace(ctx))?.synthetic === true,
     publishRubricApproved: (ctx, { occurredAt, ...payload }) =>
       enqueue(ctx.tx, outbox, RubricApprovedV1, {

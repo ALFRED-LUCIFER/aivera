@@ -92,6 +92,8 @@ export type RubricVersion = {
   returnNote: string | null;
   /** Bumped on every save of a version not yet approved; a save from an older copy is refused (AIV-P1-013). */
   revision: number;
+  /** The published catalogue version it was seeded from, for its code anchors (AIV-P1-190); null before then. */
+  catalogueVersion: number | null;
 };
 
 /** A version with its competencies in position order. */

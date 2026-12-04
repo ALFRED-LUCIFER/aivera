@@ -77,6 +77,44 @@ test('Scenario: Hiring owner can read; an interviewer not on this job gets 403',
   expect((await page.goto(url))?.status()).toBe(403);
 });
 
+// AIV-P1-190: the demo QA Automation Engineer rubric (seed.ts) keeps "Test automation design", the starter that has
+// code anchors in catalogue version 2 (migration 0029), and "Communication", which has none.
+test('Scenario: The rubric shows the anchors; a competency without anchors shows nothing new', async ({ page }) => {
+  await signIn(page, { email: AP });
+  await page.goto('/app/jobs');
+  await page.getByRole('link', { name: 'QA Automation Engineer' }).click();
+  await page.getByRole('link', { name: /^Job and scoring guide/ }).click();
+  const rows = table(page).getByRole('row');
+  const summary = page.getByText('What each level looks like in code');
+  await expect(summary).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'Communication' })).not.toContainText('What each level looks like in code');
+  const anchored = rows.filter({ hasText: 'Test automation design' });
+  const level1 = anchored.getByRole('definition').first();
+  await expect(level1).toBeHidden();
+  // Opens with Enter and closes with Space, from the keyboard, with a visible focus ring.
+  await summary.focus();
+  await expect(summary).toBeFocused();
+  expect(await summary.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
+  await page.keyboard.press('Enter');
+  await expect(level1).toHaveText(
+    "Tests only check that a page loads or a call returns; fixed sleeps instead of waits on a condition; tests depend on each other's order or shared state.",
+  );
+  await expect(anchored.getByRole('term')).toHaveText(['Level 1', 'Level 3', 'Level 5']);
+  await expect(anchored.getByRole('definition').nth(1)).toContainText('Assertions on behaviour');
+  await expect(anchored.getByRole('definition').nth(2)).toContainText('Edge and failure cases covered');
+  for (const theme of themes) {
+    await page.context().addCookies([{ name: 'theme', value: theme, url: page.url() }]);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.getByText('What each level looks like in code').focus();
+    await page.keyboard.press('Enter');
+    await expect(level1).toBeVisible();
+    await expectAccessible(page);
+    await page.keyboard.press('Space');
+    await expect(level1).toBeHidden();
+  }
+});
+
 for (const theme of themes) {
   test(`axe passes on the scoring guide (${theme})`, async ({ page, context, baseURL }) => {
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);

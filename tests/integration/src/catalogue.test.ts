@@ -86,15 +86,33 @@ afterAll(async () => {
 describe('Feature: Catalogue tables seeded with version 1', () => {
   // The drift test (AIV-P2-044): the snapshot the AI evals and unit tests read is what the database publishes.
   // SAFETY: mutation check: renamed one competency in catalogue-v1.json -> this test failed
-  it('Scenario: Version 1 equals the committed snapshot of the code catalogue', async () => {
+  // AIV-P1-190: version 2 (migration 0029) is version 1 with the code anchors of "Test automation design" added.
+  it('Scenario: Version 1 equals the committed snapshot of the code catalogue; version 2 adds only code anchors', async () => {
     const catalogue = await createCatalogueReads(app).getPublishedCatalogue();
+    const v1 = snapshot as { jobTypes: { key: string }[] };
+    const levels = { 1: expect.any(Array), 3: expect.any(Array), 5: expect.any(Array) };
     expect(catalogue).toEqual({
-      ...(snapshot as object),
+      ...v1,
+      version: 2,
+      jobTypes: v1.jobTypes.map((t) =>
+        t.key === 'qa_test_automation' ? { ...t, codeAnchors: { 'Test automation design': levels } } : t,
+      ),
       status: 'published',
       publishedAt: expect.any(Date),
       publishedBy: 'system:seed',
-      reason: 'Catalogue version 1 from code (AIV-P1-004, AIV-P1-061)',
+      reason: expect.stringContaining('Code anchors for Test automation design'),
     });
+    const qa = catalogue.jobTypes.find((t) => t.key === 'qa_test_automation');
+    expect(qa?.codeAnchors['Test automation design']?.[1]).toEqual([
+      'Tests only check that a page loads or a call returns',
+      'fixed sleeps instead of waits on a condition',
+      "tests depend on each other's order or shared state",
+    ]);
+    // Version 1 is unchanged: still published, with its own reason.
+    const [first] = await admin.execute<{ reason: string }>(
+      sql`select reason from jobs.catalogue_version where version = 1 and status = 'published'`,
+    );
+    expect(first?.reason).toBe('Catalogue version 1 from code (AIV-P1-004, AIV-P1-061)');
     // The snapshot really reaches every entry, so an empty catalogue on both sides cannot pass.
     expect(catalogue.jobTypes).toHaveLength(10);
     expect(catalogue.packs).toHaveLength(8);
@@ -109,7 +127,7 @@ describe('Feature: Catalogue tables seeded with version 1', () => {
 
   it('Scenario: The seed is idempotent', async () => {
     const before = await counts();
-    expect(before['catalogue_version']).toBe(1);
+    expect(before['catalogue_version']).toBe(2);
     migrate();
     // The migrator's journal skips an applied migration, so the seed's own SQL is run again as well.
     await migrator.$client.unsafe(seedSql);
@@ -157,29 +175,29 @@ describe('Feature: Catalogue tables seeded with version 1', () => {
     const draft = (version: number) =>
       app.execute(sql`insert into jobs.catalogue_version (version, status, created_by, created_at)
         values (${version}, 'draft', '0190d4a2-0000-7000-8000-00000000a1e1', now())`);
-    await draft(2);
-    expect(await pgError(draft(3))).toEqual({ code: '23505', constraint: 'catalogue_version_one_draft_idx' });
-    await app.execute(sql`delete from jobs.catalogue_version where version = 2`);
-    expect((await counts())['catalogue_version']).toBe(1);
+    await draft(3);
+    expect(await pgError(draft(4))).toEqual({ code: '23505', constraint: 'catalogue_version_one_draft_idx' });
+    await app.execute(sql`delete from jobs.catalogue_version where version = 3`);
+    expect((await counts())['catalogue_version']).toBe(2);
   });
 
   // SAFETY: mutation check: hasEnglish without its coalesce in 0010 -> this test failed ({} and {"ar"} accepted)
   it('a label needs English text: no en, a non-string en or a blank en is refused', async () => {
     await app.execute(sql`insert into jobs.catalogue_version (version, status, created_by, created_at)
-      values (2, 'draft', 'system:seed', now())`);
+      values (3, 'draft', 'system:seed', now())`);
     try {
       for (const label of ['{}', '{"ar":"x"}', '{"en":5}', '{"en":" "}', '"UAE"'])
         expect(
           await pgError(
             app.execute(sql`insert into jobs.catalogue_region (version, key, position, label)
-              values (2, 'gcc', 0, ${label}::jsonb)`),
+              values (3, 'gcc', 0, ${label}::jsonb)`),
           ),
           label,
         ).toEqual({ code: '23514', constraint: 'catalogue_region_label_check' });
     } finally {
       // A label wrongly accepted would block the draft's delete, so it goes first.
-      await app.execute(sql`delete from jobs.catalogue_region where version = 2`);
-      await app.execute(sql`delete from jobs.catalogue_version where version = 2`);
+      await app.execute(sql`delete from jobs.catalogue_region where version = 3`);
+      await app.execute(sql`delete from jobs.catalogue_version where version = 3`);
     }
   });
 
@@ -187,7 +205,7 @@ describe('Feature: Catalogue tables seeded with version 1', () => {
     expect(
       await pgError(
         app.execute(sql`insert into jobs.catalogue_version (version, status, created_by, created_at)
-          values (2, 'draft', 'priya@example.com', now())`),
+          values (3, 'draft', 'priya@example.com', now())`),
       ),
     ).toEqual({ code: '23514', constraint: 'catalogue_version_actor_check' });
   });
@@ -263,7 +281,7 @@ const refusal = (promise: Promise<unknown>) =>
   );
 
 // AIV-P2-044 Gherkin, through the jobs contract as the app calls it. Last in the file: the final scenario publishes
-// version 2, which can never be removed.
+// version 3, which can never be removed.
 describe('Feature: Read the published catalogue from the database', () => {
   const NOW = new Date('2026-11-20T09:00:00.000Z');
   const RIYA = '0190d4a2-0000-7000-8000-00000000a1e2';
@@ -279,7 +297,7 @@ describe('Feature: Read the published catalogue from the database', () => {
     type: 'desirable',
     origin: 'domain_pack',
     packKey: 'payments_fintech',
-    packVersion: 1,
+    packVersion: 2,
   };
   const create = (jobType: string, competencies: Competency[] = [ledger]) =>
     as((ctx) =>
@@ -308,19 +326,19 @@ describe('Feature: Read the published catalogue from the database', () => {
 
   it('Scenario: Only the published version is read outside /ops', async () => {
     await admin.execute(sql`insert into jobs.catalogue_version (version, status, created_by, created_at)
-      values (2, 'draft', ${RIYA}, now())`);
+      values (3, 'draft', ${RIYA}, now())`);
     await admin.execute(sql`insert into jobs.catalogue_pack (version, key, position, label)
-      values (2, 'insurance', 8, '{"en":"Insurance"}'::jsonb)`);
+      values (3, 'insurance', 8, '{"en":"Insurance"}'::jsonb)`);
     try {
       const published = await createCatalogueReads(app).getPublishedCatalogue();
-      expect(published.version).toBe(1);
+      expect(published.version).toBe(2);
       expect(published.packs.map((p) => p.key)).not.toContain('insurance');
       expect(await refusal(create('software_engineering', [{ ...ledger, packKey: 'insurance' }]))).toBe(
         'refused: A competency from a domain pack names its pack and version, and no other competency does.',
       );
     } finally {
-      await admin.execute(sql`delete from jobs.catalogue_pack where version = 2`);
-      await admin.execute(sql`delete from jobs.catalogue_version where version = 2`);
+      await admin.execute(sql`delete from jobs.catalogue_pack where version = 3`);
+      await admin.execute(sql`delete from jobs.catalogue_version where version = 3`);
     }
   });
 
@@ -342,27 +360,27 @@ describe('Feature: Read the published catalogue from the database', () => {
       expect.objectContaining({
         name: 'Ledger and double-entry accounting',
         packKey: 'payments_fintech',
-        packVersion: 1,
+        packVersion: 2,
       }),
     ]);
   });
 
   it('a retired job type or pack stays where it is but starts no new job or competency', async () => {
     const { job: created } = await create('software_engineering');
-    // Version 2 retires Software engineering and Payments and fintech; published by hand, as the editor (AIV-P2-047) will.
+    // Version 3 retires Software engineering and Payments and fintech; published by hand, as the editor (AIV-P2-047) will.
     await admin.transaction(async (tx) => {
       await tx.execute(sql`insert into jobs.catalogue_version (version, status, created_by, created_at)
-        values (2, 'draft', ${RIYA}, now())`);
+        values (3, 'draft', ${RIYA}, now())`);
       await tx.execute(sql`insert into jobs.catalogue_job_type (version, key, position, label, evidence,
           starter_competencies, retired)
-        select 2, key, position, label, evidence, starter_competencies, key = 'software_engineering'
-        from jobs.catalogue_job_type where version = 1`);
+        select 3, key, position, label, evidence, starter_competencies, key = 'software_engineering'
+        from jobs.catalogue_job_type where version = 2`);
       await tx.execute(sql`insert into jobs.catalogue_pack (version, key, position, label, retired)
-        select 2, key, position, label, key = 'payments_fintech' from jobs.catalogue_pack where version = 1`);
+        select 3, key, position, label, key = 'payments_fintech' from jobs.catalogue_pack where version = 2`);
       await tx.execute(sql`update jobs.catalogue_version set status = 'published', published_by = ${RIYA},
-        published_at = now(), reason = 'Retire two entries for the test' where version = 2`);
+        published_at = now(), reason = 'Retire two entries for the test' where version = 3`);
     });
-    expect((await createCatalogueReads(app).getPublishedCatalogue()).version).toBe(2);
+    expect((await createCatalogueReads(app).getPublishedCatalogue()).version).toBe(3);
     const own: Competency = { ...ledger, origin: 'added_by_recruiter', packKey: null, packVersion: null };
     expect(await refusal(create('software_engineering', [own]))).toBe('refused: Unknown job type.');
     // SAFETY: mutation check: accepted a retired pack without a kept competency in assertValidCompetencies -> this test failed

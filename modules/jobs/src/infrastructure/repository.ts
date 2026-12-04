@@ -123,6 +123,13 @@ export function jobStore(tx: Tx): JobStore {
         .where(and(eq(competency.workspaceId, workspaceId), eq(competency.rubricVersionId, versionId)))
         .orderBy(asc(competency.position));
     },
+    competencyNames(workspaceId, versionId) {
+      return tx
+        .select({ id: competency.id, name: competency.name })
+        .from(competency)
+        .where(and(eq(competency.workspaceId, workspaceId), eq(competency.rubricVersionId, versionId)))
+        .orderBy(asc(competency.position));
+    },
     async insertVersion(version, list) {
       await tx.insert(rubricVersion).values(version);
       await insertCompetencies(version.workspaceId, version.id, list);

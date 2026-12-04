@@ -224,6 +224,7 @@ export const CATALOGUE_ERROR_CODES = [
   'eval_running',
   'eval_required',
   'no_changes',
+  'code_anchors',
   'fairness_employer',
   'fairness_origin',
   'fairness_residency',

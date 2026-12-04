@@ -12,7 +12,7 @@ import type {
   PublishJobInput,
   SaveRubricInput,
 } from '../application/jobs.ts';
-import type { CatalogueVersion } from '../domain/catalogue.ts';
+import type { CatalogueVersion, CompetencyCodeAnchors } from '../domain/catalogue.ts';
 import type { DraftEval, EvalRequestInput } from '../domain/catalogue-eval.ts';
 import type {
   CatalogueEditorView,
@@ -57,6 +57,8 @@ export type {
   CataloguePack,
   CatalogueRegion,
   CatalogueVersion,
+  CodeAnchors,
+  CompetencyCodeAnchors,
   Labels,
   PackForJobType,
 } from '../domain/catalogue.ts';
@@ -251,6 +253,12 @@ export interface JobsContract {
   listRubricVersions(ctx: WorkspaceContext, jobId: string): Promise<Rubric[] | null>;
   /** What assessment reads: the approved version and its competencies, or null when none is approved. */
   getApprovedRubric(ctx: WorkspaceContext, jobId: string): Promise<Rubric | null>;
+  /**
+   * What levels 1, 3 and 5 of each competency look like in code (AIV-P1-190), from the catalogue version the rubric
+   * version was seeded from; competencies without anchors are left out. Every role that may view the job. Throws
+   * `JobError('not_found')` when the version or its job is not visible to the context.
+   */
+  codeAnchorsFor(ctx: WorkspaceContext, rubricVersionId: string): Promise<CompetencyCodeAnchors[]>;
   /**
    * Admins and recruiters. Edits the version not yet approved in place (back to draft) or starts the next version;
    * the approved version stays in force. One open version per job: editing resumes it. With no change note given, it is
