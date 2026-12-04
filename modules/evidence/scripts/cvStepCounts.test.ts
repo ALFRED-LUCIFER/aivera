@@ -90,6 +90,31 @@ describe('Feature: Per-step CV counts, counts only', () => {
     expect(out).not.toMatch(/example\.com|\+44|7700 900/);
   });
 
+  // SAFETY: mutation check: removed the try around readFolder -> this test failed (the error, with its path, rejected)
+  it('A folder or file that cannot be read is reported without its path or name', async () => {
+    const lines: string[] = [];
+    const code = await cvStepCounts({
+      env: { APP_ENV: 'local' },
+      folder: '/synthetic/folder',
+      readFolder: async () => {
+        throw new Error("ENOENT: no such file or directory, open '/synthetic/folder/Kristine Dela Cruz.pdf'");
+      },
+      ports: () => ({ analyze: vi.fn(), provider: fakeProvider() }),
+      write: (line) => lines.push(line),
+    });
+    expect(code).toBe(1);
+    expect(lines).toEqual(['cv:counts could not read the folder or one of its files.']);
+  });
+
+  // The other two channels of the outline, "any file the command writes" and "any span": the command imports no
+  // file-writing call and starts no telemetry SDK (`initTelemetry`), so the client's spans go nowhere.
+  // SAFETY: mutation check: added `writeFile` to the script's node:fs/promises import -> this test failed
+  it('writes no file and starts no telemetry exporter', () => {
+    const source = readFileSync(join(import.meta.dirname, 'cvStepCounts.ts'), 'utf8');
+    expect(source).not.toMatch(/\b(?:writeFile|appendFile|createWriteStream|writeFileSync|appendFileSync)\b/);
+    expect(source).not.toMatch(/initTelemetry|@opentelemetry|@credalent\/observability\/init/);
+  });
+
   // SAFETY: mutation check: opened the worker's database (`createDb(env.DATABASE_URL)`) before the run -> this test failed
   it('Scenario: Nothing is stored or sent onward (no DATABASE_URL, no storage)', async () => {
     const { code, lines } = await replay('noura-al-ketbi-personal-block', {
@@ -122,7 +147,7 @@ describe('Feature: Per-step CV counts, counts only', () => {
     it('An answer that fails the parseCv schema: refused (schema), with the model answer counted', async () => {
       const text = golden('noura-al-ketbi-personal-block').sources[0]?.text ?? '';
       const { lines } = await run(text, JSON.stringify({ skills: [], workHistory: [], statements: 'not a list' }));
-      expect(lines[1]).toMatch(/^CV 1 · refused \(schema\) · [1-9]\d* tokens$/);
+      expect(lines[1]).toMatch(/^CV 1 · refused \(schema\) · [1-9]\d* tokens · 2 attempts$/);
       expect(measure(lines, 'skills')).toBe('skills            0 | - | - | -');
       expect(measure(lines, 'statements')).toBe('statements        - | - | - | -');
     });

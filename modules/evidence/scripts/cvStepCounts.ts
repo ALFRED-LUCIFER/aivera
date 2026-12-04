@@ -32,6 +32,7 @@ import {
   CV_LIMIT,
   CV_ROLE_LIMIT,
   cvClaims,
+  inSource,
   isSkillMention,
   looksLike,
   nameFromCv,
@@ -41,19 +42,20 @@ import {
 import { createDocumentIntelligence } from '../src/infrastructure/documentIntelligence.ts';
 
 export const STEPS = ['model answer', 'after citation check', 'after restoreSkills', 'stored'] as const;
-type Counts = ParseCvCounts;
-const MEASURES: [keyof Counts, string][] = [
+const MEASURES: [keyof ParseCvCounts, string][] = [
   ['skills', 'skills'],
   ['roles', 'roles'],
   ['dated', 'roles with dates'],
   ['statements', 'statements'],
 ];
-export type Row = { outcome: string; tokens: number; steps: (Counts | null)[] };
+export type Row = { outcome: string; tokens: number; attempts: number; steps: (ParseCvCounts | null)[] };
 export type CountPorts = { analyze: DocumentIntelligencePort['analyze']; provider: AiProvider };
 type CvFile = { data: Buffer; contentType: string };
 
 /** Same cap as `pnpm ai:eval --live` (ADR-006 point 2), per CV; never the workspace budget. */
-const TOKEN_CAP = liveTaskTokenCap['evidence.parseCv'] ?? 0;
+const cap = liveTaskTokenCap['evidence.parseCv'];
+if (cap === undefined) throw new Error('No live token cap for evidence.parseCv in @credalent/ai/evals');
+const TOKEN_CAP: number = cap;
 const WORKSPACE = '0190d4a2-0000-7000-8000-00000c0c0c75'; // a fixed opaque id on the client's spans; nothing is stored
 const CONTENT_TYPES: Record<string, string> = {
   pdf: 'application/pdf',
@@ -72,7 +74,7 @@ function refusal(error: unknown): string {
 
 /** One CV through the worker's steps (cvParse.ts `parseCv`), up to the step it ends at. */
 export async function countCv(file: CvFile, { analyze, provider }: CountPorts): Promise<Row> {
-  const row: Row = { outcome: 'ok', tokens: 0, steps: STEPS.map(() => null) };
+  const row: Row = { outcome: 'ok', tokens: 0, attempts: 0, steps: STEPS.map(() => null) };
   if (!looksLike(file.contentType, file.data)) return { ...row, outcome: 'unreadable' };
   let layout;
   try {
@@ -86,13 +88,17 @@ export async function countCv(file: CvFile, { analyze, provider }: CountPorts): 
   const text = layout.content;
   if (!text.trim()) return { ...row, outcome: 'unreadable' };
   const instructions = detectUnusualContent(text);
-  // No candidate record here, so the CV's name is the only one to redact, as for an unnamed applicant (AIV-P1-090).
+  // No candidate record here, so the CV's name is the only one to redact: every CV is treated as an unnamed applicant's
+  // (AIV-P1-090), where the worker ends only those; a named applicant's CV without a name line would go on there.
   const name = nameFromCv(text);
   if (!name) return { ...row, outcome: 'name not found' };
 
   let spent = 0;
   const ai = createAiClient({
-    provider: parseCvCountingProvider(provider, (counts) => (row.steps[0] = counts)),
+    // The first answer: a retry after a rejection is counted in `attempts`, and its tokens in `tokens`.
+    provider: parseCvCountingProvider(provider, (counts) => {
+      if (++row.attempts === 1) row.steps[0] = counts;
+    }),
     budget: { spentToday: async () => ({ spent, limit: TOKEN_CAP }), add: async (_w, _d, t) => void (spent += t) },
   });
   let extraction: CvExtraction;
@@ -105,20 +111,24 @@ export async function countCv(file: CvFile, { analyze, provider }: CountPorts): 
   } catch (error) {
     return { ...row, tokens: spent, outcome: refusal(error) };
   }
-  const checked: Counts = {
+  const checked = {
     skills: extraction.skills.length,
     roles: extraction.workHistory.length,
     dated: extraction.workHistory.filter((w) => w.dates).length,
     statements: extraction.statements.length,
   };
+  // The skills cvClaims keeps and anchors restoreSkills on: each found in the CV where its citation is.
+  const located = extraction.skills.flatMap((s) =>
+    s.citations.slice(0, 1).flatMap((c) => inSource(text, s.skill, c.start, c.end) ?? []),
+  );
   const restored = restoreSkills(
     text,
-    extraction.skills.map((s) => s.skill),
+    located.map((s) => s.value),
   ).length;
   const { claims } = cvClaims(extraction, layout, instructions);
   const roles = claims.filter((c) => c.limit === CV_ROLE_LIMIT);
   row.steps[1] = checked;
-  row.steps[2] = { ...checked, skills: (checked.skills ?? 0) + restored };
+  row.steps[2] = { ...checked, skills: located.length + restored };
   row.steps[3] = {
     skills: claims.filter(isSkillMention).length,
     roles: roles.length,
@@ -130,14 +140,14 @@ export async function countCv(file: CvFile, { analyze, provider }: CountPorts): 
   return { ...row, tokens: spent };
 }
 
-const cell = (counts: Counts | null, key: keyof Counts) => String(counts?.[key] ?? '-');
+const cell = (counts: ParseCvCounts | null, key: keyof ParseCvCounts) => String(counts?.[key] ?? '-');
 
-/** The rows as text: "CV n" labels and counts only. */
+/** The rows as text: "CV n" labels and counts only. "model answer" is the first attempt's. */
 function format(rows: Row[]): string[] {
   return [
     `${PARSE_CV_VERSION} · model ${modelOf('evidence.parseCv')} · ${STEPS.join(' | ')}`,
     ...rows.flatMap((row, i) => [
-      `CV ${i + 1} · ${row.outcome} · ${row.tokens} tokens`,
+      `CV ${i + 1} · ${row.outcome} · ${row.tokens} tokens${row.attempts > 1 ? ` · ${row.attempts} attempts` : ''}`,
       ...MEASURES.map(([key, label]) => `  ${label.padEnd(17)} ${row.steps.map((s) => cell(s, key)).join(' | ')}`),
     ]),
   ];
@@ -161,9 +171,17 @@ export async function cvStepCounts(input: {
     return 1;
   }
   const ports = input.ports();
+  let files: CvFile[];
+  try {
+    files = await input.readFolder(input.folder);
+  } catch {
+    // A file system error names the path or a file, which can be a person's name: never printed.
+    write('cv:counts could not read the folder or one of its files.');
+    return 1;
+  }
   const rows: Row[] = [];
   // One at a time: a CV's tokens are its own, and a run stays within one CV's cap per file.
-  for (const file of await input.readFolder(input.folder)) rows.push(await countCv(file, ports));
+  for (const file of files) rows.push(await countCv(file, ports));
   for (const line of format(rows)) write(line);
   return 0;
 }
