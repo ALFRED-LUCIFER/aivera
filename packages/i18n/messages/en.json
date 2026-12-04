@@ -499,6 +499,23 @@
       "failed": "Sign-in did not finish. Try again."
     }
   },
+  "oauthConsent": {
+    "title": "Allow {client} to use Credalent as you?",
+    "lead": "{client} acts with your account and your roles, only in workspaces where an admin has turned it on.",
+    "canTitle": "{client} can",
+    "can": {
+      "read": "Read your jobs, rankings and evidence summaries, with the evidence each score cites",
+      "act": "Draft a job, request missing evidence and schedule interviews, each only after you confirm its preview"
+    },
+    "cannotTitle": "{client} cannot",
+    "cannot": {
+      "private": "Receive candidates' contact details, CV files or interview notes",
+      "decide": "Reject a candidate or record a hiring decision: those stay in Credalent"
+    },
+    "region": "What {client} receives is handled under its own terms, outside the UAE.",
+    "allow": "Allow",
+    "cancel": "Cancel"
+  },
   "access": {
     "forbiddenTitle": "No access",
     "forbidden": "You do not have access to this. Ask your workspace admin.",

@@ -68,7 +68,8 @@ export function securityHeaders(phase: string): Header[] {
     "connect-src 'self' https://*.blob.core.windows.net",
     "object-src 'none'",
     "base-uri 'self'",
-    `form-action 'self' https://*.ciamlogin.com https://accounts.google.com${dev ? ' http://localhost:*' : ''}`,
+    // The OAuth consent returns to ChatGPT's and Claude's callbacks (AIV-P1-224); the stand-in client only in dev.
+    `form-action 'self' https://*.ciamlogin.com https://accounts.google.com https://chatgpt.com https://claude.ai${dev ? ' http://localhost:* https://client.credalent.example' : ''}`,
     "frame-ancestors 'none'",
   ].join('; ');
   return [

@@ -8,8 +8,8 @@ export const DESK = '/app';
 const PROBE = 'http://credalent.invalid';
 
 /**
- * Same-origin paths in the recruiter app, the operator console (`/app`, `/ops` and below, AIV-P2-035) or an invitation
- * link (`/invite`, AIV-P1-003) only: anything
+ * Same-origin paths in the recruiter app, the operator console (`/app`, `/ops` and below, AIV-P2-035), an invitation
+ * link (`/invite`, AIV-P1-003) or the OAuth consent page (`/oauth/consent`, AIV-P1-224) only: anything
  * else (another origin, `//host`, `/\host`, a scheme, another part of the site, a non-string) becomes the desk. The URL
  * parser decides the origin; the normalised path is checked again because removing dot segments (`/app/..//host`) can
  * leave the recruiter app or the origin.
@@ -18,7 +18,7 @@ export function safeNext(value: unknown): string {
   if (typeof value !== 'string' || !value.startsWith('/')) return DESK;
   const url = URL.parse(value, PROBE);
   const path = url?.origin === PROBE ? `${url.pathname}${url.search}${url.hash}` : DESK;
-  return /^\/(?:app|ops|invite)(?:[/?#]|$)/.test(path) ? path : DESK;
+  return /^\/(?:app|ops|invite|oauth\/consent)(?:[/?#]|$)/.test(path) ? path : DESK;
 }
 
 /**
