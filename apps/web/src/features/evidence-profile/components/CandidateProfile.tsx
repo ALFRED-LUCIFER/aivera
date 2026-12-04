@@ -97,6 +97,8 @@ export function CandidateProfile({
   actions,
   rename,
   resolve,
+  target,
+  onTargetClosed,
   banner,
   children,
   history,
@@ -115,6 +117,10 @@ export function CandidateProfile({
   rename?: NameView | undefined;
   /** "Resolve" on an "Also submitted by another applicant" note (AIV-P1-133); the server shows notes only to those who may. */
   resolve?: DuplicateView | undefined;
+  /** The element id the address's #fragment names: the competency that holds it is opened (AIV-P1-257). */
+  target?: string | undefined;
+  /** The competency holding `target` was closed by hand (AIV-P1-257): the page drops the fragment. */
+  onTargetClosed?: (() => void) | undefined;
   /** The primary action's preview and its success message, from the feature that owns the action. */
   banner?: ReactNode;
   /** "Interview questions"; absent when the candidate has no result on the approved rubric. */
@@ -259,7 +265,13 @@ export function CandidateProfile({
         )}
         {view.needs.length > 0 && <AgainstNeed rows={view.needs} />}
         {(view.competencies.length > 0 || view.notes.length > 0) && (
-          <EvidenceCards cards={view.competencies} notes={view.notes} resolve={resolve} />
+          <EvidenceCards
+            cards={view.competencies}
+            notes={view.notes}
+            resolve={resolve}
+            target={target}
+            onTargetClosed={onTargetClosed}
+          />
         )}
         {view.listedProfiles.length > 0 && (
           <ListedProfiles claims={view.listedProfiles} onRequestEvidence={actions?.requestEvidence ?? null} />

@@ -37,6 +37,22 @@ const rowOf = (name: string) => {
   return row;
 };
 
+// AIV-P1-257 "A needed-level row says 'Not inspected yet' only when nothing was inspected".
+const QA = (inspected: boolean[]): NeedRow[] =>
+  rows([
+    ['Test automation frameworks', 0, 4, 4],
+    ['API and contract testing', 0, 0, 3],
+    ['CI pipeline ownership', 1, 1, 3],
+    ['Performance testing', 0, 2, 3],
+  ]).map((row, i) => ({ ...row, inspected: inspected[i] ?? true }));
+const chipOf = (name: string) => rowOf(name).firstElementChild?.lastElementChild as HTMLElement;
+/** What must not change with the wording: the count, every bar's text and the footnote. */
+const read = () => ({
+  heading: screen.getByRole('heading', { level: 3 }).textContent,
+  bars: screen.getAllByRole('img').map((img) => img.getAttribute('aria-label')),
+  footnote: screen.getByText(/^Solid is proven/).textContent,
+});
+
 describe('Feature: Against what the job needs', () => {
   it.each([
     ['LLM systems in production', 'Proven 5 of 5 · job needs 4', 'Above the needed level'],
@@ -95,6 +111,31 @@ describe('Feature: Against what the job needs', () => {
     expect(screen.getAllByRole('img')).toHaveLength(1);
     expect(screen.queryByText('Proven by evidence')).toBeNull();
     expect(screen.queryByText(/proven shape/)).toBeNull();
+  });
+
+  // SAFETY: mutation check: `row.inspected === false ?` -> `row.proven === 0 ?` (the label applied whenever proven is
+  // 0) -> the "Performance testing" row failed (a work sample at level 0 read "Not inspected yet · claimed")
+  it.each([
+    ['Test automation frameworks', 'Not inspected yet · claimed', 'text-text-2'],
+    ['API and contract testing', 'Not inspected yet', 'text-text-2'],
+    ['CI pipeline ownership', '2 short', 'text-warn-text'],
+    ['Performance testing', '3 short, partly claimed', 'text-warn-text'],
+  ])('Scenario Outline: %s reads "%s", with an icon and its tone', (name, verdict, tone) => {
+    show(QA([false, false, true, true]));
+    const chip = chipOf(name);
+    expect(chip.textContent).toBe(verdict);
+    expect(chip.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(chip.className.split(' ')).toContain(tone);
+  });
+
+  it('Scenario: The counts do not change: 0 of 4, the bars and the footnote read as with "N short"', () => {
+    show(QA([true, true, true, true]));
+    const before = read();
+    cleanup();
+    show(QA([false, false, true, true]));
+    expect(read()).toEqual(before);
+    expect(before.heading).toBe('At the needed level on 0 of 4 competencies');
+    expect(before.footnote).toContain('1 of the 4 gaps would close if their claims hold.');
   });
 
   it('says how many gaps would close when only some claims reach the need', () => {

@@ -14,7 +14,7 @@ import { receiveConfirmed } from '../confirmedBatch.ts';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
-import { expectAccessible, themes } from './gallery.ts';
+import { expectAccessible, openCard, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-165 §8, §11 and §12, steps of J2 and J3: from one candidate's evidence profile the recruiter moves through the
@@ -231,7 +231,7 @@ for (const theme of themes) {
       );
 
       // Scenario: Calm evidence cards. A claim is called a claim, in neutral ink, and each card states its limit once.
-      const claim = page.getByRole('article', { name: /^Retrieval and evaluation/ });
+      const claim = await openCard(page, 'Retrieval and evaluation');
       await expect(claim.getByText('Supporting', { exact: true })).toBeVisible();
       await expect(claim.getByText('Claim, not yet shown in work', { exact: true })).toHaveCount(1);
       await expect(claim.getByText(/^Limit:/)).toHaveCount(1);

@@ -196,7 +196,14 @@ export const sample = {
   // The ranking's "At the needed level": a count of the scoring guide's competencies (AIV-P1-034).
   meetsNeed: { level: 4, of: 6, label: '4 of 6' },
   scoreStates: { open: 'Open claims', closed: 'No open claims', compact: 'Compact, in a table cell' },
-  needNames: ['Cost and reliability', 'Retrieval and evaluation', 'Arabic NLP', 'Production ML'],
+  needNames: [
+    'Cost and reliability',
+    'Retrieval and evaluation',
+    'Arabic NLP',
+    'Production ML',
+    'Test automation frameworks',
+    'API and contract testing',
+  ],
   markLabel: 'cited evidence',
   competency: { retrieval: 'Retrieval and evaluation', arabic: 'Arabic NLP' },
   table: {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { intlConfig } from '@credalent/i18n';
 import { IntlProvider } from '@credalent/i18n/react';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DuplicateNote, DuplicateView } from '../domain/duplicates.ts';
@@ -48,7 +48,13 @@ const view = (over: Partial<DuplicateView> = {}): DuplicateView => ({
   onConfirm: vi.fn(),
   ...over,
 });
-const draw = (v: DuplicateView) =>
+/** Opens every collapsed competency (AIV-P1-257), as a recruiter would. */
+const openAll = () => {
+  // `hidden`: an open dialog hides the page behind it from the accessibility tree.
+  for (const toggle of screen.getAllByRole('button', { name: /^Show the evidence for /, hidden: true }))
+    fireEvent.click(toggle);
+};
+const draw = (v: DuplicateView) => {
   render(
     <IntlProvider {...intl}>
       <EvidenceCards
@@ -58,6 +64,8 @@ const draw = (v: DuplicateView) =>
       />
     </IntlProvider>,
   );
+  openAll();
+};
 
 describe('EvidenceCards: a flagged source cited on two competencies', () => {
   // SAFETY: mutation check: each note mounted its own Dialog with open={view.flagId === flagId} -> this test failed (2 dialogs)
@@ -84,13 +92,17 @@ const role = (highlighted: boolean): EvidenceCard => ({
   items: [{ id: 'r1', excerpt: 'Test Automation Lead', date: 'Mar 2022 – Present', highlighted, own: null }],
   sources: [{ key: 's1', kind: 'text', text: 'CV, page 1' }],
 });
-const drawRole = (highlighted: boolean) =>
+const drawRole = (highlighted: boolean) => {
   render(
     <IntlProvider {...intl}>
       <EvidenceCards cards={[role(highlighted)]} notes={[]} />
     </IntlProvider>,
   );
+  openAll();
+};
 describe('EvidenceCards: a CV role with its dates', () => {
+  // SAFETY: mutation check: `highlighted ?` -> `true ?` in `cited` (the check removed inside the opened card) -> this
+  // test failed (the claim was highlighted after opening)
   it('reads "Test Automation Lead · Mar 2022 – Present" with the CV page; a claim is not highlighted', () => {
     drawRole(false);
     const row = screen.getByText(/Test Automation Lead/).closest('li');
@@ -111,5 +123,95 @@ describe('EvidenceCards: a CV role with its dates', () => {
       expect.stringContaining('Test Automation Lead'),
       expect.stringContaining('Mar 2022 – Present'),
     ]);
+  });
+});
+
+// AIV-P1-257: each competency is collapsed to its name, weight and state until its name is pressed.
+const uncited: EvidenceCard = {
+  ...card('c3', 'API and contract testing'),
+  lead: null,
+  items: [],
+  sources: [],
+  limits: [],
+  duplicates: [],
+};
+const fold = (target?: string, onTargetClosed?: () => void) => (
+  <IntlProvider {...intl}>
+    <EvidenceCards
+      cards={[card('c1', 'Retrieval and evaluation'), uncited]}
+      notes={[]}
+      target={target}
+      onTargetClosed={onTargetClosed}
+    />
+  </IntlProvider>
+);
+describe('EvidenceCards: collapsed per competency', () => {
+  it('Scenario: Each competency is collapsed, showing its name, weight and state; nothing cited says so', () => {
+    render(fold());
+    const closed = within(screen.getByRole('article', { name: 'Retrieval and evaluation' }));
+    expect(closed.getByRole('heading', { level: 3 }).textContent).toBe('Retrieval and evaluation · weight 50%');
+    expect(closed.getByText('Medium')).toBeTruthy();
+    expect(closed.getByText('Sent by the candidate')).toBeTruthy();
+    expect(screen.queryByText(/harness measured recall/)).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Sources' })).toBeNull();
+    expect(screen.queryByText(/^Limit:/)).toBeNull();
+    const empty = within(screen.getByRole('article', { name: 'API and contract testing' }));
+    expect(empty.getByText('No evidence is cited for this competency yet.')).toBeTruthy();
+    // Nothing to open, so no toggle.
+    expect(empty.queryByRole('button')).toBeNull();
+  });
+
+  it.each(['{Enter}', ' '])(
+    'Scenario: Opening a competency with the keyboard (%j) and closing it again',
+    async (key) => {
+      render(fold());
+      const toggle = screen.getByRole('button', { name: 'Show the evidence for Retrieval and evaluation' });
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      toggle.focus();
+      await userEvent.keyboard(key);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(toggle.getAttribute('aria-label')).toBe('Hide the evidence for Retrieval and evaluation');
+      expect(screen.getByText(/harness measured recall/).closest('mark')).not.toBeNull();
+      expect(screen.getByRole('list', { name: 'Sources' })).toBeTruthy();
+      expect(screen.getByText(/^Limit:/).parentElement?.textContent).toBe(
+        'Limit: Shows the write-up, not who did the work.',
+      );
+      await userEvent.keyboard(key);
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByText(/harness measured recall/)).toBeNull();
+      expect(document.activeElement).toBe(toggle);
+    },
+  );
+
+  it.each([
+    ['a cited item', 'evidence-i1'],
+    ['the competency', 'competency-c1'],
+  ])('Scenario: A link to %s opens its competency, and its name still closes it', (_, target) => {
+    const { rerender } = render(fold());
+    expect(screen.queryByText(/harness measured recall/)).toBeNull();
+    rerender(fold(target));
+    const item = screen.getByText(/harness measured recall/).closest('li');
+    expect(item?.id).toBe('evidence-i1');
+    // Focusable, so the link can move focus to it.
+    expect(item?.getAttribute('tabindex')).toBe('-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the evidence for Retrieval and evaluation' }));
+    expect(screen.queryByText(/harness measured recall/)).toBeNull();
+  });
+
+  it('closing the competency a link opened tells the page, so the same link opens it again; any other close does not', () => {
+    const closed = vi.fn();
+    const { rerender } = render(fold('evidence-i1', closed));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the evidence for Retrieval and evaluation' }));
+    expect(closed).toHaveBeenCalledTimes(1);
+    // The page dropped the fragment; the same link names it again.
+    rerender(fold('', closed));
+    rerender(fold('evidence-i1', closed));
+    expect(screen.getByText(/harness measured recall/)).toBeTruthy();
+    cleanup();
+    closed.mockClear();
+    render(fold(undefined, closed));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the evidence for Retrieval and evaluation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the evidence for Retrieval and evaluation' }));
+    expect(closed).not.toHaveBeenCalled();
   });
 });

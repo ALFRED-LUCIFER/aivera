@@ -1,16 +1,38 @@
 import type { CompetencyResult } from '@credalent/assessment';
+import type { EvidenceItemView } from '@credalent/evidence';
 
 // "Against what the job needs" (AIV-P1-044): each competency's proven and claimed level against the level the job
 // needs. Pure. The verdict of one row ("Above the needed level", "1 short, claimed") is the shared NeedVsProvenBar's
 // (@credalent/ui); this file shapes the rows and counts them.
 
-export type NeedRow = { competencyId: string; name: string; proven: number; claimed: number; needed: number };
+export type NeedRow = {
+  competencyId: string;
+  name: string;
+  proven: number;
+  claimed: number;
+  needed: number;
+  /**
+   * Whether any work was looked at for the competency (AIV-P1-257): something backs the proven level, or an item
+   * linked to it is more than the candidate's word, whether or not the result cites it (work shown at level 0 and a
+   * contradicted item are cited nowhere). False reads "Not inspected yet" on the profile, never "N short". Absent where
+   * the evidence was not read (the decision pack), which keeps today's wording.
+   */
+  inspected?: boolean;
+};
+
+/** Provenances that are only the candidate's word, as the evidence module holds them (its `UNPROVEN`). */
+const WORD_ONLY: readonly EvidenceItemView['provenance'][] = ['claim', 'awaiting-defence'];
 
 /**
  * One row per competency of the stored assessment, heaviest first (the order of "Competency by competency"). `names`
- * are the approved rubric's competency names by id; a competency it does not name gets no row.
+ * are the approved rubric's competency names by id; a competency it does not name gets no row. `evidence` is the
+ * candidate's items, whose provenance decides `inspected`; the decision pack passes none, so its rows carry none.
  */
-export const needRows = (results: readonly CompetencyResult[], names: ReadonlyMap<string, string>): NeedRow[] =>
+export const needRows = (
+  results: readonly CompetencyResult[],
+  names: ReadonlyMap<string, string>,
+  evidence?: readonly Pick<EvidenceItemView, 'provenance' | 'competencies'>[],
+): NeedRow[] =>
   results
     .toSorted((a, b) => b.weightPercent - a.weightPercent)
     .flatMap((r) => {
@@ -23,6 +45,18 @@ export const needRows = (results: readonly CompetencyResult[], names: ReadonlyMa
             proven: r.proven.level,
             claimed: r.claimedLevel,
             needed: r.levelNeeded,
+            // SAFETY: only a row with nothing but the candidate's word is "not inspected". Work that was looked at
+            // stays a shortfall even when the result cites it nowhere: an item linked at level 0, or a contradicted
+            // one, is in neither `proven.itemIds` nor `claimItemIds` (AGENTS.md 1.6).
+            ...(evidence && {
+              inspected:
+                r.proven.itemIds.length > 0 ||
+                evidence.some(
+                  (i) =>
+                    !WORD_ONLY.includes(i.provenance) &&
+                    i.competencies.some((link) => link.competencyId === r.competencyId),
+                ),
+            }),
           };
     });
 

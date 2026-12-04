@@ -147,6 +147,50 @@ const renderNeed = (proven: number, claimed: number, needed: number) =>
     <NeedVsProvenBar {...needLabels} name="Cost and reliability" proven={proven} claimed={claimed} needed={needed} />,
   );
 
+// AIV-P1-257: the caller passes `notInspectedLabel` only for a row nothing was inspected for.
+const notInspectedLabel = (claimed: boolean) => `Not inspected yet${claimed ? ' · claimed' : ''}`;
+const renderOpen = (proven: number, claimed: number, needed: number) =>
+  render(<NeedVsProvenBar {...needLabels} {...{ proven, claimed, needed, notInspectedLabel }} name="Arabic NLP" />);
+describe('NeedVsProvenBar: "Not inspected yet"', () => {
+  it.each([
+    [0, 4, 4, 'Not inspected yet · claimed'],
+    [0, 2, 3, 'Not inspected yet · claimed'],
+    [0, 0, 3, 'Not inspected yet'],
+  ])(
+    'proven %i, claimed %i, needed %i reads "%s" in the neutral tone, with an icon',
+    (proven, claimed, needed, label) => {
+      const { container } = renderOpen(proven, claimed, needed);
+      const chip = screen.getByText(label);
+      expect(chip.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+      expect(classesOf(chip)).toContain('text-text-2');
+      expect(container.innerHTML).not.toMatch(/-warn-|-ok-/);
+      // The bar is unchanged: its name still states proven, claimed and needed.
+      expect(
+        screen.getByRole('img', { name: `Proven ${proven} of 5, claimed ${claimed}, the job needs ${needed}` }),
+      ).toBeTruthy();
+    },
+  );
+
+  // SAFETY: mutation check: `&& proven === 0` removed -> the proven 1 row failed (inspected work read "Not inspected yet")
+  it.each([
+    [1, 1, 3, '2 short', 'warn'],
+    [3, 3, 3, 'Meets the need', 'ok'],
+    [4, 4, 3, 'Above the need', 'ok'],
+  ])(
+    'proven %i, claimed %i, needed %i keeps "%s" even with the label passed',
+    (proven, claimed, needed, label, tone) => {
+      renderOpen(proven, claimed, needed);
+      expect(classesOf(screen.getByText(label))).toContain(`text-${tone}-text`);
+      expect(screen.queryByText(/Not inspected/)).toBeNull();
+    },
+  );
+
+  it('without the label a proven 0 row reads "N short" as before (the decision pack)', () => {
+    renderNeed(0, 4, 4);
+    expect(classesOf(screen.getByText('4 short, claimed'))).toContain('text-warn-text');
+  });
+});
+
 describe('Scenario Outline: Need versus proven', () => {
   // SAFETY: mutation check: short < 0 -> short <= 0 -> the "Meets the need" row failed
   // SAFETY: mutation check: claimed >= needed -> claimed > needed -> the proven 1, claimed 2, needed 2 row failed
