@@ -2,6 +2,7 @@ import type { Tx } from '@credalent/db';
 import type { EvidenceItemView, Strength } from '@credalent/evidence';
 import { ForbiddenError, type Action, type JobResource, type WorkspaceContext } from '@credalent/workspaces';
 import { assess, type Assessment, type Confidence, type EvidenceLink, type RubricInput } from '../domain/assess.ts';
+import { claimsBand, type ClaimsBand } from '../domain/claimsBand.ts';
 import { citedLead, type CitedLead } from '../domain/explain.ts';
 import { cellStrength } from '../domain/matrix.ts';
 import { scoreHistory, type HistoryStep, type ScoreEntry } from '../domain/history.ts';
@@ -63,6 +64,11 @@ export type RankingRow = {
   gaps: string[];
   /** What the row's one-line reason cites (`citedLead`, AIV-P1-165 §9); null when the result cites nothing. */
   cited: CitedLead | null;
+  /**
+   * With a backed score of 0, the tied band of the "up to" score the row is listed in (AIV-P1-244); null when the backed
+   * score is above 0. `rank` stays positional; the page shows the band's first position for every row in it.
+   */
+  band: ClaimsBand | null;
   assessedAt: Date;
 };
 
@@ -282,11 +288,14 @@ export async function recordAssessment(
 
 /**
  * The job's ranking from its results (oldest first): each candidate's latest on `versionId`, by backed score, then
- * upper bound, then who was assessed first for the job. A candidate with no result on `versionId` is not ranked yet.
+ * upper bound, then who was assessed first for the job. Candidates with a backed score of 0 come after, by tied band of
+ * the upper bound (`claimsBand`, AIV-P1-244), then who was assessed first: an exact order between them claims more than
+ * a second reading of the CV repeats. A candidate with no result on `versionId` is not ranked yet.
  */
 export function rank(results: readonly StoredAssessment[], versionId: string): RankingRow[] {
   // shortcut: "earliest application" is read as the candidate's first assessment for the job, because intake's
-  // application dates are not this module's; take them through a port if the pilot shows the two orders differ.
+  // application dates are not this module's; this also orders the claims-only bands. Take them through a port if the
+  // pilot shows the two orders differ.
   const first = new Map<string, number>();
   const latest = new Map<string, StoredAssessment>();
   for (const r of results) {
@@ -294,11 +303,15 @@ export function rank(results: readonly StoredAssessment[], versionId: string): R
     if (r.rubricVersionId === versionId) latest.set(r.candidateId, r);
   }
   const firstOf = (r: StoredAssessment) => first.get(r.candidateId) ?? 0;
+  const bandOf = (r: StoredAssessment) => (r.backedScore > 0 ? null : claimsBand(r.upperBound, r.competencyCount));
+  // SAFETY: the backed score orders first, so a claim never lifts anyone above backed work (AGENTS.md 1.6).
+  const byBound = (a: StoredAssessment, b: StoredAssessment) =>
+    a.backedScore > 0 ? b.upperBound - a.upperBound : (bandOf(b)?.from ?? 0) - (bandOf(a)?.from ?? 0);
   return [...latest.values()]
     .toSorted(
       (a, b) =>
         b.backedScore - a.backedScore ||
-        b.upperBound - a.upperBound ||
+        byBound(a, b) ||
         firstOf(a) - firstOf(b) ||
         a.candidateId.localeCompare(b.candidateId),
     )
@@ -313,6 +326,7 @@ export function rank(results: readonly StoredAssessment[], versionId: string): R
       missingCritical: r.missingCritical,
       gaps: selectGaps(r).map((gap) => gap.competencyId),
       cited: citedLead(r),
+      band: bandOf(r),
       assessedAt: r.assessedAt,
     }));
 }

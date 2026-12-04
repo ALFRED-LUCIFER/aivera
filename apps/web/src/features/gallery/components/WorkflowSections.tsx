@@ -15,7 +15,7 @@ import {
   type DataTableColumn,
   type DataTableSort,
 } from '@credalent/ui';
-import { sample, type SampleRow } from '../domain/sample.ts';
+import { groupedRows, sample, type SampleRow } from '../domain/sample.ts';
 import { useScoreLabels } from './EvidenceSections.tsx';
 import { Section, State } from './Section.tsx';
 
@@ -91,6 +91,13 @@ export function WorkflowSections(c: WorkflowProps) {
               allLabel: tb.selectAll,
               rowLabel: (row) => `${tb.select} ${row.name}`,
             }}
+          />
+        </State>
+        <State title={tb.states.grouped}>
+          <DataTable
+            {...table}
+            rows={groupedRows}
+            group={{ key: (row) => (row.backed === 0 ? 'claims' : null), heading: () => tb.group }}
           />
         </State>
         <State title={tb.states.empty}>

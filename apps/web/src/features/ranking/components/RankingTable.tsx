@@ -102,6 +102,11 @@ import { StageLine } from './StageLine.tsx';
 // - admins and recruiters see a row's duplicates under the name (AIV-P1-018; deviations in DuplicateActions.tsx).
 // - admins and recruiters get a secondary "Re-assess" under a scored row's score (AIV-P1-201, owner request 30 Nov 2026),
 //   which the artboard does not draw; the row keeps its score and says it is being assessed again.
+// - candidates whose evidence score is 0 are grouped under "Claims only · up to N–M" band headings, share the band's #
+//   and are listed in application order (AIV-P1-160 option A, AIV-P1-244); a line under the intro states the band
+//   width and its basis, "Observed". The artboard draws a strictly ordered list. The band header row has no artboard
+//   style: it takes the table header's subtle surface and the meta size, semibold, in ink; the rule line moves the table
+//   about 3 lines down.
 
 export type RankingTableView =
   | { status: 'loading' }
@@ -114,6 +119,8 @@ export type RankingTableView =
       total: number;
       /** The rule that really ordered the rows: 'claims' when every backed score is 0 (AIV-P1-165 §9). */
       orderBasis: 'backed' | 'claims' | 'none';
+      /** A claims-only row's band, for the rule line and its width (AIV-P1-244); null when no backed score is 0. */
+      claimsBand: CandidateScore['band'];
       /** Rows matching the filters and how many of them are assessed: "5 of 6 assessed" (AIV-P1-165 §7). */
       matching: number;
       assessed: number;
@@ -222,8 +229,17 @@ export function RankingTable({
         </p>
       )}
       <p className="max-w-[72ch] text-body text-text-2">
-        {t(ready?.orderBasis === 'claims' ? 'allZero.order' : 'intro')}
+        {ready?.orderBasis === 'claims' && ready.claimsBand
+          ? t('allZero.order', { width: ready.claimsBand.width })
+          : t('intro')}
       </p>
+      {ready?.claimsBand && (
+        // Inline, not flex: a flex row puts the marker alone on a line above this long rule.
+        <p className="max-w-[72ch] text-meta leading-6 text-text-2">
+          <ValueBasis basis="observed" label={t('observed')} />{' '}
+          {t('bands.rule', { width: ready.claimsBand.width, date: ready.claimsBand.measured })}
+        </p>
+      )}
       {ready?.awaitingRubric && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-border bg-surface-subtle px-3.5 py-3 text-body text-text">
           <span className="font-semibold">{t('awaitingRubric')}</span>
@@ -323,6 +339,11 @@ export function RankingTable({
         columns={columns}
         rows={ready?.rows ?? []}
         getRowId={(row) => row.id}
+        // Claims-only rows share a tied band of the "up to" score (AIV-P1-244): a row-group header in ink names it.
+        group={{
+          key: (row) => (row.score?.band ? `${row.score.band.from}` : null),
+          heading: (row) => t('bands.heading', { from: row.score?.band?.from ?? 0, to: row.score?.band?.to ?? 0 }),
+        }}
         {...(selection && {
           selection: {
             selectedIds: selection.selectedIds,
