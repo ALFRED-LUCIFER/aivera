@@ -25,6 +25,8 @@ export type HistoryView = (
       to: number;
       /** Why it was assessed again (AIV-P1-172): new evidence, a comparison of sources, a new scoring guide version. */
       cause: 'evidence' | 'contradiction' | 'rubric' | null;
+      /** How many re-assessments in a row that changed nothing this line stands for (AIV-P1-221); 1 otherwise. */
+      count: number;
     }
   | {
       kind: 'interview';
@@ -63,6 +65,7 @@ export function historyView(
           from: step.from,
           to: step.to,
           cause: step.cause,
+          count: step.count,
         }
       : {
           kind: 'interview',
