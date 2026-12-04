@@ -3,6 +3,7 @@ import type { Interview, InterviewStatus } from '@credalent/interviews';
 import type { ApplicationListItem, Stage } from '@credalent/intake';
 import { IN_PROGRESS, type CvView, type RetryTarget } from '@/features/evidence-profile/domain/cvStatus.ts';
 import type { RowDuplicates } from './duplicates.ts';
+import { glanceStatus, type Glance } from './glance.ts';
 import type { BulkActionId } from './selection.ts';
 
 /**
@@ -18,6 +19,8 @@ export type CandidateScore = Omit<RankingRow, 'candidateId' | 'missingCritical' 
    * the result cites nothing or the rubric does not name the competency.
    */
   reason?: { competency: string; itemId: string; level: number; claim: boolean };
+  /** The one status line (AIV-P1-256), from the job's ranking; absent where a list computes none (all jobs). */
+  glance?: Glance;
 };
 
 /**
@@ -182,7 +185,13 @@ export function toCandidateRows(
     const reason = cited && competency && { competency, itemId: cited.itemId, level: cited.level, claim: cited.claim };
     return {
       ...base,
-      score: { ...figures, missing: names(missingCritical), investigate: names(gaps), ...(reason && { reason }) },
+      score: {
+        ...figures,
+        missing: names(missingCritical),
+        investigate: names(gaps),
+        ...(reason && { reason }),
+        glance: glanceStatus(r, ranking),
+      },
     };
   };
   const rows = applicants.map(row);

@@ -122,7 +122,12 @@ async function openRanking(page: Page) {
 /** Opens Sara's profile from the ranking by keyboard and returns its path with the query. */
 async function openSara(page: Page) {
   await openRanking(page);
-  await page.getByRole('table', { name: 'Ranked candidates' }).getByRole('link', { name: 'Sara Al Qahtani' }).focus();
+  const ranked = page.getByRole('table', { name: 'Ranked candidates' });
+  // AIV-P1-256: the same status line as on her Fit card.
+  await expect(
+    ranked.getByRole('row').filter({ hasText: 'Sara Al Qahtani' }).getByText('Inspected work meets the need on 4 of 6'),
+  ).toBeVisible();
+  await ranked.getByRole('link', { name: 'Sara Al Qahtani' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Sara Al Qahtani' })).toBeVisible();
   await expectSharedHeader(page, 'Sara Al Qahtani', 'Candidates');
@@ -158,6 +163,12 @@ for (const theme of themes) {
     await expect(page.getByText('Senior AI Engineer · New', { exact: true })).toBeVisible();
 
     await expect(page.getByRole('heading', { level: 2, name: 'Fit for Senior AI Engineer' })).toBeVisible();
+    // AIV-P1-256: the Fit card opens with the status her ranking row shows: inspected work, so "meets", with an icon.
+    const glance = page.locator('section:has(> #fit)').getByText('Inspected work meets the need on 4 of 6', {
+      exact: true,
+    });
+    await expect(glance).toBeVisible();
+    await expect(glance.locator('svg[aria-hidden="true"]')).toHaveCount(1);
     await expect(page.locator('section:has(> #fit)').getByText('68', { exact: true })).toBeVisible();
     await expect(page.getByText(FIT, { exact: true })).toBeVisible();
     // The bar's text equivalent is the same line.
@@ -203,6 +214,8 @@ for (const theme of themes) {
     // No score and no explanation are shown for a job that assesses nobody yet.
     await expect(page.getByText(/backed by evidence/)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Why they are ranked here' })).toHaveCount(0);
+    // AIV-P1-256 "No status before there is a result".
+    await expect(page.getByText(/nothing inspected yet|Inspected work meets the need/)).toHaveCount(0);
     await expectAccessible(page);
   });
 

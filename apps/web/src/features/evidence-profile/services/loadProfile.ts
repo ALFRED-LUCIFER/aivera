@@ -8,7 +8,9 @@ import { getFiles } from '@/server/files';
 import { getIntake } from '@/server/intake';
 import { getApprovedRubricReads, getJobs } from '@/server/jobs';
 import { getCandidates } from '@/server/people';
+import { glanceStatus } from '@/features/ranking/domain/glance.ts';
 import { inActiveWorkspace } from '@/server/workspace';
+import { cvFacts } from '../domain/cvFacts.ts';
 import { cvView } from '../domain/cvStatus.ts';
 import { duplicateNotes, type DuplicateNote } from '../domain/duplicates.ts';
 import { evidenceCards, sourceNotes, type SourceNoteView } from '../domain/evidenceCards.ts';
@@ -109,7 +111,7 @@ export async function loadProfile(
       uncitedLinkCount,
       listedProfiles: listedProfiles.map((claim) => (seesFiles ? claim : { ...claim, login: null })),
     };
-    const none = { resultId: null, explanation: null, competencies: [], needs: [], notes: [] };
+    const none = { resultId: null, explanation: null, competencies: [], needs: [], notes: [], cvFacts: null };
     const cv = (rubricApproved: boolean) => (status ? cvView(status, { jobId: job, rubricApproved }, seesFiles) : null);
     if (ranking.status === 'awaiting_rubric')
       return { ...base, fit: { status: 'awaiting_rubric' }, ...none, cv: cv(false) };
@@ -140,6 +142,8 @@ export async function loadProfile(
       competencyCount: row.competencyCount,
       ranked: ranking.rows.length,
       openClaims: results.filter((c) => c.claimedLevel > c.proven.level).length,
+      // From the rows `listRanking` authorised above: the same rule and rows as the ranking's own line.
+      glance: glanceStatus(row, ranking.rows),
     };
     return {
       ...base,
@@ -150,6 +154,8 @@ export async function loadProfile(
       competencies: evidenceCards(results, names, evidence, seesFiles && getFiles() !== null, duplicates),
       needs: needRows(results, names),
       notes: seesFiles ? await notesOf(ctx, evidence) : [],
+      // From the evidence already read above; a job-scoped member gets the count, not the CV's lines (AGENTS.md 1.9).
+      cvFacts: cvFacts(evidence, seesFiles),
       cv: null,
     };
   });

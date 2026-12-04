@@ -222,6 +222,13 @@ const withReason = (row: CandidateRow, claim: boolean): CandidateRow =>
       }
     : row;
 
+// AIV-P1-256: one status line under the stage line, the shared StatusBadge (icon, words, colour).
+const withGlance = (
+  row: CandidateRow,
+  glance: NonNullable<NonNullable<CandidateRow['score']>['glance']>,
+): CandidateRow => (row.score ? { ...row, score: { ...row.score, glance } } : row);
+const onPaper = { key: 'onPaper', meets: 0, count: 8, status: 'informational' } as const;
+
 describe('AIV-P1-165 §9: reasons, one cell before scoring, shortcuts and counts that open', () => {
   it('Scenario: Each row gives a one-line cited reason, linking to the evidence item on the profile', () => {
     showRanking([withReason(scoredRow(1, 'Sara Al Qahtani', 68, 84, []), false)]);
@@ -241,6 +248,48 @@ describe('AIV-P1-165 §9: reasons, one cell before scoring, shortcuts and counts
     expect(cell?.textContent).toBe(
       'Maria SantosNewClaim, not yet shown in workNo work inspected yet. Largest claim: Evaluation design, claimed at 4 of 5. A claim counts 0.',
     );
+  });
+
+  // SAFETY: mutation check: `claimShort` used without the claim's own wording ("A claim counts 0." dropped from
+  // `claimLevel`) -> this test failed: under the status the line still calls it a claim (AGENTS.md 1.6).
+  it('Scenario: an "on paper" row shows the status, and its reason line drops the repeated lead', () => {
+    showRanking([withGlance(withReason(scoredRow(1, 'Kristine Dela Cruz', 0, 47, []), true), onPaper)]);
+    const cell = within(bodyRows()[0] as HTMLElement).getAllByRole('cell')[1] as HTMLElement;
+    expect(cell.textContent).toBe(
+      'Kristine Dela CruzNewOn paper only · nothing inspected yetLargest claim: Evaluation design, claimed at 4 of 5. A claim counts 0.',
+    );
+    const status = within(cell).getByText('On paper only · nothing inspected yet');
+    // Never colour alone, never the error or amber status, never highlighted.
+    expect(status.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(status.className).toContain('text-info-text');
+    expect(cell.querySelector('mark')).toBeNull();
+    expect(within(cell).getByRole('link', { name: 'Evaluation design' }).getAttribute('href')).toBe(
+      `/app/candidates/p1?job=${JOB}#evidence-item-7`,
+    );
+  });
+
+  it.each([
+    [
+      { key: 'strongestOnPaper', meets: 0, count: 8, status: 'informational' },
+      'Strongest on paper · nothing inspected yet',
+      'info',
+    ],
+    [
+      { key: 'meetsSome', meets: 1, count: 8, status: 'informational' },
+      'Inspected work meets the need on 1 of 8',
+      'info',
+    ],
+    [{ key: 'meetsAll', meets: 8, count: 8, status: 'supported' }, 'Inspected work meets the need on all 8', 'ok'],
+  ] as const)('Scenario Outline: the status %j reads "%s"', (glance, words, tone) => {
+    showRanking([withGlance(scoredRow(1, 'Hessa Al Mazrouei', 35, 60, []), glance)]);
+    const status = screen.getByText(words);
+    expect(status.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(status.className).toContain(`text-${tone}-text`);
+  });
+
+  it('Scenario: No status before there is a result', () => {
+    showRanking(six);
+    expect(screen.queryByText(/on paper|Inspected work meets/i)).toBeNull();
   });
 
   it('Scenario: Before scoring, one cell: an unscored row says where its CV is and nothing else', () => {

@@ -39,6 +39,7 @@ import {
   type RankingFilters,
 } from '../domain/ranking.ts';
 import { chosenOrDecided, type ChooseView } from '../domain/choose.ts';
+import { saysNothingInspected, type Glance } from '../domain/glance.ts';
 import { packHref, type PackView } from '../domain/pack.ts';
 import { MAX_COMPARE, MIN_COMPARE } from '@/features/compare/domain/compare.ts';
 import { MAX_REQUEST, type CompareState } from '../domain/selection.ts';
@@ -50,6 +51,10 @@ import { StageLine } from './StageLine.tsx';
 
 // AIV-P1-034: the ranked candidates table, from the Candidates artboard (docs/01-design/artboards/Candidates.dc.html).
 // Deviations, each for a later ticket or a rule:
+// - AIV-P1-256 (owner's word, 4 Dec 2026): the candidate cell shows one status line under the stage line (the shared
+//   StatusBadge: icon, words and colour), the same as on the profile's Fit card; the artboard draws none. When it says
+//   "nothing inspected yet", the reason line drops its repeated lead and reads "Largest claim: …, claimed at N of 5. A
+//   claim counts 0.", still called a claim (AGENTS.md 1.6). Never a verdict, the error or the amber status (1.5);
 // - no "Who is ahead, and how sure are we?" proof map chart: AIV-P1-035 (#99);
 // - selection and the bulk bar (AIV-P1-036) use the shared DataTable and BulkActionBar: the bar is its own region above
 //   the table, shown only while rows are selected, not the table card's top strip; the checkbox column has a
@@ -542,7 +547,21 @@ function NameCell({
       <span className="block text-meta text-text-2">
         <StageLine row={row} />
       </span>
-      {jobId && row.score?.reason && <ReasonLine reason={row.score.reason} personId={row.personId} jobId={jobId} />}
+      {/* SAFETY: a status orders attention only: an icon and words, never a verdict or colour alone (AGENTS.md 1.5). */}
+      {row.score?.glance && (
+        <span className="mt-1 block">
+          <StatusBadge
+            status={row.score.glance.status}
+            label={t(`glance.${row.score.glance.key}`, {
+              meets: row.score.glance.meets,
+              count: row.score.glance.count,
+            })}
+          />
+        </span>
+      )}
+      {jobId && row.score?.reason && (
+        <ReasonLine reason={row.score.reason} glance={row.score.glance} personId={row.personId} jobId={jobId} />
+      )}
       {row.duplicates && duplicates && (
         <DuplicateActions rowId={row.id} duplicates={row.duplicates} view={duplicates} />
       )}
@@ -552,24 +571,28 @@ function NameCell({
 
 /**
  * Why the row ranks where it does, in one line citing the evidence item on the profile (AIV-P1-165 §9). A claim is
- * tagged a claim and said to count 0: it never reads as backing (AGENTS.md 1.6).
+ * tagged a claim and said to count 0: it never reads as backing (AGENTS.md 1.6). Under a status that already says
+ * nothing was inspected (AIV-P1-256) the claim's line is short: "Largest claim: …, claimed at N of 5. A claim counts 0."
  */
 function ReasonLine({
   reason,
+  glance,
   personId,
   jobId,
 }: {
   reason: NonNullable<CandidateScore['reason']>;
+  glance: Glance | undefined;
   personId: string;
   jobId: string;
 }) {
   const t = useTranslations();
+  const short = reason.claim && saysNothingInspected(glance);
   return (
     <span className="mt-1 flex max-w-[64ch] flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-text-2">
       {/* Neutral words, as on the profile and in Compare: the amber pill read as a failed check (#677 §10, §11). */}
-      {reason.claim && <span className="font-semibold text-text">{t('evidence.provenance.claim')}</span>}
+      {reason.claim && !short && <span className="font-semibold text-text">{t('evidence.provenance.claim')}</span>}
       <span>
-        {t(reason.claim ? 'ranking.reason.claim' : 'ranking.reason.backed')}{' '}
+        {t(short ? 'ranking.reason.claimShort' : reason.claim ? 'ranking.reason.claim' : 'ranking.reason.backed')}{' '}
         {/* Built from opaque ids, which typed routes cannot check. */}
         <Link
           href={`${profileHref(personId, jobId)}#${evidenceAnchor(reason.itemId)}` as Route}

@@ -1,6 +1,8 @@
 import type { ExplanationStatement, RankingRow } from '@credalent/assessment';
-import type { ListedProfileClaim } from '@credalent/evidence';
+import type { ListedProfile } from '@credalent/evidence';
 import type { Stage } from '@credalent/intake';
+import type { Glance } from '@/features/ranking/domain/glance.ts';
+import type { CvFacts } from './cvFacts.ts';
 import type { CvView } from './cvStatus.ts';
 import type { EvidenceCard, SourceNoteView } from './evidenceCards.ts';
 import type { NeedRow } from './needs.ts';
@@ -32,6 +34,8 @@ export type Fit =
         ranked: number;
         /** Competencies whose claimed level is above the proven one: "if their two open claims hold". */
         openClaims: number;
+        /** The one status line, the same as on the candidate's ranking row (AIV-P1-256). */
+        glance?: Glance;
       });
 
 /** The top of the candidate evidence profile (AIV-P1-043) as the page hands it to the browser: plain data. */
@@ -54,6 +58,11 @@ export type ProfileData = {
   needs: NeedRow[];
   /** "Unusual content in this source" notes on the candidate's sources; admins and recruiters only. */
   notes: SourceNoteView[];
+  /**
+   * What the CV itself says, above the status line (AIV-P1-256): the current position and the statements this job
+   * does not score. Null when not scored or the CV gives none. CV statements, never verified.
+   */
+  cvFacts: CvFacts | null;
   /** Not scored yet: where the CV is, and "Try again" where a person can act (AIV-P1-165 §7, AIV-P1-134). */
   cv: CvView | null;
   /**
@@ -71,5 +80,5 @@ export type ProfileData = {
    * GitHub profiles the CV lists that could not be read (AIV-P1-179): claims, counting zero. The login is shown on
    * this page only (AGENTS.md 1.2), and null for a job-scoped member, who sees summaries, not the CV's details (1.9).
    */
-  listedProfiles: (Omit<ListedProfileClaim, 'login'> & { login: string | null })[];
+  listedProfiles: (Omit<ListedProfile, 'login'> & { login: string | null })[];
 };

@@ -2828,10 +2828,17 @@
     "missingOption": "Missing evidence: {name}",
     "columnsMenu": "Columns",
     "compareTop": "Compare top {count}",
+    "glance": {
+      "strongestOnPaper": "Strongest on paper · nothing inspected yet",
+      "onPaper": "On paper only · nothing inspected yet",
+      "meetsAll": "{count, plural, one {Inspected work meets the need on the one competency} other {Inspected work meets the need on all #}}",
+      "meetsSome": "Inspected work meets the need on {meets} of {count}"
+    },
     "reason": {
       "backed": "Largest part of the evidence score:",
       "backedLevel": ", proven at {level} of 5.",
       "claim": "No work inspected yet. Largest claim:",
+      "claimShort": "Largest claim:",
       "claimLevel": ", claimed at {level} of 5. A claim counts 0."
     },
     "missingCount": "{count, plural, one {# competency} other {# competencies}}",
@@ -2984,9 +2991,19 @@
     "claimLimit": "A claim, not inspected work. It counts zero in the evidence score.",
     "listedProfile": {
       "title": "GitHub profile listed, not readable yet",
+      "pendingTitle": "GitHub profile listed, not read yet",
+      "pendingLimit": "Credalent has not read this profile yet, so none of its work was inspected.",
       "login": "Listed on the CV: github.com/{login}",
       "limit": "Credalent could not read this profile, so none of its work was inspected. A public repository the candidate wrote would show it.",
       "request": "Request evidence for the listed GitHub profile"
+    },
+    "cvFacts": {
+      "current": "Current position on the CV: {role} · {dates}.",
+      "span": "Positions listed run from {from} to {to}.",
+      "spanPresent": "Positions listed run from {from} to the present.",
+      "basis": "From the CV, not verified",
+      "unscored": "{count, plural, one {# CV statement is not scored for this job} other {# CV statements are not scored for this job}}",
+      "unscoredNote": "These lines of the CV are linked to no competency of this job's scoring guide. They change no score."
     },
     "previous": "Previous candidate",
     "next": "Next candidate",

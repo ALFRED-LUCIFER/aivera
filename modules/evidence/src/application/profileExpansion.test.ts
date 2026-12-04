@@ -1,7 +1,12 @@
 import type { Tx } from '@credalent/db';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import { describe, expect, it } from 'vitest';
-import { listedProfileClaims, listedProfileUseCases, type ProfileExpansion } from './profileExpansion.ts';
+import {
+  listedProfileClaims,
+  listedProfiles,
+  listedProfileUseCases,
+  type ProfileExpansion,
+} from './profileExpansion.ts';
 
 // AIV-P1-179: a GitHub profile a CV lists that could not be read is a claim on the profile. Synthetic cast only.
 const W = '0190d4a2-0000-7000-8000-000000000001';
@@ -28,6 +33,20 @@ describe('Feature: A GitHub profile listed on a CV stays visible when it cannot 
   it('expanded and pending expansions are no claim', () => {
     expect(listedProfileClaims([expansion('expanded', 'a-credalent-example')])).toEqual([]);
     expect(listedProfileClaims([expansion('pending', 'b-credalent-example')])).toEqual([]);
+  });
+
+  // AIV-P1-256: the profile page also shows a profile not read yet, so a read that never ran is not silent.
+  it('the profile page lists a pending expansion as "not read yet" and an unreadable one, never an expanded one', () => {
+    expect(
+      listedProfiles([
+        expansion('pending', 'a-credalent-example'),
+        expansion('not_expandable', 'b-credalent-example'),
+        expansion('expanded', 'c-credalent-example'),
+      ]),
+    ).toEqual([
+      { id: 'id-a-credalent-example', login: 'a-credalent-example', status: 'pending' },
+      { id: 'id-b-credalent-example', login: 'b-credalent-example', status: 'not_expandable' },
+    ]);
   });
 
   // SAFETY: mutation check: removed the authorize call from listListedProfiles -> this test failed
