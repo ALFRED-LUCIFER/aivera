@@ -43,6 +43,11 @@ export type DataTableProps<Row> = {
   onSortChange?: (sort: DataTableSort) => void;
   /** Adds the "Select" checkbox column. */
   selection?: DataTableSelection<Row>;
+  /**
+   * Consecutive rows with the same non-null key are one <tbody>, headed by a row-group header naming them (a ranking's
+   * tied band, AIV-P1-244). Rows with a null key are not grouped. The caller orders the rows.
+   */
+  group?: { key: (row: Row) => string | null; heading: (row: Row) => ReactNode };
   /** Shown when there are no rows. */
   emptyMessage: ReactNode;
   loading?: boolean;
@@ -70,6 +75,7 @@ export function DataTable<Row>({
   sort,
   onSortChange,
   selection,
+  group,
   emptyMessage,
   loading = false,
   loadingLabel,
@@ -124,6 +130,8 @@ export function DataTable<Row>({
   };
 
   let body: ReactNode;
+  // Runs of consecutive rows with the same group key (null: not grouped), each its own <tbody>.
+  const runs: { key: string | null; rows: Row[] }[] = [];
   if (error) {
     body = (
       <tr>
@@ -154,7 +162,15 @@ export function DataTable<Row>({
       </tr>
     );
   } else {
-    body = rows.map((row) => {
+    for (const row of rows) {
+      const key = group?.key(row) ?? null;
+      const last = runs.at(-1);
+      if (last?.key === key) last.rows.push(row);
+      else runs.push({ key, rows: [row] });
+    }
+  }
+  const rowsOf = (run: Row[]) =>
+    run.map((row) => {
       const id = getRowId(row);
       return (
         <tr key={id} className="hover:bg-surface-subtle has-checked:bg-surface-subtle">
@@ -176,7 +192,6 @@ export function DataTable<Row>({
         </tr>
       );
     });
-  }
 
   return (
     <div
@@ -239,7 +254,26 @@ export function DataTable<Row>({
               })}
             </tr>
           </thead>
-          <tbody>{body}</tbody>
+          {runs.length === 0 ? (
+            <tbody>{body}</tbody>
+          ) : (
+            runs.map(({ key, rows: run }, i) => (
+              <tbody key={key ?? `rows-${i}`}>
+                {key !== null && group && run[0] !== undefined && (
+                  <tr>
+                    <th
+                      scope="rowgroup"
+                      colSpan={span}
+                      className={cx(cellBase, 'bg-surface-subtle text-start text-meta font-semibold text-text')}
+                    >
+                      {group.heading(run[0])}
+                    </th>
+                  </tr>
+                )}
+                {rowsOf(run)}
+              </tbody>
+            ))
+          )}
         </table>
       </div>
       {footer && (

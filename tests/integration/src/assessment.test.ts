@@ -11,7 +11,7 @@ import { createAudit } from '@credalent/audit/composition';
 import { createDb, withWorkspace, type Db } from '@credalent/db';
 import type { EvidenceContract, RecordEvidenceInput } from '@credalent/evidence';
 import { createEvidence } from '@credalent/evidence/composition';
-import { createJobs } from '@credalent/jobs/composition';
+import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
 import { ForbiddenError, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
 import { sql } from 'drizzle-orm';
@@ -301,6 +301,93 @@ describe('Scenario: An explanation is cached per snapshot and never crosses work
     });
     expect(counts[0]).toBeGreaterThan(0);
     expect(counts[1]).toBe(0);
+  });
+});
+
+describe('Claims-only candidates rank in tied bands (AIV-P1-244)', () => {
+  it('listRanking gives a claims-only row its band of the "up to" score and a backed row none; an interviewer is refused', async () => {
+    const jobs = createJobs(workspaces, audit, () => NOW);
+    // Sorted, as the fixed clock leaves the opaque id to order a band.
+    const [kristine, imran, hessa] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()].toSorted() as [
+      string,
+      string,
+      string,
+    ];
+    const jobId = await as(ALEX, w1, async (ctx) => {
+      const job = await jobs.createJob(ctx, {
+        title: 'QA Automation Engineer',
+        jobType: 'ai_llm_engineering',
+        description: 'QA Automation Engineer, synthetic job for the claims-only bands.',
+        synthetic: true,
+      });
+      // Six competencies: bands of 10 points.
+      const saved = await jobs.saveRubric(ctx, job.id, {
+        successStatement: 'Ships reliable test suites.',
+        competencies: [35, 25, 15, 10, 10, 5].map((weightPercent, i) => ({
+          name: `Competency ${i + 1}`,
+          evidenceExpected: `Evidence of competency ${i + 1}`,
+          weightPercent,
+          levelNeeded: 3,
+          type: 'mandatory' as const,
+          origin: 'from_description' as const,
+        })),
+      });
+      const sent = await jobs.submitRubric(ctx, saved.id);
+      await jobs.approveRubric(ctx, sent.id, sent.revision);
+      const rubric = await createApprovedRubricReads().approvedRubric(ctx.tx, w1, job.id);
+      if (!rubric) throw new Error('The rubric was not approved.');
+      // [candidate, evidence, [competency index, level]]: Kristine claims up to 47, Imran 49; Hessa has checked work.
+      const people = [
+        [
+          kristine,
+          claim,
+          [
+            [0, 5],
+            [2, 4],
+          ],
+        ],
+        [
+          imran,
+          claim,
+          [
+            [0, 5],
+            [3, 5],
+            [5, 4],
+          ],
+        ],
+        [hessa, harness, [[0, 5]]],
+      ] as const;
+      for (const [candidateId, make, levels] of people) {
+        const input = make(RETRIEVAL, 5);
+        const competencies = levels.map(([i, level]) => ({
+          jobId: job.id,
+          competencyId: rubric.competencies[i]?.id ?? '',
+          level,
+        }));
+        await evidence.recordEvidence(ctx, {
+          ...input,
+          candidateId,
+          items: input.items.map((item) => ({ ...item, competencies })),
+        });
+        await assessment.assessCandidate(ctx, {
+          candidateId,
+          jobId: job.id,
+          rubric: { versionId: rubric.id, competencies: rubric.competencies },
+          evidence: await evidence.listEvidenceForCandidate(ctx, candidateId, job.id),
+        });
+      }
+      return job.id;
+    });
+    const ranking = await as(ALEX, w1, (ctx) => assessment.listRanking(ctx, jobId));
+    if (ranking.status !== 'ranked') throw new Error('Not ranked');
+    expect(
+      ranking.rows.map((r) => [r.candidateId, r.backedScore, r.upperBound, r.band && `${r.band.from}–${r.band.to}`]),
+    ).toEqual([
+      [hessa, 35, 35, null],
+      [kristine, 0, 47, '40–49'],
+      [imran, 0, 49, '40–49'],
+    ]);
+    await expect(as(LINA, w1, (ctx) => assessment.listRanking(ctx, jobId))).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
 

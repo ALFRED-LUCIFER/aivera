@@ -2725,7 +2725,11 @@
     "allZero": {
       "tag": "Not verified",
       "banner": "No one has inspected work yet. Ordered by what their CVs claim, which is not verified.",
-      "order": "Ordered by the \"up to\" score, which rests on claims, then by who was assessed first. Every candidate stays in the list."
+      "order": "Ordered by the \"up to\" score, which rests on claims, in bands of {width} points. Every candidate stays in the list."
+    },
+    "bands": {
+      "heading": "Claims only · up to {from}–{to}",
+      "rule": "Candidates with only claims are grouped in bands of {width} points of the \"up to\" score: that is how far the score moved when the same CV was read again (measured {date, date, ::d MMM yyyy}). Within a band, candidates are listed in the order they applied."
     },
     "caption": "Ranked candidates",
     "basis": "Evidence scores and needed levels met are counted from inspected work.",

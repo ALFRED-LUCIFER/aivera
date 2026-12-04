@@ -333,6 +333,36 @@ describe('DataTable structure', () => {
   });
 });
 
+const decade = (r: Application) => (r.backed < 50 ? `${Math.floor(r.backed / 10) * 10}` : null);
+
+describe('Grouped rows (AIV-P1-244)', () => {
+  it('puts each run of rows with one key in its own <tbody>, headed by a row-group header; ungrouped rows have none', () => {
+    render(
+      <DataTable
+        caption="Applications"
+        columns={columns}
+        rows={inbox.toSorted((a, b) => b.backed - a.backed)}
+        getRowId={(r) => r.id}
+        group={{ key: decade, heading: (r) => `Up to ${decade(r)}s` }}
+        emptyMessage=""
+      />,
+    );
+    const bodies = screen.getAllByRole('rowgroup').slice(1);
+    expect(bodies.map((body) => within(body).queryByRole('rowheader')?.textContent ?? null)).toEqual([
+      null,
+      'Up to 40s',
+      'Up to 30s',
+    ]);
+    const header = within(bodies[1] as HTMLElement).getByRole('rowheader');
+    expect([header.getAttribute('scope'), header.getAttribute('colspan')]).toEqual(['rowgroup', '2']);
+    expect(
+      within(bodies[1] as HTMLElement)
+        .getAllByRole('row')
+        .map((row) => row.textContent),
+    ).toEqual(['Up to 40s', 'Anna Schmidt47']);
+  });
+});
+
 describe('Scenario: A table wider than its box can be scrolled by keyboard', () => {
   let width = 1200;
   const resized: (() => void)[] = [];

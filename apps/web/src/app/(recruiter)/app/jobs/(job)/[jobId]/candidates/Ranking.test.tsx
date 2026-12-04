@@ -71,6 +71,7 @@ beforeAll(async () => {
 const JOB = '0190d4a2-0000-7000-9000-000000001031';
 // 22:30 UTC is 15 Nov in Dubai: the workspace time zone decides the day.
 const assessedAt = new Date('2026-11-14T22:30:00.000Z');
+const measured = new Date('2026-12-04T12:00:00.000Z');
 const scoredRow = (n: number, name: string, backed: number, upTo: number, missing: string[]): CandidateRow => ({
   id: `a${n}`,
   personId: `p${n}`,
@@ -85,6 +86,11 @@ const scoredRow = (n: number, name: string, backed: number, upTo: number, missin
     confidence: n === 1 ? 'High' : 'Low',
     missing,
     investigate: missing,
+    // As assessment bands a claims-only row (AIV-P1-244): 10 points wide on a rubric of 6.
+    band:
+      backed === 0
+        ? { from: Math.floor(upTo / 10) * 10, to: Math.floor(upTo / 10) * 10 + 9, width: 10, measured }
+        : null,
     assessedAt,
   },
 });
@@ -138,7 +144,12 @@ const show = (view: RankingTableView) =>
     </IntlProvider>,
   );
 const table = () => screen.getByRole('table', { name: 'Ranked candidates' });
-const bodyRows = () => within(table()).getAllByRole('row').slice(1);
+// A claims-only band's header row (AIV-P1-244) has no cells: it is not a candidate's row.
+const bodyRows = () =>
+  within(table())
+    .getAllByRole('row')
+    .slice(1)
+    .filter((row) => within(row).queryAllByRole('cell').length > 0);
 
 describe('Scenario: The ranking for Senior AI Engineer', () => {
   it('row 1 shows rank, name, stage, "68" with "up to 84 if claims hold" and "4 of 6"; the Columns menu adds the rest', async () => {
@@ -349,10 +360,69 @@ describe('Scenario: When every evidence score is 0, one plain banner says so (AI
     expect(bodyRows().map((row) => names.find((name) => row.textContent?.includes(name)))).toEqual(names);
   });
 
+  it('states the bands in the intro', () => {
+    showRanking([scoredRow(1, 'Daniel Novak', 0, 78, [])]);
+    expect(
+      screen.getByText(
+        'Ordered by the "up to" score, which rests on claims, in bands of 10 points. Every candidate stays in the list.',
+      ),
+    ).toBeTruthy();
+  });
+
   it('shows no banner once anyone has an evidence score', () => {
     showRanking([scoredRow(1, 'Daniel Novak', 55, 78, []), scoredRow(2, 'Priya Nair', 0, 77, [])]);
     expect(screen.queryByText(/^No one has inspected work yet/)).toBeNull();
     expect(screen.getByText(/^Ranked by evidence score/)).toBeTruthy();
+  });
+});
+
+const at = (rank: number, row: CandidateRow): CandidateRow => ({
+  ...row,
+  score: row.score && { ...row.score, rank },
+});
+
+describe('Claims-only candidates in tied bands of the "up to" score (AIV-P1-244)', () => {
+  // As toCandidateRows hands them over: assessment's order, every row of a band on the band's first position.
+  const banded = [
+    scoredRow(1, 'Hessa Al Mazrouei', 72, 85, []),
+    at(2, scoredRow(2, 'Kristine Dela Cruz', 0, 47, [])),
+    at(2, scoredRow(3, 'Noura Al Ketbi', 0, 41, [])),
+    at(2, scoredRow(4, 'Imran Qureshi', 0, 49, [])),
+    scoredRow(5, 'Lukas Schmidt', 0, 12, []),
+  ];
+
+  it("heads each band with one row-group header, gives its rows the band's #, and keeps each score", () => {
+    showRanking(banded);
+    const bodies = within(table()).getAllByRole('rowgroup').slice(1);
+    expect(bodies.map((body) => within(body).queryByRole('rowheader')?.textContent ?? null)).toEqual([
+      null,
+      'Claims only · up to 40–49',
+      'Claims only · up to 10–19',
+    ]);
+    expect(
+      within(bodies[1] as HTMLElement)
+        .getByRole('rowheader')
+        .getAttribute('scope'),
+    ).toBe('rowgroup');
+    const names = ['Hessa Al Mazrouei', 'Kristine Dela Cruz', 'Noura Al Ketbi', 'Imran Qureshi', 'Lukas Schmidt'];
+    const people = bodyRows();
+    expect(people.map((row) => names.find((name) => row.textContent?.includes(name)))).toEqual(names);
+    expect(people.map((row) => within(row).getAllByRole('cell')[0]?.textContent)).toEqual(['1', '2', '2', '2', '5']);
+    expect(people[1]?.textContent).toContain('up to 47 if claims hold');
+  });
+
+  it('states the band width and its basis, "Observed", under the intro', () => {
+    showRanking(banded);
+    const rule = screen.getByText(/^Candidates with only claims are grouped in bands of 10 points/);
+    expect(rule.textContent).toBe(
+      'ObservedCandidates with only claims are grouped in bands of 10 points of the "up to" score: that is how far the score moved when the same CV was read again (measured 4 Dec 2026). Within a band, candidates are listed in the order they applied.',
+    );
+  });
+
+  it('states no band when every backed score is above 0', () => {
+    showRanking([scoredRow(1, 'Hessa Al Mazrouei', 72, 85, [])]);
+    expect(screen.queryByText(/^Candidates with only claims/)).toBeNull();
+    expect(within(table()).queryAllByRole('rowheader')).toHaveLength(0);
   });
 });
 
