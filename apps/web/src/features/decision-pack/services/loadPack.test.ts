@@ -325,6 +325,7 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
       preparedFor: null,
       preparedAt: at,
       note: 'Huda needs a Sunday slot.',
+      decided: null,
       competencies: [
         { competencyId: LLM, name: 'LLM systems in production', weightPercent: 60, needed: 3 },
         { competencyId: COST, name: 'Cost and reliability', weightPercent: 40, needed: 2 },
@@ -343,6 +344,7 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
             { competencyId: COST, name: 'Cost and reliability', proven: 1, claimed: 4, needed: 2 },
           ],
           questions: { status: 'not_suggested' },
+          decision: null,
         },
         {
           candidateId: 'p2',
@@ -358,6 +360,7 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
           // Assessed again since he joined: "Not yet available" in his column.
           levels: null,
           questions: { status: 'not_suggested' },
+          decision: null,
         },
       ],
     });

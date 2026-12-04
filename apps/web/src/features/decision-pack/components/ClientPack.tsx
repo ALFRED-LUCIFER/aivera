@@ -13,16 +13,21 @@ import { PackPreview } from './PackPreview.tsx';
 //   only;
 // - the card headings are the owner's redesign ("Proven by their work", "Still their word: test in the interview"),
 //   not the artboard's "Backed by evidence" and "Still to test in the interview" (AIV-P1-176);
-// - once sent, the choices stay on the page read-only with "Sent on <date>", one submission per link.
+// - once sent, the choices stay on the page read-only with "Sent on <date>", one submission per link;
+// - on a decided pack (AIV-P1-218) there is no reply: the recipient reviews the recorded decisions, so neither the
+//   choices nor "Send decisions to the recruiter" are drawn.
 
 export function ClientPack({
   view,
   share,
   choices,
+  decided,
 }: {
   view: ClientView;
   share: ShareDates;
   choices: ClientChoicesView;
+  /** The pack's decisions are recorded now: review only (AIV-P1-218). */
+  decided: boolean;
 }) {
   const t = useTranslations('clientPack');
   const names = new Map(view.members.map((m) => [m.candidateId, m.name ?? t('unnamed')] as const));
@@ -32,32 +37,38 @@ export function ClientPack({
         preview={view}
         branding={{ name: view.workspace, logoSrc: null, accent: view.accent }}
         share={share}
-        renderChoice={(candidateId, name) => <ClientChoice candidateId={candidateId} name={name} choices={choices} />}
+        renderChoice={(candidateId, name) =>
+          decided ? null : <ClientChoice candidateId={candidateId} name={name} choices={choices} />
+        }
       />
-      <section aria-label={t('send')} className="flex flex-col items-start gap-2">
-        {choices.sentAt ? (
-          <output className="block text-body text-text">
-            {choices.justSent ? t('sent') : t('sentOn', { date: choices.sentAt })}
-          </output>
-        ) : (
-          <>
-            <Button variant="primary" disabled={choices.pending} onClick={choices.onSend}>
-              {choices.pending ? t('sending') : t('send')}
-            </Button>
-            {choices.missing.length > 0 && (
-              <p role="alert" className="text-meta text-err-text">
-                {choices.missing.map((id) => t('choose', { name: names.get(id) ?? t('unnamed') })).join(' ')}
-              </p>
-            )}
-            {choices.error && (
-              <p role="alert" className="text-meta text-err-text">
-                {t(`error.${choices.error}`)}
-              </p>
-            )}
-          </>
-        )}
+      {decided ? (
         <p className="text-meta text-text-2">{t('notContacted')}</p>
-      </section>
+      ) : (
+        <section aria-label={t('send')} className="flex flex-col items-start gap-2">
+          {choices.sentAt ? (
+            <output className="block text-body text-text">
+              {choices.justSent ? t('sent') : t('sentOn', { date: choices.sentAt })}
+            </output>
+          ) : (
+            <>
+              <Button variant="primary" disabled={choices.pending} onClick={choices.onSend}>
+                {choices.pending ? t('sending') : t('send')}
+              </Button>
+              {choices.missing.length > 0 && (
+                <p role="alert" className="text-meta text-err-text">
+                  {choices.missing.map((id) => t('choose', { name: names.get(id) ?? t('unnamed') })).join(' ')}
+                </p>
+              )}
+              {choices.error && (
+                <p role="alert" className="text-meta text-err-text">
+                  {t(`error.${choices.error}`)}
+                </p>
+              )}
+            </>
+          )}
+          <p className="text-meta text-text-2">{t('notContacted')}</p>
+        </section>
+      )}
     </main>
   );
 }

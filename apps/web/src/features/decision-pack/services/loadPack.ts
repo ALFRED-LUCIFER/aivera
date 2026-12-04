@@ -85,19 +85,22 @@ const readPreview = async (
     preparedFor: page.client ?? (owner ? (owner.displayName ?? owner.email) : null),
     preparedAt: page.preparedAt,
     note: page.note,
+    // AIV-P1-218: the decisions travel with the pack, with who recorded them and when; never the reason (audit text).
+    decided: page.decided,
     competencies:
       rubric?.competencies
         .toSorted((a, b) => b.weightPercent - a.weightPercent)
         .map((c) => ({ competencyId: c.id, name: c.name, weightPercent: c.weightPercent, needed: c.levelNeeded })) ??
       null,
     counts: { cvsRead: statuses.filter((s) => s.cv?.status === 'parsed').length, assessed, asOf: new Date() },
-    members: page.members.map(({ candidateId, name, backedScore, upperBound, summary, facts }) => ({
+    members: page.members.map(({ candidateId, name, backedScore, upperBound, summary, facts, decision }) => ({
       candidateId,
       name,
       backedScore,
       upperBound,
       summary,
       facts,
+      decision,
       levels: levels.get(candidateId) ?? null,
       questions: questions.get(candidateId) ?? { status: 'not_suggested' },
     })),

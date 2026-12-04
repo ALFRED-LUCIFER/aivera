@@ -16,18 +16,21 @@ import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
 import { expectAccessible, themes } from './gallery.ts';
-import { approvedWorkspace } from './workspaces.ts';
+import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
 // AIV-P2-013, the J3 step "share with the client": the recruiter previews the client view, shares "Round 2 shortlist:
 // Senior AI Engineer" with "CPO, Payments" after the email preview, then revokes; the client opens the link with no
 // session and sees summaries and sources only. Its own workspace, so nothing another spec reads changes. Serial: the
-// revoke comes after the open.
+// revoke comes after the open. AIV-P1-218: the job's hiring owner is offered first; once the recruiter records the
+// decisions, the pack goes to two people and the link shows the decisions, with no reply form.
 test.describe.configure({ mode: 'serial' });
 
 const NAMES = ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori'];
 const DAY = 86_400_000;
 let recruiter: string;
+let owner: string;
 let creatorUserId: string;
+let memberIds: string[] = [];
 let workspaceId: string;
 let packId: string;
 let packPath: string;
@@ -63,8 +66,13 @@ async function linkMadeAt(at: Date): Promise<string> {
         sql`select view from decisions.pack_share order by shared_at desc limit 1`,
       );
       if (!latest) throw new Error('Nothing was shared yet.');
-      const input = { packId, clientName: 'CPO, Payments', clientEmail: 'cpo.payments@example.com', view: latest.view };
-      return (await decisions.sharePack(ctx, input)).token;
+      const input = {
+        packId,
+        recipients: [{ name: 'CPO, Payments', email: 'cpo.payments@example.com', view: latest.view }],
+      };
+      const [link] = (await decisions.sharePack(ctx, input)).links;
+      if (!link) throw new Error('No link was made.');
+      return link.token;
     });
   } finally {
     await db.$client.end();
@@ -74,18 +82,25 @@ async function linkMadeAt(at: Date): Promise<string> {
 test.beforeAll(async () => {
   const stamp = Date.now();
   recruiter = `alex+share-${stamp}@example.com`;
+  owner = `hassan+share-${stamp}@example.com`;
   const made = await approvedWorkspace(recruiter, `Share ${stamp}`);
   workspaceId = made.workspaceId;
   creatorUserId = made.creatorUserId;
   const db = createDb(databaseUrl, { max: 1 });
   try {
     const { workspaces, jobs, intake, evidence, assessment, decisions } = modules(db);
+    const ownerId = await syntheticUser(db, owner);
     await workspaces.withWorkspace({ userId: made.creatorUserId }, made.workspaceId, async (ctx) => {
+      await ctx.tx.execute(
+        sql`insert into workspaces.member (workspace_id, user_id, role, status)
+          values (${made.workspaceId}, ${ownerId}, 'hiring_owner', 'active')`,
+      );
       const job = await jobs.createJob(ctx, {
         title: 'Senior AI Engineer',
         jobType: 'ai_llm_engineering',
         description: 'Senior AI Engineer, synthetic e2e job for sharing with a client.',
         synthetic: true,
+        hiringOwnerUserId: ownerId,
       });
       const saved = await jobs.saveRubric(ctx, job.id, {
         successStatement: 'Ships reliable AI features.',
@@ -153,6 +168,7 @@ test.beforeAll(async () => {
         name: 'Round 2 shortlist',
         members,
       }));
+      memberIds = members.map((m) => m.candidateId);
       packPath = `/app/jobs/${job.id}/packs/${packId}`;
     });
   } finally {
@@ -202,18 +218,26 @@ test('Scenario: Preview before sharing: the page the client will see, marked "Pr
   await expect(page.getByText("You see summaries and sources, not candidates' raw files.")).toBeVisible();
 });
 
-test('Scenario: Send the link: the email preview reads "Not sent yet"; Send link queues one email and one audit entry', async ({
+test('Scenarios: The hiring owner is offered first, Send the link: one email and one audit entry per person', async ({
   page,
 }) => {
   await openPack(page);
   const before = await stored();
-  const dialog = page.getByRole('dialog', { name: 'Preview: share with the client' });
+  const dialog = page.getByRole('dialog', { name: 'Preview: share the pack' });
   await expect(async () => {
-    await page.getByRole('button', { name: 'Share with client' }).click();
+    await page.getByRole('button', { name: 'Share pack' }).click();
     await expect(dialog).toBeVisible({ timeout: 500 });
   }).toPass();
-  await dialog.getByRole('textbox', { name: 'Client name' }).fill('CPO, Payments');
-  await dialog.getByRole('textbox', { name: 'Client email' }).fill('cpo.payments@example.com');
+  const ownerName = owner.slice(0, owner.indexOf('@'));
+  const first = dialog.getByRole('group').first();
+  await expect(first).toHaveAccessibleName(`${ownerName}, hiring owner`);
+  await expect(first.getByRole('textbox', { name: 'Email' })).toHaveValue(owner);
+  await expect(dialog.getByText('Nothing changes until you confirm.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Add another person' }).click();
+  const second = dialog.getByRole('group', { name: 'Person 2' });
+  await second.getByRole('textbox', { name: 'Name' }).fill('CPO, Payments');
+  await second.getByRole('textbox', { name: 'Email' }).fill('cpo.payments@example.com');
+  await expect(dialog.getByText(/^2 people get their own link by email/)).toBeVisible();
   await expect(dialog.getByText('Not sent yet')).toBeVisible();
   await expect(dialog.getByText(/The link works for 14 days/)).toBeVisible();
   for (const theme of themes) {
@@ -225,11 +249,12 @@ test('Scenario: Send the link: the email preview reads "Not sent yet"; Send link
   await dialog.getByRole('button', { name: 'Send link' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/CPO, Payments · shared/)).toBeVisible();
+  await expect(page.getByText(new RegExp(`${ownerName.replace('+', '\\+')} · shared`))).toBeVisible();
   expect(await stored()).toEqual({
-    links: before.links + 1,
-    audited: before.audited + 1,
-    emails: before.emails + 1,
-    messages: before.messages + 1,
+    links: before.links + 2,
+    audited: before.audited + 2,
+    emails: before.emails + 2,
+    messages: before.messages + 2,
     responded: before.responded,
   });
 });
@@ -362,5 +387,81 @@ test('Scenario: Revoke: the next open reads "This link is no longer active."', a
   const client = await context.newPage();
   await client.goto(shareUrl(token));
   await expect(client.getByText('This link is no longer active. Ask your recruiter for a new one.')).toBeVisible();
+  await context.close();
+});
+
+// AIV-P1-218: after the recruiter records the decisions, the pack goes to two people, each by their own link.
+test('Scenarios: Several recipients by keyboard, and the recipient sees the decisions, branded, with no reply form', async ({
+  page,
+  browser,
+}) => {
+  const db = createDb(databaseUrl, { max: 1 });
+  try {
+    const { workspaces, decisions } = modules(db);
+    await workspaces.withWorkspace({ userId: creatorUserId }, workspaceId, (ctx) =>
+      decisions.recordDecisions(ctx, {
+        packId,
+        decisions: memberIds.map((candidateId, i) => ({
+          candidateId,
+          decision: (['advance', 'hold', 'do_not_advance'] as const)[i] ?? 'hold',
+          note: 'Strongest inspected evidence on the weighted competencies',
+        })),
+      }),
+    );
+  } finally {
+    await db.$client.end();
+  }
+  await openPack(page);
+  const before = await stored();
+  const dialog = page.getByRole('dialog', { name: 'Preview: share the pack' });
+  const share = page.getByRole('button', { name: 'Share pack' });
+  await expect(async () => {
+    await share.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible({ timeout: 500 });
+  }).toPass();
+  // Keyboard: to "Add another person", then the new row's fields.
+  const add = dialog.getByRole('button', { name: 'Add another person' });
+  await add.focus();
+  await page.keyboard.press('Enter');
+  const second = dialog.getByRole('group', { name: 'Person 2' });
+  await second.getByRole('textbox', { name: 'Name' }).focus();
+  await page.keyboard.type('Panel lead');
+  await page.keyboard.press('Tab');
+  await expect(second.getByRole('textbox', { name: 'Email' })).toBeFocused();
+  await page.keyboard.type('panel.lead@example.com');
+  for (const theme of themes) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset['theme'] = value;
+    }, theme);
+    await expectAccessible(page);
+  }
+  await dialog.getByRole('button', { name: 'Send link' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(/Panel lead · shared/)).toBeVisible();
+  expect(await stored()).toMatchObject({
+    links: before.links + 2,
+    audited: before.audited + 2,
+    emails: before.emails + 2,
+  });
+
+  // The recipient, signed out: the decisions with their summaries and sources, branded, and nothing to send.
+  const token = await linkMadeAt(new Date());
+  const context = await browser.newContext();
+  const client = await context.newPage();
+  const response = await client.goto(shareUrl(token));
+  const body = (await response?.text()) ?? '';
+  expect(body).not.toMatch(/blob\.core\.windows\.net|[?&]sig=|@example\.com|weighted competencies/);
+  await expect(client.getByText('Powered by Credalent')).toBeVisible();
+  for (const decision of ['Decision: Advance to Round 2', 'Decision: Hold', 'Decision: Do not advance'])
+    await expect(client.getByText(decision)).toBeVisible();
+  await expect(client.getByRole('button', { name: 'Send decisions to the recruiter' })).toHaveCount(0);
+  await expect(client.getByRole('radiogroup')).toHaveCount(0);
+  for (const theme of themes) {
+    await client.evaluate((value) => {
+      document.documentElement.dataset['theme'] = value;
+    }, theme);
+    await expectAccessible(client);
+  }
   await context.close();
 });

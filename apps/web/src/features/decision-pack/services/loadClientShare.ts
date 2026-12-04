@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { z } from 'zod';
 import { getIdentity } from '@/server/auth';
 import { getClientShares, getDecisions } from '@/server/decisions';
+import { getJobs } from '@/server/jobs';
 import { outboundOn } from '@/server/notifications';
 import { publicEntry } from '@/server/publicEntry';
 import { windowLimiter } from '@/server/rateLimit';
@@ -27,6 +28,10 @@ export async function loadClientLinks(packId: string): Promise<ClientLinks | nul
       if (!links) return null;
       const user = await getIdentity().getUser(ctx.userId, ctx);
       const days = (await getWorkspaces().getSettings(ctx)).clientShareLinkDays;
+      // AIV-P1-218: the job's hiring owner is offered as the first recipient.
+      const pack = await getDecisions().getPack(ctx, packId);
+      const ownerId = pack && (await getJobs().getJobHeader(ctx, pack.jobId))?.job.hiringOwnerUserId;
+      const owner = ownerId ? await getIdentity().getUser(ownerId) : null;
       return {
         links,
         days,
@@ -34,6 +39,7 @@ export async function loadClientLinks(packId: string): Promise<ClientLinks | nul
         outbound: outboundOn(),
         sender: user ? (user.displayName ?? user.email) : '',
         workspace: (await getWorkspaces().getWorkspace(ctx))?.name ?? '',
+        hiringOwner: owner ? { name: owner.displayName ?? owner.email, email: owner.email } : null,
       };
     });
     return result?.value ?? null;
@@ -53,6 +59,8 @@ export type ClientShareLoad =
       share: ShareDates;
       /** What the client sent and when (AIV-P2-014); null and empty until then. */
       sent: { respondedAt: Date | null; responses: ClientResponse[] };
+      /** The pack is decided: the recipient reviews, with no reply form (AIV-P1-218). */
+      decided: boolean;
     }
   | { status: 'expired' | 'revoked' | 'unknown' | 'limited' };
 
@@ -73,6 +81,7 @@ export const loadClientShare = publicEntry(
       view: clientViewFrom(opened.view),
       share: { sharedAt: opened.sharedAt, expiresAt: opened.expiresAt },
       sent: { respondedAt: opened.respondedAt, responses: opened.responses },
+      decided: opened.decided,
     };
   },
 );

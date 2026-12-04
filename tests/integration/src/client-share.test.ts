@@ -36,7 +36,7 @@ const HASSAN = '0190d4a2-0000-7000-8000-0000000a55a0'; // hiring owner named on 
 const OMAR = '0190d4a2-0000-7000-8000-00000000a6e0'; // admin, creator of W2
 const NOW = new Date('2026-11-17T08:00:00.000Z');
 const DAY = 86_400_000;
-const CLIENT = { clientName: 'CPO, Payments', clientEmail: 'cpo.payments@example.com' };
+const CPO = { name: 'CPO, Payments', email: 'cpo.payments@example.com' };
 
 let container: StartedPostgreSqlContainer;
 let admin: Db;
@@ -73,8 +73,20 @@ const view = () => ({
   job: 'Senior AI Engineer',
   members: [{ candidateId: sara, name: 'Sara Al Qahtani', backedScore: 68, upperBound: 84 }],
 });
+/** One recipient's link, as most scenarios need. */
 const share = (userId = ZAID, over: Partial<{ view: ClientView }> = {}) =>
-  as(userId, w1, (ctx) => decisions.sharePack(ctx, { packId, ...CLIENT, view: view(), ...over }));
+  as(userId, w1, async (ctx) => {
+    const [link] = (await decisions.sharePack(ctx, { packId, recipients: [{ ...CPO, view: over.view ?? view() }] }))
+      .links;
+    if (!link) throw new Error('No link was made');
+    return link;
+  });
+/** A share with several recipients, each with the same view (AIV-P1-218). */
+const shareWith = (recipients: { name: string; email: string }[], alongside?: () => Promise<void>) =>
+  as(ZAID, w1, (ctx) =>
+    decisions.sharePack(ctx, { packId, recipients: recipients.map((r) => ({ ...r, view: view() })) }, alongside),
+  );
+
 const shareRows = () => admin.execute<Record<string, unknown>>(sql`select * from decisions.pack_share`);
 const packAudits = (action: string) =>
   admin.execute<{ actor_type: string; actor_id: string; note: string | null; after: Record<string, unknown> }>(
@@ -261,7 +273,7 @@ describe('Share with a client', () => {
     const [rows, audits] = [(await shareRows()).length, (await packAudits('pack.shared')).length];
     await expect(
       as(ZAID, w1, (ctx) =>
-        decisions.sharePack(ctx, { packId, ...CLIENT, view: view() }, async () => {
+        decisions.sharePack(ctx, { packId, recipients: [{ ...CPO, view: view() }] }, async () => {
           throw new Error('queue failed');
         }),
       ),
@@ -284,8 +296,11 @@ describe('Share with a client', () => {
     },
   );
 
-  it('only admins and recruiters on the job share or revoke: a hiring owner is refused', async () => {
+  // SAFETY: mutation check: removed authorize(ctx, 'pack.prepare', job) from preparing() -> this test failed (Hassan's link was stored)
+  it('Scenario: Only those who prepare packs may share: a hiring owner is refused (403) and nothing is stored', async () => {
+    const rows = (await shareRows()).length;
     await expect(share(HASSAN)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await shareRows()).toHaveLength(rows);
     const { shareId } = await share();
     await expect(as(HASSAN, w1, (ctx) => decisions.revokeShare(ctx, shareId))).rejects.toBeInstanceOf(ForbiddenError);
   });
@@ -304,6 +319,7 @@ describe('The client opens the link', () => {
       expiresAt: new Date(NOW.getTime() + 14 * DAY),
       respondedAt: null,
       responses: [],
+      decided: false,
     });
     const [row] = await admin.execute<{ last_opened_at: Date }>(
       sql`select last_opened_at from decisions.pack_share where id = ${shareId}`,
@@ -532,5 +548,80 @@ describe('Workspace isolation', () => {
     await expect(
       raw(sql`update decisions.pack_share set expires_at = now() + interval '1 year' where id = ${shareId}`),
     ).rejects.toThrow(/42501/);
+  });
+});
+
+// AIV-P1-218: the decided pack goes to the hiring owner or a group, one expiring link each, all or nothing.
+describe('Share the decided pack with several people', () => {
+  const people = [
+    { name: 'Hassan Barakat', email: 'hassan.barakat@example.com' },
+    CPO,
+    { name: 'Panel lead', email: 'panel.lead@example.com' },
+  ];
+
+  it('Scenario: Several recipients: three rows, three emails and three pack.shared entries with names as notes', async () => {
+    const [rows, audits] = [(await shareRows()).length, (await packAudits('pack.shared')).length];
+    const queued: string[] = [];
+    const { links } = await as(ZAID, w1, (ctx) =>
+      decisions.sharePack(ctx, { packId, recipients: people.map((r) => ({ ...r, view: view() })) }, async (made) => {
+        queued.push(made.clientEmail);
+      }),
+    );
+    expect(links.map((l) => l.clientName)).toEqual(people.map((p) => p.name));
+    expect(new Set(links.map((l) => l.token)).size).toBe(3);
+    expect(links.every((l) => l.expiresAt.getTime() === NOW.getTime() + 14 * DAY)).toBe(true);
+    expect(queued).toEqual(people.map((p) => p.email));
+    expect(await shareRows()).toHaveLength(rows + 3);
+    const entries = (await packAudits('pack.shared')).slice(audits);
+    // One entry per recipient, the same instant: compared in name order.
+    expect(entries.map((e) => [e.actor_id, e.note]).toSorted()).toEqual(people.map((p) => [ZAID, p.name]).toSorted());
+    // No address in any audit note.
+    expect(JSON.stringify(entries)).not.toMatch(/@example\.com/);
+  });
+
+  // SAFETY: mutation check: dropped .refine(hasDuplicateEmail) from shareInputSchema -> this test failed (two links stored)
+  it('Scenario: One bad recipient sends nothing: an invalid or repeated address, or a failure on the third, stores no link or audit entry', async () => {
+    const [rows, audits] = [(await shareRows()).length, (await packAudits('pack.shared')).length];
+    await expect(shareWith([CPO, { name: 'Panel lead', email: 'not-an-address' }])).rejects.toThrow();
+    await expect(shareWith([CPO, { name: 'Again', email: 'CPO.Payments@example.com' }])).rejects.toThrow();
+    let n = 0;
+    await expect(
+      shareWith(people, async () => {
+        if (++n === 3) throw new Error('queue failed');
+      }),
+    ).rejects.toThrow('queue failed');
+    expect([(await shareRows()).length, (await packAudits('pack.shared')).length]).toEqual([rows, audits]);
+  });
+
+  // SAFETY: mutation check: removed the decided check from respond -> this test failed (the reply was taken)
+  it('Scenario: Recipients only review a decided pack: the link says decided, and a reply is refused, storing nothing', async () => {
+    const { packId: decidedPack } = await as(ZAID, w1, (ctx) =>
+      decisions.createPack(ctx, {
+        reason: 'Shortlist for the hiring decision',
+        jobId,
+        name: 'Round 3 shortlist',
+        members: [{ candidateId: sara }],
+      }),
+    );
+    await as(ZAID, w1, (ctx) =>
+      decisions.recordDecisions(ctx, {
+        packId: decidedPack,
+        decisions: [{ candidateId: sara, decision: 'hold', note: 'Waiting on the Round 2 slots.' }],
+      }),
+    );
+    const [link] = (
+      await as(ZAID, w1, (ctx) =>
+        decisions.sharePack(ctx, { packId: decidedPack, recipients: [{ ...CPO, view: view() }] }),
+      )
+    ).links;
+    if (!link) throw new Error('No link was made');
+    expect(await shares.openShare(link.token)).toMatchObject({ status: 'open', decided: true });
+    expect(await shares.respond(link.token, [{ candidateId: sara, choice: 'interview' }])).toEqual({
+      status: 'decided',
+    });
+    const [row] = await admin.execute<{ responded_at: Date | null }>(
+      sql`select responded_at from decisions.pack_share where id = ${link.shareId}`,
+    );
+    expect(row?.responded_at).toBeNull();
   });
 });
