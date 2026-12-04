@@ -429,6 +429,36 @@ describe('sourceText', () => {
   });
 });
 
+describe('AIV-P1-186: a test plan in a repository', () => {
+  const plan = 'docs/test-plan.md:\nRisk: refunds are tested first because they move money.';
+  const spec = "tests/e2e/checkout.spec.ts:\ntest('pays by card', async ({ page }) => {});";
+
+  // SAFETY: mutation check: dropped the documentSpans cap from guardLinks -> this test failed
+  it('Scenario: A test plan alone never reaches Strong, and stays "Sent by the candidate"', () => {
+    const { text, declarationSpans, documentSpans } = sourceText(
+      'checkout-e2e',
+      ['authored 148 of 171 commits', spec],
+      [],
+      [plan],
+    );
+    expect(documentSpans.map((s) => text.slice(s.start, s.end))).toEqual([plan]);
+    const source = repo({ declarationSpans, documentSpans });
+    const quoted = (quote: string) => link({ competencyId: LLM, quote, start: text.indexOf(quote) });
+    const kept = settleProvenance(
+      guard([quoted('refunds are tested first'), quoted("test('pays by card'")], [source]).links,
+      [source],
+      new Set(),
+    );
+    expect(kept.map((l) => [l.excerpt, l.strength, l.provenance])).toEqual([
+      ['refunds are tested first', 'medium', 'submitted'],
+      ["test('pays by card'", 'strong', 'submitted'],
+    ]);
+    // A quote running from a spec into the plan is still capped.
+    const across = text.slice(text.indexOf('{});'), text.indexOf('Risk'));
+    expect(guard([quoted(across)], [source]).links[0]?.strength).toBe('medium');
+  });
+});
+
 describe('Feature: Portal submissions become evidence (AIV-P1-042)', () => {
   // SAFETY: mutation check: removed the `outside_request` guard from guardLinks -> this test failed
   it('Scenario: A submitted dashboard export backs only the competency its ask named', () => {

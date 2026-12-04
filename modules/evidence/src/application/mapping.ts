@@ -32,6 +32,7 @@ import {
   type StoredChange,
 } from '../domain/mapping.ts';
 import { classifyAuthorship, parseRepositoryUrl } from '../domain/repository.ts';
+import { isTestPlan } from '../domain/skill-signals/classify.ts';
 import type { EvidenceItemView, Ports } from './evidence.ts';
 import { type ApprovedRubricPort, authorshipOf, gradeSources, type RepositoryReadStore } from './repositoryRead.ts';
 
@@ -234,6 +235,9 @@ const idOf = (rows: readonly { id: string }[], i: number) => {
   return row.id;
 };
 
+/** A test file's excerpt as the model reads it: its path, then its text (AIV-P1-186). */
+const file = (i: EvidenceItemView) => `${i.excerptSpan}:\n${i.excerpt}`;
+
 /** Another mapping run for the candidate and job is in flight; the request runs again after it (AIV-P2-062). */
 export class MappingBusy extends Error {
   override name = 'MappingBusy';
@@ -287,13 +291,20 @@ export async function mapEvidence(
     const { source } = own[0] as EvidenceItemView;
     const read = source.kind === 'repository' ? await reads.find(workspaceId, sourceId) : null;
     const measured = read && authorshipOf(read.read);
-    // A re-read appends an authorship item and keeps the earlier one as history: only the newest is mapped.
-    const excerpts = (read ? own.slice(-1) : own).map((i) => i.excerpt);
+    // A re-read appends its items and keeps the earlier ones as history: only the newest read's are mapped, its
+    // authorship first, then the test files it read, cited by path (AIV-P1-186).
+    const newest = own.at(-1)?.createdAt.getTime();
+    const recent = read ? own.filter((i) => i.createdAt.getTime() === newest) : own;
+    const files = read ? recent.filter((i) => i.excerptSpan !== null) : [];
     // A recruiter-typed label could carry a name (AGENTS.md 3.12): only a repository's own name goes to the model.
-    const { text, declarationSpans } = sourceText(
+    const { text, declarationSpans, documentSpans } = sourceText(
       source.kind === 'repository' ? source.label : source.kind,
-      excerpts,
+      [
+        ...recent.filter((i) => !files.includes(i)).map((i) => i.excerpt),
+        ...files.filter((i) => !isTestPlan(i.excerptSpan ?? '')).map(file),
+      ],
       grades.filter((g) => g.repositorySourceId === sourceId),
+      files.filter((i) => isTestPlan(i.excerptSpan ?? '')).map(file),
     );
     mapSources.push({
       id: sourceId,
@@ -301,6 +312,7 @@ export async function mapEvidence(
       authorship: measured && classifyAuthorship(measured),
       hasLogin: !!read?.read.githubLogin,
       declarationSpans,
+      documentSpans,
     });
     originSources.push({
       id: sourceId,

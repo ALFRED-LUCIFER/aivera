@@ -176,6 +176,49 @@ export function selectFiles(
   };
 }
 
+/** A test plan or strategy document by its conventional names (AIV-P1-186). */
+const TEST_PLAN = /^(?:docs\/test-(?:plan|strategy)\.md|test_plan\.md|testing\.md)$/i;
+export const isTestPlan = (path: string) => TEST_PLAN.test(path);
+export const MAX_SPEC_SAMPLE = 3;
+
+/** Whether a rubric has a testing competency: one whose named or implied skills include a test tool (AIV-P1-186). */
+export const isTestingRubric = (competencies: readonly { id: string; name: string; evidenceExpected: string }[]) =>
+  targetSkills(competencies).some((t) => TEST_TOOLS.has(canonicalize(t.skill)));
+
+/**
+ * The files read for a testing competency (AIV-P1-186): the shallowest test plan, and up to three spec files of the
+ * repository's only runner (none when `signals` show a second), shallowest first. Never a file under an example,
+ * fixture or similar folder; an oversized file is reported, not read.
+ */
+export function selectTestFiles(
+  listing: readonly { path: string; size?: number | undefined }[],
+  signals: readonly SkillSignal[],
+  maxBytes = MAX_FILE_BYTES,
+): { selected: string[]; oversized: string[] } {
+  const runners = new Set(signals.filter((s) => SPEC_RUNNERS.has(s.skill) && s.kind !== 'readme').map((s) => s.skill));
+  const oversized: string[] = [];
+  const fits = (entry: { path: string; size?: number | undefined }) => {
+    if (entry.size === undefined || entry.size <= maxBytes) return true;
+    oversized.push(entry.path);
+    return false;
+  };
+  const shown = listing
+    .filter(
+      ({ path }) =>
+        !isIgnoredPath(path) &&
+        !segments(path)
+          .slice(0, -1)
+          .some((d) => WEAK_DIRS.test(d) && !TEST_DIRS.test(d)),
+    )
+    .toSorted((a, b) => byDepth(a.path, b.path));
+  const plan = shown.filter((e) => isTestPlan(e.path)).find(fits);
+  const specs: string[] = [];
+  if (runners.size === 1)
+    for (const e of shown)
+      if (specs.length < MAX_SPEC_SAMPLE && SPEC_FILE.test(basename(e.path)) && fits(e)) specs.push(e.path);
+  return { selected: [...(plan ? [plan.path] : []), ...specs], oversized };
+}
+
 // --- Signals --------------------------------------------------------------------------------------------------------
 
 /** Untrusted text made safe to store: control characters out, whitespace collapsed, at most 160 characters. */
