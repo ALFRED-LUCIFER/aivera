@@ -517,6 +517,13 @@
     "allow": "Allow",
     "cancel": "Cancel"
   },
+  "mcp": {
+    "rateLimited": "Too many requests. Try again in a minute.",
+    "failed": "Credalent could not finish this. Try again.",
+    "tools": {
+      "whoami": "Who you are in Credalent: your name, your role and the workspace you are working in."
+    }
+  },
   "access": {
     "forbiddenTitle": "No access",
     "forbidden": "You do not have access to this. Ask your workspace admin.",

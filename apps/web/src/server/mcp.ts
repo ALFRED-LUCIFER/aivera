@@ -1,0 +1,143 @@
+import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
+import { annotateSpan, log, withSpan, type ListedValue } from '@credalent/observability';
+import { ForbiddenError, type Action, type JobResource, type WorkspaceContext } from '@credalent/workspaces';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
+import type { z } from 'zod';
+import { clientOf, type McpClient } from '@/features/mcp/domain/tools';
+import { env } from './env';
+import { getOAuth, oauthServer } from './oauth';
+import { windowLimiter } from './rateLimit';
+import { getWorkspaces } from './workspace';
+
+// The MCP server's bearer-token workspace guard (AIV-P1-226, ADR-021 point 4): the counterpart of `workspaceAction` for
+// ChatGPT and Claude. The token names the user; the workspace is that user's active one, held server-side; every tool
+// call is authorised exactly as the app's actions are, in the workspace's scoped transaction.
+
+type ToolName = ListedValue<'credalent.mcp.tool'>;
+type Caller = { userId: string; client: McpClient };
+type ToolConfig = {
+  description: string;
+  inputSchema: z.ZodObject;
+  outputSchema: z.ZodObject;
+  annotations: ToolAnnotations;
+};
+
+// A class with a private member, so the endpoint takes only tools built by `mcpTool`, never a hand-made object.
+class Tool {
+  readonly name: ToolName;
+  readonly config: Omit<ToolConfig, 'description'>;
+  readonly #call: (caller: Caller, args: unknown) => Promise<CallToolResult>;
+  constructor(
+    name: ToolName,
+    config: Omit<ToolConfig, 'description'>,
+    call: (caller: Caller, args: unknown) => Promise<CallToolResult>,
+  ) {
+    this.name = name;
+    this.config = config;
+    this.#call = call;
+  }
+  call(caller: Caller, args: unknown): Promise<CallToolResult> {
+    return this.#call(caller, args);
+  }
+}
+export type McpTool = Tool;
+
+// 60 tool calls a minute per user; windowLimiter's shortcut applies: per replica, so N replicas allow N times as many.
+const allowCall = windowLimiter(60, 60_000);
+
+const refusal = async (key: 'access.forbidden' | 'mcp.rateLimited' | 'mcp.failed'): Promise<CallToolResult> => ({
+  content: [{ type: 'text', text: (await getTranslations(defaultLocale, defaultTimeZone))(key) }],
+  isError: true,
+});
+
+/**
+ * Declares an MCP tool with its policy, as `workspaceAction` declares a server action: validate the input, open the
+ * caller's active workspace, `authorize(action, resource)`, run `handler`, and return only what `output` names. A
+ * refusal is the tool error "You do not have access to this. Ask your workspace admin." with no record detail. For a
+ * job-scoped tool `resource` loads the job of the stored record through `ctx.tx`, never from the input.
+ */
+export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
+  action: Action,
+  handler: (ctx: WorkspaceContext, input: z.output<I>) => Promise<z.input<O>>,
+  options: {
+    name: ToolName;
+    input: I;
+    output: O;
+    annotations: ToolAnnotations;
+    resource?: (ctx: WorkspaceContext, input: z.output<I>) => Promise<JobResource>;
+  },
+): McpTool {
+  const { name, input, output, annotations, resource } = options;
+  // Tool name, client, outcome and the workspace id only on the span (its duration is the latency); never the arguments
+  // or the result (AGENTS.md 1.2).
+  const call = (caller: Caller, args: unknown): Promise<CallToolResult> =>
+    withSpan(`mcp tool ${name}`, async () => {
+      let outcome: ListedValue<'credalent.mcp.outcome'> = 'error';
+      annotateSpan({ 'credalent.mcp.tool': name, 'credalent.mcp.client': caller.client });
+      try {
+        if (!allowCall(caller.userId, Date.now())) {
+          outcome = 'rate_limited';
+          return await refusal('mcp.rateLimited');
+        }
+        const parsed = input.parse(args);
+        // shortcut: no active workspace is refused until AIV-P1-245 (#907) asks the user which workspace to use
+        const workspaceId = await getWorkspaces().activeWorkspace(caller.userId);
+        if (!workspaceId) throw new ForbiddenError();
+        annotateSpan({ 'workspace.id': workspaceId });
+        const result = await getWorkspaces().withWorkspace({ userId: caller.userId }, workspaceId, async (ctx) => {
+          await getWorkspaces().authorize(ctx, action, await resource?.(ctx, parsed));
+          return output.parse(await handler(ctx, parsed));
+        });
+        outcome = 'ok';
+        return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
+      } catch (error) {
+        if (error instanceof ForbiddenError) {
+          outcome = 'forbidden';
+          return await refusal('access.forbidden');
+        }
+        // The SDK would send the error's message to the chat, and a stack starts with it: the type alone is logged, and
+        // the chat gets a fixed sentence.
+        log.error({ area: 'mcp', 'error.type': error instanceof Error ? error.name : 'unknown' }, 'mcp tool failed');
+        return await refusal('mcp.failed');
+      } finally {
+        annotateSpan({ 'credalent.mcp.outcome': outcome });
+      }
+    });
+  return new Tool(name, { inputSchema: input, outputSchema: output, annotations }, call);
+}
+
+/**
+ * The MCP endpoint over Streamable HTTP, stateless (any replica answers): a missing, expired, revoked or other-audience
+ * bearer token is 401 with the resource's metadata URL (RFC 9728), which starts the host's OAuth flow.
+ */
+export function mcpEndpoint(tools: readonly McpTool[]): (request: Request) => Promise<Response> {
+  return async (request) => {
+    const server = oauthServer();
+    // shortcut: reachable in local and test builds only, until a workspace admin can turn the connector on (AIV-P1-227)
+    if (!server || !['local', 'test'].includes(env().APP_ENV))
+      return Response.json({ error: 'not_found' }, { status: 404 });
+    const token = /^Bearer ([\w.~+/-]+=*)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+    // SAFETY: the token must have been issued for this resource (its audience); findAccessToken refuses any other.
+    const grant = token ? await getOAuth().findAccessToken(token, server.resource) : null;
+    if (!grant)
+      return new Response(null, {
+        status: 401,
+        headers: {
+          'WWW-Authenticate': `Bearer resource_metadata="${server.issuer}/.well-known/oauth-protected-resource/api/mcp"`,
+          'Cache-Control': 'no-store',
+        },
+      });
+    const caller: Caller = { userId: grant.userId, client: clientOf(grant.clientId) };
+    const t = await getTranslations(defaultLocale, defaultTimeZone);
+    const mcp = new McpServer({ name: 'credalent', version: env().COMMIT_SHA });
+    for (const tool of tools)
+      mcp.registerTool(tool.name, { ...tool.config, description: t(`mcp.tools.${tool.name}`) }, (args) =>
+        tool.call(caller, args),
+      );
+    const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
+    await mcp.connect(transport);
+    return transport.handleRequest(request);
+  };
+}

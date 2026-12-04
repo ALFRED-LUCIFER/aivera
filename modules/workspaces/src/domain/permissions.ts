@@ -72,6 +72,8 @@ export const PERMISSIONS = {
   // Asking the assistant and confirming its proposals (AIV-P2-028, AIV-P2-030): the recruiter's drawer. Each read and
   // each confirmed command is also checked by its own module, with the member's job scope.
   'assistant.ask': { scope: 'workspace', roles: ['admin', 'recruiter'] },
+  // Reading one's own name, role and workspace from a connected assistant (AIV-P1-226, the MCP tool `whoami`).
+  'member.self': { reads: true, scope: 'workspace', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
 } as const satisfies Record<string, { scope: 'workspace' | 'job'; roles: readonly Role[]; reads?: true }>;
 
 export type Action = keyof typeof PERMISSIONS;

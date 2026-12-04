@@ -101,6 +101,7 @@ const MATRIX: Record<Action, [string, string, string, string]> = {
   'file.download': ['YYY', 'YYY', '---', '---'],
   // SAFETY: mutation check: added interviewer to assistant.ask -> this matrix failed (AIV-P2-030)
   'assistant.ask': ['YYY', 'YYY', '---', '---'],
+  'member.self': ['YYY', 'YYY', 'YYY', 'YYY'],
 };
 
 describe('authorize: the permission map', () => {
@@ -159,6 +160,7 @@ describe('Scenario: Members of a suspended workspace can read but not start work
     'evidence_request.view',
     'insights.view',
     'file.download',
+    'member.self',
   ];
 
   // SAFETY: mutation check: removed the allowedWhile check from authorize -> this test failed (writes allowed)
