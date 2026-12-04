@@ -60,9 +60,15 @@ describe('citedLead', () => {
   });
 });
 
+// Only the fields factsOf reads (provenance, excerpt, source label and kind); the rest of EvidenceItemView is unused.
 // AIV-P1-146: competency names in the ranking explanation read as the approved rubric writes them.
 const itemView = (id: string, provenance: string, kind: string, label: string) =>
-  ({ id, provenance, excerpt: 'authored 301 of 340 commits', source: { label, kind } }) as unknown as EvidenceItemView;
+  ({
+    id,
+    provenance,
+    excerpt: kind === 'cv' ? 'raised answer accuracy' : 'authored 301 of 340 commits',
+    source: { label, kind },
+  }) as unknown as EvidenceItemView;
 
 // Each name its own equally weighted competency, all claimed or all independently checked.
 const factsFor = (names: string[], provenance: EvidenceLink['provenance']) => {
