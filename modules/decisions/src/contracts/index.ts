@@ -20,6 +20,7 @@ import type {
   ShareInput,
   ShareSummary,
 } from '../application/shares.ts';
+import type { WorkspacePack } from '../application/workspacePacks.ts';
 
 export { PackError } from '../domain/pack.ts';
 export type { Decision, DecisionPack, DecisionValue, Hire, PackMember, PackStatus } from '../domain/pack.ts';
@@ -56,6 +57,7 @@ export type {
   ShareInput,
   ShareSummary,
 } from '../application/shares.ts';
+export type { WorkspacePack } from '../application/workspacePacks.ts';
 
 const packEvent = z.strictObject({ packId: z.uuid(), jobId: z.uuid() });
 
@@ -125,6 +127,13 @@ export interface DecisionsContract {
    * `ForbiddenError` for an interviewer. Throws `PackError('job_not_found')` for a job the context cannot see.
    */
   listPacks(ctx: WorkspaceContext, jobId: string): Promise<PackSummary[]>;
+  /**
+   * Every pack of the workspace the context may read, across jobs, newest first (AIV-P1-219, the Decision packs page):
+   * each with its job id, name, status, member count, when it was prepared and its client links by state. No candidate,
+   * score or decision. `pack.view` per job: admins and recruiters get every job's packs, a hiring owner only those of
+   * the jobs they are granted; `ForbiddenError` for an interviewer.
+   */
+  listWorkspacePacks(ctx: WorkspaceContext): Promise<WorkspacePack[]>;
   /**
    * The pack, its members in order, its decisions and the members' summaries written so far (AIV-P2-011: a member with
    * none is still being prepared; `unavailable` when no usable cited answer came), or null when it does not exist or

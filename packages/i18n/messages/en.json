@@ -2356,6 +2356,33 @@
       "failed": "That did not go through. Try again."
     }
   },
+  "packsList": {
+    "caption": "Decision packs in this workspace",
+    "columns": {
+      "job": "Job",
+      "pack": "Pack",
+      "candidates": "Candidates",
+      "prepared": "Prepared",
+      "shared": "Shared",
+      "decision": "Decision"
+    },
+    "members": "{count, plural, one {# candidate} other {# candidates}}",
+    "prepared": "{date, date, ::d MMM yyyy}",
+    "shared": {
+      "none": "Not shared yet",
+      "active": "Shared with {count}",
+      "inactive": "No active link"
+    },
+    "decision": {
+      "waiting": "Waiting for decisions",
+      "decided": "Decided"
+    },
+    "empty": "No decision packs yet. In a job’s ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
+    "toJobs": "Go to jobs",
+    "loading": "Loading decision packs…",
+    "error": "We could not load decision packs. Try again.",
+    "retry": "Try again"
+  },
   "decisionPack": {
     "title": "{name}: {job}",
     "prepared": "Decision pack · prepared {date, date, ::d MMM yyyy}",
