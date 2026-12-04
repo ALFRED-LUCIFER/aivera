@@ -30,7 +30,7 @@ test('The rubric page offers no send or publish, in reading and in edit mode', a
   await signIn(page, { email: 'alex@example.com' });
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Applied AI Engineer' }).click();
-  await page.getByRole('link', { name: /^Job and scoring guide/ }).click();
+  await page.getByRole('link', { name: /^Scoring guide/ }).click();
   await expect(page).toHaveTitle('Applied AI Engineer: Job and scoring guide · Credalent');
   await expect(page.getByRole('heading', { name: 'Publish on Credalent jobs' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Send to the hiring owner' })).toHaveCount(0);

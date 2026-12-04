@@ -89,24 +89,27 @@ import { StageLine } from './StageLine.tsx';
 //   available" pills (AIV-P1-165 §9);
 // - "Compare top 3" beside the filters opens the comparison of the three highest ranked (AIV-P1-165 §9), a secondary
 //   button: the artboard's primary "Compare 3 selected" is the bulk bar's Compare;
-// - a line under the filters gives the scores' basis, "Observed" (AGENTS.md 1.7), which the artboard does not draw;
+// - one line above the table says how the list is ordered, with the "Observed" value-basis marker (AGENTS.md 1.7), and
+//   the full explanation (the long intro, the band rule and the scores' basis) opens under "How this is ordered", a
+//   native disclosure, closed until opened (AIV-P1-255, owner's word, 4 Dec 2026). The artboard draws the intro as a
+//   paragraph under the title and no basis line;
 // - candidates not yet assessed stay listed after the ranked ones (AGENTS.md 1.5), each saying where its CV is with an
 //   icon and a word ("Reading the CV…", "We could not read this CV. Try again." with a secondary "Try again",
 //   AIV-P1-165 §7 and AIV-P1-134), or "Not yet scored" when nothing is known of a CV; an unnamed applicant shows the
 //   CV's file name; "Assessing N CVs" sits above the table while any CV is read or assessed, and the footer counts
 //   every row ("5 of 6 assessed");
-// - the intro sits under the stages, not under the title: the job header is shared by every job page (AIV-P1-011);
-// - when every assessed candidate's backed score is 0, a "Not verified" banner above the intro says the order rests on
-//   claims, and the intro states that rule (AIV-P1-165 §9; owner decision (a), 28 Nov: claims still count zero): the artboard draws no such state;
+// - that line sits under the stages, not under the title: the job header is shared by every job page (AIV-P1-011);
+// - when every assessed candidate's backed score is 0, the line is the "Not verified" tag and its sentence, saying the
+//   order rests on claims, and the disclosure states that rule (AIV-P1-165 §9, AIV-P1-255; owner decision (a), 28 Nov:
+//   claims still count zero): the artboard draws no such state;
 // - no Credalent assistant panel: the assistant is AIV-P2-028 (#142);
 // - admins and recruiters see a row's duplicates under the name (AIV-P1-018; deviations in DuplicateActions.tsx).
 // - admins and recruiters get a secondary "Re-assess" under a scored row's score (AIV-P1-201, owner request 30 Nov 2026),
 //   which the artboard does not draw; the row keeps its score and says it is being assessed again.
 // - candidates whose evidence score is 0 are grouped under "Claims only · up to N–M" band headings, share the band's #
-//   and are listed in application order (AIV-P1-160 option A, AIV-P1-244); a line under the intro states the band
-//   width and its basis, "Observed". The artboard draws a strictly ordered list. The band header row has no artboard
-//   style: it takes the table header's subtle surface and the meta size, semibold, in ink; the rule line moves the table
-//   about 3 lines down.
+//   and are listed in application order (AIV-P1-160 option A, AIV-P1-244); the band width and its basis, "Observed",
+//   are stated under "How this is ordered" (AIV-P1-255). The artboard draws a strictly ordered list. The band header
+//   row has no artboard style: it takes the table header's subtle surface and the meta size, semibold, in ink.
 
 export type RankingTableView =
   | { status: 'loading' }
@@ -222,24 +225,39 @@ export function RankingTable({
 
   return (
     <div className="flex flex-col gap-4 self-stretch">
-      {ready?.orderBasis === 'claims' && (
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-border bg-surface-subtle px-3.5 py-3 text-body text-text">
-          <StatusBadge status="informational" label={t('allZero.tag')} />
-          <span className="font-semibold">{t('allZero.banner')}</span>
-        </p>
-      )}
-      <p className="max-w-[72ch] text-body text-text-2">
-        {ready?.orderBasis === 'claims' && ready.claimsBand
-          ? t('allZero.order', { width: ready.claimsBand.width })
-          : t('intro')}
-      </p>
-      {ready?.claimsBand && (
-        // Inline, not flex: a flex row puts the marker alone on a line above this long rule.
-        <p className="max-w-[72ch] text-meta leading-6 text-text-2">
-          <ValueBasis basis="observed" label={t('observed')} />{' '}
-          {t('bands.rule', { width: ready.claimsBand.width, date: ready.claimsBand.measured })}
-        </p>
-      )}
+      {/* One line (AIV-P1-255): how the list is ordered and its basis; the detail is one keystroke away. */}
+      <div className="flex flex-wrap items-center gap-x-3 text-body text-text-2">
+        {ready?.orderBasis === 'claims' ? (
+          <>
+            <StatusBadge status="informational" label={t('allZero.tag')} />
+            <span className="font-semibold text-text">{t('allZero.banner')}</span>
+          </>
+        ) : (
+          <span>{t('introShort')}</span>
+        )}
+        <ValueBasis basis="observed" label={t('observed')} />
+        {/* Open, it takes the row under the line; its state is in neither the URL nor browser storage. */}
+        <details className="open:basis-full">
+          <summary className="w-fit cursor-pointer rounded-xs py-2 text-text underline underline-offset-2">
+            {t('howOrdered')}
+          </summary>
+          <div className="flex max-w-[72ch] flex-col gap-2 pb-1 text-meta leading-6">
+            <p>
+              {ready?.orderBasis === 'claims' && ready.claimsBand
+                ? t('allZero.order', { width: ready.claimsBand.width })
+                : t('intro')}
+            </p>
+            {ready?.claimsBand && (
+              // Inline, not flex: a flex row puts the marker alone on a line above this long rule.
+              <p>
+                <ValueBasis basis="observed" label={t('observed')} />{' '}
+                {t('bands.rule', { width: ready.claimsBand.width, date: ready.claimsBand.measured })}
+              </p>
+            )}
+            <p>{t('basis')}</p>
+          </div>
+        </details>
+      </div>
       {ready?.awaitingRubric && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-border bg-surface-subtle px-3.5 py-3 text-body text-text">
           <span className="font-semibold">{t('awaitingRubric')}</span>
@@ -476,10 +494,6 @@ function Toolbar({ view }: { view: Extract<RankingTableView, { status: 'ready' }
           </fieldset>
         </details>
       </div>
-      <p className="flex flex-wrap items-center gap-2 text-meta text-text-2">
-        <ValueBasis basis="observed" label={t('observed')} />
-        {t('basis')}
-      </p>
     </div>
   );
 }

@@ -1802,19 +1802,18 @@
       "interviews": "Interviews",
       "pack": "Decision"
     },
+    "compact": {
+      "rubric": "Scoring guide",
+      "import": "{count, plural, =0 {Candidates} other {Candidates · #}}",
+      "evidence": "{count, plural, =0 {Evidence} other {Evidence · # assessed}}",
+      "candidates": "Ranking",
+      "calibrate": "Calibrate",
+      "interviews": "{count, plural, =0 {Interviews} other {Interviews · # submitted}}",
+      "pack": "Decision"
+    },
     "status": {
-      "approved": "Approved, version {version}",
-      "draft": "Draft, version {version}",
-      "awaiting_approval": "Awaiting approval, version {version}",
-      "returned": "Returned, version {version}",
-      "assessed": "{count, number} assessed",
-      "imported": "{count, number} imported",
-      "ranked": "{count, number} ranked",
-      "topReady": "Top {count, number} ready",
-      "submitted": "{count, plural, one {# scorecard submitted} other {# scorecards submitted}}",
       "afterApproval": "Starts after scoring guide approval",
-      "notStarted": "Not started",
-      "shortlistReady": "Shortlist ready"
+      "notStarted": "Not started"
     },
     "empty": {
       "calibrate": "Not started. Calibration comes once the ranking has candidates to compare. Until then the ranking stands as assessed.",
@@ -2837,6 +2836,8 @@
         "undone": "Merge undone. Both people are separate again."
       }
     },
+    "introShort": "Ranked by evidence score: only inspected work counts. A claim counts 0.",
+    "howOrdered": "How this is ordered",
     "intro": "Ranked by evidence score, out of 100: only work that can be inspected counts. The striped part of each bar is what still rests on claims, things a CV says that no work shows yet. A claim counts 0.",
     "allZero": {
       "tag": "Not verified",

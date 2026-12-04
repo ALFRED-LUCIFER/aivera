@@ -13,7 +13,7 @@ import { receiveConfirmed } from '../confirmedBatch.ts';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
-import { expectAccessible, themes } from './gallery.ts';
+import { expectAccessible, primaryButtons, themes } from './gallery.ts';
 import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
 // AIV-P1-244 (J2 step 3): claims-only candidates rank in tied bands of the "up to" score, 10 points wide on this
@@ -257,11 +257,98 @@ test('Scenarios: Claims-only candidates are grouped in bands of 10, in applicati
   await expect(row(page, 'Kristine Dela Cruz')).toContainText('up to 47 if claims hold');
 });
 
-test('Scenario: The band width states its basis', async ({ page }) => {
+// AIV-P1-255: one line of explanation above the table; the detail is behind "How this is ordered".
+const SHORT = 'Ranked by evidence score: only inspected work counts. A claim counts 0.';
+const INTRO =
+  'Ranked by evidence score, out of 100: only work that can be inspected counts. The striped part of each bar is what still rests on claims, things a CV says that no work shows yet. A claim counts 0.';
+const BASIS = 'Evidence scores and needed levels met are counted from inspected work.';
+const how = (page: Page) => page.locator('summary').filter({ hasText: 'How this is ordered' });
+const stages = (page: Page) => page.getByRole('navigation', { name: 'Stages of this job' }).getByRole('link');
+
+/** Tabs from the last step of the job's step bar to "How this is ordered", as a keyboard user reaches it. */
+async function tabToHow(page: Page) {
+  await stages(page).last().focus();
+  for (let i = 0; i < 10 && !(await how(page).evaluate((el) => el === document.activeElement)); i++)
+    await page.keyboard.press('Tab');
+  await expect(how(page)).toBeFocused();
+}
+
+test('Scenario: The band width states its basis, behind "How this is ordered"', async ({ page }) => {
   await openRanking(page);
-  const rule = page.getByText(RULE);
-  await expect(rule).toBeVisible();
+  // SAFETY (AGENTS.md 1.7): with the disclosure closed the line still carries its value-basis marker; the mutation
+  // check is recorded in apps/web's Ranking.test.tsx.
+  const line = page
+    .locator('div')
+    .filter({ has: page.locator(':scope > details') })
+    .filter({ hasText: SHORT })
+    .last();
+  await expect(line.getByText(SHORT, { exact: true })).toBeVisible();
+  await expect(line.locator(':scope > :not(details)').filter({ hasText: /^Observed$/ })).toBeVisible();
+  // Hessa has backed evidence, so there is no "Not verified" banner.
+  await expect(page.getByText('Not verified', { exact: true })).toHaveCount(0);
+  await expect(page.locator('details').filter({ has: how(page) })).not.toHaveAttribute('open');
+  for (const text of [INTRO, RULE, BASIS]) await expect(page.getByText(text)).toBeHidden();
+  // Tab to it and press Enter: the full intro, the band rule with its own marker, and the scores' basis.
+  await tabToHow(page);
+  expect(await how(page).evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
+  await page.keyboard.press('Enter');
+  for (const text of [INTRO, RULE, BASIS]) await expect(page.getByText(text)).toBeVisible();
   await expect(page.locator('p').filter({ hasText: RULE })).toContainText('Observed');
+  // The basis sentence is there once: the line under the filters is gone.
+  await expect(page.getByText(BASIS)).toHaveCount(1);
+  // The disclosure's state is in neither the address nor browser storage.
+  expect(new URL(page.url()).search).toBe('');
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toMatch(
+    /ordered|disclosure|details/i,
+  );
+});
+
+test('Scenario: Each step is one line with its short label and count, all seven on one row', async ({ page }) => {
+  await openRanking(page);
+  // This job has 8 applicants, all assessed (the ticket's example has 11 and 10; JobHeader.test.tsx draws those).
+  await expect(stages(page)).toHaveText([
+    'Scoring guide Done',
+    'Candidates · 8 Done',
+    'Evidence · 8 assessed Done',
+    '4Ranking Done',
+    'Calibrate Not started',
+    'Interviews Not started',
+    'Decision Not started',
+  ]);
+  // A state is an icon and words, never colour alone: the name ends on the state, and only Ranking is current.
+  for (const [i, name, icon] of [
+    [0, 'Scoring guide Done', 'tick'],
+    [1, 'Candidates · 8 Done', 'tick'],
+    [3, 'Ranking Done', '4'],
+    [4, 'Calibrate Not started', ''],
+  ] as const) {
+    await expect(stages(page).nth(i)).toHaveAccessibleName(name);
+    const mark = stages(page).nth(i).locator('[aria-hidden="true"]').first();
+    await expect(mark.locator('svg')).toHaveCount(icon === 'tick' ? 1 : 0);
+    if (icon !== 'tick') await expect(mark).toHaveText(icon);
+  }
+  await expect(stages(page).and(page.locator('[aria-current="page"]'))).toHaveText('4Ranking Done');
+  // One row at 1280 by 800, each step 40 px tall with room to spare for the ticket's longer counts.
+  const steps = await stages(page).evaluateAll((els) =>
+    els.map((el) => ({ top: el.getBoundingClientRect().top, height: el.getBoundingClientRect().height })),
+  );
+  expect(new Set(steps.map((step) => step.top)).size).toBe(1);
+  expect(steps.every((step) => step.height === 40)).toBe(true);
+  const spare = await stages(page)
+    .last()
+    .evaluate((el) => (el.closest('ol')?.getBoundingClientRect().right ?? 0) - el.getBoundingClientRect().right);
+  // Room left for the ticket's "Candidates · 11" and "Evidence · 10 assessed" (two more digits) and for
+  // "Interviews · 1 submitted" once a scorecard is in.
+  expect(spare).toBeGreaterThan(100);
+  await expect(page.getByRole('navigation', { name: 'Stages of this job' })).not.toContainText(/version/i);
+  await expect(page.getByText('Approved', { exact: true })).toBeVisible();
+});
+
+test('Scenario: Nothing else on the ranking changes', async ({ page }) => {
+  await openRanking(page);
+  await expect(page.getByText(/Ranking orders your attention\. Nobody is rejected automatically\.$/)).toBeVisible();
+  // No primary button was added: the explanation is text and a disclosure.
+  await expect(primaryButtons(page)).toHaveCount(0);
 });
 
 test('Scenario: Nobody is hidden, rejected or advanced by the bands', async ({ page }) => {
@@ -307,6 +394,8 @@ test('Scenario: A job-scoped member outside the job sees no band', async ({ page
   await expect(page.getByText('You do not have access to this. Ask your workspace admin.')).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
   await expect(page.getByRole('rowheader')).toHaveCount(0);
+  // Nor the job's step bar, with its counts (AIV-P1-255).
+  await expect(page.getByRole('navigation', { name: 'Stages of this job' })).toHaveCount(0);
   // The response carries the copy catalogue (which names Hessa and Maria as samples), so it is checked for the others.
   expect(await response?.text()).not.toMatch(
     /Kristine Dela Cruz|Noura Al Ketbi|Imran Qureshi|Lukas Schmidt|Hala Saleh|Paolo Garcia/,
@@ -358,6 +447,22 @@ for (const theme of themes) {
     // A screen reader announces the band as the header of its rows.
     const header = table(page).getByRole('rowheader', { name: 'Claims only · up to 40–49' });
     await expect(header).toHaveAttribute('scope', 'rowgroup');
+    // AIV-P1-255: every step and the disclosure are reached by Tab with a visible focus ring; axe reads the
+    // explanation open.
+    await stages(page).first().focus();
+    for (let i = 0; i < 7; i++) {
+      await expect(stages(page).nth(i)).toBeFocused();
+      expect(
+        await stages(page)
+          .nth(i)
+          .evaluate((el) => getComputedStyle(el).outlineStyle),
+      ).not.toBe('none');
+      if (i < 6) await page.keyboard.press('Tab');
+    }
+    await tabToHow(page);
+    expect(await how(page).evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(BASIS)).toBeVisible();
     await expectAccessible(page);
   });
 }
