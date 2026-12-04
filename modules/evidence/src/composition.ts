@@ -579,9 +579,10 @@ async function rescheduleForBudget<P>(
 /** How long a mapping request waits behind a run in flight for the same candidate and job. */
 const MAPPING_BUSY_DELAY_MS = 60_000;
 
-/** An answer a retry cannot fix, or a text the content filter refuses, is dead-lettered on the first delivery (AIV-P1-089). */
-// shortcut: a mapping the content filter refuses reads "Could not assess. Try again", though a retry is refused the same
-// way; give it a status of its own, as the CV parse has (`refused`), when the pilot shows one.
+/**
+ * An answer a retry cannot fix, or a text the content filter refuses, is dead-lettered on the first delivery (AIV-P1-089);
+ * the refusal is recorded as `refused`, with no retry (AIV-P1-167).
+ */
 const permanent = (error: unknown): error is Error =>
   error instanceof ContentFiltered ||
   error instanceof InvalidCitation ||
@@ -945,12 +946,19 @@ export function createEvidenceMappingHandlers(config: {
               payload,
               now,
             );
-          // Dead-lettered now or on this last delivery: "Could not assess" with "Try again", written in its own
-          // transaction since this one rolls back (AIV-P1-165). It holds no lock the delivery holds: a run that maps
-          // deletes the row as its last write, after which nothing in mapEvidence can throw.
+          // Dead-lettered now or on this last delivery: "Could not assess" with "Try again", or for a content-filter
+          // refusal "Not assessed automatically" with none (AIV-P1-167), written in its own transaction since this one
+          // rolls back (AIV-P1-165). It holds no lock the delivery holds: a run that maps deletes the row as its last
+          // write, after which nothing in mapEvidence can throw.
           if (permanent(error) || (delivery?.last ?? true))
             await withWorkspace(config.db, envelope.workspaceId, (own) =>
-              mappingStore(own).fail(envelope.workspaceId, candidateId, jobId, now()),
+              mappingStore(own).fail(
+                envelope.workspaceId,
+                candidateId,
+                jobId,
+                now(),
+                error instanceof ContentFiltered ? 'refused' : 'failed',
+              ),
             );
           if (permanent(error)) throw new PermanentFailure(error.name);
           throw error;

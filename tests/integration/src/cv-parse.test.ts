@@ -1123,7 +1123,7 @@ describe('An instruction inside the CV', () => {
     );
     expect(view).toEqual({ status: 'refused', notes: [] });
     expect(en.evidence.cvStatus['refused']).toBe(
-      'Not read automatically: this CV contains instructions aimed at the AI. Open the CV and review it yourself.',
+      'Not read automatically: the AI declined to read this CV. Open the CV and review it yourself.',
     );
     expect(items).toEqual([]);
     expect(settled.length).toBeGreaterThan(0);
@@ -1131,7 +1131,7 @@ describe('An instruction inside the CV', () => {
     expect(models.length - requests).toBe(1);
     // She stays on the job's list with that status; nothing about her application changes.
     const [status] = await as(w1, (ctx) => evidence.listCvStatuses(ctx, JOB, [candidateId]));
-    expect(status).toMatchObject({ candidateId, cv: { status: 'refused' }, mappingFailed: false });
+    expect(status).toMatchObject({ candidateId, cv: { status: 'refused' }, mappingFailed: null });
   });
 
   it('Scenario: The recruiter sees the embedded instruction with its excerpt, and nothing else changes', async () => {
