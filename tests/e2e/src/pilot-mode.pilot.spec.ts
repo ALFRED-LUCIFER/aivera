@@ -112,7 +112,7 @@ test('Scenario: The rubric page of a job with a public listing has no "View publ
   await signIn(page, { email: 'employer@example.com' });
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Senior AI Engineer', exact: true }).click();
-  await page.getByRole('link', { name: /^Job and scoring guide/ }).click();
+  await page.getByRole('link', { name: /^Scoring guide/ }).click();
   await expect(page.getByText('Published', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Unpublish' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'View public listing' })).toHaveCount(0);

@@ -151,9 +151,7 @@ test('Scenario: The ranking for Senior AI Engineer', async ({ page }) => {
   const table = await openCandidates(page);
   // The URL carries the job's opaque id only.
   expect(new URL(page.url()).pathname).toMatch(/^\/app\/jobs\/[0-9a-f-]{36}\/candidates$/);
-  await expect(
-    page.getByText(/^Ranked by evidence score, out of 100: only work that can be inspected counts\./),
-  ).toBeVisible();
+  await expect(page.getByText('Ranked by evidence score: only inspected work counts. A claim counts 0.')).toBeVisible();
   // AP, an admin, may choose people for interview (AIV-P1-114), so each row has a selection box.
   await expect(table.getByRole('columnheader')).toHaveText([
     'Select all 7 shown',
@@ -266,6 +264,9 @@ test('Scenario: The ranking is keyboard operable: search, the filters and Column
   // The rows have streamed in: loading.tsx's skeleton is gone, so focus stays where it is put.
   await expect(bodyRows(table)).toHaveCount(7);
   await page.getByRole('navigation', { name: 'Stages of this job' }).getByRole('link').last().focus();
+  // "How this is ordered" (AIV-P1-255) comes first, then the search.
+  await page.keyboard.press('Tab');
+  await expect(page.locator('summary').filter({ hasText: 'How this is ordered' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('searchbox', { name: 'Search candidates' })).toBeFocused();
   await page.keyboard.type('menon');
