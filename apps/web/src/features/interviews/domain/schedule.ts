@@ -1,7 +1,10 @@
+import { MEETING_URL_MAX } from '@credalent/interviews';
 import { z } from 'zod';
 import type { InterviewRow } from './interviews.ts';
+import type { InvitationDraft, InvitationError } from './invitation.ts';
 
-// AIV-P2-007: giving an interview its time and interviewer from the Interviews page. Nobody is contacted.
+// AIV-P2-007: giving an interview its time and interviewer from the Interviews page; the candidate's invitation is a
+// separate, confirmed step (AIV-P2-090).
 
 /** A person the dialog offers as interviewer: their user id and name. */
 export type InterviewerOption = { value: string; label: string };
@@ -12,10 +15,17 @@ export const scheduleSchema = z.strictObject({
   scheduledAt: z.iso.datetime(),
   interviewerUserId: z.uuid(),
   keepClash: z.boolean(),
+  /** The call's link (AIV-P1-197); the interviews module's meetingUrlSchema decides. One past the bound so it refuses. */
+  meetingUrl: z
+    .string()
+    .max(MEETING_URL_MAX + 1)
+    .nullable()
+    .optional(),
 });
 export type ScheduleInput = z.infer<typeof scheduleSchema>;
 
-export type ScheduleError = 'pastTime' | 'noInterviewer' | 'notOnJob' | 'hasDraft' | 'changed' | 'failed';
+export type ScheduleError =
+  'pastTime' | 'noInterviewer' | 'notOnJob' | 'hasDraft' | 'changed' | 'failed' | 'linkRefused';
 export type ScheduleResult =
   | { ok: true }
   | { ok: false; error: ScheduleError }
@@ -67,12 +77,25 @@ export type ScheduleView = {
   timeZone: string;
   interviewerUserId: string;
   onInterviewerChange: (userId: string) => void;
+  /** The optional meeting link (AIV-P1-197). */
+  meetingUrl: string;
+  onMeetingUrlChange: (url: string) => void;
   error: ScheduleError | null;
   /** ISO time of the interviewer's other interview, while the clash warning shows. */
   clashAt: string | null;
   pending: boolean;
   /** Posts the dialog; `keepClash` after the person chose "Keep this time". */
   onSave: (keepClash?: boolean) => Promise<void>;
-  /** A schedule was saved since the page loaded: the success line shows. */
-  done: boolean;
+  /** A schedule saved since the page loaded, with its invitation `sent` or not (`scheduled`): the success line shows. */
+  done: 'scheduled' | 'sent' | null;
+  /** Whether email can be sent here (OUTBOUND): the dialog then offers the candidate's invitation after saving. */
+  canInvite: boolean;
+  /** The candidate's invitation preview, once the time is saved where email can be sent (AIV-P2-090). */
+  invitation: InvitationDraft | null;
+  /** Why the last "Send invitation" sent nothing. */
+  invitationError: InvitationError | null;
+  /** "Send invitation": resolves false when it was refused (shown as `invitationError`). */
+  onSendInvitation: () => Promise<boolean>;
+  /** "Not now": the interview stays scheduled; nothing is sent. */
+  onNotNow: () => void;
 };

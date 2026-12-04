@@ -8,8 +8,8 @@ import { expectAccessible, themes } from './gallery.ts';
 async function openRubric(page: Page) {
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Applied AI Engineer' }).click();
-  await page.getByRole('link', { name: /^Competencies and scoring guide/ }).click();
-  await expect(page).toHaveTitle('Applied AI Engineer: Competencies and scoring guide · Credalent');
+  await page.getByRole('link', { name: /^Job and scoring guide/ }).click();
+  await expect(page).toHaveTitle('Applied AI Engineer: Job and scoring guide · Credalent');
 }
 
 const weight = (page: Page, name: string) => page.getByRole('spinbutton', { name: `Weight for ${name}` });
@@ -21,6 +21,9 @@ test('Scenarios: edit as version 3, weights must total 100, send for approval, r
   page,
   context,
 }) => {
+  // Six scenarios in one journey (it runs once per seeded workspace): on the private repository's 2-CPU runners it ran
+  // past the 30 s test limit near its end (AIV-P5-030), so it gets the triple limit `slow()` gives.
+  test.slow();
   await signIn(page);
   await openRubric(page);
   await page.getByRole('button', { name: 'Edit scoring guide' }).click();
@@ -51,9 +54,7 @@ test('Scenarios: edit as version 3, weights must total 100, send for approval, r
   ]);
   // The table shows the version in force, still 15% for Cost and reliability.
   await expect(page.getByRole('row').filter({ hasText: 'Cost and reliability' })).toContainText('15%');
-  await expect(page.getByRole('link', { name: /^Competencies and scoring guide/ })).toContainText(
-    'Approved, version 2',
-  );
+  await expect(page.getByRole('link', { name: /^Job and scoring guide/ })).toContainText('Approved, version 2');
 
   // One open draft per job: editing again resumes version 3.
   await page.getByRole('button', { name: 'Edit scoring guide' }).click();

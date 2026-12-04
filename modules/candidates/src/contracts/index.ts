@@ -3,8 +3,10 @@ import type { EventDefinition } from '@credalent/db/outbox';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
 import type { DuplicateReport, MergePreview } from '../application/merge.ts';
+import type { AddNoteInput } from '../application/notes.ts';
 import type { CorrectNameInput, FindOrCreatePersonInput, FindOrCreatePersonResult } from '../application/people.ts';
-import type { Person } from '../domain/person.ts';
+import type { Note } from '../domain/note.ts';
+import type { Identifier, Person } from '../domain/person.ts';
 
 export {
   CandidateError,
@@ -16,6 +18,9 @@ export {
 } from '../domain/person.ts';
 export type { CandidateErrorCode, Identifier, IdentifierType, Person } from '../domain/person.ts';
 export type { LikelyReason } from '../domain/duplicates.ts';
+export { NOTE_MAX } from '../domain/note.ts';
+export type { Note } from '../domain/note.ts';
+export type { AddNoteInput } from '../application/notes.ts';
 export type { CorrectNameInput, FindOrCreatePersonInput, FindOrCreatePersonResult } from '../application/people.ts';
 export type { DuplicateReport, MergePreview, PersonMergeSummary } from '../application/merge.ts';
 
@@ -43,6 +48,22 @@ export interface CandidatesContract {
    * Admins and recruiters. Throws `CandidateError` (`invalid_identifier`, `no_identifiers`, `display_name`).
    */
   findOrCreatePerson(ctx: WorkspaceContext, input: FindOrCreatePersonInput): Promise<FindOrCreatePersonResult>;
+  /**
+   * The person holding the identifier (normalised first), followed through merges to the person it is part of now, or
+   * null: the person `findOrCreatePerson` would file an arrival with only this identifier under. Writes nothing.
+   * Admins and recruiters. Throws `CandidateError('invalid_identifier')`.
+   */
+  findPerson(ctx: WorkspaceContext, identifier: Identifier): Promise<Person | null>;
+  /**
+   * A new person whose email is held as contact only, never as an identifier (AIV-P3-008): for an applicant nobody has
+   * verified, so it is never matched to or merged into an existing person and reveals nothing about one. The
+   * likely-duplicate prompt (same contact) leaves the merge to a person. Admins and recruiters. Throws `CandidateError`
+   * (`display_name`, `invalid_identifier`).
+   */
+  createUnverifiedPerson(
+    ctx: WorkspaceContext,
+    input: { displayName: string; email: string; location?: string | null; synthetic: boolean },
+  ): Promise<{ personId: string }>;
   /** The person, or null when the workspace has no such person. Admins and recruiters. */
   getPerson(ctx: WorkspaceContext, personId: string): Promise<Person | null>;
   /** Every person not merged into another, oldest first. Admins and recruiters. */
@@ -86,4 +107,23 @@ export interface CandidatesContract {
    * another workspace's person or one merged into another).
    */
   correctName(ctx: WorkspaceContext, personId: string, input: CorrectNameInput): Promise<void>;
+  /**
+   * Team notes on a candidate for one job (AIV-P1-208): the live ones, newest first. Notes are not evidence: nothing that
+   * scores, ranks, builds a decision pack or calls the AI reads them (architecture-test-enforced). Every notes call is
+   * authorised against the candidate's application on the job: a hiring owner or interviewer not granted the job gets
+   * `ForbiddenError`; an admin or recruiter gets `CandidateError('person_not_found')` when the candidate did not apply to it.
+   */
+  listNotes(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<Note[]>;
+  /**
+   * Adds a note as the member (`candidate.note`: everyone on the job), trimmed, 1 to 2,000 characters
+   * (`CandidateError('note_body')` otherwise, never repeating the text). Audited last as `candidate_note.added` with the
+   * note id and job id, never the text.
+   */
+  addNote(ctx: WorkspaceContext, input: AddNoteInput): Promise<{ noteId: string }>;
+  /**
+   * The author soft-deletes their note: it is no longer listed and its text is cleared. Anyone else gets
+   * `ForbiddenError`; a deleted or unknown note is `CandidateError('note_not_found')`. Audited last as
+   * `candidate_note.deleted`.
+   */
+  deleteNote(ctx: WorkspaceContext, noteId: string): Promise<void>;
 }

@@ -12,6 +12,7 @@ import {
   type EvidenceItem,
   type EvidenceSource,
   type ReferenceRole,
+  type SourceDescription,
 } from '../domain/evidence.ts';
 import type { Comparison, Resolution } from '../domain/corroboration.ts';
 import type { RepositoryVia } from '../domain/repository.ts';
@@ -46,10 +47,11 @@ export type EvidenceStore = {
   /**
    * The candidate's items, oldest first; `jobId` set narrows `competencies` to that job's and leaves out items of any
    * mapping run but the candidate's newest for the job; null keeps every link. `unmapped` keeps only recorded items.
+   * `candidateIds` reads several candidates' items at once (AIV-P1-105).
    */
   list(
     workspaceId: string,
-    filter: { candidateId?: string; itemId?: string; unmapped?: boolean },
+    filter: { candidateId?: string; candidateIds?: readonly string[]; itemId?: string; unmapped?: boolean },
     jobId: string | null,
   ): Promise<EvidenceItemView[]>;
   /**
@@ -60,6 +62,8 @@ export type EvidenceStore = {
   insertFlags(flags: DuplicateFlag[]): Promise<void>;
   /** Flags on either side of which the candidate stands, oldest first. */
   flags(workspaceId: string, candidateId: string): Promise<DuplicateFlag[]>;
+  /** The named sources of the workspace, in no order; an id it does not hold is left out. */
+  describe(workspaceId: string, sourceIds: readonly string[]): Promise<SourceDescription[]>;
   /** Sets the resolution and returns the flag as it was before, or null when the workspace has no such flag. */
   resolveFlag(
     workspaceId: string,
@@ -94,8 +98,17 @@ export type Ports = {
    */
   candidateJob: CandidateJob;
   /** Writes `EvidenceRecorded.v1` to the outbox in `tx`, so it commits only with the evidence. */
-  /** `dedupeKey` defaults to the source id; a re-read of the source passes its own. */
-  publishRecorded(tx: Tx, source: EvidenceSource, itemIds: string[], dedupeKey?: string): Promise<void>;
+  /**
+   * `dedupeKey` defaults to the source id; a re-read of the source passes its own, and a re-read for a newer skill
+   * classifier its `classifierVersion` (AIV-P1-182).
+   */
+  publishRecorded(
+    tx: Tx,
+    source: EvidenceSource,
+    itemIds: string[],
+    dedupeKey?: string,
+    classifierVersion?: number,
+  ): Promise<void>;
   /** Asks the assessment queue to score the comparison's candidate for its job again (AIV-P1-098). */
   publishContradictionResolved(
     tx: Tx,
@@ -206,6 +219,9 @@ export type RecordInterviewSummaryInput = {
    * `scorecard`: the notes of a submitted scorecard (AIV-P2-006), "Interviewer's scorecard, 26 Nov", each item the note
    * for one rated competency. Otherwise a meeting summary.
    */
+  // shortcut: since AIV-P2-097 a meeting summary fills the scorecard draft and nothing records through the summary
+  // branch but tests/integration (evidence-mapping, score-change); make this input scorecard-only and drop the summary
+  // label and INTERVIEW_SUMMARY_LIMIT with the ticket that next touches those tests.
   from?: 'scorecard';
   items: {
     competencyId: string;
@@ -463,6 +479,12 @@ export function evidenceUseCases({
     async listDuplicateFlags(ctx: WorkspaceContext, candidateId: string): Promise<DuplicateFlag[]> {
       await authorize(ctx, 'candidate.view');
       return storeFor(ctx.tx).flags(ctx.workspaceId, candidateId);
+    },
+
+    async describeSources(ctx: WorkspaceContext, sourceIds: readonly string[]): Promise<SourceDescription[]> {
+      // SAFETY: no job named, so a hiring owner or interviewer is refused: the source may be another job's applicant's.
+      await authorize(ctx, 'candidate.view');
+      return sourceIds.length ? storeFor(ctx.tx).describe(ctx.workspaceId, sourceIds) : [];
     },
 
     /** A person's reading of a flag. Changes the flag alone: no score, rank, stage or contact (AGENTS.md 1.5). */

@@ -7,6 +7,7 @@ export type DiffField =
   | 'label'
   | 'evidence'
   | 'starters'
+  | 'codeAnchors'
   | 'order'
   | 'name'
   | 'meaning'
@@ -74,6 +75,10 @@ export function catalogueDiff(published: EditorVersion, draft: EditorVersion): C
       label: j.label.en,
       evidence: j.evidence.en,
       starters: list(j.starterCompetencies),
+      // AIV-P1-190: "Test automation design: 1 a; b. 3 c. 5 d." per anchored starter.
+      codeAnchors: Object.entries(j.codeAnchors)
+        .map(([name, a]) => `${name}: 1 ${a[1].join('; ')}. 3 ${a[3].join('; ')}. 5 ${a[5].join('; ')}.`)
+        .join(' '),
     });
     return change(
       'jobTypes',

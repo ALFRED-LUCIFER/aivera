@@ -79,17 +79,17 @@ test.describe('no draft: the published version', () => {
       page.getByRole('navigation', { name: 'Operations' }).getByRole('link', { name: 'Catalogue' }),
     ).toBeVisible();
     const jobTypes = page.getByRole('table');
-    await expect(page.getByRole('heading', { level: 2, name: 'Job types · version 1' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Job types · version 2' })).toBeVisible();
     await expect(jobTypes.getByRole('rowheader')).toHaveCount(10);
     await expect(jobTypes.getByRole('row').filter({ hasText: 'Software engineering' })).toContainText(
       'Repositories, shipped products, code reviews',
     );
-    await expect(page.getByRole('heading', { level: 2, name: 'Industry packs · version 1' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Industry packs · version 2' })).toBeVisible();
     const summaries = page.locator('main > * details:not(details details) > summary');
     await expect(summaries).toHaveCount(8);
     for (const [i, name] of PACKS.entries()) {
       await expect(summaries.nth(i)).toContainText(name);
-      await expect(summaries.nth(i)).toContainText(/Version 1 · \d+ job types?/);
+      await expect(summaries.nth(i)).toContainText(/Version 2 · \d+ job types?/);
     }
   });
 
@@ -114,7 +114,7 @@ test.describe('no draft: the published version', () => {
 
   test('Scenario Outline: Page states: no draft exists', async ({ page }) => {
     await openCatalogue(page);
-    await expect(page.getByText('Recruiters see version 1. Start a draft to change it.')).toBeVisible();
+    await expect(page.getByText('Recruiters see version 2. Start a draft to change it.')).toBeVisible();
     // Nothing here edits the published version: the one control is "Start a draft".
     await openPaymentsForSoftwareEngineering(page);
     await expect(page.locator('main').locator('button, input, textarea, select, form, [contenteditable]')).toHaveCount(
@@ -127,7 +127,7 @@ test.describe('no draft: the published version', () => {
   test('AIV-P2-051: with no draft, the console home says "No draft"', async ({ page }) => {
     await signIn(page, { email: PIA });
     await page.goto('/ops');
-    await expect(catalogueTile(page)).toContainText('Version 1 live · No draft');
+    await expect(catalogueTile(page)).toContainText('Version 2 live · No draft');
   });
 
   // SAFETY: mutation check: removed `await platformOperator()` from the /ops layout and the catalogue page -> this test failed (200)
@@ -169,7 +169,7 @@ test.describe('the draft', () => {
   test('Scenario: Starting a draft copies the published version', async ({ page }) => {
     await openCatalogue(page);
     await page.getByRole('button', { name: 'Start a draft' }).click();
-    await expect(page.getByText('Draft — not live. Recruiters see version 1.')).toBeVisible();
+    await expect(page.getByText('Draft — not live. Recruiters see version 2.')).toBeVisible();
     const summaries = page.locator('main details > summary');
     await expect(summaries).toHaveCount(8);
     for (const [i, name] of PACKS.entries()) {
@@ -188,10 +188,10 @@ test.describe('the draft', () => {
     await signIn(page, { email: PIA });
     await page.goto('/ops');
     await expect(catalogueTile(page)).toContainText(
-      /Version 1 live · 1 draft waiting · last edited (just now|\d+ minutes? ago)Eval not run/,
+      /Version 2 live · 1 draft waiting · last edited (just now|\d+ minutes? ago)Eval not run/,
     );
     await page.getByRole('link', { name: 'Open the catalogue' }).click();
-    await expect(page.getByText('Draft — not live. Recruiters see version 1.')).toBeVisible();
+    await expect(page.getByText('Draft — not live. Recruiters see version 2.')).toBeVisible();
   });
 
   test('Scenario: Adding a pack and a competency, by keyboard', async ({ page }) => {
@@ -712,7 +712,7 @@ test.describe('the draft eval', () => {
 
 // AIV-P2-049: the publish preview and Discard. Publishing itself changes what every recruiter spec sees, so it runs in
 // its own project on its own database (ops-catalogue-publish.spec.ts); here the draft is previewed, then discarded.
-const preview = (page: Page) => page.getByRole('dialog', { name: 'Publish catalogue version 2' });
+const preview = (page: Page) => page.getByRole('dialog', { name: 'Publish catalogue version 3' });
 
 test.describe('publish preview and discard', () => {
   test('Scenario: The diff is previewed before anything changes, by keyboard', async ({ page }) => {
@@ -736,11 +736,11 @@ test.describe('publish preview and discard', () => {
     // The last run of the eval tests failed: publish stays disabled whatever the reason says.
     await expect(card).toContainText('The last eval run failed. Fix the draft and run it again.');
     await card.getByLabel('Reason').fill('Add insurance pack for the pilot client');
-    await expect(card.getByRole('button', { name: 'Publish version 2' })).toBeDisabled();
+    await expect(card.getByRole('button', { name: 'Publish version 3' })).toBeDisabled();
     await page.keyboard.press('Escape');
     await expect(card).toBeHidden();
     await expect(page.getByRole('button', { name: 'Review and publish' })).toBeFocused();
-    await expect(page.getByText('Draft — not live. Recruiters see version 1.')).toBeVisible();
+    await expect(page.getByText('Draft — not live. Recruiters see version 2.')).toBeVisible();
   });
 
   for (const theme of themes) {
@@ -753,7 +753,7 @@ test.describe('publish preview and discard', () => {
       await expectAccessible(page);
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: 'Discard draft' }).click();
-      await expect(page.getByRole('dialog', { name: 'Discard draft version 2' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Discard draft version 3' })).toBeVisible();
       await expectAccessible(page);
     });
   }
@@ -762,16 +762,16 @@ test.describe('publish preview and discard', () => {
     await openCatalogue(page);
     await page.getByRole('button', { name: 'Discard draft' }).focus();
     await page.keyboard.press('Enter');
-    const card = page.getByRole('dialog', { name: 'Discard draft version 2' });
-    await expect(card).toContainText('Every change in this draft is deleted. Recruiters keep seeing version 1.');
+    const card = page.getByRole('dialog', { name: 'Discard draft version 3' });
+    await expect(card).toContainText('Every change in this draft is deleted. Recruiters keep seeing version 2.');
     await expect(card).toContainText('Nothing changes until you confirm.');
     await card.getByRole('button', { name: 'Discard draft' }).focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByText('Recruiters see version 1. Start a draft to change it.')).toBeVisible();
+    await expect(page.getByText('Recruiters see version 2. Start a draft to change it.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start a draft' })).toBeVisible();
     await page.goto('/ops/audit?action=catalogue.draft_discarded');
     const discarded = page.getByRole('row').filter({ hasText: 'Catalogue draft discarded' }).first();
     await expect(discarded).toContainText('pia.platform');
-    await expect(discarded).toContainText('Catalogue version 2');
+    await expect(discarded).toContainText('Catalogue version 3');
   });
 });

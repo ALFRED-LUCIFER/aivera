@@ -33,6 +33,7 @@ const score = (backedScore: number) => ({
   assessedAt: new Date('2026-11-14T08:00:00.000Z'),
   missing: [],
   investigate: [],
+  band: null,
 });
 const sara = (id: string, backed: number) => ({
   id,

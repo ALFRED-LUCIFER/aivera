@@ -29,6 +29,7 @@ const dbCli = join(import.meta.dirname, '..', '..', '..', 'packages', 'db', 'src
 
 const ALEX = '0190d4a2-0000-7000-8000-00000000a1e1';
 const LINA = '0190d4a2-0000-7000-8000-0000000011aa';
+const HASSAN = '0190d4a2-0000-7000-8000-0000000011ab';
 const NOW = new Date('2026-11-18T09:00:00.000Z');
 // The Senior AI Engineer job and its "Retrieval and evaluation" competency: opaque ids of the jobs module.
 const JOB = '0190d4a2-0000-7000-8000-000000000b01';
@@ -122,7 +123,7 @@ beforeAll(async () => {
   sara = await person(w1, 'Sara Al Qahtani');
   await withWorkspace(app, w1, (tx) =>
     tx.execute(
-      sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${w1}, ${LINA}, 'interviewer', 'active')`,
+      sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${w1}, ${LINA}, 'interviewer', 'active'), (${w1}, ${HASSAN}, 'hiring_owner', 'active')`,
     ),
   );
 });
@@ -154,6 +155,7 @@ describe('Migrations', () => {
         'mapping_failure',
         'merged_pull_request',
         'outbox',
+        'portal_submission',
         'portal_token',
         'profile_expansion',
         'repository_read',
@@ -162,6 +164,7 @@ describe('Migrations', () => {
         'request',
         'request_answer',
         'request_item',
+        'request_profile_item',
         'source',
         'source_note',
       ].map((name) => ({
@@ -580,13 +583,16 @@ describe('AIV-P1-071: fingerprints and near-duplicate flags', () => {
   });
 
   describe('Scenario: Interviewers cannot resolve the flag', () => {
-    // SAFETY: mutation check: removed authorize(ctx, 'candidate.create') from resolveDuplicateFlag -> this test failed (no ForbiddenError)
-    it('Lina, an interviewer, gets 403 and the flag is unchanged', async () => {
+    // SAFETY: mutation check: removed authorize(ctx, 'candidate.create') from resolveDuplicateFlag -> this test failed for Hassan and for Lina (no ForbiddenError)
+    it.each([
+      ['Hassan, a hiring owner', HASSAN],
+      ['Lina, an interviewer', LINA],
+    ])('%s gets 403 and the flag is unchanged', async (_, member) => {
       const [before] = await as(ALEX, w1, (ctx) => evidence.listDuplicateFlags(ctx, maria));
       await expect(
-        as(LINA, w1, (ctx) => evidence.resolveDuplicateFlag(ctx, before?.id ?? '', 'needs_follow_up')),
+        as(member, w1, (ctx) => evidence.resolveDuplicateFlag(ctx, before?.id ?? '', 'needs_follow_up')),
       ).rejects.toThrow(ForbiddenError);
-      await expect(as(LINA, w1, (ctx) => evidence.listDuplicateFlags(ctx, maria))).rejects.toThrow(ForbiddenError);
+      await expect(as(member, w1, (ctx) => evidence.listDuplicateFlags(ctx, maria))).rejects.toThrow(ForbiddenError);
       expect(await as(ALEX, w1, (ctx) => evidence.listDuplicateFlags(ctx, maria))).toEqual([before]);
     });
   });
@@ -603,6 +609,43 @@ describe('AIV-P1-071: fingerprints and near-duplicate flags', () => {
       expect(line?.['credalent.evidence.similarity']).toBeGreaterThanOrEqual(NEAR_DUPLICATE_THRESHOLD);
       for (const leak of ['Maria', 'Omar', 'Suwaidi', 'example.com', 'harness', 'retrieval', 'https://'])
         expect(logged.toLowerCase()).not.toContain(leak.toLowerCase());
+    });
+  });
+
+  // AIV-P1-133: the read that names the other side of a flag for the evidence cards.
+  describe('describeSources', () => {
+    it('names a source by id, candidate, kind, label and captured date: no excerpt, file id, address or text', async () => {
+      expect(await as(ALEX, w1, (ctx) => evidence.describeSources(ctx, [mariaSource]))).toEqual([
+        {
+          id: mariaSource,
+          candidateId: maria,
+          kind: 'document',
+          label: 'Retrieval evaluation harness',
+          capturedAt: NOW,
+        },
+      ]);
+      expect(await as(ALEX, w1, (ctx) => evidence.describeSources(ctx, []))).toEqual([]);
+    });
+
+    // SAFETY: mutation check: ALTER POLICY source_tenant_isolation USING (true) WITH CHECK (true) and the repository's workspace_id filter removed -> this test failed (W1 described Gulf's source)
+    it('a source of another workspace, or an unknown id, is absent, even with the repository filter removed', async () => {
+      const gulf = await person(w2, 'Arjun Menon 133');
+      const { sourceId } = await as(ALEX, w2, (ctx) => evidence.recordEvidence(ctx, document(gulf, harnessWriteUp())));
+      expect(
+        await as(ALEX, w1, (ctx) => evidence.describeSources(ctx, [sourceId, '0190d4a2-0000-7000-8000-00000000dead'])),
+      ).toEqual([]);
+      const raw = await withWorkspace(app, w1, (tx) =>
+        tx.execute(sql`select id from evidence.source where id = ${sourceId}`),
+      );
+      expect([...raw]).toEqual([]);
+    });
+
+    // SAFETY: mutation check: removed authorize(ctx, 'candidate.view') from describeSources -> this test failed (both described the source)
+    it('a hiring owner and an interviewer are refused', async () => {
+      for (const member of [HASSAN, LINA])
+        await expect(as(member, w1, (ctx) => evidence.describeSources(ctx, [mariaSource]))).rejects.toThrow(
+          ForbiddenError,
+        );
     });
   });
 });

@@ -8,7 +8,7 @@ import {
   UncitedOutput,
 } from '@credalent/ai';
 import type { Tx } from '@credalent/db';
-import { log } from '@credalent/observability';
+import { annotateSpan, log, type ListedValue } from '@credalent/observability';
 import { JOB_SCOPED_ROLES, type WorkspaceContext } from '@credalent/workspaces';
 import {
   CV_LABEL,
@@ -27,6 +27,7 @@ import {
   type SourceNote,
 } from '../domain/cv.ts';
 import { EvidenceError, type EvidenceItem, type EvidenceSource } from '../domain/evidence.ts';
+import type { MappingFailureReason } from '../domain/mapping.ts';
 import type { Ports } from './evidence.ts';
 import type { MappingStore } from './mapping.ts';
 import type { queueProfileExpansion } from './profileExpansion.ts';
@@ -99,12 +100,13 @@ export type CvPorts = Pick<Ports, 'authorize' | 'newId' | 'now'> & {
 
 /**
  * A candidate's CV for a job, as the ranking and the profile show it (AIV-P1-165): the newest CV's parse status, and
- * whether mapping the candidate's evidence to the job failed for good. `cv` is null when no CV was added.
+ * why mapping the candidate's evidence to the job failed for good (null when it did not). `cv` is null when no CV was
+ * added.
  */
 export type CvStatusView = {
   candidateId: string;
   cv: { sourceId: string; fileId: string | null; status: CvParseStatus } | null;
-  mappingFailed: boolean;
+  mappingFailed: MappingFailureReason | null;
 };
 
 export type RequestCvParseInput = {
@@ -198,11 +200,12 @@ export function cvParseUseCases(
     /**
      * A person asks for a candidate's evidence to be assessed again for the job after mapping failed for good
      * (AIV-P1-165): ends the failure and queues `EvidenceMappingRequested.v1` for that candidate and job only. Audited
-     * as the last statement.
+     * as the last statement. A `refused` failure is not retryable (AIV-P1-167): the content filter would refuse the same
+     * text again, so it stays, and nothing is queued or audited.
      */
     async retryMapping(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<void> {
       await authorize(ctx, 'candidate.create', (await candidateJob(ctx, candidateId, jobId)) ?? undefined);
-      if (!(await mappingStoreFor(ctx.tx).clearFailure(ctx.workspaceId, candidateId, jobId)))
+      if (!(await mappingStoreFor(ctx.tx).clearFailure(ctx.workspaceId, candidateId, jobId, 'failed')))
         throw new EvidenceError('not_retryable');
       await publishMappingRequested(ctx.tx, { workspaceId: ctx.workspaceId, candidateId, jobId }, now());
       await audit(ctx, {
@@ -213,13 +216,44 @@ export function cvParseUseCases(
       });
     },
 
+    /**
+     * A person asks for a candidate's evidence to be assessed again for the job while the job runs: queues
+     * `EvidenceMappingRequested.v1` for that candidate and job only, ending a recorded failure too. The new mapping
+     * re-scores through `EvidenceMapped.v1`, and a changed score is audited there. Audited as the last statement.
+     */
+    // shortcut: no approved-rubric check here; the mapping stores nothing without one, and the ranking offers this only
+    // on rows scored on the approved version. Read the rubric here if another caller offers it before approval.
+    async reassess(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<void> {
+      const job = await candidateJob(ctx, candidateId, jobId);
+      // SAFETY: a job the candidate never applied to is refused: the mapping checks no application, so it would score
+      // them for it (AGENTS.md 1.3). retryMapping needs no such check: a failure is only recorded for an application.
+      if (!job) throw new EvidenceError('not_found');
+      await authorize(ctx, 'candidate.create', job);
+      // shortcut: ends a `refused` failure too (AIV-P1-167): a candidate scored before a later mapping was refused keeps
+      // "Re-assess", whose run the filter may refuse again (one request, recorded `refused` again). Pass 'failed' here
+      // if the pilot shows recruiters re-assessing refused candidates in vain.
+      const failed = await mappingStoreFor(ctx.tx).clearFailure(ctx.workspaceId, candidateId, jobId);
+      await publishMappingRequested(ctx.tx, { workspaceId: ctx.workspaceId, candidateId, jobId }, now());
+      await audit(ctx, {
+        action: 'evidence.retried',
+        subject: { type: 'candidate', id: candidateId },
+        before: { mappingFailed: failed },
+        after: { status: 'pending', jobId },
+      });
+    },
+
     /** Each of the job's candidates' CV status (AIV-P1-165); a job-scoped member is checked on each candidate's job. */
     async listCvStatuses(ctx: WorkspaceContext, jobId: string, candidateIds: string[]): Promise<CvStatusView[]> {
       if (JOB_SCOPED_ROLES.includes(ctx.role))
         for (const id of candidateIds)
           await authorize(ctx, 'candidate.view', (await candidateJob(ctx, id, jobId)) ?? undefined);
       else await authorize(ctx, 'candidate.view');
-      const failed = new Set(await mappingStoreFor(ctx.tx).failed(ctx.workspaceId, jobId, candidateIds));
+      const failed = new Map(
+        (await mappingStoreFor(ctx.tx).failed(ctx.workspaceId, jobId, candidateIds)).map((f) => [
+          f.candidateId,
+          f.reason,
+        ]),
+      );
       const staleBefore = now().getTime() - PARSE_GIVE_UP_MS;
       // A parse whose last delivery never reached the handler stays pending for good: past the limit it reads as failed.
       const cvs = new Map(
@@ -233,7 +267,7 @@ export function cvParseUseCases(
       return candidateIds.map((candidateId) => ({
         candidateId,
         cv: cvs.get(candidateId) ?? null,
-        mappingFailed: failed.has(candidateId),
+        mappingFailed: failed.get(candidateId) ?? null,
       }));
     },
 
@@ -293,6 +327,10 @@ export type ParsePorts = Pick<CvPorts, 'cvStoreFor' | 'newId' | 'now'> &
     ): Promise<void>;
   };
 
+/** How one CV parse or document read ended, on its span (AIV-P1-125): a listed word, never the file or its text. */
+export const parseOutcome = (outcome: ListedValue<'credalent.evidence.parse_outcome'>) =>
+  annotateSpan({ 'credalent.evidence.parse_outcome': outcome });
+
 /**
  * Answers a redelivery cannot change: the source shows "Could not be read automatically" (or, for the content filter,
  * that a person should read it) and the message completes.
@@ -337,8 +375,14 @@ export async function parseCv(
   const { source } = found;
   const file = await readCleanFile(tx, workspaceId, found.source.blobFileId);
   if (file === 'pending') return null;
-  const end = async (status: Exclude<CvParseStatus, 'pending'>) =>
-    (await store.finish(workspaceId, sourceId, status)) ? { status, notes: 0 } : null;
+  // `waiting` (the budget) is no outcome yet: the parse runs again tomorrow.
+  const end = async (
+    status: Exclude<CvParseStatus, 'pending'>,
+    outcome: Parameters<typeof parseOutcome>[0] | null = 'unreadable',
+  ) => {
+    if (outcome) parseOutcome(outcome);
+    return (await store.finish(workspaceId, sourceId, status)) ? { status, notes: 0 } : null;
+  };
   // A file rejected before the parse was asked for never sends another event, so the parse ends here.
   if (file === 'rejected') return end('unreadable');
 
@@ -367,13 +411,17 @@ export async function parseCv(
     extraction = await extract(tx, workspaceId, source.candidateId, sourceId, layout.content, name ? [name] : []);
   } catch (error) {
     // The daily budget is spent: the handler schedules the parse for the next UTC day (AIV-P1-089).
-    if (error instanceof BudgetExceeded) return end('waiting');
+    if (error instanceof BudgetExceeded) return end('waiting', null);
     if (PERMANENT_AI_FAILURES.some((kind) => error instanceof kind))
-      return end(error instanceof ContentFiltered ? 'refused' : 'unreadable');
+      return end(
+        error instanceof ContentFiltered ? 'refused' : 'unreadable',
+        error instanceof SourceTooLong ? 'too_long' : 'failed',
+      );
     throw error;
   }
   const { claims, contact } = cvClaims(extraction, layout, instructions);
   if (!(await store.finish(workspaceId, sourceId, 'parsed'))) return null;
+  parseOutcome('ok');
 
   const createdAt = now();
   const base = { workspaceId, candidateId: source.candidateId, createdAt };

@@ -13,10 +13,15 @@ import { Ranking } from './Ranking.tsx';
 
 // AIV-P1-034: the ranked table with its controller, as the page renders it. Synthetic cast only (docs/00-product/personas.md).
 // The merge and undo server actions (AIV-P1-018) are faked: these tests check what is shown and sent.
+
+/** The workspace's follow-up policy (AIV-P1-107): the default, after 2 days, at most twice. */
+const POLICY = { afterDays: 2, maxCount: 2 };
 const fake = vi.hoisted(() => ({
   merge: vi.fn(),
   choose: vi.fn(),
   pack: vi.fn(),
+  openRequest: vi.fn(),
+  sendRequests: vi.fn(),
   undo: vi.fn(),
   refresh: vi.fn(),
   retry: vi.fn(),
@@ -44,6 +49,12 @@ vi.mock('@/features/ranking/services/mergeDuplicates.ts', () => ({ mergeDuplicat
 vi.mock('@/features/ranking/services/chooseForInterview.ts', () => ({ chooseForInterview: fake.choose }));
 vi.mock('@/features/ranking/services/addToDecisionPack.ts', () => ({ addToDecisionPack: fake.pack }));
 vi.mock('@/features/evidence-profile/services/retryCv.ts', () => ({ retryCv: fake.retry }));
+vi.mock('@/features/evidence-requests/services/evidenceRequest.ts', () => ({
+  openEvidenceRequest: fake.openRequest,
+  sendEvidenceRequests: fake.sendRequests,
+  saveEvidenceRequestMessage: vi.fn(),
+  reissueEvidenceRequestLink: vi.fn(),
+}));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -60,6 +71,7 @@ beforeAll(async () => {
 const JOB = '0190d4a2-0000-7000-9000-000000001031';
 // 22:30 UTC is 15 Nov in Dubai: the workspace time zone decides the day.
 const assessedAt = new Date('2026-11-14T22:30:00.000Z');
+const measured = new Date('2026-12-04T12:00:00.000Z');
 const scoredRow = (n: number, name: string, backed: number, upTo: number, missing: string[]): CandidateRow => ({
   id: `a${n}`,
   personId: `p${n}`,
@@ -74,6 +86,11 @@ const scoredRow = (n: number, name: string, backed: number, upTo: number, missin
     confidence: n === 1 ? 'High' : 'Low',
     missing,
     investigate: missing,
+    // As assessment bands a claims-only row (AIV-P1-244): 10 points wide on a rubric of 6.
+    band:
+      backed === 0
+        ? { from: Math.floor(upTo / 10) * 10, to: Math.floor(upTo / 10) * 10 + 9, width: 10, measured }
+        : null,
     assessedAt,
   },
 });
@@ -110,7 +127,14 @@ const six = [
 const showRanking = (rows: CandidateRow[], awaitingRubric = false, bulkActions: BulkActionId[] = []) =>
   render(
     <IntlProvider {...intl}>
-      <Ranking jobId={JOB} awaitingRubric={awaitingRubric} rows={rows} bulkActions={bulkActions} />
+      <Ranking
+        canSendEvidence
+        followUpPolicy={POLICY}
+        jobId={JOB}
+        awaitingRubric={awaitingRubric}
+        rows={rows}
+        bulkActions={bulkActions}
+      />
     </IntlProvider>,
   );
 const show = (view: RankingTableView) =>
@@ -120,7 +144,12 @@ const show = (view: RankingTableView) =>
     </IntlProvider>,
   );
 const table = () => screen.getByRole('table', { name: 'Ranked candidates' });
-const bodyRows = () => within(table()).getAllByRole('row').slice(1);
+// A claims-only band's header row (AIV-P1-244) has no cells: it is not a candidate's row.
+const bodyRows = () =>
+  within(table())
+    .getAllByRole('row')
+    .slice(1)
+    .filter((row) => within(row).queryAllByRole('cell').length > 0);
 
 describe('Scenario: The ranking for Senior AI Engineer', () => {
   it('row 1 shows rank, name, stage, "68" with "up to 84 if claims hold" and "4 of 6"; the Columns menu adds the rest', async () => {
@@ -331,10 +360,69 @@ describe('Scenario: When every evidence score is 0, one plain banner says so (AI
     expect(bodyRows().map((row) => names.find((name) => row.textContent?.includes(name)))).toEqual(names);
   });
 
+  it('states the bands in the intro', () => {
+    showRanking([scoredRow(1, 'Daniel Novak', 0, 78, [])]);
+    expect(
+      screen.getByText(
+        'Ordered by the "up to" score, which rests on claims, in bands of 10 points. Every candidate stays in the list.',
+      ),
+    ).toBeTruthy();
+  });
+
   it('shows no banner once anyone has an evidence score', () => {
     showRanking([scoredRow(1, 'Daniel Novak', 55, 78, []), scoredRow(2, 'Priya Nair', 0, 77, [])]);
     expect(screen.queryByText(/^No one has inspected work yet/)).toBeNull();
     expect(screen.getByText(/^Ranked by evidence score/)).toBeTruthy();
+  });
+});
+
+const at = (rank: number, row: CandidateRow): CandidateRow => ({
+  ...row,
+  score: row.score && { ...row.score, rank },
+});
+
+describe('Claims-only candidates in tied bands of the "up to" score (AIV-P1-244)', () => {
+  // As toCandidateRows hands them over: assessment's order, every row of a band on the band's first position.
+  const banded = [
+    scoredRow(1, 'Hessa Al Mazrouei', 72, 85, []),
+    at(2, scoredRow(2, 'Kristine Dela Cruz', 0, 47, [])),
+    at(2, scoredRow(3, 'Noura Al Ketbi', 0, 41, [])),
+    at(2, scoredRow(4, 'Imran Qureshi', 0, 49, [])),
+    scoredRow(5, 'Lukas Schmidt', 0, 12, []),
+  ];
+
+  it("heads each band with one row-group header, gives its rows the band's #, and keeps each score", () => {
+    showRanking(banded);
+    const bodies = within(table()).getAllByRole('rowgroup').slice(1);
+    expect(bodies.map((body) => within(body).queryByRole('rowheader')?.textContent ?? null)).toEqual([
+      null,
+      'Claims only · up to 40–49',
+      'Claims only · up to 10–19',
+    ]);
+    expect(
+      within(bodies[1] as HTMLElement)
+        .getByRole('rowheader')
+        .getAttribute('scope'),
+    ).toBe('rowgroup');
+    const names = ['Hessa Al Mazrouei', 'Kristine Dela Cruz', 'Noura Al Ketbi', 'Imran Qureshi', 'Lukas Schmidt'];
+    const people = bodyRows();
+    expect(people.map((row) => names.find((name) => row.textContent?.includes(name)))).toEqual(names);
+    expect(people.map((row) => within(row).getAllByRole('cell')[0]?.textContent)).toEqual(['1', '2', '2', '2', '5']);
+    expect(people[1]?.textContent).toContain('up to 47 if claims hold');
+  });
+
+  it('states the band width and its basis, "Observed", under the intro', () => {
+    showRanking(banded);
+    const rule = screen.getByText(/^Candidates with only claims are grouped in bands of 10 points/);
+    expect(rule.textContent).toBe(
+      'Observed Candidates with only claims are grouped in bands of 10 points of the "up to" score: that is how far the score moved when the same CV was read again (measured 4 Dec 2026). Within a band, candidates are listed in the order they applied.',
+    );
+  });
+
+  it('states no band when every backed score is above 0', () => {
+    showRanking([scoredRow(1, 'Hessa Al Mazrouei', 72, 85, [])]);
+    expect(screen.queryByText(/^Candidates with only claims/)).toBeNull();
+    expect(within(table()).queryAllByRole('rowheader')).toHaveLength(0);
   });
 });
 
@@ -556,6 +644,118 @@ describe('Scenario: Interviewers cannot act in bulk (AIV-P1-036)', () => {
   });
 });
 
+// AIV-P1-036 with AIV-P1-038/039: the shared evidence request preview for the selection. The server actions are faked;
+// the send's authorisation, outbox and audit are in features/evidence-requests/services/evidenceRequest.test.ts.
+const requestable = (canSendEvidence = true, rows = nine) =>
+  render(
+    <IntlProvider {...intl}>
+      <Ranking
+        canSendEvidence={canSendEvidence}
+        followUpPolicy={POLICY}
+        jobId={JOB}
+        jobTitle="Senior AI Engineer"
+        awaitingRubric={false}
+        rows={rows}
+        bulkActions={['requestEvidence', 'addToPack']}
+      />
+    </IntlProvider>,
+  );
+const drafted = ({ candidateId }: { candidateId: string }) =>
+  Promise.resolve({
+    status: 'ready',
+    draft: {
+      requestId: `r-${candidateId}`,
+      saved: null,
+      claims: ['Cut the cost per request by 40%.'],
+      drafted: { phrases: ['the cost-per-request reduction'], examples: ['a dashboard export'] },
+      listedProfile: false,
+    },
+  });
+
+describe('Scenario: Request evidence previews first (AIV-P1-036)', () => {
+  // SAFETY: mutation check: called onSend from the bar's onPreview -> this test failed (sent before the confirm)
+  it('three selected open "Preview: evidence requests to 3 people", "Not sent yet"; only "Send 3 requests" sends', async () => {
+    fake.openRequest.mockImplementation(drafted);
+    fake.sendRequests.mockResolvedValue({ status: 'sent', count: 3 });
+    requestable();
+    for (const name of ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori']) await pick(name);
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Request evidence' }));
+    const card = await screen.findByRole('region', { name: 'Preview: evidence requests to 3 people' });
+    expect(within(card).getByText('Not sent yet')).toBeTruthy();
+    // One draft per selected person, by person id: the drafts are theirs, not the application's.
+    expect(fake.openRequest.mock.calls.map(([input]) => input.candidateId).toSorted()).toEqual(['p1', 'p2', 'p3']);
+    expect(fake.sendRequests).not.toHaveBeenCalled();
+    await userEvent.click(within(card).getByRole('button', { name: 'Send 3 requests' }));
+    expect(fake.sendRequests).toHaveBeenCalledExactlyOnceWith({
+      requests: ['r-p1', 'r-p2', 'r-p3'].map((requestId) => expect.objectContaining({ requestId })),
+      followUp: true,
+    });
+    expect(
+      await screen.findByText('3 evidence requests sent. My desk will tell you if anyone goes quiet.'),
+    ).toBeTruthy();
+    // As after the other bulk actions, the rows just sent to are no longer selected.
+    expect(screen.queryByRole('region', { name: 'Bulk actions' })).toBeNull();
+  });
+
+  it('someone the preview leaves out is named with why; a failed draft is not "nothing to ask"', async () => {
+    fake.openRequest.mockImplementation(({ candidateId }: { candidateId: string }) =>
+      candidateId === 'p2'
+        ? Promise.resolve({ status: 'alreadySent' })
+        : candidateId === 'p3'
+          ? Promise.reject(new Error('offline'))
+          : drafted({ candidateId }),
+    );
+    requestable();
+    for (const name of ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori']) await pick(name);
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Request evidence' }));
+    const card = await screen.findByRole('region', { name: 'Preview: evidence request to Sara Al Qahtani' });
+    expect(card.textContent).toContain(
+      'Not included: Arjun Menon (asked already) and Huda Al Mansoori (the request could not be drafted).',
+    );
+  });
+
+  it('past ten selected, "Request evidence" is disabled with its reason', async () => {
+    // Eighteen rows: the cast twice, each copy its own application and person.
+    requestable(true, [...nine, ...nine.map((row) => ({ ...row, id: `${row.id}b`, personId: `${row.personId}b` }))]);
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 18' }));
+    await userEvent.click(within(table()).getByRole('checkbox', { name: 'Select all 18 shown' }));
+    const button = within(bar()).getByRole<HTMLButtonElement>('button', {
+      name: 'Request evidence from up to 10 at a time',
+    });
+    expect(button.disabled).toBe(true);
+    await userEvent.click(button);
+    expect(fake.openRequest).not.toHaveBeenCalled();
+  });
+
+  it('Cancel sends nothing, and opening another preview closes this one', async () => {
+    fake.openRequest.mockImplementation(drafted);
+    requestable();
+    for (const name of ['Sara Al Qahtani', 'Arjun Menon']) await pick(name);
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Request evidence' }));
+    await screen.findByRole('region', { name: 'Preview: evidence requests to 2 people' });
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Add to decision pack' }));
+    expect(screen.queryByRole('region', { name: 'Preview: evidence requests to 2 people' })).toBeNull();
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Request evidence' }));
+    await userEvent.click(
+      within(await screen.findByRole('region', { name: /^Preview: evidence request/ })).getByRole('button', {
+        name: 'Cancel',
+      }),
+    );
+    expect(screen.queryByRole('region', { name: /^Preview: evidence request/ })).toBeNull();
+    expect(fake.sendRequests).not.toHaveBeenCalled();
+  });
+
+  it('with sending off (the pilot) the bulk send stays disabled and says nothing leaves Credalent', async () => {
+    fake.openRequest.mockImplementation(drafted);
+    requestable(false);
+    for (const name of ['Sara Al Qahtani', 'Arjun Menon']) await pick(name);
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Request evidence' }));
+    const card = await screen.findByRole('region', { name: 'Preview: evidence requests to 2 people' });
+    expect(within(card).getByRole<HTMLButtonElement>('button', { name: 'Send 2 requests' }).disabled).toBe(true);
+    expect(card.textContent).toContain('nothing leaves Credalent');
+  });
+});
+
 // AIV-P1-114: a recruiter chooses who to interview, after a preview. The server action is faked: these tests check what
 // is shown and sent; the stage, interview and audit writes are in tests/integration/src/choose-for-interview.test.ts.
 const choosable = (rows = nine) => showRanking(rows, false, ['chooseForInterview']);
@@ -603,7 +803,8 @@ describe('Scenario: Preview, then confirm (AIV-P1-114)', () => {
       applicationIds: ['a1', 'a2'],
       reason: 'First shortlist',
     });
-    expect(fake.refresh).toHaveBeenCalledOnce();
+    // The action's revalidatePath returns the new rows; no refresh beside it (AIV-P1-171).
+    expect(fake.refresh).not.toHaveBeenCalled();
     expect(screen.queryByRole('region', { name: /^Preview: / })).toBeNull();
     expect(screen.getByText(/2 people chosen for interview\. They are on the Interviews page/)).toBeTruthy();
     // The selection is cleared for good: no bar, no ticked row, nothing in the URL (AIV-P1-149).
@@ -706,6 +907,8 @@ const packable = (
   render(
     <IntlProvider {...intl}>
       <Ranking
+        canSendEvidence
+        followUpPolicy={POLICY}
         jobId={JOB}
         awaitingRubric={false}
         rows={rows.map((row) => ({ ...row, id: uid(row.id) }))}
@@ -759,7 +962,8 @@ describe('Scenario: Preview, then add (AIV-P2-010)', () => {
       pack: { name: 'Round 2 shortlist' },
       reason: 'Shortlist for the hiring decision',
     });
-    expect(fake.refresh).toHaveBeenCalledOnce();
+    // The action's revalidatePath returns the new rows; no refresh beside it (AIV-P1-171).
+    expect(fake.refresh).not.toHaveBeenCalled();
     expect(screen.getByText(/3 candidates added to Round 2 shortlist\./)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open the pack' }).getAttribute('href')).toBe(
       `/app/jobs/${JOB}/packs/${PACK}`,
@@ -841,6 +1045,25 @@ describe('Scenario: The preview card is visible and focused on a scrolled rankin
     });
 });
 
+describe('Scenario Outline: Cancelling a bulk preview returns focus to its opener (AIV-P1-168)', () => {
+  for (const [action, key] of [
+    ['Choose for interview', '{Escape}'],
+    ['Add to decision pack', 'Cancel'],
+  ] as const)
+    it(`"${action}" cancelled with ${key}`, async () => {
+      packable(nine, [], ['chooseForInterview', 'addToPack']);
+      await pick('Sara Al Qahtani');
+      const opener = within(bar()).getByRole('button', { name: action });
+      opener.focus();
+      await userEvent.keyboard('{Enter}');
+      expect(preview().contains(document.activeElement)).toBe(true);
+      if (key === 'Cancel') within(preview()).getByRole('button', { name: 'Cancel' }).focus();
+      await userEvent.keyboard(key === 'Cancel' ? '{Enter}' : key);
+      expect(screen.queryByRole('region', { name: /^Preview: / })).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    });
+});
+
 describe('Scenario: No selection (AIV-P2-010)', () => {
   it('offers "Add to decision pack" only once someone is selected', async () => {
     packable();
@@ -879,7 +1102,17 @@ describe('Feature: CV reading status (AIV-P1-165 §7)', () => {
     showRanking([unscored(7, { state: 'refused', retry: null }, 'cv-g.pdf')]);
     const [cell] = bodyRows().map((r) => within(r).getAllByRole('cell')[2]);
     expect(cell?.textContent).toBe(
-      'Not read automatically: this CV contains instructions aimed at the AI. Open the CV and review it yourself.',
+      'Not read automatically: the AI declined to read this CV. Open the CV and review it yourself.',
+    );
+    expect(cell?.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
+  });
+
+  it('an assessment the content filter refused says so plainly, with an icon and no "Try again" (AIV-P1-167)', () => {
+    showRanking([unscored(8, { state: 'notAssessedRefused', retry: null }, 'cv-h.pdf')]);
+    const [cell] = bodyRows().map((r) => within(r).getAllByRole('cell')[2]);
+    expect(cell?.textContent).toBe(
+      "Not assessed automatically: the AI declined to read this candidate's evidence. Open the evidence and review it yourself.",
     );
     expect(cell?.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
@@ -900,6 +1133,69 @@ describe('Feature: CV reading status (AIV-P1-165 §7)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again for Name not read yet, cv-c.pdf' }));
     expect(fake.retry).toHaveBeenCalledWith({ kind: 'cv', sourceId: SOURCE });
     expect(fake.refresh).toHaveBeenCalled();
+  });
+
+  // mutation check: set `queued` on every result, not only an ok one -> this test failed (a refusal said "Assessing")
+  it('"Re-assess" on a scored row re-runs that candidate for the job, says so and keeps refreshing (owner, 30 Nov)', async () => {
+    const reassess = { kind: 'reassess' as const, candidateId: 'p1', jobId: JOB };
+    const rows = [{ ...nine[0], reassess } as CandidateRow, nine[1] as CandidateRow];
+    fake.retry.mockResolvedValueOnce({ ok: false, error: 'refused' });
+    showRanking(rows);
+    // Only the row the server gave the action offers it.
+    expect(screen.queryByRole('button', { name: "Re-assess Arjun Menon's evidence" })).toBeNull();
+    const button = screen.getByRole('button', { name: "Re-assess Sara Al Qahtani's evidence" });
+    await userEvent.click(button);
+    expect(fake.retry).toHaveBeenCalledWith(reassess);
+    expect(await screen.findByText('This could not be re-assessed. Reload the page.')).toBeTruthy();
+    expect(screen.queryByText(/^Assessing the evidence again/)).toBeNull();
+
+    fake.retry.mockResolvedValueOnce({ ok: true });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByText(/^Assessing the evidence again/)).toBeTruthy();
+    // The score stays where it was until the new assessment lands.
+    expect(screen.getByText(/68 of 100/)).toBeTruthy();
+  });
+
+  // mutation check: useLiveRefresh(false) in useCvRetryController -> this test failed (no refresh after re-assess);
+  // compared nothing with `scoredAt` -> this test failed (the line stayed after the new score)
+  it('after "Re-assess" the page refreshes itself until the new score lands, then the line goes and it stops', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const before = { ...nine[0], reassess: { kind: 'reassess', candidateId: 'p1', jobId: JOB } } as CandidateRow;
+      fake.retry.mockResolvedValueOnce({ ok: true });
+      const view = showRanking([before]);
+      await user.click(screen.getByRole('button', { name: "Re-assess Sara Al Qahtani's evidence" }));
+      expect(await screen.findByText(/^Assessing the evidence again/)).toBeTruthy();
+      fake.refresh.mockClear();
+      act(() => vi.advanceTimersByTime(5000));
+      // At least once: the clock also moves with real time, so a loaded runner may tick twice.
+      expect(fake.refresh).toHaveBeenCalled();
+
+      const after = {
+        ...before,
+        score: before.score && { ...before.score, assessedAt: new Date('2026-11-30T08:00Z') },
+      };
+      view.rerender(
+        <IntlProvider {...intl}>
+          <Ranking
+            canSendEvidence
+            followUpPolicy={POLICY}
+            jobId={JOB}
+            awaitingRubric={false}
+            rows={[after]}
+            bulkActions={[]}
+          />
+        </IntlProvider>,
+      );
+      expect(screen.queryByText(/^Assessing the evidence again/)).toBeNull();
+      fake.refresh.mockClear();
+      act(() => vi.advanceTimersByTime(20_000));
+      expect(fake.refresh).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // mutation check: useLiveRefresh(true) -> this test failed (refreshed with nothing in progress); useLiveRefresh(false) ->

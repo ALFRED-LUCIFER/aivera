@@ -40,6 +40,13 @@ export type CandidateStore = {
   ): Promise<{ id: string; displayName: string; emails: string[] }[]>;
   /** Deletes every merge, person and identifier in the workspace; false, with nothing deleted, if any person is not synthetic. */
   deleteSyntheticPeople(workspaceId: string): Promise<boolean>;
+  /** Records the candidate's deletion request (AIV-P2-090); false when one is already recorded. */
+  recordDeletionRequest(row: {
+    id: string;
+    workspaceId: string;
+    candidateId: string;
+    requestedAt: Date;
+  }): Promise<boolean>;
 };
 
 export type Ports = {
@@ -147,6 +154,45 @@ export function peopleUseCases({
       );
       if (!raced) throw new Error('person identifier taken but no person holds it');
       return raced;
+    },
+
+    /**
+     * A new person for an arrival whose email nobody has proved to be theirs (the candidate site's guest, AIV-P3-008): it
+     * holds the email on its record only, as a contact and never as an identifier, so it is never matched to or merged
+     * into anyone, and no one can learn from it whether the email is already known. A person who sees the same contact
+     * reviews it through the likely-duplicate prompt (AGENTS.md 1.5). Admins and recruiters (`candidate.create`).
+     * Throws `CandidateError` (`display_name`, `invalid_identifier`).
+     */
+    async createUnverifiedPerson(
+      ctx: WorkspaceContext,
+      input: { displayName: string; email: string; location?: string | null; synthetic: boolean },
+    ): Promise<{ personId: string }> {
+      await authorize(ctx, 'candidate.create');
+      const displayName = input.displayName.trim();
+      if (!displayName) throw new CandidateError('display_name');
+      const [email] = normaliseIdentifiers([{ type: 'email', value: input.email }]);
+      if (!email) throw new CandidateError('invalid_identifier');
+      const person: Person = {
+        id: newId(),
+        workspaceId: ctx.workspaceId,
+        displayName,
+        emails: [email.value],
+        phones: [],
+        location: input.location?.trim() || null,
+        synthetic: input.synthetic,
+        mergedIntoId: null,
+        createdAt: now(),
+      };
+      await storeFor(ctx.tx).insertPerson(person, []);
+      await publishPersonCreated(ctx.tx, person);
+      return { personId: person.id };
+    },
+
+    /** The person holding the identifier, followed through merges, or null; writes nothing (AIV-P1-102's check). */
+    async findPerson(ctx: WorkspaceContext, identifier: Identifier): Promise<Person | null> {
+      await authorize(ctx, 'candidate.create');
+      const [match] = await storeFor(ctx.tx).findPeople(ctx.workspaceId, normaliseIdentifiers([identifier]));
+      return match?.person ?? null;
     },
 
     // shortcut: a hiring owner or interviewer is refused (no job named); they reach a person through their

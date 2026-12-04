@@ -34,7 +34,7 @@ export class MissingIdentifiers extends Error {
 /** One replacement: at `at` in the redacted text, `length` long, standing for `fromLength` characters at `from`. */
 type Cut = { at: number; length: number; from: number; fromLength: number; trait: boolean };
 /** Spacing and separators trimmed off a quote's ends once a placeholder is cut away. */
-const EDGE = /[\s.,;:!?·•|،–-]/;
+export const EDGE = /[\s.,;:!?·•|،–-]/;
 
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // An alternation, not one class: V8 compiles the merged class about twice as slowly, once per use, per call.

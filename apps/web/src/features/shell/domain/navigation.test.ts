@@ -87,11 +87,12 @@ describe('navigation map (ADR-002 item 4)', () => {
     const flagged = { ...navigation[0], flag: 'beta' };
     expect(canOpen(navigation[0], ['member', 'recruiter'], new Set())).toBe(true);
     expect(canOpen(navigation[0], [], new Set())).toBe(false);
-    // Hiring owners and interviewers hold `member` only: the desk, jobs and interviews (AIV-P1-091, AIV-P2-002).
+    // Hiring owners and interviewers hold `member` only: the desk, jobs and interviews (AIV-P1-091, AIV-P2-002), and
+    // their own account page (AIV-P1-228).
     const opened = navigation
       .filter((entry) => canOpen(entry, ['member'], new Set(['inbox', 'candidates'])))
       .map((e) => e.id);
-    expect(opened).toEqual(['desk', 'jobs', 'interviews']);
+    expect(opened).toEqual(['desk', 'jobs', 'interviews', 'account']);
     expect(canOpen(flagged, ['member', 'recruiter'], new Set())).toBe(false);
     expect(canOpen(flagged, ['member', 'recruiter'], new Set(['beta']))).toBe(true);
   });
@@ -101,14 +102,24 @@ const ids = (flags: string[]) =>
   navigation.filter((entry) => canOpen(entry, ['member', 'recruiter'], new Set(flags))).map(({ id }) => id);
 
 describe('unbuilt sections (AIV-P1-095)', () => {
-  it('stay out of the sidebar until their flag is on', () => {
-    expect(ids([])).toEqual(['desk', 'jobs', 'candidates', 'interviews', 'settings']);
-    expect(ids(['pool'])).toEqual(['desk', 'jobs', 'candidates', 'pool', 'interviews', 'settings']);
+  it('no section is flagged off any more: the Inbox shipped (AIV-P1-021)', () => {
+    expect(ids([])).toEqual([
+      'desk',
+      'inbox',
+      'jobs',
+      'candidates',
+      'pool',
+      'interviews',
+      'packs',
+      'value',
+      'settings',
+      'account',
+    ]);
   });
 
-  // The route half (404 while off, opens when on) is tested against requireScreen in services/request.test.ts.
-  it('every unbuilt section page guards itself with its own entry', () => {
-    for (const id of ['inbox', 'pool', 'packs', 'value']) {
+  // The route half (404 for a role without the capability) is tested against requireScreen in services/request.test.ts.
+  it('every placeholder section page guards itself with its own entry (the value dashboard and Decision packs are built, AIV-P2-025, AIV-P1-219)', () => {
+    for (const id of ['pool']) {
       const source = readFileSync(join(appDir, '(recruiter)/app', id, 'page.tsx'), 'utf8');
       expect(source, id).toContain(`screen="${id}"`);
     }

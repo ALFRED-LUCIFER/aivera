@@ -4,6 +4,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { rubricLabel } from '@/features/jobs-list/domain/jobsList.ts';
+import { PageHeader } from '@/features/shell';
 import { jobPageHref, type JobHeaderView, type JobPage } from '../domain/jobHeader.ts';
 
 const check = (
@@ -36,6 +37,7 @@ export function JobHeader({
   current,
   ownerAction,
   addCvs,
+  jobActions,
 }: {
   view: JobHeaderView;
   current: JobPage | null;
@@ -43,56 +45,76 @@ export function JobHeader({
   ownerAction?: ReactNode;
   /** The Add CVs dialog and its button, for admins and recruiters only; the add-applicants action checks it again. */
   addCvs?: ReactNode;
+  /**
+   * The job's own actions ("Close job", AIV-P1-206), secondary buttons beside "Add CVs", for admins and recruiters only;
+   * the actions check it again. Deviation: the artboards draw no job menu, and @credalent/ui has none, so they are
+   * plain buttons.
+   */
+  jobActions?: ReactNode;
 }) {
   const t = useTranslations();
   const meta = [
     view.team,
     view.location,
-    view.client && t('jobHeader.client', { name: view.client }),
     view.hiringOwner ? t('jobHeader.hiringOwner', { name: view.hiringOwner }) : t('jobHeader.noHiringOwner'),
-    t('jobHeader.assessed', { count: view.assessed }),
+    // An agency job ends on its client (Import, Evidence and Calibrate artboards), in-house on the assessed count
+    // (Rubric artboard); the artboards disagree, so open question 5 of AIV-P1-100 stands.
+    view.client ? t('jobHeader.client', { name: view.client }) : t('jobHeader.assessed', { count: view.assessed }),
   ].filter(Boolean);
   return (
-    <div className="mb-6 flex flex-col gap-6">
-      <div className="flex flex-col gap-2.5">
-        <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
-          <Link href="/app/jobs" className="underline underline-offset-2 hover:text-text">
-            {t('shell.nav.jobs')}
-          </Link>
-          <span aria-hidden="true">{'/'}</span>
-          <span aria-current="page">{view.title}</span>
-        </nav>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="font-display text-title tracking-tight">{view.title}</h1>
-            <p className="max-w-[72ch] text-body text-text-2">{meta.join(' · ')}</p>
+    <div className="mb-6">
+      <PageHeader
+        breadcrumb={
+          <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
+            <Link href="/app/jobs" className="underline underline-offset-2 hover:text-text">
+              {t('shell.nav.jobs')}
+            </Link>
+            <span aria-hidden="true">{'/'}</span>
+            <span aria-current="page">{view.title}</span>
+          </nav>
+        }
+        title={view.title}
+        description={
+          <div className="flex flex-col gap-1.5">
+            <p>{meta.join(' · ')}</p>
             {ownerAction}
           </div>
+        }
+        actions={
           <div className="flex flex-wrap items-center gap-2">
+            {view.closed && <StatusBadge status="informational" label={t('jobHeader.closed')} />}
             <StatusBadge
               status={view.rubric.approved ? 'supported' : 'needsValidation'}
               label={t(`jobsList.rubric.${rubricLabel(view.rubric)}`)}
             />
             {current && ADD_CVS_PAGES.includes(current) && addCvs}
+            {jobActions}
           </div>
-        </div>
-      </div>
+        }
+      />
       <nav aria-label={t('jobHeader.stagesLabel')}>
-        <ol className="flex flex-wrap gap-2">
-          {view.stages.map(({ page, line, done }) => {
+        {/* Deviation: the artboards wrap the cards with flex: 1 1 150px. Seven cards then leave Decision alone and full
+            width on a 1280 px screen, so equal grid columns keep a wrapped card the width of the others. */}
+        <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(144px,100%),1fr))] gap-2">
+          {view.stages.map(({ page, line, done }, index) => {
             const isCurrent = page === current;
             return (
-              <li key={page} className="flex min-w-0 flex-[1_1_150px]">
+              <li key={page} className="flex min-w-0">
                 <Link
                   href={jobPageHref(view.jobId, page) as Route}
                   aria-current={isCurrent ? 'page' : undefined}
                   className={`flex min-h-14 w-full items-start gap-2.5 rounded-control border px-3 py-2 text-text transition-colors duration-120 ease-case motion-reduce:transition-none hover:border-text-3 ${isCurrent ? 'border-text bg-surface' : 'border-border'}`}
                 >
+                  {/* The current stage carries its number, a done one its tick (Candidates artboard). */}
                   <span
                     aria-hidden="true"
-                    className={`grid size-6 flex-none place-items-center rounded-full ${done ? 'bg-action text-on-action' : 'border-[1.5px] border-border-strong'}`}
+                    className={`grid size-6 flex-none place-items-center rounded-full ${done || isCurrent ? 'bg-action text-on-action' : 'border-[1.5px] border-border-strong'}`}
                   >
-                    {done && check}
+                    {isCurrent ? (
+                      <span className="text-meta font-semibold tabular-nums">{index + 1}</span>
+                    ) : (
+                      done && check
+                    )}
                   </span>
                   {/* Labels wrap (never truncate) and every card in the row stretches to the tallest (AIV-P1-172). */}
                   <span className="flex min-w-0 flex-col break-words">

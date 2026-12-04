@@ -25,9 +25,9 @@ import { LINK_READ_STATUSES } from '../domain/link.ts';
 import { COMPARISON_METHODS, COMPARISON_OUTCOMES } from '../domain/corroboration.ts';
 import { PROVENANCES, SOURCE_KINDS, STRENGTHS } from '../domain/evidence.ts';
 import { DUPLICATE_RESOLUTIONS } from '../domain/fingerprint.ts';
-import { GAP_KINDS, type StoredChange } from '../domain/mapping.ts';
+import { GAP_KINDS, MAPPING_FAILURE_REASONS, type StoredChange } from '../domain/mapping.ts';
 import { PROFILE_EXPANSION_STATUSES, REPOSITORY_READ_STATUSES, REPOSITORY_VIAS } from '../domain/repository.ts';
-import { DEFAULT_FOLLOW_UP, REQUEST_STATUSES } from '../domain/request.ts';
+import { DEFAULT_FOLLOW_UP, DELIVERY_FAILURES, REQUEST_CHANNELS, REQUEST_STATUSES } from '../domain/request.ts';
 import {
   type Citation,
   COVERAGE_GAPS,
@@ -125,7 +125,8 @@ export const mapping = evidence
 
 // A candidate's evidence mapping for a job that failed for good (AIV-P1-165): an answer no redelivery can fix, or the
 // last delivery. Written in its own transaction, since the delivery's rolls back; a later run's success deletes it, and
-// so does a person's "Try again". The recruiter sees "Could not assess" until then.
+// so does a person's "Try again" on a `failed` one. The recruiter sees "Could not assess" until then, or for a `refused`
+// one (AIV-P1-167) "Not assessed automatically", with no retry.
 export const mappingFailure = evidence
   .table(
     'mapping_failure',
@@ -135,9 +136,12 @@ export const mappingFailure = evidence
       // The jobs module's job id: opaque, no foreign key across modules.
       jobId: uuid('job_id').notNull(),
       failedAt: timestamp('failed_at', tz).notNull(),
+      reason: text({ enum: MAPPING_FAILURE_REASONS }).notNull().default('failed'),
     },
     (t) => [
       primaryKey({ name: 'mapping_failure_pkey', columns: [t.workspaceId, t.candidateId, t.jobId] }),
+      // Must list exactly MAPPING_FAILURE_REASONS (domain/mapping.ts); changing it needs a new migration.
+      check('mapping_failure_reason_check', sql`${t.reason} in ('failed', 'refused')`),
       tenantPolicy('mapping_failure_tenant_isolation', t.workspaceId),
     ],
   )
@@ -156,6 +160,9 @@ export const item = evidence
       provenance: text({ enum: PROVENANCES }).notNull(),
       strength: text({ enum: STRENGTHS }).notNull(),
       limit: text('limit_statement').notNull(),
+      // A CV role's dates as written and their page (AIV-P1-251); null on every other item.
+      dateExcerpt: text('date_excerpt'),
+      dateExcerptSpan: text('date_excerpt_span'),
       synthetic: boolean().notNull(),
       createdAt: timestamp('created_at', tz).notNull(),
       // The mapping run that cited this excerpt (AIV-P1-027); null for an item recorded from its source.
@@ -297,6 +304,9 @@ export const repositoryRead = evidence
       // The skill-signal scan's coverage (AIV-P1-072): files counted outside ignored paths, and the first gap, if any.
       filesInspected: integer('files_inspected'),
       coverageGap: text('coverage_gap', { enum: COVERAGE_GAPS }),
+      // The classifier version that found the stored signals (SKILL_SIGNALS_VERSION, AIV-P1-182); reads made before the
+      // column existed read as 1, so the refresh re-reads them.
+      skillSignalsVersion: integer('skill_signals_version').notNull().default(1),
     },
     (t) => [
       primaryKey({ name: 'repository_read_pkey', columns: [t.workspaceId, t.sourceId] }),
@@ -322,6 +332,7 @@ export const repositoryRead = evidence
         sql`${t.coverageGap} in ('unreadable', 'rate_limited', 'truncated_listing', 'file_cap', 'oversized_file')`,
       ),
       check('repository_read_files_inspected_check', sql`${t.filesInspected} >= 0`),
+      check('repository_read_skill_signals_version_check', sql`${t.skillSignalsVersion} >= 1`),
       // Must list exactly REPOSITORY_VIAS (domain/repository.ts); changing it needs a new migration.
       check('repository_read_via_check', sql`${t.via} in ('cv_profile')`),
       tenantPolicy('repository_read_tenant_isolation', t.workspaceId),
@@ -400,8 +411,23 @@ export const request = evidence
       status: text({ enum: REQUEST_STATUSES }).notNull(),
       followUpAfterDays: smallint('follow_up_after_days').notNull().default(DEFAULT_FOLLOW_UP.afterDays),
       followUpMaxCount: smallint('follow_up_max_count').notNull().default(DEFAULT_FOLLOW_UP.maxCount),
+      // Automatic reminders sent (AIV-P1-040): moved one slot at a time, so each is sent at most once.
+      followUpsSent: smallint('follow_ups_sent').notNull().default(0),
       sentAt: timestamp('sent_at', tz),
+      // How it was sent (AIV-P1-204); a draft keeps the default until it is sent.
+      sentChannel: text('sent_channel', { enum: REQUEST_CHANNELS }).notNull().default('email'),
       createdAt: timestamp('created_at', tz).notNull(),
+      // When the worker turned the sent answers into evidence (AIV-P1-042); null before, and for a request not answered.
+      ingestedAt: timestamp('ingested_at', tz),
+      // The notifications module's id of the request's latest email (AIV-P1-170): only its own failure is recorded.
+      emailMessageId: uuid('email_message_id'),
+      // That email was not delivered, and how (AIV-P1-170); null while none failed. The status stays as it was.
+      deliveryFailedAt: timestamp('delivery_failed_at', tz),
+      deliveryFailure: text('delivery_failure', { enum: DELIVERY_FAILURES }),
+      // The repository read (a CV-profile source held by the authorship cap) whose GitHub login the request asks the
+      // candidate to confirm (AIV-P1-187), and the login she confirmed: her own claim, which never lifts the cap.
+      loginSourceId: uuid('login_source_id'),
+      confirmedLogin: text('confirmed_login'),
     },
     (t) => [
       unique('request_workspace_id_key').on(t.workspaceId, t.id),
@@ -412,7 +438,26 @@ export const request = evidence
       // Must list exactly REQUEST_STATUSES (domain/request.ts); changing it needs a new migration.
       check('request_status_check', sql`${t.status} in ('draft', 'sent', 'opened', 'answered', 'quiet', 'closed')`),
       check('request_sent_check', sql`(${t.status} = 'draft') = (${t.sentAt} is null) or ${t.status} = 'closed'`),
-      check('request_follow_up_check', sql`${t.followUpAfterDays} >= 1 and ${t.followUpMaxCount} >= 0`),
+      // Never more than two automatic reminders (AIV-P1-040), and never more sent than the request allows.
+      check(
+        'request_follow_up_check',
+        sql`${t.followUpAfterDays} >= 1 and ${t.followUpMaxCount} between 0 and 2 and ${t.followUpsSent} between 0 and ${t.followUpMaxCount}`,
+      ),
+      // Must list exactly REQUEST_CHANNELS; a link is never followed up automatically (follow-ups are emails).
+      check(
+        'request_sent_channel_check',
+        sql`${t.sentChannel} in ('email', 'link') and (${t.sentChannel} = 'email' or ${t.followUpMaxCount} = 0)`,
+      ),
+      // Must list exactly DELIVERY_FAILURES; a failure always has its time.
+      check(
+        'request_delivery_check',
+        sql`(${t.deliveryFailure} is null) = (${t.deliveryFailedAt} is null) and (${t.deliveryFailure} is null or ${t.deliveryFailure} in ('failed', 'bounced'))`,
+      ),
+      // A confirmed login answers the login item only, and is one GitHub would accept, lower-cased (confirmedLoginOf).
+      check(
+        'request_confirmed_login_check',
+        sql`${t.confirmedLogin} is null or (${t.loginSourceId} is not null and ${t.confirmedLogin} ~ '^[a-z0-9]([a-z0-9]|-[a-z0-9]){0,38}$' and length(${t.confirmedLogin}) <= 39)`,
+      ),
       tenantPolicy('request_tenant_isolation', t.workspaceId),
     ],
   )
@@ -505,6 +550,75 @@ export const requestAnswer = evidence
         sql`${t.link} is null or (length(${t.link}) <= 2048 and ${t.link} ~ '^https?://')`,
       ),
       tenantPolicy('request_answer_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// A listed GitHub profile Credalent could not read (AIV-P1-210), asked for as its own request item with the
+// candidate's answer on it: a repository link, or "rather in the interview". At most one per request (the key). It
+// names no competency and is never read as evidence (AIV-P1-042 reads request_answer only), so it counts zero. The
+// link is candidate personal data.
+export const requestProfileItem = evidence
+  .table(
+    'request_profile_item',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      requestId: uuid('request_id').notNull(),
+      expansionId: uuid('expansion_id').notNull(),
+      link: text(),
+      interview: boolean().notNull().default(false),
+      updatedAt: timestamp('updated_at', tz),
+    },
+    (t) => [
+      primaryKey({ name: 'request_profile_item_pkey', columns: [t.workspaceId, t.requestId] }),
+      foreignKey({
+        name: 'request_profile_item_request_fk',
+        columns: [t.workspaceId, t.requestId],
+        foreignColumns: [request.workspaceId, request.id],
+      }).onDelete('cascade'),
+      // The seed reset deletes expansions before requests: the item goes with its expansion.
+      foreignKey({
+        name: 'request_profile_item_expansion_fk',
+        columns: [t.workspaceId, t.expansionId],
+        foreignColumns: [profileExpansion.workspaceId, profileExpansion.id],
+      }).onDelete('cascade'),
+      check(
+        'request_profile_item_link_check',
+        sql`${t.link} is null or (length(${t.link}) <= 2048 and ${t.link} ~ '^https?://')`,
+      ),
+      tenantPolicy('request_profile_item_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// A source made from what the candidate sent on the portal (AIV-P1-042), one row per competency its ask named: mapping
+// links it to those competencies only, and the candidate's deletion request removes exactly these sources.
+export const portalSubmission = evidence
+  .table(
+    'portal_submission',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      requestId: uuid('request_id').notNull(),
+      sourceId: uuid('source_id').notNull(),
+      candidateId: uuid('candidate_id').notNull(),
+      competencyId: uuid('competency_id').notNull(),
+    },
+    (t) => [
+      primaryKey({ name: 'portal_submission_pkey', columns: [t.workspaceId, t.sourceId, t.competencyId] }),
+      foreignKey({
+        name: 'portal_submission_request_fk',
+        columns: [t.workspaceId, t.requestId],
+        foreignColumns: [request.workspaceId, request.id],
+      }).onDelete('cascade'),
+      foreignKey({
+        name: 'portal_submission_source_fk',
+        columns: [t.workspaceId, t.sourceId, t.candidateId],
+        foreignColumns: [source.workspaceId, source.id, source.candidateId],
+      })
+        .onDelete('cascade')
+        .onUpdate('cascade'),
+      index('portal_submission_request_idx').on(t.workspaceId, t.requestId),
+      tenantPolicy('portal_submission_tenant_isolation', t.workspaceId),
     ],
   )
   .enableRLS();

@@ -30,12 +30,17 @@ export type QuestionsView =
   | { status: 'not_suggested' }
   | {
       status: 'suggested';
+      /** The snapshot they were suggested for: a question's feedback names it (AIV-P1-126). */
+      resultId: string;
       /** The evidence has changed the snapshot since these were suggested. */
       stale: boolean;
       gaps: { competencyId: string; name: string; questions: QuestionView[] }[];
     };
 
 /** What asking gives: the new view, or why there is none (`waiting`: today's AI allowance is spent). */
+/** A "Walk through ..." probe of the candidate's interview guide (AIV-P2-003), for evidence they could not share. */
+export type GuideProbe = { competencyId: string; name: string; text: string };
+
 export type SuggestOutcome = QuestionsView | { status: 'waiting' } | { status: 'failed' };
 
 /**
@@ -51,6 +56,7 @@ export function questionsView(
   const items = new Map(evidence.map((item) => [item.id, item]));
   return {
     status: 'suggested',
+    resultId: result.resultId,
     stale: result.stale,
     gaps: result.gaps.flatMap(({ competencyId, questions }) => {
       const name = names.get(competencyId);

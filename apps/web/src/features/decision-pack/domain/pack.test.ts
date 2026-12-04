@@ -78,12 +78,15 @@ describe('packQuestions', () => {
     expect(packQuestions(null)).toEqual({ status: 'not_suggested' });
     expect(packQuestions({ status: 'not_suggested' })).toEqual({ status: 'not_suggested' });
     expect(packQuestions({ status: 'no_gaps' })).toEqual({ status: 'no_gaps' });
-    expect(packQuestions({ status: 'suggested', stale: true, gaps: [] })).toEqual({ status: 'stale' });
-    expect(packQuestions({ status: 'suggested', stale: false, gaps: [] })).toEqual({ status: 'not_suggested' });
+    expect(packQuestions({ status: 'suggested', resultId: 'r1', stale: true, gaps: [] })).toEqual({ status: 'stale' });
+    expect(packQuestions({ status: 'suggested', resultId: 'r1', stale: false, gaps: [] })).toEqual({
+      status: 'not_suggested',
+    });
     const twice = { ...q('A?', 'CV'), citations: [...q('A?', 'CV').citations, ...q('A?', 'CV').citations] };
     expect(
       packQuestions({
         status: 'suggested',
+        resultId: 'r1',
         stale: false,
         gaps: [
           {

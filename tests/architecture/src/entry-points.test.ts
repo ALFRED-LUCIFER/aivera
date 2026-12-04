@@ -48,6 +48,13 @@ describe('every server entry point declares its policy or is explicitly public (
     ['apps/backend/worker/src/consumers/raw.ts', 'processMessage'],
     ['apps/backend/worker/src/consumers/iterate.ts', 'getMessageIterator'],
     ['apps/backend/worker/src/consumers/iterate.ts', 'processMessage'],
+    // SAFETY: mutation check: dropped MCP_TOOLS from the file filter in findUndeclaredEntryPoints -> these two cases failed
+    // SAFETY: mutation check: dropped MCP_TOOLS from webViolations (checked as a component file) -> these two cases failed
+    [`${web}/features/mcp/services/tools.ts`, 'leak'],
+    [`${web}/features/mcp/services/tools.ts`, 'buildTool'],
+    // SAFETY: mutation check: checked MCP tools files with problem() (any wrapper) again -> this case failed
+    [`${web}/features/mcp/services/tools.ts`, 'action'],
+    [`${web}/app/api/mcp/route.ts`, 'GET'],
   ])('an undeclared entry point fails and names %s and %s', (file, name) => {
     expect(reported).toContainEqual(
       expect.stringMatching(new RegExp(`^${file.replace(/[.[\]()]/g, '\\$&')} ${name.replace(/[{}]/g, '\\$&')}: `)),
@@ -62,6 +69,17 @@ describe('every server entry point declares its policy or is explicitly public (
     ]);
   });
 
+  // SAFETY: mutation check: removed mcpTool from MCP_TOOL_WRAPPERS -> this test failed (whoami named)
+  // SAFETY: mutation check: removed mcpSessionTool from MCP_TOOL_WRAPPERS -> this test failed (listWorkspaces named)
+  // SAFETY: mutation check: removed mcpEndpoint from WRAPPERS -> this test failed (POST named)
+  it('the MCP endpoint and its tools pass when declared with mcpEndpoint, mcpTool or mcpSessionTool', () => {
+    expect(
+      reported.filter((r) =>
+        /features\/mcp\/services\/tools\.ts (?:whoami|listWorkspaces):|api\/mcp\/route\.ts POST:/.test(r),
+      ),
+    ).toEqual([]);
+  });
+
   // SAFETY: mutation check: accepted any first argument to publicEntry -> this test failed
   it('a public entry point must give its reason', () => {
     expect(reported.filter((r) => r.endsWith('needs a reason'))).toEqual([
@@ -69,6 +87,15 @@ describe('every server entry point declares its policy or is explicitly public (
       `${web}/app/api/probe/route.ts HEAD: publicEntry needs a reason`,
       `${web}/app/api/probe/route.ts OPTIONS: publicEntry needs a reason`,
       `apps/backend/worker/src/consumers/declared.ts systemConsumer('', async (delivery: Delivery) => delivery.complete()): systemConsumer needs a reason`,
+      `apps/backend/worker/src/consumers/oneoff.ts systemConsumer('', async () => ({ requested: 0 })): systemConsumer needs a reason`,
+    ]);
+  });
+
+  // SAFETY: mutation check: emptied the reason of systemConsumer in apps/backend/worker/src/reread.ts -> "today's ... all declared" failed
+  // SAFETY: mutation check: dropped the check of system consumers outside subscribe -> this test failed
+  it('a one-off job declared with systemConsumer outside a subscription must give its reason too (AIV-P1-182)', () => {
+    expect(reported.filter((r) => r.startsWith('apps/backend/worker/src/consumers/oneoff.ts'))).toEqual([
+      "apps/backend/worker/src/consumers/oneoff.ts systemConsumer('', async () => ({ requested: 0 })): systemConsumer needs a reason",
     ]);
   });
 

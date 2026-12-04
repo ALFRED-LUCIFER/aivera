@@ -144,8 +144,9 @@ async function press(target: ReturnType<Page['getByRole']>, then: () => Promise<
 }
 
 test('The whole pilot path, in light and dark with axe clean, and nothing is sent', async ({ page }) => {
-  // 23 states, each axe-scanned in light and dark (46 passes): at 90 s a loaded CI shard stopped it at lines 290 and 325
-  // (run 46193618103). shortcut: 180 s keeps two tries inside the shard's 20-minute cap, until the gallery shards are rebalanced.
+  // 23 states, axe-scanned in light and dark; 90 s ran out at the ranking's "Add 2 to the pack" confirm and at the axe
+  // scan after the decisions are recorded (run 46193618103). AIV-P1-171: 2 x the slowest of 5 green runs (1.4 min, at
+  // most 87 s, run 46745051568; also 46739708909, 46750579534, 46752334026), rounded up to 10 s = 180 s.
   test.setTimeout(180_000);
   const stamp = Date.now();
   const admin = `ayesha+journey-${stamp}@example.com`;
@@ -252,7 +253,10 @@ test('The whole pilot path, in light and dark with axe clean, and nothing is sen
   await expectAccessibleInBothThemes(page);
   await press(interviews.getByRole('button', { name: t('interviews.startFor', { name: ASSESSED[0] }) }), () =>
     expect(
-      page.getByRole('heading', { level: 1, name: t('scorecard.title.structured_screen', { name: ASSESSED[0] }) }),
+      page.getByRole('heading', {
+        level: 1,
+        name: t('scorecard.title', { name: ASSESSED[0], round: t('interviews.roundNumber', { n: 1 }) }),
+      }),
     ).toBeVisible({ timeout: 2000 }),
   );
   await expectAccessibleInBothThemes(page);
@@ -302,14 +306,7 @@ test('The whole pilot path, in light and dark with axe clean, and nothing is sen
   await expect(page.getByRole('heading', { level: 2, name: packTitle })).toBeVisible();
   await expectAccessibleInBothThemes(page);
 
-  // Record the decision: she names herself the job's hiring owner, then decides each member, each step after a preview.
-  const naming = page.getByRole('region', { name: t('decisionPack.record.nameSelf.title') });
-  await press(page.getByRole('button', { name: t('decisionPack.record.nameSelf.open') }), () =>
-    expect(naming).toBeVisible({ timeout: 1000 }),
-  );
-  await naming.getByRole('textbox', { name: /^Reason/ }).fill('Solo recruiter: I decide this hire');
-  await expectAccessibleInBothThemes(page);
-  await naming.getByRole('button', { name: t('decisionPack.record.nameSelf.confirm') }).click();
+  // Record the decision: she decides each member directly, after a preview (AIV-P1-217).
   // Every member gets a decision: Daniel advances, Priya is held. The radios sit visually hidden under their labels.
   for (const [name, option] of [
     [ASSESSED[0], 'advance'],

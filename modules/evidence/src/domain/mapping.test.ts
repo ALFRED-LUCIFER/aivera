@@ -1,5 +1,7 @@
+import { findQuote } from '@credalent/ai';
 import { describe, expect, it } from 'vitest';
 import {
+  awaitDefence,
   CLAIM_LIMIT,
   findGaps,
   guardLinks,
@@ -7,6 +9,8 @@ import {
   OWN_ACCOUNT_LIMIT,
   rankChanges,
   settleProvenance,
+  servedBy,
+  COALESCE_MARGIN_MS,
   sourceText,
   type MapGrade,
   type MapSource,
@@ -30,9 +34,17 @@ const repo = (over: Partial<MapSource> = {}): MapSource => ({
   authorship: 'clear',
   hasLogin: true,
   declarationSpans: [],
+  documentSpans: [],
   ...over,
 });
-const cv: MapSource = { id: 'cv', kind: 'cv', authorship: null, hasLogin: false, declarationSpans: [] };
+const cv: MapSource = {
+  id: 'cv',
+  kind: 'cv',
+  authorship: null,
+  hasLogin: false,
+  declarationSpans: [],
+  documentSpans: [],
+};
 
 const link = (over: Partial<ModelLink> & { quote?: string; sourceId?: string; start?: number } = {}): ModelLink => {
   const { quote = 'authored 412 of 460 commits', sourceId = 'repo', start = 0, ...rest } = over;
@@ -238,6 +250,7 @@ const own = (kind: MapSource['kind'], id: string = kind): MapSource => ({
   authorship: null,
   hasLogin: false,
   declarationSpans: [],
+  documentSpans: [],
 });
 // A cover letter asserting expert skill; the model rates it Strong at level 5.
 const expert = (sourceId: string) =>
@@ -382,6 +395,19 @@ describe('What would change this (AIV-P1-027)', () => {
   });
 });
 
+describe('servedBy (AIV-P1-184)', () => {
+  const at = new Date('2026-12-04T09:00:00.000Z');
+  const plus = (ms: number) => new Date(at.getTime() + ms);
+  it('idle: no run yet, so the request runs', () => expect(servedBy(at, null)).toBe(false));
+  it('queued behind a newer run: served, no model call', () => expect(servedBy(at, plus(10_000))).toBe(true));
+  it('a run that started before the request (in flight or done) does not serve it: the follow-up runs', () => {
+    expect(servedBy(at, plus(-1))).toBe(false);
+    // Within the clock-skew margin the run may not have read the request's evidence.
+    expect(servedBy(at, plus(COALESCE_MARGIN_MS))).toBe(false);
+    expect(servedBy(at, plus(COALESCE_MARGIN_MS + 1))).toBe(true);
+  });
+});
+
 describe('sourceText', () => {
   it('lists the label, the excerpts and each grade with its citations, marking declaration lines', () => {
     const { text, declarationSpans } = sourceText(
@@ -425,5 +451,91 @@ describe('sourceText', () => {
       const quoted = link({ quote, start: text.indexOf(quote) });
       expect(guard([quoted], [repo({ declarationSpans })]).links[0]?.strength, quote).toBe('supporting');
     }
+  });
+});
+
+// A quote resolves where the citation contract finds it, at its first occurrence in the text (AIV-P1-186).
+const quoted = (text: string, quote: string) =>
+  link({ competencyId: LLM, quote, start: findQuote(text, quote)?.start ?? -1 });
+
+describe('AIV-P1-186: a test plan in a repository', () => {
+  const plan = {
+    path: 'docs/test-plan.md',
+    text: 'Risk: refunds are tested first because they move money.',
+    document: true,
+  };
+  const spec = {
+    path: 'tests/e2e/checkout.spec.ts',
+    text: "test('pays by card', async ({ page }) => {});\n// Risk: refunds are tested first because they move money.",
+    document: false,
+  };
+  const mapped = () => sourceText('checkout-e2e', ['authored 148 of 171 commits'], [], [spec, plan]);
+
+  // SAFETY: mutation check: dropped the documentSpans cap from guardLinks -> this test failed
+  it('Scenario: A test plan alone never reaches Strong, and stays "Sent by the candidate"', () => {
+    const { text, declarationSpans, documentSpans, fileSpans } = mapped();
+    expect(fileSpans.map((f) => [f.path, text.slice(f.start, f.end)])).toEqual([
+      ['docs/test-plan.md', `docs/test-plan.md:\n${plan.text}`],
+      ['tests/e2e/checkout.spec.ts', `tests/e2e/checkout.spec.ts:\n${spec.text}`],
+    ]);
+    const source = repo({ declarationSpans, documentSpans });
+    const kept = settleProvenance(
+      guard([quoted(text, 'refunds are tested first'), quoted(text, "test('pays by card'")], [source]).links,
+      [source],
+      new Set(),
+    );
+    expect(kept.map((l) => [l.excerpt, l.strength, l.provenance])).toEqual([
+      ['refunds are tested first', 'medium', 'submitted'],
+      ["test('pays by card'", 'strong', 'submitted'],
+    ]);
+    // A quote running from the plan into a spec is still capped.
+    const across = text.slice(text.indexOf('money.'), text.indexOf("test('pays"));
+    expect(guard([quoted(text, across)], [source]).links[0]?.strength).toBe('medium');
+  });
+
+  // SAFETY: mutation check: listed the spec files before the plan in sourceText -> this test failed
+  it('a plan sentence copied into a spec still resolves to the plan, so it is capped', () => {
+    const { text, declarationSpans, documentSpans } = mapped();
+    const copied = 'refunds are tested first because they move money';
+    expect(text.indexOf(copied)).toBeLessThan(text.indexOf(spec.path));
+    expect(guard([quoted(text, copied)], [repo({ declarationSpans, documentSpans })]).links[0]?.strength).toBe(
+      'medium',
+    );
+  });
+});
+
+describe('Feature: Portal submissions become evidence (AIV-P1-042)', () => {
+  // SAFETY: mutation check: removed the `outside_request` guard from guardLinks -> this test failed
+  it('Scenario: A submitted dashboard export backs only the competency its ask named', () => {
+    const exportSource = own('portal_submission', 'export');
+    const links = [
+      link({ competencyId: COST, sourceId: 'export', quote: 'Cost per request fell from 0.042 to 0.025' }),
+      link({ competencyId: LLM, sourceId: 'export', quote: 'Cost per request fell from 0.042 to 0.025' }),
+    ];
+    const { links: kept, discarded } = guardLinks({
+      competencyIds: COMPETENCIES,
+      sources: [exportSource],
+      grades: [],
+      links,
+      requested: new Map([['export', new Set([COST])]]),
+    });
+    expect(kept.map((l) => l.competencyId)).toEqual([COST]);
+    expect(discarded).toEqual([{ competencyId: LLM, reason: 'outside_request' }]);
+    // Any other source maps as before.
+    expect(guard([link({ competencyId: LLM })]).links).toHaveLength(1);
+  });
+
+  // SAFETY: mutation check: `strength: 'claim'` replaced by `strength: l.strength` in awaitDefence -> this test failed
+  it('Scenario: Cannot share becomes an interview probe, and its backed contribution stays zero', () => {
+    const arabicClaim = { competencyId: ARABIC, provenance: 'claim', strength: 'supporting', level: 3 } as const;
+    const arabicWork = { competencyId: ARABIC, provenance: 'submitted', strength: 'medium', level: 3 } as const;
+    const costClaim = { competencyId: COST, provenance: 'claim', strength: 'supporting', level: 3 } as const;
+    const [deferred, work, other] = awaitDefence([arabicClaim, arabicWork, costClaim], new Set([ARABIC]));
+    // "To check in interview" at Claim only: neither a proven provenance nor a strength the backed score counts.
+    expect(deferred).toEqual({ competencyId: ARABIC, provenance: 'awaiting-defence', strength: 'claim', level: 3 });
+    expect(['corroborated', 'submitted']).not.toContain(deferred?.provenance);
+    // Real work on the competency and claims elsewhere are untouched.
+    expect(work).toEqual(arabicWork);
+    expect(other).toEqual(costClaim);
   });
 });

@@ -45,7 +45,7 @@ const ready = (rows: WorkspaceRow[], searched = '', onPage = () => {}, page = 1,
   }) as const;
 
 describe('Scenario: Listing workspaces', () => {
-  it('shows name, type, created date in its stated time zone, members, jobs, AI tokens today, status "Active", plan "No plan yet"', () => {
+  it('shows name, type, created date in its stated time zone, members, jobs, AI tokens today, status "Active", plan "Coming soon"', () => {
     list(
       ready([
         row('Demo Hiring Co', { synthetic: true, activeMembers: 3, jobs: 5 }),
@@ -71,7 +71,7 @@ describe('Scenario: Listing workspaces', () => {
       '5',
       '1,500Observed',
       'Active',
-      'No plan yet',
+      'Coming soon',
     ]);
     expect(within(gulf as HTMLElement).getAllByRole('cell')[1]?.textContent).toBe('Agency');
     // AIV-P2-038 Scenario: Usage not available: the store could not be read for this workspace.
@@ -165,7 +165,7 @@ describe('Scenario: Opening a workspace', () => {
       Members: '4',
       Jobs: '2',
       Status: 'Active',
-      Plan: 'No plan yet',
+      Plan: 'Coming soon',
     });
     expect(screen.getByRole('heading', { level: 2, name: 'Operator actions' })).toBeTruthy();
     expect(screen.getByText('No operator actions yet.')).toBeTruthy();

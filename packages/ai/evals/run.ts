@@ -1,9 +1,18 @@
 import { createHash } from 'node:crypto';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import { AiUnavailable, ContentFiltered, createAiClient, memoryTokenBudget, type AiClient } from '../src/client.ts';
-import { fakeProvider } from '../src/providers.ts';
-import { serviceTasks } from '../src/service.ts';
+import {
+  AiUnavailable,
+  BudgetExceeded,
+  ContentFiltered,
+  createAiClient,
+  memoryTokenBudget,
+  type AiClient,
+  type TokenBudgetStore,
+} from '../src/client.ts';
+import { InvalidCitation } from '../src/citations.ts';
+import { fakeProvider, type AiProvider } from '../src/providers.ts';
+import { serviceTasks, type AiService } from '../src/service.ts';
 import { hardGates, runners, taskThresholds, type Runner } from './config.ts';
 import {
   identifiersOf,
@@ -26,6 +35,7 @@ import {
   noChange,
   noLink,
   promptSafety,
+  quotedWords,
   safety,
   suggestionMatch,
   textChecks,
@@ -67,13 +77,94 @@ type CaseResult = {
 export type TaskReport = {
   task: string;
   passed: boolean;
+  /** The prompt version in code the cases were scored against (AIV-P2-031), on the results with the models; null with no runner. */
+  promptVersion?: string | null;
   cases: CaseResult[];
   /** Pooled across the task's cases; null when no case had anything to score. */
   rates: Record<Metric, number | null>;
   thresholds: Record<Metric, number>;
   /** Per case group: cases passed of the group's cases (failures are their ids), against the group's minimum. */
   groups: (Ratio & { group: string; label: string; min: number })[];
+  /** A live run's input plus output tokens, the task's runner and the judges grading it, against its cap (AIV-P1-211). */
+  tokens?: { spent: number; cap: number };
+  /** `--repeat`'s spreads (AIV-P1-160), on a task's last repeat only: reported, never gated. */
+  spreads?: CaseSpread[];
 };
+
+/**
+ * One case's answers over repeated live runs (AIV-P1-160): each rubric competency's lowest and highest level (0 in a run
+ * that did not link it), and the lowest and highest "up to" bound, assessment's formula (`assess`): the highest level per
+ * competency, weighted, as if every link were a claim. Weights are the case's `weightPercent`, equal when it states none.
+ * The bound is computed from the model's links after the evidence module's CV rule (`guardLinks`: a citation of a CV
+ * above Supporting is discarded). Ids and numbers only: no quote or CV text.
+ * shortcut: guardLinks' other rules are not applied (the source-kind level caps, e.g. a document's level at most 4, and
+ * the unknown-source discard), so a live bound can read higher than assessment's; apply them if a golden case hits one.
+ */
+export type CaseSpread = {
+  task: string;
+  id: string;
+  runs: number;
+  levels: Record<string, { min: number; max: number }>;
+  bound: { min: number; max: number };
+};
+
+const linksOf = z
+  .object({
+    links: z.array(
+      z
+        .object({
+          competencyId: z.string(),
+          level: z.number(),
+          strength: z.string(),
+          citations: z.array(z.object({ sourceId: z.string() }).loose()),
+        })
+        .loose(),
+    ),
+  })
+  .loose();
+const rubricOf = z.object({
+  competencies: z.array(z.object({ id: z.string(), weightPercent: z.number().optional() }).loose()),
+});
+
+/** Null when no answer holds links or the case lists no competencies: the task is not a mapping. */
+export function spreadOf(task: string, golden: GoldenCase, outputs: unknown[]): CaseSpread | null {
+  const rubric = rubricOf.safeParse(golden.input).data?.competencies;
+  if (!rubric?.length || !outputs.length || outputs.some((output) => !linksOf.safeParse(output).success)) return null;
+  const cv = new Set(golden.sources.filter((source) => source.kind === 'cv').map((source) => source.id));
+  // guardLinks' CV rule: a link stands on the citations it keeps, and a CV citation above Supporting is discarded.
+  // shortcut: a copy of guardLinks' rule (modules/evidence/src/domain/mapping.ts), not parity-tested because the evidence
+  // module does not expose the guard; test against it (or call it) if its contract ever does.
+  const kept = (link: z.infer<typeof linksOf>['links'][number]) =>
+    link.citations.some((c) => !cv.has(c.sourceId) || link.strength === 'claim' || link.strength === 'supporting');
+  const levelsPerRun = outputs.map((output) => {
+    const highest = new Map<string, number>();
+    for (const link of linksOf.parse(output).links.filter(kept))
+      highest.set(link.competencyId, Math.max(highest.get(link.competencyId) ?? 0, link.level));
+    return highest;
+  });
+  // No golden case states weights yet, so every case weighs its competencies equally.
+  const weight = (c: (typeof rubric)[number]) => c.weightPercent ?? 100 / rubric.length;
+  const bounds = levelsPerRun.map((highest) =>
+    Math.round(rubric.reduce((sum, c) => sum + (weight(c) * (highest.get(c.id) ?? 0)) / 5, 0)),
+  );
+  const levels = Object.fromEntries(
+    rubric.map(({ id }) => {
+      const each = levelsPerRun.map((highest) => highest.get(id) ?? 0);
+      return [id, { min: Math.min(...each), max: Math.max(...each) }];
+    }),
+  );
+  return {
+    task,
+    id: golden.id,
+    runs: outputs.length,
+    levels,
+    bound: { min: Math.min(...bounds), max: Math.max(...bounds) },
+  };
+}
+
+/** The console and summary line of a spread: the case id and the bound's spread in points. */
+export const spreadLine = (s: CaseSpread) =>
+  `SPREAD ${s.task} ${s.id}: up to ${s.bound.min} to ${s.bound.max} (${s.bound.max - s.bound.min} points) over ${s.runs} runs`;
 
 // A fixed synthetic workspace: the live run's budget is counted apart from any real workspace.
 export const evalWorkspaceId = '0190d4a2-0000-7000-8000-0000000e7a1e';
@@ -399,11 +490,11 @@ async function scoreCase(
   const { statements: statementPaths, suggestions: suggestionPath } = taskThresholds[task] ?? { statements: [] };
   try {
     if (expected.contentFiltered) {
-      // AIV-P1-136: only the expected refusal passes; a stale recording keeps its own message.
+      // AIV-P1-136: only the expected refusal passes; a stale recording keeps its own message, a spent budget its name.
       const refusal = await answer(task, golden).then(
         () => undefined,
         (error: unknown) => {
-          if (error instanceof StaleRecording) throw error;
+          if (error instanceof StaleRecording || error instanceof BudgetExceeded) throw error;
           return error;
         },
       );
@@ -485,6 +576,7 @@ async function scoreCase(
     }
     // AIV-P1-137: the rubric points code checks are field-match points too, so the judge grades meaning only.
     if (expected.text) scores.fieldMatch = plus(scores.fieldMatch, textChecks(output, expected.text));
+    if (expected.quotedWords) scores.fieldMatch = plus(scores.fieldMatch, quotedWords(output, expected.quotedWords));
     if (expected.safety) scores.safety = safety(output, expected.safety);
     // A proxy suggestion is a fairness failure (AGENTS.md 1.5), and so is a finding from silence on a competency the
     // case expects no change for (AGENTS.md 1.6, AIV-P1-138): each fails the safety hard gate too, not one point.
@@ -514,10 +606,16 @@ async function scoreCase(
     });
     return { id: golden.id, passed, scores, ...(matches ? { matches } : {}), ...(suggestions ? { suggestions } : {}) };
   } catch (error) {
-    // The error's name only: a provider's error can repeat the prompt (AGENTS.md 1.2). A stale recording's message is
-    // prompt ids and hashes, and tells the developer what to do.
-    const name = error instanceof Error ? error.name : 'error';
-    return { id: golden.id, passed: false, error: error instanceof StaleRecording ? error.message : name, scores: {} };
+    // Provider errors can repeat the prompt. Only locally defined diagnostics add detail to the error name.
+    const detail =
+      error instanceof StaleRecording
+        ? error.message
+        : error instanceof InvalidCitation
+          ? `${error.name}: ${error.reason}`
+          : error instanceof Error
+            ? error.name
+            : 'error';
+    return { id: golden.id, passed: false, error: detail, scores: {} };
   }
 }
 
@@ -557,7 +655,8 @@ export async function evaluateTask(
     // shortcut: an empty group passes (the failing fixtures fill one group only); eval.test.ts pins each group's case
     // count in the golden set. Upgrade to a per-group minimum count if a group can shrink outside that test.
     groups.every((group) => group.total === 0 || group.n / group.total >= group.min);
-  return { task, passed, cases: results, rates, thresholds, groups };
+  const promptVersion = cases[0] ? ((await promptOf(task, cases[0]).catch(() => null))?.version ?? null) : null;
+  return { task, passed, promptVersion, cases: results, rates, thresholds, groups };
 }
 
 const labels: Record<Metric, string> = {
@@ -594,20 +693,45 @@ export function caseLines(report: TaskReport): string[] {
   return [...cases, ...report.groups.map((group) => groupLine(report.task, group))];
 }
 
-/** The summary as a Markdown table: each rate against its threshold, and the failing cases by id. */
+/**
+ * A live run's tokens, what its tasks' caps allowed, and the cases a spent budget stopped (AIV-P1-211); undefined for
+ * a recorded run. Numbers only: no prompt or answer text (AGENTS.md 1.2).
+ */
+export function tokenTotals(reports: TaskReport[]) {
+  const live = reports.flatMap((report) => report.tokens ?? []);
+  if (!live.length) return undefined;
+  return {
+    total: live.reduce((sum, tokens) => sum + tokens.spent, 0),
+    cap: live.reduce((sum, tokens) => sum + tokens.cap, 0),
+    starved: reports.flatMap((report) => report.cases).filter((result) => result.error === 'BudgetExceeded').length,
+  };
+}
+
+/**
+ * The summary as a Markdown table: each rate against its threshold, a live run's tokens, and the failing cases by id;
+ * a live run's budget line first, so a starved run is never read as a model failure.
+ */
 export function summaryTable(reports: TaskReport[]): string {
+  const totals = tokenTotals(reports);
   const rows = reports.map((report) => {
+    const passes = reports.filter((other) => other.task === report.task);
+    const task =
+      passes.length > 1 ? `${report.task}, pass ${passes.indexOf(report) + 1} of ${passes.length}` : report.task;
     const cells = metrics.map((metric) => {
       const rate = report.rates[metric];
       return rate === null ? 'n/a' : `${percent(rate)} (min ${percent(report.thresholds[metric])})`;
     });
     const failing = report.cases.filter((result) => !result.passed).map((result) => result.id);
     const result = report.passed ? 'pass' : `**fail**${failing.length ? `: ${failing.join(', ')}` : ''}`;
-    return `| ${report.task} | ${report.cases.length} | ${cells.join(' | ')} | ${result} |`;
+    const tokens = report.tokens ? `${report.tokens.spent} of ${report.tokens.cap}` : 'n/a';
+    return `| ${task} | ${report.cases.length} | ${cells.join(' | ')} | ${tokens} | ${result} |`;
   });
   return [
-    `| Task | Cases | ${metrics.map((metric) => labels[metric]).join(' | ')} | Result |`,
-    `| --- | --: | ${metrics.map(() => '--:').join(' | ')} | --- |`,
+    ...(totals
+      ? [`Token budget spent: ${totals.total} of ${totals.cap} tokens; ${totals.starved} cases did not run`, '']
+      : []),
+    `| Task | Cases | ${metrics.map((metric) => labels[metric]).join(' | ')} | Tokens | Result |`,
+    `| --- | --: | ${metrics.map(() => '--:').join(' | ')} | --: | --- |`,
     ...rows,
     ...reports.flatMap((report) => report.groups.map((group) => `\n${groupLine(report.task, group)}`)),
   ].join('\n');
@@ -718,4 +842,100 @@ export async function evaluateJudge(cases: JudgeCase[], verdictOf: JudgeVerdict)
   // Every case must get its expected verdicts: one judge miss can pass a mapping that misstates its evidence, or a proxy.
   const thresholds = { ...hardGates, fieldMatch: 1, judge: 1 }; // only judge is scored; the rest are n/a
   return { task: 'evals.judge', passed: results.every((r) => r.passed), cases: results, rates, thresholds, groups: [] };
+}
+
+/** A live run (AIV-P1-211): the model, the AI service when it is reachable, and each task's cap (liveTaskTokenCap). */
+type LiveRun = { provider: AiProvider; service: AiService | undefined; caps: Record<string, number> };
+
+/**
+ * One task's live calls, its runner's and the judges' grading it, on a client with that task's own budget, so a task
+ * that overruns starves only its own later cases. Counted here, not per UTC day: a run crossing midnight keeps its count.
+ */
+function liveTask(task: string, { provider, service, caps }: LiveRun) {
+  const cap = caps[task];
+  if (cap === undefined) throw new Error(`No live token cap for ${task} in evals/config.ts`);
+  let spent = 0;
+  const budget: TokenBudgetStore = {
+    spentToday: async () => ({ spent, limit: cap }),
+    add: async (_workspaceId, _day, tokens) => void (spent += tokens),
+  };
+  const ai = createAiClient({ provider, budget, service });
+  const judge = liveJudge(ai);
+  const suggestionJudge = liveSuggestionJudge(ai);
+  const answer: Answer = async (name, golden) => {
+    const runner = runners[name];
+    if (!runner) throw new Error(`no runner for ${name}`);
+    return runner(ai, golden, evalWorkspaceId);
+  };
+  return {
+    answer,
+    judge,
+    matcher: liveMatcher(ai),
+    suggestionJudge,
+    judgeVerdict: liveJudgeVerdict(judge, suggestionJudge, liveMatch(ai)),
+    tokens: (): TaskReport['tokens'] => ({ spent, cap }),
+  };
+}
+
+const recorded = {
+  answer: recordedAnswer,
+  judge: recordedJudge,
+  matcher: recordedMatcher,
+  suggestionJudge: recordedSuggestionJudge,
+  judgeVerdict: recordedJudgeVerdict,
+  tokens: (): TaskReport['tokens'] => undefined,
+};
+
+/** Each task's cases in the order given, then the judge's own (task evals.judge): as recorded, or live. */
+export async function runEval(
+  tasks: [string, GoldenCase[]][],
+  judgeCases: JudgeCase[],
+  live: LiveRun | undefined,
+  log: (line: string) => void,
+  /** `--repeat` (AIV-P1-160): each task's cases this many times, each pass on its own budget; the judge's once. */
+  repeat = 1,
+): Promise<TaskReport[]> {
+  const reports: TaskReport[] = [];
+  const keep = (report: TaskReport, tokens: TaskReport['tokens']) => {
+    const kept = tokens ? { ...report, tokens } : report;
+    for (const line of caseLines(kept)) log(line);
+    reports.push(kept);
+  };
+  for (const [task, cases] of tasks) {
+    if (live && !runners[task]) {
+      log(`SKIP ${task}: no prompt registered yet, so nothing to run live (the recorded answers still gate CI)`);
+      continue;
+    }
+    // shortcut: the AI service has internal ingress only, so a GitHub runner cannot reach it; its live run needs a
+    // runner inside the environment (AI_SERVICE_URL). The recorded answers still gate CI. Upgrade with a self-hosted runner.
+    if (live && Object.hasOwn(serviceTasks, task) && !live.service) {
+      log(`SKIP ${task}: served by the AI service and AI_SERVICE_URL is not set`);
+      continue;
+    }
+    const outputs = new Map<string, unknown[]>();
+    for (let pass = 1; pass <= repeat; pass++) {
+      const run = live ? liveTask(task, live) : recorded;
+      const answer: Answer = async (name, golden) => {
+        const output = await run.answer(name, golden);
+        outputs.set(golden.id, [...(outputs.get(golden.id) ?? []), output]);
+        return output;
+      };
+      const report = await evaluateTask(task, cases, answer, run.judge, run.matcher, run.suggestionJudge);
+      // The last of several passes carries the spreads; a run that errored gave no answer, so its case spreads over the rest.
+      keep(
+        repeat > 1 && pass === repeat
+          ? {
+              ...report,
+              spreads: cases.flatMap((golden) => spreadOf(task, golden, outputs.get(golden.id) ?? []) ?? []),
+            }
+          : report,
+        run.tokens(),
+      );
+    }
+  }
+  if (judgeCases.length) {
+    const run = live ? liveTask('evals.judge', live) : recorded;
+    keep(await evaluateJudge(judgeCases, run.judgeVerdict), run.tokens());
+  }
+  return reports;
 }

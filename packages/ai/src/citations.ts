@@ -87,15 +87,17 @@ export class UncitedOutput extends Error {
 /** A citation names a source the model was not given, or quotes text that is not in that source. */
 export class InvalidCitation extends Error {
   override name = 'InvalidCitation';
+  readonly reason: 'unknown source' | 'quote not in source' | 'quotes removed text' | 'not a requested pair';
   constructor(
     task: string,
     label: string,
-    reason: 'unknown source' | 'quote not in source' | 'quotes removed text' | 'not a requested pair',
+    reason: InvalidCitation['reason'],
     /** The quote the model wrote, for the client's second attempt only: never in the message, a log or telemetry. */
     quote?: string,
   ) {
     // The label comes from the model: named only when it has the shape we gave, so no model text reaches the message.
     super(`AI task ${task} cited ${/^S\d{1,4}$/.test(label) ? label : 'a source'}: ${reason}`);
+    this.reason = reason;
     // Not enumerable, so no serialiser (pino's `err`, a span's exception event) carries source text out.
     Object.defineProperty(this, 'quote', { value: quote, enumerable: false });
   }
@@ -197,7 +199,8 @@ export function findQuote(text: string, quote: string): { start: number; end: nu
 /**
  * Parses the model's raw text against `schema` and the citation contract, or throws one of the three errors above.
  * With `onDropped`, a list element whose citation is invalid is left out (and `onDropped` called once per element)
- * instead of rejecting the whole answer: for extraction, where one bad statement must not lose the rest (AIV-P1-025).
+ * instead of rejecting the whole answer: for extraction, where one bad statement must not lose the rest (AIV-P1-025),
+ * and for suggested questions, where one bad question must not lose the set (AIV-P1-158).
  * With `redaction` (identifiers.ts, AIV-P1-080), quotes are checked against the text the model saw and their offsets and
  * quote returned in the original source.
  */

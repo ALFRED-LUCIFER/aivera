@@ -37,6 +37,24 @@ describe('architecture boundaries (ADR-002, AGENTS.md 1.8 and 9)', () => {
     ]);
   });
 
+  // AIV-P2-094: every candidate-site entry point answers 404 while the recruiter pilot runs.
+  // SAFETY: mutation check: removed the candidate-site-closed-in-pilot check -> this test failed
+  // SAFETY: mutation check: accepted `if (pilotMode()) return` in every file, not only the layout -> this test failed (pilot-check missing)
+  it('a candidate-site page, metadata, route handler or server action without candidateSite() is reported', () => {
+    expect(
+      findViolations(fixture('candidate-site-closed'))
+        .filter((v) => v.rule === 'candidate-site-closed-in-pilot')
+        .map((v) => v.file)
+        .toSorted(),
+    ).toEqual([
+      'apps/web/src/app/(candidate)/candidates/open/page.tsx',
+      'apps/web/src/app/(candidate)/candidates/pilot-check/page.tsx',
+      'apps/web/src/app/api/candidate-auth/open/route.ts',
+      'apps/web/src/app/api/public/open/route.ts',
+      'apps/web/src/features/candidate-x/services/open.ts',
+    ]);
+  });
+
   // AIV-P2-037: the operator-only workspace changes are called from server/operator.ts and nowhere else in an app.
   // SAFETY: mutation check: removed the operator-only-writes check -> this test failed
   // SAFETY: mutation check: dropped saveDraftCompetency from OPERATOR_ONLY_CALL -> this test failed (features/job-new missing)
@@ -64,6 +82,17 @@ describe('architecture boundaries (ADR-002, AGENTS.md 1.8 and 9)', () => {
     ]);
   });
 
+  // AIV-P3-008: the candidate site's recruiter-role context is used by candidate-site code only.
+  // SAFETY: mutation check: removed the candidate-site-context-only check -> this test failed
+  // SAFETY: mutation check: allowed every apps file (dropped the CANDIDATE_SITE_CONTEXT_USERS test) -> this test failed (features/jobs missing)
+  it('a use of createCandidateSite or getCandidateSite outside the candidate site is reported', () => {
+    expect(
+      findViolations(fixture('candidate-site-context'))
+        .filter((v) => v.rule === 'candidate-site-context-only')
+        .map((v) => v.file),
+    ).toEqual(['apps/web/src/features/jobs/services/x.ts', 'apps/web/src/server/other.ts']);
+  });
+
   // AIV-P2-053 (ADR-012 point 8): only console code reads the platform audit log.
   // SAFETY: mutation check: removed the platform-audit-read-console-only check -> this test failed
   // SAFETY: mutation check: allowed every apps file (dropped the OPS_READ_AREA test) -> this test failed (features/jobs missing)
@@ -87,13 +116,13 @@ describe('architecture boundaries (ADR-002, AGENTS.md 1.8 and 9)', () => {
   });
 
   // SAFETY: mutation check: removed the own-membership-read check -> this test failed
-  it('app.user_id set, or resolveActiveWorkspace called, outside its repository and composition is reported (AIV-P2-060)', () => {
+  it('app.user_id set, or resolveActiveWorkspace or listOwnMemberships called, outside its repository and composition is reported (AIV-P2-060, AIV-P1-055)', () => {
     expect(
       findViolations(fixture('own-membership'))
         .filter((v) => v.rule === 'own-membership-read')
         .map((v) => v.file)
         .toSorted(),
-    ).toEqual(['apps/web/src/server/y.ts', 'modules/workspaces/src/application/x.ts']);
+    ).toEqual(['apps/web/src/server/y.ts', 'apps/web/src/server/z.ts', 'modules/workspaces/src/application/x.ts']);
   });
 
   // SAFETY: mutation check: removed the job-owner-from-jobs check -> this test failed
@@ -103,6 +132,30 @@ describe('architecture boundaries (ADR-002, AGENTS.md 1.8 and 9)', () => {
         .filter((v) => v.rule === 'job-owner-from-jobs')
         .map((v) => v.file),
     ).toEqual(['apps/web/src/features/jobs/services/x.ts']);
+  });
+
+  // SAFETY: mutation check: removed the feedback-not-ranking check -> this test failed; imported aiFeedback in the
+  // ranking's infrastructure/repository.ts -> 'the repository has no violations' failed
+  it('a ranking or scoring file of the assessment module reading AI feedback is reported (AIV-P1-126)', () => {
+    expect(
+      findViolations(fixture('feedback-not-ranking'))
+        .filter((v) => v.rule === 'feedback-not-ranking')
+        .map((v) => v.file)
+        .toSorted(),
+    ).toEqual([
+      'modules/assessment/src/application/assessment.ts',
+      'modules/assessment/src/infrastructure/repository.ts',
+    ]);
+  });
+
+  // SAFETY: mutation check: removed the notes-not-evidence check -> this test failed
+  it('the assessment module, the AI package or a file calling @credalent/ai importing the notes contract is reported (AIV-P1-208)', () => {
+    expect(
+      findViolations(fixture('notes-not-evidence'))
+        .filter((v) => v.rule === 'notes-not-evidence')
+        .map((v) => v.file)
+        .toSorted(),
+    ).toEqual(['apps/web/src/server/aiNotes.ts', 'modules/assessment/src/application/x.ts', 'packages/ai/src/x.ts']);
   });
 
   // SAFETY: mutation check: removed the recruiter-app-no-candidate-data check -> this test failed

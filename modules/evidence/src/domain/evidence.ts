@@ -54,6 +54,12 @@ export type EvidenceSource = {
 };
 
 /**
+ * What a recruiter may read of a source to name it (AIV-P1-133): never an excerpt, a file id or an address, so another
+ * applicant's work is cited by its kind, label and date only.
+ */
+export type SourceDescription = Pick<EvidenceSource, 'id' | 'candidateId' | 'kind' | 'label' | 'capturedAt'>;
+
+/**
  * A link from an item to a competency of a job's rubric (ids of the jobs module, opaque here), with the level 0–5 the
  * item shows for that competency (AIV-P1-030 scores it; 0 shows nothing).
  */
@@ -72,6 +78,12 @@ export type EvidenceItem = {
   strength: Strength;
   /** What this evidence does not show (AGENTS.md 1.6). */
   limit: string;
+  /**
+   * A CV role's dates exactly as the CV writes them, and where ("page 1"): their own cited span, part of the role's
+   * claim (AIV-P1-251). Null or absent on every other item.
+   */
+  dateExcerpt?: string | null;
+  dateExcerptSpan?: string | null;
   synthetic: boolean;
   createdAt: Date;
 };
@@ -87,6 +99,9 @@ export const PERSONAL_DATA_FIELDS = [
   'checkMethod',
   'excerpt',
   'excerptSpan',
+  // A CV role's dates and where they are written (AIV-P1-251).
+  'dateExcerpt',
+  'dateExcerptSpan',
   'limit',
   'githubLogin',
   'emails',

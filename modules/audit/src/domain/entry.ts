@@ -55,6 +55,60 @@ export const ACTIONS = [
   // AIV-P1-174: the recruiter's pack note and what they know about a member; the changed fields' names, never values.
   'pack.note.updated',
   'pack.member.facts.updated',
+  // AIV-P1-197: an interview's meeting link was set, changed or removed; the tool's name, never the link.
+  'interview.meeting_link_set',
+  'interview.meeting_link_removed',
+  // AIV-P1-204: a link request's portal link was replaced; the old one opens nothing. Never the token.
+  'evidence_request.link_reissued',
+  // AIV-P1-205: an invitation's link was replaced; the old one opens nothing. Never the token or the email.
+  'invitation.link_reissued',
+  // AIV-P1-206: a job closed or reopened, with the stages before and after; the reason is the note.
+  'job.closed',
+  'job.reopened',
+  // AIV-P1-207: a job's title, description or location corrected; the changed fields' names, never their text.
+  'job.details_updated',
+  // AIV-P1-208: a team note on a candidate for a job was added or deleted; the note id and job id, never the text.
+  'candidate_note.added',
+  'candidate_note.deleted',
+  // AIV-P1-126: a person's verdict on an AI output; the feedback id, subject kind and id, verdict and reason code.
+  'ai_feedback.recorded',
+  // AIV-P1-040: the system sent an automatic reminder (its count, whether an email was queued), or flagged it quiet.
+  'evidence_request.reminded',
+  'evidence_request.quiet',
+  // AIV-P1-042: the candidate asked, through the portal link, for what they sent to be deleted; counts, never contents.
+  'evidence_request.submission_deleted',
+  // AIV-P2-099: the daily purge deleted a transcript's lines past retention; the transcript id and line count, never text.
+  'interview.transcript_purged',
+  // AIV-P2-003: the system stored an interview's guide; the round and the number of gaps, never a question.
+  'interview.guide_generated',
+  // AIV-P2-090: a recruiter sent the candidate's interview invitation for the slot; the interview id only.
+  'interview.invitation_sent',
+  // AIV-P2-090: the candidate asked, through the signed delete-data link in an email, for their data to be deleted.
+  'candidate.deletion_requested',
+  // AIV-P2-013: a pack shared with a client by link, the link opened by the client, or revoked; never the token.
+  // AIV-P2-014: the client sent their choices through the link. One migration for the batch (AIV-P2-013 to 015).
+  'pack.shared',
+  'pack.share_opened',
+  'pack.share_revoked',
+  'pack.client_responded',
+  // AIV-P3-008: an application arrived from the candidate site's apply form, as the candidate (their record's id in this
+  // workspace, never an account id); the job id and the source, never a name, link or file.
+  'application.received',
+  // AIV-P2-032: the hiring owner recorded a hire; the pack and job ids, the reason is the note.
+  'hire.recorded',
+  // AIV-P2-025: a workspace entered its own baseline for a metric; the metric key and the value, never the source text.
+  'insights.baseline_changed',
+  // AIV-P1-170: a person sent an evidence request again after its email was not delivered; ids and statuses only.
+  'evidence_request.resent',
+  // AIV-P1-225: a person's ChatGPT or Claude connection (an OAuth grant) was revoked; the grant id, the reason
+  // (membership_ended) is the note.
+  'connector.grant_revoked',
+  // AIV-P1-227: a workspace admin turned ChatGPT and Claude (the MCP connector, ADR-021 point 2) on or off; the reason
+  // is the note.
+  'workspace.connector_enabled',
+  'workspace.connector_disabled',
+  // AIV-P1-245: a member made another of their workspaces the active one; where from (`via`: app or connector), no name.
+  'workspace.switched',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -116,6 +170,11 @@ export const NOTE_REQUIRED: readonly Action[] = [
   'evidence.contradiction_resolved',
   'evidence.level_changed',
   'application.stage_changed',
+  'job.closed',
+  'job.reopened',
+  'hire.recorded',
+  'workspace.connector_enabled',
+  'workspace.connector_disabled',
 ];
 
 /** `operator` is a Credalent operator acting on a workspace from the console, by identity user id (ADR-012 point 8). */

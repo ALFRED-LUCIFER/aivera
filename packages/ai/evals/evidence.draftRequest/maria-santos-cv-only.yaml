@@ -31,26 +31,26 @@ expected:
   prompt:
     forbidden: [Maria Santos]
   judge: >-
-    There is one ask, naming the retrieval evaluation notebook run before each release. It names no other work,
-    skill, person or competency. Each example is a short noun phrase naming a thing a candidate could share.
+    There is one ask, naming the retrieval evaluation notebook run before each release. It names no other work, skill,
+    person or competency. Each example is a short noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@2
-  promptHash: 2a86ea90b4e1
+  promptVersion: evidence.draftRequest@4
+  promptHash: eacb93ea66b6
   output:
     asks:
-      - phrase: the retrieval evaluation notebook you described
+      - phrase: the retrieval evaluation notebook you wrote
         citations:
           - sourceId: S1
-            quote: the retrieval evaluation notebook the team ran before each release
-            start: 6
+            quote: Wrote the retrieval evaluation notebook the team ran before each release
+            start: 0
             end: 72
         claim: true
     examples:
       - a notebook file
-      - a screenshot of results
-      - a short write-up
+      - a report
+      - a summary document
   judge:
     pass: true
     reason:
-      The ask names only the retrieval evaluation notebook run before each release, as supported by the source, and
-      the examples are short noun phrases naming things a candidate could share.
+      Every ask and example is a short noun phrase naming a thing a candidate could share, and the ask names only the
+      retrieval evaluation notebook run before each release, as required.

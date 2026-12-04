@@ -1,8 +1,6 @@
-// AIV-P0-004: Credalent's database on Medvya's shared dev PostgreSQL server, and the migration job in Credalent's VNet-joined
-// environment (ADR-008).
-// The server, its network and its parameters are Medvya's: referenced, never changed. Roles: infra/sql/bootstrap-roles.sql.
+// AIV-P0-004, ADR-017: the environment's database credalent_<env> on the group's PostgreSQL server (modules/network.bicep),
+// and its migration job. Roles: infra/sql/bootstrap-roles.sql.
 param env string
-@description('aivera on dev (its live names), credalent elsewhere: the prefix of every name (main.bicep).')
 param brand string
 param location string
 param tags object
@@ -18,9 +16,7 @@ resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' existing 
 
 resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
   parent: server
-  // aivera on dev (live); credalent on the pilot. The roles (aivera_app and the others) keep their names: applied migrations name them.
-  name: brand
-  // Exactly the values the database was created with on 18 Nov 2026 (checked read-only): a deployment is a no-op on it.
+  name: '${brand}_${env}'
   properties: { charset: 'UTF8', collation: 'en_US.utf8' }
 }
 
@@ -28,7 +24,7 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
   name: containerAppsEnvName
 }
 
-// Runs `pnpm db:migrate` as aivera_migrator from inside the VNet (the server has no public access). Started by the
+// Runs `pnpm db:migrate` as aivera_migrator (signed in as credalent_<env>_migrator) from inside the VNet (the server has no public access). Started by the
 // deploy workflow before a new web revision (AIV-P0-006); a failed execution stops the deploy.
 resource migrateJob 'Microsoft.App/jobs@2024-03-01' = {
   name: 'job-${brand}-migrate-${env}'
@@ -53,10 +49,11 @@ resource migrateJob 'Microsoft.App/jobs@2024-03-01' = {
           name: 'migrate'
           image: migrateImage
           env: [
-            // No password: packages/db signs in with the identity's Entra token.
+            // No password: packages/db signs in with the identity's Entra token. `role` is sent at connection start, so
+            // the session is aivera_migrator, which owns the schemas in every environment's database (ADR-017 point 5).
             {
               name: 'DATABASE_MIGRATOR_URL'
-              value: 'postgres://aivera_migrator@${server.properties.fullyQualifiedDomainName}:5432/${database.name}?sslmode=verify-full'
+              value: 'postgres://${database.name}_migrator@${server.properties.fullyQualifiedDomainName}:5432/${database.name}?sslmode=verify-full&role=aivera_migrator'
             }
             { name: 'AZURE_CLIENT_ID', value: cicdIdentityClientId }
           ]

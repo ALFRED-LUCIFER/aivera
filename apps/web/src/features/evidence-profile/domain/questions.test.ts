@@ -42,6 +42,7 @@ describe('questionsView', () => {
     );
     expect(view).toEqual({
       status: 'suggested',
+      resultId: 'r1',
       stale: false,
       gaps: [
         {

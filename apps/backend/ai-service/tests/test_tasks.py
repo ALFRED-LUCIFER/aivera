@@ -11,7 +11,7 @@ import openai
 import pytest
 from fastapi.testclient import TestClient
 
-from ai_service.app import AllowlistFormatter
+from ai_service.app import AllowlistFormatter, environment
 
 from .conftest import WEB, FakeModel, token
 
@@ -30,7 +30,7 @@ def test_the_task_calls_the_model_with_the_request_and_its_output_schema(
     task, request, schema = model.calls[0]
     assert (task, request.promptVersion, request.tokenCap) == ("assistant.answer", "assistant.answer@1", 30000)
     assert "$schema" not in schema
-    assert schema["required"] == ["statements"]
+    assert schema["required"] == ["statements", "refusal", "action"]
     assert schema["additionalProperties"] is False
 
 
@@ -107,9 +107,11 @@ def test_logs_carry_task_ids_tokens_and_durations_only(
         "outputTokens": 100,
         "latencyMs": lines[0]["latencyMs"],
         "outcome": "ok",
+        "credalent.ai.outcome": "ok",
         "caller": WEB,
     }
     assert lines[1]["outcome"] == "model_unavailable"
+    assert lines[1]["credalent.ai.outcome"] == "unavailable"
 
 
 def test_the_formatter_drops_arguments_and_tracebacks() -> None:
@@ -128,3 +130,38 @@ def test_the_formatter_names_a_non_string_message_by_its_type() -> None:
     line = AllowlistFormatter().format(record)
     assert PROMPT_TEXT not in line
     assert json.loads(line) == {"level": "ERROR", "message": "ValueError"}
+
+
+# Scenario: Every item names its environment (AIV-P1-124).
+# SAFETY: mutation check: environment() returned the value without the ENVIRONMENTS check -> this test failed
+@pytest.mark.parametrize(
+    ("attributes", "expected"),
+    [
+        ("deployment.environment=test", "test"),
+        ("service.version=1, deployment.environment = pilot", "pilot"),
+        ("deployment.environment=test; drop table", "[redacted]"),
+        ("service.version=1", None),
+        ("", None),
+    ],
+)
+def test_the_environment_comes_from_the_resource_attributes_as_a_known_word_only(
+    attributes: str, expected: str | None
+) -> None:
+    assert environment(attributes) == expected
+
+
+def test_every_log_line_names_its_environment() -> None:
+    record = logging.LogRecord("ai_service", logging.INFO, __file__, 1, "task done", None, None)
+    assert json.loads(AllowlistFormatter("test").format(record)) == {
+        "level": "INFO",
+        "message": "task done",
+        "deployment.environment": "test",
+    }
+
+
+# Scenario Outline: A value outside its list never leaves the process (AIV-P1-125).
+# SAFETY: mutation check: removed the AI_OUTCOMES check from AllowlistFormatter -> this test failed
+def test_an_unlisted_ai_outcome_logs_as_redacted() -> None:
+    record = logging.LogRecord("ai_service", logging.INFO, __file__, 1, "task done", None, None)
+    record.__dict__["credalent.ai.outcome"] = "Sara Al Qahtani's CV"
+    assert json.loads(AllowlistFormatter().format(record))["credalent.ai.outcome"] == "[redacted]"

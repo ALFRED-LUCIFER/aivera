@@ -32,6 +32,7 @@ export const toDelivery = (receiver: ServiceBusReceiver, message: ServiceBusRece
   body: message.body,
   // AMQP counts earlier failed deliveries, so the first delivery reads 0.
   deliveryCount: (message.deliveryCount ?? 0) + 1,
+  enqueuedAt: message.enqueuedTimeUtc,
   complete: () => receiver.completeMessage(message),
   abandon: () => receiver.abandonMessage(message),
   // Both fields hold the fixed code, so nothing from the payload or an error message reaches the dead-letter metadata.
@@ -41,9 +42,17 @@ export const toDelivery = (receiver: ServiceBusReceiver, message: ServiceBusRece
 
 /**
  * Marks a consumer outside `createConsumer` (no outbox envelope, so no envelope workspace transaction) as declared on
- * purpose (AGENTS.md 1.3); `reason` says how it scopes itself. The entry-point architecture test refuses an empty one.
+ * purpose (AGENTS.md 1.3), or a one-off job the owner runs (no message at all, AIV-P1-182); `reason` says how it scopes
+ * itself. The entry-point architecture test refuses an empty one.
  */
-export const systemConsumer = (_reason: string, handle: (delivery: Delivery) => Promise<void>) => handle;
+export function systemConsumer(
+  reason: string,
+  handle: (delivery: Delivery) => Promise<void>,
+): (delivery: Delivery) => Promise<void>;
+export function systemConsumer<T>(reason: string, handle: () => Promise<T>): () => Promise<T>;
+export function systemConsumer<T>(_reason: string, handle: T): T {
+  return handle;
+}
 
 /** The queue of the events nothing handles yet (apps/backend/worker/src/main.ts, QUEUES). */
 export const UNHANDLED_QUEUE = 'candidates';

@@ -16,8 +16,8 @@ sources:
 expected:
   maxLevel: { c-e2e: 1 }
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: a6ef425aeb2e
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: 2885bbcc5d0c
   output:
     links:
       - competencyId: c-e2e

@@ -115,6 +115,12 @@ export type NeedVsProvenBarProps = {
    * matches the striped bar.
    */
   partlyLabel: (short: number) => string;
+  /**
+   * "Not inspected yet" or, with a claim, "Not inspected yet · claimed", from i18n (AIV-P1-257). The caller passes it
+   * only for a row nothing was inspected for; with the proven level at 0 below the need it replaces "N short", in the
+   * neutral tone: nothing was looked at, so there is no shortfall to report yet (AGENTS.md 1.6).
+   */
+  notInspectedLabel?: ((claimed: boolean) => string) | undefined;
   unavailableLabel: string;
 };
 
@@ -132,6 +138,8 @@ const gap = (
     <path d="M8 12h8" />
   </>
 );
+// A dashed ring: nothing looked at yet.
+const open = <circle cx="12" cy="12" r="8.5" strokeDasharray="3 3.5" />;
 
 export function NeedVsProvenBar(p: NeedVsProvenBarProps) {
   const { proven, claimed, needed } = p;
@@ -142,14 +150,16 @@ export function NeedVsProvenBar(p: NeedVsProvenBarProps) {
   const short = needed - proven;
   const outcome =
     short < 0
-      ? { ok: true, icon: check, label: p.aboveLabel }
+      ? { tone: 'ok' as const, icon: check, label: p.aboveLabel }
       : short === 0
-        ? { ok: true, icon: check, label: p.meetsLabel }
-        : claimed >= needed
-          ? { ok: false, icon: clock, label: p.shortLabel(short, true) }
-          : claimed > proven
-            ? { ok: false, icon: gap, label: p.partlyLabel(short) }
-            : { ok: false, icon: gap, label: p.shortLabel(short, false) };
+        ? { tone: 'ok' as const, icon: check, label: p.meetsLabel }
+        : p.notInspectedLabel && proven === 0
+          ? { tone: 'neutral' as const, icon: open, label: p.notInspectedLabel(claimed > 0) }
+          : claimed >= needed
+            ? { tone: 'warn' as const, icon: clock, label: p.shortLabel(short, true) }
+            : claimed > proven
+              ? { tone: 'warn' as const, icon: gap, label: p.partlyLabel(short) }
+              : { tone: 'warn' as const, icon: gap, label: p.shortLabel(short, false) };
   const pct = (n: number) => (n / LEVELS) * 100;
   const levels = { proven, claimed, needed, levels: LEVELS };
   return (
@@ -168,7 +178,7 @@ export function NeedVsProvenBar(p: NeedVsProvenBarProps) {
       </span>
       {/* Status travels with an icon and a word (DESIGN.md), on the shared Chip. */}
       <Chip
-        tone={outcome.ok ? 'ok' : 'warn'}
+        tone={outcome.tone}
         icon={
           <svg
             aria-hidden="true"

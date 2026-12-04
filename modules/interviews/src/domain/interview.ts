@@ -1,9 +1,7 @@
 // An interview tests specific evidence: one candidate's application on one job, one round, one interviewer, and the
 // competencies of the job's approved rubric it must investigate (AIV-P2-001).
-
-/** Labels: `interviews.round.*` in packages/i18n (Round 1, Round 2, Round 3: plain words, AIV-P1-165 §12). */
-export const ROUNDS = ['structured_screen', 'evidence_defence', 'panel'] as const;
-export type Round = (typeof ROUNDS)[number];
+import type { MeetingTool } from './meetingLink.ts';
+import type { RoundFormat } from './roundPlan.ts';
 
 /**
  * `to_schedule` is an interview with no time yet (owner decision, 24 Nov 2026: the pilot does not schedule).
@@ -34,7 +32,11 @@ export type Interview = {
   applicationId: string;
   jobId: string;
   candidateId: string;
-  round: Round;
+  /** The round's number on the job's plan (AIV-P2-095), from 1. */
+  round: number;
+  /** The round's name and format copied from the plan when planned; null for one planned before plans existed. */
+  roundName: string | null;
+  roundFormat: RoundFormat | null;
   interviewerUserId: string;
   /** Null while `to_schedule`. */
   scheduledAt: Date | null;
@@ -42,9 +44,17 @@ export type Interview = {
   /** The approved rubric version the competencies come from. */
   rubricVersionId: string;
   competencyIds: string[];
+  /** The call's Teams, Google Meet or Zoom link (AIV-P1-197); null with none. Never logged. */
+  meetingUrl: string | null;
   createdBy: string;
   createdAt: Date;
 };
+
+/**
+ * An interview as a member reads it: the status to show now, and the meeting link only for whoever may change it or
+ * holds the interview; anyone else learns only which tool is saved (`meetingTool`).
+ */
+export type InterviewView = Interview & { meetingTool: MeetingTool | null };
 
 /**
  * The status to show at `now`: a scheduled interview whose time has passed with nobody starting it has its scorecard
@@ -81,10 +91,17 @@ export const scorecardDueDays = (scheduledAt: Date, now: Date, timeZone: string)
 
 const MESSAGES = {
   application_not_found: 'Application not found',
+  job_not_found: 'Job not found',
   interview_not_found: 'Interview not found',
   rubric_not_approved: "Approve the job's rubric before planning interviews.",
   competency_not_in_rubric: "This competency is not in the job's approved rubric",
+  // Round plans (AIV-P2-095).
+  round_not_in_plan: "This round is not in the job's interview plan.",
+  round_in_use: 'A round that already has interviews cannot be removed from the plan.',
+  next_round_planned: 'The next round is already planned for this candidate.',
   interviewer_not_on_job: 'The interviewer must be an active member who can see this job.',
+  // The meeting link (AIV-P1-197).
+  interview_ended: 'This interview has ended.',
   status_move: 'This interview cannot move to that status.',
   // Scheduling (AIV-P2-007).
   time_in_past: 'Choose a future time',
@@ -100,13 +117,22 @@ const MESSAGES = {
   not_synthetic: 'Only a synthetic demo workspace can be purged.',
   // The meeting summary (AIV-P1-115).
   summary_empty: 'Paste the meeting summary first.',
-  summary_too_long: 'Shorten the summary to 12,000 characters or fewer.',
+  summary_too_long: 'Shorten the summary to 60,000 characters or fewer.',
   summary_not_found: 'Meeting summary not found',
-  summary_pending: 'Apply or decline the changes proposed from the earlier summary first.',
-  summary_decided: 'These proposed changes are not waiting for a decision.',
-  proposal_not_found: 'This summary proposes no change for that competency.',
+  summary_pending: 'Fill the scorecard from the earlier summary, or decline it, first.',
+  competency_rated: 'The interviewer has already rated this competency, so a summary does not fill it.',
+  summary_decided: 'This summary is not waiting for a decision.',
+  proposal_not_found: 'This summary does not cover that competency.',
   interview_not_held: 'This interview has not been held.',
   not_assessed: 'The candidate has no assessment to change yet.',
+  // The transcript by speaker (AIV-P2-099).
+  no_transcription_consent: 'The candidate did not agree to transcription. Notes only.',
+  transcript_empty: 'The transcript has no lines to keep.',
+  transcript_too_long: 'Shorten the transcript to 60,000 characters or fewer.',
+  transcript_invalid: 'The transcript could not be read.',
+  // Its analysis (AIV-P2-101).
+  transcript_not_found: 'Keep the transcript first.',
+  transcript_purged: 'Transcript deleted after 30 days',
   preview_changed: 'The assessment changed since this preview. Preview the change again.',
 } as const;
 

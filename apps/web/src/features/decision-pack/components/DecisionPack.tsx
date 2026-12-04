@@ -11,10 +11,21 @@ import { evidenceAnchor, profileHref } from '@/features/evidence-profile/domain/
 import { MAX_COMPARE, MIN_COMPARE, compareHref } from '@/features/compare/domain/compare.ts';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import { packHref } from '@/features/ranking/domain/pack.ts';
-import type { DecisionPackView, FactsView, NameSelfView, NoteView, PackPage, RecordView } from '../domain/pack.ts';
+import type {
+  ClientLinks,
+  DecisionPackView,
+  FactsView,
+  HireView,
+  NoteView,
+  PackPage,
+  RecordView,
+  ShareView,
+} from '../domain/pack.ts';
 import { Needs, SummaryText } from './CardSummary.tsx';
 import { MemberFacts, PackNote } from './PackFacts.tsx';
 import { DecisionChoice, RecordSection } from './RecordDecisions.tsx';
+import { HireSection } from './RecordHire.tsx';
+import { ClientLinksList, ClientSaid, ShareWithClient } from './ShareWithClient.tsx';
 import { TopSummary } from './TopSummary.tsx';
 
 // AIV-P2-010, AIV-P2-011: the decision pack, from the Pack artboard (docs/01-design/artboards/Pack.dc.html). Ported:
@@ -46,32 +57,39 @@ import { TopSummary } from './TopSummary.tsx';
 //   which only shows advance (Credalent never recommends rejecting: AGENTS.md 1.6);
 // - "Credalent's recommendation" reads "Your recommendation:", marked "Prepared with Credalent" (AIV-P1-165): the pack
 //   is the recruiter's to hand over, and the recommendation theirs to stand behind;
-// - the decision choices and "Record the decision" (AIV-P2-012) are in RecordDecisions.tsx, with their deviations;
+// - the decision choices and "Record the decision" (AIV-P2-012) are in RecordDecisions.tsx, with their deviations, and
+//   "Record the hire" once decided (AIV-P2-032) in RecordHire.tsx;
 // - "Open comparison" shows for a pack of 2 to 10 candidates, what one comparison holds (AIV-P1-047);
-// - "Preview the client view" reads "Preview as the hiring owner sees it" (AIV-P1-116's wording) and opens the branded
-//   preview inside Credalent; sharing it is AIV-P2-013 (#127);
+// - "Preview the client view" opens the branded preview inside Credalent; "Share with client" beside it and the pack's
+//   client links (AIV-P2-013) are in ShareWithClient.tsx, with their deviations;
 // - the cards' padding is the shared Card's 16 px, not 24 px;
 // - no "Decision packs" sidebar count: that item waits behind its flag for the packs list (AIV-P2-E02, #19);
 // - no Credalent assistant panel: the assistant is AIV-P2-028 (#142);
 // - "Note for the hiring owner" above the members and "Add what you know" on each, for admins and recruiters
-//   (AIV-P1-174), are not on the artboard: PackFacts.tsx lists their deviations.
+//   (AIV-P1-174), are not on the artboard: PackFacts.tsx lists their deviations;
+// - "Outstanding risks" lists one risk per open gap (decisions.summariseMember@6, AIV-P2-093), so a card may show
+//   several where the artboard draws one sentence: leaving a gap off hid the heaviest one (owner decision on #676, 30 Nov).
 
 /**
- * `record`: the hiring owner's choices and "Record decisions" (AIV-P2-012); without it the choices are read-only.
+ * `record`: the recruiter's choices and "Record decisions" (AIV-P2-012); without it the choices are read-only.
  * `note` and `facts`: the recruiter's forms (AIV-P1-174), shown only when the pack says the reader may write them.
  */
 export function DecisionPack({
   view,
   record,
-  nameSelf,
   note,
   facts,
+  share,
+  hire,
 }: {
   view: DecisionPackView;
   record?: RecordView;
-  nameSelf?: NameSelfView;
+  /** "Record hire" for a recruiter or an admin once the pack is decided (AIV-P2-032); without it the hires are read-only. */
+  hire?: HireView;
   note?: NoteView;
   facts?: FactsView;
+  /** "Share with client" and the client links (AIV-P2-013), for a reader who may share. */
+  share?: { view: ShareView; links: ClientLinks } | undefined;
 }) {
   const t = useTranslations();
   if (view.status === 'loading')
@@ -89,25 +107,27 @@ export function DecisionPack({
         <Button onClick={view.onRetry}>{t('ranking.retry')}</Button>
       </div>
     );
-  return <Pack pack={view.pack} record={record} nameSelf={nameSelf} note={note} facts={facts} />;
+  return <Pack pack={view.pack} record={record} hire={hire} note={note} facts={facts} share={share} />;
 }
 
 function Pack({
   pack,
   record,
-  nameSelf,
+  hire,
   note,
   facts,
+  share,
 }: {
   pack: PackPage;
   record: RecordView | undefined;
-  nameSelf: NameSelfView | undefined;
+  hire: HireView | undefined;
   note: NoteView | undefined;
   facts: FactsView | undefined;
+  share: { view: ShareView; links: ClientLinks } | undefined;
 }) {
   const t = useTranslations();
   const names = new Map(pack.members.map((m) => [m.candidateId, m.name ?? t('ranking.unnamed')] as const));
-  // Read-only once recorded, before the page is read again too, and for anyone but the job's hiring owner.
+  // Read-only once recorded, before the page is read again too, and for anyone but a recruiter or an admin.
   const readOnly = pack.decided !== null || !pack.mayDecide || Boolean(record?.recordedAt);
   // jobPageHref builds the path from the job id, which typed routes cannot check.
   const ranking = (label: string, variant: 'primary' | 'secondary') => (
@@ -149,8 +169,20 @@ function Pack({
           <Link href={`${packHref(pack.jobId, pack.packId)}/preview` as Route} className={buttonClassName('secondary')}>
             {t('decisionPack.openPreview')}
           </Link>
+          {share && pack.members.length > 0 && (
+            <ShareWithClient
+              view={share.view}
+              links={share.links}
+              pack={{
+                job: pack.job,
+                count: pack.members.length,
+                competencies: pack.role?.competencies.length ?? 0,
+              }}
+            />
+          )}
         </div>
       </div>
+      {share && <ClientLinksList view={share.view} links={share.links} />}
       {pack.role && (
         <Card>
           <div className="flex flex-wrap gap-x-10 gap-y-5">
@@ -183,12 +215,14 @@ function Pack({
               {pack.mayPrepare && facts && (
                 <MemberFacts view={facts} member={m} name={names.get(m.candidateId) ?? ''} />
               )}
+              {share && <ClientSaid links={share.links} candidateId={m.candidateId} />}
               <DecisionChoice member={m} name={names.get(m.candidateId) ?? ''} record={record} readOnly={readOnly} />
             </Member>
           ))}
         </>
       )}
-      {pack.members.length > 0 && <RecordSection pack={pack} record={record} nameSelf={nameSelf} names={names} />}
+      {pack.members.length > 0 && <RecordSection pack={pack} record={record} names={names} />}
+      {pack.decided && <HireSection pack={pack} hire={hire} names={names} />}
       <p className="flex flex-wrap items-center gap-2 text-meta text-text-2">
         <ValueBasis basis="observed" label={t('ranking.observed')} />
         {t('decisionPack.basis')}

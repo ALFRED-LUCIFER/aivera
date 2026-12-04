@@ -7,8 +7,10 @@ import { getEvidence } from '@/server/evidence';
 import { getFiles } from '@/server/files';
 import { getIntake } from '@/server/intake';
 import { getApprovedRubricReads, getJobs } from '@/server/jobs';
+import { getCandidates } from '@/server/people';
 import { inActiveWorkspace } from '@/server/workspace';
 import { cvView } from '../domain/cvStatus.ts';
+import { duplicateNotes, type DuplicateNote } from '../domain/duplicates.ts';
 import { evidenceCards, sourceNotes, type SourceNoteView } from '../domain/evidenceCards.ts';
 import { needRows } from '../domain/needs.ts';
 import type { Fit, ProfileData } from '../domain/profile.ts';
@@ -29,6 +31,31 @@ async function notesOf(ctx: WorkspaceContext, evidence: readonly EvidenceItemVie
     notes.push(...sourceNotes(source, read?.notes ?? [], notes.length));
   }
   return notes;
+}
+
+/**
+ * "Also submitted by another applicant" (AIV-P1-133): the candidate's flags, each citing the other applicant's source by
+ * kind, label, name and date; linked to their profile when `applied` (this job's applicants, by person id, with their
+ * names) holds them. The caller reads it for admins and recruiters only, and evidence and candidates refuse anyone else.
+ */
+async function duplicatesOf(
+  ctx: WorkspaceContext,
+  candidateId: string,
+  jobId: string,
+  applied: ReadonlyMap<string, string | null>,
+): Promise<Map<string, DuplicateNote[]>> {
+  const flags = await getEvidence().listDuplicateFlags(ctx, candidateId);
+  if (!flags.length) return new Map();
+  const described = await getEvidence().describeSources(
+    ctx,
+    flags.map((f) => (f.candidateId === candidateId ? f.otherSourceId : f.sourceId)),
+  );
+  // An applicant of this job is named from its list; anyone else from the candidates module.
+  const names = new Map(applied);
+  const others = [...new Set(described.map((s) => s.candidateId))].filter((id) => !names.has(id));
+  const people = await Promise.all(others.map((id) => getCandidates().getPerson(ctx, id)));
+  others.forEach((id, i) => names.set(id, people[i]?.displayName ?? null));
+  return duplicateNotes(candidateId, jobId, flags, described, names, new Set(applied.keys()));
 }
 
 /**
@@ -54,7 +81,8 @@ export async function loadProfile(
     // Row-level security hides an ungranted job, so a job-scoped member learns nothing about a job they cannot see.
     if (!found) return JOB_SCOPED_ROLES.includes(ctx.role) ? 'forbidden' : 'notFound';
     // shortcut: reads the job's whole applicant list to find one; add a single-application read to intake past ~500.
-    const applicant = (await getIntake().listApplicationsForJob(ctx, job)).find((a) => a.personId === candidateId);
+    const applicants = await getIntake().listApplicationsForJob(ctx, job);
+    const applicant = applicants.find((a) => a.personId === candidateId);
     // Not an applicant of this job (or another workspace's person): nothing about them is read.
     if (!applicant) return 'notFound';
     const ranking = await getAssessment().listRanking(ctx, job);
@@ -66,6 +94,7 @@ export async function loadProfile(
     const fileId = applicant.displayName === UNNAMED_APPLICANT && seesFiles ? status?.cv?.fileId : null;
     const fileName = (fileId && (await getFiles()?.files.fileNames(ctx, [fileId]))?.get(fileId)) || null;
     const uncitedLinkCount = (await getEvidence().getEvidenceMapping(ctx, candidateId, job))?.uncitedLinkCount ?? 0;
+    const listedProfiles = await getEvidence().listListedProfiles(ctx, candidateId, job);
     const base = {
       jobId: job,
       jobTitle: found.title,
@@ -75,9 +104,12 @@ export async function loadProfile(
       // Decided here from the member's role, not in the browser (AGENTS.md 1.3); the candidates module checks it again.
       canRename: seesFiles,
       canRequestEvidence: seesFiles,
+      // As `ai_feedback.record` allows: everyone on the job but interviewers; the assessment module checks it again.
+      canRateAi: ctx.role !== 'interviewer',
       uncitedLinkCount,
+      listedProfiles: listedProfiles.map((claim) => (seesFiles ? claim : { ...claim, login: null })),
     };
-    const none = { explanation: null, competencies: [], needs: [], notes: [] };
+    const none = { resultId: null, explanation: null, competencies: [], needs: [], notes: [] };
     const cv = (rubricApproved: boolean) => (status ? cvView(status, { jobId: job, rubricApproved }, seesFiles) : null);
     if (ranking.status === 'awaiting_rubric')
       return { ...base, fit: { status: 'awaiting_rubric' }, ...none, cv: cv(false) };
@@ -94,6 +126,11 @@ export async function loadProfile(
       rubric?.id === ranking.rubricVersionId ? rubric.competencies.map((c) => [c.id, c.name] as const) : [],
     );
     const evidence = await getEvidence().listEvidenceForCandidate(ctx, candidateId, job);
+    // SAFETY: a flag names another applicant, who may be on a job a hiring owner or interviewer is not granted
+    // (AGENTS.md 1.3, 1.9): read for admins and recruiters only.
+    const duplicates = seesFiles
+      ? await duplicatesOf(ctx, candidateId, job, new Map(applicants.map((a) => [a.personId, a.displayName] as const)))
+      : undefined;
     const fit: Fit = {
       status: 'scored',
       rank: row.rank,
@@ -107,10 +144,11 @@ export async function loadProfile(
     return {
       ...base,
       fit,
+      resultId: latest?.rubricVersionId === ranking.rubricVersionId ? latest.id : null,
       explanation: explanation && { source: explanation.source, statements: explanation.statements },
       // With no storage account no file can be opened, so no file link is drawn.
-      competencies: evidenceCards(results, names, evidence, seesFiles && getFiles() !== null),
-      needs: needRows(results, names),
+      competencies: evidenceCards(results, names, evidence, seesFiles && getFiles() !== null, duplicates),
+      needs: needRows(results, names, evidence),
       notes: seesFiles ? await notesOf(ctx, evidence) : [],
       cv: null,
     };

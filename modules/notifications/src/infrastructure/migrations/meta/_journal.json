@@ -15,6 +15,13 @@
       "when": 1795121654593,
       "tag": "0001_force_rls_and_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796189227069,
+      "tag": "0002_interview_invitation_once",
+      "breakpoints": true
     }
   ]
 }

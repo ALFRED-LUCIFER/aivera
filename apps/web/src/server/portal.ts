@@ -1,3 +1,4 @@
+import { createAudit } from '@credalent/audit/composition';
 import { readPersonAsSystem } from '@credalent/candidates/composition';
 import type { EvidencePortal } from '@credalent/evidence';
 import { createEvidencePortal } from '@credalent/evidence/composition';
@@ -31,4 +32,8 @@ export const getPortal = (): EvidencePortal =>
     cleanPortalFile: async (tx, workspaceId, requestId, fileId) =>
       (await getPortalUploads()?.isClean({ tx, workspaceId, userId: requestId }, fileId)) ?? false,
     workspaceActive: workspaceActiveAsSystem,
+    // With no storage account nothing could be uploaded, so there is nothing to delete.
+    deletePortalFiles: async (tx, workspaceId, requestId) =>
+      (await getPortalUploads()?.deleteUploads({ tx, workspaceId, userId: requestId })) ?? 0,
+    audit: createAudit(getDb()),
   }));

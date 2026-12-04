@@ -15,152 +15,149 @@ expected:
       - API design
       - Automated testing
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: 5046663b030c
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: 2376e4c635d4
   output:
     competencies:
-      - name: Java development
-        evidenceExpected: Built, shipped, or maintained backend services or applications using Java.
+      - name: Java programming
+        evidenceExpected: Built, shipped, or wrote backend services or applications using Java.
         weight: 15
-        level: 4
-        type: mandatory
-        citations:
-          - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis, microservices, CI/CD
-            start: 0
-            end: 90
-        claim: false
-      - name: Spring Boot framework
-        evidenceExpected: Developed backend applications or microservices using Spring Boot framework.
-        weight: 12
-        level: 4
-        type: mandatory
-        citations:
-          - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis, microservices, CI/CD
-            start: 0
-            end: 90
-        claim: false
-      - name: Kafka messaging system
-        evidenceExpected: Implemented or maintained event-driven systems or message queues using Kafka.
-        weight: 8
         level: 3
         type: mandatory
         citations:
           - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis, microservices, CI/CD
+            quote: Java
             start: 0
-            end: 90
+            end: 4
         claim: false
-      - name: AWS cloud services
-        evidenceExpected: Deployed or managed backend applications or infrastructure on AWS cloud platform.
+      - name: Spring Boot framework
+        evidenceExpected: Developed backend applications or microservices using Spring Boot framework.
+        weight: 15
+        level: 3
+        type: mandatory
+        citations:
+          - sourceId: S1
+            quote: Spring Boot
+            start: 6
+            end: 17
+        claim: false
+      - name: Kafka messaging system
+        evidenceExpected: Implemented event-driven systems or message queues using Kafka.
         weight: 10
         level: 3
         type: mandatory
         citations:
           - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis, microservices, CI/CD
-            start: 0
-            end: 90
+            quote: Kafka
+            start: 19
+            end: 24
+        claim: false
+      - name: AWS cloud services
+        evidenceExpected: Deployed or managed backend applications on AWS cloud infrastructure.
+        weight: 10
+        level: 3
+        type: mandatory
+        citations:
+          - sourceId: S1
+            quote: AWS
+            start: 26
+            end: 29
         claim: false
       - name: Docker containerization
-        evidenceExpected: Packaged and deployed applications using Docker containers.
-        weight: 8
+        evidenceExpected: Created and managed Docker containers for backend applications.
+        weight: 10
         level: 3
         type: mandatory
         citations:
           - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis, microservices, CI/CD
-            start: 0
-            end: 90
+            quote: Docker
+            start: 31
+            end: 37
         claim: false
       - name: Kubernetes orchestration
-        evidenceExpected: Managed containerized applications using Kubernetes for deployment and scaling.
-        weight: 8
+        evidenceExpected: Deployed and managed containerized applications using Kubernetes.
+        weight: 10
         level: 3
         type: mandatory
         citations:
           - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis, microservices, CI/CD
-            start: 0
-            end: 90
+            quote: Kubernetes
+            start: 39
+            end: 49
         claim: false
       - name: PostgreSQL database
-        evidenceExpected: Designed, implemented, or maintained data storage using PostgreSQL databases.
-        weight: 8
+        evidenceExpected: Designed, implemented, or maintained backend systems using PostgreSQL databases.
+        weight: 7
         level: 3
         type: mandatory
         citations:
           - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis, microservices, CI/CD
-            start: 0
-            end: 90
+            quote: PostgreSQL
+            start: 51
+            end: 61
         claim: false
       - name: Redis caching system
         evidenceExpected: Implemented caching or data storage solutions using Redis.
-        weight: 6
+        weight: 7
         level: 3
         type: mandatory
         citations:
           - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis, microservices, CI/CD
-            start: 0
-            end: 90
+            quote: Redis
+            start: 63
+            end: 68
         claim: false
       - name: Microservices architecture
-        evidenceExpected: Built or maintained backend systems using microservices architecture.
-        weight: 12
-        level: 4
+        evidenceExpected: Built and maintained backend systems following microservices architecture.
+        weight: 8
+        level: 3
         type: mandatory
         citations:
           - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis, microservices, CI/CD
-            start: 0
-            end: 90
+            quote: microservices
+            start: 70
+            end: 83
         claim: false
       - name: CI/CD pipelines
         evidenceExpected: Developed or maintained continuous integration and continuous deployment pipelines.
-        weight: 13
-        level: 4
+        weight: 8
+        level: 3
         type: mandatory
         citations:
           - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis, microservices, CI/CD
-            start: 0
+            quote: CI/CD
+            start: 85
             end: 90
         claim: false
     refused: false
     reason: null
     suggestions:
-      - name: Software architecture design
-        evidenceExpected: Designed scalable and maintainable backend architectures.
-        weight: 7
-        level: 3
-        type: desirable
-        why:
-          The description mentions microservices and multiple backend technologies implying a need for architectural design
-          skills but does not explicitly state it.
-        citations:
-          - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis, microservices, CI/CD
-            start: 0
-            end: 90
-        claim: false
       - name: Cloud security practices
         evidenceExpected: Implemented security best practices in cloud-based backend systems.
-        weight: 6
+        weight: 5
         level: 3
         type: desirable
-        why: The use of AWS and cloud technologies implies a need for cloud security knowledge, which is not explicitly
-          mentioned.
+        why: The job requires AWS and microservices which imply cloud deployment but does not mention security practices explicitly.
         citations:
           - sourceId: S1
-            quote: Java, Spring Boot, Kafka, AWS, Docker, Kubernetes, PostgreSQL, Redis, microservices, CI/CD
-            start: 0
-            end: 90
+            quote: AWS
+            start: 26
+            end: 29
+        claim: false
+      - name: API design and development
+        evidenceExpected: Designed and developed RESTful or other APIs for backend services.
+        weight: 5
+        level: 3
+        type: desirable
+        why: Microservices and backend development imply API work but the description does not explicitly mention API design or development.
+        citations:
+          - sourceId: S1
+            quote: microservices
+            start: 70
+            end: 83
         claim: false
   matches:
-    Java: Java development
+    Java: Java programming
     Spring Boot: Spring Boot framework
     Kafka: Kafka messaging system
     AWS: AWS cloud services
@@ -173,5 +170,5 @@ recorded:
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      Software architecture design: null
       Cloud security practices: null
+      API design and development: null

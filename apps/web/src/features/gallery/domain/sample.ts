@@ -2,12 +2,38 @@
 // customer screen, so it stays out of packages/i18n; product strings the components already have come from there.
 // People are the synthetic cast in docs/00-product/personas.md.
 
+import type { CvRow } from '@/features/add-applicants';
+
+/** One clean CV with its check (AIV-P1-102); `person` keys the same person across rows. */
+const checked = (n: string, person: string, check: Partial<NonNullable<CvRow['check']>> = {}): CvRow => ({
+  key: n,
+  name: `cv-sample-${n}.pdf`,
+  upload: { phase: 'done', fileId: `0190d4a2-0000-7000-8000-00000000000${n}` },
+  check: {
+    fileId: `0190d4a2-0000-7000-8000-00000000000${n}`,
+    key: person,
+    known: true,
+    name: null,
+    onJob: false,
+    alsoIn: [],
+    submitted: null,
+    ...check,
+  },
+});
+
 export type SampleRow = { id: string; name: string; job: string; backed: number; upTo: number };
 
 export const rows: SampleRow[] = [
   { id: 'c1', name: 'Sara Al Qahtani', job: 'Senior AI Engineer', backed: 68, upTo: 84 },
   { id: 'c2', name: 'Arjun Menon', job: 'Senior AI Engineer', backed: 64, upTo: 76 },
   { id: 'c3', name: 'Huda Al Mansoori', job: 'Senior AI Engineer', backed: 61, upTo: 82 },
+];
+
+/** The grouped state: a backed row, then a ranking's claims-only band (AIV-P1-244). */
+export const groupedRows: SampleRow[] = [
+  { id: 'c1', name: 'Sara Al Qahtani', job: 'Senior AI Engineer', backed: 68, upTo: 84 },
+  { id: 'c4', name: 'Kristine Dela Cruz', job: 'Senior AI Engineer', backed: 0, upTo: 47 },
+  { id: 'c5', name: 'Imran Qureshi', job: 'Senior AI Engineer', backed: 0, upTo: 49 },
 ];
 
 export const evidenceText =
@@ -46,7 +72,23 @@ export const sample = {
     upload: 'File picker',
     brand: 'Workspace logo tile and accents',
   },
-  uploadStates: { resting: 'Resting', uploading: 'Uploading', refused: 'Refused after the scan' },
+  uploadStates: {
+    resting: 'Resting',
+    uploading: 'Uploading',
+    refused: 'Refused after the scan',
+    multiple: 'Several files in one pick',
+    check: 'Check before adding (AIV-P1-102)',
+  },
+  // The check before adding, as the Add CVs dialog shows it once each CV is clean; synthetic cast and file names.
+  checkRows: [
+    checked('a', 'anna', {
+      name: 'Anna Schmidt',
+      submitted: { client: 'Falcon Pay', at: new Date('2026-11-03T10:00:00Z') },
+    }),
+    checked('b', 'sneha', { name: 'Sneha Iyer', alsoIn: ['Staff Backend Engineer'] }),
+    checked('c', 'sneha', { name: 'Sneha Iyer', alsoIn: ['Staff Backend Engineer'] }),
+    checked('d', 'new-d', { known: false }),
+  ],
   brand: {
     workspace: 'Gulf Talent Partners',
     initials: 'GT',
@@ -71,6 +113,7 @@ export const sample = {
     compact: 'Compact',
     touch: 'Touch',
     large: 'Large',
+    wrap: 'Wraps to fit a longer question',
   },
   controls: {
     name: 'Job title',
@@ -153,7 +196,14 @@ export const sample = {
   // The ranking's "At the needed level": a count of the scoring guide's competencies (AIV-P1-034).
   meetsNeed: { level: 4, of: 6, label: '4 of 6' },
   scoreStates: { open: 'Open claims', closed: 'No open claims', compact: 'Compact, in a table cell' },
-  needNames: ['Cost and reliability', 'Retrieval and evaluation', 'Arabic NLP', 'Production ML'],
+  needNames: [
+    'Cost and reliability',
+    'Retrieval and evaluation',
+    'Arabic NLP',
+    'Production ML',
+    'Test automation frameworks',
+    'API and contract testing',
+  ],
   markLabel: 'cited evidence',
   competency: { retrieval: 'Retrieval and evaluation', arabic: 'Arabic NLP' },
   table: {
@@ -167,7 +217,14 @@ export const sample = {
     retry: 'Try again',
     selectAll: 'Select all 3 shown',
     select: 'Select',
-    states: { full: 'With rows, sorted and selected', empty: 'Empty', loading: 'Loading', error: 'Error' },
+    states: {
+      full: 'With rows, sorted and selected',
+      grouped: 'Grouped rows',
+      empty: 'Empty',
+      loading: 'Loading',
+      error: 'Error',
+    },
+    group: 'Claims only · up to 40–49',
     filter: 'Filter applications',
     tabs: { all: 'All', action: 'Needs your action', round: 'Round 1' },
     bulk: 'Bulk actions',
@@ -187,6 +244,7 @@ export const sample = {
     footer: 'Nothing changes until you confirm.',
     error: 'That did not go through. Nothing was changed.',
     bulk: 'Preview: request evidence from 2 candidates',
+    bulkOpen: 'Preview a bulk request',
     bulkBody: 'Not sent yet: Sara Al Qahtani, Arjun Menon.',
     bulkConfirm: 'Send 2 requests',
     // AIV-P1-041: the preview's link beside Confirm (secondaryAction).

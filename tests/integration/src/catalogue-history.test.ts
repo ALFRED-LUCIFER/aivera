@@ -51,7 +51,7 @@ beforeAll(async () => {
     () => NOW,
   );
 
-  // Version 2 as Pia publishes it: one pack added, one edited, one competency retired, after a passed eval.
+  // Version 3 as Pia publishes it (version 2 is migration 0029's code anchors, AIV-P1-190): one pack added, one edited, one competency retired, after a passed eval.
   await editor.openDraft(PIA);
   await editor.saveDraftPack(PIA, { ...(await at()), previousKey: null, key: 'insurance', label: 'Insurance' });
   await editor.saveDraftPack(PIA, { ...(await at()), previousKey: 'telecom', key: 'telecom', label: 'Telecom and 5G' });
@@ -78,15 +78,23 @@ afterAll(async () => {
 describe('Feature: Catalogue version history', () => {
   it('Scenario: The list shows each version with its reason', async () => {
     const { total, rows } = await editor.listVersions(1);
-    expect(total).toBe(2);
+    expect(total).toBe(3);
     expect(rows).toEqual([
       {
-        version: 2,
+        version: 3,
         publishedAt: NOW,
         publishedBy: PIA,
         reason: REASON,
         counts: { added: 1, edited: 1, retired: 1 },
         evalStatus: 'passed',
+      },
+      {
+        version: 2,
+        publishedAt: expect.any(Date),
+        publishedBy: 'system:seed',
+        reason: expect.stringContaining('Code anchors for Test automation design'),
+        counts: { added: 0, edited: 1, retired: 0 },
+        evalStatus: null,
       },
       {
         version: 1,
@@ -100,7 +108,16 @@ describe('Feature: Catalogue version history', () => {
   });
 
   it("Scenario: A version's detail shows its diff against the version before; the first has none", async () => {
-    const detail = await editor.getVersion(2);
+    const anchors = await editor.getVersion(2);
+    expect(anchors?.changes).toEqual([
+      expect.objectContaining({
+        group: 'jobTypes',
+        kind: 'edited',
+        name: 'QA and test automation',
+        fields: [expect.objectContaining({ field: 'codeAnchors', before: '' })],
+      }),
+    ]);
+    const detail = await editor.getVersion(3);
     expect(detail?.version.packs.map((p) => p.key)).toContain('insurance');
     expect(detail?.changes?.map(({ group, kind, name }) => ({ group, kind, name }))).toEqual([
       { group: 'packs', kind: 'edited', name: 'Telecom' },
@@ -117,25 +134,25 @@ describe('Feature: Catalogue version history', () => {
   it('a missing version or the open draft is null, and a version that is not a positive integer is refused', async () => {
     expect(await editor.getVersion(99)).toBeNull();
     await editor.openDraft(PIA);
-    expect(await editor.getVersion(3)).toBeNull();
+    expect(await editor.getVersion(4)).toBeNull();
     await editor.discardDraft(PIA, await at());
     await expect(editor.getVersion(0)).rejects.toThrow(ZodError);
     await expect(editor.listVersions(1.5)).rejects.toThrow(ZodError);
   });
 
   it('pages by 20, newest first, and counts each version against the one before across a page break', async () => {
-    // Versions 3 to 22, headers only (the publish flow is tested above and in catalogue-publish.test.ts).
-    for (let v = 3; v <= 22; v++)
+    // Versions 4 to 23, headers only (the publish flow is tested above and in catalogue-publish.test.ts).
+    for (let v = 4; v <= 23; v++)
       await admin.execute(sql`insert into jobs.catalogue_version (version, status, created_by, created_at, published_by,
         published_at, reason) values (${v}, 'published', ${PIA}, now(), ${PIA}, now(), ${`Synthetic version ${v}`})`);
     const first = await editor.listVersions(1);
-    expect(first.total).toBe(22);
-    expect(first.rows.map((r) => r.version)).toEqual(Array.from({ length: 20 }, (_, i) => 22 - i));
+    expect(first.total).toBe(23);
+    expect(first.rows.map((r) => r.version)).toEqual(Array.from({ length: 20 }, (_, i) => 23 - i));
     const second = await editor.listVersions(2);
-    expect(second.rows.map((r) => r.version)).toEqual([2, 1]);
+    expect(second.rows.map((r) => r.version)).toEqual([3, 2, 1]);
     expect(second.rows[0]?.counts).toEqual({ added: 1, edited: 1, retired: 1 });
-    // The last row of page 1 is counted against version 2 on the next page (it holds no entries, so it changes nothing).
-    expect(first.rows.at(-1)).toMatchObject({ version: 3, counts: { added: 0, edited: 0, retired: 0 } });
+    // The last row of page 1 is counted against version 3 on the next page (it holds no entries, so it changes nothing).
+    expect(first.rows.at(-1)).toMatchObject({ version: 4, counts: { added: 0, edited: 0, retired: 0 } });
     expect((await editor.listVersions(3)).rows).toEqual([]);
   });
 });

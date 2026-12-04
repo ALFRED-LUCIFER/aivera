@@ -1,5 +1,5 @@
 import type { Tx } from '@credalent/db';
-import { stageAfter, type RecordedDecision, type Stage } from '../domain/application.ts';
+import { stageAfter, type RecordedDecision, type Stage, type StageActor } from '../domain/application.ts';
 import type { IntakeStore } from './applications.ts';
 
 /** One application moved by a recorded decision, as audited (`application.stage_changed`). */
@@ -42,7 +42,8 @@ export async function applyDecisions(
     const application = to && (await store.findForPersonAndJob(workspaceId, candidateId, jobId));
     if (!to || !application || application.stage === to || application.stage === 'withdrawn') continue;
     // Conditional on the stage read, so a person's concurrent move wins and is not overwritten.
-    if (!(await store.moveStage(workspaceId, application.id, application.stage, to))) continue;
+    const by: StageActor = { kind: 'user', userId: decidedBy, reason: note };
+    if (!(await store.moveStage(workspaceId, application.id, application.stage, to, by))) continue;
     changes.push({ applicationId: application.id, jobId, packId, from: application.stage, to, decidedBy, note });
   }
   for (const change of changes) await ports.auditStageChanged(tx, workspaceId, change);

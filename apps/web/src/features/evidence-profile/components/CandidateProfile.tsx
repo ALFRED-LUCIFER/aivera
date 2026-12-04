@@ -1,4 +1,5 @@
 'use client';
+// Deviation (AIV-P1-202): "Correct name" sits after the job line in the shared header, not beside the name.
 // Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
 // plain words, "N of 100"), not the artboard's terms.
 
@@ -15,9 +16,12 @@ import {
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { AiFeedback, type FeedbackTarget, type FeedbackView } from '@/features/ai-feedback';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
+import { PageHeader } from '@/features/shell';
 import type { ProfileActions } from '../domain/actions.ts';
 import type { CvRetryView, CvView } from '../domain/cvStatus.ts';
+import type { DuplicateView } from '../domain/duplicates.ts';
 import type { NameView } from '../domain/name.ts';
 import { evidenceAnchor, SECTIONS, type Fit, type ProfileData } from '../domain/profile.ts';
 import type { HistoryView, RolesView } from '../domain/history.ts';
@@ -26,6 +30,7 @@ import { AgainstNeed } from './AgainstNeed.tsx';
 import { CorrectName } from './CorrectName.tsx';
 import { CvStatusLine } from './CvStatusLine.tsx';
 import { EvidenceCards } from './EvidenceCards.tsx';
+import { ListedProfiles } from './ListedProfiles.tsx';
 import { ScoreHistory } from './ScoreHistory.tsx';
 
 // AIV-P1-043: the top of the candidate evidence profile, from the Candidate artboard
@@ -74,7 +79,13 @@ import { ScoreHistory } from './ScoreHistory.tsx';
 //   (AIV-P1-165 §11), with its own deviations;
 // - "Interview history and score changes" (ScoreHistory) and "Across your roles" (AcrossJobs, headed "Across your
 //   jobs") are full-width cards under "Interview questions", not a right column (AIV-P1-046), each with its own deviations;
-// - no Credalent assistant panel or "Ask Credalent": AIV-P2-028 (#142); the sidebar, search and top bar are the shell's.
+// - "Notes" (NotesPanel, AIV-P1-208) is a full-width card below the interview history, which the artboard does not draw;
+// - a GitHub profile the CV lists that could not be read is a claim card under the evidence (ListedProfiles,
+//   AIV-P1-179), with its own deviations;
+// - no Credalent assistant panel or "Ask Credalent": AIV-P2-028 (#142); the sidebar, search and top bar are the shell's;
+// - "Helpful", "Not helpful" and "Correct…" under the fit line and under "Why they are ranked here" (AiFeedback,
+//   AIV-P1-126), for members other than interviewers, which the artboard does not draw: awaiting the owner's or
+//   designer's approval.
 
 export type CandidateProfileView =
   { status: 'loading' } | { status: 'error'; onRetry: () => void } | ({ status: 'ready' } & ProfileData);
@@ -85,10 +96,15 @@ export function CandidateProfile({
   retry,
   actions,
   rename,
+  resolve,
+  target,
+  onTargetClosed,
   banner,
   children,
   history,
+  notes,
   roles,
+  feedback,
 }: {
   view: CandidateProfileView;
   /** The server's answer to whether this member may open Candidates (all jobs). */
@@ -99,20 +115,39 @@ export function CandidateProfile({
   actions?: ProfileActions | undefined;
   /** "Correct name", for the members the server allows it (admins and recruiters, AIV-P1-165 §8). */
   rename?: NameView | undefined;
+  /** "Resolve" on an "Also submitted by another applicant" note (AIV-P1-133); the server shows notes only to those who may. */
+  resolve?: DuplicateView | undefined;
+  /** The element id the address's #fragment names: the competency that holds it is opened (AIV-P1-257). */
+  target?: string | undefined;
+  /** The competency holding `target` was closed by hand (AIV-P1-257): the page drops the fragment. */
+  onTargetClosed?: (() => void) | undefined;
   /** The primary action's preview and its success message, from the feature that owns the action. */
   banner?: ReactNode;
   /** "Interview questions"; absent when the candidate has no result on the approved rubric. */
   children?: ReactNode;
   /** "Interview history and score changes" (AIV-P1-046), newest first; none drawn while it is empty. */
   history?: HistoryView | null | undefined;
+  /** "Notes" (AIV-P1-208), the job's team notes on the candidate; absent with no workspace. */
+  notes?: ReactNode;
   /** "Across your jobs" (AIV-P1-046): the jobs the member may see that the person applied to. */
   roles?: RolesView | null | undefined;
+  /** Feedback on the rank line and the explanation (AIV-P1-126); absent for a member who may not give it. */
+  feedback?: ((target: FeedbackTarget) => FeedbackView) | undefined;
 }) {
   const t = useTranslations();
   if (view.status !== 'ready')
     return (
       <>
-        <h1 className="mb-6 font-display text-title tracking-tight">{t('candidateProfile.title')}</h1>
+        <PageHeader
+          breadcrumb={
+            <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
+              <Link href={'/app/candidates'} className="underline underline-offset-2 hover:text-text">
+                {t('shell.nav.candidates')}
+              </Link>
+            </nav>
+          }
+          title={t('candidateProfile.title')}
+        />
         {view.status === 'loading' ? (
           <Card loading loadingLabel={t('candidateProfile.loading')} />
         ) : (
@@ -129,39 +164,39 @@ export function CandidateProfile({
   return (
     // An empty success banner is a live region waiting for its words: taken out of the flow, it adds no gap above the
     // Fit card, as the artboard spaces it (AIV-P1-172), and is still in place to announce them.
-    <div className="flex flex-col gap-6 self-stretch [&>output:empty]:absolute">
-      <div className="flex flex-col gap-2.5">
-        <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
-          {linkCandidates ? (
-            <Link href="/app/candidates" className="underline underline-offset-2 hover:text-text">
-              {t('shell.nav.candidates')}
+    <>
+      <PageHeader
+        breadcrumb={
+          <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
+            {linkCandidates ? (
+              <Link href="/app/candidates" className="underline underline-offset-2 hover:text-text">
+                {t('shell.nav.candidates')}
+              </Link>
+            ) : (
+              <span>{t('shell.nav.candidates')}</span>
+            )}
+            <span aria-hidden="true">{'/'}</span>
+            <span aria-current="page">{name}</span>
+            <span aria-hidden="true">{'·'}</span>
+            {/* jobPageHref builds the path from the job id, which typed routes cannot check. */}
+            <Link
+              href={jobPageHref(view.jobId, 'candidates') as Route}
+              className="underline underline-offset-2 hover:text-text"
+            >
+              {t('candidateProfile.backToRanking', { job: view.jobTitle })}
             </Link>
-          ) : (
-            <span>{t('shell.nav.candidates')}</span>
-          )}
-          <span aria-hidden="true">{'/'}</span>
-          <span aria-current="page">{name}</span>
-          <span aria-hidden="true">{'·'}</span>
-          {/* jobPageHref builds the path from the job id, which typed routes cannot check. */}
-          <Link
-            href={jobPageHref(view.jobId, 'candidates') as Route}
-            className="underline underline-offset-2 hover:text-text"
-          >
-            {t('candidateProfile.backToRanking', { job: view.jobTitle })}
-          </Link>
-        </nav>
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <h1 className="font-display text-title tracking-tight">{name}</h1>
-              {rename && <CorrectName view={rename} />}
-            </div>
-            <p className="max-w-[72ch] text-body text-text-2">
-              {[view.jobTitle, t(`ranking.stages.${view.stage}`)].join(' · ')}
-            </p>
+          </nav>
+        }
+        title={name}
+        description={
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <span>{[view.jobTitle, t(`ranking.stages.${view.stage}`)].join(' · ')}</span>
+            {rename && <CorrectName view={rename} />}
           </div>
-          {actions && <Actions actions={actions} />}
-        </div>
+        }
+        actions={actions && <Actions actions={actions} />}
+      />
+      <div className="flex flex-col gap-6 [&>output:empty]:absolute">
         <nav aria-label={t('candidateProfile.index.label')}>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-meta">
             {SECTIONS.filter(
@@ -171,6 +206,7 @@ export function CandidateProfile({
                 (section === 'evidence' && (view.competencies.length > 0 || view.notes.length > 0)) ||
                 (section === 'questions' && Boolean(children)) ||
                 (section === 'history' && Boolean(history?.length)) ||
+                (section === 'notes' && Boolean(notes)) ||
                 (section === 'roles' && Boolean(roles?.jobs.length)),
             ).map((section) => (
               <li key={section}>
@@ -186,52 +222,68 @@ export function CandidateProfile({
             ))}
           </ul>
         </nav>
-      </div>
-      {rename && <SuccessBanner>{rename.done && t('candidateProfile.name.done')}</SuccessBanner>}
-      {banner}
-      <Card>
-        <div className="flex flex-wrap items-start gap-x-10 gap-y-6">
-          <section className="flex min-w-0 flex-[1_1_280px] flex-col gap-2.5">
-            <h2 id="fit" tabIndex={-1} className="scroll-mt-6 font-display text-section text-text">
-              {t('candidateProfile.fitTitle', { job: view.jobTitle })}
-            </h2>
-            <FitBlock fit={view.fit} cv={view.cv} name={name} retry={retry} />
-          </section>
-          {view.fit.status === 'scored' && (
-            <section className="flex min-w-0 flex-[2_1_420px] flex-col gap-2">
-              <h3 className="text-card text-text">{t('candidateProfile.whyTitle')}</h3>
-              <RankingWhy
-                explanation={view.explanation}
-                onCards={new Set(view.competencies.flatMap((card) => card.items.map((item) => item.id)))}
-              />
+        {rename && <SuccessBanner>{rename.done && t('candidateProfile.name.done')}</SuccessBanner>}
+        {banner}
+        <Card>
+          <div className="flex flex-wrap items-start gap-x-10 gap-y-6">
+            <section className="flex min-w-0 flex-[1_1_280px] flex-col gap-2.5">
+              <h2 id="fit" tabIndex={-1} className="scroll-mt-6 font-display text-section text-text">
+                {t('candidateProfile.fitTitle', { job: view.jobTitle })}
+              </h2>
+              <FitBlock fit={view.fit} cv={view.cv} name={name} retry={retry} />
+              {feedback && view.resultId && (
+                <AiFeedback view={feedback({ subjectKind: 'ranking', subjectId: view.resultId })} />
+              )}
             </section>
-          )}
-        </div>
-      </Card>
-      {view.uncitedLinkCount > 0 && (
-        <p className="flex max-w-[72ch] items-start gap-2 text-body text-text">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 16 16"
-            className="mt-1 size-3.5 shrink-0"
-            fill="none"
-            stroke="currentColor"
-          >
-            <path strokeWidth="1.75" d="M8 7v4.5M8 4.5v.25M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0" />
-          </svg>
-          {t('candidateProfile.uncited', { count: view.uncitedLinkCount })}
-        </p>
-      )}
-      {view.needs.length > 0 && <AgainstNeed rows={view.needs} />}
-      {(view.competencies.length > 0 || view.notes.length > 0) && (
-        <EvidenceCards cards={view.competencies} notes={view.notes} />
-      )}
-      {children}
-      {history && history.length > 0 && (
-        <ScoreHistory steps={history} title={t('candidateProfile.history.title')} headingId="history" />
-      )}
-      {roles && roles.jobs.length > 0 && <AcrossJobs roles={roles} />}
-    </div>
+            {view.fit.status === 'scored' && (
+              <section className="flex min-w-0 flex-[2_1_420px] flex-col gap-2">
+                <h3 className="text-card text-text">{t('candidateProfile.whyTitle')}</h3>
+                <RankingWhy
+                  explanation={view.explanation}
+                  onCards={new Set(view.competencies.flatMap((card) => card.items.map((item) => item.id)))}
+                />
+                {feedback && view.resultId && view.explanation && view.explanation.statements.length > 0 && (
+                  <AiFeedback view={feedback({ subjectKind: 'explanation', subjectId: view.resultId })} />
+                )}
+              </section>
+            )}
+          </div>
+        </Card>
+        {view.uncitedLinkCount > 0 && (
+          <p className="flex max-w-[72ch] items-start gap-2 text-body text-text">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              className="mt-1 size-3.5 shrink-0"
+              fill="none"
+              stroke="currentColor"
+            >
+              <path strokeWidth="1.75" d="M8 7v4.5M8 4.5v.25M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0" />
+            </svg>
+            {t('candidateProfile.uncited', { count: view.uncitedLinkCount })}
+          </p>
+        )}
+        {view.needs.length > 0 && <AgainstNeed rows={view.needs} />}
+        {(view.competencies.length > 0 || view.notes.length > 0) && (
+          <EvidenceCards
+            cards={view.competencies}
+            notes={view.notes}
+            resolve={resolve}
+            target={target}
+            onTargetClosed={onTargetClosed}
+          />
+        )}
+        {view.listedProfiles.length > 0 && (
+          <ListedProfiles claims={view.listedProfiles} onRequestEvidence={actions?.requestEvidence ?? null} />
+        )}
+        {children}
+        {history && history.length > 0 && (
+          <ScoreHistory steps={history} title={t('candidateProfile.history.title')} headingId="history" />
+        )}
+        {notes}
+        {roles && roles.jobs.length > 0 && <AcrossJobs roles={roles} />}
+      </div>
+    </>
   );
 }
 
@@ -252,7 +304,7 @@ function Neighbour({ href, label }: { href: string | null; label: string }) {
 /** The header's actions: one primary button, the interview, and Previous / Next in the ranking's order. */
 function Actions({ actions }: { actions: ProfileActions }) {
   const t = useTranslations();
-  const { primary, interview, previous, next, requestEvidence } = actions;
+  const { primary, interview, previous, next, requestEvidence, focusRequestEvidence } = actions;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Neighbour href={previous} label={t('candidateProfile.previous')} />
@@ -267,7 +319,12 @@ function Actions({ actions }: { actions: ProfileActions }) {
           {t('interviews.openScorecard')}
         </Link>
       )}
-      {requestEvidence && <Button onClick={requestEvidence}>{t('evidenceRequests.open')}</Button>}
+      {requestEvidence && (
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- My desk's "Step in" lands here on purpose; it opens nothing
+        <Button onClick={requestEvidence} autoFocus={focusRequestEvidence}>
+          {t('evidenceRequests.open')}
+        </Button>
+      )}
       {primary && (
         <Button variant="primary" onClick={primary.onOpen}>
           {t(primary.kind === 'choose' ? 'ranking.bulk.choose' : 'ranking.bulk.pack')}

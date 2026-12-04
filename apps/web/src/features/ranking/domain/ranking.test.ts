@@ -39,6 +39,7 @@ const ranked = (n: number, rank: number, backed: number, upTo: number, missing: 
   missingCritical: missing,
   gaps: missing,
   cited: null,
+  band: null,
   assessedAt: at,
 });
 const names: Record<string, string> = { c4: 'Retrieval and evaluation', c5: 'Product judgement' };
@@ -84,12 +85,38 @@ describe('toCandidateRows', () => {
         confidence: 'High',
         missing: ['Product judgement'],
         investigate: ['Product judgement'],
+        band: null,
         assessedAt: at,
       },
     });
     // An id the scoring guide does not name is left out, never shown raw.
     expect(rows[2]?.score?.missing).toEqual(['Retrieval and evaluation']);
     expect(rows[2]?.score?.investigate).toEqual(['Retrieval and evaluation']);
+  });
+});
+
+const band = (from: number) => ({ from, to: from + 9, width: 10, measured: at });
+
+describe('toCandidateRows with claims-only bands (AIV-P1-244)', () => {
+  // Intake lists newest first; assessment ranks Huda (backed), then Sara, Arjun in one band, then Omar.
+  const banded = toCandidateRows(
+    applicants,
+    [
+      ranked(3, 1, 20, 40, []),
+      { ...ranked(1, 2, 0, 47, []), band: band(40) },
+      { ...ranked(2, 3, 0, 41, []), band: band(40) },
+      { ...ranked(4, 4, 0, 12, []), band: band(10) },
+    ],
+    () => undefined,
+  );
+
+  it("keeps assessment's order and gives every row of a band the band's first position", () => {
+    expect(banded.map((r) => [r.name, r.score?.rank, r.score?.band?.from ?? null])).toEqual([
+      ['Huda Al Mansoori', 1, null],
+      ['Sara Al Qahtani', 2, 40],
+      ['Arjun Menon', 2, 40],
+      ['Omar Al Suwaidi', 4, 10],
+    ]);
   });
 });
 
@@ -119,12 +146,15 @@ const held = (over: Partial<Interview>): Interview => ({
   applicationId: 'a-sara',
   jobId: 'j-ai',
   candidateId: 'p-sara',
-  round: 'structured_screen',
+  round: 1,
+  roundName: null,
+  roundFormat: null,
   interviewerUserId: 'u1',
   scheduledAt: new Date('2026-11-14T10:00:00.000Z'),
   status: 'completed',
   rubricVersionId: 'v2',
   competencyIds: [],
+  meetingUrl: null,
   createdBy: 'u1',
   createdAt: new Date('2026-11-10T08:00:00.000Z'),
   ...over,
@@ -134,7 +164,8 @@ describe('current interviews and their round line (AIV-P2-007)', () => {
   it('prefers the open round over a held one, the latest held round otherwise, and never a cancelled one', () => {
     const round2 = held({
       id: 'i2',
-      round: 'evidence_defence',
+      round: 2,
+      roundName: 'Technical',
       status: 'scheduled',
       scheduledAt: new Date('2026-11-21T07:00:00.000Z'),
       createdAt: new Date('2026-11-15T08:00:00.000Z'),
@@ -144,13 +175,14 @@ describe('current interviews and their round line (AIV-P2-007)', () => {
     const arjun2 = held({
       id: 'i5',
       applicationId: 'a-arjun',
-      round: 'evidence_defence',
+      round: 2,
       createdAt: new Date('2026-11-16T08:00:00.000Z'),
     });
     const current = currentInterviews([round2, held({}), daniel, arjun2, arjun1], () => false);
     expect(current.get('a-sara')).toEqual({
       id: 'i2',
-      round: 'evidence_defence',
+      round: 2,
+      roundName: 'Technical',
       status: 'scheduled',
       scheduledAt: '2026-11-21T07:00:00.000Z',
       today: false,

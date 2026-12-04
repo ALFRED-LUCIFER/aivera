@@ -2,6 +2,7 @@ import { useTranslations } from '@credalent/i18n/react';
 import { ROLES, type Role } from '@credalent/workspaces';
 import { Button, Input, Label, Select } from '@credalent/ui';
 import type { InviteState, Option } from '../domain/members.ts';
+import { InviteLinkPanel, type InviteLinkPanelProps } from './InviteLinkPanel.tsx';
 import { JobPicker } from './JobPicker.tsx';
 
 type InviteFormProps = {
@@ -13,10 +14,15 @@ type InviteFormProps = {
   showPicker: boolean;
   jobs: Option[];
   clients: Option[] | null;
+  /** Off (OUTBOUND, AIV-P1-165), the form makes a link the admin sends themselves instead of an email (AIV-P1-205). */
+  outbound: boolean;
+  /** The link just made, shown once; null when none or when it was emailed. */
+  link: InviteLinkPanelProps | null;
 };
 
 /** "Invite someone": email, role, the title shown in the app, and for hiring owners and interviewers their jobs. */
-export function InviteForm({ action, state, pending, role, onRoleChange, showPicker, jobs, clients }: InviteFormProps) {
+export function InviteForm(props: InviteFormProps) {
+  const { action, state, pending, role, onRoleChange, showPicker, jobs, clients, outbound, link } = props;
   const t = useTranslations('members');
   return (
     <section aria-labelledby="invite-title" className="flex flex-col gap-3">
@@ -25,8 +31,10 @@ export function InviteForm({ action, state, pending, role, onRoleChange, showPic
       </h2>
       <output className="block text-body text-text">
         {state.invited &&
+          !state.invited.path &&
           t('invite.sent', { email: state.invited.email, expiresAt: new Date(state.invited.expiresAt) })}
       </output>
+      {link && <InviteLinkPanel {...link} />}
       {/* Keyed on the result, so a refused submit shows what was typed and a sent one clears the form. */}
       <form key={JSON.stringify(state)} action={action} className="flex max-w-lg flex-col gap-3">
         <Label htmlFor="invite-email">{t('invite.email')}</Label>
@@ -83,23 +91,10 @@ export function InviteForm({ action, state, pending, role, onRoleChange, showPic
         )}
         <div>
           <Button type="submit" variant="primary" disabled={pending}>
-            {t('invite.submit')}
+            {t(outbound ? 'invite.submit' : 'invite.submitLink')}
           </Button>
         </div>
       </form>
-    </section>
-  );
-}
-
-/** "Invite someone" while outbound email is off (OUTBOUND, AIV-P1-165): one plain line instead of a form that fails. */
-export function InvitesOff() {
-  const t = useTranslations('members');
-  return (
-    <section aria-labelledby="invite-title" className="flex flex-col gap-3">
-      <h2 id="invite-title" className="font-display text-section text-text">
-        {t('invite.title')}
-      </h2>
-      <p className="text-body text-text-2">{t('invite.off')}</p>
     </section>
   );
 }

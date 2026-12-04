@@ -100,3 +100,33 @@ describe('correctName', () => {
     expect(calls.some((call) => call.startsWith('audit'))).toBe(false);
   });
 });
+
+// AIV-P1-102: the check before adding looks a CV up without writing anything.
+const find = (authorize: Ports['authorize']) => {
+  const findPeople = vi.fn(async () => [{ person: person('a', 'Sneha Iyer'), types: ['cv_hash'] as IdentifierType[] }]);
+  const attachIdentifiers = vi.fn();
+  const useCases = peopleUseCases({
+    storeFor: () => ({ findPeople, attachIdentifiers }) as never,
+    authorize,
+  } as unknown as Ports);
+  return { useCases, findPeople, attachIdentifiers };
+};
+describe('findPerson', () => {
+  const cv = { type: 'cv_hash' as const, value: 'A'.padStart(64, '0') };
+
+  it('returns the person holding the normalised identifier and attaches nothing', async () => {
+    const { useCases, findPeople, attachIdentifiers } = find(async () => {});
+    expect((await useCases.findPerson(ctx, cv))?.id).toBe('a');
+    expect(findPeople).toHaveBeenCalledWith('w1', [{ type: 'cv_hash', value: 'a'.padStart(64, '0') }]);
+    expect(attachIdentifiers).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: removed authorize(ctx, 'candidate.create') from findPerson -> this test failed (resolved with the person)
+  it('a refused member looks nobody up', async () => {
+    const { useCases, findPeople } = find(async () => {
+      throw new Error('forbidden');
+    });
+    await expect(useCases.findPerson(ctx, cv)).rejects.toThrow('forbidden');
+    expect(findPeople).not.toHaveBeenCalled();
+  });
+});

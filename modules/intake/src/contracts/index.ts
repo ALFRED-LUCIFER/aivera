@@ -3,13 +3,19 @@ import type { Tx } from '@credalent/db';
 import type { EventDefinition } from '@credalent/db/outbox';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
+import type { CvCheck } from '../domain/application.ts';
 import type {
   ApplicationListItem,
+  CheckBatchInput,
   ChooseForInterviewInput,
   ChooseForInterviewResult,
+  MoveFromInboxInput,
+  MoveFromInboxResult,
+  NewApplication,
   ReceiveApplicationInput,
   ReceiveApplicationResult,
   ReceiveBatchInput,
+  ReceiveCareersApplicationInput,
 } from '../application/applications.ts';
 import type { SheetImportView } from '../application/sheetImports.ts';
 import type { SheetMapping } from '../domain/sheet.ts';
@@ -19,22 +25,28 @@ export {
   chosenOrDecided,
   IntakeError,
   MAX_BATCH_ARRIVALS,
+  MAX_INBOX_MOVE,
   PERSONAL_DATA_FIELDS,
   SOURCES,
   STAGES,
 } from '../domain/application.ts';
-export type { Source, Stage } from '../domain/application.ts';
+export type { CvCheck, Source, Stage } from '../domain/application.ts';
 export { MAX_SHEET_ROWS, SHEET_FIELDS } from '../domain/sheet.ts';
 export type { SheetField, SheetMapping, SheetStatus, SheetUnreadable } from '../domain/sheet.ts';
 export type { SheetImportView, SheetRowView } from '../application/sheetImports.ts';
 export type {
   ApplicationListItem,
+  CheckBatchInput,
   ChooseForInterviewInput,
   ChooseForInterviewResult,
   InterviewPorts,
+  MoveFromInboxInput,
+  MoveFromInboxResult,
+  NewApplication,
   ReceiveApplicationInput,
   ReceiveApplicationResult,
   ReceiveBatchInput,
+  ReceiveCareersApplicationInput,
 } from '../application/applications.ts';
 
 /**
@@ -65,17 +77,40 @@ export interface IntakeContract {
    */
   receiveApplication(ctx: WorkspaceContext, input: ReceiveApplicationInput): Promise<ReceiveApplicationResult>;
   /**
+   * One application from the candidate site's apply form (AIV-P3-008): as `receiveApplication` with source "Careers
+   * page", but the arrival carries the applicant's own consent (`applicantConsented: true`), which is what lets the
+   * worker read it with no import batch. A guest (`emailVerified: false`) is always a new, unmatched person (never found
+   * or merged by their typed email or CV). `IntakeError('already_applied')`, writing nothing, is thrown only for the
+   * same `applyKey` sent twice, or a verified person's earlier careers-page arrival on the job; never from a lookup by
+   * email or CV. Throws `IntakeError('consent_required')` for anything but `true`
+   * and `IntakeError('job_not_found')`. The caller is the candidate site's context, not a member: it has checked that
+   * the job is published and that the workspace is the job's.
+   */
+  receiveCareersApplication(
+    ctx: WorkspaceContext,
+    input: ReceiveCareersApplicationInput,
+  ): Promise<ReceiveApplicationResult>;
+  /**
    * Adds the CVs of one save of "Add applicants" under one confirmation (AIV-P1-104): records the batch (who, when, job,
    * wording version, count), receives each arrival with its `batchId`, and audits `intake.batch_confirmed` last, all in
    * the caller's transaction. Admins and recruiters. Throws `IntakeError('confirmation_required')` unless
    * `rightToProcessConfirmed` is `true`, `IntakeError('batch_too_large')` past `MAX_BATCH_ARRIVALS` CVs and
    * `IntakeError('job_not_found')`, writing nothing. The worker reads only
-   * arrivals that carry a batch.
+   * arrivals that carry a batch. `batchId` is the save's idempotency key (AIV-P1-102): a batch with that id already
+   * recorded throws `IntakeError('batch_already_added')`, adding nobody.
    */
   receiveBatch(
     ctx: WorkspaceContext,
     input: ReceiveBatchInput,
   ): Promise<{ batchId: string; applications: ReceiveApplicationResult[] }>;
+  /**
+   * The check before adding (AIV-P1-102), one entry per CV hash in order: the person the same CV file already belongs
+   * to (the person `receiveBatch` would file it under), their name on the record unless still unnamed, whether they are
+   * on this job, the titles of their other jobs and their latest submission to this job's client. Writes nothing, and
+   * nothing is added until the recruiter confirms. Admins and recruiters (`candidate.create`; `ForbiddenError`). Throws
+   * `IntakeError('job_not_found')` and a zod error for a malformed input.
+   */
+  checkBatch(ctx: WorkspaceContext, input: CheckBatchInput): Promise<CvCheck[]>;
   /**
    * A member adds a work link on an application: stored as a `recruiter` source and announced with
    * `ApplicationReceived.v1`, so evidence reads it when it is a GitHub repository and keeps it as a plain link
@@ -89,6 +124,12 @@ export interface IntakeContract {
    * job the context cannot see (another workspace's, or not granted), revealing nothing about its applicants.
    */
   listApplicationsForJob(ctx: WorkspaceContext, jobId: string): Promise<ApplicationListItem[]>;
+  /**
+   * The job's applications not yet assessed (stage `new` or `first_pass_done`), each with every arrival oldest first and
+   * when it was submitted to a client, for the Inbox (AIV-P1-021). Same access and `IntakeError('job_not_found')` as
+   * `listApplicationsForJob`. Writes nothing.
+   */
+  listNewApplications(ctx: WorkspaceContext, jobId: string): Promise<NewApplication[]>;
   /**
    * How many applications the job has, from every source, for the job header's "Bring in candidates" stage
    * (AIV-P1-101). Same access and `IntakeError('job_not_found')` as `listApplicationsForJob`.
@@ -106,6 +147,16 @@ export interface IntakeContract {
    * job); the interviews contract's refusals; a zod error for a malformed input.
    */
   chooseForInterview(ctx: WorkspaceContext, input: ChooseForInterviewInput): Promise<ChooseForInterviewResult>;
+  /**
+   * A person moves applications out of the Inbox after a preview (AIV-P1-023): to `assessing` ("Assess fully") or
+   * `in_pool` ("Add to talent pool"). Only an application still `new` or `first_pass_done` moves; one withdrawn or
+   * moved meanwhile is returned in `skipped`, unchanged. One `application.stage_changed` audit entry per move (from and
+   * to stage, job, a fixed reason) is written last, in the caller's transaction. Nobody is contacted (AGENTS.md 1.5).
+   * Admins and recruiters on every job involved (`application.triage`; `ForbiddenError` otherwise). Throws, writing
+   * nothing: `IntakeError` `application_not_found` (another workspace's), `job_not_found` (an ungranted job); a zod
+   * error for a malformed input.
+   */
+  moveFromInbox(ctx: WorkspaceContext, input: MoveFromInboxInput): Promise<MoveFromInboxResult>;
   /**
    * The demo seed's reset (`pnpm db:seed --reset`): deletes the workspace's applications, sources and batches. Admins.
    * Throws `IntakeError('not_synthetic')`, deleting nothing, unless the workspace is flagged synthetic. The flag is the
@@ -150,4 +201,6 @@ export interface IntakeContract {
 export interface ApplicationReads {
   jobsForCandidate(tx: Tx, workspaceId: string, personId: string): Promise<string[]>;
   candidatesForJob(tx: Tx, workspaceId: string, jobId: string): Promise<string[]>;
+  /** Whether the person's application to the job was already submitted to a client (the first pass, AIV-P1-020). */
+  submittedToClient(tx: Tx, workspaceId: string, personId: string, jobId: string): Promise<boolean>;
 }

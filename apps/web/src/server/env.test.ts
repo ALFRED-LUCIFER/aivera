@@ -6,6 +6,7 @@ vi.mock('@credalent/observability', () => ({ log: { warn } }));
 
 const valid = { APP_ENV: 'dev', DATABASE_URL: 'postgres://aivera_app@db.example:5432/aivera', COMMIT_SHA: 'abc1234' };
 const missing = () => parseWebEnv({ ...valid, DATABASE_URL: undefined, COMMIT_SHA: 'secret-looking-value' });
+const pilotYes = () => parseWebEnv({ ...valid, PILOT_MODE: 'yes' });
 const malformed = () => parseWebEnv({ ...valid, DATABASE_URL: 'https://user:hunter2@db.example', APP_ENV: 'staging' });
 
 describe('parseWebEnv', () => {
@@ -13,7 +14,9 @@ describe('parseWebEnv', () => {
     expect(parseWebEnv(valid)).toEqual({
       ...valid,
       MALWARE_SCANNING: 'on',
+      OAUTH_TEST_CLIENT: 'off',
       OUTBOUND: 'off',
+      PILOT_MODE: 'on',
       auth: null,
       candidateAuth: null,
       platformOperators: new Set(),
@@ -45,9 +48,23 @@ describe('parseWebEnv malware scanning (AIV-P0-016)', () => {
     );
   });
 
-  it.each(['local', 'dev'])('%s may turn it off; unset, it is on', (APP_ENV) => {
+  it.each(['local', 'dev', 'test'])('%s may turn it off; unset, it is on', (APP_ENV) => {
     expect(parseWebEnv({ ...valid, APP_ENV, MALWARE_SCANNING: 'off' }).MALWARE_SCANNING).toBe('off');
     expect(parseWebEnv({ ...valid, APP_ENV }).MALWARE_SCANNING).toBe('on');
+  });
+});
+
+describe('parseWebEnv OAuth test client (AIV-P1-224)', () => {
+  // SAFETY: mutation check: removed the OAUTH_TEST_CLIENT refine -> this test failed (dev started with it on)
+  it.each(['dev', 'test', 'pilot', 'prod'])('%s refuses to start with OAUTH_TEST_CLIENT=on', (APP_ENV) => {
+    expect(() =>
+      parseWebEnv({ ...valid, APP_ENV, AUTH_URL: 'https://app.credalent.example', OAUTH_TEST_CLIENT: 'on' }),
+    ).toThrow('missing or invalid: OAUTH_TEST_CLIENT');
+  });
+
+  it('local may turn it on; unset, it is off', () => {
+    expect(parseWebEnv({ ...valid, APP_ENV: 'local', OAUTH_TEST_CLIENT: 'on' }).OAUTH_TEST_CLIENT).toBe('on');
+    expect(parseWebEnv(valid).OAUTH_TEST_CLIENT).toBe('off');
   });
 });
 
@@ -57,6 +74,22 @@ describe('parseWebEnv outbound (AIV-P1-165)', () => {
     expect(() => parseWebEnv({ ...valid, OUTBOUND: 'on' })).toThrow('missing or invalid: OUTBOUND');
     const email = { NOTIFICATIONS_ENCRYPTION_KEY: 'key', AUTH_URL: 'https://app.credalent.example' };
     expect(parseWebEnv({ ...valid, ...email, OUTBOUND: 'on' }).OUTBOUND).toBe('on');
+  });
+});
+
+describe('parseWebEnv pilot mode (AIV-P2-094)', () => {
+  // SAFETY: mutation check: PILOT_MODE default 'on' -> 'off' -> this test failed
+  it('is on when unset, so the candidate site stays shut (fails closed)', () => {
+    expect(parseWebEnv(valid).PILOT_MODE).toBe('on');
+  });
+
+  it.each(['on', 'off'] as const)('takes %s', (PILOT_MODE) => {
+    expect(parseWebEnv({ ...valid, PILOT_MODE }).PILOT_MODE).toBe(PILOT_MODE);
+  });
+
+  it('refuses to start on any other value, naming PILOT_MODE and not the value', () => {
+    expect(pilotYes).toThrow(/missing or invalid: PILOT_MODE$/);
+    expect(pilotYes).not.toThrow(/yes/);
   });
 });
 

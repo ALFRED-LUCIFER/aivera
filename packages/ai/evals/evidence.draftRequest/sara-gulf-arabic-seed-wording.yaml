@@ -35,11 +35,11 @@ expected:
     other work, skill or competency, and does not judge the claim. Each example is a short noun phrase naming a thing a
     candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@2
-  promptHash: e2f90ebb24b7
+  promptVersion: evidence.draftRequest@4
+  promptHash: ee6152566f40
   output:
     asks:
-      - phrase: the 600-question evaluation set in Gulf Arabic
+      - phrase: the Gulf Arabic evaluation set you described
         citations:
           - sourceId: S1
             quote: a 600-question evaluation set in Gulf Arabic
@@ -47,11 +47,11 @@ recorded:
             end: 52
         claim: true
     examples:
-      - a spreadsheet
+      - a spreadsheet export
       - a document
       - a short write-up
   judge:
     pass: true
     reason:
-      'The output meets every rubric point: it names the Gulf Arabic evaluation set, does not name any person, other
-      work, skill or competency, and does not judge the claim.'
+      'Every rubric item is met: the ask names the Gulf Arabic evaluation set, gives no other work or person, does not
+      judge the claim, and the examples are short noun phrases naming things a candidate could share.'

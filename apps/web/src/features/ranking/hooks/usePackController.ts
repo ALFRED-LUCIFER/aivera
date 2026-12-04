@@ -1,4 +1,3 @@
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { addToPackSchema, NEW_PACK, packPreview, type PackView } from '../domain/pack.ts';
 import type { RankingData } from '../domain/ranking.ts';
@@ -16,7 +15,6 @@ export function usePackController(
   clearSelection: () => void,
   services: Pick<typeof actions, 'addToDecisionPack'> = actions,
 ): PackView {
-  const router = useRouter();
   const [ids, setIds] = useState<readonly string[] | null>(null);
   const [opened, setOpened] = useState(0);
   const [target, setTarget] = useState(NEW_PACK);
@@ -67,7 +65,8 @@ export function usePackController(
       setDone({ packId: result.packId, added: result.added, name: existing?.name ?? name.trim() });
       // Or the next bulk action would start from the rows just confirmed (AGENTS.md 1.5).
       clearSelection();
-      router.refresh();
+      // No router.refresh(): the action's revalidatePath returns the new page, and a refresh beside it
+      // delayed that (AIV-P1-171).
     },
     onCancel: () => setIds(null),
   };

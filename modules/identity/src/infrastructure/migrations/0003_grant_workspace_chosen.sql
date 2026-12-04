@@ -1,0 +1,1 @@
+ALTER TABLE "identity"."oauth_grant" ADD COLUMN "workspace_chosen_at" timestamp with time zone;

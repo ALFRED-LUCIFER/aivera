@@ -12,7 +12,7 @@ import type {
   PublishJobInput,
   SaveRubricInput,
 } from '../application/jobs.ts';
-import type { CatalogueVersion } from '../domain/catalogue.ts';
+import type { CatalogueVersion, CompetencyCodeAnchors } from '../domain/catalogue.ts';
 import type { DraftEval, EvalRequestInput } from '../domain/catalogue-eval.ts';
 import type {
   CatalogueEditorView,
@@ -29,6 +29,7 @@ import type {
   Competency,
   DeskJob,
   Job,
+  JobDetails,
   JobHeader,
   JobStage,
   PublicListing,
@@ -37,6 +38,7 @@ import type {
   RubricToApprove,
   RubricVersion,
 } from '../domain/job.ts';
+import type { ApplyCompetency } from '../domain/apply.ts';
 import type { PublicJob, PublicJobLookup } from '../domain/public-job.ts';
 
 export {
@@ -55,6 +57,8 @@ export type {
   CataloguePack,
   CatalogueRegion,
   CatalogueVersion,
+  CodeAnchors,
+  CompetencyCodeAnchors,
   Labels,
   PackForJobType,
 } from '../domain/catalogue.ts';
@@ -100,6 +104,7 @@ export {
   approvesAs,
   COMPETENCY_ORIGINS,
   COMPETENCY_TYPES,
+  DEADLINE_KINDS,
   JOB_STAGES,
   JobError,
   PUBLIC_DESCRIPTOR_MAX,
@@ -108,12 +113,15 @@ export {
 } from '../domain/job.ts';
 export type {
   Competency,
+  DeadlineKind,
   DeskJob,
   Job,
+  JobDetails,
   JobErrorCode,
   JobHeader,
   JobStage,
   NextAction,
+  NextDeadline,
   PayBand,
   PublicListing,
   Rubric,
@@ -140,6 +148,7 @@ export { HISTORY_PAGE_SIZE, SEED_ACTOR } from '../application/catalogue-history.
 export type { CatalogueVersionDetail, CatalogueVersionSummary } from '../application/catalogue-history.ts';
 export { evalAllowsPublish, evalRequestSchema } from '../domain/catalogue-eval.ts';
 export type { DraftEval, EvalRequestInput } from '../domain/catalogue-eval.ts';
+export type { ApplyCompetency } from '../domain/apply.ts';
 export { SLUG, toPublicJobJson } from '../domain/public-job.ts';
 export type { PublicJob, PublicJobLookup } from '../domain/public-job.ts';
 
@@ -202,20 +211,33 @@ export interface JobsContract {
    * the previous one loses theirs (a client grant stays). `reason` goes into the audit entries; `alongside` runs in the
    * transaction before the final `job.hiring_owner_changed` audit write and receives the job with its new owner. Throws
    * `ForbiddenError`, `JobError('not_found')`, the workspaces module's `WorkspaceError('owner_role')` when the owner
-   * is not an active hiring owner or admin, or, with `onlyIfNone`, `JobError('owner_taken')` when the job already has
-   * one, read under the job's row lock (AIV-P1-165).
+   * is not an active hiring owner or admin.
    */
   changeHiringOwner(
     ctx: WorkspaceContext,
     jobId: string,
     ownerId: string | null,
-    options?: { reason?: string; alongside?: (changed: Job) => Promise<void>; onlyIfNone?: boolean },
+    options?: { reason?: string; alongside?: (changed: Job) => Promise<void> },
   ): Promise<void>;
   /**
    * Admins and recruiters (AIV-P1-067): moves the job to `stage`; the same stage does nothing. Any stage past "defining
    * rubric" needs an approved rubric (`JobError('stage_needs_rubric')`). Audited as `job.stage_changed`.
    */
   changeStage(ctx: WorkspaceContext, jobId: string, stage: JobStage): Promise<void>;
+  /**
+   * Admins and recruiters on the job (`job.change_stage`, AIV-P1-206): closes it with a reason (1 to 500 characters,
+   * else `JobError('reason')`), keeping the stage it closes from; a published job is unpublished in the same
+   * transaction. Audited as `job.closed` with the reason as the note. Closing a closed job writes nothing.
+   */
+  closeJob(ctx: WorkspaceContext, jobId: string, reason: string): Promise<void>;
+  /** Returns a closed job to the stage it closed from, with a reason; audited as `job.reopened` (AIV-P1-206). */
+  reopenJob(ctx: WorkspaceContext, jobId: string, reason: string): Promise<void>;
+  /**
+   * Admins and recruiters on the job (`job.edit_details`, AIV-P1-207): corrects its title (required, else
+   * `JobError('title')`), description and location. Never changes the rubric; a published listing shows the change.
+   * Audited as `job.details_updated` with the changed fields' names only (comma-joined); an unchanged submit writes nothing.
+   */
+  updateJobDetails(ctx: WorkspaceContext, jobId: string, details: JobDetails): Promise<void>;
   /** The job, or null when it does not exist or the context's job scope does not reach it. Every role. */
   getJob(ctx: WorkspaceContext, jobId: string): Promise<Job | null>;
   /** The jobs the context may see, oldest first. Every role; job-scoped roles get their granted jobs only. */
@@ -231,6 +253,13 @@ export interface JobsContract {
   listRubricVersions(ctx: WorkspaceContext, jobId: string): Promise<Rubric[] | null>;
   /** What assessment reads: the approved version and its competencies, or null when none is approved. */
   getApprovedRubric(ctx: WorkspaceContext, jobId: string): Promise<Rubric | null>;
+  /**
+   * What levels 1, 3 and 5 of each competency look like in code (AIV-P1-190), from the catalogue version the rubric
+   * version was seeded from; competencies without anchors are left out. Every role that may view the job. Throws
+   * `JobError('not_found')` when the version or its job is not visible to the context; `authorize` refuses a role
+   * without `job.view`.
+   */
+  codeAnchorsFor(ctx: WorkspaceContext, rubricVersionId: string): Promise<CompetencyCodeAnchors[]>;
   /**
    * Admins and recruiters. Edits the version not yet approved in place (back to draft) or starts the next version;
    * the approved version stays in force. One open version per job: editing resumes it. With no change note given, it is
@@ -449,6 +478,26 @@ export interface PublicJobsContract {
   findPublicJob(slug: string): Promise<PublicJobLookup>;
 }
 
+/** What the apply form needs of a published job, read on the server only (AIV-P3-008): never sent to the browser. */
+export type ApplyTarget = {
+  workspaceId: string;
+  jobId: string;
+  title: string;
+  /** The two competencies the job weighs most, without their weights. */
+  competencies: ApplyCompetency[];
+  /** How many competencies the approved rubric has, for "reviewed against the six competencies". */
+  competencyCount: number;
+};
+
+/**
+ * The candidate site's apply form's read (AIV-P3-008). No session: the slug's workspace is found as aivera_public, then
+ * the job and its approved rubric are read in that workspace's scoped transaction. Null for a slug no open job has, or
+ * a job with no approved rubric. The ids are for the server's use in the same request and never reach the browser.
+ */
+export interface ApplyReads {
+  findApplyTarget(slug: string): Promise<ApplyTarget | null>;
+}
+
 /**
  * The operator console's job count (ADR-012 point 6), for `/ops` only: a number per workspace, never a job's fields.
  * Runs inside withWorkspace(<that workspace>) as the app role. Callers check the platformOperator policy first.
@@ -474,6 +523,8 @@ export interface ApprovedRubricReads {
     id: string;
     competencies: (Pick<Competency, 'name' | 'evidenceExpected' | 'weightPercent' | 'levelNeeded' | 'type'> & {
       id: string;
+      /** The domain pack that seeded it (AIV-P1-064), or null; the first pass asks a QA job for automation code (AIV-P1-020). */
+      packKey: string | null;
     })[];
   } | null>;
 }

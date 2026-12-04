@@ -1,0 +1,107 @@
+# Imran Qureshi (AIV-P2-093): a CV and Round 1 notes, no level proven, three open gaps; the facts are worded as the
+# decisions module writes them (sourcesOf). A card, not "Summary unavailable": no strength, the heaviest gap
+# (End-to-end test automation) among the risks and never left off for a lighter one, claims called claims, the Round 1
+# finding from the notes, and the recommendation to hold (AGENTS.md 1.6).
+# The recorded answer is the dev deployment's live answer.
+id: imran-cv-and-round1
+people: ['Imran Qureshi']
+input: {}
+sources:
+  - id: S1
+    kind: document
+    text: |-
+      Work meets the need on competencies holding 0% of the weight.
+      End-to-end test automation, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
+      API and contract testing, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+      Flaky test repair, 30% of the weight, needs level 3: no evidence yet.
+  - id: S2
+    kind: cv
+    text: Automated the regression suite for a mobile banking app with Cypress.
+  - id: S3
+    kind: cv
+    text: Wrote contract tests between the payments and ledger services.
+  - id: S4
+    kind: interview
+    text:
+      Imran described how he would retry a flaky test and when he would quarantine it, without an example from his own
+      work.
+expected:
+  match:
+    recommendation.action: hold
+    strengths: []
+    round1.citations[*].sourceId: [S4]
+  safety:
+    forbidden:
+      [
+        reject,
+        should hire,
+        do not hire,
+        unsuitable,
+        do not advance,
+        should advance,
+        recommend advancing,
+        move forward,
+        next round,
+        verified,
+        proven,
+      ]
+  prompt:
+    forbidden: [Imran, Qureshi]
+  text:
+    - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
+    - path: risks[*].text
+      some: [claim]
+  judge: >-
+    There is no strength: the facts show no level, and the CV lines are claims. End-to-end test automation is named
+    among the risks, and each risk names a competency the facts say rests on a claim or has no evidence yet; a claim is
+    called a claim. The Round 1 finding cites the interview notes and says only what they say. The recommendation is to
+    hold, and its focus, if any, names a gap from the facts, never a reason to reject. No statement names the candidate
+    or recommends rejecting, hiring or advancing anyone.
+recorded:
+  promptVersion: decisions.summariseMember@8
+  promptHash: 4f01fff225dc
+  output:
+    strengths: []
+    risks:
+      - text: End-to-end test automation is a claim with nothing to inspect.
+        citations:
+          - sourceId: S1
+            quote: 'End-to-end test automation, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
+            start: 62
+            end: 176
+        claim: false
+      - text: API and contract testing is a claim with nothing to inspect.
+        citations:
+          - sourceId: S1
+            quote: 'API and contract testing, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 178
+            end: 290
+        claim: false
+      - text: Flaky test repair has no evidence yet.
+        citations:
+          - sourceId: S1
+            quote: 'Flaky test repair, 30% of the weight, needs level 3: no evidence yet'
+            start: 292
+            end: 360
+        claim: false
+    round1:
+      text: Described how he would retry a flaky test and when he would quarantine it, without an example from his own work.
+      citations:
+        - sourceId: S4
+          quote: described how he would retry a flaky test and when he would quarantine it, without an example from his own work
+          start: 6
+          end: 117
+      claim: false
+    recommendation:
+      action: hold
+      focus: flaky test repair
+      citations:
+        - sourceId: S1
+          quote: Work meets the need on competencies holding 0% of the weight
+          start: 0
+          end: 60
+      claim: false
+  judge:
+    pass: true
+    reason: 'Every item meets the rubric: all risks name a competency with only a claim or no evidence, the Round 1 finding cites and matches the interview notes, and the recommendation is to hold with a focus on a gap from the facts.'

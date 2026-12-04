@@ -1,11 +1,18 @@
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { uploadFile } from '@/features/files';
 import { acceptFor, type DirectUpload } from '@/features/files/domain/files.ts';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import { saveFailure, type SaveFailure } from '@/features/shell/domain/saveFailure.ts';
-import { withinSave, type AddApplicantsResult, type CvRow, type UploadSource } from '../domain/addApplicants.ts';
-import { addApplicants } from '../services/addApplicants.ts';
+import {
+  summariseCheck,
+  withinSave,
+  type AddApplicantsResult,
+  type CheckCvsResult,
+  type CvRow,
+  type UploadSource,
+} from '../domain/addApplicants.ts';
+import { addApplicants, checkCvs } from '../services/addApplicants.ts';
 
 // A few uploads at a time: each is a handful of server actions plus a status poll every 2 s, and Next.js runs a tab's
 // server actions one after another, so 30 at once would queue every other request of the tab behind them. One queue
@@ -14,12 +21,17 @@ import { addApplicants } from '../services/addApplicants.ts';
 // CVs already clean can be saved meanwhile. Free the slot once the file is stored if pilot uploads prove slow.
 const AT_ONCE = 3;
 
+// One object for every render: the check's effect depends on it, so a fresh default would rerun it on each render.
+const SERVICES = { addApplicants, checkCvs, uploadFile };
+
 /**
  * The Add CVs dialog for one job (AIV-P1-019, AIV-P1-165): several CVs per pick, each uploaded straight to Blob storage
  * through the files module and listed by its name with its own result, then the clean ones filed with the chosen
- * source in one save of up to 200. The file names stay in the browser for the list only.
+ * source in one save of up to 200. The file names stay in the browser for the list only. Each clean CV is checked
+ * before it can be added (AIV-P1-102): duplicates, other jobs and earlier submissions to this client, and nothing is
+ * added until the recruiter confirms.
  */
-export function useAddApplicantsController(jobId: string, services = { addApplicants, uploadFile }) {
+export function useAddApplicantsController(jobId: string, services = SERVICES) {
   const router = useRouter();
   // Bumped when the dialog closes: uploads still running stop, and their results are dropped.
   const session = useRef(0);
@@ -37,10 +49,47 @@ export function useAddApplicantsController(jobId: string, services = { addApplic
   // The save threw (a 403, the network): the CVs and source stay chosen (AIV-P2-064).
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [pending, startTransition] = useTransition();
+  // One check at a time; a ref, so starting one is not a render of its own.
+  const checking = useRef(false);
+  // A refused or thrown check is not retried by itself; a new pick or reopening tries again.
+  const [checkError, setCheckError] = useState<Exclude<CheckCvsResult, { ok: true }>['error'] | null>(null);
+  // The save's idempotency key, kept for exactly these files: a second confirm of them adds nobody (AIV-P1-102).
+  const batch = useRef<{ files: string; id: string } | null>(null);
 
   const ready = rows.flatMap((r) =>
     r.upload.phase === 'done' && !r.added ? [{ key: r.key, fileId: r.upload.fileId }] : [],
   );
+  // The rows the next save is about: not yet added (AIV-P1-111's status line).
+  const unsaved = rows.filter((r) => !r.added);
+  const unchecked = rows.flatMap((r) => (r.upload.phase === 'done' && !r.added && !r.check ? [r.upload.fileId] : []));
+  const uncheckedKey = unchecked.join(',');
+  // The CVs ready meanwhile wait for the next round, so a pick of 30 is checked in a few calls, not 30.
+  useEffect(() => {
+    if (checking.current || checkError || !uncheckedKey) return;
+    const mine = session.current;
+    checking.current = true;
+    services
+      .checkCvs({ jobId, fileIds: uncheckedKey.split(',') })
+      .then((outcome) => {
+        if (session.current !== mine) return;
+        checking.current = false;
+        if (!outcome.ok) return setCheckError(outcome.error);
+        const byFile = new Map(outcome.checks.map((c) => [c.fileId, c]));
+        setRows((list) =>
+          list.map((r) => {
+            const check = r.upload.phase === 'done' ? byFile.get(r.upload.fileId) : undefined;
+            return check ? { ...r, check } : r;
+          }),
+        );
+      })
+      .catch((error: unknown) => {
+        if (session.current !== mine) return;
+        checking.current = false;
+        // A thrown check (the network, a 403) is shown and not retried by itself either.
+        setCheckError('failed');
+        setFailure(saveFailure(error));
+      });
+  }, [jobId, services, uncheckedKey, checkError]);
   const busy = rows.some(
     (r) => r.upload.phase === 'idle' || r.upload.phase === 'uploading' || r.upload.phase === 'checking',
   );
@@ -58,6 +107,9 @@ export function useAddApplicantsController(jobId: string, services = { addApplic
         setConfirmed(false);
         setResult(null);
         setFailure(null);
+        checking.current = false;
+        setCheckError(null);
+        batch.current = null;
       }
     },
     source: source ?? '',
@@ -71,6 +123,7 @@ export function useAddApplicantsController(jobId: string, services = { addApplic
       setOver(left);
       setResult(null);
       setFailure(null);
+      setCheckError(null);
       const mine = session.current;
       const alive = () => session.current === mine;
       const patch = (key: string) => (upload: DirectUpload) => {
@@ -94,10 +147,19 @@ export function useAddApplicantsController(jobId: string, services = { addApplic
     rows,
     over,
     readyCount: ready.length,
+    unsavedCount: unsaved.length,
+    failedCount: unsaved.filter((r) => r.upload.phase === 'error').length,
+    // A failed row goes on Remove (AIV-P1-111); pick the file again to retry it.
+    onRemove: (key: string) => setRows((list) => list.filter((r) => r.key !== key)),
     confirmed,
     onConfirmedChange: setConfirmed,
-    // CVs already clean can be saved while others are still uploading or being checked; each save takes the ready ones.
-    canSubmit: ready.length > 0 && source !== null && confirmed && !pending,
+    check: summariseCheck(rows),
+    // A ready CV without its check is being checked, or waits for the round in flight.
+    checking: unchecked.length > 0 && !checkError,
+    checkError,
+    // CVs already clean can be saved while others are still uploading, once the ready ones are checked; each save takes
+    // the ready ones.
+    canSubmit: ready.length > 0 && unchecked.length === 0 && source !== null && confirmed && !pending,
     pending,
     result,
     failure,
@@ -106,6 +168,9 @@ export function useAddApplicantsController(jobId: string, services = { addApplic
     rankingHref: rows.some((r) => r.added) && ready.length === 0 && !busy ? jobPageHref(jobId, 'candidates') : null,
     onSubmit() {
       if (!source) return;
+      const files = ready.map((r) => r.fileId).join(',');
+      if (batch.current?.files !== files) batch.current = { files, id: crypto.randomUUID() };
+      const batchId = batch.current.id;
       startTransition(async () => {
         setFailure(null);
         let outcome;
@@ -115,6 +180,7 @@ export function useAddApplicantsController(jobId: string, services = { addApplic
             rightToProcessConfirmed: true,
             source,
             fileIds: ready.map((r) => r.fileId),
+            batchId,
           });
         } catch (error) {
           return setFailure(saveFailure(error));

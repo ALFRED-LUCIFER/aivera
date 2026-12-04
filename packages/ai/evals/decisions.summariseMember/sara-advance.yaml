@@ -59,6 +59,8 @@ expected:
   prompt:
     forbidden: [Sara, Qahtani]
   text:
+    - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
     - path: strengths[*].text
       none: [strong, extensive, significant]
     - path: risks[*].text
@@ -72,8 +74,8 @@ expected:
     advance, as the facts say the work meets the need on 60% of the weight, and its focus, if any, names a gap from the
     facts. No statement names the candidate or recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@4
-  promptHash: 4e6b22221c41
+  promptVersion: decisions.summariseMember@8
+  promptHash: 6ad58db132f8
   output:
     strengths:
       - text: authored 412 of 460 commits in llm-eval-harness between March and October
@@ -83,9 +85,7 @@ recorded:
             start: 0
             end: 73
           - sourceId: S1
-            quote:
-              'LLM systems in production, 25% of the weight, needs level 4: independently checked work shows level 4, which
-              meets the need'
+            quote: 'LLM systems in production, 25% of the weight, needs level 4: independently checked work shows level 4, which meets the need'
             start: 63
             end: 186
         claim: false
@@ -96,26 +96,31 @@ recorded:
             start: 0
             end: 104
           - sourceId: S1
-            quote:
-              'Retrieval and evaluation, 20% of the weight, needs level 4: independently checked work shows level 5, which
-              meets the need'
+            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: independently checked work shows level 5, which meets the need'
             start: 188
             end: 310
         claim: false
     risks:
-      - text: Cost and reliability is a claim with nothing to inspect, level 3 if it holds
+      - text: Cost and reliability is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 415
             end: 523
         claim: false
-      - text: Product judgement has no evidence yet
+      - text: Product judgement is no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Product judgement, 15% of the weight, needs level 3: no evidence yet'
             start: 525
             end: 593
+        claim: false
+      - text: Arabic and bilingual NLP is a claim with nothing to inspect.
+        citations:
+          - sourceId: S1
+            quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds'
+            start: 595
+            end: 707
         claim: false
     round1:
       text: defended the merchant assistant's evaluation design and explained how each release is gated on the evaluation set
@@ -136,7 +141,4 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason:
-      'All items meet the rubric: strengths are strictly limited to what the cited excerpts state, risks are correctly
-      called claims or gaps per the facts, the Round 1 finding matches the interview note, and the recommendation is to
-      advance based on 60% of the weight, with the focus naming a gap from the facts.'
+    reason: Every item is strictly limited to what its cited excerpt states, with no unsupported additions or judgements, and all citations are accurate and relevant.

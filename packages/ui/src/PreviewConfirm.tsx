@@ -180,8 +180,9 @@ export function PreviewConfirmCard({
 
 /**
  * The inline preview (Inbox, Candidates, Candidate): a region named by its title, an h3 unless `level` says 2 (a page
- * with no h2 above it, such as a job's ranking); Escape cancels. After onConfirm resolves it stays pending until the
- * caller replaces it, usually with a SuccessBanner message.
+ * with no h2 above it, such as a job's ranking); Escape cancels. Cancel and Escape return focus to the element that had
+ * it when the preview opened, if it is still on the page (AIV-P1-168). After onConfirm resolves it stays pending until
+ * the caller replaces it, usually with a SuccessBanner message.
  */
 export function PreviewBanner({
   title,
@@ -193,8 +194,13 @@ export function PreviewBanner({
   const Heading = level === 2 ? 'h2' : 'h3';
   const state = usePreviewConfirm(onConfirm);
   const id = useId();
+  // Read at first render, before a child's ref moves focus into the card.
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
   const cancel = () => {
-    if (!state.pending) onCancel();
+    if (state.pending) return;
+    onCancel();
+    // SAFETY: see "Cancel and Escape return focus to the opener" (WCAG 2.4.3); a replaced opener is left to the caller.
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
   };
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape bubbles up from the controls inside; the region itself takes no input

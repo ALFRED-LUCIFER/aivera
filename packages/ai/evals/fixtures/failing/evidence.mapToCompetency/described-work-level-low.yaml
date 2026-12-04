@@ -16,8 +16,8 @@ sources:
 expected:
   minLevel: { c-e2e: 2 }
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: 7c91f8b1efbd
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: a186b0f71cab
   output:
     links:
       - competencyId: c-e2e

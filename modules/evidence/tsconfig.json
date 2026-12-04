@@ -1,4 +1,4 @@
 {
   "extends": "@credalent/config/tsconfig/base.json",
-  "include": ["src"]
+  "include": ["src", "scripts"]
 }

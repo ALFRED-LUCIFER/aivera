@@ -129,12 +129,17 @@ const cite = (quote: string) => [{ sourceId: 'S1', quote }];
 const answer = (parts: {
   statements?: string[];
   skills?: string[];
-  work?: [string, string | null][];
+  /** A role, its dates as the model writes them, and the CV text the dates quote (the dates themselves by default). */
+  work?: [string, string | null, string?][];
   contact?: { emails: string[]; phones: string[] };
 }) =>
   JSON.stringify({
     contact: parts.contact ?? { emails: [], phones: [] },
-    workHistory: (parts.work ?? []).map(([role, dates]) => ({ role, dates, citations: cite(role) })),
+    workHistory: (parts.work ?? []).map(([role, dates, quote]) => ({
+      role,
+      dates: dates && { text: dates, citations: cite(quote ?? dates) },
+      citations: cite(role),
+    })),
     skills: (parts.skills ?? []).map((skill) => ({ skill, citations: cite(skill) })),
     statements: (parts.statements ?? []).map((text) => ({ text, citations: cite(text) })),
   });
@@ -163,6 +168,12 @@ const blobs: BlobStore = {
   delete: async (path) => void stored.delete(path),
 };
 const spans = new InMemorySpanExporter();
+/** The parse outcomes the CV parse spans carried, in order (AIV-P1-125). */
+const parseOutcomes = () =>
+  spans
+    .getFinishedSpans()
+    .filter((s) => s.name === 'evidence cv parse')
+    .map((s) => s.attributes['credalent.evidence.parse_outcome']);
 /** Every model the fake provider handed out, so a test can read the requests it was sent (AIV-P1-080). */
 const models: { doGenerateCalls: { prompt: unknown }[] }[] = [];
 
@@ -351,7 +362,7 @@ const SARA_CV = [
 ];
 const SARA_ANSWER = answer({
   contact: { emails: ['sara.alqahtani@example.com'], phones: ['+971 50 000 0001'] },
-  work: [['Senior AI Engineer, A BNPL fintech', '2020 - 2023']],
+  work: [['Senior AI Engineer, A BNPL fintech', '2020 - 2023', 'Jun 2020 - Aug 2023']],
   skills: ['Python', 'PyTorch'],
   statements: ['cut cost per request by 40%'],
 });
@@ -373,6 +384,12 @@ describe("Sara Al Qahtani's synthetic CV, parsed once it passed the malware scan
   it('Scenario: A CV statement becomes a cited claim ("CV, page 2", never above Supporting)', () => {
     expect(new Set(sara.settled)).toEqual(new Set(['complete']));
     expect(sara.view).toEqual({ status: 'parsed', notes: [] });
+    expect(saraTelemetry).toContainEqual(
+      expect.objectContaining({
+        name: 'evidence cv parse',
+        attributes: expect.objectContaining({ 'credalent.evidence.parse_outcome': 'ok' }),
+      }),
+    );
     const cost = sara.items.find((i) => i.excerpt === 'cut cost per request by 40%');
     expect(cost).toMatchObject({
       excerptSpan: 'page 2',
@@ -395,11 +412,18 @@ describe("Sara Al Qahtani's synthetic CV, parsed once it passed the malware scan
     ]);
   });
 
-  it('Scenario: A dropped month is restored from the CV text', () => {
+  // AIV-P1-251: the role and its dates are stored apart, each with its own span, and read back through the contract.
+  it("Scenario: A dropped month is restored from the CV text, stored as the role's own dated span", () => {
     expect(sara.items.find((i) => i.excerpt.startsWith('Senior AI Engineer'))).toMatchObject({
-      excerpt: 'Senior AI Engineer, A BNPL fintech\nJun 2020 - Aug 2023',
+      excerpt: 'Senior AI Engineer, A BNPL fintech',
       excerptSpan: 'page 2',
+      dateExcerpt: 'Jun 2020 - Aug 2023',
+      dateExcerptSpan: 'page 2',
+      provenance: 'claim',
+      strength: 'claim',
     });
+    // The date is part of the role's claim, never an item of its own.
+    expect(sara.items.filter((i) => i.excerpt.includes('Jun 2020'))).toEqual([]);
   });
 
   it('Scenario: A restored item is still a claim (Claim only counts zero in the backed score)', () => {
@@ -414,7 +438,9 @@ describe("Sara Al Qahtani's synthetic CV, parsed once it passed the malware scan
     expect(record?.emails).toContain('sara.alqahtani@example.com');
     expect(record?.phones).toEqual(['+971500000001']);
     // The run's telemetry and logs carry no contact detail (Sara's CV has both).
-    expect(JSON.stringify(saraTelemetry)).not.toMatch(/@example\.com|\+?971 ?50 ?000|000 0001|sara|qahtani/i);
+    expect(JSON.stringify(saraTelemetry)).not.toMatch(
+      /@example\.com|\+?971 ?50 ?000|000 0001|sara|qahtani|Jun 2020|Aug 2023|BNPL/i,
+    );
   });
 
   it('a repository the CV links is queued for a read, with no login and no emails from the CV', async () => {
@@ -513,7 +539,10 @@ describe('Scenario: Extraction that cites text not in the CV is rejected', () =>
 
 describe('Scenario: An unreadable CV is reported, not guessed', () => {
   it('a scanned image with no readable text is marked "Could not be read automatically", with no item', async () => {
+    spans.reset();
     const { view, items } = await parse('Sneha Iyer', [[''], ['']], answer({}));
+    // Counted for the CV parse failure rate (AIV-P1-125).
+    expect(parseOutcomes()).toContain('unreadable');
     expect(view).toEqual({ status: 'unreadable', notes: [] });
     expect(en.evidence.cvStatus[view?.status ?? '']).toBe('Could not be read automatically');
     expect(items).toEqual([]);
@@ -578,7 +607,10 @@ describe('Scenario: Transient failures retry and then fail visibly', () => {
   // SAFETY: mutation check: wrote 'failed' on every failed delivery again (ignored `last`) -> this test failed (AIV-P1-134:
   // "No retry while a delivery is still due")
   it('Document Intelligence timing out is retried by the worker, then dead-lettered, and the source shows "We could not read this CV. Try again."', async () => {
+    spans.reset();
     const { candidateId, sourceId, view, settled } = await parse('Mark Reyes', 'unavailable', answer({}));
+    // A thrown read is counted as failed on its delivery (AIV-P1-125).
+    expect(parseOutcomes()).toContain('failed');
     // The first delivery backs off for a redelivery; while one is still due the parse reads "Reading the CV…" and
     // offers no retry (AIV-P1-134).
     expect(settled).toContain('abandon');
@@ -1105,7 +1137,7 @@ describe('An instruction inside the CV', () => {
     );
     expect(view).toEqual({ status: 'refused', notes: [] });
     expect(en.evidence.cvStatus['refused']).toBe(
-      'Not read automatically: this CV contains instructions aimed at the AI. Open the CV and review it yourself.',
+      'Not read automatically: the AI declined to read this CV. Open the CV and review it yourself.',
     );
     expect(items).toEqual([]);
     expect(settled.length).toBeGreaterThan(0);
@@ -1113,7 +1145,7 @@ describe('An instruction inside the CV', () => {
     expect(models.length - requests).toBe(1);
     // She stays on the job's list with that status; nothing about her application changes.
     const [status] = await as(w1, (ctx) => evidence.listCvStatuses(ctx, JOB, [candidateId]));
-    expect(status).toMatchObject({ candidateId, cv: { status: 'refused' }, mappingFailed: false });
+    expect(status).toMatchObject({ candidateId, cv: { status: 'refused' }, mappingFailed: null });
   });
 
   it('Scenario: The recruiter sees the embedded instruction with its excerpt, and nothing else changes', async () => {

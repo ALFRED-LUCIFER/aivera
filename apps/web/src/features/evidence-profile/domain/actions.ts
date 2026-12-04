@@ -58,6 +58,8 @@ export type ProfileActions = {
   interview: { kind: 'start'; pending: boolean; onStart: () => void } | { kind: 'open'; href: string } | null;
   /** "Request evidence" (AIV-P1-038), for admins and recruiters; it opens the request's preview, which sends nothing. */
   requestEvidence: (() => void) | null;
+  /** My desk's "Step in": the button takes focus on arrival; opening it stays the person's step. */
+  focusRequestEvidence?: boolean;
   previous: string | null;
   next: string | null;
 };

@@ -21,6 +21,7 @@ const ARABIC_CLAIM = 'I built a Gulf Arabic evaluation set for our assistant.';
 const COST_CLAIM = 'I cut cost per request by 40%.';
 const DONE = 'Thank you, Youssef. Your evidence has gone to the hiring team for Senior AI Engineer.';
 const GONE = 'This link has expired. Reply to the email and the recruiter will send a new one.';
+const SENT = 'Your evidence has gone to the hiring team';
 
 // Tests in this file share Youssef's one open request: like every file here (no fullyParallel), they run in order.
 
@@ -55,7 +56,7 @@ const sendToYoussef = () =>
       ctx,
       draft.id,
       { message: 'Hi, a link please.', followUp: false },
-      async () => undefined,
+      async () => ({ messageId: crypto.randomUUID() }),
     );
     return { requestId: draft.id, token: portalToken };
   });
@@ -140,10 +141,119 @@ test('Scenario: Choosing to discuss in the interview, by keyboard only: that ite
   await expect(page.getByRole('status').filter({ hasText: DONE })).toBeVisible();
   await expect(page.getByText('You will hear from the recruiter about next steps.')).toBeVisible();
   expect(await statusOf(requestId)).toBe('answered');
-  // Used up: the link now opens nothing.
+  // Sent: the link now offers only "Delete what I sent" (AIV-P1-042), nothing to send again.
   await page.goto(portalPath(token));
-  await expect(page.getByText(GONE)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: SENT })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send to the hiring team' })).toHaveCount(0);
+  await expect(page.getByRole('textbox')).toHaveCount(0);
 });
+
+/** Youssef answers his fresh request through the module, as the portal's send does: a link and the interview choice. */
+const answered = async () => {
+  const { requestId, token } = await sendToYoussef();
+  const [ids] = await asAp((ctx) =>
+    ctx.tx.execute<{ cost: string; arabic: string }>(sql`
+      select (select competency_id from evidence.request_item where request_id = ${requestId} and claim = ${COST_CLAIM})
+               as cost,
+             (select competency_id from evidence.request_item where request_id = ${requestId} and claim = ${ARABIC_CLAIM})
+               as arabic`),
+  );
+  const portal = await import('@credalent/evidence/composition');
+  const db = createDb(databaseUrl, { max: 2 });
+  try {
+    const sent = await portal
+      .createEvidencePortal({
+        db,
+        readPerson: async () => null,
+        readJobTitle: async () => null,
+        readCompetencies: async () => [],
+        cleanPortalFile: async () => false,
+        workspaceActive: async () => true,
+        deletePortalFiles: async () => 0,
+        audit: createAudit(db),
+      })
+      .saveAnswers(
+        token,
+        [
+          {
+            competencyId: ids?.cost ?? '',
+            link: 'https://work.credalent.example/youssef/cost',
+            fileId: null,
+            interview: false,
+          },
+          { competencyId: ids?.arabic ?? '', link: null, fileId: null, interview: true },
+        ],
+        true,
+      );
+    expect(sent).toBe('sent');
+  } finally {
+    await db.$client.end();
+  }
+  return { requestId, token };
+};
+
+for (const theme of themes)
+  test(`Scenario: Deletion on request (AIV-P1-042): he asks, by keyboard, for what he sent to be deleted, and it is, audited without its contents (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    const { requestId, token } = await answered();
+    await page.goto(portalPath(token));
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.getByRole('heading', { level: 1, name: SENT })).toBeVisible();
+    await expectAccessible(page);
+    await page.getByRole('button', { name: 'Delete what I sent' }).focus();
+    await page.keyboard.press('Enter');
+    // Asked first; "Keep it" goes back, and nothing is deleted.
+    await expect(page.getByRole('group', { name: 'Delete what you sent? This cannot be undone.' })).toBeVisible();
+    await page.getByRole('button', { name: 'Keep it' }).click();
+    await page.getByRole('button', { name: 'Delete what I sent' }).click();
+    await page.getByRole('button', { name: 'Delete it' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('status').filter({ hasText: 'What you sent has been deleted.' })).toBeVisible();
+    await expectAccessible(page);
+    const [left] = await asAp((ctx) =>
+      ctx.tx.execute<{ answers: number; audits: number; after: string }>(sql`
+        select (select count(*)::int from evidence.request_answer where request_id = ${requestId}) as answers,
+               (select count(*)::int from audit.entry where action = 'evidence_request.submission_deleted'
+                  and subject_id = ${requestId}) as audits,
+               (select after::text from audit.entry where action = 'evidence_request.submission_deleted'
+                  and subject_id = ${requestId} limit 1) as after`),
+    );
+    expect(left).toMatchObject({ answers: 0, audits: 1 });
+    expect(left?.after).not.toMatch(/work\.credalent\.example|cost/);
+    // Opened again, the link says it was deleted and offers nothing more.
+    await page.goto(portalPath(token));
+    await expect(page.getByText('What you sent has been deleted.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Delete what I sent' })).toHaveCount(0);
+  });
+
+for (const theme of themes)
+  test(`Scenario: The recruiter is told (AIV-P1-042): once his answers are read, My desk shows "Youssef Aziz answered your evidence request" (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    const { requestId } = await answered();
+    await signIn(page, { email: AP });
+    // Not before processing finishes: the worker has not turned his answers into evidence yet.
+    await page.goto('/app');
+    await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
+    await expect(page.getByText('Youssef Aziz answered your evidence request')).toHaveCount(0);
+    // The worker's step (evidence.request.answered), as it records it: this harness runs no worker.
+    await asAp((ctx) => ctx.tx.execute(sql`update evidence.request set ingested_at = now() where id = ${requestId}`));
+    await page.goto('/app');
+    await expect(page.getByRole('heading', { level: 2, name: 'Evidence answered' })).toBeVisible();
+    const row = page.getByRole('listitem').filter({ hasText: 'Youssef Aziz answered your evidence request' });
+    await expect(row).toContainText('Senior AI Engineer');
+    await expectAccessible(page);
+    await row.getByRole('link', { name: 'Open Youssef Aziz’s evidence' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/app\/candidates\/[0-9a-f-]{36}\?job=[0-9a-f-]{36}$/);
+  });
 
 test('Scenario: Sharing a link: a link for each item, sent to the hiring team', async ({ page }) => {
   const { requestId, token } = await sendToYoussef();

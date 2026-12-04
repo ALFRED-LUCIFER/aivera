@@ -90,9 +90,9 @@ const applied = async () =>
 
 describe('Scenario: Migrations are forward-only and per schema', () => {
   it('the workspaces schema has its own migrations table and a second pnpm db:migrate applies nothing', async () => {
-    expect(await applied()).toBe(19);
+    expect(await applied()).toBe(20);
     dbMigrate();
-    expect(await applied()).toBe(19);
+    expect(await applied()).toBe(20);
   });
 
   it('the tables are owned by aivera_migrator; the workspace-owned ones have row-level security enabled and forced', async () => {
@@ -438,6 +438,56 @@ describe('Scenario: Switching workspace re-checks membership', () => {
   });
 });
 
+// AIV-P1-055: the switcher's list, through the same named read of a person's own memberships.
+describe('Scenario: The switcher lists my workspaces', () => {
+  it('"Nadia Freelance" sees her own workspace as admin and "Gulf Talent Partners" as recruiter, oldest first', async () => {
+    const nadia = user(5551);
+    const own = (await newWorkspace('Nadia Freelance P1-055', nadia)).id;
+    const gulf = (await newWorkspace('Gulf Talent Partners P1-055')).id;
+    await addMember(gulf, nadia, 'recruiter');
+    expect(await workspaces.listMyWorkspaces(nadia)).toEqual([
+      {
+        id: own,
+        name: 'Nadia Freelance P1-055',
+        type: 'in_house',
+        status: 'active',
+        role: 'admin',
+        connectorEnabled: false,
+      },
+      {
+        id: gulf,
+        name: 'Gulf Talent Partners P1-055',
+        type: 'in_house',
+        status: 'active',
+        role: 'recruiter',
+        connectorEnabled: false,
+      },
+    ]);
+  });
+
+  it('a removed membership disappears from the list and cannot be switched to', async () => {
+    const nadia = { userId: user(5552) };
+    const own = (await newWorkspace('Nadia removed P1-055', nadia.userId)).id;
+    const gulf = (await newWorkspace('Gulf removed P1-055')).id;
+    await addMember(gulf, nadia.userId, 'recruiter', 'removed');
+    expect((await workspaces.listMyWorkspaces(nadia.userId)).map((w) => w.id)).toEqual([own]);
+    await expect(workspaces.switchWorkspace(nadia, gulf)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await workspaces.activeWorkspace(nadia.userId)).toBe(own);
+  });
+
+  // The policy alone holds: with the user filter removed from listOwnMemberships the test still passed.
+  // SAFETY: mutation check: removed the user filter from listOwnMemberships and replaced policy member_own_read with USING (true) -> this test failed (W3 was listed)
+  it('W3, with no membership for Nadia, is never returned', async () => {
+    const nadia = user(5553);
+    const own = (await newWorkspace('Nadia W3 P1-055', nadia)).id;
+    const w3 = (await newWorkspace('W3 P1-055')).id;
+    await addMember(w3, user(5554), 'recruiter');
+    const ids = (await workspaces.listMyWorkspaces(nadia)).map((w) => w.id);
+    expect(ids).toEqual([own]);
+    expect(ids).not.toContain(w3);
+  });
+});
+
 // AIV-P2-060: the active-workspace pointer follows membership, through the named read of a person's own memberships.
 const pointer = async (userId: string) =>
   (
@@ -507,7 +557,7 @@ describe('Scenario: The active-workspace pointer follows membership', () => {
   it('resolving the active workspace inside a workspace transaction throws, and nothing is widened', async () => {
     const w = (await newWorkspace('Own read guard', user(69))).id;
     await expect(withWorkspace(app, w, (tx) => resolveActiveWorkspace(tx, user(69)))).rejects.toThrow(
-      'resolveActiveWorkspace needs a transaction with no workspace open',
+      'listOwnMemberships needs a transaction with no workspace open',
     );
   });
 
@@ -939,6 +989,107 @@ describe('AIV-P1-051: workspace settings with approved defaults', () => {
   });
 });
 
+const connectorEntries = async (workspaceId: string) =>
+  (await settingsEntries(workspaceId)).filter((e) => e.action.startsWith('workspace.connector_'));
+
+// AIV-P1-227 (ADR-021 point 2): ChatGPT and Claude are off by default; only an admin turns them on or off, with a
+// reason, audited last as its own action and never as a settings change.
+describe('AIV-P1-227: a workspace admin turns ChatGPT and Claude on or off', () => {
+  const RECRUITER = user(5271); // Zaid Recruiter
+  const OWNER = user(5272); // Hana Owner
+  const PANEL = user(5273); // Rami Panel
+  let meridian: string;
+
+  beforeAll(async () => {
+    meridian = (await newWorkspace('Meridian Talent P1-227')).id;
+    await addMember(meridian, RECRUITER, 'recruiter');
+    await addMember(meridian, OWNER, 'hiring_owner');
+    await addMember(meridian, PANEL, 'interviewer');
+  });
+
+  it('Scenario: A new workspace starts with the connector off', async () => {
+    expect((await as(RECRUITER, meridian, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(false);
+  });
+
+  // SAFETY: mutation check: removed authorize from setConnector -> the recruiter, hiring_owner and interviewer rows failed (turned on)
+  it.each([
+    ['recruiter', RECRUITER],
+    ['hiring_owner', OWNER],
+    ['interviewer', PANEL],
+  ])('Scenario Outline: a %s turning it on is refused with 403 and the setting stays off', async (_role, userId) => {
+    await expect(
+      as(userId, meridian, (ctx) => workspaces.setConnector(ctx, { enabled: true, reason: 'Pilot recruiters asked' })),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await as(ALEX, meridian, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(false);
+    expect(await connectorEntries(meridian)).toEqual([]);
+  });
+
+  it('a change with no reason is refused, nothing saved or audited', async () => {
+    await expect(
+      as(ALEX, meridian, (ctx) => workspaces.setConnector(ctx, { enabled: true, reason: '  ' })),
+    ).rejects.toBeInstanceOf(SettingsError);
+    expect((await as(ALEX, meridian, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(false);
+  });
+
+  it('no settings patch turns it on', async () => {
+    const patch = { connectorEnabled: true } as Parameters<WorkspacesContract['updateSettings']>[1];
+    await expect(as(ALEX, meridian, (ctx) => workspaces.updateSettings(ctx, patch))).rejects.toBeInstanceOf(
+      SettingsError,
+    );
+  });
+
+  // SAFETY: mutation check: wrote the audit entry before writeSettings and swallowed its failure -> this test failed (turned on with nothing on record)
+  it('the audit write is last in its transaction: when it fails, the connector stays off', async () => {
+    const failing = createWorkspaces(app, { ...audit, record: async () => Promise.reject(new Error('audit down')) });
+    await expect(
+      failing.withWorkspace({ userId: ALEX }, meridian, (ctx) =>
+        failing.setConnector(ctx, { enabled: true, reason: 'Pilot recruiters asked for it' }),
+      ),
+    ).rejects.toThrow('audit down');
+    expect((await as(ALEX, meridian, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(false);
+  });
+
+  it('Scenario: The admin turns it on, then off; each change is audited with the actor, time and reason', async () => {
+    const before = (await settingsEntries(meridian)).length;
+    const on = await as(ALEX, meridian, (ctx) =>
+      workspaces.setConnector(ctx, { enabled: true, reason: 'Pilot recruiters asked for it' }),
+    );
+    expect(on.connectorEnabled).toBe(true);
+    expect((await as(RECRUITER, meridian, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(true);
+    // Turning it on again changes nothing and writes nothing.
+    await as(ALEX, meridian, (ctx) => workspaces.setConnector(ctx, { enabled: true, reason: 'Again' }));
+    await as(ALEX, meridian, (ctx) => workspaces.setConnector(ctx, { enabled: false, reason: 'Pilot paused' }));
+    expect((await as(ALEX, meridian, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(false);
+    // Only the two connector entries: no generic settings change is written alongside.
+    const added = (await settingsEntries(meridian)).slice(before);
+    expect(added.map((e) => [e.action, e.actor, e.note])).toEqual([
+      ['workspace.connector_enabled', { type: 'user', id: ALEX }, 'Pilot recruiters asked for it'],
+      ['workspace.connector_disabled', { type: 'user', id: ALEX }, 'Pilot paused'],
+    ]);
+    expect(added.every((e) => e.occurredAt instanceof Date)).toBe(true);
+  });
+
+  it('a settings save keeps the connector as it is', async () => {
+    const { id } = await newWorkspace('Connector Keep Co');
+    await as(ALEX, id, (ctx) => workspaces.setConnector(ctx, { enabled: true, reason: 'Pilot recruiters asked' }));
+    await as(ALEX, id, (ctx) => workspaces.updateSettings(ctx, { clientShareLinkDays: 7 }));
+    expect((await as(ALEX, id, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(true);
+  });
+
+  it("listMyWorkspaces says where it is on, read in each workspace's own scope", async () => {
+    const ayesha = user(5274);
+    const own = (await newWorkspace('Ayesha Own P1-227', ayesha)).id;
+    await addMember(meridian, ayesha, 'recruiter');
+    await as(ALEX, meridian, (ctx) => workspaces.setConnector(ctx, { enabled: true, reason: 'Pilot on again' }));
+    expect(
+      (await workspaces.listMyWorkspaces(ayesha)).map(({ id, connectorEnabled }) => ({ id, connectorEnabled })),
+    ).toEqual([
+      { id: own, connectorEnabled: false },
+      { id: meridian, connectorEnabled: true },
+    ]);
+  });
+});
+
 describe('AIV-P1-003: invitations to the workspace and to its jobs', () => {
   const OMAR = user(1031); // admin of the agency
   const NADIA = user(1032);
@@ -953,6 +1104,8 @@ describe('AIV-P1-003: invitations to the workspace and to its jobs', () => {
   const asOmar = <T>(fn: (ctx: WorkspaceContext) => Promise<T>) => as(OMAR, gulf, fn);
   const invite = (email: string, role: Role, access: { jobIds?: string[]; clientIds?: string[] } = {}) =>
     asOmar((ctx) => workspaces.inviteMember(ctx, { email, role, title: null, jobIds: [], clientIds: [], ...access }));
+  // AIV-P1-205: an invitation made with no email alongside, so its link is the admin's to send.
+  const linkInvite = () => invite('hassan@example.com', 'hiring_owner', { jobIds: [STAFF_BACKEND] });
   const openJob = (userId: string, jobId: string, clientId: string) =>
     as(userId, gulf, (ctx) => workspaces.authorize(ctx, 'job.view', { jobId, clientId })).then(
       () => 'allowed',
@@ -1316,6 +1469,152 @@ describe('AIV-P1-003: invitations to the workspace and to its jobs', () => {
       );
       expect(rows.filter((r) => r.workspace_id !== w1)).toEqual([]);
       expect(await as(ALEX, w1, (ctx) => workspaces.listInvitations(ctx))).toEqual([]);
+    });
+  });
+
+  describe('AIV-P1-205: an invitation link the admin sends themselves', () => {
+    const HASSAN = user(1045);
+    const OTHER_ADMIN = user(1046);
+    const accept = (token: string) =>
+      workspaces.acceptInvitation({ userId: HASSAN, email: 'hassan@example.com' }, token);
+
+    it('with no email alongside the invitation is stored as a link, queues nothing, and audits its channel', async () => {
+      const { invitation } = await linkInvite();
+      expect(invitation.channel).toBe('link');
+      const queued = await withWorkspace(app, gulf, (tx) =>
+        tx.execute(sql`select 1 from notifications.message where caused_by = ${invitation.id}`),
+      );
+      expect(queued).toHaveLength(0);
+      expect(await audit.listFor(gulf, { type: 'invitation', id: invitation.id })).toEqual([
+        expect.objectContaining({
+          action: 'member.invited',
+          actor: { type: 'user', id: OMAR },
+          after: expect.objectContaining({ role: 'hiring_owner', channel: 'link' }),
+        }),
+      ]);
+      const emailed = await asOmar((ctx) =>
+        workspaces.inviteMember(
+          ctx,
+          { email: 'hassan@example.com', role: 'recruiter', title: null, jobIds: [], clientIds: [] },
+          async () => {},
+        ),
+      );
+      expect(emailed.invitation.channel).toBe('email');
+      await asOmar((ctx) => workspaces.revokeInvitation(ctx, invitation.id));
+      await asOmar((ctx) => workspaces.revokeInvitation(ctx, emailed.invitation.id));
+    });
+
+    // SAFETY: mutation check: set only expiresAt (not tokenHash) in replaceInvitationToken -> this test failed (the old link still opened)
+    it('Scenario: A lost link is replaced and the old one stops working', async () => {
+      const { invitation, token: old } = await linkInvite();
+      const first = await asOmar((ctx) => workspaces.reissueInvitationLink(ctx, invitation.id));
+      const second = await asOmar((ctx) => workspaces.reissueInvitationLink(ctx, invitation.id));
+      expect(first.invitation.channel).toBe('link');
+      // A double reissue leaves exactly one working link: the last one.
+      for (const stale of [old, first.token]) {
+        expect((await workspaces.findInvitation(stale))?.state).toBeUndefined();
+        await expect(accept(stale)).rejects.toThrow(new WorkspaceError('invitation_invalid'));
+      }
+      expect(await audit.listFor(gulf, { type: 'invitation', id: invitation.id })).toContainEqual(
+        expect.objectContaining({ action: 'invitation.link_reissued', actor: { type: 'user', id: OMAR } }),
+      );
+      await accept(second.token);
+      expect(await workspaces.getMembership(HASSAN, gulf)).toMatchObject({ role: 'hiring_owner', status: 'active' });
+      expect(await openJob(HASSAN, STAFF_BACKEND, dune.id)).toBe('allowed');
+      expect(await openJob(HASSAN, PM_PAYMENTS, falcon.id)).toBe('403');
+      // Single use: the link is spent, and an accepted invitation takes no new link.
+      await expect(accept(second.token)).rejects.toThrow(new WorkspaceError('invitation_invalid'));
+      await expect(asOmar((ctx) => workspaces.reissueInvitationLink(ctx, invitation.id))).rejects.toThrow(
+        new WorkspaceError('invitation_invalid'),
+      );
+      await asOmar((ctx) => workspaces.removeMember(ctx, HASSAN));
+    });
+
+    // SAFETY: mutation check: removed authorize from reissueInvitationLink -> every row failed (the link was replaced)
+    describe('Scenario Outline: Only an admin creates or replaces a link', () => {
+      const [OWNER, PANEL] = [user(1047), user(1048)];
+      beforeAll(async () => {
+        await addMember(gulf, OWNER, 'hiring_owner');
+        await addMember(gulf, PANEL, 'interviewer');
+      });
+
+      it.each([
+        ['a recruiter (not admin)', () => RANA],
+        ['a hiring owner', () => OWNER],
+        ['an interviewer', () => PANEL],
+      ])('%s gets 403 and no invitation or token changes', async (_who, who) => {
+        const { invitation, token } = await linkInvite();
+        const count = (await listed()).length;
+        await expect(
+          as(who(), gulf, (ctx) =>
+            workspaces.inviteMember(ctx, {
+              email: 'huda@example.com',
+              role: 'recruiter',
+              title: null,
+              jobIds: [],
+              clientIds: [],
+            }),
+          ),
+        ).rejects.toThrow(ForbiddenError);
+        await expect(as(who(), gulf, (ctx) => workspaces.reissueInvitationLink(ctx, invitation.id))).rejects.toThrow(
+          ForbiddenError,
+        );
+        expect(await listed()).toHaveLength(count);
+        expect((await workspaces.findInvitation(token))?.state).toBe('open');
+        await asOmar((ctx) => workspaces.revokeInvitation(ctx, invitation.id));
+      });
+    });
+
+    it('a new link for an emailed invitation marks it sent by link, with the restarted expiry audited', async () => {
+      const { invitation } = await asOmar((ctx) =>
+        workspaces.inviteMember(
+          ctx,
+          { email: 'hassan@example.com', role: 'recruiter', title: null, jobIds: [], clientIds: [] },
+          async () => {},
+        ),
+      );
+      const { invitation: reissued } = await asOmar((ctx) => workspaces.reissueInvitationLink(ctx, invitation.id));
+      expect(reissued.channel).toBe('link');
+      expect(await audit.listFor(gulf, { type: 'invitation', id: invitation.id })).toContainEqual(
+        expect.objectContaining({
+          action: 'invitation.link_reissued',
+          after: { expiresAt: reissued.expiresAt.toISOString() },
+        }),
+      );
+      await asOmar((ctx) => workspaces.revokeInvitation(ctx, invitation.id));
+    });
+
+    // The raw update has no repository filter: row-level security alone hides the row (ADR-005).
+    it('Scenario: Another workspace cannot replace the link, with or without the repository filter', async () => {
+      const { invitation, token } = await linkInvite();
+      const other = (await newWorkspace('Rival invitations', OTHER_ADMIN)).id;
+      await expect(
+        as(OTHER_ADMIN, other, (ctx) => workspaces.reissueInvitationLink(ctx, invitation.id)),
+      ).rejects.toThrow(new WorkspaceError('invitation_invalid'));
+      const changed = await withWorkspace(app, other, (tx) =>
+        tx.execute(sql`update workspaces.invitation set token_hash = 'x' where id = ${invitation.id} returning id`),
+      );
+      expect(changed).toHaveLength(0);
+      expect((await workspaces.findInvitation(token))?.state).toBe('open');
+      await asOmar((ctx) => workspaces.revokeInvitation(ctx, invitation.id));
+    });
+
+    // SAFETY: mutation check: dropped the email match in acceptInvitation -> this test failed (Rami joined)
+    it('Scenario: Another email cannot use the link', async () => {
+      const { invitation, token } = await linkInvite();
+      await expect(workspaces.acceptInvitation({ userId: HUDA, email: 'rami@example.com' }, token)).rejects.toThrow(
+        new WorkspaceError('invitation_email'),
+      );
+      expect(await workspaces.getMembership(HUDA, gulf)).toBeNull();
+      await asOmar((ctx) => workspaces.revokeInvitation(ctx, invitation.id));
+    });
+
+    it('the channel check constraint refuses anything but email or link', async () => {
+      await expect(
+        withWorkspace(app, gulf, (tx) =>
+          tx.execute(sql`update workspaces.invitation set channel = 'sms' where workspace_id = ${gulf}`),
+        ),
+      ).rejects.toThrow(expect.objectContaining({ code: '23514', constraint: 'invitation_channel_check' }));
     });
   });
 });

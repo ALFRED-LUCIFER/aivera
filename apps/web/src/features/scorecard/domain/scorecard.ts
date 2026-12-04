@@ -4,10 +4,13 @@ import {
   rebuildDraft,
   scorecardDraftSchema,
   scorecardRatingsSchema,
-  type Round,
+  type GuideStatus,
+  type MeetingTool,
   type ScorecardDraft,
   type ScorePreview,
+  type StoredGuide,
 } from '@credalent/interviews';
+import type { SuggestedQuestions } from '@credalent/assessment';
 import { z } from 'zod';
 import type { EvidenceCard } from '@/features/evidence-profile/domain/evidenceCards.ts';
 import type { QuestionView } from '@/features/evidence-profile/domain/questions.ts';
@@ -57,6 +60,15 @@ export const shownQuestions = <Q>(
   new Map(
     onVersion && stored?.status === 'suggested' ? (stored.gaps ?? []).map((g) => [g.competencyId, g.questions]) : [],
   );
+
+/**
+ * The questions the page shows and the submit judges marks on (AIV-P2-003): a ready guide's, else the stored suggested
+ * ones. Read the same way by both, so a mark is judged on the questions shown.
+ */
+export const questionSet = (guide: StoredGuide | null, suggested: SuggestedQuestions | null) =>
+  guide?.status === 'ready'
+    ? { status: 'suggested' as const, resultId: '', stale: false, gaps: guide.gaps, suggestedAt: guide.createdAt }
+    : suggested;
 
 type CompetencyState = ScorePreview['changes'][number]['from'];
 
@@ -119,8 +131,17 @@ export type ScorecardCompetency = {
   weightPercent: number;
   /** What the latest assessment cites for the competency; null when there is no result on the interview's rubric version. */
   evidence: EvidenceCard | null;
-  /** The stored suggested questions for the competency (AIV-P1-113); empty when none were suggested. */
+  /** The interview guide's questions (AIV-P2-003), else the stored suggested ones (AIV-P1-113); empty with neither. */
   questions: QuestionView[];
+  /** From a ready guide: what this part covers, as the candidate is told it; null without one. */
+  description: string | null;
+  /** From a ready guide: its optional live task, with the words of the evidence it probes; null without one. */
+  liveTask: {
+    scenario: string;
+    minutes: number;
+    aiPolicy: 'allowed_with_disclosure' | 'not_allowed';
+    quotes: string[];
+  } | null;
 };
 
 export type ScorecardData = {
@@ -128,7 +149,11 @@ export type ScorecardData = {
   /** Null: the person has no name yet. */
   candidate: string | null;
   job: string;
-  round: Round;
+  round: number;
+  /** This interview's round name, else null ("Round N"). */
+  roundName: string | null;
+  /** The job's plan, a name per round (null: "Round N"), for the round steps (AIV-P2-095). */
+  plan: (string | null)[];
   /** ISO time; null while the interview has no time. */
   scheduledAt: string | null;
   today: boolean;
@@ -138,11 +163,21 @@ export type ScorecardData = {
   profileHref: string;
   /** The job's ranking, which a submitted scorecard updates. */
   rankingHref: string;
+  /** The round is held by video call, so the live page is offered; one planned before round plans existed is (AIV-P2-095). */
+  video: boolean;
+  /**
+   * The call's meeting link (AIV-P1-197): for admins, recruiters and the interviewer; null with none, and for anyone
+   * else, who reads only which tool is saved (`meetingTool`).
+   */
+  meetingUrl: string | null;
+  meetingTool: MeetingTool | null;
   /** The scorecard was submitted: the interview is completed (AIV-P2-006). */
   submitted: boolean;
   /** The latest assessment on the interview's rubric version: basis "observed". Null: not yet available. */
   assessed: { at: string; backedScore: number } | null;
   competencies: ScorecardCompetency[];
+  /** The interview's guide (AIV-P2-003), with how many evidence gaps it covers; null before the worker stored one. */
+  guide: { status: GuideStatus; gaps: number } | null;
   /** False for a member who is not the interviewer or an admin, and once the interview is completed or cancelled. */
   canEdit: boolean;
   draft: ScorecardDraft;
@@ -168,3 +203,18 @@ export const startingDraft = (
  */
 export const unratedCount = (draft: ScorecardDraft) =>
   draft.competencies.filter((c) => !c.rating && !notAssessed(c)).length;
+
+/**
+ * The live page's coverage (AIV-P1-196): competencies rated (one marked as not tested is not), and the suggested
+ * questions marked "Not asked" or "Not answered". A competency's unnamed entry for the interviewer's own questions is
+ * not a question to count.
+ */
+export const liveCoverage = (draft: ScorecardDraft) => {
+  const questions = draft.competencies.flatMap((c) => c.questions.filter((q) => q.text));
+  return {
+    rated: draft.competencies.filter((c) => c.rating !== null && !notAssessed(c)).length,
+    competencies: draft.competencies.length,
+    marked: questions.filter((q) => q.mark !== null).length,
+    questions: questions.length,
+  };
+};

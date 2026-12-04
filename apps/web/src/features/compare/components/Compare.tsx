@@ -20,6 +20,7 @@ import { profileHref } from '@/features/evidence-profile/domain/profile.ts';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import { AddToPack } from '@/features/ranking';
 import { packHref, type PackView } from '@/features/ranking/domain/pack.ts';
+import { PageHeader } from '@/features/shell';
 import {
   MAX_COMPARE,
   MIN_COMPARE,
@@ -75,11 +76,20 @@ export function Compare({
   children?: ReactNode;
 }) {
   const t = useTranslations();
-  const title = <h1 className="font-display text-title tracking-tight">{t('compare.title')}</h1>;
+  const title = t('compare.title');
   if (view.status === 'loading' || view.status === 'error')
     return (
-      <div className="flex flex-col gap-6 self-stretch">
-        {title}
+      <>
+        <PageHeader
+          breadcrumb={
+            <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
+              <Link href={'/app/jobs'} className="underline underline-offset-2 hover:text-text">
+                {t('shell.nav.jobs')}
+              </Link>
+            </nav>
+          }
+          title={title}
+        />
         {view.status === 'loading' ? (
           <Card loading loadingLabel={t('compare.loading')} />
         ) : (
@@ -90,7 +100,7 @@ export function Compare({
             </Button>
           </div>
         )}
-      </div>
+      </>
     );
   // Built from opaque ids, which typed routes cannot check.
   const changeSelection = (variant: 'primary' | 'secondary') => (
@@ -116,35 +126,34 @@ export function Compare({
   );
   if (view.status !== 'ready')
     return (
-      <div className="flex flex-col gap-6 self-stretch">
-        <div className="flex flex-col gap-2.5">
-          {breadcrumb}
-          {title}
+      <>
+        <PageHeader breadcrumb={breadcrumb} title={title} />
+        <div className="flex flex-col gap-6">
+          <p className="text-body text-text">
+            {view.status === 'tooFew'
+              ? t('compare.tooFew', { min: MIN_COMPARE, max: MAX_COMPARE })
+              : t('compare.notOnJob')}
+          </p>
+          <div>{changeSelection('primary')}</div>
         </div>
-        <p className="text-body text-text">
-          {view.status === 'tooFew'
-            ? t('compare.tooFew', { min: MIN_COMPARE, max: MAX_COMPARE })
-            : t('compare.notOnJob')}
-        </p>
-        <div>{changeSelection('primary')}</div>
-      </div>
+      </>
     );
   return (
-    <div className="flex flex-col gap-6 self-stretch">
-      <div className="flex flex-col gap-2.5">
-        {breadcrumb}
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            {title}
-            <p className="max-w-[72ch] text-body text-text-2">
-              {view.rubricVersion === null
-                ? t('compare.awaitingRubric', { job: view.jobTitle })
-                : t('compare.subtitle', { job: view.jobTitle, version: view.rubricVersion, count: view.rows.length })}
-            </p>
-            <p className="hidden text-meta text-text-2 print:block">
+    <>
+      <PageHeader
+        breadcrumb={breadcrumb}
+        title={title}
+        description={
+          <>
+            {view.rubricVersion === null
+              ? t('compare.awaitingRubric', { job: view.jobTitle })
+              : t('compare.subtitle', { job: view.jobTitle, version: view.rubricVersion, count: view.rows.length })}
+            <span className="hidden text-meta text-text-2 print:block">
               {t('decisionPack.preview.prepared', { date: view.preparedAt })}
-            </p>
-          </div>
+            </span>
+          </>
+        }
+        actions={
           <div className="flex flex-wrap gap-2 print:hidden">
             {changeSelection('secondary')}
             {pack && view.pack && (
@@ -165,104 +174,106 @@ export function Compare({
               </Link>
             )}
           </div>
-        </div>
-      </div>
-      {pack && (
-        <div className="flex flex-col gap-4 print:hidden">
-          <SuccessBanner>
-            {pack.done && (
-              <>
-                {t('ranking.pack.done', { count: pack.done.added, name: pack.done.name })}{' '}
-                {/* packHref builds the path from opaque ids, which typed routes cannot check. */}
-                <Link href={packHref(view.jobId, pack.done.packId) as Route} className="underline underline-offset-3">
-                  {t('ranking.pack.open')}
-                </Link>
-              </>
-            )}
-          </SuccessBanner>
-          <AddToPack view={pack} />
-        </div>
-      )}
-      <Card className="min-w-0">
-        {/* Every column's name is a link, so the keyboard reaches (and scrolls to) each one. */}
-        <div className="-mx-4 overflow-x-auto print:overflow-visible">
-          <table aria-label={t('compare.tableLabel')} className="w-full border-collapse text-start text-body">
-            <thead>
-              <tr>
-                <th
-                  scope="col"
-                  className="sticky start-0 z-10 min-w-45 border-b border-border bg-surface px-4 py-2.5 text-start align-top text-meta font-semibold text-text-2"
-                >
-                  {t('compare.competency')}
-                </th>
-                {view.columns.map((column) => (
+        }
+      />
+      <div className="flex flex-col gap-6">
+        {pack && (
+          <div className="flex flex-col gap-4 print:hidden">
+            <SuccessBanner>
+              {pack.done && (
+                <>
+                  {t('ranking.pack.done', { count: pack.done.added, name: pack.done.name })}{' '}
+                  {/* packHref builds the path from opaque ids, which typed routes cannot check. */}
+                  <Link href={packHref(view.jobId, pack.done.packId) as Route} className="underline underline-offset-3">
+                    {t('ranking.pack.open')}
+                  </Link>
+                </>
+              )}
+            </SuccessBanner>
+            <AddToPack view={pack} />
+          </div>
+        )}
+        <Card className="min-w-0">
+          {/* Every column's name is a link, so the keyboard reaches (and scrolls to) each one. */}
+          <div className="-mx-4 overflow-x-auto print:overflow-visible">
+            <table aria-label={t('compare.tableLabel')} className="w-full border-collapse text-start text-body">
+              <thead>
+                <tr>
                   <th
-                    key={column.candidateId}
                     scope="col"
-                    className="min-w-58 border-b border-border px-3 py-2.5 text-start align-top font-normal last:pe-4"
+                    className="sticky start-0 z-10 min-w-45 border-b border-border bg-surface px-4 py-2.5 text-start align-top text-meta font-semibold text-text-2"
                   >
-                    <div className="flex flex-col gap-1.5">
-                      <Link
-                        href={profileHref(column.candidateId, view.jobId) as Route}
-                        className="text-card font-semibold text-text underline-offset-2 hover:underline"
-                      >
-                        {column.name ?? t('ranking.unnamed')}
-                      </Link>
-                      {column.score ? (
-                        <ScoreWithUncertainty
-                          compact
-                          backed={column.score.backed}
-                          upTo={column.score.upTo}
-                          backedLabel={(backed) => t('score.backed', { backed })}
-                          captionLabel={(backed, upTo) => t('score.backedUpToCompact', { backed, upTo })}
-                          upToLabel={(upTo) => t('score.upToCompact', { upTo })}
-                          scaleLabel={(score) => t('score.ofHundred', { score })}
-                          unavailableLabel={t('score.unavailable')}
-                        />
-                      ) : (
-                        <span className="flex flex-wrap items-center gap-2 text-body text-text">
-                          {t('ranking.notScored')}
-                          <ValueBasis basis="not-available" label={t('ranking.notYetAvailable')} />
-                        </span>
-                      )}
-                      <ColumnBasis column={column} />
-                    </div>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {view.rows.map((row) => (
-                <tr key={row.competencyId} className="group">
-                  <th
-                    scope="row"
-                    className="sticky start-0 z-10 border-b border-border bg-surface px-4 py-3.5 text-start align-top font-semibold text-text group-last:border-b-0"
-                  >
-                    {row.name}
-                    <span className="block text-meta font-normal text-text-2 tabular-nums">
-                      {t('compare.rowMeta', { weight: row.weightPercent, needed: row.needed })}
-                    </span>
+                    {t('compare.competency')}
                   </th>
                   {view.columns.map((column) => (
-                    <td
+                    <th
                       key={column.candidateId}
-                      className="border-b border-border px-3 py-3.5 align-top group-last:border-b-0 last:pe-4"
+                      scope="col"
+                      className="min-w-58 border-b border-border px-3 py-2.5 text-start align-top font-normal last:pe-4"
                     >
-                      <Cell cell={column.cells[row.competencyId]} needed={row.needed} />
-                    </td>
+                      <div className="flex flex-col gap-1.5">
+                        <Link
+                          href={profileHref(column.candidateId, view.jobId) as Route}
+                          className="text-card font-semibold text-text underline-offset-2 hover:underline"
+                        >
+                          {column.name ?? t('ranking.unnamed')}
+                        </Link>
+                        {column.score ? (
+                          <ScoreWithUncertainty
+                            compact
+                            backed={column.score.backed}
+                            upTo={column.score.upTo}
+                            backedLabel={(backed) => t('score.backed', { backed })}
+                            captionLabel={(backed, upTo) => t('score.backedUpToCompact', { backed, upTo })}
+                            upToLabel={(upTo) => t('score.upToCompact', { upTo })}
+                            scaleLabel={(score) => t('score.ofHundred', { score })}
+                            unavailableLabel={t('score.unavailable')}
+                          />
+                        ) : (
+                          <span className="flex flex-wrap items-center gap-2 text-body text-text">
+                            {t('ranking.notScored')}
+                            <ValueBasis basis="not-available" label={t('ranking.notYetAvailable')} />
+                          </span>
+                        )}
+                        <ColumnBasis column={column} />
+                      </div>
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-3 flex flex-wrap items-center gap-2 text-meta text-text-2">
-          <ValueBasis basis="observed" label={t('ranking.observed')} />
-          {t('ranking.basis')}
-        </p>
-      </Card>
-      {children}
-    </div>
+              </thead>
+              <tbody>
+                {view.rows.map((row) => (
+                  <tr key={row.competencyId} className="group">
+                    <th
+                      scope="row"
+                      className="sticky start-0 z-10 border-b border-border bg-surface px-4 py-3.5 text-start align-top font-semibold text-text group-last:border-b-0"
+                    >
+                      {row.name}
+                      <span className="block text-meta font-normal text-text-2 tabular-nums">
+                        {t('compare.rowMeta', { weight: row.weightPercent, needed: row.needed })}
+                      </span>
+                    </th>
+                    {view.columns.map((column) => (
+                      <td
+                        key={column.candidateId}
+                        className="border-b border-border px-3 py-3.5 align-top group-last:border-b-0 last:pe-4"
+                      >
+                        <Cell cell={column.cells[row.competencyId]} needed={row.needed} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-meta text-text-2">
+            <ValueBasis basis="observed" label={t('ranking.observed')} />
+            {t('ranking.basis')}
+          </p>
+        </Card>
+        {children}
+      </div>
+    </>
   );
 }
 

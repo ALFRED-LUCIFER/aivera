@@ -1,4 +1,6 @@
+import { detectUnusualContent } from '@credalent/ai';
 import type { Tx } from '@credalent/db';
+import { log } from '@credalent/observability';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { EvidenceError, type EvidenceItem, type EvidenceSource, type Strength } from '../domain/evidence.ts';
 import {
@@ -7,6 +9,7 @@ import {
   authorshipShare,
   classifyAuthorship,
   COMMIT_LIST_CAP,
+  commitIdentityOf,
   detectTestsAndCi,
   GENERATED_CHECK_CAP,
   isAuthoredBy,
@@ -20,16 +23,19 @@ import {
   normaliseLogin,
   parseRepositoryUrl,
   strengthCapOf,
+  TEST_FILE_LIMIT,
+  testFileExcerpt,
   type OwnedRepository,
   type RepositoryVia,
   type AuthorshipClass,
   type Commit,
+  type CommitIdentity,
   type MergedPullRequest,
   isStale,
   type RepositoryReadStatus,
 } from '../domain/repository.ts';
 import {
-  classifySkill,
+  gradeTargets,
   COVERAGE_GAPS,
   type Citation,
   type Coverage,
@@ -39,6 +45,8 @@ import {
   isIgnoredPath,
   pathSignals,
   selectFiles,
+  selectTestFiles,
+  SKILL_SIGNALS_VERSION,
   type SkillGrade,
   type SkillSignal,
   targetSkills,
@@ -111,6 +119,8 @@ export type RepositoryRead = {
   filesInspected: number | null;
   /** Why the skill-signal scan did not cover the whole listing; null when it did, or until read. */
   coverageGap: CoverageGap | null;
+  /** The classifier version that found the stored signals (AIV-P1-182). */
+  skillSignalsVersion: number;
 };
 
 /** A source's stored grade for one target skill of one rubric version (AIV-P1-072). */
@@ -162,11 +172,13 @@ export type RepositoryReadStore = {
   ): Promise<boolean>;
   /** Replaces the skill signals and coverage of a read whose file reads were cut short by the rate limit. */
   saveSkillSignals(read: RepositoryRead, signals: SkillSignal[]): Promise<void>;
-  /** Each of the candidate's read sources (not pending) with its coverage and stored skill signals. */
+  /** Each of the candidate's read sources (not pending) with its coverage, stored skill signals and their version. */
   skillInputs(
     workspaceId: string,
     candidateId: string,
-  ): Promise<{ sourceId: string; coverage: Coverage; signals: SkillSignal[] }[]>;
+  ): Promise<{ sourceId: string; coverage: Coverage; signals: SkillSignal[]; signalsVersion: number }[]>;
+  /** The candidates with a read repository whose signals an older classifier version found (AIV-P1-182). */
+  outdatedCandidates(workspaceId: string): Promise<string[]>;
   /** Replaces the source's grades for the rubric version. */
   replaceGrades(workspaceId: string, sourceId: string, rubricVersionId: string, grades: SkillGradeRow[]): Promise<void>;
   listGrades(workspaceId: string, candidateId: string, rubricVersionId: string): Promise<SkillGradeView[]>;
@@ -174,7 +186,7 @@ export type RepositoryReadStore = {
   insertItems(source: EvidenceSource | null, items: EvidenceItem[], pulls: MergedPullRequestRow[]): Promise<void>;
   /** "owner/name#12" for every merged pull request already recorded for the candidate. */
   knownPullRequests(workspaceId: string, candidateId: string): Promise<Set<string>>;
-  /** The candidate's supplied GitHub logins (lower case) and each recorded merged pull request with its source. */
+  /** Her own GitHub logins (lower case: supplied, or her CV profile's) and each merged pull request with its source. */
   pullRequestOrigins(
     workspaceId: string,
     candidateId: string,
@@ -188,10 +200,10 @@ export type RepositoryPorts = Pick<Ports, 'publishRecorded' | 'authorize' | 'new
   readStoreFor(tx: Tx): RepositoryReadStore;
   /** Writes `RepositoryReadRequested.v1` to the outbox in `tx`. */
   publishReadRequested(tx: Tx, source: EvidenceSource): Promise<void>;
-  /** Writes `RepositoryRefreshRequested.v1` to the outbox in `tx`. */
+  /** Writes `RepositoryRefreshRequested.v1` to the outbox in `tx`; without a `dedupeKey` every request is its own. */
   publishRefreshRequested(
     tx: Tx,
-    request: { workspaceId: string; candidateId: string; jobId: string; at: Date },
+    request: { workspaceId: string; candidateId: string; jobId: string; at: Date; dedupeKey?: string },
   ): Promise<void>;
 };
 
@@ -283,6 +295,7 @@ export async function queueRepositoryRead(
     hasCi: null,
     filesInspected: null,
     coverageGap: null,
+    skillSignalsVersion: SKILL_SIGNALS_VERSION,
   });
   // shortcut: an existing read keeps the login and emails it was queued with, so a login supplied later (first arrival
   // without one) is not used, even by stale re-reads; fill a null login on the existing read once the apply form collects
@@ -300,6 +313,8 @@ export type Arrival = {
   fileIds: string[];
   /** The confirmed batch it was added in (AIV-P1-104); null when it has none. */
   batchId: string | null;
+  /** The applicant agreed on the careers page that the hiring team may read what they sent (AIV-P3-008). */
+  consented: boolean;
 };
 
 export type ArrivalPorts = Pick<RepositoryPorts, 'readStoreFor' | 'publishReadRequested' | 'newId' | 'now'> &
@@ -337,8 +352,9 @@ export type ArrivalPorts = Pick<RepositoryPorts, 'readStoreFor' | 'publishReadRe
 export async function queueArrivalReads(ports: ArrivalPorts, tx: Tx, workspaceId: string, sourceId: string) {
   const arrival = await ports.readArrival(tx, workspaceId, sourceId);
   if (!arrival) return;
-  // SAFETY: nothing of a recruiter-added CV is read, parsed or sent to the model before its batch was confirmed.
-  if (!arrival.batchId) return ports.logRefused({ sourceId });
+  // SAFETY: nothing of a recruiter-added CV is read, parsed or sent to the model before its batch was confirmed, or the
+  // applicant themselves consented on the careers page.
+  if (!arrival.batchId && !arrival.consented) return ports.logRefused({ sourceId });
   const links = arrival.links.filter((link) => parseRepositoryUrl(link));
   if (arrival.links.length === 0 && arrival.fileIds.length === 0) return;
   const person = await ports.readPerson(tx, workspaceId, arrival.personId);
@@ -420,7 +436,11 @@ export function repositoryReadUseCases(ports: RepositoryPorts) {
   };
 }
 
-type WorkerPorts = Pick<RepositoryPorts, 'readStoreFor' | 'publishRecorded' | 'newId' | 'now'> & { github: GitHubPort };
+type WorkerPorts = Pick<RepositoryPorts, 'readStoreFor' | 'publishRecorded' | 'newId' | 'now'> & {
+  github: GitHubPort;
+  /** Whether a job the candidate applied to has an approved rubric with a testing competency (AIV-P1-186). */
+  testingRubric(tx: Tx, workspaceId: string, candidateId: string): Promise<boolean>;
+};
 
 /** The approved rubric version of a job and its competencies, read in the worker's transaction (jobs module). */
 export type ApprovedRubricPort = (
@@ -458,9 +478,10 @@ export async function readRepository(
 
 /**
  * The worker job `evidence.repository.refresh-stale` (AIV-P1-072), run before a decision pack rests on the candidate's
- * repository evidence (the pack page, AIV-P2-011, enqueues it): re-reads each stale source (one metadata call per source decides), then
- * grades every read source against the job's approved rubric version. A rate limit anywhere throws GitHubRateLimited, so
- * nothing is written and the job is rescheduled.
+ * repository evidence (the pack page, AIV-P2-011, enqueues it): re-reads each stale source (one metadata call per source
+ * decides), then grades every read source against the job's approved rubric version. A rate limit stops the re-reads:
+ * that source's writes roll back and the reset time is returned, so the job is rescheduled. A source still on an older
+ * classifier version is then graded "Could not check" (rate_limited), never from its old signals (AIV-P1-182).
  */
 export async function refreshStaleRepositorySources(
   ports: WorkerPorts & { approvedRubric: ApprovedRubricPort },
@@ -468,44 +489,85 @@ export async function refreshStaleRepositorySources(
   workspaceId: string,
   candidateId: string,
   jobId: string,
-): Promise<void> {
+): Promise<{ retryAt: Date | null }> {
   // shortcut: holds FOR UPDATE locks on the candidate's reads across every GitHub call of the refresh, inside the
   // consumer transaction; fetch before locking if pilot refreshes hold connections or locks too long. A copy redelivered
   // meanwhile waits on the inbox row, fails after the 10 s lock timeout (AIV-P1-088) and spends a delivery, so it can
   // dead-letter while the first copy finishes.
   const { github, now, approvedRubric } = ports;
   const store = ports.readStoreFor(tx);
+  let retryAt: Date | null = null;
   for (const found of await store.lockForCandidate(workspaceId, candidateId)) {
     const repo = found.source.url ? parseRepositoryUrl(found.source.url) : null;
     if (!repo) continue;
-    const meta = await github.repository(repo.owner, repo.name);
-    if (!isStale(found.source, now(), meta?.pushedAt ?? null)) continue;
-    // A refresh whose file reads the rate limit cut short is retried whole, so no grade rests on a partial scan.
-    const { retryAt } = await readSource(ports, tx, found, meta);
-    if (retryAt) throw new GitHubRateLimited(retryAt);
+    try {
+      // A savepoint per source, so a rate limit midway rolls back that source's re-read; one whose file reads it cut
+      // short is retried whole, so no grade rests on a partial scan.
+      await tx.transaction(async (sp) => {
+        const meta = await github.repository(repo.owner, repo.name);
+        if (!isStale(found.source, now(), meta?.pushedAt ?? null, found.read.skillSignalsVersion)) return;
+        const read = await readSource(ports, sp, found, meta);
+        if (read.retryAt) throw new GitHubRateLimited(read.retryAt);
+      });
+    } catch (error) {
+      if (!(error instanceof GitHubRateLimited)) throw error;
+      retryAt = error.resetAt;
+      break;
+    }
   }
   const rubric = await approvedRubric(tx, workspaceId, jobId);
-  if (rubric) await gradeSources(store, workspaceId, candidateId, rubric);
+  if (rubric) await gradeSources(store, workspaceId, candidateId, rubric, retryAt !== null);
+  return { retryAt };
 }
 
 /**
  * Grades every read repository source of the candidate against the rubric version from its stored skill signals; no
- * GitHub call (AIV-P1-027 grades before it maps).
+ * GitHub call (AIV-P1-027 grades before it maps). `rateLimited`: a refresh stopped on the rate limit, so a source still
+ * on an older classifier version waits for its re-read as "Could not check", never graded from its old signals.
  */
 export async function gradeSources(
   store: RepositoryReadStore,
   workspaceId: string,
   candidateId: string,
   rubric: { id: string; competencies: { id: string; name: string; evidenceExpected: string }[] },
+  rateLimited = false,
 ): Promise<void> {
   const targets = targetSkills(rubric.competencies);
-  for (const { sourceId, coverage, signals } of await store.skillInputs(workspaceId, candidateId))
-    await store.replaceGrades(
-      workspaceId,
-      sourceId,
-      rubric.id,
-      targets.map(({ competencyId, skill }) => ({ competencyId, ...classifySkill(skill, signals, coverage) })),
-    );
+  for (const { sourceId, coverage, signals, signalsVersion } of await store.skillInputs(workspaceId, candidateId)) {
+    // shortcut: a skill a competency only implies is graded only with a signal, so a waiting read shows no grade for it
+    // (never NO_EVIDENCE) rather than "Could not check"; grade implied targets too if pilot recruiters miss it.
+    const waiting = rateLimited && signalsVersion < SKILL_SIGNALS_VERSION;
+    const covered: Coverage = waiting ? { ...coverage, gap: 'rate_limited' } : coverage;
+    await store.replaceGrades(workspaceId, sourceId, rubric.id, gradeTargets(targets, signals, covered));
+  }
+}
+
+/**
+ * The one-off re-read after a classifier change (AIV-P1-182), in one workspace's transaction: queues
+ * `RepositoryRefreshRequested.v1` once per candidate with a read on an older classifier version and each job they
+ * applied to (`jobsForCandidate`, the intake module's). Returns how many it asked for; the dedupe key per candidate, job
+ * and classifier version makes a second run queue nothing new.
+ */
+export async function queueOutdatedRefreshes(
+  ports: Pick<RepositoryPorts, 'readStoreFor' | 'publishRefreshRequested' | 'now'> & {
+    jobsForCandidate(tx: Tx, workspaceId: string, candidateId: string): Promise<string[]>;
+  },
+  tx: Tx,
+  workspaceId: string,
+): Promise<number> {
+  let requested = 0;
+  for (const candidateId of await ports.readStoreFor(tx).outdatedCandidates(workspaceId))
+    for (const jobId of await ports.jobsForCandidate(tx, workspaceId, candidateId)) {
+      await ports.publishRefreshRequested(tx, {
+        workspaceId,
+        candidateId,
+        jobId,
+        at: ports.now(),
+        dedupeKey: `repository-reread:${candidateId}:${jobId}:v${SKILL_SIGNALS_VERSION}`,
+      });
+      requested++;
+    }
+  return requested;
 }
 
 /** Reads one repository source, pending or (on a refresh) stale; `known` is its metadata when the caller has it. */
@@ -524,7 +586,18 @@ async function readSource(
   const meta = known !== undefined ? known : repo && (await github.repository(repo.owner, repo.name));
   // A fork or an inaccessible repository is never measured; the candidate's work counts there only through pull
   // requests merged upstream, which are read whatever this repository turns out to be.
-  const measured = repo && meta && !meta.private && !meta.fork ? await measure(github, repo, meta, who) : null;
+  // shortcut: decided when the read runs, so a read before the rubric is approved fetches no test files; re-read on
+  // RubricApproved.v1 if pilot recruiters approve rubrics after applications arrive.
+  const measured =
+    repo && meta && !meta.private && !meta.fork
+      ? await measure(
+          github,
+          repo,
+          meta,
+          commitIdentityOf(read, repo.owner),
+          await ports.testingRubric(tx, workspaceId, read.candidateId),
+        )
+      : null;
   // Pull requests are found by their author's login: with none supplied there is nothing to search by.
   const pulls = who.login
     ? await mergedElsewhere(github, who.login, await store.knownPullRequests(workspaceId, read.candidateId))
@@ -534,7 +607,12 @@ async function readSource(
   const base = { workspaceId, candidateId: read.candidateId, synthetic: source.synthetic, createdAt: checkedAt };
   const status = measured ? 'read' : meta && !meta.private ? 'fork' : 'not_accessible';
   const finished = await store.finish(
-    { ...read, ...(measured?.read ?? { filesInspected: null, coverageGap: 'unreadable' }), status },
+    {
+      ...read,
+      ...(measured?.read ?? { filesInspected: null, coverageGap: 'unreadable' }),
+      status,
+      skillSignalsVersion: SKILL_SIGNALS_VERSION,
+    },
     checkedAt,
     measured ? CHECK_METHOD : null,
     read.status,
@@ -552,12 +630,38 @@ async function readSource(
       strength: itemStrength(measured.authorship),
       limit: who.login ? AUTHORSHIP_LIMIT : `${NO_LOGIN_LIMIT} ${AUTHORSHIP_LIMIT}`,
     };
-    await store.insertItems(null, [item], []);
+    // AIV-P1-186: each test plan or spec file read is an excerpt of this source, cited by its path, mapped with it.
+    // shortcut: text aimed at the AI is cut out but not kept as an "Unusual content" note for a person, as link and
+    // document reads keep it; store the notes once the repository source shows notes on the profile.
+    const files = measured.testFiles.flatMap(({ path, text }) => {
+      const excerpt = testFileExcerpt(text, detectUnusualContent(text));
+      return excerpt === null
+        ? []
+        : [
+            {
+              ...item,
+              id: newId(),
+              excerpt,
+              excerptSpan: path,
+              strength: 'supporting' as const,
+              limit: TEST_FILE_LIMIT,
+            },
+          ];
+    });
+    await store.insertItems(null, [item, ...files], []);
     // A re-read is a new event for the same source, so it needs its own key; the earlier item stays as history.
     // shortcut: a re-read appends an authorship item and both list under the source, beside the mapped copies of
     // AIV-P1-027 (which maps only the newest); the evidence-profile ticket must show only the newest per source.
     const key = read.status === 'pending' ? undefined : `source:${sourceId}:${checkedAt.toISOString()}`;
-    await publishRecorded(tx, source, [item.id], key);
+    // A re-read for a newer classifier says so, so the score change it leads to is audited with why (AIV-P1-182).
+    const outdated = read.status !== 'pending' && read.skillSignalsVersion < SKILL_SIGNALS_VERSION;
+    await publishRecorded(
+      tx,
+      source,
+      [item, ...files].map((i) => i.id),
+      key,
+      outdated ? SKILL_SIGNALS_VERSION : undefined,
+    );
   }
 
   // Each upstream repository is the source its merged pull requests cite, never the repository read above.
@@ -604,6 +708,13 @@ async function readSource(
       items.map((i) => i.id),
     );
   }
+  // After the last write, so a read that fails before it logs nothing.
+  // shortcut: an oversized test plan or spec, and a rate limit that cut the test files short, are recorded in the log
+  // only, never shown to a person or retried; store them per file once the profile lists a repository's unread files.
+  if (measured?.testsOversized)
+    log.info({ 'evidence.source_id': sourceId, code: 'oversized_file' }, 'repository read: test file too large');
+  if (measured?.testsRateLimited)
+    log.info({ 'evidence.source_id': sourceId, code: 'rate_limited' }, 'repository read: test files cut short');
   return { retryAt: measured?.retryAt ?? null };
 }
 
@@ -616,53 +727,81 @@ async function rereadFiles(ports: WorkerPorts, tx: Tx, { read, source }: Found):
   const meta = repo && (await ports.github.repository(repo.owner, repo.name));
   if (!repo || !meta || meta.private || meta.fork) return { retryAt: null };
   const tree = await ports.github.tree(repo.owner, repo.name, meta.defaultBranch);
+  // shortcut: the retry reads only the signal files, so test files the rate limit cut short (AIV-P1-186) wait for the
+  // next stale re-read; read them here too if pilot reads hit the limit.
   const scan = await readSkillSignals(ports.github, repo, meta.defaultBranch, tree);
-  await ports.readStoreFor(tx).saveSkillSignals({ ...read, ...scan.coverage }, scan.signals);
+  await ports
+    .readStoreFor(tx)
+    .saveSkillSignals({ ...read, ...scan.coverage, skillSignalsVersion: SKILL_SIGNALS_VERSION }, scan.signals);
   return { retryAt: scan.retryAt };
 }
 
 /**
  * Skill signals from the listing and the bounded set of files `selectFiles` picks (AIV-P1-072). File contents stay in
- * memory and are dropped here; only signals are returned. A rate limit during the file reads ends them and is recorded
- * as the coverage gap, with when to try again.
+ * memory and are dropped here; only signals (and a testing competency's test files) are returned. A rate limit during
+ * the signal-file reads ends them and is recorded as the coverage gap, with when to try again; one during the test-file
+ * reads ends those and is only flagged (`testsRateLimited`).
  */
 async function readSkillSignals(
   github: GitHubPort,
   repo: { owner: string; name: string },
   ref: string,
   tree: Awaited<ReturnType<GitHubPort['tree']>>,
+  testing = false,
 ): Promise<{
   signals: SkillSignal[];
   coverage: { filesInspected: number; coverageGap: CoverageGap | null };
   retryAt: Date | null;
+  testFiles: { path: string; text: string }[];
+  testsOversized: number;
+  testsRateLimited: boolean;
 }> {
   const { selected, capped, oversized } = selectFiles(tree.entries);
   const signals = pathSignals(tree.entries.map((e) => e.path));
   const gaps = new Set<CoverageGap>();
   let retryAt: Date | null = null;
-  for (const path of selected) {
-    let text: string | null;
+  const read = async (path: string) => {
+    if (retryAt) return null;
     try {
-      text = await github.fileText(repo.owner, repo.name, path, ref);
+      const text = await github.fileText(repo.owner, repo.name, path, ref);
+      if (text === null) gaps.add('unreadable');
+      return text;
     } catch (error) {
       if (!(error instanceof GitHubRateLimited)) throw error;
       gaps.add('rate_limited');
       retryAt = error.resetAt;
-      break;
+      return null;
     }
-    if (text === null) gaps.add('unreadable');
-    else signals.push(...fileSignals(path, text));
+  };
+  for (const path of selected) {
+    const text = await read(path);
+    if (text !== null) signals.push(...fileSignals(path, text));
   }
   if (tree.truncated) gaps.add('truncated_listing');
   if (capped) gaps.add('file_cap');
   if (oversized.length) gaps.add('oversized_file');
+  // The coverage and retry come from the signal files alone: a test plan or spec grades nothing, so reading one (or
+  // failing to) never turns a skill into "Could not check".
+  const coverage = {
+    filesInspected: tree.entries.filter((e) => !isIgnoredPath(e.path)).length,
+    coverageGap: COVERAGE_GAPS.find((gap) => gaps.has(gap)) ?? null,
+  };
+  // Gaps the test-file reads below add come after the coverage is built, so they do not count.
+  const signalsRetryAt = retryAt;
+  // AIV-P1-186: for a testing competency, the test plan and a sample of the only runner's specs, kept as excerpts.
+  const tests = testing ? selectTestFiles(tree.entries, signals) : { selected: [], oversized: [] };
+  const testFiles: { path: string; text: string }[] = [];
+  for (const path of tests.selected) {
+    const text = await read(path);
+    if (text !== null) testFiles.push({ path, text });
+  }
   return {
+    testFiles,
+    testsOversized: tests.oversized.length,
+    testsRateLimited: retryAt !== signalsRetryAt,
     signals,
-    coverage: {
-      filesInspected: tree.entries.filter((e) => !isIgnoredPath(e.path)).length,
-      coverageGap: COVERAGE_GAPS.find((gap) => gaps.has(gap)) ?? null,
-    },
-    retryAt,
+    coverage,
+    retryAt: signalsRetryAt,
   };
 }
 
@@ -670,7 +809,8 @@ async function measure(
   github: GitHubPort,
   repo: { owner: string; name: string },
   meta: GitHubRepository,
-  who: { login: string | null; emails: string[] },
+  who: CommitIdentity,
+  testing: boolean,
 ) {
   const [languages, tree, { commits, truncated }] = await Promise.all([
     github.languages(repo.owner, repo.name),
@@ -682,7 +822,7 @@ async function measure(
   let generatedOnly = 0;
   for (const commit of checked)
     if (isGeneratedOnly(await github.changedPaths(repo.owner, repo.name, commit.sha))) generatedOnly++;
-  const scan = await readSkillSignals(github, repo, meta.defaultBranch, tree);
+  const scan = await readSkillSignals(github, repo, meta.defaultBranch, tree, testing);
   const authorship = {
     totalCommits: commits.length,
     authoredCommits: authored.length,
@@ -694,6 +834,9 @@ async function measure(
     authorship,
     signals: scan.signals,
     retryAt: scan.retryAt,
+    testFiles: scan.testFiles,
+    testsOversized: scan.testsOversized,
+    testsRateLimited: scan.testsRateLimited,
     read: {
       ...detectTestsAndCi(tree.entries.map((e) => e.path)),
       ...scan.coverage,

@@ -1,4 +1,4 @@
-import type { Competency, Rubric, RubricStatus } from '@credalent/jobs';
+import type { CodeAnchors, Competency, Rubric, RubricStatus } from '@credalent/jobs';
 import { z } from 'zod';
 import type { SaveFailure } from '@/features/shell/domain/saveFailure.ts';
 
@@ -41,6 +41,8 @@ export type RubricView = {
   approvable: ReviewView | null;
   /** How many competencies the approved version has: what the candidate site lists (AIV-P1-015). */
   approvedCompetencies: number;
+  /** Code anchors (AIV-P1-190) by version number, then competency name; only competencies that have them. */
+  codeAnchors: Record<number, Record<string, CodeAnchors>>;
 };
 
 export type RubricBase = { versionId: string; revision: number };
@@ -135,7 +137,7 @@ export type PublicationView = {
   published: boolean;
   /** Publishing needs an approved rubric. */
   approved: boolean;
-  /** The candidate site's slug while published, for "View public listing". */
+  /** The candidate site's slug while published, for "View public listing"; null while pilot mode closes the site. */
   slug: string | null;
   /** How the candidate site names the employer, from the last time it was published. */
   descriptor: string | null;
@@ -197,7 +199,11 @@ export type SaveResult = { base: RubricBase } | { error: 'stale' | 'failed' };
  * shows the change note of the approved version that replaced it ("Product judgement raised from 10% to 15%"), as the
  * Rubric artboard does; an approved version shows who approved it and when; any other shows its own note.
  */
-export function rubricView(versions: Rubric[], names: ReadonlyMap<string, string>): RubricView {
+export function rubricView(
+  versions: Rubric[],
+  names: ReadonlyMap<string, string>,
+  codeAnchors: RubricView['codeAnchors'] = {},
+): RubricView {
   const approved = versions.find((v) => v.status === 'approved');
   const shown = approved ?? versions[0];
   const open = versions.find(
@@ -214,6 +220,7 @@ export function rubricView(versions: Rubric[], names: ReadonlyMap<string, string
     competencies: v.competencies,
   });
   return {
+    codeAnchors,
     approvedCompetencies: approved?.competencies.length ?? 0,
     review: open?.status === 'awaiting_approval' ? reviewOf(open) : null,
     approvable: open && open.status !== 'awaiting_approval' ? reviewOf(open) : null,
@@ -265,6 +272,9 @@ export const canSave = (competencies: readonly Competency[]) =>
   competencies.length > 0 &&
   weightsTotal(competencies) === 100 &&
   competencies.every((c) => c.name.trim() !== '' && c.weightPercent >= 1 && c.weightPercent <= 100);
+
+/** A level's code anchors as one line, as the owner signed them off (AIV-P1-190): "a; b; c." */
+export const anchorLine = (statements: readonly string[]) => `${statements.join('; ')}.`;
 
 /** Scoring definitions, strongest first (DESIGN.md strength meter). */
 export const STRENGTHS = ['strong', 'medium', 'supporting', 'claim'] as const;

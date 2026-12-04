@@ -11,6 +11,8 @@ export type Delivery = {
   body: unknown;
   /** 1 on the first delivery. */
   deliveryCount: number;
+  /** When the message was first enqueued, for the queue lag on telemetry (AIV-P1-125); unknown when absent. */
+  enqueuedAt?: Date | undefined;
   complete(): Promise<void>;
   abandon(): Promise<void>;
   deadLetter(reason: string): Promise<void>;
@@ -65,7 +67,7 @@ const deadLettered = meter.createCounter('credalent.worker.dead_lettered', {
 });
 
 /**
- * The worker's consumer for one queue: parses the envelope, runs the handler for its type once per message id (the
+ * The worker's consumer for one queue: parses the envelope, runs each handler for its type once per message id (the
  * inbox row is written in the handler's workspace transaction, so a duplicate delivery is completed without work),
  * and settles by `decide`. Each message is handled in a trace of its own, linked to the span named by the envelope's
  * `correlationId`. Once `signal` aborts, a
@@ -79,15 +81,18 @@ export function createConsumer(opts: {
   signal?: AbortSignal | undefined;
 }) {
   const { db, queue, now, signal } = opts;
-  const handlers = new Map(opts.handlers.map((h) => [h.event.type, h]));
+  // Every handler of a type runs, each once per message id (AIV-P2-024: intake's stage job and the insights read model
+  // both consume DecisionsRecorded.v1). The handlers of one type share one EventDefinition: the first one's parses.
+  const handlers = Map.groupBy(opts.handlers, (h) => h.event.type);
   const tracer = trace.getTracer('credalent');
   const inFlight = new Set<Promise<void>>();
 
   async function run(delivery: Delivery): Promise<Outcome> {
     const envelope = envelopeSchema.safeParse(delivery.body);
     if (!envelope.success) return { invalid: 'invalid payload' };
-    const handler = handlers.get(envelope.data.type);
-    if (!handler) return { invalid: 'unknown event type' };
+    const forType = handlers.get(envelope.data.type);
+    const [handler] = forType ?? [];
+    if (!forType || !handler) return { invalid: 'unknown event type' };
     const payload = handler.event.payload.safeParse(envelope.data.payload);
     if (!payload.success) return { invalid: 'invalid payload' };
     const message: Envelope = { ...envelope.data, payload: payload.data };
@@ -102,23 +107,42 @@ export function createConsumer(opts: {
       `worker.handle ${message.type}`,
       { root: true, links: origin ? [{ context: origin }] : [] },
       async (span) => {
-        // Ids only: telemetry redacts every key not on its allowlist (packages/observability/src/redact.ts).
-        span.setAttributes({ 'outbox.event_id': message.id, 'workspace.id': message.workspaceId });
+        // Ids only: telemetry redacts every key not on its allowlist (packages/observability/src/redact.ts). The queue name
+        // is checked against its list there; the lag is enqueue to handler start, retries included (AIV-P1-125).
+        span.setAttributes({
+          'outbox.event_id': message.id,
+          'workspace.id': message.workspaceId,
+          'credalent.worker.queue': queue,
+          ...(delivery.enqueuedAt && {
+            'credalent.worker.lag_ms': Math.max(0, now().getTime() - delivery.enqueuedAt.getTime()),
+          }),
+        });
         try {
-          await withWorkspace(db, message.workspaceId, async (tx) => {
-            const [first] = await tx
-              .insert(handler.inbox)
-              .values({
-                consumer: handler.consumer,
-                messageId: message.id,
-                workspaceId: message.workspaceId,
-                handledAt: now(),
-              })
-              .onConflictDoNothing()
-              .returning({ messageId: handler.inbox.messageId });
-            if (!first) return log.info({ 'outbox.event_id': message.id }, 'duplicate delivery skipped');
-            await handler.handle(tx, payload.data, message, { last: delivery.deliveryCount >= MAX_DELIVERIES });
-          });
+          // Each handler in its own transaction, so one's failure never rolls back another's work (its audit entry
+          // stays its last statement, AGENTS.md 3.6); a redelivery reruns only the handlers whose inbox row is missing.
+          // A transient failure wins over a permanent one: a handler that may yet succeed is retried, not dead-lettered.
+          let failed = false;
+          let failure: unknown;
+          for (const each of forType) {
+            await withWorkspace(db, message.workspaceId, async (tx) => {
+              const [first] = await tx
+                .insert(each.inbox)
+                .values({
+                  consumer: each.consumer,
+                  messageId: message.id,
+                  workspaceId: message.workspaceId,
+                  handledAt: now(),
+                })
+                .onConflictDoNothing()
+                .returning({ messageId: each.inbox.messageId });
+              if (!first) return log.info({ 'outbox.event_id': message.id }, 'duplicate delivery skipped');
+              await each.handle(tx, payload.data, message, { last: delivery.deliveryCount >= MAX_DELIVERIES });
+            }).catch((error: unknown) => {
+              if (!failed || failure instanceof PermanentFailure) failure = error;
+              failed = true;
+            });
+          }
+          if (failed) throw failure;
           return 'handled';
         } catch (error) {
           span.setStatus({ code: SpanStatusCode.ERROR });

@@ -1,8 +1,9 @@
 'use client';
 // Built from docs/01-design/artboards/Interviews.dc.html (AIV-P2-002). Deviations:
 // - Copy follows the plain-words pass (AIV-P1-165 §15), not the artboard's terms.
-// - "Guide ready" is not shown: the interview guide does not exist until AIV-P2-003. A scheduled interview says
-//   "No guide yet" instead, which is true of every one today (AGENTS.md 1.6: nothing is claimed that cannot be opened).
+// - "Guide ready" (AIV-P2-003) shows only once the worker has stored the guide, and opens it on the scorecard page; until
+//   then a scheduled interview says "No guide yet", and "Guide could not be generated" when the model could not write
+//   one (AGENTS.md 1.6: nothing is claimed that cannot be opened). It sits beside "Start interview" when that shows.
 // - The tabs are the shared FilterTabs (a radio group over one table), not two page links; its count sits in a pill.
 // - The table is the shared DataTable: its cell padding and middle alignment, not the artboard's 14 px and top.
 // - The summary line says "across 2 jobs", not "roles", and the error and loading texts follow the catalogue's one
@@ -43,9 +44,12 @@ import {
   VIEWS,
   type InterviewRow,
   type InterviewView,
+  type PlanNextView,
   type StartView,
 } from '../domain/interviews.ts';
+import type { MeetingLinkView } from '../domain/meetingLink.ts';
 import type { ScheduleView } from '../domain/schedule.ts';
+import { MeetingLinkDialog } from './MeetingLinkDialog.tsx';
 import { ScheduleDialog } from './ScheduleDialog.tsx';
 
 export type InterviewsListView =
@@ -62,8 +66,12 @@ export type InterviewsListView =
       jobs: number;
       /** The Schedule dialog, for admins and recruiters; null for anyone else (AIV-P2-007). */
       schedule: ScheduleView | null;
+      /** The meeting-link dialog, for admins and recruiters; null for anyone else (AIV-P1-197). */
+      meetingLink: MeetingLinkView | null;
       /** "Start interview" (AIV-P1-165 §12). */
       start: StartView;
+      /** "Plan the next round" (AIV-P2-096). */
+      planNext: PlanNextView;
     };
 
 const glyph = (children: ReactNode) => (
@@ -117,10 +125,12 @@ const cells: (Omit<DataTableColumn<InterviewRow>, 'header'> & { id: keyof Messag
 ];
 
 /** What a row's actions call: `onSchedule` is null when this member cannot schedule (AIV-P2-007). */
-const RowActions = createContext<{ onSchedule: ((row: InterviewRow) => void) | null; start: StartView | null }>({
-  onSchedule: null,
-  start: null,
-});
+const RowActions = createContext<{
+  onSchedule: ((row: InterviewRow) => void) | null;
+  start: StartView | null;
+  planNext: PlanNextView | null;
+  onMeetingLink: ((row: InterviewRow) => void) | null;
+}>({ onSchedule: null, start: null, planNext: null, onMeetingLink: null });
 
 /**
  * Ongoing and completed interviews with what each must investigate (AIV-P2-002). `empty` stands in for the table while
@@ -131,10 +141,19 @@ export function InterviewsList({ view, empty }: { view: InterviewsListView; empt
   const ready = view.status === 'ready';
   const total = ready ? view.counts.ongoing + view.counts.completed : 0;
   const schedule = ready ? view.schedule : null;
+  const meetingLink = ready ? view.meetingLink : null;
   if (ready && total === 0 && empty) return empty;
   return (
     <div className="flex flex-col gap-6">
-      {schedule && <SuccessBanner>{schedule.done && t('schedule.done')}</SuccessBanner>}
+      {schedule && (
+        <SuccessBanner>
+          {schedule.done &&
+            t(
+              `schedule.done.${schedule.done === 'scheduled' && schedule.canInvite ? 'interviewerEmailed' : schedule.done}`,
+            )}
+        </SuccessBanner>
+      )}
+      {meetingLink && <SuccessBanner>{meetingLink.done && t(`meetingLink.done.${meetingLink.done}`)}</SuccessBanner>}
       {ready && (
         <FilterTabs
           label={t('viewsLabel')}
@@ -143,7 +162,14 @@ export function InterviewsList({ view, empty }: { view: InterviewsListView; empt
           onValueChange={(value) => view.onViewChange(parseView(value))}
         />
       )}
-      <RowActions value={{ onSchedule: schedule?.onOpen ?? null, start: ready ? view.start : null }}>
+      <RowActions
+        value={{
+          onSchedule: schedule?.onOpen ?? null,
+          start: ready ? view.start : null,
+          planNext: ready ? view.planNext : null,
+          onMeetingLink: meetingLink?.onOpen ?? null,
+        }}
+      >
         <DataTable
           caption={t('caption')}
           columns={cells.map((column) => ({ ...column, header: t(`columns.${column.id}`) }))}
@@ -160,6 +186,13 @@ export function InterviewsList({ view, empty }: { view: InterviewsListView; empt
         />
       </RowActions>
       {schedule && <ScheduleDialog view={schedule} />}
+      {meetingLink && <MeetingLinkDialog view={meetingLink} />}
+      {/* "Plan the next round" (AIV-P2-096): stays mounted so its outcome is announced. */}
+      {ready && (
+        <output className="text-meta text-text-2">
+          {view.planNext.outcome ? t(`planNextOutcome.${view.planNext.outcome}`) : ''}
+        </output>
+      )}
       {ready && view.counts.completed > 0 && (
         <p className="flex flex-wrap items-center gap-2 text-meta text-text-2">
           {t('summary', { count: view.counts.completed, people: view.people, jobs: view.jobs })}
@@ -182,7 +215,7 @@ function CandidateCell({ row }: { row: InterviewRow }) {
 
 function RoundCell({ row }: { row: InterviewRow }) {
   const t = useTranslations('interviews');
-  return <span className="whitespace-nowrap">{t(`round.${row.round}`)}</span>;
+  return <span className="whitespace-nowrap">{row.roundName ?? t('roundNumber', { n: row.round })}</span>;
 }
 
 function InterviewerCell({ row }: { row: InterviewRow }) {
@@ -211,15 +244,44 @@ function StatusCell({ row }: { row: InterviewRow }) {
   );
 }
 
+/** The row's action, and for admins and recruiters on an interview still open, its meeting link (AIV-P1-197). */
 function ActionCell({ row }: { row: InterviewRow }) {
   const t = useTranslations('interviews');
-  const { onSchedule, start } = use(RowActions);
+  const { onMeetingLink } = use(RowActions);
+  const open = row.status !== 'completed' && row.status !== 'cancelled';
+  if (!onMeetingLink || !open) return <RowAction row={row} />;
+  const name = row.candidate ?? t('unnamed');
+  const verb = row.meetingUrl ? 'change' : 'add';
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <RowAction row={row} />
+      <Button onClick={() => onMeetingLink(row)} aria-label={t(`meetingLink.${verb}For`, { name })}>
+        {t(`meetingLink.${verb}`)}
+      </Button>
+    </span>
+  );
+}
+
+function RowAction({ row }: { row: InterviewRow }) {
+  const t = useTranslations('interviews');
+  const { onSchedule, start, planNext } = use(RowActions);
   const action = rowAction(row, onSchedule !== null);
   const name = row.candidate ?? t('unnamed');
   const starts = start && startable(row, onSchedule !== null) && (
     <Button disabled={start.pending} onClick={() => start.onStart(row.id)} aria-label={t('startFor', { name })}>
       {t('start')}
     </Button>
+  );
+  // The guide (AIV-P2-003) opens on the scorecard page, beside "Start interview".
+  const guideLink = (action?.kind === 'guideReady' || action?.kind === 'guideFailed') && (
+    // scorecardHref builds the path from the interview id, which typed routes cannot check.
+    <Link
+      href={action.href as Route}
+      aria-label={t(action.kind === 'guideReady' ? 'guideReadyFor' : 'guideFailedFor', { name })}
+      className="inline-flex min-h-10 items-center font-semibold whitespace-nowrap text-text underline underline-offset-2"
+    >
+      {t(action.kind === 'guideReady' ? 'guideReady' : 'guideFailed')}
+    </Link>
   );
   if (starts || action?.kind === 'schedule')
     return (
@@ -230,10 +292,25 @@ function ActionCell({ row }: { row: InterviewRow }) {
           </Button>
         )}
         {starts}
+        {guideLink}
       </span>
     );
+  const { nextRound } = row;
+  if (nextRound && planNext) {
+    const round = nextRound.name ?? t('roundNumber', { n: nextRound.round });
+    return (
+      <Button
+        disabled={planNext.pending}
+        onClick={() => planNext.onPlan(row.id)}
+        aria-label={t('planNextFor', { round, name })}
+      >
+        {t('planNext', { round })}
+      </Button>
+    );
+  }
   if (!action) return null;
   if (action.kind === 'noGuide') return <span className="whitespace-nowrap text-text-2">{t('noGuide')}</span>;
+  if (action.kind === 'guideReady' || action.kind === 'guideFailed') return guideLink;
   return (
     // scorecardHref builds the path from the interview id, which typed routes cannot check.
     <Link

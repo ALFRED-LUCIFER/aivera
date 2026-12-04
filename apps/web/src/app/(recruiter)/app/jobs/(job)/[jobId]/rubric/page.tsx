@@ -1,7 +1,12 @@
+import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
+import type { Route } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import type { ReactNode } from 'react';
 import { Rubric } from '@/features/rubric/components/Rubric.tsx';
 import { reviewLink } from '@/features/rubric/domain/rubric.ts';
 import { loadRubric } from '@/features/rubric/services/loadRubric.ts';
+import { pilotMode } from '@/server/flags';
 import { outboundOn } from '@/server/notifications';
 import { loadJob } from '../loadJob.ts';
 import { jobPageMetadata } from '../metadata.ts';
@@ -15,12 +20,32 @@ export const generateMetadata = jobPageMetadata('rubric');
 // them (AIV-P1-014, ADR-014).
 export default async function RubricPage({ params, searchParams }: PageProps<'/app/jobs/[jobId]/rubric'>) {
   const { jobId } = await params;
-  const [loaded, job] = await Promise.all([loadRubric(jobId), loadJob(jobId)]);
+  const [loaded, job, t] = await Promise.all([
+    loadRubric(jobId),
+    loadJob(jobId),
+    getTranslations(defaultLocale, defaultTimeZone),
+  ]);
   if (!loaded) notFound();
-  if (!loaded.canEdit && !loaded.approver) return <Rubric state={{ status: 'ready', rubric: loaded.rubric }} />;
+  // The text the rubric was drafted from, no longer a stage of its own (AIV-P1-100). Deviation: the Rubric artboard
+  // draws no such link.
+  const withDescription = (page: ReactNode) => (
+    <>
+      <p className="mb-4 text-body">
+        <Link
+          href={`/app/jobs/${jobId}/description` as Route}
+          className="text-text underline underline-offset-2 hover:text-text-2"
+        >
+          {t('jobHeader.descriptionPage')}
+        </Link>
+      </p>
+      {page}
+    </>
+  );
+  if (!loaded.canEdit && !loaded.approver)
+    return withDescription(<Rubric state={{ status: 'ready', rubric: loaded.rubric }} />);
   const loadedJob = job && 'header' in job ? job : null;
   const header = loadedJob?.header;
-  return (
+  return withDescription(
     <RubricEditable
       jobId={jobId}
       rubric={loaded.rubric}
@@ -32,10 +57,11 @@ export default async function RubricPage({ params, searchParams }: PageProps<'/a
       publication={{
         published: header?.job.published ?? false,
         approved: Boolean(header?.approved),
-        slug: header?.publicSlug ?? null,
+        // No "View public listing" into the candidate site while the pilot keeps it closed (AIV-P2-094).
+        slug: pilotMode() ? null : (header?.publicSlug ?? null),
         descriptor: header?.job.publicDescriptor ?? null,
         competencies: loaded.rubric.approvedCompetencies,
       }}
-    />
+    />,
   );
 }

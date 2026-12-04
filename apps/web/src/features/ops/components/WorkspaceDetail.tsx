@@ -22,6 +22,7 @@ export function WorkspaceDetail({
   children?: ReactNode;
 }) {
   const t = useTranslations('ops.workspaces');
+  const money = useTranslations('money');
   const timeZone = useTimeZone();
   const facts: [string, ReactNode][] = [
     [t('columns.type'), t(`type.${workspace.type}`)],
@@ -29,7 +30,7 @@ export function WorkspaceDetail({
     [t('columns.members'), t('count', { count: workspace.activeMembers })],
     [t('columns.jobs'), t('count', { count: workspace.jobs })],
     [t('columns.status'), <WorkspaceStatus key="status" status={workspace.status} />],
-    [t('columns.plan'), t('noPlan')],
+    [t('columns.plan'), money('comingSoon')],
   ];
 
   return (

@@ -16,7 +16,7 @@ const FIT =
 async function openProfile(page: Page, name: string) {
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Senior AI Engineer' }).click();
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent');
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
   await page.getByRole('table', { name: 'Ranked candidates' }).getByRole('link', { name }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
@@ -54,8 +54,8 @@ async function expectQuestions(page: Page) {
   // Only the gaps: nothing for a competency backed at the job's need.
   await expect(block(page).getByRole('region')).toHaveCount(2);
   await expect(block(page).getByRole('region', { name: 'LLM systems in production' })).toHaveCount(0);
-  // Stored for this snapshot: nothing more to ask for.
-  await expect(block(page).getByRole('button')).toHaveCount(0);
+  // Stored for this snapshot: nothing more to ask for (the buttons left are each question's feedback, AIV-P1-126).
+  await expect(block(page).getByRole('button', { name: /Suggest/ })).toHaveCount(0);
 }
 
 // The first test stores the questions the others read.

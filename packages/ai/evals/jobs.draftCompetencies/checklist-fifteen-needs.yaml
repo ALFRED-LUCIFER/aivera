@@ -36,14 +36,12 @@ expected:
       - Payments domain
       - CI pipelines
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: a334c5b40ad2
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: a5ef78289489
   output:
     competencies:
-      - name: Playwright end-to-end test suite development
-        evidenceExpected:
-          Built and maintained a comprehensive end-to-end test suite using Playwright that reliably validates
-          application workflows.
+      - name: Playwright test automation
+        evidenceExpected: Built and maintained an end-to-end test suite using Playwright that covers critical user flows and integrates with CI pipelines.
         weight: 15
         level: 4
         type: mandatory
@@ -53,9 +51,8 @@ recorded:
             start: 0
             end: 50
         claim: false
-      - name: API testing for payment services
-        evidenceExpected: Developed and executed API tests specifically targeting payment service endpoints to ensure
-          correctness and reliability.
+      - name: API testing for payments service
+        evidenceExpected: Developed and executed API tests specifically targeting payment service endpoints to ensure reliability and correctness.
         weight: 10
         level: 4
         type: mandatory
@@ -66,7 +63,7 @@ recorded:
             end: 101
         claim: false
       - name: Contract testing between services
-        evidenceExpected: Owned and implemented contract tests to verify interactions and data exchange between microservices.
+        evidenceExpected: Owned and maintained contract tests to verify interactions and agreements between microservices.
         weight: 10
         level: 4
         type: mandatory
@@ -76,8 +73,8 @@ recorded:
             start: 102
             end: 147
         claim: false
-      - name: Load testing and capacity reporting with k6
-        evidenceExpected: Designed and ran load tests using k6, analyzed performance data, and reported system capacity metrics.
+      - name: Load testing with k6
+        evidenceExpected: Designed and ran load tests using k6 to measure system capacity and performance under stress, reporting findings.
         weight: 10
         level: 4
         type: mandatory
@@ -87,10 +84,8 @@ recorded:
             start: 148
             end: 200
         claim: false
-      - name: Accessibility testing integration in CI
-        evidenceExpected:
-          Added automated accessibility checks into continuous integration pipelines to ensure compliance with
-          accessibility standards.
+      - name: Accessibility testing in CI
+        evidenceExpected: Integrated accessibility checks into continuous integration pipelines to ensure compliance with accessibility standards.
         weight: 8
         level: 3
         type: mandatory
@@ -101,7 +96,7 @@ recorded:
             end: 241
         claim: false
       - name: Mobile app testing with Appium
-        evidenceExpected: Tested mobile applications using Appium to validate functionality across devices and platforms.
+        evidenceExpected: Tested mobile applications using Appium to automate functional and regression tests across devices.
         weight: 8
         level: 4
         type: mandatory
@@ -112,10 +107,8 @@ recorded:
             end: 284
         claim: false
       - name: Test suite optimization and flakiness resolution
-        evidenceExpected:
-          Maintained test suite execution time under ten minutes and identified and fixed flaky tests to improve
-          reliability.
-        weight: 8
+        evidenceExpected: Maintained test suite execution time under ten minutes and identified and fixed flaky tests to improve reliability.
+        weight: 7
         level: 4
         type: mandatory
         citations:
@@ -128,10 +121,8 @@ recorded:
             start: 328
             end: 362
         claim: false
-      - name: Test strategy development for releases
-        evidenceExpected:
-          Authored comprehensive test strategies tailored for each software release to guide testing efforts and
-          coverage.
+      - name: Test strategy development
+        evidenceExpected: Authored comprehensive test strategies for each software release to guide testing efforts and coverage.
         weight: 7
         level: 4
         type: mandatory
@@ -153,7 +144,7 @@ recorded:
             end: 462
         claim: false
       - name: Security scanning and triage
-        evidenceExpected: Conducted security scans and triaged findings to identify and mitigate vulnerabilities.
+        evidenceExpected: Executed security scans and triaged findings to ensure vulnerabilities are identified and addressed promptly.
         weight: 6
         level: 3
         type: mandatory
@@ -164,7 +155,7 @@ recorded:
             end: 511
         claim: false
       - name: Test data and environment management
-        evidenceExpected: Managed test data sets and testing environments to ensure accurate and efficient test execution.
+        evidenceExpected: Managed test data sets and testing environments to support reliable and repeatable test execution.
         weight: 5
         level: 3
         type: mandatory
@@ -174,68 +165,60 @@ recorded:
             start: 512
             end: 555
         claim: false
-      - name: Quality metrics reporting and mentoring
-        evidenceExpected: Reported quality metrics to leadership monthly and mentored junior testers to improve team capabilities.
-        weight: 7
+      - name: Testing Arabic right-to-left screens
+        evidenceExpected: Tested user interfaces with Arabic right-to-left layouts to ensure correct rendering and functionality.
+        weight: 8
         level: 3
         type: mandatory
-        citations:
-          - sourceId: S1
-            quote: You will report quality metrics to leadership each month.
-            start: 556
-            end: 613
-          - sourceId: S1
-            quote: You will mentor two junior testers.
-            start: 614
-            end: 649
-        claim: false
-    refused: false
-    reason: null
-    suggestions:
-      - name: Arabic language proficiency
-        evidenceExpected: Demonstrated ability to work with Arabic language content, especially for testing right-to-left screen layouts.
-        weight: 7
-        level: 3
-        type: desirable
-        why:
-          The description states testing Arabic right-to-left screens but does not mention language skills explicitly,
-          implying knowledge of Arabic or right-to-left language handling is beneficial.
         citations:
           - sourceId: S1
             quote: You will test Arabic right-to-left screens.
             start: 650
             end: 693
         claim: false
-      - name: Continuous Integration (CI) pipeline management
-        evidenceExpected: Experience integrating and managing automated tests and checks within CI pipelines to ensure smooth delivery.
+    refused: false
+    reason: null
+    suggestions:
+      - name: Quality metrics reporting
+        evidenceExpected: Reported quality metrics to leadership regularly to inform decision-making and track quality trends.
         weight: 6
         level: 3
         type: desirable
-        why:
-          The description mentions adding accessibility checks to CI, implying familiarity with CI pipelines is needed but
-          does not explicitly state it.
+        why: The description states reporting quality metrics to leadership each month but does not specify it as mandatory.
         citations:
           - sourceId: S1
-            quote: You will add accessibility checks to CI.
-            start: 201
-            end: 241
+            quote: You will report quality metrics to leadership each month.
+            start: 556
+            end: 613
+        claim: false
+      - name: Mentoring junior testers
+        evidenceExpected: Mentored and guided junior testers to improve their skills and testing effectiveness.
+        weight: 6
+        level: 3
+        type: desirable
+        why: The description mentions mentoring two junior testers but does not state it as mandatory.
+        citations:
+          - sourceId: S1
+            quote: You will mentor two junior testers.
+            start: 614
+            end: 649
         claim: false
   matches:
-    End-to-end tests in Playwright: Playwright end-to-end test suite development
-    API testing: API testing for payment services
+    End-to-end tests in Playwright: Playwright test automation
+    API testing: API testing for payments service
     Contract testing: Contract testing between services
-    Load testing: Load testing and capacity reporting with k6
-    Accessibility checks in CI: Accessibility testing integration in CI
+    Load testing: Load testing with k6
+    Accessibility checks in CI: Accessibility testing in CI
     Fixing flaky tests: Test suite optimization and flakiness resolution
-    Test strategy: Test strategy development for releases
+    Test strategy: Test strategy development
     Exploratory testing: Exploratory testing of new features
     Security scanning: Security scanning and triage
     Test data and environments: Test data and environment management
-    Quality metrics reporting: Quality metrics reporting and mentoring
+    Quality metrics reporting: null
     Mentoring testers: null
-    Right-to-left screen testing: null
+    Right-to-left screen testing: Testing Arabic right-to-left screens
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      Arabic language proficiency: null
-      Continuous Integration (CI) pipeline management: null
+      Quality metrics reporting: null
+      Mentoring junior testers: null

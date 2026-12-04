@@ -1,0 +1,2 @@
+ALTER TABLE "evidence"."mapping_failure" ADD COLUMN "reason" text DEFAULT 'failed' NOT NULL;--> statement-breakpoint
+ALTER TABLE "evidence"."mapping_failure" ADD CONSTRAINT "mapping_failure_reason_check" CHECK ("evidence"."mapping_failure"."reason" in ('failed', 'refused'));

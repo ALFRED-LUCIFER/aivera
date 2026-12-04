@@ -1,9 +1,20 @@
 import type { Tx } from '@credalent/db/client';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { PackStore } from '../application/packs.ts';
+import type { ShareStore } from '../application/shares.ts';
 import { memberSummary as summaryRow } from '../domain/summary.ts';
 import type { MemberFacts } from '../domain/facts.ts';
-import { decision, memberFacts, memberSummary, pack, packMember, packNote } from './schema.ts';
+import {
+  clientResponse,
+  decision,
+  hire,
+  memberFacts,
+  memberSummary,
+  pack,
+  packMember,
+  packNote,
+  packShare,
+} from './schema.ts';
 
 type FactsRow = typeof memberFacts.$inferSelect;
 
@@ -67,7 +78,7 @@ export function packStore(tx: Tx): PackStore {
     },
     async listForJob(workspaceId, jobId) {
       const packs = await tx
-        .select({ id: pack.id, name: pack.name, status: pack.status })
+        .select({ id: pack.id, name: pack.name, status: pack.status, preparedAt: pack.preparedAt })
         .from(pack)
         .where(and(eq(pack.workspaceId, workspaceId), eq(pack.jobId, jobId)))
         .orderBy(desc(pack.preparedAt), desc(pack.id));
@@ -142,12 +153,79 @@ export function packStore(tx: Tx): PackStore {
           set,
         });
     },
+    async insertHire(values) {
+      // The job's unique (one opening per job) or the pack's key: either way the job's hire is already recorded.
+      const inserted = await tx.insert(hire).values(values).onConflictDoNothing().returning({ packId: hire.packId });
+      return inserted.length > 0;
+    },
+    listHires(workspaceId, packId) {
+      return tx
+        .select()
+        .from(hire)
+        .where(and(eq(hire.workspaceId, workspaceId), eq(hire.packId, packId)))
+        .orderBy(asc(hire.recordedAt));
+    },
     listDecisions(workspaceId, packId) {
       return tx
         .select()
         .from(decision)
         .where(and(eq(decision.workspaceId, workspaceId), eq(decision.packId, packId)))
         .orderBy(asc(decision.candidateId));
+    },
+  };
+}
+
+const one = (workspaceId: string, shareId: string) =>
+  and(eq(packShare.workspaceId, workspaceId), eq(packShare.id, shareId));
+
+/** The client links of the workspace's packs (AIV-P2-013), over a workspace-scoped transaction; both layers as above. */
+export function shareStore(tx: Tx): ShareStore {
+  return {
+    async insert(share) {
+      await tx.insert(packShare).values(share);
+    },
+    async find(workspaceId, shareId, lock = false) {
+      const query = tx.select().from(packShare).where(one(workspaceId, shareId));
+      const [row] = await (lock ? query.for('update') : query);
+      return row ?? null;
+    },
+    listForPack(workspaceId, packId) {
+      return tx
+        .select()
+        .from(packShare)
+        .where(and(eq(packShare.workspaceId, workspaceId), eq(packShare.packId, packId)))
+        .orderBy(desc(packShare.sharedAt), desc(packShare.id));
+    },
+    async revoke(workspaceId, shareId, by, at) {
+      await tx.update(packShare).set({ revokedAt: at, revokedBy: by }).where(one(workspaceId, shareId));
+    },
+    async markOpened(workspaceId, shareId, at) {
+      await tx.update(packShare).set({ lastOpenedAt: at }).where(one(workspaceId, shareId));
+    },
+    async markResponded(workspaceId, shareId, at) {
+      await tx.update(packShare).set({ respondedAt: at }).where(one(workspaceId, shareId));
+    },
+    async insertResponses(workspaceId, shareId, responses) {
+      await tx.insert(clientResponse).values(responses.map((r) => ({ workspaceId, shareId, ...r })));
+    },
+    async listSharedBy(workspaceId, userId) {
+      const rows = await tx
+        .select({ share: packShare, jobId: pack.jobId })
+        .from(packShare)
+        .innerJoin(pack, and(eq(pack.workspaceId, packShare.workspaceId), eq(pack.id, packShare.packId)))
+        .where(and(eq(packShare.workspaceId, workspaceId), eq(packShare.sharedBy, userId)))
+        .orderBy(desc(packShare.sharedAt), desc(packShare.id));
+      return rows.map((r) => ({ ...r.share, jobId: r.jobId }));
+    },
+    listResponses(workspaceId, shareId) {
+      return tx
+        .select({
+          candidateId: clientResponse.candidateId,
+          choice: clientResponse.choice,
+          feedback: clientResponse.feedback,
+        })
+        .from(clientResponse)
+        .where(and(eq(clientResponse.workspaceId, workspaceId), eq(clientResponse.shareId, shareId)));
     },
   };
 }

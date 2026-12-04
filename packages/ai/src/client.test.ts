@@ -122,10 +122,12 @@ describe('Scenario: A task resolves to its configured deployment', () => {
 
   it('selects the fake by configuration, never in pilot or production', () => {
     expect(() => providerFromEnv({ AI_PROVIDER: 'fake', APP_ENV: 'local' })).not.toThrow();
-    expect(() => providerFromEnv({ AI_PROVIDER: 'fake', APP_ENV: 'prod' })).toThrow(/local and dev only/);
+    // AIV-P1-121: test is synthetic too (ADR-017).
+    expect(() => providerFromEnv({ AI_PROVIDER: 'fake', APP_ENV: 'test' })).not.toThrow();
+    expect(() => providerFromEnv({ AI_PROVIDER: 'fake', APP_ENV: 'prod' })).toThrow(/local, dev and test only/);
     // SAFETY: mutation check: went back to refusing only pilot and prod -> the missing and misspelled APP_ENV cases failed
-    expect(() => providerFromEnv({ AI_PROVIDER: 'fake' })).toThrow(/local and dev only/);
-    expect(() => providerFromEnv({ AI_PROVIDER: 'fake', APP_ENV: 'Pilot' })).toThrow(/local and dev only/);
+    expect(() => providerFromEnv({ AI_PROVIDER: 'fake' })).toThrow(/local, dev and test only/);
+    expect(() => providerFromEnv({ AI_PROVIDER: 'fake', APP_ENV: 'Pilot' })).toThrow(/local, dev and test only/);
     expect(() => providerFromEnv({ APP_ENV: 'dev' })).toThrow(/AZURE_OPENAI_RESOURCE_NAME/);
   });
 

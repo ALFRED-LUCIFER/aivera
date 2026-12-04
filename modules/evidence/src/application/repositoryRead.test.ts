@@ -2,6 +2,7 @@ import type { Tx } from '@credalent/db';
 import { describe, expect, it } from 'vitest';
 import {
   queueArrivalReads,
+  queueOutdatedRefreshes,
   type Arrival,
   type ArrivalPorts,
   type RepositoryRead,
@@ -10,6 +11,7 @@ import {
 import { queueCvParse, type CvParseStore } from './cvParse.ts';
 import type { LinkRead, LinkReadStore } from './linkRead.ts';
 import type { EvidenceSource } from '../domain/evidence.ts';
+import { SKILL_SIGNALS_VERSION } from '../domain/skill-signals/classify.ts';
 
 // AIV-P1-076: which links an arrival queues, and who the commits are matched to. Synthetic cast only.
 const W = '0190d4a2-0000-7000-8000-000000000001';
@@ -17,7 +19,11 @@ const MARIA = '0190d4a2-0000-7000-8000-0000000000a5';
 const BATCH = '0190d4a2-0000-7000-8000-0000000000b1';
 
 async function queue(
-  arrival: Omit<Arrival, 'fileIds' | 'batchId'> & { fileIds?: string[]; batchId?: string | null },
+  arrival: Omit<Arrival, 'fileIds' | 'batchId' | 'consented'> & {
+    fileIds?: string[];
+    batchId?: string | null;
+    consented?: boolean;
+  },
   purposes: Record<string, string> = {},
 ) {
   const reads: RepositoryRead[] = [];
@@ -27,7 +33,7 @@ async function queue(
   const logs: unknown[][] = [];
   let n = 0;
   const ports: ArrivalPorts = {
-    readArrival: async () => ({ fileIds: [], batchId: BATCH, ...arrival }),
+    readArrival: async () => ({ fileIds: [], batchId: BATCH, consented: false, ...arrival }),
     readPerson: async () => ({ identifierEmails: [' Maria.Santos@example.com '], synthetic: true }),
     readFilePurpose: async (_tx, _w, fileId) => purposes[fileId] ?? null,
     // Only insertOrGet is reached when queueing.
@@ -59,7 +65,7 @@ async function queue(
   return { reads, parses, links, published, logs };
 }
 
-const run = async (arrival: Omit<Arrival, 'fileIds' | 'batchId'>) => (await queue(arrival)).reads;
+const run = async (arrival: Omit<Arrival, 'fileIds' | 'batchId' | 'consented'>) => (await queue(arrival)).reads;
 
 describe('queueing the reads an arrival brings', () => {
   // AIV-P1-104. SAFETY: mutation check: removed the batchId guard in queueArrivalReads -> this test failed (a repository read, a link read and a CV parse were queued)
@@ -76,6 +82,22 @@ describe('queueing the reads an arrival brings', () => {
     );
     expect([reads, parses, links, published]).toEqual([[], [], [], []]);
     expect(logs).toEqual([['refused', { sourceId: 'arrival' }]]);
+  });
+
+  // AIV-P3-008. SAFETY: mutation check: removed `&& !arrival.consented` from the guard in queueArrivalReads -> this test failed (nothing queued for a consented arrival)
+  it("Scenario: an arrival with the applicant's own consent is read with no batch", async () => {
+    const { reads, parses, links, logs } = await queue(
+      {
+        personId: MARIA,
+        githubLogin: null,
+        links: ['https://github.com/maria-credalent-example/ledger-sync', 'https://portfolio.maria.credalent.example'],
+        fileIds: ['cv'],
+        batchId: null,
+        consented: true,
+      },
+      { cv: 'cv' },
+    );
+    expect([reads.length, parses.length, links.length, logs.filter((l) => l[0] === 'refused')]).toEqual([1, 1, 1, []]);
   });
 
   it('queues one read per repository, whatever the spelling, and a link read for every other link', async () => {
@@ -152,5 +174,29 @@ describe('queueing the CV parses an arrival brings', () => {
     expect(first.queued).toBe(true);
     expect(second).toEqual({ sourceId: first.sourceId, queued: false });
     expect(published).toEqual([first.sourceId]);
+  });
+});
+
+describe('the one-off re-read after a classifier change (AIV-P1-182)', () => {
+  it('asks for one refresh per outdated candidate and job, keyed by candidate, job and classifier version', async () => {
+    const JOB_A = '0190d4a2-0000-7000-8000-0000000000c1';
+    const JOB_B = '0190d4a2-0000-7000-8000-0000000000c2';
+    const requests: { candidateId: string; jobId: string; dedupeKey?: string | undefined }[] = [];
+    const count = await queueOutdatedRefreshes(
+      {
+        readStoreFor: () => ({ outdatedCandidates: async () => [MARIA] }) as unknown as RepositoryReadStore,
+        jobsForCandidate: async () => [JOB_A, JOB_B],
+        publishRefreshRequested: async (_tx, { candidateId, jobId, dedupeKey }) =>
+          void requests.push({ candidateId, jobId, dedupeKey }),
+        now: () => new Date('2026-12-01T09:00:00Z'),
+      },
+      {} as Tx,
+      W,
+    );
+    expect(count).toBe(2);
+    expect(requests).toEqual([
+      { candidateId: MARIA, jobId: JOB_A, dedupeKey: `repository-reread:${MARIA}:${JOB_A}:v${SKILL_SIGNALS_VERSION}` },
+      { candidateId: MARIA, jobId: JOB_B, dedupeKey: `repository-reread:${MARIA}:${JOB_B}:v${SKILL_SIGNALS_VERSION}` },
+    ]);
   });
 });

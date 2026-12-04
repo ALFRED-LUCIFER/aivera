@@ -4,6 +4,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -21,11 +22,12 @@ import {
 import {
   COMPETENCY_ORIGINS,
   COMPETENCY_TYPES,
+  DEADLINE_KINDS,
   JOB_STAGES,
   RUBRIC_STATUSES,
   type PublicListing,
 } from '../domain/job.ts';
-import { CATALOGUE_STATUSES, type Labels } from '../domain/catalogue.ts';
+import { CATALOGUE_STATUSES, type CodeAnchors, type Labels } from '../domain/catalogue.ts';
 import { EVAL_RUN_STATUSES } from '../domain/catalogue-eval.ts';
 
 export const jobs = pgSchema('jobs');
@@ -65,6 +67,8 @@ export const job = jobs
       // Opaque user id of a workspaces member.
       hiringOwnerUserId: uuid('hiring_owner_user_id'),
       stage: text({ enum: JOB_STAGES }).notNull(),
+      // The stage a closed job returns to when reopened (AIV-P1-206); null unless closed.
+      stageBeforeClose: text('stage_before_close', { enum: JOB_STAGES }),
       published: boolean().notNull(),
       // How the candidate site names the employer; never the client's name (AIV-P1-015).
       publicDescriptor: text('public_descriptor'),
@@ -77,6 +81,15 @@ export const job = jobs
       createdBy: uuid('created_by').notNull(),
       // From the injected clock (AGENTS.md 3.9).
       createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+      // When the stage last changed (AIV-P2-018); jobs made before it count from migration 0026, which backfilled it.
+      stageChangedAt: timestamp('stage_changed_at', { withTimezone: true }).notNull().defaultNow(),
+      // When it was closed (AIV-P2-016), cleared on reopening; null for a job closed before this column existed.
+      // shortcut: closed_at is not backfilled (no close time was recorded), so jobs closed before 0025 never count towards
+      // a monthly target; backfill from the audit log through a contract if a pilot workspace needs its earlier closes.
+      closedAt: timestamp('closed_at', { withTimezone: true }),
+      // The job's next deadline (AIV-P2-018): a calendar day in the workspace's time zone and what is due on it.
+      nextDeadlineOn: date('next_deadline_on', { mode: 'string' }),
+      nextDeadlineKind: text('next_deadline_kind', { enum: DEADLINE_KINDS }),
     },
     (t) => [
       unique('job_workspace_id_key').on(t.workspaceId, t.id),
@@ -89,6 +102,10 @@ export const job = jobs
         sql`${t.stage} in ('defining_rubric', 'collecting_evidence', 'round_1', 'decision', 'closed')`,
       ),
       check(
+        'job_stage_before_close_check',
+        sql`${t.stageBeforeClose} is null or (${t.stage} = 'closed' and ${t.stageBeforeClose} in ('defining_rubric', 'collecting_evidence', 'round_1', 'decision'))`,
+      ),
+      check(
         'job_pay_band_check',
         sql`(${t.payMinMinor} is null and ${t.payMaxMinor} is null and ${t.payCurrency} is null) or (0 <= ${t.payMinMinor} and ${t.payMinMinor} <= ${t.payMaxMinor} and ${t.payCurrency} ~ '^[A-Z]{3}$')`,
       ),
@@ -96,6 +113,11 @@ export const job = jobs
       check(
         'job_publication_check',
         sql`not ${t.published} or (coalesce(btrim(${t.publicDescriptor}), '') <> '' and char_length(${t.publicDescriptor}) <= 80 and ${t.publishedAt} is not null)`,
+      ),
+      // Must list exactly DEADLINE_KINDS; a day and its kind are set and cleared together.
+      check(
+        'job_next_deadline_check',
+        sql`(${t.nextDeadlineOn} is null and ${t.nextDeadlineKind} is null) or (${t.nextDeadlineOn} is not null and ${t.nextDeadlineKind} is not null and ${t.nextDeadlineKind} in ('shortlist', 'decision'))`,
       ),
       tenantPolicy('job_tenant_isolation', t.workspaceId),
       restrictive('job_scope', jobInScope(t.id, t.clientId)),
@@ -123,6 +145,10 @@ export const rubricVersion = jobs
       returnNote: text('return_note'),
       // Bumped on every save of a version not yet approved, so a save of an older copy is refused (AIV-P1-013).
       revision: integer().notNull().default(0),
+      // When it was last sent for approval (AIV-P2-017, the desk's waiting time); null before, or never sent.
+      submittedAt: timestamp('submitted_at', { withTimezone: true }),
+      // The published catalogue version it was seeded from (AIV-P1-190), for its code anchors; null before then.
+      catalogueVersion: integer('catalogue_version'),
     },
     (t) => [
       // Includes the workspace, so a version cannot hang off another workspace's job (key checks skip RLS).
@@ -207,7 +233,7 @@ export const competency = jobs
 /**
  * The candidate site's read model (AIV-P3-002): one row per job ever published, written in the publishing
  * transaction. Public reads run as aivera_public, which may select only the public columns (grants.sql) and, through
- * `public_job_public_read`, every row; the workspace and job ids stay for the writers. `open` is false once
+ * `public_job_public_read`, every row; `workspace_id` is the one private column it may also read (AIV-P3-008: the apply form's slug lookup, closed and paused rows included; ids are opaque), `job_id` stays for the writers. `open` is false once
  * unpublished, so an old link can say "no longer open". `paused` hides every listing of a suspended workspace.
  */
 export const publicJob = jobs
@@ -318,6 +344,8 @@ export const catalogueJobType = jobs.table(
     label: jsonb().$type<Labels>().notNull(),
     evidence: jsonb().$type<Labels>().notNull(),
     starterCompetencies: text('starter_competencies').array().notNull(),
+    // Code anchors per starter competency name (AIV-P1-190); validated at publish (validCodeAnchors).
+    codeAnchors: jsonb('code_anchors').$type<Record<string, CodeAnchors>>().notNull().default({}),
     retired: boolean().notNull().default(false),
   },
   (t) => [

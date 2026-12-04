@@ -1,4 +1,5 @@
 import type { ExplanationStatement, RankingRow } from '@credalent/assessment';
+import type { ListedProfileClaim } from '@credalent/evidence';
 import type { Stage } from '@credalent/intake';
 import type { CvView } from './cvStatus.ts';
 import type { EvidenceCard, SourceNoteView } from './evidenceCards.ts';
@@ -10,11 +11,14 @@ export const profileHref = (candidateId: string, jobId: string) => `/app/candida
 /** The element id of a cited item on its evidence card, which a cited phrase in "Why they are ranked here" scrolls to. */
 export const evidenceAnchor = (itemId: string) => `evidence-${itemId}`;
 
+/** The element id of a competency's evidence card, which a cell of the job's evidence by competency opens (AIV-P1-105). */
+export const competencyAnchor = (competencyId: string) => `competency-${competencyId}`;
+
 /**
  * The profile's sections, in page order: each id is its heading's element id, which "On this page" links to and moves
  * focus to (AIV-P1-165 §11).
  */
-export const SECTIONS = ['fit', 'needs', 'evidence', 'questions', 'history', 'roles'] as const;
+export const SECTIONS = ['fit', 'needs', 'evidence', 'questions', 'history', 'notes', 'roles'] as const;
 
 /** How the candidate fits the job: nothing is assessed before a rubric is approved, and not everyone is scored yet. */
 export type Fit =
@@ -38,6 +42,10 @@ export type ProfileData = {
   name: string | null;
   stage: Stage;
   fit: Fit;
+  /** The snapshot the fit and "Why" come from, which their AI feedback names (AIV-P1-126); null when not scored. */
+  resultId: string | null;
+  /** Whether this member may mark AI output helpful or correct it (not interviewers, AIV-P1-126); the server decides. */
+  canRateAi: boolean;
   /** "Why they are ranked here" (AIV-P1-033); null when there is no result on the approved rubric version. */
   explanation: { source: 'ai' | 'template'; statements: ExplanationStatement[] } | null;
   /** "Competency by competency" (AIV-P1-045), heaviest first; empty with no result on the approved rubric version. */
@@ -59,4 +67,9 @@ export type ProfileData = {
   canRequestEvidence: boolean;
   /** Lines of the CV the newest mapping could not cite, so did not map (AIV-P1-156): a count, never the lines. */
   uncitedLinkCount: number;
+  /**
+   * GitHub profiles the CV lists that could not be read (AIV-P1-179): claims, counting zero. The login is shown on
+   * this page only (AGENTS.md 1.2), and null for a job-scoped member, who sees summaries, not the CV's details (1.9).
+   */
+  listedProfiles: (Omit<ListedProfileClaim, 'login'> & { login: string | null })[];
 };

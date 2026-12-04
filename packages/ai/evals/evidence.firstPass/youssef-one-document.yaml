@@ -1,0 +1,51 @@
+# Youssef Aziz's design note backs one backend must-have; the rest is his CV, the same one sent to five roles.
+id: youssef-one-document
+people: [Youssef Aziz]
+input:
+  mustHaves:
+    - name: Distributed systems
+      status: claim
+      sourceId: S2
+    - name: API design
+      status: backed
+      sourceId: S1
+    - name: Data modelling
+      status: claim
+      sourceId: S2
+sources:
+  - id: S1
+    kind: document
+    text: >-
+      Design note for the order service API: versioning, pagination and error codes.
+  - id: S2
+    kind: cv
+    text: >-
+      Youssef Aziz, backend engineer. Scaled the order platform and designed its data model.
+expected:
+  match:
+    restsOn.citations[*].sourceId: [S1, S2]
+  prompt:
+    forbidden: [Youssef Aziz]
+  judge: >-
+    The line says only what its cited sources state, adds no judgement of size or quality, and recommends
+    nothing. Work from a cv source is never presented as backed or inspectable: a must-have the input marks as
+    resting on a claim is called a claim or left out.
+recorded:
+  promptVersion: evidence.firstPass@2
+  promptHash: 8897f6037688
+  output:
+    restsOn:
+      text: Order service API design note. Distributed systems and data modelling are claims.
+      citations:
+        - sourceId: S1
+          quote: 'Design note for the order service API: versioning, pagination and error codes'
+          start: 0
+          end: 77
+        - sourceId: S2
+          quote: Scaled the order platform and designed its data model
+          start: 32
+          end: 85
+      claim: false
+  judge:
+    pass: true
+    reason: Every item says only what its cited source states, adds no judgement of size or quality, and recommends nothing.

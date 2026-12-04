@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answersOf, initialItems, portalToken, saveInput } from './portal.ts';
+import { answersOf, initialItems, isGitHubLogin, portalToken, saveInput } from './portal.ts';
 
 // AIV-P1-041: the portal's fields and the input its actions accept. Synthetic values only.
 const C1 = '0190d4a2-0000-7000-8000-0000000c0e01';
@@ -14,10 +14,20 @@ const page = {
       itemId: 'item-1',
       names: ['Arabic and bilingual NLP'],
       claim: 'I built a Gulf Arabic evaluation set.',
+      listedProfile: false,
     },
-    { competencyId: C2, itemId: 'item-2', names: ['Cost and reliability'], claim: 'I cut cost per request by 40%.' },
+    {
+      competencyId: C2,
+      itemId: 'item-2',
+      names: ['Cost and reliability'],
+      claim: 'I cut cost per request by 40%.',
+      listedProfile: false,
+    },
   ],
   answers: [{ competencyId: C2, link: 'https://work.credalent.example/cost', fileId: null, interview: false }],
+  answered: false,
+  confirmLogin: false,
+  login: null,
 };
 
 describe('the portal fields', () => {
@@ -41,5 +51,21 @@ describe('the portal fields', () => {
     expect(
       saveInput.safeParse({ token, answers: [{ ...answer, link: null, workspaceId: C2 }], send: true }).success,
     ).toBe(false);
+    // AIV-P1-210 Scenario Outline: "ftp://example.com/repo" in the listed-profile slot is refused as invalid.
+    expect(
+      saveInput.safeParse({ token, answers: [{ ...answer, link: 'ftp://example.com/repo' }], send: true }).success,
+    ).toBe(false);
   });
+});
+
+describe('isGitHubLogin (AIV-P1-187)', () => {
+  it.each(['maria-credalent-example', 'Maria-Credalent-Example', 'a'.repeat(39)])('accepts %j', (login) => {
+    expect(isGitHubLogin(login)).toBe(true);
+  });
+  it.each(['-maria', 'maria-', 'maria--santos', 'https://github.com/maria-credalent-example', 'a'.repeat(40), ''])(
+    'refuses %j',
+    (login) => {
+      expect(isGitHubLogin(login)).toBe(false);
+    },
+  );
 });

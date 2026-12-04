@@ -8,10 +8,14 @@ input: {}
 sources:
   - id: S1
     kind: cv
-    text: "States they built a Gulf Arabic evaluation set. Nothing to inspect yet.\nEvidence that would show it: the evaluation set itself, or a write-up of how it was built and graded."
+    text: 'States they built a Gulf Arabic evaluation set. Nothing to inspect yet.
+
+      Evidence that would show it: the evaluation set itself, or a write-up of how it was built and graded.'
   - id: S2
     kind: cv
-    text: "Cut the cost per request of the merchant assistant by 40%.\nEvidence that would show it: a cost dashboard or billing export from before and after the change."
+    text: 'Cut the cost per request of the merchant assistant by 40%.
+
+      Evidence that would show it: a cost dashboard or billing export from before and after the change.'
 expected:
   match:
     asks[*].citations[*].sourceId: [S1, S2]
@@ -40,12 +44,11 @@ expected:
   judge: >-
     There is one ask per source, in order: the first names the Gulf Arabic evaluation set and the second the
     cost-per-request reduction of the merchant assistant, each in a short phrase addressed to the candidate. No ask
-    names other work, another skill or competency, another person, or a figure its source does not state. Each
-    example is a short noun phrase naming a thing a candidate could share, such as an export, a document or a
-    write-up, and are.
+    names other work, another skill or competency, another person, or a figure its source does not state. Each example
+    is a short noun phrase naming a thing a candidate could share, such as an export, a document or a write-up, and are.
 recorded:
-  promptVersion: evidence.draftRequest@2
-  promptHash: cb2ee171fd50
+  promptVersion: evidence.draftRequest@4
+  promptHash: 0aae84cb6aab
   output:
     asks:
       - phrase: the Gulf Arabic evaluation set you described
@@ -63,9 +66,9 @@ recorded:
             end: 57
         claim: true
     examples:
-      - a dashboard export
-      - a document
-      - a short write-up
+      - the evaluation set
+      - a write-up
+      - a cost dashboard
   judge:
     pass: true
     reason:

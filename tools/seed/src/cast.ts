@@ -3,7 +3,6 @@
 // Module tickets seed from this file: candidates, industry jobs, the design jobs, evidence and the ongoing interviews
 // with their applications now; the other applications and packs when they land.
 import type { Provenance, SourceKind, Strength } from '@credalent/evidence';
-import type { Round } from '@credalent/interviews';
 import { nameKey, packForJobType, type CatalogueVersion, type Competency } from '@credalent/jobs';
 
 type Synthetic = { synthetic: true };
@@ -218,7 +217,9 @@ export const JOBS: CastJob[] = [
         row('Discovery to decision', 'Research write-ups that show how evidence became a decision', 30, 4),
         row('Outcomes with metrics', 'Before-and-after numbers tied to something shipped', 30, 4),
         row('Prioritisation', 'A roadmap or trade-off document with the reasoning shown', 20, 3),
-        row('Working with engineering and design', 'A reference showing how they ran the team day to day', 20, 3),
+        row('Working with engineering and design', 'A reference showing how they ran the team day to day', 10, 3),
+        // AIV-P2-027: the value dashboard's thin evidence names it ("Stakeholder communication, weight 10%").
+        row('Stakeholder communication', 'A reference showing how they kept merchants and executives aligned', 10, 3),
       ],
     },
   },
@@ -306,10 +307,19 @@ export const JOBS: CastJob[] = [
       version: 1,
       approvedOn: null,
       competencies: [
-        row('Interaction design craft', 'Design files or case studies showing flows, states and edge cases', 35, 4),
-        row('Research to decisions', 'Research that changed a design', 25, 4),
-        row('Design systems', 'Components or tokens they defined and maintained', 20, 3),
-        row('Prototyping', 'A working prototype used to test an idea', 20, 3),
+        // AIV-P2-027: six competencies drafted ("6 competencies drafted"); the artboard's four, reweighted, plus two.
+        row('Interaction design craft', 'Design files or case studies showing flows, states and edge cases', 25, 4),
+        row('Research to decisions', 'Research that changed a design', 20, 4),
+        row('Design systems', 'Components or tokens they defined and maintained', 15, 3),
+        row('Prototyping', 'A working prototype used to test an idea', 15, 3),
+        row('Accessible design', 'A shipped flow with its accessibility checks and what they changed', 15, 3),
+        row(
+          'Right-to-left layouts',
+          'Arabic or other right-to-left screens they designed and tested',
+          10,
+          3,
+          'desirable',
+        ),
       ],
     },
   },
@@ -872,22 +882,24 @@ export const PACK = {
 /**
  * One ongoing interview of the Interviews artboard (AIV-P2-001); the candidate's application to the job is seeded with it.
  * `day` counts from the day the seed runs and `time` is Gulf time (UTC+4), so the list reads as the artboard does on
- * that day: "today", in two days, a scorecard two days overdue.
+ * that day: "today", in two days, a scorecard one day overdue (AIV-P2-027 moved it).
  */
 export type CastInterview = {
   candidate: string;
   job: string;
-  round: Round;
+  /** The round's number on the job's plan (AIV-P2-095): the built-in three rounds, as the seed stores no plan. */
+  round: number;
   /** `key` of the interviewer in `HIRING_OWNERS`; the recruiter ("You") when absent. */
   interviewer?: string;
   day: number;
   time: string;
-  /** Started by the interviewer: "In progress". */
-  started?: true;
   /** Names in the job's approved rubric. */
   competencies: string[];
 };
 
+// AIV-P2-027 moves two rows off the Interviews artboard: Daniel Novak's Round 1 was yesterday with no scorecard yet
+// (the overview's "Complete a Round 1 scorecard" names him; so the demo has no "In progress" interview), and Anjali
+// Iyer's is tomorrow (the artboard's 16 Nov), so one scorecard is due.
 // Deviations from the artboard, whose payments rows name competencies the seeded rubric (personas.md) does not have:
 // Karim Nasser's "Payments domain" is left out, and Anjali Iyer's "Stakeholder communication" is the rubric's
 // "Working with engineering and design". Her "16 Nov" has no time on the artboard; 11:00 is synthetic.
@@ -895,16 +907,15 @@ export const INTERVIEWS: CastInterview[] = [
   {
     candidate: 'Daniel Novak',
     job: 'Senior AI Engineer',
-    round: 'structured_screen',
-    day: 0,
+    round: 1,
+    day: -1,
     time: '14:00',
-    started: true,
     competencies: ['Retrieval and evaluation', 'Cost and reliability'],
   },
   {
     candidate: 'Priya Nair',
     job: 'Senior AI Engineer',
-    round: 'structured_screen',
+    round: 1,
     day: 2,
     time: '10:30',
     competencies: ['LLM systems in production'],
@@ -912,7 +923,7 @@ export const INTERVIEWS: CastInterview[] = [
   {
     candidate: 'Rana Khoury',
     job: 'Senior Product Manager, Payments',
-    round: 'structured_screen',
+    round: 1,
     day: 2,
     time: '15:00',
     competencies: ['Outcomes with metrics'],
@@ -920,7 +931,7 @@ export const INTERVIEWS: CastInterview[] = [
   {
     candidate: 'Karim Nasser',
     job: 'Senior Product Manager, Payments',
-    round: 'evidence_defence',
+    round: 2,
     interviewer: 'cpo.payments',
     day: 3,
     time: '11:00',
@@ -929,8 +940,8 @@ export const INTERVIEWS: CastInterview[] = [
   {
     candidate: 'Anjali Iyer',
     job: 'Senior Product Manager, Payments',
-    round: 'structured_screen',
-    day: -2,
+    round: 1,
+    day: 1,
     time: '11:00',
     competencies: ['Working with engineering and design'],
   },

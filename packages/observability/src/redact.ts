@@ -45,7 +45,6 @@ const ALLOWED = [
   'credalent.ai.operation',
   'credalent.ai.task',
   'credalent.ai.deployment',
-  'credalent.ai.outcome',
   'credalent.ai.attempts',
   'credalent.ai.cost_usd_micros',
   // The prompt template's id and version, pattern-checked by the client (`jobs.draftCompetencies@1+citations@2+untrusted@1`); not
@@ -53,6 +52,10 @@ const ALLOWED = [
   'credalent.ai.template_version',
   // Statements an extraction or mapping answer lost because their quote is not in their source (AIV-P1-156): a count.
   'credalent.ai.citation_failures',
+  // Drafted competencies and suggestions the proxy guard discarded (AIV-P1-152): a count, never a name or a quote.
+  'credalent.ai.proxies_dropped',
+  // Meeting-summary findings dropped for resting on hearsay that names no work (AIV-P1-153): a count, never a quote.
+  'credalent.ai.hearsay_dropped',
   // Which schema rules a rejected answer broke (AIV-P1-082): `path:code` pairs, pattern-checked by packages/ai
   // citations.ts `schemaRules`; trusted only because of that check.
   'credalent.ai.schema_rules',
@@ -83,6 +86,8 @@ const ALLOWED = [
   'credalent.catalogue.version',
   'credalent.catalogue.eval_tokens',
   'credalent.catalogue.eval_failed_cases',
+  // Enqueue to handler start of one worker message, in ms (AIV-P1-125): a number, never a payload value.
+  'credalent.worker.lag_ms',
   // How many applicants a job's Candidates tab listed (AIV-P1-086): a count, never a name.
   'credalent.intake.applications',
   // How many people one confirmed choice moved to interview (AIV-P1-114): a count, never a name.
@@ -106,6 +111,63 @@ const ALLOWED = [
 // ids are. `enduser.id: <an email>` or a GitHub handle under `githubId` is redacted.
 const isId = (key: string) => /(^|[._])id$|[a-z0-9]Id$/.test(key);
 const OPAQUE = /^[0-9a-f][0-9a-f-]{3,}$/i;
+// Keys whose value must be one of a fixed list; any other value exports as "[redacted]", whoever emitted it.
+// Emitters type their value from this list (`ListedValue`), so a new word is added here first.
+export const LISTED = {
+  // The environment every span and log comes from (AIV-P1-124), copied from the resource by the processors below.
+  'deployment.environment': ['local', 'dev', 'test', 'pilot', 'prod'],
+  // How one AI call ended (AIV-P1-125, packages/ai client.ts); `fallback` when its caller showed a template instead.
+  'credalent.ai.outcome': [
+    'ok',
+    'schema_rejected',
+    'citation_rejected',
+    'fallback',
+    'budget_exceeded',
+    'unavailable',
+    'circuit_open',
+    'content_filtered',
+    'source_too_long',
+  ],
+  // How one CV parse or document read ended (AIV-P1-125): a fixed word, never the file or its text.
+  'credalent.evidence.parse_outcome': ['ok', 'failed', 'unreadable', 'too_long'],
+  // The queue a worker message came from (AIV-P1-125): the namespace's queue names (infra/modules/messaging.bicep,
+  // storage.bicep), never a payload value.
+  'credalent.worker.queue': ['assessment', 'candidates', 'evidence', 'jobs', 'notifications', 'malware-scan-results'],
+  // Which email template a send was (AIV-P2-090): the notifications module's template names, never its data.
+  'notification.template': [
+    'evidence-request',
+    'evidence-request-reminder',
+    'interview-invitation',
+    'interview-scheduled',
+    'member-invitation',
+    'pack-shared',
+    'client-responded',
+    'rubric-approval',
+    'rubric-approved',
+    'rubric-returned',
+    'workspace-approved',
+    'workspace-rejected',
+  ],
+  // One MCP tool call from ChatGPT or Claude (AIV-P1-226, apps/web server/mcp.ts): the tool, its client and how it
+  // ended, fixed words only; never its arguments or its result.
+  'credalent.mcp.tool': ['whoami', 'list_workspaces', 'switch_workspace', 'list_jobs', 'get_job'],
+  'credalent.mcp.client': ['ChatGPT', 'Claude', 'other'],
+  // connector_off: a workspace admin has not turned ChatGPT and Claude on there (AIV-P1-227). The first run's stops
+  // (AIV-P1-245, features/mcp/domain/firstRun.ts) and a paused workspace's refused write.
+  'credalent.mcp.outcome': [
+    'ok',
+    'forbidden',
+    'connector_off',
+    'rate_limited',
+    'error',
+    'no_workspace',
+    'choose_workspace',
+    'pending_approval',
+    'rejected',
+    'paused',
+  ],
+} as const satisfies Record<string, readonly string[]>;
+export type ListedValue<K extends keyof typeof LISTED> = (typeof LISTED)[K][number];
 const isAllowed = (key: string) =>
   ALLOWED.some((entry) => key === entry || (entry.endsWith('.') && key.startsWith(entry)));
 
@@ -182,6 +244,9 @@ function scrub(path: string, value: unknown): unknown {
   }
   if (isPersonalDataKey(path)) return REDACTED;
   if (isId(path)) return typeof value === 'string' && OPAQUE.test(value) ? value : REDACTED;
+  // Own keys only: `constructor` or `__proto__` must not reach Object.prototype.
+  const listed = Object.hasOwn(LISTED, path) ? (LISTED as Record<string, readonly string[]>)[path] : undefined;
+  if (listed) return typeof value === 'string' && listed.includes(value) ? value : REDACTED;
   if (!isAllowed(path)) return REDACTED;
   if (typeof value !== 'string') return value;
   return words(path).some((word) => word === 'stack' || word === 'stacktrace') ? frames(value) : stripQuery(value);
@@ -208,6 +273,10 @@ const originOnly = (attributes: Record<string, unknown>) => {
 };
 
 const done = async () => {};
+// Azure Monitor's exporter leaves resource attributes out of each item, so OTEL_RESOURCE_ATTRIBUTES' environment
+// (set per app in infra/) is copied onto every span and log, then judged by `redact` like any other value.
+const ENVIRONMENT = 'deployment.environment';
+const environmentOf = (resource: { attributes: Record<string, unknown> }) => resource.attributes[ENVIRONMENT];
 // Names are read-only in the SDK's types but plain properties on the ended span; the exporter reads them as is.
 const rename = (named: { name: string }) => ((named as { name: string }).name = stripQuery(named.name));
 
@@ -217,6 +286,8 @@ export const redactingSpanProcessor: SpanProcessor = {
   onEnd: (span: ReadableSpan) => {
     rename(span);
     if (span.kind === SpanKind.CLIENT) originOnly(span.attributes as Record<string, unknown>);
+    const environment = environmentOf(span.resource);
+    if (environment !== undefined) (span.attributes as Record<string, unknown>)[ENVIRONMENT] = environment;
     redact(span.attributes as Record<string, unknown>);
     for (const event of span.events) {
       rename(event);
@@ -229,7 +300,13 @@ export const redactingSpanProcessor: SpanProcessor = {
 
 export const redactingLogRecordProcessor: LogRecordProcessor = {
   onEmit: (record: SdkLogRecord) => {
+    const environment = environmentOf(record.resource);
+    if (environment !== undefined) record.setAttribute(ENVIRONMENT, environment as string);
     redact(record.attributes as Record<string, unknown>);
+    // Azure Monitor's exporter leaves `error.type` out of a log's custom dimensions (it maps it on spans only), so the
+    // error name every fallback log carries is copied, already redacted, to `err.type` (AIV-P1-173).
+    const type = record.attributes['error.type'];
+    if (type !== undefined && record.attributes['err.type'] === undefined) record.setAttribute('err.type', type);
     if (typeof record.body === 'string') record.body = stripQuery(record.body);
   },
   forceFlush: done,

@@ -367,6 +367,64 @@ describe('AIV-P1-086: listApplicationsForJob', () => {
   });
 });
 
+describe('AIV-P1-021: listNewApplications', () => {
+  it('Scenario: A row shows every source: each new application once, with every arrival and its submission', async () => {
+    const qa = await newJob(w1, 'QA Automation Engineer');
+    const { applicationId: fatima, personId } = await as(ALEX, w1, (ctx) =>
+      intake.receiveApplication(ctx, arrival(qa, 'Fatima Al Hammadi', 500, 'linkedin')),
+    );
+    await as(ALEX, w1, (ctx) => intake.receiveApplication(ctx, arrival(qa, 'Fatima Al Hammadi', 500, 'referral')));
+    const { applicationId: anna } = await as(ALEX, w1, (ctx) =>
+      intake.receiveApplication(ctx, arrival(qa, 'Anna Schmidt', 501, 'referral')),
+    );
+    const { applicationId: chosen } = await as(ALEX, w1, (ctx) =>
+      intake.receiveApplication(ctx, arrival(qa, 'Mark Reyes', 502, 'whatsapp')),
+    );
+    await admin.execute(
+      sql`update intake.application set submitted_to_client_at = ${NOW.toISOString()} where id = ${anna}`,
+    );
+    // Chosen for interview: assessed, so no longer the Inbox's.
+    await admin.execute(sql`update intake.application set stage = 'interview' where id = ${chosen}`);
+    const listed = await as(ALEX, w1, (ctx) => intake.listNewApplications(ctx, qa));
+    expect(listed.toSorted((a, b) => (a.displayName ?? '').localeCompare(b.displayName ?? ''))).toEqual([
+      expect.objectContaining({ applicationId: anna, displayName: 'Anna Schmidt', submittedToClientAt: NOW }),
+      {
+        applicationId: fatima,
+        personId,
+        displayName: 'Fatima Al Hammadi',
+        submittedToClientAt: null,
+        // AIV-P1-022: each arrival keeps the CV hash it came with, for the Inbox's "same CV" line.
+        arrivals: [
+          { source: 'linkedin', receivedAt: NOW, cvHash: cvHash(500) },
+          { source: 'referral', receivedAt: NOW, cvHash: cvHash(500) },
+        ],
+      },
+    ]);
+  });
+
+  // SAFETY: mutation check: jobResource lookup and authorize dropped from listNewApplications -> this test failed (Huda read the ungranted job)
+  it('a hiring owner not granted the job is refused', async () => {
+    const backend = await newJob(w1, 'Senior Backend Engineer');
+    await as(ALEX, w1, (ctx) => intake.receiveApplication(ctx, arrival(backend, 'Paolo Garcia', 510, 'email')));
+    await expect(as(HUDA, w1, (ctx) => intake.listNewApplications(ctx, backend))).rejects.toThrow('Job not found');
+  });
+
+  // SAFETY: mutation check: ALTER POLICY application_tenant_isolation and application_source_tenant_isolation USING (true) WITH CHECK (true) -> this test failed (W1's unfiltered read saw W2's application)
+  it("Scenario: Another workspace's applicants never show, with the repository's workspace filter removed as well", async () => {
+    const w2Job = await newJob(w2, 'Gulf job');
+    await as(ALEX, w2, (ctx) => intake.receiveApplication(ctx, arrival(w2Job, 'Youssef Aziz', 520, 'linkedin')));
+    await expect(as(ALEX, w1, (ctx) => intake.listNewApplications(ctx, w2Job))).rejects.toThrow('Job not found');
+    const seen = await withWorkspace(app, w1, (tx) =>
+      tx.execute(sql`select a.id from intake.application a join intake.application_source s on s.application_id = a.id
+        where a.job_id = ${w2Job} and a.stage in ('new', 'first_pass_done')`),
+    );
+    expect([...seen]).toEqual([]);
+    expect((await as(ALEX, w2, (ctx) => intake.listNewApplications(ctx, w2Job))).map((a) => a.displayName)).toEqual([
+      'Youssef Aziz',
+    ]);
+  });
+});
+
 describe('AIV-P1-101: countApplications', () => {
   it('Scenario: The page for Senior AI Engineer: every source counts, once per application', async () => {
     const sae = await newJob(w1, 'Senior AI Engineer');
@@ -469,7 +527,7 @@ describe('AIV-P1-104: confirm once per imported batch', () => {
       actor_id: ALEX,
       subject_id: batchId,
       occurred_at: '2026-11-20 09:00:00+00',
-      after: { jobId, wordingVersion: 'v1', cvs: 3 },
+      after: { jobId, wordingVersion: 'v1', cvs: 3, people: 3 },
     });
   });
 

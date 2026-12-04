@@ -32,12 +32,15 @@ const interview = (over: Partial<Interview> = {}): Interview => ({
   applicationId: id(20),
   jobId: JOB.jobId,
   candidateId: DANIEL,
-  round: 'structured_screen',
+  round: 1,
+  roundName: null,
+  roundFormat: null,
   interviewerUserId: LINA,
   scheduledAt: null,
   status: 'in_progress',
   rubricVersionId: RUBRIC.id,
   competencyIds: [RETRIEVAL, COST],
+  meetingUrl: null,
   createdBy: id(1),
   createdAt: NOW,
   ...over,
@@ -291,11 +294,13 @@ describe('refusals write nothing', () => {
   });
 
   // SAFETY: mutation check: `scorecardHolder` let any member hold the scorecard -> this test failed (it applied).
-  it('another interviewer on the job is refused', async () => {
+  it.each([
+    ['another interviewer on the job', 'interviewer'],
+    // AIV-P2-106: a recruiter looks after the summary, never the scorecard itself.
+    ['a recruiter who is not its interviewer', 'recruiter'],
+  ] as const)('%s is refused', async (_who, role) => {
     const { submit, calls } = setup();
-    await expect(submit(ctxAs('interviewer', NOOR), id(60), { previewId: 'p1' })).rejects.toBeInstanceOf(
-      ForbiddenError,
-    );
+    await expect(submit(ctxAs(role, NOOR), id(60), { previewId: 'p1' })).rejects.toBeInstanceOf(ForbiddenError);
     expect(calls).toEqual([]);
   });
 });

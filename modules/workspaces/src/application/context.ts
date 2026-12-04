@@ -7,7 +7,8 @@ import {
   type Action,
   type JobResource,
 } from '../domain/permissions.ts';
-import type { Member, Role, Workspace, WorkspaceStatus } from '../domain/workspace.ts';
+import { withDefaults } from '../domain/settings.ts';
+import type { Member, Role, Workspace, WorkspaceStatus, WorkspaceType } from '../domain/workspace.ts';
 import type { WorkspaceStore } from './workspaces.ts';
 
 /**
@@ -19,6 +20,23 @@ export type WorkspaceContext<Tx> = { userId: string; workspaceId: string; role: 
 /** The signed-in user, from the server-side session. */
 export type Session = { userId: string };
 
+/**
+ * One of the signed-in user's active memberships, for the workspace switcher (AIV-P1-055), with whether ChatGPT and
+ * Claude are on there (AIV-P1-227), so the MCP `list_workspaces` tool can say so, and its status, so the MCP guard can
+ * say why a workspace waiting for approval answers nothing (AIV-P1-245).
+ */
+export type MyWorkspace = {
+  id: string;
+  name: string;
+  type: WorkspaceType;
+  status: WorkspaceStatus;
+  role: Role;
+  connectorEnabled: boolean;
+};
+
+/** Where a workspace switch came from: the app's switcher, or ChatGPT or Claude (`switch_workspace`, AIV-P1-245). */
+export type SwitchVia = 'app' | 'connector';
+
 /** Whether one of the member's job grants covers the job or its client (`grantsCover`, read in `ctx.tx`). */
 export type JobGrants<Tx> = {
   covers(ctx: WorkspaceContext<Tx>, resource: JobResource): Promise<boolean>;
@@ -28,7 +46,8 @@ export type JobGrants<Tx> = {
 export type ActiveWorkspaces = {
   /** The pointer checked against the user's active memberships, moved when stale, in one transaction (pickActiveWorkspace). */
   resolve(userId: string): Promise<string | null>;
-  set(userId: string, workspaceId: string): Promise<void>;
+  /** The user's active memberships, oldest first, through the named cross-workspace read (listOwnMemberships). */
+  memberships(userId: string): Promise<{ workspaceId: string; role: Role }[]>;
 };
 
 export type ContextPorts<Tx> = {
@@ -89,11 +108,40 @@ export function contextUseCases<Tx>({ inWorkspace, storeFor, grants, active }: C
      */
     activeWorkspace: (userId: string): Promise<string | null> => active.resolve(userId),
 
-    /** Re-checks membership; a refused switch throws `ForbiddenError` and leaves the active workspace as it was. */
-    async switchWorkspace(session: Session, workspaceId: string): Promise<void> {
-      const member = await inWorkspace(workspaceId, (store) => store.findMember(workspaceId, session.userId));
-      if (member?.status !== 'active') throw new ForbiddenError();
-      await active.set(session.userId, workspaceId);
+    /**
+     * The user's active memberships with each workspace's name and type, oldest first. The memberships come from the
+     * named read keyed on the user; each name is read inside that workspace's own scope, never through a wider policy.
+     */
+    async listMyWorkspaces(userId: string): Promise<MyWorkspace[]> {
+      const found = await Promise.all(
+        (await active.memberships(userId)).map(({ workspaceId, role }) =>
+          inWorkspace(workspaceId, async (store) => {
+            const workspace = await store.findWorkspace(workspaceId);
+            if (!workspace) return null;
+            const { connectorEnabled } = withDefaults(await store.readSettings(workspaceId));
+            const { id, name, type, status } = workspace;
+            return { id, name, type, status, role, connectorEnabled };
+          }),
+        ),
+      );
+      return found.filter((w) => w !== null);
+    },
+
+    /**
+     * Re-checks membership; a refused switch throws `ForbiddenError` and leaves the active workspace as it was. Audits
+     * `workspace.switched` with where it came from (`via`) in the target workspace, last, in the pointer's transaction.
+     */
+    switchWorkspace(session: Session, workspaceId: string, via: SwitchVia = 'app'): Promise<void> {
+      return inWorkspace(workspaceId, async (store) => {
+        const member = await store.findMember(workspaceId, session.userId);
+        if (member?.status !== 'active') throw new ForbiddenError();
+        await store.setActiveWorkspace(session.userId, workspaceId);
+        await store.audit(workspaceId, session.userId, {
+          action: 'workspace.switched',
+          subject: { type: 'workspace', id: workspaceId },
+          after: { via },
+        });
+      });
     },
   };
 }

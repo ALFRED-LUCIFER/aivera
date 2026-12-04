@@ -1,3 +1,4 @@
+import { accountOutboxTable } from '@credalent/db/outbox';
 import { candidateAccountPolicy } from '@credalent/db/tenant-policy';
 import { sql } from 'drizzle-orm';
 import { check, foreignKey, index, pgSchema, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
@@ -104,3 +105,6 @@ export const workspaceLink = candidateAccounts
     ],
   )
   .enableRLS();
+
+// Events written in the same transaction as the change; the relay sends them to Service Bus (AIV-P0-014).
+export const outbox = accountOutboxTable(candidateAccounts);

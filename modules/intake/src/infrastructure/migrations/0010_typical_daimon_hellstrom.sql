@@ -1,0 +1,1 @@
+ALTER TABLE "intake"."application_source" ADD COLUMN "cv_hash" text;

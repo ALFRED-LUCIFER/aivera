@@ -1,10 +1,13 @@
 // The only public surface of @credalent/assessment (ADR-002). It imports nothing from billing or portfolio (AGENTS.md 1.8,
 // rule `paying-never-changes-ranking`) nor from candidate-accounts (rule `recruiter-side-no-candidate-accounts`).
-import type { WorkspaceContext } from '@credalent/workspaces';
-import type { AssessCandidateInput, JobRanking, StoredAssessment } from '../application/assessment.ts';
+import type { InWorkspace, WorkspaceContext } from '@credalent/workspaces';
+import type { AssessCandidateInput, JobEvidence, JobRanking, StoredAssessment } from '../application/assessment.ts';
 import type { RankingExplanation } from '../application/explain.ts';
+import type { FirstPassView, JobFirstPasses } from '../application/firstPass.ts';
 import type { SuggestQuestionsResult, SuggestedQuestions } from '../application/questions.ts';
 import type { Tradeoffs } from '../application/tradeoffs.ts';
+import type { FeedbackInput, ReasonCode, Verdict } from '../domain/feedback.ts';
+import type { Outcome } from '../domain/outcome.ts';
 import type { HistoryStep } from '../domain/history.ts';
 import type { ApplyScoreChangeInput, ScoreChangeInput, ScoreChangePreview } from '../application/scoreChange.ts';
 
@@ -29,14 +32,54 @@ export type {
   RubricCompetency,
   RubricInput,
 } from '../domain/assess.ts';
-export type { AssessCandidateInput, JobRanking, RankingRow, StoredAssessment } from '../application/assessment.ts';
+export type {
+  AssessCandidateInput,
+  JobEvidence,
+  JobRanking,
+  RankingRow,
+  StoredAssessment,
+} from '../application/assessment.ts';
 export type { RankingExplanation } from '../application/explain.ts';
+export type { FirstPass, FirstPassView, JobFirstPasses } from '../application/firstPass.ts';
+export { NEXT_STEPS, worthYourTime } from '../domain/firstPass.ts';
+export type { MustHave, NextStep, RestsOn } from '../domain/firstPass.ts';
+export type { ClaimsBand } from '../domain/claimsBand.ts';
 export type { HistoryStep } from '../domain/history.ts';
 export type { CitedLead, ExplanationCitation, ExplanationStatement } from '../domain/explain.ts';
 export type { SuggestQuestionsResult, SuggestedQuestions } from '../application/questions.ts';
 export type { QuestionCitation, SuggestedGap, SuggestedQuestion } from '../domain/questions.ts';
+export type { GuideDraft, GuideGap } from '../application/guide.ts';
 export type { Tradeoffs } from '../application/tradeoffs.ts';
 export { MAX_COMPARED } from '../domain/tradeoffs.ts';
+export { proposalSubjectId, questionSubjectId, REASON_CODES, SUBJECT_KINDS, VERDICTS } from '../domain/feedback.ts';
+export type { FeedbackInput, ReasonCode, SubjectKind, Verdict } from '../domain/feedback.ts';
+export type { Outcome } from '../domain/outcome.ts';
+
+/**
+ * One workspace's AI quality signals (AIV-P1-127): how many verdicts per prompt version, deployment, verdict and reason
+ * code (`templateVersion` and `deployment` null for the rank line, which no model writes), and how many interview
+ * ratings confirmed, contradicted or added to the evidence before them. Counts only.
+ */
+export type QualityCounts = {
+  feedback: {
+    templateVersion: string | null;
+    deployment: string | null;
+    verdict: Verdict;
+    reasonCode: ReasonCode | null;
+    count: number;
+  }[];
+  outcomes: { outcome: Outcome; count: number }[];
+};
+
+/**
+ * The operator console's read of AI quality signals (AIV-P1-127, ADR-012), for `/ops` only: each call runs inside
+ * withWorkspace(<that workspace>) as the app role, never across workspaces at once. Callers check the platformOperator
+ * policy first.
+ */
+export interface QualitySignals {
+  /** The workspace's verdicts given or changed, and interview outcomes recorded, at or after `since`. */
+  countsFor(workspaceId: string, since: Date): Promise<QualityCounts>;
+}
 
 /**
  * Every call takes the request context from `WorkspacesContract.withWorkspace` and runs in its scoped transaction, so
@@ -74,6 +117,32 @@ export interface AssessmentContract {
    * only; a job the context cannot see throws `ForbiddenError`.
    */
   listRanking(ctx: WorkspaceContext, jobId: string): Promise<JobRanking>;
+  /**
+   * The application's first pass (AIV-P1-020), as the worker stored it on the candidate's newest result on the job's
+   * approved rubric version: how many of the job's must-haves (its mandatory competencies, heaviest first, at most 3)
+   * Medium or Strong inspectable work backs (a claim counts zero, Supporting never backs one), each must-have's items,
+   * the suggested next step, and "What it rests on" (the model's line citing evidence items by id with their exact
+   * quotes, `cv_only` for "CV only. Every must-have rests on a claim.", or null for "Summary not available yet").
+   * `awaiting_rubric` until a rubric version is approved ("Waiting for rubric approval"), `pending` until the worker
+   * ran. Writes nothing; it rejects, advances and contacts nobody (AGENTS.md 1.5). `candidate.view` on the job, as
+   * `getLatestAssessment`; a job the context cannot see throws `ForbiddenError`.
+   */
+  getFirstPass(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<FirstPassView>;
+  /**
+   * The job's evidence by competency (AIV-P1-105): `listRanking`'s rows in its order, each with one strength word per
+   * competency of the candidate's result on the approved version (`cellStrength`): the strongest cited item resting on
+   * inspectable work, `claim` when only claims or work awaiting its authorship check are cited (it counts zero,
+   * AGENTS.md 1.6), null when nothing is cited. `awaiting_rubric` until a version is approved. `evidence.matrix` on the
+   * job: admins and recruiters, hiring owners on a granted job; interviewers and a job the context cannot see throw
+   * `ForbiddenError`. Writes nothing.
+   */
+  evidenceByCompetency(ctx: WorkspaceContext, jobId: string): Promise<JobEvidence>;
+  /**
+   * `getFirstPass` for every candidate of the job with a first pass on its approved rubric version, for the Inbox
+   * (AIV-P1-021): `awaiting_rubric` until one is approved. A candidate the worker has not reached is not listed. Writes
+   * nothing. `candidate.view` on the job; a job the context cannot see throws `ForbiddenError`.
+   */
+  listFirstPasses(ctx: WorkspaceContext, jobId: string): Promise<JobFirstPasses>;
   /**
    * How many candidates `listRanking` lists for each job (AIV-P1-099): the candidates with a result on the job's approved
    * rubric version who still apply to it (a person merged into another leaves with their application, AIV-P1-018), 0
@@ -137,10 +206,12 @@ export interface AssessmentContract {
    * same snapshot returns the stored set and calls no model; `no_gaps` calls none either. `budget_exceeded` when the
    * workspace's daily AI budget is spent (no request made), `failed` when the model is unavailable or its answer is
    * rejected twice; neither stores anything. Null as `getSuggestedQuestions`. Guidance for a person: it changes no
-   * score, stage or rank, and is not audited (AGENTS.md 1.5). `candidate.view` on the job.
+   * score, stage or rank, and is not audited (AGENTS.md 1.5). `candidate.view` on the job, checked in the read step and
+   * again in the store step: each runs in its own `inWorkspace` transaction, and the model is asked between them with
+   * none open (AIV-P1-169).
    */
   suggestInterviewQuestions(
-    ctx: WorkspaceContext,
+    inWorkspace: InWorkspace,
     candidateId: string,
     jobId: string,
   ): Promise<SuggestQuestionsResult | null>;
@@ -155,4 +226,14 @@ export interface AssessmentContract {
    * ranks, rejects, advances and contacts nobody (AGENTS.md 1.5). `candidate.view` on the job for every candidate.
    */
   compareTradeoffs(ctx: WorkspaceContext, jobId: string, candidateIds: readonly string[]): Promise<Tradeoffs | null>;
+  /**
+   * A member's verdict on one AI output (AIV-P1-126): the rank line or ranking explanation of a snapshot, one suggested
+   * question (`questionSubjectId`) or one meeting-summary proposal (`proposalSubjectId`), as helpful, not helpful or
+   * corrected; the last two always with a reason code, "helpful" never. One row per member and subject (a second verdict
+   * replaces the first) with the subject's prompt version and deployment, and an `ai_feedback.recorded` audit entry
+   * each time, last. Changes no score, rank, stage, explanation or question. `ai_feedback.record` on the subject's job:
+   * admins and recruiters, hiring owners granted the job. Throws `ForbiddenError`, recording nothing, for anyone else
+   * or a subject the workspace does not have; a zod error for a malformed input.
+   */
+  recordAiFeedback(ctx: WorkspaceContext, input: FeedbackInput): Promise<{ feedbackId: string }>;
 }

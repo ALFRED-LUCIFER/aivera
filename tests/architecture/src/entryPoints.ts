@@ -8,18 +8,24 @@ import { walk, type Violation } from './rules.ts';
 // - the export is the call result of a wrapper: `workspaceAction(...)`, `publicEntry('<reason>', handler)` or, for an
 //   action that needs only the signed-in session because there is no workspace yet, `sessionEntry('<reason>', handler)`;
 // - the exported function calls a policy guard itself, directly or through a function of the same file: the workspace
-//   context (`inActiveWorkspace`), the operator policy (`platformOperator`), or a same-file binding that holds
+//   context (`inActiveWorkspace`, or `workspaceSteps` for a use case that asks a model between transactions), the operator policy (`platformOperator`), or a same-file binding that holds
 //   workspaceAction (`const add = workspaceAction(...)`; publicEntry and sessionEntry are labels, not guards).
+// The MCP endpoint (AIV-P1-226) is `mcpEndpoint([...tools])`, the bearer-token guard, and every export of an MCP tools
+// file (`features/mcp/services/`) is a tool that must be `mcpTool(...)`, which authorises as workspaceAction does, or
+// `mcpSessionTool(...)`, keyed on the token's user as sessionEntry is (AIV-P1-229), and nothing else.
 // A worker consumer is the `.handle` of a `createConsumer(...)` (each handler runs in its envelope's workspace
 // transaction) or `systemConsumer('<reason>', handler)`.
 // shortcut: by name, without the type checker, and a guard call anywhere in the body counts (not proven to run on every
 // path); code review checks the guard is the right one, as the ticket says.
-const WRAPPERS = new Set(['workspaceAction']);
+const WRAPPERS = new Set(['workspaceAction', 'mcpTool', 'mcpEndpoint']);
 const REASONED = { web: new Set(['publicEntry', 'sessionEntry']), worker: new Set(['systemConsumer']) };
-const GUARDS = new Set(['inActiveWorkspace', 'platformOperator']);
+const GUARDS = new Set(['inActiveWorkspace', 'workspaceSteps', 'platformOperator']);
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 // Every extension Next.js serves a route from (the default pageExtensions, plus dev.tsx in dev, next.config.ts).
 const ROUTE = /[/\\]src[/\\]app[/\\](?:.+[/\\])?route\.(?:dev\.)?[cm]?[jt]sx?$/;
+// Every export of an MCP tools file is a tool the endpoint can serve.
+const MCP_TOOLS = /[/\\]src[/\\]features[/\\]mcp[/\\]services[/\\]/;
+const MCP_TOOL_WRAPPERS = new Set(['mcpTool', 'mcpSessionTool']);
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const TEST = /\.test\.[cm]?[jt]sx?$/;
 // The worker's one Service Bus adapter: anything else receiving messages is a consumer this check cannot see.
@@ -64,7 +70,8 @@ function calls(node: ts.Node, names: Set<string>): boolean {
 }
 
 /**
- * The policy guards, this file's top-level bindings that hold `workspaceAction(...)` (the only wrapper that authorises),
+ * The policy guards, this file's top-level bindings that hold a wrapper that authorises (`workspaceAction`, `mcpTool`,
+ * `mcpEndpoint`),
  * and its top-level functions that call either, until no more are found.
  */
 function guardsOf(file: ts.SourceFile): Set<string> {
@@ -106,7 +113,7 @@ function problem(value: ts.Node | undefined, guards: Set<string>, reasoned: Set<
 
 function webViolations(rel: string, file: ts.SourceFile, route: boolean): Violation[] {
   const found: Violation[] = [];
-  if (!route && !useServer(file.statements)) {
+  if (!route && !MCP_TOOLS.test(rel) && !useServer(file.statements)) {
     // An inline `'use server'` closure in a component is an entry point no export shows: refused, so actions live in a
     // services file this check reads.
     const visit = (node: ts.Node) => {
@@ -129,9 +136,14 @@ function webViolations(rel: string, file: ts.SourceFile, route: boolean): Violat
     return found;
   }
   const guards = guardsOf(file);
+  const mcp = MCP_TOOLS.test(rel);
   const check = (name: string, value: ts.Node | undefined) => {
     if (route && !HTTP_METHODS.has(name)) return;
-    const detail = problem(value, guards, REASONED.web);
+    const detail = mcp
+      ? value && MCP_TOOL_WRAPPERS.has(callee(value) ?? '')
+        ? null
+        : 'is not an MCP tool: declare it with mcpTool or mcpSessionTool (AGENTS.md 1.3)'
+      : problem(value, guards, REASONED.web);
     if (detail) found.push(violation(rel, name, detail));
   };
   for (const statement of file.statements) {
@@ -157,6 +169,8 @@ function webViolations(rel: string, file: ts.SourceFile, route: boolean): Violat
 function workerViolations(rel: string, file: ts.SourceFile): Violation[] {
   const consumers = new Set<string>();
   const subscribed: ts.Expression[] = [];
+  // A one-off job the owner runs (AIV-P1-182) is a system consumer with no subscription: its reason is checked too.
+  const declared: ts.CallExpression[] = [];
   const found: Violation[] = [];
   const visit = (node: ts.Node) => {
     if (
@@ -168,6 +182,7 @@ function workerViolations(rel: string, file: ts.SourceFile): Violation[] {
       consumers.add(node.name.text);
     if (ts.isCallExpression(node) && callee(node) === 'subscribe' && node.arguments[1])
       subscribed.push(node.arguments[1]);
+    else if (ts.isCallExpression(node) && callee(node) === 'systemConsumer') declared.push(node);
     // Straight on the SDK (`receiver.subscribe`, `receiveMessages`, a `processMessage` handler): refused outside the adapter.
     const name =
       ts.isPropertyAccessExpression(node) ||
@@ -194,6 +209,10 @@ function workerViolations(rel: string, file: ts.SourceFile): Violation[] {
     const detail = reasoned ?? 'consumed outside createConsumer and systemConsumer (AGENTS.md 1.3)';
     found.push(violation(rel, handler.getText(file).split('\n')[0] ?? '', detail));
   }
+  for (const job of declared.filter((call) => !subscribed.includes(call))) {
+    const detail = problem(job, new Set(), REASONED.worker);
+    if (detail) found.push(violation(rel, job.getText(file).split('\n')[0] ?? '', detail));
+  }
   return found;
 }
 
@@ -211,7 +230,7 @@ export function findUndeclaredEntryPoints(root: string): Violation[] {
       if (!SOURCE.test(path) || TEST.test(path)) continue;
       const text = readFileSync(path, 'utf8');
       const route = ROUTE.test(path);
-      if (app === 'web' && !route && !text.includes('use server')) continue;
+      if (app === 'web' && !route && !MCP_TOOLS.test(path) && !text.includes('use server')) continue;
       const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
       found.push(...check(relative(root, path), file, route));
     }

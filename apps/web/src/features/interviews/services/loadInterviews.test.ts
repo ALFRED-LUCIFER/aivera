@@ -1,4 +1,4 @@
-import type { Interview } from '@credalent/interviews';
+import type { InterviewView } from '@credalent/interviews';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { countOngoingInterviews, loadInterviews } from './loadInterviews.ts';
 
@@ -20,26 +20,38 @@ vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: (fn: (c: typeof ctx) => Promise<unknown>) => fake.workspace(fn),
   getWorkspaces: () => ({ getMembership: fake.membership, listMembers: fake.members }),
 }));
-vi.mock('@/server/interviews', () => ({ getInterviews: () => ({ listInterviews: fake.list }) }));
+vi.mock('@/server/interviews', () => ({
+  getInterviews: () => ({
+    listInterviews: fake.list,
+    guideStatuses: async () => new Map(),
+    // AIV-P2-096: every job plans two rounds, the second named.
+    getRoundPlan: async () => ({ rounds: [{ name: null }, { name: 'Technical' }], source: 'job' }),
+  }),
+}));
 vi.mock('@/server/intake', () => ({ getIntake: () => ({ listApplicationsForJob: fake.applicants }) }));
 vi.mock('@/server/jobs', () => ({
   getApprovedRubricReads: () => ({ approvedRubric: fake.rubric }),
   getJobs: () => ({ getJob: fake.job }),
 }));
 vi.mock('@/server/auth', () => ({ getIdentity: () => ({ getUser: fake.user }) }));
+vi.mock('@/server/notifications', () => ({ outboundOn: () => true }));
 
-const interview = (over: Partial<Interview>): Interview => ({
+const interview = (over: Partial<InterviewView>): InterviewView => ({
   id: 'i1',
   workspaceId: 'w1',
   applicationId: 'a-daniel',
   jobId: 'j-ai',
   candidateId: 'p-daniel',
-  round: 'structured_screen',
+  round: 1,
+  roundName: null,
+  roundFormat: null,
   interviewerUserId: ME,
   scheduledAt: null,
   status: 'to_schedule',
   rubricVersionId: 'v2',
   competencyIds: ['c1', 'c2'],
+  meetingUrl: null,
+  meetingTool: null,
   createdBy: ME,
   createdAt: new Date('2026-11-14T08:00:00Z'),
   ...over,
@@ -121,7 +133,8 @@ describe('loadInterviews', () => {
         id: 'i1',
         candidate: 'Daniel Novak',
         job: 'Senior AI Engineer',
-        round: 'structured_screen',
+        round: 1,
+        roundName: null,
         interviewer: null,
         interviewerUserId: ME,
         scheduledAt: '2026-11-18T10:00:00.000Z',
@@ -129,12 +142,19 @@ describe('loadInterviews', () => {
         status: 'in_progress',
         dueDays: null,
         competencies: ['Retrieval and evaluation', 'Cost and reliability'],
+        applicationId: 'a-daniel',
+        jobId: 'j-ai',
+        nextRound: null,
+        guide: null,
+        meetingUrl: null,
+        meetingTool: null,
       },
       {
         id: 'i2',
         candidate: null,
         job: 'Senior AI Engineer',
-        round: 'structured_screen',
+        round: 1,
+        roundName: null,
         interviewer: 'CPO, Payments',
         interviewerUserId: CPO,
         scheduledAt: '2026-11-16T07:00:00.000Z',
@@ -142,6 +162,12 @@ describe('loadInterviews', () => {
         status: 'scorecard_due',
         dueDays: 2,
         competencies: [],
+        applicationId: 'a-anjali',
+        jobId: 'j-ai',
+        nextRound: null,
+        guide: null,
+        meetingUrl: null,
+        meetingTool: null,
       },
     ]);
     expect(data).toMatchObject({ completed: [], people: 0, jobs: 0 });

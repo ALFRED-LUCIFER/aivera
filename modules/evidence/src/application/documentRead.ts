@@ -5,7 +5,7 @@ import { hiddenText, mergeNotes, pageSpan, type CvLayout, type SourceNote } from
 import { DOCUMENT_PURPOSES, documentItems, isDocument, type DocumentReadStatus } from '../domain/document.ts';
 import { checkSource, type EvidenceItem, type EvidenceSource } from '../domain/evidence.ts';
 import { fingerprintText } from '../domain/fingerprint.ts';
-import { DocumentUnreadable, type CvParseStore, type ParsePorts } from './cvParse.ts';
+import { DocumentUnreadable, parseOutcome, type CvParseStore, type ParsePorts } from './cvParse.ts';
 import { flagCrossApplicantCopies, type Ports } from './evidence.ts';
 
 export type DocumentRead = { workspaceId: string; sourceId: string; candidateId: string; status: DocumentReadStatus };
@@ -43,39 +43,49 @@ export type DocumentPorts = Pick<Ports, 'storeFor' | 'authorize' | 'newId' | 'no
   publishReadRequested(tx: Tx, source: EvidenceSource): Promise<void>;
 };
 
+/**
+ * Stores a pending source for the file and asks the worker to read it (`evidence.document.read`): a `document` by
+ * default, or `portal_submission` for a file the candidate sent on the portal (AIV-P1-042).
+ */
+// shortcut: the file is not checked to belong to the candidate (files carry no owner link); the caller (the portal,
+// AIV-P1-041 and AIV-P1-042) must pass only the candidate's own upload ids.
+export async function queueDocumentRead(
+  p: Pick<DocumentPorts, 'storeFor' | 'documentStoreFor' | 'publishReadRequested' | 'newId' | 'now'>,
+  tx: Tx,
+  workspaceId: string,
+  input: RequestDocumentReadInput & { kind?: 'document' | 'portal_submission' },
+): Promise<{ sourceId: string }> {
+  const at = p.now();
+  const source: EvidenceSource = {
+    id: p.newId(),
+    workspaceId,
+    candidateId: input.candidateId,
+    kind: input.kind ?? 'document',
+    label: input.label.trim(),
+    url: null,
+    blobFileId: input.fileId,
+    capturedAt: at,
+    checkedAt: null,
+    checkMethod: null,
+    synthetic: input.synthetic,
+    createdAt: at,
+    textFingerprint: null,
+  };
+  checkSource(source);
+  await p.storeFor(tx).insert(source, [], []);
+  await p
+    .documentStoreFor(tx)
+    .insert({ workspaceId, sourceId: source.id, candidateId: input.candidateId, status: 'pending' });
+  await p.publishReadRequested(tx, source);
+  return { sourceId: source.id };
+}
+
 export function documentReadUseCases(p: DocumentPorts) {
   return {
     /** Stores a pending `document` source for the file and asks the worker to read it (`evidence.document.read`). */
-    // shortcut: the file is not checked to belong to the candidate (files carry no owner link); the caller (the portal,
-    // AIV-P1-041 and AIV-P1-042) must pass only the candidate's own upload ids.
     async requestDocumentRead(ctx: WorkspaceContext, input: RequestDocumentReadInput): Promise<{ sourceId: string }> {
       await p.authorize(ctx, 'candidate.create');
-      const at = p.now();
-      const source: EvidenceSource = {
-        id: p.newId(),
-        workspaceId: ctx.workspaceId,
-        candidateId: input.candidateId,
-        kind: 'document',
-        label: input.label.trim(),
-        url: null,
-        blobFileId: input.fileId,
-        capturedAt: at,
-        checkedAt: null,
-        checkMethod: null,
-        synthetic: input.synthetic,
-        createdAt: at,
-        textFingerprint: null,
-      };
-      checkSource(source);
-      await p.storeFor(ctx.tx).insert(source, [], []);
-      await p.documentStoreFor(ctx.tx).insert({
-        workspaceId: ctx.workspaceId,
-        sourceId: source.id,
-        candidateId: input.candidateId,
-        status: 'pending',
-      });
-      await p.publishReadRequested(ctx.tx, source);
-      return { sourceId: source.id };
+      return queueDocumentRead(p, ctx.tx, ctx.workspaceId, input);
     },
 
     async getDocumentRead(ctx: WorkspaceContext, sourceId: string): Promise<DocumentReadView | null> {
@@ -120,8 +130,10 @@ export async function readDocument(
   // SAFETY: bytes only once the files module settled the file clean; a file in quarantine or infected is never read.
   const file = await ports.readCleanFile(tx, workspaceId, fileId);
   if (file === 'pending') return null;
-  const end = async (status: 'unreadable') =>
-    (await store.finish(workspaceId, sourceId, status)) ? { status, notes: 0 } : null;
+  const end = async (status: 'unreadable') => {
+    parseOutcome('unreadable');
+    return (await store.finish(workspaceId, sourceId, status)) ? { status, notes: 0 } : null;
+  };
   // Infected, rejected or missing, even when FileRejected.v1 ran before this read was requested.
   if (file === 'rejected') return end('unreadable');
 
@@ -135,6 +147,7 @@ export async function readDocument(
   }
   if (!layout.content.trim()) return end('unreadable');
   if (!(await store.finish(workspaceId, sourceId, 'read'))) return null;
+  parseOutcome('ok');
 
   const flagged = mergeNotes(detectUnusualContent(layout.content), hiddenText(layout));
   const createdAt = ports.now();

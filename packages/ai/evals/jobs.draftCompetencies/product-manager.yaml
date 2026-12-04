@@ -19,13 +19,13 @@ expected:
       - Payments domain
       - Working under regulation
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: cf55c5676709
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: ae2a0e30accc
   output:
     competencies:
       - name: Product Discovery with Merchants
-        evidenceExpected: Led discovery sessions with merchants to identify needs and define product features for payments solutions.
-        weight: 40
+        evidenceExpected: Led product discovery sessions with merchants to identify needs and define product features to build next.
+        weight: 50
         level: 4
         type: mandatory
         citations:
@@ -34,8 +34,8 @@ recorded:
             start: 0
             end: 68
         claim: false
-      - name: Outcome Metrics Definition and Reporting
-        evidenceExpected: Defined key outcome metrics for payment products and regularly reported progress and results to stakeholders.
+      - name: Setting and Reporting Outcome Metrics
+        evidenceExpected: Defined outcome metrics for product success and regularly reported progress against these metrics to stakeholders.
         weight: 30
         level: 4
         type: mandatory
@@ -46,8 +46,8 @@ recorded:
             end: 117
         claim: false
       - name: Cross-functional Collaboration with Engineering and Design
-        evidenceExpected: Collaborated daily with engineering and design teams to deliver payment product features and improvements.
-        weight: 30
+        evidenceExpected: Worked daily with engineering and design teams to align product development and design efforts with business goals.
+        weight: 20
         level: 4
         type: mandatory
         citations:
@@ -60,15 +60,11 @@ recorded:
     reason: null
     suggestions:
       - name: Payments Industry Knowledge
-        evidenceExpected:
-          Demonstrated understanding of payments industry trends, regulations, and competitive landscape through
-          product decisions and strategy.
-        weight: 20
-        level: 4
+        evidenceExpected: Demonstrated understanding of payments industry trends, regulations, and technologies through product decisions and strategy.
+        weight: 40
+        level: 3
         type: desirable
-        why:
-          The job title implies expertise in payments, but the description does not explicitly mention payments industry
-          knowledge.
+        why: The job title implies a focus on payments, but the description does not mention payments-specific knowledge or experience.
         citations:
           - sourceId: S1
             quote: You will run discovery with merchants and decide what we build next.
@@ -76,13 +72,11 @@ recorded:
             end: 68
         claim: false
       - name: Data Analysis and Interpretation
-        evidenceExpected: Analyzed product data to inform decisions and optimize payment product outcomes.
-        weight: 20
-        level: 4
+        evidenceExpected: Analyzed product data to inform decisions and optimize product outcomes beyond setting and reporting metrics.
+        weight: 30
+        level: 3
         type: desirable
-        why:
-          The description mentions setting and reporting outcome metrics, implying data analysis skills are needed but does
-          not explicitly state it.
+        why: The description mentions setting and reporting outcome metrics but does not explicitly state data analysis skills, which are typically needed to interpret these metrics effectively.
         citations:
           - sourceId: S1
             quote: You set outcome metrics and report against them.
@@ -91,7 +85,7 @@ recorded:
         claim: false
   matches:
     Discovery to decision: Product Discovery with Merchants
-    Outcomes with metrics: Outcome Metrics Definition and Reporting
+    Outcomes with metrics: Setting and Reporting Outcome Metrics
     Working with engineering and design: Cross-functional Collaboration with Engineering and Design
   suggestions:
     judge: evals.suggestion@2

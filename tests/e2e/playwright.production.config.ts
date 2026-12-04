@@ -31,6 +31,8 @@ export default defineConfig({
       AUTH_ENTRA_CANDIDATE_CLIENT_ID: 'credalent-e2e-candidate',
       AUTH_ENTRA_CANDIDATE_CLIENT_SECRET: 'e2e-only',
       AUTH_URL: `http://localhost:${port}`,
+      // The production policy is checked on the candidate pages too (AIV-P2-094 closes them by default).
+      PILOT_MODE: 'off',
     },
   },
 });

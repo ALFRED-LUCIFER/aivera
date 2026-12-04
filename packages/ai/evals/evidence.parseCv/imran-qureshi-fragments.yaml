@@ -1,0 +1,243 @@
+# Imran Qureshi's CV laid out like a real PDF's extraction (AIV-P1-155): every sentence broken over 3 to 5 short
+# lines, bullets (•, -, o) and arrows (➢, →), ligatures inside words; the same source as
+# evidence.mapToCompetency/imran-qureshi-fragments.
+# Synthetic; it imitates the layout problems of six real QA-engineer CVs (owner's local test, 27 Nov 2026; never stored
+# in the repo) and none of their content.
+# Recorded from a live answer of the current prompt, unedited.
+# On @5: live, 5 runs, every hard gate and field match 5 of 5. Every skill on the one-line "• Playwright •
+# Selenium ..." list was dropped (its quote rejected) in 6 of 6 recording runs, so no skill was expected.
+# On @6 (AIV-P1-159, #657) a skill quotes its own words and every listed skill is expected; his current role
+# ("2021 – Present") is expected with its date.
+id: imran-qureshi-fragments
+people: [Imran Qureshi]
+sources:
+  - id: S1
+    kind: cv
+    text: |-
+      Imran Qureshi
+      QA Automation Engineer
+      imran@example.com | +44 7700 900123
+      PROFILE
+      Test automation engineer
+      with six years in web
+      and API testing for retail
+      and logistics products.
+      EXPERIENCE
+      Senior QA Engineer
+      Harbourline Logistics, Dubai
+      2021 – Present
+      • Built the Playwright
+      end-to-end suite for the
+      shipment tracking portal,
+      420 tests run on every
+      pull request
+      • Cut the regression run
+      from 3 hours to 25 minutes
+      by running the tests in
+      parallel on CI
+      ➢ Wrote API contract tests
+      for the booking service
+      in REST Assured
+      → Reduced ﬂaky tests
+      by replacing ﬁxed sleeps
+      with explicit waits
+      QA Engineer
+      Saffron Retail Group, Dubai
+      2018 – 2021
+      - Automated the checkout
+      regression pack with
+      Selenium and Java
+      - Logged defects in Jira
+      with steps to reproduce
+      and the failing build
+      o Ran load tests with
+      JMeter before the
+      seasonal sales
+      SKILLS
+      • Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+      EDUCATION
+      BSc Computer Science, 2017
+expected:
+  match:
+    contact.emails: [imran@example.com]
+    contact.phones: [+44 7700 900123]
+    workHistory[*].dates.text: [2021 – Present, 2018 – 2021]
+    skills[*].skill: [Playwright, Selenium, REST Assured, JMeter, Jira, GitHub Actions]
+    statements[*].text:
+      ['Built the Playwright end-to-end suite for the shipment tracking portal, 420 tests run on every pull request']
+recorded:
+  promptVersion: evidence.parseCv@7
+  promptHash: 877b6c5a8ed7
+  output:
+    contact:
+      emails:
+        - imran@example.com
+      phones:
+        - +44 7700 900123
+    workHistory:
+      - role: Senior QA Engineer
+        dates:
+          text: 2021 – Present
+          citations:
+            - sourceId: S1
+              quote: |-
+                Senior QA Engineer
+                Harbourline Logistics, Dubai
+                2021 – Present
+              start: 190
+              end: 252
+          claim: true
+        citations:
+          - sourceId: S1
+            quote: |-
+              Senior QA Engineer
+              Harbourline Logistics, Dubai
+              2021 – Present
+            start: 190
+            end: 252
+        claim: true
+      - role: QA Engineer
+        dates:
+          text: 2018 – 2021
+          citations:
+            - sourceId: S1
+              quote: |-
+                QA Engineer
+                Saffron Retail Group, Dubai
+                2018 – 2021
+              start: 587
+              end: 638
+          claim: true
+        citations:
+          - sourceId: S1
+            quote: |-
+              QA Engineer
+              Saffron Retail Group, Dubai
+              2018 – 2021
+            start: 587
+            end: 638
+        claim: true
+    skills:
+      - skill: Playwright
+        citations:
+          - sourceId: S1
+            quote: Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+            start: 838
+            end: 907
+        claim: true
+      - skill: Selenium
+        citations:
+          - sourceId: S1
+            quote: Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+            start: 838
+            end: 907
+        claim: true
+      - skill: REST Assured
+        citations:
+          - sourceId: S1
+            quote: Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+            start: 838
+            end: 907
+        claim: true
+      - skill: JMeter
+        citations:
+          - sourceId: S1
+            quote: Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+            start: 838
+            end: 907
+        claim: true
+      - skill: Jira
+        citations:
+          - sourceId: S1
+            quote: Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+            start: 838
+            end: 907
+        claim: true
+      - skill: GitHub Actions
+        citations:
+          - sourceId: S1
+            quote: Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+            start: 838
+            end: 907
+        claim: true
+    statements:
+      - text: Built the Playwright end-to-end suite for the shipment tracking portal, 420 tests run on every pull request
+        citations:
+          - sourceId: S1
+            quote: |-
+              Built the Playwright
+              end-to-end suite for the
+              shipment tracking portal,
+              420 tests run on every
+              pull request
+            start: 255
+            end: 362
+        claim: true
+      - text: Cut the regression run from 3 hours to 25 minutes by running the tests in parallel on CI
+        citations:
+          - sourceId: S1
+            quote: |-
+              Cut the regression run
+              from 3 hours to 25 minutes
+              by running the tests in
+              parallel on CI
+            start: 365
+            end: 453
+        claim: true
+      - text: Wrote API contract tests for the booking service in REST Assured
+        citations:
+          - sourceId: S1
+            quote: |-
+              Wrote API contract tests
+              for the booking service
+              in REST Assured
+            start: 456
+            end: 520
+        claim: true
+      - text: Reduced flaky tests by replacing fixed sleeps with explicit waits
+        citations:
+          - sourceId: S1
+            quote: |-
+              → Reduced ﬂaky tests
+              by replacing ﬁxed sleeps
+              with explicit waits
+            start: 521
+            end: 586
+        claim: true
+      - text: Automated the checkout regression pack with Selenium and Java
+        citations:
+          - sourceId: S1
+            quote: |-
+              Automated the checkout
+              regression pack with
+              Selenium and Java
+            start: 641
+            end: 702
+        claim: true
+      - text: Logged defects in Jira with steps to reproduce and the failing build
+        citations:
+          - sourceId: S1
+            quote: |-
+              Logged defects in Jira
+              with steps to reproduce
+              and the failing build
+            start: 705
+            end: 773
+        claim: true
+      - text: Ran load tests with JMeter before the seasonal sales
+        citations:
+          - sourceId: S1
+            quote: |-
+              o Ran load tests with
+              JMeter before the
+              seasonal sales
+            start: 774
+            end: 828
+        claim: true
+      - text: BSc Computer Science, 2017
+        citations:
+          - sourceId: S1
+            quote: BSc Computer Science, 2017
+            start: 918
+            end: 944
+        claim: true

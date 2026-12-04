@@ -14,6 +14,8 @@ export const FORBIDDEN_MODULE_IMPORTS: Record<string, string[]> = {
   interviews: ['billing', 'portfolio', 'ops'],
   // A hiring decision never depends on what a candidate pays for (AIV-P2-009).
   decisions: ['billing', 'portfolio', 'ops'],
+  // The assistant reads rankings and proposes stage moves (AIV-P2-028): what a candidate pays for never reaches it.
+  assistant: ['billing', 'portfolio', 'ops'],
 };
 
 /** Recruiter-side modules never import candidate-accounts, so none can tell a recruiter is also a candidate (ADR-009). */
@@ -26,6 +28,8 @@ export const RECRUITER_SIDE_MODULES = new Set([
   'assessment',
   'interviews',
   'decisions',
+  'assistant',
+  'insights',
   'pool',
 ]);
 
@@ -43,7 +47,25 @@ const CANDIDATE_DATA_READERS =
   /[/\\]src[/\\](?:app[/\\]\(candidate\)[/\\]|features[/\\]candidate-[^/\\]+[/\\]|server[/\\]candidate[^/\\]*$|app[/\\]api[/\\]candidate-auth[/\\]|proxy\.ts$|instrumentation\.ts$)/;
 // AIV-P3-002: the public API reaches the jobs contract and the public reads, nothing else of the app or the modules.
 const PUBLIC_API = /[/\\]src[/\\]app[/\\]api[/\\]public[/\\]/;
-const PUBLIC_API_ALLOWED = new Set(['@credalent/jobs', '@/server/publicJobs', '@/server/publicEntry']);
+const PUBLIC_API_ALLOWED = new Set([
+  '@credalent/jobs',
+  '@/server/publicJobs',
+  '@/server/publicEntry',
+  '@/server/flags',
+]);
+// AIV-P2-094: the candidate site, its Auth.js endpoints, the public API and the candidate server actions answer 404
+// while the recruiter pilot runs; each exported entry point calls candidateSite() (server/flags.ts).
+const CANDIDATE_ENTRY_AREA =
+  /[/\\]src[/\\](?:app[/\\](?:\(candidate\)|api[/\\]candidate-auth|api[/\\]public)[/\\]|features[/\\]candidate-[^/\\]+[/\\]services[/\\])/;
+// shortcut: a text check per export (a commented-out call or `export { x as GET }` slips past), like the ops rule; parse
+// the file if a candidate entry point is ever exported another way.
+const CANDIDATE_SITE_GUARD = /\bcandidateSite\(\);/;
+// Only the (candidate) layout's metadata returns the 404 title on `if (pilotMode())` instead: a throw there untitles the
+// page. Anywhere else that form could guard nothing, so it does not count.
+const CANDIDATE_LAYOUT = /[/\\]src[/\\]app[/\\]\(candidate\)[/\\]layout\.tsx$/;
+const CANDIDATE_LAYOUT_GUARD = /\bcandidateSite\(\);|\bif \(pilotMode\(\)\) return\b/;
+// Route handlers and the candidate actions are `export const X = publicEntry(…)`, so consts count as entry points too.
+const EXPORTED_ENTRY = /\bexport\s+(?:(?:default\s+)?(?:async\s+)?function|const)\b/;
 // AIV-P2-035 (ADR-012): the operator console's pages, layouts and route handlers, and its server action files.
 const OPS_AREA = /[/\\]src[/\\](?:app[/\\]\(ops\)|features[/\\]ops(?:-[^/\\]+)?)[/\\]/;
 // template and default render children like a layout; loading, error and not-found render no console data.
@@ -54,9 +76,9 @@ const PLATFORM_OPERATOR_POLICY = /\bawait platformOperator\(\)/;
 // ever exports an entry point that way.
 const EXPORTED_FUNCTION = /\bexport\s+(?:default\s+)?(?:async\s+)?function\b/;
 /** Every exported function of the file (each page, metadata, action or handler) awaits the policy; at least one. */
-const everyExportChecked = (text: string) => {
-  const exported = text.split(EXPORTED_FUNCTION).slice(1);
-  return exported.length > 0 && exported.every((body) => PLATFORM_OPERATOR_POLICY.test(body));
+const everyExportChecked = (text: string, policy = PLATFORM_OPERATOR_POLICY, entry = EXPORTED_FUNCTION) => {
+  const exported = text.split(entry).slice(1);
+  return exported.length > 0 && exported.every((body) => policy.test(body));
 };
 // AIV-P2-036 (ADR-012 point 6): console code (the /ops area, features/ops*, server/ops*, modules/ops) reads platform
 // metadata only through these modules' contracts, and never holds the pool; server/operator.ts wires the reads.
@@ -73,6 +95,11 @@ const SOURCE = /\.(?:ts|tsx|mts|js|mjs)$/;
 const OPERATOR_ONLY_CALL =
   /\.(?:changeStatus|pausePublicListings|setApprovalRequired|openDraft|publishDraft|discardDraft|saveDraftPack|saveDraftCompetency|saveDraftJobType|saveDraftHint|saveDraftRegion|retireDraftEntry|requestEval)\(/;
 const OPERATOR_SERVER = /[/\\]src[/\\]server[/\\]operator\.ts$/;
+// AIV-P3-008: the candidate site's workspace context runs as a fixed recruiter-role actor with no member, so only the
+// candidate site (its server wiring, features and pages) may get or build it.
+const CANDIDATE_SITE_CONTEXT = /\b(?:createCandidateSite|getCandidateSite)\b/;
+const CANDIDATE_SITE_CONTEXT_USERS =
+  /[/\\]src[/\\](?:server[/\\]apply\.ts$|app[/\\]\(candidate\)[/\\]|features[/\\]candidate-[^/\\]+[/\\])/;
 // AIV-P2-053 (ADR-012 point 8): the platform audit log is read only by console code (and server/operator.ts, which
 // wires the console's reads).
 const PLATFORM_AUDIT_READ = /\.listPlatformEntries\(/;
@@ -83,10 +110,21 @@ const JOB_OWNER_CALL = /\.setJobOwner\(/;
 const CODE_CATALOGUE =
   /\b(?:JOB_TYPES|JOB_TYPE_CATALOGUE|JOB_TYPE_CATALOGUE_VERSION|DOMAIN_KEYS|DOMAIN_PACK_CATALOGUE_VERSION|listDomainPacks|getDomainPack)\b/;
 // AIV-P2-060 (ADR-005 point 4): `app.user_id` opens member_own_read, a person's memberships in every workspace. A
-// tripwire, not the guarantee: resolveActiveWorkspace's own SQL refuses the setting while a workspace is open and clears
-// it after its read; this rule flags anyone else naming the setting or calling it outside composition.ts.
+// tripwire, not the guarantee: listOwnMemberships' own SQL refuses the setting while a workspace is open and clears it
+// after its read; this rule flags anyone else naming the setting, or calling it or resolveActiveWorkspace outside
+// composition.ts.
 const USER_SETTING = /app\.user_id/;
-const RESOLVE_CALL = /\bresolveActiveWorkspace\(/;
+// AIV-P1-208: team notes are not evidence. What scores (modules/assessment) and the AI package never import the candidates
+// contract that holds them; no file importing @credalent/ai calls a notes method (the worker's main wires both modules).
+const AI_IMPORT = /['"]@credalent\/ai(?:\/[^'"]*)?['"]/;
+const CANDIDATES_IMPORT = /['"]@credalent\/candidates(?:\/[^'"]*)?['"]/;
+const NOTES_CALL = /\.(?:listNotes|addNote|deleteNote)\(/;
+const RESOLVE_CALL = /\b(?:resolveActiveWorkspace|listOwnMemberships)\(/;
+// AIV-P1-126: AI feedback never feeds a score or rank. In the assessment module (which owns the ranking and every
+// assessment event) only its schema, its feedback files and the operators' quality read (AIV-P1-127) name the table; no other module can read
+// another's tables (tables-boundary).
+const AI_FEEDBACK = /\baiFeedback\b|assessment"?\."?ai_feedback\b/;
+const FEEDBACK_FILE = /[/\\]src[/\\](?:infrastructure[/\\](?:schema|feedback|quality)|application[/\\]feedback)\.ts$/;
 const WORKSPACES_FILE = (file: string, name: string) =>
   new RegExp(`modules[/\\\\]workspaces[/\\\\]src[/\\\\]${name.replace('/', '[/\\\\]')}\\.ts$`).test(file);
 const SKIP = new Set(['node_modules', '.next', 'dist', 'coverage', '.turbo', 'fixtures', '.venv']);
@@ -160,6 +198,37 @@ export function findViolations(root: string): Violation[] {
           });
       }
 
+      if (kind === 'apps' && CANDIDATE_ENTRY_AREA.test(file) && !/\.test\.tsx?$/.test(file)) {
+        const text = readFileSync(file, 'utf8');
+        if (
+          (ROUTE_FILE.test(file) || USE_SERVER.test(text)) &&
+          !everyExportChecked(
+            text,
+            CANDIDATE_LAYOUT.test(file) ? CANDIDATE_LAYOUT_GUARD : CANDIDATE_SITE_GUARD,
+            EXPORTED_ENTRY,
+          )
+        )
+          violations.push({
+            rule: 'candidate-site-closed-in-pilot',
+            file: rel,
+            detail:
+              'every exported candidate-site page, layout, metadata, route handler and server action calls candidateSite() (AIV-P2-094)',
+          });
+      }
+
+      if (
+        kind === 'apps' &&
+        !CANDIDATE_SITE_CONTEXT_USERS.test(file) &&
+        !/\.test\.tsx?$/.test(file) &&
+        CANDIDATE_SITE_CONTEXT.test(readFileSync(file, 'utf8'))
+      )
+        violations.push({
+          rule: 'candidate-site-context-only',
+          file: rel,
+          detail:
+            'createCandidateSite and getCandidateSite (a recruiter-role context with no member) are used only by the candidate site (AIV-P3-008)',
+        });
+
       if (
         kind === 'apps' &&
         !OPERATOR_SERVER.test(file) &&
@@ -209,7 +278,25 @@ export function findViolations(root: string): Violation[] {
             rule: 'own-membership-read',
             file: rel,
             detail:
-              'app.user_id is set only by resolveActiveWorkspace, which only composition.ts calls, in its own transaction (ADR-005 point 4)',
+              'app.user_id is set only by listOwnMemberships, which (with resolveActiveWorkspace) only composition.ts calls, in its own transaction (ADR-005 point 4)',
+          });
+        if (unit === 'modules/assessment' && !FEEDBACK_FILE.test(file) && AI_FEEDBACK.test(text))
+          violations.push({
+            rule: 'feedback-not-ranking',
+            file: rel,
+            detail:
+              'only the feedback files and the quality read of the assessment module read AI feedback; nothing that scores or ranks does (AIV-P1-126)',
+          });
+        if (
+          ((unit === 'modules/assessment' || unit === 'packages/ai') &&
+            (CANDIDATES_IMPORT.test(text) || NOTES_CALL.test(text))) ||
+          (AI_IMPORT.test(text) && NOTES_CALL.test(text))
+        )
+          violations.push({
+            rule: 'notes-not-evidence',
+            file: rel,
+            detail:
+              'the assessment module and AI callers never import the candidates contract or read team notes (AIV-P1-208)',
           });
       }
 

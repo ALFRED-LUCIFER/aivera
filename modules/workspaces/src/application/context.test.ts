@@ -29,7 +29,7 @@ const useCases = (member: Member | null = null, status: WorkspaceStatus | null =
       ),
     storeFor: () => ({}) as WorkspaceStore,
     grants: { covers: async (_ctx, resource) => resource.jobId === J1.jobId },
-    active: { resolve: async () => null, set: async () => {} },
+    active: { resolve: async () => null, memberships: async () => [] },
   });
 
 const ctx = (role: Role, status: WorkspaceStatus = 'active'): WorkspaceContext<null> => ({
@@ -66,6 +66,8 @@ const MATRIX: Record<Action, [string, string, string, string]> = {
   'member.invite': ['YYY', '---', '---', '---'],
   'rubric.approve': ['YYY', 'YYY', 'Y--', '---'],
   'job.change_stage': ['YYY', 'YYY', '---', '---'],
+  // SAFETY: mutation check: added hiring_owner to job.edit_details -> this matrix failed (AIV-P1-207)
+  'job.edit_details': ['YYY', 'YYY', '---', '---'],
   'candidate.create': ['YYY', 'YYY', '---', '---'],
   'candidate.view': ['YYY', 'YYY', 'Y--', 'Y--'],
   'candidate.duplicates': ['YYY', 'YYY', '---', '---'],
@@ -74,19 +76,32 @@ const MATRIX: Record<Action, [string, string, string, string]> = {
   'candidate.unmerge': ['YYY', '---', '---', '---'],
   // SAFETY: mutation check: added interviewer to candidate.rename -> this matrix failed (AIV-P1-165)
   'candidate.rename': ['YYY', 'YYY', '---', '---'],
+  'candidate.note': ['YYY', 'YYY', 'Y--', 'Y--'],
+  // SAFETY: mutation check: added interviewer to ai_feedback.record -> this matrix failed (AIV-P1-126)
+  'ai_feedback.record': ['YYY', 'YYY', 'Y--', '---'],
   'scorecard.submit': ['YYY', 'YYY', 'Y--', 'Y--'],
   // SAFETY: mutation check: added interviewer to interview.schedule -> this matrix failed (AIV-P2-001)
   'interview.schedule': ['YYY', 'YYY', '---', '---'],
+  'application.triage': ['YYY', 'YYY', '---', '---'],
   'interview.view': ['YYY', 'YYY', 'Y--', 'Y--'],
   'interview.conduct': ['YYY', 'YYY', 'Y--', 'Y--'],
   // SAFETY: mutation check: added hiring_owner to pack.prepare -> this matrix failed (AIV-P2-009)
   'pack.prepare': ['YYY', 'YYY', '---', '---'],
   'pack.view': ['YYY', 'YYY', 'Y--', '---'],
-  'decision.record': ['YYY', 'YYY', 'Y--', '---'],
+  'evidence.matrix': ['YYY', 'YYY', 'Y--', '---'],
+  'evidence_request.view': ['YYY', 'YYY', '---', '---'],
+  // SAFETY: mutation check: re-added hiring_owner to decision.record -> this matrix failed (AIV-P1-217)
+  'decision.record': ['YYY', 'YYY', '---', '---'],
+  // SAFETY: mutation check: added hiring_owner to insights.view -> this matrix failed (AIV-P2-024)
+  'insights.view': ['YYY', 'YYY', '---', '---'],
+  'insights.baseline': ['YYY', 'YYY', '---', '---'],
   'application.add_link': ['YYY', 'YYY', 'Y--', 'Y--'],
   'file.upload': ['YYY', 'YYY', '---', '---'],
   // SAFETY: mutation check: re-added hiring_owner and interviewer to file.download -> this matrix failed (AIV-P1-091)
   'file.download': ['YYY', 'YYY', '---', '---'],
+  // SAFETY: mutation check: added interviewer to assistant.ask -> this matrix failed (AIV-P2-030)
+  'assistant.ask': ['YYY', 'YYY', '---', '---'],
+  'member.self': ['YYY', 'YYY', 'YYY', 'YYY'],
 };
 
 describe('authorize: the permission map', () => {
@@ -111,7 +126,7 @@ describe('Scenario Outline: Actions are allowed by role (grant on job J1)', () =
     ['recruiter', 'rubric.approve', 'allowed'],
     ['interviewer', 'rubric.approve', '403'],
     ['interviewer', 'scorecard.submit', 'allowed'],
-    ['hiring_owner', 'decision.record', 'allowed'],
+    ['hiring_owner', 'decision.record', '403'],
     ['interviewer', 'decision.record', '403'],
   ] as const)('%s attempting %s on J1 is %s', async (role, action, result) => {
     expect(await attempt(role, action, J1)).toBe(result);
@@ -141,7 +156,11 @@ describe('Scenario: Members of a suspended workspace can read but not start work
     'candidate.duplicates',
     'interview.view',
     'pack.view',
+    'evidence.matrix',
+    'evidence_request.view',
+    'insights.view',
     'file.download',
+    'member.self',
   ];
 
   // SAFETY: mutation check: removed the allowedWhile check from authorize -> this test failed (writes allowed)

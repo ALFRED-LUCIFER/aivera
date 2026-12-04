@@ -18,6 +18,7 @@ beforeAll(async () => {
 const QUESTION = 'How was the 71% measured, on which questions, and who built that set?';
 const suggested = (stale = false): QuestionsView => ({
   status: 'suggested',
+  resultId: '0190d4a2-0000-7000-8000-0000000000b1',
   stale,
   gaps: [
     {
@@ -54,6 +55,24 @@ const show = (view: QuestionsView, more: Partial<SuggestedQuestionsProps> = {}) 
 };
 
 describe('SuggestedQuestions', () => {
+  // Carried over from AIV-P1-042: Sara's "I cannot share this" answer is a probe of her interview guide (AIV-P2-003).
+  it('Scenario: an "I cannot share this" answer\'s probe appears under the interview questions', () => {
+    show(
+      { status: 'not_suggested' },
+      {
+        probes: [
+          {
+            competencyId: 'c-arabic',
+            name: 'Arabic and bilingual NLP',
+            text: 'Walk through the Gulf Arabic evaluation set',
+          },
+        ],
+      },
+    );
+    const list = screen.getByRole('list', { name: 'To check in interview, from the interview guide' });
+    expect(list.textContent).toBe('Arabic and bilingual NLP: Walk through the Gulf Arabic evaluation set');
+  });
+
   it('Scenario: A candidate with no gaps: says so, with no button to suggest questions', () => {
     show({ status: 'no_gaps' });
     expect(screen.getByRole('heading', { level: 2, name: 'Interview questions' })).toBeDefined();
@@ -93,6 +112,22 @@ describe('SuggestedQuestions', () => {
     expect(second.textContent).toContain("Source: the job's scoring guide");
     // Stored for the snapshot: nothing more to ask for.
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  // AIV-P1-158: the client dropped every question of a gap (each quote not in its source); the gap is still listed.
+  it('a gap left with no question keeps its row and offers to write your own, beside the other gaps', () => {
+    const view = suggested();
+    if (view.status !== 'suggested') throw new Error('suggested expected');
+    show({
+      ...view,
+      gaps: [...view.gaps, { competencyId: 'c-arabic', name: 'Arabic and bilingual NLP', questions: [] }],
+    });
+    const gap = screen.getByRole('region', { name: 'Arabic and bilingual NLP' });
+    expect(gap.textContent).toContain('No question could be suggested for this competency. You can write your own.');
+    expect(within(gap).queryByRole('list')).toBeNull();
+    expect(
+      within(screen.getByRole('region', { name: 'Retrieval and evaluation' })).getAllByRole('listitem'),
+    ).toHaveLength(2);
   });
 
   it('Scenario: kept for the snapshot: a changed snapshot says so and offers "Suggest again" beside the old questions', async () => {

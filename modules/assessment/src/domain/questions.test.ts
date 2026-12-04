@@ -94,8 +94,10 @@ describe('storedGaps', () => {
   });
 
   // SAFETY: mutation check: kept a citation of any source in storedGaps -> this test failed (the question was stored)
-  it("drops a question that cites only another gap's source, and a gap left with none (AGENTS.md 1.6)", () => {
-    expect(storedGaps([{ competencyId: 'C2', questions: [question('e1')] }], labels)).toEqual([]);
+  it("drops a question that cites only another gap's source; the gap stays, with none (AGENTS.md 1.6)", () => {
+    expect(storedGaps([{ competencyId: 'C2', questions: [question('e1')] }], labels)).toEqual([
+      { competencyId: 'c-arabic', questions: [] },
+    ]);
   });
 
   it('keeps the first answer for a gap answered twice', () => {

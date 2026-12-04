@@ -19,11 +19,12 @@ import {
 } from '@credalent/evidence';
 import { createEvidence, createEvidenceMappingHandlers } from '@credalent/evidence/composition';
 import { RubricApprovedV1 } from '@credalent/jobs';
+import { log } from '@credalent/observability';
 import { ForbiddenError, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
 import type { MockLanguageModelV4 } from 'ai/test';
 import { getTableName, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // AIV-P1-027 acceptance scenarios: the worker job `evidence.mapping` against real PostgreSQL as aivera_app, with the
 // fake model answering what a test sets. The approved rubric and the applications are the jobs and intake modules'
@@ -77,6 +78,9 @@ const REFUSAL = JSON.stringify({
   error: { code: 'content_filter', innererror: { content_filter_result: { jailbreak: { filtered: true } } } },
 });
 let failures: number[] = [];
+// Model requests made and tokens charged, for the refusal's "one request, nothing charged" (AIV-P1-167).
+let modelRequests = 0;
+let charged = 0;
 let budgetSpent = false;
 const scheduled: { queue: string; type: string; at: Date }[] = [];
 const applications = new Map<string, string[]>();
@@ -140,16 +144,20 @@ beforeAll(async () => {
       // Read per call, so each test's answer and failures apply.
       provider: {
         ...fake,
-        languageModel: (d) =>
+        languageModel: (d) => (
+          modelRequests++,
           fakeProvider({
             completion,
             failures,
             ...(refused && { fixtures: [{ when: 'S1', status: 400, body: REFUSAL }] }),
-          }).languageModel(d),
+          }).languageModel(d)
+        ),
       },
       budget: {
         spentToday: async () => ({ spent: budgetSpent ? 10_000_000 : 0, limit: 10_000_000 }),
-        add: async () => {},
+        add: async (_w, _d, tokens) => {
+          charged += tokens;
+        },
       },
       sleep: async () => {},
     }),
@@ -480,6 +488,38 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
     ]);
   });
 
+  it('a repository re-read for a newer classifier carries its version to the mapping request and the mapped event (AIV-P1-182)', async () => {
+    applications.set(sara, [JOB]);
+    const recorded = newEnvelope(EvidenceRecordedV1, {
+      workspaceId: w1,
+      payload: { candidateId: sara, sourceId: repositorySource, itemIds: [], classifierVersion: 2 },
+      occurredAt: NOW,
+    });
+    await withWorkspace(app, w1, (tx) => handlerFor(EvidenceRecordedV1.type).handle(tx, recorded.payload, recorded));
+    const [request] = await rows(
+      w1,
+      sql`select payload from evidence.outbox where dedupe_key = ${`mapping:${recorded.id}:${sara}:${JOB}`}`,
+    );
+    expect(request?.['payload']).toEqual({ candidateId: sara, jobId: JOB, classifierVersion: 2 });
+
+    approved = { [JOB]: V2 };
+    completion = saraAnswer();
+    const envelope = newEnvelope(EvidenceMappingRequestedV1, {
+      workspaceId: w1,
+      payload: { candidateId: sara, jobId: JOB, classifierVersion: 2 },
+      occurredAt: NOW,
+    });
+    await withWorkspace(app, w1, (tx) =>
+      handlerFor(EvidenceMappingRequestedV1.type).handle(tx, envelope.payload, envelope),
+    );
+    const mapping = await as(ALEX, w1, (ctx) => evidence.getEvidenceMapping(ctx, sara, JOB));
+    const [mapped] = await rows(
+      w1,
+      sql`select payload from evidence.outbox where dedupe_key = ${`mapped:${mapping?.id ?? ''}`}`,
+    );
+    expect(mapped?.['payload']).toMatchObject({ mappingId: mapping?.id, classifierVersion: 2 });
+  });
+
   // SAFETY: mutation check: set the evidence.mapping and evidence_gap tenant policies to USING (true) -> this test failed
   it('row-level security hides mapping runs and gaps from another workspace with no repository filter', async () => {
     expect((await raw(w1))[0]).not.toEqual({ runs: '0', gaps: '0' });
@@ -590,7 +630,7 @@ describe('Feature: Evidence mapping runs in order and stays bounded (AIV-P2-062)
       scheduler: {
         schedule: async (_queue, envelope, at) => {
           rescheduled.push(envelope);
-          delays.push(at.getTime() - new Date(envelope.occurredAt).getTime());
+          delays.push(at.getTime() - tick);
           return '1';
         },
         cancel: async () => undefined,
@@ -620,10 +660,19 @@ describe('Feature: Evidence mapping runs in order and stays bounded (AIV-P2-062)
       const older = run();
       await started;
       // The newer run does not wait on the lock (it would outlast lock_timeout behind a model call): it is rescheduled.
-      await run();
+      // Its request comes after the run in flight started (new evidence meanwhile), so that run cannot serve it.
+      const later = new Date(NOW.getTime() + 60_000);
+      await run(
+        newEnvelope(EvidenceMappingRequestedV1, {
+          workspaceId: w1,
+          payload: { candidateId: omar, jobId: JOB },
+          occurredAt: later,
+        }),
+      );
       expect(rescheduled).toHaveLength(1);
-      // Not retried at once: it waits out the run in flight.
-      expect(delays[0]).toBeGreaterThanOrEqual(60_000);
+      // AIV-P1-184: not retried at once, and 10 s at most behind the run in flight, keeping its request time.
+      expect(delays[0]).toBe(10_000);
+      expect(rescheduled[0]?.occurredAt).toBe(later.toISOString());
       expect(await tryLock(w1)).toBe(false);
       expect(await tryLock(w2)).toBe(true);
       release();
@@ -789,7 +838,7 @@ describe('Feature: A mapping that fails permanently shows "could not assess" wit
     }
     // The delivery rolled back: no run. The failure is there all the same.
     expect(await rows(w1, sql`select id from evidence.mapping where candidate_id = ${hala}`)).toEqual([]);
-    expect((await failedFor(w1, hala))[0]?.mappingFailed).toBe(true);
+    expect((await failedFor(w1, hala))[0]?.mappingFailed).toBe('failed');
   });
 
   // SAFETY: mutation check: moved clearFailure back before publishMapped in mapEvidence -> this test failed (the failure
@@ -818,16 +867,111 @@ describe('Feature: A mapping that fails permanently shows "could not assess" wit
     expect(await rows(w1, sql`select id from evidence.mapping where candidate_id = ${rania}`)).toEqual([]);
     const [failure] = await rows(
       w1,
-      sql`select failed_at from evidence.mapping_failure where candidate_id = ${rania} and job_id = ${JOB}`,
+      sql`select failed_at, reason from evidence.mapping_failure where candidate_id = ${rania} and job_id = ${JOB}`,
     );
     expect(new Date(String(failure?.['failed_at']))).toEqual(NOW);
+    // AIV-P1-167: a last delivery's error that is not a refusal keeps "failed", and its retry.
+    expect(failure?.['reason']).toBe('failed');
+  });
+
+  it('a row written with no reason, as before AIV-P1-167, reads "failed"', async () => {
+    const nadia = await newCandidate('Nadia Haddad', 'nadia.haddad@example.com');
+    await admin.execute(sql`insert into evidence.mapping_failure (workspace_id, candidate_id, job_id, failed_at)
+      values (${w1}, ${nadia}, ${JOB}, '2026-01-01T00:00:00Z')`);
+    expect((await failedFor(w1, nadia))[0]?.mappingFailed).toBe('failed');
+  });
+
+  // SAFETY: mutation check: wrote 'failed' for ContentFiltered in createEvidenceMappingHandlers -> this test failed
+  // (reason failed)
+  it('Scenario: a mapping the content filter refuses is recorded "refused" after one model request, charged nothing (AIV-P1-167)', async () => {
+    approved = { [JOB]: V2 };
+    const maria = await newCandidate('Maria Santos', 'maria.santos.refused@example.com');
+    await recordFragments(maria);
+    refused = true;
+    modelRequests = 0;
+    charged = 0;
+    try {
+      await expect(mapNow(w1, maria, JOB)).rejects.toMatchObject({
+        name: 'PermanentFailure',
+        reason: 'ContentFiltered',
+      });
+    } finally {
+      refused = false;
+    }
+    expect(modelRequests).toBe(1);
+    expect(charged).toBe(0);
+    expect((await failedFor(w1, maria))[0]?.mappingFailed).toBe('refused');
+
+    // A later run that maps ends it, as for any failure.
+    completion = JSON.stringify({ links: [linkTo(RETRIEVAL, 'Wrote the Playwright suite')], changes: [] });
+    try {
+      await mapNow(w1, maria, JOB);
+    } finally {
+      completion = '{}';
+    }
+    expect((await failedFor(w1, maria))[0]?.mappingFailed).toBeNull();
+  });
+
+  it.each([
+    ['an answer off the schema', '{}'],
+    [
+      'an answer whose link cites nothing',
+      JSON.stringify({
+        links: [
+          {
+            competencyId: RETRIEVAL,
+            strength: 'strong',
+            label: 'submitted',
+            level: 4,
+            limit: 'x',
+            citations: [],
+          },
+        ],
+        changes: [],
+      }),
+    ],
+  ])('Scenario Outline: %s is recorded "failed", with its retry (AIV-P1-167)', async (_, answer) => {
+    approved = { [JOB]: V2 };
+    const sara2 = await newCandidate('Sara Al Qahtani', `sara.${answer.length}@example.com`);
+    await recordFragments(sara2);
+    completion = answer;
+    try {
+      await expect(mapNow(w1, sara2, JOB)).rejects.toBeInstanceOf(PermanentFailure);
+    } finally {
+      completion = '{}';
+    }
+    expect((await failedFor(w1, sara2))[0]?.mappingFailed).toBe('failed');
+  });
+
+  // SAFETY: mutation check: retryMapping called clearFailure with no reason -> this test failed (the refused row was
+  // deleted and a mapping queued)
+  it('Scenario: the server refuses a retry of a refused mapping, whatever the UI shows (AIV-P1-167)', async () => {
+    approved = { [JOB]: V2 };
+    const huda = await newCandidate('Huda Al Mansoori', 'huda.refused@example.com');
+    await recordFragments(huda);
+    refused = true;
+    try {
+      await expect(mapNow(w1, huda, JOB)).rejects.toBeInstanceOf(PermanentFailure);
+    } finally {
+      refused = false;
+    }
+    const before = (await mappingRequests(huda)).length;
+    await expect(as(ALEX, w1, (ctx) => evidence.retryMapping(ctx, huda, JOB))).rejects.toMatchObject({
+      code: 'not_retryable',
+    });
+    expect((await failedFor(w1, huda))[0]?.mappingFailed).toBe('refused');
+    expect(await mappingRequests(huda)).toHaveLength(before);
+    expect(
+      await rows(w1, sql`select id from audit.entry where action = 'evidence.retried' and subject_id = ${huda}`),
+    ).toEqual([]);
   });
 
   // SAFETY: mutation check: dropped the audit call from retryMapping -> this test failed (no evidence.retried entry)
   // SAFETY: mutation check: made clearFailure always return true -> this test failed (a second retry queued again)
   it('Scenario: "Try again" re-runs the assessment for that candidate and job only, audited; a second retry writes nothing', async () => {
     approved = { [JOB]: V2 };
-    const omar = await newCandidate('Omar Al Suwaidi', 'omar.al.suwaidi@example.com');
+    // Not the concurrency test's Omar: his newest run is stamped after NOW, so it would serve this request (AIV-P1-184).
+    const omar = await newCandidate('Omar Al Suwaidi', 'omar.al.suwaidi.retry@example.com');
     await recordFragments(omar);
     completion = '{}';
     await expect(mapNow(w1, omar, JOB)).rejects.toBeInstanceOf(PermanentFailure);
@@ -835,7 +979,7 @@ describe('Feature: A mapping that fails permanently shows "could not assess" wit
 
     await as(ALEX, w1, (ctx) => evidence.retryMapping(ctx, omar, JOB));
     expect(await mappingRequests(omar)).toHaveLength(before + 1);
-    expect((await failedFor(w1, omar))[0]?.mappingFailed).toBe(false);
+    expect((await failedFor(w1, omar))[0]?.mappingFailed).toBeNull();
     const [entry] = await rows(
       w1,
       sql`select actor_id, after from audit.entry where action = 'evidence.retried' and subject_id = ${omar}`,
@@ -850,7 +994,7 @@ describe('Feature: A mapping that fails permanently shows "could not assess" wit
     // The queued run maps, which ends the failure for good.
     completion = JSON.stringify({ links: [linkTo(RETRIEVAL, 'Wrote the Playwright suite')], changes: [] });
     await mapNow(w1, omar, JOB);
-    expect((await failedFor(w1, omar))[0]?.mappingFailed).toBe(false);
+    expect((await failedFor(w1, omar))[0]?.mappingFailed).toBeNull();
   });
 
   // SAFETY: mutation check: authorized retryMapping with 'candidate.view' -> this test failed (the interviewer retried)
@@ -867,10 +1011,70 @@ describe('Feature: A mapping that fails permanently shows "could not assess" wit
         select gen_random_uuid(), ${w1}, ${LINA}, ${JOB}, ${ALEX}
         where not exists (select 1 from workspaces.job_grant where user_id = ${LINA} and job_id = ${JOB})`),
     );
-    expect((await as(LINA, w1, (ctx) => evidence.listCvStatuses(ctx, JOB, [priya])))[0]?.mappingFailed).toBe(true);
+    expect((await as(LINA, w1, (ctx) => evidence.listCvStatuses(ctx, JOB, [priya])))[0]?.mappingFailed).toBe('failed');
     await expect(as(LINA, w1, (ctx) => evidence.retryMapping(ctx, priya, JOB))).rejects.toThrow(ForbiddenError);
     expect(await mappingRequests(priya)).toHaveLength(before);
-    expect((await failedFor(w1, priya))[0]?.mappingFailed).toBe(true);
+    expect((await failedFor(w1, priya))[0]?.mappingFailed).toBe('failed');
+  });
+
+  // SAFETY: mutation check: dropped the audit call from reassess -> this test failed (no evidence.retried entry)
+  it('Scenario: "Re-assess" queues a new mapping for a candidate already mapped, each time, audited', async () => {
+    approved = { [JOB]: V2 };
+    const maria = await newCandidate('Maria Santos', 'maria.santos@example.com');
+    await recordFragments(maria);
+    completion = JSON.stringify({ links: [linkTo(RETRIEVAL, 'Wrote the Playwright suite')], changes: [] });
+    try {
+      await mapNow(w1, maria, JOB);
+    } finally {
+      completion = '{}';
+    }
+    const before = (await mappingRequests(maria)).length;
+
+    await as(ALEX, w1, (ctx) => evidence.reassess(ctx, maria, JOB));
+    await as(ALEX, w1, (ctx) => evidence.reassess(ctx, maria, JOB));
+    expect(await mappingRequests(maria)).toHaveLength(before + 2);
+    const entries = await rows(
+      w1,
+      sql`select actor_id, before, after from audit.entry where action = 'evidence.retried' and subject_id = ${maria}`,
+    );
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({
+      actor_id: ALEX,
+      before: { mappingFailed: false },
+      after: { status: 'pending', jobId: JOB },
+    });
+  });
+
+  // SAFETY: mutation check: authorized reassess with 'candidate.view' -> this test failed (the interviewer re-assessed)
+  it('Scenario: an interviewer granted the job cannot re-assess, and nothing is queued', async () => {
+    approved = { [JOB]: V2 };
+    const arjun = await newCandidate('Arjun Menon', 'arjun.menon@example.com');
+    await recordFragments(arjun);
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute(sql`insert into workspaces.job_grant (id, workspace_id, user_id, job_id, granted_by)
+        select gen_random_uuid(), ${w1}, ${LINA}, ${JOB}, ${ALEX}
+        where not exists (select 1 from workspaces.job_grant where user_id = ${LINA} and job_id = ${JOB})`),
+    );
+    const before = (await mappingRequests(arjun)).length;
+    await expect(as(LINA, w1, (ctx) => evidence.reassess(ctx, arjun, JOB))).rejects.toThrow(ForbiddenError);
+    expect(await mappingRequests(arjun)).toHaveLength(before);
+  });
+
+  // SAFETY: mutation check: dropped the `if (!job)` refusal from reassess -> this test failed (an admin queued a mapping
+  // for a job the candidate never applied to)
+  it('Scenario: re-assessing against a job the candidate never applied to is refused, and nothing is queued', async () => {
+    approved = { [JOB]: V2 };
+    const rana = await newCandidate('Rana Khoury', 'rana.khoury@example.com');
+    const unapplied = createEvidence(
+      workspaces,
+      createAudit(app),
+      () => NOW,
+      async () => null,
+    );
+    await expect(as(ALEX, w1, (ctx) => unapplied.reassess(ctx, rana, JOB))).rejects.toMatchObject({
+      code: 'not_found',
+    });
+    expect(await mappingRequests(rana)).toHaveLength(0);
   });
 
   // SAFETY: mutation check: set the mapping_failure policy to true -> this test failed (w2 counted w1's failures)
@@ -1001,4 +1205,258 @@ describe('Feature: A bare skills-list word is not a claim to prove (AIV-P1-172)'
       expect(request.items.map((i) => i.claim)).toEqual([statement]);
     },
   );
+});
+
+// AIV-P1-184: mapping requests for one workspace, candidate and job coalesce into the run that serves them.
+const mapAt = (workspaceId: string, candidateId: string, jobId: string, occurredAt: Date) => {
+  const envelope = newEnvelope(EvidenceMappingRequestedV1, {
+    workspaceId,
+    payload: { candidateId, jobId },
+    occurredAt,
+  });
+  return withWorkspace(app, workspaceId, (tx) =>
+    handlerFor(EvidenceMappingRequestedV1.type).handle(tx, envelope.payload, envelope),
+  );
+};
+const runsFor = async (workspaceId: string, candidateId: string, jobId: string) =>
+  (
+    await rows(
+      workspaceId,
+      sql`select id from evidence.mapping where candidate_id = ${candidateId} and job_id = ${jobId}`,
+    )
+  ).length;
+/** Requested before the handler's clock (NOW) by more than the clock-skew margin. */
+const EARLIER = new Date(NOW.getTime() - 10_000);
+
+describe("Feature: A candidate's score arrives sooner after her CV (AIV-P1-184)", () => {
+  // SAFETY: mutation check: servedBy always false (no coalescing) -> this test failed (4 runs for Maria)
+  it('Scenario: Mapping requests for one candidate and job are coalesced: one run in flight and one follow-up of all 4 sources; another candidate is not held back', async () => {
+    approved = { [JOB]: V1 };
+    const claims = [
+      'ran the eval harness weekly',
+      'wrote the retrieval scorer',
+      'kept the regression gate',
+      'ported the index',
+    ];
+    const maria = await newCandidate('Maria Santos', 'maria.santos.inflight@example.com');
+    const rana = await newCandidate('Rana Haddad', 'rana.haddad.inflight@example.com');
+    await recordCv(maria, claims[0] ?? '');
+    await recordCv(rana, claim);
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const { promise: started, resolve: firstStarted } = Promise.withResolvers<void>();
+    const prompts: string[] = [];
+    const fake = fakeProvider();
+    const gated: typeof fake = {
+      ...fake,
+      languageModel: (deployment) => {
+        const model = fakeProvider({ completion: answerAt(3) }).languageModel(deployment) as MockLanguageModelV4;
+        const generate = model.doGenerate.bind(model);
+        return Object.assign(model, {
+          doGenerate: async (options: Parameters<typeof generate>[0]) => {
+            const n = prompts.push(JSON.stringify(options.prompt)) - 1;
+            if (n === 0) {
+              firstStarted();
+              await held;
+            }
+            return generate(options);
+          },
+        });
+      },
+    };
+    let tick = NOW.getTime();
+    const rescheduled: Envelope[] = [];
+    const handler = createEvidenceMappingHandlers({
+      db: app,
+      ai: createAiClient({
+        provider: gated,
+        budget: { spentToday: async () => ({ spent: 0, limit: 10_000_000 }), add: async () => {} },
+        sleep: async () => {},
+      }),
+      approvedRubric: async (_tx, _workspaceId, jobId) => (approved[jobId] ? { id: V1, competencies } : null),
+      applications: { jobsForCandidate: async () => [], candidatesForJob: async () => [] },
+      readPerson: readPersonAsSystem,
+      scheduler: { schedule: async (_q, envelope) => (rescheduled.push(envelope), '1'), cancel: async () => undefined },
+      now: () => new Date((tick += 1000)),
+    }).find((h) => h.event.type === EvidenceMappingRequestedV1.type);
+    if (!handler) throw new Error('no mapping handler');
+    const pool = createDb(urlFor('aivera_app'), { max: 3 });
+    const deliver = (envelope: Envelope) =>
+      withWorkspace(pool, w1, (tx) => handler.handle(tx, envelope.payload, envelope));
+    const request = (candidateId: string) =>
+      newEnvelope(EvidenceMappingRequestedV1, {
+        workspaceId: w1,
+        payload: { candidateId, jobId: JOB },
+        occurredAt: new Date(tick),
+      });
+    try {
+      const first = deliver(request(maria));
+      await started;
+      // 3 more sources (the repository reads, as CV-kind stand-ins) record while the CV's run is in flight, and each asks for a mapping: all wait behind it.
+      for (const [i, label] of ['Repository one', 'Repository two', 'Repository three'].entries()) {
+        await recordCv(maria, claims[i + 1] ?? '', label);
+        await deliver(request(maria));
+      }
+      expect(rescheduled).toHaveLength(3);
+      // Scenario: Requests for different candidates are not held back: Rana's runs at once.
+      await deliver(request(rana));
+      expect(rescheduled).toHaveLength(3);
+      expect(await runsFor(w1, rana, JOB)).toBe(1);
+      release();
+      await first;
+      tick += 5000;
+      for (const envelope of rescheduled.splice(0)) await deliver(envelope);
+    } finally {
+      release();
+      await pool.$client.end();
+    }
+    // One run in flight, one follow-up for Maria (Rana's own run between them): no call per source.
+    expect(await runsFor(w1, maria, JOB)).toBe(2);
+    expect(prompts).toHaveLength(3);
+    const followUp = prompts.at(-1) ?? '';
+    for (const c of claims) expect(followUp).toContain(c);
+  });
+
+  // SAFETY: mutation check: left the job out of the newest-run query (mappingStore.newest) -> this test failed
+  it('each job maps once for requests a newer run already served (the threshold, two jobs)', async () => {
+    approved = { [JOB]: V1, [DESIGN_JOB]: V2 };
+    completion = answerAt(3);
+    const maria = await newCandidate('Maria Santos', 'maria.santos.coalesce@example.com');
+    await recordCv(maria, claim);
+    for (const label of ['Repository one', 'Repository two', 'Repository three']) await recordCv(maria, claim, label);
+    // The CV and the 3 repository reads each asked for a mapping of both jobs.
+    for (const jobId of [JOB, DESIGN_JOB]) for (let i = 0; i < 4; i++) await mapAt(w1, maria, jobId, EARLIER);
+    expect([await runsFor(w1, maria, JOB), await runsFor(w1, maria, DESIGN_JOB)]).toEqual([1, 1]);
+    // A request made after the newest run started is a follow-up: it runs.
+    await mapAt(w1, maria, JOB, new Date(NOW.getTime() + 60_000));
+    expect(await runsFor(w1, maria, JOB)).toBe(2);
+  });
+
+  it('Scenario: A failed run does not swallow the coalesced follow-up', async () => {
+    approved = { [JOB]: V1 };
+    const paolo = await newCandidate('Paolo Garcia', 'paolo.garcia.coalesce@example.com');
+    await recordCv(paolo, claim);
+    completion = '{}';
+    try {
+      await expect(mapAt(w1, paolo, JOB, EARLIER)).rejects.toBeInstanceOf(PermanentFailure);
+    } finally {
+      completion = answerAt(3);
+    }
+    await mapAt(w1, paolo, JOB, EARLIER);
+    expect(await runsFor(w1, paolo, JOB)).toBe(1);
+    const mapping = await as(ALEX, w1, (ctx) => evidence.getEvidenceMapping(ctx, paolo, JOB));
+    expect(mapping?.candidateId).toBe(paolo);
+    const failed = await rows(w1, sql`select candidate_id from evidence.mapping_failure where candidate_id = ${paolo}`);
+    expect(failed).toEqual([]);
+  });
+
+  it('Scenario: Coalescing stays inside the workspace, and the log line carries ids only', async () => {
+    approved = { [JOB]: V1 };
+    completion = answerAt(3);
+    const hessa = await newCandidate('Hessa Al Mazrouei', 'hessa.coalesce@example.com');
+    await recordCv(hessa, claim);
+    const other = await as(ALEX, w2, async (ctx) => {
+      const { personId } = await candidates.findOrCreatePerson(ctx, {
+        displayName: 'Hessa Al Mazrouei',
+        identifiers: [{ type: 'email', value: 'hessa.coalesce@example.com' }],
+        synthetic: true,
+      });
+      await evidence.recordEvidence(ctx, {
+        candidateId: personId,
+        source: {
+          kind: 'cv',
+          label: 'CV',
+          url: null,
+          blobFileId: null,
+          capturedAt: NOW,
+          checkedAt: null,
+          checkMethod: null,
+        },
+        items: [{ excerpt: claim, excerptSpan: null, provenance: 'claim', strength: 'supporting', limit: CLAIM_LIMIT }],
+        synthetic: true,
+      });
+      return personId;
+    });
+    await mapAt(w1, hessa, JOB, EARLIER);
+    const logged = vi.spyOn(log, 'info');
+    try {
+      await mapAt(w2, other, JOB, EARLIER);
+      await mapAt(w2, other, JOB, EARLIER);
+      expect([await runsFor(w1, hessa, JOB), await runsFor(w2, other, JOB)]).toEqual([1, 1]);
+      const lines = JSON.stringify(logged.mock.calls);
+      expect(lines).toContain('evidence mapping coalesced into a newer run');
+      for (const leaked of ['Hessa', 'hessa.coalesce', claim]) expect(lines).not.toContain(leaked);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});
+
+// AIV-P1-186: a repository read's test plan and spec excerpts are mapped with it, cited by path.
+const strong = (competencyId: string, quote: string) => ({
+  competencyId,
+  strength: 'strong',
+  label: 'submitted',
+  level: 5,
+  limit: 'Shows the plan and specs, not that they run.',
+  citations: cite('S1', quote),
+});
+
+describe('Feature: Read a test plan and a sample of spec files for testing competencies (AIV-P1-186)', () => {
+  // SAFETY: mutation check: dropped the documentSpans cap from guardLinks -> this test failed
+  it('Scenario: A test plan alone never reaches Strong or "Confirmed by a second source"; a spec quote keeps the repository cap', async () => {
+    const PLAN = 'Refunds are tested first: they move money and fail silently';
+    const SPEC = "test('refunds a card payment in full'";
+    const hessa = await as(ALEX, w1, async (ctx) => {
+      const created = await candidates.findOrCreatePerson(ctx, {
+        displayName: 'Hessa Al Mazrouei',
+        identifiers: [{ type: 'email', value: 'hessa.al.mazrouei@example.com' }],
+        synthetic: true,
+      });
+      const { sourceId } = await evidence.requestRepositoryRead(ctx, {
+        candidateId: created.personId,
+        url: 'https://github.com/hessa-credalent-example/checkout-e2e',
+        githubLogin: 'hessa-credalent-example',
+        emails: [],
+        synthetic: true,
+      });
+      await ctx.tx.execute(sql`update evidence.repository_read set status = 'read', total_commits = 171,
+        authored_commits = 148, generated_only_commits = 0, generated_checked = 148, commits_truncated = false,
+        files_inspected = 7 where source_id = ${sourceId}`);
+      // An earlier read's plan stays as history and is not mapped; the newest read's items share its time.
+      for (const [excerpt, span, at] of [
+        ['Old plan: nothing about refunds yet.', 'docs/test-plan.md', '2026-10-01T08:00:00Z'],
+        ['authored 148 of 171 commits', null, '2026-11-12T08:00:00Z'],
+        [`${SPEC}, async ({ page }) => {});`, 'tests/hybrid/refund.spec.ts', '2026-11-12T08:00:00Z'],
+        [PLAN, 'docs/test-plan.md', '2026-11-12T08:00:00Z'],
+      ])
+        await ctx.tx.execute(sql`insert into evidence.item (id, workspace_id, source_id, candidate_id, excerpt,
+          excerpt_span, provenance, strength, limit_statement, synthetic, created_at) values (gen_random_uuid(), ${w1},
+          ${sourceId}, ${created.personId}, ${excerpt}, ${span}, 'submitted', 'supporting', 'An excerpt.', true, ${at})`);
+      return created.personId;
+    });
+    approved = { [JOB]: V1 };
+    const OLD = 'Old plan: nothing about refunds yet.';
+    completion = JSON.stringify({
+      links: [strong(RETRIEVAL, PLAN), strong(COST, SPEC), strong(ARABIC, OLD)],
+      changes: [],
+    });
+    await mapNow(w1, hessa, JOB);
+
+    const linked = (await as(ALEX, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, hessa, JOB))).filter(
+      (i) => i.competencies.length,
+    );
+    expect(
+      linked
+        .map((i) => [i.competencies[0]?.competencyId, i.excerpt, i.excerptSpan, i.strength, i.provenance])
+        .toSorted(),
+    ).toEqual(
+      // Scenario 1: each link cites its file by path.
+      [
+        [RETRIEVAL, PLAN, 'docs/test-plan.md', 'medium', 'submitted'],
+        [COST, SPEC, 'tests/hybrid/refund.spec.ts', 'strong', 'submitted'],
+      ].toSorted(),
+    );
+    // The older read's plan was never sent, so the quote of it is not in the source and is dropped.
+    expect(linked.map((i) => i.excerpt)).not.toContain(OLD);
+  });
 });

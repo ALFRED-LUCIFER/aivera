@@ -1,5 +1,6 @@
 import { inboxTable } from '@credalent/db/outbox';
 import { tenantPolicy } from '@credalent/db/tenant-policy';
+import { STRENGTHS } from '@credalent/evidence';
 import { sql } from 'drizzle-orm';
 import {
   check,
@@ -15,6 +16,9 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { CompetencyResult } from '../domain/assess.ts';
 import type { ExplanationStatement } from '../domain/explain.ts';
+import { NEXT_STEPS, type MustHave, type RestsOn } from '../domain/firstPass.ts';
+import { REASON_CODES, SUBJECT_KINDS, VERDICTS } from '../domain/feedback.ts';
+import { OUTCOMES } from '../domain/outcome.ts';
 import type { SuggestedGap } from '../domain/questions.ts';
 import { RATINGS } from '../domain/scoreChange.ts';
 
@@ -98,6 +102,35 @@ export const suggestedQuestions = assessment
   )
   .enableRLS();
 
+// The first pass of a stored result (AIV-P1-020), one per result, written by the worker: the must-haves it shows and
+// what each rests on, the suggested next step and the "What it rests on" line with its quotes of the candidate's
+// evidence, so it stays in the database (AGENTS.md 1.2); deleting a result deletes it (erasure, AIV-P3-014). Advice for a
+// person: nothing scores, ranks or moves a stage from it.
+export const firstPass = assessment
+  .table(
+    'first_pass',
+    {
+      resultId: uuid('result_id')
+        .primaryKey()
+        .references(() => result.id, { onDelete: 'cascade' }),
+      workspaceId: uuid('workspace_id').notNull(),
+      backed: smallint().notNull(),
+      mustHaves: jsonb('must_haves').$type<MustHave[]>().notNull(),
+      nextStep: text('next_step', { enum: NEXT_STEPS }).notNull(),
+      restsOn: jsonb('rests_on').$type<RestsOn>(),
+      createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      check('first_pass_backed_check', sql`${t.backed} between 0 and 3`),
+      check(
+        'first_pass_next_step_check',
+        sql`${t.nextStep} in ('assess_fully', 'request_evidence', 'request_work_sample', 'check_before_acting')`,
+      ),
+      tenantPolicy('first_pass_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
 // A person's applied interview-based change to one competency (AIV-P1-117): every later assessment re-applies it, so
 // the interviewer's word stands until another interview changes it. Append-only (0008_force_rls_interview_change). `reason` is the person's own
 // words about a candidate, so it stays here and in the audit note (AGENTS.md 1.2); a result's erasure deletes its changes.
@@ -139,6 +172,82 @@ export const interviewChange = assessment
       check('interview_change_level_check', sql`${t.level} between 0 and 5`),
       check('interview_change_reason_check', sql`length(trim(${t.reason})) > 0`),
       tenantPolicy('interview_change_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// A person's verdict on one AI output (AIV-P1-126), one row per person and subject: a second verdict replaces the first,
+// and each is audited. Reason codes only, no free text, so no candidate words enter. Nothing that scores or ranks reads
+// it (architecture rule `feedback-not-ranking`). `subject_id` is text: a suggested question's id is composite (domain/feedback.ts).
+export const aiFeedback = assessment
+  .table(
+    'ai_feedback',
+    {
+      id: uuid().primaryKey(),
+      workspaceId: uuid('workspace_id').notNull(),
+      jobId: uuid('job_id').notNull(),
+      subjectKind: text('subject_kind', { enum: SUBJECT_KINDS }).notNull(),
+      subjectId: text('subject_id').notNull(),
+      // The prompt and the deployment behind the subject; null for the rank line, which no model writes.
+      templateVersion: text('template_version'),
+      deployment: text(),
+      verdict: text({ enum: VERDICTS }).notNull(),
+      reasonCode: text('reason_code', { enum: REASON_CODES }),
+      actorId: uuid('actor_id').notNull(),
+      createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+      updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      uniqueIndex('ai_feedback_subject_actor_idx').on(t.workspaceId, t.subjectKind, t.subjectId, t.actorId),
+      check(
+        'ai_feedback_subject_kind_check',
+        sql`${t.subjectKind} in ('ranking', 'explanation', 'suggested_question', 'proposed_change')`,
+      ),
+      check('ai_feedback_verdict_check', sql`${t.verdict} in ('helpful', 'not_helpful', 'corrected')`),
+      // A reason with "not helpful" and "corrected", none with "helpful".
+      check('ai_feedback_reason_check', sql`(${t.verdict} = 'helpful') = (${t.reasonCode} is null)`),
+      check(
+        'ai_feedback_reason_code_check',
+        sql`${t.reasonCode} in ('wrong_evidence_cited', 'missed_evidence', 'claim_treated_as_evidence', 'evidence_undervalued', 'wrong_competency', 'not_relevant_to_job', 'unclear', 'factually_wrong', 'other')`,
+      ),
+      tenantPolicy('ai_feedback_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
+// A submitted scorecard's rating of a competency against the snapshot in force before it (AIV-P1-127): written with
+// the scorecard's applied change and its `score.changed` entries, so operators can count how often interviews bear out
+// the prior evidence. Ids, enum values only; nothing scores from it. `outcome` null: the rating counts as none.
+export const interviewOutcome = assessment
+  .table(
+    'interview_outcome',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      jobId: uuid('job_id').notNull(),
+      // The interviews module's opaque interview id: its scorecard.
+      scorecardId: uuid('scorecard_id').notNull(),
+      priorSnapshotId: uuid('prior_snapshot_id')
+        .notNull()
+        .references(() => result.id, { onDelete: 'cascade' }),
+      competencyId: uuid('competency_id').notNull(),
+      rating: text({ enum: RATINGS }).notNull(),
+      priorStrength: text('prior_strength', { enum: STRENGTHS }),
+      outcome: text({ enum: OUTCOMES }),
+      createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      primaryKey({ columns: [t.workspaceId, t.scorecardId, t.competencyId] }),
+      index('interview_outcome_created_idx').on(t.workspaceId, t.createdAt),
+      check(
+        'interview_outcome_rating_check',
+        sql`${t.rating} in ('not_shown', 'partly_shown', 'clearly_shown', 'strongly_shown')`,
+      ),
+      check(
+        'interview_outcome_prior_strength_check',
+        sql`${t.priorStrength} in ('strong', 'medium', 'supporting', 'claim')`,
+      ),
+      check('interview_outcome_outcome_check', sql`${t.outcome} in ('confirmed', 'contradicted', 'new_evidence')`),
+      tenantPolicy('interview_outcome_tenant_isolation', t.workspaceId),
     ],
   )
   .enableRLS();

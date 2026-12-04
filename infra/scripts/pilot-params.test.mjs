@@ -22,14 +22,17 @@ test('every resource is in the location parameter, UAE North or global', () => {
       if (line.includes('resourceGroup().location'))
         assert.match(line, /^param location string = resourceGroup\(\)\.location$/, `${path}:${i + 1}`);
     });
-  assert.match(pilot, /^param location = 'uaenorth'$/m);
+  // SAFETY: mutation check: set dev.bicepparam's location to 'centralindia' -> this test failed
+  for (const file of ['pilot.bicepparam', 'dev.bicepparam', 'test.bicepparam'])
+    assert.match(read(file), /^param location = 'uaenorth'$/m, file);
 });
 
-// SAFETY: mutation check: dropped `env == 'dev' ?` from ai.bicep's gpt-main sku -> this test failed
+// SAFETY: mutation check: dropped `env != 'pilot' ?` from ai.bicep's gpt-main sku -> this test failed
 test('nothing replicates or infers outside the region for the pilot', () => {
   for (const { path, lines } of bicep)
     lines.forEach((line, i) => {
-      if (line.includes("'GlobalStandard'")) assert.match(line, /env == 'dev' \? 'GlobalStandard'/, `${path}:${i + 1}`);
+      if (line.includes("'GlobalStandard'"))
+        assert.match(line, /env != 'pilot' \? 'GlobalStandard'/, `${path}:${i + 1}`);
       assert.doesNotMatch(line, /Standard_(RA)?G[RZ]S|geoRedundantBackup: 'Enabled'/, `${path}:${i + 1}`);
       if (line.includes('dataLocation =')) assert.match(line, /dataLocation = 'UAE'/, `${path}:${i + 1}`);
     });
@@ -49,6 +52,13 @@ test('gpt-main and gpt-judge pin one content-filter policy for every environment
 test('the pilot turns off synthetic-only behaviour and turns on scanning and backups', () => {
   assert.match(pilot, /^param env = 'pilot'$/m);
   assert.match(pilot, /^param malwareScanning = true$/m);
+  // AIV-P2-094: only recruiters and operators until the pilot gate; the web container reads it.
+  assert.match(pilot, /^param pilotMode = true$/m);
+  assert.match(read('modules/web.bicep'), /\{ name: 'PILOT_MODE', value: pilotMode \? 'on' : 'off' \}/);
+  // AIV-P1-212: outbound email on in dev and test, off in the pilot until the owner decides.
+  // SAFETY: mutation check: set pilot.bicepparam's outbound to true -> this test failed
+  assert.match(pilot, /^param outbound = false$/m);
+  assert.match(read('modules/web.bicep'), /\{ name: 'OUTBOUND', value: outbound \? 'on' : 'off' \}/);
   assert.match(pilot, /^param backupRetentionDays = \d+$/m);
   // main.bicep's GitHub App defaults are dev's app (AIV-P1-074): the pilot must not read with it.
   assert.match(pilot, /^param githubAppId = ''$/m);
@@ -57,19 +67,35 @@ test('the pilot turns off synthetic-only behaviour and turns on scanning and bac
   assert.match(read('modules/web.bicep'), /\{ name: 'APP_ENV', value: env \}/);
 });
 
-// Dev keeps its live "aivera" names; the pilot's are all built from `brand` (AIV-P0-035). Roles such as aivera_app keep theirs.
-// SAFETY: mutation check: wrote 'id-aivera-${env}' back into foundation.bicep -> this test failed
-test('no pilot resource name contains "aivera"', () => {
+// AIV-P1-212: dev and test hold synthetic data only, so their email, invitations and public listings go out.
+test('dev and test turn outbound on', () => {
+  for (const file of ['dev.bicepparam', 'test.bicepparam']) assert.match(read(file), /^param outbound = true$/m, file);
+});
+
+// Every environment is named after the product (ADR-017); only the database group roles keep their names, because
+// applied migrations name them (aivera_app, aivera_migrator, aivera_relay, aivera_public).
+// SAFETY: mutation check: wrote 'id-aivera-cicd-${env}' into foundation.bicep -> this test failed
+test('no resource name contains "aivera"', () => {
+  const roles = ['aivera_app', 'aivera_migrator', 'aivera_relay', 'aivera_public'];
+  const withoutRoles = (text) => roles.reduce((t, role) => t.replaceAll(role, ''), text);
   for (const { path, lines } of bicep)
     lines.forEach((line, i) => {
-      const code = line.replace(/\/\/.*/, '');
-      if (!/'[^']*aivera[^']*'/.test(code) || /^(param|@description)/.test(code.trim())) return;
-      assert.match(code, /dev \?|env == 'dev' \?/, `${path}:${i + 1} names "aivera" outside a dev-only branch`);
+      const code = withoutRoles(line.replace(/\/\/.*/, ''));
+      assert.doesNotMatch(code, /aivera/, `${path}:${i + 1}`);
     });
-  assert.doesNotMatch(
-    read('../.github/workflows/deploy-pilot.yml').replace(/ghcr\.io\S+|aivera_migrator/g, ''),
-    /aivera/,
-  );
+  for (const wf of ['deploy-dev.yml', 'deploy-pilot.yml'])
+    assert.doesNotMatch(withoutRoles(read(`../.github/workflows/${wf}`)), /aivera/, wf);
+});
+
+// AIV-P1-121 (ADR-017 point 2): Credalent owns every resource it uses, so nothing under infra/ names Medvya's.
+// SAFETY: mutation check: put "Medvya" back in infra/README.md -> this test failed
+test('no file under infra/ mentions Medvya', () => {
+  const files = (dir) =>
+    readdirSync(new URL(dir, infra), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? files(`${dir}${e.name}/`) : [`${dir}${e.name}`],
+    );
+  for (const path of files('').filter((p) => p !== 'scripts/pilot-params.test.mjs'))
+    assert.doesNotMatch(read(path), /medvya/i, path);
 });
 
 test('the pilot parameter file holds no id, address or secret', () => {

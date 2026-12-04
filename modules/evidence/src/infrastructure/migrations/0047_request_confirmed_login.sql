@@ -1,0 +1,3 @@
+ALTER TABLE "evidence"."request" ADD COLUMN "login_source_id" uuid;--> statement-breakpoint
+ALTER TABLE "evidence"."request" ADD COLUMN "confirmed_login" text;--> statement-breakpoint
+ALTER TABLE "evidence"."request" ADD CONSTRAINT "request_confirmed_login_check" CHECK ("evidence"."request"."confirmed_login" is null or ("evidence"."request"."login_source_id" is not null and "evidence"."request"."confirmed_login" ~ '^[a-z0-9]([a-z0-9]|-[a-z0-9]){0,38}$' and length("evidence"."request"."confirmed_login") <= 39));

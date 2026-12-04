@@ -39,7 +39,7 @@ export function parseOperatorEmails(value: string | undefined): ReadonlySet<stri
 
 const webEnvSchema = z
   .object({
-    APP_ENV: z.enum(['local', 'dev', 'pilot', 'prod']),
+    APP_ENV: z.enum(['local', 'dev', 'test', 'pilot', 'prod']),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     COMMIT_SHA: z.string().min(1).optional(),
     APPLICATIONINSIGHTS_CONNECTION_STRING: z.string().min(1).optional(),
@@ -72,9 +72,15 @@ const webEnvSchema = z
     // queued, so nothing that sends one (an invitation) can be done.
     NOTIFICATIONS_ENCRYPTION_KEY: z.string().min(1).optional(),
     AUTH_URL: z.url({ protocol: /^https?$/ }).optional(),
+    // AIV-P1-224: the end-to-end tests' stand-in MCP client (server/oauth.ts), whose metadata cannot be fetched from
+    // localhost through the SSRF guard. Local only.
+    OAUTH_TEST_CLIENT: z.enum(['on', 'off']).default('off'),
     // AIV-P1-165: whether anything leaves the app (an email, an invitation, a public job listing). Off unless set to on,
     // so the pilot sends nothing; the send tickets (P2) turn it on.
     OUTBOUND: z.enum(['on', 'off']).default('off'),
+    // AIV-P2-094: the recruiter pilot. On unless set to off, so a missing setting keeps the candidate site shut and no
+    // price or plan shows (server/flags.ts).
+    PILOT_MODE: z.enum(['on', 'off']).default('on'),
     // Uploads (AIV-P0-016): the storage account's blob endpoint (infra/modules/storage.bicep); unset, no upload or
     // download is offered. MALWARE_SCANNING defaults on and the pilot and production refuse to start without it.
     // shortcut: malware scanning off in dev (synthetic data, owner decision 20 Nov 2026); the pilot sets MALWARE_SCANNING=on
@@ -84,9 +90,11 @@ const webEnvSchema = z
   // Deployed environments must say which commit runs (health and the deploy smoke test rely on it).
   .refine((e) => e.APP_ENV === 'local' || e.COMMIT_SHA, { path: ['COMMIT_SHA'] })
   // SAFETY: an upload is never marked clean without Defender's scan where real candidate files live.
-  .refine((e) => e.MALWARE_SCANNING === 'on' || e.APP_ENV === 'local' || e.APP_ENV === 'dev', {
+  .refine((e) => e.MALWARE_SCANNING === 'on' || ['local', 'dev', 'test'].includes(e.APP_ENV), {
     path: ['MALWARE_SCANNING'],
   })
+  // SAFETY: the test client's callback is never an allowed redirect outside a developer's machine and CI.
+  .refine((e) => e.OAUTH_TEST_CLIENT === 'off' || e.APP_ENV === 'local', { path: ['OAUTH_TEST_CLIENT'] })
   // Sending on needs what every send needs, so no confirmed action goes through with its email silently dropped.
   .refine((e) => e.OUTBOUND === 'off' || (e.NOTIFICATIONS_ENCRYPTION_KEY && e.AUTH_URL), { path: ['OUTBOUND'] })
   // Auth.js trusts the request host (trustHost); where real people sign in, the public origin is pinned instead.

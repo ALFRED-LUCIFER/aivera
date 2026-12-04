@@ -34,7 +34,7 @@ export const toJobRow = (
   clientId: client === null ? null : job.clientId,
 });
 
-export const JOB_FILTERS = ['all', 'needsAction', 'rubricNotApproved'] as const;
+export const JOB_FILTERS = ['all', 'needsAction', 'rubricNotApproved', 'closed'] as const;
 export type JobFilter = (typeof JOB_FILTERS)[number];
 
 export const parseFilter = (value: string | null): JobFilter => JOB_FILTERS.find((filter) => filter === value) ?? 'all';
@@ -42,10 +42,14 @@ export const parseFilter = (value: string | null): JobFilter => JOB_FILTERS.find
 // A rubric awaiting approval waits on the hiring owner, not on the recruiter.
 const needsYourAction = (row: JobRow) => row.nextAction !== null && row.nextAction.kind !== 'rubric_approval_pending';
 
+// A closed job is listed only under "Closed" (AIV-P1-206); its pages stay readable.
+const open = (row: JobRow) => row.stage !== 'closed';
+
 const matches: Record<JobFilter, (row: JobRow) => boolean> = {
-  all: () => true,
-  needsAction: needsYourAction,
-  rubricNotApproved: (row) => !row.rubric.approved,
+  all: open,
+  needsAction: (row) => open(row) && needsYourAction(row),
+  rubricNotApproved: (row) => open(row) && !row.rubric.approved,
+  closed: (row) => !open(row),
 };
 
 export const filterJobs = (rows: JobRow[], filter: JobFilter) => rows.filter(matches[filter]);

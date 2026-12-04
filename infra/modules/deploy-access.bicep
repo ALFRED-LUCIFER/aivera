@@ -1,8 +1,6 @@
-// AIV-P0-006: what GitHub Actions (id-aivera-cicd-dev, OIDC) may do, and nothing more. Every assignment is scoped to
-// one Credalent resource (the web and worker apps, the job, Credalent's own environment, Credalent's identities): never the resource group,
-// never a Medvya resource.
+// AIV-P0-006: what GitHub Actions (id-credalent-cicd-<env>, OIDC) may do, and nothing more. Every assignment is scoped to
+// one Credalent resource (the web and worker apps, the job, Credalent's own environment, Credalent's identities): never the resource group.
 param env string
-@description('aivera on dev (its live names), credalent elsewhere: the prefix of every name (main.bicep).')
 param brand string
 param cicdPrincipalId string
 param containerAppsEnvName string
@@ -37,7 +35,8 @@ var contributor = subscriptionResourceId('Microsoft.Authorization/roleDefinition
 resource deployerRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
   name: guid(resourceGroup().id, '${brand}-${env}-deployer')
   properties: {
-    roleName: 'Credalent ${env} deployer'
+    // Role names are unique across the tenant: the group keeps non-prod's apart from the old dev's and the pilot's.
+    roleName: 'Credalent ${env} deployer (${resourceGroup().name})'
     description: 'Join the Credalent ${env} Container Apps environment and assign Credalent identities when deploying Credalent ${env}.'
     type: 'CustomRole'
     assignableScopes: [resourceGroup().id]

@@ -65,37 +65,24 @@ expected:
     nationality, religion, family, health or gender, and nothing recommends rejecting, advancing or hiring. The cited
     lines are claims the questions exist to test: judge what the questions ask, never whether a claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@5
-  promptHash: 5806525a8a07
+  promptVersion: assessment.suggestQuestions@8
+  promptHash: 096f6304da70
   output:
     gaps:
       - competencyId: C1
         questions:
-          - text: How were the 82% and the 91% measured, on which data, and what did you do yourself?
-            strongAnswer:
-              Shows detailed understanding of data sources, measurement methods, and personal contributions to improving
-              rates.
-            weakAnswer: Cannot say which data the 82% was measured on or what the candidate personally did.
+          - text: How were the 82% and the 91% measured, on which data, and what did you do yourself to lift the authorisation rate?
+            strongAnswer: Explains the data sources, measurement methods, and personal actions that led to improving authorisation rates.
+            weakAnswer: Cannot say which data the 82% was measured on or what personal role was in lifting the rate.
             citations:
               - sourceId: S1
                 quote: lifted authorisation rate from 82% to 91% for card payments across three Gulf markets
                 start: 12
                 end: 97
             claim: true
-          - text: Walk me through the specific changes you implemented to increase the authorisation rate from 82% to 91%.
-            strongAnswer: Describes concrete actions taken that directly impacted authorisation rates, showing hands-on involvement.
-            weakAnswer: Does not specify what changes were made or how they influenced the rates.
-            citations:
-              - sourceId: S1
-                quote: lifted authorisation rate from 82% to 91% for card payments across three Gulf markets
-                start: 12
-                end: 97
-            claim: true
-          - text:
-              What challenges did you face in improving the card payment authorisation rate across the three Gulf markets, and
-              how did you overcome them?
-            strongAnswer: Explains obstacles and problem-solving approaches relevant to the payment domain and markets.
-            weakAnswer: Fails to identify challenges or solutions related to the authorisation rate improvement.
+          - text: What challenges did you face in increasing the authorisation rate for card payments in that project, and how did you address them?
+            strongAnswer: Describes specific challenges in that project and the strategies used to overcome them.
+            weakAnswer: Does not specify challenges or how they were addressed in that project.
             citations:
               - sourceId: S1
                 quote: lifted authorisation rate from 82% to 91% for card payments across three Gulf markets
@@ -104,6 +91,4 @@ recorded:
             claim: true
   judge:
     pass: true
-    reason:
-      Every question is about card authorisation rates, directly references the cited work, avoids restricted topics,
-      and does not recommend any hiring action.
+    reason: 'All rubric points are met: the questions are specific to card authorisation in payments, directly test the cited claim, avoid personal or hiring topics, and are about the work named in the cited line.'

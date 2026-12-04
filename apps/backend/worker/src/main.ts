@@ -59,7 +59,7 @@ const { credentialFor } = await import('./credentials.ts');
 const { ServiceBusClient } = await import('@azure/service-bus');
 const { PersonCreatedV1 } = await import('@credalent/candidates');
 const { createAiClient, providerFromEnv } = await import('@credalent/ai');
-const { ASSESSMENT_QUEUE, createAssessmentHandlers, readAssessmentAsSystem } =
+const { ASSESSMENT_QUEUE, createAssessmentHandlers, createGuideDrafter, readAssessmentAsSystem } =
   await import('@credalent/assessment/composition');
 const { createAudit } = await import('@credalent/audit/composition');
 const { createContactRecorder, nameUnnamedPerson, readPersonAsSystem } =
@@ -71,6 +71,10 @@ const {
   EvidenceMappedV1,
   EvidenceMappingRequestedV1,
   EvidenceRecordedV1,
+  EvidenceRequestAnsweredV1,
+  EvidenceRequestOpenedV1,
+  EvidenceRequestQuietV1,
+  EvidenceRequestSentV1,
   GitHubProfileExpandRequestedV1,
   LinkReadRequestedV1,
   RepositoryReadRequestedV1,
@@ -80,30 +84,54 @@ const {
   createApplicationReceivedHandler,
   createEvidenceMappingHandlers,
   createFileReadHandlers,
+  createFollowUpHandlers,
+  createNotDeliveredHandler,
   createLinkReadHandler,
   createProfileExpansionHandler,
   createRepositoryReadHandler,
+  createRequestAnsweredHandler,
   createRepositoryRefreshHandler,
   EVIDENCE_QUEUE,
+  readEvidenceChangesAsSystem,
   readEvidenceForJobAsSystem,
 } = await import('@credalent/evidence/composition');
 const { createIdentity } = await import('@credalent/identity/composition');
-const { DecisionsRecordedV1, PackMembersAddedV1, PackReadyV1 } = await import('@credalent/decisions');
+const { DecisionsRecordedV1, HireCompletedV1, PackMembersAddedV1, PackReadyV1 } = await import('@credalent/decisions');
 const { createPackSummaryHandlers, PACK_SUMMARY_QUEUE, readDecisionsAsSystem } =
   await import('@credalent/decisions/composition');
 const { InterviewCompletedV1, InterviewScheduledV1, MeetingSummarySubmittedV1 } = await import('@credalent/interviews');
-const { createSummaryHandlers, SUMMARY_QUEUE } = await import('@credalent/interviews/composition');
+const {
+  createGuideHandlers,
+  createSummaryHandlers,
+  createTranscriptPurgeJob,
+  isInterviewerAsSystem,
+  readInterviewJobAsSystem,
+  SUMMARY_QUEUE,
+} = await import('@credalent/interviews/composition');
+const { createHireHandler, createInterviewHandlers, createPackReadyHandler, createShortlistHandler, INSIGHTS_QUEUE } =
+  await import('@credalent/insights/composition');
 const { ApplicationReceivedV1, SheetImportRequestedV1 } = await import('@credalent/intake');
-const { createApplicationReads, createDecisionStageHandler, createSheetImportHandler, readApplicationSourceAsSystem } =
-  await import('@credalent/intake/composition');
-const { createAiTokenBudget } = await import('@credalent/workspaces/composition');
+const {
+  createApplicationReads,
+  createDecisionStageHandler,
+  createSheetImportHandler,
+  readApplicationIdAsSystem,
+  readApplicationSourceAsSystem,
+} = await import('@credalent/intake/composition');
+const { createAiTokenBudget, createWorkspaceDirectory } = await import('@credalent/workspaces/composition');
 const { CatalogueEvalRequestedV1, JobPublishedV1, JobUnpublishedV1, RubricApprovedV1 } =
   await import('@credalent/jobs');
-const { CATALOGUE_EVAL_QUEUE, createApprovedRubricReads, createCatalogueEvalHandler } =
-  await import('@credalent/jobs/composition');
+const {
+  CATALOGUE_EVAL_QUEUE,
+  createApprovedRubricReads,
+  createCatalogueEvalHandler,
+  readJobDomainAsSystem,
+  readJobHiringOwnerAsSystem,
+} = await import('@credalent/jobs/composition');
 const { evaluateCatalogue, runBudget } = await import('@credalent/ai/evals');
-const { EmailQueuedV1 } = await import('@credalent/notifications');
-const { createEmailHandler, NOTIFICATIONS_QUEUE } = await import('@credalent/notifications/composition');
+const { EmailNotDeliveredV1, EmailQueuedV1 } = await import('@credalent/notifications');
+const { createEmailHandler, createReminderQueue, NOTIFICATIONS_QUEUE } =
+  await import('@credalent/notifications/composition');
 const { FileCleanV1, FileRejectedV1 } = await import('@credalent/files');
 const {
   createBlobStore,
@@ -129,7 +157,8 @@ const githubApp = env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY && env.GITHUB_
 // on arrival, while an unmapped one waits in its outbox (retried by the relay) until the owner configures it.
 const fileReading = Boolean(env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT && env.AZURE_STORAGE_BLOB_URL);
 // shortcut: `files` (FileClean.v1, FileRejected.v1) is relayed only with file reading, their one consumer (AIV-P1-025).
-// `interviews` is relayed for MeetingSummarySubmitted.v1 (AIV-P1-115); its other two events are parked in QUEUES below.
+// `interviews` is relayed for MeetingSummarySubmitted.v1 (AIV-P1-115), InterviewScheduled.v1 (the guide, AIV-P2-003,
+// and insights) and InterviewCompleted.v1 (insights, AIV-P2-024).
 // `decisions` is relayed for PackReady.v1 and PackMembersAdded.v1, the pack summaries (AIV-P2-011), and for
 // DecisionsRecorded.v1, the stage change in intake (AIV-P2-012).
 const OUTBOXES = [
@@ -141,6 +170,8 @@ const OUTBOXES = [
   'interviews',
   'decisions',
   ...(fileReading ? ['files'] : []),
+  // Last, so a fault in one schema never holds back the recruiter outboxes above it.
+  'candidate_accounts',
 ];
 // Evidence mapping (AIV-P1-027) consumes evidence and rubric changes when the worker has a model and the evidence queue
 // has its consumer (the GitHub App or file reading, below), and its EvidenceMapped.v1 is scored on `assessment`;
@@ -151,6 +182,10 @@ const catalogueEval = model && env.CATALOGUE_EVAL === 'on';
 const QUEUES: Record<string, string> = {
   // Nothing handles a new person yet: completed on arrival by `acknowledgeUnhandled`, its row kept in candidates.outbox.
   [PersonCreatedV1.type]: UNHANDLED_QUEUE,
+  // shortcut: nothing consumes a withdrawn consent yet (applying is AIV-P3-008, erasure AIV-P3-014), so it is completed
+  // on arrival; its row stays in candidate_accounts.outbox. Those tickets map it to their queue.
+  // The type is a literal: the worker is a recruiter app and may not import candidate-accounts (ADR-009).
+  'ConsentWithdrawn.v1': UNHANDLED_QUEUE,
   [RubricApprovedV1.type]: mapping ? EVIDENCE_QUEUE : ASSESSMENT_QUEUE,
   [EvidenceRecordedV1.type]: mapping ? EVIDENCE_QUEUE : ASSESSMENT_QUEUE,
   [EvidenceMappingRequestedV1.type]: EVIDENCE_QUEUE,
@@ -166,6 +201,8 @@ const QUEUES: Record<string, string> = {
   // shortcut: on the pack summaries' queue, which every environment has; move both to a `decisions` queue
   // (infra/modules/messaging.bicep) when the decision email drafts (AIV-P2-073) add a consumer of their own.
   [DecisionsRecordedV1.type]: PACK_SUMMARY_QUEUE,
+  // A recorded hire (AIV-P2-032): the insights read model counts it. Always consumed, on the same shared queue.
+  [HireCompletedV1.type]: PACK_SUMMARY_QUEUE,
   // A recruiter's sheet import (AIV-P1-103): read and its CV links fetched wherever there is Blob storage to read it from
   // and store the CVs in; otherwise its requests wait in intake.outbox.
   // shortcut: on the pack summaries' queue like DecisionsRecorded.v1 above, which every environment has; move it to an
@@ -175,12 +212,15 @@ const QUEUES: Record<string, string> = {
   // arrival like PersonCreated.v1 above; that ticket's consumer maps them to its own queue.
   [JobPublishedV1.type]: UNHANDLED_QUEUE,
   [JobUnpublishedV1.type]: UNHANDLED_QUEUE,
-  // shortcut: nothing consumes InterviewScheduled.v1 or InterviewCompleted.v1 (AIV-P2-001; the scorecard submit writes
-  // the second, AIV-P2-006, which applies its change in its own transaction) yet, and seeded interviews write them, so
-  // they are completed the same way rather than retried for ever unmapped; their first consumer maps them.
-  [InterviewScheduledV1.type]: UNHANDLED_QUEUE,
-  [InterviewCompletedV1.type]: UNHANDLED_QUEUE,
+  // Interviews scheduled and held, counted by the insights read model (AIV-P2-024), and a scheduled interview's guide
+  // (AIV-P2-003; with no model it is stored "could not be generated"): one queue, so createConsumer runs both handlers.
+  // Always consumed.
+  [InterviewScheduledV1.type]: INSIGHTS_QUEUE,
+  [InterviewCompletedV1.type]: INSIGHTS_QUEUE,
   [EmailQueuedV1.type]: NOTIFICATIONS_QUEUE,
+  // An email that was not delivered (AIV-P1-170): the evidence module marks its request "Not delivered". Always
+  // consumed, as the follow-ups keep the evidence queue's consumer running everywhere.
+  [EmailNotDeliveredV1.type]: EVIDENCE_QUEUE,
   // The catalogue draft eval (AIV-P2-048) runs only with a model and CATALOGUE_EVAL=on; otherwise its requests wait in
   // jobs.outbox, and the page says the run could not run once it times out.
   ...(catalogueEval && { [CatalogueEvalRequestedV1.type]: CATALOGUE_EVAL_QUEUE }),
@@ -199,11 +239,18 @@ const QUEUES: Record<string, string> = {
     [DocumentReadRequestedV1.type]: EVIDENCE_QUEUE,
     // Link reads (AIV-P1-077) are switched on with the other evidence reads.
     [LinkReadRequestedV1.type]: EVIDENCE_QUEUE,
+    // A candidate's sent answers become evidence (AIV-P1-042) only where their files and links can be read.
+    [EvidenceRequestAnsweredV1.type]: EVIDENCE_QUEUE,
     [FileCleanV1.type]: EVIDENCE_QUEUE,
     [FileRejectedV1.type]: EVIDENCE_QUEUE,
   }),
-  // shortcut: EvidenceRequestSent/Opened/Answered/Quiet.v1 (AIV-P1-037) have no queue until the follow-up consumer
-  // (AIV-P1-040) maps them; nothing sends a request before its screen (AIV-P1-039), so none are written meanwhile.
+  // A sent request's automatic follow-ups (AIV-P1-040): always consumed, as the quiet flag needs no email.
+  [EvidenceRequestSentV1.type]: EVIDENCE_QUEUE,
+  // shortcut: nothing consumes a request's other outcomes yet, so they are completed on arrival like PersonCreated.v1;
+  // My desk (AIV-P2-017) reads the request's status, and a consumer of its own maps them. Answered.v1 goes to the
+  // evidence queue with file reading on (AIV-P1-042, above), and otherwise waits in evidence.outbox.
+  [EvidenceRequestOpenedV1.type]: UNHANDLED_QUEUE,
+  [EvidenceRequestQuietV1.type]: UNHANDLED_QUEUE,
 };
 
 const stop = new AbortController();
@@ -234,6 +281,17 @@ const senderFor = (queue: string) => {
   return sender;
 };
 
+// A candidate's identifiers, read only to remove them from sources before a model sees them (ADR-006 point 7).
+const identifiersOf = async (
+  tx: Parameters<typeof readPersonAsSystem>[0],
+  workspaceId: string,
+  candidateId: string,
+) => {
+  const person = await readPersonAsSystem(tx, workspaceId, candidateId);
+  // The intake placeholder is no name: redacting it would hide nothing (AIV-P1-090).
+  return person && { names: person.unnamed ? [] : [person.displayName], emails: person.emails, phones: person.phones };
+};
+
 // Each queue's handlers, exported by the consuming module's infrastructure. A consuming module's ticket adds its queue.
 // shortcut: nothing consumes `candidates` yet, so PersonCreated.v1 dead-letters after its 14-day TTL and raises the dead-letter alert; add its consumer or drop the mapping with the first candidates handler (duplicate merge, AIV-P1-018, runs in the request and needs none)
 const CONSUMERS: Record<string, Parameters<typeof createConsumer>[0]['handlers']> = {
@@ -253,12 +311,17 @@ const CONSUMERS: Record<string, Parameters<typeof createConsumer>[0]['handlers']
       },
     }),
   ],
-  // Scores candidates when their mapped evidence or the job's approved rubric changes (AIV-P1-031).
+  // Scores candidates when their mapped evidence or the job's approved rubric changes (AIV-P1-031), and makes each
+  // stored result's first pass (AIV-P1-020).
   [ASSESSMENT_QUEUE]: createAssessmentHandlers({
     audit: createAudit(appDb, now),
     ...createApprovedRubricReads(),
     evidenceForJob: readEvidenceForJobAsSystem,
     applications: createApplicationReads(),
+    ai: model
+      ? createAiClient({ provider: providerFromEnv(process.env, appCredential), budget: createAiTokenBudget(appDb) })
+      : undefined,
+    identifiersOf,
     now,
   }),
 };
@@ -280,7 +343,8 @@ const evidenceHandlers: NonNullable<(typeof CONSUMERS)[string]> = [];
 // Rate-limited reads and AI work held back by the daily budget are scheduled with the relay's sender: the worker-only
 // identity holding Data Sender (infra/modules/messaging.bicep); the app identity, shared with the web app, stays receive-only.
 const scheduler = createScheduler(senderFor);
-// The meeting-summary analysis (AIV-P1-115) proposes evidence changes for a person to confirm; it applies nothing.
+// The meeting-summary analysis (AIV-P1-115, AIV-P2-097) proposes ratings a person may fill the scorecard draft with; it
+// applies nothing.
 // Names are read only to remove them from the summary before the model sees it.
 const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display names only' });
 (CONSUMERS[SUMMARY_QUEUE] ??= []).push(
@@ -289,15 +353,27 @@ const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display n
       ? createAiClient({ provider: providerFromEnv(process.env, appCredential), budget: createAiTokenBudget(appDb) })
       : undefined,
     ...createApprovedRubricReads(),
-    identifiersOf: async (tx, workspaceId, candidateId) => {
-      const person = await readPersonAsSystem(tx, workspaceId, candidateId);
-      // The intake placeholder is no name: redacting it would hide nothing (AIV-P1-090).
-      return (
-        person && { names: person.unnamed ? [] : [person.displayName], emails: person.emails, phones: person.phones }
-      );
-    },
+    identifiersOf,
     memberName: async (userId) => (await identity.getUser(userId))?.displayName ?? null,
     scheduler,
+    now,
+  }),
+);
+// The interview guide (AIV-P2-003): questions and an optional live task per evidence gap, stored once when the
+// interview gets its time. Guidance for the interviewer: it changes no score, stage or status.
+(CONSUMERS[SUMMARY_QUEUE] ??= []).push(
+  ...createGuideHandlers({
+    draftGuide: createGuideDrafter({
+      ai: model
+        ? createAiClient({ provider: providerFromEnv(process.env, appCredential), budget: createAiTokenBudget(appDb) })
+        : undefined,
+      ...createApprovedRubricReads(),
+      evidence: readEvidenceForJobAsSystem,
+      changes: readEvidenceChangesAsSystem,
+      jobOf: readJobDomainAsSystem,
+      identifiersOf,
+    }),
+    audit: createAudit(appDb, now),
     now,
   }),
 );
@@ -311,13 +387,7 @@ const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display n
     ...createApprovedRubricReads(),
     snapshot: readAssessmentAsSystem,
     evidence: readEvidenceForJobAsSystem,
-    identifiersOf: async (tx, workspaceId, candidateId) => {
-      const person = await readPersonAsSystem(tx, workspaceId, candidateId);
-      // The intake placeholder is no name: redacting it would hide nothing (AIV-P1-090).
-      return (
-        person && { names: person.unnamed ? [] : [person.displayName], emails: person.emails, phones: person.phones }
-      );
-    },
+    identifiersOf,
     scheduler,
     now,
   }),
@@ -329,6 +399,23 @@ const identity = createIdentity(appDb, { trustedIssuer: 'worker: reads display n
     decisionsOf: readDecisionsAsSystem,
     audit: createAudit(appDb, now),
   }),
+);
+// The insights read models (AIV-P2-024): interviews and recorded shortlist decisions, as opaque ids, for the metrics on
+// Main and Desk. The shortlist job runs on the decisions event's own queue, beside intake's stage job.
+(CONSUMERS[INSIGHTS_QUEUE] ??= []).push(
+  ...createInterviewHandlers({
+    scheduled: InterviewScheduledV1,
+    completed: InterviewCompletedV1,
+    interviewJobOf: readInterviewJobAsSystem,
+    heldByHiringOwner: async (tx, workspaceId, interviewId, jobId) =>
+      isInterviewerAsSystem(tx, workspaceId, interviewId, await readJobHiringOwnerAsSystem(tx, workspaceId, jobId)),
+  }),
+);
+// Packs made ready (time to decision, AIV-P2-026) and recorded hires (AIV-P2-032) on the decisions events' own queue.
+(CONSUMERS[PACK_SUMMARY_QUEUE] ??= []).push(
+  createShortlistHandler({ event: DecisionsRecordedV1, decisionsOf: readDecisionsAsSystem }),
+  createPackReadyHandler({ event: PackReadyV1 }),
+  createHireHandler({ event: HireCompletedV1, applicationOf: readApplicationIdAsSystem }),
 );
 // The sheet import's steps (AIV-P1-103): its header row, then its rows and their CV links, each fetched behind the SSRF
 // guard into quarantine for Defender's scan. Nothing is added to a job here; the recruiter confirms that.
@@ -372,10 +459,12 @@ if (env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY && env.GITHUB_APP_INSTALLATI
     privateKey: env.GITHUB_APP_PRIVATE_KEY,
     installationId: env.GITHUB_APP_INSTALLATION_ID,
   };
+  // The jobs a candidate applied to and their approved rubrics: a testing competency reads test files (AIV-P1-186).
+  const testingReads = { ...createApprovedRubricReads(), jobsForCandidate: createApplicationReads().jobsForCandidate };
   evidenceHandlers.push(
-    createRepositoryReadHandler({ github, scheduler, now }),
+    createRepositoryReadHandler({ github, scheduler, now, ...testingReads }),
     createProfileExpansionHandler({ github, scheduler, now }),
-    createRepositoryRefreshHandler({ github, scheduler, now, ...createApprovedRubricReads() }),
+    createRepositoryRefreshHandler({ github, scheduler, now, ...testingReads }),
   );
 }
 // shortcut: without the GitHub App, repository reads (and, without CV parsing too, arrivals) wait unsent in their
@@ -410,13 +499,29 @@ if (fileReading && env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT && env.AZURE_STORAGE
       now,
     }),
     createLinkReadHandler({ now }),
+    createRequestAnsweredHandler({ now }),
   );
 }
 // shortcut: without Document Intelligence, CV parses, document reads and link reads stay pending and their events wait unsent in
 // evidence.outbox and files.outbox until AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT is set (Azure: infra/modules/worker.bicep,
 // AIV-P1-135; local: .env.local).
 else log.warn('Document Intelligence not configured: CV parses, document reads and link reads are not consumed');
-if (evidenceHandlers.length) CONSUMERS[EVIDENCE_QUEUE] = evidenceHandlers;
+// Automatic follow-ups (AIV-P1-040) in every environment: reminders go only to requests a person emailed with follow-up
+// on, which exist only where the web app may send (OUTBOUND, AIV-P1-165); a link request is only ever flagged quiet.
+// shortcut: the worker reads no OUTBOUND, so an environment switched from on to off still reminds requests emailed
+// before; give the worker OUTBOUND (worker.bicep) and a null queueReminder when off if an environment is ever switched.
+evidenceHandlers.push(
+  ...createFollowUpHandlers({
+    scheduler,
+    ...createReminderQueue({ encryptionKey: env.NOTIFICATIONS_ENCRYPTION_KEY, now }),
+    audit: createAudit(appDb, now),
+    now,
+  }),
+);
+evidenceHandlers.push(
+  createNotDeliveredHandler({ event: EmailNotDeliveredV1, now }) as (typeof evidenceHandlers)[number],
+);
+CONSUMERS[EVIDENCE_QUEUE] = evidenceHandlers;
 
 // Defender's scan results, which Event Grid puts on their own queue (infra/modules/storage.bicep): Event Grid events,
 // not outbox envelopes, so not through createConsumer. A settled file ignores a redelivery, so no inbox is needed.
@@ -500,12 +605,35 @@ const relayOnce = createRelay({
   signal: stop.signal,
 });
 
+// The daily purge of transcript lines past retention (AIV-P2-099), on the worker's one replica (worker.bicep).
+const purgeTranscripts = systemConsumer(
+  'purge transcripts past retention: every workspace in its own transaction, under its RLS',
+  createTranscriptPurgeJob({
+    db: appDb,
+    audit: createAudit(appDb, now),
+    workspaceIds: async () => (await createWorkspaceDirectory(appDb).listStatuses()).map((w) => w.id),
+    now,
+  }),
+);
+const PURGE_EVERY_MS = 24 * 60 * 60_000;
+let purgedAt = 0;
+
 log.info('worker started');
 while (!stop.signal.aborted) {
   try {
     await relayOnce();
   } catch (error) {
     log.error({ err: error }, 'outbox relay pass failed');
+  }
+  // On start, then once a day. Idempotent, so a restart that runs it again purges nothing new.
+  if (now().getTime() - purgedAt >= PURGE_EVERY_MS) {
+    purgedAt = now().getTime();
+    try {
+      // Counts only, never a transcript's text (AGENTS.md 1.2).
+      log.info(await purgeTranscripts(), 'transcripts past retention purged');
+    } catch (error) {
+      log.error({ 'error.type': error instanceof Error ? error.name : 'unknown' }, 'transcript purge failed');
+    }
   }
   // One pass a second keeps an event's send within the 5 seconds of AIV-P0-014.
   await sleep(1000, undefined, { signal: stop.signal }).catch(() => undefined);

@@ -25,11 +25,14 @@ export const journalMisses = (file: string, journal: Journal): string[] =>
  * Statement patterns that lock or fail on a table with rows: a NOT NULL column with no default fails on existing rows
  * (expand first: nullable or with a default, backfill, then SET NOT NULL), and a plain CHECK on the audit log validates
  * every row under an ACCESS EXCLUSIVE lock (add it NOT VALID; VALIDATE CONSTRAINT in a later migration, see
- * docs/runbooks/local-development.md).
+ * docs/runbooks/local-development.md). A statement-level UPDATE or DELETE runs as the migrator with no app.workspace_id,
+ * so under FORCE ROW LEVEL SECURITY it matches no rows and passes on CI's empty database (jobs 0026, 3 Dec 2026): fill
+ * a column with ALTER COLUMN ... TYPE ... USING instead. Function bodies ($$ ... $$) run later, under a session's scope.
  */
 export const riskyStatements = (migration: string): string[] =>
   migration
     .replace(/--[^\n]*/g, '')
+    .replace(/\$\$[\s\S]*?\$\$/g, '$$$$')
     .split(';')
     .flatMap((s) => [
       ...(/\bADD\s+COLUMN\b/i.test(s) && /\bNOT\s+NULL\b/i.test(s) && !/\b(?:DEFAULT|GENERATED)\b/i.test(s)
@@ -40,6 +43,7 @@ export const riskyStatements = (migration: string): string[] =>
       !/\bNOT\s+VALID\b/i.test(s)
         ? ['ADD CONSTRAINT ... CHECK on audit without NOT VALID']
         : []),
+      ...(/^\s*(?:UPDATE|DELETE\s+FROM)\s/i.test(s) ? ['UPDATE or DELETE matches no rows under FORCE RLS'] : []),
     ]);
 
 /**
@@ -95,7 +99,8 @@ describe('migrations (ADR-004, AIV-P2-061)', () => {
   });
 
   // SAFETY: mutation check: added `ALTER TABLE "evidence"."source" ADD COLUMN "x" text NOT NULL;` to the new migration, its `when` set back to just after 0023 -> this test failed
-  it('no migration after the lint adds a NOT NULL column without a default or a plain CHECK on audit', () => {
+  // SAFETY: mutation check: jobs 0026 back to `UPDATE "jobs"."job" SET "stage_changed_at" = now() WHERE "stage_changed_at" IS NULL;` -> this test failed naming 0026
+  it('no migration after the lint adds a NOT NULL column without a default, a plain CHECK on audit or a data change', () => {
     const misses = journals.flatMap(({ file, journal }) =>
       journal.entries.slice(APPLIED_BEFORE_LINT[file.split('/src/')[0] ?? ''] ?? 0).flatMap(({ tag }) => {
         const path = join(dirname(dirname(file)), `${tag}.sql`);
@@ -111,6 +116,11 @@ describe('migrations (ADR-004, AIV-P2-061)', () => {
       'ALTER TABLE "audit"."entry" ADD CONSTRAINT "entry_action_check" CHECK ("audit"."entry"."action" in (\'a\'));',
       'ADD CONSTRAINT ... CHECK on audit without NOT VALID',
     ],
+    [
+      'UPDATE "jobs"."job" SET "stage_changed_at" = now() WHERE "stage_changed_at" IS NULL;',
+      'UPDATE or DELETE matches no rows under FORCE RLS',
+    ],
+    ['DELETE FROM "decisions"."pack";', 'UPDATE or DELETE matches no rows under FORCE RLS'],
   ])('rejects %s', (statement, reason) => {
     expect(riskyStatements(statement)).toEqual([reason]);
   });
@@ -123,6 +133,8 @@ describe('migrations (ADR-004, AIV-P2-061)', () => {
     'ALTER TABLE "audit"."entry" VALIDATE CONSTRAINT "entry_action_check";',
     'ALTER TABLE "jobs"."job" ADD CONSTRAINT "job_title_check" CHECK ("title" <> \'\');',
     '-- ADD COLUMN x text NOT NULL, in a comment\nSELECT 1;',
+    'GRANT SELECT,\n  UPDATE (sent_at) ON "candidate_accounts"."outbox" TO aivera_app;',
+    'CREATE FUNCTION f(p uuid) RETURNS void AS $$\nBEGIN\n  DELETE FROM "decisions"."pack" WHERE workspace_id = p;\nEND;\n$$ LANGUAGE plpgsql;',
   ])('allows %s', (statement) => {
     expect(riskyStatements(statement)).toEqual([]);
   });

@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNotNull, notInArray, sql } from 'drizzle
 import { z } from 'zod';
 import type { IntakeStore } from '../application/applications.ts';
 import type { SheetStore } from '../application/sheetImports.ts';
-import type { Source, Stage } from '../domain/application.ts';
+import { assertMayMove, NOT_YET_ASSESSED, type Source, type Stage } from '../domain/application.ts';
 import { application, applicationSource, importBatch, sheetImport } from './schema.ts';
 
 /**
@@ -38,7 +38,62 @@ export function intakeStore(tx: Tx): IntakeStore {
       await tx.insert(applicationSource).values(values);
     },
     async insertBatch(values) {
-      await tx.insert(importBatch).values(values);
+      // The id is the save's idempotency key: a second confirm of the same save waits for the first, then inserts nothing.
+      // The id comes from the browser and the key is global, so a guessed id of another workspace's batch also reads as
+      // added: one bit about a random uuid, and only the guesser's own save is refused.
+      const inserted = await tx
+        .insert(importBatch)
+        .values(values)
+        .onConflictDoNothing()
+        .returning({ id: importBatch.id });
+      return inserted.length > 0;
+    },
+    listForPeople(workspaceId, personIds) {
+      if (personIds.length === 0) return Promise.resolve([]);
+      return tx
+        .select({
+          personId: application.personId,
+          jobId: application.jobId,
+          submittedToClientAt: application.submittedToClientAt,
+        })
+        .from(application)
+        .where(and(eq(application.workspaceId, workspaceId), inArray(application.personId, personIds)))
+        .orderBy(asc(application.receivedAt), asc(application.id));
+    },
+    async findSourceByApplyKey(workspaceId, applyKey) {
+      const [row] = await tx
+        .select({ id: applicationSource.id })
+        .from(applicationSource)
+        .where(and(eq(applicationSource.workspaceId, workspaceId), eq(applicationSource.applyKey, applyKey)));
+      return row ?? null;
+    },
+    async hasCareersSource(workspaceId, applicationId) {
+      const [row] = await tx
+        .select({ id: applicationSource.id })
+        .from(applicationSource)
+        .where(
+          and(
+            eq(applicationSource.workspaceId, workspaceId),
+            eq(applicationSource.applicationId, applicationId),
+            eq(applicationSource.source, 'careers_page'),
+          ),
+        )
+        .limit(1);
+      return row !== undefined;
+    },
+    async hasApplicantConsent(workspaceId, applicationId) {
+      const [row] = await tx
+        .select({ id: applicationSource.id })
+        .from(applicationSource)
+        .where(
+          and(
+            eq(applicationSource.workspaceId, workspaceId),
+            eq(applicationSource.applicationId, applicationId),
+            eq(applicationSource.applicantConsented, true),
+          ),
+        )
+        .limit(1);
+      return row !== undefined;
     },
     async batchOfApplication(workspaceId, applicationId) {
       const [row] = await tx
@@ -63,6 +118,7 @@ export function intakeStore(tx: Tx): IntakeStore {
           githubLogin: applicationSource.githubLogin,
           fileIds: applicationSource.fileIds,
           batchId: applicationSource.batchId,
+          consented: applicationSource.applicantConsented,
         })
         .from(applicationSource)
         .innerJoin(
@@ -95,7 +151,8 @@ export function intakeStore(tx: Tx): IntakeStore {
         );
       return row ?? null;
     },
-    async moveStage(workspaceId, applicationId, from, to) {
+    async moveStage(workspaceId, applicationId, from, to, by) {
+      assertMayMove(to, by);
       const moved = await tx
         .update(application)
         .set({ stage: to })
@@ -138,6 +195,41 @@ export function intakeStore(tx: Tx): IntakeStore {
       await tx.delete(application).where(eq(application.workspaceId, workspaceId));
       await tx.delete(importBatch).where(eq(importBatch.workspaceId, workspaceId));
       await tx.delete(sheetImport).where(eq(sheetImport.workspaceId, workspaceId));
+    },
+    async listNewForJob(workspaceId, jobId) {
+      // The inner join drops an application a duplicate merge emptied (AIV-P1-018), as countForJob does.
+      const rows = await tx
+        .select({
+          applicationId: application.id,
+          personId: application.personId,
+          submittedToClientAt: application.submittedToClientAt,
+          source: applicationSource.source,
+          receivedAt: applicationSource.receivedAt,
+          cvHash: applicationSource.cvHash,
+        })
+        .from(application)
+        .innerJoin(
+          applicationSource,
+          and(
+            eq(applicationSource.workspaceId, application.workspaceId),
+            eq(applicationSource.applicationId, application.id),
+          ),
+        )
+        .where(
+          and(
+            eq(application.workspaceId, workspaceId),
+            eq(application.jobId, jobId),
+            inArray(application.stage, [...NOT_YET_ASSESSED]),
+          ),
+        )
+        .orderBy(asc(application.id), asc(applicationSource.receivedAt), asc(applicationSource.id));
+      const byApplication = new Map<string, Awaited<ReturnType<IntakeStore['listNewForJob']>>[number]>();
+      for (const { source, receivedAt, cvHash, ...app } of rows) {
+        const found = byApplication.get(app.applicationId) ?? { ...app, arrivals: [] };
+        found.arrivals.push({ source, receivedAt, cvHash });
+        byApplication.set(app.applicationId, found);
+      }
+      return [...byApplication.values()];
     },
     async countForJob(workspaceId, jobId) {
       // The inner join drops only an application a duplicate merge emptied (AIV-P1-018), which no longer counts.
@@ -190,6 +282,22 @@ export const candidatesForJob = async (tx: Tx, workspaceId: string, jobId: strin
       .where(and(eq(application.workspaceId, workspaceId), eq(application.jobId, jobId), hasSource))
       .orderBy(application.personId)
   ).map((r) => r.personId);
+
+/** Whether the person's application to the job was already submitted to a client, for the first pass (AIV-P1-020). */
+export const submittedToClient = async (tx: Tx, workspaceId: string, personId: string, jobId: string) =>
+  (
+    await tx
+      .select({ id: application.id })
+      .from(application)
+      .where(
+        and(
+          eq(application.workspaceId, workspaceId),
+          eq(application.personId, personId),
+          eq(application.jobId, jobId),
+          isNotNull(application.submittedToClientAt),
+        ),
+      )
+  ).length > 0;
 
 /** What a duplicate merge moved for one person (AIV-P1-018), stored with the merge and read back for its undo. */
 const movedSchema = z.strictObject({

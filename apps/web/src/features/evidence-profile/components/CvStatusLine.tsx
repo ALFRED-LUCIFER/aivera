@@ -17,6 +17,7 @@ const WORDS = {
   failed: 'failed',
   assessing: 'assessing',
   couldNotAssess: 'couldNotAssess',
+  notAssessedRefused: 'notAssessedRefused',
   noCv: 'noCv',
   afterApproval: 'afterApproval',
 } as const satisfies Record<CvState, string>;
@@ -31,6 +32,7 @@ const BADGE: Record<CvState, StatusBadgeStatus> = {
   refused: 'needsValidation',
   failed: 'needsValidation',
   couldNotAssess: 'needsValidation',
+  notAssessedRefused: 'needsValidation',
 };
 
 export function CvStatusLine({

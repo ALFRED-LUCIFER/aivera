@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canOpen, navigation } from '@/features/shell/domain/navigation.ts';
-import type { Member } from '@/features/shell/domain/shell.ts';
+import type { Member, SwitcherOption } from '@/features/shell/domain/shell.ts';
 import { RecruiterShell } from './RecruiterShell.tsx';
 
 let pathname = '/app';
@@ -19,9 +19,26 @@ const setTheme = vi.fn(async (_theme: string) => {});
 vi.mock('@/features/shell/services/theme.ts', () => ({ setTheme: (theme: string) => setTheme(theme) }));
 const signOut = vi.fn(async () => {});
 vi.mock('@/features/sign-in/services/signOut.ts', () => ({ signOut: () => signOut() }));
+// AIV-P2-029: the assistant's actions, faked; the drawer's own behaviour is tested in features/assistant.
+vi.mock('@/features/assistant/services/assistant.ts', () => ({
+  describeAssistantContext: async () => null,
+  askAssistant: async () => ({ status: 'unavailable' }),
+  confirmAssistantAction: async () => ({ status: 'not_found' }),
+}));
+const switchWorkspace = vi.fn(async (_id: string) => {});
+vi.mock('@/features/shell/services/switchWorkspace.ts', () => ({
+  switchWorkspace: (id: string) => switchWorkspace(id),
+}));
 
 beforeEach(() => {
   pathname = '/app';
+  // jsdom has no matchMedia; the assistant drawer reads it to sit beside the page (wide) or over it.
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    matches: false,
+    media,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
 });
 afterEach(cleanup); // Vitest globals are off, so Testing Library cannot register its own cleanup.
 
@@ -34,8 +51,12 @@ const member: Member = {
   name: 'AP',
   initials: 'AP',
   capabilities: ['member', 'recruiter'],
-  workspace: { synthetic: true, status: 'active' },
+  workspace: { id: 'own', name: 'Nadia Freelance', synthetic: true, status: 'active' },
 };
+const twoWorkspaces: SwitcherOption[] = [
+  { id: 'own', name: 'Nadia Freelance', role: 'admin', current: true },
+  { id: 'gulf', name: 'Gulf Talent Partners', role: 'recruiter', current: false },
+];
 // What the layout passes: no flag is on, so only built sections.
 const built = navigation.filter((entry) => canOpen(entry, ['member', 'recruiter'], new Set()));
 
@@ -43,15 +64,18 @@ const renderShell = ({
   synthetic = true,
   status = 'active' as Member['workspace']['status'],
   clients = null as { id: string; name: string }[] | null,
+  workspaces = null as SwitcherOption[] | null,
+  capabilities = member.capabilities,
 } = {}) =>
   render(
     <RecruiterShell
       intl={intl}
       theme="light"
-      member={{ ...member, workspace: { synthetic, status } }}
+      member={{ ...member, capabilities, workspace: { ...member.workspace, synthetic, status } }}
       screens={built}
-      counts={{ interviews: 5 }}
+      counts={{ inbox: 20, interviews: 5 }}
       clients={clients}
+      workspaces={workspaces}
     >
       <p>Page body</p>
     </RecruiterShell>,
@@ -65,9 +89,20 @@ const sectionNames = () =>
 
 describe('Recruiter app shell', () => {
   // SAFETY: mutation check: aria-current compared against undefined -> this test failed
-  it('Scenario: The sidebar shows the built sections, and a count only where one is supplied (AIV-P2-002)', () => {
+  it("Scenario: The sidebar shows the artboard's sections, and a count only where one is supplied (AIV-P2-002, AIV-P1-021)", () => {
     renderShell();
-    expect(sectionNames()).toEqual(['Credalent', 'My desk', 'Jobs', 'Candidates', 'Interviews 5', 'Settings']);
+    expect(sectionNames()).toEqual([
+      'Credalent',
+      'My desk',
+      'Inbox 20',
+      'Jobs',
+      'Candidates',
+      'Talent pool',
+      'Interviews 5',
+      'Decision packs',
+      'Value dashboard',
+      'Settings',
+    ]);
     expect(within(sidebar()).getByRole('link', { name: 'My desk' }).getAttribute('aria-current')).toBe('page');
     expect(sidebar().querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     // The Main artboard draws the Credalent mark beside the wordmark (AIV-P0-035).
@@ -77,6 +112,34 @@ describe('Recruiter app shell', () => {
     // Owner decision (20 Nov 2026): the recruiter app never links out to the website.
     expect(screen.queryByRole('link', { name: /website/i })).toBeNull();
     expect(document.querySelector('a[href="/"]')).toBeNull();
+  });
+
+  // AIV-P1-166: each section, Settings and Sign out carry the Main artboard's decorative 18 px icon, one each.
+  it('Scenario: Each section shows its artboard icon beside its name, decorative and in ink', () => {
+    renderShell();
+    const items = [
+      ...within(sidebar())
+        .getAllByRole('link')
+        .filter((link) => link.textContent !== 'Credalent'),
+      within(sidebar()).getByRole('button', { name: 'Sign out' }),
+    ];
+    expect(items).toHaveLength(10);
+    for (const item of items) {
+      const icons = item.querySelectorAll('svg');
+      expect(icons, item.textContent ?? '').toHaveLength(1);
+      const svg = icons[0];
+      expect(svg?.getAttribute('aria-hidden')).toBe('true');
+      expect(svg?.getAttribute('viewBox')).toBe('0 0 24 24');
+      expect(svg?.getAttribute('stroke')).toBe('currentColor');
+      expect(svg?.getAttribute('stroke-width')).toBe('1.75');
+      expect(svg?.getAttribute('stroke-linecap')).toBe('round');
+      expect(svg?.getAttribute('stroke-linejoin')).toBe('round');
+      expect(svg?.querySelector('title')).toBeNull();
+      // The icon comes before the visible name, which stays the accessible name.
+      expect(item.firstElementChild).toBe(svg);
+    }
+    // No icon is drawn without its section.
+    expect(sidebar().querySelectorAll('svg')).toHaveLength(items.length);
   });
 
   // AIV-P1-165 "Agencies have a Clients entry": each client links to Jobs filtered by its opaque id, never its name.
@@ -90,9 +153,13 @@ describe('Recruiter app shell', () => {
     expect(sectionNames()).toEqual([
       'Credalent',
       'My desk',
+      'Inbox 20',
       'Jobs',
       'Candidates',
+      'Talent pool',
       'Interviews 5',
+      'Decision packs',
+      'Value dashboard',
       'Clients',
       'Dune Logistics',
       'Falcon Pay',
@@ -101,6 +168,9 @@ describe('Recruiter app shell', () => {
     expect(within(sidebar()).getByRole('link', { name: 'Falcon Pay' }).getAttribute('href')).toBe(
       '/app/jobs?client=0190d4a2-0000-7000-9000-00000000c002',
     );
+    // The artboard draws no icon for Clients or a client (AIV-P1-166 deviation).
+    expect(within(sidebar()).getByRole('link', { name: 'Clients' }).querySelector('svg')).toBeNull();
+    expect(within(sidebar()).getByRole('link', { name: 'Falcon Pay' }).querySelector('svg')).toBeNull();
     cleanup();
     renderShell();
     expect(within(sidebar()).queryByRole('link', { name: 'Clients' })).toBeNull();
@@ -139,11 +209,16 @@ describe('Recruiter app shell', () => {
     expect(screen.queryByText(banner)).toBeNull();
   });
 
-  it('Scenario: the top bar has the search; the assistant stays absent until it works', () => {
+  it('Scenario: the top bar has the search and, for admins and recruiters, "Ask Credalent" (AIV-P2-029)', () => {
     renderShell();
     expect(screen.getByRole('button', { name: 'Search jobs and candidates' }).getAttribute('aria-keyshortcuts')).toBe(
       '/',
     );
+    expect(screen.getByRole('button', { name: 'Ask Credalent' })).toBeTruthy();
+  });
+
+  it('a hiring owner or interviewer has no "Ask Credalent" (the server refuses them too)', () => {
+    renderShell({ capabilities: ['member'] });
     expect(screen.queryByRole('button', { name: /^Ask/ })).toBeNull();
   });
 
@@ -254,6 +329,51 @@ describe('Recruiter app shell', () => {
     expect(screen.getByRole('banner')).toBeTruthy();
     expect(sidebar()).toBeTruthy();
     expect(screen.getByRole('main')).toBeTruthy();
-    expect(screen.getByText('Signed in as AP')).toBeTruthy();
+    expect(screen.getByText('Your account, signed in as AP')).toBeTruthy();
+  });
+
+  // AIV-P1-055
+  it('Scenario: One workspace, no switcher: the top bar shows its name only', () => {
+    renderShell();
+    expect(within(screen.getByRole('banner')).getByText('Nadia Freelance')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Switch workspace/ })).toBeNull();
+  });
+
+  it('Scenario: The switcher lists my workspaces with their role, the current one selected', async () => {
+    renderShell({ workspaces: twoWorkspaces });
+    await userEvent.click(screen.getByRole('button', { name: 'Switch workspace: Nadia Freelance' }));
+    const items = within(screen.getByRole('menu', { name: 'Your workspaces' })).getAllByRole('menuitemradio');
+    expect(items.map((item) => [item.textContent, item.getAttribute('aria-checked')])).toEqual([
+      ['Nadia Freelance · Workspace admin', 'true'],
+      ['Gulf Talent Partners · Recruiter', 'false'],
+    ]);
+  });
+
+  // SAFETY: mutation check: removed the arrow-key handler -> this test failed (Enter chose Nadia Freelance); removed the
+  // Escape branch -> this test failed (the menu stayed open)
+  it('Scenario: The switcher works from the keyboard, and Escape returns focus to the button', async () => {
+    renderShell({ workspaces: twoWorkspaces });
+    const button = screen.getByRole('button', { name: 'Switch workspace: Nadia Freelance' });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(document.activeElement?.textContent).toBe('Nadia Freelance · Workspace admin');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(button);
+
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.keyboard('{Enter}');
+    expect(switchWorkspace).toHaveBeenCalledWith('gulf');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  // SAFETY: mutation check: focused the first item instead of the checked one -> this test failed
+  it('opens with focus on the current workspace when it is not the first, and a press outside closes it', async () => {
+    renderShell({ workspaces: twoWorkspaces.map((w) => ({ ...w, current: w.id === 'gulf' })) });
+    await userEvent.click(screen.getByRole('button', { name: 'Switch workspace: Nadia Freelance' }));
+    expect(document.activeElement?.textContent).toBe('Gulf Talent Partners · Recruiter');
+    await userEvent.click(screen.getByText('Page body'));
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });

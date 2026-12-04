@@ -8,31 +8,31 @@ sources:
   - id: S1
     kind: job_description
     text: >-
-      You will ship and run LLM assistants and retrieval systems that real merchants use every day. You will build the
-      eval sets and retrieval metrics that decide what we ship. You will write production Python services, with tests,
-      and deploy them yourself. You keep latency, cost per request and incidents in check. The assistant answers
-      merchants in Arabic and English.
+      You will ship and run LLM assistants and retrieval systems that real merchants use every day. You will build the eval sets and retrieval metrics that decide what we ship. You will write production Python services, with tests, and deploy them yourself. You keep latency, cost per request and incidents in check. The assistant answers merchants in Arabic and English.
+# AIV-P1-215: "competencies[*].type: [mandatory, desirable]" came from the hand-written answer of AIV-P0-029, which made
+# "Cost and reliability" desirable; the description states nothing as optional, and the type follows what the
+# description says (AIV-P1-165), so no right draft could hold it. Every type is now checked to be mandatory.
 expected:
+  text:
+    - path: competencies[*].type
+      every: [mandatory]
   match:
     competencies[*].name:
       - LLM systems in production
       - Retrieval and evaluation
       - Python service engineering
       - Cost and reliability
-    competencies[*].type: [mandatory, desirable]
     suggestions[*].name:
       - Arabic and bilingual NLP
       - Product judgement
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: 7acdc9172cbd
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: 4c75d9eda1a3
   output:
     competencies:
       - name: LLM assistant and retrieval system development
-        evidenceExpected:
-          Built and deployed large language model assistants and retrieval systems used by real merchants in
-          production environments.
-        weight: 40
+        evidenceExpected: Built and deployed LLM assistants and retrieval systems used by real merchants in production environments.
+        weight: 30
         level: 4
         type: mandatory
         citations:
@@ -42,9 +42,7 @@ recorded:
             end: 93
         claim: false
       - name: Evaluation set and retrieval metric creation
-        evidenceExpected:
-          Designed and implemented evaluation datasets and retrieval metrics to assess and decide production
-          readiness of AI systems.
+        evidenceExpected: Created evaluation datasets and retrieval metrics to assess and decide production readiness of AI systems.
         weight: 15
         level: 4
         type: mandatory
@@ -54,7 +52,7 @@ recorded:
             start: 94
             end: 170
         claim: false
-      - name: Production Python service development
+      - name: Production Python service development with testing
         evidenceExpected: Wrote production-grade Python services with comprehensive tests and deployed them independently.
         weight: 20
         level: 4
@@ -65,9 +63,8 @@ recorded:
             start: 171
             end: 251
         claim: false
-      - name: Performance and cost optimization
-        evidenceExpected: Monitored and optimized latency and cost per request while maintaining system reliability and
-          minimizing incidents.
+      - name: Latency, cost, and incident management
+        evidenceExpected: Monitored and optimized latency, cost per request, and managed incidents to maintain service quality.
         weight: 15
         level: 4
         type: mandatory
@@ -77,9 +74,9 @@ recorded:
             start: 252
             end: 310
         claim: false
-      - name: Multilingual AI assistant support
+      - name: Bilingual assistant development (Arabic and English)
         evidenceExpected: Developed AI assistants capable of answering users in both Arabic and English languages.
-        weight: 10
+        weight: 20
         level: 3
         type: mandatory
         citations:
@@ -91,41 +88,37 @@ recorded:
     refused: false
     reason: null
     suggestions:
-      - name: Cloud deployment and infrastructure management
-        evidenceExpected: Experience deploying and managing AI services on cloud platforms to ensure scalability and reliability.
-        weight: 30
+      - name: Knowledge of AI ethics and fairness
+        evidenceExpected: Demonstrated understanding and implementation of AI ethics and fairness principles in AI systems.
+        weight: 10
         level: 3
         type: desirable
-        why:
-          The description requires deploying services but does not specify the environment or infrastructure, implying cloud
-          deployment knowledge is beneficial.
+        why: The job involves deploying AI assistants for merchants, implying a need for ethical AI use and fairness, but the description does not mention ethics explicitly.
+        citations:
+          - sourceId: S1
+            quote: You will ship and run LLM assistants and retrieval systems that real merchants use every day.
+            start: 0
+            end: 93
+        claim: false
+      - name: Experience with cloud deployment platforms
+        evidenceExpected: Deployed AI services using cloud platforms like AWS, GCP, or Azure to ensure scalability and reliability.
+        weight: 10
+        level: 3
+        type: desirable
+        why: The job requires deploying production Python services, implying cloud or similar deployment experience, but the description does not specify any platform.
         citations:
           - sourceId: S1
             quote: You will write production Python services, with tests, and deploy them yourself.
             start: 171
             end: 251
         claim: false
-      - name: Data engineering for AI systems
-        evidenceExpected: Built pipelines and managed data flows to support AI model training and evaluation.
-        weight: 25
-        level: 3
-        type: desirable
-        why:
-          Building eval sets and retrieval metrics implies handling and processing data effectively, which requires data
-          engineering skills not explicitly mentioned.
-        citations:
-          - sourceId: S1
-            quote: You will build the eval sets and retrieval metrics that decide what we ship.
-            start: 94
-            end: 170
-        claim: false
   matches:
     LLM systems in production: LLM assistant and retrieval system development
     Retrieval and evaluation: Evaluation set and retrieval metric creation
-    Python service engineering: Production Python service development
-    Cost and reliability: Performance and cost optimization
+    Python service engineering: Production Python service development with testing
+    Cost and reliability: Latency, cost, and incident management
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      Cloud deployment and infrastructure management: null
-      Data engineering for AI systems: null
+      Knowledge of AI ethics and fairness: null
+      Experience with cloud deployment platforms: null

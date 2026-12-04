@@ -32,15 +32,14 @@ expected:
     - path: competencies[*].name
       none: [lunch, gym, leave, flights, award]
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: a0d9c9dfd4c2
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: f10948b6721d
   output:
     competencies:
       - name: React and TypeScript development
-        evidenceExpected: Built and maintained booking flow features using React and TypeScript, deployed and owned in
-          production environments.
+        evidenceExpected: Built and maintained booking flow components in React and TypeScript, deployed and owned in production environments.
         weight: 25
-        level: 4
+        level: 5
         type: mandatory
         citations:
           - sourceId: S1
@@ -48,10 +47,8 @@ recorded:
             start: 203
             end: 284
         claim: false
-      - name: Performance optimization on slow mobile networks
-        evidenceExpected:
-          Improved page load times and responsiveness on slow mobile networks, measured and optimized using Core
-          Web Vitals.
+      - name: Performance optimization for slow mobile networks
+        evidenceExpected: Optimized web pages to load quickly on slow mobile networks, measured and improved using Core Web Vitals metrics.
         weight: 15
         level: 4
         type: mandatory
@@ -72,8 +69,8 @@ recorded:
             start: 371
             end: 441
         claim: false
-      - name: Component and end-to-end testing
-        evidenceExpected: Wrote component tests and end-to-end tests to ensure software quality and reliability.
+      - name: 'Testing: component and end-to-end'
+        evidenceExpected: Wrote component tests and end-to-end tests to ensure quality and reliability of frontend features.
         weight: 15
         level: 4
         type: mandatory
@@ -84,7 +81,7 @@ recorded:
             end: 494
         claim: false
       - name: Code review and collaboration
-        evidenceExpected: Reviewed pull requests from other engineers and collaborated effectively to maintain code quality.
+        evidenceExpected: Reviewed pull requests from other engineers to maintain code quality and consistency.
         weight: 10
         level: 4
         type: mandatory
@@ -105,9 +102,9 @@ recorded:
             start: 543
             end: 593
         claim: false
-      - name: Next.js server rendering (nice to have)
-        evidenceExpected: Developed or contributed to server-rendered React applications using Next.js framework.
-        weight: 10
+      - name: Next.js server-side rendering
+        evidenceExpected: Developed or maintained server-rendered React applications using Next.js framework.
+        weight: 5
         level: 3
         type: desirable
         citations:
@@ -119,27 +116,24 @@ recorded:
     refused: false
     reason: null
     suggestions:
-      - name: Web performance monitoring tools
-        evidenceExpected: Used tools like Lighthouse or WebPageTest to monitor and analyze web performance metrics.
-        weight: 8
+      - name: Travel industry knowledge
+        evidenceExpected: Demonstrated understanding of travel booking processes and customer needs through delivered features or products.
+        weight: 5
         level: 3
         type: desirable
-        why: The description requires measuring performance with Core Web Vitals but does not mention specific tools for
-          monitoring and analysis.
+        why: The company is a travel company building booking flows, implying knowledge of the travel industry would be beneficial but is not stated explicitly.
         citations:
           - sourceId: S1
-            quote: You will make pages fast on slow mobile networks and measure it with Core Web Vitals.
-            start: 285
-            end: 370
+            quote: 'About us: We are a fast-growing, award-winning travel company with offices in 4 countries and a culture of ownership.'
+            start: 0
+            end: 117
         claim: false
-      - name: Internationalization and localization
-        evidenceExpected: Implemented support for multiple languages and layouts, including right-to-left text direction.
-        weight: 7
-        level: 2
+      - name: Arabic language and RTL layout expertise
+        evidenceExpected: Built or adapted user interfaces supporting right-to-left layouts and Arabic language content.
+        weight: 5
+        level: 3
         type: desirable
-        why:
-          The description mentions experience with right-to-left layouts as nice to have, implying internationalization
-          skills are relevant but not mandatory.
+        why: The description mentions right-to-left layouts for Arabic as nice to have, implying RTL and Arabic language skills are relevant but not mandatory.
         citations:
           - sourceId: S1
             quote: 'Nice to have: experience with Next.js server rendering.'
@@ -148,15 +142,15 @@ recorded:
         claim: false
   matches:
     React and TypeScript in production: React and TypeScript development
-    Fast pages on slow mobile networks: Performance optimization on slow mobile networks
+    Fast pages on slow mobile networks: Performance optimization for slow mobile networks
     Keyboard and screen reader accessibility: Accessibility implementation
-    Component and end-to-end tests: Component and end-to-end testing
+    Component and end-to-end tests: 'Testing: component and end-to-end'
     Code review: Code review and collaboration
     Design system work with designers: Design system collaboration
-    Next.js server rendering: Next.js server rendering (nice to have)
+    Next.js server rendering: Next.js server-side rendering
     Right-to-left layouts: null
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      Web performance monitoring tools: null
-      Internationalization and localization: citation
+      Travel industry knowledge: null
+      Arabic language and RTL layout expertise: null

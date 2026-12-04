@@ -4,14 +4,15 @@
 // later invitation email); it follows the ticket's fields with the shared Dialog and fields. Deviations from the ticket:
 // - the round and competencies are shown, not edited: "Choose for interview" (AIV-P1-114) set them from the gaps, and
 //   the scheduling command changes only the time and interviewer;
-// - no "Send invitation" and no drafted email: the candidate's invitation (with its "delete my data" link) and the
-//   interviewer's calendar file are follow-up tickets (owner decision, 27 Nov 2026), so the dialog says nobody is
-//   contacted, and saving is the "Not now" path of the ticket;
+// - the drafted invitation shows after the time is saved, not beside the fields (AIV-P2-090): the interview is
+//   scheduled first, then "Send invitation" or "Not now"; where email is off it does not show at all;
 // - interviewers are every active member; the server refuses one the job does not grant, with its reason.
 import { useTranslations } from '@credalent/i18n/react';
+import { MEETING_URL_MAX } from '@credalent/interviews';
 import { Button, Dialog, Input, Label, Select } from '@credalent/ui';
 import { useId } from 'react';
 import type { ScheduleView } from '../domain/schedule.ts';
+import { InvitationPreview } from './InvitationPreview.tsx';
 
 export function ScheduleDialog({ view }: { view: ScheduleView }) {
   const t = useTranslations('interviews');
@@ -24,12 +25,13 @@ export function ScheduleDialog({ view }: { view: ScheduleView }) {
       onOpenChange={(open) => {
         if (!open) view.onClose();
       }}
-      title={row ? t('schedule.title', { round: t(`round.${row.round}`) }) : ''}
+      title={row ? t('schedule.title', { round: row.roundName ?? t('roundNumber', { n: row.round }) }) : ''}
       description={row ? t('schedule.description', { name: row.candidate ?? t('unnamed'), job: row.job }) : undefined}
       closeLabel={t('schedule.close')}
       closeDisabled={view.pending}
     >
-      {row && (
+      {row && view.invitation && <InvitationPreview view={view} draft={view.invitation} />}
+      {row && !view.invitation && (
         <form
           className="flex flex-col gap-4"
           onSubmit={(event) => {
@@ -76,7 +78,24 @@ export function ScheduleDialog({ view }: { view: ScheduleView }) {
               />
             </div>
           </div>
-          <p className="text-meta text-text-2">{t('schedule.noContact')}</p>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`${id}-link`}>{t('schedule.meetingLink')}</Label>
+            <Input
+              id={`${id}-link`}
+              maxLength={MEETING_URL_MAX + 1}
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              value={view.meetingUrl}
+              aria-invalid={view.error === 'linkRefused'}
+              aria-describedby={`${id}-link-help`}
+              onChange={(event) => view.onMeetingUrlChange(event.target.value)}
+            />
+            <p id={`${id}-link-help`} className="text-meta text-text-2">
+              {t('meetingLink.help')}
+            </p>
+          </div>
+          <p className="text-meta text-text-2">{t(view.canInvite ? 'schedule.noContactYet' : 'schedule.noContact')}</p>
           {view.error && (
             <p id={errorId} role="alert" className="text-meta font-semibold text-err-text">
               {t(`schedule.errors.${view.error}`)}

@@ -1,22 +1,61 @@
 // Builds the notifications module for an app (ADR-002: only apps and tests import this).
-import type { Db } from '@credalent/db';
+import type { Db, Tx } from '@credalent/db';
 import type { Handler } from '@credalent/db/consumer';
 import { enqueue } from '@credalent/db/outbox';
 import { uuidv7 } from '@credalent/db/uuidv7';
 import { defaultLocale, defaultTimeZone } from '@credalent/i18n';
 import { log } from '@credalent/observability';
-import { eq } from 'drizzle-orm';
-import { queueEmail, sendQueued, type MessageRow, type SealedEmail } from './application/emails.ts';
-import { EmailQueuedV1, type NotificationsContract } from './contracts/index.ts';
+import { and, desc, eq } from 'drizzle-orm';
+import {
+  queueEmail,
+  queueReminder,
+  sendQueued,
+  type MessageRow,
+  type QueuePorts,
+  type SealedEmail,
+} from './application/emails.ts';
+import {
+  EmailNotDeliveredV1,
+  EmailQueuedV1,
+  type EmailNotDelivered,
+  type NotificationsContract,
+  type ReminderQueue,
+} from './contracts/index.ts';
 import { createAcsSender, type AcsConfig } from './infrastructure/acs.ts';
-import { applyDeliveryReport, parseEventGrid } from './infrastructure/deliveryReport.ts';
+import { createDeleteLinks } from './infrastructure/deleteLink.ts';
+import { applyDeliveryReport, parseEventGrid, type NotDeliveredRow } from './infrastructure/deliveryReport.ts';
 import { inbox, message, outbox } from './infrastructure/schema.ts';
 import { createSealer } from './infrastructure/seal.ts';
 
 export { ReportTooEarly } from './infrastructure/deliveryReport.ts';
+/** The public delete-data page's check of a link's token (AIV-P2-090): the ids it was signed for, or null. */
+export { createDeleteLinks, type DeleteLinks } from './infrastructure/deleteLink.ts';
 
 /** The queue EmailQueued.v1 goes to (infra/modules/messaging.bicep). */
 export const NOTIFICATIONS_QUEUE = 'notifications';
+
+const insert: QueuePorts['insert'] = async (tx, row) => void (await tx.insert(message).values(row));
+const publishQueued: QueuePorts['publishQueued'] = (tx, row) =>
+  enqueue(tx, outbox, EmailQueuedV1, {
+    workspaceId: row.workspaceId,
+    payload: { messageId: row.id },
+    dedupeKey: `email:${row.id}`,
+    occurredAt: row.createdAt,
+  });
+
+/** EmailNotDelivered.v1 for a row just marked failed or bounced, in that transaction; once per message (AIV-P1-170). */
+const publishNotDelivered = (now: () => Date) => (tx: Tx, row: NotDeliveredRow, status: 'failed' | 'bounced') =>
+  enqueue(tx, outbox, EmailNotDeliveredV1, {
+    workspaceId: row.workspaceId,
+    payload: {
+      messageId: row.id,
+      causedBy: row.causedBy,
+      template: row.template as EmailNotDelivered['template'],
+      status,
+    },
+    dedupeKey: `not-delivered:${row.id}`,
+    occurredAt: now(),
+  });
 
 /**
  * Where emails are queued (the web app, within a confirmed action's transaction). `encryptionKey` is the Key Vault
@@ -30,8 +69,10 @@ export function createNotifications(config: {
   now?: () => Date;
 }): NotificationsContract {
   const sealer = createSealer(config.encryptionKey);
+  const deleteLinks = createDeleteLinks(config.encryptionKey);
   const now = config.now ?? (() => new Date());
   return {
+    deleteUrl: (workspaceId, candidateId) => `${config.origin}/l/delete/${deleteLinks.token(workspaceId, candidateId)}`,
     queueEmail: (ctx, input) =>
       queueEmail(
         {
@@ -48,14 +89,44 @@ export function createNotifications(config: {
           },
           seal: (value) => sealer.seal(value),
           hash: (email) => sealer.hash(email),
-          insert: async (tx, row) => void (await tx.insert(message).values(row)),
-          publishQueued: (tx, row) =>
-            enqueue(tx, outbox, EmailQueuedV1, {
-              workspaceId: row.workspaceId,
-              payload: { messageId: row.id },
-              dedupeKey: `email:${row.id}`,
-              occurredAt: row.createdAt,
-            }),
+          insert,
+          publishQueued,
+          newId: uuidv7,
+          now,
+        },
+        ctx,
+        input,
+      ),
+  };
+}
+
+/** The worker's evidence-request reminders (AIV-P1-040): sealed with the request's email, so nothing is rendered here. */
+export function createReminderQueue(config: { encryptionKey: string; now?: () => Date }): ReminderQueue {
+  const sealer = createSealer(config.encryptionKey);
+  const now = config.now ?? (() => new Date());
+  return {
+    queueReminder: (ctx, input) =>
+      queueReminder(
+        {
+          findRequestEmail: async (tx, workspaceId, causedBy) =>
+            (
+              await tx
+                .select()
+                .from(message)
+                .where(
+                  and(
+                    eq(message.workspaceId, workspaceId),
+                    eq(message.causedBy, causedBy),
+                    eq(message.template, 'evidence-request'),
+                  ),
+                )
+                .orderBy(desc(message.createdAt))
+                .limit(1)
+            )[0] as MessageRow | undefined,
+          open: (sealed) => sealer.open<SealedEmail>(sealed),
+          seal: (value) => sealer.seal(value),
+          insert,
+          publishQueued,
           newId: uuidv7,
           now,
         },
@@ -89,9 +160,14 @@ export function createEmailHandler(config: {
           // The recipient appears only as its HMAC (AGENTS.md 1.2).
           logSent: (row, status) =>
             log.info(
-              { 'notification.id': row.id, 'notifications.recipient_hash': row.recipientHash },
+              {
+                'notification.id': row.id,
+                'notification.template': row.template,
+                'notifications.recipient_hash': row.recipientHash,
+              },
               status === 'sent' ? 'email sent' : 'email refused by ACS',
             ),
+          publishNotDelivered: publishNotDelivered(now),
           now,
         },
         tx,
@@ -108,10 +184,12 @@ export function createEmailHandler(config: {
 export async function handleEventGrid(
   db: Db,
   body: unknown,
+  now: () => Date = () => new Date(),
 ): Promise<{ validationResponse: string } | { updated: number }> {
   const parsed = parseEventGrid(body);
   if ('validationResponse' in parsed) return parsed;
   let updated = 0;
-  for (const report of parsed.reports) updated += await db.transaction((tx) => applyDeliveryReport(tx, report));
+  for (const report of parsed.reports)
+    updated += await db.transaction((tx) => applyDeliveryReport(tx, report, publishNotDelivered(now)));
   return { updated };
 }

@@ -6,6 +6,7 @@ import {
   type Provenance,
   type Strength,
 } from '@credalent/evidence';
+import type { DuplicateNote } from './duplicates.ts';
 
 // "Competency by competency" (AIV-P1-045): what each competency's score rests on, built from the stored assessment's
 // cited items. Pure: the service reads, this shapes. The browser takes only this file's types: its one value import
@@ -35,9 +36,10 @@ export type EvidenceCard = {
   /**
    * The cited items, those behind the proven level first. Only an item behind the proven level is highlighted; one
    * that counts toward the claimed level only never is. `own` is the item's strength and provenance when either
-   * differs from the lead's, so no item reads under a stronger label than its own (AGENTS.md 1.6).
+   * differs from the lead's, so no item reads under a stronger label than its own (AGENTS.md 1.6). `date` is a CV
+   * role's dates as the CV writes them, their own cited excerpt (AIV-P1-251); null on any other item.
    */
-  items: { id: string; excerpt: string; highlighted: boolean; own: EvidenceCard['lead'] }[];
+  items: { id: string; excerpt: string; date?: string | null; highlighted: boolean; own: EvidenceCard['lead'] }[];
   sources: SourceChip[];
   /**
    * Nothing behind the proven level, only claims: the competency is backed at zero, whatever strength a claim is
@@ -46,6 +48,8 @@ export type EvidenceCard = {
   claimOnly: boolean;
   /** What the cited evidence does not show. A Claim only item states none here: nothing was inspected. */
   limits: string[];
+  /** "Also submitted by another applicant" on a cited source (AIV-P1-133); absent when none is flagged. */
+  duplicates?: DuplicateNote[];
 };
 
 /**
@@ -103,9 +107,14 @@ const shown = (i: EvidenceItemView): ShownProvenance =>
 
 function chips(items: readonly EvidenceItemView[], canOpenFiles: boolean): SourceChip[] {
   const found = new Map<string, SourceChip>();
-  for (const { source, excerptSpan } of items) {
-    const key = `${source.id}:${excerptSpan ?? ''}`;
-    const text = citation(source, excerptSpan);
+  // A CV role's dates are cited where they are written (AIV-P1-251), which can be another page than the role's.
+  const spans = items.flatMap(({ source, excerptSpan, dateExcerpt, dateExcerptSpan }) => [
+    { source, span: excerptSpan },
+    ...(dateExcerpt ? [{ source, span: dateExcerptSpan ?? null }] : []),
+  ]);
+  for (const { source, span } of spans) {
+    const key = `${source.id}:${span ?? ''}`;
+    const text = citation(source, span);
     // https only is checked when a source is stored (evidence `checkSource`), so the link is never a script.
     // SAFETY: only a read that came by the GitHub profile in the CV says so; every other link keeps the plain chip.
     if (source.url)
@@ -134,6 +143,8 @@ export function evidenceCards(
   names: ReadonlyMap<string, string>,
   evidence: readonly EvidenceItemView[],
   canOpenFiles: boolean,
+  /** The notes by the candidate's flagged source id; empty for a member who may not see them. */
+  duplicates: ReadonlyMap<string, DuplicateNote[]> = new Map(),
 ): EvidenceCard[] {
   const byId = new Map(evidence.map((item) => [item.id, item]));
   const pick = (ids: readonly string[]) => ids.flatMap((id) => byId.get(id) ?? []);
@@ -145,10 +156,12 @@ export function evidenceCards(
       const proven = pick(result.proven.itemIds);
       const claims = pick(result.claimItemIds);
       const items = [...proven, ...claims];
+      const flagged = [...new Set(items.map((i) => i.source.id))].flatMap((id) => duplicates.get(id) ?? []);
       const [lead] = (proven.length ? proven : claims).toSorted(stronger);
       const view = (i: EvidenceItemView, backs: boolean) => ({
         id: i.id,
         excerpt: i.excerpt,
+        date: i.dateExcerpt ?? null,
         // SAFETY: the highlighter marks only what the proven level rests on; a claim is never highlighted, whatever
         // its strength (a CV line is stored as Supporting, "Claim, not yet shown in work").
         highlighted: backs && i.provenance !== 'claim',
@@ -166,6 +179,7 @@ export function evidenceCards(
         sources: chips(items, canOpenFiles),
         claimOnly: proven.length === 0 && claims.length > 0,
         limits: [...new Set(items.filter((i) => i.strength !== 'claim').map((i) => i.limit))],
+        ...(flagged.length > 0 && { duplicates: flagged }),
       };
     });
 }

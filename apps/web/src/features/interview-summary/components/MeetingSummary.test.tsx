@@ -4,17 +4,10 @@ import { IntlProvider } from '@credalent/i18n/react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  errorKey,
-  includedByDefault,
-  lowers,
-  reasonDraft,
-  type SummaryPanel,
-  type SummaryProposal,
-} from '../domain/summary.ts';
+import { errorKey, includedByDefault, type SummaryPanel, type SummaryProposal } from '../domain/summary.ts';
 import { MeetingSummary, type MeetingSummaryView } from './MeetingSummary.tsx';
 
-// AIV-P1-115: the "Meeting summary" panel in every state. Synthetic cast only (Daniel Novak).
+// AIV-P1-115, AIV-P2-097: the "Meeting summary" panel in every state. Synthetic cast only (Daniel Novak, Lina Panel).
 afterEach(cleanup);
 
 let intl: Awaited<ReturnType<typeof intlConfig>>;
@@ -23,25 +16,22 @@ beforeAll(async () => {
 });
 
 const QUOTE = 'walked through the 200-question evaluation set he built';
+const LOWERS = 'Lowers the evidence. Tick it only if the summary says this was not shown.';
 const RETRIEVAL: SummaryProposal = {
   competencyId: 'c-retrieval',
   name: 'Retrieval and evaluation',
   finding: 'clearly_shown',
   excerpt: QUOTE,
-  reason: 'Describes the evaluation set he built.',
-  change: { from: 'supporting', to: 'medium' },
-  alreadyChanged: false,
-  lowers: false,
+  atMs: null,
+  note: null,
 };
 const COST: SummaryProposal = {
   competencyId: 'c-cost',
   name: 'Cost and reliability',
   finding: 'not_mentioned',
   excerpt: null,
-  reason: null,
-  change: null,
-  alreadyChanged: false,
-  lowers: false,
+  atMs: null,
+  note: null,
 };
 const panelOf = (
   status: NonNullable<SummaryPanel['summary']>['status'] | null,
@@ -49,35 +39,30 @@ const panelOf = (
   more: Partial<NonNullable<SummaryPanel['summary']>> = {},
 ): SummaryPanel => ({
   interviewId: 'i-1',
-  summary: status && {
-    summaryId: 's-1',
-    status,
-    unusual: false,
-    proposals,
-    preview: { previewId: 'p-1', competencyIds: ['c-retrieval'], backedScore: { from: 55, to: 61 } },
-    previewUnavailable: false,
-    ...more,
-  },
+  canRateAi: false,
+  summary: status && { summaryId: 's-1', status, unusual: false, proposals, rated: [], ...more },
 });
 
 function show(panel: SummaryPanel, more: Partial<MeetingSummaryView> = {}) {
-  const proposals = panel.summary?.proposals ?? [];
+  const rated = more.rated ?? new Set<string>();
   const view: MeetingSummaryView = {
     panel,
     text: '',
     error: null,
     busy: false,
-    included: includedByDefault(proposals),
-    reasons: Object.fromEntries(proposals.map((p) => [p.competencyId, p.reason ?? ''])),
-    preview: panel.summary?.preview ?? null,
-    reasonMissing: false,
+    included: includedByDefault(panel.summary?.proposals ?? [], rated),
+    rated,
     onText: vi.fn(),
+    onFile: vi.fn(),
+    speakers: [],
+    candidate: null,
+    kept: false,
+    onCandidate: vi.fn(),
+    onKeep: vi.fn(),
     onAnalyse: vi.fn(),
     onInclude: vi.fn(),
-    onReason: vi.fn(),
-    onApply: vi.fn(async () => undefined),
+    onFill: vi.fn(async () => undefined),
     onDecline: vi.fn(),
-    onRetryPreview: vi.fn(),
     ...more,
   };
   render(
@@ -89,19 +74,55 @@ function show(panel: SummaryPanel, more: Partial<MeetingSummaryView> = {}) {
 }
 
 describe('the summary box', () => {
-  it('has the count, the note on what is removed, and "Analyse summary"', async () => {
+  it('has the upload, the count, the note on what is removed, and "Analyse summary"', async () => {
     const view = show(panelOf(null), { text: 'Daniel walked through the set.' });
     expect(screen.getByRole('heading', { level: 2, name: 'Meeting summary' })).toBeTruthy();
-    expect(screen.getByText('30 of 12,000 characters')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Upload transcript (.txt, .vtt or .docx)' })).toBeTruthy();
+    expect(screen.getByText('30 of 60,000 characters')).toBeTruthy();
     expect(screen.getByText('Names, emails and phone numbers are removed before Credalent reads it.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Analyse summary' }));
     expect(view.onAnalyse).toHaveBeenCalledOnce();
-    expect(screen.queryByText('Nothing changes until you confirm.')).toBeNull();
+    expect(screen.queryByText('Nothing changes until the scorecard is submitted.')).toBeNull();
+  });
+
+  it('a chosen transcript file goes to the controller, which reads it in the browser', async () => {
+    const view = show(panelOf(null));
+    const file = new File(['WEBVTT'], 'call.vtt', { type: 'text/vtt' });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(input.accept).toBe(
+      '.txt,.vtt,.docx,text/plain,text/vtt,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
+    await userEvent.upload(input, file);
+    expect(view.onFile).toHaveBeenCalledWith(file);
+  });
+
+  // AIV-P2-099: the speaker step.
+  it('asks which speaker is the candidate, and keeps the transcript only once one is chosen', async () => {
+    const view = show(panelOf(null), { speakers: ['Speaker 1', 'Speaker 2'] });
+    const group = screen.getByRole('radiogroup', { name: 'Who is the candidate in this transcript?' });
+    expect(group).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: 'Keep and analyse the transcript' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    await userEvent.click(screen.getByRole('radio', { name: 'Speaker 2' }));
+    expect(view.onCandidate).toHaveBeenCalledWith('Speaker 2');
+  });
+
+  it('with the candidate chosen, "Keep and analyse the transcript" keeps it, and says so once kept', async () => {
+    const view = show(panelOf(null), { speakers: ['Speaker 1', 'Speaker 2'], candidate: 'Speaker 2' });
+    await userEvent.click(screen.getByRole('button', { name: 'Keep and analyse the transcript' }));
+    expect(view.onKeep).toHaveBeenCalledOnce();
+  });
+
+  it('a kept transcript says it is deleted after 30 days; no consent says notes only', () => {
+    show(panelOf(null), { kept: true, error: 'no_transcription_consent' });
+    expect(screen.getByText('Transcript kept by speaker. It is deleted after 30 days.')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe('The candidate did not agree to transcription. Notes only.');
   });
 
   it.each([
-    ['summary_empty', 'Paste the meeting summary first.'],
-    ['summary_too_long', 'Shorten the summary to 12,000 characters or fewer.'],
+    ['summary_empty', 'Paste the meeting summary or upload a transcript first.'],
+    ['summary_too_long', 'Shorten the summary to 60,000 characters or fewer.'],
   ] as const)('says why nothing was analysed: %s', (error, message) => {
     show(panelOf(null), { error });
     expect(screen.getByRole('alert').textContent).toBe(message);
@@ -119,118 +140,97 @@ describe('the summary box', () => {
   it('a summary the content filter refused says why and what to do, and can be pasted again (AIV-P1-136)', () => {
     show(panelOf('refused', []));
     expect(
-      screen.getByText(
-        'The summary could not be analysed because it contains instructions aimed at the AI. Paste it again without them, or rate on the scorecard instead.',
-      ),
+      screen.getByText('The summary could not be analysed: the AI declined to read it. Rate on the scorecard instead.'),
     ).toBeTruthy();
-    expect(screen.getByRole('textbox', { name: 'Summary of the interview' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Summary or transcript of the interview' })).toBeTruthy();
   });
 
   it('a summary that could not be analysed says so and can be pasted again', () => {
     show(panelOf('failed', []));
-    expect(screen.getByText('The summary could not be analysed. You can rate on the scorecard instead.')).toBeTruthy();
-    expect(screen.getByRole('textbox', { name: 'Summary of the interview' })).toBeTruthy();
+    expect(
+      screen.getByText('The summary could not be analysed. The scorecard can still be rated by hand.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Summary or transcript of the interview' })).toBeTruthy();
   });
 });
 
-describe('Scenario: Analysing a summary proposes a change and applies nothing', () => {
-  it('shows the change with its excerpt highlighted, the evidence score with both basis markers, and one primary button', () => {
+describe('Scenario: Analysing a summary proposes ratings to fill the scorecard with', () => {
+  it('shows the rating with its excerpt highlighted, "Nothing changes until you submit the scorecard" and one primary button', () => {
     show(panelOf('proposed'));
-    const card = screen.getByRole('region', { name: 'Effect on the assessment' });
-    expect(within(card).getByText('Retrieval and evaluation: Supporting to Medium')).toBeTruthy();
+    const card = screen.getByRole('region', { name: 'Fill the scorecard from the summary' });
+    expect(within(card).getByText('Retrieval and evaluation: Clearly shown')).toBeTruthy();
     expect(card.querySelector('mark')?.textContent).toBe(`cited evidence ${QUOTE}`);
-    expect(within(card).getByText('Evidence score 55 to 61, out of 100')).toBeTruthy();
-    expect(within(card).getByText('Before: Observed')).toBeTruthy();
-    expect(within(card).getByText('After: Projection')).toBeTruthy();
-    expect(within(card).getByText('Nothing changes until you confirm.')).toBeTruthy();
-    expect(within(card).getByRole('button', { name: 'Apply 1 change' })).toBeTruthy();
+    expect(within(card).getByText('Nothing changes until the scorecard is submitted.')).toBeTruthy();
+    expect(within(card).getByRole('button', { name: 'Fill the scorecard' })).toBeTruthy();
     expect(within(card).getByRole('button', { name: 'Decline' })).toBeTruthy();
     expect((within(card).getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
-    expect((within(card).getByLabelText('Reason for Retrieval and evaluation') as HTMLTextAreaElement).value).toBe(
-      'Describes the evaluation set he built.',
-    );
   });
 
-  it('Scenario: what the summary does not cover stays a gap, with no change and nothing to tick', () => {
+  it('Scenario: what the summary does not cover stays a gap, with nothing to tick', () => {
     show(panelOf('proposed'));
     expect(screen.getByText('Cost and reliability: not covered in the summary · stays a gap')).toBeTruthy();
     expect(screen.getAllByRole('checkbox')).toHaveLength(1);
   });
 
   // SAFETY: mutation check: removed the card's Escape capture -> this test failed (onDecline was called)
-  it('only "Apply" applies and only "Decline" declines; Escape anywhere in the card declines nothing', async () => {
+  it('only "Fill the scorecard" fills and only "Decline" declines; Escape anywhere in the card declines nothing', async () => {
     const view = show(panelOf('proposed'));
-    const reason = screen.getByLabelText('Reason for Retrieval and evaluation');
-    await userEvent.type(reason, '{Escape}');
-    screen.getByRole('button', { name: 'Apply 1 change' }).focus();
+    screen.getByRole('button', { name: 'Fill the scorecard' }).focus();
     await userEvent.keyboard('{Escape}');
     screen.getByRole('button', { name: 'Decline' }).focus();
     await userEvent.keyboard('{Escape}');
     expect(view.onDecline).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Apply 1 change' }));
-    expect(view.onApply).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole('button', { name: 'Fill the scorecard' }));
+    expect(view.onFill).toHaveBeenCalledOnce();
   });
 
-  it('"Already changed by the scorecard" is said, and that change starts unticked with nothing to apply', () => {
-    show(panelOf('proposed', [{ ...RETRIEVAL, alreadyChanged: true }], { preview: null }));
-    expect(screen.getByText('Already changed by the scorecard')).toBeTruthy();
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByRole('button', { name: 'Apply 0 changes' }) as HTMLButtonElement).disabled).toBe(true);
+  // SAFETY: mutation check: the web `includedByDefault` ignored `rated` -> this test failed (the rated one started ticked)
+  it('a competency I already rated says so and starts unticked, with nothing to fill', () => {
+    show(panelOf('proposed', [RETRIEVAL]), { rated: new Set(['c-retrieval']) });
+    const include = screen.getByRole('checkbox') as HTMLInputElement;
+    expect(include.checked).toBe(false);
+    expect(document.getElementById(include.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'Already rated on the scorecard. Ticking it replaces that rating and note, which only the interviewer or an admin may do.',
+    );
+    expect((screen.getByRole('button', { name: 'Fill the scorecard' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('No competency is ticked. The scorecard stays as it is.')).toBeTruthy();
   });
 
-  // SAFETY: mutation check: the web `includedByDefault` filtered on `p.change && !p.alreadyChanged` again (the module's
-  // rule bypassed) -> this test failed (the downgrade started ticked)
-  it('Scenario: A downgrade from a summary is off until I include it: unticked, with the note, nothing to apply', () => {
+  // SAFETY: mutation check: the web `includedByDefault` ticked every covered finding (the module's rule bypassed) ->
+  // this test failed (the downgrade started ticked)
+  it('Scenario: A downgrade from a summary is off until I tick it: unticked, with the note', () => {
     const lowering: SummaryProposal = {
       ...RETRIEVAL,
       finding: 'not_shown',
       excerpt: 'could not explain how the 200-question set was graded',
-      change: { from: 'supporting', to: 'claim' },
-      lowers: true,
     };
-    show(panelOf('proposed', [lowering, COST], { preview: null }));
-    expect(screen.getByText('Retrieval and evaluation: Supporting to Claim only')).toBeTruthy();
-    expect(
-      screen.getByText('Lowers the evidence. Include it only if the summary says this was not shown.'),
-    ).toBeTruthy();
+    show(panelOf('proposed', [lowering, COST]));
+    expect(screen.getByText('Retrieval and evaluation: Not shown')).toBeTruthy();
     const include = screen.getByRole('checkbox') as HTMLInputElement;
     expect(include.checked).toBe(false);
     // The note is the checkbox's description, so a screen reader reads it with the box.
-    expect(include.getAttribute('aria-describedby')).toBe('summary-lowers-c-retrieval');
-    expect(document.getElementById('summary-lowers-c-retrieval')?.textContent).toBe(
-      'Lowers the evidence. Include it only if the summary says this was not shown.',
-    );
-    expect((screen.getByRole('button', { name: 'Apply 0 changes' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('No change is included. The evidence score stays as it is.')).toBeTruthy();
+    expect(include.getAttribute('aria-describedby')).toBe('summary-note-c-retrieval');
+    expect(document.getElementById('summary-note-c-retrieval')?.textContent).toBe(LOWERS);
   });
 
-  it('Scenario: A raising proposal is unchanged: ticked, with no note', () => {
-    show(panelOf('proposed'));
+  it('a raising proposal is ticked, with no note; unusual content is noted', () => {
+    show(panelOf('proposed', [RETRIEVAL], { unusual: true }));
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByText(/Lowers the evidence/)).toBeNull();
     expect(screen.getByRole('checkbox').getAttribute('aria-describedby')).toBeNull();
-  });
-
-  it('a change with no reason cannot be applied', () => {
-    show(panelOf('proposed'), { reasonMissing: true });
-    expect((screen.getByRole('button', { name: 'Apply 1 change' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('Give a reason for each change you include.')).toBeTruthy();
-  });
-
-  it('notes unusual content, and says when the assessment cannot be previewed', () => {
-    show(panelOf('proposed', [RETRIEVAL], { unusual: true, preview: null, previewUnavailable: true }));
     expect(screen.getByText('Unusual content in this summary')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 });
 
 describe('after a decision', () => {
-  it('applied: says so and offers the box again', () => {
-    show(panelOf('applied', []));
+  it('filled: says to check the scorecard and submit it, and offers the box again', () => {
+    show(panelOf('filled', []));
     expect(
-      screen.getByText('The changes you confirmed are applied and logged. The assessment and the ranking are updated.'),
+      screen.getByText(
+        'The scorecard is filled from the summary. Check each rating and note before the scorecard is submitted.',
+      ),
     ).toBeTruthy();
-    expect(screen.getByRole('textbox', { name: 'Summary of the interview' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Summary or transcript of the interview' })).toBeTruthy();
   });
 
   it('declined: nothing changed', () => {
@@ -240,34 +240,34 @@ describe('after a decision', () => {
 });
 
 describe('the panel domain', () => {
-  it('"Lowers the evidence" only on a Not shown that lowers the strength, not one that leaves Claim only as it is', () => {
-    expect(lowers('not_shown', { from: 'supporting', to: 'claim' })).toBe(true);
-    expect(lowers('not_shown', { from: 'claim', to: 'claim' })).toBe(false);
-    expect(lowers('not_shown', null)).toBe(false);
-    // No evidence before: Claim only adds a claim and lowers nothing.
-    expect(lowers('not_shown', { from: null, to: 'claim' })).toBe(false);
-    expect(lowers('clearly_shown', { from: 'supporting', to: 'medium' })).toBe(false);
-  });
-  it('ticks by default each change the scorecard has not already made', () => {
-    expect(includedByDefault([RETRIEVAL, COST, { ...RETRIEVAL, competencyId: 'c-x', alreadyChanged: true }])).toEqual([
+  it('ticks by default each covered competency not yet rated, unless it lowers the evidence', () => {
+    const partly = { ...RETRIEVAL, competencyId: 'c-partly', finding: 'partly_shown' as const };
+    const lowering = { ...RETRIEVAL, competencyId: 'c-low', finding: 'not_shown' as const };
+    const rated = { ...RETRIEVAL, competencyId: 'c-rated' };
+    expect(includedByDefault([RETRIEVAL, COST, partly, lowering, rated], new Set(['c-rated']))).toEqual([
       'c-retrieval',
-    ]);
-  });
-  // SAFETY: mutation check: `reasonDraft` returned the reason as given -> this test failed (the placeholders stayed);
-  // `REMOVED` left out of its pattern -> this test failed ("[REMOVED]" stayed)
-  it("prefills the model's reason without the redaction's placeholders, so none reaches the audit note", () => {
-    expect(reasonDraft('[CANDIDATE] built the set [PERSON] asked about; reach him at [EMAIL_1].')).toBe(
-      'built the set asked about; reach him at.',
-    );
-    // A protected trait's labelled field the redaction removed.
-    expect(reasonDraft('Built the set [REMOVED] and graded it.')).toBe('Built the set and graded it.');
-    expect([reasonDraft(null), reasonDraft('Describes the set he built.')]).toEqual([
-      '',
-      'Describes the set he built.',
+      'c-partly',
     ]);
   });
 
   it('gives a refusal it has no words for the general message', () => {
     expect([errorKey('summary_pending'), errorKey('proposal_not_found')]).toEqual(['summary_pending', 'failed']);
+  });
+});
+
+// AIV-P2-101 part B: a stored transcript's proposals.
+describe('proposals from a stored transcript', () => {
+  it('quote the line with its time, and say why a led or unclear finding fills nothing', () => {
+    show(
+      panelOf('proposed', [
+        { ...RETRIEVAL, atMs: 857_000 },
+        { ...COST, note: 'led_by_interviewer' },
+        { ...COST, competencyId: 'c-python', name: 'Python service engineering', note: 'unclear' },
+      ]),
+    );
+    expect(screen.getByText('14:17 ·', { exact: false })).toBeTruthy();
+    expect(screen.getByText('Cost and reliability: Answer led by the interviewer · not counted')).toBeTruthy();
+    expect(screen.getByText('Python service engineering: Unclear in the transcript')).toBeTruthy();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
   });
 });

@@ -18,12 +18,12 @@ expected:
     competencies[*].name: [Onboarding flow design]
     suggestions[*].name: [Arabic and right-to-left design]
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: 901fcf69f6d5
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: eb4fea243498
   output:
     competencies:
       - name: Designing onboarding flows for merchants
-        evidenceExpected: Built and shipped onboarding flow designs that enable merchants to open stores on a marketplace platform.
+        evidenceExpected: Built and shipped onboarding flows that enable merchants to open stores on a marketplace platform.
         weight: 70
         level: 4
         type: mandatory
@@ -36,7 +36,7 @@ recorded:
       - name: User testing with merchants
         evidenceExpected: Conducted user testing sessions with merchants to validate and refine onboarding flow changes before release.
         weight: 30
-        level: 3
+        level: 4
         type: mandatory
         citations:
           - sourceId: S1
@@ -47,26 +47,24 @@ recorded:
     refused: false
     reason: null
     suggestions:
-      - name: User experience research
-        evidenceExpected: Conducted research to understand merchant needs and behaviors to inform onboarding design improvements.
-        weight: 40
+      - name: Knowledge of Gulf region market and merchant needs
+        evidenceExpected: Demonstrated understanding of merchant behaviors and market conditions in the Gulf region to tailor onboarding experiences.
+        weight: 20
         level: 3
         type: desirable
-        why:
-          The description implies a need to understand merchants through testing but does not explicitly mention broader user
-          research.
+        why: The description states the onboarding flows are for merchants across the Gulf, implying regional market knowledge is beneficial but not explicitly required.
         citations:
           - sourceId: S1
-            quote: You test every change with merchants before it ships.
-            start: 108
-            end: 161
+            quote: You will design the onboarding flows that merchants across the Gulf use to open a store on our marketplace.
+            start: 0
+            end: 107
         claim: false
-      - name: Interaction design
-        evidenceExpected: Created interactive prototypes and detailed interaction flows for merchant onboarding processes.
-        weight: 30
+      - name: Prototyping and interaction design tools
+        evidenceExpected: Created interactive prototypes and detailed designs using industry-standard tools to iterate onboarding flows.
+        weight: 15
         level: 3
         type: desirable
-        why: Designing onboarding flows implies interaction design skills, but the description does not explicitly state it.
+        why: The job involves designing onboarding flows and testing changes, which implies use of prototyping and design tools though not explicitly mentioned.
         citations:
           - sourceId: S1
             quote: You will design the onboarding flows that merchants across the Gulf use to open a store on our marketplace.
@@ -78,5 +76,5 @@ recorded:
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      User experience research: null
-      Interaction design: null
+      Knowledge of Gulf region market and merchant needs: null
+      Prototyping and interaction design tools: null

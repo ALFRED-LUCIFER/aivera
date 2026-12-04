@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   budgetResetAt,
-  changedByScorecard,
   FINDINGS,
+  fillDraft,
+  fillNote,
   includedByDefault,
   lowersEvidence,
   proposedStrength,
@@ -47,8 +48,8 @@ describe('the finding-to-strength mapping', () => {
     expect(proposal?.proposedStrength).toBe('medium');
   });
 
-  it('only a finding that proposes a change becomes a rating for the shared score change', () => {
-    expect(FINDINGS.map(ratingOf)).toEqual([null, 'not_shown', null, 'clearly_shown', 'strongly_shown']);
+  it('every finding the summary covers fills the same scorecard rating; one it does not cover fills none', () => {
+    expect(FINDINGS.map(ratingOf)).toEqual([null, 'not_shown', 'partly_shown', 'clearly_shown', 'strongly_shown']);
   });
 });
 
@@ -62,6 +63,8 @@ describe('toProposals', () => {
         excerptStart: 7,
         excerptEnd: 62,
         reason: 'Describes the evaluation set he built.',
+        excerptAtMs: null,
+        note: null,
         proposedStrength: 'medium',
         status: 'proposed',
       },
@@ -72,6 +75,8 @@ describe('toProposals', () => {
         excerptStart: null,
         excerptEnd: null,
         reason: null,
+        excerptAtMs: null,
+        note: null,
         proposedStrength: null,
         status: 'proposed',
       },
@@ -92,40 +97,74 @@ describe('toProposals', () => {
   });
 });
 
-describe('"Already changed by the scorecard"', () => {
-  it('is a competency this interview already rated, unless an applied summary of the interview did it', () => {
-    expect(changedByScorecard('clearly_shown', false)).toBe(true);
-    expect(changedByScorecard('clearly_shown', true)).toBe(false);
-    expect(changedByScorecard(null, false)).toBe(false);
-  });
-});
-
-describe('AIV-P1-138: a downgrade from a summary is off until a person includes it', () => {
-  const lowering = { from: 'supporting', to: 'claim' };
-  const raising = { from: 'supporting', to: 'medium' };
+describe('AIV-P2-097: which competencies fill the scorecard by default', () => {
   // SAFETY: mutation check: `includedByDefault` no longer excluded a lowering finding (its `!lowersEvidence` dropped)
   // -> this test failed
-  it('a lowering proposal (Not shown to Claim only) starts excluded; a raising one starts included', () => {
+  it('a lowering finding (Not shown) starts unticked; a raising or Partly shown one starts ticked', () => {
     expect(FINDINGS.filter(lowersEvidence)).toEqual(['not_shown']);
-    expect(includedByDefault({ finding: 'not_shown', change: lowering, alreadyChanged: false })).toBe(false);
-    expect(includedByDefault({ finding: 'clearly_shown', change: raising, alreadyChanged: false })).toBe(true);
-    expect(includedByDefault({ finding: 'strongly_shown', change: raising, alreadyChanged: false })).toBe(true);
+    expect(includedByDefault({ finding: 'not_shown' }, false)).toBe(false);
+    expect(includedByDefault({ finding: 'partly_shown' }, false)).toBe(true);
+    expect(includedByDefault({ finding: 'clearly_shown' }, false)).toBe(true);
+    expect(includedByDefault({ finding: 'strongly_shown' }, false)).toBe(true);
   });
 
-  it('a change the scorecard already made, or none at all, starts excluded as before; the Medium cap is unchanged', () => {
-    expect(includedByDefault({ finding: 'clearly_shown', change: raising, alreadyChanged: true })).toBe(false);
-    expect(includedByDefault({ finding: 'clearly_shown', change: null, alreadyChanged: false })).toBe(false);
+  // SAFETY: mutation check: `includedByDefault` no longer read `rated` -> this test failed
+  it('a competency the interviewer already rated, or one the summary does not cover, starts unticked', () => {
+    expect(includedByDefault({ finding: 'clearly_shown' }, true)).toBe(false);
+    expect(includedByDefault({ finding: 'not_mentioned' }, false)).toBe(false);
     expect(proposedStrength('strongly_shown')).toBe('medium');
   });
 });
 
+describe('AIV-P2-097: filling the scorecard draft', () => {
+  const question = { text: 'How did you grade the answers?', mark: 'not_asked' as const };
+  const stored = {
+    competencies: [
+      { competencyId: RETRIEVAL, rating: 'partly_shown' as const, note: 'My own note.', questions: [question] },
+      { competencyId: COST, rating: 'clearly_shown' as const, note: 'Kept.', questions: [] },
+    ],
+    recommendation: 'shortlist' as const,
+  };
+
+  it('writes the rating and note of each fill, keeping questions, marks, the other competencies and the recommendation', () => {
+    expect(
+      fillDraft([RETRIEVAL, COST], stored, [{ competencyId: RETRIEVAL, rating: 'clearly_shown', note: '“x”' }]),
+    ).toEqual({
+      competencies: [
+        { competencyId: RETRIEVAL, rating: 'clearly_shown', note: '“x”', questions: [question] },
+        stored.competencies[1],
+      ],
+      recommendation: 'shortlist',
+    });
+  });
+
+  it('with no draft stored, every competency starts empty and only the fills are rated', () => {
+    expect(fillDraft([RETRIEVAL, COST], null, [{ competencyId: COST, rating: 'not_shown', note: '“y”' }])).toEqual({
+      competencies: [
+        { competencyId: RETRIEVAL, rating: null, note: '', questions: [] },
+        { competencyId: COST, rating: 'not_shown', note: '“y”', questions: [] },
+      ],
+      recommendation: null,
+    });
+  });
+
+  it('the note quotes the excerpt and stays within the 1,000 characters a note takes', () => {
+    expect(fillNote('built the evaluation set')).toBe('“built the evaluation set”');
+    expect(fillNote('a'.repeat(998))).toHaveLength(1000);
+    const long = fillNote('a'.repeat(5000));
+    expect(long).toHaveLength(1000);
+    expect(long.endsWith('…”')).toBe(true);
+  });
+});
+
 const codeOf = (text: string) => summaryTextSchema.safeParse(text).error?.issues[0]?.message;
-describe('the 12,000-character bound', () => {
-  it('takes 1 to 12,000 characters, trimmed', () => {
+describe('the 60,000-character bound: an hour-long transcript fits (AIV-P2-097)', () => {
+  it('takes 1 to 60,000 characters, trimmed', () => {
+    expect(SUMMARY_MAX_CHARS).toBe(60_000);
     expect(summaryTextSchema.parse(`  ${'a'.repeat(SUMMARY_MAX_CHARS)}\n`)).toHaveLength(SUMMARY_MAX_CHARS);
     expect(codeOf('a')).toBeUndefined();
   });
-  it('refuses an empty box and 12,001 characters, each by its own code', () => {
+  it('refuses an empty box and 60,001 characters, each by its own code', () => {
     expect(codeOf('  \n ')).toBe('summary_empty');
     expect(codeOf('a'.repeat(SUMMARY_MAX_CHARS + 1))).toBe('summary_too_long');
   });

@@ -24,18 +24,18 @@ import {
   intakeStore,
   jobsForCandidate,
   sheetStore,
+  submittedToClient,
 } from './infrastructure/repository.ts';
 import { readSheetCells } from './infrastructure/sheetFile.ts';
 import { inbox, outbox } from './infrastructure/schema.ts';
 
 /**
  * `now` is the injected clock (AGENTS.md 3.9); tests pass a fixed one. `interviews` are what choosing for interview
- * calls (AIV-P1-114): the interviews contract's `createInterview` and the assessment's gaps, as functions so the modules
- * need no package edge; without them `chooseForInterview` throws.
+ * calls (AIV-P1-114): the interviews contract's `createInterview`, as a function so the modules need no package edge; without them `chooseForInterview` throws.
  */
 export function createIntake(
-  workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace'>,
-  candidates: Pick<CandidatesContract, 'findOrCreatePerson'>,
+  workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace' | 'listClients'>,
+  candidates: Pick<CandidatesContract, 'findOrCreatePerson' | 'findPerson' | 'createUnverifiedPerson'>,
   jobs: Pick<JobsContract, 'getJob'>,
   /** The candidates composition's `displayNamesInWorkspace` (AIV-P1-086). */
   displayNames: Ports['displayNames'],
@@ -61,13 +61,13 @@ export function createIntake(
         occurredAt: source.receivedAt,
       }),
     authorize,
-    auditBatchConfirmed: (ctx, batch) =>
+    auditBatchConfirmed: (ctx, batch, people) =>
       audit.record(
         { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
         {
           action: 'intake.batch_confirmed',
           subject: { type: 'import_batch', id: batch.id },
-          after: { jobId: batch.jobId, wordingVersion: batch.wordingVersion, cvs: batch.cvs },
+          after: { jobId: batch.jobId, wordingVersion: batch.wordingVersion, cvs: batch.cvs, people },
         },
       ),
     auditStageChanged: (ctx, { applicationId, jobId, from, to, interviewId, reason }) =>
@@ -78,11 +78,18 @@ export function createIntake(
           subject: { type: 'application', id: applicationId },
           note: reason,
           before: { stage: from },
-          after: { stage: to, jobId, interviewId },
+          after: { stage: to, jobId, interviewId: interviewId ?? null },
         },
       ),
     ...(interviews && { interviews }),
     findOrCreatePerson: (ctx, input) => candidates.findOrCreatePerson(ctx, input),
+    createUnverifiedPerson: (ctx, input) => candidates.createUnverifiedPerson(ctx, input),
+    findPerson: (ctx, identifier) => candidates.findPerson(ctx, identifier),
+    jobSummary: async (ctx, jobId) => {
+      const job = await jobs.getJob(ctx, jobId);
+      return job && { title: job.title, clientId: job.clientId };
+    },
+    clientNames: async (ctx) => new Map((await workspaces.listClients(ctx)).map((c) => [c.id, c.name])),
     displayNames,
     jobResource,
     isSyntheticWorkspace,
@@ -122,6 +129,13 @@ export const readApplicationSourceAsSystem = (tx: Tx, workspaceId: string, sourc
   intakeStore(tx).findSource(workspaceId, sourceId);
 
 /**
+ * The id of a person's application to a job as the system reads it, or null: the insights hire job (AIV-P2-032), wired
+ * by the worker. Not authorised itself.
+ */
+export const readApplicationIdAsSystem = async (tx: Tx, workspaceId: string, personId: string, jobId: string) =>
+  (await intakeStore(tx).findForPersonAndJob(workspaceId, personId, jobId))?.id ?? null;
+
+/**
  * A person's applications for a duplicate merge (AIV-P1-018): apps wire it into `createCandidates`, whose merge
  * authorises the change and calls it in the merge's transaction. Not authorised itself.
  */
@@ -139,7 +153,7 @@ export { findApplication };
  * audit entry: tools/seed records `application.stage_changed` itself when this returns true. tools/seed only.
  */
 export const markInterviewStageForSeed = (tx: Tx, workspaceId: string, applicationId: string, from: Stage) =>
-  intakeStore(tx).moveStage(workspaceId, applicationId, from, 'interview');
+  intakeStore(tx).moveStage(workspaceId, applicationId, from, 'interview', { kind: 'system' });
 
 /**
  * The worker job for the decisions module's `DecisionsRecorded.v1` (AIV-P2-012): moves each decided candidate's
@@ -177,7 +191,11 @@ export const createDecisionStageHandler = (config: {
 };
 
 /** The worker's application reads (AIV-P1-027). */
-export const createApplicationReads = (): ApplicationReads => ({ jobsForCandidate, candidatesForJob });
+export const createApplicationReads = (): ApplicationReads => ({
+  jobsForCandidate,
+  candidatesForJob,
+  submittedToClient,
+});
 
 /**
  * The job a candidate applied to, as the context may see it (AIV-P1-091): null when the candidate has no application on

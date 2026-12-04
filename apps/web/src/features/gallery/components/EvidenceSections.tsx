@@ -38,7 +38,7 @@ export function EvidenceSections() {
   const t = useTranslations();
   const score = useScoreLabels();
   const compactScore = useScoreLabels(true);
-  const need = (name: string, proven: number, claimed: number, needed: number) => (
+  const need = (name: string, proven: number, claimed: number, needed: number, inspected = true) => (
     <NeedVsProvenBar
       name={name}
       proven={proven}
@@ -50,10 +50,13 @@ export function EvidenceSections() {
       meetsLabel={t('score.meetsNeed')}
       shortLabel={(short, claimedToo) => t(claimedToo ? 'score.shortClaimed' : 'score.short', { short })}
       partlyLabel={(short) => t('score.shortPartlyClaimed', { short })}
+      notInspectedLabel={
+        inspected ? undefined : (claimedToo) => t(claimedToo ? 'score.notInspectedClaimed' : 'score.notInspected')
+      }
       unavailableLabel={t('score.unavailable')}
     />
   );
-  const [cost, retrieval, arabic, production] = sample.needNames;
+  const [cost, retrieval, arabic, production, automation, contract] = sample.needNames;
   return (
     <>
       <Section id="basis" title={s.basis}>
@@ -146,6 +149,9 @@ export function EvidenceSections() {
           {need(retrieval ?? '', 2, 3, 3)}
           {need(arabic ?? '', 1, 1, 3)}
           {need(production ?? '', 4, 4, 3)}
+          {/* AIV-P1-257: nothing inspected for the competency, with and without a claim. */}
+          {need(automation ?? '', 0, 4, 4, false)}
+          {need(contract ?? '', 0, 0, 3, false)}
         </div>
         {/* AIV-P1-175: the bar alone, as a cell of the shortlist's "Side by side" table. */}
         <div className="flex flex-wrap gap-6">

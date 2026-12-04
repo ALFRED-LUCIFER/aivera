@@ -19,10 +19,12 @@ import { expect, test } from './csp.ts';
 import { expectAccessible, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
-// AIV-P1-165 §7 and §11, AIV-P1-134, AIV-P1-156, AIV-P1-136: seven CVs added to "Senior AI Engineer" in this spec's own
-// workspace (Ayesha Perera, admin; an approved scoring guide). Sara Al Qahtani is assessed; the other six are unnamed
-// applicants whose CVs are being read (A, cv-a.pdf), unreadable (B), failed (C), waiting for the AI allowance (D), read
-// but not assessable (F, its mapping failed for good) and refused by Azure's content filter (R). States are set in the database as the worker leaves them; no worker runs.
+// AIV-P1-165 §7 and §11, AIV-P1-134, AIV-P1-156, AIV-P1-136, AIV-P1-167: eight CVs added to "Senior AI Engineer" in this
+// spec's own workspace (Ayesha Perera, admin; an approved scoring guide). Sara Al Qahtani is assessed; the other seven
+// are unnamed applicants whose CVs are being read (A, cv-a.pdf), unreadable (B), failed (C), waiting for the AI allowance
+// (D), read but not assessable (F, its mapping failed for good), refused by Azure's content filter (R), and read but
+// with the mapping refused by the content filter (M). States are set in the database as the worker leaves them; no
+// worker runs.
 // The e2e server has no storage account, so no file can be named there (getFiles() is null) and the rows read
 // "Unnamed applicant": the file name standing in is proven by loadRanking.test.ts, loadProfile.test.ts, Ranking.test.tsx
 // and CandidateProfile.test.tsx, its absence from the log by the mutation-checked test in loadRanking.test.ts.
@@ -130,7 +132,7 @@ test.beforeAll(async () => {
       });
       const sent = await m.jobs.submitRubric(ctx, saved.id);
       await m.jobs.approveRubric(ctx, sent.id, sent.revision);
-      for (const [i, key] of ['Sara', 'A', 'B', 'C', 'D', 'F', 'R'].entries()) {
+      for (const [i, key] of ['Sara', 'A', 'B', 'C', 'D', 'F', 'R', 'M'].entries()) {
         const { personId } = await receiveConfirmed(m.intake, ctx, {
           jobId: job.id,
           person: {
@@ -155,21 +157,29 @@ test.beforeAll(async () => {
       await cvAt(m.evidence, ctx, 'D', 'waiting');
       await cvAt(m.evidence, ctx, 'F', 'parsed');
       await cvAt(m.evidence, ctx, 'R', 'refused');
+      await cvAt(m.evidence, ctx, 'M', 'parsed');
       await ctx.tx.execute(sql`insert into evidence.mapping_failure (workspace_id, candidate_id, job_id, failed_at)
         values (${workspaceId}, ${ids['F']}, ${jobId}, now())`);
+      await ctx.tx
+        .execute(sql`insert into evidence.mapping_failure (workspace_id, candidate_id, job_id, failed_at, reason)
+        values (${workspaceId}, ${ids['M']}, ${jobId}, now(), 'refused')`);
     });
   } finally {
     await db.$client.end();
   }
 });
 
+const REFUSED_MAPPING =
+  "Not assessed automatically: the AI declined to read this candidate's evidence. Open the evidence and review it yourself.";
 const table = (page: Page) => page.getByRole('table', { name: 'Ranked candidates' });
 const row = (page: Page, name: string) => table(page).getByRole('row').filter({ hasText: name });
 
 async function openRanking(page: Page) {
   await signIn(page, { email: creator });
   await page.goto(`/app/jobs/${jobId}/candidates`);
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent', { timeout: 15_000 });
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent', { timeout: 15_000 });
+  // The list opens on its first seven rows; this spec checks all eight.
+  await page.getByRole('button', { name: 'Show all 8' }).click();
 }
 
 test('Scenario: Each row says its own status, the footer counts every row, a banner counts those in progress', async ({
@@ -183,18 +193,20 @@ test('Scenario: Each row says its own status, the footer counts every row, a ban
   await expect(row(page, 'We could not assess this CV. Try again.')).toHaveCount(1);
   // AIV-P1-136: a CV the content filter refused is for a person to read; it stays on the ranking, with no retry.
   await expect(
-    row(
-      page,
-      'Not read automatically: this CV contains instructions aimed at the AI. Open the CV and review it yourself.',
-    ),
+    row(page, 'Not read automatically: the AI declined to read this CV. Open the CV and review it yourself.'),
   ).toHaveCount(1);
+  // AIV-P1-167: an assessment the content filter refused says so plainly, stays on the ranking, and offers no retry.
+  const mappingRefused = row(page, REFUSED_MAPPING);
+  await expect(mappingRefused).toHaveCount(1);
+  await expect(mappingRefused.getByRole('button', { name: /^Try again/ })).toHaveCount(0);
+  await expect(table(page)).not.toContainText('instructions aimed at the AI');
   await expect(table(page)).not.toContainText('Not yet scored');
   // "Try again" only where it can help: the failed read and the failed assessment.
   await expect(table(page).getByRole('button', { name: /^Try again for / })).toHaveCount(2);
   await expect(
     row(page, 'We could not read this CV. Try again.').getByRole('button', { name: /^Try again/ }),
   ).toHaveCount(1);
-  await expect(page.getByText(/^1 of 7 assessed\./)).toBeVisible();
+  await expect(page.getByText(/^1 of 8 assessed\./)).toBeVisible();
   await expect(page.getByText('Assessing 1 CV')).toBeVisible();
 });
 
@@ -232,7 +244,7 @@ test('Scenario: The ranking and an open profile refresh on their own when CV A f
   }
 
   // No reload: each page refreshes itself while a CV is read.
-  await expect(page.getByText(/^2 of 7 assessed\./)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/^2 of 8 assessed\./)).toBeVisible({ timeout: 20_000 });
   await expect(row(page, 'Daniel Novak').getByRole('img', { name: /backed by evidence/ })).toBeVisible();
   await expect(page.getByText(/^Assessing \d+ CVs?$/)).toHaveCount(0);
   await expect(profile.getByRole('heading', { level: 1 })).toHaveText('Daniel Novak', { timeout: 20_000 });
@@ -251,6 +263,34 @@ test('Scenario: "Try again" on a failed CV, by keyboard, reads that CV again', a
   await expect(table(page).getByRole('button', { name: /^Try again for / })).toHaveCount(1);
 });
 
+test('Scenario: "Re-assess" on a scored row, by keyboard, queues a new assessment for that candidate only', async ({
+  page,
+}) => {
+  await openRanking(page);
+  // Sara, and Daniel, whom "The ranking and an open profile refresh on their own…" scored above (serial): an admin
+  // gets the action on each.
+  await expect(table(page).getByRole('button', { name: /^Re-assess / })).toHaveCount(2);
+  await row(page, 'Sara Al Qahtani').getByRole('button', { name: "Re-assess Sara Al Qahtani's evidence" }).focus();
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'Sara Al Qahtani').getByText(/^Assessing the evidence again/)).toBeVisible();
+  // Her score stays until a new assessment lands; no worker runs here.
+  await expect(row(page, 'Sara Al Qahtani').getByRole('img', { name: /backed by evidence/ })).toBeVisible();
+
+  const db = createDb(databaseUrl, { max: 1 });
+  try {
+    const queued = await createWorkspaces(db, createAudit(db)).withWorkspace(
+      { userId: creatorId },
+      workspaceId,
+      (ctx) =>
+        ctx.tx.execute(sql`select payload->>'candidateId' as candidate from evidence.outbox
+          where type = 'EvidenceMappingRequested.v1' and payload->>'jobId' = ${jobId}`),
+    );
+    expect(queued.map((r) => r['candidate'])).toEqual([ids['Sara']]);
+  } finally {
+    await db.$client.end();
+  }
+});
+
 for (const theme of themes) {
   test(`Scenario: the profile of a CV the content filter refused says to read it, with no retry; axe (${theme})`, async ({
     page,
@@ -262,11 +302,26 @@ for (const theme of themes) {
     await page.goto(`/app/candidates/${ids['R']}?job=${jobId}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Unnamed applicant');
     await expect(
-      page.getByText(
-        'Not read automatically: this CV contains instructions aimed at the AI. Open the CV and review it yourself.',
-      ),
+      page.getByText('Not read automatically: the AI declined to read this CV. Open the CV and review it yourself.'),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: /^Try again/ })).toHaveCount(0);
+    await expectAccessible(page);
+  });
+}
+
+for (const theme of themes) {
+  test(`Scenario: the profile of a candidate whose assessment the content filter refused says so, with no retry; axe (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email: creator });
+    await page.goto(`/app/candidates/${ids['M']}?job=${jobId}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Unnamed applicant');
+    await expect(page.getByText(REFUSED_MAPPING)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Try again/ })).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText('instructions aimed at the AI');
     await expectAccessible(page);
   });
 }

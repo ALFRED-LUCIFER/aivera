@@ -193,8 +193,8 @@ test.beforeAll(async () => {
   }
 });
 
-// The answer the fake model gives for each member: every figure quoted, the strength citing the repository (S2), the
-// risk the CV claim (S3), and the recommendation the facts (S1).
+// The answer the fake model gives for each member: every figure quoted, the strength citing the repository (S2), a risk
+// for each open gap (the CV claim, S3; Cost and reliability, the facts S1), and the recommendation the facts (S1).
 const ANSWER = {
   strengths: [
     {
@@ -206,6 +206,10 @@ const ANSWER = {
     {
       text: 'Retrieval and evaluation rests on a claim with nothing to inspect.',
       citations: [{ sourceId: 'S3', quote: 'raised answer accuracy from 71% to 88%' }],
+    },
+    {
+      text: 'Cost and reliability has no evidence yet.',
+      citations: [{ sourceId: 'S1', quote: 'Cost and reliability, 25% of the weight' }],
     },
   ],
   round1: null,
@@ -291,7 +295,7 @@ async function openRanking(page: Page) {
   await page.getByRole('link', { name: 'Senior AI Engineer' }).click();
   // The ranking's first server render after sign-in took over 5 s on a CI runner with two workers (run 45877523565,
   // passed on retry); its title comes with that render.
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent', { timeout: 15_000 });
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent', { timeout: 15_000 });
   const table = page.getByRole('table', { name: 'Ranked candidates' });
   // The rows have streamed in, so focus stays where it is put.
   await expect(table.getByRole('checkbox', { name: /^Select / })).toHaveCount(6);
@@ -328,7 +332,7 @@ test('Scenarios: The empty pack teaches the next step, and the job header names 
   await go.focus();
   expect(await css(go, 'outline-style')).toBe('solid');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent', { timeout: 15_000 });
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent', { timeout: 15_000 });
 });
 
 test('Scenario: Preview, then add, by keyboard; then add to the existing pack', async ({ page }) => {
@@ -420,15 +424,19 @@ test('Scenario: Preview, then add, by keyboard; then add to the existing pack', 
       card.getByRole('img', { name: /^55 of 100 backed by evidence · up to \d+ if claims hold$/ }),
     ).toBeVisible();
   }
-  // The Decision stage is current on the pack's page, and its tab lists the pack.
-  await expect(page.getByRole('link', { name: /^Decision/ })).toHaveAttribute('aria-current', 'page');
+  // The Decision stage is current on the pack's page, and its tab lists the pack. Scoped to the job's stages: the
+  // sidebar has a "Decision packs" link too (AIV-P1-188).
+  const decision = page
+    .getByRole('navigation', { name: 'Stages of this job' })
+    .getByRole('link', { name: /^Decision/ });
+  await expect(decision).toHaveAttribute('aria-current', 'page');
   // AIV-P2-011: the Decision stage reports the undecided pack.
-  await expect(page.getByRole('link', { name: /^Decision/ })).toContainText('Shortlist ready');
-  await page.getByRole('link', { name: /^Decision/ }).click();
+  await expect(decision).toContainText('Shortlist ready');
+  await decision.click();
   await page.getByRole('link', { name: 'Round 2 shortlist' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Round 2 shortlist: Senior AI Engineer' })).toBeVisible();
   await page.getByRole('link', { name: 'Back to ranking' }).click();
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent');
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
 });
 
 // SAFETY: mutation check: DecisionPack passed hrefFor={undefined} -> this test failed (no "Source: rag-service" link)
@@ -465,7 +473,7 @@ test('AIV-P2-011 Scenarios: the role and its weights, a card citing its evidence
   await expect(sara.getByRole('list', { name: 'Strengths shown by evidence' })).toContainText('rag-service. [1]');
   await expect(sara.getByRole('list', { name: 'Sources' })).toHaveText([
     '[1]Source: rag-service',
-    /^\[1\]Claim, not yet shown in work ?Source: CV$/,
+    /^\[1\]Claim, not yet shown in work ?Source: CV\[2\]Source: the assessment$/,
     '[1]Source: the assessment',
   ]);
   // AIV-P1-165: the recommendation is the recruiter's, marked "Prepared with Credalent".
@@ -534,7 +542,15 @@ test('AIV-P2-011: a hiring owner following a source reaches the evidence, never 
   );
   await expect(page.getByRole('heading', { level: 1, name: 'Sara Al Qahtani' })).toBeVisible();
   await expect(page.locator('mark').filter({ hasText: 'authored 301 of 340 commits' }).first()).toBeVisible();
+  // AIV-P1-146: the one competency resting on claims is named as the rubric writes it, with no list comma before it.
+  await expect(
+    page.getByText('One competency carrying 20% of the weight still rests on claims: Retrieval and evaluation.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText('Summary generated without AI')).toBeVisible();
   const text = await page.locator('body').innerText();
+  expect(text).not.toContain(': , and');
   expect(text).not.toContain(SARA_EMAIL);
   expect(text.replace(/\D/g, '')).not.toContain(SARA_PHONE.slice(1));
   await expect(page.locator('a[href*="/files"], a[href^="mailto:"], a[href^="tel:"], a[download]')).toHaveCount(0);
@@ -571,7 +587,7 @@ const shortlist = (page: Page) => page.getByRole('article', { name: 'Round 2 sho
 async function openPreview(page: Page) {
   await signIn(page, { email: creator });
   await page.goto(packPath);
-  const open = page.getByRole('link', { name: 'Preview as the hiring owner sees it' });
+  const open = page.getByRole('link', { name: 'Preview the client view' });
   await open.focus();
   await page.keyboard.press('Enter');
   await expect(shortlist(page)).toBeVisible();
@@ -965,7 +981,7 @@ for (const theme of themes) {
     expect(await css(back, 'outline-style')).toBe('solid');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL((url) => url.pathname === packPath);
-    await expect(page.getByRole('link', { name: 'Preview as the hiring owner sees it' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Preview the client view' })).toBeVisible();
   });
 }
 
@@ -1062,7 +1078,7 @@ for (const theme of themes) {
       await expect(sara).toBeChecked();
       released.resolve();
       // The refresh has arrived: the page shows the title it was rendered with.
-      await expect(page).toHaveTitle('Senior AI Engineer, refreshed: Evidence and ranking · Credalent');
+      await expect(page).toHaveTitle('Senior AI Engineer, refreshed: Ranking · Credalent');
       await expect(sara).toBeChecked();
       await expect(table.getByRole('checkbox', { checked: true })).toHaveCount(1);
       await expect(bar(page).getByRole('status')).toHaveText('1 selected');

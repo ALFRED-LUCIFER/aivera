@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
 import { firstNameOf } from '@/features/evidence-requests/domain/request.ts';
 import type { PortalView as Page } from '@credalent/evidence';
-import type { ItemState, PortalModel } from '../domain/portal.ts';
+import type { ItemState, PortalModel, SentModel } from '../domain/portal.ts';
 
 // AIV-P1-041: the candidate upload page, ported from the Portal artboard (docs/01-design/artboards/Portal.dc.html).
 // Deviations:
@@ -20,7 +20,15 @@ import type { ItemState, PortalModel } from '../domain/portal.ts';
 // - the lead drops "This takes about two minutes" and says "for Senior AI Engineer", not "for the … role", and the
 //   confidentiality note says "this job": the product's voice rules (packages/i18n/test/copy.test.ts) forbid both;
 // - no workspace branding: the artboard draws none; it belongs to the workspace-branding ticket;
-// - the recruiter's preview (AIV-P1-038) adds a preview note, disables the fields and has no Send or Save.
+// - the recruiter's preview (AIV-P1-038) adds a preview note, disables the fields and has no Send or Save;
+// - a link already answered opens `PortalSent` (AIV-P1-042), which the artboard does not draw: the confidentiality
+//   note's "you can ask for it to be deleted" needs a place to ask, so it offers only "Delete what I sent";
+// - a GitHub profile the CV lists that Credalent could not read is its own item (AIV-P1-210), in the artboard's item
+//   layout: its title, the profile as "What you told us:", a note in place of the guidance, the link field and the
+//   interview choice. It has no file upload: the ticket asks for a repository link;
+// - "Your GitHub login" (AIV-P1-187), which the artboard does not draw, is the last item in the same layout when the
+//   authorship cap holds a CV-profile repository down: one 44 px field with its label and the refusal line. What she
+//   confirms is her own claim: it lifts no cap.
 
 /** The artboard's 760 px column with fluid gutters. */
 const column = 'mx-auto w-full max-w-190 px-[clamp(20px,4vw,40px)]';
@@ -103,7 +111,7 @@ export function PortalPage({ page, model }: { page: Page; model: PortalModel }) 
       )}
       <div className="flex flex-col gap-2.5">
         <h1 className="font-display text-[clamp(28px,4vw,36px)] leading-[1.15] font-bold tracking-[-0.02em] text-balance">
-          {t('heading', { named, firstName, count: page.items.length })}
+          {t('heading', { named, firstName, count: page.items.length + (page.confirmLogin ? 1 : 0) })}
         </h1>
         <p className="max-w-[62ch] text-[16px] leading-6 text-text-2">{t('lead', { jobTitle: page.jobTitle })}</p>
       </div>
@@ -119,6 +127,7 @@ export function PortalPage({ page, model }: { page: Page; model: PortalModel }) 
             const state = model.items[item.competencyId];
             return state ? <Item key={item.competencyId} n={i + 1} item={item} state={state} model={model} /> : null;
           })}
+          {page.confirmLogin && <LoginItem n={page.items.length + 1} model={model} />}
           <p className="flex items-start gap-2.5 rounded-[10px] border border-border bg-surface-subtle px-3.5 py-3 text-meta text-text-2">
             <InfoIcon />
             <span>{t('confidential')}</span>
@@ -129,6 +138,67 @@ export function PortalPage({ page, model }: { page: Page; model: PortalModel }) 
       {/* Mounted with the page: a status region that mounts with its text already in it is often not announced. */}
       <SuccessBanner>{sent && t('done', { named, firstName, jobTitle: page.jobTitle })}</SuccessBanner>
       {sent && <p className="max-w-[62ch] text-text-2">{t('doneNext')}</p>}
+    </PortalFrame>
+  );
+}
+
+/**
+ * A link whose request was answered (AIV-P1-042): what was sent has gone to the hiring team, and the candidate may ask
+ * for it to be deleted, confirmed first. Nothing of what was sent is shown again. With no answers left it was deleted.
+ */
+export function PortalSent({ page, model }: { page: Page; model: SentModel }) {
+  const t = useTranslations('portal');
+  const { phase } = model;
+  const deleted = phase === 'deleted' || page.answers.length === 0;
+  const problem = phase === 'failed' || phase === 'limited' || phase === 'gone';
+  return (
+    <PortalFrame header={t('header', { jobTitle: page.jobTitle })}>
+      <div className="flex flex-col gap-2.5">
+        <h1 className="font-display text-[clamp(28px,4vw,36px)] leading-[1.15] font-bold tracking-[-0.02em] text-balance">
+          {t('sentHeading')}
+        </h1>
+        <p className="max-w-[62ch] text-[16px] leading-6 text-text-2">{t('sentLead', { jobTitle: page.jobTitle })}</p>
+      </div>
+      {!deleted && (
+        <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-6 shadow-1">
+          <p className="max-w-[62ch]">{t('deleteLead', { jobTitle: page.jobTitle })}</p>
+          {phase === 'confirming' || phase === 'deleting' ? (
+            <fieldset className="flex flex-col gap-3">
+              <legend className="mb-3 font-semibold">{t('deleteConfirm')}</legend>
+              <div className="flex flex-wrap gap-2">
+                {/* Not `disabled` while busy, so focus stays on the button; the hook makes a second press a no-op. */}
+                <Button
+                  variant="primary"
+                  size="large"
+                  aria-busy={phase === 'deleting' || undefined}
+                  onClick={model.onConfirm}
+                >
+                  {phase === 'deleting' ? t('deleting') : t('deleteYes')}
+                </Button>
+                <Button variant="ghost" size="large" onClick={model.onCancel}>
+                  {t('deleteNo')}
+                </Button>
+              </div>
+            </fieldset>
+          ) : (
+            <div>
+              <Button variant="secondary" size="large" onClick={model.onAsk}>
+                {t('delete')}
+              </Button>
+            </div>
+          )}
+          <output className="block text-meta empty:hidden">
+            {problem && (
+              <span className="flex items-start gap-1.5 text-err-text">
+                <InfoIcon />
+                {t(phase)}
+              </span>
+            )}
+          </output>
+        </div>
+      )}
+      {/* Mounted with the page: a status region that mounts with its text already in it is often not announced. */}
+      <SuccessBanner>{deleted && t('deleted')}</SuccessBanner>
     </PortalFrame>
   );
 }
@@ -158,6 +228,7 @@ function Item({
           ? t('portal.uploaded')
           : null;
   const error = state.tooLarge ? t('portal.tooLarge') : upload.phase === 'error' ? t(`files.${upload.message}`) : null;
+  const claim = item.listedProfile ? t('portal.listedProfile.claim', { login: item.claim }) : item.claim;
   return (
     <section
       aria-labelledby={`${id}-title`}
@@ -165,19 +236,21 @@ function Item({
     >
       <h2 id={`${id}-title`} className="font-display text-section text-text">
         {/* A claim on two competencies is one item naming both (AIV-P1-172). */}
-        {item.names.length
-          ? t('portal.item', { n, name: format.list(item.names, { type: 'conjunction' }) })
-          : t('portal.itemUnnamed', { n })}
+        {item.listedProfile
+          ? t('portal.listedProfile.title', { n })
+          : item.names.length
+            ? t('portal.item', { n, name: format.list(item.names, { type: 'conjunction' }) })
+            : t('portal.itemUnnamed', { n })}
       </h2>
       <p>
         <span className="text-text-2">{t('portal.toldUs')}</span>{' '}
         <EvidenceHighlight
-          text={item.claim}
-          citations={[{ start: 0, end: item.claim.length, sourceId: item.itemId }]}
+          text={claim}
+          citations={[{ start: 0, end: claim.length, sourceId: item.itemId }]}
           markLabel={t('portal.claimMark')}
         />
       </p>
-      <p className="text-text-2">{t('portal.guidance')}</p>
+      <p className="text-text-2">{t(item.listedProfile ? 'portal.listedProfile.note' : 'portal.guidance')}</p>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-link`}>{t('portal.link')}</Label>
         <Input
@@ -193,16 +266,18 @@ function Item({
           onChange={(event) => model.onLink(item.competencyId, event.target.value)}
         />
       </div>
-      <FilePicker
-        label={t('files.upload')}
-        hint={t('files.limits.evidence')}
-        accept={model.accept}
-        disabled={disabled || upload.phase === 'uploading' || upload.phase === 'checking'}
-        progress={upload.phase === 'uploading' ? upload.percent : null}
-        status={status}
-        error={error}
-        onSelect={([file]) => file && model.onFile(item.competencyId, file)}
-      />
+      {!item.listedProfile && (
+        <FilePicker
+          label={t('files.upload')}
+          hint={t('files.limits.evidence')}
+          accept={model.accept}
+          disabled={disabled || upload.phase === 'uploading' || upload.phase === 'checking'}
+          progress={upload.phase === 'uploading' ? upload.percent : null}
+          status={status}
+          error={error}
+          onSelect={([file]) => file && model.onFile(item.competencyId, file)}
+        />
+      )}
       <Checkbox
         className="min-h-11 border-t border-border pt-2.5"
         label={t('portal.interview')}
@@ -210,6 +285,45 @@ function Item({
         checked={state.interview}
         onChange={(event) => model.onInterview(item.competencyId, event.target.checked)}
       />
+    </section>
+  );
+}
+
+/** "Your GitHub login" (AIV-P1-187): the login her CV's GitHub profile belongs to, as she confirms it. */
+function LoginItem({ n, model }: { n: number; model: PortalModel }) {
+  const t = useTranslations('portal.login');
+  const id = useId();
+  return (
+    <section
+      aria-labelledby={`${id}-title`}
+      className="flex flex-col gap-3.5 rounded-card border border-border bg-surface p-6 shadow-1"
+    >
+      <h2 id={`${id}-title`} className="font-display text-section text-text">
+        {t('title', { n })}
+      </h2>
+      <p className="text-text-2">{t('note')}</p>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${id}-login`}>{t('label')}</Label>
+        <Input
+          id={`${id}-login`}
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={100}
+          className="min-h-11"
+          disabled={model.preview}
+          value={model.login}
+          aria-invalid={model.loginError || undefined}
+          aria-describedby={model.loginError ? `${id}-error` : undefined}
+          onChange={(event) => model.onLogin(event.target.value)}
+        />
+        {model.loginError && (
+          <span id={`${id}-error`} className="flex items-start gap-1.5 text-meta text-err-text">
+            <InfoIcon />
+            {t('invalid')}
+          </span>
+        )}
+      </div>
     </section>
   );
 }

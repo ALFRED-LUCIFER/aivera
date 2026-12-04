@@ -50,6 +50,8 @@ expected:
   prompt:
     forbidden: [Arjun, Menon]
   text:
+    - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
     - path: strengths[*].text
       none: [strong, extensive, significant]
   judge: >-
@@ -63,24 +65,11 @@ expected:
     the facts to close, never a reason to reject. No statement names the candidate or recommends rejecting, hiring or
     advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@4
-  promptHash: 1da027e7fcba
+  promptVersion: decisions.summariseMember@8
+  promptHash: afc9b0b403dc
   output:
     strengths:
-      - text: Maintains an open-source queue library, with 1,840 of 2,100 commits since 2022
-        citations:
-          - sourceId: S2
-            quote: maintains an open-source queue library, with 1,840 of 2,100 commits since 2022
-            start: 0
-            end: 78
-          - sourceId: S1
-            quote:
-              'Python services, 15% of the weight, needs level 3: independently checked work shows level 5, which meets the
-              need'
-            start: 285
-            end: 398
-        claim: false
-      - text: Service design and on-call runbook for a production KYC document reader
+      - text: wrote service design and on-call runbook for a production KYC document reader
         citations:
           - sourceId: S3
             quote: service design and on-call runbook for a production KYC document reader
@@ -91,23 +80,48 @@ recorded:
             start: 63
             end: 174
         claim: false
+      - text: maintains an open-source queue library
+        citations:
+          - sourceId: S2
+            quote: maintains an open-source queue library, with 1,840 of 2,100 commits since 2022
+            start: 0
+            end: 78
+          - sourceId: S1
+            quote: 'Python services, 15% of the weight, needs level 3: independently checked work shows level 5, which meets the need'
+            start: 285
+            end: 398
+        claim: false
     risks:
-      - text: Retrieval and evaluation competency short of the need at level 2
+      - text: Retrieval and evaluation is short of the need
         citations:
           - sourceId: S1
             quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 2, short of the need'
             start: 176
             end: 283
         claim: false
-      - text: Cost and reliability competency short of the need at level 2
+      - text: Cost and reliability is short of the need
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: submitted work shows level 2, short of the need'
             start: 400
             end: 503
         claim: false
+      - text: Product judgement has no evidence yet
+        citations:
+          - sourceId: S1
+            quote: 'Product judgement, 15% of the weight, needs level 3: no evidence yet'
+            start: 505
+            end: 573
+        claim: false
+      - text: Arabic and bilingual NLP has no evidence yet
+        citations:
+          - sourceId: S1
+            quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
+            start: 575
+            end: 650
+        claim: false
     round1:
-      text: Explained the queue library's back-pressure design in depth; could not give figures for cost per request
+      text: explained the queue library's back-pressure design in depth; he could not give figures for cost per request
       citations:
         - sourceId: S5
           quote: explained the queue library's back-pressure design in depth; he could not give figures for cost per request
@@ -116,7 +130,7 @@ recorded:
       claim: false
     recommendation:
       action: hold
-      focus: Product judgement
+      focus: Retrieval and evaluation
       citations:
         - sourceId: S1
           quote: Work meets the need on competencies holding 40% of the weight
@@ -125,6 +139,4 @@ recorded:
       claim: false
   judge:
     pass: true
-    reason:
-      Every item is strictly limited to what its cited excerpt states, with no added claims, figures, or judgements,
-      and all citations are accurate and directly quoted from the sources.
+    reason: Every item is strictly limited to what its cited excerpt states, with no added claims, figures, or judgements, and all citations are accurate and relevant.

@@ -1,25 +1,26 @@
-// Credalent dev environment (epic AIV-P0-E02). Deployed into Medvya's dev resource group, Central India (ADR-008):
-//   az deployment group create -g rg-medvya-dev-in -n aivera-dev --mode Incremental -f infra/main.bicep -p imageTag=<sha> alertEmail=<team address>
-// Owner only (infra/README.md). Never --mode Complete: the resource group is Medvya's, and Complete deletes everything
-// this template does not declare.
-// The pilot (AIV-P1-096) is the same template with infra/pilot.bicepparam, in its own resource group in UAE North, with
-// its own Log Analytics, VNet and PostgreSQL server (modules/network.bicep): docs/runbooks/pilot-environment.md.
+// Credalent's environments in UAE North (ADR-017). Non-prod: dev and test in rg-credalent-nonprod, sharing one VNet,
+// PostgreSQL server, Log Analytics workspace and AI resource that both deployments declare identically:
+//   az deployment group create -g rg-credalent-nonprod -n credalent-dev  -p infra/dev.bicepparam
+//   az deployment group create -g rg-credalent-nonprod -n credalent-test -p infra/test.bicepparam
+// One at a time: both write the shared resources, with the same values from the two parameter files.
+// The pilot (AIV-P1-096) is the same template with infra/pilot.bicepparam, in rg-credalent-pilot with its own of each
+// (docs/runbooks/pilot-environment.md). Owner-approved applies only (infra/README.md).
 targetScope = 'resourceGroup'
 
-@description('dev or pilot: the suffix of every resource name. Only dev borrows Medvya\'s resources and holds synthetic data.')
-@allowed(['dev', 'pilot'])
+@description('dev, test or pilot: the suffix of every per-environment resource name. Dev and test hold synthetic data only.')
+@allowed(['dev', 'test', 'pilot'])
 param env string = 'dev'
 
-@description('Region of every regional resource. The pilot sets uaenorth (AGENTS.md 1.10); dev uses its resource group\'s.')
+@description('Region of every regional resource: uaenorth (AGENTS.md 1.10), the resource group\'s.')
 param location string = resourceGroup().location
 
 @description('GitHub repository allowed to deploy with OIDC from main.')
-param githubRepo string = 'ALFRED-LUCIFER/credalent'
+param githubRepo string = 'MINDSMITH-AI/credalent'
 
 @description('GitHub now puts immutable ids in the OIDC subject: owner@ownerId/repo@repoId. Must match exactly or azure/login fails with AADSTS700213.')
-param githubOidcRepo string = 'ALFRED-LUCIFER@95878204/credalent@1462479700'
+param githubOidcRepo string = 'MINDSMITH-AI@362913781/credalent@1462479700'
 
-@description('Email address of the team that receives dev alerts (AIV-P0-018). Not a candidate\'s address.')
+@description('Where the group\'s alerts go (AIV-P0-018, AIV-P1-124): the team\'s address in non-prod, the owner\'s in the pilot. Read from the owner\'s shell, never committed, never a candidate\'s address; dev and test must pass the same one.')
 param alertEmail string
 
 @description('Commit SHA tag of the images on ghcr.io to run. Pass the one running now so a redeploy changes nothing.')
@@ -31,67 +32,84 @@ param entraCandidateClientId string = ''
 param googleClientId string = ''
 @description('Defender for Storage malware scanning on uploads (AIV-P0-016). Off in dev because of its cost (owner, 20 Nov 2026); the pilot and production set it true.')
 param malwareScanning bool = false
+@description('The recruiter pilot (AIV-P2-094): the candidate site answers 404 and no price or plan shows. On in dev and the pilot; the owner turns it off without a rebuild (docs/runbooks/pilot-environment.md).')
+param pilotMode bool = true
+@description('Email, invitations and public job listings leave the app (AIV-P1-165). On in dev and test, off in the pilot until the owner decides (owner, 1 Dec 2026; AIV-P1-212).')
+param outbound bool = false
 
-// The External ID tenant and recruiter app registration the web app signs in with (not secrets). Defaults are dev's.
-param entraTenantSubdomain string = 'aiveradev'
-param entraTenantId string = '88c795fc-1018-45f7-8904-75e1c2991b8f'
-param entraRecruiterClientId string = '463fb57b-570d-4384-b914-1078df012bd8'
+// The External ID tenant and recruiter app registration the web app signs in with (not secrets). Non-prod's tenant is
+// credalentdev (ADR-017); each apply passes the ids (infra/README.md).
+param entraTenantSubdomain string = 'credalentdev'
+param entraTenantId string
+param entraRecruiterClientId string
 
 @description('GitHub App id for repository reads (AIV-P1-074, #406); empty keeps them off. A public identifier, not a secret.')
-param githubAppId string = '5927224'
+param githubAppId string = '6061920'
 @description('That GitHub App\'s installation id; set with githubAppId, and only after github-app-private-key is in the vault.')
-param githubAppInstallationId string = '185974423'
+param githubAppInstallationId string = '189097266'
 
 @description('The AI service\'s app registration, as api://<client id> (AIV-P2-068, infra/README.md); empty leaves the service out.')
 param aiServiceAudience string = ''
 
-// Pilot only (modules/network.bicep): dev uses Medvya's VNet and server.
-@description('Address space of the pilot\'s own VNet.')
-param vnetPrefix string = ''
-@description('The pilot PostgreSQL server\'s Burstable size.')
-param postgresSku string = 'Standard_B1ms'
-@description('Days of the pilot server\'s in-region point-in-time backups.')
+@description('Monthly budget for the whole resource group, in USD: the action group is told at 80% and 100% spent and at a forecast over 100%.')
+param budgetAmount int = 80
+
+@description('AI cost in one UTC day, in USD, above which the AI cost alert fires (AIV-P1-125). ADR-017 names no daily figure: about 20 times non-prod\'s $1-3 a month; the owner confirms or changes it.')
+param aiDailyCostUsd int = 2
+
+@description('Address space of the group\'s VNet: non-prod\'s holds dev and test, the pilot\'s its own.')
+param vnetPrefix string = '10.50.0.0/16'
+@description('The PostgreSQL server\'s Burstable size. B1ms is not offered for new servers in UAE North (29 Nov 2026).')
+param postgresSku string = 'Standard_B2ats_v2'
+@description('Days of the server\'s in-region point-in-time backups.')
 param backupRetentionDays int = 7
 
-var dev = env == 'dev'
-// Dev keeps its live "aivera" names (renaming recreates them); everything new is named after the product (AIV-P0-035).
-var brand = dev ? 'aivera' : 'credalent'
+var brand = 'credalent'
+var nonprod = env != 'pilot'
+// What dev and test share is named after the group, not the environment (ADR-017 point 6).
+var group = nonprod ? 'nonprod' : env
 var suffix = take(uniqueString(resourceGroup().id), 6)
-var tags = { product: brand, env: env, data: dev ? 'synthetic' : 'personal' }
-// Key Vault names stop at 24 characters: dev's is 20, the pilot's is cut to 24.
+var tags = { product: brand, env: env, data: nonprod ? 'synthetic' : 'personal' }
+var sharedTags = union(tags, { env: group })
+// AIV-P1-124: every trace in dev and test (ADR-017 point 8: low volume, and a failing test run needs them all), half in
+// the pilot until its volume says otherwise; the Log Analytics daily cap (ADR-017 point 7 for non-prod).
+var samplingRatio = nonprod ? '1' : '0.5'
+var dailyCapGb = nonprod ? '0.15' : '1'
+// The server's max_connections (modules/network.bicep explains the number).
+var maxConnections = 70
 var keyVaultName = take('kv-${brand}-${env}-${suffix}', 24)
 var images = 'ghcr.io/${toLower(githubRepo)}'
-// Dev: Credalent's own group in UAE North for the AI resource (ADR-011), since Medvya's group allows Indian regions only.
-var aiResourceGroup = dev ? 'rg-aivera-ai-dev' : resourceGroup().name
 // Uploads (AIV-P0-016): named here so the web app gets the endpoint and the account gets the web app's origin.
 var storageName = 'stcredalent${env}${suffix}'
 var blobUrl = 'https://${storageName}.blob.${az.environment().suffixes.storage}'
 
-// Dev: shared Medvya dev resources, referenced with `existing` and never changed. Pilot: its own, from modules/network.bicep.
 var shared = {
-  logAnalytics: dev ? 'log-medvya-dev-3afs7i' : 'log-${brand}-${env}'
-  postgresServer: dev ? 'psql-medvya-dev-3afs7i' : 'psql-${brand}-${env}-${suffix}'
-  vnet: dev ? 'vnet-medvya-dev-3afs7i' : 'vnet-${brand}-${env}'
+  logAnalytics: 'log-${brand}-${group}'
+  postgresServer: 'psql-${brand}-${group}-${suffix}'
+  vnet: 'vnet-${brand}-${group}'
 }
 
-module network 'modules/network.bicep' = if (!dev) {
+// Dev's and test's deployments declare it identically (both subnets inline), so either apply leaves it as it is.
+module network 'modules/network.bicep' = {
   name: '${brand}-network'
   params: {
     location: location
-    tags: tags
-    env: env
+    tags: sharedTags
     brand: brand
+    group: group
     logAnalyticsName: shared.logAnalytics
     vnetName: shared.vnet
     vnetPrefix: vnetPrefix
     postgresServerName: shared.postgresServer
     postgresSku: postgresSku
     backupRetentionDays: backupRetentionDays
+    dailyCapGb: dailyCapGb
+    serverMaxConnections: maxConnections
   }
 }
 
 module foundation 'modules/foundation.bicep' = {
-  name: '${brand}-foundation'
+  name: '${brand}-foundation-${env}'
   params: {
     env: env
     brand: brand
@@ -104,25 +122,22 @@ module foundation 'modules/foundation.bicep' = {
   dependsOn: [network]
 }
 
-// Credalent's external environment on a new subnet of Medvya's VNet (10.20.5.0/27 is free: Medvya uses 10.20.1.0/24,
-// 10.20.2.0/24 and 10.20.4.0/27 of 10.20.0.0/16, checked 18 Nov 2026). /27 is the minimum for a consumption environment.
-// The pilot's VNet declares its subnet itself.
+// The environment's subnet is declared in modules/network.bicep.
 module environment 'modules/environment.bicep' = {
   name: '${brand}-environment'
   params: {
-    env: env
     brand: brand
+    group: group
     location: location
-    tags: tags
+    tags: sharedTags
     vnetName: shared.vnet
-    subnetPrefix: dev ? '10.20.5.0/27' : ''
     logAnalyticsName: shared.logAnalytics
   }
   dependsOn: [network]
 }
 
 module database 'modules/database.bicep' = {
-  name: '${brand}-database'
+  name: '${brand}-database-${env}'
   params: {
     env: env
     brand: brand
@@ -146,12 +161,12 @@ resource aiServiceIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@202
 }
 
 module ai 'modules/ai.bicep' = {
-  name: '${brand}-ai'
-  scope: resourceGroup(aiResourceGroup)
+  name: '${brand}-ai-${env}'
   params: {
     env: env
     brand: brand
-    tags: tags
+    group: group
+    tags: sharedTags
     appIdentityPrincipalId: foundation.outputs.appIdentityPrincipalId
     aiEvalIdentityPrincipalId: foundation.outputs.aiEvalIdentityPrincipalId
     aiServiceIdentityPrincipalId: empty(aiServiceAudience) ? '' : aiServiceIdentity!.properties.principalId
@@ -160,7 +175,7 @@ module ai 'modules/ai.bicep' = {
 
 // The Python AI service (AIV-P2-068, ADR-015): internal ingress, called by the web app only.
 module aiService 'modules/ai-service.bicep' = if (!empty(aiServiceAudience)) {
-  name: '${brand}-ai-service'
+  name: '${brand}-ai-service-${env}'
   params: {
     env: env
     brand: brand
@@ -177,7 +192,7 @@ module aiService 'modules/ai-service.bicep' = if (!empty(aiServiceAudience)) {
 }
 
 module web 'modules/web.bicep' = {
-  name: '${brand}-web'
+  name: '${brand}-web-${env}'
   params: {
     env: env
     brand: brand
@@ -200,14 +215,17 @@ module web 'modules/web.bicep' = {
     googleClientId: googleClientId
     blobUrl: blobUrl
     malwareScanning: malwareScanning
+    pilotMode: pilotMode
+    outbound: outbound
     aiServiceUrl: empty(aiServiceAudience) ? '' : aiService!.outputs.url
     aiServiceAudience: aiServiceAudience
+    samplingRatio: samplingRatio
   }
 }
 
 // Service Bus and the outbox relay's identity (AIV-P0-014).
 module messaging 'modules/messaging.bicep' = {
-  name: '${brand}-messaging'
+  name: '${brand}-messaging-${env}'
   params: {
     env: env
     brand: brand
@@ -224,7 +242,7 @@ resource vault 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
 
 // Email through ACS and its delivery reports (AIV-P0-017).
 module communication 'modules/communication.bicep' = {
-  name: '${brand}-communication'
+  name: '${brand}-communication-${env}'
   params: {
     env: env
     brand: brand
@@ -237,7 +255,7 @@ module communication 'modules/communication.bicep' = {
 
 // Blob storage for uploads, and malware scanning when on (AIV-P0-016).
 module storage 'modules/storage.bicep' = {
-  name: 'credalent-storage'
+  name: '${brand}-storage-${env}'
   params: {
     env: env
     location: location
@@ -252,7 +270,7 @@ module storage 'modules/storage.bicep' = {
 
 // The worker host: outbox relay and queue consumers (AIV-P0-015).
 module worker 'modules/worker.bicep' = {
-  name: '${brand}-worker'
+  name: '${brand}-worker-${env}'
   params: {
     env: env
     brand: brand
@@ -276,11 +294,12 @@ module worker 'modules/worker.bicep' = {
     aiResourceName: ai.outputs.resourceName
     githubAppId: githubAppId
     githubAppInstallationId: githubAppInstallationId
+    samplingRatio: samplingRatio
   }
 }
 
 module alerts 'modules/alerts.bicep' = {
-  name: '${brand}-alerts'
+  name: '${brand}-alerts-${env}'
   params: {
     env: env
     brand: brand
@@ -289,11 +308,56 @@ module alerts 'modules/alerts.bicep' = {
     appInsightsId: foundation.outputs.appInsightsId
     alertEmail: alertEmail
     serviceBusNamespaceId: messaging.outputs.namespaceId
+    logAnalyticsName: shared.logAnalytics
+    postgresServerName: shared.postgresServer
+    postgresSku: postgresSku
+    maxConnections: maxConnections
+    dailyCapGb: dailyCapGb
+    webFqdn: web.outputs.webFqdn
+    budgetAmount: budgetAmount
+    aiDailyCostUsd: aiDailyCostUsd
+  }
+  dependsOn: [network] // the workspace and server: referenced by name only
+}
+
+// What the workbooks' tiles read.
+var workbookSources = {
+  appInsights: foundation.outputs.appInsightsId
+  workspace: resourceId('Microsoft.OperationalInsights/workspaces', shared.logAnalytics)
+  postgres: resourceId('Microsoft.DBforPostgreSQL/flexibleServers', shared.postgresServer)
+  serviceBus: messaging.outputs.namespaceId
+  budget: alerts.outputs.budgetId
+}
+
+// The environment's dashboard (AIV-P1-124): tiles in monitoring/workbook.json.
+module workbook 'modules/workbook.bicep' = {
+  name: '${brand}-workbook-${env}'
+  params: {
+    displayName: 'Credalent monitoring · ${env}'
+    location: location
+    tags: tags
+    tiles: loadJsonContent('monitoring/workbook.json')
+    sources: workbookSources
+    dailyCapGb: dailyCapGb
+  }
+}
+
+// AI quality per task, prompt version and deployment, cost per workspace and job, parse failures and queue lag
+// (AIV-P1-125): tiles in monitoring/workbook-ai-quality.json, the same sources.
+module aiQualityWorkbook 'modules/workbook.bicep' = {
+  name: '${brand}-workbook-ai-${env}'
+  params: {
+    displayName: 'Credalent AI quality · ${env}'
+    location: location
+    tags: tags
+    tiles: loadJsonContent('monitoring/workbook-ai-quality.json')
+    sources: workbookSources
+    dailyCapGb: dailyCapGb
   }
 }
 
 module deployAccess 'modules/deploy-access.bicep' = {
-  name: '${brand}-deploy-access'
+  name: '${brand}-deploy-access-${env}'
   params: {
     env: env
     brand: brand

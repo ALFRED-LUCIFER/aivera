@@ -27,7 +27,7 @@
   },
   "autoMode": {
     "environment": [
-      "**Repository**: github.com/ALFRED-LUCIFER/credalent. The working directory, its worktrees and that remote are the trusted repo. Work is tracked on GitHub Project 2 (owner ALFRED-LUCIFER).",
+      "**Repository**: github.com/MINDSMITH-AI/credalent. The working directory, its worktrees and that remote are the trusted repo. Work is tracked on GitHub project 1 of the MINDSMITH-AI organisation.",
       "**Product**: Credalent, evidence-based hiring for the UAE and KSA. It holds candidate CVs, work evidence, contact details and assessments. Rules: AGENTS.md and CLAUDE.md.",
       "**Cloud**: Azure UAE North, dev environment, synthetic data only. Deploys go through GitHub Actions, never from a laptop.",
       "**Owner-only actions**: Key Vault writes, infrastructure applies, Entra tenant settings, merging PRs, and anything whose name carries prod or production as a word or name segment.",

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -13,14 +14,26 @@ import { createCandidates, readPersonAsSystem } from '@credalent/candidates/comp
 import { createDb, withWorkspace, type Db } from '@credalent/db';
 import { newEnvelope } from '@credalent/db/outbox';
 import type { Handler } from '@credalent/db/consumer';
-import { EvidenceMappingRequestedV1, type EvidenceContract, type SourceKind } from '@credalent/evidence';
-import { createEvidence, createEvidenceMappingHandlers } from '@credalent/evidence/composition';
+import {
+  EvidenceMappingRequestedV1,
+  RepositoryReadRequestedV1,
+  type EvidenceContract,
+  type SourceKind,
+} from '@credalent/evidence';
+import {
+  createEvidence,
+  createEvidenceMappingHandlers,
+  createRepositoryReadHandler,
+} from '@credalent/evidence/composition';
 import { createJobs } from '@credalent/jobs/composition';
 import { log } from '@credalent/observability';
 import { ForbiddenError, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
 import { sql } from 'drizzle-orm';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { failUnmocked } from './unmocked.ts';
 
 // AIV-P1-029 and AIV-P1-078 acceptance scenarios against real PostgreSQL as aivera_app: the mapping job (`evidence.mapping`) with the
 // fake model linking what each test sets, then the corroboration rules and the numeric pre-check deciding provenance.
@@ -751,11 +764,12 @@ describe("Feature: Candidate-written sources cannot be proven on the model's wor
   it('Scenario: A second independent source can still raise strength: a document and a repository, citing both', async () => {
     const priya = await person('Priya Nair', 'priya.second@example.com');
     const letter = await record(priya, 'document', 'Cover letter', COVER);
-    // Her repository, read with her login: 90 of 100 commits are hers, a commit history nobody else wrote.
+    // Her commits in a repository someone else owns, read with her login: 90 of 100 commits are hers. One under her
+    // own login would be her own account, never a second origin (AIV-P1-183).
     await as(ALEX, w1, async (ctx) => {
       const { sourceId } = await evidence.requestRepositoryRead(ctx, {
         candidateId: priya,
-        url: 'https://github.com/priya-credalent-example/merchant-assistant',
+        url: 'https://github.com/merchant-credalent-example/merchant-assistant',
         githubLogin: 'priya-credalent-example',
         emails: [],
         synthetic: true,
@@ -852,5 +866,189 @@ describe('Feature: Candidate names and contact details never reach the model (AI
     expect(cited.map((i) => i.excerpt).join(' ')).not.toMatch(/sara|qahtani|900123/i);
     expect(cited.map((i) => i.limit)).toContain('Sara Al Qahtani shows the work described, not its scale.');
     expect(JSON.stringify(cited)).not.toMatch(/\[(?:CANDIDATE|EMAIL_\d|PHONE_\d)\]/);
+  });
+});
+
+// AIV-P1-183: repositories read through the worker job `evidence.repository.read` from GitHub's REST API recorded as
+// msw fixtures on a synthetic host, then mapped: her own account never confirms itself.
+const ghCommit = (sha: string, login: string) => ({
+  sha,
+  commit: {
+    author: { name: 'Synthetic', email: 'someone@example.com', date: '2026-10-01T10:00:00Z' },
+    committer: { name: 'GitHub', email: 'noreply@github.com', date: '2026-10-01T10:00:00Z' },
+    message: 'Add the checkout suite',
+  },
+  author: { login, id: 1, type: 'User' },
+  parents: [],
+});
+
+describe("Feature: The candidate's own repositories never corroborate each other (AIV-P1-183)", () => {
+  const API = 'https://api.github.credalent.example';
+  const github = setupServer(
+    http.post(`${API}/app/installations/:id/access_tokens`, () =>
+      HttpResponse.json({ token: 'ghs_synthetic_test_token', expires_at: '2026-11-20T10:00:00Z' }, { status: 201 }),
+    ),
+    http.get(`${API}/repos/:owner/:repo`, ({ params }) =>
+      HttpResponse.json({
+        full_name: `${String(params['owner'])}/${String(params['repo'])}`,
+        owner: { login: params['owner'] },
+        private: false,
+        fork: false,
+        default_branch: 'main',
+        pushed_at: '2026-11-11T10:00:00Z',
+      }),
+    ),
+    http.get(`${API}/repos/:owner/:repo/languages`, () => HttpResponse.json({ TypeScript: 9_000 })),
+    http.get(`${API}/repos/:owner/:repo/git/trees/:ref`, () =>
+      HttpResponse.json({ truncated: false, tree: [{ path: 'README.md', type: 'blob', size: 20 }] }),
+    ),
+    http.get(`${API}/repos/:owner/:repo/contents/*`, () =>
+      HttpResponse.json({ type: 'file', encoding: 'base64', content: Buffer.from('A test suite.').toString('base64') }),
+    ),
+    http.get(`${API}/repos/:owner/:repo/commits`, ({ params }) =>
+      HttpResponse.json(
+        Array.from({ length: 8 }, (_, i) =>
+          ghCommit(`${String(params['repo'])}-${i}`.padEnd(40, '0'), String(params['owner'])),
+        ),
+      ),
+    ),
+    http.get(`${API}/repos/:owner/:repo/commits/:sha`, ({ params }) =>
+      HttpResponse.json({
+        ...ghCommit(String(params['sha']), String(params['owner'])),
+        files: [{ filename: 'tests/a.spec.ts' }],
+      }),
+    ),
+    http.get(`${API}/search/issues`, () => HttpResponse.json({ total_count: 0, incomplete_results: false, items: [] })),
+  );
+  let readHandler: Handler<unknown>;
+
+  /** Requests a read of each repository, runs `evidence.repository.read` on it, and returns the source ids in order. */
+  const readAll = async (
+    candidateId: string,
+    login: string | null,
+    urls: string[],
+    via?: 'cv_profile',
+    emails: string[] = [],
+  ) => {
+    const ids: string[] = [];
+    for (const url of urls) {
+      const { sourceId } = await as(ALEX, w1, (ctx) =>
+        evidence.requestRepositoryRead(ctx, {
+          candidateId,
+          url,
+          githubLogin: login,
+          emails,
+          synthetic: true,
+          ...(via && { via }),
+        }),
+      );
+      const envelope = newEnvelope(RepositoryReadRequestedV1, {
+        workspaceId: w1,
+        payload: { candidateId, sourceId },
+        occurredAt: NOW,
+      });
+      await withWorkspace(app, w1, (tx) => readHandler.handle(tx, envelope.payload, envelope));
+      ids.push(sourceId);
+    }
+    return ids;
+  };
+  const AUTHORED = 'authored 8 of 8 commits';
+  const bothLinked = () =>
+    answer(DISTRIBUTED, [
+      [1, AUTHORED],
+      [2, AUTHORED],
+    ]);
+
+  beforeAll(() => {
+    // A throwaway key made per run: the token endpoint is msw, so nothing real is ever signed (AGENTS.md 1.11).
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    readHandler = createRepositoryReadHandler({
+      github: {
+        appId: '1000001',
+        installationId: '2000002',
+        privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+        apiUrl: API,
+      },
+      scheduler: { schedule: async () => '1', cancel: async () => undefined },
+      now: () => NOW,
+      approvedRubric: async () => null,
+      jobsForCandidate: async () => [],
+    }) as Handler<unknown>;
+    // Only once Testcontainers is up: msw patches Node's HTTP stack, which its Docker API calls go through.
+    github.listen({ onUnhandledFrame: failUnmocked(API) });
+  });
+  afterAll(() => github.close());
+
+  it("Scenario: Two repositories from the CV's GitHub profile are not independent, and a re-map after the change says so", async () => {
+    const maria = await person('Maria Santos', 'maria.profile@example.com');
+    const ids = await readAll(
+      maria,
+      null,
+      [
+        'https://github.com/maria-credalent-example/rag-notebook',
+        'https://github.com/maria-credalent-example/qa-suite',
+      ],
+      'cv_profile',
+    );
+    // Before the change: the same two reads, unmarked, were each counted as an origin she does not control.
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute(sql`update evidence.repository_read set via = null where candidate_id = ${maria}`),
+    );
+    completion = bothLinked();
+    await mapNow(maria);
+    expect((await linked(maria, DISTRIBUTED)).map((i) => i.provenance)).toEqual(['corroborated', 'corroborated']);
+
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute(sql`update evidence.repository_read set via = 'cv_profile' where candidate_id = ${maria}`),
+    );
+    await mapNow(maria);
+    const items = await linked(maria, DISTRIBUTED);
+    // "Sent by the candidate", not "Confirmed by a second source".
+    expect(items.map((i) => [i.sourceId, i.provenance]).toSorted()).toEqual(
+      ids.map((id) => [id, 'submitted']).toSorted(),
+    );
+    // A link's limit is the model's wording; the authorship item each link cites keeps "Authorship unclear: no GitHub
+    // login supplied." (it caps the read at Medium, strengthCapOf).
+    const reads = (await as(ALEX, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, maria, JOB))).filter(
+      (i) => ids.includes(i.sourceId) && i.competencies.length === 0,
+    );
+    expect(reads).toHaveLength(2);
+    for (const { limit } of reads) expect(limit).toMatch(/^Authorship unclear: no GitHub login supplied\. /);
+  });
+
+  it('Scenario: Two repositories under the login she supplied are not independent', async () => {
+    const hessa = await person('Hessa Al Mazrouei', 'hessa.own.repositories@example.com');
+    await readAll(hessa, 'hessa-credalent-example', [
+      'https://github.com/hessa-credalent-example/checkout-e2e',
+      'https://github.com/hessa-credalent-example/load-suite',
+    ]);
+    completion = bothLinked();
+    await mapNow(hessa);
+    expect((await linked(hessa, DISTRIBUTED)).map((i) => i.provenance)).toEqual(['submitted', 'submitted']);
+  });
+
+  it('Scenario: A reference call still corroborates a "cv_profile" repository', async () => {
+    const huda = await person('Huda Al Mansoori', 'huda.profile.reference@example.com');
+    await readAll(huda, null, ['https://github.com/huda-credalent-example/form-parser'], 'cv_profile');
+    await reference(huda, 'Her manager confirmed she wrote the form parser test suite.');
+    completion = answer(DISTRIBUTED, [
+      [1, AUTHORED],
+      [2, 'she wrote the form parser test suite'],
+    ]);
+    await mapNow(huda);
+    expect((await linked(huda, DISTRIBUTED)).map((i) => i.provenance)).toEqual(['corroborated', 'corroborated']);
+  });
+
+  // SAFETY: mutation check: dropped the cv_profile owners from pullRequestOrigins' logins -> this test failed (both corroborated)
+  it("a repository the CV links directly, under the CV profile's own login, does not confirm a profile repository", async () => {
+    const omar = await person('Omar Al Suwaidi', 'omar.profile.direct@example.com');
+    await readAll(omar, null, ['https://github.com/omar-credalent-example/kyc-services'], 'cv_profile');
+    // Her commits match by the email she gave, so this read is measured: before the fix it counted as independent.
+    await readAll(omar, null, ['https://github.com/omar-credalent-example/kyc-load'], undefined, [
+      'someone@example.com',
+    ]);
+    completion = bothLinked();
+    await mapNow(omar);
+    expect((await linked(omar, DISTRIBUTED)).map((i) => i.provenance)).toEqual(['submitted', 'submitted']);
   });
 });

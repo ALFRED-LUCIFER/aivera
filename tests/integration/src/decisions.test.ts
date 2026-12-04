@@ -286,20 +286,30 @@ describe('Migrations', () => {
       from pg_tables t join pg_class c on c.oid = format('%I.%I', t.schemaname, t.tablename)::regclass
       where t.schemaname = 'decisions' order by name`);
     expect([...tables]).toEqual(
-      ['decision', 'inbox', 'member_facts', 'member_summary', 'outbox', 'pack', 'pack_member', 'pack_note'].map(
-        (name) => ({
-          name,
-          owner: 'aivera_migrator',
-          rls: true,
-          forced: true,
-        }),
-      ),
+      [
+        'client_response',
+        'decision',
+        'hire',
+        'inbox',
+        'member_facts',
+        'member_summary',
+        'outbox',
+        'pack',
+        'pack_member',
+        'pack_note',
+        'pack_share',
+      ].map((name) => ({
+        name,
+        owner: 'aivera_migrator',
+        rls: true,
+        forced: true,
+      })),
     );
   });
 
   it('applying the migrations again is a no-op', async () => {
     const applied = await count('migrations.decisions');
-    expect(applied).toBe(9);
+    expect(applied).toBe(15);
     execFileSync(process.execPath, [dbCli, 'migrate'], {
       env: { ...process.env, DATABASE_MIGRATOR_URL: urlFor('aivera_migrator') },
     });
@@ -425,15 +435,14 @@ describe('Scenario: Create a pack with a snapshot', () => {
   });
 });
 
-describe('Scenario: Only the authorised hiring owner decides', () => {
-  // SAFETY: mutation check: removed the mayDecide check from recordDecisions -> this test failed (Zaid's decisions stored)
-  it('a recruiter without hiring owner authority on this job calls recordDecisions: 403 and nothing is stored', async () => {
+describe('Scenario: The server refuses anyone else (AIV-P1-217)', () => {
+  // SAFETY: mutation check: re-added hiring_owner to decision.record -> this test failed (Hassan's decisions stored)
+  it("the job's named hiring owner or an interviewer calls recordDecisions: 403 and nothing is stored", async () => {
     const before = [await stored(), (await decisionAudits(sara)).length];
     const all = advance(shortlist, [sara, arjun, huda]);
-    await expect(as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, all))).rejects.toThrow(ForbiddenError);
-    // Nor the admin, nor a hiring owner who owns another job, nor an interviewer on this one.
-    await expect(as(ALEX, w1, (ctx) => decisions.recordDecisions(ctx, all))).rejects.toThrow(ForbiddenError);
+    await expect(as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, all))).rejects.toThrow(ForbiddenError);
     await expect(as(LINA, w1, (ctx) => decisions.recordDecisions(ctx, all))).rejects.toThrow(ForbiddenError);
+    // Job scope: a hiring owner who owns another job finds no pack.
     await expect(as(FAISAL, w1, (ctx) => decisions.recordDecisions(ctx, all))).rejects.toMatchObject({
       code: 'pack_not_found',
     });
@@ -471,21 +480,21 @@ describe('Scenario: Record decisions emits one event', () => {
 
   beforeAll(async () => {
     effectsBefore = await sideEffects();
-    await as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, advance(shortlist, [sara, arjun, huda])));
+    await as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, advance(shortlist, [sara, arjun, huda])));
   });
 
   // SAFETY: mutation check: removed the auditDecision loop from recordDecisions -> this test failed (no decision.recorded entry)
-  it('the hiring owner records "advance" for all three: three decisions with the hiring owner and time, each audited', async () => {
+  it('the recruiter records "advance" for all three: three decisions with the recruiter and time, each audited', async () => {
     const pack = await as(HASSAN, w1, (ctx) => decisions.getPack(ctx, shortlist));
     expect(pack?.status).toBe('decided');
     expect(pack?.decisions).toHaveLength(3);
     expect(new Set(pack?.decisions.map((d) => d.candidateId))).toEqual(new Set([sara, arjun, huda]));
     for (const d of pack?.decisions ?? [])
-      expect(d).toMatchObject({ decision: 'advance', decidedBy: HASSAN, decidedAt: NOW, note: WHY });
+      expect(d).toMatchObject({ decision: 'advance', decidedBy: ZAID, decidedAt: NOW, note: WHY });
     for (const candidateId of [sara, arjun, huda])
       expect(await decisionAudits(candidateId)).toEqual([
         expect.objectContaining({
-          actor: { type: 'user', id: HASSAN },
+          actor: { type: 'user', id: ZAID },
           note: WHY,
           after: { packId: shortlist, jobId: seniorAi.jobId, decision: 'advance' },
         }),
@@ -510,7 +519,7 @@ describe('Scenario: Record decisions emits one event', () => {
   it('decisions are recorded once: a second record and a late member are refused', async () => {
     const before = await stored();
     await expect(
-      as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, advance(shortlist, [sara, arjun, huda]))),
+      as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, advance(shortlist, [sara, arjun, huda]))),
     ).rejects.toMatchObject({ code: 'pack_decided' });
     await expect(
       as(ZAID, w1, (ctx) =>
@@ -548,13 +557,13 @@ describe('Scenario: Record decisions emits one event', () => {
     );
     const before = [await stored(), (await decisionAudits(arjun)).length];
     await expect(
-      as(HASSAN, w1, async (ctx) => {
+      as(ZAID, w1, async (ctx) => {
         await decisions.recordDecisions(ctx, advance(packId, [arjun]));
         throw new Error('rolled back');
       }),
     ).rejects.toThrow('rolled back');
     await expect(
-      as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, advance(packId, [arjun, sara]))),
+      as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, advance(packId, [arjun, sara]))),
     ).rejects.toMatchObject({ code: 'decisions_incomplete' });
     expect([await stored(), (await decisionAudits(arjun)).length]).toEqual(before);
   });
@@ -602,8 +611,11 @@ describe('Job scope: hiring owners and interviewers reach only granted jobs', ()
         decisions.addMembers(ctx, other, [{ candidateId: rana }], 'Shortlist for the hiring decision'),
       ),
     ).rejects.toThrow(ForbiddenError);
-    // The owner of Staff Backend Engineer decides on its pack.
-    await as(FAISAL, w1, (ctx) => decisions.recordDecisions(ctx, advance(other, [rana])));
+    // The recruiter decides on its pack; its hiring owner reviews (AIV-P1-217).
+    await expect(as(FAISAL, w1, (ctx) => decisions.recordDecisions(ctx, advance(other, [rana])))).rejects.toThrow(
+      ForbiddenError,
+    );
+    await as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, advance(other, [rana])));
     expect((await as(ZAID, w1, (ctx) => decisions.getPack(ctx, other)))?.status).toBe('decided');
   });
 });
@@ -711,7 +723,7 @@ describe('Scenario: Workspace isolation', () => {
         members: [{ candidateId: karim }],
       }),
     ));
-    await as(CAMILLE, w2, (ctx) => decisions.recordDecisions(ctx, advance(w2Pack, [karim])));
+    await as(OMAR, w2, (ctx) => decisions.recordDecisions(ctx, advance(w2Pack, [karim])));
   });
 
   it('members of W1 cannot read, extend or decide the W2 pack, nor build one on a W2 job', async () => {
@@ -722,9 +734,9 @@ describe('Scenario: Workspace isolation', () => {
         decisions.addMembers(ctx, w2Pack, [{ candidateId: sara }], 'Shortlist for the hiring decision'),
       ),
     ).rejects.toMatchObject({ code: 'pack_not_found' });
-    await expect(
-      as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, advance(w2Pack, [karim]))),
-    ).rejects.toMatchObject({ code: 'pack_not_found' });
+    await expect(as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, advance(w2Pack, [karim])))).rejects.toMatchObject(
+      { code: 'pack_not_found' },
+    );
     await expect(
       as(ALEX, w1, (ctx) =>
         decisions.createPack(ctx, {
@@ -768,6 +780,7 @@ describe('listPacks', () => {
       id: packId,
       name: 'Round 3 shortlist',
       status: 'ready',
+      preparedAt: NOW,
       candidateIds: [arjun, sara],
     });
     expect(packs.map((p) => p.id)).toContain(shortlist);
@@ -785,6 +798,91 @@ describe('listPacks', () => {
     await expect(as(OMAR, w2, (ctx) => decisions.listPacks(ctx, seniorAi.jobId))).rejects.toMatchObject({
       code: 'job_not_found',
     });
+  });
+});
+
+/** The workspace's packs straight from the table, newest first, as the owner role reads them (no RLS). */
+const tablePacks = async (workspaceId: string) =>
+  (
+    await admin.execute<{ id: string }>(
+      sql`select id from decisions.pack where workspace_id = ${workspaceId} order by prepared_at desc, id desc`,
+    )
+  ).map((r) => r.id);
+
+// AIV-P1-219: the Decision packs page's cross-job read.
+describe('listWorkspacePacks', () => {
+  it('an admin gets every pack of the workspace, newest first, with its members and its links by state', async () => {
+    const { packId } = await as(ZAID, w1, (ctx) =>
+      decisions.createPack(ctx, {
+        reason: 'Shortlist for the hiring decision',
+        jobId: seniorAi.jobId,
+        name: 'Shared shortlist',
+        members: [{ candidateId: sara }, { candidateId: huda }],
+      }),
+    );
+    // One recipient per share (AIV-P1-218), so each share is one link.
+    const share = (module: DecisionsContract) =>
+      as(ZAID, w1, async (ctx) => {
+        const { links } = await module.sharePack(ctx, {
+          packId,
+          recipients: [
+            { name: 'CPO, Payments', email: 'cpo.payments@example.com', view: { members: [{ candidateId: sara }] } },
+          ],
+        });
+        const [link] = links;
+        if (!link) throw new Error('No link was made');
+        return link;
+      });
+    await share(decisions);
+    const { shareId } = await share(decisions);
+    await as(ZAID, w1, (ctx) => decisions.revokeShare(ctx, shareId));
+    // Made 60 days ago, so its 14 days ran out long before NOW.
+    await share(createDecisions(workspaces, jobs, assessment, audit, () => new Date(NOW.getTime() - 60 * 86_400_000)));
+
+    const packs = await as(ALEX, w1, (ctx) => decisions.listWorkspacePacks(ctx));
+    expect(packs.map((p) => p.id)).toEqual(await tablePacks(w1));
+    expect(packs.find((p) => p.id === packId)).toEqual({
+      id: packId,
+      jobId: seniorAi.jobId,
+      name: 'Shared shortlist',
+      status: 'ready',
+      preparedAt: NOW,
+      members: 2,
+      links: { active: 1, expired: 1, revoked: 1 },
+    });
+    expect(packs.find((p) => p.id === shortlist)).toMatchObject({
+      name: SHORTLIST,
+      members: 3,
+      links: { active: 0, expired: 0, revoked: 0 },
+    });
+    // A recruiter reads the same list.
+    expect(await as(ZAID, w1, (ctx) => decisions.listWorkspacePacks(ctx))).toEqual(packs);
+  });
+
+  // SAFETY: mutation check: dropped the job lookup and authorize loop from listWorkspacePacks (returned every row) -> this test failed (Faisal got Senior AI Engineer's packs)
+  it('a hiring owner gets only the packs of the jobs they are granted; an interviewer is refused', async () => {
+    const titles = new Map((await as(ALEX, w1, (ctx) => jobs.listJobs(ctx))).map((j) => [j.id, j.title]));
+    const faisal = await as(FAISAL, w1, (ctx) => decisions.listWorkspacePacks(ctx));
+    expect(faisal.length).toBeGreaterThan(0);
+    expect(new Set(faisal.map((p) => titles.get(p.jobId)))).toEqual(new Set(['Staff Backend Engineer']));
+    const hassan = await as(HASSAN, w1, (ctx) => decisions.listWorkspacePacks(ctx));
+    expect(new Set(hassan.map((p) => p.jobId))).toEqual(new Set([seniorAi.jobId]));
+    await expect(as(LINA, w1, (ctx) => decisions.listWorkspacePacks(ctx))).rejects.toThrow(ForbiddenError);
+  });
+
+  // The jobs port here finds any id, so only the repository's workspace filter and RLS on decisions.pack stand between
+  // W1 and W2's packs.
+  // SAFETY: mutation check: removed the workspace filter from infrastructure/workspacePacks.ts -> this test still passed (RLS)
+  // SAFETY: mutation check: removed the workspace filter and ALTER TABLE decisions.pack DISABLE ROW LEVEL SECURITY -> this test failed (W2's pack listed in W1)
+  it("another workspace's packs never appear, even with the job check out of the way", async () => {
+    const anyJob = {
+      getJob: async (_ctx: WorkspaceContext, id: string) => ({ id, clientId: null, hiringOwnerUserId: null }),
+    } as unknown as Pick<JobsContract, 'getJob'>;
+    const open = createDecisions(workspaces, anyJob, assessment, audit, () => NOW);
+    const w2Packs = await tablePacks(w2);
+    expect(w2Packs.length).toBeGreaterThan(0);
+    expect((await as(ALEX, w1, (ctx) => open.listWorkspacePacks(ctx))).map((p) => p.id)).toEqual(await tablePacks(w1));
+    expect((await as(OMAR, w2, (ctx) => open.listWorkspacePacks(ctx))).map((p) => p.id)).toEqual(w2Packs);
   });
 });
 
@@ -917,8 +1015,32 @@ describe('Scenario: Pack summaries are written once per member, cited, by the wo
       citations: [{ sourceId: 'S1', quote: 'Work meets the need' }],
     },
   });
+  // Noura's Retrieval level is the Round 1 interview's alone (AIV-P1-117): her strength cites the interview note (S4,
+  // after the facts, her write-up and her Arabic claim) and her one open gap, Arabic, is a risk citing its facts line.
+  const NOTE = 'walked through the evaluation set she built for the search service';
+  const NOURA = JSON.stringify({
+    strengths: [
+      {
+        text: 'In Round 1 the candidate walked through an evaluation set of their own.',
+        citations: [{ sourceId: 'S4', quote: NOTE }],
+      },
+    ],
+    risks: [
+      {
+        text: 'Arabic and bilingual NLP rests on a claim.',
+        citations: [{ sourceId: 'S1', quote: 'Arabic and bilingual NLP, 20% of the weight' }],
+      },
+    ],
+    round1: null,
+    recommendation: {
+      action: 'advance',
+      focus: 'arabic and bilingual NLP',
+      citations: [{ sourceId: 'S1', quote: 'the Round 1 interview alone meets it on another 40%' }],
+    },
+  });
   // Arjun's Arabic line is the only one resting on a claim alone; his answer cites S9, which he was never given.
   const fixtures = [
+    { when: 'the Round 1 interview shows level 3', completion: NOURA },
     {
       when: 'a claim with nothing to inspect, level 3 if it holds',
       completion: VALID.replace('"sourceId":"S2"', '"sourceId":"S9"'),
@@ -1050,6 +1172,95 @@ describe('Scenario: Pack summaries are written once per member, cited, by the wo
     expect(await deliver(await eventOf(w1, packId, 'PackMembersAdded.v1'))).toEqual(['complete']);
     expect(requests).toHaveLength(calls + 1);
     expect(await byCandidate(packId)).toEqual({ [huda]: 'ready', [arjun]: 'unavailable' });
+  });
+
+  // AIV-P2-093: a level raised by a Round 1 scorecard is the interview's, never inspected work.
+  it("Noura's Retrieval level, raised by her Round 1 scorecard, is told as the interview's: no work inspected, the note a source, her card ready", async () => {
+    const retrieval = seniorAi.rubric.competencies[1]?.id ?? '';
+    const noura = await apply(w1, ALEX, seniorAi.jobId, 'Noura Al Ketbi');
+    // Work meets the need on LLM systems (40%); Arabic is a claim; Retrieval has nothing until the interview.
+    const snapshot = await assess(w1, ALEX, seniorAi, noura, [
+      [0, 4, 'proven'],
+      [2, 4, 'claim'],
+    ]);
+    const interviewId = crypto.randomUUID();
+    // As apps/web wires the scorecard (AIV-P1-117), with the interviews contract's `getInterview` stubbed.
+    const scoring = createAssessment(
+      workspaces,
+      audit,
+      jobs,
+      () => NOW,
+      createCandidateJobResolver(jobs),
+      undefined,
+      undefined,
+      {
+        evidenceForJob: readEvidenceForJobAsSystem,
+        interviewOf: async () => ({
+          candidateId: noura,
+          jobId: seniorAi.jobId,
+          competencyIds: [retrieval],
+          status: 'in_progress',
+        }),
+      },
+    );
+    await as(ALEX, w1, async (ctx) => {
+      const ratings = {
+        assessmentId: snapshot.id,
+        interviewId,
+        changes: [{ competencyId: retrieval, rating: 'clearly_shown' as const }],
+      };
+      const { previewId } = await scoring.previewScoreChange(ctx, ratings);
+      const { itemIds } = await evidence.recordEvidence(ctx, {
+        candidateId: noura,
+        source: {
+          kind: 'interview_note',
+          label: "Interviewer's summary, 17 Nov",
+          url: null,
+          blobFileId: null,
+          capturedAt: NOW,
+          checkedAt: null,
+          checkMethod: null,
+        },
+        items: [
+          {
+            excerpt: NOTE,
+            excerptSpan: null,
+            provenance: 'submitted',
+            strength: 'medium',
+            limit: "The interviewer's summary of the interview: their word, not inspected work.",
+            competencies: [{ jobId: seniorAi.jobId, competencyId: retrieval, level: 3 }],
+          },
+        ],
+        synthetic: true,
+      });
+      const raised = await scoring.applyScoreChange(ctx, {
+        ...ratings,
+        previewId,
+        reason: 'Defended the evaluation design',
+        idempotencyKey: crypto.randomUUID(),
+        writeUpItemIds: itemIds,
+      });
+      expect(raised.competencies.find((c) => c.competencyId === retrieval)?.proven.itemIds).toContain(interviewId);
+    });
+    const { packId } = await as(ZAID, w1, (ctx) =>
+      decisions.createPack(ctx, {
+        reason: 'Shortlist for the hiring decision',
+        jobId: seniorAi.jobId,
+        name: 'Round 2 interview-backed',
+        members: [{ candidateId: noura }],
+      }),
+    );
+    expect(await deliver(await eventOf(w1, packId, 'PackReady.v1'))).toEqual(['complete']);
+    expect(await byCandidate(packId)).toEqual({ [noura]: 'ready' });
+    const sources = requests.at(-1)?.sources ?? [];
+    const facts = sources[0]?.text ?? '';
+    expect(facts).toContain(
+      'Retrieval and evaluation, 40% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it.',
+    );
+    // The share does not count the interview's level as work.
+    expect(facts).toContain('Work meets the need on competencies holding 40% of the weight;');
+    expect(facts).toContain('the Round 1 interview alone meets it on another 40%');
+    expect(sources).toContainEqual(expect.objectContaining({ kind: 'interview', text: NOTE }));
   });
 
   it("Job scope and isolation: the job's hiring owner reads the summaries; another job's hiring owner, an interviewer and another workspace do not", async () => {

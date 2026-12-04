@@ -20,6 +20,7 @@ const row = (personId: string, name: string, backed: number, more: Partial<Candi
     assessedAt: at,
     missing: [],
     investigate: [],
+    band: null,
   },
   ...more,
 });

@@ -29,6 +29,14 @@ const question = (text: string, strongAnswer: string, weakAnswer: string, itemId
   citations: [{ itemId, quote }],
 });
 
+/** A first pass's "What it rests on" line citing one evidence item, quoted whole (AIV-P1-021's seed). */
+const line = (text: string, quote = text) => ({
+  source: 'ai',
+  text,
+  claim: false,
+  citations: [{ itemId: crypto.randomUUID(), quote, start: 0, end: quote.length }],
+});
+
 /** The demo interviews count from this instant's Gulf day (AIV-P2-002); the specs read it to know that day (AIV-P1-149). */
 const seededAt = new Date();
 const gulfTime = (days: number, time: string) => gulfTimeFrom(seededAt, days, time);
@@ -215,6 +223,31 @@ export default async function seed() {
     // AIV-P1-056: Oasis Talent is an agency with no clients yet; Faisal is its hiring owner with no grants.
     await workspaces.withWorkspace({ userId: leila }, oasis, (ctx) => workspaces.setWorkspaceType(ctx, 'agency'));
 
+    // AIV-P1-055: Yara is admin of her own workspace (her active one, one job) and a recruiter at Cedar Talent (one job).
+    // Their own workspaces, so switching never moves a person another spec signs in as.
+    const yara = await person('yara@example.com', 'Yara Freelance');
+    const yaraOwn = await workspaceOf('Yara Freelance', yara);
+    await workspaces.withWorkspace({ userId: yara }, yaraOwn, (ctx) =>
+      gulfJobs.createJob(ctx, {
+        title: 'Analytics Engineer',
+        jobType: 'software_engineering',
+        description: 'Analytics Engineer, synthetic demo job.',
+        synthetic: true,
+      }),
+    );
+    const hadi = await person('hadi@example.com', 'Hadi Agency');
+    const cedar = await workspaceOf('Cedar Talent', hadi);
+    await workspaces.withWorkspace({ userId: hadi }, cedar, async (ctx) => {
+      await ctx.tx.execute(sql`insert into workspaces.member (workspace_id, user_id, role, status)
+        values (${cedar}, ${yara}, 'recruiter', 'active')`);
+      await gulfJobs.createJob(ctx, {
+        title: 'Data Platform Engineer',
+        jobType: 'software_engineering',
+        description: 'Data Platform Engineer, synthetic demo job.',
+        synthetic: true,
+      });
+    });
+
     // AIV-P1-003: Tariq's agency "Harbour Talent" has the same two clients and jobs as Gulf Talent Partners, so
     // invite-members.spec.ts can invite and accept without changing the counts the operator specs read. Faisal's
     // invitation to all of Dune Logistics' jobs is opened by its link; the token reaches the spec through the environment.
@@ -250,6 +283,8 @@ export default async function seed() {
       });
       return token;
     });
+    // AIV-P1-021: the Inbox, in a workspace of its own so no other spec's arrivals or choices move its counts.
+    await seedInbox(await person('rania.inbox@example.com', 'Rania Recruiter'));
   } finally {
     await db.$client.end();
   }
@@ -327,7 +362,15 @@ export default async function seed() {
           sae = job.id;
           return;
         }
-        const version = await jobs.saveRubric(ctx, job.id, { successStatement: 'Ships reliable work.', competencies });
+        // AIV-P1-190: the QA job's first competency is the starter with code anchors, so the rubric page shows them.
+        const kept =
+          jobType === 'qa_test_automation'
+            ? competencies.map((c, i) => (i === 0 ? { ...c, name: 'Test automation design' } : c))
+            : competencies;
+        const version = await jobs.saveRubric(ctx, job.id, {
+          successStatement: 'Ships reliable work.',
+          competencies: kept,
+        });
         if (stage === 'defining_rubric') return;
         await jobs.submitRubric(ctx, version.id);
         await jobs.approveRubric(ctx, version.id);
@@ -450,6 +493,13 @@ export default async function seed() {
           values (${resultId}, ${workspaceId}, ${personId}, ${sae}, ${rubric.id}, ${backed}, ${upTo}, ${meets},
             6, ${JSON.stringify(missing.map(competency))}::jsonb, ${confidence}, ${JSON.stringify(results)}::jsonb,
             ${new Date(Date.UTC(2026, 10, 14, 10, i)).toISOString()})`);
+        // AIV-P1-105: Omar's request went out on 10 Nov and he has not replied ("Sent 10 Nov · no reply" on Evidence).
+        // No contract records "quiet" before the follow-up worker (AIV-P1-040), so it is hand-written, as the scores are.
+        if (name === 'Omar Al Suwaidi')
+          await tx.execute(sql`insert into evidence.request (id, workspace_id, candidate_id, job_id, requested_by, message,
+              status, sent_at, created_at)
+            values (${crypto.randomUUID()}, ${workspaceId}, ${personId}, ${sae}, ${recruiter},
+              'Synthetic evidence request.', 'quiet', '2026-11-10T06:00:00.000Z', '2026-11-10T05:00:00.000Z')`);
         // AIV-P2-004: the questions his scorecard shows, stored as "Suggest interview questions" stores them
         // (AIV-P1-113). The scorecard page asks no model, so no ai-fixtures.json answer exists for them.
         if (daniel)
@@ -464,6 +514,8 @@ export default async function seed() {
     // and in progress, Priya's in two days, Arjun's Round 2 with the Head of Engineering in three, Huda's two days ago
     // with no scorecard ("Scorecard due, 2 days"), and Sara's four days ago, completed. No contract completes an
     // interview until the scorecard (AIV-P2-004), so Sara's status is hand-written, as the scores above are.
+    // AIV-P1-220: Arjun's has a stored guide ("No open gaps"), hand-written as the worker would store it, so "Guide
+    // ready" sits beside "Start interview" and the Interviews axe test reaches it.
     const interviews = createInterviews(workspaces, jobs, createApprovedRubricReads().approvedRubric, findApplication);
     const applicationOf = new Map(
       (await as((ctx) => intake.listApplicationsForJob(ctx, sae))).map((a) => [a.displayName, a.applicationId]),
@@ -471,16 +523,16 @@ export default async function seed() {
     for (const [name, round, interviewerUserId, at, tests, state] of [
       [
         'Daniel Novak',
-        'structured_screen',
+        1,
         recruiter,
         gulfTime(0, '14:00'),
         ['Retrieval and evaluation', 'Cost and reliability'],
         'started',
       ],
-      ['Priya Nair', 'structured_screen', recruiter, gulfTime(2, '10:30'), ['LLM systems in production'], null],
-      ['Arjun Menon', 'evidence_defence', head, gulfTime(3, '11:00'), ['Retrieval and evaluation'], null],
-      ['Huda Al Mansoori', 'structured_screen', recruiter, gulfTime(-2, '11:00'), ['Product judgement'], null],
-      ['Sara Al Qahtani', 'structured_screen', recruiter, gulfTime(-4, '11:00'), ['Product judgement'], 'completed'],
+      ['Priya Nair', 1, recruiter, gulfTime(2, '10:30'), ['LLM systems in production'], null],
+      ['Arjun Menon', 2, head, gulfTime(3, '11:00'), ['Retrieval and evaluation'], 'guided'],
+      ['Huda Al Mansoori', 1, recruiter, gulfTime(-2, '11:00'), ['Product judgement'], null],
+      ['Sara Al Qahtani', 1, recruiter, gulfTime(-4, '11:00'), ['Product judgement'], 'completed'],
     ] as const) {
       const applicationId = applicationOf.get(name);
       if (!applicationId) throw new Error(`${name} has no Senior AI Engineer application.`);
@@ -497,6 +549,11 @@ export default async function seed() {
       if (state === 'completed')
         await withWorkspace(db, workspaceId, (tx) =>
           tx.execute(sql`update interviews.interview set status = 'completed' where id = ${interviewId}`),
+        );
+      if (state === 'guided')
+        await withWorkspace(db, workspaceId, (tx) =>
+          tx.execute(sql`insert into interviews.guides (interview_id, workspace_id, status, gaps, created_at)
+            values (${interviewId}, ${workspaceId}, 'no_gaps', '[]'::jsonb, '2026-11-15T08:00:00.000Z')`),
         );
     }
 
@@ -784,6 +841,7 @@ export default async function seed() {
       );
       // A mixed card, as imported data gives: LLM systems in production rests on the checked repository and the
       // submitted one, and a CV line, stored as the CV parse and mapping store a claim (Supporting, "Claim awaiting validation").
+      // AIV-P1-251: and a CV role, with its dates as their own span, as the CV parse stores them (a claim, its own limit).
       const cvClaim = await as((ctx) =>
         evidence.recordEvidence(ctx, {
           candidateId: personId,
@@ -805,9 +863,24 @@ export default async function seed() {
               limit: 'A claim until a document or a second source supports it.',
               competencies: [{ jobId: sae, competencyId: competency('LLM systems in production'), level: 5 }],
             },
+            {
+              excerpt: 'Senior AI Engineer, A BNPL fintech',
+              excerptSpan: 'page 1',
+              provenance: 'claim',
+              strength: 'claim',
+              limit: 'Role listed on the CV; a job held, not work to inspect.',
+              competencies: [{ jobId: sae, competencyId: competency('LLM systems in production'), level: 1 }],
+            },
           ],
           synthetic: true,
         }),
+      );
+      // recordEvidence takes no dates (a person records none); the CV parse writes them on the role's item.
+      const roleItem = cvClaim.itemIds[1];
+      if (!roleItem) throw new Error('The CV role item was not seeded.');
+      await withWorkspace(db, workspaceId, (tx) =>
+        tx.execute(sql`update evidence.item set date_excerpt = 'Jun 2020 - Aug 2023', date_excerpt_span = 'page 1'
+          where id = ${roleItem}`),
       );
       return levels.map(([c, proven, claimedLevel, source]) => {
         const found = rubric?.competencies.find((r) => r.name === c);
@@ -837,6 +910,9 @@ export default async function seed() {
      * repository's source and authorship item, checked by commit history, and its `evidence.repository_read` row with
      * `via = 'cv_profile'`. Her "Retrieval and evaluation" rests on both; her seeded scores (31, up to 69) are
      * hand-written, as every row's are. Her CV's text is not stored here, so the link is the expansion row alone.
+     * AIV-P1-179: her CV lists a second profile, github.com/maria-santos-credalent-example, that GitHub does not know,
+     * so its expansion settled `not_expandable`: the profile shows it as a claim, "GitHub profile listed, not readable
+     * yet", which changes none of her scores.
      */
     async function mariaProfileRepositories(personId: string) {
       const checked = new Date('2026-11-12T08:00:00.000Z');
@@ -886,7 +962,9 @@ export default async function seed() {
       await withWorkspace(db, workspaceId, (tx) =>
         tx.execute(sql`insert into evidence.profile_expansion (workspace_id, id, candidate_id, login, synthetic, status,
             queued)
-          values (${workspaceId}, ${crypto.randomUUID()}, ${personId}, 'maria-credalent-example', true, 'expanded', 2)`),
+          values (${workspaceId}, ${crypto.randomUUID()}, ${personId}, 'maria-credalent-example', true, 'expanded', 2),
+            (${workspaceId}, ${crypto.randomUUID()}, ${personId}, 'maria-santos-credalent-example', true,
+              'not_expandable', 0)`),
       );
       const found = rubric?.competencies.find((r) => r.name === 'Retrieval and evaluation');
       return [
@@ -1024,6 +1102,26 @@ export default async function seed() {
       ['Learning from feedback', 'A change they made after a review'],
       ['Testing and quality', 'Tests or checks they wrote'],
     ];
+    // AIV-P3-008: the apply form asks for links to the two heaviest competencies (30 and 20 here), so the second one is
+    // named for four jobs as the ticket's examples are; the other job keeps the shared list.
+    const second: Record<string, [string, string]> = {
+      'Senior AI Engineer': [
+        'Retrieval and evaluation',
+        'Eval sets and retrieval metrics, and how they changed decisions',
+      ],
+      'QA Automation Engineer': [
+        'Defect finding and reporting',
+        'Defects they found, and how clearly they reported them',
+      ],
+      'Real Estate Sales Consultant': [
+        'Prospecting and pipeline',
+        'Leads they found, and how they kept the pipeline moving',
+      ],
+      'Senior Software Engineer, Banking': [
+        'Code quality and testing',
+        'Code they reviewed and tests they wrote, and why',
+      ],
+    };
     for (const [title, jobType, location, pay, descriptor, [name, evidence], daysAgo] of [
       [
         'Senior AI Engineer',
@@ -1083,7 +1181,11 @@ export default async function seed() {
           description: `${title}, synthetic demo job.`,
           synthetic: true,
         });
-        const competencies: Competency[] = [[name, evidence] as const, ...others].map(([n, e], i) => ({
+        const competencies: Competency[] = (
+          second[title]
+            ? [[name, evidence] as const, second[title], ...others.slice(1)]
+            : [[name, evidence] as const, ...others]
+        ).map(([n, e], i) => ({
           name: n,
           evidenceExpected: e,
           weightPercent: [30, 20, 15, 15, 10, 10][i] ?? 0,
@@ -1100,5 +1202,169 @@ export default async function seed() {
         );
       });
     }
+  }
+
+  /**
+   * AIV-P1-021: "Inbox Co", the Inbox artboard's applicants (personas.md "Inbox arrivals", plus Tarek Mansour in two
+   * jobs) on five jobs with approved rubrics, each with the first pass the worker would store, and 24 synthetic
+   * applicants the worker has not reached yet (no first pass), so "Show more" has a second page. Arrivals are an hour
+   * apart, counted back from this run, so the header names a weekday. The worker never runs in this harness: results
+   * and first passes are hand-written, as the Senior AI Engineer scores above are.
+   */
+  async function seedInbox(recruiter: string) {
+    const workspaceId = await workspaceOf('Inbox Co', recruiter);
+    const jobs = createJobs(workspaces, createAudit(db));
+    const as = <T>(fn: (ctx: WorkspaceContext) => Promise<T>) =>
+      workspaces.withWorkspace({ userId: recruiter }, workspaceId, fn);
+    const jobIds = new Map<string, string>();
+    for (const [title, jobType] of [
+      ['QA Automation Engineer', 'qa_test_automation'],
+      ['Senior AI Engineer', 'ai_llm_engineering'],
+      ['Staff Backend Engineer', 'software_engineering'],
+      ['Platform Engineer', 'software_engineering'],
+      ['Data Engineer', 'software_engineering'],
+    ] as const)
+      await as(async (ctx) => {
+        const job = await jobs.createJob(ctx, {
+          title,
+          jobType,
+          description: `${title}, synthetic demo job.`,
+          synthetic: true,
+        });
+        const version = await jobs.saveRubric(ctx, job.id, {
+          successStatement: 'Ships reliable work.',
+          competencies: ['Delivery', 'Testing', 'Communication'].map((name) => ({
+            name,
+            evidenceExpected: 'A repository or a document',
+            weightPercent: name === 'Delivery' ? 40 : 30,
+            levelNeeded: 3,
+            type: 'mandatory',
+            origin: 'from_description',
+          })),
+        });
+        await jobs.submitRubric(ctx, version.id);
+        await jobs.approveRubric(ctx, version.id);
+        jobIds.set(title, job.id);
+      });
+    let received = new Date();
+    const intake = createIntake(
+      workspaces,
+      createCandidates(workspaces),
+      jobs,
+      displayNamesInWorkspace,
+      createAudit(db),
+      () => received,
+    );
+    type Pass = [backed: number, nextStep: string, restsOn: unknown];
+    // [name, [job, source][], first pass on the first job (null: the worker has not run), submitted to a client]
+    const cast: [string, [string, Source][], Pass | null, boolean][] = [
+      [
+        'Fatima Al Hammadi',
+        [
+          ['QA Automation Engineer', 'linkedin'],
+          ['QA Automation Engineer', 'referral'],
+        ],
+        [3, 'assess_fully', line('148 of 171 test cases in checkout-e2e are hers.', '148 of 171 test cases')],
+        false,
+      ],
+      [
+        'Tarek Mansour',
+        [
+          ['Staff Backend Engineer', 'careers_page'],
+          ['Senior AI Engineer', 'careers_page'],
+        ],
+        [3, 'assess_fully', line('Maintains an open-source saga library, and the commit history is his.')],
+        false,
+      ],
+      [
+        'Sneha Iyer',
+        [
+          ['Senior AI Engineer', 'linkedin'],
+          ['Senior AI Engineer', 'email'],
+        ],
+        [2, 'assess_fully', line('RAG repository with an evaluation set.')],
+        false,
+      ],
+      [
+        'Anna Schmidt',
+        [['Staff Backend Engineer', 'referral']],
+        [2, 'check_before_acting', line('Requirements document and an outcome write-up attached.')],
+        true,
+      ],
+      [
+        'Mark Reyes',
+        [['QA Automation Engineer', 'whatsapp']],
+        [2, 'request_work_sample', line('Detailed bug reports attached.')],
+        false,
+      ],
+      [
+        'Youssef Aziz',
+        // AIV-P1-022: the same CV (one cv_hash, below) to all five jobs, and nothing to inspect.
+        [
+          ['Staff Backend Engineer', 'linkedin'],
+          ['Senior AI Engineer', 'linkedin'],
+          ['QA Automation Engineer', 'linkedin'],
+          ['Platform Engineer', 'linkedin'],
+          ['Data Engineer', 'linkedin'],
+        ],
+        [0, 'request_evidence', { source: 'cv_only' }],
+        false,
+      ],
+      ['Paolo Garcia', [['Senior AI Engineer', 'email']], [0, 'request_evidence', { source: 'cv_only' }], false],
+      ...Array.from(
+        { length: 24 },
+        (_, i) =>
+          [
+            `Synthetic applicant ${String(i + 1).padStart(2, '0')}`,
+            [['QA Automation Engineer', 'careers_page']],
+            null,
+            false,
+          ] as [string, [string, Source][], Pass | null, boolean],
+      ),
+    ];
+    let hour = cast.flatMap(([, arrivals]) => arrivals).length;
+    for (const [n, [name, arrivals, pass, submitted]] of cast.entries())
+      for (const [i, [title, source]] of arrivals.entries()) {
+        received = new Date(Date.now() - hour-- * 60 * 60 * 1000);
+        const jobId = jobIds.get(title) ?? '';
+        const { applicationId, personId } = await as((ctx) =>
+          intake.receiveApplication(ctx, {
+            jobId,
+            person: {
+              displayName: name,
+              identifiers: [{ type: 'cv_hash', value: `1${String(n).padStart(63, '0')}` }],
+              synthetic: true,
+            },
+            source,
+          }),
+        );
+        if (submitted)
+          await withWorkspace(db, workspaceId, (tx) =>
+            tx.execute(
+              sql`update intake.application set submitted_to_client_at = '2026-11-03T08:00:00Z' where id = ${applicationId}`,
+            ),
+          );
+        // The first pass on the first job only; a later job is not reached yet, or stores none above the first.
+        if (!pass || i > 0) continue;
+        const [backed, nextStep, restsOn] = pass;
+        await withWorkspace(db, workspaceId, async (tx) => {
+          const rubric = await createApprovedRubricReads().approvedRubric(tx, workspaceId, jobId);
+          if (!rubric) throw new Error(`${title} has no approved rubric.`);
+          const resultId = crypto.randomUUID();
+          await tx.execute(sql`insert into assessment.result (id, workspace_id, candidate_id, job_id, rubric_version_id,
+              backed_score, upper_bound, meets_need, competency_count, missing_critical, confidence, competencies, assessed_at)
+            values (${resultId}, ${workspaceId}, ${personId}, ${jobId}, ${rubric.id}, ${backed * 30}, 100, ${backed}, 3,
+              '[]'::jsonb, 'Medium', '[]'::jsonb, now())`);
+          const mustHaves = rubric.competencies.map((c, k) => ({
+            competencyId: c.id,
+            status: k < backed ? 'backed' : 'claim',
+            itemIds: [],
+          }));
+          await tx.execute(sql`insert into assessment.first_pass (result_id, workspace_id, backed, must_haves, next_step,
+              rests_on, created_at)
+            values (${resultId}, ${workspaceId}, ${backed}, ${JSON.stringify(mustHaves)}::jsonb, ${nextStep},
+              ${restsOn === null ? null : JSON.stringify(restsOn)}::jsonb, now())`);
+        });
+      }
   }
 }

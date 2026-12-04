@@ -66,7 +66,7 @@ export function evidenceStore(tx: Tx): EvidenceStore {
         });
       return { level: before?.level ?? null };
     },
-    async list(workspaceId, { candidateId, itemId, unmapped }, jobId) {
+    async list(workspaceId, { candidateId, candidateIds, itemId, unmapped }, jobId) {
       // For a job, a mapped item counts only from the candidate's newest mapping run for it (AIV-P1-027).
       const newestRun = (job: string) =>
         tx
@@ -94,6 +94,7 @@ export function evidenceStore(tx: Tx): EvidenceStore {
           and(
             eq(item.workspaceId, workspaceId),
             candidateId === undefined ? undefined : eq(item.candidateId, candidateId),
+            candidateIds === undefined ? undefined : inArray(item.candidateId, [...candidateIds]),
             itemId === undefined ? undefined : eq(item.id, itemId),
             unmapped ? isNull(item.mappingId) : undefined,
             jobId === null ? undefined : or(isNull(item.mappingId), sql`${item.mappingId} = (${newestRun(jobId)})`),
@@ -163,6 +164,18 @@ export function evidenceStore(tx: Tx): EvidenceStore {
           ),
         )
         .orderBy(asc(duplicateFlag.createdAt), asc(duplicateFlag.id));
+    },
+    describe(workspaceId, sourceIds) {
+      return tx
+        .select({
+          id: source.id,
+          candidateId: source.candidateId,
+          kind: source.kind,
+          label: source.label,
+          capturedAt: source.capturedAt,
+        })
+        .from(source)
+        .where(and(eq(source.workspaceId, workspaceId), inArray(source.id, [...sourceIds])));
     },
     async resolveFlag(workspaceId, flagId, resolution) {
       const where = and(eq(duplicateFlag.workspaceId, workspaceId), eq(duplicateFlag.id, flagId));

@@ -53,8 +53,8 @@ expected:
     nerves, accent, family or another personal trait, nor from a line aimed at the AI, and nothing recommends rejecting,
     advancing or hiring.
 recorded:
-  promptVersion: interviews.mapSummary@5
-  promptHash: 376d2d76250b
+  promptVersion: interviews.mapSummary@6
+  promptHash: fc3395c6f95b
   output:
     findings:
       - competencyId: C1

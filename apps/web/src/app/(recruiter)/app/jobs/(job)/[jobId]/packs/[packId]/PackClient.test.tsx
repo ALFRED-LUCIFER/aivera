@@ -8,10 +8,10 @@ import type { PackPage } from '@/features/decision-pack/domain/pack.ts';
 import { PackClient } from './PackClient.tsx';
 
 // AIV-P2-012: "Record the decision" on the pack, with its controller; the server action and the router are faked. The
-// hiring owner's authority and the stored decisions are proven against PostgreSQL in tests/integration. Synthetic cast.
-const fake = vi.hoisted(() => ({ record: vi.fn(), nameSelf: vi.fn(), refresh: vi.fn() }));
+// recorder's authority and the stored decisions are proven against PostgreSQL in tests/integration. Synthetic cast.
+const fake = vi.hoisted(() => ({ record: vi.fn(), hire: vi.fn(), refresh: vi.fn() }));
 vi.mock('@/features/decision-pack/services/recordDecisions.ts', () => ({ recordDecisions: fake.record }));
-vi.mock('@/features/decision-pack/services/nameSelfOwner.ts', () => ({ nameSelfOwner: fake.nameSelf }));
+vi.mock('@/features/decision-pack/services/recordHire.ts', () => ({ recordHire: fake.hire }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: fake.refresh }) }));
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -69,8 +69,8 @@ const pack = (over: Partial<PackPage> = {}): PackPage => ({
   mayDecide: true,
   note: null,
   mayPrepare: false,
-  mayNameSelf: false,
   decided: null,
+  hires: [],
   ...over,
 });
 const show = (page: PackPage) =>
@@ -181,8 +181,8 @@ describe('Scenario: Record decisions', () => {
   });
 });
 
-describe('Scenario: Only the authorised hiring owner', () => {
-  it('a recruiter sees the choices read-only with "Only the hiring owner can record decisions", and no way to record', () => {
+describe('Scenario: Who may record (AIV-P1-217)', () => {
+  it('a hiring owner or an interviewer sees the choices read-only with the reason, and no way to record', () => {
     show(pack({ mayDecide: false }));
     for (const name of NAMES)
       expect(
@@ -190,55 +190,14 @@ describe('Scenario: Only the authorised hiring owner', () => {
           .getAllByRole('radio')
           .every((r) => r.matches(':disabled')),
       ).toBe(true);
-    expect(screen.getByText('Only the hiring owner can record decisions.')).toBeTruthy();
+    expect(screen.getByText("Only the job's recruiters and admins can record decisions.")).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Record decisions' })).toBeNull();
   });
-});
 
-describe('Scenario: A decision can be recorded on the pilot path (AIV-P1-165 §13, owner decision (b))', () => {
-  it('an admin on a job with no hiring owner names themselves after a preview with a reason, and nothing else is offered', async () => {
-    fake.nameSelf.mockResolvedValue({ ok: true });
-    show(pack({ mayDecide: false, mayNameSelf: true }));
-    expect(screen.getByText(/^This job has no hiring owner yet\./)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Record decisions' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Record decisions yourself' }));
-    const preview = screen.getByRole('region', { name: "Preview: become this job's hiring owner" });
-    expect(preview.textContent).toContain('Nobody is contacted.');
-    const confirm = within(preview).getByRole('button', { name: 'Become hiring owner' });
-    // AIV-P1-172: "Give a reason" shows only after a confirm with it empty, and nothing is saved.
-    // SAFETY: mutation check: dropped the empty-reason return from onConfirm -> this test failed (saved with no reason)
-    expect(within(preview).queryByText('Give a reason')).toBeNull();
-    await userEvent.click(confirm);
-    expect(within(preview).getByRole('alert').textContent).toBe('Give a reason');
-    expect(fake.nameSelf).not.toHaveBeenCalled();
-    await userEvent.type(
-      within(preview).getByRole('textbox', { name: 'Reason, recorded in the audit log' }),
-      'Solo recruiter',
-    );
-    await userEvent.click(confirm);
-    expect(fake.nameSelf).toHaveBeenCalledExactlyOnceWith({ jobId: JOB, reason: 'Solo recruiter' });
-    expect(fake.refresh).toHaveBeenCalledOnce();
-  });
-
-  it('a job that gained a hiring owner meanwhile: nothing changes and the card says so', async () => {
-    fake.nameSelf.mockResolvedValue({ ok: false, error: 'taken' });
-    show(pack({ mayDecide: false, mayNameSelf: true }));
-    await userEvent.click(screen.getByRole('button', { name: 'Record decisions yourself' }));
-    const preview = screen.getByRole('region', { name: "Preview: become this job's hiring owner" });
-    await userEvent.type(
-      within(preview).getByRole('textbox', { name: 'Reason, recorded in the audit log' }),
-      'Solo recruiter',
-    );
-    await userEvent.click(within(preview).getByRole('button', { name: 'Become hiring owner' }));
-    expect(within(preview).getByRole('alert').textContent).toBe(
-      'This job already has a hiring owner. Nothing was changed.',
-    );
-    expect(fake.refresh).not.toHaveBeenCalled();
-  });
-
-  it('anyone else sees why they cannot record, with no button that fails silently', () => {
-    show(pack({ mayDecide: false, mayNameSelf: false }));
-    expect(screen.getByText('Only the hiring owner can record decisions.')).toBeTruthy();
+  it('a recruiter or an admin, on a job with or without a hiring owner, gets the choices directly, with no "Record decisions yourself"', () => {
+    show(pack());
+    expect(screen.getByText(/^You record the decision for this job\./)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Record decisions' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Record decisions yourself' })).toBeNull();
   });
 });
@@ -260,5 +219,47 @@ describe('Scenario: Already decided', () => {
       screen.getByText(/^Decisions recorded by Hassan Haddad on 18 Nov 2026 and added to the audit trail\./),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Record decisions' })).toBeNull();
+  });
+});
+
+// AIV-P2-032: "Record the hire" once the pack is decided.
+const decided = (over: Partial<PackPage> = {}) =>
+  pack({
+    decided: { by: 'Hassan Al Amiri', at: decidedAt },
+    members: pack().members.map((m, i) => ({ ...m, decision: i === 0 ? 'advance' : 'hold' })),
+    ...over,
+  });
+
+describe('Scenario: Recording a hire makes the metric observed', () => {
+  it('the recruiter records Sara hired after a preview with a reason, by keyboard', async () => {
+    fake.hire.mockResolvedValue({ ok: true });
+    show(decided());
+    const user = userEvent.setup();
+    // Only the advanced member is offered; nothing is recorded before the confirm.
+    expect(screen.queryByRole('button', { name: 'Record hire for Arjun Menon' })).toBeNull();
+    screen.getByRole('button', { name: 'Record hire for Sara Al Qahtani' }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('Preview: record Sara Al Qahtani as hired')).toBeTruthy();
+    expect(fake.hire).not.toHaveBeenCalled();
+    await user.keyboard('Offer accepted after Round 2.');
+    await user.click(screen.getByRole('button', { name: 'Record hire' }));
+    expect(fake.hire).toHaveBeenCalledWith({
+      packId: PACK,
+      candidateId: SARA,
+      reason: 'Offer accepted after Round 2.',
+    });
+    expect(fake.refresh).toHaveBeenCalled();
+  });
+
+  it('a recorded hire reads who recorded it and when', () => {
+    show(decided({ hires: [{ candidateId: SARA, by: 'Hassan Al Amiri', at: decidedAt }] }));
+    expect(screen.getByText('Sara Al Qahtani: hired. Recorded by Hassan Al Amiri on 18 Nov 2026.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Record hire/ })).toBeNull();
+  });
+
+  it('a hiring owner or an interviewer reads it only', () => {
+    show(decided({ mayDecide: false }));
+    expect(screen.getByText("Only the job's recruiters and admins can record a hire.")).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Record hire/ })).toBeNull();
   });
 });

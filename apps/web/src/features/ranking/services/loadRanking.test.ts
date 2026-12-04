@@ -24,7 +24,7 @@ vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: async (fn: (c: typeof ctx) => Promise<unknown>) => ({ value: await fn(ctx) }),
 }));
 // AIV-P1-036: the `compare` flag is on here, so the role alone decides the bulk actions.
-vi.mock('@/server/flags', () => ({ enabledFlags: new Set(['compare']) }));
+vi.mock('@/server/flags', () => ({ enabledFlags: () => new Set(['compare']) }));
 vi.mock('@/server/intake', () => ({ getIntake: () => ({ listApplicationsForJob: fake.list }) }));
 vi.mock('@/server/assessment', () => ({ getAssessment: () => ({ listRanking: fake.ranking }) }));
 vi.mock('@/server/decisions', () => ({ getDecisions: () => ({ listPacks: fake.packs }) }));
@@ -35,7 +35,7 @@ vi.mock('@/server/files', () => ({ getFiles: () => ({ files: { fileNames: fake.f
 vi.mock('@/server/interviews', () => ({ getInterviews: () => ({ listInterviews: fake.interviews }) }));
 vi.mock('@/server/jobs', () => ({
   getApprovedRubricReads: () => ({ approvedRubric: fake.rubric }),
-  getJobs: () => ({ listJobs: fake.jobs }),
+  getJobs: () => ({ listJobs: fake.jobs, getJob: async () => ({ title: 'Senior AI Engineer' }) }),
 }));
 vi.mock('@/server/people', () => ({
   getCandidates: () => ({ detectDuplicates: fake.detect, previewMerge: fake.preview }),
@@ -76,13 +76,13 @@ describe('loadRanking: each row says its own status while CVs are read (AIV-P1-1
     fake.ranking.mockResolvedValue({ status: 'ranked', rubricVersionId: VERSION, rows: [ranked] });
     fake.rubric.mockResolvedValue(rubric(VERSION));
     fake.statuses.mockResolvedValue([
-      { candidateId: 'p1', cv: cv('parsed'), mappingFailed: false },
-      { candidateId: 'p2', cv: cv('pending', FILE), mappingFailed: false },
-      { candidateId: 'p3', cv: cv('unreadable'), mappingFailed: false },
-      { candidateId: 'p4', cv: cv('failed'), mappingFailed: false },
-      { candidateId: 'p5', cv: cv('waiting'), mappingFailed: false },
-      { candidateId: 'p6', cv: cv('parsed'), mappingFailed: true },
-      { candidateId: 'p7', cv: null, mappingFailed: false },
+      { candidateId: 'p1', cv: cv('parsed'), mappingFailed: null },
+      { candidateId: 'p2', cv: cv('pending', FILE), mappingFailed: null },
+      { candidateId: 'p3', cv: cv('unreadable'), mappingFailed: null },
+      { candidateId: 'p4', cv: cv('failed'), mappingFailed: null },
+      { candidateId: 'p5', cv: cv('waiting'), mappingFailed: null },
+      { candidateId: 'p6', cv: cv('parsed'), mappingFailed: 'failed' },
+      { candidateId: 'p7', cv: null, mappingFailed: null },
     ]);
     fake.fileNames.mockResolvedValue(new Map([[FILE, FILE_NAME]]));
   };
@@ -125,18 +125,28 @@ describe('loadRanking: each row says its own status while CVs are read (AIV-P1-1
     expect(logged).not.toMatch(/Maria|Santos|\.pdf/);
   });
 
+  // SAFETY: mutation check: set `mayReassess` to true for every role -> this test failed (a hiring owner got "Re-assess")
   it.each(['hiring_owner', 'interviewer'])(
-    'a %s sees each status, with no "Try again" and no file name',
+    'a %s sees each status, with no "Try again", no "Re-assess" and no file name',
     async (role) => {
       setUp();
       ctx.role = role;
       const data = await loadRanking(JOB);
       if (!data || data === 'notFound') throw new Error('no ranking');
-      expect(data.rows.every((row) => !row.cv?.retry && !row.fileName)).toBe(true);
+      expect(data.rows.every((row) => !row.cv?.retry && !row.reassess && !row.fileName)).toBe(true);
       expect(data.rows.find((r) => r.personId === 'p4')?.cv?.state).toBe('failed');
       expect(fake.fileNames).not.toHaveBeenCalled();
     },
   );
+
+  it('a recruiter gets "Re-assess" on the scored row only, for that candidate and job (AIV-P1-201)', async () => {
+    setUp();
+    const data = await loadRanking(JOB);
+    if (!data || data === 'notFound') throw new Error('no ranking');
+    expect(data.rows.filter((row) => row.reassess).map((row) => row.reassess)).toEqual([
+      { kind: 'reassess', candidateId: 'p1', jobId: JOB },
+    ]);
+  });
 
   it('before the scoring guide is approved a read CV waits for approval, and nothing is "assessing"', async () => {
     setUp();
@@ -185,8 +195,9 @@ describe('loadRanking', () => {
       jobId: JOB,
       awaitingRubric: true,
       rows: [{ id: 'a1', personId: 'p1', name: 'Sara Al Qahtani', stage: 'new', score: null }],
-      bulkActions: ['compare', 'chooseForInterview', 'addToPack'],
+      bulkActions: ['compare', 'chooseForInterview', 'addToPack', 'requestEvidence'],
       packs: [],
+      jobTitle: 'Senior AI Engineer',
     });
     expect(fake.rubric).not.toHaveBeenCalled();
   });
@@ -289,7 +300,9 @@ describe('loadRanking', () => {
     const round1 = {
       id: 'i1',
       applicationId: 'a1',
-      round: 'structured_screen',
+      round: 1,
+      roundName: null,
+      roundFormat: null,
       status: 'scheduled',
       scheduledAt: new Date('2099-11-20T10:00:00.000Z'),
       createdAt: at,
@@ -298,7 +311,8 @@ describe('loadRanking', () => {
     const data = await loadRanking(JOB);
     expect(data !== 'notFound' && data?.rows[0]?.interview).toEqual({
       id: 'i1',
-      round: 'structured_screen',
+      round: 1,
+      roundName: null,
       status: 'scheduled',
       scheduledAt: '2099-11-20T10:00:00.000Z',
       today: false,

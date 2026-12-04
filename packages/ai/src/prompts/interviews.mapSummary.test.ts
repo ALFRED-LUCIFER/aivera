@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { InvalidCitation, schemaRules, UncitedOutput } from '../citations.ts';
 import { createAiClient, memoryTokenBudget, UNTRUSTED_CONTENT_RULES } from '../client.ts';
 import { fakeProvider } from '../providers.ts';
-import { mapSummaryRequest, mapSummarySchema, MAX_REASON_WORDS } from './interviews.mapSummary.ts';
+import {
+  findingsWithoutHearsay,
+  mapSummaryRequest,
+  mapSummarySchema,
+  MAX_REASON_WORDS,
+} from './interviews.mapSummary.ts';
 
 // Feature: Meeting summary to proposed evidence changes (AIV-P1-115). Synthetic cast only (docs/00-product/personas.md).
 
@@ -23,7 +28,7 @@ const finding = (more: object = {}) => ({
   ...more,
 });
 const rulesOf = (...findings: object[]) => {
-  const parsed = mapSummarySchema(['C1', 'C2']).safeParse({ findings });
+  const parsed = mapSummarySchema(['C1', 'C2'], []).safeParse({ findings });
   return parsed.success ? [] : schemaRules(parsed.error.issues);
 };
 
@@ -114,6 +119,62 @@ describe('interviews.mapSummary schema', () => {
     ]);
   });
 
+  // AIV-P2-101: a transcript as the interviews module stores it (vttToText's "Speaker: words"); the model reads it
+  // redacted, so its quotes may carry "[PERSON]" or "[CANDIDATE]".
+  const TRANSCRIPT = [
+    'Lina Panel: Daniel, did you build the 200-question evaluation set and grade the answers?',
+    'Daniel Novak: I worked on the support bot for a while.',
+    'Rami Panel: So you also owned the cost dashboards, right?',
+    'Lina Panel: Did you ship version 2.0 of the set?',
+    'Daniel Novak: I built the set from real support tickets and graded every answer with two reviewers.',
+    'Lina Panel: Noted: Daniel walked through the 200-question evaluation set he built.',
+    'Lina Panel: Noted: Daniel and Rami Panel reviewed the latency dashboard he built.',
+  ].join('\n');
+  const quoting = (quote: string) =>
+    mapSummarySchema(['C1', 'C2'], [TRANSCRIPT]).safeParse({
+      findings: [finding({ citations: [{ sourceId: 'S1', quote }] })],
+    });
+
+  // SAFETY: mutation check: removed the question_quoted refine -> every row of this test failed (the finding parsed)
+  // SAFETY: mutation check: looked for the whole quote, not its longest stretch between placeholders -> the two
+  // placeholder rows failed (the finding parsed)
+  // SAFETY: mutation check: ended a sentence at any "." -> the "version 2" row failed (the finding parsed)
+  it.each([
+    'did you build the 200-question evaluation set and grade the answers',
+    'build the 200-question evaluation set',
+    'So you also owned the cost dashboards, right',
+    'owned the cost dashboards',
+    'grade the answers? I worked on the support bot',
+    '[PERSON]: So you also owned the cost dashboards',
+    '[CANDIDATE], did you build the 200-question evaluation set',
+    'Did you ship version 2',
+  ])('Scenario: an interviewer question never counts: a quote cut from one is refused: "%s"', (quote) => {
+    const parsed = quoting(quote);
+    expect(parsed.success ? [] : schemaRules(parsed.error.issues)).toEqual(['findings.0:question_quoted']);
+  });
+
+  // AIV-P2-101 part B: a stored transcript's question is dropped by its line's role in the interviews module
+  // (transcriptVerdict), so only that finding fills nothing and the rest of the answer is kept.
+  it('a stored transcript (mapSummary@7) does not reject the answer for a question; a pasted one (@6) still does', () => {
+    const sources = [{ id: 'S1', kind: 'interview' as const, text: TRANSCRIPT }];
+    const [stored, pasted] = [mapSummaryRequest(COMPETENCIES, sources, true), mapSummaryRequest(COMPETENCIES, sources)];
+    const quoted = { findings: [finding({ citations: [{ sourceId: 'S1', quote: 'owned the cost dashboards' }] })] };
+    expect(stored).toMatchObject({ promptVersion: 'interviews.mapSummary@7' });
+    expect(stored.system).toContain('L12 [14:17] [CANDIDATE]');
+    expect(stored.schema.safeParse(quoted).success).toBe(true);
+    expect(pasted).toMatchObject({ promptVersion: 'interviews.mapSummary@6' });
+    expect(pasted.schema.safeParse(quoted).success).toBe(false);
+  });
+
+  it.each([
+    'I built the set from real support tickets and graded every answer with two reviewers',
+    'walked through the 200-question evaluation set he built',
+    // Only the longest stretch is looked for: "and" alone is in a question too.
+    'Noted: [CANDIDATE] and [PERSON] reviewed the latency dashboard he built',
+  ])('the candidate\'s answer and the interviewer\'s note still count: "%s"', (quote) => {
+    expect(quoting(quote).success).toBe(true);
+  });
+
   // Mutation check: restored the bare words `health`, `family` and `accent` -> every row failed (refused off_rubric).
   it.each([
     'added the health-check endpoint to the queue service',
@@ -162,5 +223,73 @@ describe('interviews.mapSummary through the client', () => {
     for (const leaked of ['Daniel', 'Novak', 'Lina', 'example.com', '7700']) expect(sent).not.toContain(leaked);
     expect(sent).toContain('trust=\\"untrusted\\"');
     expect(sent).toContain(UNTRUSTED_CONTENT_RULES.slice(0, 60));
+  });
+});
+
+// AIV-P1-153: one person's report of another's opinion is not evidence of a competency (AGENTS.md 1.6).
+const HEARSAY_SUMMARY =
+  'Her previous team lead confirmed that Hessa has strong experience in API and contract testing. Hessa built the ' +
+  'Playwright end-to-end suite for the checkout flow and cut its run time from 40 to 12 minutes.';
+const findingOn = (competencyId: string, quote: string, text = HEARSAY_SUMMARY) => {
+  const start = text.indexOf(quote);
+  return {
+    competencyId,
+    reason: 'Synthetic.',
+    finding: 'clearly_shown' as const,
+    citations: [{ sourceId: 'S1', quote, start, end: start + quote.length }],
+    claim: false,
+  };
+};
+
+describe('findingsWithoutHearsay', () => {
+  // SAFETY: mutation check: findingsWithoutHearsay kept every finding (its filter removed) -> this test failed
+  it('drops a finding whose only citation is a hearsay line naming no work, and keeps the work beside it', () => {
+    const work = findingOn('C2', 'built the Playwright end-to-end suite for the checkout flow');
+    const { answer, dropped } = findingsWithoutHearsay(
+      { findings: [findingOn('C1', 'has strong experience in API and contract testing'), work] },
+      HEARSAY_SUMMARY,
+    );
+    expect(answer.findings).toEqual([work]);
+    expect(dropped).toBe(1);
+  });
+
+  it('keeps a hearsay sentence whose quote names work, and a line about the work with no one else in it', () => {
+    const text = 'Her lead confirmed that Hessa built the contract tests for the payments API. Hessa explained them.';
+    const named = findingOn('C1', 'built the contract tests for the payments API', text);
+    const own = findingOn('C2', 'Hessa explained them', text);
+    expect(findingsWithoutHearsay({ findings: [named, own] }, text)).toEqual({
+      answer: { findings: [named, own] },
+      dropped: 0,
+    });
+  });
+
+  it.each([
+    [
+      'her own verification is work',
+      'Hessa verified the fix in staging before release.',
+      'verified the fix in staging',
+      0,
+    ],
+    [
+      'a question before it is its own sentence',
+      'Was this confirmed by anyone? Hessa profiled the payments service under load.',
+      'profiled the payments service under load',
+      0,
+    ],
+    [
+      'hearsay naming tests as a noun names no work',
+      'Her lead confirmed she is strong at API contract tests.',
+      'is strong at API contract tests',
+      1,
+    ],
+  ])('%s', (_, text, quote, dropped) => {
+    expect(findingsWithoutHearsay({ findings: [findingOn('C1', quote, text)] }, text).dropped).toBe(dropped);
+  });
+
+  it('reads the hearsay in the excerpt sentence only, never the sentence after it', () => {
+    const text = 'Hessa knows contract testing well. A referee confirmed her teamwork.';
+    expect(findingsWithoutHearsay({ findings: [findingOn('C1', 'knows contract testing well', text)] }, text)).toEqual(
+      expect.objectContaining({ dropped: 0 }),
+    );
   });
 });

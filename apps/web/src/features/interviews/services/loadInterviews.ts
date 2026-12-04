@@ -1,5 +1,5 @@
 import { defaultTimeZone } from '@credalent/i18n';
-import { scorecardDueDays, type Interview } from '@credalent/interviews';
+import { scorecardDueDays, type InterviewView } from '@credalent/interviews';
 import { log } from '@credalent/observability';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { unstable_rethrow } from 'next/navigation';
@@ -7,8 +7,9 @@ import { getIdentity } from '@/server/auth';
 import { getIntake } from '@/server/intake';
 import { getInterviews } from '@/server/interviews';
 import { getApprovedRubricReads, getJobs } from '@/server/jobs';
+import { outboundOn } from '@/server/notifications';
 import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
-import { inListOrder, sameDay, type InterviewRow, type InterviewsData } from '../domain/interviews.ts';
+import { inListOrder, sameDay, withNextRounds, type InterviewRow, type InterviewsData } from '../domain/interviews.ts';
 import type { InterviewerOption } from '../domain/schedule.ts';
 
 /**
@@ -18,7 +19,7 @@ import type { InterviewerOption } from '../domain/schedule.ts';
  */
 export async function toInterviewRows(
   ctx: WorkspaceContext,
-  interviews: Interview[],
+  interviews: InterviewView[],
   now: Date,
 ): Promise<InterviewRow[]> {
   type JobNames = {
@@ -60,6 +61,7 @@ export async function toInterviewRows(
       candidate: job?.names.get(i.applicationId) ?? null,
       job: job?.title ?? '',
       round: i.round,
+      roundName: i.roundName,
       interviewer: i.interviewerUserId === ctx.userId ? null : (interviewers.get(i.interviewerUserId) ?? ''),
       interviewerUserId: i.interviewerUserId,
       scheduledAt: i.scheduledAt?.toISOString() ?? null,
@@ -70,8 +72,31 @@ export async function toInterviewRows(
       // shortcut: names come from the job's approved rubric now; an interview planned on a version since replaced
       // lists none. Read competencies by version when the jobs contract offers it.
       competencies: i.competencyIds.flatMap((id) => rubric?.get(id) ?? []),
+      meetingUrl: i.meetingUrl,
+      meetingTool: i.meetingTool,
+      applicationId: i.applicationId,
+      jobId: i.jobId,
+      nextRound: null,
+      guide: null,
     };
   });
+}
+
+/**
+ * The round names of each job's plan with a completed interview, for "Plan the next round" (AIV-P2-096); read through
+ * `getRoundPlan`, which authorises the job again. Only for admins and recruiters, who may plan rounds.
+ */
+async function nextRoundPlans(ctx: WorkspaceContext, completed: InterviewView[]) {
+  const plans = new Map<string, (string | null)[]>();
+  for (const jobId of new Set(completed.map((i) => i.jobId))) {
+    const plan = await getInterviews().getRoundPlan(ctx, jobId);
+    if (plan)
+      plans.set(
+        jobId,
+        plan.rounds.map((r) => r.name),
+      );
+  }
+  return plans;
 }
 
 /**
@@ -105,12 +130,20 @@ export async function loadInterviews(jobId?: string): Promise<InterviewsData | n
       return jobId ? interviews.filter((i) => i.jobId === jobId) : interviews;
     };
     const completed = await list('completed');
+    const guides = await getInterviews().guideStatuses(ctx);
+    const ongoing = (await toInterviewRows(ctx, await list('ongoing'), now)).map((r) => ({
+      ...r,
+      guide: guides.get(r.id) ?? null,
+    }));
+    const held = await toInterviewRows(ctx, completed, now);
+    const plans = ctx.role === 'admin' || ctx.role === 'recruiter' ? await nextRoundPlans(ctx, completed) : new Map();
     return {
-      ongoing: inListOrder(await toInterviewRows(ctx, await list('ongoing'), now)),
-      completed: await toInterviewRows(ctx, completed, now),
+      ongoing: inListOrder(ongoing),
+      completed: withNextRounds(held, [...ongoing, ...held], plans),
       people: new Set(completed.map((i) => i.candidateId)).size,
       jobs: new Set(completed.map((i) => i.jobId)).size,
       interviewers: ctx.role === 'admin' || ctx.role === 'recruiter' ? await interviewerOptions(ctx) : null,
+      canInvite: outboundOn(),
     };
   });
   return result && result.value;

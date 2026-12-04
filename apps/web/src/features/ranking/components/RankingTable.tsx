@@ -41,7 +41,7 @@ import {
 import { chosenOrDecided, type ChooseView } from '../domain/choose.ts';
 import { packHref, type PackView } from '../domain/pack.ts';
 import { MAX_COMPARE, MIN_COMPARE } from '@/features/compare/domain/compare.ts';
-import type { CompareState } from '../domain/selection.ts';
+import { MAX_REQUEST, type CompareState } from '../domain/selection.ts';
 import { AddToPack } from './AddToPack.tsx';
 import { ChooseForInterview } from './ChooseForInterview.tsx';
 import { DuplicateActions } from './DuplicateActions.tsx';
@@ -58,9 +58,10 @@ import { StageLine } from './StageLine.tsx';
 // - Compare takes 2 to 10 selected candidates, not the artboard's 3 (AIV-P1-047, owner decision 26 Nov 2026); outside
 //   that, the disabled Compare button reads its reason ("Choose 2 or more to compare"), as a disabled Button does;
 // - the bar has "Choose for interview" (AIV-P1-114, deviations in ChooseForInterview.tsx), "Add to decision pack"
-//   (AIV-P2-010, deviations in AddToPack.tsx) and "Compare", which opens the comparison page (AIV-P1-047).
-//   "Request evidence" and its preview are AIV-P1-038 and AIV-P1-039 (#102,
-//   #103), "Message" waits for Message candidates: each ticket adds its button (domain/selection.ts);
+//   (AIV-P2-010, deviations in AddToPack.tsx), "Request evidence" (the shared evidence request preview, AIV-P1-038/039,
+//   deviations in EvidenceRequestPreview.tsx) and "Compare", which opens the comparison page (AIV-P1-047); "Message"
+//   waits for Message candidates. The buttons keep the order they were added in, not the artboard's. Request evidence
+//   takes up to 10 at a time (MAX_REQUEST), and past that reads its reason, as Compare does;
 // - no "Compare 3 selected" primary button beside "Add candidates": the job header is shared by every job page
 //   (AIV-P1-011), and the bar's Compare does the same;
 // - only admins and recruiters select: interviewers and hiring owners get no checkboxes (the server decides);
@@ -99,6 +100,13 @@ import { StageLine } from './StageLine.tsx';
 //   claims, and the intro states that rule (AIV-P1-165 §9; owner decision (a), 28 Nov: claims still count zero): the artboard draws no such state;
 // - no Credalent assistant panel: the assistant is AIV-P2-028 (#142);
 // - admins and recruiters see a row's duplicates under the name (AIV-P1-018; deviations in DuplicateActions.tsx).
+// - admins and recruiters get a secondary "Re-assess" under a scored row's score (AIV-P1-201, owner request 30 Nov 2026),
+//   which the artboard does not draw; the row keeps its score and says it is being assessed again.
+// - candidates whose evidence score is 0 are grouped under "Claims only · up to N–M" band headings, share the band's #
+//   and are listed in application order (AIV-P1-160 option A, AIV-P1-244); a line under the intro states the band
+//   width and its basis, "Observed". The artboard draws a strictly ordered list. The band header row has no artboard
+//   style: it takes the table header's subtle surface and the meta size, semibold, in ink; the rule line moves the table
+//   about 3 lines down.
 
 export type RankingTableView =
   | { status: 'loading' }
@@ -111,6 +119,8 @@ export type RankingTableView =
       total: number;
       /** The rule that really ordered the rows: 'claims' when every backed score is 0 (AIV-P1-165 §9). */
       orderBasis: 'backed' | 'claims' | 'none';
+      /** A claims-only row's band, for the rule line and its width (AIV-P1-244); null when no backed score is 0. */
+      claimsBand: CandidateScore['band'];
       /** Rows matching the filters and how many of them are assessed: "5 of 6 assessed" (AIV-P1-165 §7). */
       matching: number;
       assessed: number;
@@ -143,7 +153,14 @@ export type RankingTableView =
 type ColumnId = keyof Messages['ranking']['columns'];
 
 /** What a bulk action hands the bar's onPreview: which action, and the ids it acts on. */
-type BulkPreview = { action: 'choose' | 'pack' | 'compare'; ids: readonly string[] };
+type BulkPreview = { action: 'choose' | 'pack' | 'request' | 'compare'; ids: readonly string[] };
+
+/** "Request evidence" (AIV-P1-038/039): opens its preview for the selected applications; the app renders the preview. */
+export type RequestEvidenceView = {
+  onPreview: (applicationIds: readonly string[]) => void;
+  onCancel: () => void;
+  preview: ReactNode;
+};
 
 // A row not yet scored says where its CV is once, in the score cell; its other cells stay empty (AIV-P1-165 §9).
 const scored = (render: (score: CandidateScore) => ReactNode) => (row: CandidateRow) =>
@@ -178,12 +195,14 @@ export function RankingTable({
   duplicates,
   choose,
   pack,
+  request,
   retry,
 }: {
   view: RankingTableView;
   duplicates?: DuplicatesView;
   choose?: ChooseView | undefined;
   pack?: PackView | undefined;
+  request?: RequestEvidenceView | undefined;
   /** "Try again" on a CV that could not be read or assessed (AIV-P1-134); a row offers it only when the server allows. */
   retry?: CvRetryView | undefined;
 }) {
@@ -210,8 +229,17 @@ export function RankingTable({
         </p>
       )}
       <p className="max-w-[72ch] text-body text-text-2">
-        {t(ready?.orderBasis === 'claims' ? 'allZero.order' : 'intro')}
+        {ready?.orderBasis === 'claims' && ready.claimsBand
+          ? t('allZero.order', { width: ready.claimsBand.width })
+          : t('intro')}
       </p>
+      {ready?.claimsBand && (
+        // Inline, not flex: a flex row puts the marker alone on a line above this long rule.
+        <p className="max-w-[72ch] text-meta leading-6 text-text-2">
+          <ValueBasis basis="observed" label={t('observed')} />{' '}
+          {t('bands.rule', { width: ready.claimsBand.width, date: ready.claimsBand.measured })}
+        </p>
+      )}
       {ready?.awaitingRubric && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-border bg-surface-subtle px-3.5 py-3 text-body text-text">
           <span className="font-semibold">{t('awaitingRubric')}</span>
@@ -239,6 +267,7 @@ export function RankingTable({
         </SuccessBanner>
       )}
       {pack && <AddToPack view={pack} />}
+      {request?.preview}
       {selection && (
         <BulkActionBar<BulkPreview>
           label={t('bulk.label')}
@@ -265,6 +294,19 @@ export function RankingTable({
                   },
                 ]
               : []),
+            ...(request
+              ? [
+                  {
+                    id: 'requestEvidence',
+                    label:
+                      selection.selectedIds.length > MAX_REQUEST
+                        ? t('bulk.requestTooMany', { max: MAX_REQUEST })
+                        : t('bulk.request'),
+                    disabled: selection.selectedIds.length > MAX_REQUEST,
+                    preview: (ids: readonly string[]) => ({ action: 'request' as const, ids }),
+                  },
+                ]
+              : []),
             ...(selection.compare
               ? [
                   {
@@ -280,8 +322,10 @@ export function RankingTable({
           // one at a time, so the view never has two Confirm buttons (AGENTS.md 4: one primary button per view).
           onPreview={({ action, ids }) => {
             if (action === 'compare') return selection.onCompare();
-            (action === 'choose' ? pack : choose)?.onCancel();
-            (action === 'choose' ? choose : pack)?.onPreview(ids);
+            const previews = { choose, pack, request };
+            for (const other of ['choose', 'pack', 'request'] as const)
+              if (other !== action) previews[other]?.onCancel();
+            previews[action]?.onPreview(ids);
           }}
         />
       )}
@@ -295,6 +339,11 @@ export function RankingTable({
         columns={columns}
         rows={ready?.rows ?? []}
         getRowId={(row) => row.id}
+        // Claims-only rows share a tied band of the "up to" score (AIV-P1-244): a row-group header in ink names it.
+        group={{
+          key: (row) => (row.score?.band ? `${row.score.band.from}` : null),
+          heading: (row) => t('bands.heading', { from: row.score?.band?.from ?? 0, to: row.score?.band?.to ?? 0 }),
+        }}
         {...(selection && {
           selection: {
             selectedIds: selection.selectedIds,
@@ -586,7 +635,7 @@ export function NextActionCell({ row }: { row: CandidateRow }) {
   if (interview?.status === 'to_schedule')
     return (
       <Link href="/app/interviews" className="font-semibold text-text underline underline-offset-2">
-        {t('scheduleRound', { round: t(`roundShort.${interview.round}`) })}
+        {t('scheduleRound', { round: interview.roundName ?? t('roundNumber', { n: interview.round }) })}
       </Link>
     );
   // Chosen for interview, or past Round 1 by the hiring owner's decision (AIV-P2-012): the stage is the next action's state.

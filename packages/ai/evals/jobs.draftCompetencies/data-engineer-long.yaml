@@ -32,12 +32,12 @@ expected:
     suggestions[*].name:
       - Retail data knowledge
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: 5f2c4eabd8be
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: 6ec1e6f08a94
   output:
     competencies:
       - name: Batch data pipeline development in Python and SQL
-        evidenceExpected: Built and maintained batch pipelines that load sales data nightly into a data warehouse using Python and SQL.
+        evidenceExpected: Built and maintained batch pipelines that load sales data into a data warehouse every night using Python and SQL.
         weight: 25
         level: 4
         type: mandatory
@@ -47,8 +47,8 @@ recorded:
             start: 95
             end: 195
         claim: false
-      - name: Data warehouse modeling
-        evidenceExpected: Designed and implemented data warehouse tables optimized for analyst queries and dashboard consumption.
+      - name: Data warehouse table modeling
+        evidenceExpected: Designed and modeled warehouse tables that are queried by analysts and dashboards to support reporting needs.
         weight: 15
         level: 4
         type: mandatory
@@ -58,8 +58,8 @@ recorded:
             start: 198
             end: 260
         claim: false
-      - name: Data quality assurance and monitoring
-        evidenceExpected: Implemented data quality checks to detect and prevent broken data loads before reports are generated.
+      - name: Data quality checks implementation
+        evidenceExpected: Implemented data quality checks to detect broken data loads before reports are distributed.
         weight: 15
         level: 4
         type: mandatory
@@ -70,7 +70,7 @@ recorded:
             end: 339
         claim: false
       - name: Streaming pipeline development
-        evidenceExpected: Migrated slow batch pipelines to streaming pipelines to enable near real-time stock level updates.
+        evidenceExpected: Migrated slow batch pipelines to streaming pipelines to enable near real-time stock level updates within minutes.
         weight: 15
         level: 3
         type: mandatory
@@ -80,8 +80,8 @@ recorded:
             start: 342
             end: 420
         claim: false
-      - name: Collaboration with analysts
-        evidenceExpected: Worked closely with analysts to translate their questions into usable data tables for analysis.
+      - name: Collaboration with analysts to translate questions into usable tables
+        evidenceExpected: Worked closely with analysts to translate their questions into tables that can be used for analysis and dashboards.
         weight: 10
         level: 3
         type: mandatory
@@ -92,7 +92,7 @@ recorded:
             end: 491
         claim: false
       - name: Proficiency in SQL
-        evidenceExpected: Demonstrated strong SQL skills through writing complex queries and managing data warehouse operations.
+        evidenceExpected: Demonstrated strong SQL skills by writing complex queries and managing data transformations in the warehouse.
         weight: 10
         level: 4
         type: mandatory
@@ -113,8 +113,8 @@ recorded:
             start: 508
             end: 530
         claim: false
-      - name: Experience with workflow schedulers like Airflow
-        evidenceExpected: Configured and managed data pipeline workflows using Airflow or similar scheduling tools.
+      - name: Experience with Airflow or similar schedulers
+        evidenceExpected: Configured and managed workflows using Airflow or similar scheduling tools to automate pipeline execution.
         weight: 10
         level: 3
         type: mandatory
@@ -124,8 +124,8 @@ recorded:
             start: 533
             end: 580
         claim: false
-      - name: Technical documentation skills
-        evidenceExpected: Produced clear and comprehensive written documentation for owned data tables and pipelines.
+      - name: Documentation of data tables
+        evidenceExpected: Produced clear written documentation describing the data tables owned, including their structure and usage.
         weight: 10
         level: 3
         type: mandatory
@@ -138,44 +138,40 @@ recorded:
     refused: false
     reason: null
     suggestions:
-      - name: Data visualization and dashboard tools
-        evidenceExpected: Created or contributed to dashboards and visualizations that use the data warehouse tables for reporting.
-        weight: 5
-        level: 2
+      - name: Knowledge of data visualization tools
+        evidenceExpected: Experience building or supporting dashboards or reports to visualize data insights, though not explicitly stated.
+        weight: 10
+        level: 3
         type: desirable
-        why:
-          The description mentions dashboards querying the warehouse tables but does not mention building or maintaining
-          dashboards.
-        citations:
-          - sourceId: S1
-            quote: Model the warehouse tables that analysts and dashboards query.
-            start: 198
-            end: 260
-        claim: false
-      - name: Knowledge of retail or sales domain
-        evidenceExpected: Applied domain knowledge of retail sales and stock management to optimize data models and pipelines.
-        weight: 5
-        level: 2
-        type: desirable
-        why:
-          The platform provides store managers with sales and stock reports, implying a retail domain context not explicitly
-          required as a skill.
+        why: The description mentions dashboards and reports but does not specify visualization tools or skills, implying a need for data visualization knowledge.
         citations:
           - sourceId: S1
             quote: Our analytics platform gives store managers daily sales and stock reports.
             start: 0
             end: 74
         claim: false
+      - name: Experience with data warehouse technologies
+        evidenceExpected: Hands-on experience with data warehouse platforms or technologies to manage large-scale data storage and querying, though not explicitly stated.
+        weight: 10
+        level: 3
+        type: desirable
+        why: The description involves modeling warehouse tables and loading data into a warehouse but does not specify the warehouse technology used, implying a need for data warehouse technology knowledge.
+        citations:
+          - sourceId: S1
+            quote: Model the warehouse tables that analysts and dashboards query.
+            start: 198
+            end: 260
+        claim: false
   matches:
     Batch data pipelines: Batch data pipeline development in Python and SQL
-    Data modelling: Data warehouse modeling
-    Data quality: Data quality assurance and monitoring
+    Data modelling: Data warehouse table modeling
+    Data quality: Data quality checks implementation
     Streaming pipelines: Streaming pipeline development
-    Working with analysts: Collaboration with analysts
-    Pipeline orchestration: Experience with workflow schedulers like Airflow
-    Data documentation: Technical documentation skills
+    Working with analysts: Collaboration with analysts to translate questions into usable tables
+    Pipeline orchestration: Experience with Airflow or similar schedulers
+    Data documentation: Documentation of data tables
   suggestions:
     judge: evals.suggestion@2
     verdicts:
-      Data visualization and dashboard tools: null
-      Knowledge of retail or sales domain: null
+      Knowledge of data visualization tools: null
+      Experience with data warehouse technologies: null

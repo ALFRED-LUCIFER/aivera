@@ -34,6 +34,7 @@ const preview: Preview = {
   // 21:30 UTC is 17 Nov in Dubai.
   preparedAt: new Date('2026-11-16T21:30:00.000Z'),
   note: null,
+  decided: null,
   members: [
     {
       candidateId: id(1),
@@ -43,6 +44,7 @@ const preview: Preview = {
       facts: null,
       levels: null,
       questions: { status: 'not_suggested' },
+      decision: null,
       summary: {
         status: 'ready',
         summary: {
@@ -79,6 +81,7 @@ const preview: Preview = {
       facts: null,
       levels: null,
       questions: { status: 'not_suggested' },
+      decision: null,
       summary: {
         status: 'unavailable',
         strengths: [row(id(10), 'LLM systems in production', 4, 4, 3)],
@@ -93,6 +96,7 @@ const preview: Preview = {
       facts: null,
       levels: null,
       questions: { status: 'not_suggested' },
+      decision: null,
       summary: { status: 'preparing' },
     },
   ],
@@ -249,6 +253,7 @@ const meridian: Preview = {
   preparedFor: 'Hassan Barakat',
   preparedAt: new Date('2026-11-29T08:00:00.000Z'),
   note: 'Sara and Arjun are both free next week.',
+  decided: null,
   competencies: COMPETENCIES,
   counts: { cvsRead: 20, assessed: 2, asOf: new Date('2026-11-29T08:00:00.000Z') },
   members: [
@@ -268,6 +273,7 @@ const meridian: Preview = {
       summary: { status: 'preparing' },
       levels: levels([1, 3], [1, 2], [0, 2], [0, 1], [0, 0]),
       questions: { status: 'not_suggested' },
+      decision: null,
     },
     {
       candidateId: id(2),
@@ -279,6 +285,7 @@ const meridian: Preview = {
       // "Claims never count as met": claimed at 4 and proven at 2 on LLM application engineering, which needs 3.
       levels: levels([0, 2], [0, 1], [2, 4], [0, 0], [0, 1]),
       questions: { status: 'not_suggested' },
+      decision: null,
     },
   ],
 };
@@ -286,13 +293,11 @@ const MERIDIAN: BrandingView = { name: 'Meridian Talent', logoSrc: null, accent:
 const show = (p: Partial<Preview> = {}, share?: { sharedAt: Date; expiresAt: Date }) =>
   render(
     <IntlProvider {...intl}>
-      <PackPreview
-        jobId={id(30)}
-        packId={id(31)}
-        preview={{ ...meridian, ...p }}
-        branding={MERIDIAN}
-        {...(share && { share })}
-      />
+      {share ? (
+        <PackPreview preview={{ ...meridian, ...p }} branding={MERIDIAN} share={share} />
+      ) : (
+        <PackPreview jobId={id(30)} packId={id(31)} preview={{ ...meridian, ...p }} branding={MERIDIAN} />
+      )}
     </IntlProvider>,
   );
 const tile = (label: string) => screen.getByText(label, { selector: 'p, h3' }).parentElement as HTMLElement;

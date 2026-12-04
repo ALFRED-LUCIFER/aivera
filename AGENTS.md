@@ -8,7 +8,8 @@ Credalent ranks job candidates on evidence of their work and holds their CVs, do
 
 1. **Synthetic data only.** Never put a real person's CV, name, email, phone, repository or employer in code, tests, fixtures, logs, screenshots, CI output, issues or AI evaluation sets. Use the synthetic cast in [`docs/00-product/personas.md`](docs/00-product/personas.md). Emails use `@example.com`, portfolio hosts use `.credalent.example`.
 2. **Candidate personal data stays in the database and Blob.** Never in logs, telemetry, URLs, query strings, browser storage, email subjects, error messages or exception text. That covers names, contact details, CV text, evidence files, scores and interview notes. Telemetry is allowlist-scrubbed; never weaken it. URLs carry opaque ids and signed tokens only.
-3. **Authorisation is server-side, on every server action, route handler and worker job:** workspace, role, and the job the record belongs to. Hiring owners and interviewers are job-scoped: they reach only the jobs (or the agency client's jobs) they are granted, and an action with no job is refused for them ([ADR-005](docs/adr/ADR-005-workspace-tenancy.md) point 6, [ADR-009](docs/adr/ADR-009-identity-and-account-model.md)). Hiding something in the UI is never the control. Every server entry point declares its policy (`workspaceAction`, a call to `inActiveWorkspace` or `platformOperator`, or `sessionEntry('<reason>', handler)` when there is no workspace yet) or is explicitly public with `publicEntry('<reason>', handler)`; worker consumers go through `createConsumer` or `systemConsumer('<reason>', handler)` (enforced by [`tests/architecture/src/entry-points.test.ts`](tests/architecture/src/entry-points.test.ts)).
+   Exception: the ChatGPT and Claude connector's tool results, within [ADR-021](docs/adr/ADR-021-recruiter-chosen-chatgpt-and-claude.md).
+3. **Authorisation is server-side, on every server action, route handler and worker job:** workspace, role, and the job the record belongs to. Hiring owners and interviewers are job-scoped: they reach only the jobs (or the agency client's jobs) they are granted, and an action with no job is refused for them ([ADR-005](docs/adr/ADR-005-workspace-tenancy.md) point 6, [ADR-009](docs/adr/ADR-009-identity-and-account-model.md)). Hiding something in the UI is never the control. Every server entry point declares its policy (`workspaceAction`, a call to `inActiveWorkspace` or `platformOperator`, or `sessionEntry('<reason>', handler)` when there is no workspace yet; the MCP endpoint is `mcpEndpoint([...])` and each of its tools `mcpTool(action, handler, { input, output, resource })`, which authorise as `workspaceAction` does, or `mcpSessionTool(handler, …)` for the member's own workspaces, keyed on the token's user as `sessionEntry` is) or is explicitly public with `publicEntry('<reason>', handler)`; worker consumers go through `createConsumer` or `systemConsumer('<reason>', handler)` (enforced by [`tests/architecture/src/entry-points.test.ts`](tests/architecture/src/entry-points.test.ts)).
 4. **Workspace isolation is two layers:** the repository's workspace filter **and** PostgreSQL row-level security on `app.workspace_id` with `FORCE ROW LEVEL SECURITY` ([ADR-005](docs/adr/ADR-005-workspace-tenancy.md)). Never bypass, disable or "temporarily" switch off either.
 5. **A person makes every hiring decision.** Nothing rejects, advances, contacts or shares a candidate automatically. Ranking orders attention; lower-ranked candidates stay visible. AI output is a recommendation; every state change from the assistant or a bulk action is shown as a preview and applied only when a person confirms. Decisions record who, when and why in the audit log.
 6. **Every score cites its evidence.** A competency score links to the exact source (commit range, document, reference, scorecard) and states its limit. A claim with nothing to inspect is labelled a claim and counts **zero** in the backed score; it may only widen the "up to N if claims hold" range. Nothing is called verified unless a second, independent source confirms it. Thin evidence is a gap to close, never a reason to reject.
@@ -16,12 +17,13 @@ Credalent ranks job candidates on evidence of their work and holds their CVs, do
 8. **Paying never changes ranking.** Nothing in candidate Plus (billing, portfolio, tailoring) may be read by assessment or ranking (architecture-test-enforced). Tailoring reorders and rewords; it never adds a fact that is not in the candidate's CV or evidence.
 9. **Clients and hiring owners see summaries and sources, not raw candidate files.** Candidate contact details stay private until the candidate accepts an introduction. Candidates can ask for their data to be deleted.
 10. **Data stays in region.** Azure resources, AI inference and backups run in UAE North. No cross-region replication or inference without a new ADR.
-    Exception: the dev environment, which holds synthetic data only, shares Medvya dev in Central India ([ADR-008](docs/adr/ADR-008-dev-environment-shares-medvya-dev.md)), and its AI deployment `gpt-main` may infer outside the region ([ADR-011](docs/adr/ADR-011-dev-ai-in-uae-north-global.md)).
+    Exception: non-prod (dev and test), which holds synthetic data only, may run `gpt-main` on Global Standard ([ADR-017](docs/adr/ADR-017-environments-and-telemetry.md)).
+    Exception: a recruiter-chosen ChatGPT or Claude connector, turned on per workspace by an admin, returns only what [ADR-021](docs/adr/ADR-021-recruiter-chosen-chatgpt-and-claude.md) allows to the recruiter's assistant.
 11. **Secrets** live only in Key Vault (cloud) or a local `.env.local` that is never committed. `.env.example` holds names, never values. Never commit a secret, even a test one that looks real.
 
 ## 2 · How to work
 
-1. **Work from a ticket.** Every change references its key (`AIV-P1-013`) in the branch name, commit and PR. Read its Gherkin acceptance criteria and linked docs first. **Ticket status lives on GitHub:** the issue's `status:` label plus a comment (what started, what was delivered, what is pending), **and** its Project 2 board Status. Close an issue only when every scenario passes.
+1. **Work from a ticket.** Every change references its key (`AIV-P1-013`) in the branch name, commit and PR. Read its Gherkin acceptance criteria and linked docs first. **Ticket status lives on GitHub:** the issue's `status:` label plus a comment (what started, what was delivered, what is pending), **and** its board Status (MINDSMITH-AI project 1). Close an issue only when every scenario passes.
 2. **Every ticket has Gherkin acceptance criteria** (a fenced `gherkin` block: Feature, user story, concrete Scenarios). A ticket without them is not ready to build; write them first (`.claude/agents/ticket-writer.md`).
 3. **Smallest complete change: the Ponytail discipline is mandatory for writing any code** (the `ponytail` plugin, level `full`; Claude Code loads it from `.claude/settings.json`). Solve the whole ticket with the least new code. Reuse before adding; no speculative abstractions or "for later" code. Finish every part the change touches: callers, tests, docs, translations.
 4. **Read before you write.** Find every caller, test and config your change reaches. Fix root causes in shared code, not symptoms at call sites.
@@ -113,7 +115,7 @@ The only Definition of Done; the PR template links here.
 - Branch: `feat/AIV-<phase>-<nnn>-<slug>` (or `chore/…`, `fix/…`). One ticket per PR where possible.
 - Commit message: what and why, with the ticket key (`AIV-P0-002: add migration runner`). The commit-msg hook rejects a message without a key.
 - PR body follows `.github/pull_request_template.md`: ticket, what changed, how verified, what is not done and which ticket covers it.
-- `main` is protected. Merge only with green CI, squash, on the owner's word.
+- `main` is protected. Merge only with green CI, squash, on the owner's word. Repository admins may bypass the required-CI ruleset when merging a PR; that is the owner's call alone, and agents never do it (CLAUDE.md 5).
 
 ### 7.0 · Code review on every push
 
@@ -131,21 +133,21 @@ When a ticket depends on another ticket that is not merged yet, do not wait and 
 2. **Stack only what depends.** Tickets whose "Depends on" field names an unmerged ticket go on top of it. Independent tickets start their own stack (or a plain PR) from `main` in their own worktree, so parallel agents never wait on each other.
 3. **Every layer stands alone:** its own ticket key, its own Gherkin scenarios met, green CI on its own PR, and a `Stack:` line in its PR body (`#4 → **#181** → #2xx`).
 4. **Fix in the layer that owns the change**, then restack: `gh stack rebase` and `gh stack push` (force-with-lease on stack branches only; never `main`). Never patch a lower layer's bug in a higher layer.
-5. **Merge bottom-up, by the owner only:** `gh stack merge <pr> --squash` merges every layer up to that PR in one all-or-nothing step and cannot bypass required checks. After a merge, `gh stack sync` rebases the rest onto `main`.
+5. **Merge bottom-up, by the owner only:** `gh stack merge <pr> --squash` merges every layer up to that PR in one all-or-nothing step and waits on required checks (agents never use the admin bypass). After a merge, `gh stack sync` rebases the rest onto `main`.
 6. **Ownership:** one agent owns a stack's mutations at a time (`gh stack` serialises them per clone). Another agent may add a layer on top only after the stack's owner has pushed, and says so on the ticket.
 
 ## 8 · Where things are
 
-| Need                                       | Look in                                                                           |
-| ------------------------------------------ | --------------------------------------------------------------------------------- |
-| What to build, acceptance criteria         | GitHub issues and [Project 2](https://github.com/users/ALFRED-LUCIFER/projects/2) |
-| Who Credalent is for, principles, surfaces | [PRODUCT.md](PRODUCT.md), [`docs/00-product/`](docs/00-product/)                  |
-| Design system and screen rules             | [DESIGN.md](DESIGN.md), [`docs/01-design/`](docs/01-design/)                      |
-| Screen artboards (the spec per screen)     | [`docs/01-design/artboards/`](docs/01-design/artboards/)                          |
-| User journeys J0–J7                        | [`docs/01-design/journeys.md`](docs/01-design/journeys.md)                        |
-| Modules and how they talk                  | [`docs/02-architecture/modules.md`](docs/02-architecture/modules.md)              |
-| Decisions                                  | [`docs/adr/`](docs/adr/)                                                          |
-| Working practice, local setup              | [`docs/runbooks/`](docs/runbooks/)                                                |
+| Need                                       | Look in                                                                                                 |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| What to build, acceptance criteria         | GitHub issues and [the board (MINDSMITH-AI project 1)](https://github.com/orgs/MINDSMITH-AI/projects/1) |
+| Who Credalent is for, principles, surfaces | [PRODUCT.md](PRODUCT.md), [`docs/00-product/`](docs/00-product/)                                        |
+| Design system and screen rules             | [DESIGN.md](DESIGN.md), [`docs/01-design/`](docs/01-design/)                                            |
+| Screen artboards (the spec per screen)     | [`docs/01-design/artboards/`](docs/01-design/artboards/)                                                |
+| User journeys J0–J7                        | [`docs/01-design/journeys.md`](docs/01-design/journeys.md)                                              |
+| Modules and how they talk                  | [`docs/02-architecture/modules.md`](docs/02-architecture/modules.md)                                    |
+| Decisions                                  | [`docs/adr/`](docs/adr/)                                                                                |
+| Working practice, local setup              | [`docs/runbooks/`](docs/runbooks/)                                                                      |
 
 ## 9 · Repository layout ([ADR-002](docs/adr/ADR-002-repository-layout.md))
 

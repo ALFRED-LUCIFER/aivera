@@ -1,13 +1,15 @@
 import {
   createAiClient,
   DRAFT_COMPETENCIES_SYSTEM,
+  DRAFT_COMPETENCIES_VERSION,
   draftCompetenciesSchema,
   fakeProvider,
   SchemaMismatch,
   UncitedOutput,
   type AiProvider,
 } from '@credalent/ai';
-import { describe, expect, it } from 'vitest';
+import { log } from '@credalent/observability';
+import { describe, expect, it, vi } from 'vitest';
 import { JobError } from '../domain/job.ts';
 import { CATALOGUE_V1 } from '../infrastructure/catalogue-v1.fixture.ts';
 import { competencyDrafting, type CompetencyDraft } from './draft-competencies.ts';
@@ -359,5 +361,54 @@ describe('Scenario: Server validation follows the catalogue (AIV-P2-044)', () =>
         new JobError('job_type'),
       );
     expect(prompts).toEqual([]);
+  });
+});
+
+describe('Scenario: The guard drops only what it must and the draft stands (AIV-P1-152)', () => {
+  const proxyLine = 'Should have worked in a product company.';
+  const withProxy = {
+    ...answer,
+    competencies: [
+      ...answer.competencies.slice(0, 2),
+      row('Product company background', 'Time spent building a product', 40, 4, 'mandatory', proxyLine),
+    ],
+    suggestions: [],
+  };
+  const proxyInput = { ...input, description: `${description} ${proxyLine}` };
+
+  // SAFETY: mutation check: draftWithoutProxies call removed from draft-competencies.ts (raw answer kept) -> this test failed
+  it.each([
+    ['', DRAFT_COMPETENCIES_VERSION],
+    ['\nNice to have: Cypress, contract testing.', 'jobs.draftCompetencies@11'],
+  ])('discards the employer proxy and reports the prompt version %j', async (optionalList, promptVersion) => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => log);
+    const draft = await setup(withProxy).drafting.draftCompetencies(
+      workspaceId,
+      { ...proxyInput, description: proxyInput.description + optionalList },
+      CATALOGUE_V1,
+    );
+    expect(draft.competencies.map((c) => [c.name, c.evidenceExpected, c.levelNeeded, c.type])).toEqual([
+      [
+        'LLM systems in production',
+        'A shipped assistant or RAG system with real users, and their part in it',
+        4,
+        'mandatory',
+      ],
+      ['Retrieval and evaluation', 'Eval sets and retrieval metrics, and how they changed decisions', 4, 'mandatory'],
+    ]);
+    expect(draft.leftOutNonSkill).toBe(true);
+    // Discarded before the weights are scaled: the kept 25 and 20 share 100, not 25, 20 and 40.
+    expect(draft.competencies.map((c) => c.weightPercent)).toEqual([55, 45]);
+    // The task, the prompt and the count only: never the name or the quote (AGENTS.md 1.2).
+    expect(warn).toHaveBeenCalledWith(
+      {
+        'credalent.ai.task': 'jobs.draftCompetencies',
+        'credalent.ai.template_version': promptVersion,
+        'credalent.ai.proxies_dropped': 1,
+      },
+      'ai proxy dropped',
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/product company/i);
+    warn.mockRestore();
   });
 });

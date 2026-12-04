@@ -13,14 +13,21 @@ import { statusUseCases } from './application/status.ts';
 import { syntheticUseCases } from './application/synthetic.ts';
 import { contextUseCases, type ContextPorts, type JobGrants } from './application/context.ts';
 import { workspacesUseCases } from './application/workspaces.ts';
-import type { AiBudgetConsole, AiTokenBudget, WorkspaceDirectory, WorkspacesContract } from './contracts/index.ts';
-import { grantsCover } from './domain/permissions.ts';
+import {
+  CANDIDATE_SITE_ACTOR,
+  type AiBudgetConsole,
+  type AiTokenBudget,
+  type CandidateSite,
+  type WorkspaceDirectory,
+  type WorkspacesContract,
+} from './contracts/index.ts';
+import { ForbiddenError, grantsCover } from './domain/permissions.ts';
 import { AI_DAILY_TOKEN_BUDGET, WorkspaceError } from './domain/workspace.ts';
 import {
-  activeWorkspaceStore,
   aiTokenUsageStore,
   resolveActiveWorkspace,
   listDirectory,
+  listOwnMemberships,
   readCreator,
   readStatus,
   readSummary,
@@ -46,7 +53,7 @@ export function createWorkspaces(db: Db, audit: AuditContract, now: () => Date =
     active: {
       // Its own transaction: the user setting it makes must never reach a workspace-scoped one.
       resolve: (userId) => db.transaction((tx) => resolveActiveWorkspace(tx, userId)),
-      set: (userId, workspaceId) => db.transaction((tx) => activeWorkspaceStore(tx).set(userId, workspaceId)),
+      memberships: (userId) => db.transaction((tx) => listOwnMemberships(tx, userId)),
     },
   });
   const clients = clientsUseCases({ storeFor, newId, authorize: context.authorize });
@@ -67,6 +74,24 @@ export function createWorkspaces(db: Db, audit: AuditContract, now: () => Date =
     ...settingsUseCases({ storeFor, authorize: context.authorize }),
     ...brandingUseCases({ storeFor, authorize: context.authorize }),
     ...statusUseCases({ inWorkspace }),
+  };
+}
+
+/** The candidate site's context (AIV-P3-008): the workspace's scoped transaction, the workspace's status, no member. */
+export function createCandidateSite(db: Db, audit: AuditContract): CandidateSite {
+  return {
+    inWorkspace: (workspaceId, work) =>
+      withWorkspace(db, workspaceId, async (tx) => {
+        const store = workspaceStore(tx, audit);
+        const workspace = await store.findWorkspace(workspaceId);
+        if (!workspace) throw new ForbiddenError();
+        // Every job of the workspace, as a recruiter sees them: the apply form has already checked the job is published.
+        await store.setJobScope('all', []);
+        return work(
+          { userId: CANDIDATE_SITE_ACTOR, workspaceId, role: 'recruiter', status: workspace.status, tx },
+          { synthetic: workspace.synthetic },
+        );
+      }),
   };
 }
 

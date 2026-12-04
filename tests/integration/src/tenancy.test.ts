@@ -36,6 +36,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const GLOBAL_TABLES: Record<string, string> = {
   'identity.user': 'A person signs in before choosing a workspace, and one user belongs to many (ADR-009).',
   'identity.sign_in_method': 'Belongs to identity.user: read at sign-in, before any workspace is open (ADR-009).',
+  'identity.oauth_grant':
+    "Belongs to identity.user: an MCP client's grant is the person's own, made before any workspace is chosen; each MCP call is checked against a workspace (AIV-P1-224, AIV-P1-226).",
+  'identity.oauth_refresh_token':
+    'Belongs to identity.oauth_grant: hashes of its refresh tokens, deleted with it; no workspace data (AIV-P1-225).',
+  'identity.oauth_client':
+    'A dynamically registered MCP client: an opaque id and allowlisted host callbacks, no person or workspace (AIV-P1-225).',
   'workspaces.active_workspace':
     'Keyed on the user and read before any workspace is open; two opaque ids, membership re-checked per request.',
   'workspaces.directory':
@@ -65,6 +71,11 @@ const PUBLIC_READ: Record<string, { name: string; qual: string }> = {
   'evidence.portal_token': {
     name: 'portal_token_public_read',
     qual: "((CURRENT_USER = 'aivera_public'::name) AND (token_hash = NULLIF(current_setting('app.portal_token_hash'::text, true), ''::text)))",
+  },
+  // The client shortlist link's lookup by hash (AIV-P2-013, column grants in decisions grants.sql): only that row.
+  'decisions.pack_share': {
+    name: 'pack_share_public_read',
+    qual: "((CURRENT_USER = 'aivera_public'::name) AND (token_hash = NULLIF(current_setting('app.pack_share_token_hash'::text, true), ''::text)))",
   },
 };
 /**
@@ -127,6 +138,7 @@ const ACCOUNT_TABLES: Record<string, string> = {
   'candidate_accounts.profile': 'account_id',
   'candidate_accounts.consent': 'account_id',
   'candidate_accounts.workspace_link': 'account_id',
+  'candidate_accounts.outbox': 'candidate_account_id',
 };
 const isAccountTable = (table: string) => table.startsWith(`${ACCOUNT_SCHEMA}.`);
 
@@ -405,11 +417,19 @@ async function seed(
     const approved = await createApprovedRubricReads().approvedRubric(ctx.tx, workspaceId, job.id);
     const { interviewId } = await interviews.createInterview(ctx, {
       applicationId,
-      round: 'structured_screen',
+      round: 1,
       interviewerUserId: creator,
       scheduledAt: NOW,
       competencyIds: approved?.competencies.map((c) => c.id) ?? [],
     });
+    // The workspace's default interview rounds (interviews.round_plans, AIV-P2-095).
+    await interviews.saveRoundPlan(ctx, null, [
+      { name: 'Screen', format: 'phone', competencyIds: null },
+      { name: null, format: 'video_call', competencyIds: null },
+    ]);
+    // Its guide, written as the worker's guide job stores it (interviews.guides, AIV-P2-003).
+    await ctx.tx.execute(sql`insert into interviews.guides (interview_id, workspace_id, status, gaps, created_at)
+      values (${interviewId}, ${workspaceId}, 'no_gaps', '[]'::jsonb, now())`);
     // Its interviewer's scorecard draft (interviews.scorecard_drafts, AIV-P2-004).
     await interviews.saveScorecardDraft(ctx, interviewId, { competencies: [], recommendation: null });
     // A pasted meeting summary with one proposal, and its handled analysis message (interviews.meeting_summaries,
@@ -423,6 +443,21 @@ async function seed(
       values (${summaryId}, gen_random_uuid(), ${workspaceId}, 'not_mentioned', 'proposed')`);
     await ctx.tx.execute(sql`insert into interviews.inbox (consumer, message_id, workspace_id, handled_at)
       values ('interviews.summary.analyse', gen_random_uuid(), ${workspaceId}, now())`);
+    // The candidate's consent to transcription and a transcript kept by speaker (interviews.candidate_consents,
+    // .transcripts and .transcript_lines, AIV-P2-099), the consent as AIV-P1-200 writes it, the rest through the module.
+    await ctx.tx.execute(sql`insert into interviews.candidate_consents
+      (id, workspace_id, interview_id, transcription, challenges, extra_time, wording_version, answered_at)
+      values (gen_random_uuid(), ${workspaceId}, ${interviewId}, true, false, false, 'interview-consent@1', ${new Date(NOW.getTime() - 86_400_000).toISOString()})`);
+    await interviews.storeTranscript(ctx, interviewId, [
+      { role: 'candidate', startMs: 0, endMs: 1000, text: 'Synthetic line.' },
+    ]);
+    // A team note on the person for a job (candidates.note, AIV-P1-208), written as the module stores it.
+    await ctx.tx
+      .execute(sql`insert into candidates.note (id, workspace_id, candidate_id, job_id, author_user_id, body, created_at)
+      values (gen_random_uuid(), ${workspaceId}, ${personId}, gen_random_uuid(), ${creator}, 'Synthetic note.', now())`);
+    // The person's request to delete their data through the signed link (candidates.deletion_request, AIV-P2-090).
+    await ctx.tx.execute(sql`insert into candidates.deletion_request (id, workspace_id, candidate_id, requested_at)
+      values (gen_random_uuid(), ${workspaceId}, ${personId}, now())`);
     // The same person arriving again under another address, merged by a recruiter (candidates.merge, AIV-P1-018).
     const duplicate = await candidates.findOrCreatePerson(ctx, {
       displayName: person,
@@ -458,11 +493,21 @@ async function seed(
     // An evidence request on that claim, sent, so its item and hashed portal token exist (evidence.request*, AIV-P1-037).
     const draft = await evidence.createDraftRequest(ctx, { candidateId: personId, jobId: job.id });
     // This suite checks tenancy of the rows only; the email itself: evidence-requests.test.ts.
-    await evidence.sendRequest(ctx, draft.id, { message: 'Hi, a link please.', followUp: true }, async () => undefined);
+    await evidence.sendRequest(ctx, draft.id, { message: 'Hi, a link please.', followUp: true }, async () => ({
+      messageId: crypto.randomUUID(),
+    }));
     // The candidate's answer on the upload portal (evidence.request_answer, AIV-P1-041).
     await ctx.tx.execute(
       sql`insert into evidence.request_answer (workspace_id, request_id, competency_id, interview, updated_at)
           values (${ctx.workspaceId}, ${draft.id}, ${competencyId}, true, ${NOW.toISOString()})`,
+    );
+    // A source made from that answer (evidence.portal_submission, AIV-P1-042).
+    const [sourceRow] = await ctx.tx.execute<{ source_id: string }>(
+      sql`select source_id from evidence.item where id = ${itemIds[0] ?? ''}`,
+    );
+    await ctx.tx.execute(
+      sql`insert into evidence.portal_submission (workspace_id, request_id, source_id, candidate_id, competency_id)
+          values (${ctx.workspaceId}, ${draft.id}, ${sourceRow?.source_id ?? ''}, ${personId}, ${competencyId})`,
     );
     // An assessment result (assessment.result, AIV-P1-030) and its cached explanation (assessment.explanation, AIV-P1-033).
     const scored = await assessment.assessCandidate(ctx, {
@@ -482,6 +527,25 @@ async function seed(
     await ctx.tx.execute(
       sql`insert into assessment.suggested_questions (result_id, workspace_id, prompt_version, gaps, created_at)
           values (${scored.id}, ${ctx.workspaceId}, 'assessment.suggestQuestions@2', '[]'::jsonb, ${NOW.toISOString()})`,
+    );
+    // That result's first pass (assessment.first_pass, AIV-P1-020).
+    await ctx.tx.execute(
+      sql`insert into assessment.first_pass (result_id, workspace_id, backed, must_haves, next_step, created_at)
+          values (${scored.id}, ${ctx.workspaceId}, 0, '[]'::jsonb, 'request_evidence', ${NOW.toISOString()})`,
+    );
+    // A member's verdict on that result's rank line (assessment.ai_feedback, AIV-P1-126).
+    await ctx.tx.execute(
+      sql`insert into assessment.ai_feedback (id, workspace_id, job_id, subject_kind, subject_id, verdict, actor_id,
+            created_at, updated_at)
+          values (${crypto.randomUUID()}, ${ctx.workspaceId}, ${job.id}, 'ranking', ${scored.id}, 'helpful', ${ctx.userId},
+            ${NOW.toISOString()}, ${NOW.toISOString()})`,
+    );
+    // A scorecard's rating against that result (assessment.interview_outcome, AIV-P1-127).
+    await ctx.tx.execute(
+      sql`insert into assessment.interview_outcome (workspace_id, job_id, scorecard_id, prior_snapshot_id, competency_id,
+            rating, prior_strength, outcome, created_at)
+          values (${ctx.workspaceId}, ${job.id}, ${crypto.randomUUID()}, ${scored.id}, ${competencyId}, 'clearly_shown',
+            'supporting', 'confirmed', ${NOW.toISOString()})`,
     );
     // An applied interview change on that result (assessment.interview_change, AIV-P1-117).
     await ctx.tx.execute(
@@ -511,6 +575,26 @@ async function seed(
     );
     await ctx.tx.execute(sql`insert into decisions.inbox (consumer, message_id, workspace_id, handled_at)
       values ('decisions.pack.summarise', gen_random_uuid(), ${ctx.workspaceId}, now())`);
+    // A recorded hire on that decision (decisions.hire, AIV-P2-032), written as recordHire does.
+    await ctx.tx.execute(
+      sql`insert into decisions.hire (workspace_id, pack_id, candidate_id, job_id, recorded_by, recorded_at, note)
+          values (${ctx.workspaceId}, ${packId}, ${personId}, ${job.id}, ${creator}, ${NOW.toISOString()}, 'Synthetic')`,
+    );
+    // The insights read models and a baseline (insights.*, AIV-P2-024), written as the consumers store them.
+    await ctx.tx.execute(sql`insert into insights.interview (workspace_id, interview_id, job_id, completed_at)
+      values (${ctx.workspaceId}, gen_random_uuid(), ${job.id}, ${NOW.toISOString()})`);
+    await ctx.tx.execute(sql`insert into insights.hire (workspace_id, application_id, job_id, completed_at)
+      values (${ctx.workspaceId}, gen_random_uuid(), ${job.id}, ${NOW.toISOString()})`);
+    await ctx.tx.execute(sql`insert into insights.pack (workspace_id, pack_id, job_id, ready_at)
+      values (${ctx.workspaceId}, ${packId}, ${job.id}, ${NOW.toISOString()})`);
+    await ctx.tx.execute(sql`insert into insights.shortlist_decision
+      (workspace_id, pack_id, candidate_id, job_id, accepted, decided_at)
+      values (${ctx.workspaceId}, ${packId}, ${personId}, ${job.id}, false, ${NOW.toISOString()})`);
+    await ctx.tx.execute(sql`insert into insights.workspace_baseline
+      (workspace_id, metric, value, source, entered_by, entered_at)
+      values (${ctx.workspaceId}, 'interviews_per_completed_hire', 18, 'Synthetic', ${creator}, ${NOW.toISOString()})`);
+    await ctx.tx.execute(sql`insert into insights.inbox (consumer, message_id, workspace_id, handled_at)
+      values ('insights.interview.scheduled', gen_random_uuid(), ${ctx.workspaceId}, now())`);
     // The recruiter's note and what they know about the member (decisions.pack_note, .member_facts, AIV-P1-174).
     await decisions.setPackNote(ctx, packId, 'Synthetic note.');
     await decisions.setMemberFacts(ctx, packId, personId, {
@@ -520,6 +604,22 @@ async function seed(
       languages: [],
       availability: null,
     });
+    // The pack shared with a client by link (decisions.pack_share, AIV-P2-013).
+    const [link] = (
+      await decisions.sharePack(ctx, {
+        packId,
+        recipients: [
+          { name: 'CPO, Payments', email: 'cpo.payments@example.com', view: { members: [{ candidateId: personId }] } },
+        ],
+      })
+    ).links;
+    if (!link) throw new Error('No link was made');
+    const { shareId } = link;
+    // The client's choice through that link (decisions.client_response, AIV-P2-014), as respond writes it.
+    await ctx.tx.execute(
+      sql`insert into decisions.client_response (workspace_id, share_id, candidate_id, choice)
+          values (${ctx.workspaceId}, ${shareId}, ${personId}, 'interview')`,
+    );
     // The same write-up from a second candidate id (opaque here), so a flag is raised (evidence.duplicate_flag, AIV-P1-071).
     for (const candidateId of [personId, crypto.randomUUID()])
       await evidence.recordEvidence(ctx, {
@@ -587,6 +687,12 @@ async function seed(
         'saga-maintainer-credalent-example', false)`);
     await ctx.tx.execute(sql`insert into evidence.inbox (consumer, message_id, workspace_id, handled_at)
       values ('evidence.repository.read', ${crypto.randomUUID()}, ${workspaceId}, now())`);
+    // An assistant turn and a proposal (assistant.turn, .proposal, AIV-P2-028, AIV-P2-030).
+    await ctx.tx.execute(sql`insert into assistant.turn (id, workspace_id, user_id, page, question, answer, created_at)
+      values (${crypto.randomUUID()}, ${workspaceId}, ${crypto.randomUUID()}, 'desk', 'Synthetic question?',
+        '{"status":"unanswered"}'::jsonb, now())`);
+    await ctx.tx.execute(sql`insert into assistant.proposal (id, workspace_id, user_id, action, created_at, expires_at)
+      values (${crypto.randomUUID()}, ${workspaceId}, ${crypto.randomUUID()}, '{}'::jsonb, now(), now() + interval '15 minutes')`);
     // A handled jobs message (jobs.inbox, AIV-P2-048).
     await ctx.tx.execute(sql`insert into jobs.inbox (consumer, message_id, workspace_id, handled_at)
       values ('jobs.catalogue.eval', ${crypto.randomUUID()}, ${workspaceId}, now())`);
@@ -621,9 +727,13 @@ async function seed(
       synthetic: true,
     });
     // A GitHub profile a CV links, waiting to be expanded (evidence.profile_expansion, AIV-P1-112).
+    const expansionId = crypto.randomUUID();
     await ctx.tx
       .execute(sql`insert into evidence.profile_expansion (workspace_id, id, candidate_id, login, synthetic, status)
-      values (${workspaceId}, ${crypto.randomUUID()}, ${personId}, 'maria-credalent-example', true, 'pending')`);
+      values (${workspaceId}, ${expansionId}, ${personId}, 'maria-credalent-example', true, 'pending')`);
+    // That profile asked for on the request, with an answer (evidence.request_profile_item, AIV-P1-210).
+    await ctx.tx.execute(sql`insert into evidence.request_profile_item (workspace_id, request_id, expansion_id, link)
+      values (${workspaceId}, ${draft.id}, ${expansionId}, 'https://code.credalent.example/maria/rag-eval')`);
     // An evidence request email (notifications.message and .outbox, AIV-P0-017) and a handled message (.inbox).
     const { messageId } = await createNotifications({
       encryptionKey: randomBytes(32).toString('base64'),
@@ -783,9 +893,9 @@ describe('Scenario: A new table without RLS fails the build', () => {
 
   it('a table with neither workspace_id nor an allowlist entry is named', async () => {
     const probe = admin.transaction(async (tx) => {
-      await tx.execute(sql`create table candidates.note (id uuid primary key)`);
-      expect((await isolationViolations(tx)).filter((v) => v.startsWith('candidates.note:'))).toEqual([
-        'candidates.note: no workspace_id column (add one, or list it in GLOBAL_TABLES with the reason)',
+      await tx.execute(sql`create table candidates.probe (id uuid primary key)`);
+      expect((await isolationViolations(tx)).filter((v) => v.startsWith('candidates.probe:'))).toEqual([
+        'candidates.probe: no workspace_id column (add one, or list it in GLOBAL_TABLES with the reason)',
       ]);
       throw new Rollback();
     });
@@ -854,8 +964,9 @@ describe("Scenario: The app role cannot read or write another workspace's rows, 
       ).toEqual([w1.workspaceId]);
 
       // Either RLS hides the rows (0 updated) or the role has no UPDATE at all (audit.entry is append-only; the app
-      // cannot mark an outbox event, AIV-P0-014; an assessment result is history, AIV-P1-030; of a decision pack the
-      // app may update only the status column, and never a member's snapshot or a recorded decision, AIV-P2-009).
+      // cannot mark an outbox event, AIV-P0-014; an assessment result is history, AIV-P1-030, a first pass is written once, AIV-P1-020; of a decision pack the
+      // app may update only the status column, and never a member's snapshot or a recorded decision, AIV-P2-009; an
+      // assistant turn is written once and a proposal may only be marked used, AIV-P2-028).
       const updated = await as(w1Modules, ALEX, w1.workspaceId, ({ tx }) =>
         tx.execute(sql`update ${from} set ${key} = ${key} where ${key} = ${w2.workspaceId}`),
       ).then(
@@ -866,7 +977,10 @@ describe("Scenario: The app role cannot read or write another workspace's rows, 
         name === 'audit.entry' ||
         name === 'assessment.result' ||
         name === 'assessment.interview_change' ||
+        name === 'assessment.first_pass' ||
+        name === 'interviews.candidate_consents' ||
         name.startsWith('decisions.') ||
+        name.startsWith('assistant.') ||
         name.endsWith('.outbox');
       expect(noUpdate ? [0, '42501'] : [0], name).toContain(updated);
     }

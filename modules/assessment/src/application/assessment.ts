@@ -1,11 +1,14 @@
 import type { Tx } from '@credalent/db';
-import type { EvidenceItemView } from '@credalent/evidence';
+import type { EvidenceItemView, Strength } from '@credalent/evidence';
 import { ForbiddenError, type Action, type JobResource, type WorkspaceContext } from '@credalent/workspaces';
 import { assess, type Assessment, type Confidence, type EvidenceLink, type RubricInput } from '../domain/assess.ts';
+import { claimsBand, type ClaimsBand } from '../domain/claimsBand.ts';
 import { citedLead, type CitedLead } from '../domain/explain.ts';
+import { cellStrength } from '../domain/matrix.ts';
 import { scoreHistory, type HistoryStep, type ScoreEntry } from '../domain/history.ts';
 import { selectGaps } from '../domain/questions.ts';
-import { withInterviewChanges, type InterviewChange } from '../domain/scoreChange.ts';
+import type { Outcome } from '../domain/outcome.ts';
+import { withInterviewChanges, type InterviewChange, type Rating } from '../domain/scoreChange.ts';
 import type { InterviewChangeRow } from './scoreChange.ts';
 
 export type StoredAssessment = Assessment & {
@@ -25,6 +28,8 @@ export type AssessmentStore = {
   /** The candidate's applied interview changes for the job, oldest first (AIV-P1-117). */
   interviewChanges(workspaceId: string, candidateId: string, jobId: string): Promise<InterviewChange[]>;
   insertInterviewChanges(rows: InterviewChangeRow[]): Promise<void>;
+  /** A scorecard's ratings against the snapshot before it (AIV-P1-127), one row per scorecard and competency. */
+  insertOutcomes(rows: InterviewOutcomeRow[]): Promise<void>;
   /** What an apply with this idempotency key stored in the workspace, for whichever candidate, or null. */
   applied(
     workspaceId: string,
@@ -59,12 +64,28 @@ export type RankingRow = {
   gaps: string[];
   /** What the row's one-line reason cites (`citedLead`, AIV-P1-165 §9); null when the result cites nothing. */
   cited: CitedLead | null;
+  /**
+   * With a backed score of 0, the tied band of the "up to" score the row is listed in (AIV-P1-244); null when the backed
+   * score is above 0. `rank` stays positional; the page shows the band's first position for every row in it.
+   */
+  band: ClaimsBand | null;
   assessedAt: Date;
 };
 
 /** A job's ranking: nothing until a rubric version is approved (never ranked from a draft). */
 export type JobRanking =
   { status: 'awaiting_rubric' } | { status: 'ranked'; rubricVersionId: string; rows: RankingRow[] };
+
+/** One ranked candidate's strength word per competency of their result (`cellStrength`), in the result's order. */
+export type EvidenceRow = {
+  candidateId: string;
+  rank: number;
+  cells: { competencyId: string; strength: Strength | null }[];
+};
+
+/** A job's evidence by competency (AIV-P1-105): the ranking's rows, in its order, on the approved rubric version. */
+export type JobEvidence =
+  { status: 'awaiting_rubric' } | { status: 'ranked'; rubricVersionId: string; rows: EvidenceRow[] };
 
 /** Who assesses: a member (`userId`) or, on the worker, the system (`null`). */
 export type Scope = { tx: Tx; workspaceId: string; userId: string | null };
@@ -79,10 +100,15 @@ export type ScoreSummary = Record<string, string | number | null>;
  * shortcut: a duplicate merge is audited as `evidence` (its mapping run): the merge reaches the assessment only through
  * EvidenceRecorded.v1 → EvidenceMappingRequested.v1 → EvidenceMapped.v1, none of which says why; carry a `cause` on
  * those three events (a v2 of each) to name `merge` here if the score history must tell a merge apart.
+ * `note` replaces the entry's default reason: a repository re-read for a newer skill classifier (AIV-P1-182), which
+ * those events carry as `classifierVersion`.
  */
-export type ScoreCause = { cause: 'evidence' | 'contradiction' | 'rubric'; causeId: string };
+export type ScoreCause = { cause: 'evidence' | 'contradiction' | 'rubric'; causeId: string; note?: string };
 
-/** `note` is a person's reason (an interview-based change); without one the entry says it was assessed from the evidence. */
+/**
+ * `note` is a person's reason (an interview-based change) or the system's (a repository re-read, AIV-P1-182); without
+ * one the entry says it was assessed from the evidence.
+ */
 export type ScoreChange = { candidateId: string; before: ScoreSummary | null; after: ScoreSummary; note?: string };
 
 /** Scores, confidence, the rubric version and each competency's proven level (`proven:<competency id>`). */
@@ -96,6 +122,19 @@ export function summarise(a: Assessment): ScoreSummary {
     ...Object.fromEntries(a.competencies.map((c) => [`proven:${c.competencyId}`, c.proven.level])),
   };
 }
+
+/** A submitted scorecard's rating of one competency against the prior snapshot (`assessment.interview_outcome`). */
+export type InterviewOutcomeRow = {
+  workspaceId: string;
+  jobId: string;
+  scorecardId: string;
+  priorSnapshotId: string;
+  competencyId: string;
+  rating: Rating;
+  priorStrength: Strength | null;
+  outcome: Outcome | null;
+  createdAt: Date;
+};
 
 export type Ports = {
   storeFor(tx: Tx): AssessmentStore;
@@ -124,6 +163,16 @@ export type Ports = {
    * the ranking with their application. Without it every candidate with a result is ranked.
    */
   applicants?: (tx: Tx, workspaceId: string, jobId: string) => Promise<string[]>;
+  /**
+   * The ranked candidates' evidence for the job in one read (evidence's `readJobEvidenceAsSystem`), for the evidence by
+   * competency (AIV-P1-105). Without it that read throws.
+   */
+  jobEvidence?: (
+    tx: Tx,
+    workspaceId: string,
+    candidateIds: readonly string[],
+    jobId: string,
+  ) => Promise<EvidenceItemView[]>;
   newId(): string;
   now(): Date;
 };
@@ -181,11 +230,14 @@ export const pickAssessment = (s: StoredAssessment): Assessment => ({
 /**
  * Assesses the candidate and stores the result when it differs from the latest one; every stored result is audited.
  * Authorises nothing: `assessCandidate` checks the member first, and the worker acts for the envelope's workspace.
+ * `beforeAudit` writes what belongs to the result (the worker's first pass, AIV-P1-020) before its audit entry, which
+ * stays the last write (AGENTS.md 3.6); it also runs on an unchanged result, which writes no audit entry.
  */
 export async function recordAssessment(
   { storeFor, auditScoreChange, newId, now }: Pick<Ports, 'storeFor' | 'auditScoreChange' | 'newId' | 'now'>,
   scope: Scope,
   input: AssessCandidateInput,
+  beforeAudit?: (stored: StoredAssessment) => Promise<void>,
 ): Promise<{ stored: StoredAssessment; changed: boolean }> {
   const store = storeFor(scope.tx);
   // Taken again, harmlessly, after the worker's lock before its evidence read (assessForJob).
@@ -205,7 +257,10 @@ export async function recordAssessment(
     ),
   );
   const previous = await store.latest(scope.workspaceId, input.candidateId, input.jobId);
-  if (previous && sameResult(pickAssessment(previous), next)) return { stored: previous, changed: false };
+  if (previous && sameResult(pickAssessment(previous), next)) {
+    await beforeAudit?.(previous);
+    return { stored: previous, changed: false };
+  }
   const row: StoredAssessment = {
     ...next,
     id: newId(),
@@ -215,23 +270,32 @@ export async function recordAssessment(
     assessedAt: now(),
   };
   await store.insert(row);
+  await beforeAudit?.(row);
   // Every stored result is a score change (a level, a citation, the rubric version), so every one is audited.
   await auditScoreChange(scope, {
     candidateId: input.candidateId,
     // The stored result ids tell entries apart when only the citations changed.
     before: previous && { resultId: previous.id, ...summarise(pickAssessment(previous)) },
-    after: { resultId: row.id, ...summarise(next), ...input.cause },
+    after: {
+      resultId: row.id,
+      ...summarise(next),
+      ...(input.cause && { cause: input.cause.cause, causeId: input.cause.causeId }),
+    },
+    ...(input.cause?.note && { note: input.cause.note }),
   });
   return { stored: row, changed: true };
 }
 
 /**
  * The job's ranking from its results (oldest first): each candidate's latest on `versionId`, by backed score, then
- * upper bound, then who was assessed first for the job. A candidate with no result on `versionId` is not ranked yet.
+ * upper bound, then who was assessed first for the job. Candidates with a backed score of 0 come after, by tied band of
+ * the upper bound (`claimsBand`, AIV-P1-244), then who was assessed first: an exact order between them claims more than
+ * a second reading of the CV repeats. A candidate with no result on `versionId` is not ranked yet.
  */
 export function rank(results: readonly StoredAssessment[], versionId: string): RankingRow[] {
   // shortcut: "earliest application" is read as the candidate's first assessment for the job, because intake's
-  // application dates are not this module's; take them through a port if the pilot shows the two orders differ.
+  // application dates are not this module's; this also orders the claims-only bands. Take them through a port if the
+  // pilot shows the two orders differ.
   const first = new Map<string, number>();
   const latest = new Map<string, StoredAssessment>();
   for (const r of results) {
@@ -239,11 +303,15 @@ export function rank(results: readonly StoredAssessment[], versionId: string): R
     if (r.rubricVersionId === versionId) latest.set(r.candidateId, r);
   }
   const firstOf = (r: StoredAssessment) => first.get(r.candidateId) ?? 0;
+  const bandOf = (r: StoredAssessment) => (r.backedScore > 0 ? null : claimsBand(r.upperBound, r.competencyCount));
+  // SAFETY: the backed score orders first, so a claim never lifts anyone above backed work (AGENTS.md 1.6).
+  const byBound = (a: StoredAssessment, b: StoredAssessment) =>
+    a.backedScore > 0 ? b.upperBound - a.upperBound : (bandOf(b)?.from ?? 0) - (bandOf(a)?.from ?? 0);
   return [...latest.values()]
     .toSorted(
       (a, b) =>
         b.backedScore - a.backedScore ||
-        b.upperBound - a.upperBound ||
+        byBound(a, b) ||
         firstOf(a) - firstOf(b) ||
         a.candidateId.localeCompare(b.candidateId),
     )
@@ -258,6 +326,7 @@ export function rank(results: readonly StoredAssessment[], versionId: string): R
       missingCritical: r.missingCritical,
       gaps: selectGaps(r).map((gap) => gap.competencyId),
       cited: citedLead(r),
+      band: bandOf(r),
       assessedAt: r.assessedAt,
     }));
 }
@@ -266,6 +335,23 @@ export function assessmentUseCases(ports: Ports) {
   const { storeFor, authorize, rankingJob, candidateJob, applicants, scoreChanges } = ports;
   const currentApplicants = async (ctx: WorkspaceContext, jobId: string) =>
     applicants && new Set(await applicants(ctx.tx, ctx.workspaceId, jobId));
+  /**
+   * The job's results of its current applicants, every version, once `action` is authorised on it; null until a rubric
+   * version is approved. A job outside the context's job scope is hidden by the jobs module: refused, so nothing says
+   * it exists.
+   */
+  const rankedResults = async (ctx: WorkspaceContext, jobId: string, action: Action) => {
+    const job = await rankingJob(ctx, jobId);
+    if (!job) throw new ForbiddenError();
+    await authorize(ctx, action, job.resource);
+    if (!job.approvedVersionId) return null;
+    const results = await storeFor(ctx.tx).listForJob(ctx.workspaceId, jobId);
+    const current = await currentApplicants(ctx, jobId);
+    return {
+      versionId: job.approvedVersionId,
+      results: current ? results.filter((r) => current.has(r.candidateId)) : results,
+    };
+  };
   return {
     /**
      * Assesses the candidate and stores the result when it differs from the latest one; every stored result is
@@ -304,15 +390,43 @@ export function assessmentUseCases(ports: Ports) {
 
     // shortcut: no paging; a pilot job has tens of applicants. Page with the ranked table once a job passes a few hundred.
     async listRanking(ctx: WorkspaceContext, jobId: string): Promise<JobRanking> {
-      const job = await rankingJob(ctx, jobId);
-      // A job outside the context's job scope is hidden by the jobs module: refused, so nothing says it exists.
-      if (!job) throw new ForbiddenError();
-      await authorize(ctx, 'candidate.view', job.resource);
-      if (!job.approvedVersionId) return { status: 'awaiting_rubric' };
-      const results = await storeFor(ctx.tx).listForJob(ctx.workspaceId, jobId);
-      const current = await currentApplicants(ctx, jobId);
-      const ranked = current ? results.filter((r) => current.has(r.candidateId)) : results;
-      return { status: 'ranked', rubricVersionId: job.approvedVersionId, rows: rank(ranked, job.approvedVersionId) };
+      const ranked = await rankedResults(ctx, jobId, 'candidate.view');
+      if (!ranked) return { status: 'awaiting_rubric' };
+      return { status: 'ranked', rubricVersionId: ranked.versionId, rows: rank(ranked.results, ranked.versionId) };
+    },
+
+    // shortcut: no paging, as listRanking; one evidence read for every ranked candidate. Page both together.
+    async evidenceByCompetency(ctx: WorkspaceContext, jobId: string): Promise<JobEvidence> {
+      // SAFETY: `evidence.matrix` refuses interviewers, who may read only the candidates they interview (AGENTS.md 1.3).
+      const ranked = await rankedResults(ctx, jobId, 'evidence.matrix');
+      if (!ranked) return { status: 'awaiting_rubric' };
+      if (!ports.jobEvidence) throw new Error('The evidence by competency is not wired in this app');
+      const rows = rank(ranked.results, ranked.versionId);
+      const latest = new Map(
+        ranked.results.filter((r) => r.rubricVersionId === ranked.versionId).map((r) => [r.candidateId, r]),
+      );
+      const evidence = await ports.jobEvidence(
+        ctx.tx,
+        ctx.workspaceId,
+        rows.map((r) => r.candidateId),
+        jobId,
+      );
+      return {
+        status: 'ranked',
+        rubricVersionId: ranked.versionId,
+        rows: rows.map(({ candidateId, rank: position }) => {
+          // Each candidate's own items only: `toLinks` keeps another candidate's out of a score the same way.
+          const items = new Map(evidence.filter((i) => i.candidateId === candidateId).map((i) => [i.id, i]));
+          return {
+            candidateId,
+            rank: position,
+            cells: (latest.get(candidateId)?.competencies ?? []).map((c) => ({
+              competencyId: c.competencyId,
+              strength: cellStrength(c, items),
+            })),
+          };
+        }),
+      };
     },
 
     /** The demo seed's reset (AIV-P2-089): admins; refuses, deleting nothing, a workspace not flagged synthetic. */

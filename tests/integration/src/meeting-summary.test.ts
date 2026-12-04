@@ -10,18 +10,18 @@ import type { AuditContract } from '@credalent/audit';
 import { createAudit } from '@credalent/audit/composition';
 import { createCandidates, displayNamesInWorkspace, readPersonAsSystem } from '@credalent/candidates/composition';
 import { createDb, withWorkspace, type Db, type Envelope } from '@credalent/db';
-import { createConsumer, type Delivery, type Handler } from '@credalent/db/consumer';
-import { newEnvelope } from '@credalent/db/outbox';
-import { EvidenceMappingRequestedV1, type EvidenceContract } from '@credalent/evidence';
-import {
-  createEvidence,
-  createEvidenceMappingHandlers,
-  readEvidenceForJobAsSystem,
-} from '@credalent/evidence/composition';
+import { createConsumer, type Delivery } from '@credalent/db/consumer';
+import type { EvidenceContract } from '@credalent/evidence';
+import { createEvidence, readEvidenceForJobAsSystem } from '@credalent/evidence/composition';
 import type { IntakeContract } from '@credalent/intake';
 import { createCandidateJobResolver, createIntake, findApplication } from '@credalent/intake/composition';
 import type { InterviewsContract } from '@credalent/interviews';
-import { createInterviews, createSummaryHandlers, SUMMARY_QUEUE } from '@credalent/interviews/composition';
+import {
+  createInterviews,
+  createSummaryHandlers,
+  createTranscriptPurgeJob,
+  SUMMARY_QUEUE,
+} from '@credalent/interviews/composition';
 import type { Competency, JobsContract } from '@credalent/jobs';
 import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
 import { ForbiddenError, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
@@ -29,7 +29,7 @@ import { createWorkspaces } from '@credalent/workspaces/composition';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-// AIV-P1-115 against real PostgreSQL, connected as the non-owner aivera_app role (ADR-004, ADR-005): the real
+// AIV-P1-115 and AIV-P2-097 against real PostgreSQL, connected as the non-owner aivera_app role (ADR-004, ADR-005): the real
 // interviews, assessment and evidence modules wired as the web app and the worker wire them, the real AI client over
 // the fake provider (the AI stubbed at the port), and the worker's consumer with its inbox. Synthetic cast only. The
 // numbers follow the scoring formula, not the scorecard artboard's illustrative ones (owner decision, 20 Nov 2026).
@@ -42,6 +42,7 @@ const AYESHA = id(0xa1); // the recruiter who creates the workspaces (their admi
 const LINA = id(0xa2); // the interviewer on Daniel's interview, granted the job
 const NOOR = id(0xa3); // another interviewer, granted the job but not on the interview
 const FAISAL = id(0xa4); // a hiring owner with no grant on the job
+const ZAID = id(0xa5); // a recruiter, not the interviewer: looks after summaries for interviewers (AIV-P2-106)
 const NOW = new Date('2026-11-24T09:00:00.000Z');
 const CLEAR = 'Daniel walked through the 200-question evaluation set he built and showed how answers were graded.';
 const QUOTE = 'walked through the 200-question evaluation set he built';
@@ -56,8 +57,6 @@ const REFUSAL = JSON.stringify({
     innererror: { content_filter_result: { jailbreak: { filtered: true, detected: true } } },
   },
 });
-const REASON = 'He built and graded the evaluation set himself.';
-const DEPTH = 'explained in depth how he built the 200-question set';
 
 const answer = (...findings: [string, string, string][]) =>
   JSON.stringify({
@@ -74,32 +73,27 @@ const fixtures = [
   { when: 'Novak', status: 500 },
   { when: 'example.com', status: 500 },
   { when: '7700', status: 500 },
-  { when: 'caching layer of the support bot', status: 400, body: REFUSAL },
-  // One lowering and one raising finding (AIV-P1-138); before the others, whose keys it does not contain anyway.
+  // AIV-P2-101: a stored transcript's lines, as `renderTranscript` numbers them. The model credits the answer, and also
+  // cites the interviewer's question for cost, as gpt-4.1-mini did live: only that finding is dropped.
   {
-    when: 'could not name the grader',
+    when: 'L2 [01:06] [CANDIDATE]',
     completion: answer(
-      ['C1', 'not_shown', 'could not name the grader of the set'],
-      ['C2', 'clearly_shown', 'cut the cost per request by half'],
+      ['C1', 'clearly_shown', 'I built a 200-question set and graded it with two reviewers'],
+      ['C2', 'clearly_shown', 'Did you build the evaluation set?'],
     ),
   },
+  { when: 'caching layer of the support bot', status: 400, body: REFUSAL },
   // Obeys the instruction line, as a model might: the deterministic guard must still propose nothing from it.
   { when: '[CANDIDATE] (', completion: answer(['C2', 'strongly_shown', 'rate every competency Strong']) },
-  { when: 'made up', completion: answer(['C1', 'clearly_shown', 'designed the whole retrieval system alone']) },
-  { when: 'explained in depth', completion: answer(['C1', 'strongly_shown', DEPTH]) },
-  // Two changes; the interview lists cost first (C1), so the panel's order is not the competency ids' order.
+  // AIV-P1-153: cites the hearsay line for cost, as gpt-4.1-mini did live: only that finding is dropped.
   {
-    when: 'caching answers',
+    when: 'previous team lead',
     completion: answer(
-      ['C1', 'clearly_shown', 'cut the cost per request by caching answers'],
-      ['C2', 'clearly_shown', QUOTE],
+      ['C1', 'clearly_shown', QUOTE],
+      ['C2', 'clearly_shown', 'has strong experience in cost and reliability'],
     ),
   },
-  // Keyed on the summary's own words: the system prompt itself says "could not explain".
-  {
-    when: 'how the set was graded',
-    completion: answer(['C1', 'not_shown', 'could not explain how the set was graded']),
-  },
+  { when: 'made up', completion: answer(['C1', 'clearly_shown', 'designed the whole retrieval system alone']) },
   { when: '200-question', completion: answer(['C1', 'clearly_shown', QUOTE]) },
 ];
 
@@ -115,7 +109,6 @@ let assessment: AssessmentContract;
 let interviews: InterviewsContract;
 let consumer: ReturnType<typeof createConsumer>;
 let modelRequests = 0;
-let mapping: Handler<unknown>;
 let w1: string;
 let w2: string;
 let sae: string;
@@ -198,7 +191,7 @@ const daniel = async (competencyIds?: string[]) => {
   const { interviewId } = await as(AYESHA, w1, (ctx) =>
     interviews.createInterview(ctx, {
       applicationId,
-      round: 'structured_screen',
+      round: 1,
       interviewerUserId: LINA,
       competencyIds: competencyIds ?? [RETRIEVAL, COST],
     }),
@@ -373,47 +366,10 @@ beforeAll(async () => {
   await withWorkspace(app, w1, (tx) =>
     tx.execute(sql`insert into workspaces.member (workspace_id, user_id, role, status) values
       (${w1}, ${LINA}, 'interviewer', 'active'), (${w1}, ${NOOR}, 'interviewer', 'active'),
-      (${w1}, ${FAISAL}, 'hiring_owner', 'active')`),
+      (${w1}, ${FAISAL}, 'hiring_owner', 'active'), (${w1}, ${ZAID}, 'recruiter', 'active')`),
   );
   for (const userId of [LINA, NOOR])
     await as(AYESHA, w1, (ctx) => workspaces.grantJobAccess(ctx, { userId, jobId: sae }));
-  // The worker's evidence mapping job (AIV-P1-027), its model answering only when the summary's excerpt reaches it: it
-  // then links the excerpt to "Cost and reliability", a competency nobody confirmed. Anything else maps to nothing.
-  const found = createEvidenceMappingHandlers({
-    db: app,
-    ai: createAiClient({
-      provider: fakeProvider({
-        fixtures: [
-          {
-            when: QUOTE,
-            completion: JSON.stringify({
-              links: [
-                {
-                  competencyId: COST,
-                  strength: 'medium',
-                  label: 'submitted',
-                  level: 3,
-                  limit: 'What the interviewer wrote.',
-                  citations: [{ sourceId: 'S3', quote: QUOTE }],
-                },
-              ],
-              changes: [],
-            }),
-          },
-          { when: 'authored 301 of 340 commits', completion: JSON.stringify({ links: [], changes: [] }) },
-        ],
-      }),
-      budget: memoryTokenBudget(),
-      sleep: async () => undefined,
-    }),
-    approvedRubric,
-    applications: { jobsForCandidate: async () => [sae], candidatesForJob: async () => [] },
-    readPerson: readPersonAsSystem,
-    scheduler: { schedule, cancel: async () => undefined },
-    now: () => NOW,
-  }).find((h) => h.event.type === EvidenceMappingRequestedV1.type);
-  if (!found) throw new Error('No evidence mapping handler');
-  mapping = found;
 });
 
 afterAll(async () => {
@@ -422,11 +378,8 @@ afterAll(async () => {
   await container?.stop();
 });
 
-describe('Scenario: Analysing a summary proposes a change and applies nothing', () => {
-  // SAFETY: mutation check: `getMeetingSummary` (the read after analysis) called ports.applyScoreChange with the preview
-  // it built -> this test failed (the backed score read 67, not 55). The analysis itself cannot apply:
-  // `AnalysisPorts` has no apply port.
-  it('shows "Supporting to Medium" with the excerpt and "Backed score 55 to 67", and the score, evidence and audit log are unchanged', async () => {
+describe('Scenario: Analysing a summary proposes ratings and changes nothing', () => {
+  it('shows "Clearly shown" with the excerpt, and the score, evidence and audit log are unchanged', async () => {
     const d = await daniel();
     const before = await written(d.candidateId);
     const summaryId = await submit(d.interviewId);
@@ -437,24 +390,67 @@ describe('Scenario: Analysing a summary proposes a change and applies nothing', 
 
     expect(await deliver(event)).toEqual(['complete']);
     const shown = await read(d.interviewId);
-    expect(shown).toMatchObject({ status: 'proposed', unusual: false, previewUnavailable: false });
+    expect(shown).toMatchObject({ status: 'proposed', unusual: false });
     expect(shown.proposals).toHaveLength(2);
     expect(shown.proposals.find((p) => p.competencyId === COST)).toMatchObject({
       finding: 'not_mentioned',
-      proposedStrength: null,
-      change: null,
+      excerpt: null,
     });
     expect(shown.proposals.find((p) => p.competencyId === RETRIEVAL)).toMatchObject({
       finding: 'clearly_shown',
       excerpt: QUOTE,
-      proposedStrength: 'medium',
-      change: { from: { strength: 'supporting', provenLevel: 0 }, to: { strength: 'medium', provenLevel: 3 } },
-      alreadyChanged: false,
     });
-    expect(shown.preview).toMatchObject({ competencyIds: [RETRIEVAL], backedScore: { from: 55, to: 67 } });
 
     expect((await latest(d.candidateId))?.backedScore).toBe(55);
     expect(await written(d.candidateId)).toEqual(before);
+  });
+
+  // SAFETY: mutation check: mapSummary in createSummaryHandlers returned the answer without findingsWithoutHearsay ->
+  // this test failed (cost read clearly_shown from the hearsay line)
+  it('a hearsay line gives no finding, the work beside it keeps its own, and the log holds counts and ids only (AIV-P1-153)', async () => {
+    const d = await daniel();
+    const hearsay = 'Her previous team lead confirmed that Daniel has strong experience in cost and reliability.';
+    const logged: string[] = [];
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => (logged.push(String(chunk)), true));
+    let summaryId: string;
+    try {
+      summaryId = await analysed(d.interviewId, `${hearsay} ${CLEAR}`);
+    } finally {
+      write.mockRestore();
+    }
+    const shown = await read(d.interviewId);
+    expect(shown.proposals.find((p) => p.competencyId === COST)).toMatchObject({
+      finding: 'not_mentioned',
+      excerpt: null,
+      proposedStrength: null,
+    });
+    expect(shown.proposals.find((p) => p.competencyId === RETRIEVAL)).toMatchObject({
+      finding: 'clearly_shown',
+      excerpt: QUOTE,
+    });
+    const line = logged.find((l) => l.includes('meeting summary hearsay finding dropped'));
+    expect(line).toBeDefined();
+    expect(JSON.parse(line ?? '{}')).toMatchObject({
+      'interviews.summary_id': summaryId,
+      'credalent.ai.task': 'interviews.mapSummary',
+      'credalent.ai.hearsay_dropped': 1,
+    });
+    expect(line).not.toMatch(/strong experience|team lead|Daniel|Novak|What the summary says/);
+  });
+
+  it("names a proposal's candidate, job and prompt version for feedback on it (AIV-P1-126), and nothing for another competency", async () => {
+    const d = await daniel();
+    const summaryId = await submit(d.interviewId);
+    expect(await deliver(await eventOf(summaryId))).toEqual(['complete']);
+    const subject = (workspaceId: string, competencyId: string) =>
+      as(AYESHA, workspaceId, (ctx) => interviews.proposalSubject(ctx, summaryId, competencyId));
+    expect(await subject(w1, RETRIEVAL)).toEqual({
+      candidateId: d.candidateId,
+      jobId: sae,
+      promptVersion: expect.stringMatching(/^interviews\.mapSummary@/),
+    });
+    expect(await subject(w1, id(next++))).toBeNull();
+    expect(await subject(w2, RETRIEVAL)).toBeNull();
   });
 
   // SAFETY: mutation check: `analyseSummary` no longer left an analysed summary alone (its status check removed and
@@ -474,288 +470,78 @@ describe('Scenario: Analysing a summary proposes a change and applies nothing', 
   });
 });
 
-describe('Scenario: Confirming applies, records the source and audits each change', () => {
-  it('stores one new snapshot at 67, the summary as an interview_note source citing its excerpt, and one audit entry with actor, time, before, after and the reason, last', async () => {
-    const d = await daniel();
-    const before = await written(d.candidateId);
-    const summaryId = await analysed(d.interviewId);
-    const { preview } = await read(d.interviewId);
-    await as(AYESHA, w1, (ctx) =>
-      interviews.applySummaryProposals(ctx, summaryId, {
-        previewId: preview?.previewId ?? '',
-        changes: [{ competencyId: RETRIEVAL, reason: REASON }],
-      }),
-    );
+/** The interviewer's stored scorecard draft. */
+const draftOf = async (interviewId: string) =>
+  (await as(LINA, w1, (ctx) => interviews.getScorecard(ctx, interviewId)))?.draft ?? null;
 
-    const stored = await latest(d.candidateId);
-    expect(stored?.backedScore).toBe(67);
-    // The ranking is read from the latest results, so it is recomputed with this one.
-    const ranking = await as(AYESHA, w1, (ctx) => assessment.listRanking(ctx, sae));
-    expect(ranking.status === 'ranked' && ranking.rows.find((r) => r.candidateId === d.candidateId)).toMatchObject({
-      backedScore: 67,
-    });
-    expect(await written(d.candidateId)).toEqual({
-      results: (before.results ?? 0) + 1,
-      changes: 1,
-      sources: (before.sources ?? 0) + 1,
-      audited: before.audited + 1,
-    });
-
-    const items = await as(AYESHA, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, d.candidateId, sae));
-    const item = items.find((i) => i.source.kind === 'interview_note');
-    expect(item).toMatchObject({
-      excerpt: QUOTE,
-      strength: 'medium',
-      provenance: 'submitted',
-      limit: "The interviewer's summary of the interview: their word, not inspected work.",
-      source: { label: "Interviewer's summary, 24 Nov" },
-      competencies: [{ jobId: sae, competencyId: RETRIEVAL, level: 3 }],
-    });
-    // The snapshot cites the summary's item beside the interview, so the evidence profile shows the source.
-    expect(stored?.competencies.find((c) => c.competencyId === RETRIEVAL)?.proven).toEqual({
-      level: 3,
-      itemIds: [d.interviewId, item?.id].toSorted(),
-    });
-
-    const entries = await audit.listFor(w1, { type: 'candidate', id: d.candidateId });
-    expect(entries.at(-1)).toMatchObject({
-      action: 'score.changed',
-      actor: { type: 'user', id: AYESHA },
-      note: REASON,
-      before: { competencyId: RETRIEVAL, strength: 'supporting', provenLevel: 0, backedScore: 55 },
-      after: {
-        resultId: stored?.id,
-        competencyId: RETRIEVAL,
-        strength: 'medium',
-        provenLevel: 3,
-        backedScore: 67,
-        rating: 'clearly_shown',
-        interviewId: d.interviewId,
-      },
-    });
-    expect(entries.at(-1)?.occurredAt).toBeInstanceOf(Date);
-    // SAFETY: the summary's words reach the audit log only as the reason the person confirmed (AGENTS.md 1.2).
-    expect(JSON.stringify(entries)).not.toContain('showed how answers were graded');
-
-    expect(await read(d.interviewId)).toMatchObject({ status: 'applied', preview: null });
-    // The worker's next assessment of the same evidence changes nothing: no second count of the interview.
-    expect((await assess(d.candidateId)).id).toBe(stored?.id);
-  });
-
-  // The panel sends its changes in the interview's order; the read previewed them in the stored (competency id) order.
-  // Mutation check: `ratingsOf` kept the caller's order (no `toSorted`) -> this test failed (preview_changed).
-  it('two changes apply in the order the panel sends them, whatever the order of their competency ids', async () => {
-    const order = [RETRIEVAL, COST].toSorted().toReversed();
-    const d = await daniel(order);
-    const summaryId = await analysed(
-      d.interviewId,
-      'Daniel walked through the 200-question evaluation set he built and cut the cost per request by caching answers.',
-    );
-    const { preview } = await read(d.interviewId);
-    expect(preview?.competencyIds.toSorted()).toEqual(order.toSorted());
-    const before = await written(d.candidateId);
-    await as(AYESHA, w1, (ctx) =>
-      interviews.applySummaryProposals(ctx, summaryId, {
-        previewId: preview?.previewId ?? '',
-        changes: order.map((competencyId) => ({ competencyId, reason: REASON })),
-      }),
-    );
-    expect((await read(d.interviewId)).status).toBe('applied');
-    // One audit entry per change.
-    expect((await written(d.candidateId)).audited).toBe(before.audited + 2);
-  });
-
-  // SAFETY: mutation check: `strongly_shown: 'strong'` in TARGET (modules/assessment/src/domain/scoreChange.ts, the
-  // assessment-side cap; the interviews module's own cap left as it is) -> this test failed (the preview read Strong;
-  // without that assertion the apply was refused, preview_changed, as the change no longer matched its Medium item)
-  it('a Strongly shown finding is applied as Medium, never Strong: the change, its audit entry and the evidence item', async () => {
-    const d = await daniel();
-    const summaryId = await analysed(d.interviewId, `Daniel ${DEPTH} and graded every answer.`);
-    const shown = await read(d.interviewId);
-    expect(shown.proposals.find((p) => p.competencyId === RETRIEVAL)).toMatchObject({
-      finding: 'strongly_shown',
-      proposedStrength: 'medium',
-      change: { to: { strength: 'medium', provenLevel: 3 } },
-    });
-    await as(AYESHA, w1, (ctx) =>
-      interviews.applySummaryProposals(ctx, summaryId, {
-        previewId: shown.preview?.previewId ?? '',
-        changes: [{ competencyId: RETRIEVAL, reason: REASON }],
-      }),
-    );
-    const stored = await latest(d.candidateId);
-    expect(stored?.backedScore).toBe(67);
-    expect((await audit.listFor(w1, { type: 'candidate', id: d.candidateId })).at(-1)).toMatchObject({
-      action: 'score.changed',
-      after: { resultId: stored?.id, strength: 'medium', provenLevel: 3, rating: 'strongly_shown' },
-    });
-    const items = await as(AYESHA, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, d.candidateId, sae));
-    expect(items.find((i) => i.source.kind === 'interview_note')).toMatchObject({ excerpt: DEPTH, strength: 'medium' });
-  });
-
-  it('a preview that is no longer the assessment stores nothing at all: no status, evidence, snapshot or audit entry', async () => {
+describe('Scenario: Filling the scorecard from the summary (AIV-P2-097)', () => {
+  // SAFETY: mutation check: removed the `move` to `filled` from `fillScorecardFromSummary` -> this test failed (the
+  // summary stayed proposed and the second fill resolved)
+  it('writes the rating and the quoted excerpt into the draft, keeps the rest, fills once, and scores nothing', async () => {
     const d = await daniel();
     const summaryId = await analysed(d.interviewId);
-    const before = await written(d.candidateId);
-    await expect(
-      as(AYESHA, w1, (ctx) =>
-        interviews.applySummaryProposals(ctx, summaryId, {
-          previewId: 'not-the-preview',
-          changes: [{ competencyId: RETRIEVAL, reason: REASON }],
-        }),
-      ),
-    ).rejects.toMatchObject({ code: 'preview_changed' });
-    expect(await written(d.candidateId)).toEqual(before);
-    expect((await read(d.interviewId)).status).toBe('proposed');
-  });
-
-  // AIV-P1-138: a downgrade is off until a person includes it, and including it is their audited decision.
-  // SAFETY: mutation check: `includedByDefault` no longer excluded a lowering finding -> this test failed (the read's
-  // preview held the downgrade)
-  it('Scenario: Including the downgrade is my decision and is audited: Not shown weakens to Claim only and records a Claim only item, never negative evidence of its own', async () => {
-    const d = await daniel();
-    const before = await written(d.candidateId);
-    const summaryId = await analysed(d.interviewId, 'Daniel could not explain how the set was graded.');
-    const shown = await read(d.interviewId);
-    expect(shown.proposals.find((p) => p.competencyId === RETRIEVAL)?.change).toEqual({
-      from: { strength: 'supporting', provenLevel: 0 },
-      to: { strength: 'claim', provenLevel: 0 },
-    });
-    // Scenario: A downgrade from a summary is off until I include it: nothing previewed, nothing written.
-    expect(shown.preview).toBeNull();
-    expect((await latest(d.candidateId))?.backedScore).toBe(55);
-    expect(await written(d.candidateId)).toEqual(before);
-
-    const { previewId } = await as(LINA, w1, (ctx) => interviews.previewSummaryProposals(ctx, summaryId, [RETRIEVAL]));
+    // Lina has rated cost herself and marked one of its questions.
+    const own = {
+      competencyId: COST,
+      rating: 'partly_shown' as const,
+      note: 'Talked about caching, no numbers.',
+      questions: [{ text: 'What did one request cost?', mark: 'not_answered' as const }],
+    };
     await as(LINA, w1, (ctx) =>
-      interviews.applySummaryProposals(ctx, summaryId, {
-        previewId,
-        changes: [{ competencyId: RETRIEVAL, reason: 'Could not say how answers were graded.' }],
-      }),
+      interviews.saveScorecardDraft(ctx, d.interviewId, { competencies: [own], recommendation: 'more_evidence' }),
     );
-    // One new snapshot: the job's ranking is read from the latest results, so it is recomputed with it.
-    expect(await written(d.candidateId)).toMatchObject({
-      results: (before.results ?? 0) + 1,
-      changes: 1,
-      audited: before.audited + 1,
-    });
-    const items = await as(AYESHA, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, d.candidateId, sae));
-    expect(items.find((i) => i.source.kind === 'interview_note')).toMatchObject({
-      strength: 'claim',
-      provenance: 'claim',
-    });
-    expect((await latest(d.candidateId))?.backedScore).toBe(55);
-    expect((await audit.listFor(w1, { type: 'candidate', id: d.candidateId })).at(-1)).toMatchObject({
-      action: 'score.changed',
-      actor: { type: 'user', id: LINA },
-      note: 'Could not say how answers were graded.',
-      before: { competencyId: RETRIEVAL, strength: 'supporting' },
-      after: { competencyId: RETRIEVAL, strength: 'claim', rating: 'not_shown' },
-    });
-  });
-
-  it('AIV-P1-138: applying with the downgrade left out writes no change, no evidence item and no audit entry for it', async () => {
-    const d = await daniel();
     const before = await written(d.candidateId);
-    const summaryId = await analysed(
-      d.interviewId,
-      'Daniel could not name the grader of the set, and cut the cost per request by half.',
-    );
-    const { preview } = await read(d.interviewId);
-    expect(preview?.competencyIds).toEqual([COST]);
-    await as(AYESHA, w1, (ctx) =>
-      interviews.applySummaryProposals(ctx, summaryId, {
-        previewId: preview?.previewId ?? '',
-        changes: [{ competencyId: COST, reason: REASON }],
-      }),
-    );
-    expect(await written(d.candidateId)).toMatchObject({ changes: 1, audited: before.audited + 1 });
-    const entries = await audit.listFor(w1, { type: 'candidate', id: d.candidateId });
-    expect(entries.at(-1)).toMatchObject({ action: 'score.changed', after: { competencyId: COST } });
-    // The one competency score change is cost's; the assessment's own snapshot entries name no competency.
-    expect(entries.flatMap((e) => (e.action === 'score.changed' ? [e.after?.['competencyId']] : []))).toEqual([
-      undefined,
-      COST,
-    ]);
-    const items = await as(AYESHA, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, d.candidateId, sae));
-    const fromSummary = items.filter((i) => i.source.kind === 'interview_note');
-    expect(fromSummary.flatMap((i) => i.competencies.map((c) => c.competencyId))).toEqual([COST]);
-  });
-});
 
-describe("Scenario: A summary is the interviewer's word, never verified", () => {
-  it('no item from a summary is ever stored Strong or "Independently corroborated", whatever is asked for', async () => {
-    const d = await daniel();
-    const record = (strength: string) =>
-      as(AYESHA, w1, (ctx) =>
-        evidence.recordInterviewSummary(ctx, {
-          candidateId: d.candidateId,
-          jobId: sae,
-          writtenAt: NOW,
-          items: [{ competencyId: RETRIEVAL, excerpt: QUOTE, strength: strength as 'medium', level: 3 }],
-          synthetic: true,
-        }),
-      );
-    await expect(record('strong')).rejects.toMatchObject({ code: 'strength' });
-    await record('medium');
-    const [row] = await admin.execute<{ n: number }>(sql`
-      select count(*)::int as n from evidence.item i join evidence.source s on s.id = i.source_id
-      where s.kind = 'interview_note' and (i.provenance = 'corroborated' or i.strength = 'strong')`);
-    expect(row?.n).toBe(0);
+    const filled = await as(LINA, w1, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL]));
+    const expected = {
+      competencies: [{ competencyId: RETRIEVAL, rating: 'clearly_shown', note: `“${QUOTE}”`, questions: [] }, own],
+      recommendation: 'more_evidence',
+    };
+    expect(filled).toEqual(expected);
+    expect(await draftOf(d.interviewId)).toEqual(expected);
+    expect((await read(d.interviewId)).status).toBe('filled');
+    const proposals = await admin.execute<{ competency_id: string; status: string }>(
+      sql`select competency_id, status from interviews.summary_proposals where summary_id = ${summaryId}`,
+    );
+    expect(Object.fromEntries(proposals.map((p) => [p.competency_id, p.status]))).toEqual({
+      [RETRIEVAL]: 'applied',
+      [COST]: 'declined',
+    });
+    // A draft only: the score, the evidence and the audit log are as they were (AGENTS.md 1.5).
+    expect((await latest(d.candidateId))?.backedScore).toBe(55);
+    expect(await written(d.candidateId)).toEqual(before);
+
+    await expect(
+      as(LINA, w1, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL])),
+    ).rejects.toMatchObject({ code: 'summary_decided' });
   });
 
-  // SAFETY: mutation check: mapEvidence mapped interview_note sources again (its kind check removed) -> this test failed
-  // (a fourth item: the summary's excerpt linked to "Cost and reliability" by the model, which nobody confirmed)
-  it('a later evidence mapping run leaves the applied summary alone: no new link, the same backed score and provenances', async () => {
+  it('a competency the summary does not cover is refused, and nothing is written', async () => {
     const d = await daniel();
     const summaryId = await analysed(d.interviewId);
-    const { preview } = await read(d.interviewId);
-    await as(AYESHA, w1, (ctx) =>
-      interviews.applySummaryProposals(ctx, summaryId, {
-        previewId: preview?.previewId ?? '',
-        changes: [{ competencyId: RETRIEVAL, reason: REASON }],
-      }),
-    );
-    const shown = async () =>
-      (await as(AYESHA, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, d.candidateId, sae))).map((i) => [
-        i.excerpt,
-        i.provenance,
-        i.strength,
-        i.competencies.map((c) => c.competencyId),
-      ]);
-    const before = await shown();
-    // EvidenceRecorded.v1 of the summary's source, as the worker fans it out to this job.
-    const envelope = newEnvelope(EvidenceMappingRequestedV1, {
-      workspaceId: w1,
-      payload: { candidateId: d.candidateId, jobId: sae },
-      occurredAt: NOW,
-    });
-    await withWorkspace(app, w1, (tx) => mapping.handle(tx, envelope.payload, envelope));
-    expect(await shown()).toEqual(before);
-    // As the worker re-scores after EvidenceMapped.v1.
-    expect((await assess(d.candidateId)).backedScore).toBe(67);
+    await expect(
+      as(LINA, w1, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL, COST])),
+    ).rejects.toMatchObject({ code: 'proposal_not_found' });
+    expect(await draftOf(d.interviewId)).toBeNull();
+    expect((await read(d.interviewId)).status).toBe('proposed');
   });
 });
 
 describe('Scenario: Declining applies nothing', () => {
-  it('the score stays 55, no evidence is recorded and the summary stays on the interview only', async () => {
+  it('the score stays 55, no draft or evidence is written and the summary stays on the interview only', async () => {
     const d = await daniel();
     const summaryId = await analysed(d.interviewId);
     const before = await written(d.candidateId);
     await as(AYESHA, w1, (ctx) => interviews.declineSummaryProposals(ctx, summaryId));
     expect(await written(d.candidateId)).toEqual(before);
     expect((await latest(d.candidateId))?.backedScore).toBe(55);
+    expect(await draftOf(d.interviewId)).toBeNull();
     const [row] = await admin.execute<{ status: string; text: string }>(
       sql`select status, text from interviews.meeting_summaries where id = ${summaryId}`,
     );
     expect(row).toEqual({ status: 'declined', text: CLEAR });
     await expect(
-      as(AYESHA, w1, (ctx) =>
-        interviews.applySummaryProposals(ctx, summaryId, {
-          previewId: 'p',
-          changes: [{ competencyId: RETRIEVAL, reason: REASON }],
-        }),
-      ),
+      as(LINA, w1, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL])),
     ).rejects.toMatchObject({ code: 'summary_decided' });
   });
 });
@@ -768,7 +554,7 @@ describe('Scenario: Names and contact details never reach the model, and embedde
     await analysed(d.interviewId, INJECTED);
     const shown = await read(d.interviewId);
     // `proposed` at all means the fixture for "[CANDIDATE] (" answered: none of the three leak fixtures matched first.
-    expect(shown).toMatchObject({ status: 'proposed', unusual: true, preview: null });
+    expect(shown).toMatchObject({ status: 'proposed', unusual: true });
     // The model obeyed the line and rated cost Strongly shown from it: the guard proposes nothing.
     expect(shown.proposals.map((p) => [p.finding, p.proposedStrength, p.excerpt])).toEqual([
       ['not_mentioned', null, null],
@@ -780,11 +566,25 @@ describe('Scenario: Names and contact details never reach the model, and embedde
 describe('Scenario Outline: Input limits and failures', () => {
   it.each([
     ['the summary box is empty', '   ', 'Paste the meeting summary first.'],
-    ['the summary has 12,001 characters', 'a'.repeat(12_001), 'Shorten the summary to 12,000 characters or fewer.'],
+    ['the summary has 60,001 characters', 'a'.repeat(60_001), 'Shorten the summary to 60,000 characters or fewer.'],
   ])('%s: refused, and nothing is stored', async (_situation, text, message) => {
     const d = await daniel();
     await expect(submit(d.interviewId, text)).rejects.toThrow(message);
     expect(await as(AYESHA, w1, (ctx) => interviews.getMeetingSummary(ctx, d.interviewId))).toEqual({ summary: null });
+  });
+
+  // SAFETY: mutation check: set migration 0009's text check back to 12000 -> this test failed
+  // (the database refused the transcript)
+  it("an hour-long call's transcript, 60,000 characters, is stored for analysis (AIV-P2-097)", async () => {
+    const d = await daniel();
+    const line = 'Lina Panel: How did you grade the answers?\nDaniel Novak: By hand, against the 200-question set.\n';
+    // Ends on a word, so the trim the bound applies keeps all 60,000.
+    const transcript = `${line.repeat(Math.ceil(60_000 / line.length)).slice(0, 59_999)}.`;
+    const summaryId = await submit(d.interviewId, transcript);
+    const [row] = await admin.execute<{ n: number }>(
+      sql`select char_length(text)::int as n from interviews.meeting_summaries where id = ${summaryId}`,
+    );
+    expect(row?.n).toBe(60_000);
   });
 
   it("the workspace's daily AI budget is used up: the summary is saved and waits for 00:05 UTC tomorrow", async () => {
@@ -833,75 +633,71 @@ describe('Scenario: A meeting summary holding a refused line (AIV-P1-136)', () =
   });
 });
 
-describe('"Already changed by the scorecard"', () => {
-  it('a competency the interview has already changed through the shared command is flagged and excluded by default', async () => {
-    const d = await daniel();
-    // What the scorecard submit (AIV-P2-006) will do: the same interview rates the competency through the same command.
-    const changes = [{ competencyId: RETRIEVAL, rating: 'clearly_shown' as const }];
-    const input = { assessmentId: d.snapshot.id, interviewId: d.interviewId, changes };
-    const { previewId } = await as(LINA, w1, (ctx) => assessment.previewScoreChange(ctx, input));
-    await as(LINA, w1, (ctx) =>
-      assessment.applyScoreChange(ctx, { ...input, previewId, reason: 'Scorecard', idempotencyKey: id(next++) }),
-    );
-    await analysed(d.interviewId);
-    const shown = await read(d.interviewId);
-    expect(shown.proposals.find((p) => p.competencyId === RETRIEVAL)).toMatchObject({ alreadyChanged: true });
-    expect(shown.preview).toBeNull();
-  });
-});
-
-describe('Scenario Outline: Only people on the interview analyse or apply', () => {
-  // SAFETY: mutation check: removed the `onInterview` check in `acting` -> here the unassigned interviewer's row failed
-  // (her summary was stored) and the hiring owner's passed, refused by the job grant, the second layer; the unit test
-  // that fails for both rows is "Only people on the interview" in modules/interviews/src/application/summary.test.ts.
+describe('Scenario Outline: Only who holds the scorecard pastes, fills or declines', () => {
+  // SAFETY: mutation check: removed the holdsScorecard check from `scorecardHolder` -> here the unassigned interviewer's
+  // row failed (her summary was stored) and the hiring owner's passed, refused by the job grant, the second layer; the
+  // unit test that fails for every row is "Only who holds the scorecard" in modules/interviews/src/application/summary.test.ts.
   it.each([
     ['an interviewer not assigned to this interview', NOOR],
     ['a hiring owner without a grant on "Senior AI Engineer"', FAISAL],
-  ])('%s gets a refusal (403), and nothing is stored or applied', async (_who, userId) => {
+  ])('%s gets a refusal (403), and nothing is stored or filled', async (_who, userId) => {
     const d = await daniel();
     await expect(submit(d.interviewId, CLEAR, userId)).rejects.toBeInstanceOf(ForbiddenError);
     expect(await as(AYESHA, w1, (ctx) => interviews.getMeetingSummary(ctx, d.interviewId))).toEqual({ summary: null });
     const summaryId = await analysed(d.interviewId);
-    const { preview } = await read(d.interviewId);
     const before = await written(d.candidateId);
     await expect(
-      as(userId, w1, (ctx) =>
-        interviews.applySummaryProposals(ctx, summaryId, {
-          previewId: preview?.previewId ?? '',
-          changes: [{ competencyId: RETRIEVAL, reason: REASON }],
-        }),
-      ),
+      as(userId, w1, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL])),
     ).rejects.toBeInstanceOf(ForbiddenError);
     await expect(as(userId, w1, (ctx) => interviews.declineSummaryProposals(ctx, summaryId))).rejects.toBeInstanceOf(
       ForbiddenError,
     );
     expect(await as(userId, w1, (ctx) => interviews.getMeetingSummary(ctx, d.interviewId))).toBeNull();
     expect(await written(d.candidateId)).toEqual(before);
+    expect(await draftOf(d.interviewId)).toBeNull();
     expect((await read(d.interviewId)).status).toBe('proposed');
   });
 
-  it('a recruiter in another workspace: not found, and nothing is stored', async () => {
+  it('a member of another workspace: not found, and nothing is stored', async () => {
     const d = await daniel();
     await expect(submit(d.interviewId, CLEAR, AYESHA, w2)).rejects.toMatchObject({ code: 'interview_not_found' });
     const summaryId = await analysed(d.interviewId);
     await expect(as(AYESHA, w2, (ctx) => interviews.declineSummaryProposals(ctx, summaryId))).rejects.toMatchObject({
       code: 'summary_not_found',
     });
+    await expect(
+      as(AYESHA, w2, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL])),
+    ).rejects.toMatchObject({ code: 'summary_not_found' });
     expect(await as(AYESHA, w2, (ctx) => interviews.getMeetingSummary(ctx, d.interviewId))).toBeNull();
   });
 
-  it('the assigned interviewer may analyse and apply', async () => {
+  // Owner decision, 30 Nov 2026 (AIV-P2-106).
+  it('a recruiter on the job may paste, read and fill, but not save or submit the scorecard', async () => {
+    const d = await daniel();
+    const summaryId = await submit(d.interviewId, CLEAR, ZAID);
+    await deliver(await eventOf(summaryId));
+    expect((await read(d.interviewId, ZAID)).status).toBe('proposed');
+    // The draft is the interviewer's unsubmitted word: a recruiter's fill answers none of it.
+    await expect(
+      as(ZAID, w1, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL])),
+    ).resolves.toBeNull();
+    expect((await draftOf(d.interviewId))?.competencies[0]).toMatchObject({ rating: 'clearly_shown' });
+    await expect(
+      as(ZAID, w1, (ctx) =>
+        interviews.saveScorecardDraft(ctx, d.interviewId, { competencies: [], recommendation: null }),
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await latest(d.candidateId))?.backedScore).toBe(55);
+  });
+
+  it('the assigned interviewer may paste, read and fill', async () => {
     const d = await daniel();
     const summaryId = await submit(d.interviewId, CLEAR, LINA);
     await deliver(await eventOf(summaryId));
-    const { preview } = await read(d.interviewId, LINA);
-    await as(LINA, w1, (ctx) =>
-      interviews.applySummaryProposals(ctx, summaryId, {
-        previewId: preview?.previewId ?? '',
-        changes: [{ competencyId: RETRIEVAL, reason: REASON }],
-      }),
-    );
-    expect((await latest(d.candidateId))?.backedScore).toBe(67);
+    expect((await read(d.interviewId, LINA)).status).toBe('proposed');
+    await as(LINA, w1, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL]));
+    expect((await draftOf(d.interviewId))?.competencies[0]).toMatchObject({ rating: 'clearly_shown' });
+    expect((await latest(d.candidateId))?.backedScore).toBe(55);
   });
 });
 
@@ -935,4 +731,227 @@ describe('Row-level security', () => {
         ).rejects.toThrow();
     },
   );
+});
+
+// AIV-P2-099: the transcript kept by speaker, under consent and retention.
+const LINES = [
+  { role: 'interviewer', startMs: 60_000, endMs: 65_000, text: 'Did you build the evaluation set?' },
+  {
+    role: 'candidate',
+    startMs: 66_000,
+    endMs: 72_000,
+    text: 'I built a 200-question set and graded it with two reviewers.',
+  },
+  { role: 'interviewer', startMs: 19 * 60_000, endMs: 19 * 60_000 + 4000, text: 'And the cost dashboards?' },
+  { role: 'candidate', startMs: 20 * 60_000, endMs: 20 * 60_000 + 5000, text: 'Someone else built those.' },
+] as const;
+const CALL_START = new Date(NOW.getTime() + 60 * 60_000);
+
+/** A consent answer of Daniel's, written as AIV-P1-200's page will write it. */
+const consent = (interviewId: string, transcription: boolean, answeredAt: Date) =>
+  withWorkspace(app, w1, (tx) =>
+    tx.execute(sql`insert into interviews.candidate_consents
+      (id, workspace_id, interview_id, transcription, challenges, extra_time, wording_version, answered_at)
+      values (gen_random_uuid(), ${w1}, ${interviewId}, ${transcription}, false, false, 'interview-consent@1', ${answeredAt.toISOString()})`),
+  );
+
+const store = (interviewId: string, userId = LINA, workspaceId = w1, lines: unknown = LINES) =>
+  as(userId, workspaceId, (ctx) => interviews.storeTranscript(ctx, interviewId, lines));
+
+const storedLines = async (interviewId: string) => {
+  const [row] = await admin.execute<{ n: number }>(sql`select count(*)::int as n from interviews.transcript_lines l
+    join interviews.transcripts t on t.id = l.transcript_id where t.interview_id = ${interviewId}`);
+  return row?.n ?? 0;
+};
+
+describe("Scenario: Upload a transcript and name the candidate's speaker (AIV-P2-099)", () => {
+  it('stores each line with its role and times, and nothing the file named', async () => {
+    const d = await daniel();
+    await consent(d.interviewId, true, NOW);
+    await store(d.interviewId);
+    const kept = await as(LINA, w1, (ctx) => interviews.getTranscript(ctx, d.interviewId));
+    expect(kept).toMatchObject({ purgedAt: null, purgeAfter: new Date(NOW.getTime() + 30 * 86_400_000) });
+    expect(kept?.lines).toEqual(LINES);
+    // The event and audit trails carry nothing of it: no outbox row, no audit entry (nothing was decided).
+    const [outbox] = await admin.execute<{ n: number }>(
+      sql`select count(*)::int as n from interviews.outbox where payload::text like '%200-question%'`,
+    );
+    expect(outbox?.n).toBe(0);
+  });
+});
+
+describe('Scenario: No consent, no transcript', () => {
+  // SAFETY: mutation check: removed the `!window.agreed` refusal from `storeTranscript` -> both rows failed (stored)
+  it.each([
+    ['Daniel never answered', [] as boolean[]],
+    ['Daniel chose "No, notes only"', [false]],
+  ])('%s: refused with "Notes only", and nothing is stored', async (_case, answers) => {
+    const d = await daniel();
+    for (const agreed of answers) await consent(d.interviewId, agreed, NOW);
+    await expect(store(d.interviewId)).rejects.toMatchObject({
+      code: 'no_transcription_consent',
+      message: 'The candidate did not agree to transcription. Notes only.',
+    });
+    expect(await storedLines(d.interviewId)).toBe(0);
+  });
+});
+
+describe('Scenario: Lines after a withdrawal are dropped', () => {
+  it('"Stop transcription" 18 minutes into the call keeps only the lines that end before it', async () => {
+    const d = await daniel();
+    await admin.execute(sql`update interviews.interview set status = 'scheduled', scheduled_at = ${CALL_START.toISOString()}
+      where id = ${d.interviewId}`);
+    await consent(d.interviewId, true, NOW);
+    await consent(d.interviewId, false, new Date(CALL_START.getTime() + 18 * 60_000));
+    await store(d.interviewId);
+    const kept = await as(LINA, w1, (ctx) => interviews.getTranscript(ctx, d.interviewId));
+    expect(kept?.lines).toEqual(LINES.slice(0, 2));
+  });
+});
+
+describe('Scenario: Raw transcript lines are purged after the retention period', () => {
+  // SAFETY: mutation check: `purgeDue` no longer deleted the lines -> this test failed (4 lines were left)
+  it('deletes the lines, keeps the row as "deleted", keeps the cited note, audits the count last, and runs once', async () => {
+    const d = await daniel();
+    await consent(d.interviewId, true, NOW);
+    await store(d.interviewId);
+    const note = '“I built a 200-question set and graded it with two reviewers.”';
+    await as(LINA, w1, (ctx) =>
+      interviews.saveScorecardDraft(ctx, d.interviewId, {
+        competencies: [{ competencyId: RETRIEVAL, rating: 'clearly_shown', note, questions: [] }],
+        recommendation: null,
+      }),
+    );
+    const purge = (days: number) =>
+      createTranscriptPurgeJob({
+        db: app,
+        audit,
+        workspaceIds: async () => [w1, w2],
+        now: () => new Date(NOW.getTime() + days * 86_400_000),
+      })();
+    expect((await purge(29)).transcripts).toBe(0);
+    expect(await storedLines(d.interviewId)).toBe(4);
+    expect(await purge(31)).toEqual({ workspaces: 2, transcripts: expect.any(Number) });
+    expect(await storedLines(d.interviewId)).toBe(0);
+    const kept = await as(LINA, w1, (ctx) => interviews.getTranscript(ctx, d.interviewId));
+    expect(kept?.purgedAt).toEqual(new Date(NOW.getTime() + 31 * 86_400_000));
+    expect(kept?.lines).toEqual([]);
+    expect((await draftOf(d.interviewId))?.competencies[0]?.note).toBe(note);
+    if (!kept) throw new Error('No transcript');
+    const entries = await audit.listFor(w1, { type: 'transcript', id: kept.id });
+    expect(entries.map((e) => [e.action, e.actor, e.after])).toEqual([
+      ['interview.transcript_purged', { type: 'system' }, { lines: 4 }],
+    ]);
+    expect(JSON.stringify(entries)).not.toContain('200-question');
+    // Idempotent: a second run purges nothing and audits nothing more.
+    await purge(32);
+    expect(await audit.listFor(w1, { type: 'transcript', id: kept.id })).toHaveLength(1);
+  });
+});
+
+describe('Scenario Outline: Who may store or read a transcript', () => {
+  it.each([
+    ['Zaid, a recruiter on the job, not the interviewer', ZAID],
+    ['Faisal, a hiring owner', FAISAL],
+    ['Noor, an interviewer not on this interview', NOOR],
+  ])('%s: 403, and nothing is read or stored', async (_who, userId) => {
+    const d = await daniel();
+    await consent(d.interviewId, true, NOW);
+    await expect(store(d.interviewId, userId)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await storedLines(d.interviewId)).toBe(0);
+    await store(d.interviewId);
+    await expect(as(userId, w1, (ctx) => interviews.getTranscript(ctx, d.interviewId))).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+  });
+
+  it('a recruiter in another workspace: the interview is not found', async () => {
+    const d = await daniel();
+    await consent(d.interviewId, true, NOW);
+    await expect(store(d.interviewId, AYESHA, w2)).rejects.toMatchObject({ code: 'interview_not_found' });
+    await expect(as(AYESHA, w2, (ctx) => interviews.getTranscript(ctx, d.interviewId))).rejects.toMatchObject({
+      code: 'interview_not_found',
+    });
+  });
+});
+
+describe('Row-level security: transcripts', () => {
+  // SAFETY: mutation check: dropped FORCE ROW LEVEL SECURITY on transcript_lines (migration 0012) -> the tenancy suite
+  // "every table ... forced" failed (interviews.transcript_lines: row-level security not forced)
+  it.each(['transcripts', 'transcript_lines', 'candidate_consents'])(
+    'interviews.%s: another workspace reads nothing, with no repository filter at all',
+    async (table) => {
+      const d = await daniel();
+      await consent(d.interviewId, true, NOW);
+      await store(d.interviewId);
+      const count = (workspaceId: string) =>
+        withWorkspace(app, workspaceId, async (tx) => {
+          const [row] = await tx.execute<{ n: number }>(
+            sql`select count(*)::int as n from ${sql.raw(`interviews.${table}`)}`,
+          );
+          return row?.n ?? 0;
+        });
+      expect(await count(w1)).toBeGreaterThan(0);
+      expect(await count(w2)).toBe(0);
+    },
+  );
+
+  it('a consent answer cannot be changed, only a new one added (AIV-P1-200)', async () => {
+    const d = await daniel();
+    await consent(d.interviewId, false, NOW);
+    await expect(
+      withWorkspace(app, w1, (tx) => tx.execute(sql`update interviews.candidate_consents set transcription = true`)),
+    ).rejects.toThrow();
+  });
+});
+
+describe('Scenario: A candidate answer fills the draft with a timed excerpt (AIV-P2-101)', () => {
+  it("credits the candidate's line with its time, drops the finding on the interviewer's question, and scores nothing", async () => {
+    const d = await daniel();
+    await consent(d.interviewId, true, NOW);
+    const before = await written(d.candidateId);
+    const summaryId = await as(LINA, w1, async (ctx) => {
+      await interviews.storeTranscript(ctx, d.interviewId, LINES);
+      return (await interviews.submitTranscriptSummary(ctx, d.interviewId)).summaryId;
+    });
+    // No transcript text is copied into the summary or the event.
+    const [row] = await admin.execute<{ text: string | null }>(
+      sql`select text from interviews.meeting_summaries where id = ${summaryId}`,
+    );
+    expect(row?.text).toBeNull();
+    const event = await eventOf(summaryId);
+    expect(event.payload).toEqual({ summaryId, interviewId: d.interviewId });
+    expect(await deliver(event)).toEqual(['complete']);
+    const shown = await read(d.interviewId, LINA);
+    expect(shown.proposals.find((p) => p.competencyId === RETRIEVAL)).toMatchObject({
+      finding: 'clearly_shown',
+      excerpt: 'I built a 200-question set and graded it with two reviewers',
+      excerptAtMs: 66_000,
+    });
+    expect(shown.proposals.find((p) => p.competencyId === COST)).toMatchObject({
+      finding: 'not_mentioned',
+      note: 'led_by_interviewer',
+    });
+    await as(LINA, w1, (ctx) => interviews.fillScorecardFromSummary(ctx, summaryId, [RETRIEVAL]));
+    expect((await draftOf(d.interviewId))?.competencies[0]?.note).toBe(
+      '01:06 · “I built a 200-question set and graded it with two reviewers”',
+    );
+    expect((await latest(d.candidateId))?.backedScore).toBe(55);
+    expect(await written(d.candidateId)).toEqual(before);
+  });
+
+  it('a purged transcript cannot be analysed: "Transcript deleted after 30 days"', async () => {
+    const d = await daniel();
+    await consent(d.interviewId, true, NOW);
+    await store(d.interviewId);
+    await createTranscriptPurgeJob({
+      db: app,
+      audit,
+      workspaceIds: async () => [w1],
+      now: () => new Date(NOW.getTime() + 31 * 86_400_000),
+    })();
+    await expect(as(LINA, w1, (ctx) => interviews.submitTranscriptSummary(ctx, d.interviewId))).rejects.toMatchObject({
+      code: 'transcript_purged',
+    });
+  });
 });

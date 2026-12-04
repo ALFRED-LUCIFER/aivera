@@ -6,9 +6,16 @@ vi.mock('@/server/candidateAuth', () => ({
   candidateAuthConfigured: () => auth.configured,
   signIn: auth.signIn,
 }));
+const mode = vi.hoisted(() => ({ PILOT_MODE: 'off' }));
+vi.mock('@/server/env', () => ({ env: () => mode }));
+const log = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
+vi.mock('@credalent/observability', () => ({ log }));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
     throw new Error(`NEXT_REDIRECT;${to}`);
+  },
+  notFound: () => {
+    throw new Error('NEXT_HTTP_ERROR_FALLBACK;404');
   },
 }));
 
@@ -22,6 +29,7 @@ const form = (fields: Record<string, string>) => {
 beforeEach(() => {
   auth.configured = true;
   auth.signIn.mockReset();
+  mode.PILOT_MODE = 'off';
 });
 
 describe('startCandidateSignIn', () => {
@@ -46,5 +54,17 @@ describe('startCandidateSignIn', () => {
       'NEXT_REDIRECT;/candidates/sign-in?error=unavailable',
     );
     expect(auth.signIn).not.toHaveBeenCalled();
+  });
+
+  // Scenario: A candidate cannot sign in or create an account (AIV-P2-094).
+  // SAFETY: mutation check: removed candidateSite() from startCandidateSignIn -> this test failed
+  it('refuses with 404 while pilot mode is on, before the form is read; the email is never read or logged', async () => {
+    mode.PILOT_MODE = 'on';
+    const data = form({ next: '/candidates/me', email: 'sara.alqahtani@example.com' });
+    const read = vi.spyOn(data, 'get');
+    await expect(startCandidateSignIn(data)).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
+    expect(read).not.toHaveBeenCalled();
+    expect(auth.signIn).not.toHaveBeenCalled();
+    expect(JSON.stringify([log.info.mock.calls, log.warn.mock.calls, log.error.mock.calls])).not.toContain('@example');
   });
 });

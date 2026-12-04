@@ -12,17 +12,24 @@ sources:
 
       Skills: Playwright, TypeScript, k6'
 expected:
-  { 'match': { 'workHistory[*].dates': ['2019 - 2023'], 'skills[*].skill': ['Playwright', 'TypeScript', 'k6'] } }
+  { 'match': { 'workHistory[*].dates.text': ['2019 - 2023'], 'skills[*].skill': ['Playwright', 'TypeScript', 'k6'] } }
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: 804ee643a156
+  promptVersion: evidence.parseCv@7
+  promptHash: 0a9cff22e20e
   output:
     contact:
       emails: []
       phones: []
     workHistory:
       - role: QA Engineer, A ride-hailing app
-        dates: 2019 - 2023
+        dates:
+          text: 2019 - 2023
+          citations:
+            - sourceId: S1
+              quote: QA Engineer, A ride-hailing app, 2019 - 2023
+              start: 13
+              end: 57
+          claim: true
         citations:
           - sourceId: S1
             quote: QA Engineer, A ride-hailing app, 2019 - 2023

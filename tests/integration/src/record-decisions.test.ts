@@ -10,12 +10,13 @@ import { createAudit } from '@credalent/audit/composition';
 import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates/composition';
 import { createDb, withWorkspace, type Db, type Envelope } from '@credalent/db';
 import { createConsumer, type Delivery } from '@credalent/db/consumer';
-import { DecisionsRecordedV1, type DecisionsContract } from '@credalent/decisions';
+import { DecisionsRecordedV1, HireCompletedV1, type DecisionsContract } from '@credalent/decisions';
 import { createDecisions, readDecisionsAsSystem } from '@credalent/decisions/composition';
 import type { EvidenceContract } from '@credalent/evidence';
 import { createEvidence } from '@credalent/evidence/composition';
 import type { IntakeContract } from '@credalent/intake';
-import { createDecisionStageHandler, createIntake } from '@credalent/intake/composition';
+import { createInsights, createHireHandler } from '@credalent/insights/composition';
+import { createDecisionStageHandler, createIntake, readApplicationIdAsSystem } from '@credalent/intake/composition';
 import type { JobsContract } from '@credalent/jobs';
 import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
 import { ForbiddenError, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
@@ -23,15 +24,15 @@ import { createWorkspaces } from '@credalent/workspaces/composition';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-// AIV-P2-012 acceptance scenarios against real PostgreSQL, as the non-owner aivera_app role (ADR-004, ADR-005): the
-// hiring owner records the pack's decisions, and intake's DecisionsRecorded.v1 consumer, wired as apps/backend/worker
+// AIV-P2-012 and AIV-P1-217 acceptance scenarios against real PostgreSQL, as the non-owner aivera_app role (ADR-004,
+// ADR-005): the recruiter records the pack's decisions, and intake's DecisionsRecorded.v1 consumer, wired as apps/backend/worker
 // wires it, moves the stages once. Synthetic cast only (docs/00-product/personas.md).
 
 const rolesSql = readFileSync(createRequire(import.meta.url).resolve('@credalent/db/sql/roles.sql'), 'utf8');
 const dbCli = join(import.meta.dirname, '..', '..', '..', 'packages', 'db', 'src', 'cli.ts');
 
 const ALEX = '0190d4a2-0000-7000-8000-00000000a1e1'; // admin, creator of W1
-const ZAID = '0190d4a2-0000-7000-8000-000000002a1d'; // recruiter without hiring owner authority
+const ZAID = '0190d4a2-0000-7000-8000-000000002a1d'; // recruiter, not an admin: records the decisions
 const HASSAN = '0190d4a2-0000-7000-8000-0000000a55a0'; // Head of Engineering, hiring owner named on Senior AI Engineer
 const FAISAL = '0190d4a2-0000-7000-8000-0000000fa15a'; // hiring owner granted only another job
 const LINA = '0190d4a2-0000-7000-8000-0000000011aa'; // interviewer granted Senior AI Engineer
@@ -258,13 +259,11 @@ const choices = {
   },
 };
 
-describe('Scenario: Only the authorised hiring owner', () => {
-  // SAFETY: mutation check: removed `if (!mayDecide(ctx, job)) throw new ForbiddenError()` from recordDecisions -> this test failed (Zaid's decisions stored)
-  it('a recruiter and an interviewer get 403, a hiring owner not granted the job and another workspace find no pack; nothing is stored', async () => {
+describe('Scenario: The server refuses anyone else, whatever the page shows (AIV-P1-217)', () => {
+  // SAFETY: mutation check: re-added hiring_owner to decision.record -> this test failed (Hassan's decisions stored)
+  it('the named hiring owner and an interviewer get 403, a hiring owner not granted the job and another workspace find no pack; nothing is stored', async () => {
     const input = { packId, decisions: choices.decisions };
-    await expect(as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, input))).rejects.toThrow(ForbiddenError);
-    // Owner decision (b), AIV-P1-165: an admin may decide only when named as the job's hiring owner; Alex is not.
-    await expect(as(ALEX, w1, (ctx) => decisions.recordDecisions(ctx, input))).rejects.toThrow(ForbiddenError);
+    await expect(as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, input))).rejects.toThrow(ForbiddenError);
     await expect(as(LINA, w1, (ctx) => decisions.recordDecisions(ctx, input))).rejects.toThrow(ForbiddenError);
     await expect(as(FAISAL, w1, (ctx) => decisions.recordDecisions(ctx, input))).rejects.toMatchObject({
       code: 'pack_not_found',
@@ -275,11 +274,12 @@ describe('Scenario: Only the authorised hiring owner', () => {
     expect([
       await count('decisions.decision'),
       await count("decisions.outbox where type = 'DecisionsRecorded.v1'"),
-    ]).toEqual([0, 0]);
-    // The page's read-only controls: only the hiring owner named on the job may decide.
-    expect((await as(ZAID, w1, (ctx) => decisions.getPack(ctx, packId)))?.mayDecide).toBe(false);
-    expect((await as(ALEX, w1, (ctx) => decisions.getPack(ctx, packId)))?.mayDecide).toBe(false);
-    expect((await as(HASSAN, w1, (ctx) => decisions.getPack(ctx, packId)))?.mayDecide).toBe(true);
+      await count("audit.entry where action = 'decision.recorded'"),
+    ]).toEqual([0, 0, 0]);
+    // The page's controls: the recruiter and the admin record, the hiring owner reviews.
+    expect((await as(ZAID, w1, (ctx) => decisions.getPack(ctx, packId)))?.mayDecide).toBe(true);
+    expect((await as(ALEX, w1, (ctx) => decisions.getPack(ctx, packId)))?.mayDecide).toBe(true);
+    expect((await as(HASSAN, w1, (ctx) => decisions.getPack(ctx, packId)))?.mayDecide).toBe(false);
   });
 });
 
@@ -293,7 +293,7 @@ describe('Scenario: Record decisions, and No candidate is contacted', () => {
   beforeAll(async () => {
     before = await sideEffects();
     typesBefore = await outboxTypes();
-    await as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, { packId, decisions: choices.decisions }));
+    await as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, { packId, decisions: choices.decisions }));
   });
 
   // SAFETY: mutation check: publishDecisionsRecorded also enqueued EmailQueued.v1 to notifications.outbox -> this test failed (notifications.outbox 0 -> 1)
@@ -302,12 +302,12 @@ describe('Scenario: Record decisions, and No candidate is contacted', () => {
     expect(await sideEffects()).toEqual(before);
   });
 
-  it('three decisions stored with the hiring owner and the time, each audited with the decision', async () => {
+  it('three decisions stored with the recruiter and the time, each audited with the decision', async () => {
     const entries = await admin.execute<{ actor_id: string; occurred_at: Date; after: { decision: string } }>(
       sql`select actor_id, occurred_at, after from audit.entry where action = 'decision.recorded' order by subject_id`,
     );
     expect(entries).toHaveLength(3);
-    for (const e of entries) expect([e.actor_id, new Date(e.occurred_at).getTime()]).toEqual([HASSAN, NOW.getTime()]);
+    for (const e of entries) expect([e.actor_id, new Date(e.occurred_at).getTime()]).toEqual([ZAID, NOW.getTime()]);
     expect(entries.map((e) => e.after.decision).toSorted()).toEqual(['advance', 'do_not_advance', 'hold']);
   });
 
@@ -327,7 +327,7 @@ describe('Scenario: Record decisions, and No candidate is contacted', () => {
     expect(await deliver({ ...event, id: crypto.randomUUID() })).toEqual(['complete']);
     const audits = await stageAudits();
     expect(audits).toHaveLength(2);
-    for (const a of audits) expect([a.actor_type, a.actor_id, a.note]).toEqual(['user', HASSAN, WHY]);
+    for (const a of audits) expect([a.actor_type, a.actor_id, a.note]).toEqual(['user', ZAID, WHY]);
     expect(audits.map((a) => a.after)).toEqual(
       expect.arrayContaining([
         { stage: 'round2_shortlist', jobId, packId },
@@ -368,5 +368,99 @@ describe('intake.inbox row-level security (ADR-005)', () => {
       0,
     );
     expect(await app.transaction(async (tx) => (await tx.execute(sql`select 1 from intake.inbox`)).length)).toBe(0);
+  });
+});
+
+// AIV-P2-032: the recruiter records the hire on the decided pack; the insights consumer counts it.
+const hireSara = () => ({ packId, candidateId: sara, reason: 'Offer accepted after Round 2.' });
+const hireEvent = async (): Promise<Envelope> => {
+  const [row] = await admin.execute<{ id: string; payload: unknown; occurred_at: Date }>(
+    sql`select id, payload, occurred_at from decisions.outbox where type = 'HireCompleted.v1'`,
+  );
+  if (!row) throw new Error('No HireCompleted.v1 in decisions.outbox');
+  const occurredAt = new Date(row.occurred_at).toISOString();
+  return {
+    id: row.id,
+    type: 'HireCompleted.v1',
+    workspaceId: w1,
+    payload: row.payload,
+    occurredAt,
+    correlationId: null,
+  };
+};
+const deliverHire = async (envelope: Envelope) => {
+  const settled: string[] = [];
+  const handler = createHireHandler({ event: HireCompletedV1, applicationOf: readApplicationIdAsSystem });
+  await createConsumer({ db: app, queue: 'assessment', handlers: [handler], now: () => NOW }).handle({
+    body: envelope,
+    deliveryCount: 1,
+    complete: async () => void settled.push('complete'),
+    abandon: async () => void settled.push('abandon'),
+    deadLetter: async (reason) => void settled.push(`deadLetter: ${reason}`),
+  });
+  return settled;
+};
+
+describe('Feature: Record hire completion and count interviews per completed hire', () => {
+  // SAFETY: mutation check: re-added hiring_owner to decision.record -> this test failed (Hassan's hire stored)
+  it('the hiring owner and an interviewer get 403 on a hire and nothing changes (AIV-P1-217)', async () => {
+    await expect(as(HASSAN, w1, (ctx) => decisions.recordHire(ctx, hireSara()))).rejects.toThrow(ForbiddenError);
+    await expect(as(LINA, w1, (ctx) => decisions.recordHire(ctx, hireSara()))).rejects.toThrow(ForbiddenError);
+    expect([
+      await count('decisions.hire'),
+      await count("decisions.outbox where type = 'HireCompleted.v1'"),
+      await count("audit.entry where action = 'hire.recorded'"),
+    ]).toEqual([0, 0, 0]);
+  });
+
+  it('a candidate not advanced on the pack cannot be recorded hired', async () => {
+    await expect(
+      as(ZAID, w1, (ctx) => decisions.recordHire(ctx, { ...hireSara(), candidateId: arjun })),
+    ).rejects.toMatchObject({ code: 'not_advanced' });
+  });
+
+  it('Scenario: Recording a hire makes the metric observed, audited, and contacts nobody', async () => {
+    const before = await sideEffects();
+    // 11 interviews held on the job (submitted scorecards); 2 more cancelled before they took place, never completed.
+    await admin.execute(sql`insert into insights.interview (workspace_id, interview_id, job_id, completed_at)
+      select ${w1}, gen_random_uuid(), ${jobId}, ${NOW.toISOString()} from generate_series(1, 11)`);
+    await admin.execute(sql`insert into insights.interview (workspace_id, interview_id, job_id)
+      select ${w1}, gen_random_uuid(), ${jobId} from generate_series(1, 2)`);
+    expect(await as(ZAID, w1, (ctx) => decisions.recordHire(ctx, hireSara()))).toEqual({ recordedAt: NOW });
+    const [entry] = await admin.execute<{ actor_id: string; occurred_at: Date; note: string; subject_id: string }>(
+      sql`select actor_id, occurred_at, note, subject_id from audit.entry where action = 'hire.recorded'`,
+    );
+    expect([entry?.actor_id, new Date(entry?.occurred_at ?? 0).getTime(), entry?.note, entry?.subject_id]).toEqual([
+      ZAID,
+      NOW.getTime(),
+      'Offer accepted after Round 2.',
+      sara,
+    ]);
+    // Recording a hire contacts nobody: no notification, nothing in any other module's outbox.
+    expect(await sideEffects()).toEqual(before);
+    expect((await as(HASSAN, w1, (ctx) => decisions.getPack(ctx, packId)))?.hires.map((h) => h.candidateId)).toEqual([
+      sara,
+    ]);
+    await expect(as(ZAID, w1, (ctx) => decisions.recordHire(ctx, hireSara()))).rejects.toMatchObject({
+      code: 'hire_recorded',
+    });
+
+    // Scenario: The event is processed once (the inbox), and a resend of the same hire as a new message too (the key).
+    const event = await hireEvent();
+    expect(await deliverHire(event)).toEqual(['complete']);
+    expect(await deliverHire(event)).toEqual(['complete']);
+    expect(await deliverHire({ ...event, id: crypto.randomUUID() })).toEqual(['complete']);
+    expect(await count('insights.hire')).toBe(1);
+
+    // Scenario: Cancelled interviews do not count: 11, observed, 1 hire.
+    const insights = createInsights(workspaces, audit);
+    const { actual } = await as(ZAID, w1, (ctx) => insights.getMetric(ctx, 'interviews_per_completed_hire'));
+    expect(actual).toEqual({ basis: 'observed', value: 11, sample: { n: 11, of: 1 }, note: 'small_sample' });
+    // Held after the hire: it did not go into it, so the count stays 11.
+    await admin.execute(sql`insert into insights.interview (workspace_id, interview_id, job_id, completed_at)
+      values (${w1}, gen_random_uuid(), ${jobId}, ${new Date(NOW.getTime() + 86_400_000).toISOString()})`);
+    expect((await as(ZAID, w1, (ctx) => insights.getMetric(ctx, 'interviews_per_completed_hire'))).actual.value).toBe(
+      11,
+    );
   });
 });

@@ -76,9 +76,9 @@ const page = (members: PackPage['members'], client: string | null = null): PackP
     ],
   },
   members,
+  hires: [],
   others: 4,
   mayDecide: false,
-  mayNameSelf: false,
   decided: null,
   note: null,
   mayPrepare: false,
@@ -117,7 +117,7 @@ describe('DecisionPack', () => {
     expect(screen.getAllByText(/^Added by/)).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Arjun Menon' })).toBeTruthy();
     // AIV-P1-116: the branded preview of this pack.
-    expect(screen.getByRole('link', { name: 'Preview as the hiring owner sees it' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Preview the client view' }).getAttribute('href')).toBe(
       `/app/jobs/${JOB}/packs/${PACK}/preview`,
     );
   });
@@ -241,7 +241,8 @@ describe('DecisionPack', () => {
     cleanup();
     const { container } = show(page([member('p1', 'Sara Al Qahtani', { status: 'ready', summary: sara })]));
     expect(screen.queryByText(/^Prepared for/)).toBeNull();
-    expect(container.textContent).not.toMatch(/client/i);
+    // "Preview the client view" names the shared view, not an agency client.
+    expect(container.textContent?.replace('Preview the client view', '')).not.toMatch(/client/i);
   });
 
   // SAFETY: mutation check: set hasFocus to 'no' in SummaryText -> this test failed (no focus)
@@ -297,7 +298,7 @@ describe('DecisionPack', () => {
     show(page([]));
     expect(
       screen.getByText(
-        'A decision pack holds the candidates you put forward, with their scores and sources, for the hiring owner to decide on. This pack has no candidates yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.',
+        'A decision pack holds the candidates you put forward, with their scores and sources, to decide on and share with the hiring owner. This pack has no candidates yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.',
       ),
     ).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Go to ranking' }).getAttribute('href')).toBe(

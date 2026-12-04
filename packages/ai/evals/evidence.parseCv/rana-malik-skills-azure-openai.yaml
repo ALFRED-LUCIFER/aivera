@@ -22,15 +22,22 @@ expected:
     - path: workHistory[*].role
       none: [Azure OpenAI]
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: 3d682984c4c5
+  promptVersion: evidence.parseCv@7
+  promptHash: faeed0de3960
   output:
     contact:
       emails: []
       phones: []
     workHistory:
       - role: Product Engineer, A travel marketplace
-        dates: Feb 2021 - Present
+        dates:
+          text: Feb 2021 - Present
+          citations:
+            - sourceId: S1
+              quote: Product Engineer, A travel marketplace, Feb 2021 - Present
+              start: 11
+              end: 69
+          claim: true
         citations:
           - sourceId: S1
             quote: Product Engineer, A travel marketplace, Feb 2021 - Present

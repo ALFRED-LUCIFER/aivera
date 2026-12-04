@@ -1,0 +1,2 @@
+ALTER TABLE "evidence"."request" ADD COLUMN "sent_channel" text DEFAULT 'email' NOT NULL;--> statement-breakpoint
+ALTER TABLE "evidence"."request" ADD CONSTRAINT "request_sent_channel_check" CHECK ("evidence"."request"."sent_channel" in ('email', 'link') and ("evidence"."request"."sent_channel" = 'email' or "evidence"."request"."follow_up_max_count" = 0));

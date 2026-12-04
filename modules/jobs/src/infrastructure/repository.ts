@@ -5,8 +5,16 @@ import type { JobStore } from '../application/jobs.ts';
 import type { Competency, Job, RubricStatus } from '../domain/job.ts';
 import { competency, job, jobInScope, publicJob, rubricVersion } from './schema.ts';
 
-const toJob = ({ payMinMinor, payMaxMinor, payCurrency, ...row }: typeof job.$inferSelect): Job => ({
+const toJob = ({
+  payMinMinor,
+  payMaxMinor,
+  payCurrency,
+  nextDeadlineOn,
+  nextDeadlineKind,
+  ...row
+}: typeof job.$inferSelect): Job => ({
   ...row,
+  nextDeadline: nextDeadlineOn && nextDeadlineKind ? { on: nextDeadlineOn, kind: nextDeadlineKind } : null,
   payBand:
     payMinMinor !== null && payMaxMinor !== null && payCurrency !== null
       ? { minMinor: payMinMinor, maxMinor: payMaxMinor, currency: payCurrency }
@@ -38,9 +46,11 @@ export function jobStore(tx: Tx): JobStore {
   };
 
   return {
-    async insertJob({ payBand, ...values }) {
+    async insertJob({ payBand, nextDeadline, ...values }) {
       await tx.insert(job).values({
         ...values,
+        nextDeadlineOn: nextDeadline?.on ?? null,
+        nextDeadlineKind: nextDeadline?.kind ?? null,
         payMinMinor: payBand?.minMinor ?? null,
         payMaxMinor: payBand?.maxMinor ?? null,
         payCurrency: payBand?.currency ?? null,
@@ -113,6 +123,13 @@ export function jobStore(tx: Tx): JobStore {
         .where(and(eq(competency.workspaceId, workspaceId), eq(competency.rubricVersionId, versionId)))
         .orderBy(asc(competency.position));
     },
+    competencyNames(workspaceId, versionId) {
+      return tx
+        .select({ id: competency.id, name: competency.name })
+        .from(competency)
+        .where(and(eq(competency.workspaceId, workspaceId), eq(competency.rubricVersionId, versionId)))
+        .orderBy(asc(competency.position));
+    },
     async insertVersion(version, list) {
       await tx.insert(rubricVersion).values(version);
       await insertCompetencies(version.workspaceId, version.id, list);
@@ -126,6 +143,7 @@ export function jobStore(tx: Tx): JobStore {
           changeNote: version.changeNote,
           status: version.status,
           revision: version.revision,
+          catalogueVersion: version.catalogueVersion,
         })
         .where(where);
       await tx
@@ -144,6 +162,9 @@ export function jobStore(tx: Tx): JobStore {
           status: rubricVersion.status,
           approvedAt: rubricVersion.approvedAt,
           approvedBy: rubricVersion.approvedBy,
+          sentAt: sql<Date>`coalesce(${rubricVersion.submittedAt}, ${rubricVersion.createdAt})`.mapWith(
+            rubricVersion.createdAt,
+          ),
         })
         .from(rubricVersion)
         .innerJoin(job, and(eq(job.workspaceId, rubricVersion.workspaceId), eq(job.id, rubricVersion.jobId)))
@@ -165,6 +186,7 @@ export function jobStore(tx: Tx): JobStore {
           title: job.title,
           version: rubricVersion.version,
           status: rubricVersion.status,
+          since: rubricVersion.createdAt,
         })
         .from(rubricVersion)
         .innerJoin(job, and(eq(job.workspaceId, rubricVersion.workspaceId), eq(job.id, rubricVersion.jobId)))
@@ -180,10 +202,22 @@ export function jobStore(tx: Tx): JobStore {
         .set({ hiringOwnerUserId })
         .where(and(jobWhere(workspaceId), eq(job.id, jobId)));
     },
-    async setStage(workspaceId, jobId, stage) {
+    async setDetails(workspaceId, jobId, { nextDeadline, ...details }) {
       await tx
         .update(job)
-        .set({ stage })
+        .set({
+          ...details,
+          ...(nextDeadline !== undefined && {
+            nextDeadlineOn: nextDeadline?.on ?? null,
+            nextDeadlineKind: nextDeadline?.kind ?? null,
+          }),
+        })
+        .where(and(jobWhere(workspaceId), eq(job.id, jobId)));
+    },
+    async setStage(workspaceId, jobId, stage, at, stageBeforeClose = null) {
+      await tx
+        .update(job)
+        .set({ stage, stageBeforeClose, stageChangedAt: at, closedAt: stage === 'closed' ? at : null })
         .where(and(jobWhere(workspaceId), eq(job.id, jobId)));
     },
     async setPublication(workspaceId, jobId, publication) {
@@ -272,6 +306,8 @@ export async function approvedRubric(
   id: string;
   competencies: (Pick<Competency, 'name' | 'evidenceExpected' | 'weightPercent' | 'levelNeeded' | 'type'> & {
     id: string;
+    /** The domain pack that seeded it (AIV-P1-064), or null; the first pass asks a QA job for automation code (AIV-P1-020). */
+    packKey: string | null;
   })[];
 } | null> {
   const [before] = await tx.execute<{ scope: string | null }>(
@@ -285,24 +321,32 @@ export async function approvedRubric(
   }
 }
 
-/**
- * The job's title for the candidate upload portal (AIV-P1-041), as the system in the workspace's scoped transaction,
- * with the job scope lifted for this read only, as `approvedRubric` does; null when the workspace has no such job.
- */
-export async function jobTitle(tx: Tx, workspaceId: string, jobId: string): Promise<string | null> {
+/** The job's title and hiring owner as the system reads them, with the job scope lifted for this read only. */
+async function jobAsSystem(tx: Tx, workspaceId: string, jobId: string) {
   const [before] = await tx.execute<{ scope: string | null }>(
     sql`select current_setting('app.job_scope', true) as scope, set_config('app.job_scope', 'all', true)`,
   );
   try {
     const [found] = await tx
-      .select({ title: job.title })
+      .select({ title: job.title, hiringOwnerUserId: job.hiringOwnerUserId })
       .from(job)
       .where(and(eq(job.workspaceId, workspaceId), eq(job.id, jobId)));
-    return found?.title ?? null;
+    return found ?? null;
   } finally {
     await tx.execute(sql`select set_config('app.job_scope', ${before?.scope ?? ''}, true)`);
   }
 }
+
+/**
+ * The job's title for the candidate upload portal (AIV-P1-041), as the system in the workspace's scoped transaction,
+ * with the job scope lifted for this read only, as `approvedRubric` does; null when the workspace has no such job.
+ */
+export const jobTitle = async (tx: Tx, workspaceId: string, jobId: string): Promise<string | null> =>
+  (await jobAsSystem(tx, workspaceId, jobId))?.title ?? null;
+
+/** The job's hiring owner's user id as the system reads it (AIV-P2-026); null with none, or no such job. */
+export const jobHiringOwner = async (tx: Tx, workspaceId: string, jobId: string): Promise<string | null> =>
+  (await jobAsSystem(tx, workspaceId, jobId))?.hiringOwnerUserId ?? null;
 
 async function readApproved(tx: Tx, workspaceId: string, jobId: string) {
   const [version] = await tx
@@ -324,6 +368,7 @@ async function readApproved(tx: Tx, workspaceId: string, jobId: string) {
       weightPercent: competency.weightPercent,
       levelNeeded: competency.levelNeeded,
       type: competency.type,
+      packKey: competency.packKey,
     })
     .from(competency)
     .where(and(eq(competency.workspaceId, workspaceId), eq(competency.rubricVersionId, version.id)))

@@ -13,18 +13,31 @@ import {
 } from '@credalent/ai';
 import type { AssessmentContract } from '@credalent/assessment';
 import type { AuditContract } from '@credalent/audit';
-import type { Tx } from '@credalent/db';
+import type { Db, Tx } from '@credalent/db';
+import { withWorkspace } from '@credalent/db/with-workspace';
 import type { Handler, Scheduler } from '@credalent/db/consumer';
 import { enqueue, newEnvelope } from '@credalent/db/outbox';
 import { uuidv7 } from '@credalent/db/uuidv7';
 import type { JobsContract } from '@credalent/jobs';
 import { log } from '@credalent/observability';
+import { eq, sql } from 'drizzle-orm';
 import type { WorkspacesContract } from '@credalent/workspaces';
-import { packUseCases } from './application/packs.ts';
+import { packUseCases, type Ports } from './application/packs.ts';
+import { clientShareUseCases, shareUseCases } from './application/shares.ts';
+import { workspacePacksUseCases } from './application/workspacePacks.ts';
 import { summarisePack, type SummaryPorts } from './application/summaries.ts';
-import { DecisionsRecordedV1, PackMembersAddedV1, PackReadyV1, type DecisionsContract } from './contracts/index.ts';
-import { packStore } from './infrastructure/repository.ts';
-import { inbox, outbox } from './infrastructure/schema.ts';
+import {
+  DecisionsRecordedV1,
+  HireCompletedV1,
+  PackMembersAddedV1,
+  PackReadyV1,
+  type ClientShares,
+  type DecisionsContract,
+} from './contracts/index.ts';
+import { packStore, shareStore } from './infrastructure/repository.ts';
+import { hashToken, newToken } from './infrastructure/token.ts';
+import { listWorkspacePacks } from './infrastructure/workspacePacks.ts';
+import { inbox, outbox, packShare } from './infrastructure/schema.ts';
 
 // shortcut: the pack summaries share the `assessment` queue, which every environment already has and consumes, so the
 // pilot needs no infrastructure change (as the meeting-summary analysis does); give decisions its own queue
@@ -33,13 +46,13 @@ export const PACK_SUMMARY_QUEUE = 'assessment';
 
 /** `now` is the injected clock (AGENTS.md 3.9); tests pass a fixed one. */
 export function createDecisions(
-  workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace'>,
+  workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace' | 'getSettings'>,
   jobs: Pick<JobsContract, 'getJob'>,
   assessment: Pick<AssessmentContract, 'listRanking' | 'getLatestAssessment'>,
   audit: Pick<AuditContract, 'record'>,
   now: () => Date = () => new Date(),
 ): DecisionsContract {
-  return packUseCases({
+  const ports: Ports = {
     storeFor: packStore,
     publishPackReady: (tx, pack) =>
       enqueue(tx, outbox, PackReadyV1, {
@@ -63,6 +76,13 @@ export function createDecisions(
         dedupeKey: `decisions-recorded:${pack.id}`,
         occurredAt: at,
       }),
+    publishHireCompleted: (tx, hire) =>
+      enqueue(tx, outbox, HireCompletedV1, {
+        workspaceId: hire.workspaceId,
+        payload: { jobId: hire.jobId, candidateId: hire.candidateId },
+        dedupeKey: `hire-completed:${hire.jobId}:${hire.candidateId}`,
+        occurredAt: hire.recordedAt,
+      }),
     authorize: (ctx, action, resource) => workspaces.authorize(ctx, action, resource),
     isSyntheticWorkspace: async (ctx) => (await workspaces.getWorkspace(ctx))?.synthetic === true,
     job: async (ctx, jobId) => {
@@ -84,6 +104,16 @@ export function createDecisions(
           subject: { type: 'candidate', id: d.candidateId },
           note: d.note,
           after: { packId: d.packId, jobId, decision: d.decision },
+        },
+      ),
+    auditHire: (ctx, h) =>
+      audit.record(
+        { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: h.recordedBy } },
+        {
+          action: 'hire.recorded',
+          subject: { type: 'candidate', id: h.candidateId },
+          note: h.note,
+          after: { packId: h.packId, jobId: h.jobId },
         },
       ),
     auditPackCreated: (ctx, pack, reason) =>
@@ -122,6 +152,86 @@ export function createDecisions(
         },
       ),
     newId: () => uuidv7(),
+    now,
+  };
+  return {
+    ...packUseCases(ports),
+    ...workspacePacksUseCases({ ...ports, listWorkspacePacks }),
+    ...shareUseCases({
+      ...ports,
+      shareStoreFor: shareStore,
+      shareDays: async (ctx) => (await workspaces.getSettings(ctx)).clientShareLinkDays,
+      newToken,
+      auditShared: (ctx, pack, share) =>
+        audit.record(
+          { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+          {
+            action: 'pack.shared',
+            subject: { type: 'pack', id: pack.id },
+            // With whom: the client's name; their address stays on the share (audit values hold no contact detail).
+            note: share.clientName,
+            after: { jobId: pack.jobId, shareId: share.id, expiresAt: share.expiresAt.toISOString() },
+          },
+        ),
+      auditRevoked: (ctx, pack, share) =>
+        audit.record(
+          { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+          {
+            action: 'pack.share_revoked',
+            subject: { type: 'pack', id: pack.id },
+            after: { jobId: pack.jobId, shareId: share.id },
+          },
+        ),
+    }),
+  };
+}
+
+/**
+ * The client shortlist page's link (AIV-P2-013): no session; the token is the only credential. `workspaceActive` is the
+ * workspaces composition's `workspaceActiveAsSystem`.
+ */
+export function createClientShares(config: {
+  db: Db;
+  audit: Pick<AuditContract, 'record'>;
+  workspaceActive: (tx: Tx, workspaceId: string) => Promise<boolean>;
+  now?: () => Date;
+}): ClientShares {
+  const { db, audit } = config;
+  const now = config.now ?? (() => new Date());
+  return clientShareUseCases({
+    hash: hashToken,
+    findToken: (hash) =>
+      db.transaction(async (tx) => {
+        await tx.execute(sql`set local role aivera_public`);
+        // The policy shows aivera_public only the row with this hash (pack_share_public_read).
+        await tx.execute(sql`select set_config('app.pack_share_token_hash', ${hash}, true)`);
+        const [found] = await tx
+          .select({ workspaceId: packShare.workspaceId, id: packShare.id })
+          .from(packShare)
+          .where(eq(packShare.tokenHash, hash));
+        return found ?? null;
+      }),
+    inWorkspace: (workspaceId, work) => withWorkspace(db, workspaceId, work),
+    workspaceActive: config.workspaceActive,
+    shareStoreFor: shareStore,
+    auditOpened: (tx, share) =>
+      audit.record(
+        { tx, workspaceId: share.workspaceId, actor: { type: 'client', id: share.id } },
+        { action: 'pack.share_opened', subject: { type: 'pack', id: share.packId }, after: { shareId: share.id } },
+      ),
+    packOf: async (tx, workspaceId, packId) => {
+      const pack = await packStore(tx).findPack(workspaceId, packId);
+      return pack && { jobId: pack.jobId, status: pack.status };
+    },
+    auditResponded: (tx, share, count) =>
+      audit.record(
+        { tx, workspaceId: share.workspaceId, actor: { type: 'client', id: share.id } },
+        {
+          action: 'pack.client_responded',
+          subject: { type: 'pack', id: share.packId },
+          after: { shareId: share.id, count },
+        },
+      ),
     now,
   });
 }

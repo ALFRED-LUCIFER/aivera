@@ -18,6 +18,8 @@ const source = (id: string, over: Partial<OriginSource> = {}): OriginSource => (
   id,
   kind: 'document',
   commitHistory: false,
+  via: null,
+  owner: null,
   pullRequests: [],
   ...over,
 });
@@ -52,6 +54,14 @@ const evaluate = (sources: OriginSource[], originGroups: string[][] = []) =>
   )
     ? 'Independently corroborated'
     : 'Candidate-submitted';
+
+/** The recruiter's provenance copy for the competency's links (AIV-P1-183). */
+const shown = (sources: OriginSource[], logins: readonly string[] = []) =>
+  corroboratedCompetencies({ links: sources.map((s) => link(s.id)), sources, originGroups: [], logins }).has(
+    DISTRIBUTED,
+  )
+    ? 'Confirmed by a second source'
+    : 'Sent by the candidate';
 
 const excerptLink = (sourceId: string, excerpt: string, competencyId = DISTRIBUTED) => ({
   ...link(sourceId),
@@ -113,6 +123,57 @@ describe('corroboratedCompetencies', () => {
       ],
     });
     expect(evaluate([source('write-up'), pr])).toBe(provenance);
+  });
+
+  describe("the candidate's own repositories never corroborate each other (AIV-P1-183)", () => {
+    const HESSA = ['hessa-credalent-example'];
+    const read = (id: string, over: Partial<OriginSource>) =>
+      source(id, { kind: 'repository', commitHistory: true, ...over });
+
+    // SAFETY: mutation check: removed the `via === 'cv_profile'` clause from isIndependent -> this test failed
+    it('two repositories reached through the CV\'s GitHub profile are "Sent by the candidate"', () => {
+      const rag = read('rag-notebook', { via: 'cv_profile', owner: 'maria-credalent-example' });
+      const qa = read('qa-suite', { via: 'cv_profile', owner: 'maria-credalent-example' });
+      expect(shown([rag, qa])).toBe('Sent by the candidate');
+      expect(isIndependent(rag, [])).toBe(false);
+    });
+
+    // SAFETY: mutation check: removed the owner-in-logins clause from isIndependent -> this test failed
+    it('two repositories under the login she supplied are "Sent by the candidate"', () => {
+      const e2e = read('checkout-e2e', { owner: 'hessa-credalent-example' });
+      const load = read('load-suite', { owner: 'hessa-credalent-example' });
+      expect(shown([e2e, load], HESSA)).toBe('Sent by the candidate');
+      expect(isIndependent(e2e, HESSA)).toBe(false);
+    });
+
+    it.each([
+      ['a reference call', source('reference', { kind: 'reference_call' })],
+      [
+        'an upstream repository whose every merged pull request another maintainer merged',
+        source('upstream', {
+          kind: 'repository',
+          pullRequests: [{ repository: 'queue-org/queue', mergedBy: 'maintainer-b', selfMerged: false }],
+        }),
+      ],
+    ])('a "cv_profile" repository and %s still read "Confirmed by a second source"', (_other, other) => {
+      const profile = read('rag-notebook', { via: 'cv_profile', owner: 'hessa-credalent-example' });
+      expect(shown([profile, other], HESSA)).toBe('Confirmed by a second source');
+    });
+
+    it('an upstream repository where one of her pull requests was merged by her own login is not independent', () => {
+      const upstream = source('upstream', {
+        kind: 'repository',
+        pullRequests: [
+          { repository: 'queue-org/queue', mergedBy: 'maintainer-b', selfMerged: false },
+          { repository: 'queue-org/queue', mergedBy: 'hessa-credalent-example', selfMerged: false },
+        ],
+      });
+      expect(isIndependent(upstream, HESSA)).toBe(false);
+    });
+
+    it("a repository someone else owns, linked directly, keeps today's rule", () => {
+      expect(isIndependent(read('saga', { owner: 'orbit-credalent-example' }), HESSA)).toBe(true);
+    });
   });
 
   it('a self-merge is caught by the login even when the read did not flag it, case-insensitively', () => {

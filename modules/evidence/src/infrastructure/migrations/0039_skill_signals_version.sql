@@ -1,0 +1,2 @@
+ALTER TABLE "evidence"."repository_read" ADD COLUMN "skill_signals_version" integer DEFAULT 1 NOT NULL;--> statement-breakpoint
+ALTER TABLE "evidence"."repository_read" ADD CONSTRAINT "repository_read_skill_signals_version_check" CHECK ("evidence"."repository_read"."skill_signals_version" >= 1);

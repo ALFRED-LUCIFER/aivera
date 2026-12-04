@@ -4,17 +4,25 @@ import { IntlProvider } from '@credalent/i18n/react';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Scorecard } from '@/features/scorecard/components/Scorecard.tsx';
 import { startingDraft, type ScorecardCompetency, type ScorecardData } from '@/features/scorecard/domain/scorecard.ts';
 import { ScorecardClient } from './ScorecardClient.tsx';
 
 // AIV-P2-004: the scorecard form with its controller, the server action and the router faked. Daniel Novak's Round 1
 // on Senior AI Engineer, as the Interview artboard draws it (synthetic cast, personas.md).
-const fake = vi.hoisted(() => ({ save: vi.fn(), push: vi.fn(), preview: vi.fn(), submit: vi.fn(), refresh: vi.fn() }));
+const fake = vi.hoisted(() => ({
+  save: vi.fn(),
+  push: vi.fn(),
+  preview: vi.fn(),
+  submit: vi.fn(),
+  refresh: vi.fn(),
+  fill: vi.fn(),
+}));
 vi.mock('@/features/scorecard/services/saveDraft.ts', () => ({ saveScorecardDraft: fake.save }));
 vi.mock('@/features/scorecard/services/submitScorecard.ts', () => ({ submitScorecard: fake.submit }));
 vi.mock('@/features/scorecard/services/previewEffect.ts', () => ({ previewScorecardRatings: fake.preview }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: fake.push, refresh: fake.refresh }) }));
-vi.mock('@/features/interview-summary/services/summaryActions.ts', () => ({}));
+vi.mock('@/features/interview-summary/services/summaryActions.ts', () => ({ fillScorecard: fake.fill }));
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>
@@ -60,6 +68,8 @@ const competencies: ScorecardCompetency[] = [
       claimOnly: true,
       limits: [],
     },
+    description: null,
+    liveTask: null,
     questions: [
       question('How was the 71% measured, on which questions, and who built that set?'),
       question('What did you change between 71% and 88%, and what did you try that did not work?'),
@@ -79,6 +89,8 @@ const competencies: ScorecardCompetency[] = [
       claimOnly: false,
       limits: ['It shows the fix, but not his part in the on-call response.'],
     },
+    description: null,
+    liveTask: null,
     questions: [
       question('In the March incident, what did you do in the first thirty minutes?'),
       question('What would you watch to catch it earlier next time?'),
@@ -90,15 +102,21 @@ const data = (over: Partial<ScorecardData> = {}): ScorecardData => ({
   interviewId: '0190d4a2-0000-7000-9000-000000000060',
   candidate: 'Daniel Novak',
   job: 'Senior AI Engineer',
-  round: 'structured_screen',
+  round: 1,
+  roundName: null,
+  plan: [null, null, null],
   scheduledAt: '2026-11-18T10:00:00.000Z',
   today: true,
   interviewer: null,
   profileHref: '/app/candidates/p-daniel?job=j-ai',
   rankingHref: '/app/jobs/j-ai/candidates',
+  video: true,
+  meetingUrl: null,
+  meetingTool: null,
   submitted: false,
   assessed: { at: '2026-11-12T08:00:00.000Z', backedScore: 55 },
   competencies,
+  guide: null,
   canEdit: true,
   draft: startingDraft(competencies, null),
   ...over,
@@ -119,7 +137,7 @@ describe('Scenario: Scorecard shows what to test', () => {
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'Round 1 scorecard: Daniel Novak' })).toBeTruthy();
     // AIV-P1-165 §12: plain words; no "structured screen", "evidence defence" or "panel" anywhere on the page.
-    expect(screen.getByText('Senior AI Engineer · Today, 14:00 · interviewer: you')).toBeTruthy();
+    expect(screen.getByText('Senior AI Engineer · Today, 14:00 · Interviewer: You')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/structured screen|evidence defence|panel/i);
     expect(
       within(card('Retrieval and evaluation')).getByLabelText('What you saw or heard').getAttribute('placeholder'),
@@ -181,6 +199,44 @@ describe('Scenario: Scorecard shows what to test', () => {
 });
 
 describe('Scenario: No AI or overall judgement of the person', () => {
+  it('Scenario: the guide shows its gaps line, what the candidate is told, the live task and its AI-use policy (AIV-P2-003)', () => {
+    const [retrieval, cost] = competencies;
+    if (!retrieval || !cost) throw new Error('fixture');
+    show({
+      guide: { status: 'ready', gaps: 2 },
+      competencies: [
+        {
+          ...retrieval,
+          description: 'In this part you will walk us through how you measured answer quality.',
+          liveTask: {
+            scenario: 'Design how you would grade 200 made-up answers.',
+            minutes: 15,
+            aiPolicy: 'allowed_with_disclosure',
+            quotes: ['raised answer accuracy from 71% to 88%'],
+          },
+        },
+        cost,
+      ],
+    });
+    expect(screen.getByText('Round 1 guide generated from 2 evidence gaps.')).toBeTruthy();
+    const first = within(card('Retrieval and evaluation'));
+    expect(first.getByText('In this part you will walk us through how you measured answer quality.')).toBeTruthy();
+    expect(first.getByText('Design how you would grade 200 made-up answers.')).toBeTruthy();
+    expect(
+      first.getByText(/Suggested time: 15 minutes · AI use: allowed\. Tell us what you used it for\./),
+    ).toBeTruthy();
+    expect(within(card('Cost and reliability')).getByText('No live task for this competency')).toBeTruthy();
+  });
+
+  it.each([
+    ['no_gaps', 'No open gaps. Use the structured questions for this round.'],
+    ['failed', 'Guide could not be generated. Write your own questions on each competency.'],
+  ] as const)('a %s guide says so', (status, text) => {
+    show({ guide: { status, gaps: 0 } });
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText('No live task for this competency')).toBeNull();
+  });
+
   it('shows no overall score, interview summary, communication, English, confidence, attitude or soft-skill score', () => {
     const { container } = show();
     expect(container.textContent).not.toMatch(/overall|summary|communication|english|confidence|attitude|soft.skill/i);
@@ -366,7 +422,7 @@ describe('Scenario: Recommendation is not a decision', () => {
     ).toEqual(['Recommend for the Round 2 shortlist', 'Ask for more evidence first', 'Do not recommend for Round 2']);
     await user.click(within(group).getByRole('radio', { name: 'Recommend for the Round 2 shortlist' }));
     expect(
-      screen.getByText('A recommendation, not a decision. The hiring owner decides in the decision pack.'),
+      screen.getByText('A recommendation, not a decision. The recruiter records the decision in the decision pack.'),
     ).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Save and close' }));
     // The draft is all that is sent: no stage, no decision.
@@ -388,27 +444,141 @@ describe('a member who may not change the scorecard', () => {
   });
 });
 
-const summary = (status: 'proposed' | 'applied') => ({
+const PROPOSALS = [
+  {
+    competencyId: RETRIEVAL,
+    name: 'Retrieval and evaluation',
+    finding: 'clearly_shown' as const,
+    excerpt: NOTE,
+    atMs: null,
+    note: null,
+  },
+  {
+    competencyId: COST,
+    name: 'Cost and reliability',
+    finding: 'partly_shown' as const,
+    excerpt: 'rolled it back',
+    atMs: null,
+    note: null,
+  },
+];
+const summary = (status: 'proposed' | 'filled') => ({
   interviewId: '0190d4a2-0000-7000-9000-000000000060',
-  summary: { summaryId: 's-1', status, unusual: false, proposals: [], preview: null, previewUnavailable: false },
+  canRateAi: false,
+  summary: { summaryId: 's-1', status, unusual: false, proposals: status === 'proposed' ? PROPOSALS : [], rated: [] },
 });
 const primary = (name: string) => screen.getByRole('button', { name }).className.includes('bg-action');
-const withSummary = (status: 'proposed' | 'applied') =>
+const withSummary = (status: 'proposed' | 'filled', over: Partial<ScorecardData> = {}) =>
   render(
     <IntlProvider {...intl}>
-      <ScorecardClient data={data()} summary={summary(status)} />
+      <ScorecardClient data={data(over)} summary={summary(status)} />
     </IntlProvider>,
   );
 
-describe('beside the meeting summary (AIV-P1-115)', () => {
+describe('beside the meeting summary (AIV-P1-115, AIV-P2-097)', () => {
   // Mutation check: "Submit scorecard" stayed primary whatever `quietSubmit` said -> this test failed.
   it('"Submit scorecard" is not a primary button while the preview card is open, so the view has one', () => {
     withSummary('proposed');
     expect(primary('Submit scorecard')).toBe(false);
-    expect(primary('Apply 0 changes')).toBe(true);
+    expect(primary('Fill the scorecard')).toBe(true);
     cleanup();
-    withSummary('applied');
+    withSummary('filled');
     expect(primary('Submit scorecard')).toBe(true);
+  });
+
+  // SAFETY: mutation check: dropped `|| leaveBlocked` from "Start video interview" -> this test failed
+  it('waits for a running fill before it leaves for the live page or the list (AIV-P1-196)', async () => {
+    const user = userEvent.setup();
+    const filling = Promise.withResolvers<{ panel: ReturnType<typeof summary>; draft: null }>();
+    fake.fill.mockReturnValue(filling.promise);
+    withSummary('proposed');
+    await user.click(screen.getByRole('button', { name: 'Fill the scorecard' }));
+    const start = screen.getByRole('button', { name: 'Start video interview' }) as HTMLButtonElement;
+    const close = screen.getByRole('button', { name: 'Save and close' }) as HTMLButtonElement;
+    await waitFor(() => expect(start.disabled).toBe(true));
+    expect(close.disabled).toBe(true);
+    filling.resolve({ panel: summary('filled'), draft: null });
+    await waitFor(() => expect(start.disabled).toBe(false));
+    expect(close.disabled).toBe(false);
+  });
+
+  // AIV-P2-106: the server decides who may act on the summary (loadSummary is null for anyone else); a recruiter may,
+  // for the interviewer, with a scorecard they cannot change.
+  it('is shown whenever the server gives the summary, also with a read-only scorecard, and not without one', () => {
+    withSummary('proposed', { canEdit: false });
+    expect(screen.getByRole('heading', { name: 'Meeting summary' })).toBeTruthy();
+    cleanup();
+    render(
+      <IntlProvider {...intl}>
+        <ScorecardClient data={data({ canEdit: false })} summary={null} />
+      </IntlProvider>,
+    );
+    expect(screen.queryByRole('heading', { name: 'Meeting summary' })).toBeNull();
+  });
+
+  // AIV-P2-106: a recruiter never gets the draft, so what the interviewer rated comes from the server, ids only.
+  it("a recruiter's panel unticks and flags what the interviewer rated, from the server's ids", () => {
+    const panel = summary('proposed');
+    render(
+      <IntlProvider {...intl}>
+        <ScorecardClient
+          data={data({ canEdit: false })}
+          summary={{ ...panel, summary: panel.summary && { ...panel.summary, rated: [RETRIEVAL] } }}
+        />
+      </IntlProvider>,
+    );
+    expect((screen.getByRole('checkbox', { name: /Retrieval and evaluation/ }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    expect(screen.getByText(/Already rated on the scorecard/)).toBeTruthy();
+  });
+
+  // SAFETY: mutation check: `onFilled` took every competency from the filled draft, not only the ticked ones -> this
+  // test failed (Cost and reliability lost its unsaved rating and note)
+  it('filling writes the ticked ratings and notes into the form, keeps the rest, and it saves itself', async () => {
+    const user = userEvent.setup();
+    const draft = startingDraft(competencies, null);
+    const [first, second] = draft.competencies;
+    if (!first || !second) throw new Error('two competencies expected');
+    const own = { ...second, rating: 'strongly_shown' as const, note: 'My own note.' };
+    const filledNote = `“${NOTE}”`;
+    fake.fill.mockResolvedValue({
+      panel: summary('filled'),
+      // The stored draft the server filled is behind the form: Lina's rating of cost is not saved yet.
+      draft: { ...draft, competencies: [{ ...first, rating: 'clearly_shown', note: filledNote }, second] },
+    });
+    withSummary('proposed', { draft: { ...draft, competencies: [first, own] } });
+    // Cost and reliability is already rated: unticked by default, so the fill leaves it alone.
+    expect(
+      (screen.getByRole('checkbox', { name: 'Fill this competency: Cost and reliability' }) as HTMLInputElement)
+        .checked,
+    ).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Fill the scorecard' }));
+    expect(fake.fill).toHaveBeenCalledWith({
+      interviewId: '0190d4a2-0000-7000-9000-000000000060',
+      summaryId: 's-1',
+      competencyIds: [RETRIEVAL],
+    });
+    await waitFor(() =>
+      expect(
+        (within(rating('Retrieval and evaluation')).getByRole('radio', { name: 'Clearly shown' }) as HTMLInputElement)
+          .checked,
+      ).toBe(true),
+    );
+    const notes = screen.getAllByLabelText('What you saw or heard') as HTMLTextAreaElement[];
+    expect(notes.map((n) => n.value)).toEqual([filledNote, 'My own note.']);
+    expect(
+      (within(rating('Cost and reliability')).getByRole('radio', { name: 'Strongly shown' }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    expect(
+      screen.getByText(
+        'The scorecard is filled from the summary. Check each rating and note before the scorecard is submitted.',
+      ),
+    ).toBeTruthy();
+    // Nothing was submitted: the interviewer still submits the scorecard (AGENTS.md 1.5).
+    expect(fake.submit).not.toHaveBeenCalled();
+    await waitFor(() => expect(fake.save).toHaveBeenCalled(), { timeout: 3000 });
   });
 });
 
@@ -701,5 +871,59 @@ describe('the note limit', () => {
     expect(note.getAttribute('maxlength')).toBe('1000');
     await user.type(note, 'Built it');
     expect(within(card('Retrieval and evaluation')).getByText('8 of 1,000 characters')).toBeTruthy();
+  });
+});
+
+describe('Scenario: A video round offers the live interview page (AIV-P1-196)', () => {
+  it('offers "Start video interview" for an open video round only, saving the draft before it opens the page', async () => {
+    const saving = Promise.withResolvers<boolean>();
+    fake.save.mockReturnValue(saving.promise);
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'Start video interview' }));
+    // SAFETY: mutation check: pushed before awaiting the save in saveAndGo -> this test failed
+    expect(fake.push).not.toHaveBeenCalled();
+    saving.resolve(true);
+    await waitFor(() => expect(fake.push).toHaveBeenCalledWith(`/app/interviews/${data().interviewId}/live`));
+    cleanup();
+    // In person or by phone (AIV-P2-095): no call, so no live page.
+    show({ video: false });
+    expect(screen.queryByRole('button', { name: 'Start video interview' })).toBeNull();
+    cleanup();
+    show({ submitted: true, canEdit: false });
+    expect(screen.queryByRole('button', { name: 'Start video interview' })).toBeNull();
+  });
+});
+
+describe('the page while it loads (AIV-P1-202)', () => {
+  it('draws the shared header with its breadcrumb before the data arrives', () => {
+    render(
+      <IntlProvider {...intl}>
+        <Scorecard view={{ status: 'loading' }} />
+      </IntlProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Interview scorecard' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Interviews');
+  });
+
+  it('draws it when the read fails too', () => {
+    render(
+      <IntlProvider {...intl}>
+        <Scorecard view={{ status: 'error', onRetry: vi.fn() }} />
+      </IntlProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Interview scorecard' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Interviews');
+  });
+});
+
+describe('the meeting link (AIV-P1-197)', () => {
+  // SAFETY: mutation check: showed the "saved" line whatever the viewer saw -> this test failed (a recruiter saw it too)
+  it('tells a viewer who may not see the link only that one is saved', () => {
+    show({ meetingUrl: null, meetingTool: 'teams', canEdit: false });
+    expect(screen.getByText('Teams meeting link saved')).toBeTruthy();
+    cleanup();
+    show({ meetingUrl: 'https://teams.live.com/meet/9300000000000', meetingTool: 'teams' });
+    expect(screen.queryByText('Teams meeting link saved')).toBeNull();
+    expect(document.body.innerHTML).not.toContain('teams.live.com');
   });
 });

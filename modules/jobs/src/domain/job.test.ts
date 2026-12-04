@@ -4,6 +4,7 @@ import {
   assertTransition,
   assertValidCompetencies,
   assertValidPayBand,
+  changedDetails,
   describeChanges,
   editsInPlace,
   newSuggestions,
@@ -12,6 +13,8 @@ import {
   nextAction,
   RUBRIC_STATUSES,
   toPublicListing,
+  JobError,
+  validDeadline,
   validPublicDescriptor,
   validReturnNote,
   type Competency,
@@ -341,6 +344,7 @@ describe('toPublicListing (AIV-P1-015)', () => {
     location: 'DIFC, Dubai',
     hiringOwnerUserId: '0190d4a2-0000-7000-8000-000000000004',
     stage: 'collecting_evidence',
+    stageBeforeClose: null,
     published: true,
     publicDescriptor: 'A BNPL fintech',
     publishedAt: new Date('2026-11-12T09:00:00.000Z'),
@@ -348,6 +352,9 @@ describe('toPublicListing (AIV-P1-015)', () => {
     synthetic: true,
     createdBy: '0190d4a2-0000-7000-8000-000000000005',
     createdAt: new Date('2026-11-01T09:00:00.000Z'),
+    stageChangedAt: new Date('2026-11-05T09:00:00.000Z'),
+    closedAt: null,
+    nextDeadline: { on: '2026-11-25', kind: 'shortlist' },
   };
 
   // SAFETY: mutation check: added `weightPercent` to the competency mapping in toPublicListing -> this test failed
@@ -411,5 +418,39 @@ describe('Next action on the Jobs list (AIV-P1-006)', () => {
   it('an approved rubric with nothing to do, or with progress not yet available, has no action', () => {
     expect(nextAction(approved, { packReady: false, openEvidenceRequests: 0 })).toBeNull();
     expect(nextAction(approved, unknown)).toBeNull();
+  });
+});
+
+describe('changedDetails (AIV-P1-207)', () => {
+  const job = { title: 'Senior AI Engineer', description: 'Builds LLM features.', location: 'DIFC, Dubai' };
+  it('names the changed fields, in field order, and nothing when nothing changed', () => {
+    expect(changedDetails(job, { ...job, location: 'Dubai, hybrid', title: 'Senior AI Engineer, Applied ML' })).toEqual(
+      ['title', 'location'],
+    );
+    expect(changedDetails(job, { ...job, location: null })).toEqual(['location']);
+    expect(changedDetails(job, { ...job })).toEqual([]);
+  });
+
+  it('names the next deadline only when it is given and differs (AIV-P2-018)', () => {
+    const due = { ...job, nextDeadline: { on: '2026-11-21', kind: 'shortlist' as const } };
+    expect(changedDetails(due, { ...job })).toEqual([]);
+    expect(changedDetails(due, { ...due, nextDeadline: { on: '2026-11-21', kind: 'shortlist' } })).toEqual([]);
+    expect(changedDetails(due, { ...due, nextDeadline: { on: '2026-11-21', kind: 'decision' } })).toEqual([
+      'nextDeadline',
+    ]);
+    expect(changedDetails(due, { ...due, nextDeadline: null })).toEqual(['nextDeadline']);
+    expect(changedDetails(job, { ...job, nextDeadline: null })).toEqual([]);
+  });
+});
+
+describe('validDeadline (AIV-P2-018)', () => {
+  it('keeps a real day with its kind, and null', () => {
+    expect(validDeadline({ on: '2026-11-21', kind: 'shortlist' })).toEqual({ on: '2026-11-21', kind: 'shortlist' });
+    expect(validDeadline(null)).toBeNull();
+  });
+  it('refuses a day that does not exist or is not YYYY-MM-DD, and an unknown kind', () => {
+    for (const on of ['2026-02-30', '2026-11-5', '21 Nov', ''])
+      expect(() => validDeadline({ on, kind: 'shortlist' }), on).toThrow(JobError);
+    expect(() => validDeadline({ on: '2026-11-21', kind: 'offer' as never })).toThrow(JobError);
   });
 });

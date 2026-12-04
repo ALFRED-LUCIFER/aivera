@@ -71,6 +71,27 @@
       "when": 1795839980151,
       "tag": "0009_force_rls_sheet_imports",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796155536831,
+      "tag": "0010_typical_daimon_hellstrom",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796312212831,
+      "tag": "0011_rich_spiral",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796317721065,
+      "tag": "0012_quick_swordsman",
+      "breakpoints": true
     }
   ]
 }

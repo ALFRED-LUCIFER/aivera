@@ -47,7 +47,18 @@ const rows = [
 
 describe('Jobs list filters', () => {
   it('count every job, the ones needing the recruiter, and the ones without an approved scoring guide', () => {
-    expect(filterCounts(rows)).toEqual({ all: 5, needsAction: 3, rubricNotApproved: 2 });
+    expect(filterCounts(rows)).toEqual({ all: 5, needsAction: 3, rubricNotApproved: 2, closed: 0 });
+  });
+
+  it('a closed job is listed only under "Closed" (AIV-P1-206)', () => {
+    const closed = row('Data Engineer', {
+      stage: 'closed',
+      rubric: { approved: false, latest: 'draft' },
+      nextAction: { kind: 'approve_rubric' },
+    });
+    const withClosed = [...rows, closed];
+    expect(filterCounts(withClosed)).toEqual({ all: 5, needsAction: 3, rubricNotApproved: 2, closed: 1 });
+    expect(filterJobs(withClosed, 'closed')).toEqual([closed]);
   });
 
   it('"Needs your action" leaves out a scoring guide waiting on the hiring owner and jobs with no known action', () => {

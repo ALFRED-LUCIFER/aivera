@@ -29,6 +29,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { LimitLine, Standing } from '@/features/evidence-profile';
+import { PageHeader } from '@/features/shell';
 import type { ScorecardCompetency, ScorecardData, SubmitOutcome } from '../domain/scorecard.ts';
 
 // AIV-P2-004: the Interview artboard (docs/01-design/artboards/Interview.dc.html): breadcrumb, title, subtitle and "Save
@@ -42,8 +43,11 @@ import type { ScorecardCompetency, ScorecardData, SubmitOutcome } from '../domai
 // - a competency with no suggested question says so, links to the evidence profile where questions are suggested, and
 //   offers the two marks for "Your own questions on this competency", so it can be recorded as not tested;
 // - the questions are the stored suggested ones (AIV-P1-113, owner decision 24 Nov 2026), each with "A strong answer
-//   shows" and "A weak answer shows"; the interview guide and its live task are AIV-P2-003 (#117), so no live task is
-//   drawn. This page asks for no questions itself: it makes no AI call;
+//   shows" and "A weak answer shows"; once the worker has stored the interview's guide (AIV-P2-003) they are the guide's,
+//   with "What the candidate is told", its optional live task (time, AI-use policy, the words it probes) or "No live
+//   task for this competency", and "Round 1 guide generated from 2 evidence gaps." above the cards, not in the "Audit
+//   trail" card, which reads score changes only (the entry is in the audit log). This page asks for no questions
+//   itself: it makes no AI call;
 // - the evidence is each cited item's own words on a line, not a sentence written around them, with an item's own
 //   strength and tag when weaker than the row's, the sources and the "Limit:" lines, as on the evidence profile
 //   (AIV-P1-045): the evidence contract holds the exact words and nothing writes prose about them;
@@ -103,6 +107,8 @@ export type ScorecardHandlers = {
   onMark: (competencyId: string, index: number, mark: Mark) => void;
   onRecommend: (recommendation: Recommendation) => void;
   onSaveAndClose: () => void;
+  /** Saves the draft, then opens the page (the live page and back, AIV-P1-196). */
+  onSaveAndGo: (href: string) => void;
   onSubmit: () => void;
   /** "3 of 7 competencies are not rated. Submit anyway?" while it waits for the person (AIV-P1-172); null otherwise. */
   unrated: { count: number; of: number } | null;
@@ -137,7 +143,6 @@ const linkIcon = svg(
 const INTERVIEWS = '/app/interviews' as Route;
 /** The outcomes after which the scorecard is submitted. */
 const DONE: readonly (SubmitOutcome | 'submitting')[] = ['updated', 'unchanged', 'already'];
-const ROUNDS = ['structured_screen', 'evidence_defence', 'panel'] as const;
 
 export function Scorecard({
   view,
@@ -145,6 +150,8 @@ export function Scorecard({
   effect,
   audit,
   quietSubmit = false,
+  liveHref,
+  leaveBlocked = false,
 }: {
   view: ScorecardView;
   children?: ReactNode;
@@ -154,12 +161,25 @@ export function Scorecard({
   audit?: ReactNode;
   /** A preview card with its own primary button is open beside the form. */
   quietSubmit?: boolean;
+  /** The live interview page (AIV-P1-196), for a video round still open; absent otherwise. */
+  liveHref?: string;
+  /** A sibling panel is still changing the draft (a meeting-summary fill): leaving waits for it. */
+  leaveBlocked?: boolean;
 }) {
   const t = useTranslations();
   if (view.status !== 'ready')
     return (
       <>
-        <h1 className="mb-6 font-display text-title tracking-tight">{t('scorecard.pageTitle')}</h1>
+        <PageHeader
+          breadcrumb={
+            <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
+              <Link href={INTERVIEWS} className="underline underline-offset-2 hover:text-text">
+                {t('shell.nav.interviews')}
+              </Link>
+            </nav>
+          }
+          title={t('scorecard.pageTitle')}
+        />
         {view.status === 'loading' ? (
           <Card loading loadingLabel={t('scorecard.loading')} />
         ) : (
@@ -173,6 +193,7 @@ export function Scorecard({
       </>
     );
   const name = view.candidate ?? t('interviews.unnamed');
+  const round = view.roundName ?? t('interviews.roundNumber', { n: view.round });
   // Just submitted here (announced); `view.submitted` alone is a scorecard reopened after its submit.
   const done = view.outcome !== null && DONE.includes(view.outcome);
   const submitted = view.submitted || done;
@@ -189,126 +210,150 @@ export function Scorecard({
     view.interviewer === null ? t('scorecard.interviewerYou') : t('scorecard.interviewer', { name: view.interviewer }),
   ].join(' · ');
   return (
-    <div className="flex flex-col gap-6 self-stretch">
-      <div className="flex flex-col gap-2.5">
-        <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
-          <Link href={INTERVIEWS} className="underline underline-offset-2 hover:text-text">
-            {t('shell.nav.interviews')}
-          </Link>
-          <span aria-hidden="true">{'/'}</span>
-          <span aria-current="page">{t(`scorecard.crumb.${view.round}`, { name })}</span>
-        </nav>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="font-display text-title tracking-tight">{t(`scorecard.title.${view.round}`, { name })}</h1>
-            <p className="max-w-[72ch] text-body text-text-2">{subtitle}</p>
-          </div>
-          {view.canEdit && (
+    <>
+      <PageHeader
+        breadcrumb={
+          <nav aria-label={t('jobHeader.breadcrumb')} className="flex flex-wrap gap-1.5 text-meta text-text-2">
+            <Link href={INTERVIEWS} className="underline underline-offset-2 hover:text-text">
+              {t('shell.nav.interviews')}
+            </Link>
+            <span aria-hidden="true">{'/'}</span>
+            <span aria-current="page">{t('scorecard.crumb', { name, round })}</span>
+          </nav>
+        }
+        title={t('scorecard.title', { name, round })}
+        description={subtitle}
+        actions={
+          view.canEdit && (
             <div className="flex flex-wrap items-center gap-3">
               {/* Stays mounted so the change of its text is announced. */}
               <output className="text-meta text-text-2">
                 {view.saving === 'idle' ? '' : t(`scorecard.${view.saving}`)}
               </output>
-              <Button disabled={view.saving === 'saving'} onClick={view.onSaveAndClose}>
+              {liveHref && !submitted && (
+                // A button, not a link: the live page reads the draft, so it is saved first.
+                <Button disabled={view.saving === 'saving' || leaveBlocked} onClick={() => view.onSaveAndGo(liveHref)}>
+                  {t('scorecard.startLive')}
+                </Button>
+              )}
+              <Button disabled={view.saving === 'saving' || leaveBlocked} onClick={view.onSaveAndClose}>
                 {t('scorecard.saveAndClose')}
               </Button>
             </div>
-          )}
-        </div>
+          )
+        }
+      />
+      <div className="flex flex-col gap-6">
         {!view.canEdit && (
           <p className="text-body text-text">
             {t(view.submitted ? 'scorecard.submittedReadOnly' : 'scorecard.readOnly')}
           </p>
         )}
-      </div>
-      <Rounds view={view} />
-      <div className="flex flex-wrap items-start gap-6">
-        <div className="flex min-w-0 flex-[8_1_600px] flex-col gap-6">
-          {view.competencies.map((competency) => (
-            <Competency key={competency.competencyId} competency={competency} view={view} />
-          ))}
-          {children}
-        </div>
-        <div className="flex min-w-0 flex-[4_1_320px] flex-col gap-6">
-          {effect}
-          <Card>
-            <section aria-labelledby="recommendation-title" className="flex flex-col gap-3">
-              <h2 id="recommendation-title" className="font-display text-section text-text">
-                {t('scorecard.recommendation')}
-              </h2>
-              <RadioGroup
-                legend={t('scorecard.recommendationGroup')}
-                options={RECOMMENDATIONS.map((value) => ({
-                  value,
-                  label: t(`scorecard.recommendations.${value}`, { round: view.round }),
-                }))}
-                value={view.draft.recommendation ?? ''}
-                onValueChange={(value) => view.onRecommend(value as Recommendation)}
-                disabled={!view.canEdit}
-              />
-              <p className="text-meta text-text-2">{t('scorecard.notADecision')}</p>
-              {view.canEdit && (
-                <>
-                  <div>
-                    <Button
-                      variant={quietSubmit ? 'secondary' : 'primary'}
-                      disabled={
-                        view.saving === 'saving' ||
-                        view.outcome === 'submitting' ||
-                        submitted ||
-                        view.previewBlock !== null
-                      }
-                      {...(view.previewBlock && { 'aria-describedby': 'submit-waits' })}
-                      onClick={view.onSubmit}
-                    >
-                      {t('scorecard.submit')}
-                    </Button>
-                  </div>
-                  {view.blocked && (
-                    <p role="alert" className="text-body font-medium text-text">
-                      {t('scorecard.rateOrMark')}
-                    </p>
-                  )}
-                  {view.unrated && (
-                    // Nothing is submitted until "Submit anyway": an unrated competency stays a gap (AIV-P1-172).
-                    <div role="alert" className="flex flex-col gap-2.5 rounded-control border border-border-strong p-3">
-                      <p className="text-body font-medium text-text">{t('scorecard.unrated.ask', view.unrated)}</p>
-                      <div className="flex flex-wrap gap-2">
-                        <Button variant="secondary" onClick={view.onRateThem}>
-                          {t('scorecard.unrated.rateThem')}
-                        </Button>
-                        <Button variant="ghost" onClick={view.onSubmitAnyway}>
-                          {t('scorecard.unrated.submitAnyway')}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                  {view.previewBlock && (
-                    <p id="submit-waits" className="text-meta text-text">
-                      {t(`scorecard.waits.${view.previewBlock}`)}
-                    </p>
-                  )}
-                  <p className="text-meta text-text-2">{t('scorecard.submitHelp')}</p>
-                </>
-              )}
-              {/* Both stay mounted, outside the editable state the submit ends, so a result is announced. */}
-              <output className="text-body font-medium text-text">
-                {view.outcome && !done && t(`scorecard.outcome.${view.outcome}`, { name })}
-              </output>
-              <SuccessBanner>
-                {done && view.outcome && (
+        {/* SAFETY: whoever may not see the link learns only that one is saved (AIV-P1-197). */}
+        {!view.meetingUrl && view.meetingTool && (
+          <p className="text-meta text-text-2">
+            {t('scorecard.linkSaved', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })}
+          </p>
+        )}
+        <Rounds view={view} />
+        {view.guide && (
+          <p className="text-body text-text-2">
+            {view.guide.status === 'ready'
+              ? t('scorecard.guide.generated', { round: view.round, gaps: view.guide.gaps })
+              : t(view.guide.status === 'no_gaps' ? 'scorecard.guide.noGaps' : 'scorecard.guide.failed')}
+          </p>
+        )}
+        <div className="flex flex-wrap items-start gap-6">
+          <div className="flex min-w-0 flex-[8_1_600px] flex-col gap-6">
+            {view.competencies.map((competency) => (
+              <Competency key={competency.competencyId} competency={competency} view={view} />
+            ))}
+            {children}
+          </div>
+          <div className="flex min-w-0 flex-[4_1_320px] flex-col gap-6">
+            {effect}
+            <Card>
+              <section aria-labelledby="recommendation-title" className="flex flex-col gap-3">
+                <h2 id="recommendation-title" className="font-display text-section text-text">
+                  {t('scorecard.recommendation')}
+                </h2>
+                <RadioGroup
+                  legend={t('scorecard.recommendationGroup')}
+                  options={RECOMMENDATIONS.map((value) => ({
+                    value,
+                    label: t(`scorecard.recommendations.${value}`, { round: view.round }),
+                  }))}
+                  value={view.draft.recommendation ?? ''}
+                  onValueChange={(value) => view.onRecommend(value as Recommendation)}
+                  disabled={!view.canEdit}
+                />
+                <p className="text-meta text-text-2">{t('scorecard.notADecision')}</p>
+                {view.canEdit && (
                   <>
-                    {t(`scorecard.outcome.${view.outcome}`, { name })} {ranking}
+                    <div>
+                      <Button
+                        variant={quietSubmit ? 'secondary' : 'primary'}
+                        disabled={
+                          view.saving === 'saving' ||
+                          view.outcome === 'submitting' ||
+                          submitted ||
+                          view.previewBlock !== null
+                        }
+                        {...(view.previewBlock && { 'aria-describedby': 'submit-waits' })}
+                        onClick={view.onSubmit}
+                      >
+                        {t('scorecard.submit')}
+                      </Button>
+                    </div>
+                    {view.blocked && (
+                      <p role="alert" className="text-body font-medium text-text">
+                        {t('scorecard.rateOrMark')}
+                      </p>
+                    )}
+                    {view.unrated && (
+                      // Nothing is submitted until "Submit anyway": an unrated competency stays a gap (AIV-P1-172).
+                      <div
+                        role="alert"
+                        className="flex flex-col gap-2.5 rounded-control border border-border-strong p-3"
+                      >
+                        <p className="text-body font-medium text-text">{t('scorecard.unrated.ask', view.unrated)}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button variant="secondary" onClick={view.onRateThem}>
+                            {t('scorecard.unrated.rateThem')}
+                          </Button>
+                          <Button variant="ghost" onClick={view.onSubmitAnyway}>
+                            {t('scorecard.unrated.submitAnyway')}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                    {view.previewBlock && (
+                      <p id="submit-waits" className="text-meta text-text">
+                        {t(`scorecard.waits.${view.previewBlock}`)}
+                      </p>
+                    )}
+                    <p className="text-meta text-text-2">{t('scorecard.submitHelp')}</p>
                   </>
                 )}
-              </SuccessBanner>
-              {view.submitted && !done && <div className="text-body">{ranking}</div>}
-            </section>
-          </Card>
-          {audit}
+                {/* Both stay mounted, outside the editable state the submit ends, so a result is announced. */}
+                <output className="text-body font-medium text-text">
+                  {view.outcome && !done && t(`scorecard.outcome.${view.outcome}`, { name })}
+                </output>
+                <SuccessBanner>
+                  {done && view.outcome && (
+                    <>
+                      {t(`scorecard.outcome.${view.outcome}`, { name })} {ranking}
+                    </>
+                  )}
+                </SuccessBanner>
+                {view.submitted && !done && <div className="text-body">{ranking}</div>}
+              </section>
+            </Card>
+            {audit}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -318,7 +363,9 @@ function Rounds({ view }: { view: Ready }) {
   const t = useTranslations();
   const step = 'flex flex-[1_1_200px] items-center gap-2.5 rounded-control border px-3.5 py-2.5';
   const dot = 'grid size-6 flex-none place-items-center rounded-full';
-  const current = ROUNDS.indexOf(view.round);
+  const current = view.round - 1;
+  // A plan never drops a round with interviews, but one planned before plans existed may sit past a shorter plan.
+  const plan = view.plan.length >= view.round ? view.plan : [...view.plan, view.roundName];
   return (
     <ol aria-label={t('scorecard.rounds')} className="flex flex-wrap gap-3">
       <li className={`${step} border-border bg-surface`}>
@@ -339,15 +386,15 @@ function Rounds({ view }: { view: Ready }) {
           </span>
         </span>
       </li>
-      {ROUNDS.map((round, i) => (
+      {plan.map((name, i) => (
         <li
-          key={round}
+          key={i}
           aria-current={i === current ? 'step' : undefined}
           className={`${step} ${i === current ? 'border-action bg-surface-subtle' : 'border-border bg-surface'}`}
         >
           <span className={`${dot} border border-border-strong`} />
           <span className="flex flex-col">
-            <span className="font-semibold text-text">{t(`interviews.round.${round}`)}</span>
+            <span className="font-semibold text-text">{name ?? t('interviews.roundNumber', { n: i + 1 })}</span>
             <span className="text-meta text-text-2">
               {t(i === current ? 'scorecard.current' : i < current ? 'scorecard.earlier' : 'scorecard.later')}
             </span>
@@ -358,7 +405,7 @@ function Rounds({ view }: { view: Ready }) {
   );
 }
 
-function Competency({ competency, view }: { competency: ScorecardCompetency; view: Ready }) {
+export function Competency({ competency, view }: { competency: ScorecardCompetency; view: Ready }) {
   const t = useTranslations();
   const { competencyId: id, name, evidence } = competency;
   const draft = view.draft.competencies.find((c) => c.competencyId === id);
@@ -402,6 +449,12 @@ function Competency({ competency, view }: { competency: ScorecardCompetency; vie
           </ul>
         )}
         {evidence && <LimitLine card={evidence} />}
+        {competency.description && (
+          <p className="flex max-w-[72ch] flex-col gap-0.5 text-body text-text">
+            <span className="text-meta font-semibold">{t('scorecard.guide.forCandidate')}</span>
+            {competency.description}
+          </p>
+        )}
         <div className="flex flex-col gap-1.5">
           <span className="text-meta font-semibold text-text">{t('scorecard.questions')}</span>
           {competency.questions.length === 0 && (
@@ -458,6 +511,26 @@ function Competency({ competency, view }: { competency: ScorecardCompetency; vie
             })}
           </ol>
         </div>
+        {/* A ready guide's live task (AIV-P2-003); revealing it to the candidate is AIV-P2-055. */}
+        {view.guide?.status === 'ready' &&
+          (competency.liveTask ? (
+            <div className="flex max-w-[72ch] flex-col gap-1 text-body text-text">
+              <span className="text-meta font-semibold">{t('scorecard.guide.liveTask')}</span>
+              <span>{competency.liveTask.scenario}</span>
+              <span className="text-meta text-text-2">
+                {t('scorecard.guide.taskMeta', {
+                  minutes: competency.liveTask.minutes,
+                  policy: t(`scorecard.guide.aiPolicy.${competency.liveTask.aiPolicy}`),
+                })}
+              </span>
+              <span className="text-meta text-text-2">
+                <strong className="font-semibold text-text">{t('scorecard.guide.probes')}</strong>{' '}
+                {competency.liveTask.quotes.map((quote) => `“${quote}”`).join(' ')}
+              </span>
+            </div>
+          ) : (
+            <p className="text-meta text-text-2">{t('scorecard.guide.noLiveTask')}</p>
+          ))}
         {evidence && evidence.sources.length > 0 && (
           <ul
             aria-label={t('candidateProfile.sources')}

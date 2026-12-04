@@ -1,17 +1,27 @@
 import type { Tx } from '@credalent/db';
 import { z } from 'zod';
 import {
+  attachmentSchema,
   EmailError,
   senderSchema,
   TEMPLATES,
+  type Attachment,
   type MessageStatus,
   type Sender,
   type TemplateData,
   type TemplateName,
 } from '../domain/email.ts';
 
-/** What is sealed on the row: everything personal the worker needs to send (AIV-P0-017). */
-export type SealedEmail = { to: string; replyTo: Sender; subject: string; html: string; text: string };
+/** A rendered email; a calendar invitation also carries its file (AIV-P2-091), sealed with the bodies. */
+type Rendered = { subject: string; html: string; text: string; attachments?: Attachment[] };
+const attachments = z.array(attachmentSchema).max(4);
+
+/**
+ * What is sealed on the row: everything personal the worker needs to send (AIV-P0-017). An evidence request also seals
+ * its two reminders (AIV-P1-040), more to come and last, rendered while its link is at hand: only the link's hash is
+ * kept anywhere else.
+ */
+export type SealedEmail = { to: string; replyTo: Sender; reminders?: [Rendered, Rendered] } & Rendered;
 
 export type QueueEmailInput<T extends TemplateName> = {
   template: T;
@@ -34,11 +44,7 @@ export type MessageRow = {
 };
 
 export type QueuePorts = {
-  render<T extends TemplateName>(
-    template: T,
-    data: TemplateData[T],
-    sender: Sender,
-  ): Promise<{ subject: string; html: string; text: string }>;
+  render<T extends TemplateName>(template: T, data: TemplateData[T], sender: Sender): Promise<Rendered>;
   seal(value: SealedEmail): string;
   hash(email: string): string;
   insert(tx: Tx, row: MessageRow): Promise<void>;
@@ -71,12 +77,60 @@ export async function queueEmail<T extends TemplateName>(
   if (!sender.success || !email.safeParse(input.to).success) throw new EmailError('invalid_address');
 
   const rendered = await ports.render(input.template, data.data as TemplateData[T], sender.data);
+  // Only calendar files, 64 KB at most (AIV-P2-091): refused before anything is written.
+  if (rendered.attachments && !attachments.safeParse(rendered.attachments).success)
+    throw new EmailError('invalid_data', ['attachments']);
+  const request = input.template === 'evidence-request' ? (data.data as TemplateData['evidence-request']) : null;
+  const sentAt = ports.now();
+  const reminders: [Rendered, Rendered] | undefined = request
+    ? [
+        await ports.render('evidence-request-reminder', { ...request, sentAt, last: false }, sender.data),
+        await ports.render('evidence-request-reminder', { ...request, sentAt, last: true }, sender.data),
+      ]
+    : undefined;
   const row: MessageRow = {
     id: ports.newId(),
     workspaceId: ctx.workspaceId,
     template: input.template,
     recipientHash: ports.hash(input.to),
-    sealed: ports.seal({ to: input.to, replyTo: sender.data, ...rendered }),
+    sealed: ports.seal({ to: input.to, replyTo: sender.data, ...rendered, ...(reminders && { reminders }) }),
+    status: 'queued',
+    causedBy: input.causedBy,
+    createdAt: sentAt,
+  };
+  await ports.insert(ctx.tx, row);
+  await ports.publishQueued(ctx.tx, row);
+  return { messageId: row.id };
+}
+
+export type ReminderPorts = Pick<QueuePorts, 'seal' | 'insert' | 'publishQueued' | 'newId' | 'now'> & {
+  /** The evidence-request email `causedBy` queued, in the workspace. */
+  findRequestEmail(tx: Tx, workspaceId: string, causedBy: string): Promise<MessageRow | undefined>;
+  open(sealed: string): SealedEmail;
+};
+
+/**
+ * Queues an evidence request's automatic reminder (AIV-P1-040), `last` or one more to come, to the address its request
+ * email went to, caused by the same request. Null, queuing nothing, when that email was never queued, failed or
+ * bounced (AIV-P1-170: a reminder of an email that never arrived reaches no one), or was queued before reminders were
+ * sealed with it.
+ */
+export async function queueReminder(
+  ports: ReminderPorts,
+  ctx: { tx: Tx; workspaceId: string },
+  input: { causedBy: string; last: boolean },
+): Promise<{ messageId: string } | null> {
+  const original = await ports.findRequestEmail(ctx.tx, ctx.workspaceId, input.causedBy);
+  if (!original || original.status === 'failed' || original.status === 'bounced') return null;
+  const { to, replyTo, reminders } = ports.open(original.sealed);
+  const reminder = reminders?.[input.last ? 1 : 0];
+  if (!reminder) return null;
+  const row: MessageRow = {
+    id: ports.newId(),
+    workspaceId: ctx.workspaceId,
+    template: 'evidence-request-reminder',
+    recipientHash: original.recipientHash,
+    sealed: ports.seal({ to, replyTo, ...reminder }),
     status: 'queued',
     causedBy: input.causedBy,
     createdAt: ports.now(),
@@ -96,6 +150,8 @@ export type SendPorts = {
   send(id: string, email: SealedEmail): Promise<SendResult>;
   mark(tx: Tx, id: string, change: { status: MessageStatus; providerMessageId?: string; sentAt?: Date }): Promise<void>;
   logSent(row: MessageRow, status: MessageStatus): void;
+  /** Writes EmailNotDelivered.v1 for the row to the outbox in `tx` (AIV-P1-170). */
+  publishNotDelivered(tx: Tx, row: MessageRow, status: 'failed' | 'bounced'): Promise<void>;
   now(): Date;
 };
 
@@ -110,5 +166,7 @@ export async function sendQueued(ports: SendPorts, tx: Tx, messageId: string): P
     row.id,
     result.accepted ? { status, providerMessageId: result.providerMessageId, sentAt: ports.now() } : { status },
   );
+  // With the row's move, so the module that caused it learns it was never delivered (AIV-P1-170).
+  if (!result.accepted) await ports.publishNotDelivered(tx, row, 'failed');
   ports.logSent(row, status);
 }

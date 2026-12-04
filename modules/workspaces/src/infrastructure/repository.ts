@@ -1,7 +1,6 @@
 import type { AuditContract } from '@credalent/audit';
 import { DbQueryError, type Tx } from '@credalent/db/client';
 import { and, asc, count, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
-import type { ActiveWorkspaces } from '../application/context.ts';
 import type { WorkspaceStore } from '../application/workspaces.ts';
 import {
   AI_DAILY_TOKEN_BUDGET,
@@ -9,6 +8,7 @@ import {
   usageWindow,
   WorkspaceError,
   type AiTokenUse,
+  type Role,
   type WorkspaceStatusFact,
   type WorkspaceSummary,
 } from '../domain/workspace.ts';
@@ -52,6 +52,7 @@ const invitationColumns = {
   title: invitation.title,
   jobIds: invitation.jobIds,
   clientIds: invitation.clientIds,
+  channel: invitation.channel,
   invitedBy: invitation.invitedBy,
   expiresAt: invitation.expiresAt,
   acceptedAt: invitation.acceptedAt,
@@ -287,6 +288,21 @@ export function workspaceStore(tx: Tx, audit: AuditContract): WorkspaceStore {
       const [row] = await (lock ? query.for('update') : query);
       return row ?? null;
     },
+    async replaceInvitationToken(workspaceId, invitationId, tokenHash, expiresAt) {
+      const [row] = await tx
+        .update(invitation)
+        .set({ tokenHash, expiresAt, channel: 'link' })
+        .where(
+          and(
+            eq(invitation.workspaceId, workspaceId),
+            eq(invitation.id, invitationId),
+            isNull(invitation.acceptedAt),
+            isNull(invitation.revokedAt),
+          ),
+        )
+        .returning(invitationColumns);
+      return row ?? null;
+    },
     async closeInvitation(workspaceId, invitationId, field, at) {
       const rows = await tx
         .update(invitation)
@@ -344,8 +360,9 @@ export function workspaceStore(tx: Tx, audit: AuditContract): WorkspaceStore {
 }
 
 /** The active-workspace pointer, by user id only (it is not workspace-owned; see the schema). */
-export function activeWorkspaceStore(tx: Tx): Pick<ActiveWorkspaces, 'set'> & {
+export function activeWorkspaceStore(tx: Tx): {
   get(userId: string): Promise<string | null>;
+  set(userId: string, workspaceId: string): Promise<void>;
 } {
   return {
     async get(userId) {
@@ -365,24 +382,33 @@ export function activeWorkspaceStore(tx: Tx): Pick<ActiveWorkspaces, 'set'> & {
 }
 
 /**
- * The user's active workspace checked against their active memberships, and the pointer moved when it names one they
- * left (AIV-P2-060), all in `tx`, a transaction of its own (composition.ts opens it). The named cross-workspace read
- * (ADR-005 point 4) is member_own_read; only this function sets `app.user_id`, which the database refuses while a
- * workspace is open (throws), and clears after the read. The architecture rule `own-membership-read` is a tripwire.
+ * The user's active memberships, oldest first, read in `tx`, a transaction of its own (composition.ts opens it). This is
+ * the named cross-workspace read (ADR-005 point 4) through member_own_read; only this function sets `app.user_id`, which
+ * the database refuses while a workspace is open (throws), and clears after the read. The architecture rule
+ * `own-membership-read` is a tripwire.
  */
-export async function resolveActiveWorkspace(tx: Tx, userId: string): Promise<string | null> {
+export async function listOwnMemberships(tx: Tx, userId: string): Promise<{ workspaceId: string; role: Role }[]> {
   // The database refuses the setting inside a workspace transaction, and it is cleared straight after the one read, so
   // it can never widen a workspace-scoped transaction's member reads.
   const opened = await tx.execute(
     sql`select set_config('app.user_id', ${userId}, true) where coalesce(current_setting('app.workspace_id', true), '') = ''`,
   );
-  if (opened.length === 0) throw new Error('resolveActiveWorkspace needs a transaction with no workspace open');
-  const memberOf = await tx
-    .select({ workspaceId: member.workspaceId })
+  if (opened.length === 0) throw new Error('listOwnMemberships needs a transaction with no workspace open');
+  const rows = await tx
+    .select({ workspaceId: member.workspaceId, role: member.role })
     .from(member)
     .where(and(eq(member.userId, userId), eq(member.status, 'active')))
     .orderBy(asc(member.createdAt), asc(member.workspaceId));
   await tx.execute(sql`select set_config('app.user_id', '', true)`);
+  return rows;
+}
+
+/**
+ * The user's active workspace checked against their active memberships, and the pointer moved when it names one they
+ * left (AIV-P2-060), all in `tx`, a transaction of its own (composition.ts opens it).
+ */
+export async function resolveActiveWorkspace(tx: Tx, userId: string): Promise<string | null> {
+  const memberOf = await listOwnMemberships(tx, userId);
   const pointer = activeWorkspaceStore(tx);
   const current = await pointer.get(userId);
   const next = pickActiveWorkspace(

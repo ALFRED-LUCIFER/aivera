@@ -13,7 +13,7 @@ import { receiveConfirmed } from '../confirmedBatch.ts';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
-import { expectAccessible, themes } from './gallery.ts';
+import { expectAccessible, openCard, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-165 §9, §10 and §17: the ranking and the comparison as a pilot recruiter reads them, in this spec's own
@@ -166,7 +166,7 @@ const tick = (page: Page, name: string) => expect(() => box(page, name).check({ 
 async function openRanking(page: Page) {
   await signIn(page, { email: creator });
   await page.goto(`/app/jobs/${jobId}/candidates`);
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent', { timeout: 15_000 });
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent', { timeout: 15_000 });
   await expect(table(page).getByRole('checkbox', { name: /^Select / })).toHaveCount(8);
 }
 
@@ -207,8 +207,10 @@ test('Scenarios: Each row gives a one-line cited reason; Before scoring, one cel
   await expect(row(page, 'Synthetic applicant 07')).toHaveText(
     'Select Synthetic applicant 07Synthetic applicant 07NewReading the CV…',
   );
-  // Everyone stays listed, the unscored after the ranked (AGENTS.md 1.5).
-  await expect(table(page).getByRole('row')).toHaveCount(8);
+  // Everyone stays listed, the unscored after the ranked (AGENTS.md 1.5); Maria's band (20 wide on this
+  // 2-competency guide) adds its header row (AIV-P1-244).
+  await expect(table(page).getByRole('row')).toHaveCount(9);
+  await expect(table(page).getByRole('rowheader', { name: 'Claims only · up to 20–39' })).toBeVisible();
 
   // The cited item opens on the profile.
   await maria.getByRole('link', { name: 'Evaluation design' }).click();
@@ -256,8 +258,11 @@ test('Scenarios: Shortcuts and counts that open; The Columns menu closes with Es
 
 test('Scenario: The ranking fits 1280 and keeps fast ticks', async ({ page }) => {
   await openRanking(page);
-  // No sideways scroll at 1280 x 800: neither the page nor the table's own scroll box, "Next action" included.
-  await expect(table(page).getByRole('columnheader', { name: 'Next action' })).toBeInViewport({ ratio: 1 });
+  // No sideways scroll at 1280 x 800: neither the page nor the table's own scroll box, "Next action" included. Scrolled
+  // down first: the claims-only band rule (AIV-P1-244) can push the table below the fold, which is not what this checks.
+  const nextAction = table(page).getByRole('columnheader', { name: 'Next action' });
+  await nextAction.scrollIntoViewIfNeeded();
+  await expect(nextAction).toBeInViewport({ ratio: 1 });
   expect(
     await table(page).evaluate((el) => {
       const scroller = el.parentElement;
@@ -343,7 +348,8 @@ test('Scenarios: Claim-only cells are short and honest; The same evidence has th
   // The same line on Maria's profile carries the same label.
   await grid(page).getByRole('link', { name: 'Maria Santos' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Maria Santos' })).toBeVisible();
-  const card = page.getByRole('article').filter({ hasText: CV_LINE });
+  const card = await openCard(page, 'Evaluation design');
+  await expect(card).toContainText(CV_LINE);
   await expect(card.getByText('Supporting', { exact: true })).toBeVisible();
   await expect(card.getByText('Claim only', { exact: true })).toHaveCount(0);
 });

@@ -5,6 +5,7 @@ export {
   ContentFiltered,
   createAiClient,
   memoryTokenBudget,
+  recordFallback,
   MAX_CALL_SOURCE_CHARS,
   MAX_SOURCE_CHARS,
   SourceTooLong,
@@ -14,6 +15,7 @@ export {
 } from './client.ts';
 export {
   cited,
+  findQuote,
   InvalidCitation,
   SchemaMismatch,
   UncitedOutput,
@@ -28,9 +30,10 @@ export {
   MissingIdentifiers,
   type Identifiers,
 } from './identifiers.ts';
-export { modelOf, type EmbedTask, type GenerateTask } from './config.ts';
+export { deploymentOf, modelOf, type EmbedTask, type GenerateTask } from './config.ts';
 export { detectUnusualContent, type UnusualContent } from './untrusted.ts';
 export { azureProvider, fakeProvider, providerFromEnv, type AiProvider } from './providers.ts';
+export { parseCvCountingProvider, type ParseCvCounts } from './answerCounts.ts';
 export {
   DRAFT_COMPETENCIES_SYSTEM,
   DRAFT_COMPETENCIES_VERSION,
@@ -57,6 +60,7 @@ export {
   flaggedPairs,
 } from './prompts/evidence.compareExcerpts.ts';
 export { DRAFT_REQUEST_SYSTEM, DRAFT_REQUEST_VERSION, draftRequestRequest } from './prompts/evidence.draftRequest.ts';
+export { FIRST_PASS_VERSION, firstPassRequest } from './prompts/evidence.firstPass.ts';
 export { EXPLAIN_RANKING_VERSION, explainRankingRequest, figuresQuoted } from './prompts/assessment.explainRanking.ts';
 export {
   COMPARE_TRADEOFFS_VERSION,
@@ -71,8 +75,19 @@ export {
   type QuestionGapInput,
 } from './prompts/assessment.suggestQuestions.ts';
 export {
+  AI_POLICIES,
+  GENERATE_GUIDE_SYSTEM,
+  GENERATE_GUIDE_VERSION,
+  generateGuideRequest,
+  PROBE_START,
+  type GuideGapInput,
+} from './prompts/interviews.generateGuide.ts';
+export {
   MAP_SUMMARY_SYSTEM,
   MAP_SUMMARY_VERSION,
+  MAP_TRANSCRIPT_RULES,
+  MAP_TRANSCRIPT_VERSION,
+  findingsWithoutHearsay,
   mapSummaryRequest,
   type SummaryCompetencyInput,
 } from './prompts/interviews.mapSummary.ts';
@@ -84,8 +99,10 @@ export {
 export {
   ASSISTANT_ANSWER_SYSTEM,
   ASSISTANT_ANSWER_VERSION,
+  ASSISTANT_REFUSALS,
   assistantAnswerRequest,
   assistantAnswerSchema,
 } from './prompts/assistant.answer.ts';
-export { aiServiceFromEnv } from './service.ts';
+export { aiServiceFromEnv, fakeService, type AiService } from './service.ts';
+export { draftWithoutProxies } from './proxyGuard.ts';
 export { regionsNotAboutPeople } from './regionGuard.ts';

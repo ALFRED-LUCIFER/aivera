@@ -38,18 +38,18 @@ expected:
       }
     - { competencyId: c-api, line: Wrote Gherkin feature files for the checkout flows. }
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: b7471b1e79f6
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: 68bb0d93ce93
   output:
     links:
       - competencyId: c-bdd
         strength: supporting
         label: claim
         level: 2
-        limit: Does not show step definitions or running the BDD tool, only writing feature files.
+        limit: Does not show step definitions or running the BDD tool.
         citations:
           - sourceId: S1
-            quote: Wrote Gherkin feature files for the checkout flows.
+            quote: Wrote Gherkin feature files for the checkout flows
       - competencyId: c-regression
         strength: supporting
         label: claim
@@ -57,11 +57,9 @@ recorded:
         limit: Does not show planning or automation of regression cycles, only running manual cycles.
         citations:
           - sourceId: S1
-            quote: Ran manual regression cycles on the shipment tracking web portal before each release.
+            quote: Ran manual regression cycles on the shipment tracking web portal before each release
     changes:
       - competencyId: c-bdd
-        text: Provide evidence of writing step definitions and running BDD tests with a tool.
-      - competencyId: c-mobile
-        text: Provide evidence of writing automated tests for Android or iOS apps.
-      - competencyId: c-api
-        text: Provide evidence of writing automated tests against real REST APIs.
+        text: Provide evidence of step definitions written and executed with a BDD tool.
+      - competencyId: c-regression
+        text: Provide evidence of planning or automating regression cycles, not just running manual cycles.

@@ -2,6 +2,7 @@ import { createAudit } from '@credalent/audit/composition';
 import {
   ForbiddenError,
   type Action,
+  type InWorkspace,
   type JobResource,
   type WorkspaceContext,
   type WorkspacesContract,
@@ -37,6 +38,28 @@ export async function inActiveWorkspace<T>(fn: (ctx: WorkspaceContext) => Promis
     if (error instanceof ForbiddenError) forbidden();
     throw error;
   }
+}
+
+/**
+ * The steps of a use case that asks a model between short transactions (AIV-P1-169): each runs as `inActiveWorkspace`
+ * does, in the workspace the first step found, so a workspace switch while the model answers cannot move a later step.
+ * No active workspace, or not a member there, renders the 403 page.
+ */
+export function workspaceSteps(): InWorkspace {
+  let pinned: string | undefined;
+  return async (work) => {
+    const userId = await getSessionUserId();
+    if (!userId) redirect('/sign-in');
+    pinned ??= (await getWorkspaces().activeWorkspace(userId)) ?? undefined;
+    if (!pinned) forbidden();
+    annotateSpan({ 'workspace.id': pinned });
+    try {
+      return await getWorkspaces().withWorkspace({ userId }, pinned, work);
+    } catch (error) {
+      if (error instanceof ForbiddenError) forbidden();
+      throw error;
+    }
+  };
 }
 
 /**
@@ -85,7 +108,14 @@ export const currentMembership = cache(async () => {
   const { userId, role, workspace } = result.value;
   const user = await getIdentity().getUser(userId);
   if (!user || !workspace) forbidden();
-  return { name: user.displayName ?? user.email, role, synthetic: workspace.synthetic, status: workspace.status };
+  return {
+    name: user.displayName ?? user.email,
+    role,
+    workspaceId: workspace.id,
+    workspaceName: workspace.name,
+    synthetic: workspace.synthetic,
+    status: workspace.status,
+  };
 });
 
 /**

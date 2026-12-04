@@ -1,33 +1,16 @@
-import { withWorkspace } from '@credalent/db';
-import { createDb } from '@credalent/db/client';
-import { createAudit } from '@credalent/audit/composition';
-import { createWorkspaces } from '@credalent/workspaces/composition';
 import type { Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
-import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
+import { AP, inDemo } from './demo.ts';
 import { expectAccessible } from './gallery.ts';
 
 // AIV-P1-039, a step of J2: Daniel Novak's evidence request is sent from his profile, only on "Send request". In AP's
 // workspace "Demo" (seed.ts) his one open claim is a CV line on Retrieval and evaluation; no fixture answers its draft,
 // so the template stands in, quoting the claim as recorded, and cannot be sent until it is rewritten. Sara's request
 // stays a draft for evidence-request-preview.spec.ts. The email is queued (OUTBOUND on); nothing is delivered here.
-const AP = 'ap@example.com';
 const DANIEL = 'Daniel Novak';
 const preview = (page: Page) => page.getByRole('region', { name: `Preview: evidence request to ${DANIEL}` });
-
-/** Runs `fn` in AP's "Demo" workspace, as the app does: row-level security on. */
-async function inDemo<T>(fn: Parameters<typeof withWorkspace<T>>[2]) {
-  const db = createDb(databaseUrl, { max: 1 });
-  try {
-    const [user] = await db.execute<{ id: string }>(sql`select id from identity."user" where email = ${AP}`);
-    const workspaceId = (await createWorkspaces(db, createAudit(db)).activeWorkspace(user?.id ?? '')) ?? '';
-    return await withWorkspace(db, workspaceId, fn);
-  } finally {
-    await db.$client.end();
-  }
-}
 
 /** Daniel's request as the database holds it, his stage and scores, and what the send queued. */
 const state = (candidateId: string, jobId: string) =>

@@ -8,13 +8,13 @@ import { createCandidateJobResolver, createIntake } from '@credalent/intake/comp
 import type { Competency } from '@credalent/jobs';
 import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
 import { createWorkspaces } from '@credalent/workspaces/composition';
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { sql } from 'drizzle-orm';
 import { receiveConfirmed } from '../confirmedBatch.ts';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
-import { expectAccessible, themes } from './gallery.ts';
+import { expectAccessible, openCard, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-165 §8, §11 and §12, steps of J2 and J3: from one candidate's evidence profile the recruiter moves through the
@@ -142,6 +142,26 @@ async function openProfile(page: Page, name: string) {
   await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 }
 
+/**
+ * Starts counting fetches of the open page's server render (prefetches aside); the returned function stops and lists
+ * them. A confirm renders the page once, in its action's own response: a router.refresh() beside it rendered it twice
+ * at once and, on a loaded CI shard, showed the change after 5 s (AIV-P1-171).
+ */
+function watchRenders(page: Page) {
+  const path = new URL(page.url()).pathname;
+  const renders: string[] = [];
+  const onRequest = (request: Request) => {
+    const headers = request.headers();
+    const render = request.method() === 'GET' && headers['rsc'] && !headers['next-router-prefetch'];
+    if (render && new URL(request.url()).pathname === path) renders.push(request.url());
+  };
+  page.on('request', onRequest);
+  return () => {
+    page.off('request', onRequest);
+    return renders;
+  };
+}
+
 /** Rows of this spec's workspace, read as the application role under row-level security. */
 async function inWorkspace<T extends Record<string, unknown>>(query: ReturnType<typeof sql>) {
   const db = createDb(databaseUrl, { max: 1 });
@@ -151,8 +171,13 @@ async function inWorkspace<T extends Record<string, unknown>>(query: ReturnType<
     await db.$client.end();
   }
 }
+// The interviewer's own email on scheduling (AIV-P2-091) is a member's, so only other emails count here.
 const messagesQueued = async () =>
-  (await inWorkspace<{ n: number }>(sql`select count(*)::int as n from notifications.message`))[0]?.n;
+  (
+    await inWorkspace<{ n: number }>(
+      sql`select count(*)::int as n from notifications.message where template <> 'interview-scheduled'`,
+    )
+  )[0]?.n;
 
 // Each test leaves the state the next one reads.
 test.describe.configure({ mode: 'serial' });
@@ -177,7 +202,7 @@ for (const theme of themes) {
     await expectAccessible(page);
     await page.getByRole('link', { name: 'Go to ranking' }).focus();
     await page.keyboard.press('Enter');
-    await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent');
+    await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
     await expect(page).toHaveURL(new RegExp(`/app/jobs/${jobId}/candidates$`));
   });
 
@@ -206,7 +231,7 @@ for (const theme of themes) {
       );
 
       // Scenario: Calm evidence cards. A claim is called a claim, in neutral ink, and each card states its limit once.
-      const claim = page.getByRole('article', { name: /^Retrieval and evaluation/ });
+      const claim = await openCard(page, 'Retrieval and evaluation');
       await expect(claim.getByText('Supporting', { exact: true })).toBeVisible();
       await expect(claim.getByText('Claim, not yet shown in work', { exact: true })).toHaveCount(1);
       await expect(claim.getByText(/^Limit:/)).toHaveCount(1);
@@ -298,9 +323,15 @@ test('Scenario: Choose for interview from the profile, then schedule and start t
   await dialog.getByLabel('Date').fill(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
   await dialog.getByLabel('Time (Asia/Dubai)').fill('11:00');
   await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
-  await expect(page.getByText('Scheduled. Nobody has been contacted.')).toBeVisible();
+  // AIV-P2-090: the invitation preview follows a saved time; Not now sends the candidate nothing.
+  await dialog.getByRole('button', { name: 'Not now' }).click();
+  await expect(
+    page.getByText(
+      'Scheduled. The interviewer has the scorecard link and a calendar file. The candidate has not been contacted.',
+    ),
+  ).toBeVisible();
   await expect(daniel).toContainText('Scheduled');
-  // SAFETY: scheduling queued no message to anyone (AIV-P1-165 §12, §16).
+  // SAFETY: scheduling queued no message to the candidate (AIV-P1-165 §12, §16).
   expect(await messagesQueued()).toBe(queued);
 
   // Scenario: A scheduled interview's scorecard can be opened, from the Interviews tab, by keyboard.
@@ -338,12 +369,16 @@ test('Scenario: "Start interview" from the profile opens the scorecard', async (
     await page.getByRole('button', { name: 'Choose for interview' }).click({ timeout: 1000 });
     await expect(preview(page)).toBeVisible({ timeout: 1000 });
   }).toPass();
+  // SAFETY: mutation check: router.refresh() put back in useChooseController's onConfirm -> this test failed
+  const renders = watchRenders(page);
   await preview(page).getByRole('button', { name: 'Choose 1 for interview' }).click();
   const start = page.getByRole('button', { name: 'Start interview' });
   await expect(start).toBeVisible();
   await start.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Round 1 scorecard: Priya Nair' })).toBeVisible();
+  // Read once the scorecard shows, so a refresh sent any time after the confirm is counted.
+  expect(renders()).toEqual([]);
   // Started: her profile now offers the scorecard itself.
   await openProfile(page, 'Priya Nair');
   await expect(page.getByRole('link', { name: 'Open scorecard' })).toHaveAttribute(
@@ -362,6 +397,8 @@ test('Scenario: Once chosen, "Add to decision pack" from the profile, after a pr
   await expect(preview(page).getByRole('heading')).toHaveText('Preview: add 1 candidate to a decision pack');
   await expect(preview(page)).toContainText('Nothing changes until you confirm.');
   await preview(page).getByRole('textbox', { name: 'Pack name' }).fill('Round 2 shortlist');
+  // SAFETY: mutation check: router.refresh() put back in usePackController's onConfirm -> this test failed
+  const renders = watchRenders(page);
   await preview(page).getByRole('button', { name: 'Add 1 to the pack' }).click();
   await expect(page.getByText('1 candidate added to Round 2 shortlist.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open the pack' })).toHaveAttribute(
@@ -370,6 +407,7 @@ test('Scenario: Once chosen, "Add to decision pack" from the profile, after a pr
   );
   // In a pack: nothing left to choose or add, so no primary button.
   await expect(page.getByRole('button', { name: /^(Add to decision pack|Choose for interview)$/ })).toHaveCount(0);
+  expect(renders()).toEqual([]);
 });
 
 for (const theme of themes) {

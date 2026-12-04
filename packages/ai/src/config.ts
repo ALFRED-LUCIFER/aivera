@@ -7,7 +7,7 @@
 export const deployments = {
   'gpt-main': { model: 'gpt-4.1-mini', inputPerMillion: 400_000, outputPerMillion: 1_600_000 },
   'embedding-main': { model: 'text-embedding-3-large', inputPerMillion: 130_000, outputPerMillion: 0 },
-  // The eval judge only (infra/modules/ai.bicep): gpt-4.1 on dev.
+  // The eval judge only (infra/modules/ai.bicep): gpt-4.1 on non-prod (on gpt-4.1-mini it missed 4 of 16 judge cases).
   // shortcut: the pilot's runs gpt-4.1-mini under this name, so its model and cost estimate here read about 5x high there;
   // move the pilot to gpt-4.1 when UAE North offers it on regional Standard.
   'gpt-judge': { model: 'gpt-4.1', inputPerMillion: 2_000_000, outputPerMillion: 8_000_000 },
@@ -36,6 +36,8 @@ export const generateTasks = {
   'evidence.compareExcerpts': { deployment: 'gpt-main', timeoutMs: 60_000, maxOutputTokens: 3_000, temperature: 0 },
   // One short cited phrase per item of one evidence request, and a few words on what to share (AIV-P1-038).
   'evidence.draftRequest': { deployment: 'gpt-main', timeoutMs: 30_000, maxOutputTokens: 600, temperature: 0 },
+  // One cited line of at most 20 words on what a new application's must-haves rest on, in the worker (AIV-P1-020).
+  'evidence.firstPass': { deployment: 'gpt-main', timeoutMs: 30_000, maxOutputTokens: 400, temperature: 0 },
   // Three short statements on a ranking, each citing the facts or an excerpt (AIV-P1-033).
   'assessment.explainRanking': { deployment: 'gpt-main', timeoutMs: 45_000, maxOutputTokens: 1_200, temperature: 0 },
   // Two or three short questions with two notes for each of at most four evidence gaps (AIV-P1-113).
@@ -47,6 +49,13 @@ export const generateTasks = {
   },
   // One to three short statements for each of at most ten compared candidates, each with a quote (AIV-P1-047).
   'assessment.compareTradeoffs': { deployment: 'gpt-main', timeoutMs: 60_000, maxOutputTokens: 3_000, temperature: 0 },
+  // Up to three gaps an interview tests, each with a description, two or three questions and a live task (AIV-P2-003).
+  'interviews.generateGuide': {
+    deployment: 'gpt-main',
+    timeoutMs: 90_000,
+    maxOutputTokens: 4_000,
+    temperature: 0.2,
+  },
   // One short finding with a quote for each competency an interview tested (AIV-P1-115), as repeatable as the model allows.
   'interviews.mapSummary': { deployment: 'gpt-main', timeoutMs: 60_000, maxOutputTokens: 1_500, temperature: 0 },
   // At most six short cited statements on one pack member, in the worker when the member joins (AIV-P2-011).
@@ -74,6 +83,8 @@ export type GenerateTask = keyof typeof generateTasks;
 
 /** The model behind a task's deployment, stored with what the task produced (AIV-P1-027). */
 export const modelOf = (task: GenerateTask): string => deployments[generateTasks[task].deployment].model;
+/** The deployment a task runs on, which AI feedback records beside the prompt version (AIV-P1-126). */
+export const deploymentOf = (task: GenerateTask): Deployment => generateTasks[task].deployment;
 export type EmbedTask = keyof typeof embedTasks;
 
 /** Attempts per call: the first plus two retries on 429, 5xx or a timeout. */

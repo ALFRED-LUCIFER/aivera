@@ -27,7 +27,8 @@ const row = (over: Partial<InterviewRow>): InterviewRow => ({
   id: 'i1',
   candidate: 'Daniel Novak',
   job: 'Senior AI Engineer',
-  round: 'structured_screen',
+  round: 1,
+  roundName: null,
   interviewer: null,
   interviewerUserId: '0190d4a2-0000-7000-8000-0000000a1e5a',
   scheduledAt: '2026-11-18T10:00:00.000Z',
@@ -35,6 +36,12 @@ const row = (over: Partial<InterviewRow>): InterviewRow => ({
   status: 'in_progress',
   dueDays: null,
   competencies: ['Retrieval and evaluation', 'Cost and reliability'],
+  nextRound: null,
+  guide: null,
+  meetingUrl: null,
+  meetingTool: null,
+  applicationId: 'a1',
+  jobId: 'j1',
   ...over,
 });
 const daniel = row({});
@@ -42,7 +49,8 @@ const karim = row({
   id: 'i2',
   candidate: 'Karim Nasser',
   job: 'Senior Product Manager, Payments',
-  round: 'evidence_defence',
+  round: 2,
+  roundName: null,
   interviewer: 'CPO, Payments',
   scheduledAt: '2026-11-21T07:00:00.000Z',
   today: false,
@@ -69,7 +77,9 @@ const ready = (over: Partial<Extract<InterviewsListView, { status: 'ready' }>> =
   people: 0,
   jobs: 0,
   schedule: null,
+  meetingLink: null,
   start: { pending: false, onStart: () => {} },
+  planNext: { pending: false, outcome: null, onPlan: () => {} },
   ...over,
 });
 
@@ -133,6 +143,20 @@ describe('Row action by status', () => {
     expect(screen.queryByText('Guide ready')).toBeNull();
   });
 
+  it('Scenario: the Interviews list shows "Guide ready" once the guide is stored (AIV-P2-003)', () => {
+    show(ready({ rows: [daniel, { ...karim, guide: 'ready' }, anjali] }));
+    const link = screen.getByRole('link', { name: 'Guide ready: open the interview guide for Karim Nasser' });
+    expect(link.textContent).toBe('Guide ready');
+    expect(link.getAttribute('href')).toBe('/app/interviews/i2');
+  });
+
+  it('a guide that could not be generated says so and opens the scorecard', () => {
+    show(ready({ rows: [{ ...karim, guide: 'failed' }] }));
+    expect(screen.getByRole('link', { name: /Guide could not be generated for Karim Nasser/ }).textContent).toBe(
+      'Guide could not be generated',
+    );
+  });
+
   it("no time yet on another member's interview, and completed: no action", () => {
     const unscheduled = row({
       id: 'i4',
@@ -187,6 +211,32 @@ describe('Row action by status', () => {
     expect(cellsOf('Karim Nasser').at(-1)).toBe('Start interview');
   });
 
+  // AIV-P1-220, WCAG 2.5.3 Label in Name: voice control reaches a control by the words it shows.
+  // SAFETY: mutation check: restored "Open the interview guide for {name}" -> this test failed on "Guide ready"
+  it('every action\'s accessible name starts with its visible text, a ready guide beside "Start interview" included', () => {
+    const schedule = { onOpen: vi.fn(), done: false, row: null } as unknown as NonNullable<
+      Extract<InterviewsListView, { status: 'ready' }>['schedule']
+    >;
+    const meetingLink = { onOpen: vi.fn(), done: null, row: null } as unknown as NonNullable<
+      Extract<InterviewsListView, { status: 'ready' }>['meetingLink']
+    >;
+    const unscheduled = row({ id: 'i7', candidate: 'Omar Al Suwaidi', scheduledAt: null, status: 'to_schedule' });
+    const linked = { ...karim, guide: 'ready' as const, meetingUrl: 'https://meet.credalent.example/k' };
+    show(ready({ rows: [daniel, linked, unscheduled, anjali], schedule, meetingLink }));
+    const seen = new Set<string>();
+    for (const tr of screen.getAllByRole('row').slice(1)) {
+      const action = within(tr).getAllByRole('cell').at(-1) as HTMLElement;
+      for (const control of [...within(action).queryAllByRole('button'), ...within(action).queryAllByRole('link')]) {
+        const visible = control.textContent ?? '';
+        seen.add(visible);
+        expect((control.getAttribute('aria-label') ?? visible).startsWith(visible), visible).toBe(true);
+      }
+    }
+    expect([...seen]).toEqual(
+      expect.arrayContaining(['Start interview', 'Schedule', 'Guide ready', 'Add meeting link', 'Change meeting link']),
+    );
+  });
+
   it('every status badge has an icon beside its word, never colour alone', () => {
     show(ready());
     for (const word of ['In progress', 'Scheduled', 'Scorecard due'])
@@ -214,6 +264,24 @@ describe('Scenario: Completed tab and summary', () => {
     cleanup();
     show(ready());
     expect(screen.queryByText(/so far\.$/)).toBeNull();
+  });
+});
+
+describe('Scenario: Plan the next round (AIV-P2-096)', () => {
+  it('a completed interview with a next round on the plan offers it by name, and reports which', async () => {
+    const onPlan = vi.fn();
+    const held = row({ status: 'completed', nextRound: { round: 2, name: 'Technical' } });
+    show(
+      ready({
+        view: 'completed',
+        rows: [held, { ...anjali, status: 'completed' }],
+        planNext: { pending: false, outcome: null, onPlan },
+      }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Plan Technical for Daniel Novak' }));
+    expect(onPlan).toHaveBeenCalledWith('i1');
+    // None on the plan, or already planned: nothing is offered.
+    expect(screen.getAllByRole('button', { name: /^Plan / })).toHaveLength(1);
   });
 });
 

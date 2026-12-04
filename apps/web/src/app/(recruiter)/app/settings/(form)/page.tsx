@@ -45,6 +45,16 @@ export default async function SettingsPage() {
         <Link href="/app/settings/branding" className="font-semibold text-text underline underline-offset-2">
           {t('settings.brandingLink')}
         </Link>
+        {/* AIV-P2-096: the default interview rounds are an admin setting. */}
+        {form.canEdit && (
+          <Link href="/app/settings/rounds" className="font-semibold text-text underline underline-offset-2">
+            {t('settings.roundsLink')}
+          </Link>
+        )}
+        {/* AIV-P1-227: whether ChatGPT and Claude are on; every member reads it, only an admin changes it. */}
+        <Link href="/app/settings/integrations" className="font-semibold text-text underline underline-offset-2">
+          {t('settings.integrationsLink')}
+        </Link>
         {members && (
           <Link href="/app/settings/members" className="font-semibold text-text underline underline-offset-2">
             {t('settings.membersLink')}

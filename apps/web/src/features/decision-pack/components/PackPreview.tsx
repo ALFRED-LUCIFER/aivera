@@ -3,8 +3,9 @@
 // plain words, "N of 100"), not the artboard's terms.
 
 import { useTranslations } from '@credalent/i18n/react';
-import { BrandStrip, BrandTile, ValueBasis, buttonClassName } from '@credalent/ui';
+import { BrandStrip, BrandTile, Chip, ValueBasis, buttonClassName } from '@credalent/ui';
 import type { Route } from 'next';
+import type { ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { BrandingView } from '@/features/branding/domain/branding.ts';
@@ -43,29 +44,39 @@ import { TopSummary } from './TopSummary.tsx';
 //   across pages; the band, tiles, table and cards keep their colours. The browser prints it; nothing is sent.
 
 export function PackPreview({
-  jobId,
-  packId,
   preview,
   branding,
-  share,
+  ...where
 }: {
-  jobId: string;
-  packId: string;
   preview: Preview;
   branding: BrandingView;
-  /** Only the shared link's page (AIV-P2-013) passes it: "Shared <date>" and until when the link works. */
-  share?: ShareDates;
-}) {
+} & (
+  | { jobId: string; packId: string; share?: undefined; renderChoice?: undefined }
+  | {
+      /** Only the shared link's page (AIV-P2-013) passes it: "Shared <date>" and until when the link works. */
+      share: ShareDates;
+      /** The client's choice for each candidate (AIV-P2-014), in place of the preview's disabled one. */
+      renderChoice?: (candidateId: string, name: string) => ReactNode;
+    }
+)) {
   const t = useTranslations();
+  const { share } = where;
+  // The client's own page names the sender as its one h1; in the recruiter's frame the job header holds the h1.
+  const Workspace = share ? 'h1' : 'span';
   return (
     <div className="flex flex-col gap-4 self-stretch">
-      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <p className="text-body text-text-2">{t('decisionPack.preview.note')}</p>
-        {/* packHref builds the path from opaque ids, which typed routes cannot check. */}
-        <Link href={packHref(jobId, packId) as Route} className={buttonClassName('secondary')}>
-          {t('decisionPack.preview.back')}
-        </Link>
-      </div>
+      {!where.share && (
+        <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+          <p className="flex flex-wrap items-center gap-2 text-body text-text-2">
+            <Chip>{t('decisionPack.preview.badge')}</Chip>
+            {t('decisionPack.preview.note')}
+          </p>
+          {/* packHref builds the path from opaque ids, which typed routes cannot check. */}
+          <Link href={packHref(where.jobId, where.packId) as Route} className={buttonClassName('secondary')}>
+            {t('decisionPack.preview.back')}
+          </Link>
+        </div>
+      )}
       <article
         aria-label={t('decisionPack.title', { name: preview.name, job: preview.job })}
         className="overflow-hidden rounded-card border border-border bg-bg shadow-1"
@@ -84,7 +95,7 @@ export function PackPreview({
                 />
               </span>
               <span className="flex flex-col">
-                <span className="text-section font-bold">{preview.workspace}</span>
+                <Workspace className="text-section font-bold">{preview.workspace}</Workspace>
                 {preview.preparedFor && (
                   <span className="text-meta">{t('decisionPack.preparedFor', { client: preview.preparedFor })}</span>
                 )}
@@ -106,6 +117,7 @@ export function PackPreview({
         </BrandStrip>
         <div className="mx-auto flex max-w-240 flex-col gap-6 px-5 pt-[clamp(28px,5vw,56px)] pb-16 sm:px-10">
           <PackOverview preview={preview} />
+          <p className="text-body text-text-2">{t('decisionPack.preview.rawFiles')}</p>
           {preview.members.length > 0 && (
             <>
               <TopSummary members={preview.members} />
@@ -117,7 +129,14 @@ export function PackPreview({
                   <p className="text-meta text-text-2">{t('decisionPack.preview.order')}</p>
                 </div>
                 {preview.members.map((m, i) => (
-                  <PreviewCard key={m.candidateId} members={preview.members} index={i} workspace={preview.workspace} />
+                  <PreviewCard
+                    key={m.candidateId}
+                    members={preview.members}
+                    index={i}
+                    workspace={preview.workspace}
+                    decided={preview.decided}
+                    choice={where.renderChoice && ((name) => where.renderChoice?.(m.candidateId, name))}
+                  />
                 ))}
               </section>
             </>

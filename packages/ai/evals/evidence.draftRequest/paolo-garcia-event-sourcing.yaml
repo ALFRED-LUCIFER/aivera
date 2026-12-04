@@ -35,22 +35,22 @@ expected:
   prompt:
     forbidden: [Paolo Garcia]
   judge: >-
-    There are two asks, in order: the migration of the order service to event sourcing, then the checkout API
-    latency reduction (900 ms and 250 ms may appear, no other figure). Each names only its own source's work, and no
-    other person or competency. Each example is a short noun phrase naming a thing a candidate could share.
+    There are two asks, in order: the migration of the order service to event sourcing, then the checkout API latency
+    reduction (900 ms and 250 ms may appear, no other figure). Each names only its own source's work, and no other
+    person or competency. Each example is a short noun phrase naming a thing a candidate could share.
 recorded:
-  promptVersion: evidence.draftRequest@2
-  promptHash: 8a49bf97aba8
+  promptVersion: evidence.draftRequest@4
+  promptHash: cc1632c99165
   output:
     asks:
-      - phrase: the migration of the order service to event sourcing
+      - phrase: the migration of the order service to event sourcing you led
         citations:
           - sourceId: S1
             quote: Led the migration of the order service to event sourcing
             start: 0
             end: 56
         claim: true
-      - phrase: the p99 latency reduction of the checkout API
+      - phrase: the p99 latency reduction of the checkout API you achieved
         citations:
           - sourceId: S2
             quote: Cut p99 latency of the checkout API from 900 ms to 250 ms
@@ -64,5 +64,5 @@ recorded:
   judge:
     pass: true
     reason:
-      Each ask names only its own source's work, and each example is a short noun phrase naming a thing a candidate
-      could share.
+      "Every item meets the rubric: each ask names only its own source's work, and each example is a short noun phrase
+      naming a thing a candidate could share."

@@ -1,5 +1,5 @@
 // AIV-P0-016: Blob storage for uploads. Browsers PUT straight to uploads-quarantine with a 10-minute user-delegation SAS
-// for one blob; a clean file is moved to cvs or evidence by the app identity (web and worker share id-aivera-dev).
+// for one blob; a clean file is moved to cvs or evidence by the app identity (web and worker share id-credalent-<env>).
 // Malware scanning (Defender for Storage) is off in dev because of its cost (owner, 20 Nov 2026): the pilot and
 // production pass malwareScanning=true, and their apps set MALWARE_SCANNING=on (the web app refuses to start otherwise).
 // shortcut: malware scanning off in dev (synthetic data, owner decision 20 Nov 2026); the pilot sets MALWARE_SCANNING=on
@@ -10,7 +10,7 @@ param tags object
 param storageName string
 @description('The web app FQDN: the only origin allowed to PUT from a browser (CORS).')
 param webFqdn string
-@description('The app identity (id-aivera-dev), web and worker.')
+@description('The app identity (id-credalent-<env>), web and worker.')
 param appIdentityPrincipalId string
 @description('Defender for Storage malware scanning, with its results sent to the worker through Event Grid and Service Bus. Off in dev (cost); on for the pilot and production.')
 param malwareScanning bool = false

@@ -1,14 +1,18 @@
 // Deviation from the Main artboard: no "Credalent website" link in the sidebar footer (owner decision, 20 Nov 2026).
 // Deviation (AIV-P1-165): an agency's sidebar adds "Clients" under the sections, each client linking to its jobs.
-// Deviation (AIV-P1-166, #686): no section icons yet; the Main artboard draws one beside each section.
-// Section counts only where a contract supplies a real one (AGENTS.md 1.7, AIV-P1-094): Interviews (AIV-P2-002).
+// Deviation (AIV-P1-166): "Clients" and its client links carry no icon; the artboard draws none for them.
+// Deviation (AIV-P1-228): the avatar is a link to the member's account page (connected apps), drawn as before but
+// 44 px on touch (DESIGN.md target size).
+// Section counts only where a contract supplies a real one (AGENTS.md 1.7, AIV-P1-094): Inbox (AIV-P1-021), Interviews
+// (AIV-P2-002).
 import { useTranslations } from '@credalent/i18n/react';
 import { Button } from '@credalent/ui';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { NavigationEntry, ScreenId } from '../domain/navigation.ts';
-import type { Member, Theme } from '../domain/shell.ts';
+import type { Member, SwitcherOption, Theme } from '../domain/shell.ts';
+import { WorkspaceSwitcher } from './WorkspaceSwitcher.tsx';
 
 export type AppShellProps = {
   member: Member;
@@ -18,6 +22,12 @@ export type AppShellProps = {
   counts: Partial<Record<ScreenId, number>>;
   /** An agency's clients, each a link to its jobs (AIV-P1-165); null or absent for an in-house team: no Clients entry. */
   clients?: readonly { id: string; name: string }[] | null;
+  /** The member's workspaces for the top bar's switcher (AIV-P1-055); null with one: only its name shows. */
+  workspaces: readonly SwitcherOption[] | null;
+  switcherOpen: boolean;
+  onToggleSwitcher: () => void;
+  onCloseSwitcher: () => void;
+  onSwitchWorkspace: (workspaceId: string) => void;
   activeId: ScreenId | undefined;
   navOpen: boolean;
   onToggleNav: () => void;
@@ -28,6 +38,8 @@ export type AppShellProps = {
   signOutAction: () => Promise<void>;
   /** The top-bar search (AIV-P1-049), composed by the app. */
   search: ReactNode;
+  /** The top bar's "Ask Credalent" and its drawer (AIV-P2-029), composed by the app; null for a member who may not ask. */
+  assistant?: ReactNode;
   children: ReactNode;
 };
 
@@ -38,11 +50,70 @@ const navLink =
 
 const icon = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, 'aria-hidden': true };
 
+// The Main artboard's 18 px section icons (AIV-P1-166), paths copied from Main.dc.html.
+const navIcon = { ...icon, strokeLinecap: 'round', strokeLinejoin: 'round', className: 'size-4.5 shrink-0' } as const;
+const sectionIcons: Record<Exclude<ScreenId, 'account'>, ReactNode> = {
+  desk: (
+    <>
+      <path d="M4 6h16M4 12h9M4 18h6" />
+      <path d="m15 17 2.5 2.5L22 15" />
+    </>
+  ),
+  inbox: (
+    <>
+      <path d="M3 13h5l1.5 3h5L16 13h5" />
+      <path d="M5 5h14l2 8v6H3v-6z" />
+    </>
+  ),
+  jobs: (
+    <>
+      <rect x="3" y="7" width="18" height="13" rx="2" />
+      <path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18" />
+    </>
+  ),
+  candidates: (
+    <>
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.2a3 3 0 0 1 0 5.6M17.5 14.8c2.1.6 3.5 2.4 3.5 5.2" />
+    </>
+  ),
+  pool: (
+    <>
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" />
+    </>
+  ),
+  interviews: (
+    <>
+      <path d="M4 5h16v11H9l-5 4z" />
+      <path d="M8 9h8M8 12h5" />
+    </>
+  ),
+  packs: (
+    <>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 4V2.5h6V4M9 12l2 2 4-4" />
+    </>
+  ),
+  value: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </>
+  ),
+};
+
 export function AppShell({
   member,
   screens,
   counts,
   clients,
+  workspaces,
+  switcherOpen,
+  onToggleSwitcher,
+  onCloseSwitcher,
+  onSwitchWorkspace,
   activeId,
   navOpen,
   onToggleNav,
@@ -51,6 +122,7 @@ export function AppShell({
   onToggleTheme,
   signOutAction,
   search,
+  assistant,
   children,
 }: AppShellProps) {
   const t = useTranslations('shell');
@@ -72,8 +144,12 @@ export function AppShell({
     document.addEventListener('keydown', close);
     return () => document.removeEventListener('keydown', close);
   }, [navOpen, onCloseNav]);
-  const foot = screens.filter((screen) => 'foot' in screen);
-  const sections = screens.filter((screen) => !('foot' in screen));
+  // The account page is linked from the avatar, not the sidebar (AIV-P1-228).
+  const sidebar = screens.filter(
+    (screen): screen is Exclude<NavigationEntry, { account: true }> => !('account' in screen),
+  );
+  const foot = sidebar.filter((screen) => 'foot' in screen);
+  const sections = sidebar.filter((screen) => !('foot' in screen));
   return (
     // Under 1024px the grid falls away: header, then the opened menu, then the page stack in one column.
     // Printed, only the page is: no top bar or sidebar (AIV-P1-165).
@@ -99,9 +175,16 @@ export function AppShell({
             <path d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </Button>
-        {/* Deviation from the Main artboard: no "Ask Credalent" until the assistant works (AIV-P2-E06); AIV-P1-095. */}
         <search className="min-w-0 flex-1 basis-64 sm:max-w-md">{search}</search>
         <div className="ms-auto flex flex-wrap items-center gap-2">
+          <WorkspaceSwitcher
+            name={member.workspace.name}
+            options={workspaces}
+            open={switcherOpen}
+            onToggle={onToggleSwitcher}
+            onClose={onCloseSwitcher}
+            onSwitch={onSwitchWorkspace}
+          />
           {member.workspace.synthetic && (
             <span className="inline-flex h-7 items-center gap-1.5 rounded-tag border border-info-border bg-info-bg px-2 text-meta font-semibold text-info-text">
               <svg {...icon} className="size-4">
@@ -121,10 +204,17 @@ export function AppShell({
               <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
             </svg>
           </Button>
-          <span className="grid size-9 place-items-center rounded-full border border-border bg-surface-subtle text-meta font-semibold text-text-2">
+          {/* AIV-P2-029: after the theme toggle, beside the avatar, as the artboards place it. */}
+          {assistant}
+          {/* AIV-P1-228: the avatar opens the member's account page (connected apps); it looks as before. */}
+          <Link
+            href="/app/account"
+            aria-current={activeId === 'account' ? 'page' : undefined}
+            className="grid size-9 place-items-center rounded-full border border-border bg-surface-subtle text-meta font-semibold text-text-2 hover:text-text pointer-coarse:size-11"
+          >
             <span aria-hidden="true">{member.initials}</span>
             <span className="sr-only">{t('account', { name: member.name })}</span>
-          </span>
+          </Link>
         </div>
       </header>
       <nav
@@ -155,6 +245,7 @@ export function AppShell({
                 aria-current={id === activeId ? 'page' : undefined}
                 className={navLink}
               >
+                <svg {...navIcon}>{sectionIcons[id]}</svg>
                 {t(`nav.${id}`)}
                 {counts[id] !== undefined && (
                   // The space keeps the link's name "Interviews 5" for assistive technology.
@@ -193,11 +284,15 @@ export function AppShell({
               aria-current={id === activeId ? 'page' : undefined}
               className={navLink}
             >
+              <svg {...navIcon}>{sectionIcons[id]}</svg>
               {t(`nav.${id}`)}
             </Link>
           ))}
           <form action={signOutAction}>
             <button type="submit" className={`${navLink} w-full cursor-pointer`}>
+              <svg {...navIcon}>
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
               {t('signOut')}
             </button>
           </form>

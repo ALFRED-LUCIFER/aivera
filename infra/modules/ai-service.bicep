@@ -6,7 +6,6 @@
 // shortcut: the environment's subnet can still reach PostgreSQL; the service holds no credential for it. Give the
 // service its own environment and subnet with no route to the database if a task ever needs untrusted code or tools.
 param env string
-@description('aivera on dev (its live names), credalent elsewhere: the prefix of every name (main.bicep).')
 param brand string
 param location string
 param tags object
@@ -56,6 +55,8 @@ resource service 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'AI_SERVICE_ALLOWED_CALLERS', value: join(allowedCallers, ',') }
             { name: 'AZURE_OPENAI_RESOURCE_NAME', value: aiResourceName }
             { name: 'AI_DEPLOYMENT', value: 'gpt-main' }
+            // Its log lines name their environment (AIV-P1-124).
+            { name: 'OTEL_RESOURCE_ATTRIBUTES', value: 'deployment.environment=${env}' }
           ]
           resources: { cpu: json('0.25'), memory: '0.5Gi' }
           probes: [

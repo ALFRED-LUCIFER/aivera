@@ -64,13 +64,21 @@ const nameCase = (name: string) => {
     .join(' ');
 };
 
+// Words that open a job title ("Backend engineer", "AI engineer") and are never a name part (AIV-P1-159). The acronyms
+// match in capitals only, so a name part spelled "Ai" is still read.
+// shortcut: a name with a qualifier as a part (any case: "Data", "Web") or an acronym in capitals is not read (the parse
+// fails closed), and a title read onto the name line keeps an unlisted first word ("Mark Reyes Payments engineer" ->
+// "Mark Reyes Payments"); corroborate with the CV's email or read DI's lines if pilot CVs show either.
+const TITLE_QUALIFIER = /\b(backend|frontend|full-?stack|data|devops|cloud|platform|machine|mobile|web)\b/iu;
+const TITLE_ACRONYM = /^(AI|ML|LLM|NLP|UX|UI)$/u;
+
 /**
  * The words of a line before its first heading or title word, so a name with its title beside it on one line, as a
  * layout read can join them ("Sara Al Qahtani Senior AI Engineer"), is still the name; a heading alone leaves nothing.
  */
 const beforeTitle = (line: string) => {
   const words = line.split(/\s+/);
-  const at = words.findIndex((w) => NOT_A_NAME.test(w));
+  const at = words.findIndex((w) => NOT_A_NAME.test(w) || TITLE_QUALIFIER.test(w) || TITLE_ACRONYM.test(w));
   return (at < 0 ? words : words.slice(0, at)).join(' ');
 };
 
@@ -131,10 +139,16 @@ export const CV_LIMIT = 'CV statement only; nothing to inspect yet.';
  */
 // Stored discriminator: never reword. `isSkillMention` compares stored items' limit with it, so a new wording would map
 // every skill stored before it again (domain/cv.test.ts pins it).
-// shortcut: the skill flag is the limit text, not a column; add an item kind column if another kind needs one.
+// shortcut: the skill and role flags are the limit text, not a column; add an item kind column if a third kind needs one.
 export const CV_SKILL_LIMIT = 'Skill listed on the CV; a mention, not a claim to prove.';
 /** True for a CV item that is a skills-list token: the mapping leaves it out (AIV-P1-172). */
 export const isSkillMention = (item: { limit: string }) => item.limit === CV_SKILL_LIMIT;
+/**
+ * A work-history line (the role's own line; its dates are stored apart, AIV-P1-251): a claim to the role, still mapped,
+ * but not work the candidate can show, so it never becomes an evidence request item (AIV-P1-173, `openClaims`). Stored
+ * discriminator, as above.
+ */
+export const CV_ROLE_LIMIT = 'Role listed on the CV; a job held, not work to inspect.';
 
 type Span = { offset: number; length: number };
 
@@ -248,7 +262,12 @@ const MONTH_DATE = new RegExp(
   `\\b${MONTH}\\.?\\s+\\d{4}(?:\\s*[-–—]\\s*(?:${MONTH}\\.?\\s+\\d{4}|Present|Current|Now|Ongoing))?`,
   'gi',
 );
-/** How far from the role's line a date may be and still be that role's (one or two lines). */
+/**
+ * How far from the role's line a date may be and still be that role's: a few lines, with a two-column CV's other column
+ * between them (AIV-P1-251).
+ * shortcut: 200 characters; a long other column between a role and its dates puts them out of reach (no date stored),
+ * widen it when pilot CVs show that.
+ */
 const DATE_WINDOW = 200;
 
 /** "2020 - 2023", "2021 - current": the years and whether it runs to now, so differently written dates compare. */
@@ -391,12 +410,15 @@ type Cite = { start: number; end: number; quote: string };
 /** The model's answer after the citation contract (`parseCvSchema` of @credalent/ai, checked). */
 export type CvExtraction = {
   contact: { emails: string[]; phones: string[] };
-  workHistory: { role: string; dates: string | null; citations: Cite[] }[];
+  workHistory: { role: string; dates: { text: string; citations: Cite[] } | null; citations: Cite[] }[];
   skills: { skill: string; citations: Cite[] }[];
   statements: { text: string; citations: Cite[] }[];
 };
 
-export type CvClaim = Pick<EvidenceItem, 'excerpt' | 'excerptSpan' | 'provenance' | 'strength' | 'limit'>;
+export type CvClaim = Pick<
+  EvidenceItem,
+  'excerpt' | 'excerptSpan' | 'provenance' | 'strength' | 'limit' | 'dateExcerpt' | 'dateExcerptSpan'
+>;
 
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 // A phone in international (+971 50 ...) or local (050 123 4567) form; a local number has no dots, so a European date
@@ -406,7 +428,8 @@ const PHONE = /\+\s?\d[\d\s().-]{6,}\d|\b0\d{1,3}[\s-]?\d{3}[\s-]?\d{3,4}\b/;
 /**
  * Every statement, role and skill as a claim, CV order, after the repair passes. Left out: anything inside text aimed at
  * the AI (`instructions`, from `detectUnusualContent`), and any excerpt holding contact details, which go to the
- * candidate record only (AGENTS.md 1.2). `contact` keeps only values the CV writes verbatim.
+ * candidate record only (AGENTS.md 1.2). `contact` keeps only values the CV writes verbatim. A role carries its dates as
+ * their own excerpt and span (`dateExcerpt`, `dateExcerptSpan`, AIV-P1-251), part of the role's claim, never an item.
  */
 export function cvClaims(
   extraction: CvExtraction,
@@ -419,16 +442,27 @@ export function cvClaims(
     phones: extraction.contact.phones.filter((p) => p && text.includes(p)),
   };
   const contacts = [...contact.emails, ...contact.phones];
-  const found: (Located & { skill?: true })[] = [];
+  const holdsContact = (value: string) =>
+    EMAIL.test(value) || PHONE.test(value) || contacts.some((c) => value.includes(c));
+  const found: (Located & { skill?: true; role?: true; date?: Located | undefined })[] = [];
   // A statement repeating the CV's own contact is dropped whole: contact goes to the candidate record only (AIV-P1-080).
   for (const s of extraction.statements.filter((statement) => !contacts.some((c) => statement.text.includes(c))))
     for (const c of s.citations.slice(0, 1)) found.push({ value: c.quote, ...c });
   for (const w of extraction.workHistory)
     for (const c of w.citations.slice(0, 1)) {
-      const date = restoreDate(text, w.dates, c);
-      const start = Math.min(c.start, date?.start ?? c.start);
-      const stop = Math.max(c.end, date?.end ?? c.end);
-      found.push({ value: text.slice(start, stop), start, end: stop });
+      // The role's own line, and its dates as their own span wherever restoreDate finds them near it (AIV-P1-251): on a
+      // two-column CV read interleaved, the lines between a role and its dates are the other column's, so nothing
+      // between them is stored with either. Dates on the role's own line are already in its excerpt.
+      // shortcut: an employer on its own line below the role is no longer stored (a one-column CV's employer line and a
+      // two-column CV's other-column line read alike in the text), and only the evidence profile shows `dateExcerpt`:
+      // the scorecard, compare, assistant, pack summary, questions and the mapping read the role line alone. Cite the
+      // employer as its own span, and show the dates there, when pilot recruiters ask for either.
+      const lineEnd = text.indexOf('\n', c.start);
+      const role = { start: c.start, end: lineEnd >= 0 && lineEnd < c.end ? lineEnd : c.end };
+      const near = restoreDate(text, w.dates?.text ?? null, role);
+      const apart = near && !overlaps(near, role) && !instructions.some((i) => overlaps(i, near));
+      const date = apart && !holdsContact(near.value) ? near : undefined;
+      found.push({ value: text.slice(role.start, role.end), ...role, role: true, date });
     }
   const skills = extraction.skills.flatMap((s) =>
     s.citations.slice(0, 1).flatMap((c) => inSource(text, s.skill, c.start, c.end) ?? []),
@@ -443,17 +477,21 @@ export function cvClaims(
   found.push(...mentions);
 
   const seen = new Set<string>();
+  // A skill is listed once, at its first place in the CV, however often the CV or the model names it (AIV-P1-159).
+  const keyOf = (f: (typeof found)[number]) => (f.skill ? `skill:${f.value.toLowerCase()}` : `${f.start}:${f.value}`);
   const claims = found
     .filter((f) => !instructions.some((i) => overlaps(i, f)))
-    .filter((f) => !EMAIL.test(f.value) && !PHONE.test(f.value) && !contacts.some((c) => f.value.includes(c)))
+    .filter((f) => !holdsContact(f.value))
     .toSorted((a, b) => a.start - b.start)
-    .filter((f) => !seen.has(`${f.start}:${f.value}`) && seen.add(`${f.start}:${f.value}`))
+    .filter((f) => !seen.has(keyOf(f)) && seen.add(keyOf(f)))
     .map((f): CvClaim => ({
       excerpt: f.value,
       excerptSpan: pageSpan(layout, f.start),
       provenance: 'claim',
       strength: 'claim',
-      limit: f.skill ? CV_SKILL_LIMIT : CV_LIMIT,
+      limit: f.skill ? CV_SKILL_LIMIT : f.role ? CV_ROLE_LIMIT : CV_LIMIT,
+      dateExcerpt: f.date?.value ?? null,
+      dateExcerptSpan: f.date ? pageSpan(layout, f.date.start) : null,
     }));
   return { claims, contact };
 }

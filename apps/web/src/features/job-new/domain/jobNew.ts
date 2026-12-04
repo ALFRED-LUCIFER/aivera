@@ -20,16 +20,21 @@ const optionalId = z.union([z.literal('').transform(() => null), z.uuid()]);
 export const TEXT_MAX = 200;
 export const DESCRIPTION_MAX = 20_000;
 
+/** The job's own fields, the same rules when it is added and when it is edited (AIV-P1-207). */
+export const jobDetailsFields = {
+  title: z.string().trim().min(1, { error: 'title' }).max(TEXT_MAX),
+  // Any description is accepted, however thin: drafting works from the job type's starters too.
+  description: z.string().trim().max(DESCRIPTION_MAX),
+  location: optional(TEXT_MAX),
+};
+
 /** The form's schema: the job type must be one the published catalogue offers (ADR-013 point 7). */
 const newJobForm = (catalogue: CatalogueContent) =>
   z.object({
     jobType: z.string().refine((key) => offeredJobTypes(catalogue).some((t) => t.key === key), { error: 'jobType' }),
-    title: z.string().trim().min(1, { error: 'title' }).max(TEXT_MAX),
-    // Any description is accepted, however thin: drafting works from the job type's starters too.
-    description: z.string().trim().max(DESCRIPTION_MAX),
+    ...jobDetailsFields,
     team: optional(TEXT_MAX),
     clientId: optionalId,
-    location: optional(TEXT_MAX),
     hiringOwnerUserId: optionalId,
   });
 export type NewJobInput = z.infer<ReturnType<typeof newJobForm>>;

@@ -1,6 +1,7 @@
 // Builds the assessment module for an app (ADR-002: only apps import this).
 import type { AuditContract } from '@credalent/audit';
-import type { Tx } from '@credalent/db';
+import type { Db, Tx } from '@credalent/db';
+import { withWorkspace } from '@credalent/db/with-workspace';
 import type { Handler } from '@credalent/db/consumer';
 import { uuidv7 } from '@credalent/db/uuidv7';
 import { ContradictionResolvedV1, EvidenceMappedV1, EvidenceRecordedV1 } from '@credalent/evidence';
@@ -8,12 +9,17 @@ import { RubricApprovedV1, type JobsContract } from '@credalent/jobs';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { assessmentUseCases, type Ports } from './application/assessment.ts';
 import { explainUseCases, type ExplainPorts } from './application/explain.ts';
+import { feedbackUseCases, type FeedbackPorts } from './application/feedback.ts';
+import { draftGuide, type GuidePorts } from './application/guide.ts';
+import { firstPassUseCases, type FirstPassPorts } from './application/firstPass.ts';
 import { questionUseCases, type QuestionPorts } from './application/questions.ts';
 import { scoreChangeUseCases, type ScoreChangePorts } from './application/scoreChange.ts';
 import { tradeoffUseCases, type TradeoffPorts } from './application/tradeoffs.ts';
 import { assessForJob, type WorkerPorts } from './application/worker.ts';
-import type { AssessmentContract } from './contracts/index.ts';
-import { assessmentStore, explanationStore, questionStore } from './infrastructure/repository.ts';
+import type { AssessmentContract, QualitySignals } from './contracts/index.ts';
+import { feedbackStore } from './infrastructure/feedback.ts';
+import { qualityCounts } from './infrastructure/quality.ts';
+import { assessmentStore, explanationStore, firstPassStore, questionStore } from './infrastructure/repository.ts';
 import { inbox } from './infrastructure/schema.ts';
 
 /** The queue the relay sends evidence and rubric changes to for scoring (infra/modules/messaging.bicep). */
@@ -59,6 +65,10 @@ export function createAssessment(
   questions?: Pick<QuestionPorts, 'ai' | 'approvedRubric' | 'evidence' | 'identifiersOf' | 'changes' | 'jobOf'>,
   // The model, rubric names, evidence and identifiers behind a comparison's trade-offs (AIV-P1-047); without them it throws.
   tradeoffs?: Pick<TradeoffPorts, 'ai' | 'approvedRubric' | 'evidence' | 'identifiersOf'>,
+  // The interviews module's meeting-summary proposals, for feedback on them (AIV-P1-126); without it that feedback is refused.
+  proposalOf?: FeedbackPorts['proposalOf'],
+  // Evidence's readJobEvidenceAsSystem, for the job's evidence by competency (AIV-P1-105); without it that read throws.
+  jobEvidence?: Ports['jobEvidence'],
 ): AssessmentContract {
   const base: Ports = {
     storeFor: assessmentStore,
@@ -66,6 +76,7 @@ export function createAssessment(
     isSyntheticWorkspace: async (ctx) => (await workspaces.getWorkspace(ctx))?.synthetic === true,
     candidateJob,
     ...(applicants && { applicants }),
+    ...(jobEvidence && { jobEvidence }),
     rankingJob: async (ctx, jobId) => {
       const job = await jobs.getJob(ctx, jobId);
       if (!job) return null;
@@ -82,6 +93,7 @@ export function createAssessment(
   };
   return {
     ...assessmentUseCases(base),
+    ...firstPassUseCases({ ...base, firstPassFor: firstPassStore }),
     explainRanking: explain
       ? explainUseCases({ ...base, ...explain, explanationsFor: explanationStore }).explainRanking
       : async () => {
@@ -93,6 +105,17 @@ export function createAssessment(
     ...(questions
       ? questionUseCases({ ...base, ...questions, questionsFor: questionStore })
       : { getSuggestedQuestions: questionsNotWired, suggestInterviewQuestions: questionsNotWired }),
+    ...feedbackUseCases({
+      ...base,
+      explanationsFor: explanationStore,
+      feedbackFor: feedbackStore,
+      ...(proposalOf && { proposalOf }),
+      auditFeedback: (ctx, feedbackId, after) =>
+        audit.record(
+          { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+          { action: 'ai_feedback.recorded', subject: { type: 'ai_feedback', id: feedbackId }, after },
+        ),
+    }),
     compareTradeoffs: tradeoffs
       ? tradeoffUseCases({ ...base, ...tradeoffs }).compareTradeoffs
       : async () => {
@@ -109,10 +132,32 @@ export function createAssessment(
 export const readAssessmentAsSystem = (tx: Tx, workspaceId: string, id: string) =>
   assessmentStore(tx).byId(workspaceId, id);
 
+/**
+ * Drafts one interview's guide (AIV-P2-003) as the system, in the worker's workspace transaction: the interviews
+ * module's guide job calls it after `InterviewScheduled.v1`. The jobs, evidence and candidates reads come from the
+ * worker's composition root; `ai` undefined (no model) drafts a failed guide.
+ */
+export const createGuideDrafter =
+  (config: Omit<GuidePorts, 'latest'>) => (tx: Tx, workspaceId: string, input: Parameters<typeof draftGuide>[3]) =>
+    draftGuide(
+      { ...config, latest: (t, w, candidateId, jobId) => assessmentStore(t).latest(w, candidateId, jobId) },
+      tx,
+      workspaceId,
+      input,
+    );
+
+/** The operator console's AI quality read (AIV-P1-127) on the app's pool: one workspace-scoped transaction per call. */
+export function createQualitySignals(db: Db): QualitySignals {
+  return {
+    countsFor: (workspaceId, since) => withWorkspace(db, workspaceId, (tx) => qualityCounts(tx, workspaceId, since)),
+  };
+}
+
 /** Who applied to what, read in the worker's transaction (the intake module's `createApplicationReads`). */
 type ApplicationsPort = {
   jobsForCandidate(tx: Tx, workspaceId: string, candidateId: string): Promise<string[]>;
   candidatesForJob(tx: Tx, workspaceId: string, jobId: string): Promise<string[]>;
+  submittedToClient: FirstPassPorts['submittedToClient'];
 };
 
 /**
@@ -120,13 +165,17 @@ type ApplicationsPort = {
  * approved rubric version and stores a result only when it changed, as the system in the envelope's workspace.
  * `EvidenceMapped.v1` scores that candidate for that job; `RubricApproved.v1` and `EvidenceRecorded.v1` reach this
  * queue only while evidence mapping is off (apps/backend/worker), and score every applicant of the job, or every job of the
- * candidate. The jobs, evidence and intake reads come from the worker's composition root.
+ * candidate. Each also makes the stored result's first pass (AIV-P1-020): its "What it rests on" line through `ai` (none
+ * without a model) with the person's identifiers redacted. The jobs, evidence, intake and candidates reads come from the
+ * worker's composition root.
  */
 export function createAssessmentHandlers(config: {
   audit: Pick<AuditContract, 'record'>;
   approvedRubric: WorkerPorts['approvedRubric'];
   evidenceForJob: WorkerPorts['evidenceForJob'];
   applications: ApplicationsPort;
+  ai?: FirstPassPorts['ai'];
+  identifiersOf: FirstPassPorts['identifiersOf'];
   now?: () => Date;
 }): Handler<unknown>[] {
   const ports: WorkerPorts = {
@@ -134,6 +183,10 @@ export function createAssessmentHandlers(config: {
     auditScoreChange: auditWith(config.audit),
     approvedRubric: config.approvedRubric,
     evidenceForJob: config.evidenceForJob,
+    firstPassFor: firstPassStore,
+    ai: config.ai,
+    identifiersOf: config.identifiersOf,
+    submittedToClient: config.applications.submittedToClient,
     newId: () => uuidv7(),
     now: config.now ?? (() => new Date()),
   };
@@ -142,17 +195,29 @@ export function createAssessmentHandlers(config: {
       event: EvidenceMappedV1,
       inbox,
       consumer: 'assessment.evidence-mapped',
-      handle: (tx, { candidateId, jobId, rubricVersionId, mappingId }, envelope) =>
+      handle: (tx, { candidateId, jobId, rubricVersionId, mappingId, classifierVersion }, envelope) =>
         assessForJob(
           ports,
           tx,
           envelope.workspaceId,
           jobId,
           [candidateId],
-          { cause: 'evidence', causeId: mappingId },
+          {
+            cause: 'evidence',
+            causeId: mappingId,
+            // shortcut: an English literal the score history shows as stored, like the default note above; key both in
+            // en.json when audit notes are translated (Arabic, AIV-P5).
+            ...(classifierVersion && { note: `repository re-read: classifier version ${classifierVersion}` }),
+          },
           rubricVersionId,
         ),
-    } satisfies Handler<{ candidateId: string; jobId: string; rubricVersionId: string; mappingId: string }>,
+    } satisfies Handler<{
+      candidateId: string;
+      jobId: string;
+      rubricVersionId: string;
+      mappingId: string;
+      classifierVersion?: number | undefined;
+    }>,
     {
       event: ContradictionResolvedV1,
       inbox,

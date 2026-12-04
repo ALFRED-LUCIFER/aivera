@@ -1,4 +1,5 @@
 // The catalogue as stored in the database (ADR-013): one version covers job types, regions, packs and hints.
+import { z } from 'zod';
 
 export const CATALOGUE_STATUSES = ['draft', 'published'] as const;
 export type CatalogueStatus = (typeof CATALOGUE_STATUSES)[number];
@@ -6,11 +7,33 @@ export type CatalogueStatus = (typeof CATALOGUE_STATUSES)[number];
 /** Label text per locale: `en` required, `ar` optional until the recruiter app ships in Arabic (ADR-013 point 10). */
 export type Labels = { readonly en: string; readonly ar?: string };
 
+/**
+ * What levels 1, 3 and 5 of a competency look like in code (AIV-P1-190): short statements a reader can check in a
+ * repository, the basis a code reading, a code question or a test run is judged against.
+ */
+export type CodeAnchors = {
+  readonly 1: readonly string[];
+  readonly 3: readonly string[];
+  readonly 5: readonly string[];
+};
+
+/** A rubric competency's code anchors, by its opaque id (AIV-P1-190). */
+export type CompetencyCodeAnchors = {
+  readonly competencyId: string;
+  readonly name: string;
+  readonly anchors: CodeAnchors;
+};
+
+const statements = z.array(z.string().trim().min(1).max(200)).min(1);
+export const codeAnchorsSchema = z.strictObject({ 1: statements, 3: statements, 5: statements });
+
 export type CatalogueJobType = {
   readonly key: string;
   readonly label: Labels;
   readonly evidence: Labels;
   readonly starterCompetencies: readonly string[];
+  /** Code anchors per starter competency, by its name; empty for most job types. */
+  readonly codeAnchors: Readonly<Record<string, CodeAnchors>>;
   readonly retired: boolean;
 };
 
@@ -103,3 +126,19 @@ export function packForJobType(catalogue: CatalogueContent, key: string, jobType
  */
 export const isRegionalHint = (catalogue: CatalogueContent, name: string): boolean =>
   catalogue.packs.some((p) => p.hints.some((h) => nameKey(h.name) === nameKey(name)));
+
+/** Whether every job type's code anchors name one of its starters and hold levels 1, 3 and 5 (checked at publish). */
+export const validCodeAnchors = (jobTypes: readonly CatalogueJobType[]): boolean =>
+  jobTypes.every((t) =>
+    Object.entries(t.codeAnchors).every(
+      ([name, anchors]) =>
+        t.starterCompetencies.some((s) => nameKey(s) === nameKey(name)) && codeAnchorsSchema.safeParse(anchors).success,
+    ),
+  );
+
+/**
+ * The code anchors of a rubric competency: those its job type gives a starter of that name, in the catalogue version
+ * the rubric was seeded from; null when there are none (a competency the recruiter named otherwise, most job types).
+ */
+export const codeAnchorsOf = (jobType: CatalogueJobType | undefined, name: string): CodeAnchors | null =>
+  Object.entries(jobType?.codeAnchors ?? {}).find(([n]) => nameKey(n) === nameKey(name))?.[1] ?? null;

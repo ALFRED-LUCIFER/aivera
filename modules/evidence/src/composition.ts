@@ -30,16 +30,21 @@ import { FileCleanV1, FileRejectedV1 } from '@credalent/files';
 import { annotateSpan, log, withSpan } from '@credalent/observability';
 import { eq, sql } from 'drizzle-orm';
 import { budgetResetAt } from './domain/budget.ts';
-import { cvParseUseCases, parseCv, type CvPorts, type ParsePorts } from './application/cvParse.ts';
+import { servedBy } from './domain/mapping.ts';
+import { followUpPolicy } from './domain/request.ts';
+import { isTestingRubric } from './domain/skill-signals/classify.ts';
+import { cvParseUseCases, parseCv, parseOutcome, type CvPorts, type ParsePorts } from './application/cvParse.ts';
 import type { WorkspacesContract } from '@credalent/workspaces';
-import { documentReadUseCases, readDocument, type ReadPorts } from './application/documentRead.ts';
+import { documentReadUseCases, readDocument, type DocumentPorts, type ReadPorts } from './application/documentRead.ts';
 import { evidenceUseCases, type Ports } from './application/evidence.ts';
+import { followUpDue, startFollowUps, type FollowUpPorts } from './application/followUps.ts';
 import { linkReadUseCases, readLink, type FetchPage, type LinkPorts } from './application/linkRead.ts';
 import { MappingBusy, mapEvidence, mappingUseCases, type MappingPorts } from './application/mapping.ts';
 import {
   type ApprovedRubricPort,
   GitHubRateLimited,
   queueArrivalReads,
+  queueOutdatedRefreshes,
   queueRepositoryRead,
   readRepository,
   refreshStaleRepositorySources,
@@ -48,8 +53,10 @@ import {
   type RepositoryPorts,
 } from './application/repositoryRead.ts';
 import {
+  recordNotDelivered,
   recordRequestOutcome,
   requestUseCases,
+  type NotDelivered,
   type OutcomePorts,
   type RequestOutcome,
 } from './application/requests.ts';
@@ -61,6 +68,7 @@ import {
   EvidenceMappingRequestedV1,
   EvidenceRecordedV1,
   EvidenceRequestAnsweredV1,
+  EvidenceRequestFollowUpDueV1,
   EvidenceRequestOpenedV1,
   EvidenceRequestQuietV1,
   EvidenceRequestSentV1,
@@ -78,12 +86,19 @@ import { createLinkFetcher } from './infrastructure/linkFetch.ts';
 import { linkReadStore } from './infrastructure/linkReadStore.ts';
 import { profileExpansionStore } from './infrastructure/profileExpansionStore.ts';
 import { mappingStore } from './infrastructure/mappingStore.ts';
-import { expandProfile, queueProfileExpansion, type ExpansionQueuePorts } from './application/profileExpansion.ts';
+import {
+  expandProfile,
+  listedProfileUseCases,
+  queueProfileExpansion,
+  type ExpansionQueuePorts,
+} from './application/profileExpansion.ts';
 import { evidenceStore } from './infrastructure/repository.ts';
 import { repositoryReadStore } from './infrastructure/repositoryReadStore.ts';
 import { answerStore, requestStore } from './infrastructure/requestStore.ts';
 import { inbox, outbox, portalToken } from './infrastructure/schema.ts';
 import { portalUseCases, type PortalPorts } from './application/portal.ts';
+import { ingestAnswered, portalSubmissionUseCases } from './application/portalSubmissions.ts';
+import { portalSubmissionStore } from './infrastructure/portalSubmissionStore.ts';
 
 export { createLinkFetcher, type Resolve } from './infrastructure/linkFetch.ts';
 // A person's evidence for a duplicate merge (AIV-P1-018); apps wire it into `createCandidates`.
@@ -91,6 +106,14 @@ export { createEvidenceRecords } from './infrastructure/mergeRecords.ts';
 
 /** The queue RepositoryReadRequested.v1 and RepositoryRefreshRequested.v1 go to (infra/modules/messaging.bicep). */
 export const EVIDENCE_QUEUE = 'evidence';
+
+const publishDocumentReadRequested: DocumentPorts['publishReadRequested'] = (tx, source) =>
+  enqueue(tx, outbox, DocumentReadRequestedV1, {
+    workspaceId: source.workspaceId,
+    payload: { candidateId: source.candidateId, sourceId: source.id },
+    dedupeKey: `document-read:${source.id}`,
+    occurredAt: source.createdAt,
+  });
 
 const publishReadRequested: RepositoryPorts['publishReadRequested'] = (tx, source) =>
   enqueue(tx, outbox, RepositoryReadRequestedV1, {
@@ -124,12 +147,35 @@ const publishLinkReadRequested: LinkPorts['publishLinkReadRequested'] = (tx, sou
     occurredAt: source.createdAt,
   });
 
-const publishRecorded: Ports['publishRecorded'] = (tx, source, itemIds, dedupeKey = `source:${source.id}`) =>
+const publishRecorded: Ports['publishRecorded'] = (
+  tx,
+  source,
+  itemIds,
+  dedupeKey = `source:${source.id}`,
+  classifierVersion,
+) =>
   enqueue(tx, outbox, EvidenceRecordedV1, {
     workspaceId: source.workspaceId,
-    payload: { candidateId: source.candidateId, sourceId: source.id, itemIds },
+    payload: {
+      candidateId: source.candidateId,
+      sourceId: source.id,
+      itemIds,
+      ...(classifierVersion && { classifierVersion }),
+    },
     dedupeKey,
     occurredAt: source.createdAt,
+  });
+
+const publishRefreshRequested: RepositoryPorts['publishRefreshRequested'] = (
+  tx,
+  { workspaceId, candidateId, jobId, at, dedupeKey },
+) =>
+  enqueue(tx, outbox, RepositoryRefreshRequestedV1, {
+    workspaceId,
+    payload: { candidateId, jobId },
+    // By default every request is its own: a refresh is idempotent, and a later one must not be dropped as a duplicate.
+    dedupeKey: dedupeKey ?? `repository-refresh:${uuidv7()}`,
+    occurredAt: at,
   });
 
 const publishContradictionResolved: Ports['publishContradictionResolved'] = (
@@ -204,7 +250,7 @@ async function candidateOf(
  * `now` is the injected clock (AGENTS.md 3.9); tests pass a fixed one.
  */
 export function createEvidence(
-  workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace'>,
+  workspaces: Pick<WorkspacesContract, 'authorize' | 'getWorkspace' | 'getSettings'>,
   audit: Pick<AuditContract, 'record'>,
   now: () => Date = () => new Date(),
   // Fails closed: with no resolver a hiring owner or interviewer reads nothing (the intake module's resolver, AIV-P1-091).
@@ -233,16 +279,11 @@ export function createEvidence(
       ...ports,
       readStoreFor: repositoryReadStore,
       publishReadRequested,
-      publishRefreshRequested: (tx, { workspaceId, candidateId, jobId, at }) =>
-        enqueue(tx, outbox, RepositoryRefreshRequestedV1, {
-          workspaceId,
-          payload: { candidateId, jobId },
-          // Every request is its own: a refresh is idempotent, and a later one must not be dropped as a duplicate.
-          dedupeKey: `repository-refresh:${uuidv7()}`,
-          occurredAt: at,
-        }),
+      publishRefreshRequested,
     }),
     ...mappingUseCases({ ...ports, mappingStoreFor: mappingStore }),
+    ...portalSubmissionUseCases({ ...ports, submissionStoreFor: portalSubmissionStore }),
+    ...listedProfileUseCases({ ...ports, profileStoreFor: profileExpansionStore }),
     ...cvParseUseCases({
       ...ports,
       cvStoreFor: cvParseStore,
@@ -253,13 +294,7 @@ export function createEvidence(
       ...ports,
       cvStoreFor: cvParseStore,
       documentStoreFor: documentReadStore,
-      publishReadRequested: (tx, source) =>
-        enqueue(tx, outbox, DocumentReadRequestedV1, {
-          workspaceId: source.workspaceId,
-          payload: { candidateId: source.candidateId, sourceId: source.id },
-          dedupeKey: `document-read:${source.id}`,
-          occurredAt: source.createdAt,
-        }),
+      publishReadRequested: publishDocumentReadRequested,
     }),
     ...linkReadUseCases({
       ...ports,
@@ -271,17 +306,23 @@ export function createEvidence(
       ...ports,
       ...outcomePorts(now),
       mappingStoreFor: mappingStore,
+      profileStoreFor: profileExpansionStore,
+      followUpSettings: async (ctx) => followUpPolicy(await workspaces.getSettings(ctx)),
       ...(drafting && {
-        draftAsks: async (ctx, candidateId, items) => {
+        draftAsks: async (ctx, candidateId) => {
           const { identifiers } = await candidateOf(drafting.readPerson, ctx.tx, ctx.workspaceId, candidateId);
-          const answer = await drafting.ai.generateStructured({
-            // Every item is a claim in the candidate's own account, so each is redacted as strictly as a CV is.
-            ...draftRequestRequest(items.map((i) => ({ id: i.itemId, kind: 'cv' as const, text: i.text }))),
-            workspaceId: ctx.workspaceId,
-            identifiers,
-          });
-          // In the items' order: the schema rejects an answer whose ask i cites anything but item i.
-          return { phrases: answer.asks.map((a) => a.phrase), examples: answer.examples };
+          const { workspaceId } = ctx;
+          // Called after the read's transaction ends: it uses no `ctx`, so it holds no connection (AIV-P1-169).
+          return async (items) => {
+            const answer = await drafting.ai.generateStructured({
+              // Every item is a claim in the candidate's own account, so each is redacted as strictly as a CV is.
+              ...draftRequestRequest(items.map((i) => ({ id: i.itemId, kind: 'cv' as const, text: i.text }))),
+              workspaceId,
+              identifiers,
+            });
+            // In the items' order: the schema rejects an answer whose ask i cites anything but item i.
+            return { phrases: answer.asks.map((a) => a.phrase), examples: answer.examples };
+          };
         },
       }),
       logDraftFailed: (requestId, errorType) =>
@@ -317,6 +358,25 @@ export const readEvidenceForJobAsSystem = (tx: Tx, workspaceId: string, candidat
   evidenceStore(tx).list(workspaceId, { candidateId }, jobId);
 
 /**
+ * The "What would change this" checks of the candidate's newest evidence mapping for the job (AIV-P1-027), as the
+ * system: what the interview guide (AIV-P2-003) aims its questions with, in the worker's workspace transaction.
+ */
+export const readEvidenceChangesAsSystem = async (tx: Tx, workspaceId: string, candidateId: string, jobId: string) =>
+  (await mappingStore(tx).newest(workspaceId, candidateId, jobId))?.changes ?? [];
+
+/**
+ * Several candidates' evidence for one job, as `readEvidenceForJobAsSystem` reads one candidate's, in one read: what the
+ * job's evidence by competency resolves its cited items against (AIV-P1-105). Unauthorised: the caller has authorised
+ * the job and passes only its ranked candidates.
+ */
+export const readJobEvidenceAsSystem = async (
+  tx: Tx,
+  workspaceId: string,
+  candidateIds: readonly string[],
+  jobId: string,
+) => (candidateIds.length === 0 ? [] : evidenceStore(tx).list(workspaceId, { candidateIds }, jobId));
+
+/**
  * Records a request's outcome as the system, in a workspace-scoped transaction with no member: for the follow-up
  * worker (AIV-P1-040) and the portal (AIV-P1-041). It can never send.
  */
@@ -324,6 +384,76 @@ export function createRequestOutcomeRecorder(now: () => Date = () => new Date())
   const ports = outcomePorts(now);
   return (tx: Tx, workspaceId: string, requestId: string, outcome: RequestOutcome) =>
     recordRequestOutcome(ports, tx, workspaceId, requestId, outcome);
+}
+
+/**
+ * The automatic follow-up jobs on the evidence queue (AIV-P1-040): `EvidenceRequestSent.v1` schedules a request's first
+ * slot, and each `EvidenceRequestFollowUpDue.v1` sends its reminder (`queueReminder`, the notifications module's
+ * `createReminderQueue`) or flags the request quiet, auditing as the system.
+ */
+// shortcut: a withdrawn application does not stop its request's reminders, as nothing moves an application to
+// `withdrawn` yet; read intake's stage here (ApplicationsPort) when withdrawal ships.
+export function createFollowUpHandlers(config: {
+  scheduler: Scheduler;
+  queueReminder: (
+    ctx: { tx: Tx; workspaceId: string },
+    input: { causedBy: string; last: boolean },
+  ) => Promise<{ messageId: string } | null>;
+  audit: Pick<AuditContract, 'record'>;
+  now: () => Date;
+}): Handler<unknown>[] {
+  const { scheduler, now } = config;
+  const ports: FollowUpPorts = {
+    ...outcomePorts(now),
+    schedule: async (workspaceId, requestId, slot, at) =>
+      void (await scheduler.schedule(
+        EVIDENCE_QUEUE,
+        newEnvelope(EvidenceRequestFollowUpDueV1, { workspaceId, payload: { requestId, slot }, occurredAt: now() }),
+        at,
+      )),
+    queueReminder: async (tx, workspaceId, requestId, last) =>
+      (await config.queueReminder({ tx, workspaceId }, { causedBy: requestId, last })) !== null,
+    audit: (tx, workspaceId, entry) => config.audit.record({ tx, workspaceId, actor: { type: 'system' } }, entry),
+  };
+  return [
+    {
+      event: EvidenceRequestSentV1,
+      inbox,
+      consumer: 'evidence.follow-up.sent',
+      handle: (tx, { requestId }, envelope) => startFollowUps(ports, tx, envelope.workspaceId, requestId),
+    } satisfies Handler<{ requestId: string; candidateId: string; jobId: string }>,
+    {
+      event: EvidenceRequestFollowUpDueV1,
+      inbox,
+      consumer: 'evidence.follow-up.due',
+      handle: (tx, { requestId, slot }, envelope) => followUpDue(ports, tx, envelope.workspaceId, requestId, slot),
+    } satisfies Handler<{ requestId: string; slot: number }>,
+  ] as Handler<unknown>[];
+}
+
+/**
+ * The worker job `evidence.request.not-delivered` on the evidence queue (AIV-P1-170): an evidence request's email the
+ * notifications module reports as not delivered is recorded on the request, for its profile and My desk. `event` is
+ * the notifications module's EmailNotDelivered.v1, passed in by the worker (a module talks to another only through
+ * events and contracts). Logs ids and the failure only (AGENTS.md 1.2).
+ */
+export function createNotDeliveredHandler<P extends NotDelivered>(config: {
+  event: EventDefinition<P>;
+  now?: () => Date;
+}): Handler<P> {
+  const now = config.now ?? (() => new Date());
+  return {
+    event: config.event,
+    inbox,
+    consumer: 'evidence.request.not-delivered',
+    async handle(tx, payload, { workspaceId }) {
+      if (await recordNotDelivered({ requestStoreFor: requestStore }, tx, workspaceId, payload, now()))
+        log.info(
+          { requestId: payload.causedBy, 'notification.id': payload.messageId, code: payload.status },
+          'evidence request email not delivered',
+        );
+    },
+  };
 }
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -341,9 +471,13 @@ export function createEvidencePortal(config: {
   readCompetencies: (tx: Tx, workspaceId: string, jobId: string) => Promise<{ id: string; name: string }[]>;
   cleanPortalFile: PortalPorts['cleanPortalFile'];
   workspaceActive: PortalPorts['workspaceActive'];
+  /** The files module's deletion of the request's own uploads (`createPortalUploads().deleteUploads`), AIV-P1-042. */
+  deletePortalFiles: PortalPorts['deletePortalFiles'];
+  audit: Pick<AuditContract, 'record'>;
   now?: () => Date;
 }) {
-  const { db, readPerson, readJobTitle, readCompetencies, cleanPortalFile, workspaceActive } = config;
+  const { db, readPerson, readJobTitle, readCompetencies, cleanPortalFile, workspaceActive, deletePortalFiles } =
+    config;
   const now = config.now ?? (() => new Date());
   return portalUseCases({
     ...outcomePorts(now),
@@ -367,6 +501,11 @@ export function createEvidencePortal(config: {
     answerStoreFor: answerStore,
     cleanPortalFile,
     workspaceActive,
+    deletePortalFiles,
+    submissionStoreFor: portalSubmissionStore,
+    publishMappingRequested,
+    audit: (tx, workspaceId, candidateId, entry) =>
+      config.audit.record({ tx, workspaceId, actor: { type: 'candidate', id: candidateId } }, entry),
     async describe(tx, { workspaceId, jobId, candidateId }) {
       // One after another: the reads share the transaction, and the jobs reads lift its job scope for themselves.
       const jobTitle = await readJobTitle(tx, workspaceId, jobId);
@@ -381,6 +520,50 @@ export function createEvidencePortal(config: {
     },
     now,
   });
+}
+
+/**
+ * The worker job `evidence.request.answered` on the evidence queue (AIV-P1-042): turns a sent request's answers into
+ * `portal_submission` sources and queues their reads, or maps the interview choices at once (`ingestAnswered`). It is
+ * mapped only where the worker reads documents and links, so a file is never left with no reader.
+ */
+export function createRequestAnsweredHandler(config: { now?: () => Date } = {}): Handler<{
+  requestId: string;
+  candidateId: string;
+  jobId: string;
+}> {
+  const now = config.now ?? (() => new Date());
+  return {
+    event: EvidenceRequestAnsweredV1,
+    inbox,
+    consumer: 'evidence.request.answered',
+    async handle(tx, { requestId }, { workspaceId }) {
+      const done = await ingestAnswered(
+        {
+          storeFor: evidenceStore,
+          requestStoreFor: requestStore,
+          answerStoreFor: answerStore,
+          submissionStoreFor: portalSubmissionStore,
+          documentStoreFor: documentReadStore,
+          publishReadRequested: publishDocumentReadRequested,
+          linkStoreFor: linkReadStore,
+          publishLinkReadRequested,
+          publishMappingRequested,
+          newId: uuidv7,
+          now,
+        },
+        tx,
+        workspaceId,
+        requestId,
+      );
+      // Counts only (AGENTS.md 1.2).
+      if (done)
+        log.info(
+          { requestId, 'credalent.evidence.sources': done.sources, 'credalent.evidence.deferred': done.deferred },
+          'evidence request answers queued for reading',
+        );
+    },
+  };
 }
 
 const REQUEST_EVENTS = {
@@ -413,8 +596,9 @@ async function rescheduleForBudget<P>(
   now: () => Date,
 ) {
   const at = now();
-  // shortcut: every request lands at 00:05 exactly and per-source duplicates are not coalesced; add jitter and a
-  // deterministic message id per candidate, job and day if a spent budget fans out many calls.
+  // shortcut: every request lands at 00:05 exactly (mapping requests then coalesce behind the first, AIV-P1-184; CV
+  // parses do not); add jitter and a deterministic message id per candidate, job and day if a spent budget fans out
+  // many calls.
   await scheduler.schedule(
     EVIDENCE_QUEUE,
     newEnvelope(event, { workspaceId, payload, occurredAt: at }),
@@ -426,18 +610,30 @@ async function rescheduleForBudget<P>(
   );
 }
 
-/** How long a mapping request waits behind a run in flight for the same candidate and job. */
-const MAPPING_BUSY_DELAY_MS = 60_000;
+/** How long a mapping request waits behind a run in flight for the same candidate and job (AIV-P1-184). */
+const MAPPING_BUSY_DELAY_MS = 10_000;
 
-/** An answer a retry cannot fix, or a text the content filter refuses, is dead-lettered on the first delivery (AIV-P1-089). */
-// shortcut: a mapping the content filter refuses reads "Could not assess. Try again", though a retry is refused the same
-// way; give it a status of its own, as the CV parse has (`refused`), when the pilot shows one.
+/**
+ * An answer a retry cannot fix, or a text the content filter refuses, is dead-lettered on the first delivery (AIV-P1-089);
+ * the refusal is recorded as `refused`, with no retry (AIV-P1-167).
+ */
 const permanent = (error: unknown): error is Error =>
   error instanceof ContentFiltered ||
   error instanceof InvalidCitation ||
   error instanceof SchemaMismatch ||
   error instanceof UncitedOutput ||
   error instanceof SourceTooLong;
+
+/** Whether any job the candidate applied to has an approved rubric with a testing competency (AIV-P1-186). */
+const testingRubricOf =
+  (config: { approvedRubric: ApprovedRubricPort; jobsForCandidate: ApplicationsPort['jobsForCandidate'] }) =>
+  async (tx: Tx, workspaceId: string, candidateId: string) => {
+    for (const jobId of await config.jobsForCandidate(tx, workspaceId, candidateId)) {
+      const rubric = await config.approvedRubric(tx, workspaceId, jobId);
+      if (rubric && isTestingRubric(rubric.competencies)) return true;
+    }
+    return false;
+  };
 
 /**
  * The worker job `evidence.repository.read` on the evidence queue. When GitHub's rate limit is spent, the same request
@@ -448,6 +644,8 @@ const permanent = (error: unknown): error is Error =>
 export function createRepositoryReadHandler(config: {
   github: GitHubConfig;
   scheduler: Scheduler;
+  approvedRubric: ApprovedRubricPort;
+  jobsForCandidate: ApplicationsPort['jobsForCandidate'];
   now?: () => Date;
 }): Handler<{ candidateId: string; sourceId: string }> {
   const now = config.now ?? (() => new Date());
@@ -460,7 +658,14 @@ export function createRepositoryReadHandler(config: {
       let retryAt: Date | null;
       try {
         ({ retryAt } = await readRepository(
-          { readStoreFor: repositoryReadStore, publishRecorded, newId: uuidv7, now, github },
+          {
+            readStoreFor: repositoryReadStore,
+            publishRecorded,
+            newId: uuidv7,
+            now,
+            github,
+            testingRubric: testingRubricOf(config),
+          },
           tx,
           envelope.workspaceId,
           payload.sourceId,
@@ -483,6 +688,7 @@ export function createRepositoryRefreshHandler(config: {
   github: GitHubConfig;
   scheduler: Scheduler;
   approvedRubric: ApprovedRubricPort;
+  jobsForCandidate: ApplicationsPort['jobsForCandidate'];
   now?: () => Date;
 }): Handler<{ candidateId: string; jobId: string }> {
   const now = config.now ?? (() => new Date());
@@ -494,23 +700,50 @@ export function createRepositoryRefreshHandler(config: {
     now,
     github,
     approvedRubric: config.approvedRubric,
+    testingRubric: testingRubricOf(config),
   };
   return {
     event: RepositoryRefreshRequestedV1,
     inbox,
     consumer: 'evidence.repository.refresh-stale',
     async handle(tx, payload, envelope) {
-      try {
-        // A savepoint, so a rate limit midway rolls back every re-read and grade before the request is rescheduled.
-        await tx.transaction((sp) =>
-          refreshStaleRepositorySources(ports, sp, envelope.workspaceId, payload.candidateId, payload.jobId),
-        );
-        log.info({ 'outbox.event_id': envelope.id }, 'repository sources refreshed');
-      } catch (error) {
-        if (!(error instanceof GitHubRateLimited)) throw error;
-        await reschedule(config.scheduler, RepositoryRefreshRequestedV1, envelope, payload, error.resetAt, now);
-      }
+      const { retryAt } = await refreshStaleRepositorySources(
+        ports,
+        tx,
+        envelope.workspaceId,
+        payload.candidateId,
+        payload.jobId,
+      );
+      if (retryAt) await reschedule(config.scheduler, RepositoryRefreshRequestedV1, envelope, payload, retryAt, now);
+      log.info({ 'outbox.event_id': envelope.id, rescheduled: retryAt !== null }, 'repository sources refreshed');
     },
+  };
+}
+
+/**
+ * The one-off re-read after a skill classifier change (AIV-P1-182), which the owner runs after the deploy: in each
+ * workspace's own transaction (its RLS scope), one `RepositoryRefreshRequested.v1` per candidate and job whose repository
+ * was read on an older classifier version. Idempotent: a second run queues nothing new.
+ */
+export function createRepositoryRereadJob(config: {
+  db: Db;
+  /** Every workspace's opaque id (the workspaces module's directory). */
+  workspaceIds(): Promise<string[]>;
+  jobsForCandidate: ApplicationsPort['jobsForCandidate'];
+  now?: () => Date;
+}): () => Promise<{ workspaces: number; requested: number }> {
+  const ports = {
+    readStoreFor: repositoryReadStore,
+    publishRefreshRequested,
+    jobsForCandidate: config.jobsForCandidate,
+    now: config.now ?? (() => new Date()),
+  };
+  return async () => {
+    const ids = await config.workspaceIds();
+    let requested = 0;
+    for (const workspaceId of ids)
+      requested += await withWorkspace(config.db, workspaceId, (tx) => queueOutdatedRefreshes(ports, tx, workspaceId));
+    return { workspaces: ids.length, requested };
   };
 }
 
@@ -622,26 +855,28 @@ export function createEvidenceMappingHandlers(config: {
   now?: () => Date;
 }): Handler<unknown>[] {
   const now = config.now ?? (() => new Date());
-  // shortcut: every EvidenceRecorded.v1 (a repository read emits one per source it records) maps each of the
-  // candidate's jobs again, one model call each; coalesce per candidate and job if pilot token use or queue depth shows it.
-  const requestMapping = (tx: Tx, envelope: Envelope, candidateId: string, jobId: string) =>
+  const requestMapping = (tx: Tx, envelope: Envelope, candidateId: string, jobId: string, classifierVersion?: number) =>
     enqueue(tx, outbox, EvidenceMappingRequestedV1, {
       workspaceId: envelope.workspaceId,
-      payload: { candidateId, jobId },
+      payload: { candidateId, jobId, ...(classifierVersion && { classifierVersion }) },
       dedupeKey: `mapping:${envelope.id}:${candidateId}:${jobId}`,
       occurredAt: now(),
     });
   // Per candidate: both prompts send the candidate's sources, so both carry the candidate's identifiers.
-  const portsFor = ({ identifiers, named }: Awaited<ReturnType<typeof candidateOf>>): MappingPorts => ({
+  const portsFor = (
+    { identifiers, named }: Awaited<ReturnType<typeof candidateOf>>,
+    classifierVersion: number | undefined,
+  ): MappingPorts => ({
     storeFor: evidenceStore,
     readStoreFor: repositoryReadStore,
     mappingStoreFor: mappingStore,
     approvedRubric: config.approvedRubric,
-    mapToCompetencies: async (workspaceId, competencies, sources) => {
+    mapToCompetencies: async (workspaceId, jobId, competencies, sources) => {
       let uncited = 0;
       const { links, changes } = await config.ai.generateStructured({
         ...mapToCompetencyRequest(competencies, sources),
         workspaceId,
+        jobId,
         identifiers,
         onDropped: (count) => (uncited = count),
       });
@@ -669,6 +904,8 @@ export function createEvidenceMappingHandlers(config: {
         throw error;
       }
     },
+    portalScope: (tx, workspaceId, candidateId, jobId) =>
+      portalSubmissionStore(tx).scope(workspaceId, candidateId, jobId),
     promptVersion: MAP_TO_COMPETENCY_VERSION,
     model: modelOf('evidence.mapToCompetency'),
     publishMapped: (tx, run) =>
@@ -679,6 +916,7 @@ export function createEvidenceMappingHandlers(config: {
           jobId: run.jobId,
           rubricVersionId: run.rubricVersionId,
           mappingId: run.id,
+          ...(classifierVersion && { classifierVersion }),
         },
         dedupeKey: `mapped:${run.id}`,
         occurredAt: run.createdAt,
@@ -708,11 +946,16 @@ export function createEvidenceMappingHandlers(config: {
       event: EvidenceRecordedV1,
       inbox,
       consumer: 'evidence.mapping.recorded',
-      async handle(tx, { candidateId }, envelope) {
+      async handle(tx, { candidateId, classifierVersion }, envelope) {
         for (const jobId of await config.applications.jobsForCandidate(tx, envelope.workspaceId, candidateId))
-          await requestMapping(tx, envelope, candidateId, jobId);
+          await requestMapping(tx, envelope, candidateId, jobId, classifierVersion);
       },
-    } satisfies Handler<{ candidateId: string; sourceId: string; itemIds: string[] }>,
+    } satisfies Handler<{
+      candidateId: string;
+      sourceId: string;
+      itemIds: string[];
+      classifierVersion?: number | undefined;
+    }>,
     {
       event: RubricApprovedV1,
       inbox,
@@ -726,22 +969,29 @@ export function createEvidenceMappingHandlers(config: {
       event: EvidenceMappingRequestedV1,
       inbox,
       consumer: 'evidence.mapping',
-      async handle(tx, { candidateId, jobId }, envelope, delivery) {
+      async handle(tx, payload, envelope, delivery) {
+        const { candidateId, jobId, classifierVersion } = payload;
+        // AIV-P1-184: a run that started after this request already mapped what it asked for: no model call. A request
+        // for a classifier re-read always runs, so its score change is audited with why (AIV-P1-182).
+        const newest = await mappingStore(tx).newest(envelope.workspaceId, candidateId, jobId);
+        if (!classifierVersion && servedBy(new Date(envelope.occurredAt), newest?.createdAt ?? null)) {
+          log.info({ 'outbox.event_id': envelope.id }, 'evidence mapping coalesced into a newer run');
+          return;
+        }
         const candidate = await candidateOf(config.readPerson, tx, envelope.workspaceId, candidateId);
         let run;
         try {
-          run = await mapEvidence(portsFor(candidate), tx, envelope.workspaceId, candidateId, jobId);
+          run = await mapEvidence(portsFor(candidate, classifierVersion), tx, envelope.workspaceId, candidateId, jobId);
         } catch (error) {
           if (error instanceof MappingBusy) {
-            // shortcut: busy requests are not coalesced, so each makes its own model call in turn; dedupe per candidate
-            // and job if pilot fan-out shows it.
-            // Not a retry: the delivery budget would dead-letter the newest run behind a long model call.
+            // Not a retry: the delivery budget would dead-letter the newest run behind a long model call. It keeps its
+            // request time, so the run in flight (or the one after it) serves it and it makes no model call of its own.
             await config.scheduler.schedule(
               EVIDENCE_QUEUE,
               newEnvelope(EvidenceMappingRequestedV1, {
                 workspaceId: envelope.workspaceId,
-                payload: { candidateId, jobId },
-                occurredAt: now(),
+                payload,
+                occurredAt: new Date(envelope.occurredAt),
               }),
               new Date(now().getTime() + MAPPING_BUSY_DELAY_MS),
             );
@@ -753,22 +1003,29 @@ export function createEvidenceMappingHandlers(config: {
               config.scheduler,
               EvidenceMappingRequestedV1,
               envelope.workspaceId,
-              { candidateId, jobId },
+              payload,
               now,
             );
-          // Dead-lettered now or on this last delivery: "Could not assess" with "Try again", written in its own
-          // transaction since this one rolls back (AIV-P1-165). It holds no lock the delivery holds: a run that maps
-          // deletes the row as its last write, after which nothing in mapEvidence can throw.
+          // Dead-lettered now or on this last delivery: "Could not assess" with "Try again", or for a content-filter
+          // refusal "Not assessed automatically" with none (AIV-P1-167), written in its own transaction since this one
+          // rolls back (AIV-P1-165). It holds no lock the delivery holds: a run that maps deletes the row as its last
+          // write, after which nothing in mapEvidence can throw.
           if (permanent(error) || (delivery?.last ?? true))
             await withWorkspace(config.db, envelope.workspaceId, (own) =>
-              mappingStore(own).fail(envelope.workspaceId, candidateId, jobId, now()),
+              mappingStore(own).fail(
+                envelope.workspaceId,
+                candidateId,
+                jobId,
+                now(),
+                error instanceof ContentFiltered ? 'refused' : 'failed',
+              ),
             );
           if (permanent(error)) throw new PermanentFailure(error.name);
           throw error;
         }
         if (!run) log.info({ 'outbox.event_id': envelope.id }, 'evidence not mapped: the job has no approved rubric');
       },
-    } satisfies Handler<{ candidateId: string; jobId: string }>,
+    } satisfies Handler<{ candidateId: string; jobId: string; classifierVersion?: number | undefined }>,
   ];
 }
 
@@ -793,6 +1050,8 @@ const tracedRead =
       try {
         result = await run();
       } catch (error) {
+        // A thrown read is a failed one, on every delivery, for the parse failure rate (AIV-P1-125).
+        parseOutcome('failed');
         const status = (error as { status?: unknown }).status;
         const fields = {
           'evidence.source_id': sourceId,

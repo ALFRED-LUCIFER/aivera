@@ -53,7 +53,7 @@ Use your own sign-in email locally, or a synthetic one with the mocked provider.
 
 ## Workspaces
 
-`/ops/workspaces` lists every workspace, newest first, 50 per page: name, type, created date (in the time zone the column header states), active members, jobs, status and plan ("No plan yet" until recruiter pricing, AIV-P5-013). Demo and test workspaces carry the "Synthetic" badge. Search matches part of the name in any case; the search is sent in the request body, so it never appears in a URL. Open a workspace for its detail page at `/ops/workspaces/<opaque id>`.
+`/ops/workspaces` lists every workspace, newest first, 50 per page: name, type, created date (in the time zone the column header states), active members, jobs, status and plan ("Coming soon" until recruiter pricing, AIV-P5-013; no price or plan shows during the pilot, AIV-P2-094). Demo and test workspaces carry the "Synthetic" badge. Search matches part of the name in any case; the search is sent in the request body, so it never appears in a URL. Open a workspace for its detail page at `/ops/workspaces/<opaque id>`.
 
 The console shows platform facts and counts only, never a member, a candidate or a job's content. Each workspace is read inside its own scope under the normal tenant policies (ADR-012 point 6). The list comes from `workspaces.directory`. On Azure dev, workspaces created before AIV-P2-036 are listed only if they were someone's active workspace when it deployed (the migration backfills from that table); a dev workspace missing from the list was nobody's active workspace and holds synthetic data only. The list reads every workspace on each search, so it slows down past a few hundred workspaces; the upgrade is the `aivera_ops` role in ADR-012.
 
@@ -74,7 +74,7 @@ While "New workspaces need approval" is on (the default for dev and the pilot), 
 
 - **Approve** opens the preview; Confirm makes the workspace active, and its creator can add jobs at once.
 - **Reject** needs a reason of at least 10 characters. The creator sees "Your workspace was not approved. Reason: …". The workspace stays, with no new work, for audit.
-- **Email the creator yourself** for now: the approval emails ("Your Credalent workspace is approved" / "… was not approved") arrive with AIV-P0-017, which is not built. The waiting page already promises an email, so do not leave a decision unsent.
+- **The creator is emailed** with the decision, from you, where sending is on (`OUTBOUND=on`, dev and test): "Your Credalent workspace is approved" with a link into the app, or "Your Credalent workspace was not approved" with your reason. Replies go to your email. The email is queued in the same transaction as the decision, so a refused decision sends nothing. Where sending is off (the pilot, AIV-P1-165) no email goes: tell the creator yourself.
 - **The switch** ("Turn off" / "Turn on", with a reason) changes only what happens to the next sign-ups. Turning it off approves nothing: workspaces already waiting stay waiting until you decide each one. Existing and seeded workspaces, and people invited into an existing workspace, are never affected.
 
 ## Audit

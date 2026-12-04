@@ -1,7 +1,7 @@
 import { IntakeError } from '@credalent/intake';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addApplicants } from './addApplicants.ts';
+import { addApplicants, checkCvs } from './addApplicants.ts';
 
 // AIV-P1-019: the action's own gate, with the workspace context, files and intake faked. Synthetic opaque ids only.
 const W1 = '0190d4a2-0000-7000-8000-000000000001';
@@ -14,6 +14,7 @@ const fake = vi.hoisted(() => ({
   authorize: vi.fn(),
   findCleanUpload: vi.fn(),
   receiveBatch: vi.fn(),
+  checkBatch: vi.fn(),
 }));
 vi.mock('@credalent/observability', () => ({
   annotateSpan: vi.fn(),
@@ -32,7 +33,9 @@ vi.mock('@credalent/workspaces/composition', () => ({
   }),
 }));
 vi.mock('@/server/files', () => ({ getFiles: () => ({ files: { findCleanUpload: fake.findCleanUpload } }) }));
-vi.mock('@/server/intake', () => ({ getIntake: () => ({ receiveBatch: fake.receiveBatch }) }));
+vi.mock('@/server/intake', () => ({
+  getIntake: () => ({ receiveBatch: fake.receiveBatch, checkBatch: fake.checkBatch }),
+}));
 vi.mock('next/navigation', () => ({
   forbidden: () => {
     throw new Error('NEXT_HTTP_ERROR_FALLBACK;403');
@@ -42,7 +45,14 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
-const input = { jobId: JOB, rightToProcessConfirmed: true as const, source: 'linkedin' as const, fileIds: [F1] };
+const BATCH = '0190d4a2-0000-7000-8000-0000000000b1';
+const input = {
+  jobId: JOB,
+  rightToProcessConfirmed: true as const,
+  source: 'linkedin' as const,
+  fileIds: [F1],
+  batchId: BATCH,
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -62,6 +72,7 @@ describe('addApplicants', () => {
       jobId: JOB,
       rightToProcessConfirmed: true,
       wordingKey: 'import.rightToProcess.v1',
+      batchId: BATCH,
       arrivals: [
         {
           person: { displayName: 'Unnamed applicant', synthetic: true, identifiers: [{ type: 'cv_hash', value: SHA }] },
@@ -78,6 +89,44 @@ describe('addApplicants', () => {
     await expect(addApplicants(input)).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;403');
     expect(fake.findCleanUpload).not.toHaveBeenCalled();
     expect(fake.receiveBatch).not.toHaveBeenCalled();
+  });
+
+  // AIV-P1-102, Scenario: A recruiter without access to the job. candidate.create is a workspace permission that hiring
+  // owners never hold, so no job grant reaches it. SAFETY: mutation check: commented out workspaceAction's authorize call (apps/web/src/server/workspace.ts) -> both cases failed (files were read)
+  it.each([
+    ['confirm', () => addApplicants(input)],
+    ['check', () => checkCvs({ jobId: JOB, fileIds: [F1] })],
+  ])('a hiring owner calling %s gets 403, and nothing is read or added', async (_, call) => {
+    fake.authorize.mockRejectedValue(new ForbiddenError());
+    await expect(call()).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;403');
+    expect(fake.findCleanUpload).not.toHaveBeenCalled();
+    expect(fake.receiveBatch).not.toHaveBeenCalled();
+    expect(fake.checkBatch).not.toHaveBeenCalled();
+  });
+
+  it('a second confirm of the same save is "alreadyAdded"', async () => {
+    fake.receiveBatch.mockRejectedValue(new IntakeError('batch_already_added'));
+    expect(await addApplicants(input)).toEqual({ ok: false, error: 'alreadyAdded' });
+  });
+
+  it('the check answers per file, keyed by the person, and adds nobody', async () => {
+    fake.checkBatch.mockResolvedValue([
+      { personId: 'p1', displayName: 'Anna Schmidt', onJob: false, alsoIn: [], submitted: null },
+    ]);
+    expect(await checkCvs({ jobId: JOB, fileIds: [F1] })).toEqual({
+      ok: true,
+      checks: [{ fileId: F1, key: 'p1', known: true, name: 'Anna Schmidt', onJob: false, alsoIn: [], submitted: null }],
+    });
+    expect(fake.checkBatch).toHaveBeenCalledWith(ctx, { jobId: JOB, cvHashes: [SHA] });
+    expect(fake.receiveBatch).not.toHaveBeenCalled();
+  });
+
+  // Scenario: No candidate data outside the database: a refused check logs its code only, never a file or a name.
+  it('a refused check is "failed" and logs the code alone', async () => {
+    const { log } = await import('@credalent/observability');
+    fake.checkBatch.mockRejectedValue(new IntakeError('batch_too_large'));
+    expect(await checkCvs({ jobId: JOB, fileIds: [F1] })).toEqual({ ok: false, error: 'failed' });
+    expect(log.warn).toHaveBeenCalledWith({ area: 'intake', 'error.code': 'batch_too_large' }, 'check refused');
   });
 
   it('a job outside the workspace is "jobNotFound"', async () => {
@@ -101,6 +150,13 @@ describe('addApplicants', () => {
     });
     expect(fake.findCleanUpload).not.toHaveBeenCalled();
     expect(fake.receiveBatch).not.toHaveBeenCalled();
+  });
+
+  it('Scenario: The server holds the limit: 201 file ids are refused by input validation, nothing read (AIV-P1-111)', async () => {
+    const ids = Array.from({ length: 201 }, (_, i) => `0190d4a2-0000-7000-8000-${String(i).padStart(12, '0')}`);
+    await expect(addApplicants({ ...input, fileIds: ids })).rejects.toMatchObject({ name: 'ZodError' });
+    expect(fake.authorize).not.toHaveBeenCalled();
+    expect(fake.findCleanUpload).not.toHaveBeenCalled();
   });
 
   it('refuses input that is not a job, a source and file ids, before authorising', async () => {

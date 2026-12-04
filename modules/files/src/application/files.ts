@@ -37,6 +37,12 @@ export type FileStore = {
   insert(file: FileRecord): Promise<void>;
   /** How many files `uploadedBy` has uploaded for the owner, whatever their status. */
   countUploads(owner: Owner, uploadedBy: string): Promise<number>;
+  /** Every file `uploadedBy` uploaded for the owner, locked to the transaction's end (AIV-P1-042). */
+  uploadsOf(owner: Owner, uploadedBy: string): Promise<FileRecord[]>;
+  /** Deletes the owner's file records with these ids. */
+  remove(owner: Owner, ids: string[]): Promise<void>;
+  /** Of `uploaders`, how many files each had refused by the scan (infected or rejected); none are left out as 0. */
+  refusedCounts(owner: Owner, uploaders: string[]): Promise<Map<string, number>>;
   /** The owner's files' names, by id; a file with no stored name is left out. */
   names(owner: Owner, ids: string[]): Promise<Map<string, string>>;
   /** `forUpdate` locks the row to the transaction's end, so two scan results for one file settle it once. */
@@ -172,6 +178,22 @@ export function filesUseCases(p: Ports) {
 
     countUploads: (u: Uploader) => p.storeFor(u.tx).countUploads({ workspaceId: u.workspaceId }, u.userId),
 
+    /**
+     * Deletes every file of the uploader, its blob first and then its record (AIV-P1-042, a candidate's deletion request
+     * through the portal), and returns how many there were. A blob deleted before a failed commit is not restored; the
+     * request is then refused and can be made again, which deletes the rest.
+     */
+    async deleteUploads(u: Uploader): Promise<number> {
+      const owner = { workspaceId: u.workspaceId };
+      const files = await p.storeFor(u.tx).uploadsOf(owner, u.userId);
+      for (const file of files) await p.blobs.delete(file.blobPath);
+      await p.storeFor(u.tx).remove(
+        owner,
+        files.map((f) => f.id),
+      );
+      return files.length;
+    },
+
     async getStatus(u: Uploader, fileId: string): Promise<FileStatus | null> {
       const file = await p.storeFor(u.tx).find({ workspaceId: u.workspaceId }, fileId);
       return file?.uploadedBy === u.userId ? file.status : null;
@@ -211,6 +233,15 @@ export function filesUseCases(p: Ports) {
     getStatus: asMember(uploader.getStatus),
     findCleanUpload: asMember(uploader.findCleanUpload),
     markCleanWithoutScan: asMember(uploader.markCleanWithoutScan),
+
+    /**
+     * How many uploads of each uploader the malware scan refused (AIV-P1-042: an evidence request's portal uploads, by
+     * the request's id), for "1 file was rejected by the malware scan". `file.upload`: admins and recruiters.
+     */
+    async refusedUploadCounts(ctx: WorkspaceContext, uploaders: string[]): Promise<Map<string, number>> {
+      await p.authorize(ctx, 'file.upload');
+      return p.storeFor(ctx.tx).refusedCounts({ workspaceId: ctx.workspaceId }, uploaders);
+    },
 
     async fileNames(ctx: WorkspaceContext, fileIds: string[]): Promise<Map<string, string>> {
       await p.authorize(ctx, 'file.upload');

@@ -2,7 +2,7 @@ import type { AssessmentContract } from '@credalent/assessment';
 import { createAssessment, readAssessmentAsSystem } from '@credalent/assessment/composition';
 import { createAudit } from '@credalent/audit/composition';
 import { readPersonAsSystem } from '@credalent/candidates/composition';
-import { readEvidenceForJobAsSystem } from '@credalent/evidence/composition';
+import { readEvidenceForJobAsSystem, readJobEvidenceAsSystem } from '@credalent/evidence/composition';
 import { createApprovedRubricReads } from '@credalent/jobs/composition';
 import { createApplicationReads, createCandidateJobResolver } from '@credalent/intake/composition';
 import type { WorkspaceContext } from '@credalent/workspaces';
@@ -72,6 +72,10 @@ export const getAssessment = (): AssessmentContract =>
       evidence: evidenceOf,
       identifiersOf,
     },
+    // Feedback on a meeting summary's proposals (AIV-P1-126); lazy, as the interview read above.
+    (ctx, summaryId, competencyId) => getInterviews().proposalSubject(ctx, summaryId, competencyId),
+    // The job's evidence by competency (AIV-P1-105): its ranked candidates' evidence in one read.
+    readJobEvidenceAsSystem,
   ));
 
 /**

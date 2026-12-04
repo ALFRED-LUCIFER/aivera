@@ -6,16 +6,18 @@ import { PLUS_SIGN_UP_FLAG, signUpNext, signUpStep } from '@/features/candidate-
 import { startCandidateSignIn } from '@/features/candidate-sign-in/services/startCandidateSignIn.ts';
 import { getCandidateAccounts, identityDisplayName } from '@/server/candidateAccounts';
 import { getCandidateSessionUserId } from '@/server/candidateAuth';
-import { enabledFlags } from '@/server/flags';
+import { candidateSite, enabledFlags } from '@/server/flags';
 import { getCatalogue } from '@/server/jobs';
 import { SignUpView } from './SignUpView.tsx';
 
 export async function generateMetadata(): Promise<Metadata> {
+  candidateSite();
   return { title: (await getTranslations(defaultLocale, defaultTimeZone))('candidate.signup.title') };
 }
 
 // Public when signed out (the sign-up panel); with a candidate session, the session user's own account only (AIV-P3-007).
 export default async function CandidateSignUpPage({ searchParams }: PageProps<'/candidates/signup'>) {
+  candidateSite();
   const next = signUpNext((await searchParams).next);
   const userId = await getCandidateSessionUserId();
   const accounts = getCandidateAccounts();
@@ -36,7 +38,7 @@ export default async function CandidateSignUpPage({ searchParams }: PageProps<'/
       startAction={startCandidateSignIn}
       next={next}
       workTypes={workTypes}
-      plusEnabled={enabledFlags.has(PLUS_SIGN_UP_FLAG)}
+      plusEnabled={enabledFlags().has(PLUS_SIGN_UP_FLAG)}
       fullName={fullName}
     />
   );

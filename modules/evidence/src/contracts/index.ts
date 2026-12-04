@@ -1,8 +1,9 @@
 // The only public surface of @credalent/evidence (ADR-002).
 import type { EventDefinition } from '@credalent/db/outbox';
-import type { WorkspaceContext } from '@credalent/workspaces';
+import type { InWorkspace, WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
 import type { CvParseView, CvStatusView, RequestCvParseInput } from '../application/cvParse.ts';
+import type { ListedProfileClaim } from '../application/profileExpansion.ts';
 import type { DocumentReadView, RequestDocumentReadInput } from '../application/documentRead.ts';
 import type { LinkReadView, RequestLinkReadInput } from '../application/linkRead.ts';
 import type {
@@ -16,14 +17,17 @@ import type { Comparison } from '../domain/corroboration.ts';
 import type { EvidenceMappingView } from '../application/mapping.ts';
 import type {
   EvidenceRequestView,
+  OpenRequestStatus,
   QueueRequestEmail,
   RequestDraft,
   RequestSend,
   SentRequest,
+  UndeliveredRequest,
 } from '../application/requests.ts';
 import type { portalUseCases } from '../application/portal.ts';
+import type { AnsweredRequest } from '../application/portalSubmissions.ts';
 import type { RepositoryReadView, RequestRepositoryReadInput, SkillGradeView } from '../application/repositoryRead.ts';
-import type { CompetencyLink } from '../domain/evidence.ts';
+import type { CompetencyLink, SourceDescription } from '../domain/evidence.ts';
 import type { DuplicateFlag, DuplicateResolution } from '../domain/fingerprint.ts';
 
 export {
@@ -41,6 +45,7 @@ export type {
   EvidenceSource,
   Provenance,
   ReferenceRole,
+  SourceDescription,
   SourceKind,
   Strength,
 } from '../domain/evidence.ts';
@@ -55,7 +60,7 @@ export type { Comparison, ComparisonOutcome } from '../domain/corroboration.ts';
 export { DUPLICATE_RESOLUTIONS, NEAR_DUPLICATE_THRESHOLD } from '../domain/fingerprint.ts';
 export type { DuplicateFlag, DuplicateResolution } from '../domain/fingerprint.ts';
 export type { RepositoryReadView, RequestRepositoryReadInput, SkillGradeView } from '../application/repositoryRead.ts';
-export { COVERAGE_GAPS, GRADE_REASONS, SKILL_GRADES } from '../domain/skill-signals/classify.ts';
+export { COVERAGE_GAPS, GRADE_REASONS, SKILL_GRADES, SKILL_SIGNALS_VERSION } from '../domain/skill-signals/classify.ts';
 export type { Citation, CoverageGap, GradeReason, SkillGrade } from '../domain/skill-signals/classify.ts';
 export { parseRepositoryUrl } from '../domain/repository.ts';
 export type { AuthorshipClass, RepositoryReadStatus } from '../domain/repository.ts';
@@ -63,13 +68,16 @@ export type {
   DraftedAsks,
   EvidenceRequest,
   EvidenceRequestView,
+  OpenRequestStatus,
   QueueRequestEmail,
   RequestDraft,
   RequestOutcome,
   RequestSend,
   SentRequest,
+  UndeliveredRequest,
 } from '../application/requests.ts';
 export type { CvParseView, CvStatusView, RequestCvParseInput } from '../application/cvParse.ts';
+export type { ListedProfileClaim } from '../application/profileExpansion.ts';
 export { CV_PARSE_STATUSES, NOTE_REASONS } from '../domain/cv.ts';
 export type { DocumentReadView, RequestDocumentReadInput } from '../application/documentRead.ts';
 export { DOCUMENT_READ_STATUSES } from '../domain/document.ts';
@@ -78,13 +86,30 @@ export type { LinkReadView, RequestLinkReadInput } from '../application/linkRead
 export { LINK_LABEL, LINK_READ_STATUSES } from '../domain/link.ts';
 export type { LinkReadStatus } from '../domain/link.ts';
 export type { CvParseStatus, NoteReason } from '../domain/cv.ts';
-export { claimGroups, DEFAULT_FOLLOW_UP, portalPath, REQUEST_STATUSES } from '../domain/request.ts';
+export {
+  claimGroups,
+  DEFAULT_FOLLOW_UP,
+  followUpPolicy,
+  portalPath,
+  REISSUABLE,
+  REQUEST_STATUSES,
+  type FollowUpPolicy,
+} from '../domain/request.ts';
 export type { EvidenceGapRow, EvidenceMappingView, MappingRun } from '../application/mapping.ts';
 export { CLAIM_LIMIT } from '../domain/mapping.ts';
 export { CV_SKILL_LIMIT } from '../domain/cv.ts';
 export type { EvidenceGap, GapKind, StoredChange } from '../domain/mapping.ts';
-export type { ClaimGroup, OpenClaim, PortalAnswer, RequestStatus } from '../domain/request.ts';
+export type {
+  ClaimGroup,
+  DeliveryFailure,
+  ListedProfileItem,
+  OpenClaim,
+  PortalAnswer,
+  RequestChannel,
+  RequestStatus,
+} from '../domain/request.ts';
 export type { PortalScope, PortalView, SaveOutcome } from '../application/portal.ts';
+export type { AnsweredRequest } from '../application/portalSubmissions.ts';
 /** The candidate upload portal (AIV-P1-041), built by `createEvidencePortal` in the composition. */
 export type EvidencePortal = ReturnType<typeof portalUseCases>;
 
@@ -104,14 +129,34 @@ export const EvidenceRequestAnsweredV1 = requestEvent('EvidenceRequestAnswered.v
 export const EvidenceRequestQuietV1 = requestEvent('EvidenceRequestQuiet.v1');
 
 /**
+ * One automatic follow-up slot of a sent request falling due (AIV-P1-040): scheduled on the evidence queue by its
+ * consumer, never written to the outbox. Slot 1 is two days (the policy) after the send; see `followUpStep`.
+ */
+export const EvidenceRequestFollowUpDueV1 = {
+  type: 'EvidenceRequestFollowUpDue.v1',
+  payload: z.strictObject({ requestId: z.uuid(), slot: z.int().min(1).max(3) }),
+} satisfies EventDefinition<{ requestId: string; slot: number }>;
+
+/**
  * The ticket's "evidence.recorded": written to `evidence.outbox` in the transaction that records a source and its
  * items, and sent to the `assessment` queue so the candidate is assessed again (AIV-P1-031). Strict and opaque ids only
- * (AGENTS.md 1.2, 3.1); the envelope carries the workspace id and the time.
+ * (AGENTS.md 1.2, 3.1); the envelope carries the workspace id and the time. `classifierVersion` is set on a repository
+ * re-read for a newer skill classifier (AIV-P1-182) and carried through mapping, so the score change says why.
  */
 export const EvidenceRecordedV1 = {
   type: 'EvidenceRecorded.v1',
-  payload: z.strictObject({ candidateId: z.uuid(), sourceId: z.uuid(), itemIds: z.array(z.uuid()) }),
-} satisfies EventDefinition<{ candidateId: string; sourceId: string; itemIds: string[] }>;
+  payload: z.strictObject({
+    candidateId: z.uuid(),
+    sourceId: z.uuid(),
+    itemIds: z.array(z.uuid()),
+    classifierVersion: z.int().positive().optional(),
+  }),
+} satisfies EventDefinition<{
+  candidateId: string;
+  sourceId: string;
+  itemIds: string[];
+  classifierVersion?: number | undefined;
+}>;
 
 /**
  * Written to `evidence.outbox` with a pending repository source and sent to the `evidence` queue, whose worker job
@@ -145,21 +190,35 @@ export const RepositoryRefreshRequestedV1 = {
 /**
  * Written to `evidence.outbox` and sent to the `evidence` queue, whose worker job `evidence.mapping` maps the
  * candidate's evidence to the job's approved rubric version (AIV-P1-027). One per candidate and job, fanned out from
- * `EvidenceRecorded.v1` (each job the candidate applied to) and `RubricApproved.v1` (each applicant). Opaque ids only.
+ * `EvidenceRecorded.v1` (each job the candidate applied to) and `RubricApproved.v1` (each applicant). Opaque ids only;
+ * `classifierVersion` as on the `EvidenceRecorded.v1` it came from.
  */
 export const EvidenceMappingRequestedV1 = {
   type: 'EvidenceMappingRequested.v1',
-  payload: z.strictObject({ candidateId: z.uuid(), jobId: z.uuid() }),
-} satisfies EventDefinition<{ candidateId: string; jobId: string }>;
+  payload: z.strictObject({ candidateId: z.uuid(), jobId: z.uuid(), classifierVersion: z.int().positive().optional() }),
+} satisfies EventDefinition<{ candidateId: string; jobId: string; classifierVersion?: number | undefined }>;
 
 /**
  * The ticket's "evidence.mapped": written to `evidence.outbox` with a stored mapping run and sent to the `assessment`
- * queue, whose consumer scores the candidate again (AIV-P1-031). Opaque ids only.
+ * queue, whose consumer scores the candidate again (AIV-P1-031). Opaque ids only; `classifierVersion` as on the
+ * `EvidenceMappingRequested.v1` it came from, so the score change is audited as a re-read (AIV-P1-182).
  */
 export const EvidenceMappedV1 = {
   type: 'EvidenceMapped.v1',
-  payload: z.strictObject({ candidateId: z.uuid(), jobId: z.uuid(), rubricVersionId: z.uuid(), mappingId: z.uuid() }),
-} satisfies EventDefinition<{ candidateId: string; jobId: string; rubricVersionId: string; mappingId: string }>;
+  payload: z.strictObject({
+    candidateId: z.uuid(),
+    jobId: z.uuid(),
+    rubricVersionId: z.uuid(),
+    mappingId: z.uuid(),
+    classifierVersion: z.int().positive().optional(),
+  }),
+} satisfies EventDefinition<{
+  candidateId: string;
+  jobId: string;
+  rubricVersionId: string;
+  mappingId: string;
+  classifierVersion?: number | undefined;
+}>;
 
 /**
  * Written to `evidence.outbox` in the transaction in which a person resolves a contradiction, and sent to the
@@ -282,6 +341,12 @@ export interface EvidenceContract {
    */
   listDuplicateFlags(ctx: WorkspaceContext, candidateId: string): Promise<DuplicateFlag[]>;
   /**
+   * Names the workspace's sources among `sourceIds` (AIV-P1-133): id, candidate id, kind, label and captured date, never
+   * an excerpt, file id or address, so a flag can cite the other applicant's source. Another workspace's or an unknown id
+   * is absent from the result. Admins and recruiters.
+   */
+  describeSources(ctx: WorkspaceContext, sourceIds: readonly string[]): Promise<SourceDescription[]>;
+  /**
    * A person resolves a flag with a reason; resolving again replaces the reason. Audited (`evidence.flag_resolved`:
    * actor, time, reason) as the last statement. Admins and recruiters. Throws `EvidenceError` (`resolution`,
    * `flag_not_found`).
@@ -335,6 +400,13 @@ export interface EvidenceContract {
    */
   retryMapping(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<void>;
   /**
+   * Assesses a candidate's evidence for the job again on a person's request, scored or not: queues
+   * `EvidenceMappingRequested.v1` for that candidate and job only (a recorded failure ends too). Admins and recruiters,
+   * on the candidate's job; `EvidenceError('not_found')` for a job they never applied to. Audited
+   * (`evidence.retried`). Nothing is rejected, advanced or contacted.
+   */
+  reassess(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<void>;
+  /**
    * Each candidate's newest CV parse status and whether mapping their evidence to the job failed for good
    * (AIV-P1-165), in `candidateIds` order: what the ranking and the profile say while a CV is read and assessed. Every
    * role with a grant on the job; a job-scoped member is refused unless every candidate applied to a job they may see.
@@ -373,7 +445,8 @@ export interface EvidenceContract {
   getLinkRead(ctx: WorkspaceContext, sourceId: string): Promise<LinkReadView | null>;
   /**
    * A draft evidence request naming only the candidate's open claims for the job (items resting on "Claim awaiting
-   * validation" or "To check in interview"), with the default follow-up policy (after 2 days, at most twice). Audited.
+   * validation" or "To check in interview") and, when the CV lists a GitHub profile Credalent could not read, one
+   * listed-profile item (AIV-P1-210), with the default follow-up policy (after 2 days, at most twice). Audited.
    * Admins and recruiters. Throws `EvidenceError` (`nothing_to_request` "Nothing rests on a claim for this job",
    * `open_request`) and creates nothing.
    */
@@ -382,10 +455,10 @@ export interface EvidenceContract {
     input: { candidateId: string; jobId: string },
   ): Promise<EvidenceRequestView>;
   /**
-   * A person sends a draft with the message they confirmed (stored as sent) and their follow-up choice (`false`: no
-   * follow-up): status "sent", a portal token issued (stored only as its SHA-256, valid 30 days; its link is
-   * `portalPath`), `EvidenceRequestSent.v1` written, and `queueEmail` called with the sent request and the token to
-   * queue the candidate's email in `ctx.tx` (the notifications module's `queueEmail`). All commit together or not at
+   * A person sends a draft with the message they confirmed (stored as sent) and their follow-up choice (`true`: the
+   * workspace's policy at the send, `followUpPolicy` of its settings, AIV-P1-107; `false`: no follow-up): status
+   * "sent", a portal token issued (stored only as its SHA-256, valid 30 days; its link is `portalPath`),
+   * `EvidenceRequestSent.v1` written, and `queueEmail` called with the sent request and the token to queue the candidate's email in `ctx.tx` (the notifications module's `queueEmail`). All commit together or not at
    * all (AIV-P2-063): when queuing throws, the request stays a draft, "Not sent", and sending again retries. Audited.
    * Throws `EvidenceError('request_status')` unless a draft (so a second send sends nothing), or what `queueEmail` threw.
    */
@@ -397,9 +470,28 @@ export interface EvidenceContract {
   ): Promise<SentRequest>;
   /**
    * Several drafts sent in one transaction, each as `sendRequest`, all or none (a bulk send, AIV-P1-039): every audit
-   * entry comes after every other write. Throws as `sendRequest` does, and nothing is saved.
+   * entry comes after every other write. A `link` send (AIV-P1-204) queues nothing, sets no follow-up and records its
+   * channel; the person sends the returned token's link themselves. Throws as `sendRequest` does, and nothing is saved.
    */
   sendRequests(ctx: WorkspaceContext, sends: RequestSend[]): Promise<SentRequest[]>;
+  /**
+   * "Make a new link" (AIV-P1-204): replaces a waiting link request's portal token (sent, opened or quiet), returned
+   * once; the old link opens nothing. Admins and recruiters. Audited (`evidence_request.link_reissued`) last. Throws
+   * `EvidenceError('request_status')` for an emailed request, one no longer waiting, or a racing second reissue.
+   */
+  reissuePortalLink(ctx: WorkspaceContext, requestId: string): Promise<SentRequest>;
+  /**
+   * The workspace's sent requests whose email was not delivered (AIV-P1-170), oldest failure first: ids, the failure,
+   * when, and the message as sent, for My desk. Admins and recruiters.
+   */
+  listUndeliveredRequests(ctx: WorkspaceContext): Promise<UndeliveredRequest[]>;
+  /**
+   * "Send again" (AIV-P1-170), only from a person's confirm: a sent request whose email was not delivered gets a new
+   * email (`queueEmail`, in `ctx.tx`) with the message it was sent with and a new portal token, returned once; the old
+   * link opens nothing. Admins and recruiters. Audited (`evidence_request.resent`) last. Throws
+   * `EvidenceError('request_status')` for any other request or a racing second resend, which sends nothing.
+   */
+  resendRequest(ctx: WorkspaceContext, requestId: string, queueEmail: QueueRequestEmail): Promise<SentRequest>;
   /** A person closes the request. Audited. Throws `EvidenceError('request_status')` when already closed. */
   closeRequest(ctx: WorkspaceContext, requestId: string): Promise<void>;
   /** The request with its items, or null when the workspace has none. Admins and recruiters. */
@@ -407,14 +499,20 @@ export interface EvidenceContract {
   /** The candidate's open (not closed) request for the job, or null. Admins and recruiters. */
   getOpenRequest(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
   /**
+   * Each open (not closed) request of the job, one per candidate at most: the candidate, status, send time and reminders sent, for the
+   * job's evidence by competency (AIV-P1-105). Admins and recruiters.
+   */
+  listOpenRequests(ctx: WorkspaceContext, jobId: string): Promise<OpenRequestStatus[]>;
+  /**
    * The parts of a draft's message (AIV-P1-038), from `evidence.draftRequest`: one phrase per item, in the items'
    * order, citing that item, and two or three things the candidate could share. The model sees only the items (each
    * claim, and what would show it from "What would change this"), redacted: never the candidate's name, another
    * candidate or competency. `drafted` is null, for the caller's template, when a message is saved on the draft or the
    * model is unavailable or answers off the contract. Nothing is saved or sent. Admins and recruiters. Throws
-   * `EvidenceError('request_status')` unless a draft.
+   * `EvidenceError('request_status')` unless a draft. Reads and authorises in one `inWorkspace` transaction, then asks
+   * the model with none open (AIV-P1-169).
    */
-  draftRequestMessage(ctx: WorkspaceContext, requestId: string): Promise<RequestDraft>;
+  draftRequestMessage(inWorkspace: InWorkspace, requestId: string): Promise<RequestDraft>;
   /**
    * A person's edit of a draft's message, saved on the draft (AIV-P1-038); nothing is sent. Audited
    * (`evidence_request.edited`, never the text). Admins and recruiters. Throws `EvidenceError('request_status')` unless
@@ -445,4 +543,17 @@ export interface EvidenceContract {
    * The mapped items themselves come from `listEvidenceForCandidate`. Every role with a grant on the job.
    */
   getEvidenceMapping(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<EvidenceMappingView | null>;
+  /**
+   * The GitHub profiles the candidate's CV lists that could not be read (AIV-P1-179): each expansion settled
+   * `not_expandable`, by login; `pending` and `expanded` ones are none. A claim with nothing to inspect: never a source,
+   * never sent to assessment, so it changes no score. The login is candidate personal data, for the profile page only.
+   * Every role with a grant on the job.
+   */
+  listListedProfiles(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<ListedProfileClaim[]>;
+  /**
+   * My desk's "answered your evidence request" items (AIV-P1-042): the member's own requests the candidate answered,
+   * once the worker has turned the answers into evidence and read every file and link (none still pending), newest
+   * first. A request leaves the list when a person closes it. Admins and recruiters.
+   */
+  listAnsweredRequests(ctx: WorkspaceContext): Promise<AnsweredRequest[]>;
 }

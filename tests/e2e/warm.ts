@@ -4,7 +4,7 @@ import { chromium, type BrowserContext, type FullConfig } from '@playwright/test
 import { signIn } from './src/auth.ts';
 
 // Playwright global setup, after seed.ts: `next dev` compiles a route on its first request, which takes seconds on a CI
-// runner while two workers run tests. The first test to reach a route then spends its step timeouts on the compiler,
+// runner. The first test to reach a route then spends its step timeouts on the compiler,
 // not on the app (main went red that way: job-header's rubric page, the ops-audit and ops-suspend console pages).
 // Opening every page once here compiles them all before any test starts, as a deployed build would have them.
 
@@ -47,24 +47,47 @@ async function signedIn(context: BrowserContext, baseURL: string, from: string, 
   return context;
 }
 
+// CI runs one project set per shard (pr.yml, `--project=<name>`): the pilot-mode shard warms only its own app, the
+// others only the main app. A run with no --project (locally) warms both.
+const selected = process.argv.flatMap((arg) => (arg.startsWith('--project=') ? [arg.slice('--project='.length)] : []));
+
 export default async function warm(config: FullConfig) {
-  const baseURL = config.projects.find((project) => project.name === 'gallery')?.use.baseURL;
-  if (!baseURL) throw new Error('warm.ts: the gallery project has no baseURL');
+  const baseURLOf = (name: string) => {
+    const url = config.projects.find((project) => project.name === name)?.use.baseURL;
+    if (!url) throw new Error(`warm.ts: the ${name} project has no baseURL`);
+    return url;
+  };
   const browser = await chromium.launch();
   try {
     const paths = pagePaths();
     const candidate = paths.filter((path) => path.startsWith('/candidates/me'));
-    // AP (seed.ts) reaches the recruiter pages; the console pages compile for her too and answer 403.
-    const [recruiter, candidateContext] = await Promise.all([
-      signedIn(await browser.newContext({ baseURL }), baseURL, '/sign-in', 'ap@example.com'),
-      signedIn(await browser.newContext({ baseURL }), baseURL, '/candidates/sign-in', 'sara@example.com'),
-    ]);
-    await Promise.all([
-      open(
+    const warmMain = async () => {
+      const baseURL = baseURLOf('gallery');
+      // AP (seed.ts) reaches the recruiter pages; the console pages compile for her too and answer 403.
+      const [recruiter, candidateContext] = await Promise.all([
+        signedIn(await browser.newContext({ baseURL }), baseURL, '/sign-in', 'ap@example.com'),
+        signedIn(await browser.newContext({ baseURL }), baseURL, '/candidates/sign-in', 'sara@example.com'),
+      ]);
+      await Promise.all([
+        open(
+          recruiter,
+          paths.filter((path) => !candidate.includes(path)),
+        ),
+        open(candidateContext, candidate),
+      ]);
+    };
+    // The candidate site is closed there (AIV-P2-094), so only the recruiter and console pages compile.
+    const warmPilot = async () => {
+      const baseURL = baseURLOf('pilot-mode');
+      const recruiter = await signedIn(await browser.newContext({ baseURL }), baseURL, '/sign-in', 'ap@example.com');
+      await open(
         recruiter,
-        paths.filter((path) => !candidate.includes(path)),
-      ),
-      open(candidateContext, candidate),
+        paths.filter((path) => !path.startsWith('/candidates')),
+      );
+    };
+    await Promise.all([
+      ...(selected.length === 0 || selected.some((name) => name !== 'pilot-mode') ? [warmMain()] : []),
+      ...(selected.length === 0 || selected.includes('pilot-mode') ? [warmPilot()] : []),
     ]);
   } finally {
     await browser.close();

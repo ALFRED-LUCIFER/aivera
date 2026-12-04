@@ -4,7 +4,7 @@ Python and FastAPI. It makes the model call for the tasks `@credalent/ai` sends 
 
 - **What stays in TypeScript:** redaction, the token budget, the prompt text and the citation check, in `@credalent/ai` (`packages/ai/src/client.ts`). The service gets redacted, formatted text and a token cap, and returns the raw output and the tokens it spent.
 - **Who may call:** every `/tasks/<task>` call needs an Entra token for `AI_SERVICE_AUDIENCE` from an object id in `AI_SERVICE_ALLOWED_CALLERS` (`src/ai_service/auth.py`). `/healthz` and `/readyz` are open for the platform's probes. `/readyz` fails when the model resource cannot be reached.
-- **Logs:** JSON lines with the task, prompt version, model, token counts, latency, outcome and caller id only (`AllowlistFormatter`). Never prompt or answer text.
+- **Logs:** JSON lines with the task, prompt version, model, token counts, latency, outcome, caller id and `deployment.environment` (from `OTEL_RESOURCE_ATTRIBUTES`, a known word or `[redacted]`) only (`AllowlistFormatter`). Never prompt or answer text.
 - **No database:** no connection string, role or credential.
 
 ## Develop

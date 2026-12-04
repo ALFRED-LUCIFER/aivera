@@ -18,10 +18,10 @@ import { expectAccessible, themes } from './gallery.ts';
 import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
 // AIV-P1-165, the pilot path on a fresh job: CVs only, so every evidence score is 0 (a claim counts zero, AGENTS.md 1.6),
-// and no hiring owner, so the admin recruiter records the decision herself (owner decision (b)). §9 "When every backed
+// and no hiring owner: the admin records the decision directly (AIV-P1-217, the recruiter records). §9 "When every backed
 // score is 0, one plain banner says so" and §13 "A decision can be recorded on the pilot path". Its own workspace, seeded
 // through the contracts as record-decisions.spec.ts does. Serial: the recording test comes after the ones that need the
-// job ownerless and the pack undecided.
+// pack undecided.
 test.describe.configure({ mode: 'serial' });
 
 /** Each with one CV claim at this level: the "up to" order is Daniel, Priya, Maria. */
@@ -30,7 +30,6 @@ const CAST = [
   ['Priya Nair', 4],
   ['Daniel Novak', 5],
 ] as const;
-const NAMING = 'Solo recruiter: I decide this hire';
 const WHY = 'Strongest inspected evaluation work';
 let admin: string;
 let adminId: string;
@@ -169,7 +168,7 @@ const BANNER = 'No one has inspected work yet. Ordered by what their CVs claim, 
 async function openRanking(page: Page) {
   await signIn(page, { email: admin });
   await page.goto(rankingPath);
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent');
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
   const table = page.getByRole('table', { name: 'Ranked candidates' });
   await expect(table.getByRole('checkbox', { name: /^Select [A-Z]/ })).toHaveCount(CAST.length);
   return table;
@@ -180,7 +179,6 @@ async function openPack(page: Page, email: string) {
   await page.goto(packPath);
   await expect(page.getByRole('heading', { level: 2, name: 'Round 2 shortlist: Senior AI Engineer' })).toBeVisible();
 }
-const nameSelf = (page: Page) => page.getByRole('button', { name: 'Record decisions yourself' });
 const record = (page: Page) => page.getByRole('button', { name: 'Record decisions', exact: true });
 
 // SAFETY: mutation check: filtered rows with evidence score 0 out of useRankingController's matching rows -> this test
@@ -190,11 +188,14 @@ test('Scenario: When every evidence score is 0, one plain banner says so, and ev
 }) => {
   const table = await openRanking(page);
   await expect(page.getByText(BANNER, { exact: true })).toHaveCount(1);
-  // The order label states the rule actually used: claims, then who was assessed first.
-  await expect(page.getByText(/^Ordered by the "up to" score, which rests on claims/)).toBeVisible();
-  // Every candidate listed, none disabled, in "up to" order.
+  // The order label states the rule actually used: claims, in bands of 20 points on a one-competency guide (AIV-P1-244).
+  await expect(
+    page.getByText(/^Ordered by the "up to" score, which rests on claims, in bands of 20 points/),
+  ).toBeVisible();
+  // Every candidate listed, none disabled: Priya (up to 80) and Daniel (100) share the band 80–100, in the order they
+  // applied, then Maria (60).
   const rows = table.getByRole('checkbox', { name: /^Select [A-Z]/ });
-  for (const [i, name] of ['Daniel Novak', 'Priya Nair', 'Maria Santos'].entries()) {
+  for (const [i, name] of ['Priya Nair', 'Daniel Novak', 'Maria Santos'].entries()) {
     await expect(rows.nth(i)).toHaveAccessibleName(`Select ${name}`);
     await expect(rows.nth(i)).toBeEnabled();
   }
@@ -210,30 +211,26 @@ for (const theme of themes) {
   });
 }
 
-test('Scenario: anyone else sees why they cannot record, with no button that fails silently', async ({ page }) => {
+// AIV-P1-217 "The Record decisions yourself offer is gone": on a job with no hiring owner a recruiter or an admin decides.
+test('Scenario: The "Record decisions yourself" offer is gone: a recruiter sees the choices directly', async ({
+  page,
+}) => {
   await openPack(page, recruiter);
-  await expect(page.getByText('Only the hiring owner can record decisions.')).toBeVisible();
-  await expect(nameSelf(page)).toHaveCount(0);
-  await expect(record(page)).toHaveCount(0);
+  await expect(page.getByText(/^You record the decision for this job\./)).toBeVisible();
+  await expect(record(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Record decisions yourself' })).toHaveCount(0);
 });
 
 for (const theme of themes) {
-  test(`axe passes on "Record decisions yourself" and its preview (${theme})`, async ({ page, context, baseURL }) => {
+  test(`axe passes on the decision section of a job with no hiring owner (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
     await openPack(page, admin);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await expect(
-      page.getByText(
-        "This job has no hiring owner yet. Only the job's hiring owner records decisions, and as an admin you can name yourself.",
-      ),
-    ).toBeVisible();
-    await expectAccessible(page);
-    await expect(async () => {
-      await nameSelf(page).click({ timeout: 1000 });
-      await expect(page.getByRole('region', { name: "Preview: become this job's hiring owner" })).toBeVisible({
-        timeout: 500,
-      });
-    }).toPass();
+    await expect(record(page)).toBeVisible();
     await expectAccessible(page);
   });
 }
@@ -244,35 +241,12 @@ test('Scenario: A decision can be recorded on the pilot path, by keyboard, and n
   const before = await stored();
   expect(before).toEqual({ decisions: [], audited: [], emails: 0 });
   await openPack(page, admin);
-  await expect(record(page)).toHaveCount(0);
-
-  // Name herself the job's hiring owner, after a preview with a reason.
-  const naming = page.getByRole('region', { name: "Preview: become this job's hiring owner" });
-  await expect(async () => {
-    await nameSelf(page).focus();
-    await page.keyboard.press('Enter');
-    await expect(naming).toBeVisible({ timeout: 500 });
-  }).toPass();
-  await expect(naming).toContainText('Nothing changes until you confirm.');
-  await expect(naming.getByRole('textbox', { name: /^Reason/ })).toBeFocused();
-  // AIV-P1-172 "Give a reason waits for the person": none on opening, and only after choosing Confirm with it empty.
-  await expect(naming.getByText('Give a reason', { exact: true })).toHaveCount(0);
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Enter');
-  await expect(naming.getByRole('alert')).toHaveText('Give a reason');
-  await page.keyboard.press('Shift+Tab');
-  await expect(naming.getByRole('textbox', { name: /^Reason/ })).toBeFocused();
-  await page.keyboard.type(NAMING);
-  await page.keyboard.press('Tab');
-  await expect(naming.getByRole('button', { name: 'Become hiring owner' })).toBeFocused();
-  await page.keyboard.press('Enter');
-
-  // The page reads again and offers her the decision.
+  // The decision is offered directly, with no "Record decisions yourself" first (AIV-P1-217).
+  await expect(page.getByRole('button', { name: 'Record decisions yourself' })).toHaveCount(0);
   const advance = page
     .getByRole('radiogroup', { name: 'Your decision for Daniel Novak' })
     .getByRole('radio', { name: 'Advance to Round 2' });
   await expect(advance).toBeEnabled();
-  await expect(nameSelf(page)).toHaveCount(0);
   await expect(async () => {
     await advance.focus();
     await page.keyboard.press('Space');
@@ -292,10 +266,7 @@ test('Scenario: A decision can be recorded on the pilot path, by keyboard, and n
   // Saved, audited with her as the actor and each reason, and no email queued for anyone.
   expect(await stored()).toEqual({
     decisions: ['advance'],
-    audited: [
-      { action: 'job.hiring_owner_changed', actorId: adminId, note: NAMING },
-      { action: 'decision.recorded', actorId: adminId, note: WHY },
-    ],
+    audited: [{ action: 'decision.recorded', actorId: adminId, note: WHY }],
     emails: 0,
   });
 });

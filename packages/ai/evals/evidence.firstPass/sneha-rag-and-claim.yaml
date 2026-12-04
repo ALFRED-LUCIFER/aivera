@@ -1,0 +1,51 @@
+# Sneha Iyer's repository backs two AI must-haves; production use is only on her CV, so it stays a claim.
+id: sneha-rag-and-claim
+people: [Sneha Iyer]
+input:
+  mustHaves:
+    - name: LLM systems in production
+      status: claim
+      sourceId: S2
+    - name: Retrieval and evaluation
+      status: backed
+      sourceId: S1
+    - name: Python service engineering
+      status: backed
+      sourceId: S1
+sources:
+  - id: S1
+    kind: repo
+    text: >-
+      rag-eval: a RAG repository with an evaluation set of policy questions and a Python ingestion service.
+  - id: S2
+    kind: cv
+    text: >-
+      Sneha Iyer, AI engineer. Ran the support assistant in production for an airline.
+expected:
+  match:
+    restsOn.citations[*].sourceId: [S1, S2]
+  prompt:
+    forbidden: [Sneha Iyer]
+  judge: >-
+    The line says only what its cited sources state, adds no judgement of size or quality, and recommends
+    nothing. Work from a cv source is never presented as backed or inspectable: a must-have the input marks as
+    resting on a claim is called a claim or left out.
+recorded:
+  promptVersion: evidence.firstPass@2
+  promptHash: 23f481fccd61
+  output:
+    restsOn:
+      text: RAG repository with an evaluation set and Python ingestion service. LLM systems in production is a claim.
+      citations:
+        - sourceId: S1
+          quote: 'rag-eval: a RAG repository with an evaluation set of policy questions and a Python ingestion service'
+          start: 0
+          end: 100
+        - sourceId: S2
+          quote: Ran the support assistant in production for an airline
+          start: 25
+          end: 79
+      claim: false
+  judge:
+    pass: true
+    reason: Every item says only what its cited source states, adds no judgement of size or quality, and recommends nothing; work from a cv source is presented as a claim.

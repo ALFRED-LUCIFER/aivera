@@ -122,7 +122,7 @@ test.beforeAll(async () => {
           throw new Error(`Expected an evidence score of 55, got ${snapshot.backedScore}.`);
         const { interviewId } = await interviews.createInterview(ctx, {
           applicationId,
-          round: 'structured_screen',
+          round: 1,
           interviewerUserId: made.creatorUserId,
           competencyIds: [idOf('Retrieval and evaluation'), idOf('Cost and reliability')],
         });

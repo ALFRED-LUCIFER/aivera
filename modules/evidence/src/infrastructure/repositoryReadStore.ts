@@ -1,7 +1,8 @@
 import type { Tx } from '@credalent/db/client';
-import { and, asc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, ne } from 'drizzle-orm';
 import type { RepositoryReadStore } from '../application/repositoryRead.ts';
-import type { SkillSignal } from '../domain/skill-signals/classify.ts';
+import { parseRepositoryUrl } from '../domain/repository.ts';
+import { SKILL_SIGNALS_VERSION, type SkillSignal } from '../domain/skill-signals/classify.ts';
 import {
   item,
   mergedPullRequest,
@@ -98,10 +99,10 @@ export function repositoryReadStore(tx: Tx): RepositoryReadStore {
       return true;
     },
     async saveSkillSignals(read, signals) {
-      const { workspaceId, sourceId, filesInspected, coverageGap } = read;
+      const { workspaceId, sourceId, filesInspected, coverageGap, skillSignalsVersion } = read;
       const updated = await tx
         .update(repositoryRead)
-        .set({ filesInspected, coverageGap })
+        .set({ filesInspected, coverageGap, skillSignalsVersion })
         .where(
           and(
             eq(repositoryRead.workspaceId, workspaceId),
@@ -118,6 +119,7 @@ export function repositoryReadStore(tx: Tx): RepositoryReadStore {
           sourceId: repositoryRead.sourceId,
           filesInspected: repositoryRead.filesInspected,
           gap: repositoryRead.coverageGap,
+          signalsVersion: repositoryRead.skillSignalsVersion,
         })
         .from(repositoryRead)
         .where(
@@ -144,10 +146,25 @@ export function repositoryReadStore(tx: Tx): RepositoryReadStore {
       return reads.map((r) => ({
         sourceId: r.sourceId,
         coverage: { filesInspected: r.filesInspected ?? 0, gap: r.gap },
+        signalsVersion: r.signalsVersion,
         signals: signals
           .filter((s) => s.sourceId === r.sourceId)
           .map(({ skill, path, kind, weight, detail }) => ({ skill, path, kind, weight, detail })),
       }));
+    },
+    async outdatedCandidates(workspaceId) {
+      const rows = await tx
+        .selectDistinct({ candidateId: repositoryRead.candidateId })
+        .from(repositoryRead)
+        .where(
+          and(
+            eq(repositoryRead.workspaceId, workspaceId),
+            eq(repositoryRead.status, 'read'),
+            lt(repositoryRead.skillSignalsVersion, SKILL_SIGNALS_VERSION),
+          ),
+        )
+        .orderBy(asc(repositoryRead.candidateId));
+      return rows.map((r) => r.candidateId);
     },
     async replaceGrades(workspaceId, sourceId, rubricVersionId, grades) {
       await tx
@@ -210,16 +227,19 @@ export function repositoryReadStore(tx: Tx): RepositoryReadStore {
       return new Set(rows.map((r) => `${r.repository}#${r.number}`));
     },
     async pullRequestOrigins(workspaceId, candidateId) {
-      const logins = await tx
-        .selectDistinct({ login: repositoryRead.githubLogin })
+      const reads = await tx
+        .select({ login: repositoryRead.githubLogin, url: repositoryRead.url, via: repositoryRead.via })
         .from(repositoryRead)
-        .where(
-          and(
-            eq(repositoryRead.workspaceId, workspaceId),
-            eq(repositoryRead.candidateId, candidateId),
-            isNotNull(repositoryRead.githubLogin),
-          ),
-        );
+        .where(and(eq(repositoryRead.workspaceId, workspaceId), eq(repositoryRead.candidateId, candidateId)));
+      // Her own logins: those she supplied, and the owner of the GitHub profile her CV links (AIV-P1-183), whose
+      // commits a profile read already counts as hers (commitIdentityOf).
+      const logins = new Set(
+        reads.flatMap((r) => [
+          ...(r.login ? [r.login.toLowerCase()] : []),
+          ...(r.via === 'cv_profile' ? [parseRepositoryUrl(r.url)?.owner ?? ''] : []),
+        ]),
+      );
+      logins.delete('');
       const pulls = await tx
         .select({
           sourceId: item.sourceId,
@@ -233,7 +253,7 @@ export function repositoryReadStore(tx: Tx): RepositoryReadStore {
           and(eq(item.workspaceId, mergedPullRequest.workspaceId), eq(item.id, mergedPullRequest.itemId)),
         )
         .where(and(eq(mergedPullRequest.workspaceId, workspaceId), eq(mergedPullRequest.candidateId, candidateId)));
-      return { logins: logins.flatMap((l) => (l.login ? [l.login.toLowerCase()] : [])), pulls };
+      return { logins: [...logins], pulls };
     },
   };
 }

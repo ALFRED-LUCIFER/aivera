@@ -5,10 +5,15 @@ import {
   canMove,
   claimGroups,
   DEFAULT_FOLLOW_UP,
+  followUpDueAt,
+  followUpPolicy,
+  followUpStep,
   openClaims,
   portalOpen,
   REQUEST_STATUSES,
+  splitProfileAnswer,
   spreadAnswers,
+  submissionsOf,
   type PortalAnswer,
 } from './request.ts';
 
@@ -18,10 +23,12 @@ const item = (
   provenance: 'claim' | 'awaiting-defence' | 'corroborated' | 'submitted',
   competencyId: string,
   jobId = JOB,
+  limit = 'CV statement only; nothing to inspect yet.',
 ) => ({
   id,
   excerpt: `excerpt ${id}`,
   provenance,
+  limit,
   competencies: [{ jobId, competencyId }],
 });
 
@@ -69,6 +76,19 @@ describe('Scenario: A draft names only open claims', () => {
 
   it('one line per competency: a second claim on the same competency adds none', () => {
     expect(openClaims(JOB, [item('a', 'claim', 'c-cost'), item('b', 'claim', 'c-cost')])).toHaveLength(1);
+  });
+
+  // SAFETY: mutation check: removed `item.limit !== CV_ROLE_LIMIT` from openClaims -> this test failed
+  it("a CV role line is not asked for: its competency's line is the work claim below it (AIV-P1-173)", () => {
+    const role = 'Role listed on the CV; a job held, not work to inspect.';
+    const hessa = [
+      item('qa-role', 'claim', 'c-tests', JOB, role),
+      item('checkout-suite', 'claim', 'c-tests'),
+      item('only-role', 'claim', 'c-exploratory', JOB, role),
+    ];
+    expect(openClaims(JOB, hessa)).toEqual([
+      { competencyId: 'c-tests', itemId: 'checkout-suite', claim: 'excerpt checkout-suite' },
+    ]);
   });
 
   it('Hessa, with no open claims, has nothing to request', () => {
@@ -119,6 +139,21 @@ describe('Scenario: Default follow-up policy', () => {
   it('follows up automatically after 2 days, at most twice', () => {
     expect(DEFAULT_FOLLOW_UP).toEqual({ afterDays: 2, maxCount: 2 });
   });
+
+  it("the workspace's settings give the policy, capped at the database's two reminders (AIV-P1-107)", () => {
+    expect(followUpPolicy({ evidenceFollowUpAfterDays: 3, evidenceFollowUpMax: 1 })).toEqual({
+      afterDays: 3,
+      maxCount: 1,
+    });
+    expect(followUpPolicy({ evidenceFollowUpAfterDays: 7, evidenceFollowUpMax: 3 })).toEqual({
+      afterDays: 7,
+      maxCount: 2,
+    });
+    expect(followUpPolicy({ evidenceFollowUpAfterDays: 2, evidenceFollowUpMax: 0 })).toEqual({
+      afterDays: 2,
+      maxCount: 0,
+    });
+  });
 });
 
 const answer = (competencyId: string, over: Partial<PortalAnswer> = {}): PortalAnswer => ({
@@ -156,5 +191,72 @@ describe('the upload portal (AIV-P1-041)', () => {
     expect(answeredAll(items, [interview, answer('c2', { fileId: 'f1' })])).toBe(true);
     expect(answeredAll(items, [interview, answer('c2')])).toBe(false);
     expect(answeredAll(items, [interview])).toBe(false);
+  });
+
+  // AIV-P1-210: the listed-profile item, keyed by its expansion id, takes a link or the interview choice, never a file.
+  it('splits the listed-profile answer from the claim answers, once and with no file', () => {
+    const repo = answer('e1', { link: 'https://github.com/maria-santos-credalent-example/rag-eval-harness' });
+    expect(splitProfileAnswer('e1', [answer('c1'), repo])).toEqual({ claims: [answer('c1')], profile: repo });
+    expect(splitProfileAnswer('e1', [answer('c1')])).toEqual({ claims: [answer('c1')], profile: null });
+    // No profile item on the request: an answer keyed e1 stays with the claims, where answersFor refuses it.
+    expect(splitProfileAnswer(null, [repo])).toEqual({ claims: [repo], profile: null });
+    expect(splitProfileAnswer('e1', [repo, repo])).toBeNull();
+    expect(splitProfileAnswer('e1', [answer('e1', { fileId: 'f1' })])).toBeNull();
+  });
+
+  it('Scenario Outline: the listed-profile slot is answered by a link or the interview choice, not left empty', () => {
+    const only = [{ competencyId: 'e1' }];
+    expect(answeredAll(only, [])).toBe(false);
+    expect(answeredAll(only, [answer('e1')])).toBe(false);
+    expect(answeredAll(only, [answer('e1', { link: 'https://github.com/x-credalent-example/repo' })])).toBe(true);
+    expect(answeredAll(only, [answer('e1', { interview: true })])).toBe(true);
+  });
+});
+
+// AIV-P1-040: the follow-up slots of a sent request.
+describe('followUpStep', () => {
+  it('reminds twice under the default policy, flags quiet after, then does nothing', () => {
+    expect([1, 2, 3, 4].map((slot) => followUpStep(DEFAULT_FOLLOW_UP.maxCount, slot))).toEqual([
+      'remind',
+      'remind',
+      'quiet',
+      null,
+    ]);
+  });
+
+  it('with follow-up off, the first slot flags quiet and nothing reminds', () => {
+    expect([1, 2].map((slot) => followUpStep(0, slot))).toEqual(['quiet', null]);
+  });
+
+  it('falls due every interval from the send: 12, 14 and 16 Nov for a request sent on 10 Nov', () => {
+    const sentAt = new Date('2026-11-10T09:00:00.000Z');
+    expect([1, 2, 3].map((slot) => followUpDueAt(sentAt, 2, slot).toISOString().slice(0, 10))).toEqual([
+      '2026-11-12',
+      '2026-11-14',
+      '2026-11-16',
+    ]);
+  });
+});
+
+const a = (competencyId: string, over: Partial<PortalAnswer> = {}): PortalAnswer => ({
+  competencyId,
+  link: null,
+  fileId: null,
+  interview: false,
+  ...over,
+});
+
+describe('submissionsOf (AIV-P1-042)', () => {
+  it('reads each file and link once, with every competency it was given for, and lists what waits for the interview', () => {
+    const { sent, deferred } = submissionsOf([
+      a('c-cost', { fileId: 'f1', link: 'https://work.credalent.example/sara/cost' }),
+      a('c-llm', { fileId: 'f1' }),
+      a('c-arabic', { interview: true }),
+    ]);
+    expect(sent).toEqual([
+      { fileId: 'f1', link: null, competencyIds: ['c-cost', 'c-llm'] },
+      { fileId: null, link: 'https://work.credalent.example/sara/cost', competencyIds: ['c-cost'] },
+    ]);
+    expect(deferred).toEqual(['c-arabic']);
   });
 });

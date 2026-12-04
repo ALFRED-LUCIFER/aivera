@@ -1,7 +1,6 @@
 import {
   BudgetExceeded,
   CANDIDATE_PLACEHOLDER,
-  InvalidCitation,
   SUGGEST_QUESTIONS_VERSION,
   SchemaMismatch,
   suggestQuestionsRequest,
@@ -10,7 +9,7 @@ import {
 } from '@credalent/ai';
 import type { Tx } from '@credalent/db';
 import { log } from '@credalent/observability';
-import type { WorkspaceContext } from '@credalent/workspaces';
+import type { InWorkspace, WorkspaceContext } from '@credalent/workspaces';
 import { competencySourceId, selectGaps, storedGaps, type Gap, type SuggestedGap } from '../domain/questions.ts';
 import type { StoredAssessment } from './assessment.ts';
 import { KIND, unusable, type ExplainPorts } from './explain.ts';
@@ -71,11 +70,7 @@ export type QuestionPorts = Pick<
 
 // Why an answer was refused, as the telemetry names it: a rule's name from the schema or the contract, never output.
 const reasonOf = (error: Error) =>
-  error instanceof InvalidCitation
-    ? 'unknown_citation'
-    : error instanceof SchemaMismatch
-      ? (error.rules[0]?.split(':')[1] ?? 'schema')
-      : error.name;
+  error instanceof SchemaMismatch ? (error.rules[0]?.split(':')[1] ?? 'schema') : error.name;
 
 // A placeholder the model repeats in a question reads as words, as in a ranking explanation.
 const plain = (text: string) => text.replaceAll(CANDIDATE_PLACEHOLDER, 'the candidate');
@@ -132,93 +127,24 @@ export function questionUseCases(ports: QuestionPorts) {
      * stored for that snapshot: asking again returns the stored set and calls no model. One model call otherwise.
      * An answer off the schema, citing a source it was not given or naming a competency that is no gap is rejected and
      * asked for once more by the client, then `failed`. It changes no score, stage or rank (AGENTS.md 1.5).
+     * Three steps (AIV-P1-169): authorise and read in one `inWorkspace` transaction, ask the model with none open, then
+     * store in another, which authorises again; the citations are checked before the store.
      */
-    // shortcut: the model is called inside the request's transaction, as `explainRanking` does, and two requests in
-    // flight for one snapshot may both call it (the first answer is stored, the other dropped). Move the call to a
-    // worker, or lock per snapshot, if pilot traffic shows either.
+    // shortcut: two requests in flight for one snapshot may both call the model (the first answer is stored, the other
+    // dropped, and both show the stored one); lock per snapshot if pilot traffic shows it.
     async suggestInterviewQuestions(
-      ctx: WorkspaceContext,
+      inWorkspace: InWorkspace,
       candidateId: string,
       jobId: string,
     ): Promise<SuggestQuestionsResult | null> {
-      const found = await current(ctx, candidateId, jobId);
-      if (!found) return null;
-      const { snapshot, rubric } = found;
-      const before = await read(ctx, snapshot);
-      if (before.status === 'no_gaps' || (before.status === 'suggested' && !before.stale)) return before;
-      const job = await ports.jobOf(ctx, jobId);
-      if (!job) return null;
-
-      // shortcut: evidence read after the snapshot, so an item the snapshot cites but that is no longer listed is left
-      // out, as in `explainRanking`; the next snapshot catches up.
-      const items = new Map((await ports.evidence(ctx, candidateId, jobId)).map((item) => [item.id, item]));
-      const changes = await ports.changes(ctx, candidateId, jobId);
-      const competencies = new Map(rubric.competencies.map((c) => [c.id, c]));
-      const sources: Source[] = [];
-      // Listed after every evidence source, so an evidence item keeps its label whatever notes there are.
-      const notes: Source[] = [];
-      const labels = new Map<string, Gap>();
-      const listed: QuestionGapInput[] = selectGaps(snapshot).flatMap((gap, i) => {
-        const competency = competencies.get(gap.competencyId);
-        if (!competency) return [];
-        const cited = gap.itemIds.flatMap((id) => items.get(id) ?? []);
-        // A competency with no evidence item is a source of its own, so its questions still cite what the model read.
-        const own = cited.length
-          ? cited.map((item) => ({
-              source: { id: item.id, kind: KIND[item.source.kind], text: item.excerpt },
-              evidence: `${item.strength}, ${item.provenance}`,
-            }))
-          : [
-              {
-                source: {
-                  id: competencySourceId(gap.competencyId),
-                  kind: 'job_description' as const,
-                  text: `${competency.name}: ${competency.evidenceExpected}`,
-                },
-                evidence: 'the rubric, no evidence yet',
-              },
-            ];
-        for (const { source } of own) if (!sources.some((s) => s.id === source.id)) sources.push(source);
-        // What the gap's evidence does not show and what would change it are text an earlier model call wrote about
-        // the candidate's sources: they go in a source block too (untrusted, identifiers replaced), never in the
-        // prompt. A question may be aimed by them but cites the evidence: the schema refuses a citation of the notes.
-        const lines = [
-          ...new Set(cited.map((item) => `Limit: ${item.limit}`)),
-          ...changes.flatMap((c) =>
-            c.competencyId === gap.competencyId && c.text ? [`Would change this: ${c.text}`] : [],
-          ),
-        ];
-        const listedSources: QuestionGapInput['sources'][number][] = own.map(({ source, evidence }) => ({
-          id: source.id,
-          evidence,
-        }));
-        if (lines.length) {
-          const source = { id: `notes:${gap.competencyId}`, kind: 'document' as const, text: lines.join('\n') };
-          notes.push(source);
-          listedSources.push({ id: source.id, evidence: 'notes on this evidence, never cited', notes: true });
-        }
-        const label = `C${i + 1}`;
-        labels.set(label, { ...gap, itemIds: cited.map((item) => item.id) });
-        return [
-          {
-            id: label,
-            name: competency.name,
-            meaning: competency.evidenceExpected,
-            levelNeeded: gap.levelNeeded,
-            provenLevel: gap.provenLevel,
-            claimedLevel: gap.claimedLevel,
-            sources: listedSources,
-          },
-        ];
-      });
-
+      const prepared = await inWorkspace((ctx) => prepare(ctx, candidateId, jobId));
+      if ('done' in prepared) return prepared.done;
+      const { snapshot, request, identifiers, labels, workspaceId } = prepared;
       let gaps: SuggestedGap[];
       try {
-        const answer = await ports.ai.generateStructured({
-          ...suggestQuestionsRequest(job, listed, [...sources, ...notes]),
-          workspaceId: ctx.workspaceId,
-          identifiers: await ports.identifiersOf(ctx, candidateId),
-        });
+        // SAFETY: no transaction is open here: a slow model holds no pooled connection (AIV-P1-169).
+        const answer = await ports.ai.generateStructured({ ...request, workspaceId, jobId, identifiers });
+        // The citation check: a question citing anything it was not given is dropped before anything is stored.
         gaps = storedGaps(
           answer.gaps.map((gap) => ({
             ...gap,
@@ -240,16 +166,103 @@ export function questionUseCases(ports: QuestionPorts) {
         );
         return { status: error instanceof BudgetExceeded ? 'budget_exceeded' : 'failed' };
       }
-      if (gaps.length === 0) return { status: 'failed' };
+      if (!gaps.some((gap) => gap.questions.length > 0)) return { status: 'failed' };
       const row = { resultId: snapshot.id, gaps, createdAt: ports.now() };
-      await questionsFor(ctx.tx).put({
-        ...row,
-        workspaceId: ctx.workspaceId,
-        promptVersion: SUGGEST_QUESTIONS_VERSION,
+      return inWorkspace(async (ctx) => {
+        // Authorised again: the member's access may have changed while the model answered.
+        const now = await current(ctx, candidateId, jobId);
+        if (!now) return null;
+        // Stored for the snapshot it was asked for; a set already stored for it wins (`put` drops the second).
+        await questionsFor(ctx.tx).put({
+          ...row,
+          workspaceId: ctx.workspaceId,
+          promptVersion: SUGGEST_QUESTIONS_VERSION,
+        });
+        // Read against the latest snapshot: one that changed meanwhile shows the set as stale, as now.
+        const after = await read(ctx, now.snapshot);
+        return after.status === 'suggested' ? after : shown(row, now.snapshot.id !== snapshot.id);
       });
-      // Re-read, so a concurrent request whose answer lost the insert shows the stored set, not its own.
-      const after = await read(ctx, snapshot);
-      return after.status === 'suggested' ? after : shown(row, false);
     },
   };
+
+  /** The read step: authorises, and gives the stored answer, or everything the model call needs as plain data. */
+  async function prepare(ctx: WorkspaceContext, candidateId: string, jobId: string) {
+    const found = await current(ctx, candidateId, jobId);
+    if (!found) return { done: null };
+    const { snapshot, rubric } = found;
+    const before = await read(ctx, snapshot);
+    if (before.status === 'no_gaps' || (before.status === 'suggested' && !before.stale)) return { done: before };
+    const job = await ports.jobOf(ctx, jobId);
+    if (!job) return { done: null };
+
+    // shortcut: evidence read after the snapshot, so an item the snapshot cites but that is no longer listed is left
+    // out, as in `explainRanking`; the next snapshot catches up.
+    const items = new Map((await ports.evidence(ctx, candidateId, jobId)).map((item) => [item.id, item]));
+    const changes = await ports.changes(ctx, candidateId, jobId);
+    const competencies = new Map(rubric.competencies.map((c) => [c.id, c]));
+    const sources: Source[] = [];
+    // Listed after every evidence source, so an evidence item keeps its label whatever notes there are.
+    const notes: Source[] = [];
+    const labels = new Map<string, Gap>();
+    const listed: QuestionGapInput[] = selectGaps(snapshot).flatMap((gap, i) => {
+      const competency = competencies.get(gap.competencyId);
+      if (!competency) return [];
+      const cited = gap.itemIds.flatMap((id) => items.get(id) ?? []);
+      // A competency with no evidence item is a source of its own, so its questions still cite what the model read.
+      const own = cited.length
+        ? cited.map((item) => ({
+            source: { id: item.id, kind: KIND[item.source.kind], text: item.excerpt },
+            evidence: `${item.strength}, ${item.provenance}`,
+          }))
+        : [
+            {
+              source: {
+                id: competencySourceId(gap.competencyId),
+                kind: 'job_description' as const,
+                text: `${competency.name}: ${competency.evidenceExpected}`,
+              },
+              evidence: 'the rubric, no evidence yet',
+            },
+          ];
+      for (const { source } of own) if (!sources.some((s) => s.id === source.id)) sources.push(source);
+      // What the gap's evidence does not show and what would change it are text an earlier model call wrote about
+      // the candidate's sources: they go in a source block too (untrusted, identifiers replaced), never in the
+      // prompt. A question may be aimed by them but cites the evidence: the schema refuses a citation of the notes.
+      const lines = [
+        ...new Set(cited.map((item) => `Limit: ${item.limit}`)),
+        ...changes.flatMap((c) =>
+          c.competencyId === gap.competencyId && c.text ? [`Would change this: ${c.text}`] : [],
+        ),
+      ];
+      const listedSources: QuestionGapInput['sources'][number][] = own.map(({ source, evidence }) => ({
+        id: source.id,
+        evidence,
+      }));
+      if (lines.length) {
+        const source = { id: `notes:${gap.competencyId}`, kind: 'document' as const, text: lines.join('\n') };
+        notes.push(source);
+        listedSources.push({ id: source.id, evidence: 'notes on this evidence, never cited', notes: true });
+      }
+      const label = `C${i + 1}`;
+      labels.set(label, { ...gap, itemIds: cited.map((item) => item.id) });
+      return [
+        {
+          id: label,
+          name: competency.name,
+          levelNeeded: gap.levelNeeded,
+          provenLevel: gap.provenLevel,
+          claimedLevel: gap.claimedLevel,
+          sources: listedSources,
+        },
+      ];
+    });
+
+    return {
+      snapshot,
+      request: suggestQuestionsRequest(job, listed, [...sources, ...notes]),
+      identifiers: await ports.identifiersOf(ctx, candidateId),
+      labels,
+      workspaceId: ctx.workspaceId,
+    };
+  }
 }

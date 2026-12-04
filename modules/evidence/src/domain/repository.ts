@@ -1,6 +1,9 @@
 // How much of a public GitHub repository is the candidate's (AIV-P1-026). Pure rules over numbers the reader measured:
 // a README's claims, repository ownership and admin rights never enter them.
+import type { UnusualContent } from '@credalent/ai';
+import { maskNotes } from './document.ts';
 import type { Strength } from './evidence.ts';
+import { SKILL_SIGNALS_VERSION } from './skill-signals/classify.ts';
 
 /** pending until read; `not_accessible` for a private or missing repository; `fork` when GitHub reports a fork. */
 export const REPOSITORY_READ_STATUSES = ['pending', 'read', 'not_accessible', 'fork'] as const;
@@ -8,9 +11,23 @@ export type RepositoryReadStatus = (typeof REPOSITORY_READ_STATUSES)[number];
 
 /**
  * Who the commits are matched to: the login and the emails the candidate supplied, lower case. Never derived from a
- * name, an email or the repository owner (AIV-P1-076): with no login supplied, only the emails match.
+ * name or an email (AIV-P1-076); the repository owner only for a read the CV's own GitHub profile led to (AIV-P1-180).
  */
 export type CommitIdentity = { login: string | null; emails: readonly string[] };
+
+/**
+ * The identity a read's commits are measured against. A repository found through the GitHub profile the CV links is
+ * that profile's own, so its owner's commits count as the candidate's (AIV-P1-180). The login stays unsupplied: the
+ * strength cap (`strengthCapOf`, `hasLogin` false) keeps such a read at Medium at most, as the CV is the candidate's
+ * own unverified statement.
+ */
+export const commitIdentityOf = (
+  read: { githubLogin: string | null; emails: readonly string[]; via: RepositoryVia | null },
+  owner: string | null,
+): CommitIdentity => ({
+  login: read.githubLogin ?? (read.via === 'cv_profile' && owner ? normaliseLogin(owner) : null),
+  emails: read.emails,
+});
 
 /** One commit on the default branch as the reader sees it. The message is read for trailers only, never stored. */
 export type Commit = { sha: string; authorLogin: string | null; authorEmail: string | null; message: string };
@@ -111,6 +128,29 @@ export const STRENGTH_CAP: Record<AuthorshipClass, Strength> = {
   minor: 'supporting',
 };
 
+/**
+ * A repository a GitHub profile on the CV led to whose strength only the missing login holds down (AIV-P1-187): read,
+ * clearly the candidate's by the commits, with no login supplied. Asking the candidate to confirm the login records
+ * it as the candidate's own claim: it never lifts the cap (owner decision, 4 Dec 2026; AGENTS.md 1.6).
+ */
+export const heldByLoginCap = (read: {
+  via: string | null;
+  githubLogin: string | null;
+  status: string;
+  authorship: Authorship | null;
+}): boolean =>
+  read.via === 'cv_profile' &&
+  read.githubLogin === null &&
+  read.status === 'read' &&
+  read.authorship !== null &&
+  classifyAuthorship(read.authorship) === 'clear';
+
+/** A login as the candidate typed it, lower-cased as GitHub treats it, or null when GitHub would refuse it. */
+export const confirmedLoginOf = (input: string): string | null => {
+  const login = input.trim().toLowerCase();
+  return isGitHubLogin(login) ? login : null;
+};
+
 /** The read's cap: with no GitHub login supplied, authorship is unclear, so never above Medium (AIV-P1-076). */
 export const strengthCapOf = (cls: AuthorshipClass, hasLogin: boolean): Strength =>
   hasLogin || cls !== 'clear' ? STRENGTH_CAP[cls] : 'medium';
@@ -132,6 +172,20 @@ export function authorshipExcerpt(a: Authorship): string {
 
 export const AUTHORSHIP_LIMIT =
   'Measured from the commit history of the default branch; does not show code quality or who reviewed the work.';
+
+/** How much of a test plan or spec file an excerpt keeps (AIV-P1-186). */
+export const TEST_FILE_EXCERPT_CHARS = 4000;
+export const TEST_FILE_LIMIT =
+  "An excerpt of one file in the candidate's repository: shows what it says, not that the tests run or pass.";
+
+/**
+ * A test plan's or spec file's excerpt (AIV-P1-186): text aimed at the AI cut out, so it is never quoted, then the
+ * first TEST_FILE_EXCERPT_CHARS characters; null when nothing is left.
+ */
+export function testFileExcerpt(text: string, notes: readonly UnusualContent[]): string | null {
+  const kept = [...maskNotes(text, notes).replaceAll('\0', '').trim()];
+  return kept.length ? kept.slice(0, TEST_FILE_EXCERPT_CHARS).join('').trimEnd() : null;
+}
 
 /** Presence of tests and CI from the repository's file list; file contents are never read. */
 export function detectTestsAndCi(paths: readonly string[]): { hasTests: boolean; hasCi: boolean } {
@@ -169,10 +223,17 @@ const STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Whether a repository source must be re-read before a decision pack rests on it (AIV-P1-072): never checked, checked
- * more than 30 days before `now`, or pushed to since it was checked.
+ * more than 30 days before `now`, pushed to since it was checked, or its signals found by an older classifier
+ * (AIV-P1-182).
  */
-export const isStale = (source: { checkedAt: Date | null }, now: Date, latestPushedAt: Date | null) =>
+export const isStale = (
+  source: { checkedAt: Date | null },
+  now: Date,
+  latestPushedAt: Date | null,
+  signalsVersion: number,
+) =>
   source.checkedAt === null ||
+  signalsVersion < SKILL_SIGNALS_VERSION ||
   now.getTime() - source.checkedAt.getTime() > STALE_AFTER_MS ||
   (latestPushedAt !== null && latestPushedAt > source.checkedAt);
 

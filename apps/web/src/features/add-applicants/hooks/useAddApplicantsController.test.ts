@@ -9,8 +9,8 @@ import { useAddApplicantsController } from './useAddApplicantsController.ts';
 const JOB = '0190d4a2-0000-7000-9000-000000001031';
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
-vi.mock('../services/addApplicants.ts', () => ({}));
-vi.mock('@/features/files', () => ({}));
+vi.mock('../services/addApplicants.ts', () => ({ addApplicants: vi.fn(), checkCvs: vi.fn() }));
+vi.mock('@/features/files', () => ({ uploadFile: vi.fn() }));
 
 const MB = 1024 * 1024;
 const pdf = (n: number, size = 1024) =>
@@ -31,16 +31,34 @@ const saved = (count: number, created = true) => ({
   applications: Array.from({ length: count }, (_, i) => ({ applicationId: `a${i}`, created })),
 });
 
+/** The check before adding (AIV-P1-102): every CV someone new, unless `known` names its person. */
+const checkOf = (known: Record<string, string> = {}) =>
+  vi.fn(async (input: { fileIds: string[] }) => ({
+    ok: true as const,
+    checks: input.fileIds.map((fileId) => ({
+      fileId,
+      key: known[fileId] ?? fileId,
+      known: fileId in known,
+      name: null,
+      onJob: false,
+      alsoIn: [],
+      submitted: null,
+    })),
+  }));
+
 function setup(
   addApplicants = vi.fn(async (input: { fileIds: string[] }) => saved(input.fileIds.length)),
   uploadFile = cleanUpload,
+  checkCvs = checkOf(),
 ) {
-  const { result } = renderHook(() => useAddApplicantsController(JOB, { addApplicants, uploadFile } as never));
+  const services = { addApplicants, uploadFile, checkCvs } as never;
+  const { result } = renderHook(() => useAddApplicantsController(JOB, services));
   act(() => result.current.onOpenChange(true));
-  return { result, addApplicants, uploadFile };
+  return { result, addApplicants, uploadFile, checkCvs };
 }
 const pick = async (result: ReturnType<typeof setup>['result'], files: File[]) => {
   await act(async () => result.current.onSelectCvs(files));
+  await waitFor(() => expect(result.current.checking).toBe(false));
 };
 const lines = (result: ReturnType<typeof setup>['result']) =>
   result.current.rows.map((r) => [r.name, r.added ?? (r.upload.phase === 'error' ? r.upload.message : r.upload.phase)]);
@@ -131,6 +149,24 @@ describe('Scenario Outline: Several files at once, each validated', () => {
     expect([slow.mock.calls.length, most]).toEqual([10, 3]);
   });
 
+  // AIV-P1-111: one file fails and the others carry on.
+  it('48 CVs, one refused: 47 ready of 48, 1 counted as failed; Remove drops only that row', async () => {
+    const { result, addApplicants } = setup();
+    act(() => result.current.onSourceChange('email'));
+    act(() => result.current.onConfirmedChange(true));
+    const files = Array.from({ length: 48 }, (_, i) => pdf(i, i === 7 ? 12 * MB : 1024));
+    await pick(result, files);
+    expect([result.current.readyCount, result.current.unsavedCount, result.current.failedCount]).toEqual([47, 48, 1]);
+    expect(result.current.canSubmit).toBe(true);
+    act(() => result.current.onRemove(result.current.rows[7]?.key ?? ''));
+    expect(result.current.rows.map((r) => r.name)).toEqual(files.filter((_, i) => i !== 7).map((f) => f.name));
+    expect([result.current.readyCount, result.current.unsavedCount, result.current.failedCount]).toEqual([47, 47, 0]);
+    await act(async () => result.current.onSubmit());
+    expect(addApplicants.mock.calls[0]?.[0].fileIds).toHaveLength(47);
+    // Every row added: nothing waits, so the status line has nothing to count.
+    expect(result.current.unsavedCount).toBe(0);
+  });
+
   it('CVs already clean can be saved while another is still being checked', async () => {
     const uploads = vi.fn(async (_p: 'cv', file: File, set: (u: DirectUpload) => void) => {
       set(file.name.endsWith('-2.pdf') ? { phase: 'checking' } : { phase: 'done', fileId: idOf(file.name) });
@@ -160,6 +196,7 @@ describe('Scenario: Source and consent are asked once', () => {
       rightToProcessConfirmed: true,
       source: 'referral',
       fileIds: [idOf('cv-sample-1.pdf')],
+      batchId: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
     await pick(result, [pdf(2)]);
     expect([result.current.confirmed, result.current.canSubmit]).toEqual([true, true]);
@@ -239,4 +276,78 @@ it('Scenario: An old error does not return: closing the dialog drops running upl
   act(() => result.current.onOpenChange(false));
   await act(async () => gate.resolve());
   expect([result.current.rows, result.current.failure]).toEqual([[], null]);
+});
+
+// AIV-P1-102: the check before adding, faked; the real one is in tests/integration/src/check-batch.test.ts.
+describe('Scenario: Nothing is added until I confirm', () => {
+  // SAFETY: mutation check: removed `unchecked.length === 0 &&` from canSubmit -> this test failed (the add button was enabled before the check answered)
+  it('a CV cannot be added until its check has answered', async () => {
+    const gate = Promise.withResolvers<void>();
+    const check = checkOf();
+    const slowCheck = vi.fn(async (input: { fileIds: string[] }) => {
+      await gate.promise;
+      return check(input);
+    });
+    const { result } = setup(undefined, undefined, slowCheck as never);
+    act(() => result.current.onSourceChange('email'));
+    act(() => result.current.onConfirmedChange(true));
+    await act(async () => result.current.onSelectCvs([pdf(1)]));
+    expect([result.current.readyCount, result.current.checking, result.current.canSubmit]).toEqual([1, true, false]);
+    await act(async () => gate.resolve());
+    await waitFor(() => expect(result.current.canSubmit).toBe(true));
+  });
+
+  it('two CVs of one person are one person after merging one duplicate', async () => {
+    const SNEHA = 'person-sneha';
+    const { result } = setup(
+      undefined,
+      undefined,
+      checkOf({ [idOf('cv-sample-1.pdf')]: SNEHA, [idOf('cv-sample-2.pdf')]: SNEHA }),
+    );
+    await pick(result, [pdf(1), pdf(2), pdf(3)]);
+    const { files, people, merged, repeats } = result.current.check;
+    expect([files, people, merged, [...repeats]]).toEqual([3, 2, 1, [result.current.rows[1]?.key]]);
+  });
+
+  it('a refused check is shown, not retried by itself, and nothing can be added', async () => {
+    const refused = vi.fn(async () => ({ ok: false as const, error: 'notAccepted' as const }));
+    const { result } = setup(undefined, undefined, refused as never);
+    act(() => result.current.onSourceChange('email'));
+    act(() => result.current.onConfirmedChange(true));
+    await act(async () => result.current.onSelectCvs([pdf(1)]));
+    await waitFor(() => expect(result.current.checkError).toBe('notAccepted'));
+    expect([refused.mock.calls.length, result.current.canSubmit]).toEqual([1, false]);
+  });
+});
+
+// SAFETY: mutation check: set only `failure` in the check's catch (no checkError) -> this test failed (checking stayed true)
+it('a check that throws is shown once and not retried on the next render', async () => {
+  const thrown = vi.fn(async () => Promise.reject(new TypeError('Failed to fetch')));
+  const { result } = setup(undefined, undefined, thrown as never);
+  await act(async () => result.current.onSelectCvs([pdf(1)]));
+  await waitFor(() => expect(result.current.failure).toBe('saveFailed'));
+  act(() => result.current.onSourceChange('email'));
+  act(() => result.current.onConfirmedChange(true));
+  expect([thrown.mock.calls.length, result.current.checking, result.current.canSubmit]).toEqual([1, false, false]);
+});
+
+describe('Scenario: Confirming twice adds once', () => {
+  it('the same CVs keep their save key after a failed save; other CVs get a new one', async () => {
+    const add = vi
+      .fn<(input: { fileIds: string[]; batchId: string }) => Promise<ReturnType<typeof saved>>>()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(saved(2));
+    const { result } = setup(add as never);
+    act(() => result.current.onSourceChange('email'));
+    act(() => result.current.onConfirmedChange(true));
+    await pick(result, [pdf(1)]);
+    await act(async () => result.current.onSubmit());
+    await act(async () => result.current.onSubmit());
+    await pick(result, [pdf(2)]);
+    await act(async () => result.current.onSubmit());
+    const [first, second, third] = add.mock.calls.map(([input]) => input.batchId);
+    expect(first).toBe(second);
+    expect(third).not.toBe(first);
+  });
 });

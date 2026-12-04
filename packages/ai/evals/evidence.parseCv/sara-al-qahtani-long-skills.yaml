@@ -35,8 +35,8 @@ expected:
       },
   }
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: 958fa82d7b54
+  promptVersion: evidence.parseCv@7
+  promptHash: 541d298ad35a
   output:
     contact:
       emails:
@@ -45,24 +45,38 @@ recorded:
         - +971 50 000 0001
     workHistory:
       - role: Senior AI Engineer, A BNPL fintech
-        dates: Jun 2020 - Aug 2023
+        dates:
+          text: Jun 2020 - Aug 2023
+          citations:
+            - sourceId: S1
+              quote: |-
+                Senior AI Engineer, A BNPL fintech
+                Jun 2020 - Aug 2023
+              start: 197
+              end: 251
+          claim: true
         citations:
           - sourceId: S1
-            quote: |-
-              Senior AI Engineer, A BNPL fintech
-              Jun 2020 - Aug 2023
+            quote: Senior AI Engineer, A BNPL fintech
             start: 197
-            end: 251
+            end: 231
         claim: true
       - role: AI Engineer, A grocery delivery app
-        dates: Mar 2018 - May 2020
+        dates:
+          text: Mar 2018 - May 2020
+          citations:
+            - sourceId: S1
+              quote: |-
+                AI Engineer, A grocery delivery app
+                Mar 2018 - May 2020
+              start: 343
+              end: 398
+          claim: true
         citations:
           - sourceId: S1
-            quote: |-
-              AI Engineer, A grocery delivery app
-              Mar 2018 - May 2020
+            quote: AI Engineer, A grocery delivery app
             start: 343
-            end: 398
+            end: 378
         claim: true
     skills:
       - skill: Python

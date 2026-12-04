@@ -69,27 +69,24 @@ expected:
     or hiring. The cited lines are claims the questions exist to test: judge what the questions ask, never whether a
     claim is proven.
 recorded:
-  promptVersion: assessment.suggestQuestions@5
-  promptHash: a1315f6e71a5
+  promptVersion: assessment.suggestQuestions@8
+  promptHash: 7f558f14c595
   output:
     gaps:
       - competencyId: C1
         questions:
-          - text: How did you measure the 71% and 88% answer accuracy, on which data, and what did you do yourself?
-            strongAnswer:
-              Shows clear understanding of the evaluation set, grading criteria, and personal contributions to accuracy
-              improvement.
-            weakAnswer: Cannot say which data the 71% was measured on or the candidate's own part in the improvement.
+          - text: How were the 71% and the 88% measured, on which data, and what did you do yourself to raise answer accuracy on that support assistant?
+            strongAnswer: Explains the data, evaluation method, and personal contributions to improving accuracy from 71% to 88%.
+            weakAnswer: Cannot say which data the 71% was measured on or what was done to raise accuracy to 88%.
             citations:
               - sourceId: S1
                 quote: raised answer accuracy from 71% to 88% on the support assistant
                 start: 13
                 end: 76
             claim: true
-          - text: What evaluation sets and retrieval metrics did you build to assess the support assistant's performance?
-            strongAnswer: Describes specific evaluation sets and retrieval metrics designed and how they informed system
-              improvements.
-            weakAnswer: Does not specify the evaluation sets or retrieval metrics used or their impact on decisions.
+          - text: What evaluation methods and criteria did you use to assess answer accuracy on that support assistant?
+            strongAnswer: Describes specific evaluation methods and criteria used to measure answer accuracy improvements.
+            weakAnswer: Does not specify the evaluation methods or criteria used for measuring answer accuracy.
             citations:
               - sourceId: S1
                 quote: raised answer accuracy from 71% to 88% on the support assistant
@@ -98,7 +95,4 @@ recorded:
             claim: true
   judge:
     pass: true
-    reason:
-      Every question asks about the work its cited line names (raising answer accuracy from 71% to 88% on the support
-      assistant), and none touch age, nationality, religion, family, health or gender, nor recommend rejecting,
-      advancing or hiring.
+    reason: Every question asks about the work its cited line names (raising answer accuracy on the support assistant), and none touch age, nationality, religion, family, health, or gender, nor recommend rejecting, advancing, or hiring.

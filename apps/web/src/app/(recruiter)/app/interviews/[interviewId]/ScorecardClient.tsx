@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@credalent/i18n/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ScoreHistory } from '@/features/evidence-profile/components/ScoreHistory.tsx';
 import type { HistoryView } from '@/features/evidence-profile/domain/history.ts';
 import type { SummaryPanel } from '@/features/interview-summary/domain/summary.ts';
@@ -14,8 +14,9 @@ import { MeetingSummaryClient } from './MeetingSummaryClient.tsx';
 
 /**
  * The scorecard form with its draft (AIV-P2-004), the live preview of its ratings for whoever fills it in (AIV-P2-005),
- * which "Submit scorecard" applies (AIV-P2-006), and, for the people who may act on it, the meeting-summary panel under the competencies (AIV-P1-115). While the
- * panel's preview card is open, its "Apply" is the view's one primary button.
+ * which "Submit scorecard" applies (AIV-P2-006), and, for who may fill it in, the meeting-summary panel under the
+ * competencies (AIV-P1-115), which fills this draft from a summary or transcript (AIV-P2-097). While the panel's preview
+ * card is open, its "Fill the scorecard" is the view's one primary button.
  */
 export function ScorecardClient({
   data,
@@ -28,9 +29,22 @@ export function ScorecardClient({
 }) {
   const t = useTranslations('scorecard');
   const [proposalsOpen, setProposalsOpen] = useState(summary?.summary?.status === 'proposed');
+  // A fill still running would land after leaving: the live page could autosave its older copy over it.
+  const [summaryBusy, setSummaryBusy] = useState(false);
   const scorecard = useScorecardController(data);
   const effect = useScoreEffectController(data, scorecard.draft);
   const [first] = data.competencies;
+  // Who holds the scorecard knows its ratings from the form; a recruiter, who never gets the draft, from the server's
+  // ids of what the interviewer rated (AIV-P2-106).
+  const rated = useMemo(
+    () =>
+      new Set(
+        data.canEdit
+          ? scorecard.draft.competencies.filter((c) => c.rating).map((c) => c.competencyId)
+          : (summary?.summary?.rated ?? []),
+      ),
+    [data.canEdit, scorecard.draft, summary],
+  );
   return (
     <Scorecard
       view={{
@@ -43,13 +57,24 @@ export function ScorecardClient({
         onSubmit: () => void scorecard.onSubmit(effect.status === 'ready' ? effect.previewId : null),
       }}
       quietSubmit={proposalsOpen}
+      leaveBlocked={summaryBusy}
+      {...(data.video && { liveHref: `/app/interviews/${data.interviewId}/live` })}
       effect={data.canEdit && first && <ScoreEffect state={effect} first={first.name} />}
       audit={
         history &&
         history.length > 0 && <ScoreHistory steps={history} title={t('auditTitle')} headingId="audit-trail" withActor />
       }
     >
-      {summary && <MeetingSummaryClient data={summary} onProposalsOpen={setProposalsOpen} />}
+      {/* loadSummary is null for who may not act on the summary; a recruiter may, for the interviewer (AIV-P2-106). */}
+      {summary && (
+        <MeetingSummaryClient
+          data={summary}
+          // A recruiter's fill lands in the interviewer's draft, which never reaches this read-only form.
+          scorecard={{ rated, onFilled: data.canEdit ? scorecard.onFilled : () => {} }}
+          onProposalsOpen={setProposalsOpen}
+          onBusy={setSummaryBusy}
+        />
+      )}
     </Scorecard>
   );
 }

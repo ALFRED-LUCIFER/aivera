@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { acceptView } from './accept.ts';
-import { jobsCell, parseInviteForm, parseManageForm, possessive } from './members.ts';
+import { jobsCell, parseInviteForm, parseManageForm, possessive, statusKey } from './members.ts';
 
 const JOB = '0190d4a2-0000-7000-9000-000000001031';
 const CLIENT = '0190d4a2-0000-7000-9000-000000002031';
@@ -68,8 +68,22 @@ describe('parseManageForm', () => {
       jobIds: [],
       clientIds: [],
     });
+    expect(parseManageForm(form({ intent: 'reissue', invitationId: JOB }))).toEqual({
+      intent: 'reissue',
+      invitationId: JOB,
+    });
+    expect(parseManageForm(form({ intent: 'reissue', invitationId: 'x' }))).toBeNull();
     expect(parseManageForm(form({ intent: 'revoke', invitationId: 'x' }))).toBeNull();
     expect(parseManageForm(form({ intent: 'delete', userId: JOB }))).toBeNull();
+  });
+});
+
+describe('the Status column (AIV-P1-205)', () => {
+  it('reads "Link copied, not emailed" for an open invitation sent by link only', () => {
+    expect(statusKey({ status: 'invited', channel: 'link' })).toBe('linked');
+    expect(statusKey({ status: 'invited', channel: 'email' })).toBe('invited');
+    expect(statusKey({ status: 'expired', channel: 'link' })).toBe('expired');
+    expect(statusKey({ status: 'active', channel: null })).toBe('active');
   });
 });
 

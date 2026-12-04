@@ -2,7 +2,8 @@
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Button, Card, EvidenceHighlight } from '@credalent/ui';
-import type { QuestionsView } from '../domain/questions.ts';
+import { AiFeedback, questionSubjectId, type FeedbackTarget, type FeedbackView } from '@/features/ai-feedback';
+import type { GuideProbe, QuestionsView } from '../domain/questions.ts';
 
 // AIV-P1-113: "Needs live verification" of the Candidate artboard (docs/01-design/artboards/Candidate.dc.html): a
 // card with the heading and, under it, what to test live with this candidate.
@@ -17,6 +18,8 @@ import type { QuestionsView } from '../domain/questions.ts';
 // - states the artboard does not draw: asking ("Suggesting interview questions…"), "Waiting for tomorrow's AI
 //   allowance", "Questions could not be suggested. You can write your own.", "Evidence changed since these questions
 //   were suggested." with "Suggest again", and "No open gaps. Nothing here needs live verification.";
+// - a gap whose every question was dropped (its quote was not in its source, AIV-P1-158) keeps its row and says "No
+//   question could be suggested for this competency. You can write your own.";
 // - a line saying the questions are suggestions for a person and change no score, stage or rank (AGENTS.md 1.5);
 // - no "See interviews" button: the interviews page is AIV-P2-007 (#121), and a link to nothing is not shipped;
 // - the card is full width under "Competency by competency", not in a right column: that column's other cards,
@@ -26,7 +29,9 @@ import type { QuestionsView } from '../domain/questions.ts';
 //   claim is never highlighted, whatever its strength (AGENTS.md 1.6, as the evidence cards above, AIV-P1-045);
 // - a source is named as text ("CV, page 1"), not a link: the evidence card above links it;
 // - the questions are ink, not the artboard's muted grey: they are what the recruiter reads to act; the notes are muted;
-// - the padding is the shared Card's 16 px, not 20 px: @credalent/ui has no other.
+// - the padding is the shared Card's 16 px, not 20 px: @credalent/ui has no other;
+// - "Helpful", "Not helpful" and "Correct…" under each question (AiFeedback, AIV-P1-126), for members other than
+//   interviewers, which the artboard does not draw: awaiting the owner's or designer's approval.
 
 export type SuggestedQuestionsProps = {
   view: QuestionsView;
@@ -34,9 +39,20 @@ export type SuggestedQuestionsProps = {
   problem: 'waiting' | 'failed' | null;
   pending: boolean;
   onSuggest: () => void;
+  /** Feedback on each question (AIV-P1-126); absent for a member who may not give it. */
+  feedback?: ((target: FeedbackTarget) => FeedbackView) | undefined;
+  /** The interview guide's probes for evidence the candidate could not share (AIV-P2-003). */
+  probes?: readonly GuideProbe[];
 };
 
-export function SuggestedQuestions({ view, problem, pending, onSuggest }: SuggestedQuestionsProps) {
+export function SuggestedQuestions({
+  view,
+  problem,
+  pending,
+  onSuggest,
+  feedback,
+  probes = [],
+}: SuggestedQuestionsProps) {
   const t = useTranslations('suggestedQuestions');
   const tProfile = useTranslations('candidateProfile');
   const gaps = view.status === 'suggested' ? view.gaps : [];
@@ -47,6 +63,14 @@ export function SuggestedQuestions({ view, problem, pending, onSuggest }: Sugges
         <h2 id="questions" tabIndex={-1} className="scroll-mt-6 font-display text-section text-text">
           {t('title')}
         </h2>
+        {probes.length > 0 && <p className="text-meta font-semibold text-text">{t('probes')}</p>}
+        {probes.length > 0 && (
+          <ul aria-label={t('probes')} className="flex max-w-[72ch] flex-col gap-1 text-body text-text">
+            {probes.map((probe) => (
+              <li key={probe.competencyId}>{t('probeLine', { name: probe.name, text: probe.text })}</li>
+            ))}
+          </ul>
+        )}
         {view.status === 'no_gaps' ? (
           <p className="text-body text-text-2">{t('noGaps')}</p>
         ) : (
@@ -62,39 +86,51 @@ export function SuggestedQuestions({ view, problem, pending, onSuggest }: Sugges
                 <h3 id={`questions-${gap.competencyId}`} className="text-card text-text">
                   {gap.name}
                 </h3>
-                <ol className="flex max-w-[72ch] list-decimal flex-col gap-3.5 ps-4.5 text-body text-text">
-                  {gap.questions.map((question, i) => (
-                    // The model may repeat a question, and questions are never reordered.
-                    <li key={`${i}:${question.text}`} className="flex flex-col gap-1">
-                      <span>{question.text}</span>
-                      {question.citations.map((cited) => (
-                        <span key={cited.key} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                          {/* SAFETY: only inspected work is highlighted; a claim's words stay plain (AGENTS.md 1.6). */}
-                          {cited.highlighted ? (
-                            <span>
-                              <EvidenceHighlight
-                                text={cited.quote}
-                                citations={[{ start: 0, end: cited.quote.length, sourceId: cited.key }]}
-                                markLabel={tProfile('markLabel')}
-                              />
+                {gap.questions.length === 0 ? (
+                  <p className="text-body text-text-2">{t('noneForGap')}</p>
+                ) : (
+                  <ol className="flex max-w-[72ch] list-decimal flex-col gap-3.5 ps-4.5 text-body text-text">
+                    {gap.questions.map((question, i) => (
+                      // The model may repeat a question, and questions are never reordered.
+                      <li key={`${i}:${question.text}`} className="flex flex-col gap-1">
+                        <span>{question.text}</span>
+                        {question.citations.map((cited) => (
+                          <span key={cited.key} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                            {/* SAFETY: only inspected work is highlighted; a claim's words stay plain (AGENTS.md 1.6). */}
+                            {cited.highlighted ? (
+                              <span>
+                                <EvidenceHighlight
+                                  text={cited.quote}
+                                  citations={[{ start: 0, end: cited.quote.length, sourceId: cited.key }]}
+                                  markLabel={tProfile('markLabel')}
+                                />
+                              </span>
+                            ) : (
+                              <q>{cited.quote}</q>
+                            )}
+                            <span className="font-mono text-meta text-text-2">
+                              {tProfile('source', { label: cited.label ?? t('rubric') })}
                             </span>
-                          ) : (
-                            <q>{cited.quote}</q>
-                          )}
-                          <span className="font-mono text-meta text-text-2">
-                            {tProfile('source', { label: cited.label ?? t('rubric') })}
                           </span>
+                        ))}
+                        <span className="text-meta text-text-2">
+                          <strong className="font-semibold text-text">{t('strong')}</strong> {question.strongAnswer}
                         </span>
-                      ))}
-                      <span className="text-meta text-text-2">
-                        <strong className="font-semibold text-text">{t('strong')}</strong> {question.strongAnswer}
-                      </span>
-                      <span className="text-meta text-text-2">
-                        <strong className="font-semibold text-text">{t('weak')}</strong> {question.weakAnswer}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
+                        <span className="text-meta text-text-2">
+                          <strong className="font-semibold text-text">{t('weak')}</strong> {question.weakAnswer}
+                        </span>
+                        {feedback && view.status === 'suggested' && (
+                          <AiFeedback
+                            view={feedback({
+                              subjectKind: 'suggested_question',
+                              subjectId: questionSubjectId(view.resultId, gap.competencyId, i),
+                            })}
+                          />
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </section>
             ))}
             {stale && <p className="text-body text-text">{t('stale')}</p>}

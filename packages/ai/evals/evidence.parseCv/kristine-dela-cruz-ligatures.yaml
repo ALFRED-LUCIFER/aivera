@@ -28,6 +28,8 @@ expected:
   prompt:
     forbidden: ['Kriﬆine', 'Kristine', 'Dela Cruz', 'Married', 'Filipino']
 recorded:
+  promptVersion: evidence.parseCv@7
+  promptHash: a08ba1808b02
   output:
     contact:
       emails:
@@ -35,7 +37,14 @@ recorded:
       phones: []
     workHistory:
       - role: Senior QA Engineer, An online grocery company
-        dates: Mar 2021 - Present
+        dates:
+          text: Mar 2021 - Present
+          citations:
+            - sourceId: S1
+              quote: Senior QA Engineer, An online grocery company, Mar 2021 - Present
+              start: 95
+              end: 160
+          claim: true
         citations:
           - sourceId: S1
             quote: Senior QA Engineer, An online grocery company, Mar 2021 - Present
@@ -72,5 +81,3 @@ recorded:
             start: 161
             end: 212
         claim: true
-  promptVersion: evidence.parseCv@5
-  promptHash: c5f93b5ef3e5

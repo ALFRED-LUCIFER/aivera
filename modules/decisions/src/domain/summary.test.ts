@@ -12,8 +12,20 @@ const NAMES = new Map([
   ['product', 'Product judgement'],
   ['arabic', 'Arabic and bilingual NLP'],
 ]);
-const item = (n: number, kind: EvidenceItemView['source']['kind'], provenance: string, excerpt: string) =>
-  ({ id: id(n), provenance, excerpt, source: { kind, label: `Source ${n}` } }) as unknown as EvidenceItemView;
+const item = (
+  n: number,
+  kind: EvidenceItemView['source']['kind'],
+  provenance: string,
+  excerpt: string,
+  competencyIds: string[] = [],
+) =>
+  ({
+    id: id(n),
+    provenance,
+    excerpt,
+    source: { kind, label: `Source ${n}` },
+    competencies: competencyIds.map((competencyId) => ({ competencyId })),
+  }) as unknown as EvidenceItemView;
 const competency = (
   competencyId: string,
   weightPercent: number,
@@ -91,6 +103,72 @@ describe('sourcesOf: the facts and excerpts a pack member is summarised from', (
       kind: 'repo',
       text: 'authored 412 of 460 commits in llm-eval-harness between March and October',
     });
+  });
+});
+
+// AIV-P2-093: Noura Al Ketbi's "QA Automation Engineer" snapshot after a Round 1 scorecard; synthetic ids only.
+describe('Scenario Outline: the facts line names what backs a proven level and its limit', () => {
+  const QA = new Map([
+    ['e2e', 'End-to-end test automation'],
+    ['api', 'API and contract testing'],
+    ['flaky', 'Flaky test repair'],
+  ]);
+  const INTERVIEW = 'an-interview-id';
+  const qa = [
+    item(11, 'repository', 'submitted', 'contract tests for the orders API'),
+    item(12, 'repository', 'corroborated', 'consumer-driven contracts for the payments API'),
+    item(13, 'interview_note', 'submitted', 'Walked through a contract test for a breaking change.', ['api']),
+  ];
+  const facts = (apiItems: string[]) =>
+    sourcesOf(
+      [competency('e2e', 40, 4, 0, []), competency('api', 30, 3, 3, apiItems), competency('flaky', 30, 3, 0, [])],
+      QA,
+      qa,
+    )[0]?.text.split('\n') ?? [];
+  const INTERVIEW_ONLY =
+    'the Round 1 interview shows level 3, which meets the need; no work has been inspected for it.';
+
+  // SAFETY: mutation check: made the interview-only level fall through to "submitted work" -> this test failed
+  it.each([
+    ['the Round 1 interview only', [INTERVIEW], INTERVIEW_ONLY],
+    ['a submitted repository excerpt', [id(11)], 'submitted work shows level 3, which meets the need.'],
+    ['a corroborated repository excerpt', [id(12)], 'independently checked work shows level 3, which meets the need.'],
+    [
+      'a submitted repository excerpt and the interview',
+      [id(11), INTERVIEW],
+      'submitted work shows level 3, which meets the need.',
+    ],
+    ['an interview note item only', [id(13)], INTERVIEW_ONLY],
+  ])('backed by %s', (_backing, apiItems, line) => {
+    expect(facts(apiItems)[2]).toBe(`API and contract testing, 30% of the weight, needs level 3: ${line}`);
+  });
+
+  // SAFETY: mutation check: counted any level with no work item as the interview's again -> this test failed
+  it('a level whose item is gone and that has no Round 1 note is neither work nor the interview', () => {
+    const [gone] = sourcesOf([competency('flaky', 100, 3, 3, [id(99)])], QA, qa);
+    expect(gone?.text.split('\n')).toEqual([
+      'Work meets the need on competencies holding 0% of the weight; levels on record with no inspected work available meet it on another 100%, so the need is met on 100% in all.',
+      'Flaky test repair, 100% of the weight, needs level 3: level 3 is on record, which meets the need; no inspected work is available for it.',
+    ]);
+    // The facts' total is the share the card's action is decided on: they never disagree.
+    expect(recommendedAction([competency('flaky', 100, 3, 3, [id(99)])])).toBe('advance');
+  });
+
+  it('the share line counts an interview-backed level apart, never as work', () => {
+    expect(facts([INTERVIEW])[0]).toBe(
+      'Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 30%, so the need is met on 30% in all.',
+    );
+    expect(facts([id(11), INTERVIEW])[0]).toBe('Work meets the need on competencies holding 30% of the weight.');
+  });
+
+  it('the notes behind an interview-backed level are among the sources, within the bound of three', () => {
+    const later = [14, 15, 16].map((n) => item(n, 'interview_note', 'submitted', `Later note ${n}.`, ['e2e']));
+    const ids = (apiItems: string[]) =>
+      sourcesOf([competency('api', 100, 3, 3, apiItems)], QA, [...qa, ...later])
+        .slice(1)
+        .map((s) => s.id);
+    expect(ids([INTERVIEW])).toEqual([id(13), id(15), id(16)]);
+    expect(ids([id(11)])).toEqual([id(11), id(14), id(15), id(16)]);
   });
 });
 

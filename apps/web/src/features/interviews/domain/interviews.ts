@@ -1,4 +1,4 @@
-import type { InterviewStatus, Round } from '@credalent/interviews';
+import type { GuideStatus, InterviewStatus, MeetingTool } from '@credalent/interviews';
 import type { InterviewerOption } from './schedule.ts';
 
 /** One row of the Interviews list (AIV-P2-002): names for people to read, joined on the server from opaque ids. */
@@ -7,7 +7,9 @@ export type InterviewRow = {
   /** Null: the person has no name yet. */
   candidate: string | null;
   job: string;
-  round: Round;
+  round: number;
+  /** The plan's name for the round (AIV-P2-095); null reads "Round N". */
+  roundName: string | null;
   /** Their title in the workspace, else their name; null for the signed-in member, shown as "You". */
   interviewer: string | null;
   /** The interviewer's opaque user id, which the Schedule dialog starts from (AIV-P2-007). */
@@ -20,6 +22,23 @@ export type InterviewRow = {
   /** Whole calendar days since the interview, while its scorecard is due. */
   dueDays: number | null;
   competencies: string[];
+  /**
+   * The round after a completed one on the job's plan, which a member who plans interviews may plan (AIV-P2-096): its
+   * number and name (null: "Round N"). Null when the plan has no further round, one is already planned, or the
+   * member cannot plan interviews.
+   */
+  nextRound: { round: number; name: string | null } | null;
+  /** The interview guide's status (AIV-P2-003): null before the worker stored one; read for ongoing rows only. */
+  guide: GuideStatus | null;
+  /**
+   * The call's meeting link (AIV-P1-197): for admins, recruiters and the interviewer; null for anyone else, who reads
+   * only which tool is saved (`meetingTool`), and with none.
+   */
+  meetingUrl: string | null;
+  meetingTool: MeetingTool | null;
+  /** The application and job the interview is of: whether its next round is planned, and on which plan. */
+  applicationId: string;
+  jobId: string;
 };
 
 export const VIEWS = ['ongoing', 'completed'] as const;
@@ -29,12 +48,42 @@ export const parseView = (value: unknown): InterviewView => (value === 'complete
 /** "Start interview": the controller hook builds it and the list only renders it. */
 export type StartView = { pending: boolean; onStart: (interviewId: string) => void };
 
+/** What "Plan the next round" did, as the list says it (AIV-P2-096). */
+export type PlanNextOutcome =
+  'planned' | 'next_round_planned' | 'round_not_in_plan' | 'rubric_not_approved' | 'refused';
+
+/** "Plan the next round" (AIV-P2-096): the controller hook builds it and the list only renders it. */
+export type PlanNextView = {
+  pending: boolean;
+  /** The last one's outcome; null before any. */
+  outcome: PlanNextOutcome | null;
+  onPlan: (interviewId: string) => void;
+};
+
+/**
+ * Each completed row's next round on its job's plan (`plans`, round names by job), unless the same application has an
+ * interview in that round or a later one among `rows` (ongoing and completed: a cancelled one plans nothing).
+ */
+export function withNextRounds(completed: InterviewRow[], rows: InterviewRow[], plans: Map<string, (string | null)[]>) {
+  return completed.map((row) => {
+    const plan = plans.get(row.jobId);
+    const planned = rows.some((r) => r.applicationId === row.applicationId && r.round > row.round);
+    const next = row.round + 1;
+    return {
+      ...row,
+      nextRound: plan && next <= plan.length && !planned ? { round: next, name: plan[next - 1] ?? null } : null,
+    };
+  });
+}
+
 export type InterviewsData = Record<InterviewView, InterviewRow[]> & {
   /** How many people and jobs the completed interviews cover, for the summary line. */
   people: number;
   jobs: number;
   /** Who may be chosen as interviewer, for admins and recruiters; null for members who cannot schedule (AIV-P2-007). */
   interviewers: InterviewerOption[] | null;
+  /** Email can be sent here (OUTBOUND, AIV-P1-165), so a saved time offers the candidate's invitation (AIV-P2-090). */
+  canInvite: boolean;
 };
 
 /** The scorecard page of one interview (AIV-P2-004). */
@@ -45,7 +94,9 @@ export type RowAction =
   /** No time yet: admins and recruiters schedule it (AIV-P2-007). */
   | { kind: 'schedule' }
   | { kind: 'scorecardDue'; days: number; href: string }
-  // shortcut: "Guide ready" needs the interview guide, which does not exist yet; AIV-P2-003 adds it and that state here.
+  /** A scheduled interview's guide (AIV-P2-003): ready (questions, or "No open gaps"), could not be generated, or none yet. */
+  | { kind: 'guideReady'; href: string }
+  | { kind: 'guideFailed'; href: string }
   | { kind: 'noGuide' }
   | null;
 
@@ -54,13 +105,16 @@ export type RowAction =
  * those who may), the scorecard once the interview has started or its time has passed, nothing once completed.
  */
 export function rowAction(
-  { id, status, dueDays }: Pick<InterviewRow, 'id' | 'status' | 'dueDays'>,
+  { id, status, dueDays, guide }: Pick<InterviewRow, 'id' | 'status' | 'dueDays'> & { guide?: InterviewRow['guide'] },
   canSchedule = false,
 ): RowAction {
   if (status === 'to_schedule') return canSchedule ? { kind: 'schedule' } : null;
   if (status === 'in_progress') return { kind: 'openScorecard', href: scorecardHref(id) };
   // A scheduled interview whose time has passed reads as due, so this is how its scorecard is reached.
   if (status === 'scorecard_due') return { kind: 'scorecardDue', days: dueDays ?? 0, href: scorecardHref(id) };
+  // "Guide ready" opens the guide on the scorecard page; claimed only once one is stored (AGENTS.md 1.6).
+  if (status === 'scheduled' && guide === 'failed') return { kind: 'guideFailed', href: scorecardHref(id) };
+  if (status === 'scheduled' && guide) return { kind: 'guideReady', href: scorecardHref(id) };
   if (status === 'scheduled') return { kind: 'noGuide' };
   return null;
 }

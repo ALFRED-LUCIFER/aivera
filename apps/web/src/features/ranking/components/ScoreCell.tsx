@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@credalent/i18n/react';
-import { ScoreWithUncertainty, ValueBasis } from '@credalent/ui';
+import { Button, ScoreWithUncertainty, ValueBasis } from '@credalent/ui';
 import { CvStatusLine } from '@/features/evidence-profile';
 import type { CvRetryView } from '@/features/evidence-profile/domain/cvStatus.ts';
 import { labelName, type CandidateRow } from '../domain/ranking.ts';
@@ -31,8 +31,10 @@ export function ScoreCell({ row, retry }: { row: CandidateRow; retry?: CvRetryVi
         <NotYet />
       </span>
     );
+  const target = row.reassess;
+  const problem = target && retry?.problemFor(target);
   return (
-    <span className="block min-w-44">
+    <span className="flex min-w-44 flex-col gap-2">
       <ScoreWithUncertainty
         compact
         backed={row.score.backedScore}
@@ -43,6 +45,23 @@ export function ScoreCell({ row, retry }: { row: CandidateRow; retry?: CvRetryVi
         scaleLabel={(score) => t('score.ofHundred', { score })}
         unavailableLabel={t('score.unavailable')}
       />
+      {/* Re-runs the evidence mapping while the job runs; the score changes only if the new mapping moves it. */}
+      {target && retry && (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <Button
+            size="compact"
+            disabled={retry.pending}
+            aria-label={t('ranking.reassessFor', {
+              name: labelName(row, t('ranking.unnamed'), t('ranking.nameNotRead')),
+            })}
+            onClick={() => retry.onRetry(target)}
+          >
+            {t('ranking.reassess')}
+          </Button>
+          {problem && <output className="text-meta text-text-2">{t(`ranking.reassessProblem.${problem}`)}</output>}
+          {retry.queuedFor(target) && <output className="text-meta text-text-2">{t('ranking.reassessQueued')}</output>}
+        </span>
+      )}
     </span>
   );
 }

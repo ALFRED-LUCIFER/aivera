@@ -7,7 +7,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { createDb, uuidv7, withWorkspace, type Db, type Envelope } from '@credalent/db';
 import { createConsumer, type Delivery, type Handler } from '@credalent/db/consumer';
 import { createRelay } from '@credalent/db/relay';
-import { EmailError, EmailQueuedV1, type QueueEmailInput } from '@credalent/notifications';
+import { EmailError, EmailQueuedV1, type QueueEmailInput, type TemplateName } from '@credalent/notifications';
 import {
   createEmailHandler,
   createNotifications,
@@ -60,7 +60,7 @@ const evidenceRequest = (overrides: Partial<QueueEmailInput<'evidence-request'>>
   }) as QueueEmailInput<'evidence-request'>;
 
 /** A recruiter's confirmed action: the email is queued in its workspace transaction. */
-const confirm = (input = evidenceRequest(), workspaceId = W1) =>
+const confirm = (input: QueueEmailInput<TemplateName> = evidenceRequest(), workspaceId = W1) =>
   withWorkspace(app, workspaceId, (tx) => notifications().queueEmail({ tx, workspaceId }, input));
 
 const row = async (id: string) =>
@@ -76,6 +76,14 @@ const row = async (id: string) =>
       sql`select status, caused_by, provider_message_id, sealed, recipient_hash, sent_at from notifications.message where id = ${id}`,
     )
   )[0];
+
+/** The EmailNotDelivered.v1 events written for a message (AIV-P1-170), with the workspace each was written under. */
+const notDelivered = async (messageId: string) => [
+  ...(await admin.execute<{ workspace_id: string; payload: Record<string, unknown> }>(
+    sql`select workspace_id, payload from notifications.outbox
+        where type = 'EmailNotDelivered.v1' and payload->>'messageId' = ${messageId}`,
+  )),
+];
 
 /** One relay pass, and every envelope it sent handed to the worker's consumer for the notifications queue. */
 async function relayAndConsume() {
@@ -183,10 +191,18 @@ describe('Scenario: An email is queued in the transaction and sent by the worker
 
   it('a redelivered message is not sent twice, and a final ACS refusal marks the row failed', async () => {
     acsStatus = 400;
-    const { messageId } = await confirm();
+    const input = evidenceRequest();
+    const { messageId } = await confirm(input);
     expect(await relayAndConsume()).toEqual(['complete']);
     expect((await row(messageId))?.status).toBe('failed');
     expect(acsCalls).toHaveLength(1);
+    // AIV-P1-170: one EmailNotDelivered.v1, written with the row's move, carrying ids, the template and the status only.
+    expect(await notDelivered(messageId)).toEqual([
+      {
+        workspace_id: W1,
+        payload: { messageId, causedBy: input.causedBy, template: 'evidence-request', status: 'failed' },
+      },
+    ]);
   });
 
   it('stores the address and bodies sealed, never in the clear', async () => {
@@ -250,6 +266,40 @@ describe('Scenario: A bounce is recorded', () => {
     expect(await handleEventGrid(app, report(providerId, 'Bounced'))).toEqual({ updated: 0 });
   });
 
+  // AIV-P1-170: the webhook has no workspace; the event is written under the message's own, once.
+  it.each([
+    ['Bounced', 'bounced', W2],
+    ['Quarantined', 'failed', W1],
+  ])(
+    'a %s report writes the status and one EmailNotDelivered.v1 under its workspace; a repeat writes none',
+    async (provider, status, workspaceId) => {
+      const input = evidenceRequest();
+      const { messageId } = await confirm(input, workspaceId);
+      await relayAndConsume();
+      const providerId = (await row(messageId))?.provider_message_id ?? '';
+      await handleEventGrid(app, report(providerId, provider));
+      await handleEventGrid(app, report(providerId, provider));
+      expect((await row(messageId))?.status).toBe(status);
+      const events = await notDelivered(messageId);
+      expect(events).toEqual([
+        {
+          workspace_id: workspaceId,
+          payload: { messageId, causedBy: input.causedBy, template: 'evidence-request', status },
+        },
+      ]);
+      // Nothing personal: no address, subject or provider text in the event.
+      expect(JSON.stringify(events)).not.toMatch(/example\.com|Senior AI Engineer|Bounced|Quarantined/);
+    },
+  );
+
+  it('a Delivered report publishes nothing', async () => {
+    const { messageId } = await confirm();
+    await relayAndConsume();
+    const providerId = (await row(messageId))?.provider_message_id ?? '';
+    await handleEventGrid(app, report(providerId, 'Delivered'));
+    expect(await notDelivered(messageId)).toEqual([]);
+  });
+
   it('leaves a delivered message sent, and answers the Event Grid handshake', async () => {
     const { messageId } = await confirm(evidenceRequest(), W2);
     await relayAndConsume();
@@ -311,9 +361,127 @@ describe('Scenario: Addresses never reach logs', () => {
       const hash = (await row(messageId))?.recipient_hash ?? '';
       const sent = lines.find((line) => line.includes('"email sent"'));
       expect(sent).toContain(hash);
+      // AIV-P2-090: the send is logged with the message id and template name only.
+      expect(sent).toContain(`"notification.id":"${messageId}"`);
+      expect(sent).toContain('"notification.template":"evidence-request"');
       expect(lines.join('')).not.toContain('@');
     } finally {
       write.mockRestore();
     }
+  });
+});
+
+const countCausedBy = async (causedBy: string) =>
+  (
+    await admin.execute<{ n: number }>(
+      sql`select count(*)::int as n from notifications.message where caused_by = ${causedBy}`,
+    )
+  )[0]?.n;
+
+// AIV-P2-090: the candidate's interview invitation, one per interview and slot, with the signed delete-data link.
+describe('Scenario: Send invitation queues one email to the candidate, once per slot', () => {
+  const SARA_ID = '0190d4a2-0000-7000-9000-0000000000aa';
+  const invitation = (causedBy: string): QueueEmailInput<'interview-invitation'> => ({
+    template: 'interview-invitation',
+    to: SARA,
+    causedBy,
+    sender: {
+      name: 'Ayesha Perera',
+      shortName: 'Ayesha',
+      email: 'ayesha.perera@example.com',
+      workspace: 'Meridian Talent',
+    },
+    data: {
+      jobTitle: 'Senior AI Engineer',
+      firstName: 'Sara',
+      round: 2,
+      roundName: 'Round 2, evidence defence',
+      interviewer: 'Hassan Barakat',
+      scheduledAt: new Date('2026-12-03T07:00:00Z'),
+      competencies: ['Retrieval and evaluation'],
+      deleteUrl: notifications().deleteUrl(W1, SARA_ID),
+    },
+  });
+  it('a repeat for the same slot queues none: the database refuses it', async () => {
+    const slot = uuidv7();
+    await confirm(invitation(slot));
+    await expect(confirm(invitation(slot))).rejects.toMatchObject({ constraint: 'message_interview_invitation_key' });
+    expect(await countCausedBy(slot)).toBe(1);
+    // Another slot, or the same slot in another workspace, is another invitation.
+    await confirm(invitation(uuidv7()));
+    await confirm(invitation(slot), W2);
+  });
+
+  it('its footer links to the signed delete-data page, and neither the subject nor a link names Sara', async () => {
+    await confirm(invitation(uuidv7()));
+    await relayAndConsume();
+    const content = acsCalls.at(-1)?.body.content as { subject: string; html: string; plainText: string };
+    expect(content.subject).toBe('An update on your application: Senior AI Engineer');
+    const token = /https:\/\/credalent\.example\/l\/delete\/([\w-]{86})"/.exec(content.html)?.[1];
+    expect(token).toBeDefined();
+    const links = [...content.html.matchAll(/href="([^"]+)"/g)].map((m) => m[1] ?? '');
+    for (const text of [content.subject, ...links]) {
+      expect(text).not.toMatch(/sara|qahtani/i);
+      expect(text).not.toContain(SARA_ID);
+      expect(text).not.toContain(SARA_ID.replaceAll('-', ''));
+    }
+  });
+});
+
+// AIV-P2-091: the interviewer's email with its calendar file, sealed on the row and sent through ACS as an attachment.
+describe('Scenario: The attachment is sealed and sent through ACS', () => {
+  const INTERVIEW = '0190d4a2-0000-7000-9000-000000000060';
+  const scheduled = (): QueueEmailInput<'interview-scheduled'> => ({
+    template: 'interview-scheduled',
+    to: 'hassan.barakat@example.com',
+    causedBy: uuidv7(),
+    sender: {
+      name: 'Ayesha Perera',
+      shortName: 'Ayesha',
+      email: 'ayesha.perera@example.com',
+      workspace: 'Meridian Talent',
+    },
+    data: {
+      interviewId: INTERVIEW,
+      jobTitle: 'Senior AI Engineer',
+      round: 2,
+      roundName: 'Round 2, evidence defence',
+      scheduledAt: new Date('2026-12-03T07:00:00Z'),
+      bookedAt: NOW,
+      link: `https://credalent.example/app/interviews/${INTERVIEW}`,
+      sequence: 0,
+    },
+  });
+
+  it('stores no readable calendar text, and sends interview.ics as text/calendar in base64', async () => {
+    const { messageId } = await confirm(scheduled());
+    expect((await row(messageId))?.sealed).not.toContain('VCALENDAR');
+    await relayAndConsume();
+    const body = acsCalls.at(-1)?.body as {
+      content: { subject: string };
+      replyTo: { address: string }[];
+      attachments: { name: string; contentType: string; contentInBase64: string }[];
+    };
+    expect(body.content.subject).toBe('Round 2 interview: Senior AI Engineer, 3 Dec 2026, 11:00 Gulf time');
+    expect(body.replyTo[0]?.address).toBe('ayesha.perera@example.com');
+    expect(body.attachments.map((a) => [a.name, a.contentType])).toEqual([['interview.ics', 'text/calendar']]);
+    const ics = Buffer.from(body.attachments[0]?.contentInBase64 ?? '', 'base64').toString('utf8');
+    expect(ics).toContain(`UID:${INTERVIEW}@credalent\r\n`);
+    expect(ics).toContain('DTSTART:20261203T070000Z\r\n');
+    expect((await row(messageId))?.status).toBe('sent');
+  });
+
+  it('a rolled-back schedule queues nothing', async () => {
+    const input = scheduled();
+    await expect(
+      withWorkspace(app, W1, async (tx) => {
+        await notifications().queueEmail({ tx, workspaceId: W1 }, input);
+        throw new Error('the schedule failed after the email was queued');
+      }),
+    ).rejects.toThrow('the schedule failed');
+    const [left] = await admin.execute<{ n: number }>(
+      sql`select count(*)::int as n from notifications.message where caused_by = ${input.causedBy}`,
+    );
+    expect(left?.n).toBe(0);
   });
 });

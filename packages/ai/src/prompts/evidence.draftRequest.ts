@@ -10,7 +10,12 @@ import { asksProtectedTrait } from './assessment.suggestQuestions.ts';
 // eval set (evals/evidence.draftRequest/). A person reads, edits and sends it (AGENTS.md 1.5).
 
 /** Bump with any change to the system prompt, the prompt or the schema. */
-export const DRAFT_REQUEST_VERSION = 'evidence.draftRequest@2';
+// @3 (AIV-P1-173): an example counts its article in its word limit and names a kind of thing, not its contents. Live,
+// @2 wrote "a before and after accuracy summary" (6 words, `too_long`) for a claim stating figures: 4 of 5 runs fell
+// back. The dry run's `ask_count` came from the input (one claim sentence as two items), which AIV-P1-172 removed.
+// @4 (AIV-P1-173): every source gets its ask even when it only names a role and its dates (or a degree): live, @3 left
+// out a CV role line sent as the first item in 10 of 10 runs (`ask_count`); the evidence module no longer sends role lines.
+export const DRAFT_REQUEST_VERSION = 'evidence.draftRequest@4';
 
 const MAX_PHRASE_WORDS = 12;
 const MAX_EXAMPLE_WORDS = 5;
@@ -19,13 +24,16 @@ export const DRAFT_REQUEST_SYSTEM = [
   "You help a recruiter ask a job candidate for evidence of their work. Each source is one of the candidate's open",
   'claims: work they described that nobody has been able to inspect yet. A line starting "Evidence that would show',
   'it:" is part of its source, never a claim of its own: it gives ideas for the examples. For each source (S1, S2 and',
-  'so on), in the order given, write exactly one ask:',
+  'so on), in the order given, write exactly one ask, even for a source that states only a role, its employer and',
+  'dates, or a degree or certificate: then the phrase names the role or the qualification ("the QA lead role you',
+  'held"). Each ask has:',
   `phrase, a noun phrase of at most ${MAX_PHRASE_WORDS} words naming the work the claim describes, addressed to the candidate as`,
   '"you" ("the Gulf Arabic evaluation set you described", "the cost-per-request reduction"), and citations, quoting the',
   "few words of that source the phrase names (at most 8, and never a person's name), copied exactly. Each ask cites",
   'its own source and no other.',
   'Then examples, once for the whole request: two or three kinds of thing the candidate could share, each a noun phrase',
-  `of at most ${MAX_EXAMPLE_WORDS} words with its article, such as "a dashboard export", "a document" and "a short write-up".`,
+  `of at most ${MAX_EXAMPLE_WORDS} words counting its article, such as "a dashboard export", "a document" and "a short`,
+  'write-up" (three words each): name the kind of thing only, never what it shows, compares or covers.',
   'Name only the work the sources state: no other work, skill, competency or employer, and no person or candidate,',
   'not even one a source names: drop the name and every word joining it ("the saga library you wrote", never "you',
   'wrote with" anyone, never "you and" anyone, never a name\'s possessive). An answer whose phrase or example holds a',

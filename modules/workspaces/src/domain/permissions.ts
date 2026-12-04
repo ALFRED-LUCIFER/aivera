@@ -26,25 +26,42 @@ export const PERMISSIONS = {
   'rubric.approve': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
   // Moving a job between its five stages (AIV-P1-067); the jobs module refuses leaving "defining rubric" unapproved.
   'job.change_stage': { scope: 'job', roles: ['admin', 'recruiter'] },
+  // Correcting a job's title, description and location (AIV-P1-207); never its rubric.
+  'job.edit_details': { scope: 'job', roles: ['admin', 'recruiter'] },
   'candidate.create': { scope: 'workspace', roles: ['admin', 'recruiter'] },
   'candidate.view': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
+  // Every candidate's evidence by competency on one job (AIV-P1-105): not interviewers, who see the candidates they
+  // interview, not the others'.
+  'evidence.matrix': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
+  // Reading where a job's evidence requests stand (AIV-P1-105): those who send them; a read, so a paused workspace keeps it.
+  'evidence_request.view': { reads: true, scope: 'workspace', roles: ['admin', 'recruiter'] },
   // Duplicate applicants (AIV-P1-018): recruiters see possible duplicates and merge them; only an admin undoes a merge.
   'candidate.duplicates': { reads: true, scope: 'workspace', roles: ['admin', 'recruiter'] },
   'candidate.merge': { scope: 'workspace', roles: ['admin', 'recruiter'] },
   'candidate.unmerge': { scope: 'workspace', roles: ['admin'] },
   // Correcting the name read from a CV (AIV-P1-165), with a reason, audited.
   'candidate.rename': { scope: 'workspace', roles: ['admin', 'recruiter'] },
+  // Team notes on a candidate for a job (AIV-P1-208): everyone on the job adds them; only the author deletes theirs.
+  'candidate.note': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
+  // Marking an AI output helpful, not helpful or corrected (AIV-P1-126): the people who act on it, not interviewers.
+  'ai_feedback.record': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
   'scorecard.submit': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
   // Interviews (AIV-P2-001): recruiters plan them; everyone on the job sees and holds them, and the interviews module
   // narrows hiring owners and interviewers to the interviews they hold, interviewers' views to their own.
   'interview.schedule': { scope: 'job', roles: ['admin', 'recruiter'] },
+  // Moving new applications out of the Inbox, to full assessment or the talent pool (AIV-P1-023).
+  'application.triage': { scope: 'job', roles: ['admin', 'recruiter'] },
   'interview.view': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
   'interview.conduct': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
-  // Decision packs (AIV-P2-009): recruiters prepare them; the decisions module narrows `decision.record` to the member
-  // named as the job's hiring owner.
+  // Decision packs (AIV-P2-009): recruiters prepare them and record the decisions and the hire; the hiring owner
+  // reviews (AIV-P1-217, owner decision on #677).
   'pack.prepare': { scope: 'job', roles: ['admin', 'recruiter'] },
   'pack.view': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
-  'decision.record': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
+  'decision.record': { scope: 'job', roles: ['admin', 'recruiter'] },
+  // Workspace metrics on Main and Desk (AIV-P2-024): they count across every job, so not job-scoped roles.
+  'insights.view': { reads: true, scope: 'workspace', roles: ['admin', 'recruiter'] },
+  // A workspace's own baseline on the value dashboard (AIV-P2-025): the people who read the metrics.
+  'insights.baseline': { scope: 'workspace', roles: ['admin', 'recruiter'] },
   // Adding a work link on a candidate's application; a GitHub repository link is then read (AIV-P1-076).
   'application.add_link': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
   // Uploading a CV or evidence file, and reading one's own upload's status (AIV-P0-016).
@@ -52,6 +69,13 @@ export const PERMISSIONS = {
   // Downloading a clean file: raw candidate files are for admins and recruiters; hiring owners and interviewers see
   // summaries and sources (AGENTS.md 1.9, AIV-P1-091).
   'file.download': { reads: true, scope: 'job', roles: ['admin', 'recruiter'] },
+  // Asking the assistant and confirming its proposals (AIV-P2-028, AIV-P2-030): the recruiter's drawer. Each read and
+  // each confirmed command is also checked by its own module, with the member's job scope.
+  'assistant.ask': { scope: 'workspace', roles: ['admin', 'recruiter'] },
+  // Reading one's own name, role and workspace from a connected assistant (AIV-P1-226, the MCP tool `whoami`), and
+  // listing and disconnecting one's own connected apps (AIV-P1-228). Disconnect writes (a revocation and its audit
+  // entry) yet stays open while the workspace is paused on purpose: it only takes access away.
+  'member.self': { reads: true, scope: 'workspace', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
 } as const satisfies Record<string, { scope: 'workspace' | 'job'; roles: readonly Role[]; reads?: true }>;
 
 export type Action = keyof typeof PERMISSIONS;

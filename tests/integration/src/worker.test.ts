@@ -312,6 +312,17 @@ describe('Scenario: Each worker message has its own trace id', () => {
     }
   });
 
+  // AIV-P1-125 "Queue lag is watched": the span names its queue and the lag from enqueue to handler start.
+  it('names the queue and the lag from enqueue to handler start', async () => {
+    const { d } = delivery(message());
+    await consumer().handle({ ...d, enqueuedAt: new Date(NOW.getTime() - 90_000) });
+    const [handled] = spans.getFinishedSpans().filter((s) => s.name === 'worker.handle AssessmentRequested.v1');
+    expect(handled?.attributes).toMatchObject({
+      'credalent.worker.queue': 'assessment',
+      'credalent.worker.lag_ms': 90_000,
+    });
+  });
+
   it('a message with no correlation id still gets a trace of its own, with no link', async () => {
     await consumer().handle(delivery({ ...message(), correlationId: null }).d);
     const [handled] = spans.getFinishedSpans().filter((s) => s.name === 'worker.handle AssessmentRequested.v1');

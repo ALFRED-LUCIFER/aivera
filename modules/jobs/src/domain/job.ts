@@ -19,6 +19,12 @@ export const COMPETENCY_ORIGINS = [
   'domain_pack',
 ] as const;
 
+/** What a job's next deadline is for (AIV-P2-018). Must list exactly the `job_next_deadline_check` values. */
+export const DEADLINE_KINDS = ['shortlist', 'decision'] as const;
+export type DeadlineKind = (typeof DEADLINE_KINDS)[number];
+/** A job's next deadline: a calendar day (`YYYY-MM-DD`, in the workspace's time zone) and what is due on it. */
+export type NextDeadline = { on: string; kind: DeadlineKind };
+
 /** Integer minor units and an ISO currency (AGENTS.md 3.8). Stored as int4, so at most 2,147,483,647. */
 export type PayBand = { minMinor: number; maxMinor: number; currency: string };
 
@@ -36,6 +42,8 @@ export type Job = {
   /** Opaque user id of the workspace member who owns the hiring decision. */
   hiringOwnerUserId: string | null;
   stage: JobStage;
+  /** The stage a closed job was closed from, which reopening returns it to (AIV-P1-206); null unless closed. */
+  stageBeforeClose: JobStage | null;
   published: boolean;
   /** How the candidate site names the employer, e.g. "A BNPL fintech"; never the client's name. Set on publishing. */
   publicDescriptor: string | null;
@@ -46,6 +54,12 @@ export type Job = {
   synthetic: boolean;
   createdBy: string;
   createdAt: Date;
+  /** When the job entered its current stage (AIV-P2-018): its creation until the stage first changes. */
+  stageChangedAt: Date;
+  /** When it was closed (AIV-P2-016); null while open, and for a job closed before this was recorded. */
+  closedAt: Date | null;
+  /** Set from the job page (AIV-P2-018); null when none is set. */
+  nextDeadline: NextDeadline | null;
 };
 
 export type Competency = {
@@ -78,6 +92,11 @@ export type RubricVersion = {
   returnNote: string | null;
   /** Bumped on every save of a version not yet approved; a save from an older copy is refused (AIV-P1-013). */
   revision: number;
+  /** The published catalogue version it was seeded from, for its code anchors (AIV-P1-190); null before then. */
+  // shortcut: versions saved before AIV-P1-190 stay null and show no anchors until a recruiter saves the rubric again
+  // (a migration backfill runs under FORCE RLS with no workspace set, so it would update nothing); backfill per
+  // workspace if a pilot job needs anchors on an older rubric.
+  catalogueVersion: number | null;
 };
 
 /** A version with its competencies in position order. */
@@ -103,7 +122,8 @@ const MESSAGES = {
   stage_needs_rubric: 'Approve the rubric before moving the job on.',
   not_synthetic: 'Only a synthetic workspace holding only synthetic jobs can be purged.',
   public_descriptor: 'Describe the employer for candidates, without its name, in up to 80 characters.',
-  owner_taken: 'This job already has a hiring owner.',
+  reason: 'Say why, in up to 500 characters.',
+  deadline: 'A deadline is a real calendar day with what is due on it: a shortlist or a decision.',
 } as const;
 
 export type JobErrorCode = keyof typeof MESSAGES;
@@ -280,6 +300,40 @@ export function validReturnNote(value: string): string {
   return note;
 }
 
+/** The fields a recruiter corrects after adding the job (AIV-P1-207). */
+/** The details a job page edits; `nextDeadline` left out keeps the job's (AIV-P2-018). */
+export type JobDetails = Pick<Job, 'title' | 'description' | 'location'> & { nextDeadline?: NextDeadline | null };
+
+const same = (a: NextDeadline | null | undefined, b: NextDeadline | null | undefined) =>
+  (a ?? null) === (b ?? null) || (!!a && !!b && a.on === b.on && a.kind === b.kind);
+
+/** The names of the details that differ, in field order; the audit records these, never the text. */
+export const changedDetails = (job: JobDetails, next: JobDetails) =>
+  (['title', 'description', 'location', 'nextDeadline'] as const).filter((field) =>
+    field === 'nextDeadline'
+      ? next.nextDeadline !== undefined && !same(job.nextDeadline, next.nextDeadline)
+      : job[field] !== next[field],
+  );
+
+/** The deadline as given, or null; throws `JobError('deadline')` for a day that is not a real `YYYY-MM-DD` or an unknown kind. */
+export function validDeadline(value: NextDeadline | null): NextDeadline | null {
+  if (value === null) return null;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(value.on) ? new Date(`${value.on}T00:00:00Z`) : null;
+  if (!day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== value.on)
+    throw new JobError('deadline');
+  if (!DEADLINE_KINDS.includes(value.kind)) throw new JobError('deadline');
+  return { on: value.on, kind: value.kind };
+}
+
+export const REASON_MAX = 500;
+
+/** A job's close or reopen reason, trimmed: 1 to REASON_MAX characters (AIV-P1-206). */
+export function validReason(value: string): string {
+  const reason = value.trim();
+  if (!reason || reason.length > REASON_MAX) throw new JobError('reason');
+  return reason;
+}
+
 /**
  * Who may approve or return a job's rubric (AIV-P1-014, ADR-014): the job's own hiring owner ('owner'), or an admin or
  * recruiter, who owns the job's rubric ('recruiter'). A hiring owner granted the job through its client, but not its
@@ -351,6 +405,8 @@ export type RubricApproval = {
   version: number;
   status: Extract<RubricStatus, 'awaiting_approval' | 'approved'>;
   approvedAt: Date | null;
+  /** When it was last sent for approval, else created: how long it has waited (AIV-P2-017). */
+  sentAt: Date;
 };
 
 /**
@@ -362,6 +418,8 @@ export type RubricToApprove = {
   title: string;
   version: number;
   status: Extract<RubricStatus, 'draft' | 'returned'>;
+  /** When the version was created: how long it has waited (AIV-P2-017). */
+  since: Date;
 };
 
 /** A job's rubric as the Jobs list shows it: whether a version is in force, and the latest version's status. */

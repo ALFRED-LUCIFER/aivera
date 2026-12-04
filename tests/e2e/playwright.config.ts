@@ -7,6 +7,8 @@ const port = 3200;
 // A second app with recruiter sign-in but no candidate sign-in settings, as on Azure dev today (AIV-P0-011), and no
 // operator list (AIV-P2-035): the unconfigured project's fail-closed checks.
 const unconfiguredPort = 3201;
+// AIV-P2-094: a third app as the pilot runs it, PILOT_MODE=on (the default): the candidate site is closed.
+const pilotPort = 3203;
 const oidcPort = 3299;
 const googlePort = 3298;
 /** The dev server's database; specs that set up rows directly use it too. */
@@ -31,19 +33,32 @@ export default defineConfig({
   globalSetup: ['./seed.ts', './warm.ts'],
   forbidOnly: ci,
   retries: ci ? 1 : 0,
+  // One worker in CI (AIV-P5-030): a shard's spec files share one seeded database, and the default (half the runner's
+  // CPUs) gave one or two workers by runner, so specs ran side by side only on some runs and raced on shared rows.
+  // The ten shards in pr.yml carry the parallelism.
+  ...(ci && { workers: 1 }),
   reporter: ci ? [['github'], ['html', { open: 'never' }]] : [['list']],
+  // Each shard's five slowest spec files over 30 s, as "Slow Test" warnings with their duration: the measured runs a
+  // budget such as pilot-journey.spec.ts's test.setTimeout is set from (AIV-P1-171).
+  reportSlowTests: { max: 5, threshold: 30_000 },
   // Baselines are Linux only (CI on ubuntu, or the Playwright Docker image through `pnpm e2e:update`): macOS renders
   // text differently, so elsewhere screenshot assertions are skipped and every other check still runs.
   ignoreSnapshots: process.platform !== 'linux',
   expect: { toHaveScreenshot: { animations: 'disabled', stylePath: './hide-dev-overlay.css' } },
   // The HTML report carries both, and CI uploads it when a test fails (AIV-P0-032).
   use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
-  // CI shards by project (AIV-P0-929, pr.yml "e2e-shard"): "gallery" in three, then "publish" and "unconfigured" with
-  // --no-deps against their own database, since plain --shard keeps "publish" and "gallery" in one shard.
+  // CI shards by project (AIV-P0-929, pr.yml "e2e-shard"): "gallery" in ten (AIV-P5-030), then "publish" and
+  // "unconfigured" with --no-deps against their own database, since plain --shard keeps "publish" and "gallery" in one
+  // shard.
   projects: [
     {
       name: 'gallery',
-      testIgnore: [/\.unconfigured\.spec\.ts$/, /publish-job\.spec\.ts$/, /ops-catalogue-publish\.spec\.ts$/],
+      testIgnore: [
+        /\.unconfigured\.spec\.ts$/,
+        /\.pilot\.spec\.ts$/,
+        /publish-job\.spec\.ts$/,
+        /ops-catalogue-publish\.spec\.ts$/,
+      ],
       use: { ...devices['Desktop Chrome'] },
     },
     // AIV-P1-015: publishing adds a listing to the candidate site, whose specs count its jobs, so locally it runs after
@@ -67,6 +82,13 @@ export default defineConfig({
       name: 'unconfigured',
       testMatch: /\.unconfigured\.spec\.ts$/,
       use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${unconfiguredPort}` },
+    },
+    // AIV-P2-094: the closed candidate site, and the recruiter journey once more to prove the pilot setting leaves it
+    // unchanged. CI runs it in its own shard, on its own database.
+    {
+      name: 'pilot-mode',
+      testMatch: [/\.pilot\.spec\.ts$/, /pilot-journey\.spec\.ts$/],
+      use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${pilotPort}` },
     },
   ],
   webServer: [
@@ -109,9 +131,13 @@ export default defineConfig({
         // AIV-P1-003: invitations queue their email (AIV-P0-017); a test-only key that seals nothing anywhere else.
         NOTIFICATIONS_ENCRYPTION_KEY: Buffer.from('e2e-only-not-a-secret-e2e-only!!').toString('base64'),
         AUTH_URL: `http://localhost:${port}`,
+        // AIV-P1-224: the stand-in MCP client for oauth.spec.ts (server/oauth.ts TEST_CLIENT).
+        OAUTH_TEST_CLIENT: 'on',
         // AIV-P1-165: sending on, for the specs of the send features (invitations, rubric emails, publishing); the
         // unconfigured app below keeps the pilot's default, off (pilot-no-send.unconfigured.spec.ts).
         OUTBOUND: 'on',
+        // AIV-P2-094: the candidate site open, for the J5 candidate specs; the pilot-mode app below has it closed.
+        PILOT_MODE: 'off',
         // AIV-P1-008: the fake model answers "Draft competencies" from recorded fixtures, by description text.
         AI_PROVIDER: 'fake',
         AI_FAKE_FIXTURES: join(import.meta.dirname, 'ai-fixtures.json'),
@@ -123,7 +149,33 @@ export default defineConfig({
       url: `http://localhost:${unconfiguredPort}/api/health`,
       reuseExistingServer: false,
       timeout: 180_000,
-      env: { APP_ENV: 'local', DATABASE_URL: databaseUrl, NEXT_DIST_DIR: '.next-e2e-unconfigured', ...recruiterAuth },
+      env: {
+        APP_ENV: 'local',
+        DATABASE_URL: databaseUrl,
+        NEXT_DIST_DIR: '.next-e2e-unconfigured',
+        ...recruiterAuth,
+        // candidate-sign-in.unconfigured.spec.ts checks the candidate site without candidate sign-in settings.
+        PILOT_MODE: 'off',
+      },
+    },
+    {
+      // PILOT_MODE unset, so it is on, as on dev and the pilot: the default is what is tested.
+      command: `pnpm --filter web exec next dev --port ${pilotPort}`,
+      url: `http://localhost:${pilotPort}/api/health`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      env: {
+        APP_ENV: 'local',
+        DATABASE_URL: databaseUrl,
+        NEXT_DIST_DIR: '.next-e2e-pilot',
+        ...recruiterAuth,
+        // The candidate app registration stays set, so a 404 comes from pilot mode, not from missing settings.
+        AUTH_ENTRA_CANDIDATE_CLIENT_ID: 'credalent-e2e-candidate',
+        AUTH_ENTRA_CANDIDATE_CLIENT_SECRET: 'e2e-only',
+        PLATFORM_OPERATOR_EMAILS: 'pia.platform@example.com,Theo.Platform@example.com',
+        AI_PROVIDER: 'fake',
+        AI_FAKE_FIXTURES: join(import.meta.dirname, 'ai-fixtures.json'),
+      },
     },
   ],
 });

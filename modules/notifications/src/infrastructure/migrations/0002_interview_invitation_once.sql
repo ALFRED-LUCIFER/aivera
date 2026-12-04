@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "message_interview_invitation_key" ON "notifications"."message" USING btree ("workspace_id","caused_by") WHERE "notifications"."message"."template" = 'interview-invitation';

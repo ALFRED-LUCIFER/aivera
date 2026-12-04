@@ -124,7 +124,7 @@ async function openRanking(page: Page) {
   await signIn(page, { email: creator });
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Senior AI Engineer' }).click();
-  await expect(page).toHaveTitle('Senior AI Engineer: Evidence and ranking · Credalent');
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
   const table = page.getByRole('table', { name: 'Ranked candidates' });
   // The rows have streamed in, so focus stays where it is put.
   await expect(table.getByRole('checkbox', { name: /^Select / })).toHaveCount(5);
@@ -180,8 +180,8 @@ test('Scenario: Preview, then confirm, by keyboard', async ({ page }) => {
     await expect(row).toContainText('Round 1, not scheduled yet');
     await expect(row.getByRole('link', { name: 'Schedule Round 1' })).toHaveAttribute('href', '/app/interviews');
   }
-  // AIV-P1-149: the rows above came with the server refresh after Confirm, and the selection is cleared for good, so a
-  // new bulk action never starts from the people just chosen (AGENTS.md 1.5).
+  // AIV-P1-149: the rows above came back in the confirm's own response (revalidatePath), and the selection is
+  // cleared for good, so a new bulk action never starts from the people just chosen (AGENTS.md 1.5).
   await expect(table.getByRole('checkbox', { checked: true })).toHaveCount(0);
   await expect(bar(page)).toHaveCount(0);
   await expect(page).toHaveURL((url) => !url.searchParams.has('selected'));
@@ -203,7 +203,7 @@ test('Scenario: Preview, then confirm, by keyboard', async ({ page }) => {
   const daniel = interviews.getByRole('row').filter({ hasText: 'Daniel Novak' });
   await expect(() => daniel.getByRole('button', { name: 'Schedule Daniel Novak' }).click({ timeout: 1000 })).toPass();
   const dialog = page.getByRole('dialog', { name: 'Schedule Round 1' });
-  await expect(dialog).toContainText('Nobody is contacted.');
+  await expect(dialog).toContainText('The interviewer gets the scorecard link and a calendar file.');
   await expectAccessible(page);
   // Scenario: Validation. No time yet: nothing is created.
   await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
@@ -212,7 +212,13 @@ test('Scenario: Preview, then confirm, by keyboard', async ({ page }) => {
   await dialog.getByLabel('Date').fill(nextWeek);
   await dialog.getByLabel('Time (Asia/Dubai)').fill('11:00');
   await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
-  await expect(page.getByText('Scheduled. Nobody has been contacted.')).toBeVisible();
+  // AIV-P2-090: the invitation preview follows a saved time; Not now sends the candidate nothing.
+  await dialog.getByRole('button', { name: 'Not now' }).click();
+  await expect(
+    page.getByText(
+      'Scheduled. The interviewer has the scorecard link and a calendar file. The candidate has not been contacted.',
+    ),
+  ).toBeVisible();
   await expect(dialog).toHaveCount(0);
   await expect(daniel).toContainText('Scheduled');
   await expect(daniel).toContainText('11:00');

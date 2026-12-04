@@ -19,7 +19,26 @@ import { NUMBER_WORDS, ONE_COUNT } from './assessment.explainRanking.ts';
 // strength from the facts alone for a candidate with one excerpt, which `not_backed` rejects whole: the card failed in 5
 // of 8 runs. A strength may still rest on Round 1 notes: after a scorecard a level can be backed by the interview alone,
 // and forbidding it rejected that candidate's card in 8 of 8 runs.
-export const SUMMARISE_MEMBER_VERSION = 'decisions.summariseMember@4';
+// @5 (AIV-P1-173): the strength rule names the sources by their `kind` attribute (never `kind="cv"`, and with no
+// repository or document, an `interview` note), and a number word in an excerpt is left out, not copied. Live, @4
+// wrote both strengths from CV lines for a member with a CV and Round 1 notes, one copying "two" (`not_backed`,
+// `number_word`): 5 of 5 runs for each of two such members failed, as on the 29 Nov dev dry run. Risks are two when
+// the facts name two or more gaps: with only the strength rule changed, a CV-only member's card named one risk and
+// left its claims out. The prompt also asks for the heaviest first; the order is not checked in code.
+// @6 (AIV-P1-178, AIV-P2-093): a strength is about a backed competency only, one per competency, heaviest first; a
+// claimed one is a risk; there is a risk for every open gap, no longer at most two (checked in code, `gap_skipped`):
+// asked for the heaviest two, the model left a heavier gap off for a lighter claim in 5 of 6 runs; a level the Round 1
+// interview alone backs gives a strength on its notes, never on the facts line. Live, @4 wrote strengths on CV claims
+// beside one scorecard-backed competency (`not_backed` on both attempts) and left a heavier gap off for a lighter one.
+// The facts now name an interview-only level and never call it work. On @6, 70 of 72 live runs (12 cases, 6 each) passed.
+// @7 (AIV-P1-215): neutral strengths must not introduce an intensifier absent from the excerpt.
+// @8 (AIV-P1-215): the schema refuses more strengths than facts lines saying work or the Round 1 interview shows a
+// level (`too_many_strengths`), and the strength rule opens with that count, where @7 opened with "at most two". Live,
+// @7 wrote a second strength beside one interview-backed competency (daniel-mostly-claims): from the same notes, which
+// the judge failed on main (run 47090668524), or on a CV line (`not_backed`, 1 of 18 first attempts). The schema check
+// alone, with the old opening, refused hala-one-excerpt's repo-plus-interview pair on both attempts. On @8, 48 of 48
+// live runs (12 cases 3 each, daniel and hala 6 more each) passed with no retry.
+export const SUMMARISE_MEMBER_VERSION = 'decisions.summariseMember@8';
 
 /** Advance to the next round, or hold while the gap the focus names is closed. Never reject: thin evidence is a gap. */
 export const RECOMMENDATIONS = ['advance', 'hold'] as const;
@@ -28,26 +47,45 @@ export const MAX_STATEMENT_WORDS = 30;
 
 const SUMMARISE_MEMBER_SYSTEM = [
   "You prepare one candidate's card in a decision pack for a hiring owner. The first source is the facts of the",
-  "candidate's assessment, one line per competency, and a line saying how much of the weight the work meets the need",
-  'on. The other sources are excerpts of the evidence: repositories, documents, references, the CV and Round 1',
-  'interview notes. Write, each statement citing the sources it rests on with an exact quote:',
-  'strengths: at most two statements, each about one excerpt of inspected work (a source after the first, never the',
-  'CV): what that excerpt states, in its words. One strength per excerpt of work, at most two: one excerpt of work',
-  'gives one strength and none gives none, and a line of the facts source alone is never a strength. Its first citation quotes',
-  'that excerpt; a strength without one is rejected. If it also names the competency the work backs, its second citation quotes the facts line naming that',
+  "candidate's assessment, one line per competency, and a line saying how much of the weight the work, and apart",
+  'from it the Round 1 interview alone, meets the need on. The other sources are excerpts of the evidence:',
+  'repositories, documents, references, the CV and Round 1 interview notes. Write, each statement citing the sources',
+  'it rests on with an exact quote:',
+  'strengths: one statement for each competency whose facts line says work or the Round 1 interview shows a level,',
+  'and no more (at most two), each about one excerpt of inspected work or the Round 1 notes: a source after',
+  'the first whose kind is repo, document, reference or interview, never one whose kind is cv (a CV line is the',
+  "candidate's own claim, however well it reads): what that excerpt states, in its words, shortened to the word limit. Its first",
+  'citation quotes that excerpt; a strength',
+  'without one is rejected. One strength per excerpt, from the excerpts behind the first backed competencies in the',
+  'order the facts list them, and',
+  'each about a different backed competency: never more strengths than facts lines saying work or the Round 1 interview shows a level (with one such line, one strength), its first citation never the',
+  'facts); only for a competency whose facts line says work or the',
+  'Round 1 interview shows a level: when no facts line says so, strengths is an empty list. A CV line or a facts line',
+  'alone is never a strength, and never restate a facts line as one, nor in the Round 1 finding: say what',
+  'the work or the notes state, starting with what the candidate did, never with "The Round 1 interview notes". For a competency whose facts line says the Round 1 interview shows its level, the',
+  'strength is about the Round 1 notes: its first citation quotes those notes, never the facts. A competency the',
+  'facts call a claim or with no evidence yet is a risk, never a',
+  'strength. A facts line is never a strength of its own, not even a second one about a competency already covered. If a strength also names the competency, its second citation quotes the facts line naming that',
   'competency; naming a competency without that line is rejected. It states nothing the excerpt does not:',
   'no other activity, role, scale or result, no adjective or adverb of your own about the work or its quality, and',
-  'nothing about the person;',
-  'risks: at most two statements on the competencies still resting on claims, short of the need or with no evidence',
-  'yet, each citing the facts line or the excerpt it rests on; a claim with nothing to inspect is called a claim;',
-  'round1: one statement on what the Round 1 interview notes say the candidate showed, citing those notes, or null',
-  'when there are no interview notes;',
-  'recommendation: action "advance" when the facts say the work meets the need on at least half of the weight,',
-  'otherwise "hold"; focus, the gap from the facts to look into next, as a noun phrase with no verb and no full stop',
+  'nothing about the person. Use the concrete action and its object without intensifiers such as strong, extensive',
+  'or significant: say "wrote tests for the payments API";',
+  'risks: one statement for every open competency (its facts line says a claim, short of the need, or no evidence',
+  'yet), in the order the facts list them, none left out: each naming that competency, saying the one state its own',
+  'line gives and never the others, and citing that line. For a claim, write "<competency> is a claim with nothing',
+  'to inspect." A CV can state the work, but the facts still decide whether it is a claim. Use "no evidence yet" only',
+  'for that exact state in the facts, and never say someone did not show or do work described in a CV claim;',
+  'round1: one statement on what a Round 1 interview note says the candidate showed (with several, the first), in',
+  'its words shortened to the word limit, citing only',
+  'those notes: never a level, a share or a facts line, and never the words of a strength; or null when there are no',
+  'interview notes;',
+  'recommendation: action "advance" when the first facts line says the need is met on at least half of the weight (in',
+  'all, when it gives a total), otherwise "hold"; focus, the gap from the facts to look into next, as a noun phrase with no verb and no full stop',
   '(the competency, or the evidence missing for it), or null; cite the facts lines the recommendation rests on.',
   `Each statement is at most ${MAX_STATEMENT_WORDS} words and says only what the sources it cites state. Never call`,
   'anything verified, proven or confirmed: say "independently checked" only where the facts say so.',
-  'Never write a number word or a word that counts ("both", "one of"): one risk names one competency. A figure (a',
+  'Never write a number word or a word that counts ("both", "one of", "single", "twice"), even one an excerpt uses:',
+  'leave it out ("teams", never "two teams"); one risk names one competency. A figure (a',
   'count, a level, a share of the weight) may appear only copied exactly from a',
   'quote the same statement cites.',
   'Refer to the candidate as "the candidate", never by name, and never quote a placeholder ([CANDIDATE], [EMAIL_1]).',
@@ -86,9 +124,16 @@ const quotes = (s: { citations: { quote: string }[] }) => s.citations.map((c) =>
 const statement = cited(z.object({ text })).refine((s) => figuresQuoted(s.text, quotes(s)), rule('figure_not_quoted'));
 
 /** Azure strict mode needs every property present: nothing here is optional, `round1` and `focus` are nullable. */
+// shortcut: covers observed intensifiers; add a word when a live case finds another unsupported one.
+const EMPHASIS = /\b(?:strong(?:ly)?|extensiv(?:e|ely)|significant(?:ly)?|substantial(?:ly)?|exceptional(?:ly)?)\b/gi;
+const strength = statement.refine((s) => {
+  const quoted = new Set(s.citations[0]?.quote.toLowerCase().match(EMPHASIS) ?? []);
+  return (s.text.toLowerCase().match(EMPHASIS) ?? []).every((word) => quoted.has(word));
+}, rule('unquoted_emphasis'));
+
 export const summariseMemberSchema = z.object({
-  strengths: z.array(statement).max(2),
-  risks: z.array(statement).max(2),
+  strengths: z.array(strength).max(2),
+  risks: z.array(statement),
   round1: statement.nullable(),
   recommendation: cited(z.object({ action: z.enum(RECOMMENDATIONS), focus: text.nullable() })).refine(
     (r) => figuresQuoted(r.focus ?? '', quotes(r)),
@@ -99,11 +144,15 @@ export const summariseMemberSchema = z.object({
 const cites = (s: { citations: { sourceId: string }[] }, among: ReadonlySet<string>) =>
   s.citations.some((c) => among.has(c.sourceId));
 
+// A facts line on which inspected work or the Round 1 interview shows a level (summary.ts sourcesOf): only such a
+// competency may have a strength.
+const BACKED = /\b(?:work|Round 1 interview) shows level \d/;
+
 /**
  * The schema for one request, over the labels the model sees: a strength's first citation is inspected work (a source
- * that is neither the facts nor the CV) and, when it names a competency, it cites the facts line that names it; and the Round 1 finding is null
- * without interview notes and cites them otherwise. A refine only: the JSON schema the model is given, and so the
- * prompt hash, do not change.
+ * that is neither the facts nor the CV) and, when it names a competency, it cites the facts line that names it; the
+ * risks name every open gap the facts list; and the Round 1 finding is null
+ * without interview notes and cites them otherwise. These request-specific refinements run after model output.
  */
 const schemaFor = (sources: readonly Source[]) => {
   const labels = (keep: (s: Source, i: number) => boolean) =>
@@ -112,14 +161,30 @@ const schemaFor = (sources: readonly Source[]) => {
   const interview = labels((s) => s.kind === 'interview');
   // The competencies the facts name, one per line ("<name>, 25% of the weight, needs level 4: ..."), each matched as a
   // whole phrase, so a short name ("AI", "Go") inside a word ("maintains", "algorithm") is not a mention of it.
-  const competencies = (sources[0]?.text ?? '')
-    .split('\n')
-    .flatMap((line) => /^(.+?), \d+% of the weight, needs level/.exec(line)?.[1] ?? [])
-    .map(
-      (name) => new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu'),
-    );
+  const lines = (sources[0]?.text ?? '').split('\n').flatMap((line) => {
+    const [, name = '', weight = '0', shows = ''] =
+      /^(.+?), (\d+)% of the weight, needs level \d+: (.*)$/.exec(line) ?? [];
+    if (!name) return [];
+    const pattern = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return {
+      name: new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, 'iu'),
+      weight: Number(weight),
+      open: !shows.includes('which meets the need'),
+    };
+  });
+  const competencies = lines.map((l) => l.name);
+  const open = lines.filter((l) => l.open);
   const facts = sourceLabel(0);
-  return summariseMemberSchema.superRefine(({ strengths, round1 }, ctx) => {
+  const allowed = (sources[0]?.text ?? '').split('\n').filter((line) => BACKED.test(line)).length;
+  return summariseMemberSchema.superRefine(({ strengths, risks, round1 }, ctx) => {
+    // One strength per competency work or the Round 1 interview shows a level for, so none is split or made up.
+    if (strengths.length > allowed)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['strengths'],
+        message: 'one strength per backed competency',
+        params: { reason: 'too_many_strengths' },
+      });
     strengths.forEach((s, i) => {
       // The first citation is the excerpt the strength is about; the facts line, if any, follows it.
       if (!work.has(s.citations[0]?.sourceId ?? ''))
@@ -140,6 +205,21 @@ const schemaFor = (sources: readonly Source[]) => {
           params: { reason: 'competency_uncited' },
         });
     });
+    // Every open gap is on the card (AIV-P2-093), one risk each, so the heaviest is never the one left off. A risk names a gap in its words or by the facts line it cites, so a shortened name
+    // ("Arabic NLP") citing the line still counts.
+    const named = open.filter((gap) =>
+      risks.some(
+        (r) => gap.name.test(r.text) || r.citations.some((c) => c.sourceId === facts && gap.name.test(c.quote)),
+      ),
+    );
+    const left = open.filter((gap) => !named.includes(gap));
+    if (left.length > 0 || risks.length < open.length)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['risks'],
+        message: 'names every open gap',
+        params: { reason: 'gap_skipped' },
+      });
     // With no notes given, any finding cites none of them.
     if (round1 && !cites(round1, interview))
       ctx.addIssue({ code: 'custom', path: ['round1'], message: 'cites the notes', params: { reason: 'not_round1' } });

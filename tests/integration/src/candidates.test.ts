@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { createAudit } from '@credalent/audit/composition';
 import type { CandidatesContract, FindOrCreatePersonInput, Identifier } from '@credalent/candidates';
-import { createCandidates } from '@credalent/candidates/composition';
+import { createCandidates, recordDeletionRequest } from '@credalent/candidates/composition';
 import { createDb, withWorkspace, type Db } from '@credalent/db';
 import { ForbiddenError, type Role, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
@@ -95,7 +95,9 @@ describe('Migrations', () => {
       from pg_tables t join pg_class c on c.oid = format('%I.%I', t.schemaname, t.tablename)::regclass
       where t.schemaname = 'candidates' order by name`);
     expect([...tables]).toEqual([
+      { name: 'deletion_request', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'merge', owner: 'aivera_migrator', rls: true, forced: true },
+      { name: 'note', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'outbox', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'person', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'person_identifier', owner: 'aivera_migrator', rls: true, forced: true },
@@ -241,6 +243,41 @@ describe('Scenario: People are isolated by workspace', () => {
           values (${crypto.randomUUID()}, ${w2}, 'Arjun Menon', '{}', '{}', true, now())`),
       ),
     ).rejects.toMatchObject({ code: '42501' });
+  });
+});
+
+const askDeletion = (workspaceId: string, candidateId: string) =>
+  withWorkspace(app, workspaceId, (tx) => recordDeletionRequest(tx, workspaceId, candidateId, createAudit(app), NOW));
+const auditedDeletion = (workspaceId: string, candidateId: string) =>
+  withWorkspace(app, workspaceId, (tx) =>
+    tx.execute<{ actor_type: string; actor_id: string; action: string }>(
+      sql`select actor_type, actor_id, action from audit.entry where action = 'candidate.deletion_requested' and subject_id = ${candidateId}`,
+    ),
+  );
+
+// AIV-P2-090: the candidate's request through the signed delete-data link; the signature is checked by the web app
+// (apps/web/src/features/delete-data) before this runs.
+describe('Scenario: The candidate asks for her data to be deleted', () => {
+  it('records one request for her and audits it as the candidate; asking again records nothing more', async () => {
+    const { personId } = await as(ALEX, w1, (ctx) => candidates.findOrCreatePerson(ctx, sara()));
+    expect(await askDeletion(w1, personId)).toBe('recorded');
+    expect(await askDeletion(w1, personId)).toBe('already');
+    const rows = await withWorkspace(app, w1, (tx) =>
+      tx.execute(sql`select 1 from candidates.deletion_request where candidate_id = ${personId}`),
+    );
+    expect(rows.length).toBe(1);
+    expect([...(await auditedDeletion(w1, personId))]).toEqual([
+      { actor_type: 'candidate', actor_id: personId, action: 'candidate.deletion_requested' },
+    ]);
+  });
+
+  // SAFETY: mutation check: ALTER POLICY deletion_request_tenant_isolation USING (true) WITH CHECK (true) -> this test failed (W2 saw W1's request)
+  it('is invisible to another workspace even with no WHERE clause, and with no workspace set', async () => {
+    const { personId } = await as(ALEX, w1, (ctx) => candidates.findOrCreatePerson(ctx, sara()));
+    await askDeletion(w1, personId);
+    const seenByW2 = await withWorkspace(app, w2, (tx) => tx.execute(sql`select * from candidates.deletion_request`));
+    expect([...seenByW2]).toEqual([]);
+    expect([...(await app.execute(sql`select * from candidates.deletion_request`))]).toEqual([]);
   });
 });
 

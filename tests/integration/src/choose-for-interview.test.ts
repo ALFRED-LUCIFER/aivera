@@ -80,6 +80,9 @@ const choose = (userId: string, workspaceId: string, jobId: string, names: strin
     via.chooseForInterview(ctx, { jobId, applicationIds: names.map(idOf), reason: REASON }),
   );
 
+const triage = (userId: string, names: string[], to: 'assessing' | 'in_pool') =>
+  as(userId, w1, (ctx) => intake.moveFromInbox(ctx, { applicationIds: names.map(idOf), to }));
+
 const stageOf = async (name: string) =>
   (await admin.execute<{ stage: string }>(sql`select stage from intake.application where id = ${idOf(name)}`))[0]
     ?.stage;
@@ -127,8 +130,8 @@ beforeAll(async () => {
     () => NOW,
   );
   intake = intakeWith({
-    createInterview: (ctx, input) => interviews.createInterview(ctx, input),
-    interviewGaps: async () => [retrieval],
+    // The gaps a plan round with no competencies of its own would test (AIV-P2-095).
+    createInterview: (ctx, input) => interviews.createInterview(ctx, { ...input, competencyIds: [retrieval] }),
   });
   const newWorkspace = async (name: string) =>
     (
@@ -238,7 +241,7 @@ describe('Scenario: Preview, then confirm', () => {
       const [interview, ...more] = await interviewsOf(name);
       expect(more).toEqual([]);
       expect(interview).toMatchObject({
-        round: 'structured_screen',
+        round: 1,
         status: 'to_schedule',
         interviewer: ZAID,
         competencies: [retrieval],
@@ -302,9 +305,9 @@ describe('Scenario: An application from another job is refused', () => {
 describe('Rollback', () => {
   it('when the interview insert fails, the stage, the interview and the audit entry all roll back', async () => {
     const failing = intakeWith({
-      createInterview: (ctx, input) => interviews.createInterview(ctx, input),
       // Not a competency of the approved rubric: createInterview refuses after the stage has moved.
-      interviewGaps: async () => ['0190d4a2-0000-7000-9000-00000000dead'],
+      createInterview: (ctx, input) =>
+        interviews.createInterview(ctx, { ...input, competencyIds: ['0190d4a2-0000-7000-9000-00000000dead'] }),
     });
     await expect(choose(ZAID, w1, seniorAi, ['Maria Santos'], failing)).rejects.toMatchObject({
       code: 'competency_not_in_rubric',
@@ -340,8 +343,7 @@ describe('Tenancy', () => {
     expect(await stageOf('Huda in W2')).toBe('new');
     // W2 has an interview of its own, so the unfiltered read below has something to hide.
     const noGaps = intakeWith({
-      createInterview: (ctx, input) => interviews.createInterview(ctx, input),
-      interviewGaps: async () => [],
+      createInterview: (ctx, input) => interviews.createInterview(ctx, { ...input, competencyIds: [] }),
     });
     await choose(AYESHA, w2, w2Job, ['Huda in W2'], noGaps);
     expect(await interviewsOf('Huda in W2')).toHaveLength(1);
@@ -353,5 +355,86 @@ describe('Tenancy', () => {
     }));
     expect(seen.applications.map((r) => r.id)).not.toContain(idOf('Huda in W2'));
     expect(new Set(seen.interviews.map((r) => r.w))).toEqual(new Set([w1]));
+  });
+});
+
+describe("Scenario: Round 1 comes from the job's plan (AIV-P2-095)", () => {
+  it("plans the plan's round 1, with its name, format and competencies, when intake passes none", async () => {
+    await as(ZAID, w1, (ctx) =>
+      interviews.saveRoundPlan(ctx, seniorAi, [{ name: 'Phone screen', format: 'phone', competencyIds: [retrieval] }]),
+    );
+    const fromPlan = intakeWith({ createInterview: (ctx, input) => interviews.createInterview(ctx, input) });
+    await choose(ZAID, w1, seniorAi, ['Maria Santos'], fromPlan);
+    const [interview] = await interviewsOf('Maria Santos');
+    expect(interview).toMatchObject({ round: 1, competencies: [retrieval] });
+    const stored = interview && (await as(ZAID, w1, (ctx) => interviews.getInterview(ctx, interview.id)));
+    expect(stored).toMatchObject({ roundName: 'Phone screen', roundFormat: 'phone' });
+  });
+});
+
+// AIV-P1-023: moving new applications out of the Inbox, against the same real modules.
+describe('Inbox bulk actions (moveFromInbox)', () => {
+  beforeAll(async () => {
+    for (const name of ['Fatima Al Hammadi', 'Tarek Mansour', 'Mark Reyes', 'Paolo Garcia']) {
+      const { applicationId } = await as(AYESHA, w1, (ctx) =>
+        intake.receiveApplication(ctx, {
+          jobId: qa,
+          person: {
+            displayName: name,
+            identifiers: [{ type: 'email', value: `${name.toLowerCase().replaceAll(' ', '.')}@example.com` }],
+            synthetic: true,
+          },
+          source: 'careers_page',
+        }),
+      );
+      applications.set(name, applicationId);
+    }
+  });
+
+  // SAFETY: mutation check: wrote ApplicationReceived.v1 to intake's outbox from moveFromInbox -> this test failed (outbox rows 2 more)
+  it('Scenario: Assess fully after a preview: both move, audited with the member and time; nobody is contacted', async () => {
+    const outboxBefore = await outboxRows();
+    expect(await triage(ZAID, ['Fatima Al Hammadi', 'Tarek Mansour'], 'assessing')).toEqual({
+      moved: [idOf('Fatima Al Hammadi'), idOf('Tarek Mansour')],
+      skipped: [],
+    });
+    for (const name of ['Fatima Al Hammadi', 'Tarek Mansour']) {
+      expect(await stageOf(name)).toBe('assessing');
+      const audits = await auditsOf(name);
+      expect(audits.map((a) => new Date(a.at).getTime())).toEqual([NOW.getTime()]);
+      expect(audits).toMatchObject([
+        {
+          actor: ZAID,
+          note: 'Assess fully, from the Inbox',
+          before: { stage: 'new' },
+          after: { stage: 'assessing', jobId: qa, interviewId: null },
+        },
+      ]);
+    }
+    expect(await outboxRows()).toBe(outboxBefore);
+  });
+
+  it('Scenario: Add to talent pool, then Partial failure: one already moved is reported and left unchanged', async () => {
+    expect(await triage(ZAID, ['Mark Reyes'], 'in_pool')).toEqual({ moved: [idOf('Mark Reyes')], skipped: [] });
+    expect(await stageOf('Mark Reyes')).toBe('in_pool');
+    expect(await triage(ZAID, ['Mark Reyes', 'Paolo Garcia'], 'assessing')).toEqual({
+      moved: [idOf('Paolo Garcia')],
+      skipped: [{ applicationId: idOf('Mark Reyes'), reason: 'moved' }],
+    });
+    expect(await stageOf('Mark Reyes')).toBe('in_pool');
+    expect(await auditsOf('Mark Reyes')).toHaveLength(1);
+  });
+
+  it('Scenario: Interviewers cannot run bulk actions: 403, and nothing changes', async () => {
+    await expect(triage(LINA, ['Arjun Menon'], 'in_pool')).rejects.toThrow(ForbiddenError);
+    await expect(triage(FAISAL, ['Arjun Menon'], 'in_pool')).rejects.toThrow(ForbiddenError);
+    expect(await stageOf('Arjun Menon')).toBe('new');
+  });
+
+  it("Tenancy: another workspace's application is not found, and nothing changes", async () => {
+    await expect(triage(ZAID, ['Daniel Novak', 'Huda in W2'], 'in_pool')).rejects.toMatchObject({
+      code: 'application_not_found',
+    });
+    expect(await stageOf('Huda in W2')).not.toBe('in_pool');
   });
 });

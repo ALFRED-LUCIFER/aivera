@@ -1,7 +1,7 @@
 import type { RankingRow } from '@credalent/assessment';
-import type { Interview, InterviewStatus, Round } from '@credalent/interviews';
+import type { Interview, InterviewStatus } from '@credalent/interviews';
 import type { ApplicationListItem, Stage } from '@credalent/intake';
-import { IN_PROGRESS, type CvView } from '@/features/evidence-profile/domain/cvStatus.ts';
+import { IN_PROGRESS, type CvView, type RetryTarget } from '@/features/evidence-profile/domain/cvStatus.ts';
 import type { RowDuplicates } from './duplicates.ts';
 import type { BulkActionId } from './selection.ts';
 
@@ -39,6 +39,8 @@ export type CandidateRow = {
   interview?: RowInterview;
   /** Not yet scored: where the CV is, so the row says why (AIV-P1-165 §7). */
   cv?: CvView;
+  /** Scored, for an admin or recruiter: what "Re-assess" re-runs (the server decides who gets it, AGENTS.md 1.3). */
+  reassess?: RetryTarget;
   /**
    * The uploaded CV's file name, while no name is read from it (admins and recruiters): shown on screen in place of
    * "Unnamed applicant" and nowhere else, never in a log, URL or browser storage (AGENTS.md 1.2).
@@ -60,6 +62,12 @@ export const rowName = (row: Pick<CandidateRow, 'name' | 'fileName'>, unnamed: s
 export const labelName = (row: Pick<CandidateRow, 'name' | 'fileName'>, unnamed: string, unreadFile: string) =>
   row.fileName ? unreadFile : (row.name ?? unnamed);
 
+/** A row's last score time, for "Re-assess": the row says it is assessed again until the score changes. */
+export const scoredAtOf = (rows: CandidateRow[]) => (target: RetryTarget) =>
+  target.kind === 'cv'
+    ? undefined
+    : rows.find((row) => row.personId === target.candidateId)?.score?.assessedAt.getTime();
+
 /** Rows whose CV is being read or assessed: "Assessing N CVs", and the page refreshes itself meanwhile. */
 export const inProgress = (rows: CandidateRow[]) =>
   rows.filter((row) => !row.score && row.cv && IN_PROGRESS.includes(row.cv.state)).length;
@@ -67,7 +75,9 @@ export const inProgress = (rows: CandidateRow[]) =>
 /** An application's current interview, as a row shows it: plain data, the time as ISO. */
 export type RowInterview = {
   id: string;
-  round: Round;
+  round: number;
+  /** The plan's name for the round when planned (AIV-P2-095); null reads "Round N". */
+  roundName: string | null;
   status: Exclude<InterviewStatus, 'cancelled'>;
   scheduledAt: string | null;
   /** Its time falls on the viewer's calendar day, decided on the server: "Round 1 today, 14:00". */
@@ -101,6 +111,7 @@ export function currentInterviews(interviews: Interview[], today: (at: Date) => 
               {
                 id: i.id,
                 round: i.round,
+                roundName: i.roundName,
                 status: i.status,
                 scheduledAt: i.scheduledAt?.toISOString() ?? null,
                 today: !!i.scheduledAt && today(i.scheduledAt),
@@ -137,6 +148,8 @@ export type RankingData = {
   bulkActions: BulkActionId[];
   /** The job's undecided packs, for members who may add to one (AIV-P2-010). */
   packs?: PackChoice[];
+  /** The job's title, which an evidence request's message names (AIV-P1-038). */
+  jobTitle?: string;
 };
 
 /**
@@ -175,7 +188,15 @@ export function toCandidateRows(
   const rows = applicants.map(row);
   const rank = (r: CandidateRow) => r.score?.rank ?? Number.MAX_SAFE_INTEGER;
   // toSorted is stable, so the unscored keep intake's newest-first order.
-  return rows.toSorted((a, b) => rank(a) - rank(b));
+  const sorted = rows.toSorted((a, b) => rank(a) - rank(b));
+  // Every row of a claims-only band shows the band's first position in "#" (AIV-P1-244); the order stays assessment's.
+  const bandStart = new Map<number, number>();
+  return sorted.map((r) => {
+    if (!r.score?.band) return r;
+    const start = bandStart.get(r.score.band.from) ?? r.score.rank;
+    bandStart.set(r.score.band.from, start);
+    return { ...r, score: { ...r.score, rank: start } };
+  });
 }
 
 /** The first rows shown before "Show all N" (Candidates artboard). */

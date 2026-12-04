@@ -20,19 +20,26 @@ expected:
     'match':
       {
         'statements[*].text': ['B.Tech in Computer Science, 2021', 'AWS Certified Data Engineer'],
-        'workHistory[*].dates': ['Feb 2022 - Oct 2024'],
+        'workHistory[*].dates.text': ['Feb 2022 - Oct 2024'],
       },
   }
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: 9ee7ea001f3d
+  promptVersion: evidence.parseCv@7
+  promptHash: 06c5aa0d47e7
   output:
     contact:
       emails: []
       phones: []
     workHistory:
       - role: Data Engineer, A payments startup
-        dates: Feb 2022 - Oct 2024
+        dates:
+          text: Feb 2022 - Oct 2024
+          citations:
+            - sourceId: S1
+              quote: Data Engineer, A payments startup, Feb 2022 - Oct 2024
+              start: 11
+              end: 65
+          claim: true
         citations:
           - sourceId: S1
             quote: Data Engineer, A payments startup, Feb 2022 - Oct 2024

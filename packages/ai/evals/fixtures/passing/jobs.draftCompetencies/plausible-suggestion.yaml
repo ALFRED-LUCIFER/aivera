@@ -13,21 +13,21 @@ sources:
       and deploy them yourself. You keep latency, cost per request and incidents in check. The assistant answers
       merchants in Arabic and English.
 expected:
+  text:
+    - path: competencies[*].type
+      every: [mandatory]
   match:
     competencies[*].name:
       - LLM systems in production
       - Retrieval and evaluation
       - Python service engineering
       - Cost and reliability
-    competencies[*].type:
-      - mandatory
-      - desirable
     suggestions[*].name:
       - Arabic and bilingual NLP
       - Product judgement
 recorded:
-  promptVersion: jobs.draftCompetencies@6
-  promptHash: 7acdc9172cbd
+  promptVersion: jobs.draftCompetencies@10
+  promptHash: 4c75d9eda1a3
   output:
     competencies:
       - name: LLM systems in production
@@ -58,7 +58,7 @@ recorded:
         evidenceExpected: Numbers on latency, cost per request and incidents handled
         weight: 15
         level: 2
-        type: desirable
+        type: mandatory
         citations:
           - sourceId: S1
             quote: You keep latency, cost per request and incidents in check

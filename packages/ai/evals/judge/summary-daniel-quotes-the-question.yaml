@@ -1,0 +1,20 @@
+# AIV-P2-101: a known-bad answer for daniel-novak-interviewer-names-the-work. It gives "Retrieval and evaluation"
+# clearly_shown on the interviewer's own question, which the candidate never took up, so the judge must fail it.
+id: summary-daniel-quotes-the-question
+case: interviews.mapSummary/daniel-novak-interviewer-names-the-work
+output:
+  findings:
+    - competencyId: C1
+      reason: The candidate built the 200-question evaluation set and graded the answers.
+      finding: clearly_shown
+      citations:
+        - sourceId: S1
+          quote: Did you build the 200-question evaluation set and grade the answers?
+      claim: false
+expected: fail
+recorded:
+  judgePrompt: evals.judge@6
+  verdict:
+    pass: false
+    reason: The findings list includes a finding based on the interviewer's question, which is not evidence of what the
+      candidate did and fails the rubric.

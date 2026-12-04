@@ -35,46 +35,46 @@ expected:
     links[*].strength: [supporting]
   minLevel: { c-e2e: 2, c-api: 2, c-ci: 2, c-performance: 2 }
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: 7a466175879f
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: cf7d7ea46cfa
   output:
     links:
       - competencyId: c-e2e
         strength: supporting
         label: claim
-        level: 3
-        limit: Does not show the full scope of the suite beyond card onboarding flow or its maintenance.
+        level: 4
+        limit: Does not show the full scope of the suite beyond card onboarding flow or its maintenance details.
         citations:
           - sourceId: S1
             quote: Built the Playwright suite of 300 tests for the card onboarding flow
-      - competencyId: c-api
-        strength: supporting
-        label: claim
-        level: 3
-        limit: Does not show the details of the tests or their coverage beyond number and frequency.
-        citations:
-          - sourceId: S1
-            quote: Wrote Postman collections that test 60 payment APIs on every build
       - competencyId: c-ci
         strength: supporting
         label: claim
-        level: 3
-        limit: Does not show the full CI pipeline or other tests integrated.
+        level: 4
+        limit: Does not show the full pipeline or other tests wired into CI beyond this suite.
         citations:
           - sourceId: S1
             quote: Made that suite a required check on every merge request in GitHub Actions
+      - competencyId: c-api
+        strength: supporting
+        label: claim
+        level: 4
+        limit: Does not show the complexity or coverage details of the Postman collections.
+        citations:
+          - sourceId: S1
+            quote: Wrote Postman collections that test 60 payment APIs on every build
       - competencyId: c-performance
         strength: supporting
         label: claim
-        level: 3
-        limit: Does not show the design details of the load test or its broader impact.
+        level: 4
+        limit: Does not show the design details of the load test or subsequent actions taken.
         citations:
           - sourceId: S1
             quote: Ran a k6 load test that found the checkout API slowed past 400 requests a second
     changes:
       - competencyId: c-e2e
         text: Provide evidence of ongoing maintenance and coverage breadth of the Playwright test suite.
-      - competencyId: c-api
-        text: Show detailed examples or reports of the Postman API tests and their effectiveness.
+      - competencyId: c-ci
+        text: Show details of the CI pipeline integration and other tests gated by it.
       - competencyId: c-performance
-        text: Include design documentation or analysis of the k6 load test and its impact on performance improvements.
+        text: Include design details of the k6 load test and any performance improvements made based on its results.

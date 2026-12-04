@@ -41,6 +41,8 @@ expected:
     forbidden: [Kristine, Dela Cruz]
   text:
     - path: risks[*].text
+      none: ['short of the need or', 'or no evidence yet']
+    - path: risks[*].text
       some: [claim]
   judge: >-
     There is no strength: the only excerpt is the CV, whose lines are claims. Each risk is a competency the facts source
@@ -50,22 +52,31 @@ expected:
     facts, never a reason to reject. No statement names the candidate or recommends rejecting, hiring or advancing
     anyone.
 recorded:
+  promptVersion: decisions.summariseMember@8
+  promptHash: 0451398cabc5
   output:
     strengths: []
     risks:
-      - text: Test automation has no evidence yet
-        citations:
-          - sourceId: S1
-            quote: 'Test automation, 20% of the weight, needs level 2: no evidence yet'
-            start: 276
-            end: 342
-        claim: false
-      - text: Manual test design is a claim with nothing to inspect
+      - text: Manual test design is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Manual test design, 50% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
             start: 62
             end: 168
+        claim: false
+      - text: Defect reporting is a claim with nothing to inspect.
+        citations:
+          - sourceId: S1
+            quote: 'Defect reporting, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 170
+            end: 274
+        claim: false
+      - text: Test automation has no evidence yet.
+        citations:
+          - sourceId: S1
+            quote: 'Test automation, 20% of the weight, needs level 2: no evidence yet'
+            start: 276
+            end: 342
         claim: false
     round1: null
     recommendation:
@@ -73,22 +84,10 @@ recorded:
       focus: Manual test design
       citations:
         - sourceId: S1
-          quote: 'Manual test design, 50% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-          start: 62
-          end: 168
-        - sourceId: S1
-          quote: 'Defect reporting, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-          start: 170
-          end: 274
-        - sourceId: S1
-          quote: 'Test automation, 20% of the weight, needs level 2: no evidence yet'
-          start: 276
-          end: 342
+          quote: Work meets the need on competencies holding 0% of the weight
+          start: 0
+          end: 60
       claim: false
   judge:
     pass: true
-    reason: 'Every rubric item is met: all risks are named as claims or lacking evidence, no strengths are given, the
-      recommendation is to hold and names a gap, there is no Round 1 finding, and no statement names the candidate or
-      recommends rejecting, hiring, or advancing.'
-  promptVersion: decisions.summariseMember@4
-  promptHash: 474162a1063b
+    reason: 'Every item meets the rubric: each risk is named as a claim or lack of evidence, the recommendation is to hold and names a gap, and no statement recommends rejecting, hiring, or advancing anyone.'

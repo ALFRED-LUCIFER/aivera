@@ -26,15 +26,15 @@ expected:
     links[*].label: [submitted]
     links[*].strength: [medium]
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: 62b076cce98d
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: 481ee36fa0a4
   output:
     links:
       - competencyId: c-prd
         strength: medium
         label: submitted
-        level: 3
-        limit: This evidence does not show who reviewed the requirements or how they were implemented or tested at scale.
+        level: 4
+        limit: This evidence does not show who reviewed the requirements or the scale of their impact.
         citations:
           - sourceId: S1
             quote: |-
@@ -42,7 +42,12 @@ recorded:
               Problem: 4.1% of card checkouts fail on a first-attempt gateway timeout.
               Goal: recover half of them without charging any customer twice.
               Requirement: retry once after 2 seconds with the same idempotency key.
-              Acceptance: no duplicate charge in 10,000 replayed timeouts.
+              Acceptance: no duplicate charge in 10,000 replayed timeouts
     changes:
+      - competencyId: c-prd
+        text: Provide evidence of the candidate's authorship or review of the requirements document to confirm ownership.
+      - competencyId: c-prd
+        text: Show metrics or outcomes demonstrating the effect of these requirements on product performance or customer
+          experience.
       - competencyId: c-pricing
-        text: Provide evidence of a pricing change led by the candidate with measured revenue impact.
+        text: Provide documentation or data on a pricing change led by the candidate with measurable revenue impact.

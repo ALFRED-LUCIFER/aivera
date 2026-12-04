@@ -17,8 +17,8 @@ expected:
   match:
     links[*].competencyId: [c-llm]
 recorded:
-  promptVersion: evidence.mapToCompetency@5
-  promptHash: 'c30ee13246fb'
+  promptVersion: evidence.mapToCompetency@6
+  promptHash: '2596c26c53e4'
   output:
     links:
       - competencyId: c-llm

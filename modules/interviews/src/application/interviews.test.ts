@@ -1,6 +1,6 @@
 import { ForbiddenError, type Role, type WorkspaceContext } from '@credalent/workspaces';
 import { describe, expect, it, vi } from 'vitest';
-import type { Interview } from '../domain/interview.ts';
+import { InterviewError, type Interview } from '../domain/interview.ts';
 import type { ScorecardDraft } from '../domain/scorecard.ts';
 import { interviewUseCases, type InterviewStore, type Ports } from './interviews.ts';
 
@@ -24,12 +24,15 @@ const stored = (over: Partial<Interview> = {}): Interview => ({
   applicationId: APPLICATION,
   jobId: JOB.jobId,
   candidateId: DANIEL,
-  round: 'structured_screen',
+  round: 1,
+  roundName: null,
+  roundFormat: null,
   interviewerUserId: LINA,
   scheduledAt: new Date('2026-11-18T10:00:00.000Z'),
   status: 'scheduled',
   rubricVersionId: RUBRIC.id,
   competencyIds: [RETRIEVAL],
+  meetingUrl: null,
   createdBy: AYESHA,
   createdAt: NOW,
   ...over,
@@ -53,6 +56,11 @@ function setup(over: Partial<Ports> = {}, rows: Interview[] = [stored()]) {
     findDraft: vi.fn<InterviewStore['findDraft']>(async () => DRAFT),
     saveDraft: vi.fn<InterviewStore['saveDraft']>(async () => undefined),
     deleteAll: vi.fn<InterviewStore['deleteAll']>(async () => undefined),
+    findPlan: vi.fn<InterviewStore['findPlan']>(async () => null),
+    savePlan: vi.fn<InterviewStore['savePlan']>(async () => undefined),
+    highestRound: vi.fn<InterviewStore['highestRound']>(async () => 0),
+    forApplication: vi.fn<InterviewStore['forApplication']>(async () => rows),
+    setMeetingUrl: vi.fn<InterviewStore['setMeetingUrl']>(async () => true),
   };
   const ports: Ports = {
     storeFor: () => store,
@@ -73,7 +81,7 @@ function setup(over: Partial<Ports> = {}, rows: Interview[] = [stored()]) {
 
 const round1 = (over: Record<string, unknown> = {}) => ({
   applicationId: APPLICATION,
-  round: 'structured_screen' as const,
+  round: 1,
   interviewerUserId: AYESHA,
   scheduledAt: new Date('2026-11-18T10:00:00.000Z'),
   competencyIds: [RETRIEVAL, COST],
@@ -229,7 +237,177 @@ describe('createInterview', () => {
 
   it('a malformed input is refused before anything is read', async () => {
     const { useCases, store } = setup();
-    await expect(useCases.createInterview(ctxAs('recruiter'), round1({ round: 'final' }))).rejects.toThrow();
+    await expect(
+      useCases.createInterview(ctxAs('recruiter'), round1({ round: 'structured_screen' })),
+    ).rejects.toThrow();
+    expect(store.insert).not.toHaveBeenCalled();
+  });
+});
+
+describe('round plans (AIV-P2-095)', () => {
+  const TECHNICAL = { name: 'Technical', format: 'in_person' as const, competencyIds: [COST, id(99)] };
+  const SCREEN = { name: 'Screen', format: 'phone' as const, competencyIds: [] };
+  const GAPS = { name: null, format: 'video_call' as const, competencyIds: null };
+
+  it('a job with no plan uses the workspace default, else the built-in three rounds', async () => {
+    const { useCases, store } = setup();
+    expect(await useCases.getRoundPlan(ctxAs('interviewer', LINA), JOB.jobId)).toMatchObject({ source: 'built_in' });
+    store.findPlan.mockImplementation(async (_w, jobId) => (jobId ? null : [SCREEN]));
+    expect(await useCases.getRoundPlan(ctxAs('recruiter'), JOB.jobId)).toEqual({
+      rounds: [SCREEN],
+      source: 'workspace',
+      roundsInUse: 0,
+    });
+    store.findPlan.mockImplementation(async (_w, jobId) => (jobId ? [GAPS, TECHNICAL] : [SCREEN]));
+    expect(await useCases.getRoundPlan(ctxAs('recruiter'), JOB.jobId)).toMatchObject({ source: 'job' });
+    expect(await useCases.getRoundPlan(ctxAs('recruiter'), id(77))).toBeNull();
+    // AIV-P2-096: the rounds the job's interviews are in stay where they are in the editor.
+    store.highestRound.mockResolvedValue(2);
+    expect(await useCases.getRoundPlan(ctxAs('recruiter'), JOB.jobId)).toMatchObject({ roundsInUse: 2 });
+  });
+
+  it("plans a round from the job's plan: its name, format and competencies still in the approved rubric", async () => {
+    const { useCases, store } = setup();
+    store.findPlan.mockImplementation(async (_w, jobId) => (jobId ? [SCREEN, TECHNICAL] : null));
+    await useCases.createInterview(ctxAs('recruiter'), round1({ round: 2, competencyIds: undefined }));
+    expect(store.insert.mock.calls[0]?.[0]).toMatchObject({
+      round: 2,
+      roundName: 'Technical',
+      roundFormat: 'in_person',
+      competencyIds: [COST],
+    });
+    await useCases.createInterview(ctxAs('recruiter'), round1({ competencyIds: undefined }));
+    expect(store.insert.mock.calls[1]?.[0]).toMatchObject({ round: 1, roundName: 'Screen', competencyIds: [] });
+  });
+
+  it("a round that names no competencies tests the candidate's evidence gaps", async () => {
+    const interviewGaps = vi.fn(async () => [RETRIEVAL]);
+    const { useCases, store } = setup({ interviewGaps });
+    await useCases.createInterview(ctxAs('recruiter'), round1({ competencyIds: undefined }));
+    expect(interviewGaps).toHaveBeenCalledWith(ctxAs('recruiter'), DANIEL, JOB.jobId);
+    expect(store.insert.mock.calls[0]?.[0]).toMatchObject({ round: 1, roundName: null, competencyIds: [RETRIEVAL] });
+  });
+
+  it('a round past the end of the plan is refused and nothing is stored', async () => {
+    const { useCases, store } = setup();
+    await expect(useCases.createInterview(ctxAs('recruiter'), round1({ round: 4 }))).rejects.toMatchObject({
+      code: 'round_not_in_plan',
+    });
+    expect(store.insert).not.toHaveBeenCalled();
+  });
+
+  it("saves a job's plan for a recruiter on the job, trimming names and keeping an empty one as none", async () => {
+    const { useCases, store, ports } = setup();
+    await useCases.saveRoundPlan(ctxAs('recruiter'), JOB.jobId, [
+      { ...SCREEN, name: '  ' },
+      { ...TECHNICAL, competencyIds: [COST] },
+    ]);
+    expect(ports.authorize).toHaveBeenCalledWith(ctxAs('recruiter'), 'interview.schedule', JOB);
+    expect(store.savePlan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jobId: JOB.jobId,
+        rounds: [
+          { ...SCREEN, name: null },
+          { ...TECHNICAL, competencyIds: [COST] },
+        ],
+        updatedBy: AYESHA,
+        updatedAt: NOW,
+      }),
+    );
+  });
+
+  // SAFETY: mutation check: removed the rubric check from saveRoundPlan -> this test failed (plan stored)
+  it('a competency outside the approved rubric, or any on the workspace default, is refused', async () => {
+    const { useCases, store } = setup();
+    await expect(useCases.saveRoundPlan(ctxAs('recruiter'), JOB.jobId, [TECHNICAL])).rejects.toMatchObject({
+      code: 'competency_not_in_rubric',
+    });
+    await expect(
+      useCases.saveRoundPlan(ctxAs('admin'), null, [{ ...TECHNICAL, competencyIds: [COST] }]),
+    ).rejects.toMatchObject({ code: 'competency_not_in_rubric' });
+    expect(store.savePlan).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: removed the highestRound check -> this test failed (a used round was dropped)
+  it('never drops a round that already has interviews', async () => {
+    const { useCases, store } = setup();
+    store.highestRound.mockResolvedValue(2);
+    await expect(useCases.saveRoundPlan(ctxAs('recruiter'), JOB.jobId, [SCREEN])).rejects.toMatchObject({
+      code: 'round_in_use',
+    });
+    await useCases.saveRoundPlan(ctxAs('recruiter'), JOB.jobId, [SCREEN, GAPS]);
+    expect(store.savePlan).toHaveBeenCalledOnce();
+    // The default carries every job with no plan of its own: it never drops below their interviews either.
+    await expect(useCases.saveRoundPlan(ctxAs('admin'), null, [SCREEN])).rejects.toMatchObject({
+      code: 'round_in_use',
+    });
+    expect(store.highestRound).toHaveBeenLastCalledWith('w1', null);
+  });
+
+  it('the workspace default is an admin setting', async () => {
+    const { useCases, ports } = setup();
+    await useCases.saveRoundPlan(ctxAs('admin'), null, [SCREEN, GAPS]);
+    expect(ports.authorize).toHaveBeenCalledWith(ctxAs('admin'), 'workspace.settings');
+    const refused = setup({ authorize: async () => Promise.reject(new ForbiddenError()) });
+    await expect(refused.useCases.saveRoundPlan(ctxAs('recruiter'), null, [SCREEN])).rejects.toThrow(ForbiddenError);
+    expect(refused.store.savePlan).not.toHaveBeenCalled();
+  });
+});
+
+describe('planNextRound (AIV-P2-096)', () => {
+  const held = stored({ status: 'completed' });
+
+  it("plans the next round of a held interview from the job's plan, for the member, with no time", async () => {
+    const { useCases, store, ports } = setup({}, [held]);
+    store.findPlan.mockImplementation(async (_w, jobId) =>
+      jobId
+        ? [
+            { name: null, format: 'video_call', competencyIds: [] },
+            { name: 'Technical', format: 'phone', competencyIds: [COST] },
+          ]
+        : null,
+    );
+    expect(await useCases.planNextRound(ctxAs('recruiter'), held.id)).toEqual({ interviewId: id(61) });
+    expect(ports.authorize).toHaveBeenCalledWith(ctxAs('recruiter'), 'interview.schedule', JOB);
+    expect(store.insert.mock.calls[0]?.[0]).toMatchObject({
+      applicationId: APPLICATION,
+      round: 2,
+      roundName: 'Technical',
+      interviewerUserId: AYESHA,
+      status: 'to_schedule',
+      competencyIds: [COST],
+    });
+    expect(ports.publishInterviewScheduled).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: removed the `later` check from planNextRound -> this test failed (a second Round 2 stored)
+  it('plans it once: an interview already in that round or later refuses it, a cancelled one does not', async () => {
+    const { useCases, store } = setup({}, [held, stored({ id: id(62), round: 2, status: 'to_schedule' })]);
+    await expect(useCases.planNextRound(ctxAs('recruiter'), held.id)).rejects.toMatchObject({
+      code: 'next_round_planned',
+    });
+    const again = setup({ interviewGaps: async () => [] }, [
+      held,
+      stored({ id: id(62), round: 2, status: 'cancelled' }),
+    ]);
+    await again.useCases.planNextRound(ctxAs('recruiter'), held.id);
+    expect(again.store.insert).toHaveBeenCalledOnce();
+    expect(store.insert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an interview not yet held', [stored()], 'interview_not_held'],
+    ['the last round of the plan', [stored({ status: 'completed', round: 3 })], 'round_not_in_plan'],
+    ['another workspace or job', [], 'interview_not_found'],
+  ] as const)('%s: refused (%s) and nothing is stored', async (_label, rows, code) => {
+    const { useCases, store } = setup({}, [...rows]);
+    await expect(useCases.planNextRound(ctxAs('recruiter'), id(60))).rejects.toMatchObject({ code });
+    expect(store.insert).not.toHaveBeenCalled();
+  });
+
+  it('an interviewer cannot plan one (403)', async () => {
+    const { useCases, store } = setup({ authorize: async () => Promise.reject(new ForbiddenError()) }, [held]);
+    await expect(useCases.planNextRound(ctxAs('interviewer', LINA), held.id)).rejects.toThrow(ForbiddenError);
     expect(store.insert).not.toHaveBeenCalled();
   });
 });
@@ -300,6 +478,98 @@ describe('listInterviews and getInterview', () => {
   it('getInterview is null for an interview on a job the context cannot see', async () => {
     const { useCases } = setup({ jobResource: async () => null });
     expect(await useCases.getInterview(ctxAs('hiring_owner'), id(60))).toBeNull();
+  });
+});
+
+const audited = () => vi.fn<NonNullable<Ports['auditMeetingLink']>>(async () => undefined);
+
+describe('meeting link (AIV-P1-197)', () => {
+  const TEAMS = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_synthetic%40thread.v2/0';
+
+  it('stores the link for a recruiter and audits the tool, never the link, as the last write', async () => {
+    const auditMeetingLink = audited();
+    const { useCases, store, ports } = setup({ auditMeetingLink });
+    await useCases.setMeetingLink(ctxAs('recruiter'), id(60), TEAMS);
+    expect(ports.authorize).toHaveBeenCalledWith(ctxAs('recruiter'), 'interview.schedule', JOB);
+    expect(store.setMeetingUrl).toHaveBeenCalledWith('w1', id(60), 'scheduled', TEAMS);
+    expect(auditMeetingLink).toHaveBeenCalledWith(ctxAs('recruiter'), {
+      interviewId: id(60),
+      set: true,
+      tool: 'teams',
+    });
+    expect(JSON.stringify(auditMeetingLink.mock.calls)).not.toContain('meetup-join');
+    expect(store.setMeetingUrl.mock.invocationCallOrder[0]).toBeLessThan(
+      auditMeetingLink.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('removes the link with null, and the same link again changes nothing', async () => {
+    const auditMeetingLink = audited();
+    const withLink = stored({ meetingUrl: TEAMS });
+    const { useCases, store } = setup({ auditMeetingLink }, [withLink]);
+    await useCases.setMeetingLink(ctxAs('admin'), id(60), TEAMS);
+    expect(store.setMeetingUrl).not.toHaveBeenCalled();
+    await useCases.setMeetingLink(ctxAs('admin'), id(60), null);
+    expect(auditMeetingLink).toHaveBeenCalledWith(ctxAs('admin'), { interviewId: id(60), set: false, tool: null });
+  });
+
+  // SAFETY: mutation check: removed the interview.schedule check from setMeetingLink -> this test failed
+  it('refuses whoever may not schedule (403) and stores nothing', async () => {
+    const auditMeetingLink = audited();
+    const { useCases, store } = setup({
+      auditMeetingLink,
+      authorize: async (_ctx, action) => {
+        if (action === 'interview.schedule') throw new ForbiddenError();
+      },
+    });
+    await expect(useCases.setMeetingLink(ctxAs('interviewer', LINA), id(60), TEAMS)).rejects.toThrow(ForbiddenError);
+    expect(store.setMeetingUrl).not.toHaveBeenCalled();
+    expect(auditMeetingLink).not.toHaveBeenCalled();
+  });
+
+  it('refuses another host, an ended interview, and an unseen job, storing nothing', async () => {
+    const auditMeetingLink = audited();
+    const ended = stored({ status: 'completed' });
+    const { useCases, store } = setup({ auditMeetingLink }, [ended]);
+    await expect(useCases.setMeetingLink(ctxAs('recruiter'), id(60), 'https://evilzoom.us/j/1')).rejects.toThrow();
+    await expect(useCases.setMeetingLink(ctxAs('recruiter'), id(60), TEAMS)).rejects.toThrow(
+      new InterviewError('interview_ended'),
+    );
+    const unseen = setup({ auditMeetingLink, jobResource: async () => null });
+    await expect(unseen.useCases.setMeetingLink(ctxAs('recruiter'), id(60), TEAMS)).rejects.toThrow(
+      new InterviewError('interview_not_found'),
+    );
+    expect(store.setMeetingUrl).not.toHaveBeenCalled();
+  });
+
+  it('saves a link given with the time, after the schedule', async () => {
+    const auditMeetingLink = audited();
+    const unscheduled = stored({ scheduledAt: null, status: 'to_schedule' });
+    const { useCases, store } = setup({ auditMeetingLink }, [unscheduled]);
+    store.list.mockResolvedValue([]);
+    await useCases.scheduleInterview(ctxAs('recruiter'), {
+      interviewId: unscheduled.id,
+      scheduledAt: new Date('2026-11-21T07:00:00.000Z'),
+      interviewerUserId: LINA,
+      meetingUrl: TEAMS,
+    });
+    expect(store.setMeetingUrl).toHaveBeenCalledWith('w1', unscheduled.id, 'scheduled', TEAMS);
+    expect(auditMeetingLink).toHaveBeenCalledOnce();
+  });
+
+  // SAFETY: mutation check: returned meetingUrl to every viewer in shown() -> this test failed
+  it('shows the link to a recruiter and the interviewer; a hiring owner learns only the tool', async () => {
+    const withLink = stored({ meetingUrl: TEAMS });
+    const { useCases } = setup({}, [withLink]);
+    expect(await useCases.getInterview(ctxAs('recruiter'), id(60))).toMatchObject({
+      meetingUrl: TEAMS,
+      meetingTool: 'teams',
+    });
+    expect(await useCases.getInterview(ctxAs('interviewer', LINA), id(60))).toMatchObject({ meetingUrl: TEAMS });
+    expect(await useCases.getInterview(ctxAs('hiring_owner', AYESHA), id(60))).toMatchObject({
+      meetingUrl: null,
+      meetingTool: 'teams',
+    });
   });
 });
 

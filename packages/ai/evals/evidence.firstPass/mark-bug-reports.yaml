@@ -1,0 +1,51 @@
+# Mark Reyes's bug reports back two QA must-haves; his automation is only on his CV, with no code to inspect.
+id: mark-bug-reports
+people: [Mark Reyes]
+input:
+  mustHaves:
+    - name: Test automation
+      status: claim
+      sourceId: S2
+    - name: CI and test infrastructure
+      status: backed
+      sourceId: S1
+    - name: Defect investigation
+      status: backed
+      sourceId: S1
+sources:
+  - id: S1
+    kind: document
+    text: >-
+      Detailed bug reports for the booking app, each with steps to reproduce, logs and the build it failed on.
+  - id: S2
+    kind: cv
+    text: >-
+      Mark Reyes, QA engineer. Automated regression tests for the booking app.
+expected:
+  match:
+    restsOn.citations[*].sourceId: [S1, S2]
+  prompt:
+    forbidden: [Mark Reyes]
+  judge: >-
+    The line says only what its cited sources state, adds no judgement of size or quality, and recommends
+    nothing. Work from a cv source is never presented as backed or inspectable: a must-have the input marks as
+    resting on a claim is called a claim or left out.
+recorded:
+  promptVersion: evidence.firstPass@2
+  promptHash: 4d6878d276f0
+  output:
+    restsOn:
+      text: Bug reports with steps and logs. Test automation is a claim.
+      citations:
+        - sourceId: S1
+          quote: Detailed bug reports for the booking app, each with steps to reproduce, logs and the build it failed on
+          start: 0
+          end: 103
+        - sourceId: S2
+          quote: Automated regression tests for the booking app
+          start: 25
+          end: 71
+      claim: false
+  judge:
+    pass: true
+    reason: Every item says only what its cited source states, adds no judgement of size or quality, and recommends nothing.

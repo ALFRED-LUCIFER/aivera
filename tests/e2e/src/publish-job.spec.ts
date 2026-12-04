@@ -10,8 +10,8 @@ import { expectAccessible, themes } from './gallery.ts';
 async function openRubric(page: Page, title: string) {
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: title, exact: true }).click();
-  await page.getByRole('link', { name: /^Competencies and scoring guide/ }).click();
-  await expect(page).toHaveTitle(`${title}: Competencies and scoring guide · Credalent`);
+  await page.getByRole('link', { name: /^Job and scoring guide/ }).click();
+  await expect(page).toHaveTitle(`${title}: Job and scoring guide · Credalent`);
 }
 
 const publishThis = (page: Page) => page.getByRole('button', { name: 'Publish this job' });
@@ -51,7 +51,8 @@ test('Scenarios: preview, cancel, publish, view the listing, unpublish', async (
   );
   await expect(preview).toContainText("Hidden: weights, the client's name, other candidates and all scores.");
   await expect(preview).toContainText('Applications arrive in your Inbox.');
-  await preview.getByRole('button', { name: 'Cancel' }).click();
+  await preview.getByRole('button', { name: 'Cancel' }).focus();
+  await page.keyboard.press('Enter');
   await expect(publishThis(page)).toBeFocused();
   await page.reload();
   await expect(publishThis(page)).toBeVisible();

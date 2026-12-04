@@ -47,6 +47,7 @@ const draft = {
       label: { en: 'Security engineering' },
       evidence: { en: 'Threat models, security reviews, fixed vulnerabilities' },
       starterCompetencies: ['Threat modelling', 'Secure code review', 'Incident response', 'Identity and access'],
+      codeAnchors: {},
       retired: false,
     },
     ...v1.jobTypes.slice(1).map((t) => ({ ...t, retired: t.key === 'technical_writing_support' })),

@@ -11,7 +11,7 @@ import { createAudit } from '@credalent/audit/composition';
 import { createDb, withWorkspace, type Db } from '@credalent/db';
 import type { EvidenceContract, RecordEvidenceInput } from '@credalent/evidence';
 import { createEvidence } from '@credalent/evidence/composition';
-import { createJobs } from '@credalent/jobs/composition';
+import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
 import { ForbiddenError, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
 import { sql } from 'drizzle-orm';
@@ -172,15 +172,18 @@ afterAll(async () => {
 });
 
 describe('Migrations', () => {
-  it('assessment.explanation, inbox, interview_change, result and suggested_questions are owned by aivera_migrator with row-level security enabled and forced', async () => {
+  it('assessment.ai_feedback, explanation, first_pass, inbox, interview_change, interview_outcome, result and suggested_questions are owned by aivera_migrator with row-level security enabled and forced', async () => {
     const tables = await admin.execute<{ name: string; owner: string; rls: boolean; forced: boolean }>(sql`
       select t.tablename as name, t.tableowner as owner, c.relrowsecurity as rls, c.relforcerowsecurity as forced
       from pg_tables t join pg_class c on c.oid = format('%I.%I', t.schemaname, t.tablename)::regclass
       where t.schemaname = 'assessment' order by name`);
     expect([...tables]).toEqual([
+      { name: 'ai_feedback', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'explanation', owner: 'aivera_migrator', rls: true, forced: true },
+      { name: 'first_pass', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'inbox', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'interview_change', owner: 'aivera_migrator', rls: true, forced: true },
+      { name: 'interview_outcome', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'result', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'suggested_questions', owner: 'aivera_migrator', rls: true, forced: true },
     ]);
@@ -301,6 +304,93 @@ describe('Scenario: An explanation is cached per snapshot and never crosses work
   });
 });
 
+describe('Claims-only candidates rank in tied bands (AIV-P1-244)', () => {
+  it('listRanking gives a claims-only row its band of the "up to" score and a backed row none; an interviewer is refused', async () => {
+    const jobs = createJobs(workspaces, audit, () => NOW);
+    // Sorted, as the fixed clock leaves the opaque id to order a band.
+    const [kristine, imran, hessa] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()].toSorted() as [
+      string,
+      string,
+      string,
+    ];
+    const jobId = await as(ALEX, w1, async (ctx) => {
+      const job = await jobs.createJob(ctx, {
+        title: 'QA Automation Engineer',
+        jobType: 'ai_llm_engineering',
+        description: 'QA Automation Engineer, synthetic job for the claims-only bands.',
+        synthetic: true,
+      });
+      // Six competencies: bands of 10 points.
+      const saved = await jobs.saveRubric(ctx, job.id, {
+        successStatement: 'Ships reliable test suites.',
+        competencies: [35, 25, 15, 10, 10, 5].map((weightPercent, i) => ({
+          name: `Competency ${i + 1}`,
+          evidenceExpected: `Evidence of competency ${i + 1}`,
+          weightPercent,
+          levelNeeded: 3,
+          type: 'mandatory' as const,
+          origin: 'from_description' as const,
+        })),
+      });
+      const sent = await jobs.submitRubric(ctx, saved.id);
+      await jobs.approveRubric(ctx, sent.id, sent.revision);
+      const rubric = await createApprovedRubricReads().approvedRubric(ctx.tx, w1, job.id);
+      if (!rubric) throw new Error('The rubric was not approved.');
+      // [candidate, evidence, [competency index, level]]: Kristine claims up to 47, Imran 49; Hessa has checked work.
+      const people = [
+        [
+          kristine,
+          claim,
+          [
+            [0, 5],
+            [2, 4],
+          ],
+        ],
+        [
+          imran,
+          claim,
+          [
+            [0, 5],
+            [3, 5],
+            [5, 4],
+          ],
+        ],
+        [hessa, harness, [[0, 5]]],
+      ] as const;
+      for (const [candidateId, make, levels] of people) {
+        const input = make(RETRIEVAL, 5);
+        const competencies = levels.map(([i, level]) => ({
+          jobId: job.id,
+          competencyId: rubric.competencies[i]?.id ?? '',
+          level,
+        }));
+        await evidence.recordEvidence(ctx, {
+          ...input,
+          candidateId,
+          items: input.items.map((item) => ({ ...item, competencies })),
+        });
+        await assessment.assessCandidate(ctx, {
+          candidateId,
+          jobId: job.id,
+          rubric: { versionId: rubric.id, competencies: rubric.competencies },
+          evidence: await evidence.listEvidenceForCandidate(ctx, candidateId, job.id),
+        });
+      }
+      return job.id;
+    });
+    const ranking = await as(ALEX, w1, (ctx) => assessment.listRanking(ctx, jobId));
+    if (ranking.status !== 'ranked') throw new Error('Not ranked');
+    expect(
+      ranking.rows.map((r) => [r.candidateId, r.backedScore, r.upperBound, r.band && `${r.band.from}–${r.band.to}`]),
+    ).toEqual([
+      [hessa, 35, 35, null],
+      [kristine, 0, 47, '40–49'],
+      [imran, 0, 49, '40–49'],
+    ]);
+    await expect(as(LINA, w1, (ctx) => assessment.listRanking(ctx, jobId))).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
 describe('Who may assess', () => {
   it('an interviewer can neither assess nor read assessments', async () => {
     await expect(
@@ -322,6 +412,9 @@ const suggestedQuestion = (text: string, sourceId: string, quote: string) => ({
   weakAnswer: 'Repeats the figure without saying how it was measured.',
   citations: [{ sourceId, quote }],
 });
+/** `promise`, or 'timeout' after `ms`. */
+const within = <T>(promise: Promise<T>, ms: number) =>
+  Promise.race([promise, new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), ms))]);
 const countQuestions = async (workspaceId: string) =>
   (
     await withWorkspace(app, workspaceId, (tx) =>
@@ -357,7 +450,7 @@ describe('Scenario: Questions are kept for the snapshot they were made from (AIV
   let questions: AssessmentContract;
   let modelCalls = 0;
   /** Set to hold every model call until two have arrived: two requests in flight for one snapshot. */
-  let gate: { arrived: number; both: Promise<void>; open: () => void } | undefined;
+  let gate: { arrived: number; both: Promise<void>; open: () => void; wanted?: number } | undefined;
 
   const danielClaim: RecordEvidenceInput = {
     ...claim(RETRIEVAL, 4),
@@ -392,7 +485,7 @@ describe('Scenario: Questions are kept for the snapshot they were made from (AIV
           generateStructured: async (input) => {
             modelCalls++;
             if (gate) {
-              if (++gate.arrived === 2) gate.open();
+              if (++gate.arrived === (gate.wanted ?? 2)) gate.open();
               await gate.both;
             }
             return model.generateStructured(input);
@@ -420,8 +513,10 @@ describe('Scenario: Questions are kept for the snapshot they were made from (AIV
   });
 
   const suggest = (workspaceId = w1) =>
-    poolWorkspaces.withWorkspace({ userId: ALEX }, workspaceId, (ctx) =>
-      questions.suggestInterviewQuestions(ctx, DANIEL, JOB),
+    questions.suggestInterviewQuestions(
+      (work) => poolWorkspaces.withWorkspace({ userId: ALEX }, workspaceId, work),
+      DANIEL,
+      JOB,
     );
   const stored = () =>
     poolWorkspaces.withWorkspace({ userId: ALEX }, w1, (ctx) => questions.getSuggestedQuestions(ctx, DANIEL, JOB));
@@ -502,5 +597,31 @@ describe('Scenario: Questions are kept for the snapshot they were made from (AIV
       if (error !== rollback) throw error;
     });
     expect(counts).toEqual([2, 0]);
+  });
+
+  // AIV-P1-169: four asks waiting on the model over this pool of two connections.
+  // SAFETY: mutation check: ran generateStructured inside an inWorkspace step in suggestInterviewQuestions -> this test failed (2 of 4 asks arrived)
+  it('Scenario: Concurrent asks do not exhaust the pool: no connection is held while the model is pending', async () => {
+    // A new claim: a new snapshot with a gap, so each ask calls the model.
+    await as(ALEX, w1, (ctx) => evidence.recordEvidence(ctx, { ...claim(RETRIEVAL, 5), candidateId: DANIEL }));
+    await assessDaniel();
+    expect((await stored())?.status).toBe('suggested');
+    const { promise: both, resolve: open } = Promise.withResolvers<void>();
+    const arrived = Promise.withResolvers<void>();
+    gate = { arrived: 0, both, open: () => arrived.resolve(), wanted: 4 };
+    const asks = Promise.allSettled([suggest(), suggest(), suggest(), suggest()]);
+    try {
+      expect(await within(arrived.promise, 5000)).not.toBe('timeout');
+      expect(await within(pool.execute(sql`select 1 as ok`), 2000)).not.toBe('timeout');
+      const [idle] = await admin.execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity where usename = 'aivera_app' and state like 'idle in transaction%'`,
+      );
+      expect(idle?.n).toBe(0);
+    } finally {
+      open();
+      gate = undefined;
+    }
+    // Each settles once the model answers (this fixed answer cites the earlier evidence, so it is refused: no set).
+    expect((await asks).map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled', 'fulfilled']);
   });
 });

@@ -8,7 +8,7 @@ import { unstable_rethrow } from 'next/navigation';
 import { fileIdSchema, uploadRequestSchema, type RequestUploadResult } from '@/features/files/domain/files.ts';
 import { getPortal, getPortalUploads } from '@/server/portal';
 import { publicEntry } from '@/server/publicEntry';
-import { PORTAL_FILES_PER_ITEM, portalToken, saveInput, type SaveResult } from '../domain/portal.ts';
+import { PORTAL_FILES_PER_ITEM, portalToken, saveInput, type DeleteResult, type SaveResult } from '../domain/portal.ts';
 import { portalAllowed } from './limit.ts';
 
 // The upload portal's actions (AIV-P1-041). No session: the link's token is the only credential, and it opens only its
@@ -24,12 +24,32 @@ export const savePortalAnswers = publicEntry(
     if (!(await portalAllowed())) return 'limited';
     const parsed = saveInput.safeParse(input);
     if (!parsed.success) return 'invalid';
-    const { token, answers, send } = parsed.data;
+    const { token, answers, send, login = null } = parsed.data;
     try {
-      return (await getPortal().saveAnswers(token, answers, send)) ?? 'gone';
+      return (await getPortal().saveAnswers(token, answers, send, login)) ?? 'gone';
     } catch (error) {
       unstable_rethrow(error);
       failed('portal answers not saved', error);
+      return 'failed';
+    }
+  },
+);
+
+/**
+ * "Delete what I sent" (AIV-P1-042): the candidate's deletion request through the link of a request already answered.
+ * `gone` for any other link, with nothing about why.
+ */
+export const deletePortalSubmission = publicEntry(
+  "the link's token is the only credential: it deletes only what its own request's candidate sent, in its own workspace",
+  async (token: unknown): Promise<DeleteResult> => {
+    if (!(await portalAllowed())) return 'limited';
+    const parsed = portalToken.safeParse(token);
+    if (!parsed.success) return 'gone';
+    try {
+      return (await getPortal().deleteSubmission(parsed.data)) ?? 'gone';
+    } catch (error) {
+      unstable_rethrow(error);
+      failed('portal submission not deleted', error);
       return 'failed';
     }
   },
