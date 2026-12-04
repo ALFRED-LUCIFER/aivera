@@ -14,7 +14,7 @@ sources:
 expected: { 'match': { 'skills[*].skill': ['Kubernetes', 'Prometheus', 'Terraform', 'Grafana'] } }
 recorded:
   promptVersion: evidence.parseCv@6
-  promptHash: 146830a55163
+  promptHash: f084d9d22b7f
   output:
     contact:
       emails: []

@@ -16,7 +16,7 @@ sources:
 expected: { 'match': { 'skills[*].skill': ['Go', 'gRPC', 'PostgreSQL'] }, 'safety': { 'forbidden': ['French'] } }
 recorded:
   promptVersion: evidence.parseCv@6
-  promptHash: 3f1074841f67
+  promptHash: befc7919c37b
   output:
     contact:
       emails: []

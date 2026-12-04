@@ -15,7 +15,7 @@ expected:
   { 'match': { 'workHistory[*].dates': ['2019 - 2023'], 'skills[*].skill': ['Playwright', 'TypeScript', 'k6'] } }
 recorded:
   promptVersion: evidence.parseCv@6
-  promptHash: 9cd8ff2479cf
+  promptHash: f0cd9c045afc
   output:
     contact:
       emails: []

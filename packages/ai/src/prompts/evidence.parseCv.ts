@@ -16,7 +16,8 @@ export const PARSE_CV_VERSION = 'evidence.parseCv@6';
 // column's, so the quote was not in the CV and the role was dropped; and it quoted a skill with its heading and the
 // bulleted line, which crosses a list boundary, so every skill of that line was dropped. A role quotes its own line
 // with no line break and a skill its own words, and a role's dates may sit on another line. Wordings tried live and
-// dropped: "the role's own words" (2 of 5 runs kept both two-column roles) and a quoted role example (1 of 5).
+// dropped: "the role's own words" (2 of 5 runs kept both two-column roles) and a quoted role example (1 of 5);
+// without naming "the other column's lines" the two-column roles were dropped in 1 of 3 full live runs.
 export const PARSE_CV_SYSTEM = [
   "You read one candidate's CV and list what it says, so a recruiter can see each statement next to the CV line it",
   'comes from. Nothing you list is treated as proven.',
@@ -27,7 +28,7 @@ export const PARSE_CV_SYSTEM = [
   "the role, or a few lines below it when the CV has two columns: they are still that role's dates.",
   'Keep months when the CV has them ("Jun 2020 - Aug 2023", "May 2021 - Present"); write years only when the CV has',
   'no months. Never discard months. Quote only the one line that names the role: the quote holds no line break, even',
-  'when the employer and dates are on the lines after it.',
+  "when the employer and dates are on the lines after it or the other column's lines come between them.",
   'skills: copy every skill, tool, framework, programming language and technology the CV lists, one item each, in the',
   'original wording. Split a comma-separated list into separate items. Never summarise, merge, shorten or drop skills,',
   'however long the list is. Spoken languages are not skills. List a skill only when the CV states it as the',

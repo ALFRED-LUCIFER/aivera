@@ -60,7 +60,7 @@ expected:
     skills[*].skill: [Playwright, Selenium, REST Assured, JMeter, Jira, GitHub Actions]
 recorded:
   promptVersion: evidence.parseCv@6
-  promptHash: b115c65a58d8
+  promptHash: c468be74ed16
   output:
     contact:
       emails:

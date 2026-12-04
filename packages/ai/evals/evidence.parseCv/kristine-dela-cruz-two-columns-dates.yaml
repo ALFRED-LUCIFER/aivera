@@ -5,6 +5,8 @@
 # Synthetic; it imitates the layout problems of six real QA-engineer CVs (owner's local test, 27 Nov 2026; never stored
 # in the repo) and none of their content.
 # Recorded from a live answer of the current prompt, unedited.
+# Live, parseCv@6, 4 runs: passed 3 of 4; on the fourth both roles were dropped (their quote joined lines that are
+# apart, so the citation check refused it).
 id: kristine-dela-cruz-two-columns-dates
 people: [Kristine Dela Cruz]
 sources:
@@ -48,7 +50,7 @@ expected:
     skills[*].skill: [Playwright, Cypress, TypeScript, Postman, k6]
 recorded:
   promptVersion: evidence.parseCv@6
-  promptHash: f93d94e2ce8b
+  promptHash: 7e70377bea80
   output:
     contact:
       emails:
@@ -129,6 +131,16 @@ recorded:
             quote: Added the Playwright suite as a required check on every merge request
             start: 444
             end: 513
+        claim: true
+      - text: Wrote Postman collections for 60 payment APIs and ran them in the build pipeline.
+        citations:
+          - sourceId: S1
+            quote: |-
+              Wrote Postman collections for 60 payment APIs
+              EDUCATION
+              and ran them in the build pipeline
+            start: 639
+            end: 729
         claim: true
       - text: Tested the Android and iOS releases by hand before automation was in place.
         citations:

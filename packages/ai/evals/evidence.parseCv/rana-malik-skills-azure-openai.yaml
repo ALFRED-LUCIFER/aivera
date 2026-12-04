@@ -23,7 +23,7 @@ expected:
       none: [Azure OpenAI]
 recorded:
   promptVersion: evidence.parseCv@6
-  promptHash: 7cabd8942f82
+  promptHash: a6761d0a270f
   output:
     contact:
       emails: []

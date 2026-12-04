@@ -24,7 +24,7 @@ expected:
       none: [bilingual]
 recorded:
   promptVersion: evidence.parseCv@6
-  promptHash: c1535b723f39
+  promptHash: 45e6e31475a6
   output:
     contact:
       emails: []
@@ -47,13 +47,6 @@ recorded:
             end: 184
         claim: true
       - skill: SQL
-        citations:
-          - sourceId: S1
-            quote: 'Skills: Python, SQL, bilingual'
-            start: 154
-            end: 184
-        claim: true
-      - skill: bilingual
         citations:
           - sourceId: S1
             quote: 'Skills: Python, SQL, bilingual'

@@ -65,7 +65,7 @@ expected:
       ['Built the Playwright end-to-end suite for the shipment tracking portal, 420 tests run on every pull request']
 recorded:
   promptVersion: evidence.parseCv@6
-  promptHash: b115c65a58d8
+  promptHash: c468be74ed16
   output:
     contact:
       emails:

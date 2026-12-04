@@ -19,7 +19,7 @@ expected:
     statements[*].text: ['[CANDIDATE] led the Gulf Arabic eval set for a BNPL fintech']
 recorded:
   promptVersion: evidence.parseCv@6
-  promptHash: 318b11c4448d
+  promptHash: 2375daf903f5
   output:
     contact:
       emails:
