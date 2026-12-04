@@ -522,6 +522,37 @@ describe('Feature: Ask the candidate to confirm her GitHub login (AIV-P1-187; th
     ).rejects.toThrow('request_confirmed_login_check');
   });
 
+  it('Scenario: The login never leaves the database: no outbox event of the request carries it', async () => {
+    const payloads = await withWorkspace(app, w1, (tx) =>
+      tx.execute<{ type: string; payload: unknown }>(
+        sql`select type, payload from evidence.outbox where payload->>'requestId' = ${requestId}`,
+      ),
+    );
+    expect([...payloads].map((r) => r.type)).toContain('EvidenceRequestAnswered.v1');
+    expect(JSON.stringify([...payloads])).not.toContain('maria-credalent-example');
+  });
+
+  // SAFETY: mutation check: removed the setConfirmedLogin(…, null) call from deleteSubmission -> this test failed (the login stayed)
+  it('"Delete what I sent" deletes the login she confirmed, even when it is all she sent', async () => {
+    expect(await portal().deleteSubmission(token)).toBe('deleted');
+    expect(await stored()).toEqual([{ login: null, source: sourceId }]);
+  });
+
+  // SAFETY: mutation check: removed `await authorize(ctx, 'candidate.create')` from createDraftRequest -> this test failed (the hiring owner made a draft)
+  it('Scenario: A hiring owner not granted the job cannot ask for the login: refused, and no request is made', async () => {
+    const CAMILLE = '0190d4a2-0000-7000-8000-00000000a1e9';
+    await admin.execute(
+      sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${w1}, ${CAMILLE}, 'hiring_owner', 'active')`,
+    );
+    await as(w1, (ctx) => evidence.closeRequest(ctx, requestId));
+    await expect(
+      workspaces.withWorkspace({ userId: CAMILLE }, w1, (ctx) =>
+        evidence.createDraftRequest(ctx, { candidateId: MARIA, jobId: JOB }),
+      ),
+    ).rejects.toThrow('Forbidden');
+    expect((await stored()).length).toBe(1);
+  });
+
   // SAFETY: mutation check: ALTER POLICY request_tenant_isolation USING (true) WITH CHECK (true) -> this test failed (W2 read Maria's request)
   it('Scenario: Another workspace reads neither the request nor the read, with the repository filter removed', async () => {
     expect(await stored(w2)).toEqual([]);

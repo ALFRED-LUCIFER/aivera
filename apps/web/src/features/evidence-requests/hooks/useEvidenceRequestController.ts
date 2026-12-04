@@ -153,6 +153,7 @@ export function useEvidenceRequestController(
             competencies: 0,
             claims: [],
             listedProfile: null,
+            // A waiting link request: only its new link is shown, so none of its items is listed.
             confirmLogin: false,
             templateAsk: null,
           },
