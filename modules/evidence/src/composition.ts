@@ -30,6 +30,7 @@ import { FileCleanV1, FileRejectedV1 } from '@credalent/files';
 import { annotateSpan, log, withSpan } from '@credalent/observability';
 import { eq, sql } from 'drizzle-orm';
 import { budgetResetAt } from './domain/budget.ts';
+import { servedBy } from './domain/mapping.ts';
 import { followUpPolicy } from './domain/request.ts';
 import { isTestingRubric } from './domain/skill-signals/classify.ts';
 import { cvParseUseCases, parseCv, parseOutcome, type CvPorts, type ParsePorts } from './application/cvParse.ts';
@@ -564,8 +565,9 @@ async function rescheduleForBudget<P>(
   now: () => Date,
 ) {
   const at = now();
-  // shortcut: every request lands at 00:05 exactly and per-source duplicates are not coalesced; add jitter and a
-  // deterministic message id per candidate, job and day if a spent budget fans out many calls.
+  // shortcut: every request lands at 00:05 exactly (mapping requests then coalesce behind the first, AIV-P1-184; CV
+  // parses do not); add jitter and a deterministic message id per candidate, job and day if a spent budget fans out
+  // many calls.
   await scheduler.schedule(
     EVIDENCE_QUEUE,
     newEnvelope(event, { workspaceId, payload, occurredAt: at }),
@@ -577,8 +579,8 @@ async function rescheduleForBudget<P>(
   );
 }
 
-/** How long a mapping request waits behind a run in flight for the same candidate and job. */
-const MAPPING_BUSY_DELAY_MS = 60_000;
+/** How long a mapping request waits behind a run in flight for the same candidate and job (AIV-P1-184). */
+const MAPPING_BUSY_DELAY_MS = 10_000;
 
 /**
  * An answer a retry cannot fix, or a text the content filter refuses, is dead-lettered on the first delivery (AIV-P1-089);
@@ -822,8 +824,6 @@ export function createEvidenceMappingHandlers(config: {
   now?: () => Date;
 }): Handler<unknown>[] {
   const now = config.now ?? (() => new Date());
-  // shortcut: every EvidenceRecorded.v1 (a repository read emits one per source it records) maps each of the
-  // candidate's jobs again, one model call each; coalesce per candidate and job if pilot token use or queue depth shows it.
   const requestMapping = (tx: Tx, envelope: Envelope, candidateId: string, jobId: string, classifierVersion?: number) =>
     enqueue(tx, outbox, EvidenceMappingRequestedV1, {
       workspaceId: envelope.workspaceId,
@@ -940,21 +940,27 @@ export function createEvidenceMappingHandlers(config: {
       consumer: 'evidence.mapping',
       async handle(tx, payload, envelope, delivery) {
         const { candidateId, jobId, classifierVersion } = payload;
+        // AIV-P1-184: a run that started after this request already mapped what it asked for: no model call. A request
+        // for a classifier re-read always runs, so its score change is audited with why (AIV-P1-182).
+        const newest = await mappingStore(tx).newest(envelope.workspaceId, candidateId, jobId);
+        if (!classifierVersion && servedBy(new Date(envelope.occurredAt), newest?.createdAt ?? null)) {
+          log.info({ 'outbox.event_id': envelope.id }, 'evidence mapping coalesced into a newer run');
+          return;
+        }
         const candidate = await candidateOf(config.readPerson, tx, envelope.workspaceId, candidateId);
         let run;
         try {
           run = await mapEvidence(portsFor(candidate, classifierVersion), tx, envelope.workspaceId, candidateId, jobId);
         } catch (error) {
           if (error instanceof MappingBusy) {
-            // shortcut: busy requests are not coalesced, so each makes its own model call in turn; dedupe per candidate
-            // and job if pilot fan-out shows it.
-            // Not a retry: the delivery budget would dead-letter the newest run behind a long model call.
+            // Not a retry: the delivery budget would dead-letter the newest run behind a long model call. It keeps its
+            // request time, so the run in flight (or the one after it) serves it and it makes no model call of its own.
             await config.scheduler.schedule(
               EVIDENCE_QUEUE,
               newEnvelope(EvidenceMappingRequestedV1, {
                 workspaceId: envelope.workspaceId,
                 payload,
-                occurredAt: now(),
+                occurredAt: new Date(envelope.occurredAt),
               }),
               new Date(now().getTime() + MAPPING_BUSY_DELAY_MS),
             );
