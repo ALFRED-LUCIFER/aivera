@@ -502,7 +502,7 @@
   "oauthConsent": {
     "pageTitle": "Connect an app",
     "title": "Allow {client} to use Credalent as you?",
-    "lead": "{client} acts with your account and your roles, only in workspaces where an admin has turned it on.",
+    "lead": "{client} acts with your account and your access, only in workspaces where an admin has turned it on.",
     "canTitle": "{client} can",
     "can": {
       "read": "Read your jobs, rankings and evidence summaries, with the evidence each score cites",
