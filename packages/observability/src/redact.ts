@@ -150,7 +150,7 @@ export const LISTED = {
   ],
   // One MCP tool call from ChatGPT or Claude (AIV-P1-226, apps/web server/mcp.ts): the tool, its client and how it
   // ended, fixed words only; never its arguments or its result.
-  'credalent.mcp.tool': ['whoami', 'list_workspaces', 'switch_workspace'],
+  'credalent.mcp.tool': ['whoami', 'list_workspaces', 'switch_workspace', 'list_jobs', 'get_job'],
   'credalent.mcp.client': ['ChatGPT', 'Claude', 'other'],
   // connector_off: a workspace admin has not turned ChatGPT and Claude on there (AIV-P1-227).
   'credalent.mcp.outcome': ['ok', 'forbidden', 'connector_off', 'rate_limited', 'error'],

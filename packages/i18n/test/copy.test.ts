@@ -20,6 +20,8 @@ const MEMBER_ROLE_KEYS = new Set([
   'members.invite.role',
   // The MCP tool whoami returns the member's own role (AIV-P1-226).
   'mcp.tools.whoami',
+  // list_workspaces returns the member's role in each workspace (AIV-P1-229).
+  'mcp.tools.list_workspaces',
 ]);
 
 // SAFETY: mutation check: put "Free to browse and apply. Always." back in candidate.home.free -> "Always." failed
