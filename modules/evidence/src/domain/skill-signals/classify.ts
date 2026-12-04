@@ -96,7 +96,7 @@ const segments = (path: string) => path.split('/');
 const basename = (path: string) => segments(path).at(-1) ?? '';
 const depth = (path: string) => segments(path).length - 1;
 
-/** The hidden CI files a scan reads, by their exact root paths (AIV-P1-185). */
+/** The hidden CI files a scan reads, by their exact root paths (AIV-P1-185); keep in step with their PATH_SKILLS rules. */
 const HIDDEN_CI_FILE = /^(?:\.gitlab-ci\.yml|\.circleci\/config\.ya?ml)$/;
 
 /**
@@ -652,8 +652,9 @@ const RULE_SKILLS = new Set(
 );
 
 // shortcut: tools with no file rule (Pulumi, CloudFormation, Snyk, Trivy, Semgrep, OWASP ZAP, Karate) are found only by a
-// README mention, so a scan without one grades them NO EVIDENCE, not UNABLE TO VERIFY; add a file rule per tool or list
-// them here if a pilot job names one.
+// README mention, so a scan without one grades them NO EVIDENCE, not UNABLE TO VERIFY; add a file rule per tool, or a
+// set of undetectable skills checked here, if a pilot job names one.
+
 /** Whether a file scan could ever find evidence for the skill. */
 export function isDetectable(skill: string): boolean {
   const name = canonicalize(skill);

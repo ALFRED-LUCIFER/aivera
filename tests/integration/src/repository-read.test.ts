@@ -1323,7 +1323,8 @@ describe('AIV-P1-185: a GitLab CI pipeline is read from its hidden path', () => 
       expect(gitlab?.citations).toEqual([expect.objectContaining({ path: '.gitlab-ci.yml', kind: 'config' })]);
       // Scenario: The file's contents never reach a log: ids and counts only, never the repository's name.
       const lines = JSON.stringify(logged.flatMap((spy) => spy.mock.calls));
-      for (const leaked of ['synthetic-pipeline-marker', 'gitlab-suite', NOURA]) expect(lines).not.toContain(leaked);
+      for (const leaked of ['synthetic-pipeline-marker', 'gitlab-suite', NOURA, 'Noura'])
+        expect(lines).not.toContain(leaked);
     } finally {
       for (const spy of logged) spy.mockRestore();
     }
