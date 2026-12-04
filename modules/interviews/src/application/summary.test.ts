@@ -217,9 +217,11 @@ describe('Scenario: Analysing a summary proposes a change and applies nothing', 
   it("the model is given labels for the competencies, and the candidate's and the interviewer's names to replace", async () => {
     const s = setup();
     // Pasted by an admin, so the author's name differs from the interviewer's.
-    await s.analyse((await s.useCases.submitMeetingSummary(ctxAs('admin'), INTERVIEW.id, TEXT)).summaryId);
+    const { summaryId } = await s.useCases.submitMeetingSummary(ctxAs('admin'), INTERVIEW.id, TEXT);
+    await s.analyse(summaryId);
     expect(s.analysis.mapSummary).toHaveBeenCalledWith({
       workspaceId: 'w1',
+      summaryId,
       competencies: [
         { id: 'C1', name: 'Retrieval and evaluation', meaning: 'Eval sets.' },
         { id: 'C2', name: 'Cost and reliability', meaning: 'Latency and cost numbers.' },
