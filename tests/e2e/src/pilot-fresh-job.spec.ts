@@ -188,11 +188,14 @@ test('Scenario: When every evidence score is 0, one plain banner says so, and ev
 }) => {
   const table = await openRanking(page);
   await expect(page.getByText(BANNER, { exact: true })).toHaveCount(1);
-  // The order label states the rule actually used: claims, then who was assessed first.
-  await expect(page.getByText(/^Ordered by the "up to" score, which rests on claims/)).toBeVisible();
-  // Every candidate listed, none disabled, in "up to" order.
+  // The order label states the rule actually used: claims, in bands of 20 points on a one-competency guide (AIV-P1-244).
+  await expect(
+    page.getByText(/^Ordered by the "up to" score, which rests on claims, in bands of 20 points/),
+  ).toBeVisible();
+  // Every candidate listed, none disabled: Priya (up to 80) and Daniel (100) share the band 80–100, in the order they
+  // applied, then Maria (60).
   const rows = table.getByRole('checkbox', { name: /^Select [A-Z]/ });
-  for (const [i, name] of ['Daniel Novak', 'Priya Nair', 'Maria Santos'].entries()) {
+  for (const [i, name] of ['Priya Nair', 'Daniel Novak', 'Maria Santos'].entries()) {
     await expect(rows.nth(i)).toHaveAccessibleName(`Select ${name}`);
     await expect(rows.nth(i)).toBeEnabled();
   }
