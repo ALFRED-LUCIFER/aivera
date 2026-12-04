@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { claimsBand, claimsBandWidth } from './claimsBand.ts';
+import { claimsBand } from './claimsBand.ts';
 
 const range = (upTo: number, competencies: number) => {
   const { from, to } = claimsBand(upTo, competencies);
@@ -8,8 +8,8 @@ const range = (upTo: number, competencies: number) => {
 
 describe('Claims-only bands of the "up to" score (AIV-P1-244)', () => {
   it('is 10 points wide from 6 competencies, 20 below', () => {
-    expect(claimsBandWidth(5)).toBe(20);
-    expect(claimsBandWidth(6)).toBe(10);
+    expect(claimsBand(47, 5).width).toBe(20);
+    expect(claimsBand(47, 6).width).toBe(10);
     expect(claimsBand(47, 8).width).toBe(10);
   });
 

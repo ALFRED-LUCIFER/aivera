@@ -14,7 +14,7 @@ import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
 import { expectAccessible, themes } from './gallery.ts';
-import { approvedWorkspace } from './workspaces.ts';
+import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
 // AIV-P1-244 (J2 step 3): claims-only candidates rank in tied bands of the "up to" score, 10 points wide on this
 // 8-competency guide, in the order they applied. Its own workspace: Ayesha Perera (admin) and a QA Automation Engineer
@@ -71,12 +71,15 @@ const RULE =
   'Candidates with only claims are grouped in bands of 10 points of the "up to" score: that is how far the score moved when the same CV was read again (measured 4 Dec 2026). Within a band, candidates are listed in the order they applied.';
 
 let creator: string;
+/** A hiring owner in the workspace granted no job. */
+let owner: string;
 let workspaceId: string;
 let jobId: string;
 
 test.beforeAll(async () => {
   const stamp = Date.now();
   creator = `ayesha+bands-${stamp}@example.com`;
+  owner = `hana+bands-${stamp}@example.com`;
   const made = await approvedWorkspace(creator, `Bands ${stamp}`);
   workspaceId = made.workspaceId;
   const db = createDb(databaseUrl, { max: 1 });
@@ -178,6 +181,12 @@ test.beforeAll(async () => {
         });
       }
     });
+    const ownerId = await syntheticUser(db, owner);
+    await withWorkspace(db, workspaceId, (tx) =>
+      tx.execute(sql`insert into workspaces.member (workspace_id, user_id, role, status)
+        values (${workspaceId}, ${ownerId}, 'hiring_owner', 'active')`),
+    );
+    await workspaces.switchWorkspace({ userId: ownerId }, workspaceId);
   } finally {
     await db.$client.end();
   }
@@ -197,8 +206,8 @@ const named = (checkboxes: Locator) =>
     els.map((el) => (el as HTMLInputElement).labels?.[0]?.textContent?.replace(/^Select /, '')),
   );
 
-async function openRanking(page: Page) {
-  await signIn(page, { email: creator });
+async function openRanking(page: Page, signedIn = false) {
+  if (!signedIn) await signIn(page, { email: creator });
   await page.goto(`/app/jobs/${jobId}/candidates`);
   await expect(page).toHaveTitle('QA Automation Engineer: Ranking · Credalent', { timeout: 15_000 });
   await expect(boxes(page)).toHaveCount(7);
@@ -256,8 +265,10 @@ test('Scenario: The band width states its basis', async ({ page }) => {
 });
 
 test('Scenario: Nobody is hidden, rejected or advanced by the bands', async ({ page }) => {
+  // Signed in first, so the snapshot holds only what opening the ranking could write.
+  await signIn(page, { email: creator });
   const before = await writes();
-  await openRanking(page);
+  await openRanking(page, true);
   await page.getByRole('button', { name: 'Show all 8' }).click();
   await expect(boxes(page)).toHaveCount(8);
   expect(await named(boxes(page))).toEqual(ORDER);
@@ -287,6 +298,18 @@ test('Scenario: The keyboard path reaches each checkbox and name link in the dis
     if (name.startsWith('Select ') || ORDER.includes(name)) reached.push(name);
   }
   expect(reached).toEqual(ORDER.slice(0, 7).flatMap((name) => [`Select ${name}`, name]));
+});
+
+test('Scenario: A job-scoped member outside the job sees no band', async ({ page }) => {
+  await signIn(page, { email: owner });
+  const response = await page.goto(`/app/jobs/${jobId}/candidates`);
+  await expect(page.getByText('You do not have access to this. Ask your workspace admin.')).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('rowheader')).toHaveCount(0);
+  // The response carries the copy catalogue (which names Hessa and Maria as samples), so it is checked for the others.
+  expect(await response?.text()).not.toMatch(
+    /Kristine Dela Cruz|Noura Al Ketbi|Imran Qureshi|Lukas Schmidt|Hala Saleh|Paolo Garcia/,
+  );
 });
 
 for (const theme of themes) {

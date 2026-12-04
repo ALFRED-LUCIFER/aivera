@@ -415,7 +415,7 @@ describe('Claims-only candidates in tied bands of the "up to" score (AIV-P1-244)
     showRanking(banded);
     const rule = screen.getByText(/^Candidates with only claims are grouped in bands of 10 points/);
     expect(rule.textContent).toBe(
-      'ObservedCandidates with only claims are grouped in bands of 10 points of the "up to" score: that is how far the score moved when the same CV was read again (measured 4 Dec 2026). Within a band, candidates are listed in the order they applied.',
+      'Observed Candidates with only claims are grouped in bands of 10 points of the "up to" score: that is how far the score moved when the same CV was read again (measured 4 Dec 2026). Within a band, candidates are listed in the order they applied.',
     );
   });
 

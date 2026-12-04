@@ -258,7 +258,7 @@ export function DataTable<Row>({
             <tbody>{body}</tbody>
           ) : (
             runs.map(({ key, rows: run }, i) => (
-              <tbody key={key ?? `rows-${i}`}>
+              <tbody key={`${key ?? 'rows'}-${i}`}>
                 {key !== null && group && run[0] !== undefined && (
                   <tr>
                     <th

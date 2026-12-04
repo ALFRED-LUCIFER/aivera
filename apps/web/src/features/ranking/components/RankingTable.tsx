@@ -232,8 +232,9 @@ export function RankingTable({
           : t('intro')}
       </p>
       {ready?.claimsBand && (
-        <p className="flex max-w-[72ch] flex-wrap items-center gap-2 text-meta text-text-2">
-          <ValueBasis basis="observed" label={t('observed')} />
+        // Inline, not flex: a flex row puts the marker alone on a line above this long rule.
+        <p className="max-w-[72ch] text-meta leading-6 text-text-2">
+          <ValueBasis basis="observed" label={t('observed')} />{' '}
           {t('bands.rule', { width: ready.claimsBand.width, date: ready.claimsBand.measured })}
         </p>
       )}
