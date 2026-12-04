@@ -1,0 +1,115 @@
+'use client';
+
+import type { DuplicateResolution } from '@credalent/evidence';
+import { useTranslations } from '@credalent/i18n/react';
+import { Button, Dialog, RadioGroup } from '@credalent/ui';
+import type { Route } from 'next';
+import Link from 'next/link';
+import { RESOLUTIONS, type DuplicateNote, type DuplicateView } from '../domain/duplicates.ts';
+
+// AIV-P1-133: "Also submitted by another applicant" under a card's source chips, citing the other applicant's source,
+// and "Resolve" with its reasons in the shared Dialog. The Candidate artboard (docs/01-design/artboards/Candidate.dc.html)
+// draws no duplicate note; this is the ticket's deliverable. Neutral ink with an icon and the words: never the
+// highlighter (the assessment does not rest on it) and never a warning colour (DESIGN.md: status is icon and word).
+
+const copyIcon = (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    className="size-3.5 flex-none"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+  </svg>
+);
+
+export function DuplicateNotes({ notes, view }: { notes: DuplicateNote[]; view: DuplicateView | undefined }) {
+  const t = useTranslations('evidence.duplicate');
+  const unnamed = useTranslations('ranking')('unnamed');
+  return (
+    <ul className="flex flex-col gap-2">
+      {notes.map((note) => {
+        const cites = t('cites', {
+          kind: t(`kind.${note.kind}`),
+          label: note.label,
+          name: note.name ?? unnamed,
+          at: note.capturedAt,
+        });
+        return (
+          <li key={note.flagId} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-text">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              {copyIcon}
+              {t('flag')}
+            </span>
+            <span className="text-meta text-text-2">
+              {/* href is built from opaque ids only (profileHref), which typed routes cannot check. */}
+              {note.href ? (
+                <Link href={note.href as Route} className="underline underline-offset-2 hover:text-text">
+                  {cites}
+                </Link>
+              ) : (
+                cites
+              )}
+            </span>
+            {note.resolution && (
+              <span className="text-meta text-text-2">
+                {t('resolved', { reason: t(`resolution.${note.resolution}`) })}
+              </span>
+            )}
+            {view && <Resolve flagId={note.flagId} view={view} />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Resolve({ flagId, view }: { flagId: string; view: DuplicateView }) {
+  const t = useTranslations('evidence.duplicate');
+  const open = view.flagId === flagId;
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => view.onOpenChange(flagId, next)}
+      title={t('dialog.title')}
+      description={t('dialog.description')}
+      closeLabel={t('dialog.close')}
+      closeDisabled={view.pending}
+      trigger={<Button size="compact">{t('resolve')}</Button>}
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (view.resolution) view.onConfirm();
+        }}
+      >
+        <RadioGroup
+          legend={t('dialog.legend')}
+          required
+          options={RESOLUTIONS.map((value) => ({ value, label: t(`resolution.${value}`) }))}
+          value={open ? (view.resolution ?? '') : ''}
+          onValueChange={(value) => view.onResolutionChange(value as DuplicateResolution)}
+        />
+        {open && view.failed && (
+          <p role="alert" className="text-meta font-semibold text-err-text">
+            {t('dialog.failed')}
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" onClick={() => view.onOpenChange(flagId, false)} disabled={view.pending}>
+            {t('dialog.cancel')}
+          </Button>
+          <Button type="submit" variant="primary" disabled={view.pending || !view.resolution}>
+            {view.pending ? t('dialog.confirming') : t('dialog.confirm')}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

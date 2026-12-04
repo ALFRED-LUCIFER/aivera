@@ -54,6 +54,12 @@ export type EvidenceSource = {
 };
 
 /**
+ * What a recruiter may read of a source to name it (AIV-P1-133): never an excerpt, a file id or an address, so another
+ * applicant's work is cited by its kind, label and date only.
+ */
+export type SourceDescription = Pick<EvidenceSource, 'id' | 'candidateId' | 'kind' | 'label' | 'capturedAt'>;
+
+/**
  * A link from an item to a competency of a job's rubric (ids of the jobs module, opaque here), with the level 0–5 the
  * item shows for that competency (AIV-P1-030 scores it; 0 shows nothing).
  */

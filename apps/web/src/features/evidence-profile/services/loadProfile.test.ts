@@ -22,6 +22,9 @@ const fake = vi.hoisted(() => ({
   mapping: vi.fn(),
   listed: vi.fn(),
   fileNames: vi.fn(),
+  flags: vi.fn(),
+  describe: vi.fn(),
+  person: vi.fn(),
   storage: true,
 }));
 vi.mock('@/server/workspace', () => ({
@@ -38,8 +41,11 @@ vi.mock('@/server/evidence', () => ({
     listCvStatuses: fake.statuses,
     getEvidenceMapping: fake.mapping,
     listListedProfiles: fake.listed,
+    listDuplicateFlags: fake.flags,
+    describeSources: fake.describe,
   }),
 }));
+vi.mock('@/server/people', () => ({ getCandidates: () => ({ getPerson: fake.person }) }));
 vi.mock('@/server/files', () => ({ getFiles: () => (fake.storage ? { files: { fileNames: fake.fileNames } } : null) }));
 vi.mock('@/server/intake', () => ({ getIntake: () => ({ listApplicationsForJob: fake.list }) }));
 vi.mock('@/server/assessment', () => ({
@@ -108,6 +114,7 @@ beforeEach(() => {
   fake.mapping.mockResolvedValue(null);
   fake.listed.mockResolvedValue([]);
   fake.fileNames.mockResolvedValue(new Map());
+  fake.flags.mockResolvedValue([]);
 });
 afterEach(() => {
   vi.resetAllMocks();
@@ -266,6 +273,83 @@ describe('loadProfile', () => {
       expect(JSON.stringify(profile)).not.toContain(NOTE);
       // The evidence module refuses these roles a read with no job; it is never asked.
       expect(fake.cvParse).not.toHaveBeenCalled();
+    },
+  );
+
+  // AIV-P1-133: Omar Al Suwaidi's write-up is flagged against Sara's CV source here, so her card carries the note.
+  const OMAR = '0190d4a2-0000-7000-8000-00000000c002';
+  const OMAR_SOURCE = '0190d4a2-0000-7000-8000-00000000c5c2';
+  const capturedAt = new Date('2026-11-16T08:00:00.000Z');
+  const flagged = () => {
+    assessed();
+    fake.flags.mockResolvedValue([
+      { id: 'flag-1', sourceId: OMAR_SOURCE, candidateId: OMAR, otherSourceId: 's-cv', otherCandidateId: SARA },
+    ]);
+    fake.describe.mockResolvedValue([
+      { id: OMAR_SOURCE, candidateId: OMAR, kind: 'portal_submission', label: 'Evaluating retrieval', capturedAt },
+    ]);
+    fake.person.mockResolvedValue({ id: OMAR, displayName: 'Omar Al Suwaidi' });
+  };
+
+  it("Scenario: Both profiles show the flag: the card citing the flagged source cites the other applicant's", async () => {
+    flagged();
+    fake.flags.mockResolvedValue([
+      {
+        id: 'flag-1',
+        sourceId: OMAR_SOURCE,
+        candidateId: OMAR,
+        otherSourceId: 's-cv',
+        otherCandidateId: SARA,
+        resolution: 'shared_group_project',
+      },
+    ]);
+    fake.list.mockResolvedValue([sara, { ...sara, applicationId: 'a2', personId: OMAR, displayName: 'Omar' }]);
+    const profile = await loadProfile(SARA, JOB);
+    expect(profile).toMatchObject({
+      competencies: [
+        {
+          competencyId: 'llm',
+          duplicates: [
+            {
+              flagId: 'flag-1',
+              kind: 'portal_submission',
+              label: 'Evaluating retrieval',
+              name: 'Omar Al Suwaidi',
+              capturedAt,
+              href: `/app/candidates/${OMAR}?job=${JOB}`,
+              resolution: 'shared_group_project',
+            },
+          ],
+        },
+      ],
+    });
+    expect(fake.describe).toHaveBeenCalledWith(ctx, [OMAR_SOURCE]);
+    // The flag decides nothing: the fit is the ranking row's.
+    expect(profile).toMatchObject({ fit: { backedScore: 68, upperBound: 84, rank: 1 } });
+  });
+
+  it('Scenario: The other applicant applied to another job only: the source is cited as text', async () => {
+    flagged();
+    expect(await loadProfile(SARA, JOB)).toMatchObject({ competencies: [{ duplicates: [{ href: null }] }] });
+  });
+
+  it('Scenario: A candidate with no flag shows no note', async () => {
+    assessed();
+    const profile = await loadProfile(SARA, JOB);
+    expect(JSON.stringify(profile)).not.toContain('duplicates');
+    expect(fake.describe).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: `seesFiles ?` removed before `duplicatesOf` (read for every role) -> this test failed (the note and Omar's name reached the hiring owner and the interviewer)
+  it.each(['hiring_owner', 'interviewer'])(
+    "Scenario: a member with role %s sees no duplicate note and no other applicant's name",
+    async (role) => {
+      flagged();
+      ctx.role = role;
+      const profile = await loadProfile(SARA, JOB);
+      expect(JSON.stringify(profile)).not.toContain('Omar');
+      expect(JSON.stringify(profile)).not.toContain('duplicates');
+      expect(fake.flags).not.toHaveBeenCalled();
     },
   );
 

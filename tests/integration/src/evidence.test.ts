@@ -607,4 +607,48 @@ describe('AIV-P1-071: fingerprints and near-duplicate flags', () => {
         expect(logged.toLowerCase()).not.toContain(leak.toLowerCase());
     });
   });
+
+  // AIV-P1-133: the read that names the other side of a flag for the evidence cards.
+  describe('describeSources', () => {
+    const HASSAN = '0190d4a2-0000-7000-8000-0000000011ab';
+
+    it('names a source by id, candidate, kind, label and captured date: no excerpt, file id, address or text', async () => {
+      expect(await as(ALEX, w1, (ctx) => evidence.describeSources(ctx, [mariaSource]))).toEqual([
+        {
+          id: mariaSource,
+          candidateId: maria,
+          kind: 'document',
+          label: 'Retrieval evaluation harness',
+          capturedAt: NOW,
+        },
+      ]);
+      expect(await as(ALEX, w1, (ctx) => evidence.describeSources(ctx, []))).toEqual([]);
+    });
+
+    // SAFETY: mutation check: ALTER POLICY source_tenant_isolation USING (true) WITH CHECK (true) and the repository's workspace_id filter removed -> this test failed (W1 described Gulf's source)
+    it('a source of another workspace, or an unknown id, is absent, even with the repository filter removed', async () => {
+      const gulf = await person(w2, 'Arjun Menon 133');
+      const { sourceId } = await as(ALEX, w2, (ctx) => evidence.recordEvidence(ctx, document(gulf, harnessWriteUp())));
+      expect(
+        await as(ALEX, w1, (ctx) => evidence.describeSources(ctx, [sourceId, '0190d4a2-0000-7000-8000-00000000dead'])),
+      ).toEqual([]);
+      const raw = await withWorkspace(app, w1, (tx) =>
+        tx.execute(sql`select id from evidence.source where id = ${sourceId}`),
+      );
+      expect([...raw]).toEqual([]);
+    });
+
+    // SAFETY: mutation check: removed authorize(ctx, 'candidate.view') from describeSources -> this test failed (both described the source)
+    it('a hiring owner and an interviewer are refused', async () => {
+      await withWorkspace(app, w1, (tx) =>
+        tx.execute(
+          sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${w1}, ${HASSAN}, 'hiring_owner', 'active')`,
+        ),
+      );
+      for (const member of [HASSAN, LINA])
+        await expect(as(member, w1, (ctx) => evidence.describeSources(ctx, [mariaSource]))).rejects.toThrow(
+          ForbiddenError,
+        );
+    });
+  });
 });

@@ -7,8 +7,10 @@ import { getEvidence } from '@/server/evidence';
 import { getFiles } from '@/server/files';
 import { getIntake } from '@/server/intake';
 import { getApprovedRubricReads, getJobs } from '@/server/jobs';
+import { getCandidates } from '@/server/people';
 import { inActiveWorkspace } from '@/server/workspace';
 import { cvView } from '../domain/cvStatus.ts';
+import { duplicateNotes, type DuplicateNote } from '../domain/duplicates.ts';
 import { evidenceCards, sourceNotes, type SourceNoteView } from '../domain/evidenceCards.ts';
 import { needRows } from '../domain/needs.ts';
 import type { Fit, ProfileData } from '../domain/profile.ts';
@@ -29,6 +31,29 @@ async function notesOf(ctx: WorkspaceContext, evidence: readonly EvidenceItemVie
     notes.push(...sourceNotes(source, read?.notes ?? [], notes.length));
   }
   return notes;
+}
+
+/**
+ * "Also submitted by another applicant" (AIV-P1-133): the candidate's flags, each citing the other applicant's source by
+ * kind, label, name and date; linked to their profile when `applied` (this job's applicants) holds them. The caller
+ * reads it for admins and recruiters only, and evidence and candidates refuse anyone else.
+ */
+async function duplicatesOf(
+  ctx: WorkspaceContext,
+  candidateId: string,
+  jobId: string,
+  applied: ReadonlySet<string>,
+): Promise<Map<string, DuplicateNote[]>> {
+  const flags = await getEvidence().listDuplicateFlags(ctx, candidateId);
+  if (!flags.length) return new Map();
+  const described = await getEvidence().describeSources(
+    ctx,
+    flags.map((f) => (f.candidateId === candidateId ? f.otherSourceId : f.sourceId)),
+  );
+  const names = new Map<string, string | null>();
+  for (const { candidateId: other } of described)
+    if (!names.has(other)) names.set(other, (await getCandidates().getPerson(ctx, other))?.displayName ?? null);
+  return duplicateNotes(candidateId, jobId, flags, described, names, applied);
 }
 
 /**
@@ -54,7 +79,8 @@ export async function loadProfile(
     // Row-level security hides an ungranted job, so a job-scoped member learns nothing about a job they cannot see.
     if (!found) return JOB_SCOPED_ROLES.includes(ctx.role) ? 'forbidden' : 'notFound';
     // shortcut: reads the job's whole applicant list to find one; add a single-application read to intake past ~500.
-    const applicant = (await getIntake().listApplicationsForJob(ctx, job)).find((a) => a.personId === candidateId);
+    const applicants = await getIntake().listApplicationsForJob(ctx, job);
+    const applicant = applicants.find((a) => a.personId === candidateId);
     // Not an applicant of this job (or another workspace's person): nothing about them is read.
     if (!applicant) return 'notFound';
     const ranking = await getAssessment().listRanking(ctx, job);
@@ -98,6 +124,11 @@ export async function loadProfile(
       rubric?.id === ranking.rubricVersionId ? rubric.competencies.map((c) => [c.id, c.name] as const) : [],
     );
     const evidence = await getEvidence().listEvidenceForCandidate(ctx, candidateId, job);
+    // SAFETY: a flag names another applicant, who may be on a job a hiring owner or interviewer is not granted
+    // (AGENTS.md 1.3, 1.9): read for admins and recruiters only.
+    const duplicates = seesFiles
+      ? await duplicatesOf(ctx, candidateId, job, new Set(applicants.map((a) => a.personId)))
+      : undefined;
     const fit: Fit = {
       status: 'scored',
       rank: row.rank,
@@ -114,7 +145,7 @@ export async function loadProfile(
       resultId: latest?.rubricVersionId === ranking.rubricVersionId ? latest.id : null,
       explanation: explanation && { source: explanation.source, statements: explanation.statements },
       // With no storage account no file can be opened, so no file link is drawn.
-      competencies: evidenceCards(results, names, evidence, seesFiles && getFiles() !== null),
+      competencies: evidenceCards(results, names, evidence, seesFiles && getFiles() !== null, duplicates),
       needs: needRows(results, names),
       notes: seesFiles ? await notesOf(ctx, evidence) : [],
       cv: null,
