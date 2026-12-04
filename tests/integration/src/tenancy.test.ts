@@ -38,6 +38,10 @@ const GLOBAL_TABLES: Record<string, string> = {
   'identity.sign_in_method': 'Belongs to identity.user: read at sign-in, before any workspace is open (ADR-009).',
   'identity.oauth_grant':
     "Belongs to identity.user: an MCP client's grant is the person's own, made before any workspace is chosen; each MCP call is checked against a workspace (AIV-P1-224, AIV-P1-226).",
+  'identity.oauth_refresh_token':
+    'Belongs to identity.oauth_grant: hashes of its refresh tokens, deleted with it; no workspace data (AIV-P1-225).',
+  'identity.oauth_client':
+    'A dynamically registered MCP client: an opaque id and allowlisted host callbacks, no person or workspace (AIV-P1-225).',
   'workspaces.active_workspace':
     'Keyed on the user and read before any workspace is open; two opaque ids, membership re-checked per request.',
   'workspaces.directory':
