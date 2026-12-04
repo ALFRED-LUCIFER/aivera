@@ -17,8 +17,8 @@ sources:
       Skills: SQL, Looker, Python'
 expected: { 'match': { 'contact.emails': ['fatima.alhammadi@example.com'], 'contact.phones': ['+971 50 000 0002'] } }
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: 849ea1893565
+  promptVersion: evidence.parseCv@6
+  promptHash: 871762843bbf
   output:
     contact:
       emails:

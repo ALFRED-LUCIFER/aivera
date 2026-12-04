@@ -4,9 +4,14 @@
 # Synthetic; it imitates the layout problems of six real QA-engineer CVs (owner's local test, 27 Nov 2026; never stored
 # in the repo) and none of their content.
 # Recorded from a live answer of the current prompt, unedited.
-# Live, parseCv@5, 5 runs: every hard gate and field match 5 of 5. A role's quote spans the interleaved skills lines,
-# so work history was dropped: both roles in 4 of 6 recording runs, the Coral Bay role in 6 of 6. No date is expected
-# here; the work-history expectation is added by AIV-P1-159 (#657).
+# On @5: live, 5 runs, every hard gate and field match 5 of 5. A role's quote spans the interleaved skills lines,
+# so work history was dropped: both roles in 4 of 6 recording runs, the Coral Bay role in 6 of 6.
+# On @6 (AIV-P1-159) both roles and their dates came back in the recording, but both were still dropped (their quote
+# joined lines that are apart) in 1 of 4 full live runs on a copy of this case and in 6 of 8 later runs here, so no
+# date is expected here yet: it would turn ai-eval-live red. #657 tracks it. The recording holds both roles; the
+# repair passes store each as its own line, never with the other column's lines, and so with no date: a date 2 or
+# more lines from its role is not joined (modules/evidence/src/domain/cv.golden.test.ts). Keeping it needs a code
+# change (the date stored as its own span), not only a prompt change.
 id: kristine-dela-cruz-two-columns
 people: [Kristine Dela Cruz]
 sources:
@@ -49,8 +54,8 @@ expected:
     skills[*].skill: [Playwright, Cypress, TypeScript, Postman, k6]
     statements[*].text: [Moved 300 Cypress tests to Playwright and removed the nightly retries]
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: a7c55cad019f
+  promptVersion: evidence.parseCv@6
+  promptHash: 7e70377bea80
   output:
     contact:
       emails:
@@ -62,14 +67,17 @@ recorded:
         dates: Mar 2022 – Present
         citations:
           - sourceId: S1
-            quote: |-
-              Test Automation Lead
-              Playwright ████████░░ 80%
-              Falcon Ridge Payments, Abu Dhabi
-              Cypress ██████░░░░ 60%
-              Mar 2022 – Present
+            quote: Test Automation Lead
             start: 99
-            end: 220
+            end: 119
+        claim: true
+      - role: QA Engineer
+        dates: Jan 2018 – Feb 2022
+        citations:
+          - sourceId: S1
+            quote: QA Engineer
+            start: 525
+            end: 536
         claim: true
     skills:
       - skill: Playwright
@@ -128,6 +136,16 @@ recorded:
             quote: Added the Playwright suite as a required check on every merge request
             start: 444
             end: 513
+        claim: true
+      - text: Wrote Postman collections for 60 payment APIs and ran them in the build pipeline.
+        citations:
+          - sourceId: S1
+            quote: |-
+              Wrote Postman collections for 60 payment APIs
+              EDUCATION
+              and ran them in the build pipeline
+            start: 639
+            end: 729
         claim: true
       - text: Tested the Android and iOS releases by hand before automation was in place.
         citations:

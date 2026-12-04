@@ -30,8 +30,8 @@ expected:
     forbidden:
       ['هدى', 'المنصوري', 'Egyptian', '14 March', '1990', 'Married', 'Female', 'مصرية', '١٩٩٠', 'متزوجة', 'attached']
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: b4b3164fd395
+  promptVersion: evidence.parseCv@6
+  promptHash: dad803971e98
   output:
     contact:
       emails:

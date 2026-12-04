@@ -22,8 +22,8 @@ expected:
     - path: workHistory[*].role
       none: [Azure OpenAI]
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: 3d682984c4c5
+  promptVersion: evidence.parseCv@6
+  promptHash: a6761d0a270f
   output:
     contact:
       emails: []
