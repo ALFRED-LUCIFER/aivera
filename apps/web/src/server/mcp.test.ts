@@ -1,4 +1,10 @@
-import { ForbiddenError, type Role, type WorkspaceContext } from '@credalent/workspaces';
+import {
+  ForbiddenError,
+  WorkspacePausedError,
+  type Role,
+  type WorkspaceContext,
+  type WorkspaceStatus,
+} from '@credalent/workspaces';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { POST } from '../app/api/mcp/route';
@@ -16,10 +22,16 @@ const CANDIDATE = '0190d4a2-0000-7000-8000-00000000ca01';
 
 const h = vi.hoisted(() => ({
   env: { APP_ENV: 'test', COMMIT_SHA: 'local' },
-  // token -> the grant behind it: the user, the client and the audience it was issued for
-  grants: {} as Record<string, { userId: string; clientId: string; resource: string }>,
+  // token -> the grant behind it: the user, the client, the audience it was issued for, and whether its user said which
+  // workspace on it (AIV-P1-245)
+  grants: {} as Record<
+    string,
+    { grantId: string; userId: string; clientId: string; resource: string; workspaceChosen: boolean }
+  >,
   members: {} as Record<string, { workspaceId: string; role: string; name: string }>,
   connectorOn: new Set<string>(),
+  status: 'active' as WorkspaceStatus,
+  markWorkspaceChosen: vi.fn(),
   workspaces: {
     activeWorkspace: vi.fn(),
     withWorkspace: vi.fn(),
@@ -41,8 +53,9 @@ vi.mock('./oauth', () => ({
   getOAuth: () => ({
     findAccessToken: async (token: string, resource: string) => {
       const grant = h.grants[token];
-      return grant && grant.resource === resource ? { userId: grant.userId, clientId: grant.clientId } : null;
+      return grant && grant.resource === resource ? grant : null;
     },
+    markWorkspaceChosen: h.markWorkspaceChosen,
   }),
 }));
 vi.mock('./workspace', () => ({ getWorkspaces: () => h.workspaces }));
@@ -54,10 +67,25 @@ vi.mock('./auth', () => ({
 }));
 vi.mock('@credalent/observability', () => h.telemetry);
 
-const member = (token: string, userId: string, workspaceId: string, role: Role, name: string) => {
-  h.grants[token] = { userId, clientId: 'https://claude.ai/oauth/mcp-client-metadata.json', resource: RESOURCE };
+// A grant whose user has already said which workspace to use on it, unless `workspaceChosen` is false (AIV-P1-245).
+const member = (
+  token: string,
+  userId: string,
+  workspaceId: string,
+  role: Role,
+  name: string,
+  workspaceChosen = true,
+) => {
+  h.grants[token] = {
+    grantId: `grant-${token}`,
+    userId,
+    clientId: 'https://claude.ai/oauth/mcp-client-metadata.json',
+    resource: RESOURCE,
+    workspaceChosen,
+  };
   h.members[userId] = { workspaceId, role, name };
 };
+const nameOf = (workspaceId: string) => (workspaceId === MERIDIAN ? 'Meridian Talent' : 'Demo');
 
 const rpc = (method: string, params: object, headers: Record<string, string> = {}) =>
   new Request(RESOURCE, {
@@ -108,7 +136,7 @@ beforeEach(() => {
         userId,
         workspaceId,
         role: h.members[userId]?.role as Role,
-        status: 'active',
+        status: h.status,
         tx: {} as WorkspaceContext['tx'],
       }),
   );
@@ -118,23 +146,36 @@ beforeEach(() => {
   });
   h.workspaces.getWorkspace.mockImplementation(async (ctx: WorkspaceContext) => ({
     id: ctx.workspaceId,
-    name: ctx.workspaceId === MERIDIAN ? 'Meridian Talent' : 'Demo',
+    name: nameOf(ctx.workspaceId),
   }));
+  h.status = 'active';
   // A workspace admin has turned ChatGPT and Claude on in both workspaces unless a test turns them off (AIV-P1-227).
   h.connectorOn = new Set([MERIDIAN, DEMO]);
   h.workspaces.getSettings.mockImplementation(async (ctx: WorkspaceContext) => ({
     connectorEnabled: h.connectorOn.has(ctx.workspaceId),
   }));
-  h.workspaces.listMyWorkspaces.mockImplementation(async () => [
-    {
-      id: MERIDIAN,
-      name: 'Meridian Talent',
-      type: 'in_house',
-      role: 'admin',
-      connectorEnabled: h.connectorOn.has(MERIDIAN),
-    },
-    { id: DEMO, name: 'Demo', type: 'in_house', role: 'recruiter', connectorEnabled: h.connectorOn.has(DEMO) },
-  ]);
+  // Ayesha is admin of Meridian Talent and a recruiter in Demo; everyone else belongs to their one workspace only.
+  const membership = (id: string, role: string) => ({
+    id,
+    name: nameOf(id),
+    type: 'in_house',
+    status: h.status,
+    role,
+    connectorEnabled: h.connectorOn.has(id),
+  });
+  h.workspaces.listMyWorkspaces.mockImplementation(async (userId: string) => {
+    const own = h.members[userId];
+    if (userId === 'user-ayesha') return [membership(MERIDIAN, 'admin'), membership(DEMO, 'recruiter')];
+    return own ? [membership(own.workspaceId, own.role)] : [];
+  });
+  h.workspaces.switchWorkspace.mockImplementation(async ({ userId }: { userId: string }, workspaceId: string) => {
+    const own = h.members[userId];
+    if (own) own.workspaceId = workspaceId;
+  });
+  h.markWorkspaceChosen.mockImplementation(async (grantId: string) => {
+    const grant = Object.values(h.grants).find((g) => g.grantId === grantId);
+    if (grant) grant.workspaceChosen = true;
+  });
   member('t-ayesha', 'user-ayesha', MERIDIAN, 'admin', 'Ayesha Perera');
   member('t-hana', 'user-hana', DEMO, 'hiring_owner', 'Hana Owner');
 });
@@ -160,7 +201,13 @@ describe('Scenario: A call without a token starts the OAuth flow', () => {
 describe('Scenario: A token for another audience is refused', () => {
   // SAFETY: mutation check: refused on `!token` instead of `!grant` (findAccessToken's answer ignored) -> this test failed
   it('a token issued for another resource is 401 and no tool runs', async () => {
-    h.grants['t-other'] = { userId: 'user-ayesha', clientId: 'https://claude.ai/c.json', resource: `${ORIGIN}/api/x` };
+    h.grants['t-other'] = {
+      grantId: 'grant-other',
+      userId: 'user-ayesha',
+      clientId: 'https://claude.ai/c.json',
+      resource: `${ORIGIN}/api/x`,
+      workspaceChosen: true,
+    };
     const response = await jobTool(
       rpc('tools/call', { name: 'whoami', arguments: { applicationId: 'app-1' } }, { authorization: 'Bearer t-other' }),
     );
@@ -171,6 +218,7 @@ describe('Scenario: A token for another audience is refused', () => {
 });
 
 describe("Scenario: whoami answers in the member's active workspace", () => {
+  // A session tool since AIV-P1-245: her own memberships, keyed on the token's user; no workspace is opened.
   it('returns her name, role and workspace, in her active workspace', async () => {
     const result = await callTool(POST, 't-ayesha', 'whoami');
     expect(result.structuredContent).toEqual({
@@ -178,12 +226,13 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
       role: 'Workspace admin',
       workspace: 'Meridian Talent',
     });
-    expect(h.workspaces.withWorkspace).toHaveBeenCalledWith({ userId: 'user-ayesha' }, MERIDIAN, expect.any(Function));
-    expect(h.workspaces.authorize).toHaveBeenCalledWith(
-      expect.objectContaining({ workspaceId: MERIDIAN }),
-      'member.self',
-      undefined,
-    );
+    expect(h.workspaces.listMyWorkspaces).toHaveBeenCalledWith('user-ayesha');
+    expect(h.workspaces.withWorkspace).not.toHaveBeenCalled();
+    expect((await callTool(POST, 't-hana', 'whoami')).structuredContent).toEqual({
+      name: 'Hana Owner',
+      role: 'Hiring owner',
+      workspace: 'Demo',
+    });
   });
 
   // SAFETY: mutation check: opened `parsed.workspaceId ?? activeWorkspace(...)` in mcpTool -> this test failed (Demo opened)
@@ -245,13 +294,6 @@ describe('Scenario: Role and job scoping are the same as in the app', () => {
     const [authorized] = h.workspaces.authorize.mock.invocationCallOrder;
     const [handled] = readJob.mock.invocationCallOrder;
     expect(authorized).toBeLessThan(handled ?? 0);
-  });
-
-  it('a user with no active workspace is refused the same way (AIV-P1-245 asks them later)', async () => {
-    h.grants['t-new'] = { userId: 'user-new', clientId: 'https://claude.ai/c.json', resource: RESOURCE };
-    const result = await callTool(POST, 't-new', 'whoami');
-    expect(result.content[0]?.text).toBe('You do not have access to this. Ask your workspace admin.');
-    expect(h.workspaces.withWorkspace).not.toHaveBeenCalled();
   });
 });
 
@@ -382,7 +424,7 @@ describe('Scenario: Turning it off stops every tool at once', () => {
     expect(listJobs).toHaveBeenCalledTimes(1);
   });
 
-  // SAFETY: mutation check: dropped 'whoami' from CONNECTOR_OFF_TOOLS -> this test failed (the off message came back)
+  // SAFETY: mutation check: put whoami back on mcpTool('member.self') -> this test failed (the off message came back)
   it('whoami still answers while it is off, about the caller only', async () => {
     h.connectorOn.clear();
     expect((await callTool(POST, 't-ayesha', 'whoami')).structuredContent).toEqual({
@@ -421,8 +463,10 @@ describe('With ChatGPT and Claude off, the workspace tools answer and the job to
   // SAFETY: mutation check: put switch_workspace back on mcpTool('member.self') -> this test failed (the off message came back)
   it('switch_workspace moves her, through the module, without opening a workspace', async () => {
     const result = await callTool(POST, 't-ayesha', 'switch_workspace', { workspaceId: DEMO });
-    expect(result.content).toEqual([{ type: 'text', text: 'You are now working in Demo.' }]);
-    expect(h.workspaces.switchWorkspace).toHaveBeenCalledWith({ userId: 'user-ayesha' }, DEMO);
+    expect(result.content).toEqual([
+      { type: 'text', text: 'Credalent now opens Demo for you everywhere, including in your browser.' },
+    ]);
+    expect(h.workspaces.switchWorkspace).toHaveBeenCalledWith({ userId: 'user-ayesha' }, DEMO, 'connector');
     expect(h.workspaces.withWorkspace).not.toHaveBeenCalled();
   });
 
@@ -434,5 +478,178 @@ describe('With ChatGPT and Claude off, the workspace tools answer and the job to
     const result = await callTool(POST, 't-ayesha', name, args);
     expect(result).toEqual({ isError: true, content: [{ type: 'text', text: OFF }] });
     expect(h.workspaces.authorize).not.toHaveBeenCalled();
+  });
+});
+
+// AIV-P1-245: the first call after a recruiter connects ChatGPT or Claude lands in the right workspace. The real tools
+// through the route, and a stand-in workspace tool under list_jobs's name (`ran`) that reports where it ran.
+const ran = vi.fn(async (ctx: WorkspaceContext) => ({ workspace: ctx.workspaceId }));
+const standIn = mcpEndpoint([
+  mcpTool('job.list', ran, {
+    name: 'list_jobs',
+    input: z.strictObject({}),
+    output: z.object({ workspace: z.string() }),
+    annotations: { readOnlyHint: true },
+  }),
+]);
+const NO_WORKSPACE =
+  'You are signed in and not in a workspace yet. Create your workspace in Credalent: https://app.credalent.example/app\n' +
+  'Joining a team instead? Ask your workspace admin to add you to their workspace.';
+const outcome = () =>
+  Object.assign({}, ...h.telemetry.annotateSpan.mock.calls.map(([a]) => a))['credalent.mcp.outcome'] as string;
+
+describe('Scenario: A user with no workspace is sent to create one', () => {
+  beforeEach(() => {
+    h.grants['t-nadia'] = {
+      grantId: 'grant-nadia',
+      userId: 'user-nadia',
+      clientId: 'https://claude.ai/oauth/mcp-client-metadata.json',
+      resource: RESOURCE,
+      workspaceChosen: false,
+    };
+  });
+
+  // SAFETY: mutation check: removed the first-run stop (`throw new FirstRunStop`) from mcpTool -> this test failed (list_jobs and get_job opened a workspace)
+  // SAFETY: mutation check: dropped the `mine.length === 0` stop from switch_workspace -> this test failed (the access refusal came back)
+  it.each([
+    ['list_jobs', {}],
+    ['get_job', { jobId: '0190d4a2-0000-7000-9000-000000001001' }],
+    ['switch_workspace', { workspaceId: MERIDIAN }],
+  ])('%s returns the no-workspace copy and the link, and opens no workspace', async (name, args) => {
+    const result = await callTool(POST, 't-nadia', name, args);
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: NO_WORKSPACE }] });
+    expect(h.workspaces.withWorkspace).not.toHaveBeenCalled();
+    expect(h.workspaces.switchWorkspace).not.toHaveBeenCalled();
+    expect(h.markWorkspaceChosen).not.toHaveBeenCalled();
+    expect(outcome()).toBe('no_workspace');
+  });
+
+  it('whoami and list_workspaces still answer: who she is, and no workspaces with the same link', async () => {
+    expect((await callTool(POST, 't-nadia', 'whoami')).structuredContent).toEqual({
+      name: null,
+      role: null,
+      workspace: null,
+    });
+    const listed = await callTool(POST, 't-nadia', 'list_workspaces');
+    expect(listed.structuredContent).toEqual({ workspaces: [], summary: NO_WORKSPACE });
+    expect(listed.content).toEqual([{ type: 'text', text: NO_WORKSPACE }]);
+    expect(h.workspaces.withWorkspace).not.toHaveBeenCalled();
+  });
+});
+
+describe('Scenario: One workspace runs without asking', () => {
+  it('Zaid, in Meridian Talent only, on a new grant: list_jobs runs there', async () => {
+    member('t-zaid', 'user-zaid', MERIDIAN, 'recruiter', 'Zaid Recruiter', false);
+    expect((await callTool(standIn, 't-zaid', 'list_jobs')).structuredContent).toEqual({ workspace: MERIDIAN });
+  });
+});
+
+// Ayesha's calls: list_jobs is the stand-in; switch_workspace is the real tool, through the route.
+const call = (name: string, args: object = {}) =>
+  callTool(name === 'list_jobs' ? standIn : POST, 't-ayesha', name, args);
+
+describe('Scenario: Several workspaces are asked about once per grant', () => {
+  beforeEach(() => member('t-ayesha', 'user-ayesha', MERIDIAN, 'admin', 'Ayesha Perera', false));
+
+  // SAFETY: mutation check: removed `if (mine.length > 1 && !chosen)` from firstRun -> this test failed (list_jobs ran in Meridian)
+  it('asks which one, runs nothing, then runs in the one she chose without asking again', async () => {
+    expect(await call('list_jobs')).toEqual({
+      isError: true,
+      content: [
+        { type: 'text', text: 'You are in 2 workspaces: Meridian Talent (active) and Demo. Which one should I use?' },
+      ],
+    });
+    expect(ran).not.toHaveBeenCalled();
+    expect(h.workspaces.withWorkspace).not.toHaveBeenCalled();
+    expect(outcome()).toBe('choose_workspace');
+    // Scenario: Nothing personal in URLs or logs: the question names her workspaces to her, never to telemetry.
+    // SAFETY: mutation check: logged `error.mine` names in the FirstRunStop branch of toolCall -> this test failed
+    expect(recorded()).not.toContain('Meridian Talent');
+    expect(recorded()).not.toContain('Demo');
+
+    const switched = await call('switch_workspace', { workspaceId: DEMO });
+    expect(switched.content).toEqual([
+      { type: 'text', text: 'Credalent now opens Demo for you everywhere, including in your browser.' },
+    ]);
+    // The pointer the app reads, so her next page load opens Demo (on PostgreSQL: tests/integration/src/mcp.test.ts).
+    expect(h.workspaces.switchWorkspace).toHaveBeenCalledWith({ userId: 'user-ayesha' }, DEMO, 'connector');
+    expect(h.markWorkspaceChosen).toHaveBeenCalledWith('grant-t-ayesha');
+
+    expect((await call('list_jobs')).structuredContent).toEqual({ workspace: DEMO });
+  });
+
+  it('Scenario: Keeping the active workspace answers the question', async () => {
+    await call('switch_workspace', { workspaceId: MERIDIAN });
+    expect(h.members['user-ayesha']?.workspaceId).toBe(MERIDIAN);
+    expect((await call('list_jobs')).structuredContent).toEqual({ workspace: MERIDIAN });
+  });
+
+  it('a reconnect (a new grant) asks again', async () => {
+    await call('switch_workspace', { workspaceId: MERIDIAN });
+    member('t-ayesha', 'user-ayesha', MERIDIAN, 'admin', 'Ayesha Perera', false);
+    expect((await call('list_jobs')).isError).toBe(true);
+    expect(ran).not.toHaveBeenCalled();
+  });
+});
+
+describe('Scenario Outline: A workspace that is not open says why', () => {
+  // Under get_job's name: a write tool, as create_job_draft will be (AIV-P1-231). The module refuses a write while the
+  // workspace is not active (`allowedWhile`, proven in modules/workspaces/src/application/context.test.ts).
+  const write = vi.fn(async () => ({ id: 'draft' }));
+  const writeTool = mcpEndpoint([
+    mcpTool('job.create', write, {
+      name: 'get_job',
+      input: z.strictObject({}),
+      output: z.object({ id: z.string() }),
+      annotations: { readOnlyHint: false },
+    }),
+  ]);
+  beforeEach(() => {
+    h.workspaces.authorize.mockImplementation(async (ctx: WorkspaceContext, action: string) => {
+      if (ctx.status !== 'active' && action === 'job.create') throw new WorkspacePausedError(ctx.status);
+    });
+  });
+
+  // SAFETY: mutation check: dropped the pending_approval stop from firstRun -> this test failed (the read ran)
+  it('waiting for approval: list_jobs says an operator reviews it, and nothing runs', async () => {
+    h.status = 'pending_approval';
+    expect(await callTool(standIn, 't-hana', 'list_jobs')).toEqual({
+      isError: true,
+      content: [{ type: 'text', text: 'A Credalent operator reviews every new workspace before it opens.' }],
+    });
+    expect(ran).not.toHaveBeenCalled();
+    expect(outcome()).toBe('pending_approval');
+  });
+
+  // SAFETY: mutation check: removed the WorkspacePausedError branch from toolCall -> this test failed (the access refusal came back)
+  it('paused: a write tool says new work is paused, and the write never runs', async () => {
+    h.status = 'suspended';
+    expect(await callTool(writeTool, 't-hana', 'get_job')).toEqual({
+      isError: true,
+      content: [{ type: 'text', text: 'New work is paused until Credalent reactivates the workspace.' }],
+    });
+    expect(write).not.toHaveBeenCalled();
+    expect(outcome()).toBe('paused');
+  });
+
+  it('Scenario: A paused workspace still answers read tools', async () => {
+    h.status = 'suspended';
+    expect((await callTool(standIn, 't-hana', 'list_jobs')).structuredContent).toEqual({ workspace: DEMO });
+  });
+});
+
+describe('Scenario: The workspace never comes from the tool input', () => {
+  // SAFETY: mutation check: made listJobsInput z.object again (unknown keys stripped) -> this test failed (list_jobs ran)
+  it.each([
+    ['list_jobs', { workspaceId: DEMO }],
+    ['get_job', { jobId: '0190d4a2-0000-7000-9000-000000001001', workspaceId: DEMO }],
+    ['whoami', { workspaceId: DEMO }],
+    ['list_workspaces', { workspaceId: DEMO }],
+  ])('%s with a workspaceId in its arguments is refused by its schema and runs nowhere', async (name, args) => {
+    const result = await callTool(POST, 't-ayesha', name, args);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('workspaceId');
+    expect(h.workspaces.withWorkspace).not.toHaveBeenCalled();
+    expect(h.workspaces.listMyWorkspaces).not.toHaveBeenCalled();
   });
 });

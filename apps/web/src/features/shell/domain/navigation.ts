@@ -12,6 +12,8 @@ export type Screen = {
   flag: string | null;
   /** Linked from the foot of the sidebar instead of the section list. */
   foot?: true;
+  /** Linked from the avatar in the top bar, not the sidebar. */
+  account?: true;
 };
 
 // A section whose screen is not built carries its own flag, off until that ticket ships: it leaves the sidebar and its
@@ -30,6 +32,8 @@ export const navigation = [
   { id: 'value', path: '/app/value', capability: 'recruiter', flag: null },
   // AIV-P1-052: every recruiter reads; only an admin saves.
   { id: 'settings', path: '/app/settings', capability: 'recruiter', flag: null, foot: true },
+  // AIV-P1-228: every member's own account page, with the assistants connected as them.
+  { id: 'account', path: '/app/account', capability: 'member', flag: null, account: true },
 ] as const satisfies readonly Screen[];
 
 export type NavigationEntry = (typeof navigation)[number];

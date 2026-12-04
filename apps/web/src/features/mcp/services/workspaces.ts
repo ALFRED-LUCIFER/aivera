@@ -1,6 +1,7 @@
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { ForbiddenError } from '@credalent/workspaces';
-import { mcpSessionTool } from '@/server/mcp';
+import { FirstRunStop, mcpOrigin, mcpSessionTool } from '@/server/mcp';
+import { getOAuth } from '@/server/oauth';
 import { getWorkspaces } from '@/server/workspace';
 import {
   listWorkspacesInput,
@@ -14,11 +15,15 @@ import {
 // architecture test). These two read the member's own memberships, keyed on the token's user, never on an id from the
 // chat; they open no workspace, so they answer while ChatGPT and Claude are off in the active one (ADR-021 point 2).
 
-/** The member's workspaces with their role in each, whether ChatGPT and Claude are on there, and which one is active. */
+/**
+ * The member's workspaces with their role in each, whether ChatGPT and Claude are on there, and which one is active;
+ * none, with the link to create one, while they belong to no workspace (AIV-P1-245).
+ */
 export const listWorkspaces = mcpSessionTool(
-  async (userId) =>
+  async ({ userId }) =>
     listWorkspacesResult(
       await getTranslations(defaultLocale, defaultTimeZone),
+      mcpOrigin(),
       await getWorkspaces().activeWorkspace(userId),
       await getWorkspaces().listMyWorkspaces(userId),
     ),
@@ -31,15 +36,21 @@ export const listWorkspaces = mcpSessionTool(
 );
 
 /**
- * Makes another of the member's workspaces the active one, as the app's switcher does (AIV-P1-055). It changes no
- * hiring state, so there is no preview (ADR-021 point 3); one the member is not in is refused and nothing changes.
+ * Makes another of the member's workspaces the active one, as the app's switcher does (AIV-P1-055), for the browser
+ * too (ADR-009), audited `via: connector`. It answers "which workspace?" on this grant (AIV-P1-245), the active one
+ * included, so later calls on it run without asking. It changes no hiring state, so there is no preview (ADR-021 point
+ * 3); one the member is not in is refused and nothing changes.
  */
 export const switchWorkspace = mcpSessionTool(
-  async (userId, { workspaceId }) => {
-    const target = (await getWorkspaces().listMyWorkspaces(userId)).find((w) => w.id === workspaceId);
+  async ({ userId, grantId }, { workspaceId }) => {
+    const mine = await getWorkspaces().listMyWorkspaces(userId);
+    if (mine.length === 0) throw new FirstRunStop('no_workspace');
+    const target = mine.find((w) => w.id === workspaceId);
     if (!target) throw new ForbiddenError();
     // The module re-checks the membership and keeps the active workspace when it refuses.
-    await getWorkspaces().switchWorkspace({ userId }, workspaceId);
+    await getWorkspaces().switchWorkspace({ userId }, workspaceId, 'connector');
+    // Its own transaction, after the audited switch: if it fails, the chat is asked again and a retry is harmless.
+    await getOAuth().markWorkspaceChosen(grantId);
     const t = await getTranslations(defaultLocale, defaultTimeZone);
     return {
       workspace: { id: target.id, name: target.name },

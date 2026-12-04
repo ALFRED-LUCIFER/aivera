@@ -10,7 +10,7 @@ const GULF = '0190d4a2-0000-7000-8000-00000000c002';
 const PRODUCT_MANAGER = '0190d4a2-0000-7000-9000-000000001002';
 const STAFF_BACKEND = '0190d4a2-0000-7000-9000-000000001004';
 const FALCON_PAY = '0190d4a2-0000-7000-8000-00000000f001';
-const caller = { userId: HUDA, client: 'Claude' as const };
+const caller = { userId: HUDA, grantId: 'grant-huda', workspaceChosen: false, client: 'Claude' as const };
 const ctx = { userId: HUDA, workspaceId: GULF, role: 'hiring_owner' as string };
 const stored = {
   id: PRODUCT_MANAGER,
@@ -28,6 +28,7 @@ const listClients = vi.hoisted(() => vi.fn());
 vi.mock('@/server/workspace', () => ({
   getWorkspaces: () => ({
     activeWorkspace: async () => GULF,
+    listMyWorkspaces: async () => [{ id: GULF, name: 'Gulf Talent Partners', status: 'active' }],
     withWorkspace: (_session: unknown, _id: string, fn: (c: object) => unknown) => fn(ctx),
     authorize,
     listClients,

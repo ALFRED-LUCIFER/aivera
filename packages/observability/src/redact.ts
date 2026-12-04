@@ -152,8 +152,20 @@ export const LISTED = {
   // ended, fixed words only; never its arguments or its result.
   'credalent.mcp.tool': ['whoami', 'list_workspaces', 'switch_workspace', 'list_jobs', 'get_job'],
   'credalent.mcp.client': ['ChatGPT', 'Claude', 'other'],
-  // connector_off: a workspace admin has not turned ChatGPT and Claude on there (AIV-P1-227).
-  'credalent.mcp.outcome': ['ok', 'forbidden', 'connector_off', 'rate_limited', 'error'],
+  // connector_off: a workspace admin has not turned ChatGPT and Claude on there (AIV-P1-227). The first run's stops
+  // (AIV-P1-245, features/mcp/domain/firstRun.ts) and a paused workspace's refused write.
+  'credalent.mcp.outcome': [
+    'ok',
+    'forbidden',
+    'connector_off',
+    'rate_limited',
+    'error',
+    'no_workspace',
+    'choose_workspace',
+    'pending_approval',
+    'rejected',
+    'paused',
+  ],
 } as const satisfies Record<string, readonly string[]>;
 export type ListedValue<K extends keyof typeof LISTED> = (typeof LISTED)[K][number];
 const isAllowed = (key: string) =>

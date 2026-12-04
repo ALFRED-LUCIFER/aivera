@@ -1,6 +1,6 @@
 // The only public surface of @credalent/workspaces (ADR-002).
 import type { Tx } from '@credalent/db/client';
-import type { MyWorkspace, Session, WorkspaceContext as Context } from '../application/context.ts';
+import type { MyWorkspace, Session, SwitchVia, WorkspaceContext as Context } from '../application/context.ts';
 import type { ChangeRoleInput, CreateWorkspaceInput } from '../application/workspaces.ts';
 import type { Action, JobResource } from '../domain/permissions.ts';
 import type { GrantJobAccessInput, SetJobOwnerInput } from '../application/clients.ts';
@@ -72,7 +72,7 @@ export { ACCENTS, DEFAULT_ACCENT, brandingSchema } from '../domain/branding.ts';
 export type { Accent, Branding } from '../domain/branding.ts';
 export { ForbiddenError, grantsCover, JOB_SCOPED_ROLES, WorkspacePausedError } from '../domain/permissions.ts';
 export type { Action, JobResource } from '../domain/permissions.ts';
-export type { MyWorkspace, Session } from '../application/context.ts';
+export type { MyWorkspace, Session, SwitchVia } from '../application/context.ts';
 export type { ChangeRoleInput, CreateWorkspaceInput } from '../application/workspaces.ts';
 
 /** `{ userId, workspaceId, role, tx }`. Module repositories take this scoped `tx`, never the pool (AIV-P0-010). */
@@ -286,8 +286,12 @@ export interface WorkspacesContract {
    * callers pass the user id from the session only.
    */
   listMyWorkspaces(userId: string): Promise<MyWorkspace[]>;
-  /** Re-checks membership; throws `ForbiddenError` and keeps the current active workspace when refused. */
-  switchWorkspace(session: Session, workspaceId: string): Promise<void>;
+  /**
+   * Re-checks membership; throws `ForbiddenError` and keeps the current active workspace when refused. The pointer is the
+   * user's, not a device's (ADR-009): the browser and ChatGPT or Claude move together. Audited `workspace.switched` with
+   * `via` (the app's switcher, or the connector's `switch_workspace`, AIV-P1-245).
+   */
+  switchWorkspace(session: Session, workspaceId: string, via?: SwitchVia): Promise<void>;
 
   // The demo seed (AIV-P0-031). Both throw `WorkspaceError('not_synthetic')` unless the workspace is flagged synthetic.
   /**
