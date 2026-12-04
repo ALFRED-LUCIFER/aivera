@@ -61,13 +61,13 @@ expected:
   match:
     contact.emails: [imran@example.com]
     contact.phones: [+44 7700 900123]
-    workHistory[*].dates: [2021 – Present, 2018 – 2021]
+    workHistory[*].dates.text: [2021 – Present, 2018 – 2021]
     skills[*].skill: [Playwright, Selenium, REST Assured, JMeter, Jira, GitHub Actions]
     statements[*].text:
       ['Built the Playwright end-to-end suite for the shipment tracking portal, 420 tests run on every pull request']
 recorded:
-  promptVersion: evidence.parseCv@6
-  promptHash: c468be74ed16
+  promptVersion: evidence.parseCv@7
+  promptHash: 877b6c5a8ed7
   output:
     contact:
       emails:
@@ -76,7 +76,17 @@ recorded:
         - +44 7700 900123
     workHistory:
       - role: Senior QA Engineer
-        dates: 2021 – Present
+        dates:
+          text: 2021 – Present
+          citations:
+            - sourceId: S1
+              quote: |-
+                Senior QA Engineer
+                Harbourline Logistics, Dubai
+                2021 – Present
+              start: 190
+              end: 252
+          claim: true
         citations:
           - sourceId: S1
             quote: |-
@@ -87,7 +97,17 @@ recorded:
             end: 252
         claim: true
       - role: QA Engineer
-        dates: 2018 – 2021
+        dates:
+          text: 2018 – 2021
+          citations:
+            - sourceId: S1
+              quote: |-
+                QA Engineer
+                Saffron Retail Group, Dubai
+                2018 – 2021
+              start: 587
+              end: 638
+          claim: true
         citations:
           - sourceId: S1
             quote: |-

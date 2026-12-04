@@ -101,6 +101,7 @@ const assistantWith = (people?: AssistantDeps['candidates']['listPeople']): Assi
           missingCritical: [],
           gaps: [],
           cited: null,
+          band: null,
           assessedAt: NOW,
         })),
       }),

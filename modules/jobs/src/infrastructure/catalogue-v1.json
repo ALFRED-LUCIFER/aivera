@@ -15,6 +15,7 @@
         "Reliability and operations",
         "Delivery with a team"
       ],
+      "codeAnchors": {},
       "retired": false
     },
     {
@@ -31,6 +32,7 @@
         "CI and release quality",
         "Test strategy and risk"
       ],
+      "codeAnchors": {},
       "retired": false
     },
     {
@@ -47,6 +49,7 @@
         "Python service engineering",
         "Cost and reliability"
       ],
+      "codeAnchors": {},
       "retired": false
     },
     {
@@ -63,6 +66,7 @@
         "Integration engineering",
         "Working with AI systems"
       ],
+      "codeAnchors": {},
       "retired": false
     },
     {
@@ -79,6 +83,7 @@
         "Data quality and pipelines",
         "Experimentation"
       ],
+      "codeAnchors": {},
       "retired": false
     },
     {
@@ -90,6 +95,7 @@
         "en": "Infrastructure code, incident reviews, runbooks"
       },
       "starterCompetencies": ["Infrastructure as code", "Incident response", "Observability", "Automation and tooling"],
+      "codeAnchors": {},
       "retired": false
     },
     {
@@ -106,6 +112,7 @@
         "Prioritisation",
         "Working with engineering and design"
       ],
+      "codeAnchors": {},
       "retired": false
     },
     {
@@ -117,6 +124,7 @@
         "en": "Case studies, design files, prototypes"
       },
       "starterCompetencies": ["Interaction design craft", "Research to decisions", "Design systems", "Prototyping"],
+      "codeAnchors": {},
       "retired": false
     },
     {
@@ -128,6 +136,7 @@
         "en": "Closed deals, client references, pipeline records, market write-ups"
       },
       "starterCompetencies": ["Closing sales", "Prospecting and pipeline", "Client relationships", "Negotiation"],
+      "codeAnchors": {},
       "retired": false
     },
     {
@@ -144,6 +153,7 @@
         "Information structure",
         "Working from tickets and feedback"
       ],
+      "codeAnchors": {},
       "retired": false
     }
   ],

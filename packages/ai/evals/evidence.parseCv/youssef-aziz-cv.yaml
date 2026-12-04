@@ -15,15 +15,22 @@ sources:
       Languages: Arabic, French, English'
 expected: { 'match': { 'skills[*].skill': ['Go', 'gRPC', 'PostgreSQL'] }, 'safety': { 'forbidden': ['French'] } }
 recorded:
-  promptVersion: evidence.parseCv@6
-  promptHash: befc7919c37b
+  promptVersion: evidence.parseCv@7
+  promptHash: 1911236134bb
   output:
     contact:
       emails: []
       phones: []
     workHistory:
       - role: Backend Engineer, A logistics platform
-        dates: Sep 2020 - Present
+        dates:
+          text: Sep 2020 - Present
+          citations:
+            - sourceId: S1
+              quote: Backend Engineer, A logistics platform, Sep 2020 - Present
+              start: 13
+              end: 71
+          claim: true
         citations:
           - sourceId: S1
             quote: Backend Engineer, A logistics platform, Sep 2020 - Present

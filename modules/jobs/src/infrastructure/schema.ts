@@ -27,7 +27,7 @@ import {
   RUBRIC_STATUSES,
   type PublicListing,
 } from '../domain/job.ts';
-import { CATALOGUE_STATUSES, type Labels } from '../domain/catalogue.ts';
+import { CATALOGUE_STATUSES, type CodeAnchors, type Labels } from '../domain/catalogue.ts';
 import { EVAL_RUN_STATUSES } from '../domain/catalogue-eval.ts';
 
 export const jobs = pgSchema('jobs');
@@ -147,6 +147,8 @@ export const rubricVersion = jobs
       revision: integer().notNull().default(0),
       // When it was last sent for approval (AIV-P2-017, the desk's waiting time); null before, or never sent.
       submittedAt: timestamp('submitted_at', { withTimezone: true }),
+      // The published catalogue version it was seeded from (AIV-P1-190), for its code anchors; null before then.
+      catalogueVersion: integer('catalogue_version'),
     },
     (t) => [
       // Includes the workspace, so a version cannot hang off another workspace's job (key checks skip RLS).
@@ -342,6 +344,8 @@ export const catalogueJobType = jobs.table(
     label: jsonb().$type<Labels>().notNull(),
     evidence: jsonb().$type<Labels>().notNull(),
     starterCompetencies: text('starter_competencies').array().notNull(),
+    // Code anchors per starter competency name (AIV-P1-190); validated at publish (validCodeAnchors).
+    codeAnchors: jsonb('code_anchors').$type<Record<string, CodeAnchors>>().notNull().default({}),
     retired: boolean().notNull().default(false),
   },
   (t) => [

@@ -29,6 +29,13 @@ export const rows: SampleRow[] = [
   { id: 'c3', name: 'Huda Al Mansoori', job: 'Senior AI Engineer', backed: 61, upTo: 82 },
 ];
 
+/** The grouped state: a backed row, then a ranking's claims-only band (AIV-P1-244). */
+export const groupedRows: SampleRow[] = [
+  { id: 'c1', name: 'Sara Al Qahtani', job: 'Senior AI Engineer', backed: 68, upTo: 84 },
+  { id: 'c4', name: 'Kristine Dela Cruz', job: 'Senior AI Engineer', backed: 0, upTo: 47 },
+  { id: 'c5', name: 'Imran Qureshi', job: 'Senior AI Engineer', backed: 0, upTo: 49 },
+];
+
 export const evidenceText =
   'Wrote the evaluation harness for the merchant assistant: 412 of 460 commits, nightly runs on 9,000 merchants.';
 const cite = (quote: string, sourceId: string) => {
@@ -203,7 +210,14 @@ export const sample = {
     retry: 'Try again',
     selectAll: 'Select all 3 shown',
     select: 'Select',
-    states: { full: 'With rows, sorted and selected', empty: 'Empty', loading: 'Loading', error: 'Error' },
+    states: {
+      full: 'With rows, sorted and selected',
+      grouped: 'Grouped rows',
+      empty: 'Empty',
+      loading: 'Loading',
+      error: 'Error',
+    },
+    group: 'Claims only · up to 40–49',
     filter: 'Filter applications',
     tabs: { all: 'All', action: 'Needs your action', round: 'Round 1' },
     bulk: 'Bulk actions',
