@@ -1038,6 +1038,16 @@ describe('Feature: CV reading status (AIV-P1-165 §7)', () => {
     expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
   });
 
+  it('an assessment the content filter refused says so plainly, with an icon and no "Try again" (AIV-P1-167)', () => {
+    showRanking([unscored(8, { state: 'notAssessedRefused', retry: null }, 'cv-h.pdf')]);
+    const [cell] = bodyRows().map((r) => within(r).getAllByRole('cell')[2]);
+    expect(cell?.textContent).toBe(
+      "Not assessed automatically: the AI declined to read this candidate's evidence. Open the evidence and review it yourself.",
+    );
+    expect(cell?.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
+  });
+
   it('the footer counts every row, and "Assessing N CVs" counts those read or assessed', () => {
     showRanking(six);
     expect(screen.getByText(/^1 of 6 assessed\./)).toBeTruthy();

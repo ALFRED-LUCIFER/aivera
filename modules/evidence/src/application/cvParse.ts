@@ -229,6 +229,9 @@ export function cvParseUseCases(
       // them for it (AGENTS.md 1.3). retryMapping needs no such check: a failure is only recorded for an application.
       if (!job) throw new EvidenceError('not_found');
       await authorize(ctx, 'candidate.create', job);
+      // shortcut: ends a `refused` failure too (AIV-P1-167): a candidate scored before a later mapping was refused keeps
+      // "Re-assess", whose run the filter may refuse again (one request, recorded `refused` again). Pass 'failed' here
+      // if the pilot shows recruiters re-assessing refused candidates in vain.
       const failed = await mappingStoreFor(ctx.tx).clearFailure(ctx.workspaceId, candidateId, jobId);
       await publishMappingRequested(ctx.tx, { workspaceId: ctx.workspaceId, candidateId, jobId }, now());
       await audit(ctx, {
