@@ -436,7 +436,7 @@ describe('Scenario: Create a pack with a snapshot', () => {
 });
 
 describe('Scenario: The server refuses anyone else (AIV-P1-217)', () => {
-  // SAFETY: mutation check: removed the mayDecide check from recordDecisions -> this test failed (Hassan's decisions stored)
+  // SAFETY: mutation check: re-added hiring_owner to decision.record -> this test failed (Hassan's decisions stored)
   it("the job's named hiring owner or an interviewer calls recordDecisions: 403 and nothing is stored", async () => {
     const before = [await stored(), (await decisionAudits(sara)).length];
     const all = advance(shortlist, [sara, arjun, huda]);

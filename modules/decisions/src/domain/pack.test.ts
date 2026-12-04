@@ -1,20 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { coversMembers, mayDecide, newMembers } from './pack.ts';
+import { coversMembers, newMembers } from './pack.ts';
 
 // AIV-P2-009 domain rules. Opaque ids only.
 const [SARA, ARJUN, HUDA] = ['c-sara', 'c-arjun', 'c-huda'] as const;
-
-describe('mayDecide: the recruiter records, the hiring owner reviews (AIV-P1-217)', () => {
-  it.each([
-    ['an admin', 'admin', true],
-    ['a recruiter', 'recruiter', true],
-    ['a hiring owner, named on the job or not', 'hiring_owner', false],
-    ['an interviewer', 'interviewer', false],
-  ] as const)('%s: %s', (_label, role, may) => {
-    // SAFETY: mutation check: replaced mayDecide's role conditions with `true` -> the hiring owner and interviewer rows failed
-    expect(mayDecide({ role })).toBe(may);
-  });
-});
 
 describe('newMembers: a candidate appears once', () => {
   it('drops a candidate already in the pack and one named twice in the same add', () => {

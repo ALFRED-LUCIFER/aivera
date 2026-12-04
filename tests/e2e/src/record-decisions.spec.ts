@@ -206,6 +206,13 @@ test('Scenario Outline: Who may record: the named hiring owner sees the choices 
   await expect(record(page)).toHaveCount(0);
 });
 
+test('Scenario Outline: Who may record: an admin not named as hiring owner gets the choices', async ({ page }) => {
+  await openPack(page, recruiter);
+  await expect(page.getByText(/^You record the decision for this job\./)).toBeVisible();
+  await expect(record(page)).toBeVisible();
+  for (const name of NAMES) await expect(group(page, name).getByRole('radio').first()).toBeEnabled();
+});
+
 // AIV-P1-174: the recruiter's note for the hiring owner and what she knows about Sara, before anyone decides.
 test('Scenarios: The recruiter saves a note and records what she knows about one candidate, by keyboard; reloaded, both stay', async ({
   page,

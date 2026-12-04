@@ -335,25 +335,12 @@ describe('recordDecisions', () => {
     expect(Math.min(...vi.mocked(ports.auditDecision).mock.invocationCallOrder)).toBeGreaterThan(lastOther);
   });
 
-  // SAFETY: mutation check: removed the mayDecide check from recordDecisions -> this test failed (decisions stored)
-  it.each([
-    ['an interviewer', ctxAs('interviewer')],
-    ["the job's named hiring owner", ctxAs('hiring_owner', FAISAL)],
-    ['a hiring owner granted the job but not named on it', ctxAs('hiring_owner', ALEX)],
-  ])('%s, allowed past decision.record, gets 403 and nothing is stored', async (_label, ctx) => {
-    const { useCases, store, ports } = setup({}, pack(), members);
-    await expect(useCases.recordDecisions(ctx, advanceAll())).rejects.toThrow(ForbiddenError);
-    expect(store.insertDecisions).not.toHaveBeenCalled();
-    expect(store.setStatus).not.toHaveBeenCalled();
-    expect(ports.publishDecisionsRecorded).not.toHaveBeenCalled();
-    expect(ports.auditDecision).not.toHaveBeenCalled();
-  });
-
   // SAFETY: mutation check: removed authorize(ctx, 'decision.record', job) from recordDecisions -> this test failed (decisions stored)
-  it('a refused decision.record stores nothing, even for a recruiter', async () => {
+  it('a refused decision.record (a hiring owner or an interviewer) stores nothing', async () => {
     const { useCases, store } = setup({ authorize: async () => Promise.reject(new ForbiddenError()) }, pack(), members);
     await expect(useCases.recordDecisions(ctxAs('recruiter'), advanceAll())).rejects.toThrow(ForbiddenError);
     expect(store.insertDecisions).not.toHaveBeenCalled();
+    expect(store.setStatus).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -417,14 +404,10 @@ describe('recordHire (AIV-P2-032)', () => {
     );
   });
 
-  // SAFETY: mutation check: removed the mayDecide check from recordHire -> this test failed (hire stored)
-  it.each([
-    ['an interviewer', ctxAs('interviewer')],
-    ["the job's named hiring owner", ctxAs('hiring_owner', FAISAL)],
-    ['a hiring owner granted the job but not named on it', ctxAs('hiring_owner', ALEX)],
-  ])('%s gets 403 and nothing changes', async (_label, ctx) => {
-    const { useCases, store, ports } = decidedSetup();
-    await expect(useCases.recordHire(ctx, hireSara)).rejects.toThrow(ForbiddenError);
+  // SAFETY: mutation check: removed authorize(ctx, 'decision.record', job) from recordHire -> this test failed (hire stored)
+  it('a refused decision.record (a hiring owner or an interviewer) stores no hire, event or audit entry', async () => {
+    const { useCases, store, ports } = decidedSetup({ authorize: async () => Promise.reject(new ForbiddenError()) });
+    await expect(useCases.recordHire(ctxAs('hiring_owner', FAISAL), hireSara)).rejects.toThrow(ForbiddenError);
     expect(store.insertHire).not.toHaveBeenCalled();
     expect(ports.publishHireCompleted).not.toHaveBeenCalled();
     expect(ports.auditHire).not.toHaveBeenCalled();
@@ -484,7 +467,7 @@ describe('getPack', () => {
       decisions: [],
       hires: [],
       summaries: [sara],
-      mayDecide: false,
+      mayDecide: true,
       note: null,
       facts: [],
       mayPrepare: true,
@@ -493,13 +476,13 @@ describe('getPack', () => {
   });
 
   // AIV-P2-012: the page shows the decision controls read-only to anyone who may not record them.
-  it('says a recruiter and an admin may decide, not a hiring owner (named or not) nor an interviewer', async () => {
-    const { useCases } = setup();
-    expect((await useCases.getPack(ctxAs('recruiter'), PACK))?.mayDecide).toBe(true);
-    expect((await useCases.getPack(ctxAs('admin', ALEX), PACK))?.mayDecide).toBe(true);
-    expect((await useCases.getPack(ctxAs('hiring_owner', FAISAL), PACK))?.mayDecide).toBe(false);
-    expect((await useCases.getPack(ctxAs('hiring_owner', ALEX), PACK))?.mayDecide).toBe(false);
-    expect((await useCases.getPack(ctxAs('interviewer'), PACK))?.mayDecide).toBe(false);
+  it('says whether the reader may record, from decision.record (admins and recruiters, AIV-P1-217)', async () => {
+    expect((await setup().useCases.getPack(ctxAs('recruiter'), PACK))?.mayDecide).toBe(true);
+    const refused = setup({
+      authorize: async (_c, action) =>
+        action === 'decision.record' ? Promise.reject(new ForbiddenError()) : undefined,
+    });
+    expect((await refused.useCases.getPack(ctxAs('hiring_owner', FAISAL), PACK))?.mayDecide).toBe(false);
   });
 
   // SAFETY: mutation check: made visible() ignore a null job -> this test failed (pack returned)

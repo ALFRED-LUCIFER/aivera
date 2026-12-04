@@ -8,7 +8,7 @@ import type { PackPage } from '@/features/decision-pack/domain/pack.ts';
 import { PackClient } from './PackClient.tsx';
 
 // AIV-P2-012: "Record the decision" on the pack, with its controller; the server action and the router are faked. The
-// hiring owner's authority and the stored decisions are proven against PostgreSQL in tests/integration. Synthetic cast.
+// recorder's authority and the stored decisions are proven against PostgreSQL in tests/integration. Synthetic cast.
 const fake = vi.hoisted(() => ({ record: vi.fn(), hire: vi.fn(), refresh: vi.fn() }));
 vi.mock('@/features/decision-pack/services/recordDecisions.ts', () => ({ recordDecisions: fake.record }));
 vi.mock('@/features/decision-pack/services/recordHire.ts', () => ({ recordHire: fake.hire }));
@@ -257,7 +257,7 @@ describe('Scenario: Recording a hire makes the metric observed', () => {
     expect(screen.queryByRole('button', { name: /Record hire/ })).toBeNull();
   });
 
-  it('a recruiter who is not the hiring owner reads it only', () => {
+  it('a hiring owner or an interviewer reads it only', () => {
     show(decided({ mayDecide: false }));
     expect(screen.getByText("Only the job's recruiters and admins can record a hire.")).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Record hire/ })).toBeNull();

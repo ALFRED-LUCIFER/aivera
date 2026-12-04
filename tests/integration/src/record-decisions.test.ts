@@ -260,7 +260,7 @@ const choices = {
 };
 
 describe('Scenario: The server refuses anyone else, whatever the page shows (AIV-P1-217)', () => {
-  // SAFETY: mutation check: removed `if (!mayDecide(ctx)) throw new ForbiddenError()` from recordDecisions -> this test failed (Hassan's decisions stored)
+  // SAFETY: mutation check: re-added hiring_owner to decision.record -> this test failed (Hassan's decisions stored)
   it('the named hiring owner and an interviewer get 403, a hiring owner not granted the job and another workspace find no pack; nothing is stored', async () => {
     const input = { packId, decisions: choices.decisions };
     await expect(as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, input))).rejects.toThrow(ForbiddenError);
@@ -402,7 +402,7 @@ const deliverHire = async (envelope: Envelope) => {
 };
 
 describe('Feature: Record hire completion and count interviews per completed hire', () => {
-  // SAFETY: mutation check: removed `if (!mayDecide(ctx)) throw new ForbiddenError()` from recordHire -> this test failed (Hassan's hire stored)
+  // SAFETY: mutation check: re-added hiring_owner to decision.record -> this test failed (Hassan's hire stored)
   it('the hiring owner and an interviewer get 403 on a hire and nothing changes (AIV-P1-217)', async () => {
     await expect(as(HASSAN, w1, (ctx) => decisions.recordHire(ctx, hireSara()))).rejects.toThrow(ForbiddenError);
     await expect(as(LINA, w1, (ctx) => decisions.recordHire(ctx, hireSara()))).rejects.toThrow(ForbiddenError);

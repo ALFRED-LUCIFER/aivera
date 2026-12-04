@@ -593,7 +593,7 @@ describe('Scenario: Seeding a fresh database', () => {
       // The five demo interviews' applications, moved to `interview` as choosing for interview would (AIV-P1-114).
       { action: 'application.stage_changed', n: '5' },
       // AIV-P2-089: each seeded item linked at its cast level, then one result per assessed candidate and the pack.
-      // AIV-P2-026: four packs decided by the hiring owners, nine decisions.
+      // AIV-P2-026: four packs decided by the recruiter (AIV-P1-217), nine decisions.
       { action: 'decision.recorded', n: '9' },
       { action: 'evidence.level_changed', n: '21' },
       { action: 'job_access.granted', n: '10' },

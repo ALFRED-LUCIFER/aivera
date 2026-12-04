@@ -54,7 +54,7 @@ export type PackPage = {
     /** Who added the member and when; null on members added before this was stored, or once that account is gone. */
     added: { by: string; at: Date } | null;
     summary: CardSummary;
-    /** The hiring owner's recorded decision (AIV-P2-012), or null while none is recorded. */
+    /** The recorded decision (AIV-P2-012), or null while none is recorded. */
     decision: DecisionValue | null;
     /** What the recruiter knows about the member and Credalent has not checked (AIV-P1-174), or null when none. */
     facts: MemberFacts | null;
@@ -171,7 +171,7 @@ export type DecisionPackView =
 export type PackLink = { id: string; name: string; members: number };
 
 /**
- * The hiring owner's confirmed decisions (AIV-P2-012): one per member, and one reason, written to each decision's audit
+ * The recruiter's confirmed decisions (AIV-P2-012): one per member, and one reason, written to each decision's audit
  * entry. The server action validates it with this schema; the decisions module checks it again.
  */
 export const recordDecisionsSchema = z.strictObject({

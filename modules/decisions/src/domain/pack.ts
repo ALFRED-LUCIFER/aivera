@@ -73,14 +73,6 @@ export type Hire = {
   note: string;
 };
 
-/**
- * Who may record a pack's decisions and its hire: an admin or recruiter the job is open to (owner decision on #677 and
- * AIV-P1-217, 4 Dec 2026: the recruiter records, the hiring owner reviews; an admin holds a recruiter's capabilities).
- * The role and job grant are checked by `decision.record` first; this narrows it, so every hiring owner, named on the job
- * or not, and every interviewer stay read-only.
- */
-export const mayDecide = (user: { role: string }) => user.role === 'admin' || user.role === 'recruiter';
-
 /** The entries to add: each candidate once, first mention wins, and none already in the pack. */
 export function newMembers<T extends { candidateId: string }>(inPack: readonly string[], adding: readonly T[]): T[] {
   const seen = new Set(inPack);

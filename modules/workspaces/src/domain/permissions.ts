@@ -53,11 +53,11 @@ export const PERMISSIONS = {
   'application.triage': { scope: 'job', roles: ['admin', 'recruiter'] },
   'interview.view': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
   'interview.conduct': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
-  // Decision packs (AIV-P2-009): recruiters prepare them; the decisions module narrows `decision.record` to admins and
-  // recruiters (`mayDecide`, AIV-P1-217): the recruiter records, the hiring owner reviews.
+  // Decision packs (AIV-P2-009): recruiters prepare them and record the decisions and the hire; the hiring owner
+  // reviews (AIV-P1-217, owner decision on #677).
   'pack.prepare': { scope: 'job', roles: ['admin', 'recruiter'] },
   'pack.view': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
-  'decision.record': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
+  'decision.record': { scope: 'job', roles: ['admin', 'recruiter'] },
   // Workspace metrics on Main and Desk (AIV-P2-024): they count across every job, so not job-scoped roles.
   'insights.view': { reads: true, scope: 'workspace', roles: ['admin', 'recruiter'] },
   // A workspace's own baseline on the value dashboard (AIV-P2-025): the people who read the metrics.

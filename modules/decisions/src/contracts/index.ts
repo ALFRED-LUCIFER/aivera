@@ -128,25 +128,25 @@ export interface DecisionsContract {
   /**
    * The pack, its members in order, its decisions and the members' summaries written so far (AIV-P2-011: a member with
    * none is still being prepared; `unavailable` when no usable cited answer came), or null when it does not exist or
-   * its job is hidden from the context, and whether the reader may record its decisions (`mayDecide`: an admin or recruiter, AIV-P1-217).
+   * its job is hidden from the context, and whether the reader may record its decisions (`mayDecide`, from `decision.record`: an admin or recruiter, AIV-P1-217).
    * Admins, recruiters and hiring owners on the job (`pack.view`); `ForbiddenError` for an interviewer. With the
    * recruiter's note and each member's facts (AIV-P1-174), and whether the reader may write them (`mayPrepare`).
    */
   getPack(ctx: WorkspaceContext, packId: string): Promise<PackView | null>;
   /**
    * Records one decision with its reason for every member, once: the pack becomes `decided`, one
-   * `DecisionsRecorded.v1` is written, and each decision is audited (`decision.recorded`: who, when, why). Only the
-   * member named as the job's hiring owner: `ForbiddenError` (HTTP 403) for anyone else, storing nothing. It changes
+   * `DecisionsRecorded.v1` is written, and each decision is audited (`decision.recorded`: who, when, why). Admins and
+   * recruiters on the job (`decision.record`, AIV-P1-217): `ForbiddenError` (HTTP 403) for anyone else, storing nothing. It changes
    * no stage itself (intake's consumer of the event does, AIV-P2-012) and contacts no candidate. Throws `PackError` `pack_not_found`, `pack_decided`, `pack_not_ready`,
    * `decisions_incomplete` (a member missing, named twice, or a candidate not in the pack). Returns when they were
    * recorded, for the page's confirmation.
    */
   recordDecisions(ctx: WorkspaceContext, input: RecordDecisionsInput): Promise<{ decidedAt: Date }>;
   /**
-   * Records "Hired" for a member the hiring owner advanced on the decided pack (AIV-P2-032), with the required reason:
+   * Records "Hired" for a member advanced on the decided pack (AIV-P2-032), with the required reason:
    * the hire completes (one opening per job). Writes `HireCompleted.v1` and audits `hire.recorded` (who, when, why)
-   * last. Contacts no candidate. Only the member named as the job's hiring owner: `ForbiddenError` (HTTP 403) for anyone
-   * else, storing nothing. Throws `PackError` `pack_not_found`, `pack_not_ready` (not decided yet), `not_advanced`,
+   * last. Contacts no candidate. Admins and recruiters on the job (`decision.record`): `ForbiddenError` (HTTP 403) for
+   * anyone else, storing nothing. Throws `PackError` `pack_not_found`, `pack_not_ready` (not decided yet), `not_advanced`,
    * `hire_recorded` (the job already has its hire: one opening per job); a zod error for a malformed input.
    */
   recordHire(ctx: WorkspaceContext, input: RecordHireInput): Promise<{ recordedAt: Date }>;
