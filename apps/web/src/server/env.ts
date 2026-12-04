@@ -72,6 +72,9 @@ const webEnvSchema = z
     // queued, so nothing that sends one (an invitation) can be done.
     NOTIFICATIONS_ENCRYPTION_KEY: z.string().min(1).optional(),
     AUTH_URL: z.url({ protocol: /^https?$/ }).optional(),
+    // AIV-P1-224: the end-to-end tests' stand-in MCP client (server/oauth.ts), whose metadata cannot be fetched from
+    // localhost through the SSRF guard. Local only.
+    OAUTH_TEST_CLIENT: z.enum(['on', 'off']).default('off'),
     // AIV-P1-165: whether anything leaves the app (an email, an invitation, a public job listing). Off unless set to on,
     // so the pilot sends nothing; the send tickets (P2) turn it on.
     OUTBOUND: z.enum(['on', 'off']).default('off'),
@@ -90,6 +93,8 @@ const webEnvSchema = z
   .refine((e) => e.MALWARE_SCANNING === 'on' || ['local', 'dev', 'test'].includes(e.APP_ENV), {
     path: ['MALWARE_SCANNING'],
   })
+  // SAFETY: the test client's callback is never an allowed redirect outside a developer's machine and CI.
+  .refine((e) => e.OAUTH_TEST_CLIENT === 'off' || e.APP_ENV === 'local', { path: ['OAUTH_TEST_CLIENT'] })
   // Sending on needs what every send needs, so no confirmed action goes through with its email silently dropped.
   .refine((e) => e.OUTBOUND === 'off' || (e.NOTIFICATIONS_ENCRYPTION_KEY && e.AUTH_URL), { path: ['OUTBOUND'] })
   // Auth.js trusts the request host (trustHost); where real people sign in, the public origin is pinned instead.

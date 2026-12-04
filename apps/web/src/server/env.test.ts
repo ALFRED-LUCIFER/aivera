@@ -14,6 +14,7 @@ describe('parseWebEnv', () => {
     expect(parseWebEnv(valid)).toEqual({
       ...valid,
       MALWARE_SCANNING: 'on',
+      OAUTH_TEST_CLIENT: 'off',
       OUTBOUND: 'off',
       PILOT_MODE: 'on',
       auth: null,
@@ -50,6 +51,20 @@ describe('parseWebEnv malware scanning (AIV-P0-016)', () => {
   it.each(['local', 'dev', 'test'])('%s may turn it off; unset, it is on', (APP_ENV) => {
     expect(parseWebEnv({ ...valid, APP_ENV, MALWARE_SCANNING: 'off' }).MALWARE_SCANNING).toBe('off');
     expect(parseWebEnv({ ...valid, APP_ENV }).MALWARE_SCANNING).toBe('on');
+  });
+});
+
+describe('parseWebEnv OAuth test client (AIV-P1-224)', () => {
+  // SAFETY: mutation check: removed the OAUTH_TEST_CLIENT refine -> this test failed (dev started with it on)
+  it.each(['dev', 'test', 'pilot', 'prod'])('%s refuses to start with OAUTH_TEST_CLIENT=on', (APP_ENV) => {
+    expect(() =>
+      parseWebEnv({ ...valid, APP_ENV, AUTH_URL: 'https://app.credalent.example', OAUTH_TEST_CLIENT: 'on' }),
+    ).toThrow('missing or invalid: OAUTH_TEST_CLIENT');
+  });
+
+  it('local may turn it on; unset, it is off', () => {
+    expect(parseWebEnv({ ...valid, APP_ENV: 'local', OAUTH_TEST_CLIENT: 'on' }).OAUTH_TEST_CLIENT).toBe('on');
+    expect(parseWebEnv(valid).OAUTH_TEST_CLIENT).toBe('off');
   });
 });
 

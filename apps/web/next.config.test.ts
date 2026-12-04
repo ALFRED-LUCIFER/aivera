@@ -37,7 +37,9 @@ describe('Scenario: Every page is served with security headers (AIV-P1-092)', ()
   it('denies camera, microphone and geolocation, and allows sign-in redirects and Blob uploads only', () => {
     const csp = value(PHASE_PRODUCTION_BUILD, 'Content-Security-Policy');
     expect(value(PHASE_PRODUCTION_BUILD, 'Permissions-Policy')).toBe('camera=(), microphone=(), geolocation=()');
-    expect(csp).toContain("form-action 'self' https://*.ciamlogin.com https://accounts.google.com;");
+    expect(csp).toContain(
+      "form-action 'self' https://*.ciamlogin.com https://accounts.google.com https://chatgpt.com https://claude.ai;",
+    );
     expect(csp).toContain("connect-src 'self' https://*.blob.core.windows.net;");
   });
 

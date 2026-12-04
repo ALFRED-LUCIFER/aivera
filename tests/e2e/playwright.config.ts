@@ -131,6 +131,8 @@ export default defineConfig({
         // AIV-P1-003: invitations queue their email (AIV-P0-017); a test-only key that seals nothing anywhere else.
         NOTIFICATIONS_ENCRYPTION_KEY: Buffer.from('e2e-only-not-a-secret-e2e-only!!').toString('base64'),
         AUTH_URL: `http://localhost:${port}`,
+        // AIV-P1-224: the stand-in MCP client for oauth.spec.ts (server/oauth.ts TEST_CLIENT).
+        OAUTH_TEST_CLIENT: 'on',
         // AIV-P1-165: sending on, for the specs of the send features (invitations, rubric emails, publishing); the
         // unconfigured app below keeps the pilot's default, off (pilot-no-send.unconfigured.spec.ts).
         OUTBOUND: 'on',

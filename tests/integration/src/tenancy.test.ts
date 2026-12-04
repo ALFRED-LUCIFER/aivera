@@ -36,6 +36,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const GLOBAL_TABLES: Record<string, string> = {
   'identity.user': 'A person signs in before choosing a workspace, and one user belongs to many (ADR-009).',
   'identity.sign_in_method': 'Belongs to identity.user: read at sign-in, before any workspace is open (ADR-009).',
+  'identity.oauth_grant':
+    "Belongs to identity.user: an MCP client's grant is the person's own, made before any workspace is chosen; each MCP call is checked against a workspace (AIV-P1-224, AIV-P1-226).",
   'workspaces.active_workspace':
     'Keyed on the user and read before any workspace is open; two opaque ids, membership re-checked per request.',
   'workspaces.directory':
