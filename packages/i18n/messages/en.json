@@ -458,14 +458,15 @@
       "packs": "Decision packs",
       "value": "Value dashboard",
       "settings": "Settings",
-      "clients": "Clients"
+      "clients": "Clients",
+      "account": "Your account"
     },
     "synthetic": "Synthetic demo data",
     "theme": {
       "toDark": "Switch to dark theme",
       "toLight": "Switch to light theme"
     },
-    "account": "Signed in as {name}",
+    "account": "Your account, signed in as {name}",
     "signOut": "Sign out",
     "placeholder": "This page is not available yet.",
     "paused": "This workspace is paused by Credalent. You can read everything. New work is paused.",
@@ -1665,6 +1666,25 @@
       "footer": "Nothing changes until you confirm.",
       "failed": "That did not go through. Nothing was changed."
     }
+  },
+  "connectedApps": {
+    "title": "Connected apps",
+    "intro": "These assistants act as you in Credalent. Disconnect one to stop it at once.",
+    "caption": "Apps connected to your account",
+    "app": "App",
+    "actions": "Actions",
+    "detail": "connected {connectedAt, date, short} · last used {lastUsedAt, date, short}, {lastUsedAt, time, ::HHmm} ({timeZone})",
+    "empty": "No apps are connected to your account.",
+    "disconnect": "Disconnect",
+    "disconnectFor": "Disconnect {app}",
+    "dialogTitle": "Disconnect {app}?",
+    "dialogBody": "{app} stops acting as you at once: its next request is refused. To use it again, connect it again from {app}.",
+    "cancel": "Cancel",
+    "close": "Close",
+    "failed": "{app} could not be disconnected. Nothing was changed. Try again.",
+    "disconnected": "{app} is disconnected.",
+    "loadFailed": "Connected apps could not be loaded. Try again.",
+    "retry": "Try again"
   },
   "clients": {
     "title": "Clients",

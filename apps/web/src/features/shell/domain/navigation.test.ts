@@ -87,11 +87,12 @@ describe('navigation map (ADR-002 item 4)', () => {
     const flagged = { ...navigation[0], flag: 'beta' };
     expect(canOpen(navigation[0], ['member', 'recruiter'], new Set())).toBe(true);
     expect(canOpen(navigation[0], [], new Set())).toBe(false);
-    // Hiring owners and interviewers hold `member` only: the desk, jobs and interviews (AIV-P1-091, AIV-P2-002).
+    // Hiring owners and interviewers hold `member` only: the desk, jobs and interviews (AIV-P1-091, AIV-P2-002), and
+    // their own account page (AIV-P1-228).
     const opened = navigation
       .filter((entry) => canOpen(entry, ['member'], new Set(['inbox', 'candidates'])))
       .map((e) => e.id);
-    expect(opened).toEqual(['desk', 'jobs', 'interviews']);
+    expect(opened).toEqual(['desk', 'jobs', 'interviews', 'account']);
     expect(canOpen(flagged, ['member', 'recruiter'], new Set())).toBe(false);
     expect(canOpen(flagged, ['member', 'recruiter'], new Set(['beta']))).toBe(true);
   });
@@ -112,6 +113,7 @@ describe('unbuilt sections (AIV-P1-095)', () => {
       'packs',
       'value',
       'settings',
+      'account',
     ]);
   });
 

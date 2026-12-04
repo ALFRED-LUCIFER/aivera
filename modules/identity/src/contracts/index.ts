@@ -1,6 +1,6 @@
 // The only public surface of @credalent/identity (ADR-002).
 import type { Tx } from '@credalent/db/client';
-import type { TokenHolder, Tokens } from '../application/oauth.ts';
+import type { ConnectedGrant, TokenHolder, Tokens } from '../application/oauth.ts';
 import type { AuthorizeRequest, RefreshRequest, TokenRequest } from '../domain/oauth.ts';
 import type { IdTokenIdentity, User } from '../domain/user.ts';
 
@@ -16,7 +16,7 @@ export {
   parseTokenRequest,
 } from '../domain/oauth.ts';
 export type { AuthorizeRequest, OAuthServer, RefreshRequest, TokenRequest } from '../domain/oauth.ts';
-export type { TokenHolder, Tokens } from '../application/oauth.ts';
+export type { ConnectedGrant, TokenHolder, Tokens } from '../application/oauth.ts';
 
 /** Credalent's OAuth authorization server for MCP clients (AIV-P1-224, ADR-021 point 9). */
 export interface OAuthContract {
@@ -39,6 +39,17 @@ export interface OAuthContract {
    * returns their ids, for the caller's audit entries.
    */
   revokeGrantsOf(userId: string, within: { tx: Tx }): Promise<string[]>;
+  /**
+   * The user's live connections, oldest first, read in the caller's transaction (AIV-P1-228): when each was connected
+   * and last used (when its latest token was issued). Name each by `HOST_REDIRECTS[redirectUri]`, never a client's own.
+   */
+  listGrantsOf(userId: string, within: { tx: Tx }): Promise<ConnectedGrant[]>;
+  /**
+   * Revokes one live grant of the user's own inside the caller's transaction, for the caller's audit entry: its access
+   * token and refresh token stop working. False, changing nothing, for another person's grant, a revoked, ended or
+   * unknown one.
+   */
+  revokeGrantOf(userId: string, grantId: string, within: { tx: Tx }): Promise<boolean>;
   /** Registers a public client for redirects `parseRegistration` allowed (RFC 7591); returns its opaque id. */
   registerClient(redirectUris: string[]): Promise<string>;
   /** A registered client's id and redirects, the shape `checkClientMetadata` takes, marking it used; or null. */

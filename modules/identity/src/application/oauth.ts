@@ -39,6 +39,9 @@ export type TokenHolder = { grantId: string; userId: string; clientId: string; w
 
 export type Tokens = { accessToken: string; refreshToken: string; expiresIn: number };
 
+/** A live connection of a user's, for "Connected apps" (AIV-P1-228): the redirect names the host (HOST_REDIRECTS). */
+export type ConnectedGrant = { id: string; redirectUri: string; connectedAt: Date; lastUsedAt: Date };
+
 /** The store a use case sees inside one transaction. `identity` tables are global, not workspace-owned. */
 export type OAuthStore = {
   insertGrant(grant: Omit<Grant, 'codeUsedAt' | 'endsAt' | 'revokedAt'> & { codeHash: string }): Promise<void>;
@@ -59,6 +62,13 @@ export type OAuthStore = {
   lockByRefreshToken(tokenHash: string): Promise<{ grant: Grant; usedAt: Date | null } | null>;
   markRefreshTokenUsed(tokenHash: string, at: Date): Promise<void>;
   revoke(id: string, at: Date): Promise<void>;
+  /** Revokes the grant only when it is the user's and live; false for another's, a revoked, an ended or no grant. */
+  revokeOwn(id: string, userId: string, at: Date): Promise<boolean>;
+  /** The user's exchanged grants, not revoked or ended, oldest first, with the expiry of their latest access token. */
+  listLive(
+    userId: string,
+    at: Date,
+  ): Promise<{ id: string; redirectUri: string; connectedAt: Date; accessTokenExpiresAt: Date }[]>;
   /** Revokes every grant of the user not yet revoked or ended, returning their ids. */
   revokeAllOf(userId: string, at: Date): Promise<string[]>;
   findByAccessToken(tokenHash: string): Promise<AccessGrant | null>;
@@ -198,6 +208,25 @@ export function oauthUseCases<Tx>({ inTransaction, storeFor, newId, newSecret, n
     /** Revokes every live grant of the user inside the caller's transaction, returning their ids for the audit. */
     revokeGrantsOf(userId: string, within: { tx: Tx }): Promise<string[]> {
       return storeFor(within.tx).revokeAllOf(userId, now());
+    },
+
+    /** The user's live grants, for "Connected apps" (AIV-P1-228), read in the caller's transaction. */
+    async listGrantsOf(userId: string, within: { tx: Tx }): Promise<ConnectedGrant[]> {
+      const rows = await storeFor(within.tx).listLive(userId, now());
+      // shortcut: "last used" is when the latest token was issued (the exchange or a refresh), so a host is seen within
+      // a token's 10 minutes; store each tool call's time if a member needs it to the minute.
+      return rows.map(({ accessTokenExpiresAt, ...row }) => ({
+        ...row,
+        lastUsedAt: after(accessTokenExpiresAt, -ACCESS_TOKEN_TTL_SECONDS),
+      }));
+    },
+
+    /**
+     * "Disconnect" (AIV-P1-228): revokes one live grant of the user's own inside the caller's transaction, for its
+     * audit entry; false, changing nothing, when it is someone else's, already revoked, ended or unknown.
+     */
+    revokeGrantOf(userId: string, grantId: string, within: { tx: Tx }): Promise<boolean> {
+      return storeFor(within.tx).revokeOwn(grantId, userId, now());
     },
 
     /**

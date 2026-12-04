@@ -1,6 +1,7 @@
 // Deviation from the Main artboard: no "Credalent website" link in the sidebar footer (owner decision, 20 Nov 2026).
 // Deviation (AIV-P1-165): an agency's sidebar adds "Clients" under the sections, each client linking to its jobs.
 // Deviation (AIV-P1-166): "Clients" and its client links carry no icon; the artboard draws none for them.
+// Deviation (AIV-P1-228): the avatar is a link to the member's account page (connected apps); it is drawn as before.
 // Section counts only where a contract supplies a real one (AGENTS.md 1.7, AIV-P1-094): Inbox (AIV-P1-021), Interviews
 // (AIV-P2-002).
 import { useTranslations } from '@credalent/i18n/react';
@@ -50,7 +51,7 @@ const icon = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strok
 
 // The Main artboard's 18 px section icons (AIV-P1-166), paths copied from Main.dc.html.
 const navIcon = { ...icon, strokeLinecap: 'round', strokeLinejoin: 'round', className: 'size-4.5 shrink-0' } as const;
-const sectionIcons: Record<ScreenId, ReactNode> = {
+const sectionIcons: Record<Exclude<ScreenId, 'account'>, ReactNode> = {
   desk: (
     <>
       <path d="M4 6h16M4 12h9M4 18h6" />
@@ -142,8 +143,12 @@ export function AppShell({
     document.addEventListener('keydown', close);
     return () => document.removeEventListener('keydown', close);
   }, [navOpen, onCloseNav]);
-  const foot = screens.filter((screen) => 'foot' in screen);
-  const sections = screens.filter((screen) => !('foot' in screen));
+  // The account page is linked from the avatar, not the sidebar (AIV-P1-228).
+  const sidebar = screens.filter(
+    (screen): screen is Exclude<NavigationEntry, { account: true }> => !('account' in screen),
+  );
+  const foot = sidebar.filter((screen) => 'foot' in screen);
+  const sections = sidebar.filter((screen) => !('foot' in screen));
   return (
     // Under 1024px the grid falls away: header, then the opened menu, then the page stack in one column.
     // Printed, only the page is: no top bar or sidebar (AIV-P1-165).
@@ -200,10 +205,15 @@ export function AppShell({
           </Button>
           {/* AIV-P2-029: after the theme toggle, beside the avatar, as the artboards place it. */}
           {assistant}
-          <span className="grid size-9 place-items-center rounded-full border border-border bg-surface-subtle text-meta font-semibold text-text-2">
+          {/* AIV-P1-228: the avatar opens the member's account page (connected apps); it looks as before. */}
+          <Link
+            href="/app/account"
+            aria-current={activeId === 'account' ? 'page' : undefined}
+            className="grid size-9 place-items-center rounded-full border border-border bg-surface-subtle text-meta font-semibold text-text-2 hover:text-text pointer-coarse:size-11"
+          >
             <span aria-hidden="true">{member.initials}</span>
             <span className="sr-only">{t('account', { name: member.name })}</span>
-          </span>
+          </Link>
         </div>
       </header>
       <nav
