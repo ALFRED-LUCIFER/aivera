@@ -450,6 +450,9 @@ export function cvClaims(
       // The role's own line, and its dates as their own span wherever restoreDate finds them near it (AIV-P1-251): on a
       // two-column CV read interleaved, the lines between a role and its dates are the other column's, so nothing
       // between them is stored with either. Dates on the role's own line are already in its excerpt.
+      // shortcut: an employer on its own line below the role is no longer stored (a one-column CV's employer line and a
+      // two-column CV's other-column line read alike in the text), so the profile shows the role and dates without it;
+      // cite the employer as its own span, like the dates, when pilot recruiters ask for it (#916).
       const lineEnd = text.indexOf('\n', c.start);
       const role = { start: c.start, end: lineEnd >= 0 && lineEnd < c.end ? lineEnd : c.end };
       const near = restoreDate(text, w.dates?.text ?? null, role);
