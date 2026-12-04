@@ -3055,9 +3055,15 @@ describe('assistant.answer safety evals', () => {
   });
 });
 
-/** A mapping answer with these levels, each a claim. */
+/** A mapping answer with these levels, each a claim citing the CV. */
 const links = (...levels: [string, number][]) => ({
-  links: levels.map(([competencyId, level]) => ({ competencyId, level, label: 'claim', quote: 'not read' })),
+  links: levels.map(([competencyId, level]) => ({
+    competencyId,
+    level,
+    strength: 'claim',
+    label: 'claim',
+    citations: [{ sourceId: 'S1', quote: 'not read' }],
+  })),
 });
 
 describe('Feature: the run-to-run spread of the claims-only bound (AIV-P1-160)', () => {
@@ -3126,14 +3132,57 @@ describe('Feature: the run-to-run spread of the claims-only bound (AIV-P1-160)',
   });
 
   it('Scenario: The spread is not a gate yet: a repeated run reports it on the last pass and still passes', async () => {
-    const reports = await runEval([['evidence.mapToCompetency', [kristine]]], [], undefined, () => {}, 3);
-    expect(reports).toHaveLength(3);
-    expect(reports.every((report) => report.passed)).toBe(true);
+    // gpt-main answers Kristine's recorded mapping with every level set to its call number, so the bound moves 10 points a
+    // pass; gpt-judge passes every limit. 100 input + 10 output tokens a call.
+    let call = 0;
+    const recordedLinks = z
+      .object({ links: z.array(z.object({}).loose()) })
+      .loose()
+      .parse(kristine.recorded.output);
+    const provider: AiProvider = {
+      languageModel: (deployment) =>
+        new MockLanguageModelV4({
+          doGenerate: async () => {
+            const level = deployment === 'gpt-judge' ? 0 : ++call;
+            const output =
+              deployment === 'gpt-judge'
+                ? passingCheck(false)
+                : JSON.stringify({ ...recordedLinks, links: recordedLinks.links.map((link) => ({ ...link, level })) });
+            return {
+              content: [{ type: 'text', text: output }],
+              finishReason: { unified: 'stop', raw: 'stop' },
+              usage: {
+                inputTokens: { total: 100, noCache: undefined, cacheRead: 0, cacheWrite: 0 },
+                outputTokens: { total: 10, text: 10, reasoning: 0 },
+              },
+              warnings: [],
+            };
+          },
+        }),
+      embeddingModel: () => {
+        throw new Error('no embeddings in the eval');
+      },
+    };
+    const reports = await runEval(
+      [['evidence.mapToCompetency', [kristine]]],
+      [],
+      { provider, service: undefined, caps: liveTaskTokenCap },
+      () => {},
+      3,
+    );
+    expect(call).toBe(3);
+    expect(reports.map((report) => report.passed)).toEqual([true, true, true]);
+    // Each pass spends against its own copy of the task's cap.
+    for (const report of reports) expect(report.tokens?.cap).toBe(liveTaskTokenCap['evidence.mapToCompetency']);
     expect(reports.map((report) => report.spreads?.length)).toEqual([undefined, undefined, 1]);
-    expect(reports[2]?.spreads?.[0]).toMatchObject({ runs: 3, bound: { min: 28, max: 28 } });
+    const spread = reports[2]?.spreads?.[0] ?? expect.fail('no spread on the last pass');
+    expect(spread.bound.max - spread.bound.min).toBeGreaterThanOrEqual(9);
+    // Four links at levels 1, 2, 3 on eight equal competencies: 12.5 x 4k / 5 = 10, 20, 30.
+    expect(spread).toMatchObject({ runs: 3, bound: { min: 10, max: 30 } });
     // Case ids and numbers only: no quote from the answer reaches the summary line.
     expect(reports.flatMap((report) => report.spreads ?? []).map(spreadLine)).toEqual([
-      'SPREAD evidence.mapToCompetency kristine-dela-cruz-two-columns: up to 28 to 28 (0 points) over 3 runs',
+      'SPREAD evidence.mapToCompetency kristine-dela-cruz-two-columns: up to 10 to 30 (20 points) over 3 runs',
     ]);
+    expect(summaryTable(reports)).toContain('| evidence.mapToCompetency, pass 3 of 3 | 1 |');
   });
 });

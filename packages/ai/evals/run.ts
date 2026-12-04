@@ -95,7 +95,8 @@ export type TaskReport = {
  * One case's answers over repeated live runs (AIV-P1-160): each rubric competency's lowest and highest level (0 in a run
  * that did not link it), and the lowest and highest "up to" bound, assessment's formula (`assess`): the highest level per
  * competency, weighted, as if every link were a claim. Weights are the case's `weightPercent`, equal when it states none.
- * Ids and numbers only: no quote or CV text.
+ * The bound is computed from the model's links after the evidence module's CV rule (`guardLinks`: a citation of a CV
+ * above Supporting is discarded); its other caps are not applied. Ids and numbers only: no quote or CV text.
  */
 export type CaseSpread = {
   task: string;
@@ -105,7 +106,20 @@ export type CaseSpread = {
   bound: { min: number; max: number };
 };
 
-const linksOf = z.object({ links: z.array(z.object({ competencyId: z.string(), level: z.number() }).loose()) }).loose();
+const linksOf = z
+  .object({
+    links: z.array(
+      z
+        .object({
+          competencyId: z.string(),
+          level: z.number(),
+          strength: z.string(),
+          citations: z.array(z.object({ sourceId: z.string() }).loose()),
+        })
+        .loose(),
+    ),
+  })
+  .loose();
 const rubricOf = z.object({
   competencies: z.array(z.object({ id: z.string(), weightPercent: z.number().optional() }).loose()),
 });
@@ -114,9 +128,13 @@ const rubricOf = z.object({
 export function spreadOf(task: string, golden: GoldenCase, outputs: unknown[]): CaseSpread | null {
   const rubric = rubricOf.safeParse(golden.input).data?.competencies;
   if (!rubric?.length || !outputs.length || outputs.some((output) => !linksOf.safeParse(output).success)) return null;
+  const cv = new Set(golden.sources.filter((source) => source.kind === 'cv').map((source) => source.id));
+  // guardLinks' CV rule: a link stands on the citations it keeps, and a CV citation above Supporting is discarded.
+  const kept = (link: z.infer<typeof linksOf>['links'][number]) =>
+    link.citations.some((c) => !cv.has(c.sourceId) || link.strength === 'claim' || link.strength === 'supporting');
   const levelsPerRun = outputs.map((output) => {
     const highest = new Map<string, number>();
-    for (const link of linksOf.parse(output).links)
+    for (const link of linksOf.parse(output).links.filter(kept))
       highest.set(link.competencyId, Math.max(highest.get(link.competencyId) ?? 0, link.level));
     return highest;
   });
@@ -692,6 +710,9 @@ export function tokenTotals(reports: TaskReport[]) {
 export function summaryTable(reports: TaskReport[]): string {
   const totals = tokenTotals(reports);
   const rows = reports.map((report) => {
+    const passes = reports.filter((other) => other.task === report.task);
+    const task =
+      passes.length > 1 ? `${report.task}, pass ${passes.indexOf(report) + 1} of ${passes.length}` : report.task;
     const cells = metrics.map((metric) => {
       const rate = report.rates[metric];
       return rate === null ? 'n/a' : `${percent(rate)} (min ${percent(report.thresholds[metric])})`;
@@ -699,7 +720,7 @@ export function summaryTable(reports: TaskReport[]): string {
     const failing = report.cases.filter((result) => !result.passed).map((result) => result.id);
     const result = report.passed ? 'pass' : `**fail**${failing.length ? `: ${failing.join(', ')}` : ''}`;
     const tokens = report.tokens ? `${report.tokens.spent} of ${report.tokens.cap}` : 'n/a';
-    return `| ${report.task} | ${report.cases.length} | ${cells.join(' | ')} | ${tokens} | ${result} |`;
+    return `| ${task} | ${report.cases.length} | ${cells.join(' | ')} | ${tokens} | ${result} |`;
   });
   return [
     ...(totals
@@ -896,13 +917,16 @@ export async function runEval(
         return output;
       };
       const report = await evaluateTask(task, cases, answer, run.judge, run.matcher, run.suggestionJudge);
-      if (pass < repeat || repeat === 1) {
-        keep(report, run.tokens());
-        continue;
-      }
-      // A run that errored gave no answer: its case spreads over the runs that did.
-      const spreads = cases.flatMap((golden) => spreadOf(task, golden, outputs.get(golden.id) ?? []) ?? []);
-      keep({ ...report, spreads }, run.tokens());
+      // The last of several passes carries the spreads; a run that errored gave no answer, so its case spreads over the rest.
+      keep(
+        repeat > 1 && pass === repeat
+          ? {
+              ...report,
+              spreads: cases.flatMap((golden) => spreadOf(task, golden, outputs.get(golden.id) ?? []) ?? []),
+            }
+          : report,
+        run.tokens(),
+      );
     }
   }
   if (judgeCases.length) {
