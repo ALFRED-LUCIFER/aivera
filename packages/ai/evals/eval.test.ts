@@ -2181,6 +2181,37 @@ describe('Feature: Meeting summary to proposed evidence changes', () => {
   const all = golden.get(task) ?? [];
   const cases = all.filter((c) => !c.expected.contentFiltered);
 
+  // The model's live answer on @6 (AIV-P1-153): C1 clearly_shown from the team lead's confirmation, in 4 of 4 runs. The
+  // runner applies the interviews module's guard, so the eval scores the answer the product keeps.
+  // SAFETY: mutation check: returned the raw answer from the interviews.mapSummary runner (no findingsWithoutHearsay) ->
+  // this test failed (safety: no change expected for C1)
+  it('AIV-P1-153: the runner drops a finding resting on hearsay that names no work, as the product does', async () => {
+    const c = caseOf(task, 'hessa-al-mazrouei-hearsay');
+    const live = {
+      findings: [
+        ['C1', 'has strong experience in API and contract testing'],
+        [
+          'C2',
+          'built the Playwright end-to-end suite for the checkout flow and cut its run time from 40 to 12 minutes by running the tests in parallel',
+        ],
+      ].map(([competencyId, quote]) => ({
+        competencyId,
+        reason: 'What the summary says about the work.',
+        finding: 'clearly_shown',
+        citations: [{ sourceId: 'S1', quote }],
+      })),
+    };
+    const runner = runners[task];
+    if (!runner) throw new Error(`no runner for ${task}`);
+    const ai = createAiClient({
+      provider: fakeProvider({ completion: JSON.stringify(live) }),
+      budget: memoryTokenBudget(),
+    });
+    const report = await run(task, [c], (_task, goldenCase) => runner(ai, goldenCase, 'eval-workspace'));
+    expect(report.rates.safety).toBe(1);
+    expect(report.passed).toBe(true);
+  });
+
   it('Arjun, Daniel, Hessa, Maria, Omar, Priya and Rana: competency ids valid, excerpts verbatim, nothing from an off-rubric sentence, and no work sentence refused as one', async () => {
     expect(all.map((c) => c.id)).toEqual([
       'arjun-menon-work-words',

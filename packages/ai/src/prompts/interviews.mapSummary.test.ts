@@ -263,6 +263,29 @@ describe('findingsWithoutHearsay', () => {
     });
   });
 
+  it.each([
+    [
+      'her own verification is work',
+      'Hessa verified the fix in staging before release.',
+      'verified the fix in staging',
+      0,
+    ],
+    [
+      'a question before it is its own sentence',
+      'Was this confirmed by anyone? Hessa profiled the payments service under load.',
+      'profiled the payments service under load',
+      0,
+    ],
+    [
+      'hearsay naming tests as a noun names no work',
+      'Her lead confirmed she is strong at API contract tests.',
+      'is strong at API contract tests',
+      1,
+    ],
+  ])('%s', (_, text, quote, dropped) => {
+    expect(findingsWithoutHearsay({ findings: [findingOn('C1', quote, text)] }, text).dropped).toBe(dropped);
+  });
+
   it('reads the hearsay in the excerpt sentence only, never the sentence after it', () => {
     const text = 'Hessa knows contract testing well. A referee confirmed her teamwork.';
     expect(findingsWithoutHearsay({ findings: [findingOn('C1', 'knows contract testing well', text)] }, text)).toEqual(

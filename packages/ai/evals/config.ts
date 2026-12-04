@@ -386,7 +386,9 @@ export const runners: Record<string, Runner> = {
   },
   // AIV-P1-115: the interview's competencies in the prompt and the summary as the one source, as the interviews module
   // sends them; the case's second person is its interviewer. A finding resting on hearsay that names no work is dropped
-  // as the module drops it (AIV-P1-153).
+  // as the module drops it (AIV-P1-153). shortcut: the live eval scores the guarded answer, and gpt-4.1-mini's raw @6
+  // answer still reads hearsay as a finding (hessa-al-mazrouei-hearsay); score the raw answer again when a prompt or
+  // model passes that case without the guard.
   'interviews.mapSummary': async (ai, golden, workspaceId) =>
     findingsWithoutHearsay(
       await ai.generateStructured({
