@@ -1195,3 +1195,73 @@ describe('Feature: A bare skills-list word is not a claim to prove (AIV-P1-172)'
     },
   );
 });
+
+// AIV-P1-186: a repository read's test plan and spec excerpts are mapped with it, cited by path.
+const strong = (competencyId: string, quote: string) => ({
+  competencyId,
+  strength: 'strong',
+  label: 'submitted',
+  level: 5,
+  limit: 'Shows the plan and specs, not that they run.',
+  citations: cite('S1', quote),
+});
+
+describe('Feature: Read a test plan and a sample of spec files for testing competencies (AIV-P1-186)', () => {
+  // SAFETY: mutation check: dropped the documentSpans cap from guardLinks -> this test failed
+  it('Scenario: A test plan alone never reaches Strong or "Confirmed by a second source"; a spec quote keeps the repository cap', async () => {
+    const PLAN = 'Refunds are tested first: they move money and fail silently';
+    const SPEC = "test('refunds a card payment in full'";
+    const hessa = await as(ALEX, w1, async (ctx) => {
+      const created = await candidates.findOrCreatePerson(ctx, {
+        displayName: 'Hessa Al Mazrouei',
+        identifiers: [{ type: 'email', value: 'hessa.al.mazrouei@example.com' }],
+        synthetic: true,
+      });
+      const { sourceId } = await evidence.requestRepositoryRead(ctx, {
+        candidateId: created.personId,
+        url: 'https://github.com/hessa-credalent-example/checkout-e2e',
+        githubLogin: 'hessa-credalent-example',
+        emails: [],
+        synthetic: true,
+      });
+      await ctx.tx.execute(sql`update evidence.repository_read set status = 'read', total_commits = 171,
+        authored_commits = 148, generated_only_commits = 0, generated_checked = 148, commits_truncated = false,
+        files_inspected = 7 where source_id = ${sourceId}`);
+      // An earlier read's plan stays as history and is not mapped; the newest read's items share its time.
+      for (const [excerpt, span, at] of [
+        ['Old plan: nothing about refunds yet.', 'docs/test-plan.md', '2026-10-01T08:00:00Z'],
+        ['authored 148 of 171 commits', null, '2026-11-12T08:00:00Z'],
+        [`${SPEC}, async ({ page }) => {});`, 'tests/hybrid/refund.spec.ts', '2026-11-12T08:00:00Z'],
+        [PLAN, 'docs/test-plan.md', '2026-11-12T08:00:00Z'],
+      ])
+        await ctx.tx.execute(sql`insert into evidence.item (id, workspace_id, source_id, candidate_id, excerpt,
+          excerpt_span, provenance, strength, limit_statement, synthetic, created_at) values (gen_random_uuid(), ${w1},
+          ${sourceId}, ${created.personId}, ${excerpt}, ${span}, 'submitted', 'supporting', 'An excerpt.', true, ${at})`);
+      return created.personId;
+    });
+    approved = { [JOB]: V1 };
+    const OLD = 'Old plan: nothing about refunds yet.';
+    completion = JSON.stringify({
+      links: [strong(RETRIEVAL, PLAN), strong(COST, SPEC), strong(ARABIC, OLD)],
+      changes: [],
+    });
+    await mapNow(w1, hessa, JOB);
+
+    const linked = (await as(ALEX, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, hessa, JOB))).filter(
+      (i) => i.competencies.length,
+    );
+    expect(
+      linked
+        .map((i) => [i.competencies[0]?.competencyId, i.excerpt, i.excerptSpan, i.strength, i.provenance])
+        .toSorted(),
+    ).toEqual(
+      // Scenario 1: each link cites its file by path.
+      [
+        [RETRIEVAL, PLAN, 'docs/test-plan.md', 'medium', 'submitted'],
+        [COST, SPEC, 'tests/hybrid/refund.spec.ts', 'strong', 'submitted'],
+      ].toSorted(),
+    );
+    // The older read's plan was never sent, so the quote of it is not in the source and is dropped.
+    expect(linked.map((i) => i.excerpt)).not.toContain(OLD);
+  });
+});

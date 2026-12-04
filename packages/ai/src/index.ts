@@ -15,6 +15,7 @@ export {
 } from './client.ts';
 export {
   cited,
+  findQuote,
   InvalidCitation,
   SchemaMismatch,
   UncitedOutput,
