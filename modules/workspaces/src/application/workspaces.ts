@@ -49,7 +49,10 @@ export type WorkspaceStore = {
   lockWorkspaceStatus(workspaceId: string): Promise<Workspace | null>;
   updateType(workspaceId: string, type: WorkspaceType): Promise<void>;
   updateStatus(workspaceId: string, status: WorkspaceStatus): Promise<void>;
-  /** Deletes the workspace with its members, clients, job grants, settings, active-workspace pointers and directory row. */
+  /**
+   * Deletes the workspace with its members, clients, job grants, settings, connector confirmations, active-workspace
+   * pointers and directory row.
+   */
   deleteWorkspace(workspaceId: string): Promise<void>;
   /** Clients that are not archived. */
   countClients(workspaceId: string): Promise<number>;
@@ -68,6 +71,19 @@ export type WorkspaceStore = {
   /** Sets the workspace's name and its branding row, in the caller's transaction. */
   writeBranding(workspaceId: string, value: Branding, updatedBy: string): Promise<void>;
   writeSettings(workspaceId: string, value: Record<string, unknown>, updatedBy: string): Promise<void>;
+  /** A write tool's preview awaiting its confirm call (AIV-P1-230). */
+  insertConfirmation(
+    workspaceId: string,
+    confirmation: { id: string; userId: string; tool: string; inputHash: string; expiresAt: Date },
+  ): Promise<void>;
+  /**
+   * Marks the confirmation used when it is this user's, for this tool and input hash, unused and unexpired at `at`: true
+   * then, false with nothing written otherwise. Of two concurrent calls only one gets true.
+   */
+  useConfirmation(
+    workspaceId: string,
+    match: { id: string; userId: string; tool: string; inputHash: string; at: Date },
+  ): Promise<boolean>;
   /** Every grant in the workspace, or only one member's. */
   listGrants(workspaceId: string, userId?: string): Promise<JobGrant[]>;
   /** Null when the member already holds this grant. */

@@ -11,7 +11,7 @@ import {
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
-import type { z } from 'zod';
+import { z as zod, type z } from 'zod';
 import { firstRun, firstRunText, type FirstRun } from '@/features/mcp/domain/firstRun';
 import { clientOf, type McpClient } from '@/features/mcp/domain/tools';
 import { env } from './env';
@@ -64,7 +64,14 @@ const toolError = (sentence: string): CallToolResult => ({
 });
 
 const refusal = async (
-  key: 'access.forbidden' | 'mcp.rateLimited' | 'mcp.failed' | 'mcp.connectorOff' | 'mcp.firstRun.paused',
+  key:
+    | 'access.forbidden'
+    | 'mcp.rateLimited'
+    | 'mcp.failed'
+    | 'mcp.connectorOff'
+    | 'mcp.firstRun.paused'
+    | 'mcp.confirm.unconfirmed'
+    | McpRefusal['key'],
   values?: { workspace: string },
 ): Promise<CallToolResult> => toolError((await getTranslations(defaultLocale, defaultTimeZone))(key, values));
 
@@ -97,6 +104,18 @@ class ConnectorOff extends Error {
   constructor(workspace: string) {
     super('connector off');
     this.workspace = workspace;
+  }
+}
+
+/** A write tool's confirm call whose preview is not this member's, for this tool and input, unused and unexpired. */
+class Unconfirmed extends Error {}
+
+/** Input a tool refuses, for a fixed sentence that says what to change (AIV-P1-230): never the value itself. */
+export class McpRefusal extends Error {
+  readonly key: 'mcp.jobDraft.jobType' | 'mcp.jobDraft.client';
+  constructor(key: McpRefusal['key']) {
+    super(key);
+    this.key = key;
   }
 }
 
@@ -137,6 +156,14 @@ function toolCall<I extends z.ZodObject>(
           outcome = 'paused';
           return await refusal('mcp.firstRun.paused');
         }
+        if (error instanceof Unconfirmed) {
+          outcome = 'unconfirmed';
+          return await refusal('mcp.confirm.unconfirmed');
+        }
+        if (error instanceof McpRefusal) {
+          outcome = 'invalid';
+          return await refusal(error.key);
+        }
         if (error instanceof ConnectorOff) {
           outcome = 'connector_off';
           return await refusal('mcp.connectorOff', { workspace: error.workspace });
@@ -167,7 +194,7 @@ function toolCall<I extends z.ZodObject>(
 // (AIV-P1-233, #895) adds it here, as the last statement before commit, with its migration and audit-last test.
 export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
   action: Action,
-  handler: (ctx: WorkspaceContext, input: z.output<I>) => Promise<z.input<O>>,
+  handler: (ctx: WorkspaceContext, input: z.output<I>, client: McpClient) => Promise<z.input<O>>,
   options: {
     name: ToolName;
     input: I;
@@ -177,7 +204,7 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
   },
 ): Tool {
   const { name, input, output, annotations, resource } = options;
-  const call = toolCall(name, input, async ({ userId, workspaceChosen }, parsed) => {
+  const call = toolCall(name, input, async ({ userId, workspaceChosen, client }, parsed) => {
     // The workspace is the user's active one, never one from the input (input schemas are strict, AIV-P1-245).
     const workspaceId = await getWorkspaces().activeWorkspace(userId);
     // shortcut: lists every membership on every call (one short transaction each), for the count and the active one's
@@ -194,10 +221,50 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
       if (!(await getWorkspaces().getSettings(ctx)).connectorEnabled)
         throw new ConnectorOff((await getWorkspaces().getWorkspace(ctx))?.name ?? '');
       await getWorkspaces().authorize(ctx, action, await resource?.(ctx, parsed));
-      return output.parse(await handler(ctx, parsed));
+      return output.parse(await handler(ctx, parsed, client));
     });
   });
   return new Tool(name, { inputSchema: input, outputSchema: output, annotations }, call);
+}
+
+/**
+ * Declares a write tool (AIV-P1-230, ADR-021 point 3): `mcpTool`'s policy, then preview-then-confirm. Called without
+ * `confirmationId`, `preview` validates and changes nothing; the result adds "Nothing changes until you confirm." and a
+ * confirmationId recorded for this member, tool and input, valid 10 minutes. Called again with the same input and that
+ * id, `apply` makes the change once, the id used in the change's transaction; any other id, or other input, is refused
+ * with "This preview has expired or changed. Ask me to prepare it again." and nothing changes. A host's own confirm
+ * prompt is an extra, not the control. `output` names `confirmationId` (optional) for the preview's result.
+ */
+export function mcpWriteTool<I extends z.ZodObject, O extends z.ZodObject>(
+  action: Action,
+  steps: {
+    preview: (ctx: WorkspaceContext, input: z.output<I>) => Promise<z.input<O> & { summary: string }>;
+    apply: (ctx: WorkspaceContext, input: z.output<I>, client: McpClient) => Promise<z.input<O>>;
+  },
+  options: { name: ToolName; input: I; output: O; annotations: ToolAnnotations },
+): Tool {
+  const input = options.input.extend({ confirmationId: zod.uuid().optional() });
+  return mcpTool(
+    action,
+    async (ctx, args, client) => {
+      // The generic `extend` loses the field's type; the schema above makes it an optional uuid.
+      const { confirmationId, ...rest } = args as { confirmationId?: string };
+      const parsed = rest as z.output<I>;
+      if (!confirmationId) {
+        const shown = await steps.preview(ctx, parsed);
+        const t = await getTranslations(defaultLocale, defaultTimeZone);
+        return {
+          ...shown,
+          summary: `${shown.summary}\n${t('mcp.confirm.nothingChanges')}`,
+          confirmationId: await getWorkspaces().prepareConfirmation(ctx, options.name, parsed),
+        };
+      }
+      // SAFETY: see "A confirmation that does not match changes nothing" in features/mcp/services/createJobDraft.test.ts.
+      if (!(await getWorkspaces().useConfirmation(ctx, confirmationId, options.name, parsed))) throw new Unconfirmed();
+      return steps.apply(ctx, parsed, client);
+    },
+    { ...options, input },
+  );
 }
 
 /**

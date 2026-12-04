@@ -331,14 +331,18 @@ export function jobsUseCases({
   }
 
   return {
-    async createJob(ctx: WorkspaceContext, input: CreateJobInput): Promise<Job> {
+    async createJob(ctx: WorkspaceContext, input: CreateJobInput, connector?: string): Promise<Job> {
       await authorize(ctx, 'job.create');
       const job = await insertNewJob(ctx, input, await publishedCatalogue(ctx));
       await grantOwner(ctx, job);
       await audit(ctx, {
         action: 'job.created',
         subject: { type: 'job', id: job.id },
-        after: { clientId: job.clientId, hiringOwnerUserId: job.hiringOwnerUserId },
+        after: {
+          clientId: job.clientId,
+          hiringOwnerUserId: job.hiringOwnerUserId,
+          ...(connector && { via: 'connector', client: connector }),
+        },
       });
       return job;
     },

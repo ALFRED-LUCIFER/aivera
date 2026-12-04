@@ -253,7 +253,9 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
   it('is listed with its description and as read-only', async () => {
     const response = await POST(rpc('tools/list', {}, { authorization: 'Bearer t-ayesha' }));
     const { tools } = (
-      (await response.json()) as { result: { tools: { name: string; description: string; annotations: object }[] } }
+      (await response.json()) as {
+        result: { tools: { name: string; description: string; annotations: object; inputSchema: object }[] };
+      }
     ).result;
     expect(tools.map((tool) => tool.name)).toEqual([
       'whoami',
@@ -261,7 +263,15 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
       'switch_workspace',
       'list_jobs',
       'get_job',
+      'list_job_types',
+      'create_job_draft',
     ]);
+    // A write tool takes the preview's confirmationId beside its own input (AIV-P1-230).
+    expect(tools.find((tool) => tool.name === 'create_job_draft')?.inputSchema).toMatchObject({
+      properties: { confirmationId: { type: 'string' }, title: { type: 'string' } },
+      required: ['title', 'jobTypeId', 'description'],
+      additionalProperties: false,
+    });
     expect(tools[0]).toEqual(
       expect.objectContaining({
         description: expect.stringContaining('your role'),
