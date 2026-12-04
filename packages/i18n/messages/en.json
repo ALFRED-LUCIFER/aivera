@@ -4101,8 +4101,11 @@
     "metaTitle": "Add CVs",
     "title": "Add CVs to {title}",
     "unavailableTitle": "Add CVs",
-    "intro": "The CVs go straight to Credalent, never through the chat. Add them in one batch: this link works once.",
+    "intro": "PDF or Word, up to 200 per save. The CVs go straight to Credalent, never through the chat. This link works once.",
     "unavailable": "This upload link has expired or is not yours. Ask the assistant for a new one.",
-    "added": "{count, plural, one {# CV added to {title}.} other {# CVs added to {title}.}} Credalent is reading them. Ask the assistant for the ranking when they are assessed."
+    "added": "{count, plural, one {# CV added to {title}.} other {# CVs added to {title}.}} Credalent is reading them. Ask the assistant for the ranking when they are assessed.",
+    "loading": "Opening the upload link",
+    "loadFailed": "This upload link could not be opened. Try again.",
+    "retry": "Try again"
   }
 }

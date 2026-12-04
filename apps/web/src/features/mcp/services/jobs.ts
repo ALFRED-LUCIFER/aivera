@@ -117,7 +117,7 @@ export const createJobDraft = mcpWriteTool(
           // From the workspace, never the input, as Add a job.
           synthetic: workspace.synthetic,
         },
-        client,
+        { client, tool: 'create_job_draft' },
       );
       // After the response, so the call stays inside Claude's 10-second limit.
       after(() => draftRubric(ctx.userId, ctx.workspaceId, job));
@@ -155,13 +155,16 @@ async function shownJob(ctx: WorkspaceContext, input: z.output<typeof createJobD
 
 /**
  * Drafts the new job's scoring guide from its description (AIV-P1-008) and saves it as version 1, a draft, for the
- * recruiter to edit and approve in Credalent. A person who saved a guide meanwhile keeps theirs.
+ * recruiter to edit and approve in Credalent. A person who saved a guide meanwhile keeps theirs. It runs after the
+ * response, so it first reads the job back: a confirm whose transaction rolled back spends no AI tokens.
  */
 // shortcut: a failed draft (model outage, token budget) leaves the job with no guide, and the scoring guide page cannot
 // start one from nothing (its editor opens an existing version); retry the draft or let the editor start empty when a
 // pilot job meets it.
 async function draftRubric(userId: string, workspaceId: string, job: Job) {
   try {
+    const saved = await getWorkspaces().withWorkspace({ userId }, workspaceId, (ctx) => getJobs().getJob(ctx, job.id));
+    if (!saved) return;
     const catalogue = await getCatalogue().getPublishedCatalogue();
     const { title, jobType, description } = job;
     const { competencies } = await getCompetencyDrafting().draftCompetencies(
@@ -174,7 +177,8 @@ async function draftRubric(userId: string, workspaceId: string, job: Job) {
       if ((await getJobs().listRubricVersions(ctx, job.id))?.length) return;
       await getJobs().saveRubric(ctx, job.id, {
         successStatement: '',
-        // Without the suggestions, which the recruiter keeps or drops in Credalent, so rebalanced to total 100.
+        // The drafted competencies only: the suggestions are left out (no one here keeps or drops them), so the weights
+        // are rebalanced to total 100. The recruiter adds more on the scoring guide page.
         competencies: rebalanceWeights(
           competencies.map(({ name, evidenceExpected, weightPercent, levelNeeded, type, origin: from }) => ({
             name,

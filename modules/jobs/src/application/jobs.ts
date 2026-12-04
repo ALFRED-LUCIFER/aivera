@@ -150,6 +150,9 @@ export type Ports = {
 export type CreateJobInput = Pick<Job, 'title' | 'jobType' | 'description' | 'synthetic'> &
   Partial<Pick<Job, 'team' | 'clientId' | 'location' | 'hiringOwnerUserId' | 'payBand'>>;
 
+/** The assistant ("Claude") and MCP tool a change came through (AIV-P1-230, ADR-021 point 5), for its audit entry. */
+export type Connector = { client: string; tool: string };
+
 /** A new job with its first rubric's competencies, in display order (AIV-P1-010). */
 export type CreateJobWithDraftRubricInput = CreateJobInput & { competencies: Competency[] };
 
@@ -331,7 +334,7 @@ export function jobsUseCases({
   }
 
   return {
-    async createJob(ctx: WorkspaceContext, input: CreateJobInput, connector?: string): Promise<Job> {
+    async createJob(ctx: WorkspaceContext, input: CreateJobInput, connector?: Connector): Promise<Job> {
       await authorize(ctx, 'job.create');
       const job = await insertNewJob(ctx, input, await publishedCatalogue(ctx));
       await grantOwner(ctx, job);
@@ -341,7 +344,7 @@ export function jobsUseCases({
         after: {
           clientId: job.clientId,
           hiringOwnerUserId: job.hiringOwnerUserId,
-          ...(connector && { via: 'connector', client: connector }),
+          ...(connector && { via: 'connector', client: connector.client, tool: connector.tool }),
         },
       });
       return job;

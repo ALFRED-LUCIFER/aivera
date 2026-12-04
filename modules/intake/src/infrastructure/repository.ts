@@ -196,6 +196,7 @@ export function intakeStore(tx: Tx): IntakeStore {
       await tx.delete(application).where(eq(application.workspaceId, workspaceId));
       await tx.delete(importBatch).where(eq(importBatch.workspaceId, workspaceId));
       await tx.delete(sheetImport).where(eq(sheetImport.workspaceId, workspaceId));
+      await tx.delete(uploadLink).where(eq(uploadLink.workspaceId, workspaceId));
     },
     async listNewForJob(workspaceId, jobId) {
       // The inner join drops an application a duplicate merge emptied (AIV-P1-018), as countForJob does.

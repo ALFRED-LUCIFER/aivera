@@ -1,27 +1,16 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Tx } from '@credalent/db';
-import type { Action, JobResource, WorkspaceContext } from '@credalent/workspaces';
+import { ForbiddenError, type Action, type JobResource, type WorkspaceContext } from '@credalent/workspaces';
 import { IntakeError } from '../domain/application.ts';
 
 // A recruiter's one-time CV upload link (AIV-P1-231, ADR-021 point 1): CVs go to Credalent through a page of its own,
 // never through the chat. The link is bound to the member it was issued to, its workspace and its job, works for 30
-// minutes, and is used once, by the transaction that confirms its first batch.
+// minutes, and is used once, by the transaction that confirms its first batch. Its token is 32 random bytes, stored as
+// its hash only: unguessable, and a database read never yields a working link (as invitations' tokens).
 
 export const UPLOAD_LINK_TTL_MS = 30 * 60_000;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Only this hash of a link's token is stored, so a database read never yields a working link. */
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
-
-/**
- * The workspace a link was issued in, from its token, so the page can open that workspace's scoped transaction and
- * read the link under its row-level security; null for a token not shaped as one.
- */
-export const uploadLinkWorkspace = (token: string): string | null => {
-  const workspaceId = token.split('.', 1)[0] ?? '';
-  return UUID.test(workspaceId) ? workspaceId : null;
-};
 
 export type UploadLinkRow = {
   id: string;
@@ -59,8 +48,7 @@ export function uploadLinkUseCases(p: UploadLinkPorts) {
       await p.authorize(ctx, 'candidate.create');
       const resource = await p.jobResource(ctx, jobId);
       if (!resource) throw new IntakeError('job_not_found');
-      // `<workspace id>.<32 random bytes>`: unguessable, and the workspace lets the page read it under RLS (ADR-005).
-      const token = `${ctx.workspaceId}.${randomBytes(32).toString('base64url')}`;
+      const token = randomBytes(32).toString('base64url');
       const expiresAt = new Date(p.now().getTime() + UPLOAD_LINK_TTL_MS);
       await p.storeFor(ctx.tx).insert({
         id: p.newId(),
@@ -72,8 +60,16 @@ export function uploadLinkUseCases(p: UploadLinkPorts) {
       });
       return { token, expiresAt };
     },
-    openUploadLink: (ctx: WorkspaceContext, token: string): Promise<string | null> =>
-      p.storeFor(ctx.tx).findOpen(ctx.workspaceId, match(ctx, token)),
+    async openUploadLink(ctx: WorkspaceContext, token: string): Promise<string | null> {
+      // A member whose role no longer adds candidates reads the link as gone, not as a page that refuses on save.
+      try {
+        await p.authorize(ctx, 'candidate.create');
+      } catch (error) {
+        if (error instanceof ForbiddenError) return null;
+        throw error;
+      }
+      return p.storeFor(ctx.tx).findOpen(ctx.workspaceId, match(ctx, token));
+    },
     useUploadLink: (ctx: WorkspaceContext, token: string): Promise<string | null> =>
       p.storeFor(ctx.tx).use(ctx.workspaceId, match(ctx, token)),
   };

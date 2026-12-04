@@ -190,8 +190,9 @@ function toolCall<I extends z.ZodObject>(
  * job-scoped tool `resource` loads the job of the stored record through `ctx.tx`, never from the input. A tool answers
  * within 10 s (Claude's limit): longer work is started and returns its status.
  */
-// shortcut: no `connector.tool_called` audit yet (ADR-021 point 5); the first tool that writes or returns candidate data
-// (AIV-P1-233, #895) adds it here, as the last statement before commit, with its migration and audit-last test.
+// shortcut: no generic `connector.tool_called` audit yet (ADR-021 point 5). The first write, create_job_draft
+// (AIV-P1-230), records the client and the tool on its own `job.created` entry; the first tool that returns candidate
+// data (AIV-P1-233, #895) adds the generic entry here, as the last statement before commit, with its migration and test.
 export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
   action: Action,
   handler: (ctx: WorkspaceContext, input: z.output<I>, client: McpClient) => Promise<z.input<O>>,

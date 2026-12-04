@@ -37,7 +37,12 @@ const workspaces = vi.hoisted(() => ({
   prepareConfirmation: vi.fn(),
   useConfirmation: vi.fn(),
 }));
-const jobs = vi.hoisted(() => ({ createJob: vi.fn(), listRubricVersions: vi.fn(), saveRubric: vi.fn() }));
+const jobs = vi.hoisted(() => ({
+  createJob: vi.fn(),
+  getJob: vi.fn(),
+  listRubricVersions: vi.fn(),
+  saveRubric: vi.fn(),
+}));
 const draftCompetencies = vi.hoisted(() => vi.fn());
 const after = vi.hoisted(() => vi.fn());
 vi.mock('@/server/workspace', () => ({ getWorkspaces: () => workspaces }));
@@ -98,6 +103,7 @@ beforeEach(() => {
   );
   jobs.createJob.mockImplementation(async () => ({ id: JOB, ...input, jobType: input.jobTypeId }));
   jobs.listRubricVersions.mockResolvedValue([]);
+  jobs.getJob.mockResolvedValue({ id: JOB });
 });
 
 describe('Scenario: The first call previews and changes nothing', () => {
@@ -165,7 +171,7 @@ describe('Scenario: The confirm call creates the job and starts drafting', () =>
         clientId: null,
         synthetic: true,
       },
-      'Claude',
+      { client: 'Claude', tool: 'create_job_draft' },
     );
     expect(text(result)).toBe(
       [
@@ -232,6 +238,14 @@ describe('Scenario: The confirm call creates the job and starts drafting', () =>
     await call({ ...input, confirmationId: await preview() });
     await expect(afterTask(1)()).resolves.toBeUndefined();
     expect(jobs.saveRubric).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: dropped the job read-back from draftRubric -> this test failed (the model was asked)
+  it('asks the model nothing when the confirm rolled back and the job was never saved', async () => {
+    jobs.getJob.mockResolvedValue(null);
+    await call({ ...input, confirmationId: await preview() });
+    await afterTask(0)();
+    expect(draftCompetencies).not.toHaveBeenCalled();
   });
 });
 

@@ -53,13 +53,13 @@ describe('navigation map (ADR-002 item 4)', () => {
     }
   });
 
-  // SAFETY: mutation check: removed the workspace check from the upload page -> this test failed
-  // The CV upload link's page (AIV-P1-231) has no section: it opens only the link of the signed-in member, in the
-  // workspace it was issued in, through intake's openUploadLink; only admins and recruiters can be issued one.
-  it('the CV upload page opens only through the member’s own link, in its workspace', () => {
+  // SAFETY: mutation check: loaded the job without openUploadLink on the upload page -> this test failed
+  // The CV upload link's page (AIV-P1-231) has no section: it opens only the signed-in admin's or recruiter's own link,
+  // in their active workspace, through intake's openUploadLink, which checks the role, the member and the link.
+  it('the CV upload page opens only through the member’s own link', () => {
     const source = readFileSync(join(appDir, UPLOAD), 'utf8');
-    expect(source).toMatch(/ctx\.workspaceId !== uploadLinkWorkspace\(token\)\) return null/);
-    expect(source).toMatch(/await getIntake\(\)\.openUploadLink\(ctx, token\)/);
+    expect(source).toMatch(/const jobId = await getIntake\(\)\.openUploadLink\(ctx, token\);/);
+    expect(source).toMatch(/return jobId \? getJobs\(\)\.getJob\(ctx, jobId\) : null;/);
   });
 
   // SAFETY: mutation check: removed loadJob from the job layout -> this test failed

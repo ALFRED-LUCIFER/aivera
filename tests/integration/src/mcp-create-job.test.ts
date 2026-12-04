@@ -66,7 +66,7 @@ const confirm = (userId: string, id: string, args = input, via = jobs) =>
   as(userId, meridian, async (ctx) => {
     await workspaces.authorize(ctx, 'job.create');
     if (!(await workspaces.useConfirmation(ctx, id, TOOL, args))) return null;
-    return via.createJob(ctx, toJob(args), 'Claude');
+    return via.createJob(ctx, toJob(args), { client: 'Claude', tool: TOOL });
   });
 
 const titled = async (title: string) =>
@@ -136,7 +136,7 @@ describe('Feature: Create a job from the assistant, and approve its scoring guid
       expect.objectContaining({
         action: 'job.created',
         actor: { type: 'user', id: AYESHA },
-        after: { clientId: null, hiringOwnerUserId: null, via: 'connector', client: 'Claude' },
+        after: { clientId: null, hiringOwnerUserId: null, via: 'connector', client: 'Claude', tool: TOOL },
       }),
     ]);
   });

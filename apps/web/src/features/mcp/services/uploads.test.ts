@@ -7,7 +7,7 @@ import { getCvUploadLink } from './uploads.ts';
 const AYESHA = '0190d4a2-0000-7000-8000-00000000e231';
 const MERIDIAN = '0190d4a2-0000-7000-8000-00000000c231';
 const JOB = '0190d4a2-0000-7000-9000-000000002311';
-const TOKEN = `${MERIDIAN}.synthetic_upload_token_000000000000000000000`;
+const TOKEN = 'synthetic_upload_token_0000000000000000000000';
 const ctx = { userId: AYESHA, workspaceId: MERIDIAN, role: 'admin' as string };
 const caller = { userId: AYESHA, grantId: 'grant-1', workspaceChosen: false, client: 'Claude' as const };
 

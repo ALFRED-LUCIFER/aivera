@@ -6,7 +6,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { createAudit } from '@credalent/audit/composition';
 import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates/composition';
 import { createDb, withWorkspace, type Db } from '@credalent/db';
-import { uploadLinkWorkspace, type IntakeContract } from '@credalent/intake';
+import type { IntakeContract } from '@credalent/intake';
 import { createIntake } from '@credalent/intake/composition';
 import type { JobsContract } from '@credalent/jobs';
 import { createJobs } from '@credalent/jobs/composition';
@@ -128,7 +128,6 @@ afterAll(async () => {
 describe('Feature: Supply CVs for a job through a one-time Credalent link', () => {
   it('Scenario: The tool returns a one-time link: only its hash is stored, bound to Ayesha, the workspace and the job', async () => {
     const { token, expiresAt } = await issue();
-    expect(uploadLinkWorkspace(token)).toBe(meridian);
     expect(expiresAt).toEqual(new Date(START.getTime() + 30 * 60_000));
     const rows = await admin.execute<{ user_id: string; job_id: string; token_hash: string }>(
       sql`select user_id, job_id, token_hash from intake.upload_links where workspace_id = ${meridian}`,
@@ -183,7 +182,7 @@ describe('Feature: Supply CVs for a job through a one-time Credalent link', () =
     });
 
     it('a forged token', async () => {
-      expect(await open(`${meridian}.forged_token_for_tests_only`)).toBeNull();
+      expect(await open('forged_token_for_tests_only')).toBeNull();
     });
   });
 
