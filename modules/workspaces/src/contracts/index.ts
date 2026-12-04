@@ -60,7 +60,6 @@ export {
   SETTING_BOUNDS,
   SettingsError,
   settingsPatchSchema,
-  settingsSchema,
 } from '../domain/settings.ts';
 export type {
   ConnectorChange,

@@ -148,27 +148,18 @@ describe("the MCP guard's chain on PostgreSQL", () => {
     await expect(asCaller(tokens.hana, (ctx) => workspaces.authorize(ctx, 'member.self'))).resolves.toBeUndefined();
   });
 
-  // AIV-P1-227: the guard's connector check (mcpTool), read in the caller's own workspace before authorize. The mutation
-  // check of the guard itself is in apps/web/src/server/mcp.test.ts; here the setting it reads is real.
-  it('Scenario: A new workspace starts with the connector off; turning it off stops every tool at once', async () => {
-    const EXEMPT = new Set(['whoami', 'list_workspaces', 'switch_workspace']);
-    const runs = (tool: string) =>
-      asCaller(tokens.ayesha, async (ctx) => EXEMPT.has(tool) || (await workspaces.getSettings(ctx)).connectorEnabled);
-    expect(await runs('list_jobs')).toBe(false);
-    expect([await runs('whoami'), await runs('list_workspaces'), await runs('switch_workspace')]).toEqual([
-      true,
-      true,
-      true,
-    ]);
+  // AIV-P1-227: the setting the guard reads (mcpTool, proven with its mutation check in apps/web/src/server/mcp.test.ts),
+  // changed by the admin and read in the token's user's own workspace on PostgreSQL.
+  it("the connector switch is read in the caller's own workspace: off by default, on, then off", async () => {
+    const on = (token: string) => asCaller(token, async (ctx) => (await workspaces.getSettings(ctx)).connectorEnabled);
+    expect(await on(tokens.ayesha)).toBe(false);
     await asCaller(tokens.ayesha, (ctx) =>
       workspaces.setConnector(ctx, { enabled: true, reason: 'Pilot recruiters asked for it' }),
     );
-    expect(await runs('list_jobs')).toBe(true);
-    await asCaller(tokens.ayesha, (ctx) => workspaces.setConnector(ctx, { enabled: false, reason: 'Pilot paused' }));
-    expect(await runs('list_jobs')).toBe(false);
+    expect(await on(tokens.ayesha)).toBe(true);
     // Hana's Demo workspace was never turned on: Meridian's switch is Meridian's alone.
-    expect(await asCaller(tokens.hana, async (ctx) => (await workspaces.getSettings(ctx)).connectorEnabled)).toBe(
-      false,
-    );
+    expect(await on(tokens.hana)).toBe(false);
+    await asCaller(tokens.ayesha, (ctx) => workspaces.setConnector(ctx, { enabled: false, reason: 'Pilot paused' }));
+    expect(await on(tokens.ayesha)).toBe(false);
   });
 });

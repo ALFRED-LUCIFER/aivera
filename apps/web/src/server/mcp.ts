@@ -69,8 +69,8 @@ class ConnectorOff extends Error {
 
 /**
  * Declares an MCP tool with its policy, as `workspaceAction` declares a server action: validate the input, open the
- * caller's active workspace, refuse when ChatGPT and Claude are off there (AIV-P1-227), `authorize(action, resource)`, run `handler`, and return only what `output` names. A
- * refusal is the tool error "You do not have access to this. Ask your workspace admin." with no record detail. For a
+ * caller's active workspace, refuse when ChatGPT and Claude are off there (AIV-P1-227), `authorize(action, resource)`,
+ * run `handler`, and return only what `output` names. A refusal is the tool error "You do not have access to this. Ask your workspace admin." with no record detail. For a
  * job-scoped tool `resource` loads the job of the stored record through `ctx.tx`, never from the input. A tool answers
  * within 10 s (Claude's limit): longer work is started and returns its status.
  */
@@ -107,7 +107,7 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
         if (!workspaceId) throw new ForbiddenError();
         annotateSpan({ 'workspace.id': workspaceId });
         const result = await getWorkspaces().withWorkspace({ userId: caller.userId }, workspaceId, async (ctx) => {
-          // SAFETY: see "Scenario: Turning it off stops every tool at once" in mcp.test.ts (AIV-P1-227).
+          // SAFETY: see "Scenario: A new workspace starts with the connector off" in mcp.test.ts (AIV-P1-227).
           if (!CONNECTOR_OFF_TOOLS.has(name) && !(await getWorkspaces().getSettings(ctx)).connectorEnabled)
             throw new ConnectorOff((await getWorkspaces().getWorkspace(ctx))?.name ?? '');
           await getWorkspaces().authorize(ctx, action, await resource?.(ctx, parsed));

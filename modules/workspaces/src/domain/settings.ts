@@ -94,14 +94,13 @@ export function parseConnectorChange(change: unknown): ConnectorChange {
   return result.data;
 }
 
+const storedValue = settingsSchema.partial().strict();
+
 /** Stored values over the defaults. A stored value no longer allowed (bounds narrowed later) falls back to its default. */
 export function withDefaults(stored: Record<string, unknown> | null): WorkspaceSettings {
   const merged = { ...DEFAULT_SETTINGS };
   for (const [key, value] of Object.entries(stored ?? {})) {
-    const parsed = settingsSchema
-      .partial()
-      .strict()
-      .safeParse({ [key]: value });
+    const parsed = storedValue.safeParse({ [key]: value });
     if (parsed.success) Object.assign(merged, parsed.data);
   }
   return merged;

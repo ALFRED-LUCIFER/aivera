@@ -113,10 +113,14 @@ test('Scenario: The admin turns it on after a preview', async ({ page, context, 
   await expect(preview.getByRole('alert')).toHaveText('Enter a reason.');
   expect(await audited()).toEqual([]);
 
+  // The confirm by keyboard: the reason, then Enter on "Turn on".
   await preview.getByLabel('Reason').fill('Pilot recruiters asked for it');
-  await preview.getByRole('button', { name: 'Turn on' }).click();
+  await preview.getByRole('button', { name: 'Turn on' }).focus();
+  await page.keyboard.press('Enter');
   await expect(preview).toBeHidden();
   await expect(state(page, 'On')).toBeVisible();
+  // "On" travels with its icon, never colour alone.
+  await expect(state(page, 'On').locator('svg[aria-hidden="true"]')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Turn off' })).toBeVisible();
   const entries = await audited();
   expect(entries.map(({ action, actor_type, note }) => ({ action, actor_type, note }))).toEqual([

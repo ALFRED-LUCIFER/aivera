@@ -10,7 +10,8 @@
 //   top of the card, as on Branding;
 // - the row shows its state ("On" or "Off", with an icon and the word) beside its button, which the artboard's
 //   "Connect" rows do not need;
-// - a recruiter sees the state read-only with a line saying only an admin changes it, and no button (the ticket).
+// - a recruiter sees the state read-only with a line saying only an admin changes it, and no button: only an admin
+//   holds `workspace.settings`.
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Button, Card, Chip, Label, PreviewConfirmCard, Textarea } from '@credalent/ui';

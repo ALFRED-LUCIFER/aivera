@@ -4,7 +4,9 @@ import { CONNECTOR_REASON_MAX, connectorChangeSchema } from '@credalent/workspac
 
 export { CONNECTOR_REASON_MAX, connectorChangeSchema };
 
-/** The privacy policy, as the emails link it; the page itself is published by AIV-P5-011. */
+/** The privacy policy, as the emails link it. */
+// shortcut: /privacy is a 404 until AIV-P5-011 (#195) publishes the policy naming OpenAI and Anthropic (ADR-021 point 7);
+// the link needs no change then.
 export const PRIVACY_HREF = '/privacy';
 
 /** What the Integrations row shows and does; the controller hook builds it and the component renders it. */

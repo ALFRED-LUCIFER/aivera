@@ -1619,7 +1619,7 @@
       "readOnly": "Only an admin can turn this on or off.",
       "previewOn": "Preview: turn on ChatGPT and Claude for {workspace}",
       "previewOff": "Preview: turn off ChatGPT and Claude for {workspace}",
-      "leaves": "What leaves the UAE when a recruiter asks for it: job details, candidate names and stages, scores with their sources, and Credalent’s evidence summaries.",
+      "leaves": "What leaves the UAE when a recruiter asks for it: job details, candidate names and stages, counts, scores with their sources, Credalent’s evidence summaries, interview times with the interviewer’s name, and messages Credalent drafted for a candidate.",
       "never": "What never leaves: contact details, CVs, files, interview notes and scorecard comments.",
       "who": "Once on, every member of {workspace} can connect their own ChatGPT or Claude, and sees there only what they can see in Credalent.",
       "privacy": "Read the privacy policy",
