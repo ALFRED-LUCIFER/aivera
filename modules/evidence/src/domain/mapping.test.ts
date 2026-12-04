@@ -1,3 +1,4 @@
+import { findQuote } from '@credalent/ai';
 import { describe, expect, it } from 'vitest';
 import {
   awaitDefence,
@@ -33,9 +34,17 @@ const repo = (over: Partial<MapSource> = {}): MapSource => ({
   authorship: 'clear',
   hasLogin: true,
   declarationSpans: [],
+  documentSpans: [],
   ...over,
 });
-const cv: MapSource = { id: 'cv', kind: 'cv', authorship: null, hasLogin: false, declarationSpans: [] };
+const cv: MapSource = {
+  id: 'cv',
+  kind: 'cv',
+  authorship: null,
+  hasLogin: false,
+  declarationSpans: [],
+  documentSpans: [],
+};
 
 const link = (over: Partial<ModelLink> & { quote?: string; sourceId?: string; start?: number } = {}): ModelLink => {
   const { quote = 'authored 412 of 460 commits', sourceId = 'repo', start = 0, ...rest } = over;
@@ -241,6 +250,7 @@ const own = (kind: MapSource['kind'], id: string = kind): MapSource => ({
   authorship: null,
   hasLogin: false,
   declarationSpans: [],
+  documentSpans: [],
 });
 // A cover letter asserting expert skill; the model rates it Strong at level 5.
 const expert = (sourceId: string) =>
@@ -441,6 +451,56 @@ describe('sourceText', () => {
       const quoted = link({ quote, start: text.indexOf(quote) });
       expect(guard([quoted], [repo({ declarationSpans })]).links[0]?.strength, quote).toBe('supporting');
     }
+  });
+});
+
+// A quote resolves where the citation contract finds it, at its first occurrence in the text (AIV-P1-186).
+const quoted = (text: string, quote: string) =>
+  link({ competencyId: LLM, quote, start: findQuote(text, quote)?.start ?? -1 });
+
+describe('AIV-P1-186: a test plan in a repository', () => {
+  const plan = {
+    path: 'docs/test-plan.md',
+    text: 'Risk: refunds are tested first because they move money.',
+    document: true,
+  };
+  const spec = {
+    path: 'tests/e2e/checkout.spec.ts',
+    text: "test('pays by card', async ({ page }) => {});\n// Risk: refunds are tested first because they move money.",
+    document: false,
+  };
+  const mapped = () => sourceText('checkout-e2e', ['authored 148 of 171 commits'], [], [spec, plan]);
+
+  // SAFETY: mutation check: dropped the documentSpans cap from guardLinks -> this test failed
+  it('Scenario: A test plan alone never reaches Strong, and stays "Sent by the candidate"', () => {
+    const { text, declarationSpans, documentSpans, fileSpans } = mapped();
+    expect(fileSpans.map((f) => [f.path, text.slice(f.start, f.end)])).toEqual([
+      ['docs/test-plan.md', `docs/test-plan.md:\n${plan.text}`],
+      ['tests/e2e/checkout.spec.ts', `tests/e2e/checkout.spec.ts:\n${spec.text}`],
+    ]);
+    const source = repo({ declarationSpans, documentSpans });
+    const kept = settleProvenance(
+      guard([quoted(text, 'refunds are tested first'), quoted(text, "test('pays by card'")], [source]).links,
+      [source],
+      new Set(),
+    );
+    expect(kept.map((l) => [l.excerpt, l.strength, l.provenance])).toEqual([
+      ['refunds are tested first', 'medium', 'submitted'],
+      ["test('pays by card'", 'strong', 'submitted'],
+    ]);
+    // A quote running from the plan into a spec is still capped.
+    const across = text.slice(text.indexOf('money.'), text.indexOf("test('pays"));
+    expect(guard([quoted(text, across)], [source]).links[0]?.strength).toBe('medium');
+  });
+
+  // SAFETY: mutation check: listed the spec files before the plan in sourceText -> this test failed
+  it('a plan sentence copied into a spec still resolves to the plan, so it is capped', () => {
+    const { text, declarationSpans, documentSpans } = mapped();
+    const copied = 'refunds are tested first because they move money';
+    expect(text.indexOf(copied)).toBeLessThan(text.indexOf(spec.path));
+    expect(guard([quoted(text, copied)], [repo({ declarationSpans, documentSpans })]).links[0]?.strength).toBe(
+      'medium',
+    );
   });
 });
 
