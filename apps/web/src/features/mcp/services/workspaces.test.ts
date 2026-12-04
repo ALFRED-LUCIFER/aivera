@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listWorkspaces, switchWorkspace } from './workspaces.ts';
 
-// AIV-P1-229: list_workspaces and switch_workspace through the real `mcpTool` guard. The workspaces module is a
+// AIV-P1-229: list_workspaces and switch_workspace through the real `mcpSessionTool` guard. The workspaces module is a
 // stand-in here; the module chain (membership re-check, active workspace kept on refusal) is proven against PostgreSQL
 // in tests/integration/src/mcp-read-tools.test.ts. Synthetic cast only (personas.md).
 const AYESHA = '0190d4a2-0000-7000-8000-00000000e229';

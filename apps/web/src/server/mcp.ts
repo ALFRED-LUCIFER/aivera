@@ -12,8 +12,9 @@ import { windowLimiter } from './rateLimit';
 import { getWorkspaces } from './workspace';
 
 // The MCP server's bearer-token workspace guard (AIV-P1-226, ADR-021 point 4): the counterpart of `workspaceAction` for
-// ChatGPT and Claude. The token names the user; the workspace is that user's active one, held server-side; every tool
-// call is authorised exactly as the app's actions are, in the workspace's scoped transaction.
+// ChatGPT and Claude. The token names the user; the workspace is that user's active one, held server-side; every
+// `mcpTool` call is authorised exactly as the app's actions are, in the workspace's scoped transaction. An
+// `mcpSessionTool` (the member's own workspaces, AIV-P1-229) opens none: it is keyed on the token's user only.
 
 type ToolName = ListedValue<'credalent.mcp.tool'>;
 type Caller = { userId: string; client: McpClient };
@@ -159,7 +160,13 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
  */
 export function mcpSessionTool<I extends z.ZodObject, O extends z.ZodObject>(
   handler: (userId: string, input: z.output<I>) => Promise<z.input<O>>,
-  options: { name: ToolName; input: I; output: O; annotations: ToolAnnotations },
+  // Only these: a session tool skips the connector switch and `authorize`, so a new one needs a deliberate change here.
+  options: {
+    name: Extract<ToolName, 'list_workspaces' | 'switch_workspace'>;
+    input: I;
+    output: O;
+    annotations: ToolAnnotations;
+  },
 ): Tool {
   const { name, input, output, annotations } = options;
   const call = toolCall(name, input, async (userId, parsed) => output.parse(await handler(userId, parsed)));

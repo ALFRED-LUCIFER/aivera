@@ -77,6 +77,7 @@ export const switchWorkspaceInput = z.object({ workspaceId: z.uuid() });
 export const switchWorkspaceOutput = z.object({ workspace: z.object({ id: z.uuid(), name: z.string() }), summary });
 
 /** The scoring guide's status: an approved version in force reads "Approved", whatever is open beside it. */
+// Not jobs-list's `rubricLabel`: that folds a version sent for approval into "Draft", and the ticket names "Waiting for approval".
 export const rubricStatus = ({ approved, latest }: RubricState) =>
   approved ? 'approved' : latest === 'awaiting_approval' || latest === 'returned' ? latest : 'draft';
 
@@ -90,6 +91,8 @@ export const listJobsOutput = z.object({
       title: z.string(),
       client: z.string().nullable(),
       stage: z.string(),
+      // The stage's key, what list_jobs's `stage` filter takes.
+      stageKey: z.enum(JOB_STAGES),
       rubricStatus: z.string(),
       assessed: z.number().int().nonnegative(),
       link: z.url(),
@@ -110,6 +113,7 @@ export function listJobsResult(t: T, origin: string, listed: readonly ListedJob[
     title: job.title,
     client: job.client,
     stage: t(`jobsList.stage.${job.stage}`),
+    stageKey: job.stage,
     rubricStatus: t(`mcp.rubricStatus.${rubricStatus(job.rubric)}`),
     assessed: job.assessed,
     link: jobLink(origin, job.id),

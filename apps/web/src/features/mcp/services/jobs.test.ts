@@ -94,7 +94,10 @@ describe('list_jobs', () => {
       { ...stored, id: STAFF_BACKEND, stage: 'collecting_evidence', rubric: { approved: true, latest: 'approved' } },
     ]);
     const result = await listJobs.call(caller, { stage: 'collecting_evidence' });
-    expect((result.structuredContent as { jobs: { id: string }[] }).jobs.map((j) => j.id)).toEqual([STAFF_BACKEND]);
+    // The key it returns is the one the filter takes.
+    expect((result.structuredContent as { jobs: { id: string; stageKey: string }[] }).jobs).toMatchObject([
+      { id: STAFF_BACKEND, stageKey: 'collecting_evidence' },
+    ]);
   });
 
   // SAFETY: mutation check: listed clients for every role -> the hiring_owner and interviewer cases failed

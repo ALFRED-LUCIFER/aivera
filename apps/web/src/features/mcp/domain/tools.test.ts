@@ -106,6 +106,7 @@ describe('list_jobs', () => {
         title: 'Senior AI Engineer',
         client: null,
         stage: 'Round 1 interviews',
+        stageKey: 'round_1',
         rubricStatus: 'Approved',
         assessed: 64,
         link: `${ORIGIN}/app/jobs/${AI_ENGINEER}`,
