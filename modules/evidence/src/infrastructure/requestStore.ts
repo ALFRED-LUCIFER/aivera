@@ -92,6 +92,8 @@ export function requestStore(tx: Tx): RequestStore {
         .set({ emailMessageId: messageId })
         .where(and(eq(request.workspaceId, workspaceId), eq(request.id, requestId)));
     },
+    // shortcut: a request sent before migration 0045 has no email_message_id, so its failure is never recorded; none
+    // was sent in the pilot before it, so nothing to backfill.
     async markNotDelivered(workspaceId, requestId, messageId, failure, at) {
       const changed = await tx
         .update(request)

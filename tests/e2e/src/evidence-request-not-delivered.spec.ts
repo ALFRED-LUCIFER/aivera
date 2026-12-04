@@ -126,7 +126,7 @@ test.beforeAll(async () => {
             delivery_failed_at = now() - make_interval(days => ${daysAgo}) where id = ${draft.id}`);
         await ctx.tx
           .execute(sql`insert into evidence.portal_token (workspace_id, request_id, token_hash, expires_at, created_at)
-            values (${workspaceId}, ${draft.id}, ${'0'.repeat(63) + String(i)}, now() + interval '28 days', now())`);
+            values (${workspaceId}, ${draft.id}, ${crypto.randomUUID().replaceAll('-', '').repeat(2)}, now() + interval '28 days', now())`);
         people.set(name, { personId, requestId: draft.id });
       }
     });
@@ -216,6 +216,7 @@ test('Scenario: Sending again is previewed, cancelled by keyboard, then sent onc
   await sendAgain.focus();
   await page.keyboard.press('Enter');
   const preview = page.getByRole('region', { name: `Send the evidence request to ${SARA} again` });
+  await expect(preview).toContainText('For Senior AI Engineer');
   await expect(preview).toContainText('Could you share the evaluation set behind the Gulf Arabic results?');
   await expect(preview).toContainText('Nothing is sent until you confirm.');
   await expectAccessible(page);

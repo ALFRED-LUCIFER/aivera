@@ -13,6 +13,7 @@ export function NotDelivered({ failure }: { failure: DeliveryFailure }) {
   const t = useTranslations('evidenceRequests.notDelivered');
   return (
     <div className="flex flex-col items-start gap-2">
+      {/* The error tone and cross icon: the shared badge's only error status, named for evidence contradictions. */}
       <StatusBadge status="contradiction" label={t('status')} />
       <p className="text-body text-text-2">{t(failure)}</p>
     </div>

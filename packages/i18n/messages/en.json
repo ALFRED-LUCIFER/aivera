@@ -2120,6 +2120,7 @@
     "sendAgainLabel": "Send again: evidence request for {job}",
     "resend": {
       "title": "Send the evidence request to {named, select, yes {{name}} other {the applicant}} again",
+      "job": "For {job}",
       "message": "Message as sent",
       "consequence": "One email with a new upload link. The old link stops working.",
       "pending": "Sending…",

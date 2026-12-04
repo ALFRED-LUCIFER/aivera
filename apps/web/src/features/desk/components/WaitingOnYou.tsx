@@ -51,7 +51,8 @@ export function WaitingOnYou({ items, resend }: { items: YouItem[]; resend?: Res
             onConfirm={resend.onConfirm}
             onCancel={resend.onCancel}
           >
-            <p className="text-meta text-text-2">{t('resend.message')}</p>
+            <p className="text-body">{t('resend.job', { job: opened.job })}</p>
+            <p className="mt-2 text-meta text-text-2">{t('resend.message')}</p>
             <p className="mt-1 whitespace-pre-wrap text-body">{opened.message}</p>
           </PreviewBanner>
         </div>
