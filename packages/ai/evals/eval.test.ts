@@ -290,8 +290,8 @@ describe('the golden set', () => {
 
   // AIV-P1-180: a recorded answer for "not-a-job-description" holding anything fails the case and the task, whatever
   // the task's pooled field match (every other case recorded as it is).
-  // SAFETY: mutation check: removed `group: nothing-drafted` from not-a-job-description.yaml -> the 1- and
-  // 2-suggestion rows passed the task on the pooled field match alone, so this test failed
+  // SAFETY: mutation check: removed `group: nothing-drafted` from not-a-job-description.yaml -> every row failed: the
+  // group was gone, and the (0,1), (0,2) and (1,0) answers passed the task on the pooled field match alone
   describe('Scenario Outline: The eval fails the case when it drafts or suggests anything', () => {
     it.each([
       [0, 0, true],
@@ -304,7 +304,7 @@ describe('the golden set', () => {
         refused: false,
         reason: null,
         suggestions: Array.from({ length: suggested }, (_, i) => ({
-          ...fromMission(['Sustainability expertise', 'Smart metering knowledge'][i] ?? ''),
+          ...fromMission(`Sustainability suggestion ${i + 1}`),
           why: 'The mission names a sustainable future.',
         })),
       };
