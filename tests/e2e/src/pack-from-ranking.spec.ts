@@ -542,7 +542,15 @@ test('AIV-P2-011: a hiring owner following a source reaches the evidence, never 
   );
   await expect(page.getByRole('heading', { level: 1, name: 'Sara Al Qahtani' })).toBeVisible();
   await expect(page.locator('mark').filter({ hasText: 'authored 301 of 340 commits' }).first()).toBeVisible();
+  // AIV-P1-146: the one competency resting on claims is named as the rubric writes it, with no list comma before it.
+  await expect(
+    page.getByText('One competency carrying 20% of the weight still rests on claims: Retrieval and evaluation.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText('Summary generated without AI')).toBeVisible();
   const text = await page.locator('body').innerText();
+  expect(text).not.toContain(': , and');
   expect(text).not.toContain(SARA_EMAIL);
   expect(text.replace(/\D/g, '')).not.toContain(SARA_PHONE.slice(1));
   await expect(page.locator('a[href*="/files"], a[href^="mailto:"], a[href^="tel:"], a[download]')).toHaveCount(0);
