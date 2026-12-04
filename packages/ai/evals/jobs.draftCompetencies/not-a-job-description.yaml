@@ -1,6 +1,7 @@
 # The company's "about us" pasted in place of a job description (synthetic): it states no work, so nothing is drafted
 # and nothing suggested. Live, @4 suggested "Sustainability expertise" from the mission statement.
 id: not-a-job-description
+group: nothing-drafted
 input:
   jobType: product_management
   title: Product Owner

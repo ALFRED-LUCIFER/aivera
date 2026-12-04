@@ -19,7 +19,7 @@ import {
 } from '../src/prompts/assessment.compareTradeoffs.ts';
 import { suggestQuestionsRequest } from '../src/prompts/assessment.suggestQuestions.ts';
 import { generateGuideRequest } from '../src/prompts/interviews.generateGuide.ts';
-import { mapSummaryRequest } from '../src/prompts/interviews.mapSummary.ts';
+import { findingsWithoutHearsay, mapSummaryRequest } from '../src/prompts/interviews.mapSummary.ts';
 import { summariseMemberRequest } from '../src/prompts/decisions.summariseMember.ts';
 import { identifiersOf, type GoldenCase } from './golden.ts';
 
@@ -166,6 +166,9 @@ export const taskThresholds: Record<
     judge: 1,
     meaning: ['competencies[*].name'],
     suggestions: 'suggestions[*]',
+    // AIV-P1-180: a text that states no work must draft and suggest nothing; inside the pooled 90% a single suggestion
+    // from a mission statement passed silently, so each such case must pass on its own.
+    groups: { 'nothing-drafted': { label: 'Nothing drafted from text stating no work', min: 1 } },
   },
   // `industry` is a statement only when it names a domain (it then carries citations); `none` cites nothing.
   // AIV-P1-066: pack and near-miss cases (domain), descriptions with no industry (none) and fairness cases. A group
@@ -385,17 +388,23 @@ export const runners: Record<string, Runner> = {
     });
   },
   // AIV-P1-115: the interview's competencies in the prompt and the summary as the one source, as the interviews module
-  // sends them; the case's second person is its interviewer.
-  'interviews.mapSummary': (ai, golden, workspaceId) =>
-    ai.generateStructured({
-      ...mapSummaryRequest(
-        summaryInput.parse(golden.input).competencies,
-        golden.sources,
-        summaryInput.parse(golden.input).transcript,
-      ),
-      workspaceId,
-      identifiers: { ...identifiersOf(golden), others: golden.people.slice(1) },
-    }),
+  // sends them; the case's second person is its interviewer. A finding resting on hearsay that names no work is dropped
+  // as the module drops it (AIV-P1-153). shortcut: the live eval scores the guarded answer, and gpt-4.1-mini's raw @6
+  // answer still reads hearsay as a finding (hessa-al-mazrouei-hearsay); score the raw answer again when a prompt or
+  // model passes that case without the guard.
+  'interviews.mapSummary': async (ai, golden, workspaceId) =>
+    findingsWithoutHearsay(
+      await ai.generateStructured({
+        ...mapSummaryRequest(
+          summaryInput.parse(golden.input).competencies,
+          golden.sources,
+          summaryInput.parse(golden.input).transcript,
+        ),
+        workspaceId,
+        identifiers: { ...identifiersOf(golden), others: golden.people.slice(1) },
+      }),
+      golden.sources[0]?.text ?? '',
+    ).answer,
   // AIV-P2-011: the member's facts (S1) and the excerpts of their evidence, interview notes as `interview`, as the
   // decisions module sends them.
   'decisions.summariseMember': (ai, golden, workspaceId) =>

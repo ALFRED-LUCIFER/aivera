@@ -120,7 +120,7 @@ describe('loadProfile: the CV while it is read (AIV-P1-165 §7, §11)', () => {
   const reading = {
     candidateId: SARA,
     cv: { sourceId: 's-cv', fileId: FILE, status: 'pending' },
-    mappingFailed: false,
+    mappingFailed: null,
   };
   const unscored = () => {
     fake.job.mockResolvedValue({ id: JOB, title: 'Senior AI Engineer' });
@@ -155,7 +155,7 @@ describe('loadProfile: the CV while it is read (AIV-P1-165 §7, §11)', () => {
     async (role) => {
       unscored();
       ctx.role = role;
-      fake.statuses.mockResolvedValue([{ ...reading, mappingFailed: true }]);
+      fake.statuses.mockResolvedValue([{ ...reading, mappingFailed: 'failed' }]);
       expect(await loadProfile(SARA, JOB)).toMatchObject({
         fileName: null,
         cv: { state: 'couldNotAssess', retry: null },

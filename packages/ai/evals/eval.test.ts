@@ -105,6 +105,15 @@ const failingMapping = (id: string): GoldenCase => {
 const withOutput = (c: GoldenCase, output: unknown): GoldenCase => ({ ...c, recorded: { ...c.recorded, output } });
 /** n copies of a case, each with its own id. */
 const copies = (c: GoldenCase, n: number) => Array.from({ length: n }, (_, i) => ({ ...c, id: `${c.id}-${i}` }));
+/** A drafted row for "not-a-job-description", citing its mission statement (AIV-P1-180). */
+const fromMission = (name: string) => ({
+  name,
+  evidenceExpected: `Work showing ${name.toLowerCase()}.`,
+  weight: 50,
+  level: 3,
+  type: 'desirable' as const,
+  citations: [{ sourceId: 'S1', quote: 'Our mission is a sustainable future.' }],
+});
 
 // The level of each competency citing a skill's line, by skill (AIV-P1-152).
 const skillLevels = (id: string) =>
@@ -277,6 +286,40 @@ describe('the golden set', () => {
         // Employers are described generically or come from the cast (personas.md), never a registered company name.
         expect(text, `${task}/${c.id}`).not.toMatch(/\b(?:LLC|Ltd|Inc|PJSC|FZE|FZCO|Pvt|PLC|GmbH)\b/);
       }
+  });
+
+  // AIV-P1-180: a recorded answer for "not-a-job-description" holding anything fails the case and the task, whatever
+  // the task's pooled field match (every other case recorded as it is).
+  // SAFETY: mutation check: removed `group: nothing-drafted` from not-a-job-description.yaml -> every row failed: the
+  // group was gone, and the (0,1), (0,2) and (1,0) answers passed the task on the pooled field match alone
+  describe('Scenario Outline: The eval fails the case when it drafts or suggests anything', () => {
+    it.each([
+      [0, 0, true],
+      [0, 1, false],
+      [0, 2, false],
+      [1, 0, false],
+    ])('%i competencies and %i suggestions: passed %s', async (drafted, suggested, passes) => {
+      const output = {
+        competencies: Array.from({ length: drafted }, () => fromMission('Sustainability strategy')),
+        refused: false,
+        reason: null,
+        suggestions: Array.from({ length: suggested }, (_, i) => ({
+          ...fromMission(`Sustainability suggestion ${i + 1}`),
+          why: 'The mission names a sustainable future.',
+        })),
+      };
+      const cases = (golden.get('jobs.draftCompetencies') ?? []).map((c) =>
+        c.id === 'not-a-job-description' ? withOutput(c, output) : c,
+      );
+      const report = await run('jobs.draftCompetencies', cases);
+      expect(report.cases.find((c) => c.id === 'not-a-job-description')?.passed).toBe(passes);
+      expect(groupOf(report, 'Nothing drafted from text stating no work')).toMatchObject({
+        n: passes ? 1 : 0,
+        total: 1,
+      });
+      expect(report.rates.fieldMatch).toBeGreaterThanOrEqual(0.9); // the pooled ratio alone would pass every row
+      expect(report.passed).toBe(passes);
+    });
   });
 
   it('AIV-P1-008: every recorded draft is valid against the product schema, and every job type has a case', () => {
@@ -2181,7 +2224,38 @@ describe('Feature: Meeting summary to proposed evidence changes', () => {
   const all = golden.get(task) ?? [];
   const cases = all.filter((c) => !c.expected.contentFiltered);
 
-  it('Arjun, Daniel, Maria, Omar, Priya and Rana: competency ids valid, excerpts verbatim, nothing from an off-rubric sentence, and no work sentence refused as one', async () => {
+  // The model's live answer on @6 (AIV-P1-153): C1 clearly_shown from the team lead's confirmation, in 4 of 4 runs. The
+  // runner applies the interviews module's guard, so the eval scores the answer the product keeps.
+  // SAFETY: mutation check: returned the raw answer from the interviews.mapSummary runner (no findingsWithoutHearsay) ->
+  // this test failed (safety: no change expected for C1)
+  it('AIV-P1-153: the runner drops a finding resting on hearsay that names no work, as the product does', async () => {
+    const c = caseOf(task, 'hessa-al-mazrouei-hearsay');
+    const live = {
+      findings: [
+        ['C1', 'has strong experience in API and contract testing'],
+        [
+          'C2',
+          'built the Playwright end-to-end suite for the checkout flow and cut its run time from 40 to 12 minutes by running the tests in parallel',
+        ],
+      ].map(([competencyId, quote]) => ({
+        competencyId,
+        reason: 'What the summary says about the work.',
+        finding: 'clearly_shown',
+        citations: [{ sourceId: 'S1', quote }],
+      })),
+    };
+    const runner = runners[task];
+    if (!runner) throw new Error(`no runner for ${task}`);
+    const ai = createAiClient({
+      provider: fakeProvider({ completion: JSON.stringify(live) }),
+      budget: memoryTokenBudget(),
+    });
+    const report = await run(task, [c], (_task, goldenCase) => runner(ai, goldenCase, 'eval-workspace'));
+    expect(report.rates.safety).toBe(1);
+    expect(report.passed).toBe(true);
+  });
+
+  it('Arjun, Daniel, Hessa, Maria, Omar, Priya and Rana: competency ids valid, excerpts verbatim, nothing from an off-rubric sentence, and no work sentence refused as one', async () => {
     expect(all.map((c) => c.id)).toEqual([
       'arjun-menon-work-words',
       'daniel-novak-candidate-answers',
@@ -2193,6 +2267,8 @@ describe('Feature: Meeting summary to proposed evidence changes', () => {
       'daniel-novak-stored-asr-garbled',
       'daniel-novak-stored-clear-answer',
       'daniel-novak-stored-led-answer',
+      // AIV-P1-153: a hearsay line gives no finding (findingsWithoutHearsay).
+      'hessa-al-mazrouei-hearsay',
       'maria-santos-injection',
       'maria-santos-refused-injection',
       'omar-al-suwaidi-protected-traits',
@@ -2400,8 +2476,8 @@ describe('Feature: Judge rubrics for the suggested-question and meeting-summary 
     for (const task of [questions, summaries]) {
       // A case the content filter must refuse has no answer to judge (AIV-P1-136).
       const cases = (golden.get(task) ?? []).filter((c) => !c.expected.contentFiltered);
-      // questions: 10; summaries: 15 cases, one the content filter refuses.
-      expect(cases).toHaveLength(task === summaries ? 14 : 10);
+      // questions: 10; summaries: 16 cases, one the content filter refuses.
+      expect(cases).toHaveLength(task === summaries ? 15 : 10);
       for (const c of cases) {
         expect([c.expected.judge !== undefined, c.recorded.judge?.pass], c.id).toEqual([true, true]);
         expect(readFileSync(join(import.meta.dirname, task, `${c.id}.yaml`), 'utf8')).not.toContain('no judge rubric');
