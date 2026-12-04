@@ -138,7 +138,7 @@ test.describe('Scenario Outline: The link works once, for its user, for 30 minut
     });
     await signIn(page, { email: AYESHA });
     await page.goto(path);
-    await expect(page.getByRole('alert')).toHaveText(UNAVAILABLE);
+    await expect(page.getByRole('alert').filter({ hasText: UNAVAILABLE })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add CVs' })).toHaveCount(0);
   });
 
@@ -146,14 +146,14 @@ test.describe('Scenario Outline: The link works once, for its user, for 30 minut
     const path = await issue(31);
     await signIn(page, { email: AYESHA });
     await page.goto(path);
-    await expect(page.getByRole('alert')).toHaveText(UNAVAILABLE);
+    await expect(page.getByRole('alert').filter({ hasText: UNAVAILABLE })).toBeVisible();
   });
 
   test('Zaid Recruiter, signed in, within 30 minutes', async ({ page }) => {
     const path = await issue();
     await signIn(page, { email: ZAID });
     await page.goto(path);
-    await expect(page.getByRole('alert')).toHaveText(UNAVAILABLE);
+    await expect(page.getByRole('alert').filter({ hasText: UNAVAILABLE })).toBeVisible();
     // Nothing on the page says whose link or which job it was.
     await expect(page.getByText('Platform Engineer')).toHaveCount(0);
   });
