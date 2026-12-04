@@ -53,7 +53,9 @@ import {
 // - one person's preview lists what the request asks for (AIV-P1-210), which the artboard does not draw: its claims as
 //   recorded and, last, "A public repository of your own work" for a listed GitHub profile Credalent could not read,
 //   with a checkbox to leave it out unless it is the only item; the bulk preview sends every item. Left out, it is
-//   removed at the send, so "See what Maria will see" still shows its slot until then.
+//   removed at the send, so "See what Maria will see" still shows its slot until then;
+// - and, last, "Confirm the GitHub login on your CV" (AIV-P1-187) when the authorship cap holds a CV-profile
+//   repository down: it cannot be left out, and the message gains one line asking for it.
 
 /** Stable, so it runs once per opening (the card is keyed on `opened`): focus moves into the preview. */
 const focusOnOpen = (element: HTMLElement | null) => element?.focus();
@@ -233,7 +235,7 @@ function Message({
 function Items({ person, view }: { person: PreviewPerson; view: RequestPreviewView }) {
   const t = useTranslations('evidenceRequests');
   const id = useId();
-  const { claims, listedProfile } = person;
+  const { claims, listedProfile, confirmLogin } = person;
   return (
     <section aria-labelledby={id} className="mt-3 flex flex-col gap-1.5">
       <h3 id={id} className="text-meta font-semibold text-text">
@@ -257,6 +259,7 @@ function Items({ person, view }: { person: PreviewPerson; view: RequestPreviewVi
             )}
           </li>
         )}
+        {confirmLogin && <li>{t('items.confirmLogin')}</li>}
       </ol>
       {listedProfile !== null && claims.length > 0 && <p className="text-meta text-text-2">{t('items.leaveOut')}</p>}
     </section>

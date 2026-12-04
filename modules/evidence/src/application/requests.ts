@@ -42,6 +42,12 @@ export type EvidenceRequest = {
   /** Its latest email was not delivered (AIV-P1-170), and when; null or absent while none failed. */
   deliveryFailure?: DeliveryFailure | null;
   deliveryFailedAt?: Date | null;
+  /**
+   * The CV-profile repository whose GitHub login the request asks the candidate to confirm (AIV-P1-187), and the login
+   * she confirmed on the upload page: her own claim, shown as candidate-confirmed; the authorship cap stays.
+   */
+  loginSourceId?: string | null;
+  confirmedLogin?: string | null;
 };
 
 /** A sent request whose email was not delivered (AIV-P1-170), for My desk: ids, the failure and the message sent. */
@@ -127,6 +133,10 @@ export type RequestStore = {
   getOpen(workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
   /** The job's open (not closed) requests, without their items. */
   openForJob(workspaceId: string, jobId: string): Promise<OpenRequestStatus[]>;
+  /** The candidate's first CV-profile repository read held down only by the missing login (AIV-P1-187), or null. */
+  loginCappedSource(workspaceId: string, candidateId: string): Promise<string | null>;
+  /** Sets (null clears) the login the candidate confirmed on a request that asks for one. */
+  setConfirmedLogin(workspaceId: string, requestId: string, login: string | null): Promise<void>;
   /** Stores the id of the request's latest email (AIV-P1-170). */
   setEmailMessage(workspaceId: string, requestId: string, messageId: string): Promise<void>;
   /**
@@ -232,7 +242,7 @@ export function requestUseCases(ports: RequestPorts) {
       if (!canMove(found.status, 'sent', 'user')) throw new EvidenceError('request_status');
       if (send.withoutListedProfile && found.listedProfile) {
         // Its only item: leaving it out leaves nothing to send.
-        if (found.items.length === 0) throw new EvidenceError('nothing_to_request');
+        if (found.items.length === 0 && !found.loginSourceId) throw new EvidenceError('nothing_to_request');
         await requests.removeListedProfile(ctx.workspaceId, requestId);
         found = { ...found, listedProfile: null };
       }
@@ -294,9 +304,11 @@ export function requestUseCases(ports: RequestPorts) {
       const [listed] = listedProfileClaims(
         await profileStoreFor(ctx.tx).listForCandidate(ctx.workspaceId, input.candidateId),
       );
-      if (items.length === 0 && !listed) throw new EvidenceError('nothing_to_request');
-      const listedProfile = listed ? { expansionId: listed.id, login: listed.login } : null;
       const requests = requestStoreFor(ctx.tx);
+      // A repository the authorship cap holds down only for want of a login (AIV-P1-187): ask her to confirm it.
+      const loginSourceId = await requests.loginCappedSource(ctx.workspaceId, input.candidateId);
+      if (items.length === 0 && !listed && !loginSourceId) throw new EvidenceError('nothing_to_request');
+      const listedProfile = listed ? { expansionId: listed.id, login: listed.login } : null;
       const request: EvidenceRequest = {
         id: newId(),
         workspaceId: ctx.workspaceId,
@@ -311,6 +323,7 @@ export function requestUseCases(ports: RequestPorts) {
         sentAt: null,
         sentChannel: 'email',
         createdAt: now(),
+        loginSourceId,
       };
       await requests.insert(request, items, listedProfile?.expansionId ?? null);
       await audit(ctx, {
@@ -321,6 +334,8 @@ export function requestUseCases(ports: RequestPorts) {
           jobId: request.jobId,
           items: items.length,
           ...(listedProfile && { listedProfile: true }),
+          // That it asks, never the login (AGENTS.md 1.2).
+          ...(loginSourceId && { confirmLogin: true }),
         },
       });
       return { ...request, items, listedProfile };

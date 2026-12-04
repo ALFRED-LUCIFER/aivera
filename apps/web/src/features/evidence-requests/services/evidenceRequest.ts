@@ -69,9 +69,10 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
     const { request, drafted } = await evidence.draftRequestMessage(workspaceSteps(), requestId);
     const claims = claimGroups(request.items).map((group) => group.claim);
     const listedProfile = request.listedProfile !== null;
+    const confirmLogin = !!request.loginSourceId;
     return {
       status: 'ready',
-      draft: { requestId: request.id, saved: request.message, claims, drafted, listedProfile },
+      draft: { requestId: request.id, saved: request.message, claims, drafted, listedProfile, confirmLogin },
     };
   } catch (error) {
     unstable_rethrow(error);
