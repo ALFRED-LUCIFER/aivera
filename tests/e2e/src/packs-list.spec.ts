@@ -188,6 +188,7 @@ test('Scenario: Every pack in the workspace, newest first, each opening its page
   // Each Shared and Decision word has its icon beside it.
   await expect(row(page, SHORTLIST).getByRole('cell').nth(4).locator('svg')).toHaveCount(1);
   await expect(row(page, SHORTLIST).getByRole('cell').nth(5).locator('svg')).toHaveCount(1);
+  await expect(row(page, 'Client shortlist').getByRole('cell').nth(4).locator('svg')).toHaveCount(1);
   // No candidate personal data leaves the server, and the address carries no query string.
   for (const name of NAMES) await expect(page.getByRole('main')).not.toContainText(name);
   expect(new URL(page.url()).search).toBe('');

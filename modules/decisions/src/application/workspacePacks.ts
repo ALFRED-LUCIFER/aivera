@@ -10,7 +10,7 @@ export type WorkspacePack = Pick<DecisionPack, 'id' | 'jobId' | 'name' | 'status
   links: { active: number; expired: number; revoked: number };
 };
 
-export type WorkspacePacksPorts = Pick<Ports, 'authorize' | 'job' | 'now'> & {
+type WorkspacePacksPorts = Pick<Ports, 'authorize' | 'job' | 'now'> & {
   /** Every pack of the workspace, newest first, in one query filtered by `workspaceId`. */
   listWorkspacePacks(tx: Tx, workspaceId: string, now: Date): Promise<WorkspacePack[]>;
 };
@@ -18,7 +18,7 @@ export type WorkspacePacksPorts = Pick<Ports, 'authorize' | 'job' | 'now'> & {
 export function workspacePacksUseCases(ports: WorkspacePacksPorts) {
   return {
     async listWorkspacePacks(ctx: WorkspaceContext): Promise<WorkspacePack[]> {
-      // pack.view's roles: an interviewer is refused even in a workspace with no pack to check a job against.
+      // Mirrors pack.view's roles (workspaces permissions.ts): an interviewer is refused even with no pack to check.
       if (ctx.role === 'interviewer') throw new ForbiddenError();
       const packs = await ports.listWorkspacePacks(ctx.tx, ctx.workspaceId, ports.now());
       const visible = new Set<string>();
@@ -27,6 +27,7 @@ export function workspacePacksUseCases(ports: WorkspacePacksPorts) {
         // A job hidden from the context (a hiring owner not granted it) keeps its packs off the list.
         const job = await ports.job(ctx, jobId);
         if (!job) continue;
+        // getJob and pack.view apply the same job scope, so a visible job passes; a refusal here is a real 403.
         await ports.authorize(ctx, 'pack.view', job);
         visible.add(jobId);
       }
