@@ -599,12 +599,16 @@ async function seed(
       availability: null,
     });
     // The pack shared with a client by link (decisions.pack_share, AIV-P2-013).
-    const { shareId } = await decisions.sharePack(ctx, {
-      packId,
-      clientName: 'CPO, Payments',
-      clientEmail: 'cpo.payments@example.com',
-      view: { members: [{ candidateId: personId }] },
-    });
+    const [link] = (
+      await decisions.sharePack(ctx, {
+        packId,
+        recipients: [
+          { name: 'CPO, Payments', email: 'cpo.payments@example.com', view: { members: [{ candidateId: personId }] } },
+        ],
+      })
+    ).links;
+    if (!link) throw new Error('No link was made');
+    const { shareId } = link;
     // The client's choice through that link (decisions.client_response, AIV-P2-014), as respond writes it.
     await ctx.tx.execute(
       sql`insert into decisions.client_response (workspace_id, share_id, candidate_id, choice)

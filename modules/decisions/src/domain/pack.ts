@@ -1,12 +1,12 @@
 // A decision pack: a selection of one job's candidates, each with a snapshot of their assessment when the pack was
-// prepared, and the hiring owner's decision per candidate (AIV-P2-009). A person decides; nothing here advances,
+// prepared, and the decision recorded per candidate (AIV-P2-009). A person decides; nothing here advances,
 // rejects or contacts anyone (AGENTS.md 1.5).
 
 /** `draft` is not written: a pack is created ready, with its members, and the ranking adds to a ready one (AIV-P2-010). */
 export const STATUSES = ['draft', 'ready', 'decided'] as const;
 export type PackStatus = (typeof STATUSES)[number];
 
-/** The hiring owner's decision. */
+/** The decision recorded on a candidate. */
 export const DECISIONS = ['advance', 'hold', 'do_not_advance'] as const;
 export type DecisionValue = (typeof DECISIONS)[number];
 
@@ -58,7 +58,7 @@ export type Decision = {
 };
 
 /**
- * A hire the hiring owner recorded (AIV-P2-032) for a member they advanced on the pack: the hire completes. It contacts
+ * A hire recorded (AIV-P2-032) for a member advanced on the pack: the hire completes. It contacts
  * nobody (AGENTS.md 1.5). shortcut: one opening per job, so recording a hire completes it; count openings when jobs
  * stores a position count.
  */
@@ -72,16 +72,6 @@ export type Hire = {
   /** Why: required, and written to the audit log with the hire. */
   note: string;
 };
-
-/**
- * Who may record a pack's decisions: the member named on the job as its hiring owner, while they are a hiring owner or
- * an admin (owner decision (b), AIV-P1-165: a solo recruiter names themselves, as `approvesAs` lets them approve the
- * rubric). The role and job grant are checked by `decision.record` first; this narrows it, so a recruiter, an admin not
- * named on the job, or another hiring owner on the job may not decide.
- * shortcut: no delegated authority; nothing in the workspace model records a delegation yet, add it here when one does.
- */
-export const mayDecide = (user: { userId: string; role: string }, job: { hiringOwnerUserId: string | null }) =>
-  (user.role === 'hiring_owner' || user.role === 'admin') && job.hiringOwnerUserId === user.userId;
 
 /** The entries to add: each candidate once, first mention wins, and none already in the pack. */
 export function newMembers<T extends { candidateId: string }>(inPack: readonly string[], adding: readonly T[]): T[] {

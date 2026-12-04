@@ -13,7 +13,6 @@ import {
 import {
   coversMembers,
   DECISIONS,
-  mayDecide,
   NAME_MAX,
   newMembers,
   NOTE_MAX,
@@ -168,7 +167,7 @@ export type PackView = DecisionPack & {
   /** The hires recorded on the pack's members (AIV-P2-032), oldest first. */
   hires: Hire[];
   summaries: StoredMemberSummary[];
-  /** Whether the reader may record the pack's decisions (`mayDecide`), so the page shows the controls read-only otherwise. */
+  /** Whether the reader may record the pack's decisions (`decision.record`), so the page shows the controls read-only otherwise. */
   mayDecide: boolean;
   /** The recruiter's note for the hiring owner (AIV-P1-174), or null. */
   note: string | null;
@@ -318,7 +317,10 @@ export function packUseCases(ports: Ports) {
         decisions: await store.listDecisions(ctx.workspaceId, packId),
         hires: await store.listHires(ctx.workspaceId, packId),
         summaries: await store.listSummaries(ctx.workspaceId, packId),
-        mayDecide: mayDecide(ctx, found.job),
+        mayDecide: await authorize(ctx, 'decision.record', found.job).then(
+          () => true,
+          (error: unknown) => (error instanceof ForbiddenError ? false : Promise.reject(error)),
+        ),
         note: await store.findNote(ctx.workspaceId, packId),
         facts: await store.listFacts(ctx.workspaceId, packId),
         mayPrepare: await authorize(ctx, 'pack.prepare', found.job).then(
@@ -376,8 +378,8 @@ export function packUseCases(ports: Ports) {
       const found = await visible(ctx, input.packId, true);
       if (!found) throw new PackError('pack_not_found');
       const { pack, job } = found;
+      // SAFETY: admins and recruiters alone record; every hiring owner and interviewer is refused (AIV-P1-217).
       await authorize(ctx, 'decision.record', job);
-      if (!mayDecide(ctx, job)) throw new ForbiddenError();
       if (pack.status !== 'ready') throw new PackError(pack.status === 'decided' ? 'pack_decided' : 'pack_not_ready');
       const store = storeFor(ctx.tx);
       const members = (await store.listMembers(ctx.workspaceId, pack.id)).map((m) => m.candidateId);
@@ -405,9 +407,8 @@ export function packUseCases(ports: Ports) {
       const found = await visible(ctx, input.packId, true);
       if (!found) throw new PackError('pack_not_found');
       const { pack, job } = found;
+      // SAFETY: admins and recruiters alone record a hire, as they record the decisions (AIV-P1-217).
       await authorize(ctx, 'decision.record', job);
-      // SAFETY: the hiring owner named on the job alone records a hire, as they alone decide (AGENTS.md 1.5).
-      if (!mayDecide(ctx, job)) throw new ForbiddenError();
       if (pack.status !== 'decided') throw new PackError('pack_not_ready');
       const store = storeFor(ctx.tx);
       const decided = (await store.listDecisions(ctx.workspaceId, pack.id)).find(

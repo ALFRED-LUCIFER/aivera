@@ -1,12 +1,14 @@
 import type { Tx } from '@credalent/db';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
-import { coversMembers, PackError, type DecisionPack } from '../domain/pack.ts';
+import { coversMembers, PackError, type DecisionPack, type PackStatus } from '../domain/pack.ts';
 import {
   carriesRawFileOrContact,
   CLIENT_CHOICES,
   CLIENT_NAME_MAX,
   FEEDBACK_MAX,
+  hasDuplicateEmail,
+  RECIPIENTS_MAX,
   type ClientResponse,
   shareExpiry,
   shareState,
@@ -49,10 +51,19 @@ export type SharePorts = Pick<PackPorts, 'storeFor' | 'authorize' | 'job' | 'new
 /** Validated in the use case, whatever the caller checked (AGENTS.md 3.7). */
 export const shareInputSchema = z.strictObject({
   packId: z.uuid(),
-  clientName: z.string().trim().min(1).max(CLIENT_NAME_MAX),
-  clientEmail: z.email().max(254),
-  // Who the client chooses for (AIV-P2-014); the rest is the web app's to draw.
-  view: z.looseObject({ members: z.array(z.looseObject({ candidateId: z.uuid() })).min(1) }),
+  // 1 to 10 people, each with their own link and view (AIV-P1-218); one address once.
+  recipients: z
+    .array(
+      z.strictObject({
+        name: z.string().trim().min(1).max(CLIENT_NAME_MAX),
+        email: z.email().max(254),
+        // Who the client chooses for (AIV-P2-014); the rest is the web app's to draw.
+        view: z.looseObject({ members: z.array(z.looseObject({ candidateId: z.uuid() })).min(1) }),
+      }),
+    )
+    .min(1)
+    .max(RECIPIENTS_MAX)
+    .refine((recipients) => !hasDuplicateEmail(recipients.map((r) => r.email)), 'duplicate_email'),
 });
 export type ShareInput = z.input<typeof shareInputSchema>;
 
@@ -72,8 +83,8 @@ export type MyClientLink = Pick<PackShare, 'id' | 'packId' | 'clientName' | 'sha
   state: ShareState;
 };
 
-/** Runs before the audit write in the share's transaction: the caller queues the email with the link there. */
-export type Alongside = (share: { id: string; expiresAt: Date }, token: string) => Promise<void>;
+/** Runs per link before the audit writes in the share's transaction: the caller queues that recipient's email there. */
+export type Alongside = (share: { id: string; clientEmail: string; expiresAt: Date }, token: string) => Promise<void>;
 
 export function shareUseCases(ports: SharePorts) {
   const { storeFor, shareStoreFor, authorize, now } = ports;
@@ -90,37 +101,47 @@ export function shareUseCases(ports: SharePorts) {
   }
 
   return {
+    /** One link per recipient in the caller's one transaction: all of them, or none (AIV-P1-218). */
     async sharePack(
       ctx: WorkspaceContext,
       raw: ShareInput,
       alongside?: Alongside,
-    ): Promise<{ shareId: string; token: string; expiresAt: Date }> {
+    ): Promise<{ links: { shareId: string; clientName: string; token: string; expiresAt: Date }[] }> {
       const input = shareInputSchema.parse(raw);
       const pack = await preparing(ctx, input.packId);
       // SAFETY: a view with a file link or a contact detail is never shared (AGENTS.md 1.9).
-      if (carriesRawFileOrContact(input.view as ClientView)) throw new PackError('raw_data_in_view');
-      const { token, hash } = ports.newToken();
+      if (input.recipients.some((r) => carriesRawFileOrContact(r.view as ClientView)))
+        throw new PackError('raw_data_in_view');
       const sharedAt = now();
-      const share: PackShare = {
-        id: ports.newId(),
-        workspaceId: ctx.workspaceId,
-        packId: pack.id,
-        tokenHash: hash,
-        clientName: input.clientName,
-        clientEmail: input.clientEmail,
-        view: input.view,
-        sharedBy: ctx.userId,
-        sharedAt,
-        expiresAt: shareExpiry(sharedAt, await ports.shareDays(ctx)),
-        revokedAt: null,
-        revokedBy: null,
-        lastOpenedAt: null,
-        respondedAt: null,
+      const expiresAt = shareExpiry(sharedAt, await ports.shareDays(ctx));
+      const made: { share: PackShare; token: string }[] = [];
+      for (const r of input.recipients) {
+        const { token, hash } = ports.newToken();
+        const share: PackShare = {
+          id: ports.newId(),
+          workspaceId: ctx.workspaceId,
+          packId: pack.id,
+          tokenHash: hash,
+          clientName: r.name,
+          clientEmail: r.email,
+          view: r.view,
+          sharedBy: ctx.userId,
+          sharedAt,
+          expiresAt,
+          revokedAt: null,
+          revokedBy: null,
+          lastOpenedAt: null,
+          respondedAt: null,
+        };
+        await shareStoreFor(ctx.tx).insert(share);
+        await alongside?.(share, token);
+        made.push({ share, token });
+      }
+      // The audit entries are the transaction's last writes (AGENTS.md 3.6).
+      for (const { share } of made) await ports.auditShared(ctx, pack, share);
+      return {
+        links: made.map(({ share, token }) => ({ shareId: share.id, clientName: share.clientName, token, expiresAt })),
       };
-      await shareStoreFor(ctx.tx).insert(share);
-      await alongside?.(share, token);
-      await ports.auditShared(ctx, pack, share);
-      return { shareId: share.id, token, expiresAt: share.expiresAt };
     },
 
     async listShares(ctx: WorkspaceContext, packId: string): Promise<ShareSummary[]> {
@@ -188,6 +209,8 @@ export type OpenedShare =
       /** When the client sent their choices, and what they chose (AIV-P2-014); null and empty until then. */
       respondedAt: Date | null;
       responses: ClientResponse[];
+      /** The pack's decisions are recorded: the recipient reviews and sends no choices (AIV-P1-218). */
+      decided: boolean;
     }
   | { status: 'expired' | 'revoked' | 'unknown' };
 
@@ -196,7 +219,7 @@ export type RespondOutcome =
   | { status: 'sent'; respondedAt: Date }
   | { status: 'already_sent' }
   | { status: 'incomplete'; missing: string[] }
-  | { status: 'invalid' | 'expired' | 'revoked' | 'unknown' };
+  | { status: 'invalid' | 'expired' | 'revoked' | 'unknown' | 'decided' };
 
 const responsesInput = z
   .array(
@@ -224,8 +247,8 @@ export type ClientSharePorts = {
   auditOpened(tx: Tx, share: PackShare): Promise<void>;
   /** `pack.client_responded` as the client, with the share id and how many choices, last (AIV-P2-014). */
   auditResponded(tx: Tx, share: PackShare, count: number): Promise<void>;
-  /** The pack's job, read in the link's workspace transaction. */
-  jobOf(tx: Tx, workspaceId: string, packId: string): Promise<string | null>;
+  /** The pack's job and status, read in the link's workspace transaction. */
+  packOf(tx: Tx, workspaceId: string, packId: string): Promise<{ jobId: string; status: PackStatus } | null>;
   now(): Date;
 };
 
@@ -269,13 +292,14 @@ export function clientShareUseCases(p: ClientSharePorts) {
         const store = p.shareStoreFor(tx);
         await store.markOpened(share.workspaceId, share.id, p.now());
         const responses = share.respondedAt ? await store.listResponses(share.workspaceId, share.id) : [];
+        const decided = (await p.packOf(tx, share.workspaceId, share.packId))?.status === 'decided';
         await p.auditOpened(tx, share);
-        return { share, responses };
+        return { share, responses, decided };
       });
       if (opened.status !== 'open') return opened;
-      const { share, responses } = opened.value;
+      const { share, responses, decided } = opened.value;
       const { id, clientName, view, sharedAt, expiresAt, respondedAt } = share;
-      return { status: 'open', shareId: id, clientName, view, sharedAt, expiresAt, respondedAt, responses };
+      return { status: 'open', shareId: id, clientName, view, sharedAt, expiresAt, respondedAt, responses, decided };
     },
 
     /**
@@ -289,6 +313,9 @@ export function clientShareUseCases(p: ClientSharePorts) {
       const responses = parsed.data;
       const done = await scoped(token, async (tx, share): Promise<RespondOutcome> => {
         if (share.respondedAt) return { status: 'already_sent' };
+        const pack = await p.packOf(tx, share.workspaceId, share.packId);
+        // SAFETY: once the decisions are recorded, the recipients review the pack and send no choices (AIV-P1-218).
+        if (pack?.status === 'decided') return { status: 'decided' };
         const members = share.view.members.map((m) => m.candidateId);
         const chosen = responses.map((r) => r.candidateId);
         const missing = members.filter((id) => !chosen.includes(id));
@@ -299,8 +326,7 @@ export function clientShareUseCases(p: ClientSharePorts) {
         const store = p.shareStoreFor(tx);
         await store.insertResponses(share.workspaceId, share.id, responses);
         await store.markResponded(share.workspaceId, share.id, at);
-        const jobId = await p.jobOf(tx, share.workspaceId, share.packId);
-        if (jobId) await alongside?.(tx, { ...share, jobId });
+        if (pack) await alongside?.(tx, { ...share, jobId: pack.jobId });
         await p.auditResponded(tx, share, responses.length);
         return { status: 'sent', respondedAt: at };
       });

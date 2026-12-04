@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carriesRawFileOrContact, shareExpiry, shareState } from './share.ts';
+import { carriesRawFileOrContact, hasDuplicateEmail, shareExpiry, shareState } from './share.ts';
 
 // AIV-P2-013 domain rules. Synthetic cast only.
 const NOW = new Date('2026-11-17T08:00:00.000Z');
@@ -30,6 +30,15 @@ describe('carriesRawFileOrContact', () => {
     expect(carriesRawFileOrContact(view)).toBe(false);
   });
 
+  it("passes a decided pack's view: each decision, who recorded it and when, never the reason (AIV-P1-218)", () => {
+    const decided = {
+      ...view,
+      decided: { by: 'Ayesha Perera', at: NOW },
+      members: view.members.map((m) => ({ ...m, decision: 'advance' })),
+    };
+    expect(carriesRawFileOrContact(decided)).toBe(false);
+  });
+
   it.each([
     ['a Blob URL', 'https://stcredalentdev.blob.core.windows.net/cv/sara.pdf'],
     ['a SAS query', 'https://files.credalent.example/cv.pdf?sv=2024-11-04&sig=abc'],
@@ -37,5 +46,12 @@ describe('carriesRawFileOrContact', () => {
     ['a phone number', '+971 50 123 4567'],
   ])('refuses %s anywhere in the view', (_what, value) => {
     expect(carriesRawFileOrContact({ ...view, cv: value })).toBe(true);
+  });
+});
+
+describe('hasDuplicateEmail (AIV-P1-218)', () => {
+  it('finds an address listed twice, ignoring case and spaces', () => {
+    expect(hasDuplicateEmail(['cpo.payments@example.com', 'panel.lead@example.com'])).toBe(false);
+    expect(hasDuplicateEmail(['cpo.payments@example.com', ' CPO.Payments@example.com'])).toBe(true);
   });
 });

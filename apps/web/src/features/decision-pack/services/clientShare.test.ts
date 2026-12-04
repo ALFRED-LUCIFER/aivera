@@ -3,12 +3,13 @@ import { ForbiddenError } from '@credalent/workspaces';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { revokeClientLink, shareWithClient } from './clientShare.ts';
 
-// AIV-P2-013: "Send link" and "Revoke link". Decisions and the preview are replaced; their checks are proven against
+// AIV-P2-013, AIV-P1-218: "Send link" to 1 to 10 people and "Revoke link". Decisions and the preview are replaced; their checks are proven against
 // PostgreSQL in tests/integration/src/client-share.test.ts. Synthetic cast and ids only.
 const id = (n: number) => `0190d4a2-0000-7000-8000-${String(n).padStart(12, '0')}`;
-const [JOB, PACK, SHARE] = [id(1), id(2), id(3)];
+const [JOB, PACK, SHARE, SHARE2] = [id(1), id(2), id(3), id(4)];
 const EXPIRES = new Date('2026-12-01T08:00:00.000Z');
 const TOKEN = 'A'.repeat(43);
+const TOKEN2 = 'B'.repeat(43);
 const preview = {
   workspace: 'Demo Hiring Co',
   name: 'Round 2 shortlist: Senior AI Engineer',
@@ -51,32 +52,45 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
-const input = { jobId: JOB, packId: PACK, clientName: 'CPO, Payments', clientEmail: 'cpo.payments@example.com' };
+const CPO = { name: 'CPO, Payments', email: 'cpo.payments@example.com' };
+const LEAD = { name: 'Panel lead', email: 'panel.lead@example.com' };
+const input = { jobId: JOB, packId: PACK, recipients: [CPO, LEAD] };
 
 beforeEach(() => {
   vi.clearAllMocks();
   fake.outbound = true;
   fake.preview.mockResolvedValue(preview);
   fake.sharePack.mockImplementation(async (_ctx, _input, alongside) => {
-    await alongside?.({ id: SHARE, expiresAt: EXPIRES }, TOKEN);
-    return { shareId: SHARE, token: TOKEN, expiresAt: EXPIRES };
+    await alongside?.({ id: SHARE, clientEmail: CPO.email, expiresAt: EXPIRES }, TOKEN);
+    await alongside?.({ id: SHARE2, clientEmail: LEAD.email, expiresAt: EXPIRES }, TOKEN2);
+    return {
+      links: [
+        { shareId: SHARE, clientName: CPO.name, token: TOKEN, expiresAt: EXPIRES },
+        { shareId: SHARE2, clientName: LEAD.name, token: TOKEN2, expiresAt: EXPIRES },
+      ],
+    };
   });
 });
 
 describe('shareWithClient', () => {
-  it('Scenario: Send the link: shares the preview prepared for the client, and queues one email with the link', async () => {
+  it('Scenario: Several recipients: each gets the preview prepared for them, and one email with their own link', async () => {
     expect(await shareWithClient(input)).toEqual({ status: 'sent' });
     expect(fake.sharePack).toHaveBeenCalledWith(
       expect.anything(),
       {
         packId: PACK,
-        clientName: 'CPO, Payments',
-        clientEmail: 'cpo.payments@example.com',
-        view: { ...preview, preparedFor: 'CPO, Payments', accent: 'teal' },
+        recipients: [
+          { ...CPO, view: { ...preview, preparedFor: CPO.name, accent: 'teal' } },
+          { ...LEAD, view: { ...preview, preparedFor: LEAD.name, accent: 'teal' } },
+        ],
       },
       expect.any(Function),
     );
-    expect(fake.queueEmail).toHaveBeenCalledTimes(1);
+    expect(fake.queueEmail).toHaveBeenCalledTimes(2);
+    expect(fake.queueEmail).toHaveBeenLastCalledWith(
+      { tx: 'tx', workspaceId: 'w1' },
+      expect.objectContaining({ to: LEAD.email, causedBy: SHARE2 }),
+    );
     expect(fake.queueEmail).toHaveBeenCalledWith(
       { tx: 'tx', workspaceId: 'w1' },
       expect.objectContaining({
@@ -94,20 +108,27 @@ describe('shareWithClient', () => {
     );
   });
 
-  it('with sending off here, queues nothing and returns the link once to copy', async () => {
+  it('with sending off here, queues nothing and returns each link once to copy', async () => {
     fake.outbound = false;
     expect(await shareWithClient(input)).toEqual({
       status: 'linked',
-      url: `https://credalent.example/share/${TOKEN}`,
+      links: [
+        { client: CPO.name, url: `https://credalent.example/share/${TOKEN}` },
+        { client: LEAD.name, url: `https://credalent.example/share/${TOKEN2}` },
+      ],
     });
     expect(fake.queueEmail).not.toHaveBeenCalled();
   });
 
-  it('refuses a malformed input, and says so when the pack quotes a contact detail', async () => {
-    expect(await shareWithClient({ ...input, clientEmail: 'not an email' })).toEqual({
-      status: 'error',
-      error: 'invalid',
-    });
+  it('refuses one bad row, an address twice, none or eleven, sharing with nobody; says so when the pack quotes a contact', async () => {
+    for (const recipients of [
+      [CPO, { ...LEAD, email: 'not-an-address' }],
+      [CPO, { ...LEAD, email: 'CPO.Payments@example.com' }],
+      [],
+      Array.from({ length: 11 }, (_, i) => ({ name: `Panel ${i}`, email: `panel.${i}@example.com` })),
+    ])
+      expect(await shareWithClient({ ...input, recipients })).toEqual({ status: 'error', error: 'invalid' });
+    expect(fake.sharePack).not.toHaveBeenCalled();
     fake.sharePack.mockRejectedValue(new PackError('raw_data_in_view'));
     expect(await shareWithClient(input)).toEqual({ status: 'error', error: 'rawData' });
   });

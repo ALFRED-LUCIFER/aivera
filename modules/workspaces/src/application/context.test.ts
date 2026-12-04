@@ -90,7 +90,8 @@ const MATRIX: Record<Action, [string, string, string, string]> = {
   'pack.view': ['YYY', 'YYY', 'Y--', '---'],
   'evidence.matrix': ['YYY', 'YYY', 'Y--', '---'],
   'evidence_request.view': ['YYY', 'YYY', '---', '---'],
-  'decision.record': ['YYY', 'YYY', 'Y--', '---'],
+  // SAFETY: mutation check: re-added hiring_owner to decision.record -> this matrix failed (AIV-P1-217)
+  'decision.record': ['YYY', 'YYY', '---', '---'],
   // SAFETY: mutation check: added hiring_owner to insights.view -> this matrix failed (AIV-P2-024)
   'insights.view': ['YYY', 'YYY', '---', '---'],
   'insights.baseline': ['YYY', 'YYY', '---', '---'],
@@ -124,7 +125,7 @@ describe('Scenario Outline: Actions are allowed by role (grant on job J1)', () =
     ['recruiter', 'rubric.approve', 'allowed'],
     ['interviewer', 'rubric.approve', '403'],
     ['interviewer', 'scorecard.submit', 'allowed'],
-    ['hiring_owner', 'decision.record', 'allowed'],
+    ['hiring_owner', 'decision.record', '403'],
     ['interviewer', 'decision.record', '403'],
   ] as const)('%s attempting %s on J1 is %s', async (role, action, result) => {
     expect(await attempt(role, action, J1)).toBe(result);
