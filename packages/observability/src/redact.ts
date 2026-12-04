@@ -148,6 +148,11 @@ export const LISTED = {
     'workspace-approved',
     'workspace-rejected',
   ],
+  // One MCP tool call from ChatGPT or Claude (AIV-P1-226, apps/web server/mcp.ts): the tool, its client and how it
+  // ended, fixed words only; never its arguments or its result.
+  'credalent.mcp.tool': ['whoami'],
+  'credalent.mcp.client': ['ChatGPT', 'Claude', 'other'],
+  'credalent.mcp.outcome': ['ok', 'forbidden', 'rate_limited', 'error'],
 } as const satisfies Record<string, readonly string[]>;
 export type ListedValue<K extends keyof typeof LISTED> = (typeof LISTED)[K][number];
 const isAllowed = (key: string) =>

@@ -10,16 +10,20 @@ import { walk, type Violation } from './rules.ts';
 // - the exported function calls a policy guard itself, directly or through a function of the same file: the workspace
 //   context (`inActiveWorkspace`, or `workspaceSteps` for a use case that asks a model between transactions), the operator policy (`platformOperator`), or a same-file binding that holds
 //   workspaceAction (`const add = workspaceAction(...)`; publicEntry and sessionEntry are labels, not guards).
+// The MCP endpoint (AIV-P1-226) is `mcpEndpoint([...tools])`, the bearer-token guard, and every export of an MCP tools
+// file (`features/mcp/services/`) is a tool that must be `mcpTool(...)`, which authorises as workspaceAction does.
 // A worker consumer is the `.handle` of a `createConsumer(...)` (each handler runs in its envelope's workspace
 // transaction) or `systemConsumer('<reason>', handler)`.
 // shortcut: by name, without the type checker, and a guard call anywhere in the body counts (not proven to run on every
 // path); code review checks the guard is the right one, as the ticket says.
-const WRAPPERS = new Set(['workspaceAction']);
+const WRAPPERS = new Set(['workspaceAction', 'mcpTool', 'mcpEndpoint']);
 const REASONED = { web: new Set(['publicEntry', 'sessionEntry']), worker: new Set(['systemConsumer']) };
 const GUARDS = new Set(['inActiveWorkspace', 'workspaceSteps', 'platformOperator']);
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 // Every extension Next.js serves a route from (the default pageExtensions, plus dev.tsx in dev, next.config.ts).
 const ROUTE = /[/\\]src[/\\]app[/\\](?:.+[/\\])?route\.(?:dev\.)?[cm]?[jt]sx?$/;
+// Every export of an MCP tools file is a tool the endpoint can serve.
+const MCP_TOOLS = /[/\\]src[/\\]features[/\\]mcp[/\\]services[/\\]/;
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const TEST = /\.test\.[cm]?[jt]sx?$/;
 // The worker's one Service Bus adapter: anything else receiving messages is a consumer this check cannot see.
@@ -64,7 +68,8 @@ function calls(node: ts.Node, names: Set<string>): boolean {
 }
 
 /**
- * The policy guards, this file's top-level bindings that hold `workspaceAction(...)` (the only wrapper that authorises),
+ * The policy guards, this file's top-level bindings that hold a wrapper that authorises (`workspaceAction`, `mcpTool`,
+ * `mcpEndpoint`),
  * and its top-level functions that call either, until no more are found.
  */
 function guardsOf(file: ts.SourceFile): Set<string> {
@@ -106,7 +111,7 @@ function problem(value: ts.Node | undefined, guards: Set<string>, reasoned: Set<
 
 function webViolations(rel: string, file: ts.SourceFile, route: boolean): Violation[] {
   const found: Violation[] = [];
-  if (!route && !useServer(file.statements)) {
+  if (!route && !MCP_TOOLS.test(rel) && !useServer(file.statements)) {
     // An inline `'use server'` closure in a component is an entry point no export shows: refused, so actions live in a
     // services file this check reads.
     const visit = (node: ts.Node) => {
@@ -218,7 +223,7 @@ export function findUndeclaredEntryPoints(root: string): Violation[] {
       if (!SOURCE.test(path) || TEST.test(path)) continue;
       const text = readFileSync(path, 'utf8');
       const route = ROUTE.test(path);
-      if (app === 'web' && !route && !text.includes('use server')) continue;
+      if (app === 'web' && !route && !MCP_TOOLS.test(path) && !text.includes('use server')) continue;
       const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
       found.push(...check(relative(root, path), file, route));
     }

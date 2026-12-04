@@ -48,6 +48,11 @@ describe('every server entry point declares its policy or is explicitly public (
     ['apps/backend/worker/src/consumers/raw.ts', 'processMessage'],
     ['apps/backend/worker/src/consumers/iterate.ts', 'getMessageIterator'],
     ['apps/backend/worker/src/consumers/iterate.ts', 'processMessage'],
+    // SAFETY: mutation check: dropped MCP_TOOLS from the file filter in findUndeclaredEntryPoints -> these two cases failed
+    // SAFETY: mutation check: dropped MCP_TOOLS from webViolations (checked as a component file) -> these two cases failed
+    [`${web}/features/mcp/services/tools.ts`, 'leak'],
+    [`${web}/features/mcp/services/tools.ts`, 'buildTool'],
+    [`${web}/app/api/mcp/route.ts`, 'GET'],
   ])('an undeclared entry point fails and names %s and %s', (file, name) => {
     expect(reported).toContainEqual(
       expect.stringMatching(new RegExp(`^${file.replace(/[.[\]()]/g, '\\$&')} ${name.replace(/[{}]/g, '\\$&')}: `)),
@@ -60,6 +65,14 @@ describe('every server entry point declares its policy or is explicitly public (
       // the only one in those files: systemConsumer('') below
       expect.stringContaining('apps/backend/worker/src/consumers/declared.ts systemConsumer('),
     ]);
+  });
+
+  // SAFETY: mutation check: removed mcpTool from WRAPPERS -> this test failed (whoami named)
+  // SAFETY: mutation check: removed mcpEndpoint from WRAPPERS -> this test failed (POST named)
+  it('the MCP endpoint and its tools pass when declared with mcpEndpoint and mcpTool (AIV-P1-226)', () => {
+    expect(
+      reported.filter((r) => /features\/mcp\/services\/tools\.ts whoami:|api\/mcp\/route\.ts POST:/.test(r)),
+    ).toEqual([]);
   });
 
   // SAFETY: mutation check: accepted any first argument to publicEntry -> this test failed
