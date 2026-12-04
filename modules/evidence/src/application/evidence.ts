@@ -12,6 +12,7 @@ import {
   type EvidenceItem,
   type EvidenceSource,
   type ReferenceRole,
+  type SourceDescription,
 } from '../domain/evidence.ts';
 import type { Comparison, Resolution } from '../domain/corroboration.ts';
 import type { RepositoryVia } from '../domain/repository.ts';
@@ -61,6 +62,8 @@ export type EvidenceStore = {
   insertFlags(flags: DuplicateFlag[]): Promise<void>;
   /** Flags on either side of which the candidate stands, oldest first. */
   flags(workspaceId: string, candidateId: string): Promise<DuplicateFlag[]>;
+  /** The named sources of the workspace, in no order; an id it does not hold is left out. */
+  describe(workspaceId: string, sourceIds: readonly string[]): Promise<SourceDescription[]>;
   /** Sets the resolution and returns the flag as it was before, or null when the workspace has no such flag. */
   resolveFlag(
     workspaceId: string,
@@ -476,6 +479,12 @@ export function evidenceUseCases({
     async listDuplicateFlags(ctx: WorkspaceContext, candidateId: string): Promise<DuplicateFlag[]> {
       await authorize(ctx, 'candidate.view');
       return storeFor(ctx.tx).flags(ctx.workspaceId, candidateId);
+    },
+
+    async describeSources(ctx: WorkspaceContext, sourceIds: readonly string[]): Promise<SourceDescription[]> {
+      // SAFETY: no job named, so a hiring owner or interviewer is refused: the source may be another job's applicant's.
+      await authorize(ctx, 'candidate.view');
+      return sourceIds.length ? storeFor(ctx.tx).describe(ctx.workspaceId, sourceIds) : [];
     },
 
     /** A person's reading of a flag. Changes the flag alone: no score, rank, stage or contact (AGENTS.md 1.5). */

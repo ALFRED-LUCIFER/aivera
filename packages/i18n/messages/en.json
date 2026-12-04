@@ -298,6 +298,26 @@
       "flag": "Also submitted by another applicant",
       "resolve": "Resolve",
       "resolved": "Resolved: {reason}",
+      "cites": "{kind} \"{label}\" from {name}, {at, date, short}",
+      "kind": {
+        "cv": "CV",
+        "repository": "Repository",
+        "document": "Document",
+        "shipped_product": "Live product",
+        "reference_call": "Reference call",
+        "portal_submission": "Write-up",
+        "interview_note": "Interview note"
+      },
+      "dialog": {
+        "title": "Resolve: also submitted by another applicant",
+        "description": "Your reason shows on both applicants' profiles and is recorded in the audit log with your name and the time. It changes no score, rank or stage.",
+        "legend": "Reason",
+        "confirm": "Confirm",
+        "confirming": "Confirming…",
+        "cancel": "Cancel",
+        "close": "Close",
+        "failed": "That did not go through. Nothing was changed. Try again."
+      },
       "resolution": {
         "shared_group_project": "Shared group project",
         "same_template": "Same template, different work",
