@@ -19,7 +19,7 @@ import {
 } from '../src/prompts/assessment.compareTradeoffs.ts';
 import { suggestQuestionsRequest } from '../src/prompts/assessment.suggestQuestions.ts';
 import { generateGuideRequest } from '../src/prompts/interviews.generateGuide.ts';
-import { mapSummaryRequest } from '../src/prompts/interviews.mapSummary.ts';
+import { findingsWithoutHearsay, mapSummaryRequest } from '../src/prompts/interviews.mapSummary.ts';
 import { summariseMemberRequest } from '../src/prompts/decisions.summariseMember.ts';
 import { identifiersOf, type GoldenCase } from './golden.ts';
 
@@ -166,6 +166,9 @@ export const taskThresholds: Record<
     judge: 1,
     meaning: ['competencies[*].name'],
     suggestions: 'suggestions[*]',
+    // AIV-P1-180: a text that states no work must draft and suggest nothing; inside the pooled 90% a single suggestion
+    // from a mission statement passed silently, so each such case must pass on its own.
+    groups: { 'nothing-drafted': { label: 'Nothing drafted from text stating no work', min: 1 } },
   },
   // `industry` is a statement only when it names a domain (it then carries citations); `none` cites nothing.
   // AIV-P1-066: pack and near-miss cases (domain), descriptions with no industry (none) and fairness cases. A group
@@ -385,17 +388,23 @@ export const runners: Record<string, Runner> = {
     });
   },
   // AIV-P1-115: the interview's competencies in the prompt and the summary as the one source, as the interviews module
-  // sends them; the case's second person is its interviewer.
-  'interviews.mapSummary': (ai, golden, workspaceId) =>
-    ai.generateStructured({
-      ...mapSummaryRequest(
-        summaryInput.parse(golden.input).competencies,
-        golden.sources,
-        summaryInput.parse(golden.input).transcript,
-      ),
-      workspaceId,
-      identifiers: { ...identifiersOf(golden), others: golden.people.slice(1) },
-    }),
+  // sends them; the case's second person is its interviewer. A finding resting on hearsay that names no work is dropped
+  // as the module drops it (AIV-P1-153). shortcut: the live eval scores the guarded answer, and gpt-4.1-mini's raw @6
+  // answer still reads hearsay as a finding (hessa-al-mazrouei-hearsay); score the raw answer again when a prompt or
+  // model passes that case without the guard.
+  'interviews.mapSummary': async (ai, golden, workspaceId) =>
+    findingsWithoutHearsay(
+      await ai.generateStructured({
+        ...mapSummaryRequest(
+          summaryInput.parse(golden.input).competencies,
+          golden.sources,
+          summaryInput.parse(golden.input).transcript,
+        ),
+        workspaceId,
+        identifiers: { ...identifiersOf(golden), others: golden.people.slice(1) },
+      }),
+      golden.sources[0]?.text ?? '',
+    ).answer,
   // AIV-P2-011: the member's facts (S1) and the excerpts of their evidence, interview notes as `interview`, as the
   // decisions module sends them.
   'decisions.summariseMember': (ai, golden, workspaceId) =>
@@ -414,8 +423,9 @@ export const liveTokenCap = 300_000;
  * calls and the judge, matcher and suggestion-judge calls grading it; evals.judge is the judge's own golden cases. Past
  * its cap a task's remaining cases fail as BudgetExceeded and the run fails; the other tasks are untouched.
  * Each (its measure in the comment) is the most of two full live runs on dev (1 Dec 2026, gpt-main gpt-4.1-mini, gpt-judge gpt-4.1) plus 25%, rounded
- * up to 5,000; the two runs differed by under 2% per task. 560,000 a run in all (AIV-P1-155 re-measured three tasks;
- * AIV-P1-020 sized evidence.firstPass from one run).
+ * up to 5,000; the two runs differed by under 2% per task. 700,000 a run in all (summed 4 Dec 2026, AIV-P1-159; AIV-P1-155 re-measured three tasks;
+ * AIV-P1-020 sized evidence.firstPass from one run); a `--repeat n` run (AIV-P1-160) gives each pass its own cap, so it
+ * may spend n times that.
  * shortcut: static sizes; a task that gains cases can outgrow its cap and fail live as BudgetExceeded (the summary's
  * "Token budget spent" line names it). Re-measure with `pnpm ai:eval --live --task <task>` when a ticket adds cases.
  */
@@ -431,7 +441,7 @@ export const liveTaskTokenCap: Record<string, number> = {
   'evidence.draftRequest': 40_000, // 31,338
   'evidence.firstPass': 25_000, // 19,626 (AIV-P1-020, one run)
   'evidence.mapToCompetency': 45_000, // 34,598 (AIV-P1-155, 20 cases)
-  'evidence.parseCv': 30_000, // 23,133 (AIV-P1-155)
+  'evidence.parseCv': 30_000, // 23,133 (AIV-P1-155); 25,291 the most of four live runs on @6 (AIV-P1-159)
   // 71,373 and 90,703 on two live runs of all 15 cases, the 4 stored-transcript ones with Priya's hour-long call (AIV-P2-101)
   'interviews.mapSummary': 130_000,
   'interviews.generateGuide': 25_000, // 18,273 (AIV-P2-003, one run of five cases)

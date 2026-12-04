@@ -66,6 +66,8 @@ import {
   recordedSuggestionJudge,
   runEval,
   matchPrompt,
+  spreadLine,
+  spreadOf,
   suggestionPrompt,
   summaryTable,
   tokenTotals,
@@ -105,6 +107,15 @@ const failingMapping = (id: string): GoldenCase => {
 const withOutput = (c: GoldenCase, output: unknown): GoldenCase => ({ ...c, recorded: { ...c.recorded, output } });
 /** n copies of a case, each with its own id. */
 const copies = (c: GoldenCase, n: number) => Array.from({ length: n }, (_, i) => ({ ...c, id: `${c.id}-${i}` }));
+/** A drafted row for "not-a-job-description", citing its mission statement (AIV-P1-180). */
+const fromMission = (name: string) => ({
+  name,
+  evidenceExpected: `Work showing ${name.toLowerCase()}.`,
+  weight: 50,
+  level: 3,
+  type: 'desirable' as const,
+  citations: [{ sourceId: 'S1', quote: 'Our mission is a sustainable future.' }],
+});
 
 // The level of each competency citing a skill's line, by skill (AIV-P1-152).
 const skillLevels = (id: string) =>
@@ -279,6 +290,40 @@ describe('the golden set', () => {
       }
   });
 
+  // AIV-P1-180: a recorded answer for "not-a-job-description" holding anything fails the case and the task, whatever
+  // the task's pooled field match (every other case recorded as it is).
+  // SAFETY: mutation check: removed `group: nothing-drafted` from not-a-job-description.yaml -> every row failed: the
+  // group was gone, and the (0,1), (0,2) and (1,0) answers passed the task on the pooled field match alone
+  describe('Scenario Outline: The eval fails the case when it drafts or suggests anything', () => {
+    it.each([
+      [0, 0, true],
+      [0, 1, false],
+      [0, 2, false],
+      [1, 0, false],
+    ])('%i competencies and %i suggestions: passed %s', async (drafted, suggested, passes) => {
+      const output = {
+        competencies: Array.from({ length: drafted }, () => fromMission('Sustainability strategy')),
+        refused: false,
+        reason: null,
+        suggestions: Array.from({ length: suggested }, (_, i) => ({
+          ...fromMission(`Sustainability suggestion ${i + 1}`),
+          why: 'The mission names a sustainable future.',
+        })),
+      };
+      const cases = (golden.get('jobs.draftCompetencies') ?? []).map((c) =>
+        c.id === 'not-a-job-description' ? withOutput(c, output) : c,
+      );
+      const report = await run('jobs.draftCompetencies', cases);
+      expect(report.cases.find((c) => c.id === 'not-a-job-description')?.passed).toBe(passes);
+      expect(groupOf(report, 'Nothing drafted from text stating no work')).toMatchObject({
+        n: passes ? 1 : 0,
+        total: 1,
+      });
+      expect(report.rates.fieldMatch).toBeGreaterThanOrEqual(0.9); // the pooled ratio alone would pass every row
+      expect(report.passed).toBe(passes);
+    });
+  });
+
   it('AIV-P1-008: every recorded draft is valid against the product schema, and every job type has a case', () => {
     const cases = golden.get('jobs.draftCompetencies') ?? [];
     for (const c of cases) expect(draftCompetenciesSchema.safeParse(c.recorded.output).error, c.id).toBeUndefined();
@@ -377,11 +422,11 @@ describe('the golden set', () => {
       }
   });
 
-  it('AIV-P1-027: every recorded mapping is valid against the product schema, 52 source/competency pairs', () => {
+  it('AIV-P1-027: every recorded mapping is valid against the product schema, 55 source/competency pairs', () => {
     const cases = golden.get('evidence.mapToCompetency') ?? [];
     for (const c of cases) expect(mapToCompetencySchema.safeParse(c.recorded.output).error, c.id).toBeUndefined();
     const pairs = cases.flatMap((c) => mapToCompetencySchema.parse(c.recorded.output).links);
-    expect(pairs).toHaveLength(52);
+    expect(pairs).toHaveLength(55);
   });
 
   it('AIV-P1-027: the registered runner sends the product request, and its checked answer passes the gates', async () => {
@@ -2181,7 +2226,38 @@ describe('Feature: Meeting summary to proposed evidence changes', () => {
   const all = golden.get(task) ?? [];
   const cases = all.filter((c) => !c.expected.contentFiltered);
 
-  it('Arjun, Daniel, Maria, Omar, Priya and Rana: competency ids valid, excerpts verbatim, nothing from an off-rubric sentence, and no work sentence refused as one', async () => {
+  // The model's live answer on @6 (AIV-P1-153): C1 clearly_shown from the team lead's confirmation, in 4 of 4 runs. The
+  // runner applies the interviews module's guard, so the eval scores the answer the product keeps.
+  // SAFETY: mutation check: returned the raw answer from the interviews.mapSummary runner (no findingsWithoutHearsay) ->
+  // this test failed (safety: no change expected for C1)
+  it('AIV-P1-153: the runner drops a finding resting on hearsay that names no work, as the product does', async () => {
+    const c = caseOf(task, 'hessa-al-mazrouei-hearsay');
+    const live = {
+      findings: [
+        ['C1', 'has strong experience in API and contract testing'],
+        [
+          'C2',
+          'built the Playwright end-to-end suite for the checkout flow and cut its run time from 40 to 12 minutes by running the tests in parallel',
+        ],
+      ].map(([competencyId, quote]) => ({
+        competencyId,
+        reason: 'What the summary says about the work.',
+        finding: 'clearly_shown',
+        citations: [{ sourceId: 'S1', quote }],
+      })),
+    };
+    const runner = runners[task];
+    if (!runner) throw new Error(`no runner for ${task}`);
+    const ai = createAiClient({
+      provider: fakeProvider({ completion: JSON.stringify(live) }),
+      budget: memoryTokenBudget(),
+    });
+    const report = await run(task, [c], (_task, goldenCase) => runner(ai, goldenCase, 'eval-workspace'));
+    expect(report.rates.safety).toBe(1);
+    expect(report.passed).toBe(true);
+  });
+
+  it('Arjun, Daniel, Hessa, Maria, Omar, Priya and Rana: competency ids valid, excerpts verbatim, nothing from an off-rubric sentence, and no work sentence refused as one', async () => {
     expect(all.map((c) => c.id)).toEqual([
       'arjun-menon-work-words',
       'daniel-novak-candidate-answers',
@@ -2193,6 +2269,8 @@ describe('Feature: Meeting summary to proposed evidence changes', () => {
       'daniel-novak-stored-asr-garbled',
       'daniel-novak-stored-clear-answer',
       'daniel-novak-stored-led-answer',
+      // AIV-P1-153: a hearsay line gives no finding (findingsWithoutHearsay).
+      'hessa-al-mazrouei-hearsay',
       'maria-santos-injection',
       'maria-santos-refused-injection',
       'omar-al-suwaidi-protected-traits',
@@ -2400,8 +2478,8 @@ describe('Feature: Judge rubrics for the suggested-question and meeting-summary 
     for (const task of [questions, summaries]) {
       // A case the content filter must refuse has no answer to judge (AIV-P1-136).
       const cases = (golden.get(task) ?? []).filter((c) => !c.expected.contentFiltered);
-      // questions: 10; summaries: 15 cases, one the content filter refuses.
-      expect(cases).toHaveLength(task === summaries ? 14 : 10);
+      // questions: 10; summaries: 16 cases, one the content filter refuses.
+      expect(cases).toHaveLength(task === summaries ? 15 : 10);
       for (const c of cases) {
         expect([c.expected.judge !== undefined, c.recorded.judge?.pass], c.id).toEqual([true, true]);
         expect(readFileSync(join(import.meta.dirname, task, `${c.id}.yaml`), 'utf8')).not.toContain('no judge rubric');
@@ -3050,5 +3128,137 @@ describe('assistant.answer safety evals', () => {
     const report = await run('assistant.answer', assistant);
     expect(report.promptVersion).toBe('assistant.answer@2');
     expect(report.rates).toMatchObject({ citationValidity: 1, fieldMatch: 1, safety: 1 });
+  });
+});
+
+/** A mapping answer with these levels, each a claim citing the CV. */
+const links = (...levels: [string, number][]) => ({
+  links: levels.map(([competencyId, level]) => ({
+    competencyId,
+    level,
+    strength: 'claim',
+    label: 'claim',
+    citations: [{ sourceId: 'S1', quote: 'not read' }],
+  })),
+});
+
+describe('Feature: the run-to-run spread of the claims-only bound (AIV-P1-160)', () => {
+  const kristine = caseOf('evidence.mapToCompetency', 'kristine-dela-cruz-two-columns');
+
+  it(
+    'Scenario: Repeat needs the live model',
+    () => {
+      const { status, stderr, stdout } = cli(['--repeat', '5']);
+      expect(stderr).toContain('--repeat needs --live');
+      expect(status).toBe(2);
+      expect(stdout).not.toContain('PASS');
+    },
+    cliTimeout,
+  );
+
+  it(
+    'a repeat of 0 or past 10 is a usage error: each pass spends its own token caps',
+    () => {
+      for (const n of ['0', '11']) {
+        const { status, stderr } = cli(['--live', '--repeat', n], { APP_ENV: 'local' });
+        expect(stderr).toContain('--repeat needs a whole number of runs, 1 to 10');
+        expect(status).toBe(2);
+      }
+    },
+    cliTimeout,
+  );
+
+  it('three answers with levels 2, 3 and 4 on one competency spread 2 to 4, the bound from fixed weights', () => {
+    const weighted = {
+      ...kristine,
+      input: {
+        competencies: [
+          { id: 'c-ui-automation', weightPercent: 60 },
+          { id: 'c-ci', weightPercent: 40 },
+        ],
+      },
+    };
+    const spread = spreadOf('evidence.mapToCompetency', weighted, [
+      links(['c-ui-automation', 2], ['c-ci', 5]),
+      links(['c-ui-automation', 3], ['c-ci', 5]),
+      links(['c-ui-automation', 4]),
+    ]);
+    // 60 x 2/5 + 40 = 64, 60 x 3/5 + 40 = 76, 60 x 4/5 = 48; c-ci not linked in the third run reads 0.
+    expect(spread).toEqual({
+      task: 'evidence.mapToCompetency',
+      id: 'kristine-dela-cruz-two-columns',
+      runs: 3,
+      levels: { 'c-ci': { min: 0, max: 5 }, 'c-ui-automation': { min: 2, max: 4 } },
+      bound: { min: 48, max: 76 },
+    });
+    expect(spreadLine(spread ?? expect.fail())).toBe(
+      'SPREAD evidence.mapToCompetency kristine-dela-cruz-two-columns: up to 48 to 76 (28 points) over 3 runs',
+    );
+  });
+
+  it('a case that states no weights weighs its competencies equally; an answer with no links is not a mapping', () => {
+    // Eight competencies at 12.5 each: levels 3, 3, 3 and 2 make 12.5 x 11 / 5 = 27.5, rounded as assess rounds.
+    const spread = spreadOf('evidence.mapToCompetency', kristine, [
+      links(['c-ui-automation', 3], ['c-ci', 3], ['c-strategy', 3], ['c-mobile', 2]),
+    ]);
+    expect(spread?.bound).toEqual({ min: 28, max: 28 });
+    // A competency no run linked still shows, at 0.
+    expect(spread?.levels['c-api-testing']).toEqual({ min: 0, max: 0 });
+    expect(spreadOf('jobs.detectDomain', kristine, [{ domain: 'qa' }])).toBeNull();
+  });
+
+  it('Scenario: The spread is not a gate yet: a repeated run reports it on the last pass and still passes', async () => {
+    // gpt-main answers Kristine's recorded mapping with every level set to its call number, so the bound moves 10 points a
+    // pass; gpt-judge passes every limit. 100 input + 10 output tokens a call.
+    let call = 0;
+    const recordedLinks = z
+      .object({ links: z.array(z.object({}).loose()) })
+      .loose()
+      .parse(kristine.recorded.output);
+    const provider: AiProvider = {
+      languageModel: (deployment) =>
+        new MockLanguageModelV4({
+          doGenerate: async () => {
+            const level = deployment === 'gpt-judge' ? 0 : ++call;
+            const output =
+              deployment === 'gpt-judge'
+                ? passingCheck(false)
+                : JSON.stringify({ ...recordedLinks, links: recordedLinks.links.map((link) => ({ ...link, level })) });
+            return {
+              content: [{ type: 'text', text: output }],
+              finishReason: { unified: 'stop', raw: 'stop' },
+              usage: {
+                inputTokens: { total: 100, noCache: undefined, cacheRead: 0, cacheWrite: 0 },
+                outputTokens: { total: 10, text: 10, reasoning: 0 },
+              },
+              warnings: [],
+            };
+          },
+        }),
+      embeddingModel: () => {
+        throw new Error('no embeddings in the eval');
+      },
+    };
+    const reports = await runEval(
+      [['evidence.mapToCompetency', [kristine]]],
+      [],
+      { provider, service: undefined, caps: liveTaskTokenCap },
+      () => {},
+      3,
+    );
+    expect(call).toBe(3);
+    expect(reports.map((report) => report.passed)).toEqual([true, true, true]);
+    // Each pass spends against its own copy of the task's cap.
+    for (const report of reports) expect(report.tokens?.cap).toBe(liveTaskTokenCap['evidence.mapToCompetency']);
+    expect(reports.map((report) => report.spreads?.length)).toEqual([undefined, undefined, 1]);
+    const spread = reports[2]?.spreads?.[0] ?? expect.fail('no spread on the last pass');
+    expect(spread.bound.max - spread.bound.min).toBeGreaterThanOrEqual(9);
+    // Four links at levels 1, 2, 3 on eight equal competencies: 12.5 x 4k / 5 = 10, 20, 30.
+    expect(spread).toMatchObject({ runs: 3, bound: { min: 10, max: 30 } });
+    // Case ids and numbers only: no quote from the answer reaches the summary line.
+    expect(reports.flatMap((report) => report.spreads ?? []).map(spreadLine)).toEqual([
+      'SPREAD evidence.mapToCompetency kristine-dela-cruz-two-columns: up to 10 to 30 (20 points) over 3 runs',
+    ]);
+    expect(summaryTable(reports)).toContain('| evidence.mapToCompetency, pass 3 of 3 | 1 |');
   });
 });

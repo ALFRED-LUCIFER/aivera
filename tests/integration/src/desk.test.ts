@@ -243,3 +243,29 @@ describe('AIV-P2-017 and AIV-P2-018: empty desks and an interviewer', () => {
     expect(await as(LINA, demo, (ctx) => jobs.listRubricsToApprove(ctx))).toEqual([]);
   });
 });
+
+describe('AIV-P2-017 Scenario: An item leaves the queue when it is done', () => {
+  const HEAD = '0190d4a2-0000-7000-8000-0000000052ef'; // hiring owner of the job below
+  it('sent for approval it leaves the recruiter queue for waiting on others; approved by its owner it reads Done', async () => {
+    await withWorkspace(app, demo, (tx) =>
+      tx.execute(
+        sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${demo}, ${HEAD}, 'hiring_owner', 'active')`,
+      ),
+    );
+    const owned = (
+      await as(RANA, demo, (ctx) => jobs.createJob(ctx, { ...job('Staff Data Engineer'), hiringOwnerUserId: HEAD }))
+    ).id;
+    const version = await saveRubric(owned);
+    const toApprove = async () => (await as(RANA, demo, (ctx) => jobs.listRubricsToApprove(ctx))).map((r) => r.jobId);
+    const approval = async () =>
+      (await as(RANA, demo, (ctx) => jobs.listRubricApprovals(ctx))).find((r) => r.jobId === owned);
+    expect(await toApprove()).toContain(owned);
+    expect(await approval()).toBeUndefined();
+    await as(RANA, demo, (ctx) => jobs.submitRubric(ctx, version.id));
+    expect(await toApprove()).not.toContain(owned);
+    expect(await approval()).toMatchObject({ status: 'awaiting_approval', hiringOwnerUserId: HEAD });
+    await as(HEAD, demo, (ctx) => jobs.approveRubric(ctx, version.id));
+    expect(await toApprove()).not.toContain(owned);
+    expect(await approval()).toMatchObject({ status: 'approved' });
+  });
+});

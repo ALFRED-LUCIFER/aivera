@@ -506,6 +506,8 @@ export default async function seed() {
     // and in progress, Priya's in two days, Arjun's Round 2 with the Head of Engineering in three, Huda's two days ago
     // with no scorecard ("Scorecard due, 2 days"), and Sara's four days ago, completed. No contract completes an
     // interview until the scorecard (AIV-P2-004), so Sara's status is hand-written, as the scores above are.
+    // AIV-P1-220: Arjun's has a stored guide ("No open gaps"), hand-written as the worker would store it, so "Guide
+    // ready" sits beside "Start interview" and the Interviews axe test reaches it.
     const interviews = createInterviews(workspaces, jobs, createApprovedRubricReads().approvedRubric, findApplication);
     const applicationOf = new Map(
       (await as((ctx) => intake.listApplicationsForJob(ctx, sae))).map((a) => [a.displayName, a.applicationId]),
@@ -520,7 +522,7 @@ export default async function seed() {
         'started',
       ],
       ['Priya Nair', 1, recruiter, gulfTime(2, '10:30'), ['LLM systems in production'], null],
-      ['Arjun Menon', 2, head, gulfTime(3, '11:00'), ['Retrieval and evaluation'], null],
+      ['Arjun Menon', 2, head, gulfTime(3, '11:00'), ['Retrieval and evaluation'], 'guided'],
       ['Huda Al Mansoori', 1, recruiter, gulfTime(-2, '11:00'), ['Product judgement'], null],
       ['Sara Al Qahtani', 1, recruiter, gulfTime(-4, '11:00'), ['Product judgement'], 'completed'],
     ] as const) {
@@ -539,6 +541,11 @@ export default async function seed() {
       if (state === 'completed')
         await withWorkspace(db, workspaceId, (tx) =>
           tx.execute(sql`update interviews.interview set status = 'completed' where id = ${interviewId}`),
+        );
+      if (state === 'guided')
+        await withWorkspace(db, workspaceId, (tx) =>
+          tx.execute(sql`insert into interviews.guides (interview_id, workspace_id, status, gaps, created_at)
+            values (${interviewId}, ${workspaceId}, 'no_gaps', '[]'::jsonb, '2026-11-15T08:00:00.000Z')`),
         );
     }
 

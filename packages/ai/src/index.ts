@@ -15,6 +15,7 @@ export {
 } from './client.ts';
 export {
   cited,
+  findQuote,
   InvalidCitation,
   SchemaMismatch,
   UncitedOutput,
@@ -85,6 +86,7 @@ export {
   MAP_SUMMARY_VERSION,
   MAP_TRANSCRIPT_RULES,
   MAP_TRANSCRIPT_VERSION,
+  findingsWithoutHearsay,
   mapSummaryRequest,
   type SummaryCompetencyInput,
 } from './prompts/interviews.mapSummary.ts';

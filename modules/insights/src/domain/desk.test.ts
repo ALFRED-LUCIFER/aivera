@@ -120,22 +120,22 @@ describe('paceOf (AIV-P2-018)', () => {
 describe('monthlyTarget (AIV-P2-016)', () => {
   // SAFETY: mutation check: gave `likely` the basis 'observed' -> this test failed
   it('separates the observed closes from the projection, with the days left', () => {
-    expect(monthlyTarget(15, { closedThisMonth: 0, likely: 2, open: 5 }, today)).toEqual({
+    expect(monthlyTarget(15, { closedThisMonth: 0, likely: 2 }, today)).toEqual({
       set: true,
       target: 15,
       month: 11,
       closed: { basis: 'observed', value: 0 },
-      likely: { basis: 'projection', value: 2, sample: { n: 2, of: 5 } },
+      likely: { basis: 'projection', value: 2 },
       daysLeft: 12,
     });
   });
 
   it('no target means no figure', () => {
-    expect(monthlyTarget(0, { closedThisMonth: 3, likely: 2, open: 5 }, today)).toEqual({ set: false });
+    expect(monthlyTarget(0, { closedThisMonth: 3, likely: 2 }, today)).toEqual({ set: false });
   });
 
   it('counts the days left to the end of a short month and on its last day', () => {
-    expect(monthlyTarget(4, { closedThisMonth: 0, likely: 0, open: 0 }, '2027-02-01')).toMatchObject({ daysLeft: 27 });
-    expect(monthlyTarget(4, { closedThisMonth: 0, likely: 0, open: 0 }, '2026-11-30')).toMatchObject({ daysLeft: 0 });
+    expect(monthlyTarget(4, { closedThisMonth: 0, likely: 0 }, '2027-02-01')).toMatchObject({ daysLeft: 27 });
+    expect(monthlyTarget(4, { closedThisMonth: 0, likely: 0 }, '2026-11-30')).toMatchObject({ daysLeft: 0 });
   });
 });

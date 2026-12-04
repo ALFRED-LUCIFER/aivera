@@ -28,10 +28,12 @@ import {
   type MapGrade,
   type MappedLink,
   type MapSource,
+  type MappingFailureReason,
   type ModelLink,
   type StoredChange,
 } from '../domain/mapping.ts';
 import { classifyAuthorship, parseRepositoryUrl } from '../domain/repository.ts';
+import { isTestPlan } from '../domain/skill-signals/classify.ts';
 import type { EvidenceItemView, Ports } from './evidence.ts';
 import { type ApprovedRubricPort, authorshipOf, gradeSources, type RepositoryReadStore } from './repositoryRead.ts';
 
@@ -81,11 +83,23 @@ export type MappingStore = {
   aiFlags(workspaceId: string, candidateId: string, jobId: string): Promise<Set<string>>;
   newest(workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceMappingView | null>;
   /** Records that the candidate's mapping for the job failed for good (AIV-P1-165); a later run that maps ends it. */
-  fail(workspaceId: string, candidateId: string, jobId: string, at: Date): Promise<void>;
-  /** Ends a recorded failure; false when there was none (another retry, or a run that mapped since). */
-  clearFailure(workspaceId: string, candidateId: string, jobId: string): Promise<boolean>;
-  /** Of `candidateIds`, those whose mapping for the job failed for good. */
-  failed(workspaceId: string, jobId: string, candidateIds: string[]): Promise<string[]>;
+  fail(workspaceId: string, candidateId: string, jobId: string, at: Date, reason: MappingFailureReason): Promise<void>;
+  /**
+   * Ends a recorded failure, of `reason` only when given; false when there was none (another retry, a run that mapped
+   * since, or a failure of another reason).
+   */
+  clearFailure(
+    workspaceId: string,
+    candidateId: string,
+    jobId: string,
+    reason?: MappingFailureReason,
+  ): Promise<boolean>;
+  /** Of `candidateIds`, those whose mapping for the job failed for good, with why. */
+  failed(
+    workspaceId: string,
+    jobId: string,
+    candidateIds: string[],
+  ): Promise<{ candidateId: string; reason: MappingFailureReason }[]>;
 };
 
 /** The source kinds as the citation contract names them (@credalent/ai). */
@@ -283,24 +297,36 @@ export async function mapEvidence(
   const { logins, pulls } = await reads.pullRequestOrigins(workspaceId, candidateId);
   const aiSources: Parameters<MappingPorts['mapToCompetencies']>[3] = [];
   const synthetic = new Map<string, boolean>();
+  // Each source's test files by their span of the text the model saw, so a link quoting one cites its path.
+  const pathsOf = new Map<string, { start: number; end: number; path: string }[]>();
   for (const [sourceId, own] of bySource) {
     const { source } = own[0] as EvidenceItemView;
     const read = source.kind === 'repository' ? await reads.find(workspaceId, sourceId) : null;
     const measured = read && authorshipOf(read.read);
-    // A re-read appends an authorship item and keeps the earlier one as history: only the newest is mapped.
-    const excerpts = (read ? own.slice(-1) : own).map((i) => i.excerpt);
+    // A re-read appends its items and keeps the earlier ones as history: only the newest read's are mapped, its
+    // authorship first, then the test files it read, cited by path (AIV-P1-186).
+    const newest = own.at(-1)?.createdAt.getTime();
+    const recent = read ? own.filter((i) => i.createdAt.getTime() === newest) : own;
+    const files = read ? recent.filter((i) => i.excerptSpan !== null) : [];
     // A recruiter-typed label could carry a name (AGENTS.md 3.12): only a repository's own name goes to the model.
-    const { text, declarationSpans } = sourceText(
+    const { text, declarationSpans, fileSpans, documentSpans } = sourceText(
       source.kind === 'repository' ? source.label : source.kind,
-      excerpts,
+      recent.filter((i) => !files.includes(i)).map((i) => i.excerpt),
       grades.filter((g) => g.repositorySourceId === sourceId),
+      files.map((i) => ({
+        path: i.excerptSpan ?? '',
+        text: i.excerpt,
+        document: isTestPlan(i.excerptSpan ?? ''),
+      })),
     );
+    pathsOf.set(sourceId, fileSpans);
     mapSources.push({
       id: sourceId,
       kind: source.kind,
       authorship: measured && classifyAuthorship(measured),
       hasLogin: !!read?.read.githubLogin,
       declarationSpans,
+      documentSpans,
     });
     originSources.push({
       id: sourceId,
@@ -389,9 +415,10 @@ export async function mapEvidence(
     sourceId: l.sourceId,
     candidateId,
     excerpt: l.excerpt,
-    // shortcut: the span indexes the text the model saw (the source's excerpts and signal lines), so none is stored;
-    // store it once mapping reads the source's own text (CV parsing, AIV-P1-025).
-    excerptSpan: null,
+    // A quote of a repository's test file cites its path (AIV-P1-186).
+    // shortcut: any other span indexes the text the model saw (the source's excerpts and signal lines), so none is
+    // stored; store it once mapping reads the source's own text (CV parsing, AIV-P1-025).
+    excerptSpan: pathsOf.get(l.sourceId)?.find((f) => f.start <= l.start && l.start < f.end)?.path ?? null,
     provenance: l.provenance,
     strength: l.strength,
     limit: l.limit,

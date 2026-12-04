@@ -337,6 +337,17 @@ describe('CandidateProfile states', () => {
     expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
   });
 
+  it('a mapping the content filter refused reads "not assessed automatically", neutrally, with no button (AIV-P1-167)', () => {
+    show(ready({ status: 'not_scored' }, null, { cv: { state: 'notAssessedRefused', retry: null } }));
+    expect(
+      screen.getByText(
+        "Not assessed automatically: the AI declined to read this candidate's evidence. Open the evidence and review it yourself.",
+      ),
+    ).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/instructions aimed at the AI/);
+    expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
+  });
+
   it('says how many CV lines could not be cited, never which, and nothing when none (AIV-P1-156)', () => {
     show(ready(scored, null, { uncitedLinkCount: 1 }));
     expect(

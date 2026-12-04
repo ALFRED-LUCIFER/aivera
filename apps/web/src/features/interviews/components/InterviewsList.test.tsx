@@ -145,7 +145,7 @@ describe('Row action by status', () => {
 
   it('Scenario: the Interviews list shows "Guide ready" once the guide is stored (AIV-P2-003)', () => {
     show(ready({ rows: [daniel, { ...karim, guide: 'ready' }, anjali] }));
-    const link = screen.getByRole('link', { name: 'Open the interview guide for Karim Nasser' });
+    const link = screen.getByRole('link', { name: 'Guide ready: open the interview guide for Karim Nasser' });
     expect(link.textContent).toBe('Guide ready');
     expect(link.getAttribute('href')).toBe('/app/interviews/i2');
   });
@@ -209,6 +209,32 @@ describe('Row action by status', () => {
     show(ready({ rows: [unscheduled, karim], schedule }));
     expect(cellsOf('Omar Al Suwaidi').at(-1)).toBe('ScheduleStart interview');
     expect(cellsOf('Karim Nasser').at(-1)).toBe('Start interview');
+  });
+
+  // AIV-P1-220, WCAG 2.5.3 Label in Name: voice control reaches a control by the words it shows.
+  // SAFETY: mutation check: restored "Open the interview guide for {name}" -> this test failed on "Guide ready"
+  it('every action\'s accessible name starts with its visible text, a ready guide beside "Start interview" included', () => {
+    const schedule = { onOpen: vi.fn(), done: false, row: null } as unknown as NonNullable<
+      Extract<InterviewsListView, { status: 'ready' }>['schedule']
+    >;
+    const meetingLink = { onOpen: vi.fn(), done: null, row: null } as unknown as NonNullable<
+      Extract<InterviewsListView, { status: 'ready' }>['meetingLink']
+    >;
+    const unscheduled = row({ id: 'i7', candidate: 'Omar Al Suwaidi', scheduledAt: null, status: 'to_schedule' });
+    const linked = { ...karim, guide: 'ready' as const, meetingUrl: 'https://meet.credalent.example/k' };
+    show(ready({ rows: [daniel, linked, unscheduled, anjali], schedule, meetingLink }));
+    const seen = new Set<string>();
+    for (const tr of screen.getAllByRole('row').slice(1)) {
+      const action = within(tr).getAllByRole('cell').at(-1) as HTMLElement;
+      for (const control of [...within(action).queryAllByRole('button'), ...within(action).queryAllByRole('link')]) {
+        const visible = control.textContent ?? '';
+        seen.add(visible);
+        expect((control.getAttribute('aria-label') ?? visible).startsWith(visible), visible).toBe(true);
+      }
+    }
+    expect([...seen]).toEqual(
+      expect.arrayContaining(['Start interview', 'Schedule', 'Guide ready', 'Add meeting link', 'Change meeting link']),
+    );
   });
 
   it('every status badge has an icon beside its word, never colour alone', () => {

@@ -3,6 +3,7 @@ import { createAudit } from '@credalent/audit/composition';
 import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates/composition';
 import { withWorkspace } from '@credalent/db';
 import { createDb } from '@credalent/db/client';
+import { createDecisions } from '@credalent/decisions/composition';
 import { createEvidence } from '@credalent/evidence/composition';
 import { createCandidateJobResolver, createIntake } from '@credalent/intake/composition';
 import type { Competency } from '@credalent/jobs';
@@ -57,6 +58,7 @@ test.beforeAll(async () => {
     const intake = createIntake(workspaces, createCandidates(workspaces), jobs, displayNamesInWorkspace, audit);
     const evidence = createEvidence(workspaces, audit, undefined, applied);
     const assessment = createAssessment(workspaces, audit, jobs, undefined, applied);
+    const decisions = createDecisions(workspaces, jobs, assessment, audit);
     await workspaces.withWorkspace({ userId: made.creatorUserId }, workspaceId, async (ctx) => {
       const job = await jobs.createJob(ctx, {
         title: 'Senior AI Engineer',
@@ -118,6 +120,13 @@ test.beforeAll(async () => {
         jobId: job.id,
         rubric: { versionId: rubric.id, competencies: rubric.competencies },
         evidence: await evidence.listEvidenceForCandidate(ctx, personId, job.id),
+      });
+      // A ready shortlist of one: "Decide the shortlist" waits on the recruiter.
+      await decisions.createPack(ctx, {
+        reason: 'Shortlist for the hiring decision',
+        jobId: job.id,
+        name: 'Shortlist',
+        members: [{ candidateId: personId }],
       });
       const draft = await evidence.createDraftRequest(ctx, { candidateId: personId, jobId: job.id });
       requestId = draft.id;
@@ -224,6 +233,20 @@ test('Scenario: Stepping in opens the request and sends nothing (keyboard)', asy
       .filter({ hasText: 'An evidence request to this candidate is already on its way for this job.' }),
   ).toBeVisible({ timeout: 30_000 });
   expect(await omarsRequest()).toEqual({ status: 'quiet', emails: 0 });
+});
+
+test('Scenario: Open the pack from the desk (keyboard)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openDesk(page, 'light');
+  await expect(card(page, 'Waiting on you')).toContainText(
+    'Decide the shortlistSenior AI Engineer. Pack ready, 1 candidate.',
+  );
+  const open = page.getByRole('link', { name: 'Open pack: Senior AI Engineer' });
+  for (let i = 0; i < 80 && !(await open.evaluate((el) => el === document.activeElement)); i++)
+    await page.keyboard.press('Tab');
+  await expect(open).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/app/jobs/${aiJob}/packs/[0-9a-f-]+$`));
 });
 
 test('Scenario: Header actions go to the right place', async ({ page }) => {

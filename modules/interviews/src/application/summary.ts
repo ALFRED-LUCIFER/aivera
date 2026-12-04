@@ -346,10 +346,13 @@ export type AnalysisPorts = Pick<
    * `interviews.mapSummary` through `@credalent/ai`, which replaces the identifiers, wraps the summary as an untrusted
    * source, charges the budget and checks every excerpt is the summary's own words. `budget_exceeded` when the
    * workspace's daily budget is spent (no request made); `failed` when the answer was rejected twice or the model is
-   * unavailable; `refused` when the content filter refused the summary (AIV-P1-136).
+   * unavailable; `refused` when the content filter refused the summary (AIV-P1-136). The answer holds no finding
+   * resting on hearsay that names no work (AIV-P1-153): that competency stays a gap.
    */
   mapSummary(input: {
     workspaceId: string;
+    /** For the log line counting dropped findings: an opaque id, never the text. */
+    summaryId: string;
     competencies: { id: string; name: string; meaning: string }[];
     text: string;
     /** A stored transcript's numbered lines (`renderTranscript`), not a pasted text (AIV-P2-101). */
@@ -399,6 +402,7 @@ export async function analyseSummary(ports: AnalysisPorts, tx: Tx, workspaceId: 
   const others = await Promise.all([interview.interviewerUserId, summary.authorUserId].map(ports.memberName));
   const result = await ports.mapSummary({
     workspaceId,
+    summaryId,
     competencies: labelled.map(({ real: _id, ...listed }) => listed),
     text,
     transcript: rendered !== null,
