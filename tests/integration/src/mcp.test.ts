@@ -15,7 +15,7 @@ import { createWorkspaces } from '@credalent/workspaces/composition';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-// AIV-P1-226: the chain the MCP guard (apps/web/src/server/mcp.ts) runs for every tool call, against real PostgreSQL as
+// AIV-P1-226: a copy of the chain the MCP guard (apps/web/src/server/mcp.ts) runs for every tool call, against real PostgreSQL as
 // the non-owner aivera_app role: the bearer token names the user, the user's active workspace is read server-side, the
 // call runs in that workspace's scoped transaction and is authorised there. Synthetic cast only (personas.md).
 
@@ -25,7 +25,7 @@ const RESOURCE = 'https://app.credalent.example/api/mcp';
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
 const CLIENT = 'https://claude.ai/oauth/client-metadata.json';
 const VERIFIER = 'v'.repeat(43);
-const ALEX = '0190d4a2-0000-7000-8000-00000000a1e1'; // admin of Demo Hiring Co
+const ALEX = '0190d4a2-0000-7000-8000-00000000a1e1'; // admin of Demo
 const NOW = new Date('2026-12-04T09:00:00Z');
 
 let container: StartedPostgreSqlContainer;
@@ -96,7 +96,7 @@ beforeAll(async () => {
   const workspace = async (name: string, creatorUserId: string) =>
     (await workspaces.createWorkspace({ name, company: name, hiringFocus: 'AI', synthetic: true, creatorUserId })).id;
   meridian = await workspace('Meridian Talent', ayesha.id);
-  demo = await workspace('Demo Hiring Co', ALEX);
+  demo = await workspace('Demo', ALEX);
   const job = (workspaceId: string, userId: string, title: string) =>
     workspaces.withWorkspace({ userId }, workspaceId, (ctx) =>
       jobs.createJob(ctx, {

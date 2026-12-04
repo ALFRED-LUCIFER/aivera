@@ -68,7 +68,8 @@ function calls(node: ts.Node, names: Set<string>): boolean {
 }
 
 /**
- * The policy guards, this file's top-level bindings that hold `workspaceAction(...)` (the only wrapper that authorises),
+ * The policy guards, this file's top-level bindings that hold a wrapper that authorises (`workspaceAction`, `mcpTool`,
+ * `mcpEndpoint`),
  * and its top-level functions that call either, until no more are found.
  */
 function guardsOf(file: ts.SourceFile): Set<string> {

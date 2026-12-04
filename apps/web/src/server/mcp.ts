@@ -42,7 +42,6 @@ class Tool {
     return this.#call(caller, args);
   }
 }
-export type McpTool = Tool;
 
 // 60 tool calls a minute per user; windowLimiter's shortcut applies: per replica, so N replicas allow N times as many.
 const allowCall = windowLimiter(60, 60_000);
@@ -56,8 +55,11 @@ const refusal = async (key: 'access.forbidden' | 'mcp.rateLimited' | 'mcp.failed
  * Declares an MCP tool with its policy, as `workspaceAction` declares a server action: validate the input, open the
  * caller's active workspace, `authorize(action, resource)`, run `handler`, and return only what `output` names. A
  * refusal is the tool error "You do not have access to this. Ask your workspace admin." with no record detail. For a
- * job-scoped tool `resource` loads the job of the stored record through `ctx.tx`, never from the input.
+ * job-scoped tool `resource` loads the job of the stored record through `ctx.tx`, never from the input. A tool answers
+ * within 10 s (Claude's limit): longer work is started and returns its status.
  */
+// shortcut: no `connector.tool_called` audit yet (ADR-021 point 5); the first tool that writes or returns candidate data
+// (AIV-P1-233, #895) adds it here, as the last statement before commit, with its migration and audit-last test.
 export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
   action: Action,
   handler: (ctx: WorkspaceContext, input: z.output<I>) => Promise<z.input<O>>,
@@ -68,7 +70,7 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
     annotations: ToolAnnotations;
     resource?: (ctx: WorkspaceContext, input: z.output<I>) => Promise<JobResource>;
   },
-): McpTool {
+): Tool {
   const { name, input, output, annotations, resource } = options;
   // Tool name, client, outcome and the workspace id only on the span (its duration is the latency); never the arguments
   // or the result (AGENTS.md 1.2).
@@ -81,6 +83,8 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
           outcome = 'rate_limited';
           return await refusal('mcp.rateLimited');
         }
+        // The SDK has parsed `args` with this schema already (invalid input never reaches here, so it is neither counted
+        // nor traced); parsed again so the handler gets typed input. Input schemas therefore carry no transforms.
         const parsed = input.parse(args);
         // shortcut: no active workspace is refused until AIV-P1-245 (#907) asks the user which workspace to use
         const workspaceId = await getWorkspaces().activeWorkspace(caller.userId);
@@ -112,7 +116,7 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
  * The MCP endpoint over Streamable HTTP, stateless (any replica answers): a missing, expired, revoked or other-audience
  * bearer token is 401 with the resource's metadata URL (RFC 9728), which starts the host's OAuth flow.
  */
-export function mcpEndpoint(tools: readonly McpTool[]): (request: Request) => Promise<Response> {
+export function mcpEndpoint(tools: readonly Tool[]): (request: Request) => Promise<Response> {
   return async (request) => {
     const server = oauthServer();
     // shortcut: reachable in local and test builds only, until a workspace admin can turn the connector on (AIV-P1-227)
@@ -121,14 +125,15 @@ export function mcpEndpoint(tools: readonly McpTool[]): (request: Request) => Pr
     const token = /^Bearer ([\w.~+/-]+=*)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
     // SAFETY: the token must have been issued for this resource (its audience); findAccessToken refuses any other.
     const grant = token ? await getOAuth().findAccessToken(token, server.resource) : null;
-    if (!grant)
+    if (!grant) {
+      const metadata = `resource_metadata="${server.issuer}/.well-known/oauth-protected-resource/api/mcp"`;
+      // RFC 6750 3.1: a presented token that is refused says so, so the client signs in again rather than retrying it.
+      const challenge = token ? `Bearer error="invalid_token", ${metadata}` : `Bearer ${metadata}`;
       return new Response(null, {
         status: 401,
-        headers: {
-          'WWW-Authenticate': `Bearer resource_metadata="${server.issuer}/.well-known/oauth-protected-resource/api/mcp"`,
-          'Cache-Control': 'no-store',
-        },
+        headers: { 'WWW-Authenticate': challenge, 'Cache-Control': 'no-store' },
       });
+    }
     const caller: Caller = { userId: grant.userId, client: clientOf(grant.clientId) };
     const t = await getTranslations(defaultLocale, defaultTimeZone);
     const mcp = new McpServer({ name: 'credalent', version: env().COMMIT_SHA });

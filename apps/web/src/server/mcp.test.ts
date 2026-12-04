@@ -118,16 +118,15 @@ beforeEach(() => {
 });
 
 describe('Scenario: A call without a token starts the OAuth flow', () => {
+  const metadata = `resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/api/mcp"`;
   it.each([
-    ['no Authorization header', {}],
-    ['a token nobody issued', { authorization: 'Bearer not-a-token' }],
-    ['another scheme', { authorization: 'Basic dXNlcjpwYXNz' }],
-  ])('%s: 401 with the resource metadata URL', async (_case, headers) => {
+    ['no Authorization header', {}, `Bearer ${metadata}`],
+    ['another scheme', { authorization: 'Basic dXNlcjpwYXNz' }, `Bearer ${metadata}`],
+    ['a token nobody issued', { authorization: 'Bearer not-a-token' }, `Bearer error="invalid_token", ${metadata}`],
+  ])('%s: 401 with the resource metadata URL', async (_case, headers, challenge) => {
     const response = await POST(rpc('initialize', initialize, headers));
     expect(response.status).toBe(401);
-    expect(response.headers.get('www-authenticate')).toBe(
-      `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/api/mcp"`,
-    );
+    expect(response.headers.get('www-authenticate')).toBe(challenge);
   });
 
   it('is not served outside local and test builds until a workspace admin can turn it on (AIV-P1-227)', async () => {
@@ -231,9 +230,9 @@ describe('Scenario: Role and job scoping are the same as in the app', () => {
 describe('Scenario: The rate limit applies per user', () => {
   // SAFETY: mutation check: removed the allowCall check from mcpTool -> this test failed (the 61st answered)
   it('the 61st call within a minute is refused; another user is not', async () => {
-    member('t-rate', 'user-rate', MERIDIAN, 'recruiter', 'Rana Recruiter');
-    for (let i = 0; i < 60; i += 1) expect((await callTool(POST, 't-rate', 'whoami')).isError).toBeUndefined();
-    expect(await callTool(POST, 't-rate', 'whoami')).toEqual({
+    member('t-noor', 'user-noor', DEMO, 'interviewer', 'Noor Panel');
+    for (let i = 0; i < 60; i += 1) expect((await callTool(POST, 't-noor', 'whoami')).isError).toBeUndefined();
+    expect(await callTool(POST, 't-noor', 'whoami')).toEqual({
       isError: true,
       content: [{ type: 'text', text: 'Too many requests. Try again in a minute.' }],
     });
