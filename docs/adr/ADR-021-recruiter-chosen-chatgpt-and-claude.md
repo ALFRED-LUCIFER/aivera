@@ -55,7 +55,7 @@ Recruiters want to work in Credalent from inside ChatGPT and Claude: create a jo
 
 8. **Supported plans:** ChatGPT Business, Enterprise and Edu (full, web only); ChatGPT Pro read-only; Claude Free, Pro, Max, Team and Enterprise.
 
-9. **Credalent runs its own OAuth 2.1 authorization server** for MCP clients (AIV-P1-224). It federates sign-in to Entra External ID through the recruiter's existing Credalent session, sets the token's audience from `resource`, sends `iss`, and requires PKCE `S256`. Access tokens carry no email, name or workspace. Its keys live in Key Vault (AIV-P1-250).
+9. **Credalent runs its own OAuth 2.1 authorization server** for MCP clients (AIV-P1-224). It federates sign-in to Entra External ID through the recruiter's existing Credalent session, sets the token's audience from `resource`, sends `iss`, and requires PKCE `S256`. Access tokens are opaque random values stored only as hashes: they carry no email, name or workspace, need no signing key, and a revocation takes effect at once (AIV-P1-224). Its issuer, resource and redirect allowlist are environment settings (AIV-P1-250).
 
 ## Consequences
 
@@ -64,6 +64,6 @@ Recruiters want to work in Credalent from inside ChatGPT and Claude: create a jo
 - **The display name (point 1a), if allowed, is personal data in a third party's systems.** The candidate disclosure (point 6) and the sub-processor listing (point 7) cover it. If the owner chooses initials, recruiters work from opaque ids and deep links instead.
 - **The hosts keep their own copy.** Credalent cannot delete what a recruiter's chat already holds. A candidate's deletion request (AGENTS.md 1.9) removes the data from Credalent; the privacy policy says that copies in a recruiter's assistant follow that vendor's retention.
 - **Pilot customers in the UAE may refuse it.** The connector stays off for them; nothing in the app depends on it.
-- **More to run:** an authorization server, signing keys, a redirect allowlist and two host directory listings (AIV-P1-224, AIV-P1-225, AIV-P1-250, AIV-P1-242).
+- **More to run:** an authorization server, its settings and redirect allowlist, and two host directory listings (AIV-P1-224, AIV-P1-225, AIV-P1-250, AIV-P1-242).
 - **A model can confirm alone where a host prompt is the only check** (point 3): after "always allow", a job draft or an interview time is saved without the person seeing that call. The owner accepted that risk for those two writes; anything that contacts or moves a candidate needs a person's click (point 3c).
 - **Synthetic data only** (AGENTS.md 1.1) in the connector's tests, the dev trial and the directory demo workspace (AIV-P1-240, AIV-P1-241).
