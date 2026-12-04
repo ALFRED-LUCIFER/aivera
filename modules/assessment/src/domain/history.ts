@@ -74,8 +74,10 @@ export function scoreHistory(resultIds: ReadonlySet<string>, entries: readonly S
     if (typeof interviewId !== 'string') {
       const cause = CAUSES.find((c) => c === after['cause']) ?? null;
       const same = before !== null && seen(before) === seen(after);
+      // Same actor too: the Audit trail names who made each line ("by you", "by Credalent").
       if (same && unchanged && unchanged.cause === cause && unchanged.actorId === actorId) {
-        Object.assign(unchanged, { at, from, to, count: unchanged.count + 1 });
+        unchanged.at = at;
+        unchanged.count++;
         continue;
       }
       const step: Extract<HistoryStep, { kind: 'assessed' }> = {
