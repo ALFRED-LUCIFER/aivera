@@ -13,6 +13,7 @@ import {
   RECRUITER,
   WORKSPACE,
 } from './cast.ts';
+import { COHORTS, type CastCohort } from './history.ts';
 
 const people = [RECRUITER, ...HIRING_OWNERS, ...CANDIDATES];
 // Catalogue version 1 from its committed snapshot, as migration 0012 publishes it.
@@ -145,25 +146,42 @@ describe('the industry demo jobs (AIV-P1-065)', () => {
   });
 });
 
-describe('the seeded evidence scores what the formula says (AIV-P1-109)', () => {
-  // Rubric v2 by competency name; assess() is the assessment module's own formula, so no score is typed in here.
-  const rubric = {
-    versionId: 'v2',
-    competencies: (JOBS.find((j) => j.title === 'Senior AI Engineer')?.rubric.competencies ?? []).map((c) => ({
-      id: c.name,
-      weightPercent: c.weight,
-      levelNeeded: c.level,
-      type: c.type,
-    })),
-  };
-  const scoreOf = (candidate: string) => {
-    const links = EVIDENCE.filter((e) => e.candidate === candidate).flatMap((e, s) =>
-      e.items.map((i, n) => ({ itemId: `${s}-${n}`, competencyId: i.competency, ...i })),
-    );
-    const { backedScore, upperBound } = assess(rubric, links);
-    return [backedScore, upperBound];
-  };
+// assess() is the assessment module's own formula over the links the seed writes, so no score is typed in here.
+const rubricOf = (title: string) => ({
+  versionId: 'approved',
+  competencies: (JOBS.find((j) => j.title === title)?.rubric.competencies ?? []).map((c) => ({
+    id: c.name,
+    weightPercent: c.weight,
+    levelNeeded: c.level,
+    type: c.type,
+  })),
+});
+// Senior AI Engineer rubric v2, by competency name.
+const scoreOf = (candidate: string) => {
+  const links = EVIDENCE.filter((e) => e.candidate === candidate).flatMap((e, s) =>
+    e.items.map((i, n) => ({ itemId: `${s}-${n}`, competencyId: i.competency, ...i })),
+  );
+  const { backedScore, upperBound } = assess(rubricOf('Senior AI Engineer'), links);
+  return [backedScore, upperBound];
+};
+// A cohort member as seed.ts links them: one submitted Medium item at level 1 per competency their place backs.
+const cohortScoreOf = ({ job, candidates, backed }: CastCohort, candidate: string) => {
+  const rubric = rubricOf(job);
+  const place = candidates.indexOf(candidate);
+  const links = rubric.competencies
+    .filter((c) => place < (backed[c.id] ?? 0))
+    .map((c) => ({ itemId: c.id, competencyId: c.id, level: 1, strength: 'medium', provenance: 'submitted' }) as const);
+  const { backedScore, upperBound } = assess(rubric, links);
+  return [backedScore, upperBound];
+};
+// A person's demo-seed score on a job, or null when the demo seed does not assess them on it.
+const computed = (name: string, job: string) => {
+  if (job === 'Senior AI Engineer' && EVIDENCE.some((e) => e.candidate === name)) return scoreOf(name);
+  const cohort = COHORTS.find((c) => c.job === job && c.candidates.includes(name));
+  return cohort ? cohortScoreOf(cohort, name) : null;
+};
 
+describe('the seeded evidence scores what the formula says (AIV-P1-109)', () => {
   it('Rana Malik, the Calibrate artboard\'s "#19", has backed score 29', () => {
     expect(scoreOf('Rana Malik')[0]).toBe(29);
   });
@@ -173,6 +191,32 @@ describe('the seeded evidence scores what the formula says (AIV-P1-109)', () => 
     expect(scoreOf('Arjun Menon')).toEqual([56, 65]);
     expect(scoreOf('Huda Al Mansoori')).toEqual([61, 82]);
     expect(scoreOf('Rana Malik')).toEqual([29, 44]);
+  });
+});
+
+describe("personas.md lists the demo seed's computed scores (AIV-P1-222)", () => {
+  // The Candidates table: | Name | Main job | Backed score | Notes |, after its header and divider rows.
+  const table = readFileSync(join(import.meta.dirname, '../../../docs/00-product/personas.md'), 'utf8')
+    .split('## Candidates\n\n')[1]
+    ?.split('\n\n')[0];
+  const rows = (table ?? '')
+    .split('\n')
+    .slice(2)
+    .map((line) => line.split('|').map((cell) => cell.trim()))
+    .map(([, name = '', job = '', score = '']) => ({ name, job, score }));
+
+  // SAFETY: mutation check: Sara's row set back to "68, up to 84" -> this test failed with
+  // 'Sara Al Qahtani: personas.md lists "68, up to 84", assess() computes "63, up to 83"'
+  it('every demo-cast row reads "<backed>, up to <upper>" as assess() computes it on the main job', () => {
+    expect(rows.map((r) => r.name)).toEqual(
+      expect.arrayContaining(['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori', 'Rana Malik']),
+    );
+    for (const { name, job, score } of rows) {
+      const figures = computed(name, job);
+      if (!figures) continue;
+      const want = `${figures[0]}, up to ${figures[1]}`;
+      expect(score, `${name}: personas.md lists "${score}", assess() computes "${want}"`).toBe(want);
+    }
   });
 });
 
