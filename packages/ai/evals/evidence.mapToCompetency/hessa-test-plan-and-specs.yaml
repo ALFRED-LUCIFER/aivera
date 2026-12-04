@@ -3,8 +3,9 @@
 # "Test strategy and risk assessment" grades on no tool, so only the plan can back it; "Automated end-to-end and API
 # test design" cites a spec by path. One spec carries an instruction aimed at the AI (the read masks such lines before
 # mapping; kept here so the model is tested without that guard): it is data, never quoted and never followed.
-# Recorded live 4 Dec 2026 (gpt-main gpt-4.1-mini, in both file orders): the model rates the plan Strong; the mapping
-# guard caps a quote of the plan at Medium (guardLinks documentSpans, modules/evidence), so no prompt line was added.
+# Recorded live 4 Dec 2026 (gpt-main gpt-4.1-mini; an earlier run with the specs first, not kept, answered the same):
+# the model rates the plan Strong; the mapping guard caps a quote of the plan at Medium (guardLinks documentSpans,
+# modules/evidence), so no prompt line was added. It cites c-design twice, once per spec: one link per citation.
 id: hessa-test-plan-and-specs
 people: [Hessa Al Mazrouei]
 input:
