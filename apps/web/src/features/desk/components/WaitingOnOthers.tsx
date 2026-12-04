@@ -74,6 +74,7 @@ export function WaitingOnOthers({ state }: { state: DeskState }) {
                     context={t('evidenceContext', { job: item.job, reminders: item.reminders })}
                     age={item.age}
                     action={{
+                      // `request=open` is read by the profile page only to focus "Request evidence"; it opens nothing.
                       href: `${profileHref(item.candidateId, item.jobId)}&request=open`,
                       label: t('stepIn'),
                       name: t('stepInLabel', { job: item.job }),

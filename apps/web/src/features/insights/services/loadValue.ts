@@ -114,7 +114,8 @@ export async function loadValue(now: Date): Promise<ValueDashboard | null> {
     ),
   );
   const coverage = metrics.status === 'ready' ? metrics.coverageByJob : {};
-  const jobs = open.map((job) =>
+  // Newest job first, so a job added later shows on the overview (the desk lists oldest first).
+  const jobs = open.toReversed().map((job) =>
     toJobRow(
       { ...job, coveragePercent: coverage[job.id] ?? job.coveragePercent },
       assessed[job.id] ?? 0,

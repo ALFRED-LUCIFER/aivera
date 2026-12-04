@@ -8,6 +8,8 @@ import type { DecisionItem } from '../domain/value.ts';
 // - a scorecard row names an applicant not yet named from a CV "An applicant", and leaves out the time when the
 //   interview has none (the pilot records results without scheduling);
 // - a scheduled time reads as a date and time ("Interview 17 Nov 14:00"), not "today at 14:00", in the viewer's time zone;
+// - the seeded demo also lists "Approve the rubric" for each open industry job still drafting (6 rubric rows with the
+//   designer's), where the artboard shows one: the list is every open decision, not three examples;
 // - with nothing waiting it says so, which the artboard does not draw.
 
 const linkClass = 'self-start font-medium underline-offset-2 hover:underline';
