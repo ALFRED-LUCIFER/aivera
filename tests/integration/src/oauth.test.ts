@@ -8,6 +8,7 @@ import { createAudit } from '@credalent/audit/composition';
 import { createDb, withWorkspace, type Db } from '@credalent/db';
 import { HOST_REDIRECTS, OAuthError, type AuthorizeRequest, type OAuthContract } from '@credalent/identity';
 import { createIdentity, createOAuth } from '@credalent/identity/composition';
+import type { WorkspaceContext } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -58,6 +59,9 @@ const exchange = (
 const refresh = (refreshToken: string, clientId = CLIENT) =>
   oauth.refresh({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId });
 const connect = async (forUser = userId) => exchange(await oauth.issueCode(forUser, request));
+/** A connection through another host's callback (AIV-P1-228: Claude by default, or ChatGPT). */
+const connectWith = async (forUser: string, redirect = REDIRECT) =>
+  exchange(await oauth.issueCode(forUser, { ...request, redirect_uri: redirect }), { redirect_uri: redirect });
 const signedIn = (subject: string) =>
   createIdentity(app, { trustedIssuer: 'https://tenant.credalent.example' }).upsertUserFromIdToken({
     issuer: 'https://tenant.credalent.example',
@@ -101,7 +105,11 @@ describe('the authorization code grant on PostgreSQL', () => {
     const code = await oauth.issueCode(userId, request);
     const { accessToken, expiresIn } = await exchange(code);
     expect(expiresIn).toBe(600);
-    expect(await oauth.findAccessToken(accessToken, RESOURCE)).toEqual({ userId, clientId: CLIENT });
+    expect(await oauth.findAccessToken(accessToken, RESOURCE)).toMatchObject({
+      userId,
+      clientId: CLIENT,
+      workspaceChosen: false,
+    });
     // SAFETY: mutation check: dropped `grant.resource !== resource` in findAccessToken -> this test failed
     expect(await oauth.findAccessToken(accessToken, 'https://app.credalent.example/api/other')).toBeNull();
     // SAFETY: mutation check: newSecret in createOAuth prefixed an email -> this test failed (no email or id in the token)
@@ -156,7 +164,11 @@ describe('refresh tokens on PostgreSQL (AIV-P1-225)', () => {
     const second = await refresh(first.refreshToken);
     expect(second.expiresIn).toBe(600);
     expect(second.refreshToken).not.toBe(first.refreshToken);
-    expect(await oauth.findAccessToken(second.accessToken, RESOURCE)).toEqual({ userId, clientId: CLIENT });
+    expect(await oauth.findAccessToken(second.accessToken, RESOURCE)).toMatchObject({
+      userId,
+      clientId: CLIENT,
+      workspaceChosen: false,
+    });
     expect(await oauth.findAccessToken(first.accessToken, RESOURCE)).toBeNull();
     const stored = JSON.stringify(await admin.execute(sql`select * from identity.oauth_refresh_token`));
     for (const token of [first.refreshToken, second.refreshToken]) expect(stored).not.toContain(token);
@@ -270,7 +282,11 @@ describe("a member's grants on PostgreSQL (AIV-P1-225)", () => {
       expect(await oauth.findAccessToken(grant.accessToken, RESOURCE)).toBeNull();
       expect(await refusal(refresh(grant.refreshToken))).toBe('invalid_grant');
     }
-    expect(await oauth.findAccessToken(ayesha.accessToken, RESOURCE)).toEqual({ userId, clientId: CLIENT });
+    expect(await oauth.findAccessToken(ayesha.accessToken, RESOURCE)).toMatchObject({
+      userId,
+      clientId: CLIENT,
+      workspaceChosen: false,
+    });
     const entries = await audit.listFor(workspaceId, { type: 'member', id: rami.id });
     expect(entries.map((e) => [e.action, e.note])).toEqual([
       ['connector.grant_revoked', 'membership_ended'],
@@ -284,8 +300,110 @@ describe("a member's grants on PostgreSQL (AIV-P1-225)", () => {
     const outsider = await signedIn('hassan');
     const grant = await connect(outsider.id);
     await expect(remove(outsider.id)).rejects.toThrow();
-    expect(await oauth.findAccessToken(grant.accessToken, RESOURCE)).toEqual({ userId: outsider.id, clientId: CLIENT });
+    expect(await oauth.findAccessToken(grant.accessToken, RESOURCE)).toMatchObject({
+      userId: outsider.id,
+      clientId: CLIENT,
+    });
     expect(await audit.listFor(workspaceId, { type: 'member', id: outsider.id })).toEqual([]);
+  });
+});
+
+describe("a member's connected apps on PostgreSQL (AIV-P1-228)", () => {
+  const CHATGPT = 'https://chatgpt.com/connector_platform_oauth_redirect';
+  let audit: ReturnType<typeof createAudit>;
+  let workspaces: ReturnType<typeof createWorkspaces>;
+  let workspaceId: string;
+  let ayesha: string;
+  let zaid: string;
+  const asMember = <T>(member: string, work: (ctx: WorkspaceContext) => Promise<T>) =>
+    workspaces.withWorkspace({ userId: member }, workspaceId, work);
+  // The "Disconnect" server action's transaction (apps/web/src/features/connected-apps/services/disconnect.ts).
+  const disconnect = (member: string, grantId: string) =>
+    workspaces.withWorkspace({ userId: member }, workspaceId, async (ctx) => {
+      if (!(await oauth.revokeGrantOf(ctx.userId, grantId, ctx))) throw new Error('refused');
+      await audit.record(
+        { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+        {
+          action: 'connector.grant_revoked',
+          subject: { type: 'member', id: ctx.userId },
+          note: 'user_revoked',
+          after: { grantId },
+        },
+      );
+    });
+
+  beforeAll(async () => {
+    audit = createAudit(app);
+    workspaces = createWorkspaces(app, audit);
+    ayesha = (await signedIn('ayesha-apps')).id;
+    zaid = (await signedIn('zaid-apps')).id;
+    ({ id: workspaceId } = await workspaces.createWorkspace({
+      name: 'Meridian Talent',
+      company: 'Meridian Talent',
+      hiringFocus: 'AI and LLM engineering',
+      synthetic: true,
+      creatorUserId: ayesha,
+    }));
+    await withWorkspace(app, workspaceId, (tx) =>
+      tx.execute(
+        sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${workspaceId}, ${zaid}, 'recruiter', 'active')`,
+      ),
+    );
+  });
+
+  // SAFETY: mutation check: dropped `eq(oauthGrant.userId, userId)` from listLive -> this test failed (Zaid's grant listed)
+  it('Scenario: The list shows each connection: only her own live grants, oldest first, connected and last used', async () => {
+    const connectedClaude = clock;
+    const claude = await connectWith(ayesha);
+    clock = new Date(clock.getTime() + DAY);
+    await connectWith(ayesha, CHATGPT);
+    const revoked = await connectWith(ayesha);
+    await oauth.revokeToken(revoked.accessToken);
+    await oauth.issueCode(ayesha, request); // a code never exchanged is no connection
+    await connectWith(zaid);
+    clock = new Date(clock.getTime() + 60 * 60_000);
+    await refresh(claude.refreshToken);
+
+    const listed = await asMember(ayesha, (ctx) => oauth.listGrantsOf(ayesha, ctx));
+    expect(listed.map((g) => [HOST_REDIRECTS[g.redirectUri], g.connectedAt, g.lastUsedAt])).toEqual([
+      ['Claude', connectedClaude, clock],
+      ['ChatGPT', new Date(connectedClaude.getTime() + DAY), new Date(connectedClaude.getTime() + DAY)],
+    ]);
+    expect(await asMember(zaid, (ctx) => oauth.listGrantsOf(zaid, ctx))).toHaveLength(1);
+    // Rami Panel has never connected an assistant.
+    const rami = (await signedIn('rami-apps')).id;
+    expect(await asMember(ayesha, (ctx) => oauth.listGrantsOf(rami, ctx))).toEqual([]);
+  });
+
+  it('Scenario: Disconnect stops the assistant: its next call finds no one, its refresh is refused, and it is audited', async () => {
+    const claude = await connectWith(ayesha);
+    const [grant] = (await asMember(ayesha, (ctx) => oauth.listGrantsOf(ayesha, ctx))).slice(-1);
+    await disconnect(ayesha, grant?.id ?? '');
+    expect(await oauth.findAccessToken(claude.accessToken, RESOURCE)).toBeNull();
+    expect(await refusal(refresh(claude.refreshToken))).toBe('invalid_grant');
+    expect((await asMember(ayesha, (ctx) => oauth.listGrantsOf(ayesha, ctx))).map((g) => g.id)).not.toContain(
+      grant?.id,
+    );
+    const entries = await audit.listFor(workspaceId, { type: 'member', id: ayesha });
+    expect(entries.map((e) => [e.action, e.note, e.actor])).toEqual([
+      ['connector.grant_revoked', 'user_revoked', { type: 'user', id: ayesha }],
+    ]);
+    // A second "Disconnect" of the same grant is refused: it is no longer live.
+    await expect(disconnect(ayesha, grant?.id ?? '')).rejects.toThrow('refused');
+  });
+
+  // SAFETY: mutation check: dropped `eq(oauthGrant.userId, userId)` from revokeOwn -> this test failed (her token stopped)
+  it("Scenario: Nobody revokes another person's grant: Zaid's disconnect of Ayesha's grant id is refused, and it still works", async () => {
+    const claude = await connectWith(ayesha);
+    const [grant] = (await asMember(ayesha, (ctx) => oauth.listGrantsOf(ayesha, ctx))).slice(-1);
+    await expect(disconnect(zaid, grant?.id ?? '')).rejects.toThrow('refused');
+    expect(await oauth.findAccessToken(claude.accessToken, RESOURCE)).toMatchObject({
+      grantId: grant?.id,
+      userId: ayesha,
+      clientId: CLIENT,
+    });
+    expect(await refusal(refresh(claude.refreshToken))).toBe('issued');
+    expect(await audit.listFor(workspaceId, { type: 'member', id: zaid })).toEqual([]);
   });
 });
 

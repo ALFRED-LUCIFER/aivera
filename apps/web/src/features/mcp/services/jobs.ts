@@ -2,8 +2,7 @@ import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n
 import { ForbiddenError } from '@credalent/workspaces';
 import { getAssessment } from '@/server/assessment';
 import { getJobs } from '@/server/jobs';
-import { mcpTool } from '@/server/mcp';
-import { oauthServer } from '@/server/oauth';
+import { mcpOrigin as origin, mcpTool } from '@/server/mcp';
 import { getWorkspaces } from '@/server/workspace';
 import {
   getJobInput,
@@ -16,9 +15,6 @@ import {
 
 // MCP tools (AIV-P1-229): every export here is one tool, declared with `mcpTool` (entry-point architecture test). No
 // candidate data, so no audit entry (ADR-021 point 4).
-
-// The endpoint answers 404 without a public origin (`mcpEndpoint`), so a tool always has one.
-const origin = () => oauthServer()?.issuer ?? '';
 
 /** The jobs the member may see, as the Jobs list shows them; hiring owners and interviewers get their granted jobs. */
 export const listJobs = mcpTool(

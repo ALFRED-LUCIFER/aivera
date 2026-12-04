@@ -107,6 +107,8 @@ export const ACTIONS = [
   // is the note.
   'workspace.connector_enabled',
   'workspace.connector_disabled',
+  // AIV-P1-245: a member made another of their workspaces the active one; where from (`via`: app or connector), no name.
+  'workspace.switched',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

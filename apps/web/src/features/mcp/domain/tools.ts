@@ -3,9 +3,11 @@ import { JOB_STAGES, type DeskJob, type Job, type Rubric, type RubricState } fro
 import type { ListedValue } from '@credalent/observability';
 import type { MyWorkspace } from '@credalent/workspaces';
 import { z } from 'zod';
+import { noWorkspaceText } from './firstRun';
 
 // The MCP tools' schemas (AIV-P1-226, ADR-021). An output schema strips every field it does not name, so a tool result
-// carries only what ADR-021 point 1 allows to leave UAE North.
+// carries only what ADR-021 point 1 allows to leave UAE North. Input schemas are strict: an argument a tool does not
+// name, a `workspaceId` above all, is refused, never ignored (AIV-P1-245); the workspace is the member's active one.
 
 /** The assistant that holds the grant, as telemetry and the audit name it. */
 export type McpClient = ListedValue<'credalent.mcp.client'>;
@@ -25,8 +27,13 @@ export function clientOf(clientId: string): McpClient {
   return Object.entries(HOSTS).find(([name]) => host === name || host.endsWith(`.${name}`))?.[1] ?? 'other';
 }
 
-export const whoamiInput = z.object({});
-export const whoamiOutput = z.object({ name: z.string().nullable(), role: z.string(), workspace: z.string() });
+export const whoamiInput = z.strictObject({});
+// Role and workspace are null while the member belongs to no workspace (AIV-P1-245).
+export const whoamiOutput = z.object({
+  name: z.string().nullable(),
+  role: z.string().nullable(),
+  workspace: z.string().nullable(),
+});
 
 // The read tools (AIV-P1-229). `summary` is the text content, what a host that shows text only shows (`mcpTool`); the
 // whole object is the structured content.
@@ -34,7 +41,7 @@ type T = Awaited<ReturnType<typeof getTranslations>>;
 const summary = z.string();
 const joined = (...parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
 
-export const listWorkspacesInput = z.object({});
+export const listWorkspacesInput = z.strictObject({});
 export const listWorkspacesOutput = z.object({
   workspaces: z.array(
     z.object({ id: z.uuid(), name: z.string(), role: z.string(), on: z.boolean(), active: z.boolean() }),
@@ -44,10 +51,12 @@ export const listWorkspacesOutput = z.object({
 
 /**
  * The member's workspaces, the active one marked; `role` is the role's word ("Workspace admin"), `on` whether a workspace
- * admin has turned ChatGPT and Claude on there (AIV-P1-227). No active workspace (`null`) marks none.
+ * admin has turned ChatGPT and Claude on there (AIV-P1-227). No active workspace (`null`) marks none; none at all says
+ * where to create one (AIV-P1-245).
  */
 export function listWorkspacesResult(
   t: T,
+  origin: string,
   activeId: string | null,
   mine: readonly Pick<MyWorkspace, 'id' | 'name' | 'role' | 'connectorEnabled'>[],
 ): z.input<typeof listWorkspacesOutput> {
@@ -58,6 +67,7 @@ export function listWorkspacesResult(
     on: w.connectorEnabled,
     active: w.id === activeId,
   }));
+  if (workspaces.length === 0) return { workspaces, summary: noWorkspaceText(t, origin) };
   return {
     workspaces,
     summary: workspaces
@@ -73,7 +83,7 @@ export function listWorkspacesResult(
   };
 }
 
-export const switchWorkspaceInput = z.object({ workspaceId: z.uuid() });
+export const switchWorkspaceInput = z.strictObject({ workspaceId: z.uuid() });
 export const switchWorkspaceOutput = z.object({ workspace: z.object({ id: z.uuid(), name: z.string() }), summary });
 
 /** The scoring guide's status: an approved version in force reads "Approved", whatever is open beside it. */
@@ -83,7 +93,7 @@ export const rubricStatus = ({ approved, latest }: RubricState) =>
 
 const jobLink = (origin: string, jobId: string) => `${origin}/app/jobs/${jobId}`;
 
-export const listJobsInput = z.object({ stage: z.enum(JOB_STAGES).optional() });
+export const listJobsInput = z.strictObject({ stage: z.enum(JOB_STAGES).optional() });
 export const listJobsOutput = z.object({
   jobs: z.array(
     z.object({
@@ -130,7 +140,7 @@ export function listJobsResult(t: T, origin: string, listed: readonly ListedJob[
   return { jobs, summary: jobs.length === 0 ? t('mcp.jobs.empty') : jobs.map(line).join('\n') };
 }
 
-export const getJobInput = z.object({ jobId: z.uuid() });
+export const getJobInput = z.strictObject({ jobId: z.uuid() });
 export const getJobOutput = z.object({
   id: z.uuid(),
   title: z.string(),

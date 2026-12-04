@@ -45,7 +45,7 @@ const competency = (name: string, weightPercent: number, levelNeeded: number) =>
 
 describe('list_workspaces', () => {
   it("names each workspace with the member's role in it, whether ChatGPT and Claude are on, the active one marked", () => {
-    const result = listWorkspacesResult(t, MERIDIAN, [
+    const result = listWorkspacesResult(t, ORIGIN, MERIDIAN, [
       { id: MERIDIAN, name: 'Meridian Talent', role: 'admin', connectorEnabled: true },
       { id: GULF, name: 'Gulf Talent Partners', role: 'recruiter', connectorEnabled: false },
     ]);
@@ -60,10 +60,20 @@ describe('list_workspaces', () => {
   });
 
   it('marks none active when the member has no active workspace', () => {
-    const result = listWorkspacesResult(t, null, [
+    const result = listWorkspacesResult(t, ORIGIN, null, [
       { id: GULF, name: 'Gulf Talent Partners', role: 'recruiter', connectorEnabled: true },
     ]);
     expect(result.workspaces.map((w) => w.active)).toEqual([false]);
+  });
+
+  // AIV-P1-245: "When Claude calls list_workspaces, Then it returns no workspaces and the same link".
+  it('none: an empty list, with the no-workspace copy and the link to create one', () => {
+    expect(listWorkspacesResult(t, ORIGIN, null, [])).toEqual({
+      workspaces: [],
+      summary:
+        'You are signed in and not in a workspace yet. Create your workspace in Credalent: https://app.credalent.example/app\n' +
+        'Joining a team instead? Ask your workspace admin to add you to their workspace.',
+    });
   });
 
   it('switch_workspace names the workspace only, by id and name', () => {
