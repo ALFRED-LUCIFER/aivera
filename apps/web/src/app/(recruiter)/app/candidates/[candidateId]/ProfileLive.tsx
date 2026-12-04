@@ -18,7 +18,7 @@ import { NotDelivered } from '@/features/evidence-requests/components/NotDeliver
 import { useEvidenceRequestController } from '@/features/evidence-requests/hooks/useEvidenceRequestController.ts';
 import type { ProfileData } from '@/features/evidence-profile/domain/profile.ts';
 import { useDuplicateController } from '@/features/evidence-profile/hooks/useDuplicateController.ts';
-import { useHashTarget } from '@/features/evidence-profile/hooks/useHashTarget.ts';
+import { clearHashTarget, useHashTarget } from '@/features/evidence-profile/hooks/useHashTarget.ts';
 import { useNameController } from '@/features/evidence-profile/hooks/useNameController.ts';
 import { scorecardHref } from '@/features/interviews/domain/interviews.ts';
 import { useStartController } from '@/features/interviews/hooks/useStartController.ts';
@@ -113,6 +113,7 @@ export function ProfileLive({
       rename={profile.canRename ? rename : undefined}
       resolve={resolve}
       target={target}
+      onTargetClosed={clearHashTarget}
       actions={{
         primary: next.primary && row ? { kind: next.primary, onOpen: () => open([row.id]) } : null,
         interview:

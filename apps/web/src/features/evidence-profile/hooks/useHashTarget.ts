@@ -25,3 +25,13 @@ export function useHashTarget(): string {
   }, [id]);
   return id;
 }
+
+/**
+ * Drops the #fragment from the address and nothing else (the path and query stay; nothing is stored), then says so, as
+ * `replaceState` fires no event. Called when the competency a link opened is closed by hand, so following the same
+ * link again changes the address and opens it again (AIV-P1-257).
+ */
+export function clearHashTarget() {
+  window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+}

@@ -12,8 +12,9 @@ export type NeedRow = {
   claimed: number;
   needed: number;
   /**
-   * Whether any work was looked at for the competency (AIV-P1-257): something backs the proven level, or a cited item
-   * is more than the candidate's word. False reads "Not inspected yet" on the profile, never "N short". Absent where
+   * Whether any work was looked at for the competency (AIV-P1-257): something backs the proven level, or an item
+   * linked to it is more than the candidate's word, whether or not the result cites it (work shown at level 0 and a
+   * contradicted item are cited nowhere). False reads "Not inspected yet" on the profile, never "N short". Absent where
    * the evidence was not read (the decision pack), which keeps today's wording.
    */
   inspected?: boolean;
@@ -30,7 +31,7 @@ const WORD_ONLY: readonly EvidenceItemView['provenance'][] = ['claim', 'awaiting
 export const needRows = (
   results: readonly CompetencyResult[],
   names: ReadonlyMap<string, string>,
-  evidence?: readonly Pick<EvidenceItemView, 'id' | 'provenance'>[],
+  evidence?: readonly Pick<EvidenceItemView, 'provenance' | 'competencies'>[],
 ): NeedRow[] =>
   results
     .toSorted((a, b) => b.weightPercent - a.weightPercent)
@@ -44,12 +45,17 @@ export const needRows = (
             proven: r.proven.level,
             claimed: r.claimedLevel,
             needed: r.levelNeeded,
-            // SAFETY: only a claim-only row is "not inspected": work that was looked at and shows level 0 stays a
-            // shortfall (AGENTS.md 1.6).
+            // SAFETY: only a row with nothing but the candidate's word is "not inspected". Work that was looked at
+            // stays a shortfall even when the result cites it nowhere: an item linked at level 0, or a contradicted
+            // one, is in neither `proven.itemIds` nor `claimItemIds` (AGENTS.md 1.6).
             ...(evidence && {
               inspected:
                 r.proven.itemIds.length > 0 ||
-                evidence.some((i) => r.claimItemIds.includes(i.id) && !WORD_ONLY.includes(i.provenance)),
+                evidence.some(
+                  (i) =>
+                    !WORD_ONLY.includes(i.provenance) &&
+                    i.competencies.some((link) => link.competencyId === r.competencyId),
+                ),
             }),
           };
     });

@@ -135,9 +135,14 @@ const uncited: EvidenceCard = {
   limits: [],
   duplicates: [],
 };
-const fold = (target?: string) => (
+const fold = (target?: string, onTargetClosed?: () => void) => (
   <IntlProvider {...intl}>
-    <EvidenceCards cards={[card('c1', 'Retrieval and evaluation'), uncited]} notes={[]} target={target} />
+    <EvidenceCards
+      cards={[card('c1', 'Retrieval and evaluation'), uncited]}
+      notes={[]}
+      target={target}
+      onTargetClosed={onTargetClosed}
+    />
   </IntlProvider>
 );
 describe('EvidenceCards: collapsed per competency', () => {
@@ -191,5 +196,22 @@ describe('EvidenceCards: collapsed per competency', () => {
     expect(item?.getAttribute('tabindex')).toBe('-1');
     fireEvent.click(screen.getByRole('button', { name: 'Hide the evidence for Retrieval and evaluation' }));
     expect(screen.queryByText(/harness measured recall/)).toBeNull();
+  });
+
+  it('closing the competency a link opened tells the page, so the same link opens it again; any other close does not', () => {
+    const closed = vi.fn();
+    const { rerender } = render(fold('evidence-i1', closed));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the evidence for Retrieval and evaluation' }));
+    expect(closed).toHaveBeenCalledTimes(1);
+    // The page dropped the fragment; the same link names it again.
+    rerender(fold('', closed));
+    rerender(fold('evidence-i1', closed));
+    expect(screen.getByText(/harness measured recall/)).toBeTruthy();
+    cleanup();
+    closed.mockClear();
+    render(fold(undefined, closed));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the evidence for Retrieval and evaluation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the evidence for Retrieval and evaluation' }));
+    expect(closed).not.toHaveBeenCalled();
   });
 });

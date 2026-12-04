@@ -48,35 +48,47 @@ describe('needRows', () => {
   });
 });
 
-// AIV-P1-257: `inspected` from the cited items. [proven item ids, claim item ids] against these items' provenance.
-const ITEMS = [
-  { id: 'cv', provenance: 'claim' },
-  { id: 'notes', provenance: 'awaiting-defence' },
-  { id: 'sample', provenance: 'submitted' },
-  { id: 'repo', provenance: 'corroborated' },
-] as const;
-const cites = (proven: string[], claims: string[]): CompetencyResult => ({
-  ...result(['Performance testing', 10, proven.length ? 1 : 0, 2, 3]),
-  proven: { level: proven.length ? 1 : 0, itemIds: proven } as CompetencyResult['proven'],
-  claimItemIds: claims,
+// AIV-P1-257: `inspected` from the evidence linked to the competency, whether or not the result cites it.
+const COMPETENCY = 'Performance testing';
+const linked = (provenance: string, level = 2, competencyId = COMPETENCY) => ({
+  provenance: provenance as 'claim',
+  competencies: [{ jobId: 'job', competencyId, level }],
 });
-const inspected = (proven: string[], claims: string[]) =>
-  needRows([cites(proven, claims)], new Map([['Performance testing', 'Performance testing']]), ITEMS)[0]?.inspected;
+/** The row of a result that cites `proven` item ids, against the candidate's `evidence`. */
+const inspected = (evidence: ReturnType<typeof linked>[], proven: string[] = []) =>
+  needRows(
+    [
+      {
+        ...result([COMPETENCY, 10, proven.length ? 1 : 0, 2, 3]),
+        proven: { level: proven.length ? 1 : 0, itemIds: proven } as CompetencyResult['proven'],
+      },
+    ],
+    new Map([[COMPETENCY, COMPETENCY]]),
+    evidence,
+  )[0]?.inspected;
 
 describe('needRows: inspected (AIV-P1-257)', () => {
   it.each([
-    ['nothing is cited', [], [], false],
-    ['only a CV claim is cited', [], ['cv'], false],
-    ["only the candidate's word awaiting an interview is cited", [], ['cv', 'notes'], false],
-    ['a checked repository backs the proven level', ['repo'], ['cv'], true],
-  ])('%s -> %s', (_, proven, claims, expected) => {
-    expect(inspected(proven, claims)).toBe(expected);
+    ['nothing is linked', [], false],
+    ['only a CV claim is linked', [linked('claim')], false],
+    ["only the candidate's word awaiting an interview is linked", [linked('claim'), linked('awaiting-defence')], false],
+    ['checked work is linked to another competency only', [linked('corroborated', 4, 'API testing')], false],
+  ])('%s -> not inspected', (_, evidence, expected) => {
+    expect(inspected(evidence)).toBe(expected);
   });
 
-  // SAFETY: mutation check: `|| evidence.some(...)` removed from `inspected` -> this test failed (a work sample that
-  // shows level 0 read "Not inspected yet")
-  it('a submitted work sample cited at level 0 is inspected: its shortfall is never softened (AGENTS.md 1.6)', () => {
-    expect(inspected([], ['cv', 'sample'])).toBe(true);
+  it('something behind the proven level is inspected, whatever the evidence list holds', () => {
+    expect(inspected([], ['repo'])).toBe(true);
+  });
+
+  // SAFETY: mutation check: `inspected` read `claimItemIds` instead of the linked evidence -> both rows failed: the
+  // assessment cites neither item (a level-0 link and a contradicted item are in neither list), so the row read "Not
+  // inspected yet" over work that was looked at
+  it.each([
+    ['a submitted Medium work sample linked at level 0, cited in neither list', linked('submitted', 0)],
+    ['an item two sources disagree on, cited in neither list', linked('contradictory')],
+  ])('%s is inspected: a real shortfall is never softened (AGENTS.md 1.6)', (_, item) => {
+    expect(inspected([linked('claim'), item])).toBe(true);
   });
 
   it('carries no `inspected` where the evidence was not read (the decision pack), and the summary is unchanged', () => {

@@ -110,6 +110,7 @@ export function EvidenceCards({
   notes,
   resolve,
   target = '',
+  onTargetClosed,
 }: {
   cards: EvidenceCard[];
   notes: SourceNoteView[];
@@ -117,6 +118,8 @@ export function EvidenceCards({
   resolve?: DuplicateView | undefined;
   /** The element id a link names (the address's #fragment): its competency is opened, so the citation is reachable. */
   target?: string | undefined;
+  /** The competency holding `target` was closed by hand: the page drops the fragment, so the same link opens it again. */
+  onTargetClosed?: (() => void) | undefined;
 }) {
   const t = useTranslations();
   // An item backing two competencies is drawn on both rows; only the first carries the id a cited phrase scrolls to.
@@ -125,17 +128,20 @@ export function EvidenceCards({
   const [followed, setFollowed] = useState('');
   // A new link target opens its competency during this render, before the page scrolls to it; pressing the name still
   // closes it afterwards.
+  const holder = cards.find(
+    (card) =>
+      competencyAnchor(card.competencyId) === target ||
+      card.items.some((i) => evidenceAnchor(i.id) === target && anchored.get(i.id) === card.competencyId),
+  )?.competencyId;
   if (target !== followed) {
     setFollowed(target);
-    const holder = cards.find(
-      (card) =>
-        competencyAnchor(card.competencyId) === target ||
-        card.items.some((i) => evidenceAnchor(i.id) === target && anchored.get(i.id) === card.competencyId),
-    );
-    if (holder) setOpen(new Set(open).add(holder.competencyId));
+    if (holder) setOpen(new Set(open).add(holder));
   }
-  const toggle = (id: string) =>
+  const toggle = (id: string) => {
+    // Closing the competency a link opened: without this the address still names it, and the same link does nothing.
+    if (open.has(id) && id === holder) onTargetClosed?.();
     setOpen((was) => new Set(was.has(id) ? [...was].filter((v) => v !== id) : [...was, id]));
+  };
   // The dialog has no trigger, so focus goes back by hand to the "Resolve" button that opened it.
   const opener = useRef<HTMLElement | null>(null);
   const onResolve =
@@ -175,7 +181,7 @@ export function EvidenceCards({
               key={card.competencyId}
               // Named by the competency alone: the heading's button says "Show the evidence for …".
               aria-label={card.name}
-              className="-mx-4 flex flex-col gap-2.5 border-t border-border px-4 py-3 last:pb-0.5"
+              className="-mx-4 flex flex-col gap-2.5 border-t border-border px-4 py-4.5 last:pb-0.5"
             >
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <h3

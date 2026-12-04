@@ -438,6 +438,22 @@ for (const theme of themes) {
     // else, and nothing was written to browser storage (AGENTS.md 1.2).
     expect(new URL(page.url()).search).toMatch(/^\?job=[0-9a-f-]{36}$/);
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual(storedBefore);
+
+    // The same link again, after closing its competency by hand: closing drops the fragment (the ranking's reason
+    // line and this phrase cite the same item), so the link opens the competency and takes focus once more.
+    await product.getByRole('button', { name: 'Hide the evidence for LLM systems in production' }).click();
+    await expect(product.locator('mark')).toHaveCount(0);
+    await expect(page).toHaveURL(/\?job=[0-9a-f-]{36}$/);
+    await why.getByRole('link', { name: /authored 412 of 460 commits/ }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#evidence-[0-9a-f-]{36}$/);
+    await expect(
+      product.getByRole('button', { name: 'Hide the evidence for LLM systems in production' }),
+    ).toHaveAttribute('aria-expanded', 'true');
+    const again = page.locator(new URL(page.url()).hash);
+    await expect(again).toBeFocused();
+    await expect(again.locator('mark')).toHaveText('cited evidence authored 412 of 460 commits');
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual(storedBefore);
   });
 
   // AIV-P1-257 "A link to a cited item opens its competency": from the ranking row's reason line, by keyboard.
