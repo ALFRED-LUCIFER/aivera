@@ -2991,7 +2991,7 @@
     "startFor": "Start interview with {name}",
     "noGuide": "No guide yet",
     "guideReady": "Guide ready",
-    "guideReadyFor": "Open the interview guide for {name}",
+    "guideReadyFor": "Guide ready: open the interview guide for {name}",
     "guideFailed": "Guide could not be generated",
     "guideFailedFor": "Guide could not be generated for {name}. Open the scorecard",
     "summary": "{count, plural, one {# interview} other {# interviews}} completed with {people, plural, one {# person} other {# people}} across {jobs, plural, one {# job} other {# jobs}} so far.",
