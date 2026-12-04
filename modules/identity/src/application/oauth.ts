@@ -25,14 +25,22 @@ export type Grant = {
 };
 
 export type AccessGrant = {
+  id: string;
   userId: string;
   clientId: string;
   resource: string;
   expiresAt: Date;
   revokedAt: Date | null;
+  workspaceChosenAt: Date | null;
 };
 
+/** Who a live access token acts for, on which grant, and whether its user has chosen a workspace on it (AIV-P1-245). */
+export type TokenHolder = { grantId: string; userId: string; clientId: string; workspaceChosen: boolean };
+
 export type Tokens = { accessToken: string; refreshToken: string; expiresIn: number };
+
+/** A live connection of a user's, for "Connected apps" (AIV-P1-228): the redirect names the host (HOST_REDIRECTS). */
+export type ConnectedGrant = { id: string; redirectUri: string; connectedAt: Date; lastUsedAt: Date };
 
 /** The store a use case sees inside one transaction. `identity` tables are global, not workspace-owned. */
 export type OAuthStore = {
@@ -54,9 +62,17 @@ export type OAuthStore = {
   lockByRefreshToken(tokenHash: string): Promise<{ grant: Grant; usedAt: Date | null } | null>;
   markRefreshTokenUsed(tokenHash: string, at: Date): Promise<void>;
   revoke(id: string, at: Date): Promise<void>;
+  /** Revokes the grant only when it is the user's and live; false for another's, a revoked, an ended or no grant. */
+  revokeOwn(id: string, userId: string, at: Date): Promise<boolean>;
+  /** The user's exchanged grants, not revoked or ended, oldest first, with the expiry of their latest access token. */
+  listLive(
+    userId: string,
+    at: Date,
+  ): Promise<{ id: string; redirectUri: string; connectedAt: Date; accessTokenExpiresAt: Date }[]>;
   /** Revokes every grant of the user not yet revoked or ended, returning their ids. */
   revokeAllOf(userId: string, at: Date): Promise<string[]>;
   findByAccessToken(tokenHash: string): Promise<AccessGrant | null>;
+  markWorkspaceChosen(id: string, at: Date): Promise<void>;
   /** The grant an access or refresh token (used or not) belongs to. */
   findGrantIdByToken(tokenHash: string): Promise<string | null>;
   /** Deletes grants whose code expired unused, or which ended, with their refresh tokens. */
@@ -194,6 +210,25 @@ export function oauthUseCases<Tx>({ inTransaction, storeFor, newId, newSecret, n
       return storeFor(within.tx).revokeAllOf(userId, now());
     },
 
+    /** The user's live grants, for "Connected apps" (AIV-P1-228), read in the caller's transaction. */
+    async listGrantsOf(userId: string, within: { tx: Tx }): Promise<ConnectedGrant[]> {
+      const rows = await storeFor(within.tx).listLive(userId, now());
+      // shortcut: "last used" is when the latest token was issued (the exchange or a refresh), so a host is seen within
+      // a token's 10 minutes; store each tool call's time if a member needs it to the minute.
+      return rows.map(({ accessTokenExpiresAt, ...row }) => ({
+        ...row,
+        lastUsedAt: after(accessTokenExpiresAt, -ACCESS_TOKEN_TTL_SECONDS),
+      }));
+    },
+
+    /**
+     * "Disconnect" (AIV-P1-228): revokes one live grant of the user's own inside the caller's transaction, for its
+     * audit entry; false, changing nothing, when it is someone else's, already revoked, ended or unknown.
+     */
+    revokeGrantOf(userId: string, grantId: string, within: { tx: Tx }): Promise<boolean> {
+      return storeFor(within.tx).revokeOwn(grantId, userId, now());
+    },
+
     /**
      * Registers a public client for redirects already checked against the allowlist (RFC 7591) and returns its id.
      * Clients unused for 30 days are deleted on the way.
@@ -215,11 +250,21 @@ export function oauthUseCases<Tx>({ inTransaction, storeFor, newId, newSecret, n
     },
 
     /** Who an access token acts for, when it is live and its audience is `resource`; otherwise null (AIV-P1-226). */
-    async findAccessToken(token: string, resource: string): Promise<{ userId: string; clientId: string } | null> {
+    async findAccessToken(token: string, resource: string): Promise<TokenHolder | null> {
       const grant = await inTransaction((store) => store.findByAccessToken(sha256(token)));
       // SAFETY: a token is only good for the resource it was issued for (its audience).
       if (!grant || grant.revokedAt || grant.expiresAt <= now() || grant.resource !== resource) return null;
-      return { userId: grant.userId, clientId: grant.clientId };
+      return {
+        grantId: grant.id,
+        userId: grant.userId,
+        clientId: grant.clientId,
+        workspaceChosen: grant.workspaceChosenAt !== null,
+      };
+    },
+
+    /** Records that the grant's user chose a workspace on it (AIV-P1-245); the grant comes from the token, never input. */
+    async markWorkspaceChosen(grantId: string): Promise<void> {
+      await inTransaction((store) => store.markWorkspaceChosen(grantId, now()));
     },
   };
 }

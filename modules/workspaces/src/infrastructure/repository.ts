@@ -1,7 +1,6 @@
 import type { AuditContract } from '@credalent/audit';
 import { DbQueryError, type Tx } from '@credalent/db/client';
 import { and, asc, count, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
-import type { ActiveWorkspaces } from '../application/context.ts';
 import type { WorkspaceStore } from '../application/workspaces.ts';
 import {
   AI_DAILY_TOKEN_BUDGET,
@@ -361,8 +360,9 @@ export function workspaceStore(tx: Tx, audit: AuditContract): WorkspaceStore {
 }
 
 /** The active-workspace pointer, by user id only (it is not workspace-owned; see the schema). */
-export function activeWorkspaceStore(tx: Tx): Pick<ActiveWorkspaces, 'set'> & {
+export function activeWorkspaceStore(tx: Tx): {
   get(userId: string): Promise<string | null>;
+  set(userId: string, workspaceId: string): Promise<void>;
 } {
   return {
     async get(userId) {

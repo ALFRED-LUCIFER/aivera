@@ -329,7 +329,7 @@ describe('Recruiter app shell', () => {
     expect(screen.getByRole('banner')).toBeTruthy();
     expect(sidebar()).toBeTruthy();
     expect(screen.getByRole('main')).toBeTruthy();
-    expect(screen.getByText('Signed in as AP')).toBeTruthy();
+    expect(screen.getByText('Your account, signed in as AP')).toBeTruthy();
   });
 
   // AIV-P1-055

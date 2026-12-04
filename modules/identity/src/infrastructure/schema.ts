@@ -53,6 +53,8 @@ export const oauthGrant = identity.table(
     accessTokenHash: text('access_token_hash').unique('oauth_grant_access_token_hash_unique'),
     accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    // When the user answered "which workspace?" on this grant (AIV-P1-245); a new grant (a reconnect) asks again.
+    workspaceChosenAt: timestamp('workspace_chosen_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
