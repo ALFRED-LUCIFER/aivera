@@ -17,7 +17,7 @@ import { expectAccessible, themes } from './gallery.ts';
 import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
 // AIV-P1-219, J3: the Decision packs page lists every pack across jobs. Its own workspace: "Round 2 shortlist: Senior
-// AI Engineer" prepared on 17 Nov 2026 and not shared, a pack shared with two clients, and a pack the hiring owner
+// AI Engineer" prepared on 17 Nov 2026 and not shared, a pack shared with two clients, and a pack the workspace admin
 // decided. The job scope of the read (a hiring owner's granted jobs, an interviewer refused, RLS) is proven on
 // PostgreSQL in tests/integration/src/decisions.test.ts; the shared-status mapping in features/decision-pack's unit tests.
 
@@ -139,7 +139,7 @@ test.beforeAll(async () => {
       decidedPack = (await decisions.createPack(ctx, { reason, jobId: job.id, name: 'Round 1 shortlist', members }))
         .packId;
     });
-    // Only the recruiter records decisions (AIV-P1-217).
+    // Only an admin or recruiter records decisions (AIV-P1-217).
     await workspaces.withWorkspace({ userId: made.creatorUserId }, made.workspaceId, (ctx) =>
       decisions.recordDecisions(ctx, {
         packId: decidedPack,
