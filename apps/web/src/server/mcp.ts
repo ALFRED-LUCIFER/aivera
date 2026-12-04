@@ -27,7 +27,7 @@ import { getWorkspaces } from './workspace';
 
 type ToolName = ListedValue<'credalent.mcp.tool'>;
 /** The token's user and grant, never ids from the chat; `workspaceChosen` once they said which workspace on it. */
-export type Caller = { userId: string; grantId: string; workspaceChosen: boolean; client: McpClient };
+type Caller = { userId: string; grantId: string; workspaceChosen: boolean; client: McpClient };
 type ToolConfig = {
   description: string;
   inputSchema: z.ZodObject;
@@ -180,10 +180,13 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
   const call = toolCall(name, input, async ({ userId, workspaceChosen }, parsed) => {
     // The workspace is the user's active one, never one from the input (input schemas are strict, AIV-P1-245).
     const workspaceId = await getWorkspaces().activeWorkspace(userId);
+    // shortcut: lists every membership on every call (one short transaction each), for the count and the active one's
+    // status; read the status from `ctx.status` and list only while not chosen if members come to hold many workspaces.
     const mine = await getWorkspaces().listMyWorkspaces(userId);
     // SAFETY: see "Scenario: A user with no workspace is sent to create one" and "Several workspaces are asked about
     // once per grant" in mcp.test.ts (AIV-P1-245).
     const why = firstRun(workspaceId, mine, workspaceChosen);
+    // `run` always has an active workspace (firstRun); `!workspaceId` only narrows the type.
     if (why !== 'run' || !workspaceId) throw new FirstRunStop(why === 'run' ? 'no_workspace' : why, workspaceId, mine);
     annotateSpan({ 'workspace.id': workspaceId });
     return getWorkspaces().withWorkspace({ userId }, workspaceId, async (ctx) => {

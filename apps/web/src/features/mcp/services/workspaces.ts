@@ -49,6 +49,7 @@ export const switchWorkspace = mcpSessionTool(
     if (!target) throw new ForbiddenError();
     // The module re-checks the membership and keeps the active workspace when it refuses.
     await getWorkspaces().switchWorkspace({ userId }, workspaceId, 'connector');
+    // Its own transaction, after the audited switch: if it fails, the chat is asked again and a retry is harmless.
     await getOAuth().markWorkspaceChosen(grantId);
     const t = await getTranslations(defaultLocale, defaultTimeZone);
     return {

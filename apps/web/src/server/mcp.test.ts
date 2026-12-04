@@ -515,7 +515,7 @@ describe('Scenario: A user with no workspace is sent to create one', () => {
     ['list_jobs', {}],
     ['get_job', { jobId: '0190d4a2-0000-7000-9000-000000001001' }],
     ['switch_workspace', { workspaceId: MERIDIAN }],
-  ])('%s returns the no-workspace copy and the link, and calls no workspace contract', async (name, args) => {
+  ])('%s returns the no-workspace copy and the link, and opens no workspace', async (name, args) => {
     const result = await callTool(POST, 't-nadia', name, args);
     expect(result).toEqual({ isError: true, content: [{ type: 'text', text: NO_WORKSPACE }] });
     expect(h.workspaces.withWorkspace).not.toHaveBeenCalled();
@@ -562,6 +562,10 @@ describe('Scenario: Several workspaces are asked about once per grant', () => {
     expect(ran).not.toHaveBeenCalled();
     expect(h.workspaces.withWorkspace).not.toHaveBeenCalled();
     expect(outcome()).toBe('choose_workspace');
+    // Scenario: Nothing personal in URLs or logs: the question names her workspaces to her, never to telemetry.
+    // SAFETY: mutation check: logged `error.mine` names in the FirstRunStop branch of toolCall -> this test failed
+    expect(recorded()).not.toContain('Meridian Talent');
+    expect(recorded()).not.toContain('Demo');
 
     const switched = await call('switch_workspace', { workspaceId: DEMO });
     expect(switched.content).toEqual([

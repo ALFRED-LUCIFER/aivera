@@ -183,7 +183,7 @@ describe("the MCP guard's chain on PostgreSQL", () => {
 const chosen = async (token: string) => (await oauth.findAccessToken(token, RESOURCE))?.workspaceChosen;
 
 describe('Feature: The first call in ChatGPT or Claude lands the recruiter in the right workspace', () => {
-  it('Scenario: Several workspaces are asked about once per grant: chosen on that grant only, a reconnect asks again', async () => {
+  it('Scenario: Several workspaces are asked about once per grant: chosen on that grant only, a reconnect asks again, the browser follows, audited', async () => {
     // Ayesha, admin of Meridian Talent, is also a recruiter in Demo.
     await withWorkspace(app, demo, (tx) =>
       tx.execute(
@@ -206,10 +206,9 @@ describe('Feature: The first call in ChatGPT or Claude lands the recruiter in th
     // Another grant of hers (another connection) and a reconnect still ask.
     expect(await chosen(other)).toBe(false);
     expect(await chosen(await tokenFor(ayeshaId))).toBe(false);
-  });
 
-  it('the switch moves workspaces.active_workspace, the pointer her browser session opens, and is audited via the connector', async () => {
-    // What the app's request context reads on her next page load (`inActiveWorkspace`).
+    // The switch moved workspaces.active_workspace, the pointer the app's request context (`inActiveWorkspace`) reads
+    // on her next page load, and is audited via the connector.
     expect(await workspaces.activeWorkspace(ayeshaId)).toBe(demo);
     expect(await asCaller(tokens.ayesha, async (ctx) => ctx.workspaceId)).toBe(demo);
     const entries = await audit.listFor(demo, { type: 'workspace', id: demo });

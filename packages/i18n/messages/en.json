@@ -539,7 +539,7 @@
       "choose": "You are in {count, number} workspaces: {workspaces}. Which one should I use?",
       "active": "{workspace} (active)",
       "waiting": "A Credalent operator reviews every new workspace before it opens.",
-      "rejected": "Credalent did not approve this workspace. Open Credalent to see why: {link}",
+      "rejected": "Your workspace was not approved. Open Credalent to see why: {link}",
       "paused": "New work is paused until Credalent reactivates the workspace."
     },
     "rubricStatus": {

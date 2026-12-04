@@ -69,7 +69,7 @@ describe('firstRunText: what the chat is told', () => {
       'A Credalent operator reviews every new workspace before it opens.',
     );
     expect(firstRunText(t, ORIGIN, 'rejected', MERIDIAN, [])).toBe(
-      'Credalent did not approve this workspace. Open Credalent to see why: https://app.credalent.example/app',
+      'Your workspace was not approved. Open Credalent to see why: https://app.credalent.example/app',
     );
   });
 });
