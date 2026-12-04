@@ -24,6 +24,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { packUseCases, type Ports } from './application/packs.ts';
 import { clientShareUseCases, shareUseCases } from './application/shares.ts';
+import { workspacePacksUseCases } from './application/workspacePacks.ts';
 import { summarisePack, type SummaryPorts } from './application/summaries.ts';
 import {
   DecisionsRecordedV1,
@@ -35,6 +36,7 @@ import {
 } from './contracts/index.ts';
 import { packStore, shareStore } from './infrastructure/repository.ts';
 import { hashToken, newToken } from './infrastructure/token.ts';
+import { listWorkspacePacks } from './infrastructure/workspacePacks.ts';
 import { inbox, outbox, packShare } from './infrastructure/schema.ts';
 
 // shortcut: the pack summaries share the `assessment` queue, which every environment already has and consumes, so the
@@ -154,6 +156,7 @@ export function createDecisions(
   };
   return {
     ...packUseCases(ports),
+    ...workspacePacksUseCases({ ...ports, listWorkspacePacks }),
     ...shareUseCases({
       ...ports,
       shareStoreFor: shareStore,
