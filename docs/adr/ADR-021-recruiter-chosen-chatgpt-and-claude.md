@@ -1,6 +1,6 @@
 # ADR-021: Recruiter-chosen use of ChatGPT and Claude through an MCP connector
 
-- **Status:** Proposed, 4 Dec 2026, on the owner's approval of the connector epic ("we need to do this anyhow … all approve", #884); accepted when the owner accepts it on #885 and answers the three questions in Decision points 1 and 3.
+- **Status:** Accepted, 4 Dec 2026, with the owner's written approval ("accept all proposals", recorded on #885). The owner took every proposal: the display name is allowed (1a), no verbatim excerpts in v1 (1b), and a confirm that contacts or moves a candidate is made by a person's click (3c).
 - **Ticket:** AIV-P1-223 (#885), epic AIV-P1-E15 (#884). Gates every ticket in the epic that returns candidate data: AIV-P1-231 to AIV-P1-239 and AIV-P1-246 to AIV-P1-248 (#893 to #901, #908 to #910).
 - **Amends:** AGENTS.md 1.2 and 1.10, for this connector only.
 
@@ -30,9 +30,9 @@ Recruiters want to work in Credalent from inside ChatGPT and Claude: create a jo
 
    **Never:** contact details (email, phone, address, links to personal profiles or repositories), raw CV text, verbatim excerpts from candidate files, interview notes, scorecard comments or transcripts, and files. The candidate's portal link never goes to the chat. CVs reach Credalent through a signed, single-use upload link to a Credalent page (AIV-P1-231), or through a host's own file path straight into Credalent's scan (AIV-P1-232); they never come back out.
 
-   The owner answers on #885:
-   - (a) **The candidate's display name.** Proposal: **allowed**, because a recruiter cannot act on "candidate 3f2a…". Alternative: initials plus an opaque id.
-   - (b) **Short verbatim excerpts behind a citation.** Proposal: **none in v1.** A citation is a reference and a deep link; the recruiter reads the source in Credalent.
+   The owner's answers (4 Dec 2026):
+   - (a) **The candidate's display name: allowed**, because a recruiter cannot act on "candidate 3f2a…".
+   - (b) **Short verbatim excerpts behind a citation: none in v1.** A citation is a reference and a deep link; the recruiter reads the source in Credalent.
 
 2. **Off by default for every workspace.** Only a workspace admin turns the connector on or off, in Settings → Integrations (AIV-P1-227), and each change is audited with the actor, time and reason. While it is off, tokens may exist but every tool refuses. A member sees their connected apps and disconnects one (AIV-P1-228).
 
@@ -40,8 +40,8 @@ Recruiters want to work in Credalent from inside ChatGPT and Claude: create a jo
    - every confirm tool is declared a write (`readOnlyHint: false`, and `destructiveHint: true` where it contacts or moves a candidate), so ChatGPT's write-action confirmation and Claude's tool-permission prompt show the person the call before it runs;
    - limit: a host may let the person stop being asked for a tool (Claude's "always allow"), and then the model alone makes the confirm call.
 
-   The owner answers on #885:
-   - (c) **How a confirm that contacts or moves a candidate is made** (send an evidence request, send an interview invitation, choose for interview). Proposal: from the Confirm button in the preview widget (MCP Apps), through a tool only the widget can call and the model cannot; if a host cannot hide a tool from the model (checked in AIV-P1-238), on a Credalent page the preview links to. Confirms that change only Credalent's own records (a job draft, an interview time) rely on the host's prompt. Alternative: the host's prompt for every confirm, with the "always allow" limit accepted by name in Consequences.
+   The owner's answer (4 Dec 2026):
+   - (c) **A confirm that contacts or moves a candidate** (send an evidence request, send an interview invitation, choose for interview) is made from the Confirm button in the preview widget (MCP Apps), through a tool only the widget can call and the model cannot; if a host cannot hide a tool from the model (checked in AIV-P1-238), on a Credalent page the preview links to. Confirms that change only Credalent's own records (a job draft, an interview time) rely on the host's prompt.
 
    No tool rejects a candidate, approves a rubric, submits a scorecard or records a hiring decision: those stay on Credalent's pages, reached by deep links (AIV-P1-237). The one tool that moves a candidate, choose for interview (AIV-P1-247), takes one candidate per call behind its confirmed preview, as the app's "Choose for interview" does. Ranking orders attention; a tool that lists candidates lists the lower-ranked ones too.
 
@@ -65,5 +65,5 @@ Recruiters want to work in Credalent from inside ChatGPT and Claude: create a jo
 - **The hosts keep their own copy.** Credalent cannot delete what a recruiter's chat already holds. A candidate's deletion request (AGENTS.md 1.9) removes the data from Credalent; the privacy policy says that copies in a recruiter's assistant follow that vendor's retention.
 - **Pilot customers in the UAE may refuse it.** The connector stays off for them; nothing in the app depends on it.
 - **More to run:** an authorization server, signing keys, a redirect allowlist and two host directory listings (AIV-P1-224, AIV-P1-225, AIV-P1-250, AIV-P1-242).
-- **A model can confirm alone where a host prompt is the only check** (point 3): after "always allow", a job draft or an interview time is saved without the person seeing that call. If the owner chooses the alternative in point 3c, the same holds for evidence requests, invitations and choosing for interview, and the owner's acceptance of this ADR accepts that risk by name.
+- **A model can confirm alone where a host prompt is the only check** (point 3): after "always allow", a job draft or an interview time is saved without the person seeing that call. The owner accepted that risk for those two writes; anything that contacts or moves a candidate needs a person's click (point 3c).
 - **Synthetic data only** (AGENTS.md 1.1) in the connector's tests, the dev trial and the directory demo workspace (AIV-P1-240, AIV-P1-241).
