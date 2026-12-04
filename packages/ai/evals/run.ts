@@ -92,7 +92,7 @@ export type TaskReport = {
 };
 
 /**
- * One case's answers over repeated live runs (AIV-P1-160): each linked competency's lowest and highest level (0 in a run
+ * One case's answers over repeated live runs (AIV-P1-160): each rubric competency's lowest and highest level (0 in a run
  * that did not link it), and the lowest and highest "up to" bound, assessment's formula (`assess`): the highest level per
  * competency, weighted, as if every link were a claim. Weights are the case's `weightPercent`, equal when it states none.
  * Ids and numbers only: no quote or CV text.
@@ -120,13 +120,13 @@ export function spreadOf(task: string, golden: GoldenCase, outputs: unknown[]): 
       highest.set(link.competencyId, Math.max(highest.get(link.competencyId) ?? 0, link.level));
     return highest;
   });
+  // No golden case states weights yet, so every case weighs its competencies equally.
   const weight = (c: (typeof rubric)[number]) => c.weightPercent ?? 100 / rubric.length;
   const bounds = levelsPerRun.map((highest) =>
     Math.round(rubric.reduce((sum, c) => sum + (weight(c) * (highest.get(c.id) ?? 0)) / 5, 0)),
   );
-  const linked = [...new Set(levelsPerRun.flatMap((highest) => [...highest.keys()]))].toSorted();
   const levels = Object.fromEntries(
-    linked.map((id) => {
+    rubric.map(({ id }) => {
       const each = levelsPerRun.map((highest) => highest.get(id) ?? 0);
       return [id, { min: Math.min(...each), max: Math.max(...each) }];
     }),
@@ -903,7 +903,6 @@ export async function runEval(
       // A run that errored gave no answer: its case spreads over the runs that did.
       const spreads = cases.flatMap((golden) => spreadOf(task, golden, outputs.get(golden.id) ?? []) ?? []);
       keep({ ...report, spreads }, run.tokens());
-      for (const spread of spreads) log(spreadLine(spread));
     }
   }
   if (judgeCases.length) {

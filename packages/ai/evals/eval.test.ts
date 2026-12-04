@@ -3074,6 +3074,18 @@ describe('Feature: the run-to-run spread of the claims-only bound (AIV-P1-160)',
     cliTimeout,
   );
 
+  it(
+    'a repeat of 0 or past 10 is a usage error: each pass spends its own token caps',
+    () => {
+      for (const n of ['0', '11']) {
+        const { status, stderr } = cli(['--live', '--repeat', n], { APP_ENV: 'local' });
+        expect(stderr).toContain('--repeat needs a whole number of runs, 1 to 10');
+        expect(status).toBe(2);
+      }
+    },
+    cliTimeout,
+  );
+
   it('three answers with levels 2, 3 and 4 on one competency spread 2 to 4, the bound from fixed weights', () => {
     const weighted = {
       ...kristine,
@@ -3108,18 +3120,19 @@ describe('Feature: the run-to-run spread of the claims-only bound (AIV-P1-160)',
       links(['c-ui-automation', 3], ['c-ci', 3], ['c-strategy', 3], ['c-mobile', 2]),
     ]);
     expect(spread?.bound).toEqual({ min: 28, max: 28 });
+    // A competency no run linked still shows, at 0.
+    expect(spread?.levels['c-api-testing']).toEqual({ min: 0, max: 0 });
     expect(spreadOf('jobs.detectDomain', kristine, [{ domain: 'qa' }])).toBeNull();
   });
 
   it('Scenario: The spread is not a gate yet: a repeated run reports it on the last pass and still passes', async () => {
-    const lines: string[] = [];
-    const reports = await runEval([['evidence.mapToCompetency', [kristine]]], [], undefined, (l) => lines.push(l), 3);
+    const reports = await runEval([['evidence.mapToCompetency', [kristine]]], [], undefined, () => {}, 3);
     expect(reports).toHaveLength(3);
     expect(reports.every((report) => report.passed)).toBe(true);
     expect(reports.map((report) => report.spreads?.length)).toEqual([undefined, undefined, 1]);
     expect(reports[2]?.spreads?.[0]).toMatchObject({ runs: 3, bound: { min: 28, max: 28 } });
-    // Case ids and numbers only: no quote from the answer reaches the log.
-    expect(lines.filter((l) => l.startsWith('SPREAD'))).toEqual([
+    // Case ids and numbers only: no quote from the answer reaches the summary line.
+    expect(reports.flatMap((report) => report.spreads ?? []).map(spreadLine)).toEqual([
       'SPREAD evidence.mapToCompetency kristine-dela-cruz-two-columns: up to 28 to 28 (0 points) over 3 runs',
     ]);
   });

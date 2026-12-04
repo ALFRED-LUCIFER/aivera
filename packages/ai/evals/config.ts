@@ -414,7 +414,8 @@ export const liveTokenCap = 300_000;
  * calls and the judge, matcher and suggestion-judge calls grading it; evals.judge is the judge's own golden cases. Past
  * its cap a task's remaining cases fail as BudgetExceeded and the run fails; the other tasks are untouched.
  * Each (its measure in the comment) is the most of two full live runs on dev (1 Dec 2026, gpt-main gpt-4.1-mini, gpt-judge gpt-4.1) plus 25%, rounded
- * up to 5,000; the two runs differed by under 2% per task. 560,000 a run in all (AIV-P1-155 re-measured three tasks;
+ * up to 5,000; the two runs differed by under 2% per task. 560,000 a run in all; a `--repeat n` run (AIV-P1-160) gives each
+ * pass its own cap, so it may spend n times that (AIV-P1-155 re-measured three tasks;
  * AIV-P1-020 sized evidence.firstPass from one run).
  * shortcut: static sizes; a task that gains cases can outgrow its cap and fail live as BudgetExceeded (the summary's
  * "Token budget spent" line names it). Re-measure with `pnpm ai:eval --live --task <task>` when a ticket adds cases.

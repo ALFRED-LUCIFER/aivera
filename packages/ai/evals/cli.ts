@@ -31,7 +31,8 @@ const { values } = parseArgs({
 // Recorded answers never change between runs, so a repeat without the model would report no spread at all.
 if (values.repeat !== undefined && !values.live) usage('--repeat needs --live');
 const repeat = Number(values.repeat ?? 1);
-if (!Number.isInteger(repeat) || repeat < 1) usage('--repeat needs a whole number of runs, 1 or more');
+// Each pass gets its own task caps, so a repeat spends up to `repeat` times liveTaskTokenCap: kept small.
+if (!Number.isInteger(repeat) || repeat < 1 || repeat > 10) usage('--repeat needs a whole number of runs, 1 to 10');
 
 // AIV-P2-084: the judge's own golden cases run as the pseudo-task evals.judge.
 const JUDGE = 'evals.judge';
