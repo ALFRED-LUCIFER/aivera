@@ -500,7 +500,39 @@ describe('nameFromCv (AIV-P1-090)', () => {
     ],
     // Lower case lower down is a sentence, not a name.
     [['Curriculum Vitae', 'huda al mansoori'], null],
+    // A qualifier in capitals stays out of a name in capitals; a lower-case first line keeps its words.
+    // SAFETY: mutation check: removed TITLE_QUALIFIER and TITLE_ACRONYM from beforeTitle -> these two cases failed
+    [['SNEHA IYER ML ENGINEER'], 'Sneha Iyer'],
+    [['huda al mansoori backend engineer'], 'Huda Al Mansoori'],
   ])('%j -> %j', (lines, expected) => {
     expect(nameFromCv(lines.join('\n'))).toBe(expected);
+  });
+
+  // AIV-P1-159: the dev batch's ten CVs, whose title line Document Intelligence read onto the name line.
+  // SAFETY: mutation check: removed TITLE_QUALIFIER and TITLE_ACRONYM from beforeTitle -> Hala, Kristine, Noura, Fatima,
+  // Sneha and Mark failed
+  const batch: [name: string, title: string][] = [
+    ['Hala Saleh', 'LLM platform engineer'],
+    ['Imran Qureshi', 'Senior ML engineer'],
+    ['Kristine Dela Cruz', 'AI engineer'],
+    ['Noura Al Ketbi', 'Backend engineer moving into AI'],
+    ['Fatima Al Hammadi', 'Data scientist'],
+    ['Sneha Iyer', 'ML engineer'],
+    ['Anna Schmidt', 'Software engineer'],
+    ['Mark Reyes', 'Full-stack developer'],
+    ['Youssef Aziz', 'Product analyst'],
+    ['Paolo Garcia', 'Junior developer'],
+  ];
+  it.each(batch)('%s, with the title "%s" read onto the name line, is the name', (name, title) => {
+    const contact = 'candidate@example.com | +44 7700 900200';
+    expect(nameFromCv(`${name} ${title}\n${contact}\nSUMMARY`)).toBe(name);
+    expect(nameFromCv(`${name}\n${title}\n${contact}\nSUMMARY`)).toBe(name);
+  });
+  // A longer name before a lower-case title keeps every part.
+  it.each([
+    ['Huda Al Mansoori engineer', 'Huda Al Mansoori'],
+    ['Mohammed bin Rashid Al Nuaimi engineer', 'Mohammed bin Rashid Al Nuaimi'],
+  ])('%j -> %j', (line, expected) => {
+    expect(nameFromCv(line)).toBe(expected);
   });
 });
