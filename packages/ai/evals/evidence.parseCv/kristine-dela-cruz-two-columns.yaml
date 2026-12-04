@@ -8,8 +8,10 @@
 # so work history was dropped: both roles in 4 of 6 recording runs, the Coral Bay role in 6 of 6.
 # On @6 (AIV-P1-159) both roles and their dates came back in the recording, but both were still dropped (their quote
 # joined lines that are apart) in 1 of 4 full live runs on a copy of this case and in 6 of 8 later runs here, so no
-# date is expected here yet: it would turn ai-eval-live red. #657 tracks it. The recording holds both roles; the repair passes store each as its
-# own line, never with the other column's lines (modules/evidence/src/domain/cv.golden.test.ts).
+# date is expected here yet: it would turn ai-eval-live red. #657 tracks it. The recording holds both roles; the
+# repair passes store each as its own line, never with the other column's lines, and so with no date: a date 2 or
+# more lines from its role is not joined (modules/evidence/src/domain/cv.golden.test.ts). Keeping it needs a code
+# change (the date stored as its own span), not only a prompt change.
 id: kristine-dela-cruz-two-columns
 people: [Kristine Dela Cruz]
 sources:

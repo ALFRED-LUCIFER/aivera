@@ -440,8 +440,10 @@ export function cvClaims(
     for (const c of w.citations.slice(0, 1)) {
       // The role's own line, and its date only when at most one line (the employer's) lies between: on a two-column CV
       // read interleaved, a quote's later lines and the lines before a far date are the other column's (AIV-P1-159).
-      // shortcut: one other-column line between a role and its date still joins the item; read the layout's line
-      // positions if pilot CVs show it.
+      // shortcut: a role whose date is 2 or more lines away is stored with no date: every two-column role, and
+      // one-column layouts such as role / employer / location / date or a blank line before the date; and one
+      // other-column line between a role and its date still joins the item. The fix is a code change, not a prompt
+      // one: store the date as its own span (or read the layout's line positions) when pilot CVs show it (#657).
       const lineEnd = text.indexOf('\n', c.start);
       const role = { start: c.start, end: lineEnd >= 0 && lineEnd < c.end ? lineEnd : c.end };
       const near = restoreDate(text, w.dates, role);
