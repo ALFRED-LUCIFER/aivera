@@ -64,14 +64,31 @@ const nameCase = (name: string) => {
     .join(' ');
 };
 
+// Words that open a job title ("Backend engineer", "AI engineer") and are never a name part (AIV-P1-159). The acronyms
+// match in capitals only, so a name part spelled "Ai" is still read.
+// shortcut: a name in capitals with one of these acronyms as a part is not read (the parse fails closed),
+// and a Title Case title read onto the name line keeps its unlisted first words ("Mark Reyes Site Reliability
+// Engineer" -> "Mark Reyes Site Reliability"); corroborate with the CV's email or read DI's lines if pilot CVs show either.
+const TITLE_QUALIFIER = /\b(backend|frontend|full-?stack|data|devops|cloud|platform|machine|mobile|web)\b/iu;
+const TITLE_ACRONYM = /^(AI|ML|LLM|NLP|UX|UI)$/u;
+const LOWER_START = /^\p{Ll}/u;
+
 /**
  * The words of a line before its first heading or title word, so a name with its title beside it on one line, as a
  * layout read can join them ("Sara Al Qahtani Senior AI Engineer"), is still the name; a heading alone leaves nothing.
+ * A title word in lower case ends a sentence-case title, which starts at the capitalised word before it: "Omar Farouk
+ * Payments engineer" is "Omar Farouk" (AIV-P1-159).
  */
 const beforeTitle = (line: string) => {
   const words = line.split(/\s+/);
-  const at = words.findIndex((w) => NOT_A_NAME.test(w));
-  return (at < 0 ? words : words.slice(0, at)).join(' ');
+  let at = words.findIndex((w) => NOT_A_NAME.test(w) || TITLE_QUALIFIER.test(w) || TITLE_ACRONYM.test(w));
+  if (at < 0) return words.join(' ');
+  if (LOWER_START.test(words[at] ?? '')) {
+    let start = at;
+    while (start > 0 && LOWER_START.test(words[start - 1] ?? '')) start--;
+    if (start > 0) at = start - 1;
+  }
+  return words.slice(0, at).join(' ');
 };
 
 /**

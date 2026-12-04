@@ -500,7 +500,45 @@ describe('nameFromCv (AIV-P1-090)', () => {
     ],
     // Lower case lower down is a sentence, not a name.
     [['Curriculum Vitae', 'huda al mansoori'], null],
+    // A qualifier in capitals stays out of a name in capitals; a lower-case first line keeps its words.
+    // SAFETY: mutation check: removed TITLE_QUALIFIER and TITLE_ACRONYM from beforeTitle -> these two cases failed
+    [['SNEHA IYER ML ENGINEER'], 'Sneha Iyer'],
+    [['huda al mansoori backend engineer'], 'Huda Al Mansoori'],
   ])('%j -> %j', (lines, expected) => {
     expect(nameFromCv(lines.join('\n'))).toBe(expected);
+  });
+
+  // AIV-P1-159: on Azure dev (4 Dec 2026), Document Intelligence read a text PDF's name line and the title line under it
+  // as one line, and 5 of 9 names took the title's first word ("Noura Al Ketbi Backend"); Hala Saleh's gave no name, so
+  // her CV ended "Could not be read automatically" before the model was asked. The ten synthetic CVs of that batch,
+  // with the name, title and contact lines as written.
+  const batch: [name: string, title: string][] = [
+    ['Hala Saleh', 'LLM platform engineer'],
+    ['Imran Qureshi', 'Senior ML engineer'],
+    ['Kristine Dela Cruz', 'AI engineer'],
+    ['Noura Al Ketbi', 'Backend engineer moving into AI'],
+    ['Fatima Al Hammadi', 'Data scientist'],
+    ['Sneha Iyer', 'ML engineer'],
+    ['Anna Schmidt', 'Software engineer'],
+    ['Mark Reyes', 'Full-stack developer'],
+    ['Youssef Aziz', 'Product analyst'],
+    ['Paolo Garcia', 'Junior developer'],
+  ];
+  it.each(batch)('%s, with the title "%s" read onto the name line, is the name', (name, title) => {
+    const [first = '', last = ''] = name
+      .toLowerCase()
+      .split(' ')
+      .filter((_, i, w) => i === 0 || i === w.length - 1);
+    const contact = `${first}.${last}@example.com | +44 7700 900200 | ${first}.credalent.example`;
+    expect(nameFromCv(`${name} ${title}\n${contact}\nSUMMARY`)).toBe(name);
+    expect(nameFromCv(`${name}\n${title}\n${contact}\nSUMMARY`)).toBe(name);
+  });
+  // A sentence-case title begins at its first capitalised word, so an unlisted qualifier stays out of the name too.
+  // SAFETY: mutation check: removed the walk-back in beforeTitle -> these two cases failed
+  it.each([
+    ['Omar Farouk Payments engineer', 'Omar Farouk'],
+    ['Youssef Aziz Kotlin developer at a bank', 'Youssef Aziz'],
+  ])('%j -> %j', (line, expected) => {
+    expect(nameFromCv(line)).toBe(expected);
   });
 });
