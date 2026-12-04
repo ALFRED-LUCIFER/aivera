@@ -1,6 +1,6 @@
 # User journeys J0–J7
 
-Each journey is a Project 2 "Journey" value, an epic group, and (from J1 on) a Playwright journey spec in `tests/e2e`. A journey step turns green when its screen's Gherkin scenarios pass end to end.
+Each journey is a board "Journey" value, an epic group, and (from J1 on) a Playwright journey spec in `tests/e2e`. A journey step turns green when its screen's Gherkin scenarios pass end to end.
 
 ## J0 Platform foundation
 
