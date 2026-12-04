@@ -13,6 +13,12 @@ export const HOST_REDIRECTS: Readonly<Record<string, string>> = {
 
 export const CODE_TTL_SECONDS = 120;
 export const ACCESS_TOKEN_TTL_SECONDS = 600;
+// A grant refreshes for 30 days from its code's exchange, however often it is used (AIV-P1-225).
+// shortcut: no idle limit, as the recruiter session has none (tokenMaxAge in apps/web); add sessionIdleHours when
+// AIV-P1-051 (#201) gives the session one.
+export const GRANT_TTL_SECONDS = 30 * 24 * 60 * 60;
+/** A dynamically registered client not used for this long is deleted (AIV-P1-225). */
+export const CLIENT_IDLE_SECONDS = 30 * 24 * 60 * 60;
 
 export type OAuthErrorCode =
   | 'invalid_request'
@@ -20,6 +26,8 @@ export type OAuthErrorCode =
   | 'invalid_client'
   | 'invalid_grant'
   | 'unsupported_grant_type'
+  | 'invalid_redirect_uri'
+  | 'invalid_client_metadata'
   | 'temporarily_unavailable';
 
 /** An RFC 6749 error; its message is the code alone, so no request value reaches a log or a response. */
@@ -35,21 +43,29 @@ export class OAuthError extends Error {
 /** The server's own settings: its issuer, the one resource it issues tokens for, and the redirects it allows. */
 export type OAuthServer = { issuer: string; resource: string; redirects: Readonly<Record<string, string>> };
 
-// A client_id names its own metadata document: https, a path, no credentials or fragment (CIMD).
-const clientId = z
-  .url({ protocol: /^https$/ })
-  .max(500)
-  .refine((value) => {
-    const url = new URL(value);
-    return url.pathname !== '/' && !url.username && !url.password && !url.hash;
-  });
+/** 256 random bits, base64url: a code, a token, or the id of a client registered here (RFC 7591). */
+const SECRET = /^[A-Za-z0-9_-]{43}$/;
+
+// A client_id names its own metadata document: https, a path, no credentials or fragment (CIMD); or it is the opaque id
+// this server gave a registered client.
+const clientId = z.union([
+  z
+    .url({ protocol: /^https$/ })
+    .max(500)
+    .refine((value) => {
+      // zod runs the refinement even when the URL check failed, so it parses without throwing.
+      const url = URL.parse(value);
+      return !!url && url.pathname !== '/' && !url.username && !url.password && !url.hash;
+    }),
+  z.string().regex(SECRET),
+]);
 
 const authorizeSchema = z.object({
   response_type: z.literal('code'),
   client_id: clientId,
   redirect_uri: z.string().max(500),
   // RFC 7636: an S256 challenge is 43 base64url characters; `plain` is refused.
-  code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  code_challenge: z.string().regex(SECRET),
   code_challenge_method: z.literal('S256'),
   resource: z.string().max(500),
   // Hosts' state lengths are not documented; 2,048 leaves room without letting a request grow unbounded.
@@ -88,7 +104,7 @@ export function checkClientMetadata(document: unknown, request: { client_id: str
     throw new OAuthError('invalid_client');
 }
 
-const tokenSchema = z.object({
+const codeSchema = z.object({
   grant_type: z.literal('authorization_code'),
   code: z.string().min(1).max(200),
   redirect_uri: z.string().max(500),
@@ -98,13 +114,49 @@ const tokenSchema = z.object({
   resource: z.string().max(500).optional(),
 });
 
-export type TokenRequest = z.output<typeof tokenSchema>;
+// RFC 6749 section 6; a scope sent with it is ignored: a refresh never widens the grant.
+const refreshSchema = z.object({
+  grant_type: z.literal('refresh_token'),
+  refresh_token: z.string().min(1).max(200),
+  client_id: z.string().max(500),
+  resource: z.string().max(500).optional(),
+});
 
-export function parseTokenRequest(params: Record<string, unknown>): TokenRequest {
-  if (params['grant_type'] !== 'authorization_code') throw new OAuthError('unsupported_grant_type');
-  const parsed = tokenSchema.safeParse(params);
+export type TokenRequest = z.output<typeof codeSchema>;
+export type RefreshRequest = z.output<typeof refreshSchema>;
+
+export function parseTokenRequest(params: Record<string, unknown>): TokenRequest | RefreshRequest {
+  const schema = { authorization_code: codeSchema, refresh_token: refreshSchema }[String(params['grant_type'])];
+  if (!schema) throw new OAuthError('unsupported_grant_type');
+  const parsed = schema.safeParse(params);
   if (!parsed.success) throw new OAuthError('invalid_request');
   return parsed.data;
+}
+
+/** A revocation request (RFC 7009): the token is the proof; a hint, if sent, is not needed to find it. */
+export function parseRevokeRequest(params: Record<string, unknown>): string {
+  const parsed = z.object({ token: z.string().min(1).max(200) }).safeParse(params);
+  if (!parsed.success) throw new OAuthError('invalid_request');
+  return parsed.data.token;
+}
+
+// RFC 7591 client metadata: a public client using the code grant; other fields, a client_name included, are ignored,
+// since the consent page names a client from its redirect only.
+const registrationSchema = z.object({
+  redirect_uris: z.array(z.string().max(500)).min(1).max(5),
+  token_endpoint_auth_method: z.literal('none').optional(),
+  grant_types: z.array(z.enum(['authorization_code', 'refresh_token'])).optional(),
+  response_types: z.array(z.literal('code')).optional(),
+});
+
+/** A dynamic registration's redirects (RFC 7591), once each is one of the server's allowed host callbacks. */
+export function parseRegistration(body: unknown, server: OAuthServer): string[] {
+  const parsed = registrationSchema.safeParse(body);
+  if (!parsed.success) throw new OAuthError('invalid_client_metadata');
+  // SAFETY: open registration never widens where a code may go: only the hosts' own callbacks.
+  if (!parsed.data.redirect_uris.every((uri) => Object.hasOwn(server.redirects, uri)))
+    throw new OAuthError('invalid_redirect_uri');
+  return [...new Set(parsed.data.redirect_uris)];
 }
 
 /** SHA-256, base64url: the S256 challenge of a verifier, and how codes and tokens are stored (never in clear). */

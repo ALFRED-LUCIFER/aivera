@@ -3,7 +3,7 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { expectAccessibleInBothThemes } from './a11y.ts';
 import { signIn, test } from './auth.ts';
 
-// AIV-P1-224: Credalent's authorization server for MCP clients, end to end with the stand-in client (OAUTH_TEST_CLIENT,
+// AIV-P1-224 and AIV-P1-225: Credalent's authorization server for MCP clients, end to end with the stand-in client (OAUTH_TEST_CLIENT,
 // apps/web/src/server/oauth.ts): its callback on client.credalent.example is intercepted here, never reached. The
 // module rules (single use, revocation, PKCE) are mutation-checked in tests/integration/src/oauth.test.ts and the
 // request rules in modules/identity/src/domain/oauth.test.ts; a metadata document over the size limit is
@@ -57,6 +57,9 @@ test('Scenario: Discovery metadata describes the resource and the server', async
     issuer: baseURL,
     authorization_endpoint: `${baseURL}/oauth/authorize`,
     token_endpoint: `${baseURL}/oauth/token`,
+    revocation_endpoint: `${baseURL}/oauth/revoke`,
+    registration_endpoint: `${baseURL}/oauth/register`,
+    grant_types_supported: ['authorization_code', 'refresh_token'],
     code_challenge_methods_supported: ['S256'],
     authorization_response_iss_parameter_supported: true,
     client_id_metadata_document_supported: true,
@@ -98,6 +101,20 @@ test('Scenario: Signing in goes through Entra External ID first, then the person
   expect(body).toMatchObject({ token_type: 'Bearer', expires_in: 600 });
   // Opaque: the token carries nothing, so no email, name or workspace can be read from it.
   expect(body.access_token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
+  // Scenario: A refresh token rotates; then Revocation stops the token (AIV-P1-225).
+  const refresh = (refreshToken: string) =>
+    request.post('/oauth/token', {
+      form: { grant_type: 'refresh_token', refresh_token: refreshToken, client_id: CLIENT_ID },
+    });
+  const rotated = await refresh(body.refresh_token);
+  expect(rotated.status()).toBe(200);
+  const next = await rotated.json();
+  expect(next.refresh_token).not.toBe(body.refresh_token);
+  expect((await request.post('/oauth/revoke', { form: { token: next.refresh_token } })).status()).toBe(200);
+  const revoked = await refresh(next.refresh_token);
+  expect(revoked.status()).toBe(400);
+  expect(await revoked.json()).toEqual({ error: 'invalid_grant' });
 
   // Scenario: A code is used once.
   const again = await token(request, code);

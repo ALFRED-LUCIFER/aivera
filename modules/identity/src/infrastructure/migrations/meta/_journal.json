@@ -15,6 +15,13 @@
       "when": 1796378373376,
       "tag": "0001_oauth_grant",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796381316321,
+      "tag": "0002_oauth_refresh_revoke_register",
+      "breakpoints": true
     }
   ]
 }
