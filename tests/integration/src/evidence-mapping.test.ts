@@ -78,6 +78,9 @@ const REFUSAL = JSON.stringify({
   error: { code: 'content_filter', innererror: { content_filter_result: { jailbreak: { filtered: true } } } },
 });
 let failures: number[] = [];
+// Model requests made and tokens charged, for the refusal's "one request, nothing charged" (AIV-P1-167).
+let modelRequests = 0;
+let charged = 0;
 let budgetSpent = false;
 const scheduled: { queue: string; type: string; at: Date }[] = [];
 const applications = new Map<string, string[]>();
@@ -141,16 +144,20 @@ beforeAll(async () => {
       // Read per call, so each test's answer and failures apply.
       provider: {
         ...fake,
-        languageModel: (d) =>
+        languageModel: (d) => (
+          modelRequests++,
           fakeProvider({
             completion,
             failures,
             ...(refused && { fixtures: [{ when: 'S1', status: 400, body: REFUSAL }] }),
-          }).languageModel(d),
+          }).languageModel(d)
+        ),
       },
       budget: {
         spentToday: async () => ({ spent: budgetSpent ? 10_000_000 : 0, limit: 10_000_000 }),
-        add: async () => {},
+        add: async (_w, _d, tokens) => {
+          charged += tokens;
+        },
       },
       sleep: async () => {},
     }),
@@ -831,7 +838,7 @@ describe('Feature: A mapping that fails permanently shows "could not assess" wit
     }
     // The delivery rolled back: no run. The failure is there all the same.
     expect(await rows(w1, sql`select id from evidence.mapping where candidate_id = ${hala}`)).toEqual([]);
-    expect((await failedFor(w1, hala))[0]?.mappingFailed).toBe(true);
+    expect((await failedFor(w1, hala))[0]?.mappingFailed).toBe('failed');
   });
 
   // SAFETY: mutation check: moved clearFailure back before publishMapped in mapEvidence -> this test failed (the failure
@@ -860,9 +867,103 @@ describe('Feature: A mapping that fails permanently shows "could not assess" wit
     expect(await rows(w1, sql`select id from evidence.mapping where candidate_id = ${rania}`)).toEqual([]);
     const [failure] = await rows(
       w1,
-      sql`select failed_at from evidence.mapping_failure where candidate_id = ${rania} and job_id = ${JOB}`,
+      sql`select failed_at, reason from evidence.mapping_failure where candidate_id = ${rania} and job_id = ${JOB}`,
     );
     expect(new Date(String(failure?.['failed_at']))).toEqual(NOW);
+    // AIV-P1-167: a last delivery's error that is not a refusal keeps "failed", and its retry.
+    expect(failure?.['reason']).toBe('failed');
+  });
+
+  it('a row written with no reason, as before AIV-P1-167, reads "failed"', async () => {
+    const nadia = await newCandidate('Nadia Haddad', 'nadia.haddad@example.com');
+    await admin.execute(sql`insert into evidence.mapping_failure (workspace_id, candidate_id, job_id, failed_at)
+      values (${w1}, ${nadia}, ${JOB}, '2026-01-01T00:00:00Z')`);
+    expect((await failedFor(w1, nadia))[0]?.mappingFailed).toBe('failed');
+  });
+
+  // SAFETY: mutation check: wrote 'failed' for ContentFiltered in createEvidenceMappingHandlers -> this test failed
+  // (reason failed)
+  it('Scenario: a mapping the content filter refuses is recorded "refused" after one model request, charged nothing (AIV-P1-167)', async () => {
+    approved = { [JOB]: V2 };
+    const maria = await newCandidate('Maria Santos', 'maria.santos.refused@example.com');
+    await recordFragments(maria);
+    refused = true;
+    modelRequests = 0;
+    charged = 0;
+    try {
+      await expect(mapNow(w1, maria, JOB)).rejects.toMatchObject({
+        name: 'PermanentFailure',
+        reason: 'ContentFiltered',
+      });
+    } finally {
+      refused = false;
+    }
+    expect(modelRequests).toBe(1);
+    expect(charged).toBe(0);
+    expect((await failedFor(w1, maria))[0]?.mappingFailed).toBe('refused');
+
+    // A later run that maps ends it, as for any failure.
+    completion = JSON.stringify({ links: [linkTo(RETRIEVAL, 'Wrote the Playwright suite')], changes: [] });
+    try {
+      await mapNow(w1, maria, JOB);
+    } finally {
+      completion = '{}';
+    }
+    expect((await failedFor(w1, maria))[0]?.mappingFailed).toBeNull();
+  });
+
+  it.each([
+    ['an answer off the schema', '{}'],
+    [
+      'an answer whose link cites nothing',
+      JSON.stringify({
+        links: [
+          {
+            competencyId: RETRIEVAL,
+            strength: 'strong',
+            label: 'submitted',
+            level: 4,
+            limit: 'x',
+            citations: [],
+          },
+        ],
+        changes: [],
+      }),
+    ],
+  ])('Scenario Outline: %s is recorded "failed", with its retry (AIV-P1-167)', async (_, answer) => {
+    approved = { [JOB]: V2 };
+    const sara2 = await newCandidate('Sara Al Qahtani', `sara.${answer.length}@example.com`);
+    await recordFragments(sara2);
+    completion = answer;
+    try {
+      await expect(mapNow(w1, sara2, JOB)).rejects.toBeInstanceOf(PermanentFailure);
+    } finally {
+      completion = '{}';
+    }
+    expect((await failedFor(w1, sara2))[0]?.mappingFailed).toBe('failed');
+  });
+
+  // SAFETY: mutation check: retryMapping called clearFailure with no reason -> this test failed (the refused row was
+  // deleted and a mapping queued)
+  it('Scenario: the server refuses a retry of a refused mapping, whatever the UI shows (AIV-P1-167)', async () => {
+    approved = { [JOB]: V2 };
+    const huda = await newCandidate('Huda Al Mansoori', 'huda.refused@example.com');
+    await recordFragments(huda);
+    refused = true;
+    try {
+      await expect(mapNow(w1, huda, JOB)).rejects.toBeInstanceOf(PermanentFailure);
+    } finally {
+      refused = false;
+    }
+    const before = (await mappingRequests(huda)).length;
+    await expect(as(ALEX, w1, (ctx) => evidence.retryMapping(ctx, huda, JOB))).rejects.toMatchObject({
+      code: 'not_retryable',
+    });
+    expect((await failedFor(w1, huda))[0]?.mappingFailed).toBe('refused');
+    expect(await mappingRequests(huda)).toHaveLength(before);
+    expect(
+      await rows(w1, sql`select id from audit.entry where action = 'evidence.retried' and subject_id = ${huda}`),
+    ).toEqual([]);
   });
 
   // SAFETY: mutation check: dropped the audit call from retryMapping -> this test failed (no evidence.retried entry)
@@ -878,7 +979,7 @@ describe('Feature: A mapping that fails permanently shows "could not assess" wit
 
     await as(ALEX, w1, (ctx) => evidence.retryMapping(ctx, omar, JOB));
     expect(await mappingRequests(omar)).toHaveLength(before + 1);
-    expect((await failedFor(w1, omar))[0]?.mappingFailed).toBe(false);
+    expect((await failedFor(w1, omar))[0]?.mappingFailed).toBeNull();
     const [entry] = await rows(
       w1,
       sql`select actor_id, after from audit.entry where action = 'evidence.retried' and subject_id = ${omar}`,
@@ -893,7 +994,7 @@ describe('Feature: A mapping that fails permanently shows "could not assess" wit
     // The queued run maps, which ends the failure for good.
     completion = JSON.stringify({ links: [linkTo(RETRIEVAL, 'Wrote the Playwright suite')], changes: [] });
     await mapNow(w1, omar, JOB);
-    expect((await failedFor(w1, omar))[0]?.mappingFailed).toBe(false);
+    expect((await failedFor(w1, omar))[0]?.mappingFailed).toBeNull();
   });
 
   // SAFETY: mutation check: authorized retryMapping with 'candidate.view' -> this test failed (the interviewer retried)
@@ -910,10 +1011,10 @@ describe('Feature: A mapping that fails permanently shows "could not assess" wit
         select gen_random_uuid(), ${w1}, ${LINA}, ${JOB}, ${ALEX}
         where not exists (select 1 from workspaces.job_grant where user_id = ${LINA} and job_id = ${JOB})`),
     );
-    expect((await as(LINA, w1, (ctx) => evidence.listCvStatuses(ctx, JOB, [priya])))[0]?.mappingFailed).toBe(true);
+    expect((await as(LINA, w1, (ctx) => evidence.listCvStatuses(ctx, JOB, [priya])))[0]?.mappingFailed).toBe('failed');
     await expect(as(LINA, w1, (ctx) => evidence.retryMapping(ctx, priya, JOB))).rejects.toThrow(ForbiddenError);
     expect(await mappingRequests(priya)).toHaveLength(before);
-    expect((await failedFor(w1, priya))[0]?.mappingFailed).toBe(true);
+    expect((await failedFor(w1, priya))[0]?.mappingFailed).toBe('failed');
   });
 
   // SAFETY: mutation check: dropped the audit call from reassess -> this test failed (no evidence.retried entry)

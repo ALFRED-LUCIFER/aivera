@@ -165,6 +165,18 @@ export function evidenceStore(tx: Tx): EvidenceStore {
         )
         .orderBy(asc(duplicateFlag.createdAt), asc(duplicateFlag.id));
     },
+    describe(workspaceId, sourceIds) {
+      return tx
+        .select({
+          id: source.id,
+          candidateId: source.candidateId,
+          kind: source.kind,
+          label: source.label,
+          capturedAt: source.capturedAt,
+        })
+        .from(source)
+        .where(and(eq(source.workspaceId, workspaceId), inArray(source.id, [...sourceIds])));
+    },
     async resolveFlag(workspaceId, flagId, resolution) {
       const where = and(eq(duplicateFlag.workspaceId, workspaceId), eq(duplicateFlag.id, flagId));
       // Locked, so two people resolving at once are audited in the order they changed it.

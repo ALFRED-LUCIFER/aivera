@@ -76,13 +76,13 @@ describe('loadRanking: each row says its own status while CVs are read (AIV-P1-1
     fake.ranking.mockResolvedValue({ status: 'ranked', rubricVersionId: VERSION, rows: [ranked] });
     fake.rubric.mockResolvedValue(rubric(VERSION));
     fake.statuses.mockResolvedValue([
-      { candidateId: 'p1', cv: cv('parsed'), mappingFailed: false },
-      { candidateId: 'p2', cv: cv('pending', FILE), mappingFailed: false },
-      { candidateId: 'p3', cv: cv('unreadable'), mappingFailed: false },
-      { candidateId: 'p4', cv: cv('failed'), mappingFailed: false },
-      { candidateId: 'p5', cv: cv('waiting'), mappingFailed: false },
-      { candidateId: 'p6', cv: cv('parsed'), mappingFailed: true },
-      { candidateId: 'p7', cv: null, mappingFailed: false },
+      { candidateId: 'p1', cv: cv('parsed'), mappingFailed: null },
+      { candidateId: 'p2', cv: cv('pending', FILE), mappingFailed: null },
+      { candidateId: 'p3', cv: cv('unreadable'), mappingFailed: null },
+      { candidateId: 'p4', cv: cv('failed'), mappingFailed: null },
+      { candidateId: 'p5', cv: cv('waiting'), mappingFailed: null },
+      { candidateId: 'p6', cv: cv('parsed'), mappingFailed: 'failed' },
+      { candidateId: 'p7', cv: null, mappingFailed: null },
     ]);
     fake.fileNames.mockResolvedValue(new Map([[FILE, FILE_NAME]]));
   };

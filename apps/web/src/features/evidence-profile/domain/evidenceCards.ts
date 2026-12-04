@@ -6,6 +6,7 @@ import {
   type Provenance,
   type Strength,
 } from '@credalent/evidence';
+import type { DuplicateNote } from './duplicates.ts';
 
 // "Competency by competency" (AIV-P1-045): what each competency's score rests on, built from the stored assessment's
 // cited items. Pure: the service reads, this shapes. The browser takes only this file's types: its one value import
@@ -46,6 +47,8 @@ export type EvidenceCard = {
   claimOnly: boolean;
   /** What the cited evidence does not show. A Claim only item states none here: nothing was inspected. */
   limits: string[];
+  /** "Also submitted by another applicant" on a cited source (AIV-P1-133); absent when none is flagged. */
+  duplicates?: DuplicateNote[];
 };
 
 /**
@@ -134,6 +137,8 @@ export function evidenceCards(
   names: ReadonlyMap<string, string>,
   evidence: readonly EvidenceItemView[],
   canOpenFiles: boolean,
+  /** The notes by the candidate's flagged source id; empty for a member who may not see them. */
+  duplicates: ReadonlyMap<string, DuplicateNote[]> = new Map(),
 ): EvidenceCard[] {
   const byId = new Map(evidence.map((item) => [item.id, item]));
   const pick = (ids: readonly string[]) => ids.flatMap((id) => byId.get(id) ?? []);
@@ -145,6 +150,7 @@ export function evidenceCards(
       const proven = pick(result.proven.itemIds);
       const claims = pick(result.claimItemIds);
       const items = [...proven, ...claims];
+      const flagged = [...new Set(items.map((i) => i.source.id))].flatMap((id) => duplicates.get(id) ?? []);
       const [lead] = (proven.length ? proven : claims).toSorted(stronger);
       const view = (i: EvidenceItemView, backs: boolean) => ({
         id: i.id,
@@ -166,6 +172,7 @@ export function evidenceCards(
         sources: chips(items, canOpenFiles),
         claimOnly: proven.length === 0 && claims.length > 0,
         limits: [...new Set(items.filter((i) => i.strength !== 'claim').map((i) => i.limit))],
+        ...(flagged.length > 0 && { duplicates: flagged }),
       };
     });
 }

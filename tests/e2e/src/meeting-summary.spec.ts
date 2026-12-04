@@ -341,7 +341,7 @@ for (const theme of themes) {
     await pasteAndAnalyse(page, REFUSED, 'refused');
     await expect(
       panel(page).getByText(
-        'The summary could not be analysed because it contains instructions aimed at the AI. Paste it again without them, or rate the scorecard by hand.',
+        'The summary could not be analysed: the AI declined to read it. Rate on the scorecard instead.',
       ),
     ).toBeVisible({ timeout: 15_000 });
     await expect(box(page)).toHaveValue('');
