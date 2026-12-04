@@ -134,14 +134,13 @@ test.beforeAll(async () => {
       for (const client of ['CPO, Payments', 'CTO, Payments'])
         await decisions.sharePack(ctx, {
           packId: shared.packId,
-          clientName: client,
-          clientEmail: 'client.payments@example.com',
-          view: { members: members.slice(0, 1) },
+          recipients: [{ name: client, email: 'client.payments@example.com', view: { members: members.slice(0, 1) } }],
         });
       decidedPack = (await decisions.createPack(ctx, { reason, jobId: job.id, name: 'Round 1 shortlist', members }))
         .packId;
     });
-    await workspaces.withWorkspace({ userId: ownerId }, made.workspaceId, (ctx) =>
+    // Only the recruiter records decisions (AIV-P1-217).
+    await workspaces.withWorkspace({ userId: made.creatorUserId }, made.workspaceId, (ctx) =>
       decisions.recordDecisions(ctx, {
         packId: decidedPack,
         decisions: members.map(({ candidateId }) => ({ candidateId, decision: 'advance', note: 'Strong evidence.' })),
