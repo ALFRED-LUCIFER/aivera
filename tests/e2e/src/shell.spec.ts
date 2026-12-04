@@ -76,6 +76,9 @@ test('the sidebar collapses at 768 px behind "Open navigation"', async ({ page }
   await expect(primary.getByRole('link', nav(/^My desk/))).toBeFocused();
   // AIV-P1-081: the drawer has no link out to the website either.
   await expect(primary.getByRole('link', { name: /website/i })).toHaveCount(0);
+  // AIV-P1-166: every section in the open menu keeps its artboard icon beside its name.
+  const sections = primary.locator('ul a');
+  await expect(sections.locator('svg[aria-hidden="true"]')).toHaveCount(await sections.count());
   await shellOnly(page);
   await expect(page).toHaveScreenshot('shell-menu-open-768.png');
   await page.keyboard.press('Escape');

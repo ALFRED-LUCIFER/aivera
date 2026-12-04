@@ -114,6 +114,34 @@ describe('Recruiter app shell', () => {
     expect(document.querySelector('a[href="/"]')).toBeNull();
   });
 
+  // AIV-P1-166: each section, Settings and Sign out carry the Main artboard's decorative 18 px icon, one each.
+  it('Scenario: Each section shows its artboard icon beside its name, decorative and in ink', () => {
+    renderShell();
+    const items = [
+      ...within(sidebar())
+        .getAllByRole('link')
+        .filter((link) => link.textContent !== 'Credalent'),
+      within(sidebar()).getByRole('button', { name: 'Sign out' }),
+    ];
+    expect(items).toHaveLength(10);
+    for (const item of items) {
+      const icons = item.querySelectorAll('svg');
+      expect(icons, item.textContent ?? '').toHaveLength(1);
+      const svg = icons[0];
+      expect(svg?.getAttribute('aria-hidden')).toBe('true');
+      expect(svg?.getAttribute('viewBox')).toBe('0 0 24 24');
+      expect(svg?.getAttribute('stroke')).toBe('currentColor');
+      expect(svg?.getAttribute('stroke-width')).toBe('1.75');
+      expect(svg?.getAttribute('stroke-linecap')).toBe('round');
+      expect(svg?.getAttribute('stroke-linejoin')).toBe('round');
+      expect(svg?.querySelector('title')).toBeNull();
+      // The icon comes before the visible name, which stays the accessible name.
+      expect(item.firstElementChild).toBe(svg);
+    }
+    // No icon is drawn without its section.
+    expect(sidebar().querySelectorAll('svg')).toHaveLength(items.length);
+  });
+
   // AIV-P1-165 "Agencies have a Clients entry": each client links to Jobs filtered by its opaque id, never its name.
   it('Scenario: an agency sidebar lists its clients; an in-house team has no Clients entry', () => {
     renderShell({
@@ -140,6 +168,9 @@ describe('Recruiter app shell', () => {
     expect(within(sidebar()).getByRole('link', { name: 'Falcon Pay' }).getAttribute('href')).toBe(
       '/app/jobs?client=0190d4a2-0000-7000-9000-00000000c002',
     );
+    // The artboard draws no icon for Clients or a client (AIV-P1-166 deviation).
+    expect(within(sidebar()).getByRole('link', { name: 'Clients' }).querySelector('svg')).toBeNull();
+    expect(within(sidebar()).getByRole('link', { name: 'Falcon Pay' }).querySelector('svg')).toBeNull();
     cleanup();
     renderShell();
     expect(within(sidebar()).queryByRole('link', { name: 'Clients' })).toBeNull();
