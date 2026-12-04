@@ -2,9 +2,18 @@ import { DbQueryError, type Tx } from '@credalent/db/client';
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { EvidenceError } from '../domain/evidence.ts';
 import { WAITING } from '../domain/request.ts';
+import { heldByLoginCap } from '../domain/repository.ts';
 import type { AnswerStore } from '../application/portal.ts';
 import type { RequestStore } from '../application/requests.ts';
-import { portalToken, profileExpansion, request, requestAnswer, requestItem, requestProfileItem } from './schema.ts';
+import {
+  portalToken,
+  profileExpansion,
+  repositoryRead,
+  request,
+  requestAnswer,
+  requestItem,
+  requestProfileItem,
+} from './schema.ts';
 
 /**
  * The evidence request store over a workspace-scoped transaction. The `workspace_id` filter here is the first layer;
@@ -86,6 +95,35 @@ export function requestStore(tx: Tx): RequestStore {
         })
         .from(request)
         .where(and(eq(request.workspaceId, workspaceId), eq(request.jobId, jobId), ne(request.status, 'closed'))),
+    async loginCappedSource(workspaceId, candidateId) {
+      const reads = await tx
+        .select()
+        .from(repositoryRead)
+        .where(and(eq(repositoryRead.workspaceId, workspaceId), eq(repositoryRead.candidateId, candidateId)))
+        .orderBy(asc(repositoryRead.url));
+      const held = reads.find((r) =>
+        heldByLoginCap({
+          ...r,
+          authorship:
+            r.totalCommits === null || r.authoredCommits === null
+              ? null
+              : {
+                  totalCommits: r.totalCommits,
+                  authoredCommits: r.authoredCommits,
+                  generatedOnlyCommits: r.generatedOnlyCommits ?? 0,
+                  generatedChecked: r.generatedChecked ?? 0,
+                  truncated: r.commitsTruncated ?? false,
+                },
+        }),
+      );
+      return held?.sourceId ?? null;
+    },
+    async setConfirmedLogin(workspaceId, requestId, login) {
+      await tx
+        .update(request)
+        .set({ confirmedLogin: login })
+        .where(and(eq(request.workspaceId, workspaceId), eq(request.id, requestId), isNotNull(request.loginSourceId)));
+    },
     async setEmailMessage(workspaceId, requestId, messageId) {
       await tx
         .update(request)

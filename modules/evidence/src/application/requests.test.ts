@@ -360,12 +360,16 @@ const sendPorts = (found: EvidenceRequestView, removeListedProfile = vi.fn(async
     now: () => new Date('2026-11-20T09:00:00.000Z'),
   }),
 });
-const create = (expansions: ReturnType<typeof expansion>[], claims: unknown[] = []) => {
+const create = (
+  expansions: ReturnType<typeof expansion>[],
+  claims: unknown[] = [],
+  loginSource: string | null = null,
+) => {
   const insert = vi.fn(async () => undefined);
   const audit = vi.fn();
   const cases = useCases({
     storeFor: () => ({ list: async () => claims }) as never,
-    requestStoreFor: () => ({ insert }) as never,
+    requestStoreFor: () => ({ insert, loginCappedSource: async () => loginSource }) as never,
     profileStoreFor: () => ({ listForCandidate: async () => expansions }),
     audit,
     newId: () => 'r9',
@@ -523,5 +527,23 @@ describe('An email that was not delivered (AIV-P1-170)', () => {
     await expect(cases.resendRequest(ctx, 'r1', queueEmail)).rejects.toBe(refused);
     await expect(cases.listUndeliveredRequests(ctx)).rejects.toBe(refused);
     expect(queueEmail).not.toHaveBeenCalled();
+  });
+});
+
+// AIV-P1-187: a CV-profile repository held down only by the missing login is asked about; the answer lifts no cap.
+describe('Confirm the GitHub login on your CV (AIV-P1-187)', () => {
+  it('a candidate whose only gap is the login gets a draft asking for it, audited without the login', async () => {
+    const { insert, audit, run } = create([], [], 'src-qa-suite');
+    const made = await run();
+    expect(made).toMatchObject({ items: [], listedProfile: null, loginSourceId: 'src-qa-suite' });
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ loginSourceId: 'src-qa-suite' }), [], null);
+    expect(audit).toHaveBeenCalledWith(
+      ctx,
+      expect.objectContaining({ after: expect.objectContaining({ items: 0, confirmLogin: true }) }),
+    );
+  });
+
+  it('with no such repository, no claim and no listed profile there is nothing to request', async () => {
+    await expect(create([], [], null).run()).rejects.toMatchObject({ code: 'nothing_to_request' });
   });
 });

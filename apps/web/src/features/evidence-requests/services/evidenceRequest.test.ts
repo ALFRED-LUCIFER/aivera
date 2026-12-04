@@ -106,6 +106,7 @@ describe('openEvidenceRequest', () => {
         claims: ['Cut the cost per request by 40%.'],
         drafted: null,
         listedProfile: false,
+        confirmLogin: false,
       },
     });
     expect(evidence.createDraftRequest).toHaveBeenCalledWith(ctx, { candidateId: CANDIDATE, jobId: JOB });

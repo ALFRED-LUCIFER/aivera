@@ -3495,7 +3495,8 @@
     "items": {
       "title": "What it asks for",
       "listedProfile": "A public repository of your own work",
-      "leaveOut": "Untick the repository to leave it out. The claims are sent either way."
+      "leaveOut": "Untick the repository to leave it out. The claims are sent either way.",
+      "confirmLogin": "Confirm the GitHub login on your CV"
     },
     "link": {
       "title": "Evidence request to {name}",
@@ -3540,12 +3541,17 @@
       "numbered": "({n}) {text}",
       "quoted": "“{text}”",
       "close": "A link or file is fine. Please remove anything confidential to your employer.",
-      "askListedProfile": "Your CV lists a GitHub profile we could not open. To complete your assessment for {jobTitle}, could you share a link to a public repository of your own work?"
+      "askListedProfile": "Your CV lists a GitHub profile we could not open. To complete your assessment for {jobTitle}, could you share a link to a public repository of your own work?",
+      "askLogin": "On the upload page, please also confirm the GitHub login your CV lists, so we can match your commits to you."
     },
     "notDelivered": {
       "status": "Not delivered",
       "failed": "The email could not be delivered. Send it again from My desk.",
       "bounced": "The email bounced. Check the address on record, then send it again from My desk."
+    },
+    "confirmedLogin": {
+      "status": "Candidate-confirmed",
+      "line": "The candidate confirmed the GitHub login {login}. It is their own claim: the repository stays capped at Medium until a second source confirms it."
     }
   },
   "portal": {
@@ -3592,7 +3598,13 @@
     "deleteYes": "Delete it",
     "deleteNo": "Keep it",
     "deleting": "Deleting…",
-    "deleted": "What you sent has been deleted."
+    "deleted": "What you sent has been deleted.",
+    "login": {
+      "title": "{n}. Your GitHub login",
+      "note": "Your CV lists a GitHub profile. Confirm the login it belongs to, so the hiring team can match your commits to you.",
+      "label": "GitHub login",
+      "invalid": "Enter a GitHub login: letters, numbers and single hyphens, up to 39 characters."
+    }
   },
   "assistant": {
     "open": "Ask Credalent",
