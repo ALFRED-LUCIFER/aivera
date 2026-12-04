@@ -504,8 +504,12 @@ for (const theme of themes)
     const card = page.getByRole('region', { name: 'Preview: evidence request to Maria Santos' });
     await expect(card).toBeVisible();
     const items = card.getByRole('region', { name: 'What it asks for' });
-    await expect(items.getByRole('listitem')).toHaveText(['A public repository of your own work']);
-    // The only item: nothing to leave out.
+    // AIV-P1-187: her two repositories are held at Medium for want of a login (seed.ts), so she is asked to confirm it.
+    await expect(items.getByRole('listitem')).toHaveText([
+      'A public repository of your own work',
+      'Confirm the GitHub login on your CV',
+    ]);
+    // Neither item can be left out: the listed profile is her only claim-backed gap, and the login has no checkbox.
     await expect(items.getByRole('checkbox')).toHaveCount(0);
     await expect(page.getByText('Nothing rests on a claim for this job, so there is nothing to request.')).toHaveCount(
       0,
@@ -535,20 +539,24 @@ for (const theme of themes)
     // The upload page's address is the opaque token only.
     expect(new URL(page.url()).pathname).toMatch(/^\/r\/[A-Za-z0-9_-]{43}$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-      'Maria, show us the work behind one thing you told us',
+      'Maria, show us the work behind two things you told us',
     );
     const slot = page.getByRole('region', { name: '1. A public repository of your own work' });
     await expect(slot).toContainText('What you told us:');
     await expect(slot).toContainText('GitHub profile github.com/maria-santos-credalent-example');
     await expect(slot).toContainText('Your CV lists a GitHub profile we could not open.');
     await expectAccessible(page);
-    // Keyboard path through the slot: its link field, then the interview choice, then Send.
+    // Keyboard path through the slot: its link field, then the interview choice, then her GitHub login (AIV-P1-187), then Send.
     await slot.getByRole('textbox', { name: 'Link to the work' }).focus();
     await page.keyboard.type('https://github.com/maria-santos-credalent-example/rag-eval-harness');
     await page.keyboard.press('Tab');
     await expect(
       slot.getByRole('checkbox', { name: 'I cannot share this. I would rather walk through it in the interview.' }),
     ).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('textbox', { name: 'GitHub login' })).toBeFocused();
+    // A request that asks for her login cannot be sent without one (AIV-P1-187).
+    await page.keyboard.type('maria-credalent-example');
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Send to the hiring team' })).toBeFocused();
     await page.keyboard.press('Enter');
