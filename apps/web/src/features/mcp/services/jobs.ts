@@ -4,7 +4,7 @@ import { getAssessment } from '@/server/assessment';
 import { getJobs } from '@/server/jobs';
 import { mcpTool } from '@/server/mcp';
 import { oauthServer } from '@/server/oauth';
-import { clientName } from '@/server/workspace';
+import { getWorkspaces } from '@/server/workspace';
 import {
   getJobInput,
   getJobOutput,
@@ -30,14 +30,15 @@ export const listJobs = mcpTool(
       ctx,
       jobs.map((job) => job.id),
     );
-    // shortcut: one client read per agency job (`clientName`); read the clients once if a workspace lists hundreds.
-    const listed = await Promise.all(
-      jobs.map(async (job) => ({
-        ...job,
-        client: await clientName(ctx, job.clientId),
-        assessed: assessed[job.id] ?? 0,
-      })),
-    );
+    // Only admins and recruiters may list clients (`client.manage`), as on the Jobs list: the others see no client
+    // names. Archived clients too, so their jobs keep the name.
+    const clients = ctx.role === 'admin' || ctx.role === 'recruiter' ? await getWorkspaces().listClients(ctx) : [];
+    const clientName = new Map(clients.map((c) => [c.id, c.name]));
+    const listed = jobs.map((job) => ({
+      ...job,
+      client: clientName.get(job.clientId ?? '') ?? null,
+      assessed: assessed[job.id] ?? 0,
+    }));
     return listJobsResult(await getTranslations(defaultLocale, defaultTimeZone), origin(), listed);
   },
   {
@@ -54,6 +55,7 @@ export const getJob = mcpTool(
   async (ctx, { jobId }) => {
     const job = await getJobs().getJob(ctx, jobId);
     const versions = await getJobs().listRubricVersions(ctx, jobId);
+    // `resource` has read the job in this transaction already; this only narrows the types.
     if (!job || !versions) throw new ForbiddenError();
     return getJobResult(await getTranslations(defaultLocale, defaultTimeZone), origin(), job, versions);
   },

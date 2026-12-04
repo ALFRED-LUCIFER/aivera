@@ -2,16 +2,16 @@ import { ForbiddenError } from '@credalent/workspaces';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getJob, listJobs } from './jobs.ts';
 
-// AIV-P1-229: get_job authorises on the stored job, through the real `mcpTool` guard; the workspaces module and the
-// jobs repository are stand-ins here. Job scoping, client names and row-level security are proven against PostgreSQL
-// in tests/integration/src/mcp-read-tools.test.ts. Synthetic cast only (personas.md).
+// AIV-P1-229: get_job and list_jobs through the real `mcpTool` guard: authorised on the stored job, client names by
+// role. The workspaces module and the jobs repository are stand-ins here; the module chain, job scoping and row-level
+// security are proven against PostgreSQL in tests/integration/src/mcp-read-tools.test.ts. Synthetic cast (personas.md).
 const HUDA = '0190d4a2-0000-7000-8000-00000000b001';
 const GULF = '0190d4a2-0000-7000-8000-00000000c002';
 const PRODUCT_MANAGER = '0190d4a2-0000-7000-9000-000000001002';
 const STAFF_BACKEND = '0190d4a2-0000-7000-9000-000000001004';
 const FALCON_PAY = '0190d4a2-0000-7000-8000-00000000f001';
 const caller = { userId: HUDA, client: 'Claude' as const };
-const ctx = { userId: HUDA, workspaceId: GULF, role: 'hiring_owner' };
+const ctx = { userId: HUDA, workspaceId: GULF, role: 'hiring_owner' as string };
 const stored = {
   id: PRODUCT_MANAGER,
   title: 'Senior Product Manager, Payments',
@@ -24,13 +24,14 @@ const stored = {
 // Huda's grant covers Falcon Pay's jobs: the client of the stored job, never an id from the chat.
 const authorize = vi.hoisted(() => vi.fn());
 const jobs = vi.hoisted(() => ({ getJob: vi.fn(), listRubricVersions: vi.fn(), listJobsForDesk: vi.fn() }));
+const listClients = vi.hoisted(() => vi.fn());
 vi.mock('@/server/workspace', () => ({
   getWorkspaces: () => ({
     activeWorkspace: async () => GULF,
     withWorkspace: (_session: unknown, _id: string, fn: (c: object) => unknown) => fn(ctx),
     authorize,
+    listClients,
   }),
-  clientName: async () => null,
 }));
 vi.mock('@/server/jobs', () => ({ getJobs: () => jobs }));
 vi.mock('@/server/assessment', () => ({ getAssessment: () => ({ countAssessed: async () => ({}) }) }));
@@ -41,6 +42,8 @@ const text = (result: { content: unknown[] }) => (result.content[0] as { text: s
 
 beforeEach(() => {
   vi.clearAllMocks();
+  ctx.role = 'hiring_owner';
+  listClients.mockResolvedValue([{ id: FALCON_PAY, name: 'Falcon Pay', archivedAt: null }]);
   authorize.mockImplementation(async (_ctx, action: string, resource?: { jobId: string; clientId?: string | null }) => {
     if (action === 'job.view' && resource?.clientId !== FALCON_PAY) throw new ForbiddenError();
   });
@@ -91,5 +94,19 @@ describe('list_jobs', () => {
     ]);
     const result = await listJobs.call(caller, { stage: 'collecting_evidence' });
     expect((result.structuredContent as { jobs: { id: string }[] }).jobs.map((j) => j.id)).toEqual([STAFF_BACKEND]);
+  });
+
+  // SAFETY: mutation check: listed clients for every role -> the hiring_owner and interviewer cases failed
+  it.each([
+    ['admin', 'Falcon Pay'],
+    ['recruiter', 'Falcon Pay'],
+    ['hiring_owner', null],
+    ['interviewer', null],
+  ])("names an agency job's client to a %s: %s", async (role, client) => {
+    ctx.role = role;
+    jobs.listJobsForDesk.mockResolvedValue([{ ...stored, rubric: { approved: true, latest: 'approved' } }]);
+    const result = await listJobs.call(caller, {});
+    expect((result.structuredContent as { jobs: { client: string | null }[] }).jobs[0]?.client).toBe(client);
+    expect(text(result).includes('Falcon Pay')).toBe(client !== null);
   });
 });
