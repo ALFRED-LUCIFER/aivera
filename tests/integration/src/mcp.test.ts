@@ -35,6 +35,7 @@ let workspaces: WorkspacesContract;
 let jobs: JobsContract;
 const tokens: Record<'ayesha' | 'hana', string> = { ayesha: '', hana: '' };
 let meridian: string;
+let ayeshaId: string;
 let demo: string;
 let seniorAiEngineer: string;
 
@@ -92,6 +93,7 @@ beforeAll(async () => {
       displayName,
     });
   const ayesha = await user('ayesha', 'ap@example.com', 'Ayesha Perera');
+  ayeshaId = ayesha.id;
   const hana = await user('hana', 'hana.owner@example.com', 'Hana Owner');
   const workspace = async (name: string, creatorUserId: string) =>
     (await workspaces.createWorkspace({ name, company: name, hiringFocus: 'AI', synthetic: true, creatorUserId })).id;
@@ -126,6 +128,14 @@ describe("the MCP guard's chain on PostgreSQL", () => {
   it("a token's user runs in their own active workspace, as their own role", async () => {
     expect(await asCaller(tokens.ayesha, async (ctx) => [ctx.workspaceId, ctx.role])).toEqual([meridian, 'admin']);
     expect(await asCaller(tokens.hana, async (ctx) => [ctx.workspaceId, ctx.role])).toEqual([demo, 'hiring_owner']);
+  });
+
+  // SAFETY: mutation check: dropped `grant.revokedAt` from findAccessToken's refusal -> this test failed (the call ran)
+  it('Scenario: Revocation stops the token: the next MCP call is refused as 401 (AIV-P1-225)', async () => {
+    const token = await tokenFor(ayeshaId);
+    expect(await asCaller(token, async () => 'ran')).toBe('ran');
+    await oauth.revokeToken(token);
+    await expect(asCaller(token, async () => 'ran')).rejects.toThrow('401');
   });
 
   it('Scenario: A token for another audience is refused', async () => {
