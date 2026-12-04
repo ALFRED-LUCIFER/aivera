@@ -121,9 +121,8 @@ describe('CandidateProfile: CV facts on the Fit card', () => {
   it("Scenario: the career line is the CV's own words, marked a CV statement, above the status line", () => {
     show(ready({ ...scored, glance }, null, { cvFacts: facts }));
     const fit = fitOf();
-    const career = within(fit).getByText(
-      'Current position on the CV: Test Automation Lead · Mar 2019 – Present. Positions listed run from 2015 to the present.',
-    );
+    const career = within(fit).getByText('Current position on the CV: Test Automation Lead · Mar 2019 – Present.');
+    within(fit).getByText('Positions listed run from 2015 to the present.');
     within(fit).getByText('From the CV, not verified');
     // The heading, the CV facts, then the status line.
     expect(fit.children[1]?.contains(career)).toBe(true);

@@ -211,7 +211,9 @@ test.beforeAll(async () => {
             ],
             synthetic: true,
           });
-          // A position's dates are stored beside it by CV parsing (AIV-P1-251); `recordEvidence` takes none.
+          // Written to the tables directly: only CV parsing stores a position's dates (AIV-P1-251) and a listed
+          // profile's expansion (AIV-P1-112), and no worker or model runs in this harness; the evidence contract's
+          // `recordEvidence` takes neither. Same shape as tests/e2e/seed.ts stores them.
           for (const [at, dates] of [
             [0, 'Mar 2019 – Present'],
             [1, 'Jun 2015 - Feb 2019'],
@@ -444,9 +446,11 @@ for (const theme of themes) {
 
     // Widened scope (owner, 4 Dec 2026). 1: the career line, in the CV's own words, marked a CV statement.
     const career = fit.getByText(
-      'Current position on the CV: Test Automation Lead, Harbour Retail · Mar 2019 – Present. Positions listed run from 2015 to the present.',
+      'Current position on the CV: Test Automation Lead, Harbour Retail · Mar 2019 – Present.',
+      { exact: true },
     );
     await expect(career).toBeVisible();
+    await expect(fit.getByText('Positions listed run from 2015 to the present.', { exact: true })).toBeVisible();
     await expect(fit.getByText('From the CV, not verified', { exact: true })).toBeVisible();
     expect((await career.boundingBox())?.y).toBeLessThan((await status2.boundingBox())?.y ?? 0);
     // Neutral ink: the facts carry no status colour.

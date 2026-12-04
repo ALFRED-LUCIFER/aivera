@@ -6,11 +6,12 @@ import { CV_ROLE_LIMIT, CV_SKILL_LIMIT, type EvidenceItemView } from '@credalent
 // The browser takes only this file's types.
 
 export type CvFacts = {
-  /** The positions the CV itself gives as current, in its own words, with their dates as the CV writes them. */
+  /** The positions the newest CV itself gives as current, in its own words, with their dates as the CV writes them. */
   current: { role: string; dates: string }[];
   /**
-   * The first and last year the listed positions name; `to` null when one runs to the present. Null unless every
-   * listed position carries a year: a range is stated, never a count of years, which would guess at gaps and overlaps.
+   * The first and last year the newest CV's positions name; `to` null when one runs to the present. Null unless every
+   * position's dates give both ends (two four-digit years, or one and a present word): a range is stated, never a
+   * count of years, and never an end the CV does not write.
    */
   span: { from: number; to: number | null } | null;
   /**
@@ -22,7 +23,7 @@ export type CvFacts = {
 
 type Item = Pick<EvidenceItemView, 'id' | 'sourceId' | 'excerpt' | 'limit' | 'competencies'> & {
   dateExcerpt?: string | null;
-  source: Pick<EvidenceItemView['source'], 'kind'>;
+  source: Pick<EvidenceItemView['source'], 'kind' | 'capturedAt'>;
 };
 
 /** The words a CV ends a position's dates with when it is still held. Anything else is not read as current. */
@@ -32,32 +33,42 @@ const plain = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 const written = (i: Item) => (i.dateExcerpt ? `${i.excerpt} · ${i.dateExcerpt}` : i.excerpt);
 /** One of each line, by its words: a CV read twice stores a line twice. */
 const once = (items: Item[]) => [...new Map(items.map((i) => [plain(written(i)), i])).values()];
+/**
+ * Whether a position's dates give both ends as the CV writes them: two four-digit years, or one and a present word.
+ * "Mar 2021 – ", "Since 2021" and "2019-21" do not, so no end is read into them.
+ */
+const bothEnds = (dates: string) => yearsIn(dates).length >= (PRESENT.test(dates) ? 1 : 2);
 
 /**
  * The CV facts of a candidate's `evidence` for one job (its links are that job's), or null when the CV gives none.
- * A statement is "not scored" when it has no competency link and no linked item of the same CV quotes it (the mapping
- * stores what it links as its own item, with the quoted words). A skills-list entry is a mention, not a statement.
+ * The career line reads the newest CV only: an older CV's "Present" is no longer the present. A statement is "not
+ * scored" when it has no competency link and no linked CV item quotes it, in any of the candidate's CV files (the
+ * mapping stores what it links as its own item, with the quoted words, under whichever CV it read them in). A
+ * skills-list entry is a mention, not a statement.
  */
 export function cvFacts(evidence: readonly Item[], seesLines: boolean): CvFacts | null {
   const cv = evidence.filter((i) => i.source.kind === 'cv');
 
-  const roles = once(cv.filter((i) => i.limit === CV_ROLE_LIMIT));
+  // SAFETY: only the newest CV says what is current; between CVs captured at the same time, the one stored last.
+  const newest = cv.reduce<Item | undefined>(
+    (last, i) => (last && last.source.capturedAt > i.source.capturedAt ? last : i),
+    undefined,
+  )?.sourceId;
+  const roles = once(cv.filter((i) => i.sourceId === newest && i.limit === CV_ROLE_LIMIT));
   const current = roles.flatMap((i) =>
     i.dateExcerpt && PRESENT.test(i.dateExcerpt) ? [{ role: i.excerpt, dates: i.dateExcerpt }] : [],
   );
-  const years = roles.map((i) => yearsIn(i.dateExcerpt ?? ''));
+  const years = roles.flatMap((i) => yearsIn(i.dateExcerpt ?? ''));
+  // SAFETY: a range is stated only when every position's dates give both ends; an end the CV does not write is never
+  // filled in (AGENTS.md 1.6, 1.7).
   const span =
-    roles.length > 0 && years.every((y) => y.length > 0)
-      ? { from: Math.min(...years.flat()), to: current.length > 0 ? null : Math.max(...years.flat()) }
+    roles.length > 0 && roles.every((i) => bothEnds(i.dateExcerpt ?? ''))
+      ? { from: Math.min(...years), to: current.length > 0 ? null : Math.max(...years) }
       : null;
 
-  const linked = cv
-    .filter((i) => i.competencies.length > 0)
-    .map((i) => ({ sourceId: i.sourceId, text: plain(i.excerpt) }));
-  const quoted = (i: Item) =>
-    linked.some(
-      (l) => l.sourceId === i.sourceId && (plain(i.excerpt).includes(l.text) || l.text.includes(plain(i.excerpt))),
-    );
+  const linked = cv.filter((i) => i.competencies.length > 0).map((i) => plain(i.excerpt));
+  // SAFETY: a line the mapping quoted from any of the candidate's CV files is scored, so it is never listed as not.
+  const quoted = (i: Item) => linked.some((text) => plain(i.excerpt).includes(text) || text.includes(plain(i.excerpt)));
   // SAFETY: a skills-list entry is never counted as a statement (AIV-P1-172).
   const unscored = once(cv.filter((i) => i.competencies.length === 0 && i.limit !== CV_SKILL_LIMIT && !quoted(i)));
 

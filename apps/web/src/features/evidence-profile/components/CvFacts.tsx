@@ -27,19 +27,23 @@ export function CvFacts({ facts }: { facts: Facts }) {
   return (
     <div className="flex flex-col gap-1.5 text-meta text-text-2">
       {(current.length > 0 || span) && (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {briefcase}
-          <span className="text-text">
-            {[
-              ...current.map((position) => t('current', position)),
-              // A year is text, not a quantity: no thousands separator.
-              span && t(span.to === null ? 'spanPresent' : 'span', { from: String(span.from), to: String(span.to) }),
-            ]
-              .filter(Boolean)
-              .join(' ')}
+        <p className="flex items-start gap-2">
+          <span className="mt-0.75 flex">{briefcase}</span>
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {current.map((position) => (
+              <span key={position.role + position.dates} className="text-text">
+                {t('current', position)}
+              </span>
+            ))}
+            {span && (
+              <span className="text-text">
+                {/* A year is text, not a quantity: no thousands separator. */}
+                {t(span.to === null ? 'spanPresent' : 'span', { from: String(span.from), to: String(span.to) })}
+              </span>
+            )}
+            {/* SAFETY: a CV statement is called one, never verified (AGENTS.md 1.6). */}
+            <span>{t('basis')}</span>
           </span>
-          {/* SAFETY: a CV statement is called one, never verified (AGENTS.md 1.6). */}
-          <span>{t('basis')}</span>
         </p>
       )}
       {unscored.count > 0 &&

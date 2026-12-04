@@ -65,7 +65,16 @@ const competency = (proven: number, claimedLevel: number, competencyId = 'other'
   claimItemIds: [],
 });
 // Maria Santos's CV carries a note (AIV-P1-070); here it is Sara's source, so one profile shows a card and a note.
-const cv = { id: 's-cv', kind: 'cv', label: 'CV', url: null, blobFileId: FILE, checkedAt: null, checkMethod: null };
+const cv = {
+  id: 's-cv',
+  kind: 'cv',
+  label: 'CV',
+  url: null,
+  blobFileId: FILE,
+  capturedAt: new Date('2026-11-10T08:00:00.000Z'),
+  checkedAt: null,
+  checkMethod: null,
+};
 const cited = {
   id: 'i1',
   excerpt: 'led retrieval and the refusal path',

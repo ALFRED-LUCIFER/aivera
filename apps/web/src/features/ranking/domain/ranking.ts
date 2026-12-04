@@ -19,7 +19,10 @@ export type CandidateScore = Omit<RankingRow, 'candidateId' | 'missingCritical' 
    * the result cites nothing or the rubric does not name the competency.
    */
   reason?: { competency: string; itemId: string; level: number; claim: boolean };
-  /** The one status line (AIV-P1-256), from the job's ranking; absent where a list computes none (all jobs). */
+  /**
+   * The one status line (AIV-P1-256). `toCandidateRows` always sets it from the job's ranking rows; optional only so a
+   * score built elsewhere (a fixture, a list that draws no status) need not carry one.
+   */
   glance?: Glance;
 };
 
