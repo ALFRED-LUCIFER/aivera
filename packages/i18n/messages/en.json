@@ -1683,6 +1683,7 @@
     "close": "Close",
     "failed": "{app} could not be disconnected. Nothing was changed. Try again.",
     "disconnected": "{app} is disconnected.",
+    "loading": "Loading connected apps",
     "loadFailed": "Connected apps could not be loaded. Try again.",
     "retry": "Try again"
   },

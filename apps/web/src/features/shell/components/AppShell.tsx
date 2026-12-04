@@ -1,7 +1,8 @@
 // Deviation from the Main artboard: no "Credalent website" link in the sidebar footer (owner decision, 20 Nov 2026).
 // Deviation (AIV-P1-165): an agency's sidebar adds "Clients" under the sections, each client linking to its jobs.
 // Deviation (AIV-P1-166): "Clients" and its client links carry no icon; the artboard draws none for them.
-// Deviation (AIV-P1-228): the avatar is a link to the member's account page (connected apps); it is drawn as before.
+// Deviation (AIV-P1-228): the avatar is a link to the member's account page (connected apps), drawn as before but
+// 44 px on touch (DESIGN.md target size).
 // Section counts only where a contract supplies a real one (AGENTS.md 1.7, AIV-P1-094): Inbox (AIV-P1-021), Interviews
 // (AIV-P2-002).
 import { useTranslations } from '@credalent/i18n/react';

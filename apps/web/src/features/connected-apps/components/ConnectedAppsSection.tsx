@@ -62,7 +62,7 @@ export function ConnectedAppsSection({ view }: { view: ConnectedAppsView }) {
         {t('title')}
       </h2>
       <p className="text-meta text-text-2">{t('intro')}</p>
-      <output className="text-body text-text empty:hidden">
+      <output className="text-body text-text">
         {view.disconnected && t('disconnected', { app: view.disconnected })}
       </output>
       <DataTable
@@ -75,7 +75,8 @@ export function ConnectedAppsSection({ view }: { view: ConnectedAppsView }) {
       {confirming && (
         <Dialog
           open
-          onOpenChange={(next) => !next && view.onCancel()}
+          // Kept open while the disconnect runs, so its outcome is shown.
+          onOpenChange={(next) => !next && !view.pending && view.onCancel()}
           // Back to the row's button; after a disconnect its row is gone, so to the section heading instead.
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -93,7 +94,7 @@ export function ConnectedAppsSection({ view }: { view: ConnectedAppsView }) {
               </p>
             )}
             <div className="flex justify-end gap-2">
-              <Button type="button" onClick={view.onCancel}>
+              <Button type="button" disabled={view.pending} onClick={view.onCancel}>
                 {t('cancel')}
               </Button>
               <Button type="button" variant="primary" disabled={view.pending} onClick={() => void view.onConfirm()}>

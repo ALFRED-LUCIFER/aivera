@@ -160,7 +160,7 @@ test('Scenario: Disconnect stops the assistant; a failed disconnect changes noth
   baseURL,
   request,
 }) => {
-  expect((await mcpCall(request, claude.accessToken)).status()).not.toBe(401);
+  expect((await mcpCall(request, claude.accessToken)).status()).toBe(200);
   await open(page, context, baseURL, ayesha);
 
   // The server cannot be reached: the confirmation stays open with the reason, and nothing changed.
@@ -175,7 +175,7 @@ test('Scenario: Disconnect stops the assistant; a failed disconnect changes noth
   await expect(dialog(page, 'Claude').getByRole('alert')).toHaveText(
     'Claude could not be disconnected. Nothing was changed. Try again.',
   );
-  expect((await mcpCall(request, claude.accessToken)).status()).not.toBe(401);
+  expect((await mcpCall(request, claude.accessToken)).status()).toBe(200);
   await page.unroute('**/app/account');
 
   // Confirmed by keyboard.
