@@ -649,10 +649,6 @@ async function readSource(
           ];
     });
     await store.insertItems(null, [item, ...files], []);
-    // shortcut: an oversized test plan or spec is recorded in the log only, never shown to a person; store it per file
-    // once the profile lists a repository's unread files.
-    if (measured.testsOversized)
-      log.info({ 'evidence.source_id': sourceId, code: 'oversized_file' }, 'repository read: test file too large');
     // A re-read is a new event for the same source, so it needs its own key; the earlier item stays as history.
     // shortcut: a re-read appends an authorship item and both list under the source, beside the mapped copies of
     // AIV-P1-027 (which maps only the newest); the evidence-profile ticket must show only the newest per source.
@@ -712,6 +708,13 @@ async function readSource(
       items.map((i) => i.id),
     );
   }
+  // After the last write, so a read that fails before it logs nothing.
+  // shortcut: an oversized test plan or spec, and a rate limit that cut the test files short, are recorded in the log
+  // only, never shown to a person or retried; store them per file once the profile lists a repository's unread files.
+  if (measured?.testsOversized)
+    log.info({ 'evidence.source_id': sourceId, code: 'oversized_file' }, 'repository read: test file too large');
+  if (measured?.testsRateLimited)
+    log.info({ 'evidence.source_id': sourceId, code: 'rate_limited' }, 'repository read: test files cut short');
   return { retryAt: measured?.retryAt ?? null };
 }
 
@@ -735,8 +738,9 @@ async function rereadFiles(ports: WorkerPorts, tx: Tx, { read, source }: Found):
 
 /**
  * Skill signals from the listing and the bounded set of files `selectFiles` picks (AIV-P1-072). File contents stay in
- * memory and are dropped here; only signals are returned. A rate limit during the file reads ends them and is recorded
- * as the coverage gap, with when to try again.
+ * memory and are dropped here; only signals (and a testing competency's test files) are returned. A rate limit during
+ * the signal-file reads ends them and is recorded as the coverage gap, with when to try again; one during the test-file
+ * reads ends those and is only flagged (`testsRateLimited`).
  */
 async function readSkillSignals(
   github: GitHubPort,
@@ -750,6 +754,7 @@ async function readSkillSignals(
   retryAt: Date | null;
   testFiles: { path: string; text: string }[];
   testsOversized: number;
+  testsRateLimited: boolean;
 }> {
   const { selected, capped, oversized } = selectFiles(tree.entries);
   const signals = pathSignals(tree.entries.map((e) => e.path));
@@ -781,6 +786,7 @@ async function readSkillSignals(
     filesInspected: tree.entries.filter((e) => !isIgnoredPath(e.path)).length,
     coverageGap: COVERAGE_GAPS.find((gap) => gaps.has(gap)) ?? null,
   };
+  // Gaps the test-file reads below add come after the coverage is built, so they do not count.
   const signalsRetryAt = retryAt;
   // AIV-P1-186: for a testing competency, the test plan and a sample of the only runner's specs, kept as excerpts.
   const tests = testing ? selectTestFiles(tree.entries, signals) : { selected: [], oversized: [] };
@@ -789,7 +795,14 @@ async function readSkillSignals(
     const text = await read(path);
     if (text !== null) testFiles.push({ path, text });
   }
-  return { testFiles, testsOversized: tests.oversized.length, signals, coverage, retryAt: signalsRetryAt };
+  return {
+    testFiles,
+    testsOversized: tests.oversized.length,
+    testsRateLimited: retryAt !== signalsRetryAt,
+    signals,
+    coverage,
+    retryAt: signalsRetryAt,
+  };
 }
 
 async function measure(
@@ -823,6 +836,7 @@ async function measure(
     retryAt: scan.retryAt,
     testFiles: scan.testFiles,
     testsOversized: scan.testsOversized,
+    testsRateLimited: scan.testsRateLimited,
     read: {
       ...detectTestsAndCi(tree.entries.map((e) => e.path)),
       ...scan.coverage,

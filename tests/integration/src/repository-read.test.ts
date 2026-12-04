@@ -81,6 +81,8 @@ const forks = new Set<string>();
 const scheduled: { queue: string; envelope: Envelope; at: Date }[] = [];
 let rateLimitNext = false;
 let rateLimitFileNext = false;
+/** A file path whose contents request is rate-limited, once (AIV-P1-186). */
+let rateLimitPath: string | null = null;
 let commitCalls = 0;
 let treeCalls = 0;
 /** File paths the contents endpoint served, per repository (AIV-P1-186). */
@@ -154,6 +156,7 @@ const github = setupServer(
   http.get(`${API}/repos/:owner/:repo/contents/*`, ({ params, request }) => {
     if (rateLimitFileNext) return ((rateLimitFileNext = false), rateLimited());
     const path = new URL(request.url).pathname.split('/contents/')[1]?.split('/').map(decodeURIComponent).join('/');
+    if (path === rateLimitPath) return ((rateLimitPath = null), rateLimited());
     const key = `${String(params['owner'])}/${String(params['repo'])}`;
     fetched.set(key, [...(fetched.get(key) ?? []), path ?? '']);
     const text = repos.get(key)?.files?.[path ?? ''];
@@ -1497,6 +1500,33 @@ describe('Feature: Read a test plan and a sample of spec files for testing compe
       expect(await relayAndConsume([handler, refreshHandler(NOW)])).toEqual(['complete']);
       const grades = await as(ALEX, w1, (ctx) => evidence.listRepositorySkillGrades(ctx, hessa.id, testingRubric));
       expect(gradeFor(grades, sourceId, 'Cypress')).toMatchObject({ grade: 'NO_EVIDENCE', reason: 'not_found' });
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  // SAFETY: mutation check: the test-file reads' retry time returned as the read's -> this test failed
+  it('A rate limit while reading test files is logged, schedules no retry and leaves the coverage whole', async () => {
+    appliedTo = [testingJob];
+    suite('limited-plan');
+    rateLimitPath = 'docs/test-plan.md';
+    const before = scheduled.length;
+    const logged = vi.spyOn(log, 'info');
+    try {
+      const { sourceId, view, items, settled } = await read(
+        await person('Hessa Al Mazrouei'),
+        HESSA,
+        HESSA,
+        'limited-plan',
+      );
+      expect(settled).toEqual(['complete']);
+      expect(view?.coverageGap).toBeNull();
+      expect(scheduled.length).toBe(before);
+      expect(items.map((i) => i.excerptSpan)).toEqual([null]);
+      expect(logged.mock.calls).toContainEqual([
+        { 'evidence.source_id': sourceId, code: 'rate_limited' },
+        expect.any(String),
+      ]);
     } finally {
       logged.mockRestore();
     }
