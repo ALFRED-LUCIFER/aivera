@@ -44,9 +44,9 @@ param entraTenantId string
 param entraRecruiterClientId string
 
 @description('GitHub App id for repository reads (AIV-P1-074, #406); empty keeps them off. A public identifier, not a secret.')
-param githubAppId string = '5927224'
+param githubAppId string = '6061920'
 @description('That GitHub App\'s installation id; set with githubAppId, and only after github-app-private-key is in the vault.')
-param githubAppInstallationId string = '185974423'
+param githubAppInstallationId string = '189097266'
 
 @description('The AI service\'s app registration, as api://<client id> (AIV-P2-068, infra/README.md); empty leaves the service out.')
 param aiServiceAudience string = ''
