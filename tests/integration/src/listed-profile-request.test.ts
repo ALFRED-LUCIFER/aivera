@@ -244,7 +244,7 @@ describe('Feature: Ask for a public repository when the GitHub profile on a CV c
     // Nothing is sent until a person sends it.
     expect(await rows(w1, sql`select 1 from evidence.portal_token where request_id = ${onlyId}`)).toEqual([]);
     // The template asks for the repository: no claim for the model to phrase.
-    expect((await as(w1, (ctx) => evidence.draftRequestMessage(ctx, onlyId))).drafted).toBeNull();
+    expect((await evidence.draftRequestMessage((work) => as(w1, work), onlyId)).drafted).toBeNull();
     onlyToken = await sendLink(w1, onlyId);
     expect((await as(w1, (ctx) => evidence.getRequest(ctx, onlyId)))?.status).toBe('sent');
     // Stored as a listed-profile item: the table has no competency, and no claim item was written.

@@ -325,6 +325,9 @@ const suggestedQuestion = (text: string, sourceId: string, quote: string) => ({
   weakAnswer: 'Repeats the figure without saying how it was measured.',
   citations: [{ sourceId, quote }],
 });
+/** `promise`, or 'timeout' after `ms`. */
+const within = <T>(promise: Promise<T>, ms: number) =>
+  Promise.race([promise, new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), ms))]);
 const countQuestions = async (workspaceId: string) =>
   (
     await withWorkspace(app, workspaceId, (tx) =>
@@ -360,7 +363,7 @@ describe('Scenario: Questions are kept for the snapshot they were made from (AIV
   let questions: AssessmentContract;
   let modelCalls = 0;
   /** Set to hold every model call until two have arrived: two requests in flight for one snapshot. */
-  let gate: { arrived: number; both: Promise<void>; open: () => void } | undefined;
+  let gate: { arrived: number; both: Promise<void>; open: () => void; wanted?: number } | undefined;
 
   const danielClaim: RecordEvidenceInput = {
     ...claim(RETRIEVAL, 4),
@@ -395,7 +398,7 @@ describe('Scenario: Questions are kept for the snapshot they were made from (AIV
           generateStructured: async (input) => {
             modelCalls++;
             if (gate) {
-              if (++gate.arrived === 2) gate.open();
+              if (++gate.arrived === (gate.wanted ?? 2)) gate.open();
               await gate.both;
             }
             return model.generateStructured(input);
@@ -423,8 +426,10 @@ describe('Scenario: Questions are kept for the snapshot they were made from (AIV
   });
 
   const suggest = (workspaceId = w1) =>
-    poolWorkspaces.withWorkspace({ userId: ALEX }, workspaceId, (ctx) =>
-      questions.suggestInterviewQuestions(ctx, DANIEL, JOB),
+    questions.suggestInterviewQuestions(
+      (work) => poolWorkspaces.withWorkspace({ userId: ALEX }, workspaceId, work),
+      DANIEL,
+      JOB,
     );
   const stored = () =>
     poolWorkspaces.withWorkspace({ userId: ALEX }, w1, (ctx) => questions.getSuggestedQuestions(ctx, DANIEL, JOB));
@@ -505,5 +510,31 @@ describe('Scenario: Questions are kept for the snapshot they were made from (AIV
       if (error !== rollback) throw error;
     });
     expect(counts).toEqual([2, 0]);
+  });
+
+  // AIV-P1-169: four asks waiting on the model over this pool of two connections.
+  // SAFETY: mutation check: ran generateStructured inside an inWorkspace step in suggestInterviewQuestions -> this test failed (2 of 4 asks arrived)
+  it('Scenario: Concurrent asks do not exhaust the pool: no connection is held while the model is pending', async () => {
+    // A new claim: a new snapshot with a gap, so each ask calls the model.
+    await as(ALEX, w1, (ctx) => evidence.recordEvidence(ctx, { ...claim(RETRIEVAL, 5), candidateId: DANIEL }));
+    await assessDaniel();
+    expect((await stored())?.status).toBe('suggested');
+    const { promise: both, resolve: open } = Promise.withResolvers<void>();
+    const arrived = Promise.withResolvers<void>();
+    gate = { arrived: 0, both, open: () => arrived.resolve(), wanted: 4 };
+    const asks = Promise.allSettled([suggest(), suggest(), suggest(), suggest()]);
+    try {
+      expect(await within(arrived.promise, 5000)).not.toBe('timeout');
+      expect(await within(pool.execute(sql`select 1 as ok`), 2000)).not.toBe('timeout');
+      const [idle] = await admin.execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity where usename = 'aivera_app' and state like 'idle in transaction%'`,
+      );
+      expect(idle?.n).toBe(0);
+    } finally {
+      open();
+      gate = undefined;
+    }
+    // Each settles once the model answers (this fixed answer cites the earlier evidence, so it is refused: no set).
+    expect((await asks).map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled', 'fulfilled']);
   });
 });

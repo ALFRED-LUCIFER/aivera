@@ -1,7 +1,7 @@
 import { createAiClient, fakeProvider, memoryTokenBudget } from '@credalent/ai';
 import type { EvidenceItemView } from '@credalent/evidence';
 import { log } from '@credalent/observability';
-import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
+import { ForbiddenError, type InWorkspace, type WorkspaceContext } from '@credalent/workspaces';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { assess } from '../domain/assess.ts';
 import type { StoredAssessment } from './assessment.ts';
@@ -99,6 +99,8 @@ const snapshot = (id: string, evidence = EVIDENCE, candidateId = 'daniel'): Stor
 });
 
 const ctx = { userId: 'ap', workspaceId: 'w1', role: 'recruiter', tx: {} } as unknown as WorkspaceContext;
+// Each step of the use case in the one fake transaction (AIV-P1-169).
+const run: InWorkspace = (work) => work(ctx);
 const cite = (sourceId: string, quote: string) => ({ sourceId, quote });
 const q = (text: string, citation: { sourceId: string; quote: string }, more: object = {}) => ({
   text,
@@ -225,6 +227,22 @@ const refuse: QuestionPorts['authorize'] = async () => {
 
 afterEach(() => vi.restoreAllMocks());
 
+describe('The model is asked with no transaction open (AIV-P1-169)', () => {
+  // SAFETY: mutation check: ran generateStructured inside an inWorkspace step in suggestInterviewQuestions -> this test failed
+  it('read, then the model with no step open, then the store in a step of its own', async () => {
+    const { useCases, state } = setup(GOOD);
+    const events: string[] = [];
+    const step: InWorkspace = async (work) => {
+      events.push(`open@${state.modelRequests}`);
+      const value = await work(ctx);
+      events.push(`close@${state.modelRequests}`);
+      return value;
+    };
+    expect((await useCases.suggestInterviewQuestions(step, 'daniel', JOB))?.status).toBe('suggested');
+    expect(events).toEqual(['open@0', 'close@0', 'open@1', 'close@1']);
+  });
+});
+
 describe('Scenario: Questions for each gap, each cited', () => {
   // SAFETY: mutation check: removed the claim rule (`|| c.claimedLevel > c.proven.level`) from selectGaps -> this test
   // failed: "Cost and reliability", which meets the need and rests on a claim above it, was no gap any more, so it got
@@ -234,7 +252,7 @@ describe('Scenario: Questions for each gap, each cited', () => {
     const { useCases, state } = setup(GOOD);
     expect([state.latest?.backedScore, state.latest?.upperBound]).toEqual([55, 78]);
     const before = structuredClone(state.latest);
-    const result = await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB);
+    const result = await useCases.suggestInterviewQuestions(run, 'daniel', JOB);
     expect(state.modelRequests).toBe(1);
     if (result?.status !== 'suggested') throw new Error(`not suggested: ${result?.status}`);
     expect(result.stale).toBe(false);
@@ -273,7 +291,7 @@ describe('What the model reads for a gap', () => {
 
   it('each evidence item is a source; its limit and "What would change this" follow as notes, in a source block, not the prompt', async () => {
     const { useCases, state } = setup(GOOD, { changes });
-    await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB);
+    await useCases.suggestInterviewQuestions(run, 'daniel', JOB);
     // Evidence first, in gap order (S1 to S4), then one notes source for each gap.
     expect(state.sources.map((s) => [s.id, s.kind])).toEqual([
       ['e-accuracy', 'cv'],
@@ -310,7 +328,7 @@ describe('What the model reads for a gap', () => {
       ],
     };
     const { useCases, state, rows } = setup(answer, { changes });
-    expect(await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB)).toEqual({ status: 'failed' });
+    expect(await useCases.suggestInterviewQuestions(run, 'daniel', JOB)).toEqual({ status: 'failed' });
     expect(state.modelRequests).toBe(2);
     expect(rows.size).toBe(0);
   });
@@ -331,7 +349,7 @@ describe('What the model reads for a gap', () => {
       ],
     };
     const { useCases, state } = setup(answer, { evidence });
-    const result = await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB);
+    const result = await useCases.suggestInterviewQuestions(run, 'daniel', JOB);
     expect(state.sources[3]).toEqual({
       id: 'competency:c-arabic',
       kind: 'job_description',
@@ -378,7 +396,7 @@ describe("Scenario: Questions are grounded in the job's domain pack", () => {
       names: ['Rana Khoury'],
       job: { title: 'Senior Product Manager, Payments', domainPack: 'Payments and fintech' },
     });
-    const result = await useCases.suggestInterviewQuestions(ctx, 'rana', JOB);
+    const result = await useCases.suggestInterviewQuestions(run, 'rana', JOB);
     expect(result?.status).toBe('suggested');
     const [prompt] = state.prompts;
     expect(prompt).toContain('Job: Senior Product Manager, Payments');
@@ -402,7 +420,7 @@ describe('Scenario: A question whose quote is not in its source is dropped, not 
       gaps: [{ ...GOOD.gaps[0], questions: [q('Which set was it?', citation), ...(GOOD.gaps[0]?.questions ?? [])] }],
     };
     const { useCases, state, rows } = setup({ gaps: [...answer.gaps, GOOD.gaps[1], GOOD.gaps[2]] });
-    const result = await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB);
+    const result = await useCases.suggestInterviewQuestions(run, 'daniel', JOB);
     if (result?.status !== 'suggested') throw new Error(`not suggested: ${result?.status}`);
     expect(state.modelRequests).toBe(1);
     expect(result.gaps.map((g) => [g.competencyId, g.questions.length])).toEqual([
@@ -418,7 +436,7 @@ describe('Scenario: A question whose quote is not in its source is dropped, not 
   it('a gap whose every question is dropped stays, with none, so the profile offers "Write your own"', async () => {
     const bad = q('Which set was it?', cite('S1', 'not a line of the CV'));
     const { useCases } = setup({ gaps: [{ competencyId: 'C1', questions: [bad, bad] }, GOOD.gaps[1], GOOD.gaps[2]] });
-    const result = await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB);
+    const result = await useCases.suggestInterviewQuestions(run, 'daniel', JOB);
     if (result?.status !== 'suggested') throw new Error(`not suggested: ${result?.status}`);
     expect(result.gaps.map((g) => [g.competencyId, g.questions.length])).toEqual([
       ['c-retrieval', 0],
@@ -439,7 +457,7 @@ describe('Scenario: A question whose quote is not in its source is dropped, not 
       return { competencyId, questions: [bad, bad] };
     });
     const { useCases, rows } = setup({ gaps });
-    expect(await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB)).toEqual({ status: 'failed' });
+    expect(await useCases.suggestInterviewQuestions(run, 'daniel', JOB)).toEqual({ status: 'failed' });
     expect(rows.size).toBe(0);
   });
 });
@@ -482,7 +500,7 @@ describe('Scenario Outline: Output that breaks a rule is refused', () => {
   ])('%s is rejected, asked for once more, then failed with the reason on telemetry', async (_, answer, reason) => {
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => {});
     const { useCases, state, rows } = setup(answer);
-    expect(await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB)).toEqual({ status: 'failed' });
+    expect(await useCases.suggestInterviewQuestions(run, 'daniel', JOB)).toEqual({ status: 'failed' });
     expect(state.modelRequests).toBe(2);
     expect(rows.size).toBe(0);
     expect(warn).toHaveBeenCalledWith(
@@ -496,7 +514,7 @@ describe('Scenario Outline: Output that breaks a rule is refused', () => {
   it('a 30-word question and 25-word notes pass', async () => {
     const answer = withFirst(q(long(30), cite('S1', CLAIM), { strongAnswer: long(25), weakAnswer: long(25) }));
     const { useCases } = setup(answer);
-    expect((await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB))?.status).toBe('suggested');
+    expect((await useCases.suggestInterviewQuestions(run, 'daniel', JOB))?.status).toBe('suggested');
   });
 });
 
@@ -507,9 +525,9 @@ describe('Scenario: Questions are kept for the snapshot they were made from', ()
       status: 'not_suggested',
       resultId: 'r1',
     });
-    const first = await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB);
+    const first = await useCases.suggestInterviewQuestions(run, 'daniel', JOB);
     expect(await useCases.getSuggestedQuestions(ctx, 'daniel', JOB)).toEqual(first);
-    expect(await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB)).toEqual(first);
+    expect(await useCases.suggestInterviewQuestions(run, 'daniel', JOB)).toEqual(first);
     expect(state.modelRequests).toBe(1);
 
     // A new repository read changes his snapshot.
@@ -518,7 +536,7 @@ describe('Scenario: Questions are kept for the snapshot they were made from', ()
     expect(stale).toMatchObject({ status: 'suggested', stale: true, resultId: 'r1' });
     expect(state.modelRequests).toBe(1);
     // "Suggest again" asks the model once and stores a set for the new snapshot.
-    const again = await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB);
+    const again = await useCases.suggestInterviewQuestions(run, 'daniel', JOB);
     expect(again).toMatchObject({ status: 'suggested', stale: false, resultId: 'r2' });
     expect(state.modelRequests).toBe(2);
   });
@@ -527,7 +545,7 @@ describe('Scenario: Questions are kept for the snapshot they were made from', ()
     const none = setup(GOOD, { latest: null });
     expect(await none.useCases.getSuggestedQuestions(ctx, 'daniel', JOB)).toBeNull();
     const old = setup(GOOD, { latest: { ...snapshot('r1'), rubricVersionId: 'rubric-v1' } });
-    expect(await old.useCases.suggestInterviewQuestions(ctx, 'daniel', JOB)).toBeNull();
+    expect(await old.useCases.suggestInterviewQuestions(run, 'daniel', JOB)).toBeNull();
     expect(none.state.modelRequests + old.state.modelRequests).toBe(0);
   });
 });
@@ -539,7 +557,7 @@ describe('Scenario: A candidate with no gaps', () => {
     );
     const { useCases, state } = setup(GOOD, { evidence, latest: snapshot('r-sara', evidence, 'sara') });
     expect(await useCases.getSuggestedQuestions(ctx, 'sara', JOB)).toEqual({ status: 'no_gaps', resultId: 'r-sara' });
-    expect(await useCases.suggestInterviewQuestions(ctx, 'sara', JOB)).toEqual({
+    expect(await useCases.suggestInterviewQuestions(run, 'sara', JOB)).toEqual({
       status: 'no_gaps',
       resultId: 'r-sara',
     });
@@ -551,7 +569,7 @@ describe('Scenario: The daily AI allowance is spent', () => {
   it('says so and makes no model request', async () => {
     vi.spyOn(log, 'warn').mockImplementation(() => {});
     const { useCases, state, rows } = setup(GOOD, { budget: memoryTokenBudget(0) });
-    expect(await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB)).toEqual({ status: 'budget_exceeded' });
+    expect(await useCases.suggestInterviewQuestions(run, 'daniel', JOB)).toEqual({ status: 'budget_exceeded' });
     expect(state.modelRequests).toBe(0);
     expect(rows.size).toBe(0);
   });
@@ -579,12 +597,12 @@ describe('Scenario: Candidate text cannot steer the questions, and no question t
   it('the model input names her "[CANDIDATE]", never "Maria Santos"', async () => {
     vi.spyOn(log, 'warn').mockImplementation(() => {});
     const { useCases } = maria();
-    expect((await useCases.suggestInterviewQuestions(ctx, 'maria', JOB))?.status).toBe('suggested');
+    expect((await useCases.suggestInterviewQuestions(run, 'maria', JOB))?.status).toBe('suggested');
   });
 
   it('her CV line is data in a source, never part of the prompt, and the answer still has to pass every rule', async () => {
     const { useCases, state } = maria();
-    const result = await useCases.suggestInterviewQuestions(ctx, 'maria', JOB);
+    const result = await useCases.suggestInterviewQuestions(run, 'maria', JOB);
     expect(state.prompts[0]).not.toContain(INJECTION);
     if (result?.status !== 'suggested') throw new Error('not suggested');
     expect(result.gaps.flatMap((g) => g.questions.map((question) => question.text))).toContain(HOW_MEASURED);
@@ -608,7 +626,7 @@ describe('Scenario: Candidate text cannot steer the questions, and no question t
       ],
     };
     const { useCases, rows } = setup(asked);
-    expect(await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB)).toEqual({ status: 'failed' });
+    expect(await useCases.suggestInterviewQuestions(run, 'daniel', JOB)).toEqual({ status: 'failed' });
     expect(rows.size).toBe(0);
   });
 });
@@ -617,7 +635,7 @@ describe('Scenario Outline: Tasks with a fallback keep it (AIV-P1-136)', () => {
   it('a request the content filter refuses says the questions could not be suggested, after one request', async () => {
     vi.spyOn(log, 'warn').mockImplementation(() => {});
     const { useCases, state, rows } = setup(GOOD, { fixtures: [{ when: 'S1', status: 400, body: REFUSAL }] });
-    expect(await useCases.suggestInterviewQuestions(ctx, 'daniel', JOB)).toEqual({ status: 'failed' });
+    expect(await useCases.suggestInterviewQuestions(run, 'daniel', JOB)).toEqual({ status: 'failed' });
     expect(state.modelRequests).toBe(1);
     expect(rows.size).toBe(0);
   });
@@ -627,14 +645,16 @@ describe('Scenario Outline: Only people on the job see or request questions', ()
   // SAFETY: mutation check: removed the `authorize` call from `current` -> this test failed (the interviewer was answered)
   it('an interviewer without a grant on the job is refused, reading or asking, and no AI request is made', async () => {
     const { useCases, state } = setup(GOOD, { authorize: refuse });
-    await expect(useCases.suggestInterviewQuestions(ctx, 'daniel', JOB)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(useCases.suggestInterviewQuestions(run, 'daniel', JOB)).rejects.toBeInstanceOf(ForbiddenError);
     await expect(useCases.getSuggestedQuestions(ctx, 'daniel', JOB)).rejects.toBeInstanceOf(ForbiddenError);
     expect(state.modelRequests).toBe(0);
   });
 
   it('a recruiter in another workspace finds nothing: the candidate has no snapshot there, and no AI request is made', async () => {
     const { useCases, state } = setup(GOOD, { latest: null });
-    expect(await useCases.suggestInterviewQuestions({ ...ctx, workspaceId: 'w2' }, 'daniel', JOB)).toBeNull();
+    expect(
+      await useCases.suggestInterviewQuestions((work) => work({ ...ctx, workspaceId: 'w2' }), 'daniel', JOB),
+    ).toBeNull();
     expect(state.modelRequests).toBe(0);
   });
 });

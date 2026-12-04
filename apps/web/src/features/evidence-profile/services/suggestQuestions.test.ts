@@ -15,15 +15,18 @@ const fake = vi.hoisted(() => ({
   evidence: vi.fn(),
   warn: vi.fn(),
 }));
+/** One step in the fake workspace, as the server's: a refusal is the 403 page. */
+async function inStep(fn: (c: typeof ctx) => Promise<unknown>) {
+  try {
+    return await fn(ctx);
+  } catch (error) {
+    if (error instanceof ForbiddenError) throw new Error('NEXT_HTTP_ERROR_FALLBACK;403', { cause: error });
+    throw error;
+  }
+}
 vi.mock('@/server/workspace', () => ({
-  inActiveWorkspace: async (fn: (c: typeof ctx) => Promise<unknown>) => {
-    try {
-      return { value: await fn(ctx) };
-    } catch (error) {
-      if (error instanceof ForbiddenError) throw new Error('NEXT_HTTP_ERROR_FALLBACK;403', { cause: error });
-      throw error;
-    }
-  },
+  inActiveWorkspace: async (fn: (c: typeof ctx) => Promise<unknown>) => ({ value: await inStep(fn) }),
+  workspaceSteps: () => inStep,
 }));
 vi.mock('@/server/assessment', () => ({
   getAssessment: () => ({ suggestInterviewQuestions: fake.suggest, getSuggestedQuestions: fake.stored }),
@@ -83,7 +86,7 @@ describe('suggestQuestions', () => {
   it('returns the questions with their competency name and source label', async () => {
     fake.suggest.mockResolvedValue(suggested);
     const result = await suggestQuestions(ids);
-    expect(fake.suggest).toHaveBeenCalledWith(ctx, DANIEL, JOB);
+    expect(fake.suggest).toHaveBeenCalledWith(expect.any(Function), DANIEL, JOB);
     expect(result).toMatchObject({
       status: 'suggested',
       stale: false,
@@ -106,7 +109,12 @@ describe('suggestQuestions', () => {
 
   // SAFETY: mutation check: returned { status: 'failed' } for a ForbiddenError instead of rethrowing -> this test failed
   it('an interviewer without a grant on the job gets the 403 page', async () => {
-    fake.suggest.mockRejectedValue(new ForbiddenError());
+    // The module refuses inside its read step, in the workspace transaction (AIV-P1-169).
+    fake.suggest.mockImplementation(async (step: (work: () => Promise<never>) => Promise<never>) =>
+      step(async () => {
+        throw new ForbiddenError();
+      }),
+    );
     await expect(suggestQuestions(ids)).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;403');
   });
 

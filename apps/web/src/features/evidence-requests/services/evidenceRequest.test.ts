@@ -34,6 +34,7 @@ const outbound = vi.hoisted(() => ({ on: true }));
 vi.mock('@/server/evidence', () => ({ getEvidence: () => evidence }));
 vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: async (fn: (c: object) => unknown) => ({ value: await fn(ctx) }),
+  workspaceSteps: () => (fn: (c: object) => unknown) => fn(ctx),
   // As the real one: the input parsed first, then the role checked, then the handler, in one transaction.
   workspaceAction:
     (

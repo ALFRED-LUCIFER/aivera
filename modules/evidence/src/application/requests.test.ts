@@ -1,5 +1,5 @@
 import { recordFallback, SchemaMismatch } from '@credalent/ai';
-import type { WorkspaceContext } from '@credalent/workspaces';
+import type { InWorkspace, WorkspaceContext } from '@credalent/workspaces';
 import { describe, expect, it, vi } from 'vitest';
 import { recordNotDelivered, requestUseCases, type EvidenceRequestView, type RequestPorts } from './requests.ts';
 
@@ -12,6 +12,10 @@ vi.mock('@credalent/ai', async (original) => ({
 // AIV-P1-038: what a draft's message is drafted from. The store, the audit and row-level security are proven against
 // PostgreSQL in tests/integration/src/evidence-requests.test.ts. Synthetic cast only.
 const ctx = { workspaceId: 'w1', userId: 'u1', tx: {} } as unknown as WorkspaceContext;
+// The read step in the one fake transaction (AIV-P1-169).
+const inCtx: InWorkspace = (work) => work(ctx);
+/** `draftAsks` as the composition gives it: reads in the step, then the call `ask`, made with no transaction. */
+const asking = (ask: (sources: unknown) => Promise<unknown>) => vi.fn(async () => ask) as never;
 const draft: EvidenceRequestView = {
   id: 'r1',
   workspaceId: 'w1',
@@ -54,9 +58,11 @@ const useCases = (over: Partial<RequestPorts>) =>
 
 describe('draftRequestMessage', () => {
   it("sends each item's claim, with what would show it for its own competency only", async () => {
-    const draftAsks = vi.fn(async () => ({ phrases: ['a', 'b'], examples: ['a document', 'a write-up'] }));
-    const result = await useCases({ draftAsks }).draftRequestMessage(ctx, 'r1');
-    expect(draftAsks).toHaveBeenCalledWith(ctx, 'sara', [
+    const ask = vi.fn(async () => ({ phrases: ['a', 'b'], examples: ['a document', 'a write-up'] }));
+    const draftAsks = asking(ask);
+    const result = await useCases({ draftAsks }).draftRequestMessage(inCtx, 'r1');
+    expect(draftAsks).toHaveBeenCalledWith(ctx, 'sara');
+    expect(ask).toHaveBeenCalledWith([
       { itemId: 'i-arabic', text: 'States they built a Gulf Arabic evaluation set.' },
       {
         itemId: 'i-cost',
@@ -76,12 +82,13 @@ describe('draftRequestMessage', () => {
         { competencyId: 'c-rag', itemId: 'i-rag', claim: 'Built and run the retrieval-augmented support assistant.' },
       ],
     };
-    const draftAsks = vi.fn(async () => ({ phrases: ['a', 'b'], examples: ['a document'] }));
+    const ask = vi.fn(async () => ({ phrases: ['a', 'b'], examples: ['a document'] }));
+    const draftAsks = asking(ask);
     await useCases({ draftAsks, requestStoreFor: () => ({ get: async () => twice }) as never }).draftRequestMessage(
-      ctx,
+      inCtx,
       'r1',
     );
-    expect(draftAsks).toHaveBeenCalledWith(ctx, 'sara', [
+    expect(ask).toHaveBeenCalledWith([
       {
         itemId: 'i-rag',
         text: 'Built and run the retrieval-augmented support assistant.\nEvidence that would show it: A billing export from before and after.',
@@ -99,8 +106,11 @@ describe('draftRequestMessage', () => {
     const logDraftFailed = vi.fn();
     const setMessage = vi.fn();
     const store = () => ({ get: async () => draft, setMessage }) as never;
-    const draftAsks = vi.fn(async () => Promise.reject(error));
-    const result = await useCases({ draftAsks, logDraftFailed, requestStoreFor: store }).draftRequestMessage(ctx, 'r1');
+    const draftAsks = asking(async () => Promise.reject(error));
+    const result = await useCases({ draftAsks, logDraftFailed, requestStoreFor: store }).draftRequestMessage(
+      inCtx,
+      'r1',
+    );
     expect(result.drafted).toBeNull();
     expect(setMessage).not.toHaveBeenCalled();
     expect(logDraftFailed).toHaveBeenCalledExactlyOnceWith('r1', error.name);
@@ -112,9 +122,28 @@ describe('draftRequestMessage', () => {
     const draftAsks = vi.fn();
     const saved = { ...draft, message: 'Hi Sara,' };
     const store = () => ({ get: async () => saved }) as never;
-    expect((await useCases({ draftAsks, requestStoreFor: store }).draftRequestMessage(ctx, 'r1')).drafted).toBeNull();
+    expect((await useCases({ draftAsks, requestStoreFor: store }).draftRequestMessage(inCtx, 'r1')).drafted).toBeNull();
     expect(draftAsks).not.toHaveBeenCalled();
-    expect((await useCases({}).draftRequestMessage(ctx, 'r1')).drafted).toBeNull();
+    expect((await useCases({}).draftRequestMessage(inCtx, 'r1')).drafted).toBeNull();
+  });
+});
+
+describe('The model is asked with no transaction open (AIV-P1-169)', () => {
+  // SAFETY: mutation check: ran `ask(sources)` inside an inWorkspace step in draftRequestMessage -> this test failed
+  it('the read step has ended before the model is asked', async () => {
+    const events: string[] = [];
+    const step: InWorkspace = async (work) => {
+      events.push('open');
+      const value = await work(ctx);
+      events.push('close');
+      return value;
+    };
+    const draftAsks = asking(async () => {
+      events.push('ask');
+      return { phrases: ['a', 'b'], examples: ['a document'] };
+    });
+    await useCases({ draftAsks }).draftRequestMessage(step, 'r1');
+    expect(events).toEqual(['open', 'close', 'ask']);
   });
 });
 
@@ -129,7 +158,7 @@ describe('Only admins and recruiters reach a request (AGENTS.md 1.3)', () => {
     const draftAsks = vi.fn();
     const cases = useCases({ authorize, draftAsks, requestStoreFor: () => ({ get, getOpen, setMessage }) as never });
     await expect(cases.getOpenRequest(ctx, 'sara', 'job')).rejects.toBe(refused);
-    await expect(cases.draftRequestMessage(ctx, 'r1')).rejects.toBe(refused);
+    await expect(cases.draftRequestMessage(inCtx, 'r1')).rejects.toBe(refused);
     await expect(cases.saveRequestMessage(ctx, 'r1', 'Hi Sara,')).rejects.toBe(refused);
     expect(authorize.mock.calls.map((call) => (call as unknown[])[1])).toEqual([
       'candidate.create',
@@ -373,7 +402,7 @@ describe('A listed GitHub profile is its own request item (AIV-P1-210)', () => {
     const draftAsks = vi.fn();
     const only = { ...draft, items: [], listedProfile: { expansionId: 'e1', login: 'maria-santos-credalent-example' } };
     const store = () => ({ get: async () => only }) as never;
-    expect((await useCases({ draftAsks, requestStoreFor: store }).draftRequestMessage(ctx, 'r1')).drafted).toBeNull();
+    expect((await useCases({ draftAsks, requestStoreFor: store }).draftRequestMessage(inCtx, 'r1')).drafted).toBeNull();
     expect(draftAsks).not.toHaveBeenCalled();
   });
 
