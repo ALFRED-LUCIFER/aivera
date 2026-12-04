@@ -35,6 +35,7 @@ const repo = (over: Partial<MapSource> = {}): MapSource => ({
   hasLogin: true,
   declarationSpans: [],
   documentSpans: [],
+  noEvidenceSpans: [],
   ...over,
 });
 const cv: MapSource = {
@@ -44,6 +45,7 @@ const cv: MapSource = {
   hasLogin: false,
   declarationSpans: [],
   documentSpans: [],
+  noEvidenceSpans: [],
 };
 
 const link = (over: Partial<ModelLink> & { quote?: string; sourceId?: string; start?: number } = {}): ModelLink => {
@@ -100,8 +102,9 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
       link({ competencyId: COST, sourceId: 'cv', quote: 'cut cost per request by 40%', strength: 'supporting' }),
     ]).links;
     expect(stored).toMatchObject({ strength: 'supporting', provenance: 'claim', limit: CLAIM_LIMIT });
-    // A submitted source the model itself labels a claim is capped the same way.
-    const [labelled] = guard([link({ label: 'claim', strength: 'strong' })]).links;
+    // A submitted source other than a repository that the model itself labels a claim is capped the same way.
+    const document: MapSource = { ...cv, id: 'doc', kind: 'document' };
+    const [labelled] = guard([link({ sourceId: 'doc', label: 'claim', strength: 'strong' })], [document]).links;
     expect(labelled).toMatchObject({ strength: 'supporting', provenance: 'claim', limit: CLAIM_LIMIT });
   });
 
@@ -192,6 +195,128 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
       });
     });
 
+    // Dev, 4 Dec 2026: the model quoted "Skill signal LLMs: NO_EVIDENCE (not_found)" as a level-1 claim for two
+    // competencies with no skill grade of their own, in four repositories.
+    describe('a scan line that found nothing is evidence of nothing, for any competency', () => {
+      const signals = sourceText(
+        'checkout-e2e',
+        ['authored 148 of 148 commits'],
+        [
+          { skill: 'LLMs', grade: 'NO_EVIDENCE', reason: 'not_found', citations: [] },
+          { skill: 'Kubernetes', grade: 'UNABLE_TO_VERIFY', reason: 'not_detectable', citations: [] },
+          { skill: 'Docker', grade: 'STRONG', reason: 'code_corroborated', citations: [] },
+        ],
+      );
+      const source = repo({ declarationSpans: signals.declarationSpans, noEvidenceSpans: signals.noEvidenceSpans });
+      const quoting = (quote: string, over: Partial<ModelLink> = {}) =>
+        link({ competencyId: COST, quote, start: signals.text.indexOf(quote), ...over });
+      // LLMs is graded for the LLM competency only; the model links its line to Cost, which has no grade.
+      const grades = [grade('NO_EVIDENCE', 'not_found', LLM)];
+
+      // SAFETY: mutation check: the `noEvidenceSpans` discard removed from guardLinks -> both rows failed (the line
+      // was stored as a Supporting claim on a competency with no grade, widening "up to N if claims hold")
+      it.each([
+        'Skill signal LLMs: NO_EVIDENCE (not_found)',
+        'Skill signal Kubernetes: UNABLE_TO_VERIFY (not_detectable)',
+      ])('"%s" quoted for another competency is discarded and counted', (line) => {
+        expect(signals.noEvidenceSpans.map((n) => signals.text.slice(n.start, n.end))).toContain(line);
+        for (const label of ['claim', 'submitted'] as const) {
+          const { links, discarded } = guard(
+            [quoting(line, { label, strength: 'supporting', level: 1 })],
+            [source],
+            grades,
+          );
+          expect(links).toEqual([]);
+          expect(discarded).toEqual([{ competencyId: COST, reason: 'no_evidence_grade' }]);
+        }
+      });
+
+      it('a quote running from a "found nothing" line into the next line is discarded too', () => {
+        const both = 'NO_EVIDENCE (not_found)\nSkill signal Kubernetes';
+        expect(guard([quoting(both)], [source], grades).links).toEqual([]);
+      });
+
+      it('a STRONG grade line and the commit history still pass', () => {
+        const { links, discarded } = guard(
+          [quoting('Skill signal Docker: STRONG (code_corroborated)'), quoting('authored 148 of 148 commits')],
+          [source],
+          grades,
+        );
+        expect(discarded).toEqual([]);
+        expect(links.map((l) => [l.excerpt, l.strength])).toEqual([
+          ['Skill signal Docker: STRONG (code_corroborated)', 'strong'],
+          ['authored 148 of 148 commits', 'strong'],
+        ]);
+      });
+    });
+
+    // Dev, 4 Dec 2026: 11 of 12 repository links were stored as claims because the model labelled them so.
+    describe("a repository's link is never a claim by the model's label", () => {
+      const readme = sourceText(
+        'checkout-e2e',
+        ['authored 148 of 148 commits'],
+        [
+          {
+            skill: 'FastAPI',
+            grade: 'PARTIAL',
+            reason: 'declaration_only',
+            citations: [{ path: 'README.md', kind: 'readme', weight: 'declaration', detail: 'named in README' }],
+          },
+        ],
+      );
+      const declared = 'FastAPI in README.md (readme, declaration): named in README';
+      const from = (quote: string, over: Partial<ModelLink>) =>
+        link({ label: 'claim', quote, start: readme.text.indexOf(quote), limit: 'Named, not used.', ...over });
+
+      it('labelled claim at Supporting, it is stored Candidate-submitted at Supporting with its own limit', () => {
+        const [stored] = guard(
+          [from(declared, { strength: 'supporting', level: 3 })],
+          [repo({ declarationSpans: readme.declarationSpans })],
+        ).links;
+        expect(stored).toMatchObject({
+          provenance: 'submitted',
+          strength: 'supporting',
+          limit: 'Named, not used.',
+          // Bounded by the strength it is stored at (Supporting shows 2 at most).
+          level: 2,
+          ceiling: 'supporting',
+        });
+      });
+
+      // SAFETY: mutation check: `lowest(link.strength, ceiling)` -> `link.strength` for the stored strength -> this
+      // test failed (a README declaration the model called Strong was stored Strong and would count in the score)
+      it('labelled claim at Strong, it is stored at its measured ceiling, never above', () => {
+        const sources = [repo({ hasLogin: false, declarationSpans: readme.declarationSpans })];
+        const { links } = guard(
+          [
+            from(declared, { strength: 'strong', level: 5 }),
+            from('authored 148 of 148 commits', { strength: 'strong', level: 5 }),
+          ],
+          sources,
+        );
+        expect(links.map((l) => [l.provenance, l.strength, l.level, l.ceiling])).toEqual([
+          ['submitted', 'supporting', 2, 'supporting'],
+          // No GitHub login supplied, so authorship is unclear: Medium at most, level 4 at most.
+          ['submitted', 'medium', 4, 'medium'],
+        ]);
+      });
+
+      it('a CV line and a document labelled claim are claims as before', () => {
+        const document: MapSource = { ...cv, id: 'doc', kind: 'document' };
+        const { links } = guard(
+          [
+            link({ sourceId: 'cv', label: 'claim', strength: 'supporting', level: 4 }),
+            link({ sourceId: 'doc', label: 'claim', strength: 'medium', level: 4 }),
+          ],
+          [cv, document],
+        );
+        expect(links.map((l) => [l.sourceId, l.provenance, l.strength, l.limit])).toEqual([
+          ['cv', 'claim', 'supporting', CLAIM_LIMIT],
+          ['doc', 'claim', 'supporting', CLAIM_LIMIT],
+        ]);
+      });
+    });
+
     it('the best grade among the source grades for the competency wins', () => {
       const grades = [grade('NO_EVIDENCE', 'not_found'), grade('PARTIAL', 'single_code_file')];
       expect(guard([link({ competencyId: PYTHON })], [repo()], grades).links[0]?.strength).toBe('medium');
@@ -251,6 +376,7 @@ const own = (kind: MapSource['kind'], id: string = kind): MapSource => ({
   hasLogin: false,
   declarationSpans: [],
   documentSpans: [],
+  noEvidenceSpans: [],
 });
 // A cover letter asserting expert skill; the model rates it Strong at level 5.
 const expert = (sourceId: string) =>
