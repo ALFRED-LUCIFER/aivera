@@ -8,8 +8,8 @@ import { NOTE_MAX, type HireView, type PackPage } from '../domain/pack.ts';
 // AIV-P2-032: "Record the hire", under "Record the decision" once the pack is decided. The Pack artboard
 // (docs/01-design/artboards/Pack.dc.html) does not draw it; it follows "Record the decision": the shared Card, one
 // "Record hire" (secondary) per member advanced on the pack, then the shared preview-confirm banner with a required
-// reason written to the audit trail (AGENTS.md 1.5: who, when and why). Only the hiring owner records; anyone else reads
-// who recorded each hire. Nothing contacts a candidate.
+// reason written to the audit trail (AGENTS.md 1.5: who, when and why). A recruiter or an admin records (AIV-P1-217);
+// anyone else reads who recorded each hire. Nothing contacts a candidate.
 
 const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
@@ -19,7 +19,7 @@ export function HireSection({
   names,
 }: {
   pack: PackPage;
-  /** The hiring owner's controls; without them the hires are read-only. */
+  /** The recorder's controls; without them the hires are read-only. */
   hire: HireView | undefined;
   names: ReadonlyMap<string, string>;
 }) {

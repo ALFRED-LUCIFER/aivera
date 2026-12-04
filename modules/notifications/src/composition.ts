@@ -1,5 +1,5 @@
 // Builds the notifications module for an app (ADR-002: only apps and tests import this).
-import type { Db } from '@credalent/db';
+import type { Db, Tx } from '@credalent/db';
 import type { Handler } from '@credalent/db/consumer';
 import { enqueue } from '@credalent/db/outbox';
 import { uuidv7 } from '@credalent/db/uuidv7';
@@ -14,10 +14,16 @@ import {
   type QueuePorts,
   type SealedEmail,
 } from './application/emails.ts';
-import { EmailQueuedV1, type NotificationsContract, type ReminderQueue } from './contracts/index.ts';
+import {
+  EmailNotDeliveredV1,
+  EmailQueuedV1,
+  type EmailNotDelivered,
+  type NotificationsContract,
+  type ReminderQueue,
+} from './contracts/index.ts';
 import { createAcsSender, type AcsConfig } from './infrastructure/acs.ts';
 import { createDeleteLinks } from './infrastructure/deleteLink.ts';
-import { applyDeliveryReport, parseEventGrid } from './infrastructure/deliveryReport.ts';
+import { applyDeliveryReport, parseEventGrid, type NotDeliveredRow } from './infrastructure/deliveryReport.ts';
 import { inbox, message, outbox } from './infrastructure/schema.ts';
 import { createSealer } from './infrastructure/seal.ts';
 
@@ -35,6 +41,20 @@ const publishQueued: QueuePorts['publishQueued'] = (tx, row) =>
     payload: { messageId: row.id },
     dedupeKey: `email:${row.id}`,
     occurredAt: row.createdAt,
+  });
+
+/** EmailNotDelivered.v1 for a row just marked failed or bounced, in that transaction; once per message (AIV-P1-170). */
+const publishNotDelivered = (now: () => Date) => (tx: Tx, row: NotDeliveredRow, status: 'failed' | 'bounced') =>
+  enqueue(tx, outbox, EmailNotDeliveredV1, {
+    workspaceId: row.workspaceId,
+    payload: {
+      messageId: row.id,
+      causedBy: row.causedBy,
+      template: row.template as EmailNotDelivered['template'],
+      status,
+    },
+    dedupeKey: `not-delivered:${row.id}`,
+    occurredAt: now(),
   });
 
 /**
@@ -147,6 +167,7 @@ export function createEmailHandler(config: {
               },
               status === 'sent' ? 'email sent' : 'email refused by ACS',
             ),
+          publishNotDelivered: publishNotDelivered(now),
           now,
         },
         tx,
@@ -163,10 +184,12 @@ export function createEmailHandler(config: {
 export async function handleEventGrid(
   db: Db,
   body: unknown,
+  now: () => Date = () => new Date(),
 ): Promise<{ validationResponse: string } | { updated: number }> {
   const parsed = parseEventGrid(body);
   if ('validationResponse' in parsed) return parsed;
   let updated = 0;
-  for (const report of parsed.reports) updated += await db.transaction((tx) => applyDeliveryReport(tx, report));
+  for (const report of parsed.reports)
+    updated += await db.transaction((tx) => applyDeliveryReport(tx, report, publishNotDelivered(now)));
   return { updated };
 }

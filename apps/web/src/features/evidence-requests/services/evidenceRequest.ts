@@ -1,6 +1,15 @@
 'use server';
 
-import { claimGroups, EvidenceError, portalPath, REISSUABLE, type RequestSend } from '@credalent/evidence';
+import {
+  claimGroups,
+  EvidenceError,
+  portalPath,
+  REISSUABLE,
+  type QueueRequestEmail,
+  type RequestSend,
+} from '@credalent/evidence';
+import type { Sender } from '@credalent/notifications';
+import type { WorkspaceContext } from '@credalent/workspaces';
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { log } from '@credalent/observability';
 import { ForbiddenError } from '@credalent/workspaces';
@@ -9,7 +18,7 @@ import { getEvidence } from '@/server/evidence';
 import { getJobs } from '@/server/jobs';
 import { getNotifications, senderFor } from '@/server/notifications';
 import { getCandidates } from '@/server/people';
-import { inActiveWorkspace, workspaceAction } from '@/server/workspace';
+import { inActiveWorkspace, workspaceAction, workspaceSteps } from '@/server/workspace';
 import {
   openInput,
   reissueInput,
@@ -20,6 +29,7 @@ import {
   type MessageText,
   type OpenOutcome,
   type ReissueOutcome,
+  type ResendOutcome,
   type SaveOutcome,
   type SendInput,
   type SendOutcome,
@@ -36,10 +46,8 @@ const failed = (area: string, error: unknown) =>
  * recruiters; anyone else gets the 403 page) and audits a new draft. Nothing is sent or queued: sending is a person's
  * confirm (AIV-P1-039).
  */
-// The draft commits (with its audit entry last) before the model is asked, in a transaction of its own, so a slow model
-// never holds the new row's unique-index entry or delays the audit write.
-// shortcut: the model call (up to 30 s, twice on a rejected answer) still holds a connection for its transaction, as
-// the suggested questions' does; move it to a worker if pilot recruiters wait on it or it starves the pool.
+// The draft commits (with its audit entry last) before the model is asked, in a transaction of its own; the draft is
+// then read in another, and the model asked with none open, so a slow model holds no pooled connection (AIV-P1-169).
 export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> {
   const parsed = openInput.safeParse(input);
   if (!parsed.success) notFound();
@@ -58,17 +66,14 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
       return sentChannel === 'link' && REISSUABLE.includes(status)
         ? { status: 'linkSent', requestId }
         : { status: 'alreadySent' };
-    const result = await inActiveWorkspace(async (ctx): Promise<OpenOutcome> => {
-      const { request, drafted } = await evidence.draftRequestMessage(ctx, requestId);
-      const claims = claimGroups(request.items).map((group) => group.claim);
-      const listedProfile = request.listedProfile !== null;
-      return {
-        status: 'ready',
-        draft: { requestId: request.id, saved: request.message, claims, drafted, listedProfile },
-      };
-    });
-    if (!result) forbidden();
-    return result.value;
+    const { request, drafted } = await evidence.draftRequestMessage(workspaceSteps(), requestId);
+    const claims = claimGroups(request.items).map((group) => group.claim);
+    const listedProfile = request.listedProfile !== null;
+    const confirmLogin = !!request.loginSourceId;
+    return {
+      status: 'ready',
+      draft: { requestId: request.id, saved: request.message, claims, drafted, listedProfile, confirmLogin },
+    };
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof ForbiddenError) forbidden();
@@ -95,6 +100,34 @@ export async function saveEvidenceRequestMessage(input: unknown): Promise<SaveOu
     return { ok: false };
   }
 }
+
+/**
+ * The candidate's evidence request email for the request being sent, to `to`, with the message the person confirmed,
+ * queued in the action's transaction (AIV-P1-039, and again on "Send again", AIV-P1-170).
+ */
+const requestEmail =
+  (
+    ctx: WorkspaceContext,
+    email: NonNullable<ReturnType<typeof getNotifications>>,
+    sender: Sender,
+    to: { address: string; candidateId: string; jobTitle: string; message: string },
+  ): QueueRequestEmail =>
+  ({ request, portalToken }) =>
+    email.notifications.queueEmail(
+      { tx: ctx.tx, workspaceId: ctx.workspaceId },
+      {
+        template: 'evidence-request',
+        to: to.address,
+        causedBy: request.id,
+        sender,
+        data: {
+          jobTitle: to.jobTitle,
+          message: to.message,
+          link: `${email.origin}${portalPath(portalToken)}`,
+          deleteUrl: email.notifications.deleteUrl(ctx.workspaceId, to.candidateId),
+        },
+      },
+    );
 
 /** Thrown inside the send's transaction, so a refusal of any one request rolls back every request sent before it. */
 class Refused extends Error {
@@ -140,22 +173,12 @@ const send = workspaceAction(
         followUp,
         withoutListedProfile,
         channel: 'email',
-        queueEmail: ({ request: sent, portalToken }) =>
-          email.notifications.queueEmail(
-            { tx: ctx.tx, workspaceId: ctx.workspaceId },
-            {
-              template: 'evidence-request',
-              to,
-              causedBy: sent.id,
-              sender,
-              data: {
-                jobTitle: job.title,
-                message,
-                link: `${email.origin}${portalPath(portalToken)}`,
-                deleteUrl: email.notifications.deleteUrl(ctx.workspaceId, person.id),
-              },
-            },
-          ),
+        queueEmail: requestEmail(ctx, email, sender, {
+          address: to,
+          candidateId: person.id,
+          jobTitle: job.title,
+          message,
+        }),
       });
     }
     // One call, so every audit entry comes after every request's writes (AGENTS.md 3.6).
@@ -211,6 +234,54 @@ export async function reissueEvidenceRequestLink(input: { requestId: string }): 
     unstable_rethrow(error);
     if (error instanceof ForbiddenError) forbidden();
     failed('evidence request link reissue failed', error);
+    return { status: 'failed' };
+  }
+}
+
+const resend = workspaceAction(
+  'candidate.create',
+  async (ctx, { requestId }: { requestId: string }): Promise<ResendOutcome> => {
+    const email = getNotifications();
+    // Sending is off here (OUTBOUND): no email was sent, so none can be sent again.
+    if (!email) return { status: 'failed' };
+    const request = await getEvidence().getRequest(ctx, requestId);
+    if (!request?.message) return { status: 'failed' };
+    const job = await getJobs().getJob(ctx, request.jobId);
+    const person = await getCandidates().getPerson(ctx, request.candidateId);
+    if (!job || !person) return { status: 'failed' };
+    // shortcut: the first email on record, as the first send; let the recruiter choose another once a pilot candidate
+    // has several (AIV-P1-170 "Not in this ticket").
+    const address = person.emails[0];
+    if (!address) return { status: 'noEmail' };
+    await getEvidence().resendRequest(
+      ctx,
+      requestId,
+      requestEmail(ctx, email, await senderFor(ctx), {
+        address,
+        candidateId: person.id,
+        jobTitle: job.title,
+        message: request.message,
+      }),
+    );
+    return { status: 'sent' };
+  },
+  { input: reissueInput },
+);
+
+/**
+ * "Send again" on My desk (AIV-P1-170), only from a person's confirm in its preview (AGENTS.md 1.5): a sent request
+ * whose email was not delivered gets one new email with the message it was sent with and a new link, and is no longer
+ * "Not delivered". Audited by the evidence module. Admins and recruiters; anyone else gets the 403 page and nothing is
+ * queued. A second press (a double click) or a request no longer undelivered sends nothing.
+ */
+export async function resendEvidenceRequest(input: { requestId: string }): Promise<ResendOutcome> {
+  try {
+    return await resend(input);
+  } catch (error) {
+    unstable_rethrow(error);
+    if (error instanceof ForbiddenError) forbidden();
+    if (error instanceof EvidenceError && error.code === 'request_status') return { status: 'alreadySent' };
+    failed('evidence request resend failed', error);
     return { status: 'failed' };
   }
 }

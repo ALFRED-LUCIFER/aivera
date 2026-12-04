@@ -44,7 +44,11 @@ vi.mock('@/server/decisions', () => ({
   getDecisions: () => ({ listPacks: fake.packs, listMyClientLinks: async () => [] }),
 }));
 vi.mock('@/server/evidence', () => ({
-  getEvidence: () => ({ listOpenRequests: fake.requests, listAnsweredRequests: async () => [] }),
+  getEvidence: () => ({
+    listOpenRequests: fake.requests,
+    listAnsweredRequests: async () => [],
+    listUndeliveredRequests: async () => [],
+  }),
 }));
 vi.mock('@/server/intake', () => ({ getIntake: () => ({ listNewApplications: fake.fresh }) }));
 vi.mock('@/server/interviews', () => ({ getInterviews: () => ({ listInterviews: fake.interviews }) }));

@@ -17,16 +17,16 @@ const failed = (message: string, error: unknown) =>
   log.error({ area: 'decisions', 'error.type': error instanceof Error ? error.name : 'unknown' }, message);
 
 /**
- * "Send link" in "Share with client" (AIV-P2-013), only from the person's confirm in the preview: the pack as "Preview
- * the client view" shows it is stored with a new link, the email to the client is queued in the same transaction, and
- * the decisions module audits the share last. With sending off here (OUTBOUND) nothing is queued and the link is
- * returned once to copy. Admins and recruiters on the job (the module's `pack.prepare`); anyone else gets the 403 page.
+ * "Send link" in "Share pack" (AIV-P2-013, AIV-P1-218), only from the person's confirm in the preview: the pack as
+ * "Preview the client view" shows it, with its recorded decisions, is stored with one new link per recipient (1 to 10),
+ * each recipient's email is queued in the same transaction, and the decisions module audits each share last: all of
+ * them or none. With sending off here (OUTBOUND) nothing is queued and each link is returned once to copy. Admins and recruiters on the job (the module's `pack.prepare`); anyone else gets the 403 page.
  * The token reaches the browser only in that answer; never a log (AGENTS.md 1.2).
  */
 export async function shareWithClient(input: unknown): Promise<ShareResult> {
   const parsed = shareInputSchema.safeParse(input);
   if (!parsed.success) return { status: 'error', error: 'invalid' };
-  const { jobId, packId, clientName, clientEmail } = parsed.data;
+  const { jobId, packId, recipients } = parsed.data;
   let result;
   try {
     result = await inActiveWorkspace(async (ctx): Promise<ShareResult | 'notFound'> => {
@@ -35,16 +35,23 @@ export async function shareWithClient(input: unknown): Promise<ShareResult> {
       const { accent } = await getWorkspaces().getBranding(ctx);
       const email = getNotifications();
       const sender = email && (await senderFor(ctx));
-      const { token } = await getDecisions().sharePack(
+      const { links } = await getDecisions().sharePack(
         ctx,
-        { packId, clientName, clientEmail, view: clientViewOf(preview, clientName, accent) },
+        {
+          packId,
+          recipients: recipients.map(({ name, email: address }) => ({
+            name,
+            email: address,
+            view: clientViewOf(preview, name, accent),
+          })),
+        },
         email && sender
           ? async (share, linkToken) => {
               await email.notifications.queueEmail(
                 { tx: ctx.tx, workspaceId: ctx.workspaceId },
                 {
                   template: 'pack-shared',
-                  to: clientEmail,
+                  to: share.clientEmail,
                   causedBy: share.id,
                   sender,
                   data: {
@@ -59,7 +66,12 @@ export async function shareWithClient(input: unknown): Promise<ShareResult> {
             }
           : undefined,
       );
-      return email ? { status: 'sent' } : { status: 'linked', url: `${env().AUTH_URL ?? ''}${sharePath(token)}` };
+      return email
+        ? { status: 'sent' }
+        : {
+            status: 'linked',
+            links: links.map((l) => ({ client: l.clientName, url: `${env().AUTH_URL ?? ''}${sharePath(l.token)}` })),
+          };
     });
   } catch (error) {
     unstable_rethrow(error);
@@ -73,7 +85,7 @@ export async function shareWithClient(input: unknown): Promise<ShareResult> {
   }
   if (!result) forbidden();
   if (result.value === 'notFound') notFound();
-  log.info({ area: 'decisions', packId }, 'pack shared with a client');
+  log.info({ area: 'decisions', packId, count: recipients.length }, 'pack shared');
   revalidatePath(`/app/jobs/${jobId}/packs/${packId}`);
   return result.value;
 }

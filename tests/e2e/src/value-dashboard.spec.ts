@@ -172,8 +172,8 @@ test.beforeAll(async () => {
       });
       waitingPackPath = `/app/jobs/${job.id}/packs/${waiting.packId}`;
     });
-    // The hiring owner decides: Sara advances, the others are held.
-    await workspaces.withWorkspace({ userId: ownerId }, made.workspaceId, async (ctx) => {
+    // The recruiter records the decisions (AIV-P1-217): Sara advances, the others are held.
+    await workspaces.withWorkspace({ userId: made.creatorUserId }, made.workspaceId, async (ctx) => {
       const pack = await decisions.getPack(ctx, packPath.split('/').at(-1) ?? '');
       if (!pack) throw new Error('No pack');
       await decisions.recordDecisions(ctx, {
@@ -297,7 +297,7 @@ for (const theme of themes) {
     context,
     baseURL,
   }) => {
-    await signIn(page, { email: owner });
+    await signIn(page, { email: recruiter });
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
     await page.goto(packPath);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
@@ -313,10 +313,10 @@ for (const theme of themes) {
   });
 }
 
-test('J4 "record the hire and see Observed": the hiring owner records Sara hired; with 11 interviews held it reads 11, Observed', async ({
+test('J4 "record the hire and see Observed": the recruiter records Sara hired; with 11 interviews held it reads 11, Observed', async ({
   page,
 }) => {
-  await signIn(page, { email: owner });
+  await signIn(page, { email: recruiter });
   await page.goto(packPath);
   const open = page.getByRole('button', { name: 'Record hire for Sara Al Qahtani' });
   await expect(page.getByRole('button', { name: 'Record hire for Arjun Menon' })).toHaveCount(0);

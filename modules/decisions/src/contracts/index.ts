@@ -20,6 +20,7 @@ import type {
   ShareInput,
   ShareSummary,
 } from '../application/shares.ts';
+import type { WorkspacePack } from '../application/workspacePacks.ts';
 
 export { PackError } from '../domain/pack.ts';
 export type { Decision, DecisionPack, DecisionValue, Hire, PackMember, PackStatus } from '../domain/pack.ts';
@@ -45,7 +46,14 @@ export {
   SALARY_CURRENCIES,
 } from '../domain/facts.ts';
 export { DECISIONS, NAME_MAX, NOTE_MAX } from '../domain/pack.ts';
-export { CLIENT_CHOICES, CLIENT_NAME_MAX, FEEDBACK_MAX, carriesRawFileOrContact } from '../domain/share.ts';
+export {
+  CLIENT_CHOICES,
+  CLIENT_NAME_MAX,
+  FEEDBACK_MAX,
+  RECIPIENTS_MAX,
+  carriesRawFileOrContact,
+  hasDuplicateEmail,
+} from '../domain/share.ts';
 export type { ClientChoice, ClientResponse, ClientView, ShareState } from '../domain/share.ts';
 export type {
   Alongside,
@@ -56,6 +64,7 @@ export type {
   ShareInput,
   ShareSummary,
 } from '../application/shares.ts';
+export type { WorkspacePack } from '../application/workspacePacks.ts';
 
 const packEvent = z.strictObject({ packId: z.uuid(), jobId: z.uuid() });
 
@@ -126,27 +135,34 @@ export interface DecisionsContract {
    */
   listPacks(ctx: WorkspaceContext, jobId: string): Promise<PackSummary[]>;
   /**
+   * Every pack of the workspace the context may read, across jobs, newest first (AIV-P1-219, the Decision packs page):
+   * each with its job id, name, status, member count, when it was prepared and its client links by state. No candidate,
+   * score or decision. `pack.view` per job: admins and recruiters get every job's packs, a hiring owner only those of
+   * the jobs they are granted; `ForbiddenError` for an interviewer.
+   */
+  listWorkspacePacks(ctx: WorkspaceContext): Promise<WorkspacePack[]>;
+  /**
    * The pack, its members in order, its decisions and the members' summaries written so far (AIV-P2-011: a member with
    * none is still being prepared; `unavailable` when no usable cited answer came), or null when it does not exist or
-   * its job is hidden from the context, and whether the reader may record its decisions (`mayDecide`, AIV-P2-012).
+   * its job is hidden from the context, and whether the reader may record its decisions (`mayDecide`, from `decision.record`: an admin or recruiter, AIV-P1-217).
    * Admins, recruiters and hiring owners on the job (`pack.view`); `ForbiddenError` for an interviewer. With the
    * recruiter's note and each member's facts (AIV-P1-174), and whether the reader may write them (`mayPrepare`).
    */
   getPack(ctx: WorkspaceContext, packId: string): Promise<PackView | null>;
   /**
    * Records one decision with its reason for every member, once: the pack becomes `decided`, one
-   * `DecisionsRecorded.v1` is written, and each decision is audited (`decision.recorded`: who, when, why). Only the
-   * member named as the job's hiring owner: `ForbiddenError` (HTTP 403) for anyone else, storing nothing. It changes
+   * `DecisionsRecorded.v1` is written, and each decision is audited (`decision.recorded`: who, when, why). Admins and
+   * recruiters on the job (`decision.record`, AIV-P1-217): `ForbiddenError` (HTTP 403) for anyone else, storing nothing. It changes
    * no stage itself (intake's consumer of the event does, AIV-P2-012) and contacts no candidate. Throws `PackError` `pack_not_found`, `pack_decided`, `pack_not_ready`,
    * `decisions_incomplete` (a member missing, named twice, or a candidate not in the pack). Returns when they were
    * recorded, for the page's confirmation.
    */
   recordDecisions(ctx: WorkspaceContext, input: RecordDecisionsInput): Promise<{ decidedAt: Date }>;
   /**
-   * Records "Hired" for a member the hiring owner advanced on the decided pack (AIV-P2-032), with the required reason:
+   * Records "Hired" for a member advanced on the decided pack (AIV-P2-032), with the required reason:
    * the hire completes (one opening per job). Writes `HireCompleted.v1` and audits `hire.recorded` (who, when, why)
-   * last. Contacts no candidate. Only the member named as the job's hiring owner: `ForbiddenError` (HTTP 403) for anyone
-   * else, storing nothing. Throws `PackError` `pack_not_found`, `pack_not_ready` (not decided yet), `not_advanced`,
+   * last. Contacts no candidate. Admins and recruiters on the job (`decision.record`): `ForbiddenError` (HTTP 403) for
+   * anyone else, storing nothing. Throws `PackError` `pack_not_found`, `pack_not_ready` (not decided yet), `not_advanced`,
    * `hire_recorded` (the job already has its hire: one opening per job); a zod error for a malformed input.
    */
   recordHire(ctx: WorkspaceContext, input: RecordHireInput): Promise<{ recordedAt: Date }>;
@@ -174,11 +190,12 @@ export interface DecisionsContract {
    */
   purgeSyntheticPacks(ctx: WorkspaceContext): Promise<void>;
   /**
-   * Shares the pack with a client by a secure link (AIV-P2-013): a random 256-bit token, of which only the SHA-256 is
-   * stored, opening `view` (the client read model the recruiter previewed) until the workspace's `clientShareLinkDays`
-   * setting from now. `alongside` runs in the transaction before the audit write: the caller queues the email with the
-   * link there. Audits `pack.shared` (the client's name as the note) last. Returns the token once, for the link; it is
-   * never stored or logged. Admins and recruiters on the job (`pack.prepare`). Throws, storing nothing:
+   * Shares the pack with 1 to 10 recipients (AIV-P1-218), each by their own secure link (AIV-P2-013): a random 256-bit
+   * token per recipient, of which only the SHA-256 is stored, opening that recipient's `view` (the client read model the
+   * recruiter previewed) until the workspace's `clientShareLinkDays` setting from now. All in the caller's transaction:
+   * every link or none. `alongside` runs per link before the audit writes: the caller queues each email there. Audits
+   * one `pack.shared` per recipient (their name as the note, never the address), last. Returns each token once, for its
+   * link; none is stored or logged. An address listed twice is a zod error. Admins and recruiters on the job (`pack.prepare`). Throws, storing nothing:
    * `PackError` `pack_not_found`, `raw_data_in_view` (a Blob or SAS URL, an email or a phone number in the view);
    * `ForbiddenError`; a zod error.
    */
@@ -186,7 +203,7 @@ export interface DecisionsContract {
     ctx: WorkspaceContext,
     input: ShareInput,
     alongside?: Alongside,
-  ): Promise<{ shareId: string; token: string; expiresAt: Date }>;
+  ): Promise<{ links: { shareId: string; clientName: string; token: string; expiresAt: Date }[] }>;
   /** The pack's client links, newest first, with their state; never a token or the view. Access as `sharePack`. */
   listShares(ctx: WorkspaceContext, packId: string): Promise<ShareSummary[]>;
   /**
@@ -209,13 +226,15 @@ export interface DecisionsContract {
  * `pack.share_opened` as the client.
  */
 export interface ClientShares {
+  /** The view, and whether the pack is decided now (`decided`: the page shows no reply form, AIV-P1-218). */
   openShare(token: string): Promise<OpenedShare>;
   /**
    * The client's choices through the link (AIV-P2-014): Interview, Hold or Pass for every candidate in the shared view,
    * each with optional feedback (up to 1,000 characters), once per link. Stored on the share as the client's responses,
    * never as hiring decisions: it moves no stage and contacts no candidate (AGENTS.md 1.5). Audits
    * `pack.client_responded` as the client last. `incomplete` names the candidates with no choice; `already_sent` once
-   * sent; `invalid` for a malformed input or a candidate the client was not shown; a dead link as `openShare`.
+   * sent; `decided` once the pack's decisions are recorded, as recipients then only review (AIV-P1-218); `invalid` for
+   * a malformed input or a candidate the client was not shown; a dead link as `openShare`.
    */
   respond(token: string, responses: unknown, alongside?: RespondAlongside): Promise<RespondOutcome>;
 }

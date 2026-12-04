@@ -323,6 +323,20 @@
       "when": 1796363406767,
       "tag": "0045_pale_vargas",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796374815588,
+      "tag": "0046_request_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796375129081,
+      "tag": "0047_request_confirmed_login",
+      "breakpoints": true
     }
   ]
 }

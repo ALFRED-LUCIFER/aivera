@@ -15,6 +15,20 @@ import type { DeskJob, JobStage, NextDeadline, RubricApproval, RubricToApprove }
 /** Every queue item: the job it holds up ('' for none), since when, and its age in calendar days (0 is "Today"). */
 type Queued = { key: string; job: string; since: Date; age: number };
 
+/** The "Send again" preview of an undelivered evidence request (AIV-P1-170), as its controller hands it out. */
+export type ResendView = {
+  /** The row whose preview is open; null when none is. */
+  opened: Extract<YouItem, { kind: 'undelivered' }> | null;
+  /** The last request sent again, for its success line; null before one. */
+  done: { candidate: string | null } | null;
+  /** Requests sent again from this page: their rows leave at once. */
+  sent: readonly string[];
+  onOpen: (item: Extract<YouItem, { kind: 'undelivered' }>) => void;
+  onCancel: () => void;
+  /** Sends it again; rejects when nothing was sent, so the preview says so. */
+  onConfirm: () => Promise<void>;
+};
+
 /** Something holding a role up until the member acts (AIV-P2-017). */
 export type YouItem = Queued &
   (
@@ -32,6 +46,16 @@ export type YouItem = Queued &
         today: boolean;
       }
     | { kind: 'triage'; count: number }
+    /** An evidence request whose email was not delivered (AIV-P1-170): "Send again" after a preview. */
+    | {
+        kind: 'undelivered';
+        requestId: string;
+        /** Null for an applicant not yet named. */
+        candidate: string | null;
+        failure: 'failed' | 'bounced';
+        /** The message as the candidate was sent it, shown in the preview. */
+        message: string;
+      }
   );
 
 /** What Credalent chases for the member, or another person holds (AIV-P2-017, AIV-P1-014). */
@@ -161,6 +185,30 @@ export const toApproveItems = (rows: RubricToApprove[]): Unaged<YouItem>[] =>
     returned: r.status === 'returned',
     since: r.since,
   }));
+
+/** Each undelivered evidence request (AIV-P1-170) as its row, since its failure; one with no job title is left out. */
+export const undeliveredItems = (
+  rows: { requestId: string; jobId: string; failure: 'failed' | 'bounced'; failedAt: Date; message: string }[],
+  jobs: ReadonlyMap<string, string>,
+  names: ReadonlyMap<string, string | null>,
+): Unaged<YouItem>[] =>
+  rows.flatMap((r) => {
+    const job = jobs.get(r.jobId);
+    return job === undefined
+      ? []
+      : [
+          {
+            kind: 'undelivered' as const,
+            key: `undelivered-${r.requestId}`,
+            requestId: r.requestId,
+            job,
+            candidate: names.get(r.requestId) ?? null,
+            failure: r.failure,
+            message: r.message,
+            since: r.failedAt,
+          },
+        ];
+  });
 
 /** A request still with the candidate: sent, and neither answered nor closed. */
 export const WAITING_STATUSES: readonly string[] = ['sent', 'opened', 'quiet'];

@@ -9,7 +9,8 @@
   "scripts": {
     "lint": "oxlint --deny-warnings .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "cv:counts": "node scripts/cvStepCounts.ts"
   },
   "dependencies": {
     "@credalent/ai": "workspace:*",

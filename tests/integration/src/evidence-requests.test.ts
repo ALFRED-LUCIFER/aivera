@@ -7,7 +7,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { AiUnavailable, createAiClient, fakeProvider, memoryTokenBudget, type AiClient } from '@credalent/ai';
 import type { AuditContract } from '@credalent/audit';
 import { createAudit } from '@credalent/audit/composition';
-import { createDb, withWorkspace, type Db } from '@credalent/db';
+import { createDb, uuidv7, withWorkspace, type Db } from '@credalent/db';
+import { createConsumer, type Delivery, type Handler } from '@credalent/db/consumer';
 import {
   EvidenceError,
   portalPath,
@@ -15,7 +16,13 @@ import {
   type RecordEvidenceInput,
   type RequestOutcome,
 } from '@credalent/evidence';
-import { createEvidence, createRequestOutcomeRecorder } from '@credalent/evidence/composition';
+import {
+  createEvidence,
+  createNotDeliveredHandler,
+  createRequestOutcomeRecorder,
+  EVIDENCE_QUEUE,
+} from '@credalent/evidence/composition';
+import { EmailNotDeliveredV1 } from '@credalent/notifications';
 import type { WorkspaceContext, WorkspacesContract } from '@credalent/workspaces';
 import { createNotifications } from '@credalent/notifications/composition';
 import { createWorkspaces } from '@credalent/workspaces/composition';
@@ -48,6 +55,11 @@ const EVIDENCE_PAGE = [
   '0190d4a2-0000-7000-8000-00000000c00f',
   '0190d4a2-0000-7000-8000-00000000c010',
 ];
+// AIV-P1-170: applicants whose request email is not delivered, and a hiring owner.
+const SAMIR = '0190d4a2-0000-7000-8000-00000000c011';
+const RANA = '0190d4a2-0000-7000-8000-00000000c012';
+const ZAID = '0190d4a2-0000-7000-8000-00000000c013';
+const HANA = '0190d4a2-0000-7000-8000-00000000a1e3';
 const NOW = new Date('2026-11-20T09:00:00.000Z');
 // Opaque ids of the jobs module: Senior AI Engineer and three of its competencies.
 const JOB = '0190d4a2-0000-7000-8000-000000000b01';
@@ -338,7 +350,7 @@ describe('Feature: Drafted evidence request shown as a preview (AIV-P1-038)', ()
   });
 
   it("Scenario: Only her own claims: the model is sent only the request's items, redacted, and each phrase cites its item", async () => {
-    const draft = await as(w1, (ctx) => drafting(model).draftRequestMessage(ctx, id));
+    const draft = await drafting(model).draftRequestMessage((work) => as(w1, work), id);
     expect(draft.drafted).toEqual({
       phrases: ['the onboarding time cut', 'the Arabic intent model you described'],
       examples: ['a dashboard export', 'a short write-up'],
@@ -356,7 +368,7 @@ describe('Feature: Drafted evidence request shown as a preview (AIV-P1-038)', ()
 
   it('Scenario: Model unavailable: the template stands in, still a draft', async () => {
     const down = { generateStructured: async () => Promise.reject(new AiUnavailable('evidence.draftRequest', 'down')) };
-    const draft = await as(w1, (ctx) => drafting(down).draftRequestMessage(ctx, id));
+    const draft = await drafting(down).draftRequestMessage((work) => as(w1, work), id);
     expect(draft.drafted).toBeNull();
     expect(draft.request.items.map((i) => i.claim)).toEqual([
       'cut onboarding time by 30%',
@@ -367,7 +379,7 @@ describe('Feature: Drafted evidence request shown as a preview (AIV-P1-038)', ()
       provider: fakeProvider({ completion: JSON.stringify({ ...answer, asks: [answer.asks[1], answer.asks[0]] }) }),
       budget: memoryTokenBudget(),
     });
-    expect((await as(w1, (ctx) => drafting(wrong).draftRequestMessage(ctx, id))).drafted).toBeNull();
+    expect((await drafting(wrong).draftRequestMessage((work) => as(w1, work), id)).drafted).toBeNull();
   });
 
   it("A person's edit is saved on the draft and audited without its text; the saved message is not redrafted", async () => {
@@ -380,7 +392,7 @@ describe('Feature: Drafted evidence request shown as a preview (AIV-P1-038)', ()
       ['evidence_request.edited', { status: 'draft' }],
     ]);
     const calls = sent.length;
-    expect((await as(w1, (ctx) => drafting(model).draftRequestMessage(ctx, id))).drafted).toBeNull();
+    expect((await drafting(model).draftRequestMessage((work) => as(w1, work), id)).drafted).toBeNull();
     expect(sent).toHaveLength(calls);
     const events = await withWorkspace(app, w1, (tx) =>
       tx.execute(sql`select 1 from evidence.outbox where payload->>'requestId' = ${id}`),
@@ -394,9 +406,101 @@ describe('Feature: Drafted evidence request shown as a preview (AIV-P1-038)', ()
     await expect(as(w1, (ctx) => evidence.saveRequestMessage(ctx, id, 'Later.'))).rejects.toThrow(
       'This request cannot move to that status',
     );
-    await expect(as(w1, (ctx) => drafting(model).draftRequestMessage(ctx, id))).rejects.toThrow(
+    await expect(drafting(model).draftRequestMessage((work) => as(w1, work), id)).rejects.toThrow(
       'This request cannot move to that status',
     );
+  });
+});
+
+// AIV-P1-169: four drafts waiting on a model that has not answered, over a pool of two connections.
+const POOLED = [
+  '0190d4a2-0000-7000-8000-00000000c014',
+  '0190d4a2-0000-7000-8000-00000000c015',
+  '0190d4a2-0000-7000-8000-00000000c016',
+  '0190d4a2-0000-7000-8000-00000000c017',
+];
+
+/** `promise`, or 'timeout' after `ms`. */
+const within = <T>(promise: Promise<T>, ms: number) =>
+  Promise.race([promise, new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), ms))]);
+
+describe('Feature: The model call for a draft runs outside a database transaction (AIV-P1-169)', () => {
+  // SAFETY: mutation check: moved the request insert after the audit write in createDraftRequest -> this test failed (the audit saw no request)
+  it('Scenario: The draft is saved atomically: when the audit write fails, no request and no item is left', async () => {
+    const candidateId = '0190d4a2-0000-7000-8000-00000000c018';
+    await as(w1, (ctx) => evidence.recordEvidence(ctx, record(candidateId, 'tuned the ranking model', 'claim', COST)));
+    const order: string[] = [];
+    const failing = createEvidence(
+      workspaces,
+      {
+        record: async (ctx) => {
+          const [row] = await ctx.tx.execute<{ n: number }>(
+            sql`select count(*)::int as n from evidence.request where candidate_id = ${candidateId}`,
+          );
+          order.push(`audit after ${row?.n} request`);
+          throw new Error('audit write failed');
+        },
+      },
+      () => NOW,
+    );
+    await expect(as(w1, (ctx) => failing.createDraftRequest(ctx, { candidateId, jobId: JOB }))).rejects.toThrow(
+      'audit write failed',
+    );
+    // The audit write was last: the request was already written, and rolled back with it.
+    expect(order).toEqual(['audit after 1 request']);
+    const left = await withWorkspace(app, w1, (tx) =>
+      tx.execute<{
+        n: number;
+      }>(sql`select (select count(*)::int from evidence.request where candidate_id = ${candidateId})
+        + (select count(*)::int from evidence.request_item i join evidence.request r on r.id = i.request_id
+           where r.candidate_id = ${candidateId}) as n`),
+    );
+    expect(left[0]?.n).toBe(0);
+  });
+
+  // SAFETY: mutation check: ran `ask(sources)` inside the inWorkspace step of draftRequestMessage -> this test failed (2 of 4 asks arrived)
+  it('Scenario: Concurrent drafts do not exhaust the pool: no connection is held while the model is pending', async () => {
+    const ids = [];
+    for (const [i, candidateId] of POOLED.entries()) ids.push(await draftFor(candidateId, `shipped pipeline ${i}`));
+    const pool = createDb(urlFor('aivera_app'), { max: 2 });
+    const poolAudit = createAudit(pool);
+    const poolWorkspaces = createWorkspaces(pool, poolAudit);
+    const release = Promise.withResolvers<void>();
+    let arrived = 0;
+    const allArrived = Promise.withResolvers<void>();
+    const blocked = createEvidence(poolWorkspaces, poolAudit, () => NOW, undefined, {
+      readPerson: async () => null,
+      ai: {
+        generateStructured: (async () => {
+          if (++arrived === POOLED.length) allArrived.resolve();
+          await release.promise;
+          return {
+            asks: [{ phrase: 'the pipeline you shipped', citations: [] }],
+            examples: ['a run log', 'a diagram'],
+          };
+        }) as AiClient['generateStructured'],
+      },
+    });
+    try {
+      const drafts = ids.map((id) =>
+        blocked.draftRequestMessage((work) => poolWorkspaces.withWorkspace({ userId: ALEX }, w1, work), id),
+      );
+      // Every ask reached the model: none is queued behind a connection another holds.
+      expect(await within(allArrived.promise, 5000)).not.toBe('timeout');
+      // Another member's page still gets a connection at once.
+      expect(await within(pool.execute(sql`select 1 as ok`), 2000)).not.toBe('timeout');
+      const [idle] = await admin.execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity where usename = 'aivera_app' and state like 'idle in transaction%'`,
+      );
+      expect(idle?.n).toBe(0);
+      release.resolve();
+      expect((await Promise.all(drafts)).map((d) => d.drafted?.phrases)).toEqual(
+        POOLED.map(() => ['the pipeline you shipped']),
+      );
+    } finally {
+      release.resolve();
+      await pool.$client.end();
+    }
   });
 });
 
@@ -697,6 +801,198 @@ describe('Feature: Send an evidence request yourself when email is off (AIV-P1-2
     await expect(
       workspaces.withWorkspace({ userId: LINA }, w1, (ctx) => evidence.reissuePortalLink(ctx, id)),
     ).rejects.toThrow('Forbidden');
+  });
+});
+
+// AIV-P1-170: what the worker's evidence queue does with EmailNotDelivered.v1, as the consumer runs it.
+type NotDeliveredEvent = {
+  messageId: string;
+  causedBy: string;
+  template: 'evidence-request' | 'member-invitation';
+  status: 'failed' | 'bounced';
+};
+const consumeNotDelivered = async (workspaceId: string, payload: NotDeliveredEvent, id = uuidv7()) => {
+  const consumer = createConsumer({
+    db: app,
+    queue: EVIDENCE_QUEUE,
+    handlers: [createNotDeliveredHandler({ event: EmailNotDeliveredV1, now: () => NOW }) as Handler<unknown>],
+    now: () => NOW,
+  });
+  const settled: string[] = [];
+  const message: Delivery = {
+    body: {
+      id,
+      type: EmailNotDeliveredV1.type,
+      workspaceId,
+      occurredAt: NOW.toISOString(),
+      payload,
+      correlationId: null,
+    },
+    deliveryCount: 1,
+    complete: async () => void settled.push('complete'),
+    abandon: async () => void settled.push('abandon'),
+    deadLetter: async (reason) => void settled.push(`deadLetter: ${reason}`),
+  };
+  await consumer.handle(message);
+  return settled;
+};
+const delivery = async (id: string) =>
+  (
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute<{ status: string; failure: string | null; messageId: string | null }>(
+        sql`select status, delivery_failure as failure, email_message_id as "messageId" from evidence.request where id = ${id}`,
+      ),
+    )
+  )[0];
+/** A request sent to `candidateId` by email, and its email's message id. */
+const sentByEmail = async (candidateId: string, claim: string) => {
+  const id = await draftFor(candidateId, claim);
+  await as(w1, (ctx) => evidence.sendRequest(ctx, id, SEND, emailTo(ctx, 'applicant@example.com')));
+  return { id, messageId: (await delivery(id))?.messageId ?? '' };
+};
+
+describe('Feature: An evidence request whose email is not delivered (AIV-P1-170)', () => {
+  it('Scenario: A bounced email marks the request "Not delivered", its status stays "sent", recorded once', async () => {
+    const { id, messageId } = await sentByEmail(SAMIR, 'cut the cloud bill by a third');
+    expect(messageId).toMatch(/^[0-9a-f-]{36}$/);
+    const event = { messageId, causedBy: id, template: 'evidence-request' as const, status: 'bounced' as const };
+    const eventId = uuidv7();
+    expect(await consumeNotDelivered(w1, event, eventId)).toEqual(['complete']);
+    // The same event redelivered, and a second report's event for the same email, change nothing more.
+    expect(await consumeNotDelivered(w1, event, eventId)).toEqual(['complete']);
+    expect(await consumeNotDelivered(w1, { ...event, status: 'failed' })).toEqual(['complete']);
+    expect(await delivery(id)).toEqual({ status: 'sent', failure: 'bounced', messageId });
+    expect(await as(w1, (ctx) => evidence.getOpenRequest(ctx, SAMIR, JOB))).toMatchObject({
+      status: 'sent',
+      deliveryFailure: 'bounced',
+      deliveryFailedAt: NOW,
+    });
+    expect(await as(w1, (ctx) => evidence.listUndeliveredRequests(ctx))).toEqual([
+      { requestId: id, candidateId: SAMIR, jobId: JOB, failure: 'bounced', failedAt: NOW, message: SEND.message },
+    ]);
+  });
+
+  it('an older email of the request, or another template, is ignored', async () => {
+    const { id, messageId } = await sentByEmail(RANA, 'ran the data platform migration');
+    await consumeNotDelivered(w1, {
+      messageId: uuidv7(),
+      causedBy: id,
+      template: 'evidence-request',
+      status: 'failed',
+    });
+    await consumeNotDelivered(w1, { messageId, causedBy: id, template: 'member-invitation', status: 'failed' });
+    expect(await delivery(id)).toMatchObject({ failure: null });
+    await consumeNotDelivered(w1, { messageId, causedBy: id, template: 'evidence-request', status: 'failed' });
+    expect(await delivery(id)).toMatchObject({ status: 'sent', failure: 'failed' });
+  });
+
+  it('Scenario: Sending again queues one email with a new link, clears "Not delivered" and audits it last', async () => {
+    const id = (await as(w1, (ctx) => evidence.getOpenRequest(ctx, SAMIR, JOB)))?.id ?? '';
+    const before = await delivery(id);
+    const tokenBefore = (await linkRow(id))?.hash;
+    const sent = await as(w1, (ctx) => evidence.resendRequest(ctx, id, emailTo(ctx, 'applicant@example.com')));
+    expect(await queuedFor(id)).toBe(2);
+    const after = await delivery(id);
+    expect(after).toMatchObject({ status: 'sent', failure: null });
+    expect(after?.messageId).not.toBe(before?.messageId);
+    expect((await linkRow(id))?.hash).toBe(sha(sent.portalToken));
+    expect((await linkRow(id))?.hash).not.toBe(tokenBefore);
+    expect((await audit.listFor(w1, { type: 'evidence_request', id })).at(-1)).toMatchObject({
+      action: 'evidence_request.resent',
+      actor: { type: 'user', id: ALEX },
+      before: { status: 'not_delivered', failure: 'bounced' },
+      after: { status: 'sent' },
+    });
+    expect((await as(w1, (ctx) => evidence.listUndeliveredRequests(ctx))).map((r) => r.requestId)).not.toContain(id);
+    // The first email's late report is stale now: it records nothing.
+    await consumeNotDelivered(w1, {
+      messageId: before?.messageId ?? '',
+      causedBy: id,
+      template: 'evidence-request',
+      status: 'bounced',
+    });
+    expect(await delivery(id)).toMatchObject({ failure: null });
+    // A delivered request is not sent again.
+    await expect(
+      as(w1, (ctx) => evidence.resendRequest(ctx, id, emailTo(ctx, 'applicant@example.com'))),
+    ).rejects.toMatchObject({ code: 'request_status' });
+    expect(await queuedFor(id)).toBe(2);
+  });
+
+  // SAFETY: mutation check: dropped isNotNull(request.deliveryFailedAt) from requestStore.clearNotDelivered -> this test failed (3 emails)
+  it('Scenario: A double click sends once: two resends racing on two connections queue one email', async () => {
+    const id = (await as(w1, (ctx) => evidence.getOpenRequest(ctx, RANA, JOB)))?.id ?? '';
+    const db2 = createDb(urlFor('aivera_app'), { max: 2 });
+    const resend = () =>
+      createWorkspaces(db2, createAudit(db2)).withWorkspace({ userId: ALEX }, w1, (ctx) =>
+        createEvidence(createWorkspaces(db2, createAudit(db2)), createAudit(db2), () => NOW).resendRequest(
+          ctx,
+          id,
+          emailTo(ctx, 'applicant@example.com'),
+        ),
+      );
+    const locked = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    try {
+      // A third transaction holds the request row, so both resends read the failure and then queue on its update.
+      const holder = admin.transaction(async (tx) => {
+        await tx.execute(sql`select 1 from evidence.request where id = ${id} for update`);
+        locked.resolve();
+        await release.promise;
+      });
+      await locked.promise;
+      const both = Promise.allSettled([resend(), resend()]);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      release.resolve();
+      await holder;
+      expect((await both).map((r) => r.status).toSorted()).toEqual(['fulfilled', 'rejected']);
+    } finally {
+      await db2.$client.end();
+    }
+    expect(await queuedFor(id)).toBe(2);
+  });
+
+  // SAFETY: mutation check: removed the authorize call from resendRequest -> this test failed (an interviewer resent it)
+  it('Scenario Outline: An interviewer or a hiring owner neither lists nor resends it, and nothing is queued', async () => {
+    const { id, messageId } = await sentByEmail(ZAID, 'built the payments ledger');
+    await consumeNotDelivered(w1, { messageId, causedBy: id, template: 'evidence-request', status: 'bounced' });
+    await admin.execute(
+      sql`insert into workspaces.member (workspace_id, user_id, role, status)
+        values (${w1}, ${LINA}, 'interviewer', 'active'), (${w1}, ${HANA}, 'hiring_owner', 'active')
+        on conflict do nothing`,
+    );
+    for (const userId of [LINA, HANA]) {
+      await expect(
+        workspaces.withWorkspace({ userId }, w1, (ctx) => evidence.listUndeliveredRequests(ctx)),
+      ).rejects.toThrow('Forbidden');
+      await expect(
+        workspaces.withWorkspace({ userId }, w1, (ctx) =>
+          evidence.resendRequest(ctx, id, emailTo(ctx, 'applicant@example.com')),
+        ),
+      ).rejects.toThrow('Forbidden');
+    }
+    expect(await queuedFor(id)).toBe(1);
+    expect(await delivery(id)).toMatchObject({ failure: 'bounced' });
+  });
+
+  // SAFETY: mutation check: ALTER POLICY request_tenant_isolation USING (true) WITH CHECK (true) -> this test failed (W2 saw W1's undelivered request)
+  it("Scenario: Another workspace's failure never reaches mine, even with the repository filter removed", async () => {
+    expect(await as(w2, (ctx) => evidence.listUndeliveredRequests(ctx))).toEqual([]);
+    expect([
+      ...(await withWorkspace(app, w2, (tx) =>
+        tx.execute(sql`select id from evidence.request where delivery_failed_at is not null`),
+      )),
+    ]).toEqual([]);
+    // An event naming W1's request in W2's workspace records nothing.
+    const id = (await as(w1, (ctx) => evidence.getOpenRequest(ctx, RANA, JOB)))?.id ?? '';
+    const before = await delivery(id);
+    await consumeNotDelivered(w2, {
+      messageId: before?.messageId ?? '',
+      causedBy: id,
+      template: 'evidence-request',
+      status: 'failed',
+    });
+    expect(await delivery(id)).toEqual(before);
   });
 });
 

@@ -53,6 +53,7 @@ export const sendClientDecisions = publicEntry(
       );
       if (outcome.status === 'sent' || outcome.status === 'incomplete' || outcome.status === 'already_sent')
         return outcome;
+      if (outcome.status === 'decided') return { status: 'decided' };
       return { status: outcome.status === 'invalid' ? 'failed' : 'gone' };
     } catch (error) {
       log.error(

@@ -85,24 +85,32 @@ const readPreview = async (
     preparedFor: page.client ?? (owner ? (owner.displayName ?? owner.email) : null),
     preparedAt: page.preparedAt,
     note: page.note,
+    // AIV-P1-218: the decisions travel with the pack, with who recorded them and when; never the reason (audit text).
+    // The recorder by display name only: an address would make the view unshareable (`raw_data_in_view`).
+    decided: page.decided && { by: await displayName(pack.decisions[0]?.decidedBy), at: page.decided.at },
     competencies:
       rubric?.competencies
         .toSorted((a, b) => b.weightPercent - a.weightPercent)
         .map((c) => ({ competencyId: c.id, name: c.name, weightPercent: c.weightPercent, needed: c.levelNeeded })) ??
       null,
     counts: { cvsRead: statuses.filter((s) => s.cv?.status === 'parsed').length, assessed, asOf: new Date() },
-    members: page.members.map(({ candidateId, name, backedScore, upperBound, summary, facts }) => ({
+    members: page.members.map(({ candidateId, name, backedScore, upperBound, summary, facts, decision }) => ({
       candidateId,
       name,
       backedScore,
       upperBound,
       summary,
       facts,
+      decision,
       levels: levels.get(candidateId) ?? null,
       questions: questions.get(candidateId) ?? { status: 'not_suggested' },
     })),
   };
 };
+
+/** A member's display name, or null with none: never their address. */
+const displayName = async (userId: string | undefined) =>
+  (userId ? (await getIdentity().getUser(userId))?.displayName : null) ?? null;
 
 /** A read of a member's assessment, or null when the reader may no longer see the member (a merged person). */
 async function visible<T>(read: () => Promise<T>): Promise<T | null> {
@@ -229,8 +237,6 @@ async function openPack<T>(
       mayPrepare: pack.mayPrepare,
       others: new Set(applicants.map((a) => a.personId)).size - pack.members.length,
       mayDecide: pack.mayDecide,
-      // Owner decision (b): an admin may decide once named; offered only while the job has no hiring owner.
-      mayNameSelf: !pack.mayDecide && ctx.role === 'admin' && !header?.job.hiringOwnerUserId,
       // One record decides the whole pack: every decision has the same author and time.
       decided: pack.decisions[0]
         ? { by: (decidedBy && adders.get(decidedBy)) ?? null, at: pack.decisions[0].decidedAt }

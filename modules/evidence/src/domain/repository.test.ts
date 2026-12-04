@@ -4,6 +4,8 @@ import { SKILL_SIGNALS_VERSION } from './skill-signals/classify.ts';
 import {
   TEST_FILE_EXCERPT_CHARS,
   testFileExcerpt,
+  confirmedLoginOf,
+  heldByLoginCap,
   isStale,
   authorshipExcerpt,
   authorshipShare,
@@ -262,4 +264,37 @@ describe('testFileExcerpt (AIV-P1-186)', () => {
     expect(testFileExcerpt('x'.repeat(TEST_FILE_EXCERPT_CHARS + 10), [])).toHaveLength(TEST_FILE_EXCERPT_CHARS);
     expect(testFileExcerpt('  \n', [])).toBeNull();
   });
+});
+
+const authored = (authoredCommits: number) => ({
+  totalCommits: 8,
+  authoredCommits,
+  generatedOnlyCommits: 0,
+  generatedChecked: authoredCommits,
+  truncated: false,
+});
+
+// AIV-P1-187: which reads the authorship cap holds down for want of a login, and the login the candidate confirms.
+describe('heldByLoginCap and confirmedLoginOf (AIV-P1-187)', () => {
+  const read = { via: 'cv_profile', githubLogin: null, status: 'read', authorship: authored(8) };
+
+  it('only a read CV-profile repository, clearly hers, with no login supplied', () => {
+    expect(heldByLoginCap(read)).toBe(true);
+    expect(heldByLoginCap({ ...read, via: null })).toBe(false);
+    expect(heldByLoginCap({ ...read, githubLogin: 'maria-credalent-example' })).toBe(false);
+    expect(heldByLoginCap({ ...read, status: 'pending', authorship: null })).toBe(false);
+    // Shared authorship is capped by the share, not the login: confirming a login changes nothing there.
+    expect(heldByLoginCap({ ...read, authorship: authored(4) })).toBe(false);
+  });
+
+  it('a login is kept lower-cased as GitHub treats it', () => {
+    expect(confirmedLoginOf(' Maria-Credalent-Example ')).toBe('maria-credalent-example');
+  });
+
+  it.each(['-maria', 'maria--santos', 'https://github.com/maria-credalent-example', 'a'.repeat(40), ''])(
+    'refuses %j as GitHub would',
+    (login) => {
+      expect(confirmedLoginOf(login)).toBeNull();
+    },
+  );
 });

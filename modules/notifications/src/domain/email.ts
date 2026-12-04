@@ -207,7 +207,7 @@ export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
  * ACS delivery report status -> the send log's status; undefined leaves the row as it is (Delivered, Expanded). A
  * suppressed address bounced before; quarantine and spam filtering are failures the recruiter should see.
  */
-export function statusForDelivery(deliveryStatus: string): MessageStatus | undefined {
+export function statusForDelivery(deliveryStatus: string): 'failed' | 'bounced' | undefined {
   if (deliveryStatus === 'Bounced' || deliveryStatus === 'Suppressed') return 'bounced';
   if (deliveryStatus === 'Failed' || deliveryStatus === 'Quarantined' || deliveryStatus === 'FilteredSpam')
     return 'failed';

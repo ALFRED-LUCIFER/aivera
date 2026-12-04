@@ -9,5 +9,7 @@ export default async function ClientSharePage({ params }: PageProps<'/share/[tok
   const { token } = await params;
   const loaded = await loadClientShare(token);
   if (loaded.status !== 'open') return <ClientLinkGone status={loaded.status} />;
-  return <ClientShare token={token} view={loaded.view} share={loaded.share} sent={loaded.sent} />;
+  return (
+    <ClientShare token={token} view={loaded.view} share={loaded.share} sent={loaded.sent} decided={loaded.decided} />
+  );
 }

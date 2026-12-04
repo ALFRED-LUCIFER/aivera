@@ -24,6 +24,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { packUseCases, type Ports } from './application/packs.ts';
 import { clientShareUseCases, shareUseCases } from './application/shares.ts';
+import { workspacePacksUseCases } from './application/workspacePacks.ts';
 import { summarisePack, type SummaryPorts } from './application/summaries.ts';
 import {
   DecisionsRecordedV1,
@@ -35,6 +36,7 @@ import {
 } from './contracts/index.ts';
 import { packStore, shareStore } from './infrastructure/repository.ts';
 import { hashToken, newToken } from './infrastructure/token.ts';
+import { listWorkspacePacks } from './infrastructure/workspacePacks.ts';
 import { inbox, outbox, packShare } from './infrastructure/schema.ts';
 
 // shortcut: the pack summaries share the `assessment` queue, which every environment already has and consumes, so the
@@ -154,6 +156,7 @@ export function createDecisions(
   };
   return {
     ...packUseCases(ports),
+    ...workspacePacksUseCases({ ...ports, listWorkspacePacks }),
     ...shareUseCases({
       ...ports,
       shareStoreFor: shareStore,
@@ -216,7 +219,10 @@ export function createClientShares(config: {
         { tx, workspaceId: share.workspaceId, actor: { type: 'client', id: share.id } },
         { action: 'pack.share_opened', subject: { type: 'pack', id: share.packId }, after: { shareId: share.id } },
       ),
-    jobOf: async (tx, workspaceId, packId) => (await packStore(tx).findPack(workspaceId, packId))?.jobId ?? null,
+    packOf: async (tx, workspaceId, packId) => {
+      const pack = await packStore(tx).findPack(workspaceId, packId);
+      return pack && { jobId: pack.jobId, status: pack.status };
+    },
     auditResponded: (tx, share, count) =>
       audit.record(
         { tx, workspaceId: share.workspaceId, actor: { type: 'client', id: share.id } },

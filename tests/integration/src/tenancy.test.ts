@@ -487,7 +487,9 @@ async function seed(
     // An evidence request on that claim, sent, so its item and hashed portal token exist (evidence.request*, AIV-P1-037).
     const draft = await evidence.createDraftRequest(ctx, { candidateId: personId, jobId: job.id });
     // This suite checks tenancy of the rows only; the email itself: evidence-requests.test.ts.
-    await evidence.sendRequest(ctx, draft.id, { message: 'Hi, a link please.', followUp: true }, async () => undefined);
+    await evidence.sendRequest(ctx, draft.id, { message: 'Hi, a link please.', followUp: true }, async () => ({
+      messageId: crypto.randomUUID(),
+    }));
     // The candidate's answer on the upload portal (evidence.request_answer, AIV-P1-041).
     await ctx.tx.execute(
       sql`insert into evidence.request_answer (workspace_id, request_id, competency_id, interview, updated_at)
@@ -597,12 +599,16 @@ async function seed(
       availability: null,
     });
     // The pack shared with a client by link (decisions.pack_share, AIV-P2-013).
-    const { shareId } = await decisions.sharePack(ctx, {
-      packId,
-      clientName: 'CPO, Payments',
-      clientEmail: 'cpo.payments@example.com',
-      view: { members: [{ candidateId: personId }] },
-    });
+    const [link] = (
+      await decisions.sharePack(ctx, {
+        packId,
+        recipients: [
+          { name: 'CPO, Payments', email: 'cpo.payments@example.com', view: { members: [{ candidateId: personId }] } },
+        ],
+      })
+    ).links;
+    if (!link) throw new Error('No link was made');
+    const { shareId } = link;
     // The client's choice through that link (decisions.client_response, AIV-P2-014), as respond writes it.
     await ctx.tx.execute(
       sql`insert into decisions.client_response (workspace_id, share_id, candidate_id, choice)

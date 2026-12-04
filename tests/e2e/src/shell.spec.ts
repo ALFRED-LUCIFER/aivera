@@ -76,6 +76,10 @@ test('the sidebar collapses at 768 px behind "Open navigation"', async ({ page }
   await expect(primary.getByRole('link', nav(/^My desk/))).toBeFocused();
   // AIV-P1-081: the drawer has no link out to the website either.
   await expect(primary.getByRole('link', { name: /website/i })).toHaveCount(0);
+  // AIV-P1-166: every section in the open menu keeps its artboard icon beside its name.
+  for (const section of await primary.locator('ul a').all()) {
+    await expect(section.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+  }
   await shellOnly(page);
   await expect(page).toHaveScreenshot('shell-menu-open-768.png');
   await page.keyboard.press('Escape');
@@ -118,20 +122,15 @@ test("the shell shows the artboard's sections, the search, and Ask Credalent", a
   await expect(page.getByRole('button', { name: 'Ask Credalent' })).toBeVisible();
 });
 
-test('Talent pool and Decision packs open their placeholder page', async ({ page }) => {
-  for (const [section, title] of [
-    ['pool', 'Talent pool'],
-    ['packs', 'Decision packs'],
-  ] as const) {
-    expect((await page.goto(`/app/${section}`))?.status(), section).toBe(200);
-    await expect(page.getByRole('heading', { level: 1, name: title }), section).toBeVisible();
-    await expect(page.getByText('This page is not available yet.'), section).toBeVisible();
-    await expect(
-      page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: title }),
-      section,
-    ).toHaveAttribute('aria-current', 'page');
-    await expectAccessible(page);
-  }
+// Decision packs is built (AIV-P1-219, packs-list.spec.ts).
+test('Talent pool opens its placeholder page', async ({ page }) => {
+  expect((await page.goto('/app/pool'))?.status()).toBe(200);
+  await expect(page.getByRole('heading', { level: 1, name: 'Talent pool' })).toBeVisible();
+  await expect(page.getByText('This page is not available yet.')).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Talent pool' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await expectAccessible(page);
 });
 
 for (const theme of themes) {

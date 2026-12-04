@@ -22,6 +22,7 @@ import {
   evidenceItems,
   paceRows,
   toApproveItems,
+  undeliveredItems,
   WAITING_STATUSES,
   type AnsweredItem,
   type ClientLinkItem,
@@ -65,6 +66,24 @@ async function answeredItems(ctx: WorkspaceContext): Promise<AnsweredItem[]> {
     });
   }
   return items;
+}
+
+/**
+ * Evidence requests whose email was not delivered (AIV-P1-170), each named with its candidate and job. The evidence,
+ * candidates and jobs modules each authorise their own read (admins and recruiters).
+ */
+async function undelivered(ctx: WorkspaceContext): Promise<Unaged<YouItem>[]> {
+  const rows = await getEvidence().listUndeliveredRequests(ctx);
+  const jobs = new Map<string, string>();
+  const names = new Map<string, string | null>();
+  // One after another: the reads share the request's transaction.
+  // shortcut: two reads per undelivered request; batch them if a desk holds more than a few dozen.
+  for (const r of rows) {
+    const job = await getJobs().getJob(ctx, r.jobId);
+    if (job) jobs.set(r.jobId, job.title);
+    names.set(r.requestId, shownName((await getCandidates().getPerson(ctx, r.candidateId))?.displayName));
+  }
+  return undeliveredItems(rows, jobs, names);
 }
 
 /**
@@ -213,6 +232,7 @@ export async function loadDesk(): Promise<Desk | null> {
           since: r.sentAt,
         })),
         ...(held?.you ?? []),
+        ...(sends ? await undelivered(ctx) : []),
         ...(await scorecards(ctx, now)),
       ],
       now,

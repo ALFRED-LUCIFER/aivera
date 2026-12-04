@@ -1,6 +1,6 @@
 import { recordFallback } from '@credalent/ai';
 import type { Tx } from '@credalent/db';
-import type { Action, WorkspaceContext } from '@credalent/workspaces';
+import type { Action, InWorkspace, WorkspaceContext } from '@credalent/workspaces';
 import type { NewEntry } from '@credalent/audit';
 import { EvidenceError } from '../domain/evidence.ts';
 import {
@@ -11,6 +11,7 @@ import {
   PORTAL_TOKEN_DAYS,
   REISSUABLE,
   type FollowUpPolicy,
+  type DeliveryFailure,
   type ListedProfileItem,
   type OpenClaim,
   type RequestChannel,
@@ -38,7 +39,30 @@ export type EvidenceRequest = {
   createdAt: Date;
   /** When the worker turned the sent answers into evidence (AIV-P1-042); null or absent before. */
   ingestedAt?: Date | null;
+  /** Its latest email was not delivered (AIV-P1-170), and when; null or absent while none failed. */
+  deliveryFailure?: DeliveryFailure | null;
+  deliveryFailedAt?: Date | null;
+  /**
+   * The CV-profile repository whose GitHub login the request asks the candidate to confirm (AIV-P1-187), and the login
+   * she confirmed on the upload page: her own claim, shown as candidate-confirmed; the authorship cap stays.
+   */
+  loginSourceId?: string | null;
+  confirmedLogin?: string | null;
 };
+
+/** A sent request whose email was not delivered (AIV-P1-170), for My desk: ids, the failure and the message sent. */
+export type UndeliveredRequest = {
+  requestId: string;
+  candidateId: string;
+  jobId: string;
+  failure: DeliveryFailure;
+  failedAt: Date;
+  /** The message as the candidate was sent it. */
+  message: string;
+};
+
+/** EmailNotDelivered.v1 as the evidence module reads it (the notifications module's event, passed in by the worker). */
+export type NotDelivered = { messageId: string; causedBy: string; template: string; status: DeliveryFailure };
 
 /** A request with its claim items and, when it asks for one, its listed-profile item (AIV-P1-210). */
 export type EvidenceRequestView = EvidenceRequest & { items: OpenClaim[]; listedProfile: ListedProfileItem | null };
@@ -63,8 +87,8 @@ export type RequestDraft = { request: EvidenceRequestView; drafted: DraftedAsks 
 
 /** A sent request and its portal token, returned once (only its SHA-256 is stored). */
 export type SentRequest = { request: EvidenceRequestView; portalToken: string };
-/** Queues the candidate's email for a sent request, in the send's transaction. */
-export type QueueRequestEmail = (sent: SentRequest) => Promise<unknown>;
+/** Queues the candidate's email for a sent request, in the send's transaction; the notifications module's message id. */
+export type QueueRequestEmail = (sent: SentRequest) => Promise<{ messageId: string }>;
 /**
  * One draft a person sends: the message they confirmed, their follow-up choice, and how: its email queued by Credalent,
  * or a link the person copies and sends themselves (AIV-P1-204), which queues nothing and is never followed up.
@@ -109,6 +133,27 @@ export type RequestStore = {
   getOpen(workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceRequestView | null>;
   /** The job's open (not closed) requests, without their items. */
   openForJob(workspaceId: string, jobId: string): Promise<OpenRequestStatus[]>;
+  /** The candidate's first CV-profile repository read held down only by the missing login (AIV-P1-187), or null. */
+  loginCappedSource(workspaceId: string, candidateId: string): Promise<string | null>;
+  /** Sets (null clears) the login the candidate confirmed on a request that asks for one. */
+  setConfirmedLogin(workspaceId: string, requestId: string, login: string | null): Promise<void>;
+  /** Stores the id of the request's latest email (AIV-P1-170). */
+  setEmailMessage(workspaceId: string, requestId: string, messageId: string): Promise<void>;
+  /**
+   * Records that the email `messageId` was not delivered, only while it is the request's latest and the request is
+   * still `sent` with no failure recorded; false otherwise (an older email, a repeat, a request opened or closed).
+   */
+  markNotDelivered(
+    workspaceId: string,
+    requestId: string,
+    messageId: string,
+    failure: DeliveryFailure,
+    at: Date,
+  ): Promise<boolean>;
+  /** Clears a recorded failure only if one is still recorded (compare-and-set); false when another resend cleared it. */
+  clearNotDelivered(workspaceId: string, requestId: string): Promise<boolean>;
+  /** The workspace's `sent` requests whose email was not delivered, oldest failure first. */
+  listUndelivered(workspaceId: string): Promise<UndeliveredRequest[]>;
   /** Saves the message on a draft; false when the request is no longer a draft. */
   setMessage(workspaceId: string, requestId: string, message: string): Promise<boolean>;
   /**
@@ -154,9 +199,10 @@ export type RequestPorts = {
   profileStoreFor(tx: Tx): Pick<ProfileExpansionStore, 'listForCandidate'>;
   /**
    * The `evidence.draftRequest` call through `@credalent/ai`, with the candidate's identifiers redacted; absent when the
-   * app has no AI, and the template is used. Throws on anything but a checked answer.
+   * app has no AI, and the template is used. Reads the identifiers in `ctx.tx`, then returns the call, which uses no
+   * transaction (AIV-P1-169). The call throws on anything but a checked answer.
    */
-  draftAsks?: (ctx: WorkspaceContext, candidateId: string, sources: DraftSource[]) => Promise<DraftedAsks>;
+  draftAsks?: (ctx: WorkspaceContext, candidateId: string) => Promise<(sources: DraftSource[]) => Promise<DraftedAsks>>;
   /** Ids and the error's name only (AGENTS.md 1.2). */
   logDraftFailed(requestId: string, errorType: string): void;
 };
@@ -196,7 +242,7 @@ export function requestUseCases(ports: RequestPorts) {
       if (!canMove(found.status, 'sent', 'user')) throw new EvidenceError('request_status');
       if (send.withoutListedProfile && found.listedProfile) {
         // Its only item: leaving it out leaves nothing to send.
-        if (found.items.length === 0) throw new EvidenceError('nothing_to_request');
+        if (found.items.length === 0 && !found.loginSourceId) throw new EvidenceError('nothing_to_request');
         await requests.removeListedProfile(ctx.workspaceId, requestId);
         found = { ...found, listedProfile: null };
       }
@@ -213,7 +259,10 @@ export function requestUseCases(ports: RequestPorts) {
       const request = { ...found, status: 'sent' as const, ...sent };
       await publishRequestEvent(ctx.tx, request, 'sent');
       // SAFETY: "sent" by email only with its email queued in the same transaction; a failure rolls the send back.
-      if (send.channel === 'email') await send.queueEmail({ request, portalToken: token });
+      if (send.channel === 'email') {
+        const { messageId } = await send.queueEmail({ request, portalToken: token });
+        await requests.setEmailMessage(ctx.workspaceId, requestId, messageId);
+      }
       done.push({
         sent: { request, portalToken: token },
         entry: {
@@ -255,9 +304,11 @@ export function requestUseCases(ports: RequestPorts) {
       const [listed] = listedProfileClaims(
         await profileStoreFor(ctx.tx).listForCandidate(ctx.workspaceId, input.candidateId),
       );
-      if (items.length === 0 && !listed) throw new EvidenceError('nothing_to_request');
-      const listedProfile = listed ? { expansionId: listed.id, login: listed.login } : null;
       const requests = requestStoreFor(ctx.tx);
+      // A repository the authorship cap holds down only for want of a login (AIV-P1-187): ask her to confirm it.
+      const loginSourceId = await requests.loginCappedSource(ctx.workspaceId, input.candidateId);
+      if (items.length === 0 && !listed && !loginSourceId) throw new EvidenceError('nothing_to_request');
+      const listedProfile = listed ? { expansionId: listed.id, login: listed.login } : null;
       const request: EvidenceRequest = {
         id: newId(),
         workspaceId: ctx.workspaceId,
@@ -272,6 +323,7 @@ export function requestUseCases(ports: RequestPorts) {
         sentAt: null,
         sentChannel: 'email',
         createdAt: now(),
+        loginSourceId,
       };
       await requests.insert(request, items, listedProfile?.expansionId ?? null);
       await audit(ctx, {
@@ -282,6 +334,8 @@ export function requestUseCases(ports: RequestPorts) {
           jobId: request.jobId,
           items: items.length,
           ...(listedProfile && { listedProfile: true }),
+          // That it asks, never the login (AGENTS.md 1.2).
+          ...(loginSourceId && { confirmLogin: true }),
         },
       });
       return { ...request, items, listedProfile };
@@ -339,6 +393,43 @@ export function requestUseCases(ports: RequestPorts) {
       return { request: found, portalToken: token };
     },
 
+    /** The workspace's sent requests whose email was not delivered (AIV-P1-170), oldest first. Admins and recruiters. */
+    async listUndeliveredRequests(ctx: WorkspaceContext): Promise<UndeliveredRequest[]> {
+      await authorize(ctx, 'candidate.create');
+      return requestStoreFor(ctx.tx).listUndelivered(ctx.workspaceId);
+    },
+
+    /**
+     * "Send again" on My desk (AIV-P1-170), only from a person's confirm: a sent request whose email was not delivered
+     * gets a new email with the message it was sent with and a new portal link (the old one opens nothing), returned
+     * once; the failure is cleared and the new email's id stored. Audited (`evidence_request.resent`) last. Throws
+     * `EvidenceError('request_status')` for any other request, or when a racing resend cleared the failure first.
+     */
+    async resendRequest(ctx: WorkspaceContext, requestId: string, queueEmail: QueueRequestEmail): Promise<SentRequest> {
+      await authorize(ctx, 'candidate.create');
+      const found = await load(ctx, requestId);
+      if (found.status !== 'sent' || found.sentChannel !== 'email' || !found.deliveryFailedAt || found.message === null)
+        throw new EvidenceError('request_status');
+      const requests = requestStoreFor(ctx.tx);
+      // SAFETY: compare-and-set on the recorded failure: of two racing resends (a double click) only one sends.
+      if (!(await requests.clearNotDelivered(ctx.workspaceId, requestId))) throw new EvidenceError('request_status');
+      const current = await requests.tokenHash(ctx.workspaceId, requestId);
+      const at = now();
+      const { token, hash } = newToken();
+      if (current === null || !(await requests.replaceToken(ctx.workspaceId, requestId, current, hash, expiry(at), at)))
+        throw new EvidenceError('request_status');
+      const request = { ...found, deliveryFailure: null, deliveryFailedAt: null };
+      const { messageId } = await queueEmail({ request, portalToken: token });
+      await requests.setEmailMessage(ctx.workspaceId, requestId, messageId);
+      await audit(ctx, {
+        action: 'evidence_request.resent',
+        subject: { type: 'evidence_request', id: requestId },
+        before: { status: 'not_delivered', failure: found.deliveryFailure ?? null },
+        after: { status: 'sent' },
+      });
+      return { request, portalToken: token };
+    },
+
     /** A person closes the request. Audited. Throws `EvidenceError('request_status')` when it is already closed. */
     async closeRequest(ctx: WorkspaceContext, requestId: string): Promise<void> {
       await authorize(ctx, 'candidate.create');
@@ -370,30 +461,37 @@ export function requestUseCases(ports: RequestPorts) {
      * and, for each, the mapping's "What would change this" for its competency (AIV-P1-027). Nothing else about the
      * candidate reaches the model. `drafted` is null, and the caller shows its template, when a message is already saved
      * on the draft or the model is unavailable, refuses or answers off the contract. Nothing is saved or sent.
-     * Throws `EvidenceError('request_status')` unless a draft.
+     * Throws `EvidenceError('request_status')` unless a draft. The draft and what the model reads are read, and the
+     * member authorised, in one `inWorkspace` step; the model is asked after it, with no transaction open (AIV-P1-169).
      */
-    async draftRequestMessage(ctx: WorkspaceContext, requestId: string): Promise<RequestDraft> {
-      await authorize(ctx, 'candidate.create');
-      const request = await loadDraft(ctx, requestId);
-      // A request asking only for the listed profile has no claim to phrase: its template asks for the repository.
-      if (request.message !== null || !draftAsks || request.items.length === 0) return { request, drafted: null };
-      const mapping = await mappingStoreFor(ctx.tx).newest(ctx.workspaceId, request.candidateId, request.jobId);
-      // One source per claim sentence (AIV-P1-172): a claim on two competencies is asked once.
-      const sources = claimGroups(request.items).map((group) => {
-        const shows = group.competencyIds.flatMap(
-          (id) => mapping?.changes.find((c) => c.competencyId === id && c.text)?.text ?? [],
-        );
-        return {
-          itemId: group.itemId,
-          text: [group.claim, ...shows.map((text) => `Evidence that would show it: ${text}`)].join('\n'),
-        };
+    async draftRequestMessage(inWorkspace: InWorkspace, requestId: string): Promise<RequestDraft> {
+      const { request, sources, ask } = await inWorkspace(async (ctx) => {
+        await authorize(ctx, 'candidate.create');
+        const found = await loadDraft(ctx, requestId);
+        // A request asking only for the listed profile has no claim to phrase: its template asks for the repository.
+        if (found.message !== null || !draftAsks || found.items.length === 0)
+          return { request: found, sources: [], ask: null };
+        const mapping = await mappingStoreFor(ctx.tx).newest(ctx.workspaceId, found.candidateId, found.jobId);
+        // One source per claim sentence (AIV-P1-172): a claim on two competencies is asked once.
+        const read = claimGroups(found.items).map((group) => {
+          const shows = group.competencyIds.flatMap(
+            (id) => mapping?.changes.find((c) => c.competencyId === id && c.text)?.text ?? [],
+          );
+          return {
+            itemId: group.itemId,
+            text: [group.claim, ...shows.map((text) => `Evidence that would show it: ${text}`)].join('\n'),
+          };
+        });
+        return { request: found, sources: read, ask: await draftAsks(ctx, found.candidateId) };
       });
+      if (!ask) return { request, drafted: null };
       try {
-        return { request, drafted: await draftAsks(ctx, request.candidateId, sources) };
+        // SAFETY: no transaction is open here: a slow model holds no pooled connection (AIV-P1-169).
+        return { request, drafted: await ask(sources) };
       } catch (error) {
         logDraftFailed(requestId, error instanceof Error ? error.name : 'unknown');
         // The template stands in for the drafted message (AIV-P1-125).
-        await recordFallback('evidence.draftRequest', ctx.workspaceId, request.jobId);
+        await recordFallback('evidence.draftRequest', request.workspaceId, request.jobId);
         return { request, drafted: null };
       }
     },
@@ -448,4 +546,20 @@ export async function recordRequestOutcome(
   )
     throw new EvidenceError('request_status');
   await publishRequestEvent(tx, { ...found, status: outcome }, outcome);
+}
+
+/**
+ * On EmailNotDelivered.v1 (AIV-P1-170), as the system in the event's workspace transaction: an evidence request's own
+ * latest email that was not delivered is recorded on the request, whose status stays `sent`. Any other template, an
+ * older email of the request or a repeat changes nothing. True when it was recorded.
+ */
+export async function recordNotDelivered(
+  { requestStoreFor }: Pick<RequestPorts, 'requestStoreFor'>,
+  tx: Tx,
+  workspaceId: string,
+  event: NotDelivered,
+  at: Date,
+): Promise<boolean> {
+  if (event.template !== 'evidence-request') return false;
+  return requestStoreFor(tx).markNotDelivered(workspaceId, event.causedBy, event.messageId, event.status, at);
 }

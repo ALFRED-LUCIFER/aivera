@@ -18,11 +18,19 @@ const answer = z.strictObject({
   interview: z.boolean(),
 });
 
+/**
+ * A login GitHub would accept, as typed (AIV-P1-187): letters, numbers and single hyphens, up to 39, no hyphen at
+ * either end. The browser's check before sending; the evidence module checks it again and keeps it lower-cased.
+ */
+export const isGitHubLogin = (login: string) => /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(login);
+
 /** "Send to the hiring team" (`send`) or "Save and finish later", validated again on the server (AGENTS.md 3.7). */
 export const saveInput = z.strictObject({
   token: portalToken,
   answers: z.array(answer).max(20),
   send: z.boolean(),
+  /** The GitHub login she confirms (AIV-P1-187); the module checks it is one GitHub would accept. */
+  login: z.string().max(100).nullable().optional(),
 });
 
 /** The portal's own upload limit message: "Files can be up to 20 MB." */
@@ -72,6 +80,10 @@ export type PortalModel = {
   onLink: (competencyId: string, link: string) => void;
   onInterview: (competencyId: string, interview: boolean) => void;
   onFile: (competencyId: string, file: File) => void;
+  /** The GitHub login field (AIV-P1-187), and whether it holds one GitHub would refuse (shown after a try). */
+  login: string;
+  loginError: boolean;
+  onLogin: (login: string) => void;
   onSave: () => void;
   onSend: () => void;
 };

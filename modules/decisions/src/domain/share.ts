@@ -2,6 +2,12 @@
 // account, so the link's token is their only credential. Only its hash is stored. Pure rules, no I/O.
 
 export const CLIENT_NAME_MAX = 120;
+/** One share sends the pack to 1 to 10 people, each with their own link (AIV-P1-218). */
+export const RECIPIENTS_MAX = 10;
+
+/** Whether an address appears twice, ignoring case and surrounding spaces: each person gets one link per share. */
+export const hasDuplicateEmail = (emails: readonly string[]) =>
+  new Set(emails.map((e) => e.trim().toLowerCase())).size !== emails.length;
 
 /** The client's choice per candidate (AIV-P2-014): what they said, never a hiring decision (AGENTS.md 1.5). */
 export const CLIENT_CHOICES = ['interview', 'hold', 'pass'] as const;

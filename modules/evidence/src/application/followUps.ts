@@ -32,7 +32,10 @@ export async function startFollowUps(ports: FollowUpPorts, tx: Tx, workspaceId: 
 export async function followUpDue(ports: FollowUpPorts, tx: Tx, workspaceId: string, requestId: string, slot: number) {
   const requests = ports.requestStoreFor(tx);
   const found = await requests.get(workspaceId, requestId);
-  if (!found?.sentAt || !WAITING.includes(found.status)) return;
+  // An email that was not delivered (AIV-P1-170) is neither chased nor flagged quiet: My desk offers to send it again.
+  // shortcut: sending it again does not restart the follow-ups; schedule a new chain from the resend if pilot
+  // recruiters want reminders after a resend.
+  if (!found?.sentAt || !WAITING.includes(found.status) || found.deliveryFailedAt) return;
   const subject = { type: 'evidence_request', id: requestId } as const;
   const step = followUpStep(found.followUpMaxCount, slot);
   if (step === 'remind') {

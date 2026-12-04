@@ -1,6 +1,6 @@
 'use client';
 
-import type { FollowUpPolicy } from '@credalent/evidence';
+import type { DeliveryFailure, FollowUpPolicy } from '@credalent/evidence';
 import { useTranslations } from '@credalent/i18n/react';
 import { SuccessBanner } from '@credalent/ui';
 import type { Route } from 'next';
@@ -13,6 +13,8 @@ import { CandidateProfile } from '@/features/evidence-profile/components/Candida
 import type { interviewAction, neighbours, primaryAction } from '@/features/evidence-profile/domain/actions.ts';
 import { IN_PROGRESS } from '@/features/evidence-profile/domain/cvStatus.ts';
 import { EvidenceRequestPreview } from '@/features/evidence-requests/components/EvidenceRequestPreview.tsx';
+import { ConfirmedLogin } from '@/features/evidence-requests/components/ConfirmedLogin.tsx';
+import { NotDelivered } from '@/features/evidence-requests/components/NotDelivered.tsx';
 import { useEvidenceRequestController } from '@/features/evidence-requests/hooks/useEvidenceRequestController.ts';
 import type { ProfileData } from '@/features/evidence-profile/domain/profile.ts';
 import { useDuplicateController } from '@/features/evidence-profile/hooks/useDuplicateController.ts';
@@ -55,6 +57,7 @@ export function ProfileLive({
   roles,
   notes,
   openRequest = false,
+  requestStatus,
   children,
 }: {
   profile: ProfileData;
@@ -71,6 +74,11 @@ export function ProfileLive({
   notes?: ReactNode;
   /** My desk's "Step in" (AIV-P2-017): focus "Request evidence" on arrival; a URL never opens or creates anything. */
   openRequest?: boolean;
+  /**
+   * The candidate's request: how its email was not delivered (AIV-P1-170), and the GitHub login she confirmed
+   * (AIV-P1-187); absent for members who send no requests.
+   */
+  requestStatus?: { notDelivered: DeliveryFailure | null; confirmedLogin: string | null } | undefined;
   children?: ReactNode;
 }) {
   const t = useTranslations('ranking');
@@ -134,6 +142,8 @@ export function ProfileLive({
             )}
           </SuccessBanner>
           <AddToPack view={pack} />
+          {requestStatus?.notDelivered && <NotDelivered failure={requestStatus.notDelivered} />}
+          {requestStatus?.confirmedLogin && <ConfirmedLogin login={requestStatus.confirmedLogin} />}
           <EvidenceRequestPreview view={request} />
         </>
       }

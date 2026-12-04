@@ -317,12 +317,12 @@ describe('addMembers', () => {
 describe('recordDecisions', () => {
   const members = [member(SARA, 0), member(ARJUN, 1), member(HUDA, 2)];
 
-  it('the hiring owner records all three: stored with who and when, decided, one event, each audited last', async () => {
+  it('the recruiter records all three: stored with who and when, decided, one event, each audited last', async () => {
     const { useCases, store, ports } = setup({}, pack(), members);
-    expect(await useCases.recordDecisions(ctxAs('hiring_owner', FAISAL), advanceAll())).toEqual({ decidedAt: NOW });
+    expect(await useCases.recordDecisions(ctxAs('recruiter'), advanceAll())).toEqual({ decidedAt: NOW });
     const written = store.insertDecisions.mock.calls[0]?.[0] as Decision[];
     expect(written).toHaveLength(3);
-    expect(written.every((d) => d.decidedBy === FAISAL && d.decidedAt === NOW && d.decision === 'advance')).toBe(true);
+    expect(written.every((d) => d.decidedBy === AYESHA && d.decidedAt === NOW && d.decision === 'advance')).toBe(true);
     expect(store.setStatus).toHaveBeenCalledWith('w1', PACK, 'decided');
     expect(ports.publishDecisionsRecorded).toHaveBeenCalledTimes(1);
     expect(ports.auditDecision).toHaveBeenCalledTimes(3);
@@ -335,21 +335,12 @@ describe('recordDecisions', () => {
     expect(Math.min(...vi.mocked(ports.auditDecision).mock.invocationCallOrder)).toBeGreaterThan(lastOther);
   });
 
-  // SAFETY: mutation check: removed the mayDecide check from recordDecisions -> this test failed (decisions stored)
-  it('a recruiter, allowed decision.record by role, is not the hiring owner of this job: 403 and nothing is stored', async () => {
-    const { useCases, store, ports } = setup({}, pack(), members);
+  // SAFETY: mutation check: removed authorize(ctx, 'decision.record', job) from recordDecisions -> this test failed (decisions stored)
+  it('a refused decision.record (a hiring owner or an interviewer) stores nothing', async () => {
+    const { useCases, store } = setup({ authorize: async () => Promise.reject(new ForbiddenError()) }, pack(), members);
     await expect(useCases.recordDecisions(ctxAs('recruiter'), advanceAll())).rejects.toThrow(ForbiddenError);
     expect(store.insertDecisions).not.toHaveBeenCalled();
     expect(store.setStatus).not.toHaveBeenCalled();
-    expect(ports.publishDecisionsRecorded).not.toHaveBeenCalled();
-    expect(ports.auditDecision).not.toHaveBeenCalled();
-  });
-
-  // SAFETY: mutation check: removed authorize(ctx, 'decision.record', job) from recordDecisions -> this test failed (decisions stored)
-  it('a refused decision.record stores nothing, even for the named owner', async () => {
-    const { useCases, store } = setup({ authorize: async () => Promise.reject(new ForbiddenError()) }, pack(), members);
-    await expect(useCases.recordDecisions(ctxAs('hiring_owner', FAISAL), advanceAll())).rejects.toThrow(ForbiddenError);
-    expect(store.insertDecisions).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -360,7 +351,7 @@ describe('recordDecisions', () => {
     ['an unknown pack', { ...advanceAll(), packId: id(31) }, pack(), 'pack_not_found'],
   ] as const)('%s: refused (%s) and nothing is stored', async (_label, input, stored, code) => {
     const { useCases, store, ports } = setup({}, stored, members);
-    await expect(useCases.recordDecisions(ctxAs('hiring_owner', FAISAL), input)).rejects.toMatchObject({ code });
+    await expect(useCases.recordDecisions(ctxAs('recruiter'), input)).rejects.toMatchObject({ code });
     expect(store.insertDecisions).not.toHaveBeenCalled();
     expect(ports.publishDecisionsRecorded).not.toHaveBeenCalled();
   });
@@ -368,7 +359,7 @@ describe('recordDecisions', () => {
   it('a decision with no reason is refused before anything is read', async () => {
     const { useCases, store } = setup({}, pack(), members);
     const input = { packId: PACK, decisions: [{ candidateId: SARA, decision: 'hold' as const, note: ' ' }] };
-    await expect(useCases.recordDecisions(ctxAs('hiring_owner', FAISAL), input)).rejects.toThrow();
+    await expect(useCases.recordDecisions(ctxAs('recruiter'), input)).rejects.toThrow();
     expect(store.findPack).not.toHaveBeenCalled();
   });
 });
@@ -390,21 +381,21 @@ describe('recordHire (AIV-P2-032)', () => {
     return set;
   };
 
-  it('the hiring owner records Sara hired: stored with who, when and why, one event, audited last', async () => {
+  it('the recruiter records Sara hired: stored with who, when and why, one event, audited last', async () => {
     const { useCases, store, ports } = decidedSetup();
-    expect(await useCases.recordHire(ctxAs('hiring_owner', FAISAL), hireSara)).toEqual({ recordedAt: NOW });
+    expect(await useCases.recordHire(ctxAs('recruiter'), hireSara)).toEqual({ recordedAt: NOW });
     const hire = {
       workspaceId: 'w1',
       packId: PACK,
       jobId: JOB.jobId,
       candidateId: SARA,
-      recordedBy: FAISAL,
+      recordedBy: AYESHA,
       recordedAt: NOW,
       note: hireSara.reason,
     };
     expect(store.insertHire).toHaveBeenCalledWith(hire);
     expect(ports.publishHireCompleted).toHaveBeenCalledWith({}, hire);
-    expect(ports.auditHire).toHaveBeenCalledWith(ctxAs('hiring_owner', FAISAL), hire);
+    expect(ports.auditHire).toHaveBeenCalledWith(ctxAs('recruiter'), hire);
     expect(vi.mocked(ports.auditHire).mock.invocationCallOrder[0]).toBeGreaterThan(
       Math.max(
         store.insertHire.mock.invocationCallOrder[0] ?? 0,
@@ -413,10 +404,10 @@ describe('recordHire (AIV-P2-032)', () => {
     );
   });
 
-  // SAFETY: mutation check: removed the mayDecide check from recordHire -> this test failed (hire stored)
-  it('a recruiter who is not the hiring owner gets 403 and nothing changes', async () => {
-    const { useCases, store, ports } = decidedSetup();
-    await expect(useCases.recordHire(ctxAs('recruiter'), hireSara)).rejects.toThrow(ForbiddenError);
+  // SAFETY: mutation check: removed authorize(ctx, 'decision.record', job) from recordHire -> this test failed (hire stored)
+  it('a refused decision.record (a hiring owner or an interviewer) stores no hire, event or audit entry', async () => {
+    const { useCases, store, ports } = decidedSetup({ authorize: async () => Promise.reject(new ForbiddenError()) });
+    await expect(useCases.recordHire(ctxAs('hiring_owner', FAISAL), hireSara)).rejects.toThrow(ForbiddenError);
     expect(store.insertHire).not.toHaveBeenCalled();
     expect(ports.publishHireCompleted).not.toHaveBeenCalled();
     expect(ports.auditHire).not.toHaveBeenCalled();
@@ -428,13 +419,13 @@ describe('recordHire (AIV-P2-032)', () => {
     ['an unknown pack', { ...hireSara, packId: id(31) }, 'pack_not_found'],
   ] as const)('%s: refused (%s) and nothing is stored', async (_label, input, code) => {
     const { useCases, store } = decidedSetup();
-    await expect(useCases.recordHire(ctxAs('hiring_owner', FAISAL), input)).rejects.toMatchObject({ code });
+    await expect(useCases.recordHire(ctxAs('recruiter'), input)).rejects.toMatchObject({ code });
     expect(store.insertHire).not.toHaveBeenCalled();
   });
 
   it('a pack not decided yet is refused', async () => {
     const { useCases, store } = setup({}, pack());
-    await expect(useCases.recordHire(ctxAs('hiring_owner', FAISAL), hireSara)).rejects.toMatchObject({
+    await expect(useCases.recordHire(ctxAs('recruiter'), hireSara)).rejects.toMatchObject({
       code: 'pack_not_ready',
     });
     expect(store.insertHire).not.toHaveBeenCalled();
@@ -443,7 +434,7 @@ describe('recordHire (AIV-P2-032)', () => {
   it('a hire already recorded is refused, with no second event or audit entry', async () => {
     const { useCases, store, ports } = decidedSetup();
     store.insertHire.mockResolvedValueOnce(false);
-    await expect(useCases.recordHire(ctxAs('hiring_owner', FAISAL), hireSara)).rejects.toMatchObject({
+    await expect(useCases.recordHire(ctxAs('recruiter'), hireSara)).rejects.toMatchObject({
       code: 'hire_recorded',
     });
     expect(ports.publishHireCompleted).not.toHaveBeenCalled();
@@ -452,7 +443,7 @@ describe('recordHire (AIV-P2-032)', () => {
 
   it('a hire with no reason is refused before anything is read', async () => {
     const { useCases, store } = decidedSetup();
-    await expect(useCases.recordHire(ctxAs('hiring_owner', FAISAL), { ...hireSara, reason: ' ' })).rejects.toThrow();
+    await expect(useCases.recordHire(ctxAs('recruiter'), { ...hireSara, reason: ' ' })).rejects.toThrow();
     expect(store.findPack).not.toHaveBeenCalled();
   });
 });
@@ -485,11 +476,13 @@ describe('getPack', () => {
   });
 
   // AIV-P2-012: the page shows the decision controls read-only to anyone who may not record them.
-  it('says only the member named on the job may decide: not a recruiter, nor an admin who is not named', async () => {
-    const { useCases } = setup();
-    expect((await useCases.getPack(ctxAs('recruiter'), PACK))?.mayDecide).toBe(false);
-    expect((await useCases.getPack(ctxAs('admin', ALEX), PACK))?.mayDecide).toBe(false);
-    expect((await useCases.getPack(ctxAs('admin', FAISAL), PACK))?.mayDecide).toBe(true);
+  it('says whether the reader may record, from decision.record (admins and recruiters, AIV-P1-217)', async () => {
+    expect((await setup().useCases.getPack(ctxAs('recruiter'), PACK))?.mayDecide).toBe(true);
+    const refused = setup({
+      authorize: async (_c, action) =>
+        action === 'decision.record' ? Promise.reject(new ForbiddenError()) : undefined,
+    });
+    expect((await refused.useCases.getPack(ctxAs('hiring_owner', FAISAL), PACK))?.mayDecide).toBe(false);
   });
 
   // SAFETY: mutation check: made visible() ignore a null job -> this test failed (pack returned)

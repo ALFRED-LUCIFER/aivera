@@ -85,6 +85,7 @@ const {
   createEvidenceMappingHandlers,
   createFileReadHandlers,
   createFollowUpHandlers,
+  createNotDeliveredHandler,
   createLinkReadHandler,
   createProfileExpansionHandler,
   createRepositoryReadHandler,
@@ -128,7 +129,7 @@ const {
   readJobHiringOwnerAsSystem,
 } = await import('@credalent/jobs/composition');
 const { evaluateCatalogue, runBudget } = await import('@credalent/ai/evals');
-const { EmailQueuedV1 } = await import('@credalent/notifications');
+const { EmailNotDeliveredV1, EmailQueuedV1 } = await import('@credalent/notifications');
 const { createEmailHandler, createReminderQueue, NOTIFICATIONS_QUEUE } =
   await import('@credalent/notifications/composition');
 const { FileCleanV1, FileRejectedV1 } = await import('@credalent/files');
@@ -217,6 +218,9 @@ const QUEUES: Record<string, string> = {
   [InterviewScheduledV1.type]: INSIGHTS_QUEUE,
   [InterviewCompletedV1.type]: INSIGHTS_QUEUE,
   [EmailQueuedV1.type]: NOTIFICATIONS_QUEUE,
+  // An email that was not delivered (AIV-P1-170): the evidence module marks its request "Not delivered". Always
+  // consumed, as the follow-ups keep the evidence queue's consumer running everywhere.
+  [EmailNotDeliveredV1.type]: EVIDENCE_QUEUE,
   // The catalogue draft eval (AIV-P2-048) runs only with a model and CATALOGUE_EVAL=on; otherwise its requests wait in
   // jobs.outbox, and the page says the run could not run once it times out.
   ...(catalogueEval && { [CatalogueEvalRequestedV1.type]: CATALOGUE_EVAL_QUEUE }),
@@ -513,6 +517,9 @@ evidenceHandlers.push(
     audit: createAudit(appDb, now),
     now,
   }),
+);
+evidenceHandlers.push(
+  createNotDeliveredHandler({ event: EmailNotDeliveredV1, now }) as (typeof evidenceHandlers)[number],
 );
 CONSUMERS[EVIDENCE_QUEUE] = evidenceHandlers;
 

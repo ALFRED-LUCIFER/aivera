@@ -150,6 +150,8 @@ export type SendPorts = {
   send(id: string, email: SealedEmail): Promise<SendResult>;
   mark(tx: Tx, id: string, change: { status: MessageStatus; providerMessageId?: string; sentAt?: Date }): Promise<void>;
   logSent(row: MessageRow, status: MessageStatus): void;
+  /** Writes EmailNotDelivered.v1 for the row to the outbox in `tx` (AIV-P1-170). */
+  publishNotDelivered(tx: Tx, row: MessageRow, status: 'failed' | 'bounced'): Promise<void>;
   now(): Date;
 };
 
@@ -164,5 +166,7 @@ export async function sendQueued(ports: SendPorts, tx: Tx, messageId: string): P
     row.id,
     result.accepted ? { status, providerMessageId: result.providerMessageId, sentAt: ports.now() } : { status },
   );
+  // With the row's move, so the module that caused it learns it was never delivered (AIV-P1-170).
+  if (!result.accepted) await ports.publishNotDelivered(tx, row, 'failed');
   ports.logSent(row, status);
 }

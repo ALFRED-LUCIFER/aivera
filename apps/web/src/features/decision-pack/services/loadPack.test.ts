@@ -110,14 +110,6 @@ beforeEach(() => {
   fake.evidence.mockResolvedValue([]);
 });
 
-/** Whether `loadPack` offers "Record decisions yourself" to a member of `role` on a job with this hiring owner. */
-const mayNameSelf = async (role: string, hiringOwnerUserId: string | null) => {
-  fake.ctx = { role };
-  fake.header.mockResolvedValue({ job: { title: 'Senior AI Engineer', hiringOwnerUserId }, approved: null });
-  const page = await loadPack(JOB, PACK);
-  return page !== 'notFound' && page?.mayNameSelf;
-};
-
 const joined = (candidateId: string, backedScore: number, upperBound: number) => ({
   candidateId,
   backedScore,
@@ -159,7 +151,6 @@ describe('loadPack', () => {
       mayPrepare: true,
       others: 1,
       mayDecide: false,
-      mayNameSelf: false,
       decided: null,
       hires: [],
     });
@@ -186,17 +177,6 @@ describe('loadPack', () => {
     expect((await loadPackPreview(JOB, PACK)) as object).toMatchObject({ preparedFor: 'Falcon Pay' });
   });
 
-  // AIV-P1-165, owner decision (b): only an admin, only on a job with no hiring owner, may name themselves to decide.
-  it('offers "Record decisions yourself" to an admin while the job has no hiring owner, and to nobody else', async () => {
-    try {
-      expect(await mayNameSelf('admin', null)).toBe(true);
-      expect(await mayNameSelf('admin', id(8))).toBe(false);
-      expect(await mayNameSelf('recruiter', null)).toBe(false);
-    } finally {
-      fake.ctx = {};
-    }
-  });
-
   // AIV-P2-012: "Already decided": the decisions are shown read-only with who recorded them and when.
   it('a decided pack: each member with their decision, and who recorded the decisions and when', async () => {
     const HASSAN = id(8);
@@ -215,6 +195,25 @@ describe('loadPack', () => {
       { by: 'Hassan Haddad', at: decidedAt },
       'advance',
     ]);
+  });
+
+  // SAFETY: mutation check: used the page's `decided` (email fallback) in the preview -> this test failed (an address in the view)
+  it('AIV-P1-218: the shared view carries each decision and the recorder by display name, never an address', async () => {
+    const ZAID = id(8);
+    const decidedAt = new Date('2026-12-04T09:30:00.000Z');
+    fake.getPack.mockResolvedValue({
+      ...stored(),
+      decisions: [{ candidateId: 'p1', decision: 'hold', decidedBy: ZAID, decidedAt }],
+    });
+    fake.getUser.mockImplementation(async (userId: string) =>
+      userId === ZAID ? { id: ZAID, email: 'zaid@example.com', displayName: null } : null,
+    );
+    const preview = await loadPackPreview(JOB, PACK);
+    expect(preview !== 'notFound' && preview && [preview.decided, preview.members[0]?.decision]).toEqual([
+      { by: null, at: decidedAt },
+      'hold',
+    ]);
+    expect(JSON.stringify(preview)).not.toContain('@example.com');
   });
 
   it('who added a member: their email with no display name; no line once the account is gone, nor on older members', async () => {
@@ -345,6 +344,7 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
       preparedFor: null,
       preparedAt: at,
       note: 'Huda needs a Sunday slot.',
+      decided: null,
       competencies: [
         { competencyId: LLM, name: 'LLM systems in production', weightPercent: 60, needed: 3 },
         { competencyId: COST, name: 'Cost and reliability', weightPercent: 40, needed: 2 },
@@ -363,6 +363,7 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
             { competencyId: COST, name: 'Cost and reliability', proven: 1, claimed: 4, needed: 2 },
           ],
           questions: { status: 'not_suggested' },
+          decision: null,
         },
         {
           candidateId: 'p2',
@@ -378,6 +379,7 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
           // Assessed again since he joined: "Not yet available" in his column.
           levels: null,
           questions: { status: 'not_suggested' },
+          decision: null,
         },
       ],
     });

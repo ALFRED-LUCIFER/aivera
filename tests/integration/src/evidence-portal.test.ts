@@ -30,6 +30,8 @@ const DANIEL = '0190d4a2-0000-7000-8000-00000000c004';
 const YOUSSEF = '0190d4a2-0000-7000-8000-00000000c005';
 const SARA_CAP = '0190d4a2-0000-7000-8000-00000000c006';
 const HUDA = '0190d4a2-0000-7000-8000-00000000c007';
+// AIV-P1-187: Maria Santos, whose CV's GitHub profile led to qa-suite, all 8 commits hers, capped at Medium.
+const MARIA = '0190d4a2-0000-7000-8000-00000000c008';
 const NOW = new Date('2026-11-20T09:00:00.000Z');
 const JOB = '0190d4a2-0000-7000-8000-000000000b01';
 const COST = '0190d4a2-0000-7000-8000-0000000c0e02';
@@ -91,7 +93,9 @@ const portal = (): EvidencePortal =>
 async function sent(workspaceId: string, candidateId: string) {
   const draft = await as(workspaceId, (ctx) => evidence.createDraftRequest(ctx, { candidateId, jobId: JOB }));
   const { portalToken } = await as(workspaceId, (ctx) =>
-    evidence.sendRequest(ctx, draft.id, { message: 'Hi, a link please.', followUp: false }, async () => undefined),
+    evidence.sendRequest(ctx, draft.id, { message: 'Hi, a link please.', followUp: false }, async () => ({
+      messageId: crypto.randomUUID(),
+    })),
   );
   return { requestId: draft.id, token: portalToken };
 }
@@ -230,6 +234,8 @@ describe('Feature: Candidate evidence upload portal', () => {
       ].toSorted((a, b) => a.competencyId.localeCompare(b.competencyId)),
       answers: [],
       answered: false,
+      confirmLogin: false,
+      login: null,
     });
     // Scenario: Nothing beyond the request is visible: no score, ranking, recruiter or other candidate in the view.
     expect(JSON.stringify(view)).not.toMatch(/Omar|support desk|score|rank|alex/i);
@@ -427,5 +433,134 @@ describe('Feature: One ask per claim (AIV-P1-172)', () => {
     const link = 'https://work.credalent.example/huda/assistant';
     expect(await portal().saveAnswers(token, [answer(first, { link })], true)).toBe('sent');
     expect(await statusOf(w1, requestId)).toBe('answered');
+  });
+});
+
+/** Maria's request as stored: the login she confirmed and the source it asks about (AIV-P1-187). */
+const stored = async (workspaceId = w1) => [
+  ...(await withWorkspace(app, workspaceId, (tx) =>
+    tx.execute<{ login: string | null; source: string | null }>(
+      sql`select confirmed_login as login, login_source_id as source from evidence.request where candidate_id = ${MARIA}`,
+    ),
+  )),
+];
+
+// The scenarios run in order on one request: drafted, sent, answered, then deleted and closed.
+describe('Feature: Ask the candidate to confirm her GitHub login (AIV-P1-187; the authorship cap stays)', () => {
+  let sourceId = '';
+  let requestId = '';
+  let token = '';
+  beforeAll(async () => {
+    // A CV-profile read of qa-suite, measured as the worker would: 8 of 8 commits the candidate's, no login supplied.
+    ({ sourceId } = await as(w1, (ctx) =>
+      evidence.requestRepositoryRead(ctx, {
+        candidateId: MARIA,
+        url: 'https://github.com/maria-credalent-example/qa-suite',
+        githubLogin: null,
+        emails: ['maria.santos@example.com'],
+        synthetic: true,
+        via: 'cv_profile',
+      }),
+    ));
+    await admin.execute(sql`update evidence.repository_read set status = 'read', total_commits = 8,
+      authored_commits = 8, generated_only_commits = 0, generated_checked = 8, commits_truncated = false
+      where source_id = ${sourceId}`);
+  });
+
+  it('Scenario: The draft asks for the login, naming the source only; sending is audited without it', async () => {
+    const draft = await as(w1, (ctx) => evidence.createDraftRequest(ctx, { candidateId: MARIA, jobId: JOB }));
+    requestId = draft.id;
+    expect(draft).toMatchObject({ items: [], loginSourceId: sourceId });
+    const [made] = await as(w1, (ctx) =>
+      evidence.sendRequests(ctx, [
+        { requestId, message: 'Hi Maria, please confirm your login.', followUp: false, channel: 'link' },
+      ]),
+    );
+    token = made?.portalToken ?? '';
+    const entries = await createAudit(app).listFor(w1, { type: 'evidence_request', id: requestId });
+    expect(entries.map((e) => e.action)).toEqual(['evidence_request.created', 'evidence_request.sent']);
+    expect(entries[0]?.after).toMatchObject({ confirmLogin: true });
+    expect(JSON.stringify(entries)).not.toContain('maria-credalent-example');
+    expect((await portal().openPortal(token))?.confirmLogin).toBe(true);
+  });
+
+  // SAFETY: mutation check: dropped `confirmed === null ||` from saveAnswers' login check (storing the login as typed) -> this test failed
+  it.each(['-maria', 'maria--santos', 'https://github.com/maria-credalent-example'])(
+    'Scenario Outline: the page refuses %j, as GitHub would, and stores nothing',
+    async (login) => {
+      expect(await portal().saveAnswers(token, [], false, login)).toBe('invalid');
+      expect(await stored()).toEqual([{ login: null, source: sourceId }]);
+    },
+  );
+
+  it('Scenario: A login is needed to send; the one she confirms is kept lower-cased, and the cap stays', async () => {
+    expect(await portal().saveAnswers(token, [], true)).toBe('incomplete');
+    expect(await portal().saveAnswers(token, [], true, 'Maria-Credalent-Example')).toBe('sent');
+    expect(await stored()).toEqual([{ login: 'maria-credalent-example', source: sourceId }]);
+    // Her own claim (owner decision, 4 Dec 2026): the read keeps no supplied login and stays capped at Medium.
+    const read = await as(w1, (ctx) => evidence.getRepositoryRead(ctx, sourceId));
+    expect(read).toMatchObject({ authorship: 'clear', strengthCap: 'medium' });
+    const [row] = await admin.execute<{ login: string | null }>(
+      sql`select github_login as login from evidence.repository_read where source_id = ${sourceId}`,
+    );
+    expect(row?.login).toBeNull();
+    expect(await as(w1, (ctx) => evidence.getOpenRequest(ctx, MARIA, JOB))).toMatchObject({
+      status: 'answered',
+      confirmedLogin: 'maria-credalent-example',
+    });
+  });
+
+  it('the database refuses a login GitHub would, and one on a request that asks for none', async () => {
+    await expect(
+      withWorkspace(app, w1, (tx) =>
+        tx.execute(sql`update evidence.request set confirmed_login = 'Maria--X' where id = ${requestId}`),
+      ),
+    ).rejects.toThrow('request_confirmed_login_check');
+    await expect(
+      withWorkspace(app, w1, (tx) =>
+        tx.execute(sql`update evidence.request set login_source_id = null where id = ${requestId}`),
+      ),
+    ).rejects.toThrow('request_confirmed_login_check');
+  });
+
+  it('Scenario: The login never leaves the database: no outbox event of the request carries it', async () => {
+    const payloads = await withWorkspace(app, w1, (tx) =>
+      tx.execute<{ type: string; payload: unknown }>(
+        sql`select type, payload from evidence.outbox where payload->>'requestId' = ${requestId}`,
+      ),
+    );
+    expect([...payloads].map((r) => r.type)).toContain('EvidenceRequestAnswered.v1');
+    expect(JSON.stringify([...payloads])).not.toContain('maria-credalent-example');
+  });
+
+  // SAFETY: mutation check: removed the setConfirmedLogin(…, null) call from deleteSubmission -> this test failed (the login stayed)
+  it('"Delete what I sent" deletes the login she confirmed, even when it is all she sent', async () => {
+    expect(await portal().deleteSubmission(token)).toBe('deleted');
+    expect(await stored()).toEqual([{ login: null, source: sourceId }]);
+  });
+
+  // SAFETY: mutation check: removed `await authorize(ctx, 'candidate.create')` from createDraftRequest -> this test failed (the hiring owner made a draft)
+  it('Scenario: A hiring owner cannot ask for the login (requests are for admins and recruiters): refused, no request made', async () => {
+    const CAMILLE = '0190d4a2-0000-7000-8000-00000000a1e9';
+    await admin.execute(
+      sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${w1}, ${CAMILLE}, 'hiring_owner', 'active')`,
+    );
+    await as(w1, (ctx) => evidence.closeRequest(ctx, requestId));
+    await expect(
+      workspaces.withWorkspace({ userId: CAMILLE }, w1, (ctx) =>
+        evidence.createDraftRequest(ctx, { candidateId: MARIA, jobId: JOB }),
+      ),
+    ).rejects.toThrow('Forbidden');
+    expect((await stored()).length).toBe(1);
+  });
+
+  // SAFETY: mutation check: ALTER POLICY request_tenant_isolation USING (true) WITH CHECK (true) -> this test failed (W2 read Maria's request)
+  it('Scenario: Another workspace reads neither the request nor the read, with the repository filter removed', async () => {
+    expect(await stored(w2)).toEqual([]);
+    expect([
+      ...(await withWorkspace(app, w2, (tx) =>
+        tx.execute(sql`select source_id from evidence.repository_read where source_id = ${sourceId}`),
+      )),
+    ]).toEqual([]);
   });
 });

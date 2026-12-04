@@ -1,6 +1,6 @@
 // The only public surface of @credalent/assessment (ADR-002). It imports nothing from billing or portfolio (AGENTS.md 1.8,
 // rule `paying-never-changes-ranking`) nor from candidate-accounts (rule `recruiter-side-no-candidate-accounts`).
-import type { WorkspaceContext } from '@credalent/workspaces';
+import type { InWorkspace, WorkspaceContext } from '@credalent/workspaces';
 import type { AssessCandidateInput, JobEvidence, JobRanking, StoredAssessment } from '../application/assessment.ts';
 import type { RankingExplanation } from '../application/explain.ts';
 import type { FirstPassView, JobFirstPasses } from '../application/firstPass.ts';
@@ -205,10 +205,12 @@ export interface AssessmentContract {
    * same snapshot returns the stored set and calls no model; `no_gaps` calls none either. `budget_exceeded` when the
    * workspace's daily AI budget is spent (no request made), `failed` when the model is unavailable or its answer is
    * rejected twice; neither stores anything. Null as `getSuggestedQuestions`. Guidance for a person: it changes no
-   * score, stage or rank, and is not audited (AGENTS.md 1.5). `candidate.view` on the job.
+   * score, stage or rank, and is not audited (AGENTS.md 1.5). `candidate.view` on the job, checked in the read step and
+   * again in the store step: each runs in its own `inWorkspace` transaction, and the model is asked between them with
+   * none open (AIV-P1-169).
    */
   suggestInterviewQuestions(
-    ctx: WorkspaceContext,
+    inWorkspace: InWorkspace,
     candidateId: string,
     jobId: string,
   ): Promise<SuggestQuestionsResult | null>;

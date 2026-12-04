@@ -1,6 +1,7 @@
 import type { NewEntry } from '@credalent/audit';
 import type { Tx } from '@credalent/db';
 import { EvidenceError } from '../domain/evidence.ts';
+import { confirmedLoginOf } from '../domain/repository.ts';
 import {
   answeredAll,
   answersFor,
@@ -29,6 +30,12 @@ export type PortalView = {
   items: { competencyId: string; itemId: string; names: string[]; claim: string; listedProfile: boolean }[];
   /** What the candidate saved so far. */
   answers: PortalAnswer[];
+  /**
+   * The request asks her to confirm the GitHub login her CV lists (AIV-P1-187), and the one she confirmed so far, or
+   * null. It is her own claim: it never lifts the authorship cap.
+   */
+  confirmLogin: boolean;
+  login: string | null;
   /**
    * Sent to the hiring team already (AIV-P1-042): the page then offers only "Delete what I sent", until the link
    * expires. With no answers left, what was sent has been deleted.
@@ -151,7 +158,15 @@ export function portalUseCases(p: PortalPorts) {
         claim: listed.login,
         listedProfile: true,
       });
-    return { jobTitle, candidateName, items, answers, answered };
+    return {
+      jobTitle,
+      candidateName,
+      items,
+      answers,
+      answered,
+      confirmLogin: !!request.loginSourceId,
+      login: request.confirmedLogin ?? null,
+    };
   }
 
   /** Every saved answer of the request: the claim items' and the listed-profile item's. */
@@ -223,9 +238,11 @@ export function portalUseCases(p: PortalPorts) {
           const otherRequestLines = await store.deleteSources(workspaceId, sources);
           const files = await p.deletePortalFiles(tx, workspaceId, request.id);
           // Nothing left (deleted already): nothing to change, re-assess or audit again.
-          if (!sources.length && !files && !answers.length) return 'deleted' as const;
+          if (!sources.length && !files && !answers.length && !request.confirmedLogin) return 'deleted' as const;
           await p.answerStoreFor(tx).replace(workspaceId, request.id, [], p.now());
           await p.answerStoreFor(tx).setListedProfileAnswer(workspaceId, request.id, null, p.now());
+          // The confirmed login is something she sent too (AIV-P1-187).
+          await p.requestStoreFor(tx).setConfirmedLogin(workspaceId, request.id, null);
           const { candidateId, jobId } = request;
           // The listed-profile answer alone was never evidence (AIV-P1-210): nothing to map again.
           if (sources.length || files || request.items.length)
@@ -245,20 +262,31 @@ export function portalUseCases(p: PortalPorts) {
     /**
      * Saves the answers against the link ("Save and finish later"), or with `send` sends them: then every item needs
      * a link, a file or the interview choice (`incomplete` otherwise, and nothing is saved), and the request is
-     * recorded as answered, so the link opens nothing after. `invalid` for an item or file that is not this request's;
+     * recorded as answered, so the link opens nothing after. `invalid` for an item or file that is not this request's,
+     * or a GitHub login GitHub would refuse (AIV-P1-187: `login`, kept lower-cased; it also needs one to send);
      * `answered` when it was sent already, a second tab's send among them: nothing is overwritten.
      */
-    async saveAnswers(token: string, answers: PortalAnswer[], send: boolean): Promise<SaveOutcome | null> {
+    async saveAnswers(
+      token: string,
+      answers: PortalAnswer[],
+      send: boolean,
+      login: string | null = null,
+    ): Promise<SaveOutcome | null> {
       const saved = await scoped(token, true, async (scope): Promise<SaveOutcome> => {
         const done = await checked(scope, answers);
         if (!done) return 'invalid';
+        const confirmed = login === null ? null : confirmedLoginOf(login);
+        // SAFETY: a login GitHub would refuse, or one for a request that asks none, is never stored.
+        if (login !== null && (confirmed === null || !scope.request.loginSourceId)) return 'invalid';
         const { kept, profile } = done;
         const listed = scope.request.listedProfile;
         const items = [...scope.request.items, ...(listed ? [{ competencyId: listed.expansionId }] : [])];
         if (send && !answeredAll(items, [...kept, ...(profile ? [profile] : [])])) return 'incomplete';
+        if (send && scope.request.loginSourceId && confirmed === null) return 'incomplete';
         const store = p.answerStoreFor(scope.tx);
         await store.replace(scope.workspaceId, scope.request.id, kept, p.now());
         await store.setListedProfileAnswer(scope.workspaceId, scope.request.id, profile, p.now());
+        await p.requestStoreFor(scope.tx).setConfirmedLogin(scope.workspaceId, scope.request.id, confirmed);
         if (!send) return 'saved';
         await recordRequestOutcome(p, scope.tx, scope.workspaceId, scope.request.id, 'answered');
         return 'sent';

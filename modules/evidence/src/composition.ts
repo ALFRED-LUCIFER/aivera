@@ -53,8 +53,10 @@ import {
   type RepositoryPorts,
 } from './application/repositoryRead.ts';
 import {
+  recordNotDelivered,
   recordRequestOutcome,
   requestUseCases,
+  type NotDelivered,
   type OutcomePorts,
   type RequestOutcome,
 } from './application/requests.ts';
@@ -307,16 +309,20 @@ export function createEvidence(
       profileStoreFor: profileExpansionStore,
       followUpSettings: async (ctx) => followUpPolicy(await workspaces.getSettings(ctx)),
       ...(drafting && {
-        draftAsks: async (ctx, candidateId, items) => {
+        draftAsks: async (ctx, candidateId) => {
           const { identifiers } = await candidateOf(drafting.readPerson, ctx.tx, ctx.workspaceId, candidateId);
-          const answer = await drafting.ai.generateStructured({
-            // Every item is a claim in the candidate's own account, so each is redacted as strictly as a CV is.
-            ...draftRequestRequest(items.map((i) => ({ id: i.itemId, kind: 'cv' as const, text: i.text }))),
-            workspaceId: ctx.workspaceId,
-            identifiers,
-          });
-          // In the items' order: the schema rejects an answer whose ask i cites anything but item i.
-          return { phrases: answer.asks.map((a) => a.phrase), examples: answer.examples };
+          const { workspaceId } = ctx;
+          // Called after the read's transaction ends: it uses no `ctx`, so it holds no connection (AIV-P1-169).
+          return async (items) => {
+            const answer = await drafting.ai.generateStructured({
+              // Every item is a claim in the candidate's own account, so each is redacted as strictly as a CV is.
+              ...draftRequestRequest(items.map((i) => ({ id: i.itemId, kind: 'cv' as const, text: i.text }))),
+              workspaceId,
+              identifiers,
+            });
+            // In the items' order: the schema rejects an answer whose ask i cites anything but item i.
+            return { phrases: answer.asks.map((a) => a.phrase), examples: answer.examples };
+          };
         },
       }),
       logDraftFailed: (requestId, errorType) =>
@@ -423,6 +429,31 @@ export function createFollowUpHandlers(config: {
       handle: (tx, { requestId, slot }, envelope) => followUpDue(ports, tx, envelope.workspaceId, requestId, slot),
     } satisfies Handler<{ requestId: string; slot: number }>,
   ] as Handler<unknown>[];
+}
+
+/**
+ * The worker job `evidence.request.not-delivered` on the evidence queue (AIV-P1-170): an evidence request's email the
+ * notifications module reports as not delivered is recorded on the request, for its profile and My desk. `event` is
+ * the notifications module's EmailNotDelivered.v1, passed in by the worker (a module talks to another only through
+ * events and contracts). Logs ids and the failure only (AGENTS.md 1.2).
+ */
+export function createNotDeliveredHandler<P extends NotDelivered>(config: {
+  event: EventDefinition<P>;
+  now?: () => Date;
+}): Handler<P> {
+  const now = config.now ?? (() => new Date());
+  return {
+    event: config.event,
+    inbox,
+    consumer: 'evidence.request.not-delivered',
+    async handle(tx, payload, { workspaceId }) {
+      if (await recordNotDelivered({ requestStoreFor: requestStore }, tx, workspaceId, payload, now()))
+        log.info(
+          { requestId: payload.causedBy, 'notification.id': payload.messageId, code: payload.status },
+          'evidence request email not delivered',
+        );
+    },
+  };
 }
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');

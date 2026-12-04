@@ -435,15 +435,14 @@ describe('Scenario: Create a pack with a snapshot', () => {
   });
 });
 
-describe('Scenario: Only the authorised hiring owner decides', () => {
-  // SAFETY: mutation check: removed the mayDecide check from recordDecisions -> this test failed (Zaid's decisions stored)
-  it('a recruiter without hiring owner authority on this job calls recordDecisions: 403 and nothing is stored', async () => {
+describe('Scenario: The server refuses anyone else (AIV-P1-217)', () => {
+  // SAFETY: mutation check: re-added hiring_owner to decision.record -> this test failed (Hassan's decisions stored)
+  it("the job's named hiring owner or an interviewer calls recordDecisions: 403 and nothing is stored", async () => {
     const before = [await stored(), (await decisionAudits(sara)).length];
     const all = advance(shortlist, [sara, arjun, huda]);
-    await expect(as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, all))).rejects.toThrow(ForbiddenError);
-    // Nor the admin, nor a hiring owner who owns another job, nor an interviewer on this one.
-    await expect(as(ALEX, w1, (ctx) => decisions.recordDecisions(ctx, all))).rejects.toThrow(ForbiddenError);
+    await expect(as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, all))).rejects.toThrow(ForbiddenError);
     await expect(as(LINA, w1, (ctx) => decisions.recordDecisions(ctx, all))).rejects.toThrow(ForbiddenError);
+    // Job scope: a hiring owner who owns another job finds no pack.
     await expect(as(FAISAL, w1, (ctx) => decisions.recordDecisions(ctx, all))).rejects.toMatchObject({
       code: 'pack_not_found',
     });
@@ -481,21 +480,21 @@ describe('Scenario: Record decisions emits one event', () => {
 
   beforeAll(async () => {
     effectsBefore = await sideEffects();
-    await as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, advance(shortlist, [sara, arjun, huda])));
+    await as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, advance(shortlist, [sara, arjun, huda])));
   });
 
   // SAFETY: mutation check: removed the auditDecision loop from recordDecisions -> this test failed (no decision.recorded entry)
-  it('the hiring owner records "advance" for all three: three decisions with the hiring owner and time, each audited', async () => {
+  it('the recruiter records "advance" for all three: three decisions with the recruiter and time, each audited', async () => {
     const pack = await as(HASSAN, w1, (ctx) => decisions.getPack(ctx, shortlist));
     expect(pack?.status).toBe('decided');
     expect(pack?.decisions).toHaveLength(3);
     expect(new Set(pack?.decisions.map((d) => d.candidateId))).toEqual(new Set([sara, arjun, huda]));
     for (const d of pack?.decisions ?? [])
-      expect(d).toMatchObject({ decision: 'advance', decidedBy: HASSAN, decidedAt: NOW, note: WHY });
+      expect(d).toMatchObject({ decision: 'advance', decidedBy: ZAID, decidedAt: NOW, note: WHY });
     for (const candidateId of [sara, arjun, huda])
       expect(await decisionAudits(candidateId)).toEqual([
         expect.objectContaining({
-          actor: { type: 'user', id: HASSAN },
+          actor: { type: 'user', id: ZAID },
           note: WHY,
           after: { packId: shortlist, jobId: seniorAi.jobId, decision: 'advance' },
         }),
@@ -520,7 +519,7 @@ describe('Scenario: Record decisions emits one event', () => {
   it('decisions are recorded once: a second record and a late member are refused', async () => {
     const before = await stored();
     await expect(
-      as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, advance(shortlist, [sara, arjun, huda]))),
+      as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, advance(shortlist, [sara, arjun, huda]))),
     ).rejects.toMatchObject({ code: 'pack_decided' });
     await expect(
       as(ZAID, w1, (ctx) =>
@@ -558,13 +557,13 @@ describe('Scenario: Record decisions emits one event', () => {
     );
     const before = [await stored(), (await decisionAudits(arjun)).length];
     await expect(
-      as(HASSAN, w1, async (ctx) => {
+      as(ZAID, w1, async (ctx) => {
         await decisions.recordDecisions(ctx, advance(packId, [arjun]));
         throw new Error('rolled back');
       }),
     ).rejects.toThrow('rolled back');
     await expect(
-      as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, advance(packId, [arjun, sara]))),
+      as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, advance(packId, [arjun, sara]))),
     ).rejects.toMatchObject({ code: 'decisions_incomplete' });
     expect([await stored(), (await decisionAudits(arjun)).length]).toEqual(before);
   });
@@ -612,8 +611,11 @@ describe('Job scope: hiring owners and interviewers reach only granted jobs', ()
         decisions.addMembers(ctx, other, [{ candidateId: rana }], 'Shortlist for the hiring decision'),
       ),
     ).rejects.toThrow(ForbiddenError);
-    // The owner of Staff Backend Engineer decides on its pack.
-    await as(FAISAL, w1, (ctx) => decisions.recordDecisions(ctx, advance(other, [rana])));
+    // The recruiter decides on its pack; its hiring owner reviews (AIV-P1-217).
+    await expect(as(FAISAL, w1, (ctx) => decisions.recordDecisions(ctx, advance(other, [rana])))).rejects.toThrow(
+      ForbiddenError,
+    );
+    await as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, advance(other, [rana])));
     expect((await as(ZAID, w1, (ctx) => decisions.getPack(ctx, other)))?.status).toBe('decided');
   });
 });
@@ -721,7 +723,7 @@ describe('Scenario: Workspace isolation', () => {
         members: [{ candidateId: karim }],
       }),
     ));
-    await as(CAMILLE, w2, (ctx) => decisions.recordDecisions(ctx, advance(w2Pack, [karim])));
+    await as(OMAR, w2, (ctx) => decisions.recordDecisions(ctx, advance(w2Pack, [karim])));
   });
 
   it('members of W1 cannot read, extend or decide the W2 pack, nor build one on a W2 job', async () => {
@@ -732,9 +734,9 @@ describe('Scenario: Workspace isolation', () => {
         decisions.addMembers(ctx, w2Pack, [{ candidateId: sara }], 'Shortlist for the hiring decision'),
       ),
     ).rejects.toMatchObject({ code: 'pack_not_found' });
-    await expect(
-      as(HASSAN, w1, (ctx) => decisions.recordDecisions(ctx, advance(w2Pack, [karim]))),
-    ).rejects.toMatchObject({ code: 'pack_not_found' });
+    await expect(as(ZAID, w1, (ctx) => decisions.recordDecisions(ctx, advance(w2Pack, [karim])))).rejects.toMatchObject(
+      { code: 'pack_not_found' },
+    );
     await expect(
       as(ALEX, w1, (ctx) =>
         decisions.createPack(ctx, {
@@ -796,6 +798,91 @@ describe('listPacks', () => {
     await expect(as(OMAR, w2, (ctx) => decisions.listPacks(ctx, seniorAi.jobId))).rejects.toMatchObject({
       code: 'job_not_found',
     });
+  });
+});
+
+/** The workspace's packs straight from the table, newest first, as the owner role reads them (no RLS). */
+const tablePacks = async (workspaceId: string) =>
+  (
+    await admin.execute<{ id: string }>(
+      sql`select id from decisions.pack where workspace_id = ${workspaceId} order by prepared_at desc, id desc`,
+    )
+  ).map((r) => r.id);
+
+// AIV-P1-219: the Decision packs page's cross-job read.
+describe('listWorkspacePacks', () => {
+  it('an admin gets every pack of the workspace, newest first, with its members and its links by state', async () => {
+    const { packId } = await as(ZAID, w1, (ctx) =>
+      decisions.createPack(ctx, {
+        reason: 'Shortlist for the hiring decision',
+        jobId: seniorAi.jobId,
+        name: 'Shared shortlist',
+        members: [{ candidateId: sara }, { candidateId: huda }],
+      }),
+    );
+    // One recipient per share (AIV-P1-218), so each share is one link.
+    const share = (module: DecisionsContract) =>
+      as(ZAID, w1, async (ctx) => {
+        const { links } = await module.sharePack(ctx, {
+          packId,
+          recipients: [
+            { name: 'CPO, Payments', email: 'cpo.payments@example.com', view: { members: [{ candidateId: sara }] } },
+          ],
+        });
+        const [link] = links;
+        if (!link) throw new Error('No link was made');
+        return link;
+      });
+    await share(decisions);
+    const { shareId } = await share(decisions);
+    await as(ZAID, w1, (ctx) => decisions.revokeShare(ctx, shareId));
+    // Made 60 days ago, so its 14 days ran out long before NOW.
+    await share(createDecisions(workspaces, jobs, assessment, audit, () => new Date(NOW.getTime() - 60 * 86_400_000)));
+
+    const packs = await as(ALEX, w1, (ctx) => decisions.listWorkspacePacks(ctx));
+    expect(packs.map((p) => p.id)).toEqual(await tablePacks(w1));
+    expect(packs.find((p) => p.id === packId)).toEqual({
+      id: packId,
+      jobId: seniorAi.jobId,
+      name: 'Shared shortlist',
+      status: 'ready',
+      preparedAt: NOW,
+      members: 2,
+      links: { active: 1, expired: 1, revoked: 1 },
+    });
+    expect(packs.find((p) => p.id === shortlist)).toMatchObject({
+      name: SHORTLIST,
+      members: 3,
+      links: { active: 0, expired: 0, revoked: 0 },
+    });
+    // A recruiter reads the same list.
+    expect(await as(ZAID, w1, (ctx) => decisions.listWorkspacePacks(ctx))).toEqual(packs);
+  });
+
+  // SAFETY: mutation check: dropped the job lookup and authorize loop from listWorkspacePacks (returned every row) -> this test failed (Faisal got Senior AI Engineer's packs)
+  it('a hiring owner gets only the packs of the jobs they are granted; an interviewer is refused', async () => {
+    const titles = new Map((await as(ALEX, w1, (ctx) => jobs.listJobs(ctx))).map((j) => [j.id, j.title]));
+    const faisal = await as(FAISAL, w1, (ctx) => decisions.listWorkspacePacks(ctx));
+    expect(faisal.length).toBeGreaterThan(0);
+    expect(new Set(faisal.map((p) => titles.get(p.jobId)))).toEqual(new Set(['Staff Backend Engineer']));
+    const hassan = await as(HASSAN, w1, (ctx) => decisions.listWorkspacePacks(ctx));
+    expect(new Set(hassan.map((p) => p.jobId))).toEqual(new Set([seniorAi.jobId]));
+    await expect(as(LINA, w1, (ctx) => decisions.listWorkspacePacks(ctx))).rejects.toThrow(ForbiddenError);
+  });
+
+  // The jobs port here finds any id, so only the repository's workspace filter and RLS on decisions.pack stand between
+  // W1 and W2's packs.
+  // SAFETY: mutation check: removed the workspace filter from infrastructure/workspacePacks.ts -> this test still passed (RLS)
+  // SAFETY: mutation check: removed the workspace filter and ALTER TABLE decisions.pack DISABLE ROW LEVEL SECURITY -> this test failed (W2's pack listed in W1)
+  it("another workspace's packs never appear, even with the job check out of the way", async () => {
+    const anyJob = {
+      getJob: async (_ctx: WorkspaceContext, id: string) => ({ id, clientId: null, hiringOwnerUserId: null }),
+    } as unknown as Pick<JobsContract, 'getJob'>;
+    const open = createDecisions(workspaces, anyJob, assessment, audit, () => NOW);
+    const w2Packs = await tablePacks(w2);
+    expect(w2Packs.length).toBeGreaterThan(0);
+    expect((await as(ALEX, w1, (ctx) => open.listWorkspacePacks(ctx))).map((p) => p.id)).toEqual(await tablePacks(w1));
+    expect((await as(OMAR, w2, (ctx) => open.listWorkspacePacks(ctx))).map((p) => p.id)).toEqual(w2Packs);
   });
 });
 
