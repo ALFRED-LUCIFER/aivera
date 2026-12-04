@@ -1,6 +1,7 @@
+import type { EvidenceItemView } from '@credalent/evidence';
 import { describe, expect, it } from 'vitest';
 import { assess, type EvidenceLink } from './assess.ts';
-import { citedLead } from './explain.ts';
+import { citedLead, factsOf, templateStatements } from './explain.ts';
 
 // AIV-P1-165 §9: what a ranking row's one-line reason cites, from the snapshot alone.
 const RUBRIC = {
@@ -56,5 +57,84 @@ describe('citedLead', () => {
 
   it('cites nothing when the snapshot cites nothing', () => {
     expect(citedLead(assess(RUBRIC, []))).toBeNull();
+  });
+});
+
+// AIV-P1-146: competency names in the ranking explanation read as the approved rubric writes them.
+const itemView = (id: string, provenance: string, kind: string, label: string) =>
+  ({ id, provenance, excerpt: 'authored 301 of 340 commits', source: { label, kind } }) as unknown as EvidenceItemView;
+
+// Each name its own equally weighted competency, all claimed or all independently checked.
+const factsFor = (names: string[], provenance: EvidenceLink['provenance']) => {
+  const ids = names.map((_, i) => `c${i}`);
+  const rubric = {
+    versionId: 'rubric-v1',
+    competencies: ids.map((id) => ({ id, weightPercent: 10, levelNeeded: 3, type: 'mandatory' as const })),
+  };
+  const snapshot = assess(
+    rubric,
+    ids.map((id) => link(`i-${id}`, id, 3, provenance, 'supporting')),
+  );
+  const items = ids.map((id) => itemView(`i-${id}`, provenance, 'repository', 'rag-service'));
+  return factsOf(snapshot, new Map(ids.map((id, i) => [id, names[i] ?? ''])), items);
+};
+
+describe('Scenario Outline: A list of competency names reads as written', () => {
+  // SAFETY: mutation check: the comma branch put back for a single name holding " and " (`names.length < 2 ||` dropped
+  // from listText) -> the "Retrieval and evaluation" row failed (", and Retrieval and evaluation").
+  it.each([
+    [['Retrieval and evaluation'], 'Retrieval and evaluation'],
+    [['Data modelling'], 'Data modelling'],
+    [['Queue reliability', 'Incident response'], 'Queue reliability and Incident response'],
+    [
+      ['Retrieval and evaluation', 'LLM systems in production'],
+      'Retrieval and evaluation, and LLM systems in production',
+    ],
+    [
+      ['Payments integration', 'Reconciliation', 'Data modelling'],
+      'Payments integration, Reconciliation, and Data modelling',
+    ],
+  ])('%j reads "%s" in the claims and in the checked facts line', (names, text) => {
+    expect(factsFor(names, 'claim').values['claimNames']).toBe(text);
+    expect(factsFor(names, 'corroborated').factsText).toBe(
+      `Independently checked work backs the heaviest ${names.length === 1 ? 'competency' : 'competencies'}: ${text}, {checkedWeight} of the weight.`,
+    );
+  });
+});
+
+describe('Scenario: The template explanation names a single open claim whose name holds "and"', () => {
+  // Daniel Novak (synthetic) on Senior AI Engineer: only "Retrieval and evaluation" (20%) rests on claims.
+  it('reads the name as written, cites the facts line, and never calls the claim backed', () => {
+    const rubric = {
+      versionId: 'rubric-v1',
+      competencies: [
+        { id: 'c-python', weightPercent: 55, levelNeeded: 4, type: 'mandatory' as const },
+        { id: 'c-retrieval', weightPercent: 20, levelNeeded: 3, type: 'mandatory' as const },
+        { id: 'c-cost', weightPercent: 25, levelNeeded: 3, type: 'mandatory' as const },
+      ],
+    };
+    const snapshot = assess(rubric, [
+      link('repo', 'c-python', 5, 'corroborated'),
+      link('cv', 'c-retrieval', 4, 'claim', 'supporting'),
+    ]);
+    const names = new Map([
+      ['c-python', 'Python service engineering'],
+      ['c-retrieval', 'Retrieval and evaluation'],
+      ['c-cost', 'Cost and reliability'],
+    ]);
+    const items = [itemView('repo', 'corroborated', 'repository', 'rag-service'), itemView('cv', 'claim', 'cv', 'CV')];
+    const statements = templateStatements(factsOf(snapshot, names, items));
+    const claims = {
+      text: 'One competency carrying 20% of the weight still rests on claims: Retrieval and evaluation.',
+      citations: [
+        {
+          itemId: null,
+          label: 'Snapshot',
+          quote: 'Still resting on claims: Retrieval and evaluation, 20% of the weight.',
+        },
+      ],
+    };
+    expect(statements.filter((s) => s.text.includes('Retrieval and evaluation'))).toEqual([claims]);
+    expect(JSON.stringify(statements)).not.toContain(': , and');
   });
 });
