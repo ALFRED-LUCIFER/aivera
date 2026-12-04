@@ -555,6 +555,8 @@ for (const theme of themes)
     ).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('textbox', { name: 'GitHub login' })).toBeFocused();
+    // A request that asks for her login cannot be sent without one (AIV-P1-187).
+    await page.keyboard.type('maria-credalent-example');
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Send to the hiring team' })).toBeFocused();
     await page.keyboard.press('Enter');

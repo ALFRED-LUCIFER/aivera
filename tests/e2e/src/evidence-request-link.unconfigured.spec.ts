@@ -180,6 +180,8 @@ for (const theme of themes)
         .getByRole('region', { name: '2. A public repository of your own work' })
         .getByRole('checkbox', { name: 'I cannot share this. I would rather walk through it in the interview.' })
         .check();
+      // AIV-P1-187: the request asks for her GitHub login, and it cannot be sent without one.
+      await candidate.getByRole('textbox', { name: 'GitHub login' }).fill('maria-credalent-example');
       await candidate.getByRole('button', { name: 'Send to the hiring team' }).click();
       await expect(candidate.getByText(/^Thank you, Maria\./)).toBeVisible();
     } finally {
