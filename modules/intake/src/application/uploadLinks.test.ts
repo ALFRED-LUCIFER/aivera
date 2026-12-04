@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import { describe, expect, it, vi } from 'vitest';
 import { IntakeError } from '../domain/application.ts';
-import { UPLOAD_LINK_TTL_MS, uploadLinkUseCases, type UploadLinkStore } from './uploadLinks.ts';
+import { uploadLinkUseCases, type UploadLinkStore } from './uploadLinks.ts';
 
 // AIV-P1-231: issuing and matching a CV upload link. Single use under concurrent confirms, the user binding and RLS run
 // on PostgreSQL in tests/integration/src/mcp-upload-link.test.ts.
@@ -34,7 +34,6 @@ describe('issueUploadLink', () => {
     // 32 random bytes: no workspace, job, name or email in it.
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(expiresAt).toEqual(new Date(NOW.getTime() + 30 * 60_000));
-    expect(UPLOAD_LINK_TTL_MS).toBe(1_800_000);
     expect(store.insert).toHaveBeenCalledWith({
       id: 'link-1',
       workspaceId: WORKSPACE,

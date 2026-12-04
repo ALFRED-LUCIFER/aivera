@@ -244,7 +244,8 @@ describe('Scenario: URLs lose their query strings', () => {
 
   // SAFETY: mutation check: removed the /upload/<token> replace from stripQuery -> this test failed
   it("the recruiter's CV upload link (/app/upload/<token>) is exported as /app/upload/[token] (AIV-P1-231)", () => {
-    const token = '0190d4a2-0000-7000-8000-00000000e229.synthetic_upload_token_for_tests_00000';
+    // 32 random bytes in base64url, as intake issues it.
+    const token = 'synthetic_upload_token_for_tests_only_000000';
     const span = exportSpan(
       { 'http.target': `/app/upload/${token}`, 'url.full': `https://app.credalent.example/app/upload/${token}` },
       undefined,

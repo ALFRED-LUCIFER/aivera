@@ -2,9 +2,10 @@
 import { intlConfig } from '@credalent/i18n';
 import { IntlProvider } from '@credalent/i18n/react';
 import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { UploadLink } from './UploadLink.tsx';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { UploadLink, UploadLinkFailed } from './UploadLink.tsx';
 
 // AIV-P1-231: the CV upload link's page from plain props: open, after its batch, and unavailable. Synthetic only.
 afterEach(cleanup);
@@ -56,7 +57,7 @@ describe('the CV upload link page (AIV-P1-231)', () => {
     // Open, the modal hides the page behind it from assistive technology.
     show({});
     expect(screen.getByRole('dialog', { name: 'Add CVs' })).toBeTruthy();
-    // SAFETY: mutation check: passed the controller's sheetHref through to the dialog -> this assertion failed
+    // The link adds CVs only: the dialog's spreadsheet link is left out.
     expect(screen.queryByRole('link', { name: 'From a CSV or Excel file' })).toBeNull();
   });
 
@@ -75,5 +76,17 @@ describe('the CV upload link page (AIV-P1-231)', () => {
     );
     expect(screen.queryByRole('button', { name: 'Add CVs' })).toBeNull();
     expect(screen.queryByText(/Platform Engineer/)).toBeNull();
+  });
+
+  it('says the link could not be read, with a way to try again, when the page fails', async () => {
+    const onRetry = vi.fn();
+    render(
+      <IntlProvider {...intl}>
+        <UploadLinkFailed onRetry={onRetry} />
+      </IntlProvider>,
+    );
+    expect(screen.getByRole('alert').textContent).toContain('This upload link could not be opened. Try again.');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetry).toHaveBeenCalledOnce();
   });
 });

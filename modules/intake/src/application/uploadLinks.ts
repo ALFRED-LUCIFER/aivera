@@ -8,7 +8,7 @@ import { IntakeError } from '../domain/application.ts';
 // minutes, and is used once, by the transaction that confirms its first batch. Its token is 32 random bytes, stored as
 // its hash only: unguessable, and a database read never yields a working link (as invitations' tokens).
 
-export const UPLOAD_LINK_TTL_MS = 30 * 60_000;
+const UPLOAD_LINK_TTL_MS = 30 * 60_000;
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 

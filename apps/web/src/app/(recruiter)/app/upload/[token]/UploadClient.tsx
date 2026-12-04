@@ -2,7 +2,7 @@
 
 import { useTranslations } from '@credalent/i18n/react';
 import { useState } from 'react';
-import { UploadLink } from '@/features/add-applicants/components/UploadLink.tsx';
+import { UploadLink } from '@/features/import/components/UploadLink.tsx';
 import { useUploadLinkController } from '@/features/add-applicants/hooks/useUploadLinkController.ts';
 import { PageHeader } from '@/features/shell/components/PageHeader.tsx';
 

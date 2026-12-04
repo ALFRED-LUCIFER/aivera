@@ -242,7 +242,7 @@ export const stripQuery = (value: string): string =>
   value
     .replace(/((?:[a-z][a-z0-9+.-]*:\/\/|\/)[^\s?#]*)[?#]\S*/gi, '$1')
     .replace(/\/r\/[A-Za-z0-9_-]{16,}/g, '/r/[token]')
-    .replace(/\/upload\/[A-Za-z0-9_.-]{16,}/g, '/upload/[token]');
+    .replace(/\/upload\/[A-Za-z0-9_-]{16,}/g, '/upload/[token]');
 
 // A stack trace starts with the error message; only the "    at ..." frames are kept.
 const frames = (stack: string) =>

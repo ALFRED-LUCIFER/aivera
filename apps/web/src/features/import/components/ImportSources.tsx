@@ -1,10 +1,11 @@
 'use client';
 
 import { useTranslations } from '@credalent/i18n/react';
-import { Button, Card, Label, Select, UploadIcon } from '@credalent/ui';
+import { Button, Card, Label, Select } from '@credalent/ui';
 import type { ComponentProps, ReactNode } from 'react';
-import { AddApplicantsDialog } from '@/features/add-applicants';
+import type { AddApplicantsDialog } from '@/features/add-applicants';
 import type { ImportView } from '../domain/importPage.ts';
+import { CvSourceCard } from './CvSourceCard.tsx';
 
 // AIV-P1-101: "Bring in candidates", ported from docs/01-design/artboards/Import.dc.html, now titled "Add CVs", the
 // action's one name (AIV-P1-165). Deviations:
@@ -116,25 +117,7 @@ function Sources({ view, onPick, upload }: Exclude<ImportSourcesProps, { readOnl
         </div>
       </Card>
       <div className="flex flex-wrap gap-4">
-        <Card className="min-w-0 max-w-sm flex-[1_1_190px]">
-          <div className="flex flex-col gap-2.5">
-            <span className="grid size-8 flex-none place-items-center rounded-control bg-surface-subtle text-text-2">
-              <UploadIcon className="size-4 stroke-[1.75]" />
-            </span>
-            <h3 className="text-card text-text">{t('upload.title')}</h3>
-            <p className="text-meta text-text-2">{t('upload.body')}</p>
-            <div>
-              <AddApplicantsDialog
-                {...upload}
-                trigger={
-                  <Button variant="primary" size="compact">
-                    {t('upload.button')}
-                  </Button>
-                }
-              />
-            </div>
-          </div>
-        </Card>
+        <CvSourceCard body={t('upload.body')} upload={upload} />
       </div>
     </>
   );
