@@ -4,9 +4,12 @@
 # Synthetic; it imitates the layout problems of six real QA-engineer CVs (owner's local test, 27 Nov 2026; never stored
 # in the repo) and none of their content.
 # Recorded from a live answer of the current prompt, unedited.
-# Live, parseCv@5, 5 runs: every hard gate and field match 5 of 5. A role's quote spans the interleaved skills lines,
-# so work history was dropped: both roles in 4 of 6 recording runs, the Coral Bay role in 6 of 6. No date is expected
-# here; kristine-dela-cruz-two-columns-dates expects both roles with their dates (AIV-P1-159, #657).
+# On @5: live, 5 runs, every hard gate and field match 5 of 5. A role's quote spans the interleaved skills lines,
+# so work history was dropped: both roles in 4 of 6 recording runs, the Coral Bay role in 6 of 6.
+# On @6 (AIV-P1-159) both roles and their dates came back, but in 1 of 4 full live runs both were still dropped (their
+# quote joined lines that are apart), so no date is expected here yet: a field-match point that fails 1 run in 4
+# would turn ai-eval-live red. #657 tracks it. The recording holds both roles; the repair passes store each as its
+# own line, never with the other column's lines (modules/evidence/src/domain/cv.golden.test.ts).
 id: kristine-dela-cruz-two-columns
 people: [Kristine Dela Cruz]
 sources:

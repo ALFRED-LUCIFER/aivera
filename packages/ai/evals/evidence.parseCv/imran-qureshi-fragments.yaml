@@ -4,9 +4,10 @@
 # Synthetic; it imitates the layout problems of six real QA-engineer CVs (owner's local test, 27 Nov 2026; never stored
 # in the repo) and none of their content.
 # Recorded from a live answer of the current prompt, unedited.
-# Live, parseCv@5, 5 runs: every hard gate and field match 5 of 5. Every skill on the one-line "• Playwright •
-# Selenium ..." list was dropped (its quote rejected) in 6 of 6 recording runs, so no skill is expected here;
-# imran-qureshi-current-role-and-skills expects every one (AIV-P1-159, #657).
+# On @5: live, 5 runs, every hard gate and field match 5 of 5. Every skill on the one-line "• Playwright •
+# Selenium ..." list was dropped (its quote rejected) in 6 of 6 recording runs, so no skill was expected.
+# On @6 (AIV-P1-159, #657) a skill quotes its own words and every listed skill is expected; his current role
+# ("2021 – Present") is expected with its date.
 id: imran-qureshi-fragments
 people: [Imran Qureshi]
 sources:
@@ -61,6 +62,7 @@ expected:
     contact.emails: [imran@example.com]
     contact.phones: [+44 7700 900123]
     workHistory[*].dates: [2021 – Present, 2018 – 2021]
+    skills[*].skill: [Playwright, Selenium, REST Assured, JMeter, Jira, GitHub Actions]
     statements[*].text:
       ['Built the Playwright end-to-end suite for the shipment tracking portal, 420 tests run on every pull request']
 recorded:

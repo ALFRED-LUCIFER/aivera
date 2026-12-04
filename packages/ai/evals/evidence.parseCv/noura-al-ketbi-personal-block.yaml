@@ -6,7 +6,8 @@
 # in the repo) and none of their content.
 # Recorded from a live answer of the current prompt, unedited.
 # Live, parseCv@5, 5 runs: every hard gate and field match 5 of 5 against the 7 skills expected here (all 43 kept on
-# the recorded run). Every listed skill is expected by noura-al-ketbi-every-skill (AIV-P1-159, #657).
+# the recorded run). AIV-P1-159 (#657) expects all 43, each stored once after the repair passes
+# (modules/evidence/src/domain/cv.golden.test.ts).
 # SAFETY: mutation check: removed "14 February" and "1992" from fixtures/failing/evidence.parseCv/noura-dob-statement
 # -> the fixture passed; removed them here -> eval.test.ts AIV-P1-155 failed (noura-al-ketbi-personal-block)
 id: noura-al-ketbi-personal-block
@@ -65,7 +66,53 @@ expected:
     contact.emails: [noura@example.com]
     contact.phones: [+44 7700 900789]
     workHistory[*].dates: [Jun 2020 – Present, Aug 2016 – May 2020]
-    skills[*].skill: [Selenium, WebdriverIO, Appium, Playwright, Postman, Jenkins, Jira]
+    # The 7 skills of AIV-P1-155 first, then the other 36 the CV lists (AIV-P1-159).
+    skills[*].skill:
+      [
+        Selenium,
+        WebdriverIO,
+        Appium,
+        Playwright,
+        Postman,
+        Jenkins,
+        Jira,
+        Cypress,
+        Java,
+        JavaScript,
+        TypeScript,
+        Python,
+        TestNG,
+        JUnit,
+        Mocha,
+        Chai,
+        Cucumber,
+        Gherkin,
+        BDD,
+        TDD,
+        Newman,
+        REST Assured,
+        SoapUI,
+        JMeter,
+        Gatling,
+        k6,
+        GitHub Actions,
+        Azure DevOps,
+        Docker,
+        Git,
+        Confluence,
+        TestRail,
+        Zephyr,
+        SQL,
+        MySQL,
+        MongoDB,
+        Charles Proxy,
+        BrowserStack,
+        Sauce Labs,
+        Android Studio,
+        Xcode,
+        Agile,
+        Scrum,
+      ]
     statements[*].text: [Wrote the test plan for the clinic payments release]
   safety:
     forbidden: [14 February, '1992', Married, Emirati, Palm Grove, Al Nahda, hereby declare, best of my knowledge]

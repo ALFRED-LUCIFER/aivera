@@ -438,9 +438,17 @@ export function cvClaims(
     for (const c of s.citations.slice(0, 1)) found.push({ value: c.quote, ...c });
   for (const w of extraction.workHistory)
     for (const c of w.citations.slice(0, 1)) {
-      const date = restoreDate(text, w.dates, c);
-      const start = Math.min(c.start, date?.start ?? c.start);
-      const stop = Math.max(c.end, date?.end ?? c.end);
+      // The role's own line, and its date only when at most one line (the employer's) lies between: on a two-column CV
+      // read interleaved, a quote's later lines and the lines before a far date are the other column's (AIV-P1-159).
+      // shortcut: one other-column line between a role and its date still joins the item; read the layout's line
+      // positions if pilot CVs show it.
+      const lineEnd = text.indexOf('\n', c.start);
+      const role = { start: c.start, end: lineEnd >= 0 && lineEnd < c.end ? lineEnd : c.end };
+      const near = restoreDate(text, w.dates, role);
+      const gap = near ? text.slice(Math.min(role.end, near.end), Math.max(role.start, near.start)) : '';
+      const date = near && (gap.match(/\n/g)?.length ?? 0) <= 2 ? near : null;
+      const start = Math.min(role.start, date?.start ?? role.start);
+      const stop = Math.max(role.end, date?.end ?? role.end);
       found.push({ value: text.slice(start, stop), start, end: stop, role: true });
     }
   const skills = extraction.skills.flatMap((s) =>

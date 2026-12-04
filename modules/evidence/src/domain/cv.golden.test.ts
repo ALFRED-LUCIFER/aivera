@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { detectUnusualContent } from '@credalent/ai';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { cvClaims, isSkillMention, type CvExtraction, type CvLayout } from './cv.ts';
+import { cvClaims, CV_ROLE_LIMIT, isSkillMention, type CvExtraction, type CvLayout } from './cv.ts';
 
 // AIV-P1-025: the repair passes over the eval golden set's recorded parses (packages/ai/evals/evidence.parseCv/), as
 // the worker runs them after the citation contract. Synthetic CVs only.
@@ -75,17 +75,13 @@ describe('repair passes over the golden set', () => {
   // AIV-P1-159 "Every listed skill comes through once": the skills the CV lists, each stored exactly once, nothing else
   // (no tools-table cell twice, no skill bar's percentage).
   it.each([
-    ['noura-al-ketbi-every-skill', (text: string) => /^Selenium, .*$/m.exec(text)?.[0].split(', '), 43],
+    ['noura-al-ketbi-personal-block', (text: string) => /^Selenium, .*$/m.exec(text)?.[0].split(', '), 43],
     [
-      'kristine-dela-cruz-two-columns-dates',
+      'kristine-dela-cruz-two-columns',
       (text: string) => [...text.matchAll(/^(\S+) [█░]+ \d+%$/gm)].map((m) => m[1]),
       5,
     ],
-    [
-      'imran-qureshi-current-role-and-skills',
-      (text: string) => /^• (Playwright .*)$/m.exec(text)?.[1]?.split(' • '),
-      6,
-    ],
+    ['imran-qureshi-fragments', (text: string) => /^• (Playwright .*)$/m.exec(text)?.[1]?.split(' • '), 6],
   ] as const)('%s: stores each listed skill once, nothing else', (id, listed, n) => {
     const golden = cases.find((c) => c.id === id);
     if (!golden) throw new Error(`no ${id} case`);
@@ -95,6 +91,28 @@ describe('repair passes over the golden set', () => {
       .filter(isSkillMention)
       .map((c) => c.excerpt);
     expect(stored.toSorted()).toEqual([...skills].toSorted());
+  });
+
+  // AIV-P1-159: a role on a two-column CV is stored as its own line, never with the other column's skill bars or
+  // languages between it and its date; a one-column role keeps its employer and date lines.
+  // SAFETY: mutation check: kept every restored date (removed the one-line gap check) -> the Kristine row failed
+  it.each([
+    ['kristine-dela-cruz-two-columns', ['Test Automation Lead', 'QA Engineer']],
+    [
+      'imran-qureshi-fragments',
+      [
+        'Senior QA Engineer\nHarbourline Logistics, Dubai\n2021 – Present',
+        'QA Engineer\nSaffron Retail Group, Dubai\n2018 – 2021',
+      ],
+    ],
+  ])('%s: stores each role as its own lines only', (id, roles) => {
+    const golden = cases.find((c) => c.id === id);
+    if (!golden) throw new Error(`no ${id} case`);
+    expect(
+      claimsOf(golden)
+        .filter((c) => c.limit === CV_ROLE_LIMIT)
+        .map((c) => c.excerpt),
+    ).toEqual(roles);
   });
 
   it.each(cases.map((c) => [c.id, c] as const))(
