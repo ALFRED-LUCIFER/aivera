@@ -446,8 +446,22 @@ describe('Scenario: The switcher lists my workspaces', () => {
     const gulf = (await newWorkspace('Gulf Talent Partners P1-055')).id;
     await addMember(gulf, nadia, 'recruiter');
     expect(await workspaces.listMyWorkspaces(nadia)).toEqual([
-      { id: own, name: 'Nadia Freelance P1-055', type: 'in_house', role: 'admin', connectorEnabled: false },
-      { id: gulf, name: 'Gulf Talent Partners P1-055', type: 'in_house', role: 'recruiter', connectorEnabled: false },
+      {
+        id: own,
+        name: 'Nadia Freelance P1-055',
+        type: 'in_house',
+        status: 'active',
+        role: 'admin',
+        connectorEnabled: false,
+      },
+      {
+        id: gulf,
+        name: 'Gulf Talent Partners P1-055',
+        type: 'in_house',
+        status: 'active',
+        role: 'recruiter',
+        connectorEnabled: false,
+      },
     ]);
   });
 

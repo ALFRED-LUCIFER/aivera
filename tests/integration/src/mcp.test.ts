@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import type { AuditContract } from '@credalent/audit';
 import { createAudit } from '@credalent/audit/composition';
 import { createDb, withWorkspace, type Db } from '@credalent/db';
 import type { OAuthContract } from '@credalent/identity';
@@ -31,6 +32,7 @@ const NOW = new Date('2026-12-04T09:00:00Z');
 let container: StartedPostgreSqlContainer;
 let admin: Db;
 let oauth: OAuthContract;
+let audit: AuditContract;
 let workspaces: WorkspacesContract;
 let jobs: JobsContract;
 const tokens: Record<'ayesha' | 'hana', string> = { ayesha: '', hana: '' };
@@ -38,6 +40,7 @@ let meridian: string;
 let ayeshaId: string;
 let demo: string;
 let seniorAiEngineer: string;
+let app: Db;
 
 const urlFor = (role: string) =>
   `postgres://${role}:local_dev_only@${container.getHost()}:${container.getPort()}/${container.getDatabase()}`;
@@ -78,8 +81,8 @@ beforeAll(async () => {
   execFileSync(process.execPath, [dbCli, 'migrate'], {
     env: { ...process.env, DATABASE_MIGRATOR_URL: urlFor('aivera_migrator') },
   });
-  const app = createDb(urlFor('aivera_app'), { max: 2 });
-  const audit = createAudit(app, () => NOW);
+  app = createDb(urlFor('aivera_app'), { max: 2 });
+  audit = createAudit(app, () => NOW);
   oauth = createOAuth(app, { now: () => NOW });
   workspaces = createWorkspaces(app, audit);
   jobs = createJobs(workspaces, audit, () => NOW);
@@ -171,5 +174,73 @@ describe("the MCP guard's chain on PostgreSQL", () => {
     expect(await on(tokens.hana)).toBe(false);
     await asCaller(tokens.ayesha, (ctx) => workspaces.setConnector(ctx, { enabled: false, reason: 'Pilot paused' }));
     expect(await on(tokens.ayesha)).toBe(false);
+  });
+});
+
+// AIV-P1-245: what the first run stands on, on PostgreSQL: the grant remembers that its user said which workspace, the
+// switch moves the one pointer the browser reads too (ADR-009), and is audited via the connector. The guard's decision
+// and its mutation checks are in apps/web (features/mcp/domain/firstRun.test.ts, server/mcp.test.ts).
+const chosen = async (token: string) => (await oauth.findAccessToken(token, RESOURCE))?.workspaceChosen;
+
+describe('Feature: The first call in ChatGPT or Claude lands the recruiter in the right workspace', () => {
+  it('Scenario: Several workspaces are asked about once per grant: chosen on that grant only, a reconnect asks again, the browser follows, audited', async () => {
+    // Ayesha, admin of Meridian Talent, is also a recruiter in Demo.
+    await withWorkspace(app, demo, (tx) =>
+      tx.execute(
+        sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${demo}, ${ayeshaId}, 'recruiter', 'active')`,
+      ),
+    );
+    expect((await workspaces.listMyWorkspaces(ayeshaId)).map((w) => [w.name, w.status])).toEqual([
+      ['Meridian Talent', 'active'],
+      ['Demo', 'active'],
+    ]);
+    const claude = await tokenFor(ayeshaId);
+    const other = await tokenFor(ayeshaId);
+    expect(await chosen(claude)).toBe(false);
+
+    // switch_workspace: the module's switch, then the token's own grant marked.
+    await workspaces.switchWorkspace({ userId: ayeshaId }, demo, 'connector');
+    const grant = await oauth.findAccessToken(claude, RESOURCE);
+    await oauth.markWorkspaceChosen(grant?.grantId ?? '');
+    expect(await chosen(claude)).toBe(true);
+    // Another grant of hers (another connection) and a reconnect still ask.
+    expect(await chosen(other)).toBe(false);
+    expect(await chosen(await tokenFor(ayeshaId))).toBe(false);
+
+    // The switch moved workspaces.active_workspace, the pointer the app's request context (`inActiveWorkspace`) reads
+    // on her next page load, and is audited via the connector.
+    expect(await workspaces.activeWorkspace(ayeshaId)).toBe(demo);
+    expect(await asCaller(tokens.ayesha, async (ctx) => ctx.workspaceId)).toBe(demo);
+    const entries = await audit.listFor(demo, { type: 'workspace', id: demo });
+    expect(entries.filter((e) => e.action === 'workspace.switched')).toEqual([
+      expect.objectContaining({ actor: { type: 'user', id: ayeshaId }, after: { via: 'connector' }, note: null }),
+    ]);
+    // Back to Meridian Talent from the app's switcher, then keeping it from the chat: the active workspace is unchanged.
+    await workspaces.switchWorkspace({ userId: ayeshaId }, meridian);
+    await workspaces.switchWorkspace({ userId: ayeshaId }, meridian, 'connector');
+    expect(await workspaces.activeWorkspace(ayeshaId)).toBe(meridian);
+    const back = await audit.listFor(meridian, { type: 'workspace', id: meridian });
+    expect(back.filter((e) => e.action === 'workspace.switched').map((e) => e.after)).toEqual([
+      { via: 'app' },
+      { via: 'connector' },
+    ]);
+  });
+
+  it('a switch to a workspace she is not in is refused, unaudited, and her active workspace is kept', async () => {
+    const elsewhere = (
+      await workspaces.createWorkspace({
+        name: 'Gulf Talent Partners',
+        company: 'Gulf Talent Partners',
+        hiringFocus: 'AI',
+        synthetic: true,
+        creatorUserId: ALEX,
+      })
+    ).id;
+    await expect(workspaces.switchWorkspace({ userId: ayeshaId }, elsewhere, 'connector')).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(await workspaces.activeWorkspace(ayeshaId)).toBe(meridian);
+    const entries = await audit.listFor(elsewhere, { type: 'workspace', id: elsewhere });
+    expect(entries.some((e) => e.action === 'workspace.switched')).toBe(false);
   });
 });

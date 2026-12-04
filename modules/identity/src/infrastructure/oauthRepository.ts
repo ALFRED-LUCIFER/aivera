@@ -1,5 +1,5 @@
 import type { Tx } from '@credalent/db';
-import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 import type { OAuthStore } from '../application/oauth.ts';
 import { oauthClient, oauthGrant, oauthRefreshToken } from './schema.ts';
 
@@ -55,6 +55,38 @@ export function oauthStore(tx: Tx): OAuthStore {
     async revoke(id, at) {
       await tx.update(oauthGrant).set({ revokedAt: at }).where(eq(oauthGrant.id, id));
     },
+    async revokeOwn(id, userId, at) {
+      const rows = await tx
+        .update(oauthGrant)
+        .set({ revokedAt: at })
+        // SAFETY: the user's own grant only, so a known id of another person's grant changes nothing.
+        .where(
+          and(
+            eq(oauthGrant.id, id),
+            eq(oauthGrant.userId, userId),
+            isNull(oauthGrant.revokedAt),
+            gt(oauthGrant.endsAt, at),
+          ),
+        )
+        .returning({ id: oauthGrant.id });
+      return rows.length === 1;
+    },
+    async listLive(userId, at) {
+      const rows = await tx
+        .select({
+          id: oauthGrant.id,
+          redirectUri: oauthGrant.redirectUri,
+          connectedAt: oauthGrant.codeUsedAt,
+          accessTokenExpiresAt: oauthGrant.accessTokenExpiresAt,
+        })
+        .from(oauthGrant)
+        .where(and(eq(oauthGrant.userId, userId), isNull(oauthGrant.revokedAt), gt(oauthGrant.endsAt, at)))
+        .orderBy(asc(oauthGrant.codeUsedAt));
+      // `ends_at` is set at the code's exchange, with the first token (the check constraint keeps both together).
+      return rows.flatMap(({ connectedAt, accessTokenExpiresAt, ...row }) =>
+        connectedAt && accessTokenExpiresAt ? [{ ...row, connectedAt, accessTokenExpiresAt }] : [],
+      );
+    },
     async revokeAllOf(userId, at) {
       const rows = await tx
         .update(oauthGrant)
@@ -66,16 +98,21 @@ export function oauthStore(tx: Tx): OAuthStore {
     async findByAccessToken(tokenHash) {
       const [row] = await tx
         .select({
+          id: oauthGrant.id,
           userId: oauthGrant.userId,
           clientId: oauthGrant.clientId,
           resource: oauthGrant.resource,
           expiresAt: oauthGrant.accessTokenExpiresAt,
           revokedAt: oauthGrant.revokedAt,
+          workspaceChosenAt: oauthGrant.workspaceChosenAt,
         })
         .from(oauthGrant)
         .where(eq(oauthGrant.accessTokenHash, tokenHash));
       // The check constraint gives every row with a token its expiry.
       return row?.expiresAt ? { ...row, expiresAt: row.expiresAt } : null;
+    },
+    async markWorkspaceChosen(id, at) {
+      await tx.update(oauthGrant).set({ workspaceChosenAt: at }).where(eq(oauthGrant.id, id));
     },
     async findGrantIdByToken(tokenHash) {
       const [access] = await tx

@@ -1,11 +1,14 @@
 // Deploy smoke test (AIV-P0-006), run by deploy-dev.yml against the public dev URL: passes when /api/health reports
-// the expected commit, /api/ready answers 200 and the logo from public/ loads (AIV-P0-933), retrying while the app
-// scales from zero. Exit 0 = live, 1 = roll back.
+// the expected commit, /api/ready answers 200, the logo from public/ loads (AIV-P0-933) and the OAuth metadata names
+// this host's own MCP endpoint (AIV-P1-250), retrying while the app scales from zero. Exit 0 = live, 1 = roll back.
 // Usage: SMOKE_URL=https://<web fqdn> COMMIT=<sha> node infra/scripts/smoke.mjs
 import { pathToFileURL } from 'node:url';
 
 /** The sign-in page's logo URL (AuthPage renders it at w=96). */
 export const LOGO = '/_next/image?url=%2Fbrand%2Fcredalent-mark.png&w=96&q=75';
+
+/** The MCP endpoint's protected resource metadata (RFC 9728, AIV-P1-224). */
+export const OAUTH_METADATA = '/.well-known/oauth-protected-resource';
 
 /** Polls until the commit is live and ready, or the time runs out. */
 export async function smoke({
@@ -29,15 +32,29 @@ export async function smoke({
       const logo = await fetch(`${base}${LOGO}`, { signal: signal() });
       const logoType = logo.headers.get('content-type') ?? '';
       await logo.arrayBuffer();
-      log(`health commit=${health.commit} ready=${ready.status} logo=${logo.status} ${logoType}`);
-      if (health.commit === commit && ready.status === 200 && logo.status === 200 && logoType.startsWith('image/'))
+      // A wrong or missing AUTH_URL would send ChatGPT and Claude to another host's authorization server.
+      const oauth = await (await fetch(`${base}${OAUTH_METADATA}`, { signal: signal() })).json();
+      const oauthOk =
+        oauth.resource === `${base}/api/mcp` &&
+        oauth.authorization_servers?.length === 1 &&
+        oauth.authorization_servers[0] === base;
+      log(
+        `health commit=${health.commit} ready=${ready.status} logo=${logo.status} ${logoType} oauth=${oauth.resource}`,
+      );
+      if (
+        health.commit === commit &&
+        ready.status === 200 &&
+        logo.status === 200 &&
+        logoType.startsWith('image/') &&
+        oauthOk
+      )
         return true;
     } catch (error) {
       log(`not reachable yet: ${error.message}`);
     }
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
-  log(`smoke failed: expected commit ${commit} live and ready, with its logo`);
+  log(`smoke failed: expected commit ${commit} live and ready, with its logo and its own MCP resource`);
   return false;
 }
 
