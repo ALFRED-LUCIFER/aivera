@@ -337,8 +337,9 @@ test('Scenario: Each step is one line with its short label and count, all seven 
   const spare = await stages(page)
     .last()
     .evaluate((el) => (el.closest('ol')?.getBoundingClientRect().right ?? 0) - el.getBoundingClientRect().right);
-  // "Candidates · 11" and "Evidence · 10 assessed" are two digits wider than this job's labels.
-  expect(spare).toBeGreaterThan(24);
+  // Room left for the ticket's "Candidates · 11" and "Evidence · 10 assessed" (two more digits) and for
+  // "Interviews · 1 submitted" once a scorecard is in.
+  expect(spare).toBeGreaterThan(100);
   await expect(page.getByRole('navigation', { name: 'Stages of this job' })).not.toContainText(/version/i);
   await expect(page.getByText('Approved', { exact: true })).toBeVisible();
 });

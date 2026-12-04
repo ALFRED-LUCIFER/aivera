@@ -99,7 +99,8 @@ export function JobHeader({
             guide's version line is gone (the header's chip says its state); "Not started", "Starts after scoring guide
             approval" and "Done" are read to a screen reader, not drawn; "Top 10 ready" and "Shortlist ready" are a
             tick. Steps are as wide as their text and wrap whole, where the artboard's cards share the row equally. */}
-        <ol className="flex flex-wrap gap-2">
+        {/* Meta size and tight gaps: the seven fit one row at 1280 px with all three counts shown. */}
+        <ol className="flex flex-wrap gap-1.5">
           {view.stages.map(({ page, count, done, waits }, index) => {
             const isCurrent = page === current;
             return (
@@ -107,7 +108,7 @@ export function JobHeader({
                 <Link
                   href={jobPageHref(view.jobId, page) as Route}
                   aria-current={isCurrent ? 'page' : undefined}
-                  className={`flex h-10 items-center gap-2 rounded-control border px-2.5 whitespace-nowrap text-text transition-colors duration-120 ease-case motion-reduce:transition-none hover:border-text-3 ${isCurrent ? 'border-text bg-surface font-semibold' : 'border-border font-medium'}`}
+                  className={`flex h-10 items-center gap-1.5 rounded-control border px-2 text-meta whitespace-nowrap text-text transition-colors duration-120 ease-case motion-reduce:transition-none hover:border-text-3 ${isCurrent ? 'border-text bg-surface font-semibold' : 'border-border font-medium'}`}
                 >
                   {/* The current stage carries its number, a done one its tick (Candidates artboard). */}
                   <span
