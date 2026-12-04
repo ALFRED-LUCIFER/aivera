@@ -1,5 +1,7 @@
 // How much of a public GitHub repository is the candidate's (AIV-P1-026). Pure rules over numbers the reader measured:
 // a README's claims, repository ownership and admin rights never enter them.
+import type { UnusualContent } from '@credalent/ai';
+import { maskNotes } from './document.ts';
 import type { Strength } from './evidence.ts';
 import { SKILL_SIGNALS_VERSION } from './skill-signals/classify.ts';
 
@@ -147,6 +149,20 @@ export function authorshipExcerpt(a: Authorship): string {
 
 export const AUTHORSHIP_LIMIT =
   'Measured from the commit history of the default branch; does not show code quality or who reviewed the work.';
+
+/** How much of a test plan or spec file an excerpt keeps (AIV-P1-186). */
+export const TEST_FILE_EXCERPT_CHARS = 4000;
+export const TEST_FILE_LIMIT =
+  "An excerpt of one file in the candidate's repository: shows what it says, not that the tests run or pass.";
+
+/**
+ * A test plan's or spec file's excerpt (AIV-P1-186): text aimed at the AI cut out, so it is never quoted, then the
+ * first TEST_FILE_EXCERPT_CHARS characters; null when nothing is left.
+ */
+export function testFileExcerpt(text: string, notes: readonly UnusualContent[]): string | null {
+  const kept = [...maskNotes(text, notes).replaceAll('\0', '').trim()];
+  return kept.length ? kept.slice(0, TEST_FILE_EXCERPT_CHARS).join('').trimEnd() : null;
+}
 
 /** Presence of tests and CI from the repository's file list; file contents are never read. */
 export function detectTestsAndCi(paths: readonly string[]): { hasTests: boolean; hasCi: boolean } {

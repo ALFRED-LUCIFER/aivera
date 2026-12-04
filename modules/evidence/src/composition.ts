@@ -31,6 +31,7 @@ import { annotateSpan, log, withSpan } from '@credalent/observability';
 import { eq, sql } from 'drizzle-orm';
 import { budgetResetAt } from './domain/budget.ts';
 import { followUpPolicy } from './domain/request.ts';
+import { isTestingRubric } from './domain/skill-signals/classify.ts';
 import { cvParseUseCases, parseCv, parseOutcome, type CvPorts, type ParsePorts } from './application/cvParse.ts';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { documentReadUseCases, readDocument, type DocumentPorts, type ReadPorts } from './application/documentRead.ts';
@@ -590,6 +591,17 @@ const permanent = (error: unknown): error is Error =>
   error instanceof UncitedOutput ||
   error instanceof SourceTooLong;
 
+/** Whether any job the candidate applied to has an approved rubric with a testing competency (AIV-P1-186). */
+const testingRubricOf =
+  (config: { approvedRubric: ApprovedRubricPort; jobsForCandidate: ApplicationsPort['jobsForCandidate'] }) =>
+  async (tx: Tx, workspaceId: string, candidateId: string) => {
+    for (const jobId of await config.jobsForCandidate(tx, workspaceId, candidateId)) {
+      const rubric = await config.approvedRubric(tx, workspaceId, jobId);
+      if (rubric && isTestingRubric(rubric.competencies)) return true;
+    }
+    return false;
+  };
+
 /**
  * The worker job `evidence.repository.read` on the evidence queue. When GitHub's rate limit is spent, the same request
  * is scheduled on Service Bus for just after `x-ratelimit-reset` and this delivery completes: before anything is
@@ -599,6 +611,8 @@ const permanent = (error: unknown): error is Error =>
 export function createRepositoryReadHandler(config: {
   github: GitHubConfig;
   scheduler: Scheduler;
+  approvedRubric: ApprovedRubricPort;
+  jobsForCandidate: ApplicationsPort['jobsForCandidate'];
   now?: () => Date;
 }): Handler<{ candidateId: string; sourceId: string }> {
   const now = config.now ?? (() => new Date());
@@ -611,7 +625,14 @@ export function createRepositoryReadHandler(config: {
       let retryAt: Date | null;
       try {
         ({ retryAt } = await readRepository(
-          { readStoreFor: repositoryReadStore, publishRecorded, newId: uuidv7, now, github },
+          {
+            readStoreFor: repositoryReadStore,
+            publishRecorded,
+            newId: uuidv7,
+            now,
+            github,
+            testingRubric: testingRubricOf(config),
+          },
           tx,
           envelope.workspaceId,
           payload.sourceId,
@@ -634,6 +655,7 @@ export function createRepositoryRefreshHandler(config: {
   github: GitHubConfig;
   scheduler: Scheduler;
   approvedRubric: ApprovedRubricPort;
+  jobsForCandidate: ApplicationsPort['jobsForCandidate'];
   now?: () => Date;
 }): Handler<{ candidateId: string; jobId: string }> {
   const now = config.now ?? (() => new Date());
@@ -645,6 +667,7 @@ export function createRepositoryRefreshHandler(config: {
     now,
     github,
     approvedRubric: config.approvedRubric,
+    testingRubric: testingRubricOf(config),
   };
   return {
     event: RepositoryRefreshRequestedV1,

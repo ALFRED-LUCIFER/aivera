@@ -41,6 +41,8 @@ export type MapSource = {
   hasLogin: boolean;
   /** Spans of the text the model saw that are declaration-level skill signals only (a manifest, a README, tests/). */
   declarationSpans: { start: number; end: number }[];
+  /** Spans of a repository's text that are a document the candidate wrote (a test plan, AIV-P1-186): Medium at most. */
+  documentSpans: { start: number; end: number }[];
 };
 
 /** A repository source's skill grade for one competency of the rubric version (AIV-P1-072). */
@@ -146,6 +148,8 @@ export function guardLinks(input: {
           caps.push(best.reduce((a, b) => (RANK[b] > RANK[a] ? b : a)));
         }
         if (within(source.declarationSpans, citation.start, citation.end)) caps.push('supporting');
+        // SAFETY: a test plan is the candidate's own description of their work: never Strong, whatever else it quotes.
+        if (source.documentSpans.some((d) => citation.start < d.end && d.start < citation.end)) caps.push('medium');
       } else if (source.kind !== 'cv') caps.push(KINDS[source.kind].cap);
       const ceiling = lowest(...caps, ...(claim ? (['supporting'] as const) : []));
       const duplicate = kept.some(
@@ -306,17 +310,27 @@ export function rankChanges(input: {
 
 /**
  * The text the model sees for one source: its label, its items' excerpts, then a repository's skill grades and their
- * file citations as measured facts, one per line. Returns the spans that show no use on their own: the label, grade
- * lines below STRONG and declaration-level citation lines.
+ * file citations as measured facts, one per line, then a repository's test files as "<path>:" and their text (AIV-P1-186),
+ * test plans first, so a sentence a candidate copied from her plan into a spec resolves to the plan (a quote is found at
+ * its first occurrence). Returns the spans that show no use on their own (the label, grade lines below STRONG and
+ * declaration-level citation lines), each file's span with its path, and the spans of the documents among them.
  */
 export function sourceText(
   label: string,
   excerpts: readonly string[],
   grades: readonly { skill: string; grade: SkillGrade; reason: GradeReason; citations: readonly Citation[] }[],
-): { text: string; declarationSpans: { start: number; end: number }[] } {
+  files: readonly { path: string; text: string; document: boolean }[] = [],
+): {
+  text: string;
+  declarationSpans: { start: number; end: number }[];
+  fileSpans: { start: number; end: number; path: string }[];
+  documentSpans: { start: number; end: number }[];
+} {
   // The label (a repository name the candidate chose) shows nothing by itself: quoting it caps like a declaration.
   let text = [label, ...excerpts].join('\n');
   const declarationSpans: { start: number; end: number }[] = [{ start: 0, end: label.length }];
+  const fileSpans: { start: number; end: number; path: string }[] = [];
+  const documentSpans: { start: number; end: number }[] = [];
   const line = (value: string, declaration: boolean) => {
     text += '\n';
     if (declaration) declarationSpans.push({ start: text.length, end: text.length + value.length });
@@ -329,5 +343,12 @@ export function sourceText(
     for (const c of g.citations)
       line(`${g.skill} in ${c.path} (${c.kind}, ${c.weight}): ${c.detail}`, c.weight === 'declaration');
   }
-  return { text, declarationSpans };
+  for (const f of files.toSorted((a, b) => Number(b.document) - Number(a.document))) {
+    text += '\n';
+    const span = { start: text.length, end: text.length + f.path.length + 2 + f.text.length };
+    fileSpans.push({ ...span, path: f.path });
+    if (f.document) documentSpans.push(span);
+    text += `${f.path}:\n${f.text}`;
+  }
+  return { text, declarationSpans, fileSpans, documentSpans };
 }

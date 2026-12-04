@@ -176,6 +176,50 @@ export function selectFiles(
   };
 }
 
+/** A test plan or strategy document by its conventional names (AIV-P1-186). */
+const TEST_PLAN = /^(?:docs\/test-(?:plan|strategy)\.md|test_plan\.md|testing\.md)$/i;
+export const isTestPlan = (path: string) => TEST_PLAN.test(path);
+const MAX_SPEC_SAMPLE = 3;
+
+/** Whether a rubric has a testing competency: one whose named or implied skills include a test tool (AIV-P1-186). */
+// shortcut: a rubric whose only testing competency names or implies no tool ("Test strategy and risk assessment" alone)
+// gets no test plan read; match testing words too if a pilot rubric asks for strategy without a tool.
+export const isTestingRubric = (competencies: readonly { id: string; name: string; evidenceExpected: string }[]) =>
+  targetSkills(competencies).some((t) => TEST_TOOLS.has(canonicalize(t.skill)));
+
+/**
+ * The files read for a testing competency (AIV-P1-186): the shallowest test plan, and up to three spec files of the
+ * repository's only runner (none when `signals` show a second), shallowest first. Never a file under an example,
+ * fixture or similar folder; an oversized file is reported, not read.
+ */
+export function selectTestFiles(
+  listing: readonly { path: string; size?: number | undefined }[],
+  signals: readonly SkillSignal[],
+): { selected: string[]; oversized: string[] } {
+  const runners = runnersOf(signals);
+  const oversized: string[] = [];
+  const fits = (entry: { path: string; size?: number | undefined }) => {
+    if (entry.size === undefined || entry.size <= MAX_FILE_BYTES) return true;
+    oversized.push(entry.path);
+    return false;
+  };
+  const shown = listing
+    .filter(
+      ({ path }) =>
+        !isIgnoredPath(path) &&
+        !segments(path)
+          .slice(0, -1)
+          .some((d) => WEAK_DIRS.test(d) && !TEST_DIRS.test(d)),
+    )
+    .toSorted((a, b) => byDepth(a.path, b.path));
+  const plan = shown.filter((e) => isTestPlan(e.path)).find(fits);
+  const specs: string[] = [];
+  if (runners.size === 1)
+    for (const e of shown)
+      if (specs.length < MAX_SPEC_SAMPLE && SPEC_FILE.test(basename(e.path)) && fits(e)) specs.push(e.path);
+  return { selected: [...(plan ? [plan.path] : []), ...specs], oversized };
+}
+
 // --- Signals --------------------------------------------------------------------------------------------------------
 
 /** Untrusted text made safe to store: control characters out, whitespace collapsed, at most 160 characters. */
@@ -275,6 +319,9 @@ const PATH_SKILLS: [RegExp, string, SignalKind, string][] = [
  * config file, so it is only ever the second).
  */
 const SPEC_RUNNERS = new Set(['Playwright', 'Jest', 'Vitest', 'WebdriverIO', 'Mocha']);
+/** The spec runners a manifest or config shows; a README mention configures nothing. */
+const runnersOf = (signals: readonly SkillSignal[]) =>
+  new Set(signals.filter((s) => SPEC_RUNNERS.has(s.skill) && s.kind !== 'readme').map((s) => s.skill));
 const SPEC_FILE = new RegExp(`\\.(?:spec|test)\\.${JS}x?$`, 'i');
 /** A runner's spec signal: the only `path` signal a spec runner gets. */
 const isSpecCredit = (s: SkillSignal) => s.kind === 'path' && SPEC_RUNNERS.has(s.skill);
@@ -666,7 +713,7 @@ export function classifySkill(skill: string, signals: readonly SkillSignal[], co
   const name = canonicalize(skill);
   // A spec file is credited to a runner by its name alone, so the credit holds only while no manifest or config shows
   // a second runner the spec could belong to (unit tests under Jest beside a Playwright suite).
-  const runners = new Set(signals.filter((s) => SPEC_RUNNERS.has(s.skill) && s.kind !== 'readme').map((s) => s.skill));
+  const runners = runnersOf(signals);
   const relevant = signals.filter((s) => s.skill === name && !(runners.size > 1 && isSpecCredit(s)));
   const code = relevant.filter((s) => s.weight === 'code');
   const kinds = new Set(relevant.map((s) => s.kind));

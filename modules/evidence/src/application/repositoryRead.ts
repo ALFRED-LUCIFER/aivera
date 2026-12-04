@@ -1,4 +1,6 @@
+import { detectUnusualContent } from '@credalent/ai';
 import type { Tx } from '@credalent/db';
+import { log } from '@credalent/observability';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { EvidenceError, type EvidenceItem, type EvidenceSource, type Strength } from '../domain/evidence.ts';
 import {
@@ -21,6 +23,8 @@ import {
   normaliseLogin,
   parseRepositoryUrl,
   strengthCapOf,
+  TEST_FILE_LIMIT,
+  testFileExcerpt,
   type OwnedRepository,
   type RepositoryVia,
   type AuthorshipClass,
@@ -41,6 +45,7 @@ import {
   isIgnoredPath,
   pathSignals,
   selectFiles,
+  selectTestFiles,
   SKILL_SIGNALS_VERSION,
   type SkillGrade,
   type SkillSignal,
@@ -431,7 +436,11 @@ export function repositoryReadUseCases(ports: RepositoryPorts) {
   };
 }
 
-type WorkerPorts = Pick<RepositoryPorts, 'readStoreFor' | 'publishRecorded' | 'newId' | 'now'> & { github: GitHubPort };
+type WorkerPorts = Pick<RepositoryPorts, 'readStoreFor' | 'publishRecorded' | 'newId' | 'now'> & {
+  github: GitHubPort;
+  /** Whether a job the candidate applied to has an approved rubric with a testing competency (AIV-P1-186). */
+  testingRubric(tx: Tx, workspaceId: string, candidateId: string): Promise<boolean>;
+};
 
 /** The approved rubric version of a job and its competencies, read in the worker's transaction (jobs module). */
 export type ApprovedRubricPort = (
@@ -577,9 +586,17 @@ async function readSource(
   const meta = known !== undefined ? known : repo && (await github.repository(repo.owner, repo.name));
   // A fork or an inaccessible repository is never measured; the candidate's work counts there only through pull
   // requests merged upstream, which are read whatever this repository turns out to be.
+  // shortcut: decided when the read runs, so a read before the rubric is approved fetches no test files; re-read on
+  // RubricApproved.v1 if pilot recruiters approve rubrics after applications arrive.
   const measured =
     repo && meta && !meta.private && !meta.fork
-      ? await measure(github, repo, meta, commitIdentityOf(read, repo.owner))
+      ? await measure(
+          github,
+          repo,
+          meta,
+          commitIdentityOf(read, repo.owner),
+          await ports.testingRubric(tx, workspaceId, read.candidateId),
+        )
       : null;
   // Pull requests are found by their author's login: with none supplied there is nothing to search by.
   const pulls = who.login
@@ -613,14 +630,38 @@ async function readSource(
       strength: itemStrength(measured.authorship),
       limit: who.login ? AUTHORSHIP_LIMIT : `${NO_LOGIN_LIMIT} ${AUTHORSHIP_LIMIT}`,
     };
-    await store.insertItems(null, [item], []);
+    // AIV-P1-186: each test plan or spec file read is an excerpt of this source, cited by its path, mapped with it.
+    // shortcut: text aimed at the AI is cut out but not kept as an "Unusual content" note for a person, as link and
+    // document reads keep it; store the notes once the repository source shows notes on the profile.
+    const files = measured.testFiles.flatMap(({ path, text }) => {
+      const excerpt = testFileExcerpt(text, detectUnusualContent(text));
+      return excerpt === null
+        ? []
+        : [
+            {
+              ...item,
+              id: newId(),
+              excerpt,
+              excerptSpan: path,
+              strength: 'supporting' as const,
+              limit: TEST_FILE_LIMIT,
+            },
+          ];
+    });
+    await store.insertItems(null, [item, ...files], []);
     // A re-read is a new event for the same source, so it needs its own key; the earlier item stays as history.
     // shortcut: a re-read appends an authorship item and both list under the source, beside the mapped copies of
     // AIV-P1-027 (which maps only the newest); the evidence-profile ticket must show only the newest per source.
     const key = read.status === 'pending' ? undefined : `source:${sourceId}:${checkedAt.toISOString()}`;
     // A re-read for a newer classifier says so, so the score change it leads to is audited with why (AIV-P1-182).
     const outdated = read.status !== 'pending' && read.skillSignalsVersion < SKILL_SIGNALS_VERSION;
-    await publishRecorded(tx, source, [item.id], key, outdated ? SKILL_SIGNALS_VERSION : undefined);
+    await publishRecorded(
+      tx,
+      source,
+      [item, ...files].map((i) => i.id),
+      key,
+      outdated ? SKILL_SIGNALS_VERSION : undefined,
+    );
   }
 
   // Each upstream repository is the source its merged pull requests cite, never the repository read above.
@@ -667,6 +708,13 @@ async function readSource(
       items.map((i) => i.id),
     );
   }
+  // After the last write, so a read that fails before it logs nothing.
+  // shortcut: an oversized test plan or spec, and a rate limit that cut the test files short, are recorded in the log
+  // only, never shown to a person or retried; store them per file once the profile lists a repository's unread files.
+  if (measured?.testsOversized)
+    log.info({ 'evidence.source_id': sourceId, code: 'oversized_file' }, 'repository read: test file too large');
+  if (measured?.testsRateLimited)
+    log.info({ 'evidence.source_id': sourceId, code: 'rate_limited' }, 'repository read: test files cut short');
   return { retryAt: measured?.retryAt ?? null };
 }
 
@@ -679,6 +727,8 @@ async function rereadFiles(ports: WorkerPorts, tx: Tx, { read, source }: Found):
   const meta = repo && (await ports.github.repository(repo.owner, repo.name));
   if (!repo || !meta || meta.private || meta.fork) return { retryAt: null };
   const tree = await ports.github.tree(repo.owner, repo.name, meta.defaultBranch);
+  // shortcut: the retry reads only the signal files, so test files the rate limit cut short (AIV-P1-186) wait for the
+  // next stale re-read; read them here too if pilot reads hit the limit.
   const scan = await readSkillSignals(ports.github, repo, meta.defaultBranch, tree);
   await ports
     .readStoreFor(tx)
@@ -688,46 +738,70 @@ async function rereadFiles(ports: WorkerPorts, tx: Tx, { read, source }: Found):
 
 /**
  * Skill signals from the listing and the bounded set of files `selectFiles` picks (AIV-P1-072). File contents stay in
- * memory and are dropped here; only signals are returned. A rate limit during the file reads ends them and is recorded
- * as the coverage gap, with when to try again.
+ * memory and are dropped here; only signals (and a testing competency's test files) are returned. A rate limit during
+ * the signal-file reads ends them and is recorded as the coverage gap, with when to try again; one during the test-file
+ * reads ends those and is only flagged (`testsRateLimited`).
  */
 async function readSkillSignals(
   github: GitHubPort,
   repo: { owner: string; name: string },
   ref: string,
   tree: Awaited<ReturnType<GitHubPort['tree']>>,
+  testing = false,
 ): Promise<{
   signals: SkillSignal[];
   coverage: { filesInspected: number; coverageGap: CoverageGap | null };
   retryAt: Date | null;
+  testFiles: { path: string; text: string }[];
+  testsOversized: number;
+  testsRateLimited: boolean;
 }> {
   const { selected, capped, oversized } = selectFiles(tree.entries);
   const signals = pathSignals(tree.entries.map((e) => e.path));
   const gaps = new Set<CoverageGap>();
   let retryAt: Date | null = null;
-  for (const path of selected) {
-    let text: string | null;
+  const read = async (path: string) => {
+    if (retryAt) return null;
     try {
-      text = await github.fileText(repo.owner, repo.name, path, ref);
+      const text = await github.fileText(repo.owner, repo.name, path, ref);
+      if (text === null) gaps.add('unreadable');
+      return text;
     } catch (error) {
       if (!(error instanceof GitHubRateLimited)) throw error;
       gaps.add('rate_limited');
       retryAt = error.resetAt;
-      break;
+      return null;
     }
-    if (text === null) gaps.add('unreadable');
-    else signals.push(...fileSignals(path, text));
+  };
+  for (const path of selected) {
+    const text = await read(path);
+    if (text !== null) signals.push(...fileSignals(path, text));
   }
   if (tree.truncated) gaps.add('truncated_listing');
   if (capped) gaps.add('file_cap');
   if (oversized.length) gaps.add('oversized_file');
+  // The coverage and retry come from the signal files alone: a test plan or spec grades nothing, so reading one (or
+  // failing to) never turns a skill into "Could not check".
+  const coverage = {
+    filesInspected: tree.entries.filter((e) => !isIgnoredPath(e.path)).length,
+    coverageGap: COVERAGE_GAPS.find((gap) => gaps.has(gap)) ?? null,
+  };
+  // Gaps the test-file reads below add come after the coverage is built, so they do not count.
+  const signalsRetryAt = retryAt;
+  // AIV-P1-186: for a testing competency, the test plan and a sample of the only runner's specs, kept as excerpts.
+  const tests = testing ? selectTestFiles(tree.entries, signals) : { selected: [], oversized: [] };
+  const testFiles: { path: string; text: string }[] = [];
+  for (const path of tests.selected) {
+    const text = await read(path);
+    if (text !== null) testFiles.push({ path, text });
+  }
   return {
+    testFiles,
+    testsOversized: tests.oversized.length,
+    testsRateLimited: retryAt !== signalsRetryAt,
     signals,
-    coverage: {
-      filesInspected: tree.entries.filter((e) => !isIgnoredPath(e.path)).length,
-      coverageGap: COVERAGE_GAPS.find((gap) => gaps.has(gap)) ?? null,
-    },
-    retryAt,
+    coverage,
+    retryAt: signalsRetryAt,
   };
 }
 
@@ -736,6 +810,7 @@ async function measure(
   repo: { owner: string; name: string },
   meta: GitHubRepository,
   who: CommitIdentity,
+  testing: boolean,
 ) {
   const [languages, tree, { commits, truncated }] = await Promise.all([
     github.languages(repo.owner, repo.name),
@@ -747,7 +822,7 @@ async function measure(
   let generatedOnly = 0;
   for (const commit of checked)
     if (isGeneratedOnly(await github.changedPaths(repo.owner, repo.name, commit.sha))) generatedOnly++;
-  const scan = await readSkillSignals(github, repo, meta.defaultBranch, tree);
+  const scan = await readSkillSignals(github, repo, meta.defaultBranch, tree, testing);
   const authorship = {
     totalCommits: commits.length,
     authoredCommits: authored.length,
@@ -759,6 +834,9 @@ async function measure(
     authorship,
     signals: scan.signals,
     retryAt: scan.retryAt,
+    testFiles: scan.testFiles,
+    testsOversized: scan.testsOversized,
+    testsRateLimited: scan.testsRateLimited,
     read: {
       ...detectTestsAndCi(tree.entries.map((e) => e.path)),
       ...scan.coverage,
