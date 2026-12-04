@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test';
 import { signIn } from './auth.ts';
 import { expectAccessible, themes } from './gallery.ts';
 
-// AIV-P2-050 J0: the catalogue version history at /ops/catalogue/versions, read-only. This database holds version 1
-// only (version 2 is published in ops-catalogue-publish.spec.ts, which checks its row and diff), so every assertion
-// here is about version 1, the last row. playwright.config.ts makes Theo Platform an operator. Synthetic people only.
+// AIV-P2-050 J0: the catalogue version history at /ops/catalogue/versions, read-only. Version 2 adds the code anchors
+// (migration 0029, AIV-P1-190; version 3 is published in ops-catalogue-publish.spec.ts, which checks its row and diff),
+// so every assertion here is about version 1, the last row. playwright.config.ts makes Theo Platform an operator. Synthetic people only.
 
 const THEO = 'theo.platform@example.com';
 const SEED_REASON = 'Catalogue version 1 from code (AIV-P1-004, AIV-P1-061)';

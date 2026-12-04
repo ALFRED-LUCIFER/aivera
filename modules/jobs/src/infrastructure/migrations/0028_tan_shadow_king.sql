@@ -1,0 +1,2 @@
+ALTER TABLE "jobs"."catalogue_job_type" ADD COLUMN "code_anchors" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "jobs"."rubric_version" ADD COLUMN "catalogue_version" integer;

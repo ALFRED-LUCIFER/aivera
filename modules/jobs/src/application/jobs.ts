@@ -8,7 +8,12 @@ import {
   type SetJobOwnerInput,
   type WorkspaceContext,
 } from '@credalent/workspaces';
-import { offeredJobTypes, type CatalogueVersion } from '../domain/catalogue.ts';
+import {
+  codeAnchorsOf,
+  offeredJobTypes,
+  type CatalogueVersion,
+  type CompetencyCodeAnchors,
+} from '../domain/catalogue.ts';
 import {
   approvesAs,
   assertTransition,
@@ -56,6 +61,8 @@ export type JobStore = {
   listVersions(workspaceId: string, jobId: string): Promise<RubricVersion[]>;
   approvedVersion(workspaceId: string, jobId: string): Promise<RubricVersion | null>;
   competencies(workspaceId: string, versionId: string): Promise<Competency[]>;
+  /** The version's competencies by id and name, in position order (AIV-P1-190). */
+  competencyNames(workspaceId: string, versionId: string): Promise<{ id: string; name: string }[]>;
   insertVersion(version: RubricVersion, competencies: Competency[]): Promise<void>;
   /** Replaces a not-yet-approved version's statement, note, revision and competencies, and sets it back to draft. */
   replaceDraft(version: RubricVersion, competencies: Competency[]): Promise<void>;
@@ -119,8 +126,8 @@ export type Ports = {
    * it. Refuses an owner who is not an active hiring owner.
    */
   setJobOwner(ctx: WorkspaceContext, input: SetJobOwnerInput): Promise<void>;
-  /** The latest published catalogue (ADR-013 point 15), read in `ctx.tx`. */
-  publishedCatalogue(ctx: WorkspaceContext): Promise<CatalogueVersion>;
+  /** The latest published catalogue (ADR-013 point 15), or published version `version`, read in `ctx.tx`. */
+  publishedCatalogue(ctx: WorkspaceContext, version?: number): Promise<CatalogueVersion>;
   /** Whether the context's workspace is flagged synthetic (AGENTS.md 1.1). */
   isSyntheticWorkspace(ctx: WorkspaceContext): Promise<boolean>;
   /**
@@ -365,6 +372,7 @@ export function jobsUseCases({
         submittedBy: null,
         returnNote: null,
         revision: 0,
+        catalogueVersion: catalogue.version,
       };
       await storeFor(ctx.tx).insertVersion(rubricVersion, competencies);
       await grantOwner(ctx, job);
@@ -565,6 +573,26 @@ export function jobsUseCases({
     },
 
     /**
+     * The code anchors of a rubric version's competencies (AIV-P1-190), from the catalogue version it was seeded from,
+     * so a later catalogue never changes them; competencies without anchors are left out. `not_found` when the version
+     * or its job is not visible (another workspace, or a job outside the member's scope).
+     */
+    async codeAnchorsFor(ctx: WorkspaceContext, rubricVersionId: string): Promise<CompetencyCodeAnchors[]> {
+      const store = storeFor(ctx.tx);
+      const version = await store.getVersion(ctx.workspaceId, rubricVersionId);
+      if (!version) throw new JobError('not_found');
+      const job = await visibleJob(ctx, version.jobId, 'job.view');
+      if (version.catalogueVersion === null) return [];
+      const jobType = (await publishedCatalogue(ctx, version.catalogueVersion)).jobTypes.find(
+        (t) => t.key === job.jobType,
+      );
+      return (await store.competencyNames(ctx.workspaceId, version.id)).flatMap((c) => {
+        const anchors = codeAnchorsOf(jobType, c.name);
+        return anchors ? [{ competencyId: c.id, name: c.name, anchors }] : [];
+      });
+    },
+
+    /**
      * Saves the job's rubric: edits the version not yet approved in place (back to draft), or, when the latest is
      * approved or there is none, starts the next version. The approved version stays in force meanwhile.
      */
@@ -575,7 +603,8 @@ export function jobsUseCases({
       const latest = await store.latestVersion(ctx.workspaceId, job.id);
       // A competency from a pack retired since keeps it; a retired pack starts no new one.
       const kept = latest ? await store.competencies(ctx.workspaceId, latest.id) : [];
-      assertValidCompetencies(input.competencies, await publishedCatalogue(ctx), kept);
+      const catalogue = await publishedCatalogue(ctx);
+      assertValidCompetencies(input.competencies, catalogue, kept);
       // One open version per job (rubric_version_one_open_idx): editing resumes it.
       const open = latest && editsInPlace(latest) ? latest : null;
       const approved = await store.approvedVersion(ctx.workspaceId, job.id);
@@ -602,7 +631,8 @@ export function jobsUseCases({
         return version;
       };
       if (open) {
-        const version = { ...open, ...content, revision: open.revision + 1 };
+        // Re-seeded: its competencies were just checked against this catalogue version.
+        const version = { ...open, ...content, revision: open.revision + 1, catalogueVersion: catalogue.version };
         await store.replaceDraft(version, input.competencies);
         return saved(version);
       }
@@ -619,6 +649,7 @@ export function jobsUseCases({
         submittedBy: null,
         returnNote: null,
         revision: 0,
+        catalogueVersion: catalogue.version,
       };
       await store.insertVersion(version, input.competencies);
       return saved(version);

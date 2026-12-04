@@ -1,5 +1,5 @@
 import type { Tx } from '@credalent/db/client';
-import { and, desc, eq, type SQL } from 'drizzle-orm';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import type { CatalogueVersion } from '../domain/catalogue.ts';
 import type { CatalogueDraft } from '../domain/catalogue-draft.ts';
 import {
@@ -86,11 +86,12 @@ export async function readCatalogueVersion(tx: Tx, where: SQL): Promise<Catalogu
     revision: header.revision,
     revisedBy: header.revisedBy,
     revisedAt: header.revisedAt ?? header.createdAt,
-    jobTypes: jobTypes.map(({ key, label, evidence, starterCompetencies, retired }) => ({
+    jobTypes: jobTypes.map(({ key, label, evidence, starterCompetencies, codeAnchors, retired }) => ({
       key,
       label,
       evidence,
       starterCompetencies,
+      codeAnchors,
       retired,
     })),
     regions: regions.map(({ key, label, retired }) => ({ key, label, retired })),
@@ -109,9 +110,16 @@ export async function readCatalogueVersion(tx: Tx, where: SQL): Promise<Catalogu
   };
 }
 
-/** The latest published version; throws when there is none, since migration 0012 always seeds version 1. */
-export async function readPublishedCatalogue(tx: Tx): Promise<CatalogueVersion> {
-  const catalogue = await readCatalogueVersion(tx, eq(catalogueVersion.status, 'published'));
+/**
+ * The latest published version, or published version `version`; throws when there is none, since migration 0017 always
+ * seeds version 1 and a rubric names only a version that was published.
+ */
+export async function readPublishedCatalogue(tx: Tx, version?: number): Promise<CatalogueVersion> {
+  const isPublished = eq(catalogueVersion.status, 'published');
+  const catalogue = await readCatalogueVersion(
+    tx,
+    version === undefined ? isPublished : sql`${isPublished} and ${eq(catalogueVersion.version, version)}`,
+  );
   if (!catalogue) throw new Error('no published catalogue version');
   // Readers outside the editor get the entries only: no revision, no positions.
   const { revision: _revision, revisedBy: _revisedBy, revisedAt: _revisedAt, ...published } = catalogue;

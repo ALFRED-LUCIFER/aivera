@@ -39,7 +39,15 @@ describe('A job with no scoring guide', () => {
   it('says so, with no weights total', () => {
     show({
       status: 'ready',
-      rubric: { shown: null, history: [], edit: null, review: null, approvable: null, approvedCompetencies: 0 },
+      rubric: {
+        shown: null,
+        history: [],
+        edit: null,
+        review: null,
+        approvable: null,
+        approvedCompetencies: 0,
+        codeAnchors: {},
+      },
     });
     expect(screen.getByText('No scoring guide yet.')).toBeTruthy();
     expect(screen.queryByText(/Weights total/)).toBeNull();
@@ -68,6 +76,7 @@ describe('A rubric read on its page', () => {
     review: null,
     approvable: null,
     approvedCompetencies: 0,
+    codeAnchors: {},
   };
 
   it('each level has its one-line meaning beside it, and Mandatory is said never to reject', () => {
@@ -85,5 +94,54 @@ describe('A rubric read on its page', () => {
     expect(details?.textContent).toContain('Stated, with nothing to inspect. Counts as zero.');
     await userEvent.click(toggle);
     expect(details?.open).toBe(true);
+  });
+});
+
+const competency = (name: string) => ({
+  name,
+  evidenceExpected: 'Evidence',
+  weightPercent: 50,
+  levelNeeded: 3,
+  type: 'mandatory' as const,
+  origin: 'added_by_recruiter' as const,
+});
+
+// AIV-P1-190: "The rubric shows the anchors", "A competency without anchors shows nothing new".
+describe('Code anchors on a rubric competency', () => {
+  const rubric = {
+    shown: {
+      version: 2,
+      successStatement: '',
+      competencies: [competency('Test automation design'), competency('Stakeholder communication')],
+    },
+    history: [],
+    edit: null,
+    review: null,
+    approvable: null,
+    approvedCompetencies: 2,
+    codeAnchors: {
+      2: {
+        'Test automation design': {
+          1: ['Tests only check that a page loads or a call returns', 'fixed sleeps instead of waits on a condition'],
+          3: ['Assertions on behaviour'],
+          5: ['Edge and failure cases covered'],
+        },
+      },
+    },
+  };
+
+  it('only the anchored competency has the disclosure, closed, and each level reads as one line', async () => {
+    show({ status: 'ready', rubric });
+    const [toggle, ...others] = screen.getAllByText('What each level looks like in code');
+    expect(others).toEqual([]);
+    expect(toggle?.closest('tr')?.textContent).toContain('Test automation design');
+    const details = toggle?.closest('details');
+    expect(details?.open).toBe(false);
+    await userEvent.click(toggle as HTMLElement);
+    expect(details?.open).toBe(true);
+    expect(details?.textContent).toContain(
+      'Level 1Tests only check that a page loads or a call returns; fixed sleeps instead of waits on a condition.',
+    );
+    expect(details?.textContent).toContain('Level 5Edge and failure cases covered.');
   });
 });

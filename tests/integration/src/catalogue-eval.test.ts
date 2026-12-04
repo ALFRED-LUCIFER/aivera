@@ -143,7 +143,7 @@ describe('Feature: Run the eval set on a catalogue draft', () => {
     expect(entry).toMatchObject({
       action: 'catalogue.eval_requested',
       actorId: PIA,
-      after: { catalogueVersion: 2, revision: revision + 1 },
+      after: { catalogueVersion: 3, revision: revision + 1 },
     });
     const envelope = await latestEnvelope();
     expect(envelope.workspaceId).toBe('0190d4a2-0000-7000-8000-0000000e7a1e');
@@ -202,7 +202,7 @@ describe('Feature: Run the eval set on a catalogue draft', () => {
   it('a run lost past its timeout no longer blocks a new one, and ends as an error', async () => {
     await admin.execute(sql`insert into jobs.catalogue_eval_run
       (id, version, content_hash, keys, status, requested_by, requested_at)
-      values ('f0000000-0000-7000-8000-000000000001', 2, ${'0'.repeat(64)}, '{"domains":[],"regions":[]}', 'running',
+      values ('f0000000-0000-7000-8000-000000000001', 3, ${'0'.repeat(64)}, '{"domains":[],"regions":[]}', 'running',
         ${PIA}, ${NOW.toISOString()})`);
     expect(await outcome(request())).toBe('eval_running');
     const later = createCatalogueEditor(app, audit, () => new Date(NOW.getTime() + 31 * 60_000));
@@ -218,7 +218,7 @@ describe('Feature: Run the eval set on a catalogue draft', () => {
     await expect(
       admin.execute(sql`insert into jobs.catalogue_eval_run
         (id, version, content_hash, keys, status, requested_by, requested_at)
-        values (gen_random_uuid(), 2, ${'0'.repeat(64)}, '{"domains":[],"regions":[]}', 'running', ${PIA}, now())`),
+        values (gen_random_uuid(), 3, ${'0'.repeat(64)}, '{"domains":[],"regions":[]}', 'running', ${PIA}, now())`),
     ).rejects.toThrow();
   });
 

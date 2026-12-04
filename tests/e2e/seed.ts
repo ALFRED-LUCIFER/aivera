@@ -362,7 +362,15 @@ export default async function seed() {
           sae = job.id;
           return;
         }
-        const version = await jobs.saveRubric(ctx, job.id, { successStatement: 'Ships reliable work.', competencies });
+        // AIV-P1-190: the QA job's first competency is the starter with code anchors, so the rubric page shows them.
+        const kept =
+          jobType === 'qa_test_automation'
+            ? competencies.map((c, i) => (i === 0 ? { ...c, name: 'Test automation design' } : c))
+            : competencies;
+        const version = await jobs.saveRubric(ctx, job.id, {
+          successStatement: 'Ships reliable work.',
+          competencies: kept,
+        });
         if (stage === 'defining_rubric') return;
         await jobs.submitRubric(ctx, version.id);
         await jobs.approveRubric(ctx, version.id);
