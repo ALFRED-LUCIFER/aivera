@@ -42,7 +42,7 @@ export type MapSource = {
   /** Spans of the text the model saw that are declaration-level skill signals only (a manifest, a README, tests/). */
   declarationSpans: { start: number; end: number }[];
   /** Spans of a repository's text that are a document the candidate wrote (a test plan, AIV-P1-186): Medium at most. */
-  documentSpans?: { start: number; end: number }[];
+  documentSpans: { start: number; end: number }[];
 };
 
 /** A repository source's skill grade for one competency of the rubric version (AIV-P1-072). */
@@ -149,7 +149,7 @@ export function guardLinks(input: {
         }
         if (within(source.declarationSpans, citation.start, citation.end)) caps.push('supporting');
         // SAFETY: a test plan is the candidate's own description of their work: never Strong, whatever else it quotes.
-        if (source.documentSpans?.some((d) => citation.start < d.end && d.start < citation.end)) caps.push('medium');
+        if (source.documentSpans.some((d) => citation.start < d.end && d.start < citation.end)) caps.push('medium');
       } else if (source.kind !== 'cv') caps.push(KINDS[source.kind].cap);
       const ceiling = lowest(...caps, ...(claim ? (['supporting'] as const) : []));
       const duplicate = kept.some(

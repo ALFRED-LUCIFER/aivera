@@ -1,3 +1,4 @@
+import { findQuote } from '@credalent/ai';
 import { describe, expect, it } from 'vitest';
 import {
   awaitDefence,
@@ -31,9 +32,17 @@ const repo = (over: Partial<MapSource> = {}): MapSource => ({
   authorship: 'clear',
   hasLogin: true,
   declarationSpans: [],
+  documentSpans: [],
   ...over,
 });
-const cv: MapSource = { id: 'cv', kind: 'cv', authorship: null, hasLogin: false, declarationSpans: [] };
+const cv: MapSource = {
+  id: 'cv',
+  kind: 'cv',
+  authorship: null,
+  hasLogin: false,
+  declarationSpans: [],
+  documentSpans: [],
+};
 
 const link = (over: Partial<ModelLink> & { quote?: string; sourceId?: string; start?: number } = {}): ModelLink => {
   const { quote = 'authored 412 of 460 commits', sourceId = 'repo', start = 0, ...rest } = over;
@@ -239,6 +248,7 @@ const own = (kind: MapSource['kind'], id: string = kind): MapSource => ({
   authorship: null,
   hasLogin: false,
   declarationSpans: [],
+  documentSpans: [],
 });
 // A cover letter asserting expert skill; the model rates it Strong at level 5.
 const expert = (sourceId: string) =>
@@ -429,8 +439,9 @@ describe('sourceText', () => {
   });
 });
 
-// A quote resolves at its first occurrence in the text, as the citation contract finds it (AIV-P1-186).
-const quoted = (text: string, quote: string) => link({ competencyId: LLM, quote, start: text.indexOf(quote) });
+// A quote resolves where the citation contract finds it, at its first occurrence in the text (AIV-P1-186).
+const quoted = (text: string, quote: string) =>
+  link({ competencyId: LLM, quote, start: findQuote(text, quote)?.start ?? -1 });
 
 describe('AIV-P1-186: a test plan in a repository', () => {
   const plan = {

@@ -182,6 +182,8 @@ export const isTestPlan = (path: string) => TEST_PLAN.test(path);
 const MAX_SPEC_SAMPLE = 3;
 
 /** Whether a rubric has a testing competency: one whose named or implied skills include a test tool (AIV-P1-186). */
+// shortcut: a rubric whose only testing competency names or implies no tool ("Test strategy and risk assessment" alone)
+// gets no test plan read; match testing words too if a pilot rubric asks for strategy without a tool.
 export const isTestingRubric = (competencies: readonly { id: string; name: string; evidenceExpected: string }[]) =>
   targetSkills(competencies).some((t) => TEST_TOOLS.has(canonicalize(t.skill)));
 
@@ -193,12 +195,11 @@ export const isTestingRubric = (competencies: readonly { id: string; name: strin
 export function selectTestFiles(
   listing: readonly { path: string; size?: number | undefined }[],
   signals: readonly SkillSignal[],
-  maxBytes = MAX_FILE_BYTES,
 ): { selected: string[]; oversized: string[] } {
-  const runners = new Set(signals.filter((s) => SPEC_RUNNERS.has(s.skill) && s.kind !== 'readme').map((s) => s.skill));
+  const runners = runnersOf(signals);
   const oversized: string[] = [];
   const fits = (entry: { path: string; size?: number | undefined }) => {
-    if (entry.size === undefined || entry.size <= maxBytes) return true;
+    if (entry.size === undefined || entry.size <= MAX_FILE_BYTES) return true;
     oversized.push(entry.path);
     return false;
   };
@@ -318,6 +319,9 @@ const PATH_SKILLS: [RegExp, string, SignalKind, string][] = [
  * config file, so it is only ever the second).
  */
 const SPEC_RUNNERS = new Set(['Playwright', 'Jest', 'Vitest', 'WebdriverIO', 'Mocha']);
+/** The spec runners a manifest or config shows; a README mention configures nothing. */
+const runnersOf = (signals: readonly SkillSignal[]) =>
+  new Set(signals.filter((s) => SPEC_RUNNERS.has(s.skill) && s.kind !== 'readme').map((s) => s.skill));
 const SPEC_FILE = new RegExp(`\\.(?:spec|test)\\.${JS}x?$`, 'i');
 /** A runner's spec signal: the only `path` signal a spec runner gets. */
 const isSpecCredit = (s: SkillSignal) => s.kind === 'path' && SPEC_RUNNERS.has(s.skill);
@@ -709,7 +713,7 @@ export function classifySkill(skill: string, signals: readonly SkillSignal[], co
   const name = canonicalize(skill);
   // A spec file is credited to a runner by its name alone, so the credit holds only while no manifest or config shows
   // a second runner the spec could belong to (unit tests under Jest beside a Playwright suite).
-  const runners = new Set(signals.filter((s) => SPEC_RUNNERS.has(s.skill) && s.kind !== 'readme').map((s) => s.skill));
+  const runners = runnersOf(signals);
   const relevant = signals.filter((s) => s.skill === name && !(runners.size > 1 && isSpecCredit(s)));
   const code = relevant.filter((s) => s.weight === 'code');
   const kinds = new Set(relevant.map((s) => s.kind));

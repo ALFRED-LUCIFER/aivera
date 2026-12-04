@@ -1,5 +1,6 @@
 import { detectUnusualContent } from '@credalent/ai';
 import type { Tx } from '@credalent/db';
+import { log } from '@credalent/observability';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { EvidenceError, type EvidenceItem, type EvidenceSource, type Strength } from '../domain/evidence.ts';
 import {
@@ -648,6 +649,10 @@ async function readSource(
           ];
     });
     await store.insertItems(null, [item, ...files], []);
+    // shortcut: an oversized test plan or spec is recorded in the log only, never shown to a person; store it per file
+    // once the profile lists a repository's unread files.
+    if (measured.testsOversized)
+      log.info({ 'evidence.source_id': sourceId, code: 'oversized_file' }, 'repository read: test file too large');
     // A re-read is a new event for the same source, so it needs its own key; the earlier item stays as history.
     // shortcut: a re-read appends an authorship item and both list under the source, beside the mapped copies of
     // AIV-P1-027 (which maps only the newest); the evidence-profile ticket must show only the newest per source.
@@ -744,6 +749,7 @@ async function readSkillSignals(
   coverage: { filesInspected: number; coverageGap: CoverageGap | null };
   retryAt: Date | null;
   testFiles: { path: string; text: string }[];
+  testsOversized: number;
 }> {
   const { selected, capped, oversized } = selectFiles(tree.entries);
   const signals = pathSignals(tree.entries.map((e) => e.path));
@@ -766,6 +772,16 @@ async function readSkillSignals(
     const text = await read(path);
     if (text !== null) signals.push(...fileSignals(path, text));
   }
+  if (tree.truncated) gaps.add('truncated_listing');
+  if (capped) gaps.add('file_cap');
+  if (oversized.length) gaps.add('oversized_file');
+  // The coverage and retry come from the signal files alone: a test plan or spec grades nothing, so reading one (or
+  // failing to) never turns a skill into "Could not check".
+  const coverage = {
+    filesInspected: tree.entries.filter((e) => !isIgnoredPath(e.path)).length,
+    coverageGap: COVERAGE_GAPS.find((gap) => gaps.has(gap)) ?? null,
+  };
+  const signalsRetryAt = retryAt;
   // AIV-P1-186: for a testing competency, the test plan and a sample of the only runner's specs, kept as excerpts.
   const tests = testing ? selectTestFiles(tree.entries, signals) : { selected: [], oversized: [] };
   const testFiles: { path: string; text: string }[] = [];
@@ -773,18 +789,7 @@ async function readSkillSignals(
     const text = await read(path);
     if (text !== null) testFiles.push({ path, text });
   }
-  if (tree.truncated) gaps.add('truncated_listing');
-  if (capped) gaps.add('file_cap');
-  if (oversized.length || tests.oversized.length) gaps.add('oversized_file');
-  return {
-    testFiles,
-    signals,
-    coverage: {
-      filesInspected: tree.entries.filter((e) => !isIgnoredPath(e.path)).length,
-      coverageGap: COVERAGE_GAPS.find((gap) => gaps.has(gap)) ?? null,
-    },
-    retryAt,
-  };
+  return { testFiles, testsOversized: tests.oversized.length, signals, coverage, retryAt: signalsRetryAt };
 }
 
 async function measure(
@@ -817,6 +822,7 @@ async function measure(
     signals: scan.signals,
     retryAt: scan.retryAt,
     testFiles: scan.testFiles,
+    testsOversized: scan.testsOversized,
     read: {
       ...detectTestsAndCi(tree.entries.map((e) => e.path)),
       ...scan.coverage,

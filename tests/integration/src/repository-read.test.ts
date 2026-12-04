@@ -1397,6 +1397,7 @@ describe('Feature: Read a test plan and a sample of spec files for testing compe
       commits: commits(6, { login: HESSA }),
     });
   let testingJob: string;
+  let testingRubric: string;
   let otherJob: string;
 
   beforeAll(async () => {
@@ -1411,15 +1412,15 @@ describe('Feature: Read a test plan and a sample of spec files for testing compe
         const rubric = await jobs.saveRubric(ctx, created.id, { successStatement: 'Ships safely.', competencies });
         await jobs.submitRubric(ctx, rubric.id);
         await jobs.approveRubric(ctx, rubric.id);
-        return created.id;
+        return { id: created.id, rubricVersionId: rubric.id };
       });
-    testingJob = await approvedJob('QA Automation Engineer', [
+    ({ id: testingJob, rubricVersionId: testingRubric } = await approvedJob('QA Automation Engineer', [
       competency('Test strategy and risk assessment', 'A plan that sets what to test first.', 50),
-      competency('Automated end-to-end and API test design', 'Suites she wrote.', 50),
-    ]);
-    otherJob = await approvedJob('Release Coordinator', [
+      competency('Automated end-to-end and API test design', 'Suites she wrote in Playwright or Cypress.', 50),
+    ]));
+    ({ id: otherJob } = await approvedJob('Release Coordinator', [
       competency('Stakeholder communication', 'Release notes people read.', 100),
-    ]);
+    ]));
   });
 
   // SAFETY: mutation check: the example and fixture folder filter removed from selectTestFiles -> this test failed
@@ -1438,7 +1439,8 @@ describe('Feature: Read a test plan and a sample of spec files for testing compe
         'tests/e2e/checkout.spec.ts',
         'tests/e2e/returns.spec.ts',
       ]);
-      // One read's items share its time, so their order is by id.
+      // One read's items share its time: mapping sends only the newest read's items, those at the last item's time.
+      expect(new Set(items.map((i) => i.createdAt.getTime())).size).toBe(1);
       expect(items.filter((i) => i.excerptSpan === null)).toHaveLength(1);
       expect(items.flatMap((i) => i.excerptSpan ?? []).toSorted()).toEqual([
         'docs/test-plan.md',
@@ -1475,12 +1477,28 @@ describe('Feature: Read a test plan and a sample of spec files for testing compe
     expect(testFiles('two-runners')).toEqual(['docs/test-plan.md']);
   });
 
-  it('Scenario: An oversized test plan is recorded as "oversized_file" and is not read', async () => {
+  // SAFETY: mutation check: the oversized test files added to the read's coverage gap -> this test failed
+  it('Scenario: An oversized test plan is recorded as "oversized_file", is not read and grades nothing', async () => {
     appliedTo = [testingJob];
     suite('big-plan', [], { 'docs/test-plan.md': 'x'.repeat(70 * 1024) });
-    const { view, items } = await read(await person('Hessa Al Mazrouei'), HESSA, HESSA, 'big-plan');
-    expect(testFiles('big-plan')).not.toContain('docs/test-plan.md');
-    expect(view?.coverageGap).toBe('oversized_file');
-    expect(items.map((i) => i.excerptSpan)).not.toContain('docs/test-plan.md');
+    const hessa = await person('Hessa Al Mazrouei');
+    const logged = vi.spyOn(log, 'info');
+    try {
+      const { sourceId, view, items } = await read(hessa, HESSA, HESSA, 'big-plan');
+      expect(testFiles('big-plan')).not.toContain('docs/test-plan.md');
+      expect(items.map((i) => i.excerptSpan)).not.toContain('docs/test-plan.md');
+      expect(logged.mock.calls).toContainEqual([
+        { 'evidence.source_id': sourceId, code: 'oversized_file' },
+        expect.any(String),
+      ]);
+      // The plan is not a signal file, so the repository's coverage stays whole and a skill it lacks is not found.
+      expect(view?.coverageGap).toBeNull();
+      await as(ALEX, w1, (ctx) => evidence.requestRepositoryRefresh(ctx, hessa.id, testingJob));
+      expect(await relayAndConsume([handler, refreshHandler(NOW)])).toEqual(['complete']);
+      const grades = await as(ALEX, w1, (ctx) => evidence.listRepositorySkillGrades(ctx, hessa.id, testingRubric));
+      expect(gradeFor(grades, sourceId, 'Cypress')).toMatchObject({ grade: 'NO_EVIDENCE', reason: 'not_found' });
+    } finally {
+      logged.mockRestore();
+    }
   });
 });
