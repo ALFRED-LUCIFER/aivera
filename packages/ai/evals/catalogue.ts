@@ -13,6 +13,8 @@ import {
 
 // For the parity test of the spread's bound against assessment's `assess` (tests/integration; AIV-P1-160).
 export { spreadOf } from './run.ts';
+// For the evidence module's counts-only CV command, capped like a live eval run (AIV-P1-252).
+export { liveTaskTokenCap } from './config.ts';
 
 // The live eval of a catalogue draft (AIV-P2-048, ADR-013 point 12): the jobs.detectDomain and jobs.draftCompetencies
 // golden sets under the thresholds of config.ts, the draft's keys as data. Inputs are the synthetic golden cases only,
