@@ -52,6 +52,9 @@ const text = z.string().min(1).max(400);
 export const parseCvSchema = z.object({
   contact: z.object({ emails: z.array(z.string().max(254)), phones: z.array(z.string().max(40)) }),
   // The dates are cited apart from the role (AIV-P1-251), so a role's quote never joins lines that are apart.
+  // shortcut: a dates quote not in the CV fails the citation contract and drops its whole role, not only the date
+  // (owner, option A on #916: checkOutput stays unchanged); make dates a list of at most one cited element when
+  // live runs show roles lost this way.
   workHistory: z.array(
     cited(z.object({ role: text, dates: cited(z.object({ text: z.string().min(1).max(80) })).nullable() })),
   ),
