@@ -186,7 +186,7 @@ describe('the seeded evidence scores what the formula says (AIV-P1-109)', () => 
     expect(scoreOf('Rana Malik')[0]).toBe(29);
   });
 
-  it("Sara and Arjun score the owner's computed numbers (63 up to 83, 56 up to 65); Huda and Rana as personas.md says", () => {
+  it("Sara and Arjun score the owner's computed numbers (63 up to 83, 56 up to 65); Huda 61 up to 82, Rana 29 up to 44", () => {
     expect(scoreOf('Sara Al Qahtani')).toEqual([63, 83]);
     expect(scoreOf('Arjun Menon')).toEqual([56, 65]);
     expect(scoreOf('Huda Al Mansoori')).toEqual([61, 82]);
@@ -206,13 +206,18 @@ describe("personas.md lists the demo seed's computed scores (AIV-P1-222)", () =>
     .map(([, name = '', job = '', score = '']) => ({ name, job, score }));
 
   // SAFETY: mutation check: Sara's row set back to "68, up to 84" -> this test failed with
-  // 'Sara Al Qahtani: personas.md lists "68, up to 84", assess() computes "63, up to 83"'
+  // 'Sara Al Qahtani: personas.md lists "68, up to 84", assess() computes "63, up to 83"'; Daniel's main job set to
+  // "Senior AI engineer" -> failed with 'Daniel Novak: the demo seed does not assess them on "Senior AI engineer"'
   it('every demo-cast row reads "<backed>, up to <upper>" as assess() computes it on the main job', () => {
+    expect(table, 'the Candidates table in personas.md').toBeDefined();
     expect(rows.map((r) => r.name)).toEqual(
       expect.arrayContaining(['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori', 'Rana Malik']),
     );
+    const assessed = new Set([...EVIDENCE.map((e) => e.candidate), ...COHORTS.flatMap((c) => c.candidates)]);
     for (const { name, job, score } of rows) {
       const figures = computed(name, job);
+      // A seeded person whose "Main job" the seed does not assess them on would otherwise go unchecked.
+      if (!figures && assessed.has(name)) throw new Error(`${name}: the demo seed does not assess them on "${job}"`);
       if (!figures) continue;
       const want = `${figures[0]}, up to ${figures[1]}`;
       expect(score, `${name}: personas.md lists "${score}", assess() computes "${want}"`).toBe(want);
