@@ -28,6 +28,7 @@ import {
   type MapGrade,
   type MappedLink,
   type MapSource,
+  type MappingFailureReason,
   type ModelLink,
   type StoredChange,
 } from '../domain/mapping.ts';
@@ -81,11 +82,23 @@ export type MappingStore = {
   aiFlags(workspaceId: string, candidateId: string, jobId: string): Promise<Set<string>>;
   newest(workspaceId: string, candidateId: string, jobId: string): Promise<EvidenceMappingView | null>;
   /** Records that the candidate's mapping for the job failed for good (AIV-P1-165); a later run that maps ends it. */
-  fail(workspaceId: string, candidateId: string, jobId: string, at: Date): Promise<void>;
-  /** Ends a recorded failure; false when there was none (another retry, or a run that mapped since). */
-  clearFailure(workspaceId: string, candidateId: string, jobId: string): Promise<boolean>;
-  /** Of `candidateIds`, those whose mapping for the job failed for good. */
-  failed(workspaceId: string, jobId: string, candidateIds: string[]): Promise<string[]>;
+  fail(workspaceId: string, candidateId: string, jobId: string, at: Date, reason: MappingFailureReason): Promise<void>;
+  /**
+   * Ends a recorded failure, of `reason` only when given; false when there was none (another retry, a run that mapped
+   * since, or a failure of another reason).
+   */
+  clearFailure(
+    workspaceId: string,
+    candidateId: string,
+    jobId: string,
+    reason?: MappingFailureReason,
+  ): Promise<boolean>;
+  /** Of `candidateIds`, those whose mapping for the job failed for good, with why. */
+  failed(
+    workspaceId: string,
+    jobId: string,
+    candidateIds: string[],
+  ): Promise<{ candidateId: string; reason: MappingFailureReason }[]>;
 };
 
 /** The source kinds as the citation contract names them (@credalent/ai). */

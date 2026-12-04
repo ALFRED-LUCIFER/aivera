@@ -210,6 +210,13 @@ export function awaitDefence<L extends Pick<MappedLink, 'competencyId' | 'proven
 export const GAP_KINDS = ['not_found', 'unable_to_verify', 'no_evidence'] as const;
 export type GapKind = (typeof GAP_KINDS)[number];
 
+/**
+ * Why a mapping failed for good (AIV-P1-167): `refused` when Azure's content filter declined the text, so a retry would
+ * be refused the same way and none is offered; `failed` for anything else, which a person may retry.
+ */
+export const MAPPING_FAILURE_REASONS = ['failed', 'refused'] as const;
+export type MappingFailureReason = (typeof MAPPING_FAILURE_REASONS)[number];
+
 /** A competency nothing backs for the rubric version: evidence to request, never negative evidence. */
 export type EvidenceGap = {
   competencyId: string;

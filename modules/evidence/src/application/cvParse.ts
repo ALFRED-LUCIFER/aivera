@@ -27,6 +27,7 @@ import {
   type SourceNote,
 } from '../domain/cv.ts';
 import { EvidenceError, type EvidenceItem, type EvidenceSource } from '../domain/evidence.ts';
+import type { MappingFailureReason } from '../domain/mapping.ts';
 import type { Ports } from './evidence.ts';
 import type { MappingStore } from './mapping.ts';
 import type { queueProfileExpansion } from './profileExpansion.ts';
@@ -99,12 +100,13 @@ export type CvPorts = Pick<Ports, 'authorize' | 'newId' | 'now'> & {
 
 /**
  * A candidate's CV for a job, as the ranking and the profile show it (AIV-P1-165): the newest CV's parse status, and
- * whether mapping the candidate's evidence to the job failed for good. `cv` is null when no CV was added.
+ * why mapping the candidate's evidence to the job failed for good (null when it did not). `cv` is null when no CV was
+ * added.
  */
 export type CvStatusView = {
   candidateId: string;
   cv: { sourceId: string; fileId: string | null; status: CvParseStatus } | null;
-  mappingFailed: boolean;
+  mappingFailed: MappingFailureReason | null;
 };
 
 export type RequestCvParseInput = {
@@ -198,11 +200,12 @@ export function cvParseUseCases(
     /**
      * A person asks for a candidate's evidence to be assessed again for the job after mapping failed for good
      * (AIV-P1-165): ends the failure and queues `EvidenceMappingRequested.v1` for that candidate and job only. Audited
-     * as the last statement.
+     * as the last statement. A `refused` failure is not retryable (AIV-P1-167): the content filter would refuse the same
+     * text again, so it stays, and nothing is queued or audited.
      */
     async retryMapping(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<void> {
       await authorize(ctx, 'candidate.create', (await candidateJob(ctx, candidateId, jobId)) ?? undefined);
-      if (!(await mappingStoreFor(ctx.tx).clearFailure(ctx.workspaceId, candidateId, jobId)))
+      if (!(await mappingStoreFor(ctx.tx).clearFailure(ctx.workspaceId, candidateId, jobId, 'failed')))
         throw new EvidenceError('not_retryable');
       await publishMappingRequested(ctx.tx, { workspaceId: ctx.workspaceId, candidateId, jobId }, now());
       await audit(ctx, {
@@ -242,7 +245,12 @@ export function cvParseUseCases(
         for (const id of candidateIds)
           await authorize(ctx, 'candidate.view', (await candidateJob(ctx, id, jobId)) ?? undefined);
       else await authorize(ctx, 'candidate.view');
-      const failed = new Set(await mappingStoreFor(ctx.tx).failed(ctx.workspaceId, jobId, candidateIds));
+      const failed = new Map(
+        (await mappingStoreFor(ctx.tx).failed(ctx.workspaceId, jobId, candidateIds)).map((f) => [
+          f.candidateId,
+          f.reason,
+        ]),
+      );
       const staleBefore = now().getTime() - PARSE_GIVE_UP_MS;
       // A parse whose last delivery never reached the handler stays pending for good: past the limit it reads as failed.
       const cvs = new Map(
@@ -256,7 +264,7 @@ export function cvParseUseCases(
       return candidateIds.map((candidateId) => ({
         candidateId,
         cv: cvs.get(candidateId) ?? null,
-        mappingFailed: failed.has(candidateId),
+        mappingFailed: failed.get(candidateId) ?? null,
       }));
     },
 

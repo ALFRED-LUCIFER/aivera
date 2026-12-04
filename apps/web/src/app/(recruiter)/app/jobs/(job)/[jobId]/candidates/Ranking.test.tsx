@@ -1032,7 +1032,7 @@ describe('Feature: CV reading status (AIV-P1-165 §7)', () => {
     showRanking([unscored(7, { state: 'refused', retry: null }, 'cv-g.pdf')]);
     const [cell] = bodyRows().map((r) => within(r).getAllByRole('cell')[2]);
     expect(cell?.textContent).toBe(
-      'Not read automatically: this CV contains instructions aimed at the AI. Open the CV and review it yourself.',
+      'Not read automatically: the AI declined to read this CV. Open the CV and review it yourself.',
     );
     expect(cell?.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
