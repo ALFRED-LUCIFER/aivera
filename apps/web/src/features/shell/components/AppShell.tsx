@@ -1,6 +1,6 @@
 // Deviation from the Main artboard: no "Credalent website" link in the sidebar footer (owner decision, 20 Nov 2026).
 // Deviation (AIV-P1-165): an agency's sidebar adds "Clients" under the sections, each client linking to its jobs.
-// Deviation (AIV-P1-166, #686): no section icons yet; the Main artboard draws one beside each section.
+// Deviation (AIV-P1-166): "Clients" and its client links carry no icon; the artboard draws none for them.
 // Section counts only where a contract supplies a real one (AGENTS.md 1.7, AIV-P1-094): Inbox (AIV-P1-021), Interviews
 // (AIV-P2-002).
 import { useTranslations } from '@credalent/i18n/react';
@@ -47,6 +47,60 @@ const navLink =
   'aria-[current=page]:bg-action aria-[current=page]:font-semibold aria-[current=page]:text-on-action';
 
 const icon = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, 'aria-hidden': true };
+
+// The Main artboard's 18 px section icons (AIV-P1-166), paths copied from Main.dc.html.
+const navIcon = { ...icon, strokeLinecap: 'round', strokeLinejoin: 'round', className: 'size-4.5 shrink-0' } as const;
+const sectionIcons: Record<ScreenId, ReactNode> = {
+  desk: (
+    <>
+      <path d="M4 6h16M4 12h9M4 18h6" />
+      <path d="m15 17 2.5 2.5L22 15" />
+    </>
+  ),
+  inbox: (
+    <>
+      <path d="M3 13h5l1.5 3h5L16 13h5" />
+      <path d="M5 5h14l2 8v6H3v-6z" />
+    </>
+  ),
+  jobs: (
+    <>
+      <rect x="3" y="7" width="18" height="13" rx="2" />
+      <path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18" />
+    </>
+  ),
+  candidates: (
+    <>
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.2a3 3 0 0 1 0 5.6M17.5 14.8c2.1.6 3.5 2.4 3.5 5.2" />
+    </>
+  ),
+  pool: (
+    <>
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" />
+    </>
+  ),
+  interviews: (
+    <>
+      <path d="M4 5h16v11H9l-5 4z" />
+      <path d="M8 9h8M8 12h5" />
+    </>
+  ),
+  packs: (
+    <>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 4V2.5h6V4M9 12l2 2 4-4" />
+    </>
+  ),
+  value: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </>
+  ),
+};
 
 export function AppShell({
   member,
@@ -180,6 +234,7 @@ export function AppShell({
                 aria-current={id === activeId ? 'page' : undefined}
                 className={navLink}
               >
+                <svg {...navIcon}>{sectionIcons[id]}</svg>
                 {t(`nav.${id}`)}
                 {counts[id] !== undefined && (
                   // The space keeps the link's name "Interviews 5" for assistive technology.
@@ -218,11 +273,15 @@ export function AppShell({
               aria-current={id === activeId ? 'page' : undefined}
               className={navLink}
             >
+              <svg {...navIcon}>{sectionIcons[id]}</svg>
               {t(`nav.${id}`)}
             </Link>
           ))}
           <form action={signOutAction}>
             <button type="submit" className={`${navLink} w-full cursor-pointer`}>
+              <svg {...navIcon}>
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
               {t('signOut')}
             </button>
           </form>
