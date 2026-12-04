@@ -12,9 +12,11 @@ import { createWorkspaces } from '@credalent/workspaces/composition';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-// AIV-P1-229: what the MCP read tools (apps/web/src/features/mcp/services) call, through the chain the guard runs
-// (apps/web/src/server/mcp.ts: the token's user, their active workspace, its scoped transaction), on real PostgreSQL as
-// the non-owner aivera_app role. The bearer token itself is proven in mcp.test.ts. Synthetic cast only (personas.md).
+// AIV-P1-229: the module chain the MCP read tools stand on, on real PostgreSQL as the non-owner aivera_app role: a
+// copy of the guard's steps (apps/web/src/server/mcp.ts: the user's active workspace, its scoped transaction) and of
+// get_job's stored-job lookup, over the workspaces and jobs contracts. The tools' own code is proven by
+// apps/web/src/features/mcp/services/jobs.test.ts and workspaces.test.ts; the bearer token by mcp.test.ts here.
+// Synthetic cast only (personas.md).
 
 const rolesSql = readFileSync(createRequire(import.meta.url).resolve('@credalent/db/sql/roles.sql'), 'utf8');
 const dbCli = join(import.meta.dirname, '..', '..', '..', 'packages', 'db', 'src', 'cli.ts');

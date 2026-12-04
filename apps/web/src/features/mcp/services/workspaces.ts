@@ -52,6 +52,6 @@ export const switchWorkspace = mcpTool(
     input: switchWorkspaceInput,
     output: switchWorkspaceOutput,
     // Read-only as the ticket has it: it moves only the member's own pointer to a workspace, no workspace record.
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
   },
 );

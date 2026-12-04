@@ -83,7 +83,7 @@ export const listJobsOutput = z.object({
 });
 
 /** A job as list_jobs reads it; `client` is null for members who may not list clients (`clientName`). */
-export type ListedJob = Pick<DeskJob, 'id' | 'title' | 'stage' | 'rubric'> & {
+type ListedJob = Pick<DeskJob, 'id' | 'title' | 'stage' | 'rubric'> & {
   client: string | null;
   assessed: number;
 };
