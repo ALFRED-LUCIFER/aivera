@@ -18,7 +18,7 @@ sources:
 expected: { 'match': { 'contact.emails': ['fatima.alhammadi@example.com'], 'contact.phones': ['+971 50 000 0002'] } }
 recorded:
   promptVersion: evidence.parseCv@7
-  promptHash: f4340b5a9b7c
+  promptHash: 1c72f9a80ea4
   output:
     contact:
       emails:

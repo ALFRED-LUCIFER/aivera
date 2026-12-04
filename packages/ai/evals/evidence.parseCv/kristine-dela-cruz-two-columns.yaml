@@ -48,7 +48,7 @@ expected:
     statements[*].text: [Moved 300 Cypress tests to Playwright and removed the nightly retries]
 recorded:
   promptVersion: evidence.parseCv@7
-  promptHash: 91a65c33c50b
+  promptHash: 14717d8373c3
   output:
     contact:
       emails:
@@ -143,20 +143,6 @@ recorded:
             quote: Added the Playwright suite as a required check on every merge request
             start: 444
             end: 513
-        claim: true
-      - text: Wrote Postman collections for 60 payment APIs
-        citations:
-          - sourceId: S1
-            quote: Wrote Postman collections for 60 payment APIs
-            start: 639
-            end: 684
-        claim: true
-      - text: and ran them in the build pipeline.
-        citations:
-          - sourceId: S1
-            quote: and ran them in the build pipeline
-            start: 695
-            end: 729
         claim: true
       - text: Tested the Android and iOS releases by hand before automation was in place.
         citations:

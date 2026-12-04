@@ -868,9 +868,11 @@ export default async function seed() {
         }),
       );
       // recordEvidence takes no dates (a person records none); the CV parse writes them on the role's item.
+      const roleItem = cvClaim.itemIds[1];
+      if (!roleItem) throw new Error('The CV role item was not seeded.');
       await withWorkspace(db, workspaceId, (tx) =>
         tx.execute(sql`update evidence.item set date_excerpt = 'Jun 2020 - Aug 2023', date_excerpt_span = 'page 1'
-          where id = ${cvClaim.itemIds[1] ?? ''}`),
+          where id = ${roleItem}`),
       );
       return levels.map(([c, proven, claimedLevel, source]) => {
         const found = rubric?.competencies.find((r) => r.name === c);

@@ -193,7 +193,8 @@ describe('evidence.parseCv (AIV-P1-159, AIV-P1-251)', () => {
     expect(PARSE_CV_VERSION).toBe('evidence.parseCv@7');
     expect(PARSE_CV_SYSTEM).toContain('the current one too (a start date and no end date, or "Present")');
     expect(PARSE_CV_SYSTEM).toContain("they are still that role's dates");
-    expect(PARSE_CV_SYSTEM).toContain('quoted by the one line that names the role (the quote holds no line break)');
+    expect(PARSE_CV_SYSTEM).toContain('quoted by that one line only (the quote holds no line break');
+    expect(PARSE_CV_SYSTEM).toContain("never the employer's line below it");
     expect(PARSE_CV_SYSTEM).toContain('The dates have their own quote: the dates exactly as the CV writes them');
     expect(PARSE_CV_SYSTEM).toContain('Never quote the role and its dates together.');
     expect(PARSE_CV_SYSTEM).toContain("A skill's quote is the skill's own words as the CV writes them");

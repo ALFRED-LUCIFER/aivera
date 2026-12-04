@@ -67,7 +67,7 @@ expected:
       ['Built the Playwright end-to-end suite for the shipment tracking portal, 420 tests run on every pull request']
 recorded:
   promptVersion: evidence.parseCv@7
-  promptHash: 11dad414c0b0
+  promptHash: 877b6c5a8ed7
   output:
     contact:
       emails:
@@ -75,7 +75,7 @@ recorded:
       phones:
         - +44 7700 900123
     workHistory:
-      - role: Senior QA Engineer Harbourline Logistics, Dubai
+      - role: Senior QA Engineer
         dates:
           text: 2021 – Present
           citations:
@@ -96,7 +96,7 @@ recorded:
             start: 190
             end: 252
         claim: true
-      - role: QA Engineer Saffron Retail Group, Dubai
+      - role: QA Engineer
         dates:
           text: 2018 – 2021
           citations:
@@ -193,6 +193,16 @@ recorded:
               in REST Assured
             start: 456
             end: 520
+        claim: true
+      - text: Reduced flaky tests by replacing fixed sleeps with explicit waits
+        citations:
+          - sourceId: S1
+            quote: |-
+              → Reduced ﬂaky tests
+              by replacing ﬁxed sleeps
+              with explicit waits
+            start: 521
+            end: 586
         claim: true
       - text: Automated the checkout regression pack with Selenium and Java
         citations:

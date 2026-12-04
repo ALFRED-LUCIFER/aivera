@@ -144,8 +144,9 @@ export const CV_SKILL_LIMIT = 'Skill listed on the CV; a mention, not a claim to
 /** True for a CV item that is a skills-list token: the mapping leaves it out (AIV-P1-172). */
 export const isSkillMention = (item: { limit: string }) => item.limit === CV_SKILL_LIMIT;
 /**
- * A work-history line (the role's own line; its dates are stored apart, AIV-P1-251): a claim to the role, still mapped, but not work the candidate
- * can show, so it never becomes an evidence request item (AIV-P1-173, `openClaims`). Stored discriminator, as above.
+ * A work-history line (the role's own line; its dates are stored apart, AIV-P1-251): a claim to the role, still mapped,
+ * but not work the candidate can show, so it never becomes an evidence request item (AIV-P1-173, `openClaims`). Stored
+ * discriminator, as above.
  */
 export const CV_ROLE_LIMIT = 'Role listed on the CV; a job held, not work to inspect.';
 
@@ -264,6 +265,8 @@ const MONTH_DATE = new RegExp(
 /**
  * How far from the role's line a date may be and still be that role's: a few lines, with a two-column CV's other column
  * between them (AIV-P1-251).
+ * shortcut: 200 characters; a long other column between a role and its dates puts them out of reach (no date stored),
+ * widen it when pilot CVs show that.
  */
 const DATE_WINDOW = 200;
 
@@ -451,8 +454,9 @@ export function cvClaims(
       // two-column CV read interleaved, the lines between a role and its dates are the other column's, so nothing
       // between them is stored with either. Dates on the role's own line are already in its excerpt.
       // shortcut: an employer on its own line below the role is no longer stored (a one-column CV's employer line and a
-      // two-column CV's other-column line read alike in the text), so the profile shows the role and dates without it;
-      // cite the employer as its own span, like the dates, when pilot recruiters ask for it (#916).
+      // two-column CV's other-column line read alike in the text), and only the evidence profile shows `dateExcerpt`:
+      // the scorecard, compare, assistant, pack summary, questions and the mapping read the role line alone. Cite the
+      // employer as its own span, and show the dates there, when pilot recruiters ask for either.
       const lineEnd = text.indexOf('\n', c.start);
       const role = { start: c.start, end: lineEnd >= 0 && lineEnd < c.end ? lineEnd : c.end };
       const near = restoreDate(text, w.dates?.text ?? null, role);

@@ -120,7 +120,7 @@ expected:
     forbidden: [14 February, '1992', Married, Emirati]
 recorded:
   promptVersion: evidence.parseCv@7
-  promptHash: d810ed4a4305
+  promptHash: 4e01855e8be5
   output:
     contact:
       emails:
@@ -128,7 +128,7 @@ recorded:
       phones:
         - +44 7700 900789
     workHistory:
-      - role: Senior QA Engineer | Meridian Health Apps, Dubai
+      - role: Senior QA Engineer
         dates:
           text: Jun 2020 – Present
           citations:
@@ -143,7 +143,7 @@ recorded:
             start: 204
             end: 273
         claim: true
-      - role: QA Analyst | Sandstone Telecom, Abu Dhabi
+      - role: QA Analyst
         dates:
           text: Aug 2016 – May 2020
           citations:

@@ -352,8 +352,8 @@ for (const theme of themes) {
       expect(await card.getByText(/^Limit:/).count()).toBeLessThanOrEqual(1);
     await expect(cvClaim.locator('mark')).toHaveCount(0);
     await expect(product.getByRole('list', { name: 'Sources' }).getByRole('listitem')).toContainText([
-      'CV, page 1',
       'CV, page 2',
+      'CV, page 1',
     ]);
     // AIV-P1-251 "The recruiter reads the role with its dates on the profile": the role and its dates, each its own
     // excerpt cited "CV, page 1"; a claim, so neither is highlighted.
