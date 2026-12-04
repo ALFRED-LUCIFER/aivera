@@ -1190,7 +1190,7 @@ describe("Feature: A candidate's score arrives sooner after her CV (AIV-P1-184)"
     try {
       const first = deliver(request(maria));
       await started;
-      // The 3 repository reads record while the CV's run is in flight, and each asks for a mapping: all wait behind it.
+      // 3 more sources (the repository reads, as CV-kind stand-ins) record while the CV's run is in flight, and each asks for a mapping: all wait behind it.
       for (const [i, label] of ['Repository one', 'Repository two', 'Repository three'].entries()) {
         await recordCv(maria, claims[i + 1] ?? '', label);
         await deliver(request(maria));

@@ -27,13 +27,13 @@ const KINDS: Record<Exclude<SourceKind, 'repository' | 'cv'>, { cap: Strength; o
   interview_note: { cap: 'supporting', ownAccount: false },
 };
 
+// shortcut: assumes the web and worker hosts' clocks agree within 2 s, and that a request stamped inside its own
+// transaction (a contradiction resolved, a CV parsed, a portal answer) commits within 2 s of the stamp; stamp requests
+// from the database clock at enqueue if pilot telemetry shows a coalesced request whose evidence its run missed.
 /**
  * Clock skew allowed between worker replicas (AIV-P1-184): a run whose start is stamped this soon after a request may
  * have read the evidence before the request's was written.
  */
-// shortcut: assumes the web and worker hosts' clocks agree within 2 s, and that a request stamped inside its own
-// transaction (a contradiction resolved, a CV parsed, a portal answer) commits within 2 s of the stamp; stamp requests
-// from the database clock at enqueue if pilot telemetry shows a coalesced request whose evidence its run missed.
 export const COALESCE_MARGIN_MS = 2_000;
 
 /**
