@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { intlConfig } from '@credalent/i18n';
 import { IntlProvider } from '@credalent/i18n/react';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ProfileActions } from '../domain/actions.ts';
@@ -452,14 +452,21 @@ const repo = (name: string, via?: string) =>
 const cardOf = (name: string) => within(screen.getByRole('article', { name: new RegExp(`^${name}`) }));
 const marks = () => [...document.querySelectorAll('mark')].map((m) => m.textContent);
 
+/** Draws the profile and opens every collapsed competency (AIV-P1-257), so a test reads its quotes, sources and limit. */
+const showOpen = (view: CandidateProfileView) => {
+  const drawn = show(view);
+  for (const toggle of screen.queryAllByRole('button', { name: /^Show the evidence for / })) fireEvent.click(toggle);
+  return drawn;
+};
+
 describe('CandidateProfile: competency by competency', () => {
   it('a profile with no cards and no notes has no evidence section', () => {
-    show(ready(scored));
+    showOpen(ready(scored));
     expect(screen.queryByText('Competency by competency')).toBeNull();
   });
 
   it('Scenario: Retrieval and evaluation: strength, provenance, the highlighted words, the sources and the limit', () => {
-    show(ready(scored, null, { competencies: [retrieval] }));
+    showOpen(ready(scored, null, { competencies: [retrieval] }));
     expect(screen.getByRole('heading', { level: 2, name: 'Competency by competency' })).toBeTruthy();
     expect(screen.getByText('Highlighted text is the exact evidence the assessment rests on.')).toBeTruthy();
     const card = cardOf('Retrieval and evaluation');
@@ -483,7 +490,7 @@ describe('CandidateProfile: competency by competency', () => {
   });
 
   it('Scenario: Opening an uploaded file: an outside source and an uploaded file open in a new tab; the file through its link route', () => {
-    show(ready(scored, null, { competencies: [retrieval] }));
+    showOpen(ready(scored, null, { competencies: [retrieval] }));
     const links = cardOf('Retrieval and evaluation').getAllByRole('link');
     expect(links.map((a) => [a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')])).toEqual([
       ['https://code.credalent.example/sara/llm-eval-harness', '_blank', 'noopener noreferrer'],
@@ -494,7 +501,7 @@ describe('CandidateProfile: competency by competency', () => {
   // AIV-P1-118: Maria Santos's repositories read from the GitHub profile in her CV, beside a directly linked one.
   // SAFETY: mutation check: the suffix rendered for every link chip, whatever its `via` -> this test failed (Sara's chip said "from the GitHub profile in the CV")
   it('Scenario: A repository read from the profile says where it came from, in plain ink inside its link; a directly linked one and an unknown `via` do not', () => {
-    show(
+    showOpen(
       ready(scored, null, {
         competencies: [
           {
@@ -529,7 +536,7 @@ describe('CandidateProfile: competency by competency', () => {
 
   // SAFETY: mutation check: `item.highlighted ?` replaced by `true ?` in EvidenceCards -> this test failed (the claim was highlighted)
   it('Scenario: A claim counts zero, and Scenario: Only cited text is highlighted', () => {
-    show(ready(scored, null, { competencies: [retrieval, arabic], notes: [note] }));
+    showOpen(ready(scored, null, { competencies: [retrieval, arabic], notes: [note] }));
     const card = cardOf('Arabic and bilingual NLP');
     expect(card.getByText('Claim only')).toBeTruthy();
     expect(card.getByText('To check in interview')).toBeTruthy();
@@ -561,7 +568,7 @@ describe('CandidateProfile: competency by competency', () => {
         },
       ],
     };
-    show(ready(scored, null, { competencies: [mixed] }));
+    showOpen(ready(scored, null, { competencies: [mixed] }));
     const card = cardOf('Retrieval and evaluation');
     const row = (text: string) => within(card.getByText(text).closest('li') ?? document.body);
     // The row's own label is the lead's, once; the two weaker items each say what they are.
@@ -602,7 +609,7 @@ describe('CandidateProfile: competency by competency', () => {
       ],
       limits: ['CV statement only; nothing to inspect yet.'],
     };
-    show(ready(scored, null, { competencies: [cost] }));
+    showOpen(ready(scored, null, { competencies: [cost] }));
     const card = cardOf('Cost and reliability');
     // The same label Compare shows for this line, named a claim once, with no status colour on the row.
     expect(card.getAllByText('Supporting')).toHaveLength(1);
@@ -618,7 +625,7 @@ describe('CandidateProfile: competency by competency', () => {
   });
 
   it('a row resting on inspected work states its cited limits on one line', () => {
-    show(
+    showOpen(
       ready(scored, null, {
         competencies: [{ ...retrieval, limits: [...retrieval.limits, 'One repository, read on one day.'] }],
       }),
@@ -633,7 +640,7 @@ describe('CandidateProfile: competency by competency', () => {
   });
 
   it('a competency the assessment cites nothing for says so, with no strength, tag or limit', () => {
-    show(ready(scored, null, { competencies: [uncited] }));
+    showOpen(ready(scored, null, { competencies: [uncited] }));
     const card = cardOf('Cost and reliability');
     expect(card.getByText('No evidence is cited for this competency yet.')).toBeTruthy();
     expect(card.queryByText('Claim only')).toBeNull();
@@ -643,29 +650,29 @@ describe('CandidateProfile: competency by competency', () => {
 
   it('Scenario: Cited reasons link to evidence: the cited phrase links to its item on the first card that cites it', () => {
     const llm = { ...retrieval, competencyId: 'llm', name: 'LLM systems in production', weightPercent: 25 };
-    show(ready(scored, { source: 'ai', statements: [cited] }, { competencies: [llm, retrieval] }));
+    showOpen(ready(scored, { source: 'ai', statements: [cited] }, { competencies: [llm, retrieval] }));
     const link = screen.getByRole('link', { name: /cited evidence\s*412 of 460 commits/ });
     expect(link.getAttribute('href')).toBe('#evidence-i1');
     // The item is drawn on both cards and carries the id once, so the link has one target.
     const targets = document.querySelectorAll('#evidence-i1');
     expect(targets).toHaveLength(1);
-    expect(targets[0]?.closest('article')?.getAttribute('aria-labelledby')).toBe('competency-llm');
+    expect(targets[0]?.closest('article')?.getAttribute('aria-label')).toBe('LLM systems in production');
     expect(targets[0]?.querySelector('mark')?.textContent).toBe('cited evidence authored 412 of 460 commits');
   });
 
   it('a cited phrase whose item no card shows stays text, not a link to nothing', () => {
-    show(ready(scored, { source: 'ai', statements: [cited] }, { competencies: [arabic] }));
+    showOpen(ready(scored, { source: 'ai', statements: [cited] }, { competencies: [arabic] }));
     expect(screen.getByText('412 of 460 commits')).toBeTruthy();
     expect(screen.queryByRole('link', { name: /412 of 460 commits/ })).toBeNull();
   });
 
   // SAFETY: mutation check: the note's excerpt drawn through EvidenceHighlight -> this test failed (the excerpt was highlighted)
   it('Scenario: Unusual content is shown neutrally with its cited excerpt, and changes no score, strength or tag', () => {
-    const without = show(ready(scored, null, { competencies: [retrieval, arabic] }));
+    const without = showOpen(ready(scored, null, { competencies: [retrieval, arabic] }));
     const before = [...without.container.querySelectorAll('article')].map((a) => a.textContent);
     const fitBefore = screen.getByRole('img').getAttribute('aria-label');
     cleanup();
-    show(ready(scored, null, { competencies: [retrieval, arabic], notes: [note] }));
+    showOpen(ready(scored, null, { competencies: [retrieval, arabic], notes: [note] }));
     const title = screen.getByText('Unusual content in this source');
     const item = within(title.closest('li') ?? document.body);
     expect(title.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
@@ -681,7 +688,7 @@ describe('CandidateProfile: competency by competency', () => {
   });
 
   it('Scenario: Ordinary CV text is never flagged: hidden text is one neutral line per source, without the excerpt', () => {
-    show(ready(scored, null, { notes: [{ ...note, citation: 'CV', excerpt: '', hidden: 3 }] }));
+    showOpen(ready(scored, null, { notes: [{ ...note, citation: 'CV', excerpt: '', hidden: 3 }] }));
     const line = screen.getByText('CV · Some text is not visible on the page (3 places)');
     expect(line.closest('li')?.querySelector('blockquote')).toBeNull();
     expect(line.closest('li')?.outerHTML).not.toMatch(/warn|err|ok-|info|bg-hl/);

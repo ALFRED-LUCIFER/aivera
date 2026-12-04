@@ -25,6 +25,24 @@ export async function expectAccessible(page: Page) {
   expect(violations.map(({ id, impact, nodes }) => ({ id, impact, targets: nodes.map((n) => n.target) }))).toEqual([]);
 }
 
+/**
+ * Opens a collapsed competency of "Competency by competency" on a candidate's profile by keyboard (AIV-P1-257) and
+ * returns its card; retried until React has hydrated.
+ */
+export async function openCard(page: Page, name: string) {
+  const card = page.getByRole('article', { name, exact: true });
+  await expect(async () => {
+    await card.getByRole('button', { name: `Show the evidence for ${name}`, exact: true }).focus({ timeout: 500 });
+    await page.keyboard.press('Enter');
+    await expect(card.getByRole('button', { name: `Hide the evidence for ${name}`, exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+      { timeout: 500 },
+    );
+  }).toPass();
+  return card;
+}
+
 /** The page's primary buttons and button-styled links (ink fill): DESIGN.md allows one per view. */
 export const primaryButtons = (page: Page) => page.getByRole('main').locator(':is(a, button).bg-action');
 

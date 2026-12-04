@@ -48,6 +48,44 @@ describe('needRows', () => {
   });
 });
 
+// AIV-P1-257: `inspected` from the cited items. [proven item ids, claim item ids] against these items' provenance.
+const ITEMS = [
+  { id: 'cv', provenance: 'claim' },
+  { id: 'notes', provenance: 'awaiting-defence' },
+  { id: 'sample', provenance: 'submitted' },
+  { id: 'repo', provenance: 'corroborated' },
+] as const;
+const cites = (proven: string[], claims: string[]): CompetencyResult => ({
+  ...result(['Performance testing', 10, proven.length ? 1 : 0, 2, 3]),
+  proven: { level: proven.length ? 1 : 0, itemIds: proven } as CompetencyResult['proven'],
+  claimItemIds: claims,
+});
+const inspected = (proven: string[], claims: string[]) =>
+  needRows([cites(proven, claims)], new Map([['Performance testing', 'Performance testing']]), ITEMS)[0]?.inspected;
+
+describe('needRows: inspected (AIV-P1-257)', () => {
+  it.each([
+    ['nothing is cited', [], [], false],
+    ['only a CV claim is cited', [], ['cv'], false],
+    ["only the candidate's word awaiting an interview is cited", [], ['cv', 'notes'], false],
+    ['a checked repository backs the proven level', ['repo'], ['cv'], true],
+  ])('%s -> %s', (_, proven, claims, expected) => {
+    expect(inspected(proven, claims)).toBe(expected);
+  });
+
+  // SAFETY: mutation check: `|| evidence.some(...)` removed from `inspected` -> this test failed (a work sample that
+  // shows level 0 read "Not inspected yet")
+  it('a submitted work sample cited at level 0 is inspected: its shortfall is never softened (AGENTS.md 1.6)', () => {
+    expect(inspected([], ['cv', 'sample'])).toBe(true);
+  });
+
+  it('carries no `inspected` where the evidence was not read (the decision pack), and the summary is unchanged', () => {
+    const rows = needRows(SARA.map(result), names);
+    expect(rows.every((r) => !('inspected' in r))).toBe(true);
+    expect(needSummary(needRows(SARA.map(result), names, []))).toEqual(needSummary(rows));
+  });
+});
+
 describe('needSummary', () => {
   it('Scenario: Summary count: Sara meets the need on 4 of 6, and both gaps would close if the claims hold', () => {
     expect(needSummary(needRows(SARA.map(result), names))).toEqual({ meets: 4, gaps: 2, closing: 2 });

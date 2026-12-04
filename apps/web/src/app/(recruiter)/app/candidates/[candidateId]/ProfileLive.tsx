@@ -84,7 +84,7 @@ export function ProfileLive({
   const t = useTranslations('ranking');
   useLiveRefresh(profile.cv !== null && IN_PROGRESS.includes(profile.cv.state));
   const retry = useCvRetryController();
-  useHashTarget();
+  const target = useHashTarget();
   const { jobId } = profile;
   const rows = next.row ? [next.row] : [];
   const choose = useChooseController({ jobId, rows }, t('choose.defaultReason'), nothing);
@@ -112,6 +112,7 @@ export function ProfileLive({
       retry={retry}
       rename={profile.canRename ? rename : undefined}
       resolve={resolve}
+      target={target}
       actions={{
         primary: next.primary && row ? { kind: next.primary, onOpen: () => open([row.id]) } : null,
         interview:

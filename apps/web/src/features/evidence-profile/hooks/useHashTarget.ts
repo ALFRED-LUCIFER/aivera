@@ -1,15 +1,27 @@
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+
+const subscribe = (onChange: () => void) => {
+  window.addEventListener('hashchange', onChange);
+  return () => window.removeEventListener('hashchange', onChange);
+};
 
 /**
  * Moves to the element the address's #fragment names once the profile has rendered: it streams in behind its loading
  * state, after the browser's own fragment scroll, so a link to a competency's card (AIV-P1-105) would land at the top.
  * Focus moves with it, so the next Tab continues from there. Anchor ids are opaque ids: the fragment is not decoded.
+ * Returns the fragment, and follows it as it changes, so "Competency by competency" opens the collapsed competency a
+ * link names before this scrolls to it (AIV-P1-257); it is read from the address only, never stored.
  */
-export function useHashTarget() {
+export function useHashTarget(): string {
+  const id = useSyncExternalStore(
+    subscribe,
+    () => window.location.hash.slice(1),
+    () => '',
+  );
   useEffect(() => {
-    const id = window.location.hash.slice(1);
     const target = id ? document.getElementById(id) : null;
     target?.scrollIntoView();
     target?.focus({ preventScroll: true });
-  }, []);
+  }, [id]);
+  return id;
 }

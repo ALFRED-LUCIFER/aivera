@@ -13,7 +13,7 @@ import { receiveConfirmed } from '../confirmedBatch.ts';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
-import { expectAccessible, themes } from './gallery.ts';
+import { expectAccessible, openCard, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-165 §9, §10 and §17: the ranking and the comparison as a pilot recruiter reads them, in this spec's own
@@ -348,7 +348,8 @@ test('Scenarios: Claim-only cells are short and honest; The same evidence has th
   // The same line on Maria's profile carries the same label.
   await grid(page).getByRole('link', { name: 'Maria Santos' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Maria Santos' })).toBeVisible();
-  const card = page.getByRole('article').filter({ hasText: CV_LINE });
+  const card = await openCard(page, 'Evaluation design');
+  await expect(card).toContainText(CV_LINE);
   await expect(card.getByText('Supporting', { exact: true })).toBeVisible();
   await expect(card.getByText('Claim only', { exact: true })).toHaveCount(0);
 });

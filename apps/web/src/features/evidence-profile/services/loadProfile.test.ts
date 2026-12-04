@@ -236,7 +236,10 @@ describe('loadProfile', () => {
       explanation: { source: 'template', statements },
       competencies: [card],
       // AIV-P1-044: a row only for the competency the approved rubric names.
-      needs: [{ competencyId: 'llm', name: 'LLM systems in production', proven: 5, claimed: 5, needed: 3 }],
+      needs: [
+        // AIV-P1-257: inspected, from the item behind the proven level.
+        { competencyId: 'llm', name: 'LLM systems in production', proven: 5, claimed: 5, needed: 3, inspected: true },
+      ],
       notes: [{ key: 's-cv:0', citation: 'CV, page 1', excerpt: NOTE, hidden: 0 }],
       cv: null,
       fileName: null,
