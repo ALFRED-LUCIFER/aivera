@@ -17,6 +17,7 @@ beforeAll(async () => {
 
 const person = (name: string, message: string, over: Partial<PreviewPerson> = {}): PreviewPerson => ({
   requestId: `r-${name}`,
+  confirmLogin: false,
   name,
   message,
   source: 'model',
