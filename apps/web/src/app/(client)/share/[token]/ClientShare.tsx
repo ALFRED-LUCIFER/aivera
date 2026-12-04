@@ -11,16 +11,18 @@ export function ClientShare({
   view,
   share,
   sent,
+  decided,
 }: {
   token: string;
   view: ClientView;
   share: ShareDates;
   sent: { respondedAt: Date | null; responses: ClientResponse[] };
+  decided: boolean;
 }) {
   const choices = useClientChoicesController(
     token,
     view.members.map((m) => m.candidateId),
     sent,
   );
-  return <ClientPack view={view} share={share} choices={choices} />;
+  return <ClientPack view={view} share={share} choices={choices} decided={decided} />;
 }

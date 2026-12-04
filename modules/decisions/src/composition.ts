@@ -219,7 +219,10 @@ export function createClientShares(config: {
         { tx, workspaceId: share.workspaceId, actor: { type: 'client', id: share.id } },
         { action: 'pack.share_opened', subject: { type: 'pack', id: share.packId }, after: { shareId: share.id } },
       ),
-    jobOf: async (tx, workspaceId, packId) => (await packStore(tx).findPack(workspaceId, packId))?.jobId ?? null,
+    packOf: async (tx, workspaceId, packId) => {
+      const pack = await packStore(tx).findPack(workspaceId, packId);
+      return pack && { jobId: pack.jobId, status: pack.status };
+    },
     auditResponded: (tx, share, count) =>
       audit.record(
         { tx, workspaceId: share.workspaceId, actor: { type: 'client', id: share.id } },

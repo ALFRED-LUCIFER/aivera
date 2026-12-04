@@ -17,7 +17,7 @@ export function PackClient({ pack, links = null }: { pack: PackPage; links?: Cli
   const record = useRecordDecisionsController(pack);
   const note = usePackNoteController(pack);
   const facts = useMemberFactsController(pack);
-  const share = useShareController(pack);
+  const share = useShareController(pack, links?.hiringOwner ?? null);
   const hire = useRecordHireController(pack);
   return (
     <DecisionPack

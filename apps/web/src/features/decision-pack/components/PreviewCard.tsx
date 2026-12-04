@@ -21,7 +21,9 @@ import { Needs, SummaryText } from './CardSummary.tsx';
 // - a member with a backed score of 0 shows "No inspected work yet…" under "Proven by their work", whatever the
 //   summary states: nothing proven may sit under that heading (AGENTS.md 1.6);
 // - the recruiter's box is the subtle surface with no icon: it states no status, so it needs none (DESIGN.md);
-// - the score keeps the shared ScoreWithUncertainty caption, and the card the shared Card's 16 px padding.
+// - the score keeps the shared ScoreWithUncertainty caption, and the card the shared Card's 16 px padding;
+// - on a decided pack the card shows the recorded decision, who recorded it and when, in place of Interview / Hold /
+//   Pass (AIV-P1-218): recipients review it; the reason stays in the audit log.
 
 type Member = PackPreview['members'][number];
 
@@ -30,7 +32,10 @@ export function PreviewCard({
   index,
   workspace,
   choice,
+  decided = null,
 }: {
+  /** Who recorded the pack's decisions and when (AIV-P1-218); null while undecided. */
+  decided?: PackPreview['decided'];
   /** The client's live choice on the shared link (AIV-P2-014); without it, the disabled preview of it. */
   choice?: ((name: string) => ReactNode) | undefined;
   /** The pack's members in reading order (`byBackedScore`); this card is `members[index]`. */
@@ -114,7 +119,13 @@ export function PreviewCard({
             </>
           )}
           <Facts facts={member.facts} />
-          {choice ? choice(nameOf(member)) : <Choice name={nameOf(member)} />}
+          {member.decision ? (
+            <Decided decision={member.decision} decided={decided} />
+          ) : choice ? (
+            choice(nameOf(member))
+          ) : (
+            <Choice name={nameOf(member)} />
+          )}
         </div>
       </Card>
     </section>
@@ -212,6 +223,31 @@ function Facts({ facts }: { facts: Member['facts'] }) {
 }
 
 const CHOICES = ['interview', 'hold', 'pass'] as const;
+
+/** The recorded decision on a decided pack (AIV-P1-218): a word in ink, who recorded it and when, never the reason. */
+function Decided({
+  decision,
+  decided,
+}: {
+  decision: NonNullable<Member['decision']>;
+  decided: PackPreview['decided'];
+}) {
+  const t = useTranslations('decisionPack');
+  return (
+    <div className="flex flex-col gap-1 border-t border-border pt-4">
+      <span className="text-body font-semibold text-text">
+        {t('preview.decision', { decision: t(`record.options.${decision}`) })}
+      </span>
+      {decided && (
+        <span className="text-meta text-text-2">
+          {decided.by
+            ? t('preview.decidedBy', { name: decided.by, date: decided.at })
+            : t('preview.decidedOn', { date: decided.at })}
+        </span>
+      )}
+    </div>
+  );
+}
 
 /**
  * The hiring owner's choice, shown as they will see it and disabled: no handler, nothing recorded, sent or audited

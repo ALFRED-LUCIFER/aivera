@@ -10,6 +10,8 @@ import {
   CLIENT_CHOICES,
   CLIENT_NAME_MAX,
   FEEDBACK_MAX,
+  hasDuplicateEmail,
+  RECIPIENTS_MAX,
   type ClientChoice,
   type ShareSummary,
 } from '@credalent/decisions';
@@ -77,7 +79,7 @@ export type PackPage = {
  * The pack as the hiring owner will see it (AIV-P1-116): summaries and sources only, never a contact detail, a CV or an
  * evidence file (AGENTS.md 1.9). `workspace` is the workspace's name, for the branded header.
  */
-export type PackPreview = Pick<PackPage, 'name' | 'job' | 'preparedAt' | 'note'> & {
+export type PackPreview = Pick<PackPage, 'name' | 'job' | 'preparedAt' | 'note' | 'decided'> & {
   workspace: string;
   /** "Prepared for": an agency job's client, an in-house job's hiring owner as named on the job, or null (AIV-P1-175). */
   preparedFor: string | null;
@@ -87,7 +89,7 @@ export type PackPreview = Pick<PackPage, 'name' | 'job' | 'preparedAt' | 'note'>
   counts: { cvsRead: number; assessed: number; asOf: Date };
   members: (Pick<
     PackPage['members'][number],
-    'candidateId' | 'name' | 'backedScore' | 'upperBound' | 'summary' | 'facts'
+    'candidateId' | 'name' | 'backedScore' | 'upperBound' | 'summary' | 'facts' | 'decision'
   > & {
     /** The levels of the assessment the member joined with; null once a newer one replaced it ("Not yet available"). */
     levels: NeedRow[] | null;
@@ -359,20 +361,36 @@ export function clientViewFrom(stored: Record<string, unknown>): ClientView {
     ...view,
     preparedAt: new Date(view.preparedAt),
     counts: { ...view.counts, asOf: new Date(view.counts.asOf) },
+    // Links shared before AIV-P1-218 stored no decisions.
+    decided: view.decided ? { ...view.decided, at: new Date(view.decided.at) } : null,
+    members: view.members.map((m) => ({ ...m, decision: m.decision ?? null })),
   };
 }
 
 /** "Share with client": who it goes to; the view is built on the server from the pack, never sent by the browser. */
+export const recipientSchema = z.strictObject({
+  name: z.string().trim().min(1).max(CLIENT_NAME_MAX),
+  email: z.email().max(254),
+});
+
+/** 1 to 10 people (AIV-P1-218), each a valid address, none twice: one bad row sends nothing. */
 export const shareInputSchema = z.strictObject({
   jobId: z.uuid(),
   packId: z.uuid(),
-  clientName: z.string().trim().min(1).max(CLIENT_NAME_MAX),
-  clientEmail: z.email().max(254),
+  recipients: z
+    .array(recipientSchema)
+    .min(1)
+    .max(RECIPIENTS_MAX)
+    .refine((rows) => !hasDuplicateEmail(rows.map((r) => r.email)), 'duplicate_email'),
 });
 
-/** `sent`: the email is queued. `linked`: sending is off here, so the link is returned once for the person to send. */
+export { RECIPIENTS_MAX };
+
+/** `sent`: the emails are queued. `linked`: sending is off here, so each link is returned once for the person to send. */
 export type ShareResult =
-  { status: 'sent' } | { status: 'linked'; url: string } | { status: 'error'; error: 'invalid' | 'rawData' | 'failed' };
+  | { status: 'sent' }
+  | { status: 'linked'; links: { client: string; url: string }[] }
+  | { status: 'error'; error: 'invalid' | 'rawData' | 'failed' };
 
 /** The pack's client links and what "Share with client" needs; null for a reader who may not share. */
 export type ClientLinks = {
@@ -385,24 +403,28 @@ export type ClientLinks = {
   /** The member sharing and their workspace, as the email names them. */
   sender: string;
   workspace: string;
+  /** The job's hiring owner, offered as the first recipient (AIV-P1-218); null when the job has none. */
+  hiringOwner: { name: string; email: string } | null;
 };
 
 /** "Share with client" and "Revoke link" as the pack page draws them. */
 export type ShareView = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  clientName: string;
-  onClientNameChange: (value: string) => void;
-  clientEmail: string;
-  onClientEmailChange: (value: string) => void;
-  /** Field errors once a confirm was tried. */
-  errors: { clientName?: true; clientEmail?: true };
+  /** Who gets a link, 1 to 10 rows; `owner` marks the job's hiring owner, offered first (AIV-P1-218). */
+  recipients: { key: number; name: string; email: string; owner: boolean }[];
+  onRecipientChange: (index: number, field: 'name' | 'email', value: string) => void;
+  /** "Add another person", while fewer than 10. */
+  onAdd: (() => void) | null;
+  onRemove: (index: number) => void;
+  /** Field errors per row once a confirm was tried. */
+  errors: { name?: true; email?: 'invalid' | 'duplicate' }[];
   /** The pack carries a contact detail or a file link in a quote, so it cannot be shared. */
   rawData: boolean;
   /** Resolves false with a field error; rejects when nothing was sent. */
   onConfirm: () => Promise<boolean>;
-  /** The link to copy once, when sending is off here. */
-  linked: { url: string; client: string } | null;
+  /** The links to copy once, one per person, when sending is off here. */
+  linked: { url: string; client: string }[] | null;
   onDismissLinked: () => void;
   revoking: string | null;
   revokeFailed: boolean;
@@ -430,7 +452,7 @@ export const clientDecisionsSchema = z.strictObject({
 export type ClientDecisionsResult =
   | { status: 'sent'; respondedAt: Date }
   | { status: 'incomplete'; missing: string[] }
-  | { status: 'already_sent' | 'gone' | 'limited' | 'failed' };
+  | { status: 'already_sent' | 'decided' | 'gone' | 'limited' | 'failed' };
 
 /** The client's choices as the shortlist draws them; read-only once sent. */
 export type ClientChoicesView = {
@@ -445,6 +467,6 @@ export type ClientChoicesView = {
   /** Just sent from this page, for the confirmation. */
   justSent: boolean;
   pending: boolean;
-  error: 'already_sent' | 'gone' | 'limited' | 'failed' | null;
+  error: 'already_sent' | 'decided' | 'gone' | 'limited' | 'failed' | null;
   onSend: () => void;
 };

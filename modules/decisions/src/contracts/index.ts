@@ -46,7 +46,14 @@ export {
   SALARY_CURRENCIES,
 } from '../domain/facts.ts';
 export { DECISIONS, NAME_MAX, NOTE_MAX } from '../domain/pack.ts';
-export { CLIENT_CHOICES, CLIENT_NAME_MAX, FEEDBACK_MAX, carriesRawFileOrContact } from '../domain/share.ts';
+export {
+  CLIENT_CHOICES,
+  CLIENT_NAME_MAX,
+  FEEDBACK_MAX,
+  RECIPIENTS_MAX,
+  carriesRawFileOrContact,
+  hasDuplicateEmail,
+} from '../domain/share.ts';
 export type { ClientChoice, ClientResponse, ClientView, ShareState } from '../domain/share.ts';
 export type {
   Alongside,
@@ -183,11 +190,12 @@ export interface DecisionsContract {
    */
   purgeSyntheticPacks(ctx: WorkspaceContext): Promise<void>;
   /**
-   * Shares the pack with a client by a secure link (AIV-P2-013): a random 256-bit token, of which only the SHA-256 is
-   * stored, opening `view` (the client read model the recruiter previewed) until the workspace's `clientShareLinkDays`
-   * setting from now. `alongside` runs in the transaction before the audit write: the caller queues the email with the
-   * link there. Audits `pack.shared` (the client's name as the note) last. Returns the token once, for the link; it is
-   * never stored or logged. Admins and recruiters on the job (`pack.prepare`). Throws, storing nothing:
+   * Shares the pack with 1 to 10 recipients (AIV-P1-218), each by their own secure link (AIV-P2-013): a random 256-bit
+   * token per recipient, of which only the SHA-256 is stored, opening that recipient's `view` (the client read model the
+   * recruiter previewed) until the workspace's `clientShareLinkDays` setting from now. All in the caller's transaction:
+   * every link or none. `alongside` runs per link before the audit writes: the caller queues each email there. Audits
+   * one `pack.shared` per recipient (their name as the note, never the address), last. Returns each token once, for its
+   * link; none is stored or logged. An address listed twice is a zod error. Admins and recruiters on the job (`pack.prepare`). Throws, storing nothing:
    * `PackError` `pack_not_found`, `raw_data_in_view` (a Blob or SAS URL, an email or a phone number in the view);
    * `ForbiddenError`; a zod error.
    */
@@ -195,7 +203,7 @@ export interface DecisionsContract {
     ctx: WorkspaceContext,
     input: ShareInput,
     alongside?: Alongside,
-  ): Promise<{ shareId: string; token: string; expiresAt: Date }>;
+  ): Promise<{ links: { shareId: string; clientName: string; token: string; expiresAt: Date }[] }>;
   /** The pack's client links, newest first, with their state; never a token or the view. Access as `sharePack`. */
   listShares(ctx: WorkspaceContext, packId: string): Promise<ShareSummary[]>;
   /**
@@ -218,13 +226,15 @@ export interface DecisionsContract {
  * `pack.share_opened` as the client.
  */
 export interface ClientShares {
+  /** The view, and whether the pack is decided now (`decided`: the page shows no reply form, AIV-P1-218). */
   openShare(token: string): Promise<OpenedShare>;
   /**
    * The client's choices through the link (AIV-P2-014): Interview, Hold or Pass for every candidate in the shared view,
    * each with optional feedback (up to 1,000 characters), once per link. Stored on the share as the client's responses,
    * never as hiring decisions: it moves no stage and contacts no candidate (AGENTS.md 1.5). Audits
    * `pack.client_responded` as the client last. `incomplete` names the candidates with no choice; `already_sent` once
-   * sent; `invalid` for a malformed input or a candidate the client was not shown; a dead link as `openShare`.
+   * sent; `decided` once the pack's decisions are recorded, as recipients then only review (AIV-P1-218); `invalid` for
+   * a malformed input or a candidate the client was not shown; a dead link as `openShare`.
    */
   respond(token: string, responses: unknown, alongside?: RespondAlongside): Promise<RespondOutcome>;
 }
