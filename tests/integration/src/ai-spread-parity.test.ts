@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest';
 // AIV-P1-160: `pnpm ai:eval --live --repeat` computes the "up to" bound without `@credalent/assessment` (that import
 // would be a cycle), so this proves its copy of the formula gives what `assess` gives for the same links as claims.
 // No database: it sits here because only the integration suite depends on both packages. Synthetic ids only.
+// The CV rule is checked by its effect on the bound, not against guardLinks, which the evidence module does not expose.
 
 type Link = { competencyId: string; level: number; strength: string; sources: string[] };
-/** One live answer: the links the evidence module keeps, and those its CV rule discards (a CV citation above Supporting). */
+/** One live answer: the links that count toward the bound, and those the CV rule drops (a CV citation above Supporting). */
 type Run = { kept: Link[]; dropped?: Link[] };
 
 const link = (competencyId: string, level: number, strength = 'supporting', sources = ['S1']): Link => ({
@@ -91,7 +92,7 @@ describe("the spread's bound is assess's upper bound (AIV-P1-160)", () => {
     expect(upper).toEqual([28, 13, 0]);
   });
 
-  it("a CV citation above Supporting is discarded, as the evidence module's guards discard it; another source keeps it", () => {
+  it('a CV link above Supporting does not widen the bound; one that also cites a document does', () => {
     const weights = { 'c-api': 50, 'c-ci': 50 };
     const upper = expectParity(caseOf(weights), rubricOf(weights), [
       { kept: [link('c-api', 2)], dropped: [link('c-api', 5, 'strong'), link('c-ci', 4, 'medium')] },

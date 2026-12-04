@@ -96,7 +96,9 @@ export type TaskReport = {
  * that did not link it), and the lowest and highest "up to" bound, assessment's formula (`assess`): the highest level per
  * competency, weighted, as if every link were a claim. Weights are the case's `weightPercent`, equal when it states none.
  * The bound is computed from the model's links after the evidence module's CV rule (`guardLinks`: a citation of a CV
- * above Supporting is discarded); its other caps are not applied. Ids and numbers only: no quote or CV text.
+ * above Supporting is discarded). Ids and numbers only: no quote or CV text.
+ * shortcut: guardLinks' other rules are not applied (the source-kind level caps, e.g. a document's level at most 4, and
+ * the unknown-source discard), so a live bound can read higher than assessment's; apply them if a golden case hits one.
  */
 export type CaseSpread = {
   task: string;
@@ -130,6 +132,8 @@ export function spreadOf(task: string, golden: GoldenCase, outputs: unknown[]): 
   if (!rubric?.length || !outputs.length || outputs.some((output) => !linksOf.safeParse(output).success)) return null;
   const cv = new Set(golden.sources.filter((source) => source.kind === 'cv').map((source) => source.id));
   // guardLinks' CV rule: a link stands on the citations it keeps, and a CV citation above Supporting is discarded.
+  // shortcut: a copy of guardLinks' rule (modules/evidence/src/domain/mapping.ts), not parity-tested because the evidence
+  // module does not expose the guard; test against it (or call it) if its contract ever does.
   const kept = (link: z.infer<typeof linksOf>['links'][number]) =>
     link.citations.some((c) => !cv.has(c.sourceId) || link.strength === 'claim' || link.strength === 'supporting');
   const levelsPerRun = outputs.map((output) => {
