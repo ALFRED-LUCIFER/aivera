@@ -192,8 +192,7 @@ describe('Feature: Create a job from the assistant, and approve its scoring guid
       {
         ...audit,
         record: async (ctx) => {
-          const tx = (ctx as { tx: Db }).tx;
-          const [row] = await tx.execute<{ jobs: number; used: number }>(sql`
+          const [row] = await ctx.tx.execute<{ jobs: number; used: number }>(sql`
             select (select count(*)::int from jobs.job where title = 'Audit Last Engineer') as jobs,
                    (select count(*)::int from workspaces.connector_confirmations where id = ${id} and used_at is not null) as used`);
           seen.push(row);

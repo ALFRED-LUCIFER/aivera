@@ -124,7 +124,10 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
   const error = props.failure
     ? ta(props.failure)
     : refusal
-      ? refusal === 'jobNotFound' || refusal === 'confirmationRequired' || refusal === 'alreadyAdded'
+      ? refusal === 'jobNotFound' ||
+        refusal === 'confirmationRequired' ||
+        refusal === 'alreadyAdded' ||
+        refusal === 'linkExpired'
         ? t(refusal)
         : tf(refusal)
       : null;

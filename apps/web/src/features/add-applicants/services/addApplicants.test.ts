@@ -1,7 +1,7 @@
 import { IntakeError } from '@credalent/intake';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addApplicants, checkCvs } from './addApplicants.ts';
+import { addApplicants, addApplicantsByLink, checkCvs } from './addApplicants.ts';
 
 // AIV-P1-019: the action's own gate, with the workspace context, files and intake faked. Synthetic opaque ids only.
 const W1 = '0190d4a2-0000-7000-8000-000000000001';
@@ -15,6 +15,9 @@ const fake = vi.hoisted(() => ({
   findCleanUpload: vi.fn(),
   receiveBatch: vi.fn(),
   checkBatch: vi.fn(),
+  useUploadLink: vi.fn(),
+  // How each workspace transaction ended: a thrown handler rolls back.
+  ended: [] as ('committed' | 'rolled back')[],
 }));
 vi.mock('@credalent/observability', () => ({
   annotateSpan: vi.fn(),
@@ -27,14 +30,27 @@ vi.mock('@credalent/audit/composition', () => ({ createAudit: () => ({}) }));
 vi.mock('@credalent/workspaces/composition', () => ({
   createWorkspaces: () => ({
     activeWorkspace: async () => W1,
-    withWorkspace: (_s: unknown, _w: string, fn: (c: WorkspaceContext) => unknown) => fn(ctx),
+    withWorkspace: async (_s: unknown, _w: string, fn: (c: WorkspaceContext) => unknown) => {
+      try {
+        const result = await fn(ctx);
+        fake.ended.push('committed');
+        return result;
+      } catch (error) {
+        fake.ended.push('rolled back');
+        throw error;
+      }
+    },
     authorize: fake.authorize,
     getWorkspace: async () => ({ synthetic: true }),
   }),
 }));
 vi.mock('@/server/files', () => ({ getFiles: () => ({ files: { findCleanUpload: fake.findCleanUpload } }) }));
 vi.mock('@/server/intake', () => ({
-  getIntake: () => ({ receiveBatch: fake.receiveBatch, checkBatch: fake.checkBatch }),
+  getIntake: () => ({
+    receiveBatch: fake.receiveBatch,
+    checkBatch: fake.checkBatch,
+    useUploadLink: fake.useUploadLink,
+  }),
 }));
 vi.mock('next/navigation', () => ({
   forbidden: () => {
@@ -56,6 +72,7 @@ const input = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  fake.ended.length = 0;
   fake.authorize.mockResolvedValue(undefined);
   fake.findCleanUpload.mockResolvedValue({ purpose: 'cv', sha256: SHA });
   fake.receiveBatch.mockResolvedValue({
@@ -162,5 +179,55 @@ describe('addApplicants', () => {
   it('refuses input that is not a job, a source and file ids, before authorising', async () => {
     await expect(addApplicants({ ...input, fileIds: ['cv.pdf'] })).rejects.toMatchObject({ name: 'ZodError' });
     expect(fake.authorize).not.toHaveBeenCalled();
+  });
+});
+
+// AIV-P1-231: the CV upload link's save. The link's single use under concurrent confirms, its user binding and RLS run
+// on PostgreSQL in tests/integration/src/mcp-upload-link.test.ts.
+describe('addApplicantsByLink', () => {
+  const LINK_JOB = '0190d4a2-0000-7000-9000-000000002311';
+  const byLink = {
+    token: `${W1}.synthetic_upload_token`,
+    rightToProcessConfirmed: true as const,
+    source: 'linkedin' as const,
+    fileIds: [F1],
+    batchId: BATCH,
+  };
+
+  // SAFETY: mutation check: let the schema take an optional jobId (.partial for .omit) -> this test failed (accepted)
+  it("files the batch for the link's stored job, never one from the request", async () => {
+    fake.useUploadLink.mockResolvedValue(LINK_JOB);
+    expect(await addApplicantsByLink(byLink)).toMatchObject({ ok: true });
+    expect(fake.useUploadLink).toHaveBeenCalledWith(ctx, byLink.token);
+    expect(fake.receiveBatch).toHaveBeenCalledWith(ctx, expect.objectContaining({ jobId: LINK_JOB }));
+    expect(fake.ended).toEqual(['committed']);
+    // A job id in the request is refused by the schema, before anything is read.
+    fake.useUploadLink.mockClear();
+    await expect(addApplicantsByLink({ ...byLink, jobId: JOB } as typeof byLink)).rejects.toMatchObject({
+      name: 'ZodError',
+    });
+    expect(fake.useUploadLink).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: dropped the `if (!jobId)` refusal -> this test failed (batch filed)
+  it("refuses an expired, used or other member's link and files nothing", async () => {
+    fake.useUploadLink.mockResolvedValue(null);
+    expect(await addApplicantsByLink(byLink)).toEqual({ ok: false, error: 'linkExpired' });
+    expect(fake.receiveBatch).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: returned the refusal instead of throwing Refused -> this test failed (committed)
+  it('rolls a refused batch back, so the link stays unused for the next try', async () => {
+    fake.useUploadLink.mockResolvedValue(LINK_JOB);
+    fake.findCleanUpload.mockResolvedValue(null);
+    expect(await addApplicantsByLink(byLink)).toEqual({ ok: false, error: 'notAccepted' });
+    expect(fake.receiveBatch).not.toHaveBeenCalled();
+    expect(fake.ended).toEqual(['rolled back']);
+  });
+
+  it('gives an interviewer the 403 page before the link is looked at', async () => {
+    fake.authorize.mockRejectedValue(new ForbiddenError());
+    await expect(addApplicantsByLink(byLink)).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;403');
+    expect(fake.useUploadLink).not.toHaveBeenCalled();
   });
 });

@@ -19,6 +19,8 @@ const pages = globSync('**/page.tsx', { cwd: appDir }).map((file) => ({
 const PROFILE = '(recruiter)/app/candidates/[candidateId]/page.tsx';
 /** The comparison of a job's candidates (AIV-P1-047): guarded by the job scope too, outside the job layout. */
 const COMPARE = '(recruiter)/app/jobs/(compare)/[jobId]/compare/page.tsx';
+/** The CV upload link's page (AIV-P1-231): guarded by the link, which opens only for the member it was issued to. */
+const UPLOAD = '(recruiter)/app/upload/[token]/page.tsx';
 const appPages = pages.filter(({ path }) => path === '/app' || path.startsWith('/app/'));
 
 describe('navigation map (ADR-002 item 4)', () => {
@@ -39,12 +41,25 @@ describe('navigation map (ADR-002 item 4)', () => {
   // A page inside a section (/app/jobs/new) guards itself with its section's entry.
   it('every page under /app guards itself with its own map entry', () => {
     for (const { file, path } of appPages.filter(
-      (page) => !page.file.includes('/(job)/[jobId]/') && page.file !== PROFILE && page.file !== COMPARE,
+      (page) =>
+        !page.file.includes('/(job)/[jobId]/') &&
+        page.file !== PROFILE &&
+        page.file !== COMPARE &&
+        page.file !== UPLOAD,
     )) {
       const id = activeScreen(path) ?? '?';
       const source = readFileSync(join(appDir, file), 'utf8');
       expect(source, file).toMatch(new RegExp(`(screen=|requireScreen\\()["']${id}["']`));
     }
+  });
+
+  // SAFETY: mutation check: removed the workspace check from the upload page -> this test failed
+  // The CV upload link's page (AIV-P1-231) has no section: it opens only the link of the signed-in member, in the
+  // workspace it was issued in, through intake's openUploadLink; only admins and recruiters can be issued one.
+  it('the CV upload page opens only through the member’s own link, in its workspace', () => {
+    const source = readFileSync(join(appDir, UPLOAD), 'utf8');
+    expect(source).toMatch(/ctx\.workspaceId !== uploadLinkWorkspace\(token\)\) return null/);
+    expect(source).toMatch(/await getIntake\(\)\.openUploadLink\(ctx, token\)/);
   });
 
   // SAFETY: mutation check: removed loadJob from the job layout -> this test failed

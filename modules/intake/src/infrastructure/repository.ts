@@ -1,11 +1,12 @@
 import type { Tx } from '@credalent/db/client';
 import { uuidv7 } from '@credalent/db/uuidv7';
-import { and, asc, desc, eq, inArray, isNotNull, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { IntakeStore } from '../application/applications.ts';
 import type { SheetStore } from '../application/sheetImports.ts';
+import type { UploadLinkStore } from '../application/uploadLinks.ts';
 import { assertMayMove, NOT_YET_ASSESSED, type Source, type Stage } from '../domain/application.ts';
-import { application, applicationSource, importBatch, sheetImport } from './schema.ts';
+import { application, applicationSource, importBatch, sheetImport, uploadLink } from './schema.ts';
 
 /**
  * The intake store over a workspace-scoped transaction. The `workspace_id` filter here is the first layer; row-level
@@ -449,6 +450,38 @@ export const applicationRecords = {
         .where(and(eq(applicationSource.workspaceId, workspaceId), eq(applicationSource.id, id)));
   },
 };
+
+/** The member's link with this hash, unused and unexpired at `at`. */
+const openLink = (workspaceId: string, { userId, tokenHash, at }: { userId: string; tokenHash: string; at: Date }) =>
+  and(
+    eq(uploadLink.workspaceId, workspaceId),
+    eq(uploadLink.tokenHash, tokenHash),
+    eq(uploadLink.userId, userId),
+    isNull(uploadLink.usedAt),
+    gt(uploadLink.expiresAt, at),
+  );
+
+/** CV upload links (AIV-P1-231) over a workspace-scoped transaction; filtered by workspace, with RLS the second layer. */
+export function uploadLinkStore(tx: Tx): UploadLinkStore {
+  return {
+    async insert(link) {
+      await tx.insert(uploadLink).values(link);
+    },
+    async findOpen(workspaceId, match) {
+      const [row] = await tx.select({ jobId: uploadLink.jobId }).from(uploadLink).where(openLink(workspaceId, match));
+      return row?.jobId ?? null;
+    },
+    async use(workspaceId, match) {
+      // One statement: of two concurrent confirms, the second waits on the row lock, then finds it used.
+      const [row] = await tx
+        .update(uploadLink)
+        .set({ usedAt: match.at })
+        .where(openLink(workspaceId, match))
+        .returning({ jobId: uploadLink.jobId });
+      return row?.jobId ?? null;
+    },
+  };
+}
 
 /** Sheet imports (AIV-P1-103) over a workspace-scoped transaction; filtered by workspace, with RLS the second layer. */
 export function sheetStore(tx: Tx): SheetStore {

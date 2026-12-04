@@ -44,6 +44,15 @@ export const addApplicantsSchema = z.strictObject({
 });
 export type AddApplicantsInput = z.infer<typeof addApplicantsSchema>;
 
+/**
+ * Adding through a CV upload link (AIV-P1-231): the link's token instead of the job, which is the link's stored job,
+ * never one from the request. The token is opaque; its shape is checked by intake's lookup, not here.
+ */
+export const addApplicantsByLinkSchema = addApplicantsSchema
+  .omit({ jobId: true })
+  .extend({ token: z.string().min(1).max(200) });
+export type AddApplicantsByLinkInput = z.infer<typeof addApplicantsByLinkSchema>;
+
 /** The check before adding (AIV-P1-102): the same job and clean CVs, read but not added. */
 export const checkCvsSchema = z.strictObject({ jobId: z.uuid(), fileIds });
 export type CheckCvsInput = z.infer<typeof checkCvsSchema>;
@@ -73,7 +82,11 @@ export type CheckCvsResult =
  */
 export type AddApplicantsResult =
   | { ok: true; applications: { applicationId: string; created: boolean }[] }
-  | { ok: false; error: 'notAccepted' | 'jobNotFound' | 'confirmationRequired' | 'alreadyAdded' | 'failed' };
+  | {
+      ok: false;
+      // linkExpired: a CV upload link expired, used or not this member's (AIV-P1-231).
+      error: 'notAccepted' | 'jobNotFound' | 'confirmationRequired' | 'alreadyAdded' | 'linkExpired' | 'failed';
+    };
 
 /**
  * One file of the Add CVs dialog, listed by its name with its own result (AIV-P1-165): its upload, then whether the

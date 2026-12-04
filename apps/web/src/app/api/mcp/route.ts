@@ -1,4 +1,5 @@
 import { createJobDraft, getJob, listJobs, listJobTypes } from '@/features/mcp/services/jobs';
+import { getCvUploadLink } from '@/features/mcp/services/uploads';
 import { whoami } from '@/features/mcp/services/whoami';
 import { listWorkspaces, switchWorkspace } from '@/features/mcp/services/workspaces';
 import { mcpEndpoint } from '@/server/mcp';
@@ -13,4 +14,5 @@ export const POST = mcpEndpoint([
   getJob,
   listJobTypes,
   createJobDraft,
+  getCvUploadLink,
 ]);

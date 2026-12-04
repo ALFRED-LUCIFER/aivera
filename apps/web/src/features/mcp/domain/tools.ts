@@ -213,6 +213,21 @@ export function createJobDraftResult(
   };
 }
 
+// The CV upload link (AIV-P1-231): the URL carries the opaque token only, never a name, email or the job's title.
+export const cvUploadLinkInput = z.strictObject({ jobId: z.uuid() });
+export const cvUploadLinkOutput = z.object({ link: z.url(), expiresAt: z.iso.datetime(), summary });
+
+export const cvUploadLinkResult = (
+  t: T,
+  origin: string,
+  title: string,
+  token: string,
+  expiresAt: Date,
+): z.input<typeof cvUploadLinkOutput> => {
+  const link = `${origin}/app/upload/${token}`;
+  return { link, expiresAt: expiresAt.toISOString(), summary: t('mcp.uploadLink', { title, link }) };
+};
+
 export const getJobInput = z.strictObject({ jobId: z.uuid() });
 export const getJobOutput = z.object({
   id: z.uuid(),

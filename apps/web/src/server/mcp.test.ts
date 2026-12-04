@@ -59,9 +59,10 @@ vi.mock('./oauth', () => ({
   }),
 }));
 vi.mock('./workspace', () => ({ getWorkspaces: () => h.workspaces }));
-// The read tools' modules (AIV-P1-229), which the route registers; their own tests are in features/mcp.
+// The tools' modules (AIV-P1-229 to 231), which the route registers; their own tests are in features/mcp.
 vi.mock('./jobs', () => ({}));
 vi.mock('./assessment', () => ({}));
+vi.mock('./intake', () => ({}));
 vi.mock('./auth', () => ({
   getIdentity: () => ({ getUser: async (id: string) => ({ id, displayName: h.members[id]?.name ?? null }) }),
 }));
@@ -265,6 +266,7 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
       'get_job',
       'list_job_types',
       'create_job_draft',
+      'get_cv_upload_link',
     ]);
     // A write tool takes the preview's confirmationId beside its own input (AIV-P1-230).
     expect(tools.find((tool) => tool.name === 'create_job_draft')?.inputSchema).toMatchObject({

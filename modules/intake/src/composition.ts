@@ -10,6 +10,7 @@ import type { Action, JobResource, WorkspaceContext, WorkspacesContract } from '
 import { applicationUseCases, type InterviewPorts, type Ports } from './application/applications.ts';
 import { applyDecisions, type DecisionStagePorts } from './application/decisions.ts';
 import { advanceSheetImport, sheetImportUseCases, type SheetWorkerPorts } from './application/sheetImports.ts';
+import { uploadLinkUseCases } from './application/uploadLinks.ts';
 import {
   ApplicationReceivedV1,
   SheetImportRequestedV1,
@@ -25,6 +26,7 @@ import {
   jobsForCandidate,
   sheetStore,
   submittedToClient,
+  uploadLinkStore,
 } from './infrastructure/repository.ts';
 import { readSheetCells } from './infrastructure/sheetFile.ts';
 import { inbox, outbox } from './infrastructure/schema.ts';
@@ -118,7 +120,14 @@ export function createIntake(
     newId: () => uuidv7(),
     now,
   });
-  return { ...applications, ...sheets };
+  const uploadLinks = uploadLinkUseCases({
+    storeFor: uploadLinkStore,
+    authorize,
+    jobResource,
+    newId: () => uuidv7(),
+    now,
+  });
+  return { ...applications, ...sheets, ...uploadLinks };
 }
 
 /**
