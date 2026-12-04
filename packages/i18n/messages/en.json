@@ -420,6 +420,8 @@
     "short": "{short, plural, other {# short}}",
     "shortClaimed": "{short, plural, other {# short, claimed}}",
     "shortPartlyClaimed": "{short, plural, other {# short, partly claimed}}",
+    "notInspected": "Not inspected yet",
+    "notInspectedClaimed": "Not inspected yet · claimed",
     "ofHundred": "{score} of 100"
   },
   "againstNeed": {
@@ -3006,6 +3008,8 @@
     "evidenceIntro": "Highlighted text is the exact evidence the assessment rests on.",
     "weight": "· weight {weight}%",
     "noEvidence": "No evidence is cited for this competency yet.",
+    "showEvidence": "Show the evidence for {competency}",
+    "hideEvidence": "Hide the evidence for {competency}",
     "sources": "Sources",
     "checked": "{method}, checked {at, date, short}",
     "newTab": "(opens in a new tab)",

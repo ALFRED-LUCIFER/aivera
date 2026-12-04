@@ -13,7 +13,7 @@ import { receiveConfirmed } from '../confirmedBatch.ts';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
-import { css, expectAccessible, themes } from './gallery.ts';
+import { css, expectAccessible, openCard, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-133, a step of J2: "Also submitted by another applicant" on the evidence cards, in this spec's own workspace
@@ -143,6 +143,8 @@ const note = (page: Page) =>
 async function openProfile(page: Page, name: string) {
   await page.goto(`/app/candidates/${people[name]}?job=${jobId}`);
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 15_000 });
+  // AIV-P1-257: a competency is collapsed until opened; the note sits with its sources.
+  await openCard(page, 'Retrieval and evaluation');
 }
 
 /** The audit entries of the workspace's resolved flags, as stored. */
@@ -185,6 +187,7 @@ for (const theme of themes)
 
     await cites.click();
     await expect(page.getByRole('heading', { level: 1, name: 'Maria Santos' })).toBeVisible();
+    await openCard(page, 'Retrieval and evaluation');
     await expect(
       note(page).getByRole('link', { name: 'Write-up "Evaluating retrieval" from Omar Al Suwaidi, 16 Nov 2026' }),
     ).toBeVisible();

@@ -59,6 +59,19 @@ for (const theme of themes) {
       }
     });
 
+    // AIV-P1-257: the shared needed-level bar shows "Not inspected yet" with and without a claim, in the neutral tone.
+    test('the needed-level bar shows "Not inspected yet" and "Not inspected yet · claimed"', async ({ page }) => {
+      const need = page.locator('section#need');
+      const claimed = need.getByText('Not inspected yet · claimed', { exact: true });
+      const none = need.getByText('Not inspected yet', { exact: true });
+      await expect(claimed).toBeVisible();
+      await expect(none).toBeVisible();
+      for (const chip of [claimed, none]) await expect(chip.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+      expect(await css(none, 'background-color')).not.toBe(
+        await css(need.getByText('2 short', { exact: true }), 'background-color'),
+      );
+    });
+
     test('Scenario: axe finds no violations', async ({ page }) => {
       await expectAccessible(page);
     });

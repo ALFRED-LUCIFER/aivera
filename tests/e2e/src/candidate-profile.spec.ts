@@ -12,7 +12,7 @@ import { receiveConfirmed } from '../confirmedBatch.ts';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
-import { css, expectAccessible, themes } from './gallery.ts';
+import { css, expectAccessible, openCard, themes } from './gallery.ts';
 import { expectSharedHeader } from './pageHeader.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
@@ -252,10 +252,11 @@ for (const theme of themes) {
         'proven 2, claimed 2, job needs 2',
       ],
       ['Product judgement', 'Proven 2 of 5 · job needs 3', '1 short, claimed', 'proven 2, claimed 4, job needs 3'],
+      // AIV-P1-257: only her word from the Round 1 notes is cited, so nothing was inspected: no "2 short, claimed".
       [
         'Arabic and bilingual NLP',
         'Proven 0 of 5 · job needs 2',
-        '2 short, claimed',
+        'Not inspected yet · claimed',
         'proven 0, claimed 4, job needs 2',
       ],
     ] as const;
@@ -280,6 +281,11 @@ for (const theme of themes) {
         'Solid is proven, striped is claimed, and the tall line is the level the job needs. The two gaps would close if their claims hold.',
       ),
     ).toBeVisible();
+    // AIV-P1-257: "Not inspected yet" is the neutral chip; a shortfall in inspected work keeps the warning tone.
+    const chip = (text: string) => section.getByText(text, { exact: true });
+    expect(await css(chip('Not inspected yet · claimed'), 'background-color')).not.toBe(
+      await css(chip('1 short, claimed'), 'background-color'),
+    );
     // The highlighter marks cited evidence only: none of it here.
     await expect(section.locator('mark')).toHaveCount(0);
     await expectAccessible(page);
@@ -308,9 +314,41 @@ for (const theme of themes) {
       'Arabic and bilingual NLP · weight 10%',
     ]);
 
+    // AIV-P1-257 "Each competency is collapsed, showing its name, weight and state": no quote, source or limit yet.
+    const cards = page.getByRole('article');
+    const storedBefore = await page.evaluate(() => [localStorage.length, sessionStorage.length]);
+    await expect(cards.getByRole('button', { name: /^Show the evidence for / })).toHaveCount(
+      await cards.getByRole('button').count(),
+    );
+    await expect(page.locator('mark').filter({ hasText: 'authored 412 of 460 commits' })).toHaveCount(1); // "Why" only
+    await expect(cards.locator('mark')).toHaveCount(0);
+    await expect(cards.getByRole('list', { name: 'Sources' })).toHaveCount(0);
+    await expect(cards.getByText(/^Limit:/)).toHaveCount(0);
     const retrieval = page.getByRole('article', { name: /^Retrieval and evaluation/ });
     await expect(retrieval.getByText('Strong', { exact: true })).toBeVisible();
     await expect(retrieval.getByText('Confirmed by a second source')).toBeVisible();
+    await expectAccessible(page);
+
+    // "Opening a competency shows its quotes, sources and limit", by keyboard: Tab from the first toggle reaches the
+    // next one, Enter opens it, Enter again closes it and focus stays on the toggle.
+    const first = page.getByRole('button', { name: 'Show the evidence for LLM systems in production' });
+    const toggle = retrieval.getByRole('button');
+    await expect(async () => {
+      await first.focus();
+      await page.keyboard.press('Tab');
+      await expect(toggle).toBeFocused({ timeout: 500 });
+      await page.keyboard.press('Enter');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true', { timeout: 500 });
+    }).toPass();
+    await expect(toggle).toHaveAccessibleName('Hide the evidence for Retrieval and evaluation');
+    expect(await css(toggle, 'outline-style')).toBe('solid');
+    await expect(retrieval.locator('mark')).toHaveText('cited evidence authored 412 of 460 commits');
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toHaveAccessibleName('Show the evidence for Retrieval and evaluation');
+    await expect(toggle).toBeFocused();
+    await expect(retrieval.locator('mark')).toHaveCount(0);
+    await page.keyboard.press('Enter');
     await expect(retrieval.locator('mark')).toHaveText('cited evidence authored 412 of 460 commits');
     await expect(retrieval.getByRole('list', { name: 'Sources' }).getByRole('listitem')).toHaveText([
       'code.credalent.example/…/llm-eval-harness (opens in a new tab)',
@@ -323,7 +361,7 @@ for (const theme of themes) {
       retrieval.getByText('Limit: Shows the tooling, not how results changed product decisions.'),
     ).toBeVisible();
 
-    const arabic = page.getByRole('article', { name: /^Arabic and bilingual NLP/ });
+    const arabic = await openCard(page, 'Arabic and bilingual NLP');
     await expect(arabic.getByText('Claim only', { exact: true })).toBeVisible();
     await expect(arabic.getByText('To check in interview')).toBeVisible();
     await expect(
@@ -337,7 +375,7 @@ for (const theme of themes) {
 
     // A mixed card, as imported data gives (AGENTS.md 1.6): the row is labelled by its strongest proven item; the
     // submitted repository and the CV claim each carry their own strength and tag, and the claim is not highlighted.
-    const product = page.getByRole('article', { name: /^LLM systems in production/ });
+    const product = await openCard(page, 'LLM systems in production');
     await expect(product.getByText('Confirmed by a second source')).toHaveCount(1);
     const submitted = product.getByRole('listitem').filter({ hasText: 'contract tests on every endpoint' });
     await expect(submitted.getByText('Medium', { exact: true })).toBeVisible();
@@ -347,7 +385,9 @@ for (const theme of themes) {
     // AIV-P1-165 §10/§11: a claim shows its stored strength, the label Compare shows, and is named a claim beside it.
     await expect(cvClaim.getByText('Supporting', { exact: true })).toBeVisible();
     await expect(cvClaim.getByText('Claim, not yet shown in work', { exact: true })).toBeVisible();
-    // Each competency states its limit once.
+    // Each competency states its limit once, with every competency that has evidence open.
+    for (const name of await cards.getByRole('button', { name: /^Show the evidence for / }).allTextContents())
+      await openCard(page, name);
     for (const card of await page.getByRole('article').all())
       expect(await card.getByText(/^Limit:/).count()).toBeLessThanOrEqual(1);
     await expect(cvClaim.locator('mark')).toHaveCount(0);
@@ -379,14 +419,70 @@ for (const theme of themes) {
 
     // AIV-P1-043's "Cited reasons link to evidence", by keyboard: the cited phrase in "Why they are ranked here" goes
     // to that item on its evidence card (the first card that cites it), where the phrase is highlighted.
+    // AIV-P1-257: its competency is collapsed again first, so the link is what opens it; focus lands on the item.
+    await product.getByRole('button', { name: 'Hide the evidence for LLM systems in production' }).click();
+    await expect(product.locator('mark')).toHaveCount(0);
     const why = page.getByRole('listitem').filter({ hasText: 'The cited work behind LLM systems in production' });
     await why.getByRole('link', { name: /authored 412 of 460 commits/ }).focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/#evidence-[0-9a-f-]{36}$/);
-    const target = page.locator(':target');
+    // By its id, not :target: the item is drawn when its competency opens, after the browser settled the fragment.
+    const target = page.locator(new URL(page.url()).hash);
     await expect(target).toBeInViewport();
+    await expect(target).toBeFocused();
     await expect(target.locator('mark')).toHaveText('cited evidence authored 412 of 460 commits');
-    await expect(page.getByRole('article', { name: /^LLM systems in production/ }).locator(':target')).toHaveCount(1);
+    await expect(
+      page.getByRole('article', { name: /^LLM systems in production/ }).locator(new URL(page.url()).hash),
+    ).toHaveCount(1);
+    // Which competencies are open lives in the page only: the address holds the item's opaque anchor and nothing
+    // else, and nothing was written to browser storage (AGENTS.md 1.2).
+    expect(new URL(page.url()).search).toMatch(/^\?job=[0-9a-f-]{36}$/);
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual(storedBefore);
+
+    // The same link again, after closing its competency by hand: closing drops the fragment (the ranking's reason
+    // line and this phrase cite the same item), so the link opens the competency and takes focus once more.
+    await product.getByRole('button', { name: 'Hide the evidence for LLM systems in production' }).click();
+    await expect(product.locator('mark')).toHaveCount(0);
+    await expect(page).toHaveURL(/\?job=[0-9a-f-]{36}$/);
+    await why.getByRole('link', { name: /authored 412 of 460 commits/ }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#evidence-[0-9a-f-]{36}$/);
+    await expect(
+      product.getByRole('button', { name: 'Hide the evidence for LLM systems in production' }),
+    ).toHaveAttribute('aria-expanded', 'true');
+    const again = page.locator(new URL(page.url()).hash);
+    await expect(again).toBeFocused();
+    await expect(again.locator('mark')).toHaveText('cited evidence authored 412 of 460 commits');
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual(storedBefore);
+  });
+
+  // AIV-P1-257 "A link to a cited item opens its competency": from the ranking row's reason line, by keyboard.
+  test(`Scenario: A link to a cited item opens its competency, from the ranking's reason line (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email: AP });
+    await openRanking(page);
+    const row = page.getByRole('table', { name: 'Ranked candidates' }).getByRole('row').filter({ hasText: 'Sara' });
+    await row.getByRole('link', { name: 'LLM systems in production' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sara Al Qahtani' })).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/\/app\/candidates\/[0-9a-f-]{36}\?job=[0-9a-f-]{36}#evidence-[0-9a-f-]{36}$/);
+    const llm = page.getByRole('article', { name: 'LLM systems in production', exact: true });
+    await expect(llm.getByRole('button', { name: 'Hide the evidence for LLM systems in production' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    const target = llm.locator(new URL(page.url()).hash);
+    await expect(target).toBeInViewport();
+    await expect(target).toBeFocused();
+    await expect(target.locator('mark')).toHaveText('cited evidence authored 412 of 460 commits');
+    // Only that competency was opened.
+    await expect(page.getByRole('article').getByRole('button', { name: /^Hide the evidence for / })).toHaveCount(1);
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+    await expectAccessible(page);
   });
 
   test(`Scenario: Unusual content is shown neutrally with its cited excerpt: Maria Santos, opened by keyboard, axe passes (${theme})`, async ({
@@ -432,7 +528,7 @@ for (const theme of themes) {
     const url = new URL(page.url());
     expect(url.pathname + url.search).toMatch(/^\/app\/candidates\/[0-9a-f-]{36}\?job=[0-9a-f-]{36}$/);
 
-    const retrieval = page.getByRole('article', { name: /^Retrieval and evaluation/ });
+    const retrieval = await openCard(page, 'Retrieval and evaluation');
     await expect(retrieval.getByRole('list', { name: 'Sources' }).getByRole('listitem')).toHaveText([
       'github.com/…/rag-notebook · from the GitHub profile in the CV (opens in a new tab)',
       'Commit history, checked 12 Nov 2026',
@@ -583,7 +679,7 @@ for (const theme of themes)
 test('Scenario: A repository linked directly keeps the plain chip: Sara Al Qahtani', async ({ page }) => {
   await signIn(page, { email: AP });
   await openSara(page);
-  const retrieval = page.getByRole('article', { name: /^Retrieval and evaluation/ });
+  const retrieval = await openCard(page, 'Retrieval and evaluation');
   await expect(retrieval.getByRole('list', { name: 'Sources' }).getByRole('listitem').first()).toHaveText(
     'code.credalent.example/…/llm-eval-harness (opens in a new tab)',
   );
@@ -623,7 +719,7 @@ test('a hiring owner granted the job reads the evidence cards, and no "Unusual c
   // The Head of Engineering is the hiring owner of Senior AI Engineer in "Demo", granted the job (seed.ts).
   await signIn(page, { email: 'head.engineering@example.com', name: 'Head of Engineering' });
   await page.goto(sara);
-  const retrieval = page.getByRole('article', { name: /^Retrieval and evaluation/ });
+  const retrieval = await openCard(page, 'Retrieval and evaluation');
   await expect(retrieval.locator('mark')).toHaveText('cited evidence authored 412 of 460 commits');
   await expect(
     retrieval.getByText('Limit: Shows the tooling, not how results changed product decisions.'),
@@ -668,4 +764,7 @@ test('a hiring owner not granted the job gets the 403 page, not the profile', as
   await page.goto(sara);
   await expect(page.getByText('You do not have access to this. Ask your workspace admin.')).toBeVisible();
   await expect(page.getByText('Sara Al Qahtani')).toHaveCount(0);
+  // AIV-P1-257 "Readers outside the job see nothing": no competency and no needed-level row.
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await expect(page.getByText(/job needs|Not inspected yet|Show the evidence for/)).toHaveCount(0);
 });
