@@ -12,7 +12,7 @@ describe('parseCvAnswerCounts', () => {
   it('counts each list, roles with dates among the roles, and nothing that is not a list', () => {
     const answer = {
       workHistory: [
-        { role: 'QA Engineer', dates: 'Jan 2018 – Feb 2022' },
+        { role: 'QA Engineer', dates: { text: 'Jan 2018 – Feb 2022' } },
         { role: 'Tester', dates: null },
       ],
       skills: [{ skill: 'Playwright' }, { skill: 'k6' }, { skill: 'Postman' }],
@@ -27,7 +27,13 @@ describe('parseCvAnswerCounts', () => {
     const cv = 'Maria Santos\nSkills: Playwright, k6\nQA Engineer\nJan 2018 – Feb 2022';
     const completion = JSON.stringify({
       contact: { emails: [], phones: [] },
-      workHistory: [{ role: 'QA Engineer', dates: 'Jan 2018 – Feb 2022', citations: cite('QA Engineer') }],
+      workHistory: [
+        {
+          role: 'QA Engineer',
+          dates: { text: 'Jan 2018 – Feb 2022', citations: cite('Jan 2018 – Feb 2022') },
+          citations: cite('QA Engineer'),
+        },
+      ],
       skills: [
         { skill: 'Playwright', citations: cite('Playwright') },
         { skill: 'Selenium', citations: cite('Selenium') }, // not in the CV: dropped by the check

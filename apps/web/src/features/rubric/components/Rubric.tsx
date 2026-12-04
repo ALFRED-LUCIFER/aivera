@@ -1,6 +1,8 @@
 'use client';
 // Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
 // plain words, "N of 100"), not the artboard's terms.
+// Deviation (AIV-P1-190): a competency with code anchors shows "What each level looks like in code" under its evidence;
+// the Rubric artboard draws no level text, and the ticket asks for the anchors where the competency is read.
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Button, Card, DataTable, Label, StatusBadge, StrengthMeter, Textarea } from '@credalent/ui';
@@ -39,7 +41,14 @@ export function Rubric({ state, editor, hiringOwner = null, aside }: Props) {
   const rubric = state.status === 'ready' ? state.rubric : null;
   const editing = editor?.editing ? editor : null;
   const shown = editing?.competencies ?? rubric?.shown?.competencies ?? [];
-  const rows: Row[] = shown.map((c, index) => ({ ...c, id: String(index), index, editor: editing }));
+  const anchors = (!editing && rubric?.shown && rubric.codeAnchors[rubric.shown.version]) || {};
+  const rows: Row[] = shown.map((c, index) => ({
+    ...c,
+    id: String(index),
+    index,
+    editor: editing,
+    anchors: anchors[c.name] ?? null,
+  }));
   const total = editing?.total ?? weightsTotal(rows);
   const columns = cells.map((column) => ({ ...column, header: t(`columns.${column.id}`) }));
   const message = editor && editor.status !== 'idle' && (

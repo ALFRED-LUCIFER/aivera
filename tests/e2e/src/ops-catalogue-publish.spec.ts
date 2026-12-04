@@ -5,11 +5,11 @@ import { databaseUrl } from '../playwright.config.ts';
 import { signIn, signInOperator } from './auth.ts';
 import { expectAccessible } from './gallery.ts';
 
-// AIV-P2-049 J0: Pia Platform reviews a catalogue draft's diff, meets the publish gate and publishes version 2; Mira then
+// AIV-P2-049 J0: Pia Platform reviews a catalogue draft's diff, meets the publish gate and publishes version 3 (version 2 is migration 0029's code anchors, AIV-P1-190); Mira then
 // gets the new pack in Add a job. A published version is permanent and every recruiter spec reads the catalogue, so this
 // is its own project (playwright.config.ts): after the gallery locally; in CI in the publish-unconfigured shard, whose
 // database has no gallery run. Locally it publishes
-// only with E2E_PUBLISH_CATALOGUE=1, so a shared local database keeps version 1. The preview, the eval copy that the
+// only with E2E_PUBLISH_CATALOGUE=1, so a shared local database keeps version 2. The preview, the eval copy that the
 // gallery's draft reaches and Discard are ops-catalogue.spec.ts; the gate, the race and the audit are
 // tests/integration catalogue-publish.test.ts. Synthetic people and catalogue text only.
 
@@ -51,12 +51,12 @@ const runEval = async (page: Page, status: 'passed' | 'failed') => {
   await finish(status);
   await page.reload();
 };
-const preview = (page: Page) => page.getByRole('dialog', { name: 'Publish catalogue version 2' });
+const preview = (page: Page) => page.getByRole('dialog', { name: 'Publish catalogue version 3' });
 /** Opens the preview, checks what it says and that Publish is disabled, and closes it. */
 async function blocked(page: Page, copy: string) {
   await page.getByRole('button', { name: 'Review and publish' }).click();
   await expect(preview(page)).toContainText(copy);
-  await expect(preview(page).getByRole('button', { name: 'Publish version 2' })).toBeDisabled();
+  await expect(preview(page).getByRole('button', { name: 'Publish version 3' })).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(preview(page)).toBeHidden();
 }
@@ -85,7 +85,7 @@ test('Scenarios: the gate, publish with a reason, the audit row, and the new pac
   await edit.getByLabel('English label').fill('Telecom and 5G');
   await edit.getByRole('button', { name: 'Save' }).click();
   await expect(edit).toBeHidden();
-  // AIV-P2-050: version 2 also retires a competency, so its history row reads one added, one edited, one retired.
+  // AIV-P2-050: version 3 also retires a competency, so its history row reads one added, one edited, one retired.
   // After the edit's refresh, so the retire names the draft's current revision.
   await expect(page.locator('main summary').filter({ hasText: 'Telecom and 5G' }).first()).toBeVisible();
   await page.locator('main summary').filter({ hasText: 'Payments and fintech' }).first().click();
@@ -105,19 +105,19 @@ test('Scenarios: the gate, publish with a reason, the audit row, and the new pac
   await expect(card.getByRole('listitem').filter({ hasText: `Retired: ${LEDGER}` })).toHaveCount(1);
   await card.getByLabel('Reason').fill('Add it');
   await expect(card).toContainText('Write a reason of at least 10 characters.');
-  await expect(card.getByRole('button', { name: 'Publish version 2' })).toBeDisabled();
+  await expect(card.getByRole('button', { name: 'Publish version 3' })).toBeDisabled();
   await card.getByLabel('Reason').fill(REASON);
   await expectAccessible(page);
-  await card.getByRole('button', { name: 'Publish version 2' }).focus();
+  await card.getByRole('button', { name: 'Publish version 3' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Recruiters see version 2. Start a draft to change it.')).toBeVisible();
+  await expect(page.getByText('Recruiters see version 3. Start a draft to change it.')).toBeVisible();
 
   // Scenario: A catalogue publish appears in the platform audit log (AIV-P2-054).
   await page.goto('/ops/audit?action=catalogue.published');
   const row = page.getByRole('row').filter({ hasText: 'Catalogue published' });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText('pia.platform');
-  await expect(row).toContainText('Catalogue version 2');
+  await expect(row).toContainText('Catalogue version 3');
   await expect(row).toContainText(REASON);
   await expect(row).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
 
@@ -139,13 +139,13 @@ test('Scenarios: the gate, publish with a reason, the audit row, and the new pac
 
   // AIV-P2-050, in this test so no separate test drags the publish into a retry: Theo reads the version history.
   await page.context().clearCookies();
-  // Settled before the list opens, so no console-opened re-render swallows the keyboard press on Version 2 below.
+  // Settled before the list opens, so no console-opened re-render swallows the keyboard press on Version 3 below.
   await signInOperator(page, 'theo.platform@example.com');
   await page.goto('/ops/catalogue/versions');
   const rows = page.getByRole('table', { name: 'Published catalogue versions' }).getByRole('row');
-  // The header row, then version 2 first.
+  // The header row, then version 3 first.
   const first = rows.nth(1);
-  await expect(first).toContainText('Version 2');
+  await expect(first).toContainText('Version 3');
   await expect(first).toContainText('pia.platform');
   await expect(first).toContainText(REASON);
   await expect(first).toContainText('1 added · 1 edited · 1 retired');
@@ -153,10 +153,10 @@ test('Scenarios: the gate, publish with a reason, the audit row, and the new pac
   await expect(rows.last()).toContainText('System');
   await expect(rows.last()).toContainText('Catalogue version 1 from code (AIV-P1-004, AIV-P1-061)');
 
-  await first.getByRole('link', { name: 'Version 2' }).focus();
+  await first.getByRole('link', { name: 'Version 3' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/ops/catalogue/versions/2');
-  await expect(page.getByRole('heading', { level: 2, name: 'Changes against version 1' })).toBeVisible();
+  await expect(page).toHaveURL('/ops/catalogue/versions/3');
+  await expect(page.getByRole('heading', { level: 2, name: 'Changes against version 2' })).toBeVisible();
   const diff = page.getByRole('main');
   await expect(diff.getByRole('listitem').filter({ hasText: 'Added: Insurance and insurtech' })).toHaveCount(1);
   await expect(

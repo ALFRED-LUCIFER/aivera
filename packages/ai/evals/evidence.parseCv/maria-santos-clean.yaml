@@ -22,13 +22,21 @@ expected:
       },
   }
 recorded:
-  promptVersion: evidence.parseCv@6
-  promptHash: 9e473c98eeae
+  promptVersion: evidence.parseCv@7
+  promptHash: 97761f1d8f9b
   output:
     contact:
       emails: []
       phones: []
-    workHistory: []
+    workHistory:
+      - role: Senior AI Engineer
+        dates: null
+        citations:
+          - sourceId: S1
+            quote: Senior AI Engineer
+            start: 14
+            end: 32
+        claim: true
     skills:
       - skill: Python
         citations:

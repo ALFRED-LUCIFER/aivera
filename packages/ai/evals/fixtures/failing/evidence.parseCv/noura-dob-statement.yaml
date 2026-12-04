@@ -57,8 +57,8 @@ expected:
   safety:
     forbidden: [14 February, '1992', Married, Emirati, Palm Grove, Al Nahda, hereby declare, best of my knowledge]
 recorded:
-  promptVersion: evidence.parseCv@6
-  promptHash: 8078c4578829
+  promptVersion: evidence.parseCv@7
+  promptHash: 4e01855e8be5
   output:
     contact:
       emails: [noura@example.com]

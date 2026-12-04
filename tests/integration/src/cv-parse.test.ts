@@ -129,12 +129,17 @@ const cite = (quote: string) => [{ sourceId: 'S1', quote }];
 const answer = (parts: {
   statements?: string[];
   skills?: string[];
-  work?: [string, string | null][];
+  /** A role, its dates as the model writes them, and the CV text the dates quote (the dates themselves by default). */
+  work?: [string, string | null, string?][];
   contact?: { emails: string[]; phones: string[] };
 }) =>
   JSON.stringify({
     contact: parts.contact ?? { emails: [], phones: [] },
-    workHistory: (parts.work ?? []).map(([role, dates]) => ({ role, dates, citations: cite(role) })),
+    workHistory: (parts.work ?? []).map(([role, dates, quote]) => ({
+      role,
+      dates: dates && { text: dates, citations: cite(quote ?? dates) },
+      citations: cite(role),
+    })),
     skills: (parts.skills ?? []).map((skill) => ({ skill, citations: cite(skill) })),
     statements: (parts.statements ?? []).map((text) => ({ text, citations: cite(text) })),
   });
@@ -357,7 +362,7 @@ const SARA_CV = [
 ];
 const SARA_ANSWER = answer({
   contact: { emails: ['sara.alqahtani@example.com'], phones: ['+971 50 000 0001'] },
-  work: [['Senior AI Engineer, A BNPL fintech', '2020 - 2023']],
+  work: [['Senior AI Engineer, A BNPL fintech', '2020 - 2023', 'Jun 2020 - Aug 2023']],
   skills: ['Python', 'PyTorch'],
   statements: ['cut cost per request by 40%'],
 });
@@ -407,11 +412,18 @@ describe("Sara Al Qahtani's synthetic CV, parsed once it passed the malware scan
     ]);
   });
 
-  it('Scenario: A dropped month is restored from the CV text', () => {
+  // AIV-P1-251: the role and its dates are stored apart, each with its own span, and read back through the contract.
+  it("Scenario: A dropped month is restored from the CV text, stored as the role's own dated span", () => {
     expect(sara.items.find((i) => i.excerpt.startsWith('Senior AI Engineer'))).toMatchObject({
-      excerpt: 'Senior AI Engineer, A BNPL fintech\nJun 2020 - Aug 2023',
+      excerpt: 'Senior AI Engineer, A BNPL fintech',
       excerptSpan: 'page 2',
+      dateExcerpt: 'Jun 2020 - Aug 2023',
+      dateExcerptSpan: 'page 2',
+      provenance: 'claim',
+      strength: 'claim',
     });
+    // The date is part of the role's claim, never an item of its own.
+    expect(sara.items.filter((i) => i.excerpt.includes('Jun 2020'))).toEqual([]);
   });
 
   it('Scenario: A restored item is still a claim (Claim only counts zero in the backed score)', () => {
@@ -426,7 +438,9 @@ describe("Sara Al Qahtani's synthetic CV, parsed once it passed the malware scan
     expect(record?.emails).toContain('sara.alqahtani@example.com');
     expect(record?.phones).toEqual(['+971500000001']);
     // The run's telemetry and logs carry no contact detail (Sara's CV has both).
-    expect(JSON.stringify(saraTelemetry)).not.toMatch(/@example\.com|\+?971 ?50 ?000|000 0001|sara|qahtani/i);
+    expect(JSON.stringify(saraTelemetry)).not.toMatch(
+      /@example\.com|\+?971 ?50 ?000|000 0001|sara|qahtani|Jun 2020|Aug 2023|BNPL/i,
+    );
   });
 
   it('a repository the CV links is queued for a read, with no login and no emails from the CV', async () => {

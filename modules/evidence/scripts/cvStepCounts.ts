@@ -132,9 +132,8 @@ export async function countCv(file: CvFile, { analyze, provider }: CountPorts): 
   row.steps[3] = {
     skills: claims.filter(isSkillMention).length,
     roles: roles.length,
-    // shortcut: a stored role's date is read as a year in its excerpt (the date is joined to the role's excerpt); read
-    // the item's own date field once roles store their date apart (AIV-P1-251).
-    dated: roles.filter((r) => /\b(?:19|20)\d{2}\b/.test(r.excerpt)).length,
+    // A role's dates are their own field (AIV-P1-251), or on the role's own line, in its excerpt.
+    dated: roles.filter((r) => r.dateExcerpt || /\b(?:19|20)\d{2}\b/.test(r.excerpt)).length,
     statements: claims.filter((c) => c.limit === CV_LIMIT).length,
   };
   return { ...row, tokens: spent };

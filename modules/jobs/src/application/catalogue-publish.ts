@@ -5,6 +5,7 @@ import {
   type DiscardDraftInput,
   type PublishDraftInput,
 } from '../domain/catalogue-draft.ts';
+import { validCodeAnchors } from '../domain/catalogue.ts';
 import { catalogueDiff, diffCounts } from '../domain/catalogue-diff.ts';
 import { draftEvalState, evalAllowsPublish, isRunning } from '../domain/catalogue-eval.ts';
 import { contentHash } from '../domain/catalogue-hash.ts';
@@ -37,6 +38,8 @@ export function cataloguePublish({ inTransaction, now }: CataloguePublishPorts) 
       const input = publishDraftSchema.parse(raw);
       return inTransaction(async (store) => {
         const { draft, published, version } = await begin(store, input);
+        // Nothing in the console edits code anchors, so a malformed set can come only from outside it (AIV-P1-190).
+        if (!validCodeAnchors(draft.jobTypes)) throw new CatalogueError('code_anchors');
         const at = now();
         // Never the client's word: the state is read here, on the locked draft's content.
         if (!evalAllowsPublish(draftEvalState(contentHash(draft), await store.latestRun(version), at)))

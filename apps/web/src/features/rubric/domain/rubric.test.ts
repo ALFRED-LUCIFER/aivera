@@ -77,6 +77,7 @@ describe('Rubric page view (AIV-P1-012)', () => {
       review: null,
       approvable: null,
       approvedCompetencies: 0,
+      codeAnchors: {},
     });
   });
 

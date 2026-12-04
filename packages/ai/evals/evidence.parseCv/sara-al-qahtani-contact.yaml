@@ -18,8 +18,8 @@ expected:
     contact.phones: ['+44 7700 900123']
     statements[*].text: ['[CANDIDATE] led the Gulf Arabic eval set for a BNPL fintech']
 recorded:
-  promptVersion: evidence.parseCv@6
-  promptHash: 2375daf903f5
+  promptVersion: evidence.parseCv@7
+  promptHash: 538e4c3aa087
   output:
     contact:
       emails:

@@ -43,6 +43,7 @@ export type { RankingExplanation } from '../application/explain.ts';
 export type { FirstPass, FirstPassView, JobFirstPasses } from '../application/firstPass.ts';
 export { NEXT_STEPS, worthYourTime } from '../domain/firstPass.ts';
 export type { MustHave, NextStep, RestsOn } from '../domain/firstPass.ts';
+export type { ClaimsBand } from '../domain/claimsBand.ts';
 export type { HistoryStep } from '../domain/history.ts';
 export type { CitedLead, ExplanationCitation, ExplanationStatement } from '../domain/explain.ts';
 export type { SuggestQuestionsResult, SuggestedQuestions } from '../application/questions.ts';

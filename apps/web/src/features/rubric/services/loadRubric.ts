@@ -17,14 +17,30 @@ export async function loadRubric(jobId: string): Promise<{
 } | null> {
   // The layout runs alongside this page, so a malformed id must not reach the database from here either.
   if (!z.uuid().safeParse(jobId).success) return null;
-  const result = await inActiveWorkspace(async (ctx) => ({
-    versions: await getJobs().listRubricVersions(ctx, jobId),
-    // Who sees edit mode; saving checks rubric.edit again in the jobs module.
-    canEdit: ctx.role === 'admin' || ctx.role === 'recruiter',
-    job: await getJobs().getJob(ctx, jobId),
-    role: ctx.role,
-    userId: ctx.userId,
-  }));
+  const result = await inActiveWorkspace(async (ctx) => {
+    const versions = await getJobs().listRubricVersions(ctx, jobId);
+    // Only a superseded version is never shown, so its anchors are not read.
+    // shortcut: one read per shown version (at most the approved and the open one); batch it if that grows.
+    const codeAnchors = Object.fromEntries(
+      await Promise.all(
+        (versions ?? [])
+          .filter((v) => v.status !== 'superseded')
+          .map(async (v) => [
+            v.version,
+            Object.fromEntries((await getJobs().codeAnchorsFor(ctx, v.id)).map(({ name, anchors }) => [name, anchors])),
+          ]),
+      ),
+    );
+    return {
+      versions,
+      codeAnchors,
+      // Who sees edit mode; saving checks rubric.edit again in the jobs module.
+      canEdit: ctx.role === 'admin' || ctx.role === 'recruiter',
+      job: await getJobs().getJob(ctx, jobId),
+      role: ctx.role,
+      userId: ctx.userId,
+    };
+  });
   const versions = result?.value.versions;
   const job = result?.value.job;
   if (!result || !versions || !job) return null;
@@ -37,6 +53,6 @@ export async function loadRubric(jobId: string): Promise<{
       }),
     ),
   );
-  const { canEdit, role, userId } = result.value;
-  return { rubric: rubricView(versions, names), canEdit, approver: approvesAs(role, userId, job) };
+  const { canEdit, role, userId, codeAnchors } = result.value;
+  return { rubric: rubricView(versions, names, codeAnchors), canEdit, approver: approvesAs(role, userId, job) };
 }

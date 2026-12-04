@@ -784,7 +784,7 @@ describe('Scenario: Seeding a fresh database', () => {
           name: 'Idempotent payment APIs and retries',
           origin: 'domain_pack',
           pack_key: 'payments_fintech',
-          pack_version: 1,
+          pack_version: 2,
         }),
       );
     });
@@ -815,7 +815,7 @@ describe('Scenario: Seeding a fresh database', () => {
       const rows = await competenciesOf(title);
       const packed = rows.filter((c) => c.origin === 'domain_pack');
       expect(packed.length).toBeGreaterThan(1);
-      expect(packed.every((c) => c.pack_key === pack && c.pack_version === 1)).toBe(true);
+      expect(packed.every((c) => c.pack_key === pack && c.pack_version === 2)).toBe(true);
       expect(packed.map((c) => c.name)).toContain(hint);
     });
 

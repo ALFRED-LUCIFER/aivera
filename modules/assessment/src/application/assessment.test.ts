@@ -138,6 +138,64 @@ describe('The ranking of a job', () => {
       [2, 'maria', 55, 70],
       [3, 'sara', 55, 70],
     ]);
+    expect(rows.map((r) => r.band)).toEqual([null, null, null]);
+  });
+});
+
+const wide = (candidateId: string, backed: number, upper: number, november: number) => ({
+  ...result(candidateId, 'rubric-v2', backed, upper, november),
+  competencyCount: 8,
+});
+
+const order = (rows: ReturnType<typeof rank>) =>
+  rows.map((r) => [r.rank, r.candidateId, r.band && `${r.band.from}–${r.band.to}`]);
+
+describe('Claims-only candidates rank in tied bands of the "up to" score (AIV-P1-244)', () => {
+  /** On an 8-competency rubric: bands of 10. */
+
+  it('lists a band in application order, not by bound, after every backed candidate', () => {
+    const rows = rank(
+      [
+        wide('paolo', 0, 0, 1),
+        wide('lukas', 0, 12, 2),
+        wide('kristine', 0, 47, 3),
+        wide('noura', 0, 41, 4),
+        wide('imran', 0, 49, 5),
+        wide('hessa', 72, 85, 6),
+        wide('maria', 31, 69, 7),
+        wide('hala', 31, 75, 8),
+      ],
+      'rubric-v2',
+    );
+    expect(order(rows)).toEqual([
+      [1, 'hessa', null],
+      [2, 'hala', null],
+      [3, 'maria', null],
+      [4, 'kristine', '40–49'],
+      [5, 'noura', '40–49'],
+      [6, 'imran', '40–49'],
+      [7, 'lukas', '10–19'],
+      [8, 'paolo', '0–9'],
+    ]);
+    expect(rows[3]?.band?.width).toBe(10);
+  });
+
+  // SAFETY: mutation check: filtered out rows with a backed score of 0 in rank -> this test failed (2 rows, not 4)
+  it('ranks every candidate with a result, band rows included', () => {
+    const rows = rank(
+      [wide('a', 0, 0, 1), wide('b', 0, 90, 2), wide('c', 10, 20, 3), wide('d', 0, 30, 4)],
+      'rubric-v2',
+    );
+    expect(rows.map((r) => r.candidateId).toSorted()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  // SAFETY: mutation check: dropped `b.backedScore - a.backedScore` from rank's sort -> this test failed (imran first)
+  it('never ranks a claims-only candidate up to 95 above one with 1 backed (AGENTS.md 1.6)', () => {
+    const rows = rank([wide('imran', 0, 95, 1), wide('sara', 1, 2, 2)], 'rubric-v2');
+    expect(order(rows)).toEqual([
+      [1, 'sara', null],
+      [2, 'imran', '90–100'],
+    ]);
   });
 });
 
