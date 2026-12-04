@@ -219,12 +219,15 @@ for (const theme of themes)
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const before = await resolvedEntries();
     const resolve = note(page).getByRole('button', { name: 'Resolve' });
-    await note(page).getByRole('link').focus();
-    await page.keyboard.press('Tab');
-    await expect(resolve).toBeFocused();
-    await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Resolve: also submitted by another applicant' });
-    await expect(dialog).toBeVisible();
+    // Retried until React has hydrated: before that, Enter on the button does nothing.
+    await expect(async () => {
+      await note(page).getByRole('link').focus();
+      await page.keyboard.press('Tab');
+      await expect(resolve).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(dialog).toBeVisible({ timeout: 1000 });
+    }).toPass();
     await expect(dialog.getByRole('radio')).toHaveCount(3);
     await expectAccessible(page);
     // Focus starts on the first reason; nothing is picked until a key picks it.

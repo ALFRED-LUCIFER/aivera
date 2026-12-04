@@ -5,7 +5,7 @@ import { useTranslations } from '@credalent/i18n/react';
 import { Button, Dialog, RadioGroup } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
-import type { RefObject } from 'react';
+import type { MouseEvent } from 'react';
 import { RESOLUTIONS, type DuplicateNote, type DuplicateView } from '../domain/duplicates.ts';
 import { icon } from './icon.tsx';
 
@@ -25,17 +25,13 @@ const copyIcon = icon(
 // A status travels with an icon and its words (DESIGN.md).
 const checkIcon = icon(<path d="m5 12 5 5 9-10" />);
 
-/** The button that last opened the dialog, so focus goes back to it on close: the dialog has no trigger of its own. */
-type Opener = RefObject<HTMLElement | null>;
-
 export function DuplicateNotes({
   notes,
-  view,
-  opener,
+  onResolve,
 }: {
   notes: DuplicateNote[];
-  view: DuplicateView | undefined;
-  opener: Opener;
+  /** "Resolve" on a note; absent, the notes offer no action. */
+  onResolve: ((flagId: string, event: MouseEvent<HTMLElement>) => void) | undefined;
 }) {
   const t = useTranslations('evidence.duplicate');
   const unnamed = useTranslations('ranking')('unnamed');
@@ -70,15 +66,8 @@ export function DuplicateNotes({
                 {t('resolved', { reason: t(`resolution.${note.resolution}`) })}
               </span>
             )}
-            {view && (
-              <Button
-                size="compact"
-                aria-haspopup="dialog"
-                onClick={(event) => {
-                  opener.current = event.currentTarget;
-                  view.onOpenChange(note.flagId, true);
-                }}
-              >
+            {onResolve && (
+              <Button size="compact" aria-haspopup="dialog" onClick={(event) => onResolve(note.flagId, event)}>
                 {t('resolve')}
               </Button>
             )}
@@ -89,19 +78,24 @@ export function DuplicateNotes({
   );
 }
 
-/** The one "Resolve" dialog of a view, for the flag `view.flagId` names. */
-export function ResolveDialog({ view, opener }: { view: DuplicateView; opener: Opener }) {
+/**
+ * The one "Resolve" dialog of a view, for the flag `view.flagId` names. It has no trigger of its own, so the owner
+ * returns focus to the button that opened it in `onCloseAutoFocus`.
+ */
+export function ResolveDialog({
+  view,
+  onCloseAutoFocus,
+}: {
+  view: DuplicateView;
+  onCloseAutoFocus: (event: Event) => void;
+}) {
   const t = useTranslations('evidence.duplicate');
   const { flagId } = view;
   return (
     <Dialog
       open={flagId !== null}
       onOpenChange={(next) => flagId && view.onOpenChange(flagId, next)}
-      onCloseAutoFocus={(event) => {
-        if (!opener.current?.isConnected) return;
-        event.preventDefault();
-        opener.current.focus();
-      }}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={t('dialog.title')}
       description={t('dialog.description')}
       closeLabel={t('dialog.close')}

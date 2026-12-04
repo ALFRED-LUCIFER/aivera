@@ -2,7 +2,7 @@
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Card, EvidenceHighlight } from '@credalent/ui';
-import { useRef } from 'react';
+import { useRef, type MouseEvent } from 'react';
 import type { DuplicateView } from '../domain/duplicates.ts';
 import type { EvidenceCard, SourceChip, SourceNoteView } from '../domain/evidenceCards.ts';
 import { competencyAnchor, evidenceAnchor } from '../domain/profile.ts';
@@ -96,7 +96,19 @@ export function EvidenceCards({
   resolve?: DuplicateView | undefined;
 }) {
   const t = useTranslations();
+  // The dialog has no trigger, so focus goes back by hand to the "Resolve" button that opened it.
   const opener = useRef<HTMLElement | null>(null);
+  const onResolve =
+    resolve &&
+    ((flagId: string, event: MouseEvent<HTMLElement>) => {
+      opener.current = event.currentTarget;
+      resolve.onOpenChange(flagId, true);
+    });
+  const returnFocus = (event: Event) => {
+    if (!opener.current?.isConnected) return;
+    event.preventDefault();
+    opener.current.focus();
+  };
   // An item backing two competencies is drawn on both rows; only the first carries the id a cited phrase scrolls to.
   const anchored = new Map(cards.toReversed().flatMap((card) => card.items.map((i) => [i.id, card.competencyId])));
   return (
@@ -170,7 +182,7 @@ export function EvidenceCards({
                 ))}
               </ul>
             )}
-            {card.duplicates && <DuplicateNotes notes={card.duplicates} view={resolve} opener={opener} />}
+            {card.duplicates && <DuplicateNotes notes={card.duplicates} onResolve={onResolve} />}
             <LimitLine card={card} />
           </article>
         ))}
@@ -200,7 +212,7 @@ export function EvidenceCards({
           </ul>
         )}
         {/* One dialog for the view: a flag on two cards opens it once (AIV-P1-133). */}
-        {resolve && <ResolveDialog view={resolve} opener={opener} />}
+        {resolve && <ResolveDialog view={resolve} onCloseAutoFocus={returnFocus} />}
       </section>
     </Card>
   );
