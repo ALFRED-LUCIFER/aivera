@@ -166,6 +166,9 @@ export const taskThresholds: Record<
     judge: 1,
     meaning: ['competencies[*].name'],
     suggestions: 'suggestions[*]',
+    // AIV-P1-180: a text that states no work must draft and suggest nothing; inside the pooled 90% a single suggestion
+    // from a mission statement passed silently, so each such case must pass on its own.
+    groups: { 'nothing-drafted': { label: 'Nothing drafted from text stating no work', min: 1 } },
   },
   // `industry` is a statement only when it names a domain (it then carries citations); `none` cites nothing.
   // AIV-P1-066: pack and near-miss cases (domain), descriptions with no industry (none) and fairness cases. A group
