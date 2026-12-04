@@ -156,7 +156,7 @@ function setup(
   } = {},
 ) {
   const cache = new Map<string, unknown>();
-  const calls = { model: 0 };
+  const calls = { model: 0, sources: [] as { id: string; text: string }[][] };
   const store: ExplanationStore = {
     get: async (_w, resultId, version) => (cache.get(`${resultId} ${version}`) as never) ?? null,
     put: async (row) => void cache.set(`${row.resultId} ${row.promptVersion}`, row.statements),
@@ -167,7 +167,13 @@ function setup(
     ...(refused && { fixtures: [{ when: 'S1', status: 400, body: REFUSAL }] }),
   });
   const real = createAiClient({ provider, budget: memoryTokenBudget(), sleep: async () => {} });
-  const ai: ExplainPorts['ai'] = { generateStructured: (input) => (calls.model++, real.generateStructured(input)) };
+  const ai: ExplainPorts['ai'] = {
+    generateStructured: (input) => (
+      calls.model++,
+      calls.sources.push([...input.sources]),
+      real.generateStructured(input)
+    ),
+  };
   const state = { latest };
   const useCases = explainUseCases({
     storeFor: () => ({ latest: async () => state.latest }) as never,
@@ -223,6 +229,18 @@ describe('one competency whose name holds "and"', () => {
     const oneClaim = EVIDENCE.filter((e) => e.id !== 'e6');
     const facts = factsOf(snapshot('r1', oneClaim), new Map(NAMES.map(([id, name]) => [id, name])), oneClaim);
     expect(facts.values['claimNames']).toBe('Cost and reliability');
+  });
+
+  // AIV-P1-146: the facts source the model reads, for a single checked competency holding "and".
+  it('names a single checked "Retrieval and evaluation" as written in the facts handed to the model', async () => {
+    const checkedOnly = EVIDENCE.filter((e) => e.id === 'e1');
+    const { useCases, calls } = setup(GOOD, { evidence: checkedOnly });
+    await useCases.explainRanking(ctx, 'sara', JOB);
+    const facts = calls.sources[0]?.find((s) => s.id === 'facts')?.text;
+    expect(facts).toBe(
+      'Independently checked work backs the heaviest competency: Retrieval and evaluation, {checkedWeight} of the weight.',
+    );
+    expect(JSON.stringify(calls.sources)).not.toMatch(/Sara|Qahtani|@example\.com/);
   });
 });
 

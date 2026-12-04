@@ -140,9 +140,7 @@ describe('the summary box', () => {
   it('a summary the content filter refused says why and what to do, and can be pasted again (AIV-P1-136)', () => {
     show(panelOf('refused', []));
     expect(
-      screen.getByText(
-        'The summary could not be analysed because it contains instructions aimed at the AI. Paste it again without them, or rate the scorecard by hand.',
-      ),
+      screen.getByText('The summary could not be analysed: the AI declined to read it. Rate on the scorecard instead.'),
     ).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Summary or transcript of the interview' })).toBeTruthy();
   });

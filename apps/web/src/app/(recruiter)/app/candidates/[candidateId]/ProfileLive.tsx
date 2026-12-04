@@ -15,6 +15,7 @@ import { IN_PROGRESS } from '@/features/evidence-profile/domain/cvStatus.ts';
 import { EvidenceRequestPreview } from '@/features/evidence-requests/components/EvidenceRequestPreview.tsx';
 import { useEvidenceRequestController } from '@/features/evidence-requests/hooks/useEvidenceRequestController.ts';
 import type { ProfileData } from '@/features/evidence-profile/domain/profile.ts';
+import { useDuplicateController } from '@/features/evidence-profile/hooks/useDuplicateController.ts';
 import { useHashTarget } from '@/features/evidence-profile/hooks/useHashTarget.ts';
 import { useNameController } from '@/features/evidence-profile/hooks/useNameController.ts';
 import { scorecardHref } from '@/features/interviews/domain/interviews.ts';
@@ -83,6 +84,7 @@ export function ProfileLive({
   const start = useStartController();
   const feedback = useFeedbackController();
   const rename = useNameController({ candidateId, jobId }, profile.name ?? '');
+  const resolve = useDuplicateController();
   const request = useEvidenceRequestController({
     jobId,
     jobTitle: profile.jobTitle,
@@ -101,6 +103,7 @@ export function ProfileLive({
       feedback={profile.canRateAi ? feedback : undefined}
       retry={retry}
       rename={profile.canRename ? rename : undefined}
+      resolve={resolve}
       actions={{
         primary: next.primary && row ? { kind: next.primary, onOpen: () => open([row.id]) } : null,
         interview:

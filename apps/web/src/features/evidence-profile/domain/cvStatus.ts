@@ -13,6 +13,7 @@ export type CvState =
   | 'failed'
   | 'assessing'
   | 'couldNotAssess'
+  | 'notAssessedRefused'
   | 'noCv'
   | 'afterApproval';
 
@@ -56,24 +57,28 @@ export const LIVE_REFRESH_LIMIT_MS = 15 * 60_000;
 
 /**
  * The state of a candidate not yet scored on the job's approved rubric. A failed mapping wins: the CV was read, so
- * its parse status no longer explains anything. `mayRetry` is the server's answer (admins and recruiters).
+ * its parse status no longer explains anything. A mapping the content filter refused offers no retry (AIV-P1-167): it
+ * would be refused again, and the server refuses it too. `mayRetry` is the server's answer (admins and recruiters).
  */
 export function cvView(
   { candidateId, cv, mappingFailed }: CvStatusView,
   job: { jobId: string; rubricApproved: boolean },
   mayRetry: boolean,
 ): CvView {
-  const state: CvState = mappingFailed
-    ? 'couldNotAssess'
-    : !cv
-      ? 'noCv'
-      : cv.status === 'pending'
-        ? 'reading'
-        : cv.status === 'parsed'
-          ? job.rubricApproved
-            ? 'assessing'
-            : 'afterApproval'
-          : cv.status;
+  const state: CvState =
+    mappingFailed === 'refused'
+      ? 'notAssessedRefused'
+      : mappingFailed
+        ? 'couldNotAssess'
+        : !cv
+          ? 'noCv'
+          : cv.status === 'pending'
+            ? 'reading'
+            : cv.status === 'parsed'
+              ? job.rubricApproved
+                ? 'assessing'
+                : 'afterApproval'
+              : cv.status;
   const retry: RetryTarget | null = !mayRetry
     ? null
     : state === 'failed' && cv
