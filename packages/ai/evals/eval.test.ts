@@ -105,6 +105,15 @@ const failingMapping = (id: string): GoldenCase => {
 const withOutput = (c: GoldenCase, output: unknown): GoldenCase => ({ ...c, recorded: { ...c.recorded, output } });
 /** n copies of a case, each with its own id. */
 const copies = (c: GoldenCase, n: number) => Array.from({ length: n }, (_, i) => ({ ...c, id: `${c.id}-${i}` }));
+/** A drafted row for "not-a-job-description", citing its mission statement (AIV-P1-180). */
+const fromMission = (name: string) => ({
+  name,
+  evidenceExpected: `Work showing ${name.toLowerCase()}.`,
+  weight: 50,
+  level: 3,
+  type: 'desirable' as const,
+  citations: [{ sourceId: 'S1', quote: 'Our mission is a sustainable future.' }],
+});
 
 // The level of each competency citing a skill's line, by skill (AIV-P1-152).
 const skillLevels = (id: string) =>
@@ -277,6 +286,40 @@ describe('the golden set', () => {
         // Employers are described generically or come from the cast (personas.md), never a registered company name.
         expect(text, `${task}/${c.id}`).not.toMatch(/\b(?:LLC|Ltd|Inc|PJSC|FZE|FZCO|Pvt|PLC|GmbH)\b/);
       }
+  });
+
+  // AIV-P1-180: a recorded answer for "not-a-job-description" holding anything fails the case and the task, whatever
+  // the task's pooled field match (every other case recorded as it is).
+  // SAFETY: mutation check: removed `group: nothing-drafted` from not-a-job-description.yaml -> the 1- and
+  // 2-suggestion rows passed the task on the pooled field match alone, so this test failed
+  describe('Scenario Outline: The eval fails the case when it drafts or suggests anything', () => {
+    it.each([
+      [0, 0, true],
+      [0, 1, false],
+      [0, 2, false],
+      [1, 0, false],
+    ])('%i competencies and %i suggestions: passed %s', async (drafted, suggested, passes) => {
+      const output = {
+        competencies: Array.from({ length: drafted }, () => fromMission('Sustainability strategy')),
+        refused: false,
+        reason: null,
+        suggestions: Array.from({ length: suggested }, (_, i) => ({
+          ...fromMission(['Sustainability expertise', 'Smart metering knowledge'][i] ?? ''),
+          why: 'The mission names a sustainable future.',
+        })),
+      };
+      const cases = (golden.get('jobs.draftCompetencies') ?? []).map((c) =>
+        c.id === 'not-a-job-description' ? withOutput(c, output) : c,
+      );
+      const report = await run('jobs.draftCompetencies', cases);
+      expect(report.cases.find((c) => c.id === 'not-a-job-description')?.passed).toBe(passes);
+      expect(groupOf(report, 'Nothing drafted from text stating no work')).toMatchObject({
+        n: passes ? 1 : 0,
+        total: 1,
+      });
+      expect(report.rates.fieldMatch).toBeGreaterThanOrEqual(0.9); // the pooled ratio alone would pass every row
+      expect(report.passed).toBe(passes);
+    });
   });
 
   it('AIV-P1-008: every recorded draft is valid against the product schema, and every job type has a case', () => {
