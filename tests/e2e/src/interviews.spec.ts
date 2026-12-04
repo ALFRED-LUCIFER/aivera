@@ -59,14 +59,14 @@ test('Scenario: Ongoing interviews', async ({ page }) => {
   await expect(
     row(page, 'Arjun Menon').getByRole('button', { name: 'Start interview with Arjun Menon' }),
   ).toBeVisible();
-  // AIV-P1-220: the link's name starts with the words it shows (WCAG 2.5.3), and it opens his scorecard page.
-  await expect(
-    row(page, 'Arjun Menon').getByRole('link', {
-      name: 'Guide ready: open the interview guide for Arjun Menon',
-      exact: true,
-    }),
-  ).toHaveAttribute('href', /^\/app\/interviews\/[0-9a-f-]{36}$/);
   await expect(page.getByText('Guide ready')).toHaveCount(1);
+  // AIV-P1-220: the link's name starts with the words it shows (WCAG 2.5.3), and it opens his scorecard with the guide.
+  await row(page, 'Arjun Menon')
+    .getByRole('link', { name: 'Guide ready: open the interview guide for Arjun Menon', exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/app\/interviews\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('main')).toContainText('Arjun Menon');
+  await expect(page.getByText('No open gaps. Use the structured questions for this round.')).toBeVisible();
 });
 
 test('Scenario: Overdue scorecard', async ({ page }) => {
