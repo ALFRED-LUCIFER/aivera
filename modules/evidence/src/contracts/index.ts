@@ -3,7 +3,7 @@ import type { EventDefinition } from '@credalent/db/outbox';
 import type { InWorkspace, WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
 import type { CvParseView, CvStatusView, RequestCvParseInput } from '../application/cvParse.ts';
-import type { ListedProfileClaim } from '../application/profileExpansion.ts';
+import type { ListedProfile } from '../application/profileExpansion.ts';
 import type { DocumentReadView, RequestDocumentReadInput } from '../application/documentRead.ts';
 import type { LinkReadView, RequestLinkReadInput } from '../application/linkRead.ts';
 import type {
@@ -77,7 +77,7 @@ export type {
   UndeliveredRequest,
 } from '../application/requests.ts';
 export type { CvParseView, CvStatusView, RequestCvParseInput } from '../application/cvParse.ts';
-export type { ListedProfileClaim } from '../application/profileExpansion.ts';
+export type { ListedProfile, ListedProfileClaim } from '../application/profileExpansion.ts';
 export { CV_PARSE_STATUSES, NOTE_REASONS } from '../domain/cv.ts';
 export type { DocumentReadView, RequestDocumentReadInput } from '../application/documentRead.ts';
 export { DOCUMENT_READ_STATUSES } from '../domain/document.ts';
@@ -97,7 +97,7 @@ export {
 } from '../domain/request.ts';
 export type { EvidenceGapRow, EvidenceMappingView, MappingRun } from '../application/mapping.ts';
 export { CLAIM_LIMIT } from '../domain/mapping.ts';
-export { CV_SKILL_LIMIT } from '../domain/cv.ts';
+export { CV_ROLE_LIMIT, CV_SKILL_LIMIT } from '../domain/cv.ts';
 export type { EvidenceGap, GapKind, StoredChange } from '../domain/mapping.ts';
 export type {
   ClaimGroup,
@@ -544,12 +544,12 @@ export interface EvidenceContract {
    */
   getEvidenceMapping(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<EvidenceMappingView | null>;
   /**
-   * The GitHub profiles the candidate's CV lists that could not be read (AIV-P1-179): each expansion settled
-   * `not_expandable`, by login; `pending` and `expanded` ones are none. A claim with nothing to inspect: never a source,
-   * never sent to assessment, so it changes no score. The login is candidate personal data, for the profile page only.
-   * Every role with a grant on the job.
+   * The GitHub profiles the candidate's CV lists that could not be read (AIV-P1-179) or are not read yet (AIV-P1-256):
+   * each expansion `not_expandable` or `pending`, by login, with that status; `expanded` ones are none. A claim with
+   * nothing to inspect: never a source, never sent to assessment, so it changes no score. The login is candidate
+   * personal data, for the profile page only. Every role with a grant on the job.
    */
-  listListedProfiles(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<ListedProfileClaim[]>;
+  listListedProfiles(ctx: WorkspaceContext, candidateId: string, jobId: string): Promise<ListedProfile[]>;
   /**
    * My desk's "answered your evidence request" items (AIV-P1-042): the member's own requests the candidate answered,
    * once the worker has turned the answers into evidence and read every file and link (none still pending), newest

@@ -59,6 +59,8 @@ export type MapSource = {
   declarationSpans: { start: number; end: number }[];
   /** Spans of a repository's text that are a document the candidate wrote (a test plan, AIV-P1-186): Medium at most. */
   documentSpans: { start: number; end: number }[];
+  /** Spans of the grade lines that say the scan found nothing or could not tell: quoting one is no evidence at all. */
+  noEvidenceSpans: { start: number; end: number }[];
 };
 
 /** A repository source's skill grade for one competency of the rubric version (AIV-P1-072). */
@@ -110,8 +112,9 @@ const within = (spans: readonly { start: number; end: number }[], start: number,
 
 /**
  * The guards, per cited span (a link citing two sources is two links, each judged by its own source): competency
- * membership; a CV-sourced link above Supporting rejected, never lowered; a claim capped at Supporting; authorship,
- * login, skill-signal and declaration caps on repositories; a cap per other kind (KINDS); the level capped by the
+ * membership; a CV-sourced link above Supporting rejected, never lowered; a quote of a "found nothing" scan line
+ * rejected for any competency; a claim capped at Supporting (a repository link is never a claim by the model's label:
+ * its work was read); authorship, login, skill-signal and declaration caps on repositories; a cap per other kind (KINDS); the level capped by the
  * source's caps (LEVEL_CAP); and never "Independently corroborated", which only AIV-P1-029 sets.
  */
 export function guardLinks(input: {
@@ -149,7 +152,16 @@ export function guardLinks(input: {
         discard('claim_above_supporting');
         continue;
       }
-      const claim = cv || link.label === 'claim';
+      // SAFETY: a scan line saying a skill was not found (or could not be checked) is not evidence of anything: quoted
+      // for any competency, even one with no grade of its own, it is dropped, never stored as a claim that widens
+      // "up to N if claims hold" (AGENTS.md 1.6).
+      if (source.noEvidenceSpans.some((n) => citation.start < n.end && n.start < citation.end)) {
+        discard('no_evidence_grade');
+        continue;
+      }
+      // A repository was read, so its link is Candidate-submitted whatever the model labels it (the prompt's rule 3);
+      // the measured caps below still bound its strength, so a declaration stays Supporting and counts zero.
+      const claim = cv || (link.label === 'claim' && source.kind !== 'repository');
       const caps: Strength[] = [];
       if (source.kind === 'repository') {
         // Unmeasured authorship (a merged pull request's upstream), or no GitHub login, is "authorship unclear".
@@ -329,7 +341,8 @@ export function rankChanges(input: {
  * file citations as measured facts, one per line, then a repository's test files as "<path>:" and their text (AIV-P1-186),
  * test plans first, so a sentence a candidate copied from her plan into a spec resolves to the plan (a quote is found at
  * its first occurrence). Returns the spans that show no use on their own (the label, grade lines below STRONG and
- * declaration-level citation lines), each file's span with its path, and the spans of the documents among them.
+ * declaration-level citation lines), each file's span with its path, the spans of the documents among them, and the
+ * spans of the grade lines with no ceiling (NO_EVIDENCE, UNABLE_TO_VERIFY), which are evidence of nothing.
  */
 export function sourceText(
   label: string,
@@ -341,12 +354,14 @@ export function sourceText(
   declarationSpans: { start: number; end: number }[];
   fileSpans: { start: number; end: number; path: string }[];
   documentSpans: { start: number; end: number }[];
+  noEvidenceSpans: { start: number; end: number }[];
 } {
   // The label (a repository name the candidate chose) shows nothing by itself: quoting it caps like a declaration.
   let text = [label, ...excerpts].join('\n');
   const declarationSpans: { start: number; end: number }[] = [{ start: 0, end: label.length }];
   const fileSpans: { start: number; end: number; path: string }[] = [];
   const documentSpans: { start: number; end: number }[] = [];
+  const noEvidenceSpans: { start: number; end: number }[] = [];
   const line = (value: string, declaration: boolean) => {
     text += '\n';
     if (declaration) declarationSpans.push({ start: text.length, end: text.length + value.length });
@@ -355,7 +370,10 @@ export function sourceText(
   // One grade per skill: a skill two competencies share is graded the same against the same signals.
   for (const g of new Map(grades.map((one) => [one.skill, one])).values()) {
     // A grade line below STRONG says the skill was declared or not found: never more than Supporting when quoted.
-    line(`Skill signal ${g.skill}: ${g.grade} (${g.reason})`, g.grade !== 'STRONG');
+    const value = `Skill signal ${g.skill}: ${g.grade} (${g.reason})`;
+    if (gradeCap(g.grade, g.reason) === null)
+      noEvidenceSpans.push({ start: text.length + 1, end: text.length + 1 + value.length });
+    line(value, g.grade !== 'STRONG');
     for (const c of g.citations)
       line(`${g.skill} in ${c.path} (${c.kind}, ${c.weight}): ${c.detail}`, c.weight === 'declaration');
   }
@@ -366,5 +384,5 @@ export function sourceText(
     if (f.document) documentSpans.push(span);
     text += `${f.path}:\n${f.text}`;
   }
-  return { text, declarationSpans, fileSpans, documentSpans };
+  return { text, declarationSpans, fileSpans, documentSpans, noEvidenceSpans };
 }

@@ -167,16 +167,16 @@ test('Scenario: The ranking for Senior AI Engineer', async ({ page }) => {
   // her seeded Round 1, held four days ago (AIV-P2-007), not her intake stage.
   // AIV-P1-165 §9: under the stage, one line on what the rank rests on (ranking-compare-trust.spec.ts reads it word
   // for word); the table opens on four columns, so no "High", missing evidence or date here. An admin gets
-  // "Re-assess" under each score (AIV-P1-201).
+  // "Re-assess" under each score (AIV-P1-201). AIV-P1-256: the status line sits under the stage.
   await expect(rows.nth(0)).toHaveText(
-    /^Select Sara Al Qahtani1Sara Al QahtaniRound 1 completeLargest part of the evidence score: [^.]+, proven at \d of 5\.1 duplicate mergedUndo merge68 of 100up to 84 if claims holdRe-assess4 of 6Not yet available$/,
+    /^Select Sara Al Qahtani1Sara Al QahtaniRound 1 completeInspected work meets the need on 4 of 6Largest part of the evidence score: [^.]+, proven at \d of 5\.1 duplicate mergedUndo merge68 of 100up to 84 if claims holdRe-assess4 of 6Not yet available$/,
   );
   await expect(rows.nth(1)).toHaveText(
     // His seeded Round 2 is three days from today (seed.ts), so its date is a pattern.
-    /^Select Arjun Menon2Arjun MenonRound 2 on \d{1,2} \w{3}(Largest part of the evidence score: [^.]+\.)?64 of 100up to 76 if claims holdRe-assess3 of 6/,
+    /^Select Arjun Menon2Arjun MenonRound 2 on \d{1,2} \w{3}Inspected work meets the need on \d of 6(Largest part of the evidence score: [^.]+\.)?64 of 100up to 76 if claims holdRe-assess3 of 6/,
   );
   await expect(rows.nth(2)).toHaveText(
-    /^Select Tarek Mansour3Tarek MansourNew(Largest part of the evidence score: [^.]+\.)?63 of 100up to 80 if claims hold/,
+    /^Select Tarek Mansour3Tarek MansourNewInspected work meets the need on \d of 6(Largest part of the evidence score: [^.]+\.)?63 of 100up to 80 if claims hold/,
   );
   await expect(page.getByText(`8 of 9 assessed. ${FAIRNESS}`)).toBeVisible();
 });
@@ -207,7 +207,7 @@ test('Scenario: Show all', async ({ page }) => {
   const rows = bodyRows(table);
   await expect(rows).toHaveCount(9);
   await expect(rows.nth(7)).toHaveText(
-    /^Select Maria Santos8Maria SantosNewLargest part of the evidence score: Retrieval and evaluation, proven at 2 of 5\.31 of 100up to 69 if claims hold/,
+    /^Select Maria Santos8Maria SantosNewInspected work meets the need on 1 of 6Largest part of the evidence score: Retrieval and evaluation, proven at 2 of 5\.31 of 100up to 69 if claims hold/,
   );
   // Not assessed yet and still listed: nobody drops out of the ranking (AGENTS.md 1.5).
   await expect(rows.nth(8)).toHaveText(/^Select Youssef AzizYoussef AzizNewNot started: no CV was added/);

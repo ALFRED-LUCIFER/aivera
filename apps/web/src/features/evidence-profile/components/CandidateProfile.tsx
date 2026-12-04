@@ -10,6 +10,7 @@ import {
   Card,
   EvidenceHighlight,
   ScoreWithUncertainty,
+  StatusBadge,
   SuccessBanner,
   ValueBasis,
 } from '@credalent/ui';
@@ -28,10 +29,18 @@ import type { HistoryView, RolesView } from '../domain/history.ts';
 import { AcrossJobs } from './AcrossJobs.tsx';
 import { AgainstNeed } from './AgainstNeed.tsx';
 import { CorrectName } from './CorrectName.tsx';
+import { CvFacts } from './CvFacts.tsx';
 import { CvStatusLine } from './CvStatusLine.tsx';
 import { EvidenceCards } from './EvidenceCards.tsx';
 import { ListedProfiles } from './ListedProfiles.tsx';
 import { ScoreHistory } from './ScoreHistory.tsx';
+
+// Deviation (AIV-P1-256, owner's word, 4 Dec 2026): the Fit card opens with one status line (the shared StatusBadge:
+// icon, words and colour), the same as on the candidate's ranking row. The artboard draws none on the fit block. It is
+// never a verdict, never the error or the amber status, and never highlighted (AGENTS.md 1.5, 1.6).
+// Deviation (AIV-P1-256, scope widened by the owner, 4 Dec 2026): above it, what the CV itself says (CvFacts: the
+// current position, and the CV statements this job does not score), marked as CV statements, not verified; and a
+// GitHub profile not read yet is listed like one that could not be read (ListedProfiles). The artboard draws none.
 
 // AIV-P1-043: the top of the candidate evidence profile, from the Candidate artboard
 // (docs/01-design/artboards/Candidate.dc.html): breadcrumb, name, subtitle, the fit block and "Why she is ranked here".
@@ -230,6 +239,7 @@ export function CandidateProfile({
               <h2 id="fit" tabIndex={-1} className="scroll-mt-6 font-display text-section text-text">
                 {t('candidateProfile.fitTitle', { job: view.jobTitle })}
               </h2>
+              {view.cvFacts && <CvFacts facts={view.cvFacts} />}
               <FitBlock fit={view.fit} cv={view.cv} name={name} retry={retry} />
               {feedback && view.resultId && (
                 <AiFeedback view={feedback({ subjectKind: 'ranking', subjectId: view.resultId })} />
@@ -373,6 +383,15 @@ function FitBlock({
       .join(' · ');
   return (
     <>
+      {/* SAFETY: a status orders attention only; it is the ranking row's own line, never a verdict (AGENTS.md 1.5). */}
+      {fit.glance && (
+        <p>
+          <StatusBadge
+            status={fit.glance.status}
+            label={t(`ranking.glance.${fit.glance.key}`, { meets: fit.glance.meets, count: fit.glance.count })}
+          />
+        </p>
+      )}
       <div className="flex items-start gap-3.5">
         {/* The line beside the bar says the number again, with its meaning, so this one is for the eye only. */}
         {/* Drawn only for values ScoreWithUncertainty accepts, so no number ever stands beside "Score unavailable". */}

@@ -3,6 +3,7 @@ import { createAudit } from '@credalent/audit/composition';
 import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates/composition';
 import { withWorkspace } from '@credalent/db';
 import { createDb } from '@credalent/db/client';
+import { CV_ROLE_LIMIT, CV_SKILL_LIMIT } from '@credalent/evidence';
 import { createEvidence } from '@credalent/evidence/composition';
 import { createCandidateJobResolver, createIntake } from '@credalent/intake/composition';
 import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
@@ -13,7 +14,7 @@ import { receiveConfirmed } from '../confirmedBatch.ts';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
-import { expectAccessible, primaryButtons, themes } from './gallery.ts';
+import { css, expectAccessible, primaryButtons, themes } from './gallery.ts';
 import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
 // AIV-P1-244 (J2 step 3): claims-only candidates rank in tied bands of the "up to" score, 10 points wide on this
@@ -70,11 +71,22 @@ const ORDER = [
 const RULE =
   'Candidates with only claims are grouped in bands of 10 points of the "up to" score: that is how far the score moved when the same CV was read again (measured 4 Dec 2026). Within a band, candidates are listed in the order they applied.';
 
+/** A line of a CV as CV parsing stores it: a claim with nothing to inspect. */
+const cvLine = (excerpt: string, limit: string) => ({
+  excerpt,
+  excerptSpan: 'page 1',
+  provenance: 'claim' as const,
+  strength: 'claim' as const,
+  limit,
+});
+
 let creator: string;
 /** A hiring owner in the workspace granted no job. */
 let owner: string;
 let workspaceId: string;
 let jobId: string;
+/** Kristine Dela Cruz's person id: her profile's address. */
+let kristine: string;
 
 test.beforeAll(async () => {
   const stamp = Date.now();
@@ -173,6 +185,48 @@ test.beforeAll(async () => {
           ],
           synthetic: true,
         });
+        // AIV-P1-256: the rest of Kristine's CV as CV parsing stores it, linked to no competency of this job: two
+        // positions with their dates, a statement and a skills-list entry. None of it changes her score.
+        if (name === 'Kristine Dela Cruz') {
+          kristine = personId;
+          const { itemIds } = await evidence.recordEvidence(ctx, {
+            candidateId: personId,
+            source: {
+              kind: 'cv',
+              label: 'CV',
+              url: null,
+              blobFileId: null,
+              capturedAt: new Date('2026-11-10T08:00:00.000Z'),
+              checkedAt: null,
+              checkMethod: null,
+            },
+            items: [
+              cvLine('Test Automation Lead, Harbour Retail', CV_ROLE_LIMIT),
+              cvLine('QA Engineer, Gulf Logistics', CV_ROLE_LIMIT),
+              cvLine(
+                'Led a team of 12 test engineers across three countries.',
+                'CV statement only; nothing to inspect yet.',
+              ),
+              cvLine('Playwright', CV_SKILL_LIMIT),
+            ],
+            synthetic: true,
+          });
+          // Written to the tables directly: only CV parsing stores a position's dates (AIV-P1-251) and a listed
+          // profile's expansion (AIV-P1-112), and no worker or model runs in this harness; the evidence contract's
+          // `recordEvidence` takes neither. Same shape as tests/e2e/seed.ts stores them.
+          for (const [at, dates] of [
+            [0, 'Mar 2019 – Present'],
+            [1, 'Jun 2015 - Feb 2019'],
+          ] as const)
+            await ctx.tx.execute(
+              sql`update evidence.item set date_excerpt = ${dates}, date_excerpt_span = 'page 1' where id = ${itemIds[at] ?? ''}`,
+            );
+          // Her CV lists a GitHub profile whose read has not run (the state a failed read stays in).
+          await ctx.tx.execute(sql`insert into evidence.profile_expansion (workspace_id, id, candidate_id, login,
+              synthetic, status, queued)
+            values (${made.workspaceId}, ${crypto.randomUUID()}, ${personId}, 'kristine-dela-cruz-credalent-example',
+              true, 'pending', 0)`);
+        }
         await assessment.assessCandidate(ctx, {
           candidateId: personId,
           jobId: job.id,
@@ -399,6 +453,139 @@ test('Scenario: A job-scoped member outside the job sees no band', async ({ page
   // The response carries the copy catalogue (which names Hessa and Maria as samples), so it is checked for the others.
   expect(await response?.text()).not.toMatch(
     /Kristine Dela Cruz|Noura Al Ketbi|Imran Qureshi|Lukas Schmidt|Hala Saleh|Paolo Garcia/,
+  );
+});
+
+// AIV-P1-256: one status line, the same on the ranking row and on the Fit card.
+const ON_PAPER = 'On paper only · nothing inspected yet';
+const VERDICT = /\b(select|reject|hir|pass|fail|advanc)/i;
+/** Whether two elements' boxes overlap. */
+const overlaps = async (a: Locator, b: Locator) => {
+  const [x, y] = [await a.boundingBox(), await b.boundingBox()];
+  if (!x || !y) throw new Error('an element is not drawn');
+  return x.x < y.x + y.width && y.x < x.x + x.width && x.y < y.y + y.height && y.y < x.y + x.height;
+};
+async function openKristine(page: Page) {
+  await row(page, 'Kristine Dela Cruz').getByRole('link', { name: 'Kristine Dela Cruz' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Kristine Dela Cruz' })).toBeVisible({ timeout: 15_000 });
+  return page.locator('section:has(> #fit)');
+}
+
+for (const theme of themes) {
+  test(`Scenarios: The profile and the ranking row say the same, a shared top band names no one strongest, never a verdict, axe and 200% zoom (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email: creator });
+    const before = await writes();
+    await openRanking(page, true);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    // Kristine, Noura and Imran share the highest claims-only band: each is "on paper", none "strongest".
+    for (const name of ['Kristine Dela Cruz', 'Noura Al Ketbi', 'Imran Qureshi', 'Lukas Schmidt'])
+      await expect(row(page, name).getByText(ON_PAPER, { exact: true })).toBeVisible();
+    await expect(page.getByText(/Strongest on paper/)).toHaveCount(0);
+    await expect(
+      row(page, 'Hessa Al Mazrouei').getByText('Inspected work meets the need on 1 of 8', { exact: true }),
+    ).toBeVisible();
+    // Never a verdict, never colour alone, never the highlighter, and never the error or amber status.
+    const statuses = table(page).getByText(/nothing inspected yet$|^Inspected work meets the need/);
+    await expect(statuses).toHaveCount(7);
+    for (const status of await statuses.all()) {
+      expect(await status.textContent()).not.toMatch(VERDICT);
+      await expect(status.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+      expect(await status.getAttribute('class')).toMatch(/text-(info|ok)-text/);
+    }
+    await expect(table(page).locator('mark')).toHaveCount(0);
+    // The reason line drops its repeated lead, still calls it a claim, and still links to the cited item.
+    const kristineRow = row(page, 'Kristine Dela Cruz');
+    await expect(kristineRow).toContainText(
+      'Largest claim: Testing competency 1, claimed at 5 of 5. A claim counts 0.',
+    );
+    await expect(kristineRow).not.toContainText('No work inspected yet');
+    await expect(kristineRow.getByRole('link', { name: 'Testing competency 1' })).toHaveAttribute(
+      'href',
+      /#evidence-[0-9a-f-]{36}$/,
+    );
+    // Everyone is still listed in the same order, and reading the ranking wrote nothing.
+    expect(await named(boxes(page))).toEqual(ORDER.slice(0, 7));
+    await expectAccessible(page);
+    // 200% zoom (half the viewport): the status wraps under the name and overlaps neither it nor the score.
+    await page.setViewportSize({ width: 640, height: 400 });
+    const status = kristineRow.getByText(ON_PAPER, { exact: true });
+    await status.scrollIntoViewIfNeeded();
+    expect(await overlaps(status, kristineRow.getByRole('link', { name: 'Kristine Dela Cruz' }))).toBe(false);
+    expect(await overlaps(status, kristineRow.getByRole('img', { name: /^0 of 100 backed by evidence/ }))).toBe(false);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    const fit = await openKristine(page);
+    // The address carries opaque ids only: no status, score or name (AGENTS.md 1.2).
+    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(`/app/candidates/${kristine}?job=${jobId}`);
+    // The first line under the CV's own facts is the status; under it the score is unchanged, with its basis.
+    const status2 = fit.getByText(ON_PAPER, { exact: true });
+    await expect(status2).toBeVisible();
+    await expect(status2.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+    const score = fit.getByRole('img', { name: /^0 of 100 backed by evidence · up to 47 if / });
+    await expect(score).toBeVisible();
+    expect((await status2.boundingBox())?.y).toBeLessThan((await score.boundingBox())?.y ?? 0);
+    await expect(fit.getByText('Observed', { exact: true })).toBeVisible();
+    await expect(fit.locator('mark')).toHaveCount(0);
+
+    // Widened scope (owner, 4 Dec 2026). 1: the career line, in the CV's own words, marked a CV statement.
+    const career = fit.getByText(
+      'Current position on the CV: Test Automation Lead, Harbour Retail · Mar 2019 – Present.',
+      { exact: true },
+    );
+    await expect(career).toBeVisible();
+    await expect(fit.getByText('Positions listed run from 2015 to the present.', { exact: true })).toBeVisible();
+    await expect(fit.getByText('From the CV, not verified', { exact: true })).toBeVisible();
+    expect((await career.boundingBox())?.y).toBeLessThan((await status2.boundingBox())?.y ?? 0);
+    // Neutral ink: the facts carry no status colour.
+    expect(await css(career, 'color')).toBe(await css(page.getByRole('heading', { level: 1 }), 'color'));
+    // 2: the CV statements this job does not score, opened by keyboard; the skills-list entry is not one of them.
+    const outside = fit.getByText('3 CV statements are not scored for this job', { exact: true });
+    await expect(fit.getByText('Led a team of 12 test engineers across three countries.')).toBeHidden();
+    await outside.focus();
+    await page.keyboard.press('Enter');
+    // Stored lines carry no order within one CV read, so each is looked for by its words.
+    const lines = fit.locator('details').getByRole('listitem');
+    await expect(lines).toHaveCount(3);
+    for (const line of [
+      'Test Automation Lead, Harbour Retail · Mar 2019 – Present',
+      'QA Engineer, Gulf Logistics · Jun 2015 - Feb 2019',
+      'Led a team of 12 test engineers across three countries.',
+    ])
+      await expect(lines.getByText(line, { exact: true })).toBeVisible();
+    await expect(fit.getByText('Playwright', { exact: true })).toHaveCount(0);
+    await expect(fit).not.toContainText(/overqualified|years of experience/i);
+    // 3: a GitHub profile whose read has not run is listed, as a claim, where an unreadable one is.
+    const profile = page.getByRole('article', { name: 'GitHub profile listed, not read yet' });
+    await expect(profile.getByText('Claim only', { exact: true })).toBeVisible();
+    await expect(profile.getByText('Listed on the CV: github.com/kristine-dela-cruz-credalent-example')).toBeVisible();
+    await expect(profile.getByRole('button')).toHaveCount(0);
+    await expectAccessible(page);
+    // 200% zoom on the profile: the status overlaps neither the facts above it nor the score under it.
+    await page.setViewportSize({ width: 640, height: 400 });
+    await status2.scrollIntoViewIfNeeded();
+    expect(await overlaps(status2, score)).toBe(false);
+    expect(await overlaps(status2, career)).toBe(false);
+    // No stage changed, nothing was sent, nothing was audited by reading either page.
+    expect(await writes()).toEqual(before);
+  });
+}
+
+// A hiring owner granted no job gets the 403 page: the job grant is checked before anything of hers is read (the
+// refusal itself is mutation-checked in candidate-profile.spec.ts and in the evidence module's tests).
+test('Scenario: Readers outside the job see no status line, CV fact or listed profile', async ({ page }) => {
+  await signIn(page, { email: owner });
+  const response = await page.goto(`/app/candidates/${kristine}?job=${jobId}`);
+  await expect(page.getByText('You do not have access to this. Ask your workspace admin.')).toBeVisible();
+  await expect(page.getByText(/nothing inspected yet|Inspected work meets|From the CV, not verified/)).toHaveCount(0);
+  // The response carries the copy catalogue, so it is checked for her own data.
+  expect(await response?.text()).not.toMatch(
+    /Kristine Dela Cruz|Harbour Retail|kristine-dela-cruz-credalent-example|team of 12/,
   );
 });
 
