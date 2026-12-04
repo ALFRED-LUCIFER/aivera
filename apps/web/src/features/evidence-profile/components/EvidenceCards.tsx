@@ -2,11 +2,12 @@
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Card, EvidenceHighlight } from '@credalent/ui';
-import type { ReactNode } from 'react';
+import { useRef } from 'react';
 import type { DuplicateView } from '../domain/duplicates.ts';
 import type { EvidenceCard, SourceChip, SourceNoteView } from '../domain/evidenceCards.ts';
 import { competencyAnchor, evidenceAnchor } from '../domain/profile.ts';
-import { DuplicateNotes } from './DuplicateNotes.tsx';
+import { DuplicateNotes, ResolveDialog } from './DuplicateNotes.tsx';
+import { icon } from './icon.tsx';
 import { LimitLine, Standing } from './Standing.tsx';
 
 // AIV-P1-045: "Competency by competency" of the Candidate artboard (docs/01-design/artboards/Candidate.dc.html): the
@@ -51,20 +52,6 @@ import { LimitLine, Standing } from './Standing.tsx';
 // - "Also submitted by another applicant" (AIV-P1-133, DuplicateNotes) sits under the source chips of a card that
 //   cites a flagged source, for admins and recruiters: the artboard draws no such note.
 
-const icon = (path: ReactNode) => (
-  <svg
-    aria-hidden="true"
-    viewBox="0 0 24 24"
-    className="size-3.5 flex-none"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    {path}
-  </svg>
-);
 const linkIcon = icon(
   <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
 );
@@ -109,6 +96,7 @@ export function EvidenceCards({
   resolve?: DuplicateView | undefined;
 }) {
   const t = useTranslations();
+  const opener = useRef<HTMLElement | null>(null);
   // An item backing two competencies is drawn on both rows; only the first carries the id a cited phrase scrolls to.
   const anchored = new Map(cards.toReversed().flatMap((card) => card.items.map((i) => [i.id, card.competencyId])));
   return (
@@ -182,7 +170,7 @@ export function EvidenceCards({
                 ))}
               </ul>
             )}
-            {card.duplicates && <DuplicateNotes notes={card.duplicates} view={resolve} />}
+            {card.duplicates && <DuplicateNotes notes={card.duplicates} view={resolve} opener={opener} />}
             <LimitLine card={card} />
           </article>
         ))}
@@ -211,6 +199,8 @@ export function EvidenceCards({
             ))}
           </ul>
         )}
+        {/* One dialog for the view: a flag on two cards opens it once (AIV-P1-133). */}
+        {resolve && <ResolveDialog view={resolve} opener={opener} />}
       </section>
     </Card>
   );

@@ -34,7 +34,10 @@ describe('the "Resolve" action', () => {
   it('resolves the flag with the reason picked, and logs the flag id only', async () => {
     expect(await resolveDuplicate(input)).toEqual({ ok: true });
     expect(evidence.resolveDuplicateFlag).toHaveBeenCalledWith(ctx, FLAG, 'shared_group_project');
-    expect(JSON.stringify(logged.info.mock.calls)).toContain(FLAG);
+    const lines = JSON.stringify(logged.info.mock.calls);
+    expect(lines).toContain(FLAG);
+    // SAFETY: mutation check: added `name: 'Maria Santos'` to the log line -> this test failed
+    for (const leak of ['label', 'name', 'Maria', 'Santos']) expect(lines).not.toContain(leak);
   });
 
   it.each([
@@ -47,7 +50,7 @@ describe('the "Resolve" action', () => {
   });
 
   // Proves the action shows a refusal as the 403 page. The authorisation itself is evidence's `authorize(ctx, 'candidate.create')`,
-  // mutation-checked in tests/integration/src/evidence.test.ts ("Lina, an interviewer, gets 403").
+  // mutation-checked in tests/integration/src/evidence.test.ts ("Hassan, a hiring owner" and "Lina, an interviewer", "gets 403").
   // SAFETY: mutation check: removed `if (error instanceof ForbiddenError) forbidden()` -> this test failed (ok: false, not the 403 page)
   it('a hiring owner or interviewer, refused by evidence, gets the 403 page and nothing changes', async () => {
     evidence.resolveDuplicateFlag.mockRejectedValueOnce(new ForbiddenError());

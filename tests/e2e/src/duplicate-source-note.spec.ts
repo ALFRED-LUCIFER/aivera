@@ -200,34 +200,57 @@ test('Scenario: A candidate with no flag shows no note', async ({ page }) => {
   await expect(page.getByText('Also submitted by another applicant')).toHaveCount(0);
 });
 
-test("Scenario: Resolving is a person's choice, recorded with a reason: by keyboard, Cancel writes nothing", async ({
-  page,
-}) => {
-  await signIn(page, { email: creator });
-  await openProfile(page, 'Omar Al Suwaidi');
-  const resolve = note(page).getByRole('button', { name: 'Resolve' });
-  await note(page).getByRole('link').focus();
-  await page.keyboard.press('Tab');
-  await expect(resolve).toBeFocused();
-  await page.keyboard.press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'Resolve: also submitted by another applicant' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('radio')).toHaveCount(3);
-  await dialog.getByRole('radio', { name: 'Shared group project' }).check();
-  await dialog.getByRole('button', { name: 'Confirm' }).click();
-  await expect(dialog).toBeHidden();
-  await expect(note(page)).toContainText('Resolved: Shared group project');
-  expect(await resolvedEntries()).toBe(1);
+// Light picks the first reason with Space, dark the second with ArrowDown: each run records one more resolution.
+const picks = {
+  light: ['Space', 'Shared group project'],
+  dark: ['ArrowDown', 'Same template, different work'],
+} as const;
 
-  await openProfile(page, 'Maria Santos');
-  await expect(note(page)).toContainText('Resolved: Shared group project');
+for (const theme of themes)
+  test(`Scenario: Resolving is a person's choice, recorded with a reason: by keyboard, Cancel writes nothing (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const [key, reason] = picks[theme];
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email: creator });
+    await openProfile(page, 'Omar Al Suwaidi');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const before = await resolvedEntries();
+    const resolve = note(page).getByRole('button', { name: 'Resolve' });
+    await note(page).getByRole('link').focus();
+    await page.keyboard.press('Tab');
+    await expect(resolve).toBeFocused();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Resolve: also submitted by another applicant' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('radio')).toHaveCount(3);
+    await expectAccessible(page);
+    // Focus starts on the first reason; nothing is picked until a key picks it.
+    await expect(dialog.getByRole('radio', { name: 'Shared group project' })).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(dialog.getByRole('radio', { name: reason })).toBeChecked();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Confirm' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(note(page)).toContainText(`Resolved: ${reason}`);
+    // The dialog has no trigger of its own: focus goes back to the button that opened it.
+    await expect(resolve).toBeFocused();
+    expect(await resolvedEntries()).toBe(before + 1);
 
-  await expect(async () => {
-    await note(page).getByRole('button', { name: 'Resolve' }).click();
-    await expect(dialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(await resolvedEntries()).toBe(1);
-  await expectAccessible(page);
-});
+    await openProfile(page, 'Maria Santos');
+    await expect(note(page)).toContainText(`Resolved: ${reason}`);
+
+    await expect(async () => {
+      await note(page).getByRole('button', { name: 'Resolve' }).click();
+      await expect(dialog).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    expect(await resolvedEntries()).toBe(before + 1);
+    await expectAccessible(page);
+  });

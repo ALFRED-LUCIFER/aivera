@@ -52,8 +52,9 @@ async function duplicatesOf(
   );
   // An applicant of this job is named from its list; anyone else from the candidates module.
   const names = new Map(applied);
-  for (const { candidateId: other } of described)
-    if (!names.has(other)) names.set(other, (await getCandidates().getPerson(ctx, other))?.displayName ?? null);
+  const others = [...new Set(described.map((s) => s.candidateId))].filter((id) => !names.has(id));
+  const people = await Promise.all(others.map((id) => getCandidates().getPerson(ctx, id)));
+  others.forEach((id, i) => names.set(id, people[i]?.displayName ?? null));
   return duplicateNotes(candidateId, jobId, flags, described, names, new Set(applied.keys()));
 }
 

@@ -29,6 +29,7 @@ const dbCli = join(import.meta.dirname, '..', '..', '..', 'packages', 'db', 'src
 
 const ALEX = '0190d4a2-0000-7000-8000-00000000a1e1';
 const LINA = '0190d4a2-0000-7000-8000-0000000011aa';
+const HASSAN = '0190d4a2-0000-7000-8000-0000000011ab';
 const NOW = new Date('2026-11-18T09:00:00.000Z');
 // The Senior AI Engineer job and its "Retrieval and evaluation" competency: opaque ids of the jobs module.
 const JOB = '0190d4a2-0000-7000-8000-000000000b01';
@@ -122,7 +123,7 @@ beforeAll(async () => {
   sara = await person(w1, 'Sara Al Qahtani');
   await withWorkspace(app, w1, (tx) =>
     tx.execute(
-      sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${w1}, ${LINA}, 'interviewer', 'active')`,
+      sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${w1}, ${LINA}, 'interviewer', 'active'), (${w1}, ${HASSAN}, 'hiring_owner', 'active')`,
     ),
   );
 });
@@ -582,13 +583,16 @@ describe('AIV-P1-071: fingerprints and near-duplicate flags', () => {
   });
 
   describe('Scenario: Interviewers cannot resolve the flag', () => {
-    // SAFETY: mutation check: removed authorize(ctx, 'candidate.create') from resolveDuplicateFlag -> this test failed (no ForbiddenError)
-    it('Lina, an interviewer, gets 403 and the flag is unchanged', async () => {
+    // SAFETY: mutation check: removed authorize(ctx, 'candidate.create') from resolveDuplicateFlag -> this test failed for Hassan and for Lina (no ForbiddenError)
+    it.each([
+      ['Hassan, a hiring owner', HASSAN],
+      ['Lina, an interviewer', LINA],
+    ])('%s gets 403 and the flag is unchanged', async (_, member) => {
       const [before] = await as(ALEX, w1, (ctx) => evidence.listDuplicateFlags(ctx, maria));
       await expect(
-        as(LINA, w1, (ctx) => evidence.resolveDuplicateFlag(ctx, before?.id ?? '', 'needs_follow_up')),
+        as(member, w1, (ctx) => evidence.resolveDuplicateFlag(ctx, before?.id ?? '', 'needs_follow_up')),
       ).rejects.toThrow(ForbiddenError);
-      await expect(as(LINA, w1, (ctx) => evidence.listDuplicateFlags(ctx, maria))).rejects.toThrow(ForbiddenError);
+      await expect(as(member, w1, (ctx) => evidence.listDuplicateFlags(ctx, maria))).rejects.toThrow(ForbiddenError);
       expect(await as(ALEX, w1, (ctx) => evidence.listDuplicateFlags(ctx, maria))).toEqual([before]);
     });
   });
@@ -610,8 +614,6 @@ describe('AIV-P1-071: fingerprints and near-duplicate flags', () => {
 
   // AIV-P1-133: the read that names the other side of a flag for the evidence cards.
   describe('describeSources', () => {
-    const HASSAN = '0190d4a2-0000-7000-8000-0000000011ab';
-
     it('names a source by id, candidate, kind, label and captured date: no excerpt, file id, address or text', async () => {
       expect(await as(ALEX, w1, (ctx) => evidence.describeSources(ctx, [mariaSource]))).toEqual([
         {
@@ -640,11 +642,6 @@ describe('AIV-P1-071: fingerprints and near-duplicate flags', () => {
 
     // SAFETY: mutation check: removed authorize(ctx, 'candidate.view') from describeSources -> this test failed (both described the source)
     it('a hiring owner and an interviewer are refused', async () => {
-      await withWorkspace(app, w1, (tx) =>
-        tx.execute(
-          sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${w1}, ${HASSAN}, 'hiring_owner', 'active')`,
-        ),
-      );
       for (const member of [HASSAN, LINA])
         await expect(as(member, w1, (ctx) => evidence.describeSources(ctx, [mariaSource]))).rejects.toThrow(
           ForbiddenError,
