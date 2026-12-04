@@ -52,7 +52,8 @@ const authorizeSchema = z.object({
   code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   code_challenge_method: z.literal('S256'),
   resource: z.string().max(500),
-  state: z.string().max(500).optional(),
+  // Hosts' state lengths are not documented; 2,048 leaves room without letting a request grow unbounded.
+  state: z.string().max(2048).optional(),
   scope: z.string().max(500).optional(),
 });
 

@@ -79,7 +79,11 @@ test('Scenario: Signing in goes through Entra External ID first, then the person
 
   // Keyboard path: the primary action is a real button that Enter submits.
   const callback = await callbackAfter(page, async () => {
-    await page.getByRole('button', { name: 'Allow' }).focus();
+    // Tab from the top of the page, so the focus order reaches it.
+    const allow = page.getByRole('button', { name: 'Allow' });
+    for (let presses = 0; presses < 20 && !(await allow.evaluate((el) => el === document.activeElement)); presses++)
+      await page.keyboard.press('Tab');
+    await expect(allow).toBeFocused();
     await page.keyboard.press('Enter');
   });
   expect(callback.searchParams.get('state')).toBe('state-e2e');

@@ -29,6 +29,7 @@ export function oauthServer(): OAuthServer | null {
   if (!AUTH_URL) return null;
   const issuer = new URL(AUTH_URL).origin;
   const redirects =
+    // The stand-in client's name is not translated: it exists only in local end-to-end runs.
     OAUTH_TEST_CLIENT === 'on' ? { ...HOST_REDIRECTS, [TEST_CLIENT.redirect]: 'Test client' } : HOST_REDIRECTS;
   return { issuer, resource: `${issuer}/api/mcp`, redirects };
 }

@@ -9,7 +9,9 @@ export const POST = publicEntry(
   async (request: Request): Promise<Response> => {
     if (!oauthServer()) return oauthError('not_found', 404);
     try {
-      const form = await request.formData().catch(() => null);
+      // Form-encoded only (RFC 6749 3.2): no multipart body is parsed on this public endpoint.
+      const urlEncoded = request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded');
+      const form = urlEncoded ? await request.formData().catch(() => null) : null;
       if (!form) throw new OAuthError('invalid_request');
       const { accessToken, expiresIn } = await getOAuth().exchangeCode(parseTokenRequest(paramsOf(form)));
       return Response.json(

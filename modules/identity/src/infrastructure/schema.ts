@@ -33,6 +33,8 @@ export const signInMethod = identity.table(
 // One row per authorization an MCP client obtained (AIV-P1-224): the code, then the access token it was exchanged for.
 // Codes and tokens are stored as SHA-256 only. Refresh tokens and revocation (AIV-P1-225) and the list of connected
 // apps (AIV-P1-228) build on this row.
+// shortcut: expired and revoked rows are kept, and the user_id key has no ON DELETE; AIV-P1-225 deletes rows whose
+// code and tokens have all expired, and a person's deletion removes theirs when the identity module gains one.
 export const oauthGrant = identity.table(
   'oauth_grant',
   {

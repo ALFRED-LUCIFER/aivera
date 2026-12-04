@@ -70,39 +70,42 @@ export function oauthUseCases({ inTransaction, newId, newSecret, now }: OAuthPor
 
     /**
      * Exchanges a code once for a 10-minute access token. The first presentation uses the code up, whatever its result;
-     * a second one revokes the grant and the token issued from it (RFC 6749 4.1.2). Every refusal is `invalid_grant`.
+     * a second one revokes the grant and the token issued from it (RFC 6749 4.1.2). A `resource` other than the
+     * grant's is `invalid_target` (RFC 8707); every other refusal is `invalid_grant`.
      */
     async exchangeCode(request: TokenRequest): Promise<{ accessToken: string; expiresIn: number }> {
       const at = now();
       // The refusal is thrown after the commit, so a revocation or a used-up code is kept.
-      const token = await inTransaction(async (store) => {
+      const result = await inTransaction(async (store): Promise<string | OAuthError> => {
         const grant = await store.lockByCode(sha256(request.code));
-        if (!grant || grant.revokedAt) return null;
+        if (!grant || grant.revokedAt) return new OAuthError('invalid_grant');
         // SAFETY: a code presented twice revokes everything issued from it, so a stolen code is worth nothing.
         if (grant.codeUsedAt) {
           await store.revoke(grant.id, at);
-          return null;
+          return new OAuthError('invalid_grant');
         }
         await store.markCodeUsed(grant.id, at);
+        if (request.resource !== undefined && request.resource !== grant.resource)
+          return new OAuthError('invalid_target');
         const valid =
           grant.codeExpiresAt > at &&
           grant.clientId === request.client_id &&
           grant.redirectUri === request.redirect_uri &&
-          (request.resource === undefined || request.resource === grant.resource) &&
           // SAFETY: only the holder of the verifier behind the S256 challenge gets a token.
           sha256(request.code_verifier) === grant.codeChallenge;
-        if (!valid) return null;
+        if (!valid) return new OAuthError('invalid_grant');
         const accessToken = newSecret();
         await store.setAccessToken(grant.id, sha256(accessToken), after(at, ACCESS_TOKEN_TTL_SECONDS));
         return accessToken;
       });
-      if (token === null) throw new OAuthError('invalid_grant');
-      return { accessToken: token, expiresIn: ACCESS_TOKEN_TTL_SECONDS };
+      if (result instanceof OAuthError) throw result;
+      return { accessToken: result, expiresIn: ACCESS_TOKEN_TTL_SECONDS };
     },
 
     /** Who an access token acts for, when it is live and its audience is `resource`; otherwise null (AIV-P1-226). */
     async findAccessToken(token: string, resource: string): Promise<{ userId: string; clientId: string } | null> {
       const grant = await inTransaction((store) => store.findByAccessToken(sha256(token)));
+      // SAFETY: a token is only good for the resource it was issued for (its audience).
       if (!grant || grant.revokedAt || grant.expiresAt <= now() || grant.resource !== resource) return null;
       return { userId: grant.userId, clientId: grant.clientId };
     },

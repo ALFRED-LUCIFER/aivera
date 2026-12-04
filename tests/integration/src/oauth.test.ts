@@ -38,7 +38,7 @@ const request: AuthorizeRequest = {
   resource: RESOURCE,
   clientName: HOST_REDIRECTS[REDIRECT] ?? '',
 };
-const exchange = (code: string, change: { code_verifier?: string; redirect_uri?: string } = {}) =>
+const exchange = (code: string, change: { code_verifier?: string; redirect_uri?: string; resource?: string } = {}) =>
   oauth.exchangeCode({
     grant_type: 'authorization_code',
     code,
@@ -83,7 +83,11 @@ describe('the authorization code grant on PostgreSQL', () => {
     const { accessToken, expiresIn } = await exchange(code);
     expect(expiresIn).toBe(600);
     expect(await oauth.findAccessToken(accessToken, RESOURCE)).toEqual({ userId, clientId: CLIENT });
+    // SAFETY: mutation check: dropped `grant.resource !== resource` in findAccessToken -> this test failed
     expect(await oauth.findAccessToken(accessToken, 'https://app.credalent.example/api/other')).toBeNull();
+    // SAFETY: mutation check: newSecret in createOAuth prefixed an email -> this test failed (no email or id in the token)
+    expect(accessToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(accessToken).not.toContain(userId);
     const stored = JSON.stringify(await admin.execute(sql`select * from identity.oauth_grant`));
     expect(stored).not.toContain(code);
     expect(stored).not.toContain(accessToken);
@@ -106,6 +110,13 @@ describe('the authorization code grant on PostgreSQL', () => {
     const code = await oauth.issueCode(userId, request);
     expect(await refusal(exchange(code, { code_verifier: 'w'.repeat(43) }))).toBe('invalid_grant');
     expect(await refusal(exchange(code))).toBe('invalid_grant');
+  });
+
+  it('refuses a token request for another resource as invalid_target (RFC 8707)', async () => {
+    const code = await oauth.issueCode(userId, request);
+    expect(await refusal(exchange(code, { resource: 'https://app.credalent.example/api/other' }))).toBe(
+      'invalid_target',
+    );
   });
 
   it('refuses another redirect, an expired code and an unknown code', async () => {

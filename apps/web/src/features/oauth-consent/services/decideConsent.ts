@@ -3,6 +3,7 @@
 import { OAuthError } from '@credalent/identity';
 import type { Route } from 'next';
 import { forbidden, notFound, redirect } from 'next/navigation';
+import { signInPath } from '@/features/sign-in/domain/signIn.ts';
 import { getSessionUserId } from '@/server/auth';
 import { checkAuthorize, getOAuth, oauthServer, paramsOf } from '@/server/oauth';
 import { sessionEntry } from '@/server/publicEntry';
@@ -16,7 +17,12 @@ export const decideConsent = sessionEntry(
   'the signed-in recruiter allows or declines an MCP client acting as themselves; the code is bound to that user',
   async (form: FormData): Promise<void> => {
     const userId = await getSessionUserId();
-    if (!userId) redirect('/sign-in');
+    // A session that ended between the page and the post signs in again and comes back to the same request.
+    if (!userId) {
+      // Only the request's own fields: not the button's value or Next.js's action fields ($ACTION_…).
+      const request = Object.entries(paramsOf(form)).filter(([name]) => !name.startsWith('$') && name !== 'decision');
+      redirect(signInPath('/oauth/consent', `?${new URLSearchParams(request)}`) as Route);
+    }
     const server = oauthServer();
     if (!server) notFound();
     let request;

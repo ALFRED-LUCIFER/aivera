@@ -6,20 +6,22 @@ import type { IdTokenIdentity, User } from '../domain/user.ts';
 export { IdentityError } from '../domain/user.ts';
 export type { IdTokenIdentity, User } from '../domain/user.ts';
 export {
-  ACCESS_TOKEN_TTL_SECONDS,
   checkAuthorizeRequest,
   checkClientMetadata,
   HOST_REDIRECTS,
   OAuthError,
   parseTokenRequest,
 } from '../domain/oauth.ts';
-export type { AuthorizeRequest, OAuthErrorCode, OAuthServer, TokenRequest } from '../domain/oauth.ts';
+export type { AuthorizeRequest, OAuthServer, TokenRequest } from '../domain/oauth.ts';
 
 /** Credalent's OAuth authorization server for MCP clients (AIV-P1-224, ADR-021 point 9). */
 export interface OAuthContract {
   /** Stores a grant for the signed-in user who allowed the client and returns its single-use code. */
   issueCode(userId: string, request: AuthorizeRequest): Promise<string>;
-  /** The code exchanged once for a 10-minute access token; every refusal is `OAuthError('invalid_grant')`. */
+  /**
+   * The code exchanged once for a 10-minute access token. Refusals are `OAuthError('invalid_target')` for another
+   * resource and `OAuthError('invalid_grant')` for anything else.
+   */
   exchangeCode(request: TokenRequest): Promise<{ accessToken: string; expiresIn: number }>;
   /** Who a live access token acts for, when its audience is `resource`; otherwise null. */
   findAccessToken(token: string, resource: string): Promise<{ userId: string; clientId: string } | null>;

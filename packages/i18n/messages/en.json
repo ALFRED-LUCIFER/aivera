@@ -500,6 +500,7 @@
     }
   },
   "oauthConsent": {
+    "pageTitle": "Connect an app",
     "title": "Allow {client} to use Credalent as you?",
     "lead": "{client} acts with your account and your roles, only in workspaces where an admin has turned it on.",
     "canTitle": "{client} can",
@@ -512,7 +513,7 @@
       "private": "Receive candidates' contact details, CV files or interview notes",
       "decide": "Reject a candidate or record a hiring decision: those stay in Credalent"
     },
-    "region": "What {client} receives is handled under its own terms, outside the UAE.",
+    "region": "What {client} receives is handled under its own terms, and its servers may be outside the UAE.",
     "allow": "Allow",
     "cancel": "Cancel"
   },
