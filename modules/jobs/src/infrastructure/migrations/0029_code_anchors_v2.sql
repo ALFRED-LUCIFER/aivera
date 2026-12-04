@@ -52,10 +52,9 @@ BEGIN
   IF anchored <> 1 THEN
     RAISE EXCEPTION 'AIV-P1-190: qa_test_automation has no "Test automation design" starter in catalogue version %.', latest;
   END IF;
-  -- PENDING the owner's written sign-off on #740: before merge, this reason becomes "Code anchors for Test automation
-  -- design, signed off by the owner on <date>". The pull request must not merge before then.
+  -- The owner signed off the anchors as written on #740, 4 Dec 2026.
   UPDATE "jobs"."catalogue_version"
   SET status = 'published', published_by = 'system:seed', published_at = now(),
-    reason = 'Code anchors for Test automation design (AIV-P1-190), awaiting the owner''s written sign-off on #740'
+    reason = 'Code anchors for Test automation design (AIV-P1-190), signed off by the owner on 4 Dec 2026 (#740)'
   WHERE version = latest + 1;
 END $$;
