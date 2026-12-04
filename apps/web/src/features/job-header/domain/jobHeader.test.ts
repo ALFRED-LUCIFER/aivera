@@ -11,11 +11,17 @@ const header = (more: Partial<JobHeader>): JobHeader => ({
   publicSlug: null,
   ...more,
 });
-const lines = (h: JobHeader, assessed = 0) =>
-  Object.fromEntries(jobHeaderView(h, null, assessed, null, 0, false).stages.map((s) => [s.page, s.line]));
+/** [count, waits] per step. */
+const steps = (h: JobHeader, assessed = 0, imported = 0, submitted = 0) =>
+  Object.fromEntries(
+    jobHeaderView(h, null, assessed, null, imported, false, null, submitted).stages.map((s) => [
+      s.page,
+      [s.count, s.waits],
+    ]),
+  );
 
-describe('Job header stage lines (AIV-P1-011, AIV-P1-100)', () => {
-  it('Senior AI Engineer, version 2 approved, 212 imported and 64 assessed: seven stages in order', () => {
+describe('Job header steps (AIV-P1-011, AIV-P1-100, AIV-P1-255)', () => {
+  it('Senior AI Engineer, version 2 approved, 212 imported and 64 assessed: seven steps in order with their counts', () => {
     const view = jobHeaderView(
       header({ approved: version(2, 'approved'), latest: version(2, 'approved') }),
       'Head of Engineering',
@@ -25,14 +31,15 @@ describe('Job header stage lines (AIV-P1-011, AIV-P1-100)', () => {
       false,
     );
     expect(view).toMatchObject({ hiringOwner: 'Head of Engineering', assessed: 64, rubric: { approved: true } });
-    expect(view.stages.map((s) => [s.page, s.line])).toEqual([
-      ['rubric', { key: 'approved', values: { version: 2 } }],
-      ['import', { key: 'imported', values: { count: 212 } }],
-      ['evidence', { key: 'assessed', values: { count: 64 } }],
-      ['candidates', { key: 'topReady', values: { count: 10 } }],
-      ['calibrate', { key: 'notStarted' }],
-      ['interviews', { key: 'notStarted' }],
-      ['pack', { key: 'notStarted' }],
+    // Only Candidates, Evidence and Interviews carry a count; the scoring guide's version is the header chip's.
+    expect(view.stages.map((s) => [s.page, s.count, s.waits])).toEqual([
+      ['rubric', 0, false],
+      ['import', 212, false],
+      ['evidence', 64, false],
+      ['candidates', 0, false],
+      ['calibrate', 0, false],
+      ['interviews', 0, false],
+      ['pack', 0, false],
     ]);
     expect(view.stages.filter((s) => s.done).map((s) => s.page)).toEqual([
       'rubric',
@@ -42,65 +49,55 @@ describe('Job header stage lines (AIV-P1-011, AIV-P1-100)', () => {
     ]);
   });
 
-  // The Gherkin "Stage lines before and while candidates arrive", and the ranking's 1 to 9 and 10 or more.
+  // The Gherkin "Stage lines before and while candidates arrive".
   it.each([
-    ['a draft rubric and no applications', null, 0, 0, ['notStarted', 'afterApproval', 'afterApproval']],
-    ['approved, 3 applications, 0 scored', 1, 3, 0, ['imported', 'notStarted', 'notStarted']],
-    ['approved, 40 applications, 6 scored', 1, 40, 6, ['imported', 'assessed', 'ranked']],
-    ['approved, 40 applications, 9 scored', 1, 40, 9, ['imported', 'assessed', 'ranked']],
-    ['approved, 40 applications, 10 scored', 1, 40, 10, ['imported', 'assessed', 'topReady']],
-  ] as const)('%s', (_, approvedVersion, imported, assessed, keys) => {
+    ['a draft rubric and no applications', null, 0, 0],
+    ['a draft rubric, 3 applications', null, 3, 0],
+    ['approved, 3 applications, 0 scored', 1, 3, 0],
+    ['approved, 40 applications, 6 scored', 1, 40, 6],
+  ] as const)('%s', (_, approvedVersion, imported, assessed) => {
     const h = approvedVersion
       ? header({ approved: version(approvedVersion, 'approved') })
       : header({ latest: version(1, 'draft') });
-    const l = Object.fromEntries(
-      jobHeaderView(h, null, assessed, null, imported, false).stages.map((s) => [s.page, s.line]),
-    );
-    expect([l.import?.key, l.evidence?.key, l.candidates?.key]).toEqual(keys);
-    if (keys[2] === 'ranked') expect(l.candidates).toEqual({ key: 'ranked', values: { count: assessed } });
-    expect(l.calibrate?.key).toBe(approvedVersion ? 'notStarted' : 'afterApproval');
+    const waits = !approvedVersion;
+    // People can be brought in before approval; nothing is assessed, ranked or calibrated until then.
+    expect(steps(h, assessed, imported)).toEqual({
+      rubric: [0, false],
+      import: [imported, false],
+      evidence: [assessed, waits],
+      candidates: [0, waits],
+      calibrate: [0, waits],
+      interviews: [0, false],
+      pack: [0, false],
+    });
   });
 
-  it('an approved version stays the scoring guide line while a newer one waits for approval', () => {
+  it('an approved version stays in force while a newer one waits for approval: nothing waits', () => {
     const h = header({ approved: version(2, 'approved'), latest: version(3, 'awaiting_approval') });
-    expect(lines(h)).toMatchObject({
-      rubric: { key: 'approved', values: { version: 2 } },
-      evidence: { key: 'notStarted' },
-      candidates: { key: 'notStarted' },
-    });
+    expect(steps(h)).toMatchObject({ evidence: [0, false], candidates: [0, false] });
+    expect(jobHeaderView(h, null, 0, null, 0, false).rubric).toEqual({ approved: true, latest: 'awaiting_approval' });
   });
 
   it('a draft rubric: evidence and ranking start after approval, and the scoring guide is not done', () => {
     const view = jobHeaderView(header({ latest: version(1, 'draft') }), null, 0, null, 0, false);
-    expect(Object.fromEntries(view.stages.map((s) => [s.page, s.line]))).toMatchObject({
-      rubric: { key: 'draft', values: { version: 1 } },
-      evidence: { key: 'afterApproval' },
-      candidates: { key: 'afterApproval' },
-    });
     expect(view.rubric).toEqual({ approved: false, latest: 'draft' });
+    expect(view.stages.filter((s) => s.waits).map((s) => s.page)).toEqual(['evidence', 'candidates', 'calibrate']);
     expect(view.stages.filter((s) => s.done)).toEqual([]);
   });
 
-  it('no scoring guide yet reads "Not started"', () => {
-    expect(lines(header({}))).toMatchObject({ rubric: { key: 'notStarted' }, candidates: { key: 'afterApproval' } });
+  it('people assessed before the scoring guide lost its approval are not counted on Evidence', () => {
+    expect(steps(header({ latest: version(1, 'draft') }), 3, 3).evidence).toEqual([0, true]);
   });
 
-  it('AIV-P1-101: "Bring in candidates" counts applications from every source, before approval too', () => {
-    const draft = header({ latest: version(1, 'draft') });
-    const line = (imported: number) => jobHeaderView(draft, null, 0, null, imported, false).stages[1];
-    expect(line(212)).toEqual({ page: 'import', line: { key: 'imported', values: { count: 212 } }, done: true });
-    expect(line(0)?.line).toEqual({ key: 'notStarted' });
-  });
-
-  // AIV-P1-172 "Done steps are ticked": a step is done once its line reports something; one assessed is enough.
+  // AIV-P1-172 "Done steps are ticked": a step is done once it has something to report; one assessed is enough.
   it.each([
-    ['20 people were imported', { imported: 20 }, 'import', { key: 'imported', values: { count: 20 } }],
-    ['2 people are assessed', { imported: 20, assessed: 2 }, 'evidence', { key: 'assessed', values: { count: 2 } }],
-    ['2 people are ranked', { imported: 20, assessed: 2 }, 'candidates', { key: 'ranked', values: { count: 2 } }],
-    ['a Round 1 scorecard is in', { submitted: 1 }, 'interviews', { key: 'submitted', values: { count: 1 } }],
-    ['the decision pack is ready', { shortlistReady: true }, 'pack', { key: 'shortlistReady' }],
-    ['version 1 of the scoring guide is approved', {}, 'rubric', { key: 'approved', values: { version: 1 } }],
-  ] as const)('%s: its step is done with its line', (_, state, page, line) => {
+    ['20 people were imported', { imported: 20 }, 'import', 20],
+    ['2 people are assessed', { imported: 20, assessed: 2 }, 'evidence', 2],
+    ['2 people are ranked', { imported: 20, assessed: 2 }, 'candidates', 0],
+    ['a Round 1 scorecard is in', { submitted: 1 }, 'interviews', 1],
+    ['the decision pack is ready', { shortlistReady: true }, 'pack', 0],
+    ['version 1 of the scoring guide is approved', {}, 'rubric', 0],
+  ] as const)('%s: its step is done, with its count', (_, state, page, count) => {
     const s: { imported?: number; assessed?: number; submitted?: number; shortlistReady?: boolean } = state;
     const view = jobHeaderView(
       header({ approved: version(1, 'approved') }),
@@ -112,13 +109,12 @@ describe('Job header stage lines (AIV-P1-011, AIV-P1-100)', () => {
       null,
       s.submitted ?? 0,
     );
-    expect(view.stages.find((stage) => stage.page === page)).toEqual({ page, line, done: true });
+    expect(view.stages.find((stage) => stage.page === page)).toEqual({ page, count, done: true, waits: false });
   });
 
   it('nothing in yet: only the approved scoring guide is done', () => {
     const view = jobHeaderView(header({ approved: version(2, 'approved') }), null, 0, null, 0, false);
     expect(view.stages.filter((s) => s.done).map((s) => s.page)).toEqual(['rubric']);
-    expect(view.stages.find((s) => s.page === 'interviews')?.line).toEqual({ key: 'notStarted' });
   });
 
   it('assessed people on a job whose scoring guide is no longer approved do not tick Evidence or Ranking', () => {
@@ -126,10 +122,10 @@ describe('Job header stage lines (AIV-P1-011, AIV-P1-100)', () => {
     expect(view.stages.filter((s) => s.done).map((s) => s.page)).toEqual(['import']);
   });
 
-  it('AIV-P2-011: the Decision stage reads "Shortlist ready" while the job has an undecided pack', () => {
+  it('AIV-P2-011: the Decision step is done while the job has an undecided pack', () => {
     const approved = header({ approved: version(2, 'approved') });
-    expect(jobHeaderView(approved, null, 3, null, 3, true).stages[6]?.line).toEqual({ key: 'shortlistReady' });
-    expect(jobHeaderView(approved, null, 3, null, 3, false).stages[6]?.line).toEqual({ key: 'notStarted' });
+    expect(jobHeaderView(approved, null, 3, null, 3, true).stages[6]?.done).toBe(true);
+    expect(jobHeaderView(approved, null, 3, null, 3, false).stages[6]?.done).toBe(false);
   });
 
   it('AIV-P1-165: an agency job carries its client for "Client: Falcon Pay"; in-house there is none', () => {

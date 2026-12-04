@@ -93,22 +93,27 @@ export function JobHeader({
         }
       />
       <nav aria-label={t('jobHeader.stagesLabel')}>
-        {/* Deviation: the artboards wrap the cards with flex: 1 1 150px. Seven cards then leave Decision alone and full
-            width on a 1280 px screen, so equal grid columns keep a wrapped card the width of the others. */}
-        <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(144px,100%),1fr))] gap-2">
-          {view.stages.map(({ page, line, done }, index) => {
+        {/* Deviation (AIV-P1-255, owner's word, 4 Dec 2026): the artboards (Rubric, Import, Evidence, Candidates,
+            Calibrate) draw each step as a card with a label and a status line ("Approved, version 2", "212 imported",
+            "Top 10 ready"). Each step is one line instead: its state icon, a short label and its count. The scoring
+            guide's version line is gone (the header's chip says its state); "Not started", "Starts after scoring guide
+            approval" and "Done" are read to a screen reader, not drawn; "Top 10 ready" and "Shortlist ready" are a
+            tick. Steps are as wide as their text and wrap whole, where the artboard's cards share the row equally. */}
+        {/* Meta size and tight gaps: the seven fit one row at 1280 px with all three counts shown. */}
+        <ol className="flex flex-wrap gap-1.5">
+          {view.stages.map(({ page, count, done, waits }, index) => {
             const isCurrent = page === current;
             return (
-              <li key={page} className="flex min-w-0">
+              <li key={page}>
                 <Link
                   href={jobPageHref(view.jobId, page) as Route}
                   aria-current={isCurrent ? 'page' : undefined}
-                  className={`flex min-h-14 w-full items-start gap-2.5 rounded-control border px-3 py-2 text-text transition-colors duration-120 ease-case motion-reduce:transition-none hover:border-text-3 ${isCurrent ? 'border-text bg-surface' : 'border-border'}`}
+                  className={`flex h-10 items-center gap-1.5 rounded-control border px-2 text-meta whitespace-nowrap text-text transition-colors duration-120 ease-case motion-reduce:transition-none hover:border-text-3 ${isCurrent ? 'border-text bg-surface font-semibold' : 'border-border font-medium'}`}
                 >
                   {/* The current stage carries its number, a done one its tick (Candidates artboard). */}
                   <span
                     aria-hidden="true"
-                    className={`grid size-6 flex-none place-items-center rounded-full ${done || isCurrent ? 'bg-action text-on-action' : 'border-[1.5px] border-border-strong'}`}
+                    className={`grid size-5 flex-none place-items-center rounded-full ${done || isCurrent ? 'bg-action text-on-action' : 'border-[1.5px] border-border-strong'}`}
                   >
                     {isCurrent ? (
                       <span className="text-meta font-semibold tabular-nums">{index + 1}</span>
@@ -116,15 +121,17 @@ export function JobHeader({
                       done && check
                     )}
                   </span>
-                  {/* Labels wrap (never truncate) and every card in the row stretches to the tallest (AIV-P1-172). */}
-                  <span className="flex min-w-0 flex-col break-words">
-                    <span className={isCurrent ? 'font-semibold' : 'font-medium'}>{t(`jobHeader.stages.${page}`)}</span>
-                    <span className="text-meta text-text-2">
-                      {'values' in line
-                        ? t(`jobHeader.status.${line.key}`, line.values)
-                        : t(`jobHeader.status.${line.key}`)}
-                    </span>
-                    {done && <span className="sr-only">{t('jobHeader.done')}</span>}
+                  {t(`jobHeader.compact.${page}`, { count })}
+                  {/* The state in words after the visible label (WCAG 2.5.3): never the icon or colour alone. */}
+                  <span className="sr-only">
+                    {' '}
+                    {t(
+                      done
+                        ? 'jobHeader.done'
+                        : waits
+                          ? 'jobHeader.status.afterApproval'
+                          : 'jobHeader.status.notStarted',
+                    )}
                   </span>
                 </Link>
               </li>

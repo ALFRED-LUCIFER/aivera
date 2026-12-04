@@ -421,7 +421,49 @@ describe('Scenario: When every evidence score is 0, one plain banner says so (AI
   it('shows no banner once anyone has an evidence score', () => {
     showRanking([scoredRow(1, 'Daniel Novak', 55, 78, []), scoredRow(2, 'Priya Nair', 0, 77, [])]);
     expect(screen.queryByText(/^No one has inspected work yet/)).toBeNull();
-    expect(screen.getByText(/^Ranked by evidence score/)).toBeTruthy();
+    expect(screen.getByText(/^Ranked by evidence score:/)).toBeTruthy();
+  });
+});
+
+const disclosure = () => screen.getByText('How this is ordered').closest('details') as HTMLDetailsElement;
+/** The one line: everything beside the disclosure, which is closed. */
+const line = () =>
+  [...(disclosure().parentElement?.children ?? [])].filter((el) => el !== disclosure()).map((el) => el.textContent);
+
+describe('One line of explanation, the detail behind "How this is ordered" (AIV-P1-255)', () => {
+  const SHORT = 'Ranked by evidence score: only inspected work counts. A claim counts 0.';
+  const BASIS = 'Evidence scores and needed levels met are counted from inspected work.';
+
+  // SAFETY: mutation check: removed the ValueBasis from the one-line explanation -> both tests below failed
+  // (the line had no "Observed").
+  it('nobody inspected yet: "Not verified", its sentence and "Observed" stay visible with the disclosure closed', async () => {
+    showRanking([scoredRow(1, 'Daniel Novak', 0, 78, []), scoredRow(2, 'Priya Nair', 0, 77, [])]);
+    expect(disclosure().open).toBe(false);
+    expect(line()).toEqual([
+      'Not verified',
+      'No one has inspected work yet. Ordered by what their CVs claim, which is not verified.',
+      'Observed',
+    ]);
+    // Moved, not cut (AGENTS.md 1.5, 1.7): the order, the band rule with its own marker, and the scores' basis.
+    expect([...disclosure().querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'Ordered by the "up to" score, which rests on claims, in bands of 10 points. Every candidate stays in the list.',
+      'Observed Candidates with only claims are grouped in bands of 10 points of the "up to" score: that is how far the score moved when the same CV was read again (measured 4 Dec 2026). Within a band, candidates are listed in the order they applied.',
+      BASIS,
+    ]);
+    await userEvent.click(screen.getByText('How this is ordered'));
+    expect(disclosure().open).toBe(true);
+  });
+
+  it('with backed evidence: the short intro and "Observed", the full intro and the basis in the disclosure', () => {
+    showRanking([scoredRow(1, 'Hessa Al Mazrouei', 35, 85, [])]);
+    expect(disclosure().open).toBe(false);
+    expect(line()).toEqual([SHORT, 'Observed']);
+    expect([...disclosure().querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'Ranked by evidence score, out of 100: only work that can be inspected counts. The striped part of each bar is what still rests on claims, things a CV says that no work shows yet. A claim counts 0.',
+      BASIS,
+    ]);
+    // The line under the filters is gone: the basis sentence is on the page once.
+    expect(screen.getAllByText(BASIS)).toHaveLength(1);
   });
 });
 
@@ -460,7 +502,7 @@ describe('Claims-only candidates in tied bands of the "up to" score (AIV-P1-244)
     expect(people[1]?.textContent).toContain('up to 47 if claims hold');
   });
 
-  it('states the band width and its basis, "Observed", under the intro', () => {
+  it('states the band width and its basis, "Observed", under "How this is ordered"', () => {
     showRanking(banded);
     const rule = screen.getByText(/^Candidates with only claims are grouped in bands of 10 points/);
     expect(rule.textContent).toBe(

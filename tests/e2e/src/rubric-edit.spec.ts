@@ -8,7 +8,7 @@ import { expectAccessible, themes } from './gallery.ts';
 async function openRubric(page: Page) {
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Applied AI Engineer' }).click();
-  await page.getByRole('link', { name: /^Job and scoring guide/ }).click();
+  await page.getByRole('link', { name: /^Scoring guide/ }).click();
   await expect(page).toHaveTitle('Applied AI Engineer: Job and scoring guide · Credalent');
 }
 
@@ -54,7 +54,7 @@ test('Scenarios: edit as version 3, weights must total 100, send for approval, r
   ]);
   // The table shows the version in force, still 15% for Cost and reliability.
   await expect(page.getByRole('row').filter({ hasText: 'Cost and reliability' })).toContainText('15%');
-  await expect(page.getByRole('link', { name: /^Job and scoring guide/ })).toContainText('Approved, version 2');
+  await expect(page.getByRole('link', { name: /^Scoring guide/ })).toHaveAccessibleName('Scoring guide Done');
 
   // One open draft per job: editing again resumes version 3.
   await page.getByRole('button', { name: 'Edit scoring guide' }).click();

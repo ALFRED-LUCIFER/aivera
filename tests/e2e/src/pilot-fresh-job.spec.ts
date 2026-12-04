@@ -188,10 +188,24 @@ test('Scenario: When every evidence score is 0, one plain banner says so, and ev
 }) => {
   const table = await openRanking(page);
   await expect(page.getByText(BANNER, { exact: true })).toHaveCount(1);
-  // The order label states the rule actually used: claims, in bands of 20 points on a one-competency guide (AIV-P1-244).
-  await expect(
-    page.getByText(/^Ordered by the "up to" score, which rests on claims, in bands of 20 points/),
-  ).toBeVisible();
+  // AIV-P1-255: one line, "Not verified", its sentence and the "Observed" marker; the rest is behind the disclosure.
+  const line = page.getByText(BANNER, { exact: true }).locator('..');
+  await expect(line.getByText('Not verified', { exact: true })).toBeVisible();
+  await expect(line.locator(':scope > :not(details)').filter({ hasText: /^Observed$/ })).toBeVisible();
+  const order = page.getByText(
+    'Ordered by the "up to" score, which rests on claims, in bands of 20 points. Every candidate stays in the list.',
+  );
+  const rule = page.locator('p').filter({ hasText: 'Candidates with only claims are grouped in bands of 20 points' });
+  const basis = page.getByText('Evidence scores and needed levels met are counted from inspected work.');
+  for (const hidden of [order, rule, basis]) await expect(hidden).toBeHidden();
+  // The order label states the rule actually used: claims, in bands of 20 points on a one-competency guide
+  // (AIV-P1-244), under "How this is ordered", opened from the keyboard.
+  await line.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  for (const shown of [order, rule, basis]) await expect(shown).toBeVisible();
+  await expect(rule).toContainText('Observed');
+  // The basis sentence is there once: no line under the filters.
+  await expect(basis).toHaveCount(1);
   // Every candidate listed, none disabled: Priya (up to 80) and Daniel (100) share the band 80–100, in the order they
   // applied, then Maria (60).
   const rows = table.getByRole('checkbox', { name: /^Select [A-Z]/ });
