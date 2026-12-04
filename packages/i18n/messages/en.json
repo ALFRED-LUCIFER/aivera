@@ -523,8 +523,29 @@
     "connectorOff": "ChatGPT and Claude are off for {workspace}. Ask your workspace admin to turn them on in Settings.",
     "tools": {
       "whoami": "Who you are in Credalent: your name, your role and the workspace you are working in.",
-      "list_workspaces": "The Credalent workspaces you belong to, and whether ChatGPT and Claude are on in each.",
-      "switch_workspace": "Moves you to another of your Credalent workspaces. The next calls run there."
+      "list_workspaces": "The workspaces you belong to in Credalent: each one's name, your role in it, whether ChatGPT and Claude are on there, and which one you are working in.",
+      "switch_workspace": "Work in another of your workspaces, by its id from list_workspaces. Changes nothing else.",
+      "list_jobs": "The jobs you can see in the workspace you are working in: each one's stage, scoring guide status, how many candidates are assessed, and a link to open it in Credalent. Give a stage to list only the jobs at that stage.",
+      "get_job": "One job, by its id from list_jobs: title, team, location, stage, scoring guide status, the competencies it is scored on with their weights and levels needed, and links to the job and its scoring guide in Credalent."
+    },
+    "workspaces": {
+      "active": "active",
+      "switched": "You are now working in {workspace}."
+    },
+    "rubricStatus": {
+      "draft": "Draft",
+      "awaiting_approval": "Waiting for approval",
+      "approved": "Approved",
+      "returned": "Returned, needs changes"
+    },
+    "jobs": {
+      "assessed": "{count, number} assessed",
+      "rubric": "scoring guide {status}",
+      "empty": "No jobs yet. Ask me to create one, or add one in Credalent."
+    },
+    "job": {
+      "competency": "{name}: weight {weight, number}%, level {level, number} needed",
+      "links": "Open the job: {link}\nOpen its scoring guide: {guideLink}"
     }
   },
   "access": {
