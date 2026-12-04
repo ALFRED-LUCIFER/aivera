@@ -7,6 +7,8 @@ import { revalidatePath } from 'next/cache';
 import { forbidden, unstable_rethrow } from 'next/navigation';
 import { getJobs } from '@/server/jobs';
 import { getNotifications, outboundOn, senderFor } from '@/server/notifications';
+import { getOAuth } from '@/server/oauth';
+import { getAudit } from '@/server/operator';
 import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
 import { inviteQuery } from '../domain/accept.ts';
 import {
@@ -67,13 +69,25 @@ async function queueInvitationEmail(ctx: WorkspaceContext, invitation: Invitatio
 
 /**
  * Removes the member in one transaction (AIV-P2-060): the jobs they own first lose their hiring owner ("Hiring owner:
- * not assigned", their recruiters and admins approve its rubric, ADR-014), so no rubric email goes to them; the
- * removal's audit entry is the last write.
+ * not assigned", their recruiters and admins approve its rubric, ADR-014), so no rubric email goes to them; their
+ * ChatGPT and Claude connections are revoked, each audited (AIV-P1-225); the removal's audit entry is the last write.
  */
 async function removeMember(ctx: WorkspaceContext, userId: string): Promise<void> {
   await getWorkspaces().authorize(ctx, 'member.invite');
   for (const job of await getJobs().listJobs(ctx))
     if (job.hiringOwnerUserId === userId) await getJobs().changeHiringOwner(ctx, job.id, null);
+  // Revoked before removeMember checks membership: its refusal (not a member, the last admin) rolls the revocation back
+  // with it, so no admin can cut a non-member's grants (tests/integration/src/oauth.test.ts).
+  // A grant is the person's, not the workspace's, so it goes even when they belong to another workspace: they connect
+  // again from there. Their other workspaces cannot be read inside this one's transaction (ADR-005 point 4).
+  const as = { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } } as const;
+  for (const grantId of await getOAuth().revokeGrantsOf(userId, ctx))
+    await getAudit().record(as, {
+      action: 'connector.grant_revoked',
+      subject: { type: 'member', id: userId },
+      note: 'membership_ended',
+      after: { grantId },
+    });
   await getWorkspaces().removeMember(ctx, userId);
 }
 

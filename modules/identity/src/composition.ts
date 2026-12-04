@@ -23,6 +23,7 @@ export function createIdentity(db: Db, { trustedIssuer }: { trustedIssuer: strin
 export function createOAuth(db: Db, { now = () => new Date() }: { now?: () => Date } = {}): OAuthContract {
   return oauthUseCases({
     inTransaction: (work) => db.transaction((tx) => work(oauthStore(tx))),
+    storeFor: oauthStore,
     newId: () => uuidv7(),
     newSecret: () => randomBytes(32).toString('base64url'),
     now,

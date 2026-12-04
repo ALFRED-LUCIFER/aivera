@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as authorize } from '../app/oauth/authorize/route';
+import { POST as register } from '../app/oauth/register/route';
+import { POST as revoke } from '../app/oauth/revoke/route';
 import { POST as token } from '../app/oauth/token/route';
 import { decideConsent } from '../features/oauth-consent/services/decideConsent';
 import { TEST_CLIENT } from './oauth';
 
-// AIV-P1-224: the authorize, consent and token handlers end to end, with the store faked (the store itself is
+// AIV-P1-224 and AIV-P1-225: the authorize, consent, token, revocation and registration handlers end to end, with the store faked (the store itself is
 // tests/integration/src/oauth.test.ts), to prove what reaches output and which URLs carry what.
 
 const h = vi.hoisted(() => {
@@ -18,13 +20,25 @@ const h = vi.hoisted(() => {
   }
   const CODE = 'code-secret-0123456789-abcdefghijklmnopqrstu';
   const TOKEN = 'token-secret-0123456789-abcdefghijklmnopqrst';
+  const REFRESH = 'refresh-secret-0123456789-abcdefghijklmnopq';
+  const CLIENT = 'registered-client-0123456789-abcdefghijklmn';
+  const tokens = { accessToken: TOKEN, refreshToken: REFRESH, expiresIn: 600 };
   return {
     Redirect,
     CODE,
     TOKEN,
+    REFRESH,
+    CLIENT,
     oauth: {
       issueCode: vi.fn(async () => CODE),
-      exchangeCode: vi.fn(async () => ({ accessToken: TOKEN, expiresIn: 600 })),
+      exchangeCode: vi.fn(async () => tokens),
+      refresh: vi.fn(async () => tokens),
+      revokeToken: vi.fn(async () => undefined),
+      revokeGrantsOf: vi.fn(),
+      registerClient: vi.fn(async () => CLIENT),
+      findClient: vi.fn(async (id: string) =>
+        id === CLIENT ? { client_id: CLIENT, redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] } : null,
+      ),
       findAccessToken: vi.fn(),
     },
   };
@@ -72,14 +86,16 @@ async function decide(decision: 'allow' | 'deny'): Promise<URL> {
   throw new Error('no redirect');
 }
 
-const tokenRequest = (contentType: string, body: string) =>
-  token(
-    new Request('https://app.credalent.example/oauth/token', {
-      method: 'POST',
-      headers: { 'content-type': contentType },
-      body,
-    }),
-  );
+const post = (path: string, contentType: string, body: string, address = '203.0.113.7') =>
+  new Request(`https://app.credalent.example${path}`, {
+    method: 'POST',
+    headers: { 'content-type': contentType, 'x-forwarded-for': address },
+    body,
+  });
+const tokenRequest = (contentType: string, body: string) => token(post('/oauth/token', contentType, body));
+const form = (values: Record<string, string>) => new URLSearchParams(values).toString();
+const registration = (uris: string[], address: string) =>
+  register(post('/oauth/register', 'application/json', JSON.stringify({ redirect_uris: uris }), address));
 
 let output: string[] = [];
 beforeEach(() => {
@@ -127,9 +143,14 @@ describe('the OAuth flow through its handlers', () => {
       }).toString(),
     );
     expect(issued.status).toBe(200);
-    expect((await issued.json()).access_token).toBe(h.TOKEN);
+    expect(await issued.json()).toEqual({
+      access_token: h.TOKEN,
+      token_type: 'Bearer',
+      expires_in: 600,
+      refresh_token: h.REFRESH,
+    });
 
-    for (const secret of [EMAIL, h.CODE, VERIFIER, h.TOKEN, 'user-ayesha']) {
+    for (const secret of [EMAIL, h.CODE, VERIFIER, h.TOKEN, h.REFRESH, 'user-ayesha']) {
       expect(output.join('\n')).not.toContain(secret);
       expect(consent).not.toContain(secret);
     }
@@ -151,5 +172,65 @@ describe('the OAuth flow through its handlers', () => {
     expect(json.status).toBe(400);
     expect(await json.json()).toEqual({ error: 'invalid_request' });
     expect(h.oauth.exchangeCode).not.toHaveBeenCalled();
+  });
+
+  it('Scenario: A refresh token rotates: the token endpoint takes a refresh token and answers new tokens, never cached', async () => {
+    const refreshed = await tokenRequest(
+      'application/x-www-form-urlencoded',
+      form({ grant_type: 'refresh_token', refresh_token: h.REFRESH, client_id: TEST_CLIENT.id }),
+    );
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.headers.get('cache-control')).toBe('no-store');
+    expect((await refreshed.json()).refresh_token).toBe(h.REFRESH);
+    expect(h.oauth.refresh).toHaveBeenCalledWith({
+      grant_type: 'refresh_token',
+      refresh_token: h.REFRESH,
+      client_id: TEST_CLIENT.id,
+    });
+    expect(h.oauth.exchangeCode).not.toHaveBeenCalled();
+    expect(output.join('\n')).not.toContain(h.REFRESH);
+  });
+
+  it('Scenario: Revocation stops the token: /oauth/revoke takes the form-encoded token and answers 200', async () => {
+    const revoked = await revoke(
+      post(
+        '/oauth/revoke',
+        'application/x-www-form-urlencoded',
+        form({ token: h.REFRESH, token_type_hint: 'refresh_token' }),
+      ),
+    );
+    expect(revoked.status).toBe(200);
+    expect(h.oauth.revokeToken).toHaveBeenCalledWith(h.REFRESH);
+    expect((await revoke(post('/oauth/revoke', 'application/x-www-form-urlencoded', ''))).status).toBe(400);
+  });
+
+  it('a client registered here is accepted at the authorize endpoint with the redirect it registered', async () => {
+    const created = await registration(['https://claude.ai/api/mcp/auth_callback'], '198.51.100.1');
+    expect(created.status).toBe(201);
+    const { client_id: clientId } = await created.json();
+    expect(clientId).toBe(h.CLIENT);
+    const ask = { ...fields, client_id: clientId, redirect_uri: 'https://claude.ai/api/mcp/auth_callback' };
+    const started = await authorize(
+      new Request(`https://app.credalent.example/oauth/authorize?${new URLSearchParams(ask)}`),
+    );
+    expect(started.status).toBe(303);
+    expect(h.oauth.findClient).toHaveBeenCalledWith(h.CLIENT);
+  });
+
+  it('refuses an unlisted redirect at registration, storing nothing', async () => {
+    const refused = await registration(['https://evil.credalent.example/cb'], '198.51.100.2');
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: 'invalid_redirect_uri' });
+    expect(h.oauth.registerClient).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: removed the allowRegister check from the register route -> this test failed
+  it('Scenario: Registration is rate-limited: the 21st from one address in an hour is 429 and stores nothing', async () => {
+    for (let n = 0; n < 20; n += 1)
+      expect((await registration(['https://claude.ai/api/mcp/auth_callback'], '198.51.100.9')).status).toBe(201);
+    const refused = await registration(['https://claude.ai/api/mcp/auth_callback'], '198.51.100.9');
+    expect(refused.status).toBe(429);
+    expect(h.oauth.registerClient).toHaveBeenCalledTimes(20);
+    expect((await registration(['https://claude.ai/api/mcp/auth_callback'], '198.51.100.10')).status).toBe(201);
   });
 });
