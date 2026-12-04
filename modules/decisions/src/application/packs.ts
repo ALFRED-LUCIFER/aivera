@@ -318,7 +318,7 @@ export function packUseCases(ports: Ports) {
         decisions: await store.listDecisions(ctx.workspaceId, packId),
         hires: await store.listHires(ctx.workspaceId, packId),
         summaries: await store.listSummaries(ctx.workspaceId, packId),
-        mayDecide: mayDecide(ctx, found.job),
+        mayDecide: mayDecide(ctx),
         note: await store.findNote(ctx.workspaceId, packId),
         facts: await store.listFacts(ctx.workspaceId, packId),
         mayPrepare: await authorize(ctx, 'pack.prepare', found.job).then(
@@ -377,7 +377,7 @@ export function packUseCases(ports: Ports) {
       if (!found) throw new PackError('pack_not_found');
       const { pack, job } = found;
       await authorize(ctx, 'decision.record', job);
-      if (!mayDecide(ctx, job)) throw new ForbiddenError();
+      if (!mayDecide(ctx)) throw new ForbiddenError();
       if (pack.status !== 'ready') throw new PackError(pack.status === 'decided' ? 'pack_decided' : 'pack_not_ready');
       const store = storeFor(ctx.tx);
       const members = (await store.listMembers(ctx.workspaceId, pack.id)).map((m) => m.candidateId);
@@ -407,7 +407,7 @@ export function packUseCases(ports: Ports) {
       const { pack, job } = found;
       await authorize(ctx, 'decision.record', job);
       // SAFETY: the hiring owner named on the job alone records a hire, as they alone decide (AGENTS.md 1.5).
-      if (!mayDecide(ctx, job)) throw new ForbiddenError();
+      if (!mayDecide(ctx)) throw new ForbiddenError();
       if (pack.status !== 'decided') throw new PackError('pack_not_ready');
       const store = storeFor(ctx.tx);
       const decided = (await store.listDecisions(ctx.workspaceId, pack.id)).find(

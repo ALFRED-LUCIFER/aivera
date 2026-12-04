@@ -2,30 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { coversMembers, mayDecide, newMembers } from './pack.ts';
 
 // AIV-P2-009 domain rules. Opaque ids only.
-const FAISAL = 'u-faisal';
 const [SARA, ARJUN, HUDA] = ['c-sara', 'c-arjun', 'c-huda'] as const;
 
-describe('mayDecide: only the authorised hiring owner decides', () => {
-  const faisal = { userId: FAISAL, role: 'hiring_owner' };
-
-  it("the job's named hiring owner may; a recruiter, another hiring owner, or anyone on a job with no owner may not", () => {
-    expect(mayDecide(faisal, { hiringOwnerUserId: FAISAL })).toBe(true);
-    expect(mayDecide({ userId: 'u-ayesha', role: 'recruiter' }, { hiringOwnerUserId: FAISAL })).toBe(false);
-    expect(mayDecide({ userId: 'u-hassan', role: 'hiring_owner' }, { hiringOwnerUserId: FAISAL })).toBe(false);
-    expect(mayDecide(faisal, { hiringOwnerUserId: null })).toBe(false);
-  });
-
-  it('a named owner who no longer holds the hiring owner role may not', () => {
-    expect(mayDecide({ ...faisal, role: 'recruiter' }, { hiringOwnerUserId: FAISAL })).toBe(false);
-    expect(mayDecide({ ...faisal, role: 'interviewer' }, { hiringOwnerUserId: FAISAL })).toBe(false);
-  });
-
-  // SAFETY: mutation check: dropped `job.hiringOwnerUserId === user.userId` -> the unnamed admin case failed (true)
-  it('an admin named as the hiring owner may (owner decision (b)); an admin not named on the job may not', () => {
-    const ayesha = { userId: 'u-ayesha', role: 'admin' };
-    expect(mayDecide(ayesha, { hiringOwnerUserId: 'u-ayesha' })).toBe(true);
-    expect(mayDecide(ayesha, { hiringOwnerUserId: FAISAL })).toBe(false);
-    expect(mayDecide(ayesha, { hiringOwnerUserId: null })).toBe(false);
+describe('mayDecide: the recruiter records, the hiring owner reviews (AIV-P1-217)', () => {
+  it.each([
+    ['an admin', 'admin', true],
+    ['a recruiter', 'recruiter', true],
+    ['a hiring owner, named on the job or not', 'hiring_owner', false],
+    ['an interviewer', 'interviewer', false],
+  ] as const)('%s: %s', (_label, role, may) => {
+    // SAFETY: mutation check: replaced mayDecide's role conditions with `true` -> the hiring owner and interviewer rows failed
+    expect(mayDecide({ role })).toBe(may);
   });
 });
 

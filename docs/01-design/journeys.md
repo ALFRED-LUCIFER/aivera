@@ -27,7 +27,7 @@ Not user-visible. Repository rules, toolchain, migrations, CI, Azure dev environ
 
 1. Interviews list (ongoing, completed) with competencies to investigate.
 2. Scorecard: evidence-linked questions per gap, rating (Not shown → Strongly shown) with a live preview of the backed-score change, notes, recommendation; submit is logged.
-3. Decision pack: what the role needs, per candidate strengths, risks and Round 1 finding, Credalent's recommendation; the hiring owner records Advance, Hold or Do not advance. No candidate is contacted.
+3. Decision pack: what the role needs, per candidate strengths, risks and Round 1 finding, Credalent's recommendation; the recruiter records Advance, Hold or Do not advance, and the hiring owner reviews the decided pack the recruiter shares (AIV-P1-217, AIV-P1-218). No candidate is contacted.
 4. Client view of the shortlist (signed link): Interview, Hold or Pass with optional feedback, sent to the recruiter.
 
 ## J4 Recruiter desk and insight

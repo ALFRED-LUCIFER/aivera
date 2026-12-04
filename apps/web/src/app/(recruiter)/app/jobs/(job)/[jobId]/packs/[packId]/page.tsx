@@ -7,7 +7,7 @@ import { PackClient } from './PackClient.tsx';
 
 export const generateMetadata = jobPageMetadata('pack');
 
-// A decision pack built from the ranking (AIV-P2-010), where the hiring owner records its decisions (AIV-P2-012).
+// A decision pack built from the ranking (AIV-P2-010), where a recruiter records its decisions (AIV-P2-012, AIV-P1-217).
 // Loading and error states: loading.tsx and error.tsx beside this page. The decisions module checks the member's job
 // scope itself.
 export default async function PackPage({ params }: PageProps<'/app/jobs/[jobId]/packs/[packId]'>) {

@@ -17,10 +17,10 @@ import { expect, test } from './csp.ts';
 import { expectAccessible, themes } from './gallery.ts';
 import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
-// AIV-P2-012, the J3 step "record decisions": the Head of Engineering, hiring owner named on Senior AI Engineer, records
-// a decision for each of the three people in "Round 2 shortlist: Senior AI Engineer", by keyboard, after a preview. Its
-// own workspace, so nothing another spec reads changes: the recruiter who prepared the pack sees the choices read-only,
-// a hiring owner granted only another job is refused the page. The stage change runs in the worker (intake's
+// AIV-P2-012 and AIV-P1-217, the J3 step "record decisions": a recruiter (not an admin) records a decision for each of
+// the three people in "Round 2 shortlist: Senior AI Engineer", by keyboard, after a preview. Its own workspace, so nothing
+// another spec reads changes: the Head of Engineering, hiring owner named on the job, sees the choices read-only and
+// reviews them, a hiring owner granted only another job is refused the page. The stage change runs in the worker (intake's
 // DecisionsRecorded.v1 consumer), which this app does not run: tests/integration/src/record-decisions.test.ts proves it.
 // Serial: the recording test comes after the ones that need the pack undecided.
 test.describe.configure({ mode: 'serial' });
@@ -28,6 +28,7 @@ test.describe.configure({ mode: 'serial' });
 const NAMES = ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori'];
 const WHY = 'Strong on the heaviest competency; probe cost in Round 2.';
 let recruiter: string;
+let zaid: string;
 let owner: string;
 let otherOwner: string;
 let workspaceId: string;
@@ -36,12 +37,14 @@ let packPath: string;
 test.beforeAll(async () => {
   const stamp = Date.now();
   recruiter = `alex+decide-${stamp}@example.com`;
+  zaid = `zaid+decide-${stamp}@example.com`;
   owner = `hassan+decide-${stamp}@example.com`;
   otherOwner = `faisal+decide-${stamp}@example.com`;
   const made = await approvedWorkspace(recruiter, `Decide ${stamp}`);
   workspaceId = made.workspaceId;
   const db = createDb(databaseUrl, { max: 1 });
   try {
+    const zaidId = await syntheticUser(db, zaid);
     const ownerId = await syntheticUser(db, owner);
     const otherOwnerId = await syntheticUser(db, otherOwner);
     const audit = createAudit(db);
@@ -55,6 +58,7 @@ test.beforeAll(async () => {
     await workspaces.withWorkspace({ userId: made.creatorUserId }, made.workspaceId, async (ctx) => {
       await ctx.tx.execute(
         sql`insert into workspaces.member (workspace_id, user_id, role, status) values
+          (${made.workspaceId}, ${zaidId}, 'recruiter', 'active'),
           (${made.workspaceId}, ${ownerId}, 'hiring_owner', 'active'),
           (${made.workspaceId}, ${otherOwnerId}, 'hiring_owner', 'active')`,
       );
@@ -187,11 +191,11 @@ async function openPack(page: Page, email: string) {
 const group = (page: Page, name: string) => page.getByRole('radiogroup', { name: `Your decision for ${name}` });
 const record = (page: Page) => page.getByRole('button', { name: 'Record decisions' });
 
-test('Scenario: Only the authorised hiring owner: the recruiter sees the choices read-only, with no way to record', async ({
+test('Scenario Outline: Who may record: the named hiring owner sees the choices read-only, with no way to record', async ({
   page,
 }) => {
-  await openPack(page, recruiter);
-  await expect(page.getByText('Only the hiring owner can record decisions.')).toBeVisible();
+  await openPack(page, owner);
+  await expect(page.getByText("Only the job's recruiters and admins can record decisions.")).toBeVisible();
   for (const name of NAMES) {
     await expect(group(page, name).getByRole('radio')).toHaveCount(3);
     for (const radio of await group(page, name).getByRole('radio').all()) {
@@ -310,7 +314,7 @@ for (const theme of themes) {
     baseURL,
   }) => {
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
-    await openPack(page, owner);
+    await openPack(page, zaid);
     // Space chooses the focused option, repeated until the page has hydrated.
     for (const name of NAMES) {
       const hold = group(page, name).getByRole('radio', { name: 'Hold' });
@@ -341,7 +345,7 @@ test('a hiring owner granted only another job gets the 403 page, not the pack', 
 for (const theme of themes) {
   test(`axe passes on the decision section with its errors shown (${theme})`, async ({ page, context, baseURL }) => {
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
-    await openPack(page, owner);
+    await openPack(page, zaid);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect(async () => {
       await record(page).click({ timeout: 1000 });
@@ -356,7 +360,8 @@ test('Scenarios: Record decisions, Every candidate needs a choice, No candidate 
 }) => {
   const before = await stored();
   expect(before.decisions).toBe(0);
-  await openPack(page, owner);
+  await openPack(page, zaid);
+  await expect(page.getByText(/^You record the decision for this job\./)).toBeVisible();
   // Nothing is chosen for anyone at first: Credalent's recommendation decides nothing.
   for (const name of NAMES)
     for (const radio of await group(page, name).getByRole('radio').all()) await expect(radio).not.toBeChecked();
@@ -409,11 +414,11 @@ test('Scenarios: Record decisions, Every candidate needs a choice, No candidate 
   expect(await stored()).toEqual({ ...before, decisions: 3, audited: 3 });
 });
 
-test('Scenario: Already decided: reopened, the decisions are read-only with who recorded them and when', async ({
+test('Scenario: Already decided: the hiring owner reviews them read-only, with the recruiter who recorded them and when', async ({
   page,
 }) => {
   await openPack(page, owner);
-  const name = owner.slice(0, owner.indexOf('@'));
+  const name = zaid.slice(0, zaid.indexOf('@'));
   await expect(
     page.getByText(new RegExp(`^Decisions recorded by ${name.replace('+', '\\+')} on \\d{1,2} [A-Z][a-z]{2} \\d{4}`)),
   ).toBeVisible();

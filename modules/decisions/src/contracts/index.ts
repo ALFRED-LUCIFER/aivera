@@ -128,7 +128,7 @@ export interface DecisionsContract {
   /**
    * The pack, its members in order, its decisions and the members' summaries written so far (AIV-P2-011: a member with
    * none is still being prepared; `unavailable` when no usable cited answer came), or null when it does not exist or
-   * its job is hidden from the context, and whether the reader may record its decisions (`mayDecide`, AIV-P2-012).
+   * its job is hidden from the context, and whether the reader may record its decisions (`mayDecide`: an admin or recruiter, AIV-P1-217).
    * Admins, recruiters and hiring owners on the job (`pack.view`); `ForbiddenError` for an interviewer. With the
    * recruiter's note and each member's facts (AIV-P1-174), and whether the reader may write them (`mayPrepare`).
    */

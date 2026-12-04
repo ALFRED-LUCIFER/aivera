@@ -422,7 +422,7 @@ describe('Scenario: Recommendation is not a decision', () => {
     ).toEqual(['Recommend for the Round 2 shortlist', 'Ask for more evidence first', 'Do not recommend for Round 2']);
     await user.click(within(group).getByRole('radio', { name: 'Recommend for the Round 2 shortlist' }));
     expect(
-      screen.getByText('A recommendation, not a decision. The hiring owner decides in the decision pack.'),
+      screen.getByText('A recommendation, not a decision. The recruiter records the decision in the decision pack.'),
     ).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Save and close' }));
     // The draft is all that is sent: no stage, no decision.

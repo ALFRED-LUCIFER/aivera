@@ -79,7 +79,6 @@ const page = (members: PackPage['members'], client: string | null = null): PackP
   hires: [],
   others: 4,
   mayDecide: false,
-  mayNameSelf: false,
   decided: null,
   note: null,
   mayPrepare: false,

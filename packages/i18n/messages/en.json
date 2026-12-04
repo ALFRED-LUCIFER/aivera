@@ -2453,7 +2453,7 @@
     },
     "record": {
       "title": "Record the decision",
-      "lead": "You are deciding as the authorised hiring owner: the person who signs off this hire. Recording a decision updates stages in Credalent only. No candidate is contacted until you send a message yourself.",
+      "lead": "You record the decision for this job. Recording a decision updates stages in Credalent only. No candidate is contacted until you send a message yourself.",
       "legend": "Your decision for {name}",
       "options": {
         "advance": "Advance to Round 2",
@@ -2462,21 +2462,7 @@
       },
       "choose": "Choose a decision for {name}",
       "submit": "Record decisions",
-      "onlyOwner": "Only the hiring owner can record decisions.",
-      "noOwner": "This job has no hiring owner yet. Only the job's hiring owner records decisions, and as an admin you can name yourself.",
-      "nameSelf": {
-        "open": "Record decisions yourself",
-        "title": "Preview: become this job's hiring owner",
-        "consequence": "You become this job's hiring owner and can record the decisions on its packs. Nobody is contacted.",
-        "reason": "Reason, recorded in the audit log",
-        "reasonRequired": "Give a reason",
-        "confirm": "Become hiring owner",
-        "pending": "Saving…",
-        "cancel": "Cancel",
-        "footer": "Nothing changes until you confirm.",
-        "taken": "This job already has a hiring owner. Nothing was changed.",
-        "failed": "That did not go through. Nothing was changed. Try again."
-      },
+      "onlyOwner": "Only the job's recruiters and admins can record decisions.",
       "done": "Decisions recorded by you on {date, date, ::d MMM yyyy} and added to the audit trail.",
       "recorded": "Decisions recorded by {name} on {date, date, ::d MMM yyyy} and added to the audit trail.",
       "recordedUnknown": "Decisions recorded on {date, date, ::d MMM yyyy} and added to the audit trail.",
@@ -2631,7 +2617,7 @@
       "openLabel": "Record hire for {name}",
       "hired": "{name}: hired. Recorded by {by} on {date, date, ::d MMM yyyy}.",
       "hiredUnknown": "{name}: hired. Recorded on {date, date, ::d MMM yyyy}.",
-      "onlyOwner": "Only the hiring owner can record a hire.",
+      "onlyOwner": "Only the job's recruiters and admins can record a hire.",
       "none": "Nobody was advanced on this pack, so there is no hire to record here.",
       "preview": {
         "title": "Preview: record {name} as hired",
@@ -3223,7 +3209,7 @@
       "more_evidence": "Ask for more evidence first",
       "not_recommended": "{round, plural, =1 {Do not recommend for Round 2} other {Do not recommend for the next stage}}"
     },
-    "notADecision": "A recommendation, not a decision. The hiring owner decides in the decision pack.",
+    "notADecision": "A recommendation, not a decision. The recruiter records the decision in the decision pack.",
     "submit": "Submit scorecard",
     "submitHelp": "Submitting applies your ratings to the assessment as previewed and completes the interview. Your recommendation is kept with the scorecard. It changes no stage.",
     "waits": {

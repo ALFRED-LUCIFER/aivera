@@ -16,7 +16,6 @@ import type {
   DecisionPackView,
   FactsView,
   HireView,
-  NameSelfView,
   NoteView,
   PackPage,
   RecordView,
@@ -78,7 +77,6 @@ import { TopSummary } from './TopSummary.tsx';
 export function DecisionPack({
   view,
   record,
-  nameSelf,
   note,
   facts,
   share,
@@ -88,7 +86,6 @@ export function DecisionPack({
   record?: RecordView;
   /** "Record hire" for the hiring owner once the pack is decided (AIV-P2-032); without it the hires are read-only. */
   hire?: HireView;
-  nameSelf?: NameSelfView;
   note?: NoteView;
   facts?: FactsView;
   /** "Share with client" and the client links (AIV-P2-013), for a reader who may share. */
@@ -110,16 +107,13 @@ export function DecisionPack({
         <Button onClick={view.onRetry}>{t('ranking.retry')}</Button>
       </div>
     );
-  return (
-    <Pack pack={view.pack} record={record} hire={hire} nameSelf={nameSelf} note={note} facts={facts} share={share} />
-  );
+  return <Pack pack={view.pack} record={record} hire={hire} note={note} facts={facts} share={share} />;
 }
 
 function Pack({
   pack,
   record,
   hire,
-  nameSelf,
   note,
   facts,
   share,
@@ -127,7 +121,6 @@ function Pack({
   pack: PackPage;
   record: RecordView | undefined;
   hire: HireView | undefined;
-  nameSelf: NameSelfView | undefined;
   note: NoteView | undefined;
   facts: FactsView | undefined;
   share: { view: ShareView; links: ClientLinks } | undefined;
@@ -228,7 +221,7 @@ function Pack({
           ))}
         </>
       )}
-      {pack.members.length > 0 && <RecordSection pack={pack} record={record} nameSelf={nameSelf} names={names} />}
+      {pack.members.length > 0 && <RecordSection pack={pack} record={record} names={names} />}
       {pack.decided && <HireSection pack={pack} hire={hire} names={names} />}
       <p className="flex flex-wrap items-center gap-2 text-meta text-text-2">
         <ValueBasis basis="observed" label={t('ranking.observed')} />

@@ -91,7 +91,7 @@ export const packMember = decisions
   )
   .enableRLS();
 
-// The hiring owner's decision on one member, once. Append-only: the app role may not UPDATE or DELETE it.
+// The decision recorded on one member, once. Append-only: the app role may not UPDATE or DELETE it.
 export const decision = decisions
   .table(
     'decision',

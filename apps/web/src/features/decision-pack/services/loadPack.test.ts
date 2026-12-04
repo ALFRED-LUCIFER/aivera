@@ -110,14 +110,6 @@ beforeEach(() => {
   fake.evidence.mockResolvedValue([]);
 });
 
-/** Whether `loadPack` offers "Record decisions yourself" to a member of `role` on a job with this hiring owner. */
-const mayNameSelf = async (role: string, hiringOwnerUserId: string | null) => {
-  fake.ctx = { role };
-  fake.header.mockResolvedValue({ job: { title: 'Senior AI Engineer', hiringOwnerUserId }, approved: null });
-  const page = await loadPack(JOB, PACK);
-  return page !== 'notFound' && page?.mayNameSelf;
-};
-
 const joined = (candidateId: string, backedScore: number, upperBound: number) => ({
   candidateId,
   backedScore,
@@ -159,7 +151,6 @@ describe('loadPack', () => {
       mayPrepare: true,
       others: 1,
       mayDecide: false,
-      mayNameSelf: false,
       decided: null,
       hires: [],
     });
@@ -184,17 +175,6 @@ describe('loadPack', () => {
     expect(page.client).toBe('Falcon Pay');
     expect(fake.clientName).toHaveBeenCalledWith(fake.ctx, CLIENT);
     expect((await loadPackPreview(JOB, PACK)) as object).toMatchObject({ preparedFor: 'Falcon Pay' });
-  });
-
-  // AIV-P1-165, owner decision (b): only an admin, only on a job with no hiring owner, may name themselves to decide.
-  it('offers "Record decisions yourself" to an admin while the job has no hiring owner, and to nobody else', async () => {
-    try {
-      expect(await mayNameSelf('admin', null)).toBe(true);
-      expect(await mayNameSelf('admin', id(8))).toBe(false);
-      expect(await mayNameSelf('recruiter', null)).toBe(false);
-    } finally {
-      fake.ctx = {};
-    }
   });
 
   // AIV-P2-012: "Already decided": the decisions are shown read-only with who recorded them and when.

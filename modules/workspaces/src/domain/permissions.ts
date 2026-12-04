@@ -53,8 +53,8 @@ export const PERMISSIONS = {
   'application.triage': { scope: 'job', roles: ['admin', 'recruiter'] },
   'interview.view': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
   'interview.conduct': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner', 'interviewer'] },
-  // Decision packs (AIV-P2-009): recruiters prepare them; the decisions module narrows `decision.record` to the member
-  // named as the job's hiring owner.
+  // Decision packs (AIV-P2-009): recruiters prepare them; the decisions module narrows `decision.record` to admins and
+  // recruiters (`mayDecide`, AIV-P1-217): the recruiter records, the hiring owner reviews.
   'pack.prepare': { scope: 'job', roles: ['admin', 'recruiter'] },
   'pack.view': { reads: true, scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
   'decision.record': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
