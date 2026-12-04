@@ -108,7 +108,12 @@ async function createByLink(page: Page, { candidateId, jobId }: { candidateId: s
   // AIV-P1-210: her CV lists a GitHub profile that could not be read (seed.ts): its own item, after her claim, which
   // AP keeps; the message no longer carries a separate sentence about it.
   const items = card.getByRole('region', { name: 'What it asks for' });
-  await expect(items.getByRole('listitem')).toHaveText([`“${CLAIM}”`, 'A public repository of your own work']);
+  // AIV-P1-187: her repositories are held at Medium for want of a login (seed.ts), so the login is asked last.
+  await expect(items.getByRole('listitem')).toHaveText([
+    `“${CLAIM}”`,
+    'A public repository of your own work',
+    'Confirm the GitHub login on your CV',
+  ]);
   await expect(items.getByRole('checkbox', { name: 'A public repository of your own work' })).toBeChecked();
   await expect(card.getByRole('textbox', { name: 'Message' })).not.toHaveValue(/GitHub profile we could not open/);
   await card.getByRole('textbox', { name: 'Message' }).fill(MESSAGE);
@@ -163,7 +168,7 @@ for (const theme of themes)
     try {
       await candidate.goto(link);
       await expect(candidate.getByRole('heading', { level: 1 })).toHaveText(
-        'Maria, show us the work behind two things you told us',
+        'Maria, show us the work behind three things you told us',
       );
       await candidate
         .getByRole('region')
@@ -175,6 +180,8 @@ for (const theme of themes)
         .getByRole('region', { name: '2. A public repository of your own work' })
         .getByRole('checkbox', { name: 'I cannot share this. I would rather walk through it in the interview.' })
         .check();
+      // AIV-P1-187: the request asks for her GitHub login, and it cannot be sent without one.
+      await candidate.getByRole('textbox', { name: 'GitHub login' }).fill('maria-credalent-example');
       await candidate.getByRole('button', { name: 'Send to the hiring team' }).click();
       await expect(candidate.getByText(/^Thank you, Maria\./)).toBeVisible();
     } finally {
