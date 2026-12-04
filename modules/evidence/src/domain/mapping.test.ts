@@ -8,6 +8,8 @@ import {
   OWN_ACCOUNT_LIMIT,
   rankChanges,
   settleProvenance,
+  servedBy,
+  COALESCE_MARGIN_MS,
   sourceText,
   type MapGrade,
   type MapSource,
@@ -380,6 +382,19 @@ describe('What would change this (AIV-P1-027)', () => {
       suggested: [],
     });
     expect(mixed.changes.map((c) => c.competencyId)).toEqual([PYTHON, LLM]);
+  });
+});
+
+describe('servedBy (AIV-P1-184)', () => {
+  const at = new Date('2026-12-04T09:00:00.000Z');
+  const plus = (ms: number) => new Date(at.getTime() + ms);
+  it('idle: no run yet, so the request runs', () => expect(servedBy(at, null)).toBe(false));
+  it('queued behind a newer run: served, no model call', () => expect(servedBy(at, plus(10_000))).toBe(true));
+  it('a run that started before the request (in flight or done) does not serve it: the follow-up runs', () => {
+    expect(servedBy(at, plus(-1))).toBe(false);
+    // Within the clock-skew margin the run may not have read the request's evidence.
+    expect(servedBy(at, plus(COALESCE_MARGIN_MS))).toBe(false);
+    expect(servedBy(at, plus(COALESCE_MARGIN_MS + 1))).toBe(true);
   });
 });
 

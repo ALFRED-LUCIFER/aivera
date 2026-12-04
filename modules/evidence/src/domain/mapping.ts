@@ -27,6 +27,19 @@ const KINDS: Record<Exclude<SourceKind, 'repository' | 'cv'>, { cap: Strength; o
   interview_note: { cap: 'supporting', ownAccount: false },
 };
 
+/**
+ * Clock skew allowed between worker replicas (AIV-P1-184): a run whose start is stamped this soon after a request may
+ * have read the evidence before the request's was written.
+ */
+export const COALESCE_MARGIN_MS = 2_000;
+
+/**
+ * Whether a mapping request is already served (AIV-P1-184): the newest run for the same workspace, candidate and job
+ * (the caller's query) started after the request was made, so it read every source the request was for.
+ */
+export const servedBy = (requestedAt: Date, newestRunAt: Date | null) =>
+  newestRunAt !== null && newestRunAt.getTime() > requestedAt.getTime() + COALESCE_MARGIN_MS;
+
 /** The highest level 0–5 a link can show under each ceiling: expert needs Strong; an indirect signal shows 2 at most. */
 // shortcut: a first calibration of level against strength; revisit it with the pilot's rubric reviews.
 const LEVEL_CAP: Record<Strength, number> = { strong: 5, medium: 4, supporting: 2, claim: 1 };
