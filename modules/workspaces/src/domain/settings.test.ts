@@ -16,6 +16,7 @@ describe('Scenario: A new workspace gets every approved default', () => {
       pilotPassLinePercent: 70,
       monthlyCloseTarget: 0,
       candidateFeedbackEnabled: false,
+      connectorEnabled: false,
     });
   });
 
@@ -53,5 +54,10 @@ describe('Scenario Outline: Values outside the allowed range are refused', () =>
     expect(() => parseSettingsPatch({ invitationDays: '7' })).toThrow('invitationDays must be between 1 and 30');
     expect(() => parseSettingsPatch({ candidateFeedbackEnabled: 'yes' })).toThrow(SettingsError);
     expect(() => parseSettingsPatch({ workspaceId: 'other' })).toThrow(SettingsError);
+  });
+
+  it('the connector switch is not a settings patch: only setConnector changes it, with a reason (AIV-P1-227)', () => {
+    expect(() => parseSettingsPatch({ connectorEnabled: true })).toThrow(SettingsError);
+    expect(withDefaults({ connectorEnabled: true }).connectorEnabled).toBe(true);
   });
 });

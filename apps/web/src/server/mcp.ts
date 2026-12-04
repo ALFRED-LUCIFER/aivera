@@ -46,15 +46,31 @@ class Tool {
 // 60 tool calls a minute per user; windowLimiter's shortcut applies: per replica, so N replicas allow N times as many.
 const allowCall = windowLimiter(60, 60_000);
 
-const refusal = async (key: 'access.forbidden' | 'mcp.rateLimited' | 'mcp.failed'): Promise<CallToolResult> => ({
-  content: [{ type: 'text', text: (await getTranslations(defaultLocale, defaultTimeZone))(key) }],
+const refusal = async (
+  key: 'access.forbidden' | 'mcp.rateLimited' | 'mcp.failed' | 'mcp.connectorOff',
+  values?: { workspace: string },
+): Promise<CallToolResult> => ({
+  content: [{ type: 'text', text: (await getTranslations(defaultLocale, defaultTimeZone))(key, values) }],
   isError: true,
 });
 
+// ADR-021 point 2: while a workspace admin has not turned ChatGPT and Claude on, every tool refuses except these, which
+// answer only about the member's own workspaces (AIV-P1-229) so they can see where it is on and move there.
+const CONNECTOR_OFF_TOOLS: ReadonlySet<ToolName> = new Set(['whoami', 'list_workspaces', 'switch_workspace']);
+
+/** Thrown inside the workspace's transaction when the connector is off there; carries the workspace's name only. */
+class ConnectorOff extends Error {
+  readonly workspace: string;
+  constructor(workspace: string) {
+    super('connector off');
+    this.workspace = workspace;
+  }
+}
+
 /**
  * Declares an MCP tool with its policy, as `workspaceAction` declares a server action: validate the input, open the
- * caller's active workspace, `authorize(action, resource)`, run `handler`, and return only what `output` names. A
- * refusal is the tool error "You do not have access to this. Ask your workspace admin." with no record detail. For a
+ * caller's active workspace, refuse when ChatGPT and Claude are off there (AIV-P1-227), `authorize(action, resource)`,
+ * run `handler`, and return only what `output` names. A refusal is the tool error "You do not have access to this. Ask your workspace admin." with no record detail. For a
  * job-scoped tool `resource` loads the job of the stored record through `ctx.tx`, never from the input. A tool answers
  * within 10 s (Claude's limit): longer work is started and returns its status.
  */
@@ -91,12 +107,19 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
         if (!workspaceId) throw new ForbiddenError();
         annotateSpan({ 'workspace.id': workspaceId });
         const result = await getWorkspaces().withWorkspace({ userId: caller.userId }, workspaceId, async (ctx) => {
+          // SAFETY: see "Scenario: A new workspace starts with the connector off" in mcp.test.ts (AIV-P1-227).
+          if (!CONNECTOR_OFF_TOOLS.has(name) && !(await getWorkspaces().getSettings(ctx)).connectorEnabled)
+            throw new ConnectorOff((await getWorkspaces().getWorkspace(ctx))?.name ?? '');
           await getWorkspaces().authorize(ctx, action, await resource?.(ctx, parsed));
           return output.parse(await handler(ctx, parsed));
         });
         outcome = 'ok';
         return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
       } catch (error) {
+        if (error instanceof ConnectorOff) {
+          outcome = 'connector_off';
+          return await refusal('mcp.connectorOff', { workspace: error.workspace });
+        }
         if (error instanceof ForbiddenError) {
           outcome = 'forbidden';
           return await refusal('access.forbidden');
@@ -119,9 +142,7 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
 export function mcpEndpoint(tools: readonly Tool[]): (request: Request) => Promise<Response> {
   return async (request) => {
     const server = oauthServer();
-    // shortcut: reachable in local and test builds only, until a workspace admin can turn the connector on (AIV-P1-227)
-    if (!server || !['local', 'test'].includes(env().APP_ENV))
-      return Response.json({ error: 'not_found' }, { status: 404 });
+    if (!server) return Response.json({ error: 'not_found' }, { status: 404 });
     const token = /^Bearer ([\w.~+/-]+=*)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
     // SAFETY: the token must have been issued for this resource (its audience); findAccessToken refuses any other.
     const grant = token ? await getOAuth().findAccessToken(token, server.resource) : null;

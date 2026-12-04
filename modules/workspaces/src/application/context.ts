@@ -7,6 +7,7 @@ import {
   type Action,
   type JobResource,
 } from '../domain/permissions.ts';
+import { withDefaults } from '../domain/settings.ts';
 import type { Member, Role, Workspace, WorkspaceStatus, WorkspaceType } from '../domain/workspace.ts';
 import type { WorkspaceStore } from './workspaces.ts';
 
@@ -19,8 +20,11 @@ export type WorkspaceContext<Tx> = { userId: string; workspaceId: string; role: 
 /** The signed-in user, from the server-side session. */
 export type Session = { userId: string };
 
-/** One of the signed-in user's active memberships, for the workspace switcher (AIV-P1-055). */
-export type MyWorkspace = { id: string; name: string; type: WorkspaceType; role: Role };
+/**
+ * One of the signed-in user's active memberships, for the workspace switcher (AIV-P1-055), with whether ChatGPT and
+ * Claude are on there (AIV-P1-227), so the MCP `list_workspaces` tool can say so.
+ */
+export type MyWorkspace = { id: string; name: string; type: WorkspaceType; role: Role; connectorEnabled: boolean };
 
 /** Whether one of the member's job grants covers the job or its client (`grantsCover`, read in `ctx.tx`). */
 export type JobGrants<Tx> = {
@@ -103,7 +107,9 @@ export function contextUseCases<Tx>({ inWorkspace, storeFor, grants, active }: C
         (await active.memberships(userId)).map(({ workspaceId, role }) =>
           inWorkspace(workspaceId, async (store) => {
             const workspace = await store.findWorkspace(workspaceId);
-            return workspace && { id: workspace.id, name: workspace.name, type: workspace.type, role };
+            if (!workspace) return null;
+            const { connectorEnabled } = withDefaults(await store.readSettings(workspaceId));
+            return { id: workspace.id, name: workspace.name, type: workspace.type, role, connectorEnabled };
           }),
         ),
       );

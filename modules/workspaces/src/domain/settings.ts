@@ -36,12 +36,18 @@ const numbers = Object.fromEntries(
 export const settingsSchema = z.object({
   ...numbers,
   candidateFeedbackEnabled: z.boolean({ error: 'candidateFeedbackEnabled must be true or false' }),
+  // ChatGPT and Claude, the MCP connector (AIV-P1-227, ADR-021 point 2): off until an admin turns it on with a reason.
+  connectorEnabled: z.boolean({ error: 'connectorEnabled must be true or false' }),
 });
 
 export type WorkspaceSettings = z.infer<typeof settingsSchema>;
 
-/** A change to some settings; an unknown key is refused. */
-export const settingsPatchSchema = settingsSchema.partial().strict();
+/** The settings `updateSettings` changes: all but `connectorEnabled`, which only `setConnector` changes, audited apart. */
+export const editableSettingsSchema = settingsSchema.omit({ connectorEnabled: true });
+export type EditableSettings = z.infer<typeof editableSettingsSchema>;
+
+/** A change to some settings; an unknown key, `connectorEnabled` included, is refused. */
+export const settingsPatchSchema = editableSettingsSchema.partial().strict();
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
@@ -50,6 +56,7 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
     number
   >),
   candidateFeedbackEnabled: false,
+  connectorEnabled: false,
 };
 
 /** A refused settings change, with the first reason ("clientShareLinkDays must be between 1 and 30"). */
@@ -67,11 +74,33 @@ export function parseSettingsPatch(patch: unknown): SettingsPatch {
   return result.data;
 }
 
+/** Turning ChatGPT and Claude on or off (AIV-P1-227): the reason is the audit note. */
+export const CONNECTOR_REASON_MAX = 500;
+const reasonError = `A reason of 1 to ${CONNECTOR_REASON_MAX} characters is required`;
+export const connectorChangeSchema = z
+  .object({
+    enabled: z.boolean({ error: 'enabled must be true or false' }),
+    reason: z.string({ error: reasonError }).trim().min(1, { error: reasonError }).max(CONNECTOR_REASON_MAX, {
+      error: reasonError,
+    }),
+  })
+  .strict();
+export type ConnectorChange = z.infer<typeof connectorChangeSchema>;
+
+/** The change, validated; throws `SettingsError` for a missing or too long reason. */
+export function parseConnectorChange(change: unknown): ConnectorChange {
+  const result = connectorChangeSchema.safeParse(change);
+  if (!result.success) throw new SettingsError(result.error.issues[0]?.message ?? 'Invalid change');
+  return result.data;
+}
+
+const storedValue = settingsSchema.partial().strict();
+
 /** Stored values over the defaults. A stored value no longer allowed (bounds narrowed later) falls back to its default. */
 export function withDefaults(stored: Record<string, unknown> | null): WorkspaceSettings {
   const merged = { ...DEFAULT_SETTINGS };
   for (const [key, value] of Object.entries(stored ?? {})) {
-    const parsed = settingsPatchSchema.safeParse({ [key]: value });
+    const parsed = storedValue.safeParse({ [key]: value });
     if (parsed.success) Object.assign(merged, parsed.data);
   }
   return merged;

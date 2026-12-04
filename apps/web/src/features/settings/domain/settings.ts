@@ -2,16 +2,18 @@
 // workspaces module's (AIV-P1-051); this file only groups and parses them for the form.
 import {
   DEFAULT_SETTINGS,
+  editableSettingsSchema,
   SETTING_BOUNDS,
-  settingsSchema,
+  type EditableSettings,
   type NumberSetting,
   type WorkspaceSettings,
 } from '@credalent/workspaces';
 
 export { DEFAULT_SETTINGS, SETTING_BOUNDS };
-export type { NumberSetting, WorkspaceSettings };
+export type { EditableSettings, NumberSetting, WorkspaceSettings };
 
-export type SettingKey = keyof WorkspaceSettings;
+// The connector switch is not on this form: it has its own preview and reason (Settings > Integrations, AIV-P1-227).
+export type SettingKey = keyof EditableSettings;
 
 /** The page's groups, in order; each key's label, help and unit are `settings.fields.<key>.*` in en.json. */
 export const SETTING_GROUPS = [
@@ -55,15 +57,15 @@ export const toForm = (settings: WorkspaceSettings): SettingsFormValues => ({
 });
 
 /** The settings to save, or the numeric fields out of range (each shown "Enter a number from <min> to <max>"). */
-export function parseForm(form: SettingsFormValues): { settings: WorkspaceSettings } | { invalid: NumberSetting[] } {
+export function parseForm(form: SettingsFormValues): { settings: EditableSettings } | { invalid: NumberSetting[] } {
   const invalid = (Object.keys(SETTING_BOUNDS) as NumberSetting[]).filter((key) => {
     const text = form[key].trim();
-    return !/^\d+$/.test(text) || !settingsSchema.shape[key].safeParse(Number(text)).success;
+    return !/^\d+$/.test(text) || !editableSettingsSchema.shape[key].safeParse(Number(text)).success;
   });
   if (invalid.length > 0) return { invalid };
   const settings = { ...form } as Record<string, unknown>;
   for (const key of Object.keys(SETTING_BOUNDS)) settings[key] = Number(form[key as NumberSetting]);
-  return { settings: settingsSchema.parse(settings) };
+  return { settings: editableSettingsSchema.parse(settings) };
 }
 
 /** Whether the field differs from the approved default, so it shows "Default: N" and "Use default". */

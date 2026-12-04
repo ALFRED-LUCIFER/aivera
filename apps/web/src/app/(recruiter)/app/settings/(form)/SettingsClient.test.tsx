@@ -4,7 +4,12 @@ import { IntlProvider } from '@credalent/i18n/react';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, type WorkspaceSettings } from '@/features/settings/domain/settings.ts';
+import { editableSettingsSchema } from '@credalent/workspaces';
+import {
+  DEFAULT_SETTINGS,
+  type EditableSettings,
+  type WorkspaceSettings,
+} from '@/features/settings/domain/settings.ts';
 import { useSettingsController } from '@/features/settings/hooks/useSettingsController.ts';
 import { SettingsForm } from '@/features/settings/components/SettingsForm.tsx';
 
@@ -17,14 +22,18 @@ beforeAll(async () => {
   intl = await intlConfig('en', 'Asia/Dubai');
 });
 
+// The form saves every setting but the connector switch, which has its own page (AIV-P1-227).
+const EDITABLE = editableSettingsSchema.parse(DEFAULT_SETTINGS);
+const echo = async (s: EditableSettings): Promise<WorkspaceSettings> => ({ ...DEFAULT_SETTINGS, ...s });
+
 const SAVED = 'Settings saved. New links, invitations and sessions use them. Existing ones keep their expiry.';
 
 function Settings(props: {
   saved?: WorkspaceSettings;
   canEdit?: boolean;
-  save?: (s: WorkspaceSettings) => Promise<WorkspaceSettings>;
+  save?: (s: EditableSettings) => Promise<WorkspaceSettings>;
 }) {
-  const view = useSettingsController(props.saved ?? DEFAULT_SETTINGS, props.save ?? (async (s) => s));
+  const view = useSettingsController(props.saved ?? DEFAULT_SETTINGS, props.save ?? echo);
   return (
     <IntlProvider {...intl}>
       <SettingsForm view={view} canEdit={props.canEdit ?? true} />
@@ -54,12 +63,12 @@ describe('Settings screen: SettingsForm with its controller', () => {
   });
 
   it('Scenario: Saving a change', async () => {
-    const save = vi.fn(async (s: WorkspaceSettings) => s);
+    const save = vi.fn(echo);
     render(<Settings save={save} />);
     await userEvent.clear(shortlist());
     await userEvent.type(shortlist(), '7');
     await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
-    expect(save).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, clientShareLinkDays: 7 });
+    expect(save).toHaveBeenCalledWith({ ...EDITABLE, clientShareLinkDays: 7 });
     expect(await screen.findByText(SAVED)).toBeTruthy();
     expect(shortlist()).toHaveProperty('value', '7');
     expect(screen.getByText('Default: 14')).toBeTruthy();
@@ -70,7 +79,7 @@ describe('Settings screen: SettingsForm with its controller', () => {
 
   // SAFETY: mutation check: parseForm accepted any number (no bounds check) -> this test failed (save was called)
   it('Scenario: A value out of range is explained, not saved', async () => {
-    const save = vi.fn(async (s: WorkspaceSettings) => s);
+    const save = vi.fn(echo);
     render(<Settings save={save} />);
     const idle = screen.getByLabelText('Sign out after inactivity');
     await userEvent.clear(idle);
@@ -92,12 +101,12 @@ describe('Settings screen: SettingsForm with its controller', () => {
   });
 
   it('Scenario: Restore a default', async () => {
-    const save = vi.fn(async (s: WorkspaceSettings) => s);
+    const save = vi.fn(echo);
     render(<Settings save={save} saved={{ ...DEFAULT_SETTINGS, clientShareLinkDays: 7 }} />);
     expect(screen.getByText('Default: 14')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Use default for Client shortlist link lasts' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
-    expect(save).toHaveBeenCalledWith(DEFAULT_SETTINGS);
+    expect(save).toHaveBeenCalledWith(EDITABLE);
     expect(shortlist()).toHaveProperty('value', '14');
     expect(screen.queryByText(/^Default:/)).toBeNull();
   });
