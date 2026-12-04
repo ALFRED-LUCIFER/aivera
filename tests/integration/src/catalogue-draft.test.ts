@@ -99,7 +99,7 @@ describe('Feature: Edit domain packs and competencies in a catalogue draft', () 
     expect(entry).toMatchObject({
       action: 'catalogue.draft_opened',
       actorId: PIA,
-      after: { catalogueVersion: 2, publishedVersion: 1 },
+      after: { catalogueVersion: 3, publishedVersion: 2 },
     });
     expect(await outcome(editor.openDraft(THEO))).toBe('draft_open');
   });
@@ -127,9 +127,9 @@ describe('Feature: Edit domain packs and competencies in a catalogue draft', () 
       [
         'catalogue.entry_added',
         PIA,
-        { catalogueVersion: 2, revision: 2, entry: 'competency', packKey: 'insurance', position: 0 },
+        { catalogueVersion: 3, revision: 2, entry: 'competency', packKey: 'insurance', position: 0 },
       ],
-      ['catalogue.entry_added', PIA, { catalogueVersion: 2, revision: 1, entry: 'pack', packKey: 'insurance' }],
+      ['catalogue.entry_added', PIA, { catalogueVersion: 3, revision: 1, entry: 'pack', packKey: 'insurance' }],
     ]);
     // SAFETY: mutation check: readPublishedCatalogue read status 'draft' instead of 'published' -> this test failed (version 3)
     const recruiters = await createCatalogueReads(app).getPublishedCatalogue();

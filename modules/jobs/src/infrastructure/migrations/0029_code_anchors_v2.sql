@@ -3,10 +3,12 @@
 -- versions never change (ADR-013 point 4), so the anchors arrive as a new version, built as a draft and then published.
 -- The anchors feed none of the AI calls the catalogue eval covers (detectDomain, draftCompetencies), so no eval gates it.
 -- An open draft would publish later under a lower number, hidden behind this version, so the migration stops instead:
--- publish or discard the draft first, then deploy again.
+-- publish or discard the draft first, then deploy again. Like the version 1 seed (0017), it writes no platform audit
+-- row; the version row itself records system:seed and the reason.
 DO $$
 DECLARE
   latest integer;
+  anchored integer;
   tbl text;
   cols text;
 BEGIN
@@ -43,7 +45,13 @@ BEGIN
       "the suite catches deliberately introduced bugs (shown by mutation testing)"
     ]
   }'::jsonb)
-  WHERE version = latest + 1 AND key = 'qa_test_automation';
+  WHERE version = latest + 1 AND key = 'qa_test_automation' AND NOT retired
+    AND 'Test automation design' = ANY (starter_competencies);
+  -- Anchors on a name that is not a starter would make every later publish refuse (validCodeAnchors).
+  GET DIAGNOSTICS anchored = ROW_COUNT;
+  IF anchored <> 1 THEN
+    RAISE EXCEPTION 'AIV-P1-190: qa_test_automation has no "Test automation design" starter in catalogue version %.', latest;
+  END IF;
   -- PENDING the owner's written sign-off on #740: before merge, this reason becomes "Code anchors for Test automation
   -- design, signed off by the owner on <date>". The pull request must not merge before then.
   UPDATE "jobs"."catalogue_version"

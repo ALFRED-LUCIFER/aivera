@@ -631,7 +631,8 @@ export function jobsUseCases({
         return version;
       };
       if (open) {
-        const version = { ...open, ...content, revision: open.revision + 1 };
+        // Re-seeded: its competencies were just checked against this catalogue version.
+        const version = { ...open, ...content, revision: open.revision + 1, catalogueVersion: catalogue.version };
         await store.replaceDraft(version, input.competencies);
         return saved(version);
       }

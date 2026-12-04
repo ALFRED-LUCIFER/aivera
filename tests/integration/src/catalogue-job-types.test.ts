@@ -94,6 +94,7 @@ describe('Feature: Edit job types in a catalogue draft', () => {
       label: { en: 'Security engineering' },
       evidence: { en: 'Threat models, security reviews, fixed vulnerabilities' },
       starterCompetencies: ['Threat modelling', 'Secure code review', 'Incident response', 'Identity and access'],
+      codeAnchors: {},
       retired: false,
     });
     // Not in any pack until the competency form adds it (AIV-P2-045).
@@ -106,7 +107,7 @@ describe('Feature: Edit job types in a catalogue draft', () => {
     expect(await lastEntry()).toMatchObject({
       action: 'catalogue.entry_added',
       actorId: PIA,
-      after: { catalogueVersion: 2, revision: 1, entry: 'jobType', jobTypeKey: 'security_engineering' },
+      after: { catalogueVersion: 3, revision: 1, entry: 'jobType', jobTypeKey: 'security_engineering' },
     });
   });
 

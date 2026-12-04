@@ -92,7 +92,10 @@ test('Scenario: The rubric shows the anchors; a competency without anchors shows
   const level1 = anchored.getByRole('definition').first();
   await expect(level1).toBeHidden();
   // Opens with Enter and closes with Space, from the keyboard, with a visible focus ring.
+  // Reached by Tab, so the ring (:focus-visible) shows: a scripted focus after a click shows none.
   await summary.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
   await expect(summary).toBeFocused();
   expect(await summary.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
   await page.keyboard.press('Enter');

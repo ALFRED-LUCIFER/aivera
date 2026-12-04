@@ -256,7 +256,8 @@ export interface JobsContract {
   /**
    * What levels 1, 3 and 5 of each competency look like in code (AIV-P1-190), from the catalogue version the rubric
    * version was seeded from; competencies without anchors are left out. Every role that may view the job. Throws
-   * `JobError('not_found')` when the version or its job is not visible to the context.
+   * `JobError('not_found')` when the version or its job is not visible to the context; `authorize` refuses a role
+   * without `job.view`.
    */
   codeAnchorsFor(ctx: WorkspaceContext, rubricVersionId: string): Promise<CompetencyCodeAnchors[]>;
   /**

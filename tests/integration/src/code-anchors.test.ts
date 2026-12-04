@@ -177,6 +177,15 @@ describe('Feature: Anchored code levels for a competency', () => {
   );
 
   it('Scenario: Anchors come from the version the rubric was seeded from', async () => {
+    const saveNext = () =>
+      as(ALEX, demo, (ctx) =>
+        jobs.saveRubric(ctx, qaJob, {
+          successStatement: 'Ships reliable suites.',
+          competencies: [competency(TAD, 50), competency('Stakeholder communication', 50)],
+        }),
+      );
+    // A draft opened on version 2, before version 3 is published.
+    const next = await saveNext();
     // Version 3 changes the level 3 anchor, published through the editor after a passed eval.
     await editor.openDraft(PIA);
     await setDraftAnchors({ [TAD]: { 1: LEVEL_1, 3: ['Changed level 3'], 5: ['Catches planted bugs'] } });
@@ -186,13 +195,10 @@ describe('Feature: Anchored code levels for a competency', () => {
     await editor.publishDraft(PIA, { ...(await draftAt()), reason: 'Change the level 3 code anchor' });
 
     expect((await anchorsOf(demo, qaVersion))[0]?.anchors[3]).toHaveLength(4);
-    // The next rubric version is seeded from version 3.
-    const next = await as(ALEX, demo, (ctx) =>
-      jobs.saveRubric(ctx, qaJob, {
-        successStatement: 'Ships reliable suites.',
-        competencies: [competency(TAD, 50), competency('Stakeholder communication', 50)],
-      }),
-    );
+    expect((await anchorsOf(demo, next.id))[0]?.anchors[3]).toHaveLength(4);
+    // Saving the open draft again checks it against version 3, so it is seeded from version 3.
+    // SAFETY: mutation check: dropped catalogueVersion from the in-place save -> this test failed (still version 2)
+    expect((await saveNext()).id).toBe(next.id);
     expect((await anchorsOf(demo, next.id))[0]?.anchors[3]).toEqual(['Changed level 3']);
     expect((await anchorsOf(demo, qaVersion))[0]?.anchors[3]).not.toEqual(['Changed level 3']);
   });
@@ -204,6 +210,7 @@ describe('Feature: Anchored code levels for a competency', () => {
   });
 
   // The raw select has no repository filter: row-level security alone hides the other workspace's version.
+  // SAFETY: mutation check: removed the workspace filter from getVersion -> this test still passed (RLS blocks it)
   it("Scenario: Other workspaces' rubrics are invisible at both layers", async () => {
     expect(await refusal(anchorsOf(meridian, qaVersion, MAYA))).toBe('not_found');
     const rows = await as(MAYA, meridian, async ({ tx }) => [

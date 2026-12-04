@@ -88,7 +88,7 @@ describe('Feature: Add and retire regions in a catalogue draft', () => {
     expect((await entries())[0]).toMatchObject({
       action: 'catalogue.entry_added',
       actorId: PIA,
-      after: { catalogueVersion: 2, revision: 1, entry: 'region', region: 'eu' },
+      after: { catalogueVersion: 3, revision: 1, entry: 'region', region: 'eu' },
     });
     // The hint form works for it unchanged.
     await editor.saveDraftHint(PIA, { ...hint('eu'), revision: await revision() });

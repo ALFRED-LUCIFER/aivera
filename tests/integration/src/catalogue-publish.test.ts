@@ -110,7 +110,7 @@ describe('Feature: Publish or discard a catalogue draft', () => {
     expect((await entries())[0]).toMatchObject({
       action: 'catalogue.draft_discarded',
       actorId: THEO,
-      after: { catalogueVersion: 2, publishedVersion: 1, revision: 1 },
+      after: { catalogueVersion: 3, publishedVersion: 2, revision: 1 },
     });
     expect(await outcome(editor.discardDraft(THEO, { version: 3, revision: 1 }))).toBe('no_draft');
   });
@@ -186,7 +186,7 @@ describe('Feature: Publish or discard a catalogue draft', () => {
             type: 'desirable',
             origin: 'domain_pack',
             packKey: 'payments_fintech',
-            packVersion: 1,
+            packVersion: 2,
           },
         ],
       }),
@@ -220,7 +220,7 @@ describe('Feature: Publish or discard a catalogue draft', () => {
       action: 'catalogue.published',
       actorId: PIA,
       note: REASON,
-      after: { catalogueVersion: 2, publishedVersion: 1, added: 1, edited: 1, retired: 1 },
+      after: { catalogueVersion: 3, publishedVersion: 2, added: 1, edited: 1, retired: 1 },
     });
 
     // Scenario: Existing rubrics are not touched.

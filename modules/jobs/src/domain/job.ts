@@ -93,6 +93,9 @@ export type RubricVersion = {
   /** Bumped on every save of a version not yet approved; a save from an older copy is refused (AIV-P1-013). */
   revision: number;
   /** The published catalogue version it was seeded from, for its code anchors (AIV-P1-190); null before then. */
+  // shortcut: versions saved before AIV-P1-190 stay null and show no anchors until a recruiter saves the rubric again
+  // (a migration backfill runs under FORCE RLS with no workspace set, so it would update nothing); backfill per
+  // workspace if a pilot job needs anchors on an older rubric.
   catalogueVersion: number | null;
 };
 

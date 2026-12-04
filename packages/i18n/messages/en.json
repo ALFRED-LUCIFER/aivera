@@ -1196,7 +1196,7 @@
           "eval_running": "An eval run is already in progress.",
           "eval_required": "Run the eval before publishing.",
           "no_changes": "This draft changes nothing yet.",
-          "code_anchors": "Code anchors need at least one statement for levels 1, 3 and 5, each at most 200 characters.",
+          "code_anchors": "Code anchors must name one of the job type's starter competencies and give at least one statement for levels 1, 3 and 5, each at most 200 characters.",
           "fairness_region": "A region is a market whose rules a candidate can show skill in, never where someone lives or is from."
         },
         "eval": {

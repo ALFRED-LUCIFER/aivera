@@ -143,6 +143,7 @@ export function jobStore(tx: Tx): JobStore {
           changeNote: version.changeNote,
           status: version.status,
           revision: version.revision,
+          catalogueVersion: version.catalogueVersion,
         })
         .where(where);
       await tx

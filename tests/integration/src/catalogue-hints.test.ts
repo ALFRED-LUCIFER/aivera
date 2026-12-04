@@ -100,7 +100,7 @@ describe('Feature: Edit regional hints in a catalogue draft', () => {
       action: 'catalogue.entry_added',
       actorId: THEO,
       after: {
-        catalogueVersion: 2,
+        catalogueVersion: 3,
         revision: 1,
         entry: 'regionalHint',
         packKey: 'logistics_mobility',
@@ -150,7 +150,7 @@ describe('Feature: Edit regional hints in a catalogue draft', () => {
     await expect(
       admin.execute(sql`insert into jobs.catalogue_regional_hint (version, pack_key, region, position, name, meaning,
         evidence, level_1, level_3, level_5, applies_to, level_needed, type)
-        values (2, 'telecom', 'india', 99, 'Number portability', 'Ports numbers.', 'Porting code', 'a', 'b', 'c',
+        values (3, 'telecom', 'india', 99, 'Number portability', 'Ports numbers.', 'Porting code', 'a', 'b', 'c',
         array['software_engineering'], 2, 'mandatory')`),
     ).rejects.toMatchObject({ constraint: 'catalogue_regional_hint_type_check' });
   });
