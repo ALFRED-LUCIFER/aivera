@@ -19,11 +19,15 @@ const h = vi.hoisted(() => ({
   // token -> the grant behind it: the user, the client and the audience it was issued for
   grants: {} as Record<string, { userId: string; clientId: string; resource: string }>,
   members: {} as Record<string, { workspaceId: string; role: string; name: string }>,
+  connectorOn: new Set<string>(),
   workspaces: {
     activeWorkspace: vi.fn(),
     withWorkspace: vi.fn(),
     authorize: vi.fn(),
     getWorkspace: vi.fn(),
+    getSettings: vi.fn(),
+    listMyWorkspaces: vi.fn(),
+    switchWorkspace: vi.fn(),
   },
   telemetry: {
     annotateSpan: vi.fn(),
@@ -42,6 +46,9 @@ vi.mock('./oauth', () => ({
   }),
 }));
 vi.mock('./workspace', () => ({ getWorkspaces: () => h.workspaces }));
+// The read tools' modules (AIV-P1-229), which the route registers; their own tests are in features/mcp.
+vi.mock('./jobs', () => ({}));
+vi.mock('./assessment', () => ({}));
 vi.mock('./auth', () => ({
   getIdentity: () => ({ getUser: async (id: string) => ({ id, displayName: h.members[id]?.name ?? null }) }),
 }));
@@ -113,6 +120,21 @@ beforeEach(() => {
     id: ctx.workspaceId,
     name: ctx.workspaceId === MERIDIAN ? 'Meridian Talent' : 'Demo',
   }));
+  // A workspace admin has turned ChatGPT and Claude on in both workspaces unless a test turns them off (AIV-P1-227).
+  h.connectorOn = new Set([MERIDIAN, DEMO]);
+  h.workspaces.getSettings.mockImplementation(async (ctx: WorkspaceContext) => ({
+    connectorEnabled: h.connectorOn.has(ctx.workspaceId),
+  }));
+  h.workspaces.listMyWorkspaces.mockImplementation(async () => [
+    {
+      id: MERIDIAN,
+      name: 'Meridian Talent',
+      type: 'in_house',
+      role: 'admin',
+      connectorEnabled: h.connectorOn.has(MERIDIAN),
+    },
+    { id: DEMO, name: 'Demo', type: 'in_house', role: 'recruiter', connectorEnabled: h.connectorOn.has(DEMO) },
+  ]);
   member('t-ayesha', 'user-ayesha', MERIDIAN, 'admin', 'Ayesha Perera');
   member('t-hana', 'user-hana', DEMO, 'hiring_owner', 'Hana Owner');
 });
@@ -129,9 +151,9 @@ describe('Scenario: A call without a token starts the OAuth flow', () => {
     expect(response.headers.get('www-authenticate')).toBe(challenge);
   });
 
-  it('is not served outside local and test builds until a workspace admin can turn it on (AIV-P1-227)', async () => {
+  it('is served in every environment, behind the workspace switch (AIV-P1-227)', async () => {
     h.env.APP_ENV = 'dev';
-    expect((await POST(rpc('initialize', initialize, { authorization: 'Bearer t-ayesha' }))).status).toBe(404);
+    expect((await POST(rpc('initialize', initialize, { authorization: 'Bearer t-ayesha' }))).status).toBe(200);
   });
 });
 
@@ -184,13 +206,19 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
     const { tools } = (
       (await response.json()) as { result: { tools: { name: string; description: string; annotations: object }[] } }
     ).result;
-    expect(tools).toEqual([
+    expect(tools.map((tool) => tool.name)).toEqual([
+      'whoami',
+      'list_workspaces',
+      'switch_workspace',
+      'list_jobs',
+      'get_job',
+    ]);
+    expect(tools[0]).toEqual(
       expect.objectContaining({
-        name: 'whoami',
         description: expect.stringContaining('your role'),
         annotations: { readOnlyHint: true, openWorldHint: false },
       }),
-    ]);
+    );
   });
 });
 
@@ -312,5 +340,99 @@ describe('Scenario: Arguments and results stay out of telemetry', () => {
       { candidateId: CANDIDATE },
     );
     expect(JSON.stringify(result)).not.toContain('sara@example.com');
+  });
+});
+
+// AIV-P1-227 (ADR-021 point 2): off until a workspace admin turns it on. A tool the switch governs, under list_jobs's
+// name with a stand-in handler; the real list_jobs and get_job are refused through the route below (AIV-P1-229).
+const listJobs = vi.fn(async () => ({ titles: ['Senior AI Engineer'] }));
+const governed = mcpEndpoint([
+  mcpTool('job.view', listJobs, {
+    name: 'list_jobs',
+    input: z.object({}),
+    output: z.object({ titles: z.array(z.string()) }),
+    annotations: { readOnlyHint: true },
+  }),
+]);
+const OFF = 'ChatGPT and Claude are off for Meridian Talent. Ask your workspace admin to turn them on in Settings.';
+
+describe('Scenario: A new workspace starts with the connector off', () => {
+  // SAFETY: mutation check: removed the connectorEnabled check from mcpTool -> this test failed (the job titles came back)
+  it('"list_jobs" returns the off message, no data, and runs nothing', async () => {
+    h.connectorOn.clear();
+    const result = await callTool(governed, 't-ayesha', 'list_jobs');
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: OFF }] });
+    expect(listJobs).not.toHaveBeenCalled();
+    expect(h.workspaces.authorize).not.toHaveBeenCalled();
+    expect(Object.assign({}, ...h.telemetry.annotateSpan.mock.calls.map(([a]) => a))).toMatchObject({
+      'credalent.mcp.outcome': 'connector_off',
+    });
+  });
+});
+
+describe('Scenario: Turning it off stops every tool at once', () => {
+  it('on, the tool answers; off, the next call returns the off message and no data', async () => {
+    expect((await callTool(governed, 't-ayesha', 'list_jobs')).structuredContent).toEqual({
+      titles: ['Senior AI Engineer'],
+    });
+    h.connectorOn.delete(MERIDIAN);
+    const result = await callTool(governed, 't-ayesha', 'list_jobs');
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: OFF }] });
+    expect(JSON.stringify(result)).not.toContain('Senior AI Engineer');
+    expect(listJobs).toHaveBeenCalledTimes(1);
+  });
+
+  // SAFETY: mutation check: dropped 'whoami' from CONNECTOR_OFF_TOOLS -> this test failed (the off message came back)
+  it('whoami still answers while it is off, about the caller only', async () => {
+    h.connectorOn.clear();
+    expect((await callTool(POST, 't-ayesha', 'whoami')).structuredContent).toEqual({
+      name: 'Ayesha Perera',
+      role: 'Workspace admin',
+      workspace: 'Meridian Talent',
+    });
+  });
+});
+
+// AIV-P1-229: list_workspaces and switch_workspace are session tools (`mcpSessionTool`): they open no workspace, so the
+// switch never stops them, and the member can see where it is on and move there. The job tools stay refused.
+describe('With ChatGPT and Claude off, the workspace tools answer and the job tools refuse', () => {
+  beforeEach(() => h.connectorOn.clear());
+
+  // SAFETY: mutation check: put list_workspaces back on mcpTool('member.self') -> this test failed (the off message came back)
+  // SAFETY: mutation check: made the text content JSON.stringify(result) again -> this test failed (no summary text)
+  it('list_workspaces lists her workspaces, each shown off, with the summary as its text', async () => {
+    const result = await callTool(POST, 't-ayesha', 'list_workspaces');
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent).toMatchObject({
+      workspaces: [
+        { id: MERIDIAN, on: false, active: true },
+        { id: DEMO, on: false, active: false },
+      ],
+    });
+    expect(result.content).toEqual([
+      {
+        type: 'text',
+        text: 'Meridian Talent · Workspace admin · ChatGPT and Claude off · active\nDemo · Recruiter · ChatGPT and Claude off',
+      },
+    ]);
+    expect(h.workspaces.withWorkspace).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: put switch_workspace back on mcpTool('member.self') -> this test failed (the off message came back)
+  it('switch_workspace moves her, through the module, without opening a workspace', async () => {
+    const result = await callTool(POST, 't-ayesha', 'switch_workspace', { workspaceId: DEMO });
+    expect(result.content).toEqual([{ type: 'text', text: 'You are now working in Demo.' }]);
+    expect(h.workspaces.switchWorkspace).toHaveBeenCalledWith({ userId: 'user-ayesha' }, DEMO);
+    expect(h.workspaces.withWorkspace).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: added list_jobs and get_job to CONNECTOR_OFF_TOOLS -> these cases failed (no off message)
+  it.each([
+    ['list_jobs', {}],
+    ['get_job', { jobId: '0190d4a2-0000-7000-9000-000000001001' }],
+  ])('%s returns the off message and no data', async (name, args) => {
+    const result = await callTool(POST, 't-ayesha', name, args);
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: OFF }] });
+    expect(h.workspaces.authorize).not.toHaveBeenCalled();
   });
 });

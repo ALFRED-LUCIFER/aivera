@@ -7,7 +7,7 @@ import type { GrantJobAccessInput, SetJobOwnerInput } from '../application/clien
 import type { DirectorySearch, PendingApproval } from '../application/directory.ts';
 import type { ChangeStatusInput } from '../application/status.ts';
 import type { Branding } from '../domain/branding.ts';
-import type { SettingsPatch, WorkspaceSettings } from '../domain/settings.ts';
+import type { ConnectorChange, SettingsPatch, WorkspaceSettings } from '../domain/settings.ts';
 import type { InvitationView, InviteMemberInput, JobAccess } from '../application/invitations.ts';
 import type { Invitation } from '../domain/invitation.ts';
 import type {
@@ -53,13 +53,21 @@ export type { Invitation, InvitationChannel, InvitationState } from '../domain/i
 export type { DirectorySearch, PendingApproval } from '../application/directory.ts';
 export type { GrantJobAccessInput, SetJobOwnerInput } from '../application/clients.ts';
 export {
+  CONNECTOR_REASON_MAX,
+  connectorChangeSchema,
   DEFAULT_SETTINGS,
+  editableSettingsSchema,
   SETTING_BOUNDS,
   SettingsError,
   settingsPatchSchema,
-  settingsSchema,
 } from '../domain/settings.ts';
-export type { NumberSetting, SettingsPatch, WorkspaceSettings } from '../domain/settings.ts';
+export type {
+  ConnectorChange,
+  EditableSettings,
+  NumberSetting,
+  SettingsPatch,
+  WorkspaceSettings,
+} from '../domain/settings.ts';
 export { ACCENTS, DEFAULT_ACCENT, brandingSchema } from '../domain/branding.ts';
 export type { Accent, Branding } from '../domain/branding.ts';
 export { ForbiddenError, grantsCover, JOB_SCOPED_ROLES, WorkspacePausedError } from '../domain/permissions.ts';
@@ -206,6 +214,13 @@ export interface WorkspacesContract {
    * new value, last. Returns the settings now in force; a patch that changes nothing writes nothing.
    */
   updateSettings(ctx: WorkspaceContext, patch: SettingsPatch): Promise<WorkspaceSettings>;
+  /**
+   * Admins (`ForbiddenError` otherwise). Turns ChatGPT and Claude (the MCP connector, ADR-021 point 2) on or off; it is
+   * off by default and no settings patch changes it. The reason is required (`SettingsError`, nothing saved or audited).
+   * Audits `workspace.connector_enabled` or `workspace.connector_disabled` with the reason as the note, last. Returns the
+   * settings now in force; a change to the current value writes nothing (AIV-P1-227).
+   */
+  setConnector(ctx: WorkspaceContext, change: ConnectorChange): Promise<WorkspaceSettings>;
   // Workspace branding (AIV-P2-077, ADR-016).
   /** Every member: the workspace's name, its logo's file id (null: none) and its accent token name (`ink` by default). */
   getBranding(ctx: WorkspaceContext): Promise<Branding>;

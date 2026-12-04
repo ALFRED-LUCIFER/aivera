@@ -11,7 +11,8 @@ import { walk, type Violation } from './rules.ts';
 //   context (`inActiveWorkspace`, or `workspaceSteps` for a use case that asks a model between transactions), the operator policy (`platformOperator`), or a same-file binding that holds
 //   workspaceAction (`const add = workspaceAction(...)`; publicEntry and sessionEntry are labels, not guards).
 // The MCP endpoint (AIV-P1-226) is `mcpEndpoint([...tools])`, the bearer-token guard, and every export of an MCP tools
-// file (`features/mcp/services/`) is a tool that must be `mcpTool(...)`, which authorises as workspaceAction does.
+// file (`features/mcp/services/`) is a tool that must be `mcpTool(...)`, which authorises as workspaceAction does, or
+// `mcpSessionTool(...)`, keyed on the token's user as sessionEntry is (AIV-P1-229), and nothing else.
 // A worker consumer is the `.handle` of a `createConsumer(...)` (each handler runs in its envelope's workspace
 // transaction) or `systemConsumer('<reason>', handler)`.
 // shortcut: by name, without the type checker, and a guard call anywhere in the body counts (not proven to run on every
@@ -24,6 +25,7 @@ const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', '
 const ROUTE = /[/\\]src[/\\]app[/\\](?:.+[/\\])?route\.(?:dev\.)?[cm]?[jt]sx?$/;
 // Every export of an MCP tools file is a tool the endpoint can serve.
 const MCP_TOOLS = /[/\\]src[/\\]features[/\\]mcp[/\\]services[/\\]/;
+const MCP_TOOL_WRAPPERS = new Set(['mcpTool', 'mcpSessionTool']);
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const TEST = /\.test\.[cm]?[jt]sx?$/;
 // The worker's one Service Bus adapter: anything else receiving messages is a consumer this check cannot see.
@@ -134,9 +136,14 @@ function webViolations(rel: string, file: ts.SourceFile, route: boolean): Violat
     return found;
   }
   const guards = guardsOf(file);
+  const mcp = MCP_TOOLS.test(rel);
   const check = (name: string, value: ts.Node | undefined) => {
     if (route && !HTTP_METHODS.has(name)) return;
-    const detail = problem(value, guards, REASONED.web);
+    const detail = mcp
+      ? value && MCP_TOOL_WRAPPERS.has(callee(value) ?? '')
+        ? null
+        : 'is not an MCP tool: declare it with mcpTool or mcpSessionTool (AGENTS.md 1.3)'
+      : problem(value, guards, REASONED.web);
     if (detail) found.push(violation(rel, name, detail));
   };
   for (const statement of file.statements) {

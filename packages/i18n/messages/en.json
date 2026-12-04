@@ -520,8 +520,34 @@
   "mcp": {
     "rateLimited": "Too many requests. Try again in a minute.",
     "failed": "Credalent could not finish this. Try again.",
+    "connectorOff": "ChatGPT and Claude are off for {workspace}. Ask your workspace admin to turn them on in Settings.",
     "tools": {
-      "whoami": "Who you are in Credalent: your name, your role and the workspace you are working in."
+      "whoami": "Who you are in Credalent: your name, your role and the workspace you are working in.",
+      "list_workspaces": "The workspaces you belong to in Credalent: each one's name, your role in it, whether ChatGPT and Claude are on there, and which one you are working in.",
+      "switch_workspace": "Work in another of your workspaces, by its id from list_workspaces. Changes nothing else.",
+      "list_jobs": "The jobs you can see in the workspace you are working in: each one's stage, scoring guide status, how many candidates are assessed, and a link to open it in Credalent. Give a stage to list only the jobs at that stage.",
+      "get_job": "One job, by its id from list_jobs: title, team, location, stage, scoring guide status, the competencies it is scored on with their weights and levels needed, and links to the job and its scoring guide in Credalent."
+    },
+    "workspaces": {
+      "active": "active",
+      "on": "ChatGPT and Claude on",
+      "off": "ChatGPT and Claude off",
+      "switched": "You are now working in {workspace}."
+    },
+    "rubricStatus": {
+      "draft": "Draft",
+      "awaiting_approval": "Waiting for approval",
+      "approved": "Approved",
+      "returned": "Returned, needs changes"
+    },
+    "jobs": {
+      "assessed": "{count, number} assessed",
+      "rubric": "scoring guide {status}",
+      "empty": "No jobs yet. Ask me to create one, or add one in Credalent."
+    },
+    "job": {
+      "competency": "{name}: weight {weight, number}%, level {level, number} needed",
+      "links": "Open the job: {link}\nOpen its scoring guide: {guideLink}"
     }
   },
   "access": {
@@ -1600,7 +1626,37 @@
     "roundsLink": "Interview rounds",
     "clientsLink": "Clients",
     "membersLink": "Members",
+    "integrationsLink": "Integrations",
     "sections": "Settings sections"
+  },
+  "integrations": {
+    "title": "Integrations",
+    "intro": "Credalent is the evidence layer. It works beside the tools you already use.",
+    "connector": {
+      "name": "ChatGPT and Claude",
+      "description": "Recruiters use Credalent from ChatGPT or Claude. What leaves the UAE: job details, scores with their sources and evidence summaries. Never contact details, CVs or files.",
+      "on": "On",
+      "off": "Off",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "readOnly": "Only an admin can turn this on or off.",
+      "previewOn": "Preview: turn on ChatGPT and Claude for {workspace}",
+      "previewOff": "Preview: turn off ChatGPT and Claude for {workspace}",
+      "leaves": "What leaves the UAE when a recruiter asks for it: job details, candidate names and stages, counts, scores with their sources, Credalent’s evidence summaries, interview times with the interviewer’s name, and messages Credalent drafted for a candidate.",
+      "never": "What never leaves: contact details, CVs, files, interview notes and scorecard comments.",
+      "who": "Once on, every member of {workspace} can connect their own ChatGPT or Claude, and sees there only what they can see in Credalent.",
+      "privacy": "Read the privacy policy",
+      "consequenceOn": "OpenAI and Anthropic receive what a recruiter asks their assistant for, as the privacy policy says.",
+      "consequenceOff": "Every call from ChatGPT and Claude in {workspace} is refused from now on. Members stay connected, so turning it on again needs no new sign-in.",
+      "reason": "Reason",
+      "reasonRequired": "Enter a reason.",
+      "pendingOn": "Turning on…",
+      "pendingOff": "Turning off…",
+      "cancel": "Cancel",
+      "close": "Close",
+      "footer": "Nothing changes until you confirm.",
+      "failed": "That did not go through. Nothing was changed."
+    }
   },
   "clients": {
     "title": "Clients",

@@ -103,6 +103,10 @@ export const ACTIONS = [
   // AIV-P1-225: a person's ChatGPT or Claude connection (an OAuth grant) was revoked; the grant id, the reason
   // (membership_ended) is the note.
   'connector.grant_revoked',
+  // AIV-P1-227: a workspace admin turned ChatGPT and Claude (the MCP connector, ADR-021 point 2) on or off; the reason
+  // is the note.
+  'workspace.connector_enabled',
+  'workspace.connector_disabled',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -167,6 +171,8 @@ export const NOTE_REQUIRED: readonly Action[] = [
   'job.closed',
   'job.reopened',
   'hire.recorded',
+  'workspace.connector_enabled',
+  'workspace.connector_disabled',
 ];
 
 /** `operator` is a Credalent operator acting on a workspace from the console, by identity user id (ADR-012 point 8). */
