@@ -445,6 +445,7 @@ const stored = async (workspaceId = w1) => [
   )),
 ];
 
+// The scenarios run in order on one request: drafted, sent, answered, then deleted and closed.
 describe('Feature: Ask the candidate to confirm her GitHub login (AIV-P1-187; the authorship cap stays)', () => {
   let sourceId = '';
   let requestId = '';
@@ -539,7 +540,7 @@ describe('Feature: Ask the candidate to confirm her GitHub login (AIV-P1-187; th
   });
 
   // SAFETY: mutation check: removed `await authorize(ctx, 'candidate.create')` from createDraftRequest -> this test failed (the hiring owner made a draft)
-  it('Scenario: A hiring owner not granted the job cannot ask for the login: refused, and no request is made', async () => {
+  it('Scenario: A hiring owner cannot ask for the login (requests are for admins and recruiters): refused, no request made', async () => {
     const CAMILLE = '0190d4a2-0000-7000-8000-00000000a1e9';
     await admin.execute(
       sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${w1}, ${CAMILLE}, 'hiring_owner', 'active')`,
