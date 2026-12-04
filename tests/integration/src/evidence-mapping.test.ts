@@ -19,11 +19,12 @@ import {
 } from '@credalent/evidence';
 import { createEvidence, createEvidenceMappingHandlers } from '@credalent/evidence/composition';
 import { RubricApprovedV1 } from '@credalent/jobs';
+import { log } from '@credalent/observability';
 import { ForbiddenError, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
 import type { MockLanguageModelV4 } from 'ai/test';
 import { getTableName, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // AIV-P1-027 acceptance scenarios: the worker job `evidence.mapping` against real PostgreSQL as aivera_app, with the
 // fake model answering what a test sets. The approved rubric and the applications are the jobs and intake modules'
@@ -629,7 +630,7 @@ describe('Feature: Evidence mapping runs in order and stays bounded (AIV-P2-062)
       scheduler: {
         schedule: async (_queue, envelope, at) => {
           rescheduled.push(envelope);
-          delays.push(at.getTime() - new Date(envelope.occurredAt).getTime());
+          delays.push(at.getTime() - tick);
           return '1';
         },
         cancel: async () => undefined,
@@ -659,10 +660,19 @@ describe('Feature: Evidence mapping runs in order and stays bounded (AIV-P2-062)
       const older = run();
       await started;
       // The newer run does not wait on the lock (it would outlast lock_timeout behind a model call): it is rescheduled.
-      await run();
+      // Its request comes after the run in flight started (new evidence meanwhile), so that run cannot serve it.
+      const later = new Date(NOW.getTime() + 60_000);
+      await run(
+        newEnvelope(EvidenceMappingRequestedV1, {
+          workspaceId: w1,
+          payload: { candidateId: omar, jobId: JOB },
+          occurredAt: later,
+        }),
+      );
       expect(rescheduled).toHaveLength(1);
-      // Not retried at once: it waits out the run in flight.
-      expect(delays[0]).toBeGreaterThanOrEqual(60_000);
+      // AIV-P1-184: not retried at once, and 10 s at most behind the run in flight, keeping its request time.
+      expect(delays[0]).toBe(10_000);
+      expect(rescheduled[0]?.occurredAt).toBe(later.toISOString());
       expect(await tryLock(w1)).toBe(false);
       expect(await tryLock(w2)).toBe(true);
       release();
@@ -960,7 +970,8 @@ describe('Feature: A mapping that fails permanently shows "could not assess" wit
   // SAFETY: mutation check: made clearFailure always return true -> this test failed (a second retry queued again)
   it('Scenario: "Try again" re-runs the assessment for that candidate and job only, audited; a second retry writes nothing', async () => {
     approved = { [JOB]: V2 };
-    const omar = await newCandidate('Omar Al Suwaidi', 'omar.al.suwaidi@example.com');
+    // Not the concurrency test's Omar: his newest run is stamped after NOW, so it would serve this request (AIV-P1-184).
+    const omar = await newCandidate('Omar Al Suwaidi', 'omar.al.suwaidi.retry@example.com');
     await recordFragments(omar);
     completion = '{}';
     await expect(mapNow(w1, omar, JOB)).rejects.toBeInstanceOf(PermanentFailure);
@@ -1194,6 +1205,190 @@ describe('Feature: A bare skills-list word is not a claim to prove (AIV-P1-172)'
       expect(request.items.map((i) => i.claim)).toEqual([statement]);
     },
   );
+});
+
+// AIV-P1-184: mapping requests for one workspace, candidate and job coalesce into the run that serves them.
+const mapAt = (workspaceId: string, candidateId: string, jobId: string, occurredAt: Date) => {
+  const envelope = newEnvelope(EvidenceMappingRequestedV1, {
+    workspaceId,
+    payload: { candidateId, jobId },
+    occurredAt,
+  });
+  return withWorkspace(app, workspaceId, (tx) =>
+    handlerFor(EvidenceMappingRequestedV1.type).handle(tx, envelope.payload, envelope),
+  );
+};
+const runsFor = async (workspaceId: string, candidateId: string, jobId: string) =>
+  (
+    await rows(
+      workspaceId,
+      sql`select id from evidence.mapping where candidate_id = ${candidateId} and job_id = ${jobId}`,
+    )
+  ).length;
+/** Requested before the handler's clock (NOW) by more than the clock-skew margin. */
+const EARLIER = new Date(NOW.getTime() - 10_000);
+
+describe("Feature: A candidate's score arrives sooner after her CV (AIV-P1-184)", () => {
+  // SAFETY: mutation check: servedBy always false (no coalescing) -> this test failed (4 runs for Maria)
+  it('Scenario: Mapping requests for one candidate and job are coalesced: one run in flight and one follow-up of all 4 sources; another candidate is not held back', async () => {
+    approved = { [JOB]: V1 };
+    const claims = [
+      'ran the eval harness weekly',
+      'wrote the retrieval scorer',
+      'kept the regression gate',
+      'ported the index',
+    ];
+    const maria = await newCandidate('Maria Santos', 'maria.santos.inflight@example.com');
+    const rana = await newCandidate('Rana Haddad', 'rana.haddad.inflight@example.com');
+    await recordCv(maria, claims[0] ?? '');
+    await recordCv(rana, claim);
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const { promise: started, resolve: firstStarted } = Promise.withResolvers<void>();
+    const prompts: string[] = [];
+    const fake = fakeProvider();
+    const gated: typeof fake = {
+      ...fake,
+      languageModel: (deployment) => {
+        const model = fakeProvider({ completion: answerAt(3) }).languageModel(deployment) as MockLanguageModelV4;
+        const generate = model.doGenerate.bind(model);
+        return Object.assign(model, {
+          doGenerate: async (options: Parameters<typeof generate>[0]) => {
+            const n = prompts.push(JSON.stringify(options.prompt)) - 1;
+            if (n === 0) {
+              firstStarted();
+              await held;
+            }
+            return generate(options);
+          },
+        });
+      },
+    };
+    let tick = NOW.getTime();
+    const rescheduled: Envelope[] = [];
+    const handler = createEvidenceMappingHandlers({
+      db: app,
+      ai: createAiClient({
+        provider: gated,
+        budget: { spentToday: async () => ({ spent: 0, limit: 10_000_000 }), add: async () => {} },
+        sleep: async () => {},
+      }),
+      approvedRubric: async (_tx, _workspaceId, jobId) => (approved[jobId] ? { id: V1, competencies } : null),
+      applications: { jobsForCandidate: async () => [], candidatesForJob: async () => [] },
+      readPerson: readPersonAsSystem,
+      scheduler: { schedule: async (_q, envelope) => (rescheduled.push(envelope), '1'), cancel: async () => undefined },
+      now: () => new Date((tick += 1000)),
+    }).find((h) => h.event.type === EvidenceMappingRequestedV1.type);
+    if (!handler) throw new Error('no mapping handler');
+    const pool = createDb(urlFor('aivera_app'), { max: 3 });
+    const deliver = (envelope: Envelope) =>
+      withWorkspace(pool, w1, (tx) => handler.handle(tx, envelope.payload, envelope));
+    const request = (candidateId: string) =>
+      newEnvelope(EvidenceMappingRequestedV1, {
+        workspaceId: w1,
+        payload: { candidateId, jobId: JOB },
+        occurredAt: new Date(tick),
+      });
+    try {
+      const first = deliver(request(maria));
+      await started;
+      // 3 more sources (the repository reads, as CV-kind stand-ins) record while the CV's run is in flight, and each asks for a mapping: all wait behind it.
+      for (const [i, label] of ['Repository one', 'Repository two', 'Repository three'].entries()) {
+        await recordCv(maria, claims[i + 1] ?? '', label);
+        await deliver(request(maria));
+      }
+      expect(rescheduled).toHaveLength(3);
+      // Scenario: Requests for different candidates are not held back: Rana's runs at once.
+      await deliver(request(rana));
+      expect(rescheduled).toHaveLength(3);
+      expect(await runsFor(w1, rana, JOB)).toBe(1);
+      release();
+      await first;
+      tick += 5000;
+      for (const envelope of rescheduled.splice(0)) await deliver(envelope);
+    } finally {
+      release();
+      await pool.$client.end();
+    }
+    // One run in flight, one follow-up for Maria (Rana's own run between them): no call per source.
+    expect(await runsFor(w1, maria, JOB)).toBe(2);
+    expect(prompts).toHaveLength(3);
+    const followUp = prompts.at(-1) ?? '';
+    for (const c of claims) expect(followUp).toContain(c);
+  });
+
+  // SAFETY: mutation check: left the job out of the newest-run query (mappingStore.newest) -> this test failed
+  it('each job maps once for requests a newer run already served (the threshold, two jobs)', async () => {
+    approved = { [JOB]: V1, [DESIGN_JOB]: V2 };
+    completion = answerAt(3);
+    const maria = await newCandidate('Maria Santos', 'maria.santos.coalesce@example.com');
+    await recordCv(maria, claim);
+    for (const label of ['Repository one', 'Repository two', 'Repository three']) await recordCv(maria, claim, label);
+    // The CV and the 3 repository reads each asked for a mapping of both jobs.
+    for (const jobId of [JOB, DESIGN_JOB]) for (let i = 0; i < 4; i++) await mapAt(w1, maria, jobId, EARLIER);
+    expect([await runsFor(w1, maria, JOB), await runsFor(w1, maria, DESIGN_JOB)]).toEqual([1, 1]);
+    // A request made after the newest run started is a follow-up: it runs.
+    await mapAt(w1, maria, JOB, new Date(NOW.getTime() + 60_000));
+    expect(await runsFor(w1, maria, JOB)).toBe(2);
+  });
+
+  it('Scenario: A failed run does not swallow the coalesced follow-up', async () => {
+    approved = { [JOB]: V1 };
+    const paolo = await newCandidate('Paolo Garcia', 'paolo.garcia.coalesce@example.com');
+    await recordCv(paolo, claim);
+    completion = '{}';
+    try {
+      await expect(mapAt(w1, paolo, JOB, EARLIER)).rejects.toBeInstanceOf(PermanentFailure);
+    } finally {
+      completion = answerAt(3);
+    }
+    await mapAt(w1, paolo, JOB, EARLIER);
+    expect(await runsFor(w1, paolo, JOB)).toBe(1);
+    const mapping = await as(ALEX, w1, (ctx) => evidence.getEvidenceMapping(ctx, paolo, JOB));
+    expect(mapping?.candidateId).toBe(paolo);
+    const failed = await rows(w1, sql`select candidate_id from evidence.mapping_failure where candidate_id = ${paolo}`);
+    expect(failed).toEqual([]);
+  });
+
+  it('Scenario: Coalescing stays inside the workspace, and the log line carries ids only', async () => {
+    approved = { [JOB]: V1 };
+    completion = answerAt(3);
+    const hessa = await newCandidate('Hessa Al Mazrouei', 'hessa.coalesce@example.com');
+    await recordCv(hessa, claim);
+    const other = await as(ALEX, w2, async (ctx) => {
+      const { personId } = await candidates.findOrCreatePerson(ctx, {
+        displayName: 'Hessa Al Mazrouei',
+        identifiers: [{ type: 'email', value: 'hessa.coalesce@example.com' }],
+        synthetic: true,
+      });
+      await evidence.recordEvidence(ctx, {
+        candidateId: personId,
+        source: {
+          kind: 'cv',
+          label: 'CV',
+          url: null,
+          blobFileId: null,
+          capturedAt: NOW,
+          checkedAt: null,
+          checkMethod: null,
+        },
+        items: [{ excerpt: claim, excerptSpan: null, provenance: 'claim', strength: 'supporting', limit: CLAIM_LIMIT }],
+        synthetic: true,
+      });
+      return personId;
+    });
+    await mapAt(w1, hessa, JOB, EARLIER);
+    const logged = vi.spyOn(log, 'info');
+    try {
+      await mapAt(w2, other, JOB, EARLIER);
+      await mapAt(w2, other, JOB, EARLIER);
+      expect([await runsFor(w1, hessa, JOB), await runsFor(w2, other, JOB)]).toEqual([1, 1]);
+      const lines = JSON.stringify(logged.mock.calls);
+      expect(lines).toContain('evidence mapping coalesced into a newer run');
+      for (const leaked of ['Hessa', 'hessa.coalesce', claim]) expect(lines).not.toContain(leaked);
+    } finally {
+      logged.mockRestore();
+    }
+  });
 });
 
 // AIV-P1-186: a repository read's test plan and spec excerpts are mapped with it, cited by path.
