@@ -24,7 +24,8 @@ type ToolConfig = {
   annotations: ToolAnnotations;
 };
 
-// A class with a private member, so the endpoint takes only tools built by `mcpTool`, never a hand-made object.
+// A class with a private member, so the endpoint takes only tools built by `mcpTool` or `mcpSessionTool`, never a
+// hand-made object.
 class Tool {
   readonly name: ToolName;
   readonly config: Omit<ToolConfig, 'description'>;
@@ -54,9 +55,10 @@ const refusal = async (
   isError: true,
 });
 
-// ADR-021 point 2: while a workspace admin has not turned ChatGPT and Claude on, every tool refuses except these, which
-// answer only about the member's own workspaces (AIV-P1-229) so they can see where it is on and move there.
-const CONNECTOR_OFF_TOOLS: ReadonlySet<ToolName> = new Set(['whoami', 'list_workspaces', 'switch_workspace']);
+// ADR-021 point 2: while a workspace admin has not turned ChatGPT and Claude on, every tool refuses except these. The
+// session tools (`list_workspaces`, `switch_workspace`, AIV-P1-229) open no workspace, so they never meet the check: they
+// answer only about the member's own memberships, so the member can see where it is on and move there.
+const CONNECTOR_OFF_TOOLS: ReadonlySet<ToolName> = new Set(['whoami']);
 
 /** Thrown inside the workspace's transaction when the connector is off there; carries the workspace's name only. */
 class ConnectorOff extends Error {
@@ -65,6 +67,51 @@ class ConnectorOff extends Error {
     super('connector off');
     this.workspace = workspace;
   }
+}
+
+/**
+ * One tool call: rate limit, input, `run`, and the result as structured content plus text, its `summary` when it has
+ * one (what a host that shows text only shows), else the JSON. Refusals are fixed sentences, never record detail.
+ */
+function toolCall<I extends z.ZodObject>(
+  name: ToolName,
+  input: I,
+  run: (userId: string, input: z.output<I>) => Promise<Record<string, unknown>>,
+): (caller: Caller, args: unknown) => Promise<CallToolResult> {
+  // Tool name, client, outcome and the workspace id only on the span (its duration is the latency); never the arguments
+  // or the result (AGENTS.md 1.2).
+  return (caller, args) =>
+    withSpan(`mcp tool ${name}`, async () => {
+      let outcome: ListedValue<'credalent.mcp.outcome'> = 'error';
+      annotateSpan({ 'credalent.mcp.tool': name, 'credalent.mcp.client': caller.client });
+      try {
+        if (!allowCall(caller.userId, Date.now())) {
+          outcome = 'rate_limited';
+          return await refusal('mcp.rateLimited');
+        }
+        // The SDK has parsed `args` with this schema already (invalid input never reaches here, so it is neither counted
+        // nor traced); parsed again so the handler gets typed input. Input schemas therefore carry no transforms.
+        const result = await run(caller.userId, input.parse(args));
+        outcome = 'ok';
+        const text = typeof result.summary === 'string' ? result.summary : JSON.stringify(result);
+        return { content: [{ type: 'text', text }], structuredContent: result };
+      } catch (error) {
+        if (error instanceof ConnectorOff) {
+          outcome = 'connector_off';
+          return await refusal('mcp.connectorOff', { workspace: error.workspace });
+        }
+        if (error instanceof ForbiddenError) {
+          outcome = 'forbidden';
+          return await refusal('access.forbidden');
+        }
+        // The SDK would send the error's message to the chat, and a stack starts with it: the type alone is logged, and
+        // the chat gets a fixed sentence.
+        log.error({ area: 'mcp', 'error.type': error instanceof Error ? error.name : 'unknown' }, 'mcp tool failed');
+        return await refusal('mcp.failed');
+      } finally {
+        annotateSpan({ 'credalent.mcp.outcome': outcome });
+      }
+    });
 }
 
 /**
@@ -88,50 +135,34 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
   },
 ): Tool {
   const { name, input, output, annotations, resource } = options;
-  // Tool name, client, outcome and the workspace id only on the span (its duration is the latency); never the arguments
-  // or the result (AGENTS.md 1.2).
-  const call = (caller: Caller, args: unknown): Promise<CallToolResult> =>
-    withSpan(`mcp tool ${name}`, async () => {
-      let outcome: ListedValue<'credalent.mcp.outcome'> = 'error';
-      annotateSpan({ 'credalent.mcp.tool': name, 'credalent.mcp.client': caller.client });
-      try {
-        if (!allowCall(caller.userId, Date.now())) {
-          outcome = 'rate_limited';
-          return await refusal('mcp.rateLimited');
-        }
-        // The SDK has parsed `args` with this schema already (invalid input never reaches here, so it is neither counted
-        // nor traced); parsed again so the handler gets typed input. Input schemas therefore carry no transforms.
-        const parsed = input.parse(args);
-        // shortcut: no active workspace is refused until AIV-P1-245 (#907) asks the user which workspace to use
-        const workspaceId = await getWorkspaces().activeWorkspace(caller.userId);
-        if (!workspaceId) throw new ForbiddenError();
-        annotateSpan({ 'workspace.id': workspaceId });
-        const result = await getWorkspaces().withWorkspace({ userId: caller.userId }, workspaceId, async (ctx) => {
-          // SAFETY: see "Scenario: A new workspace starts with the connector off" in mcp.test.ts (AIV-P1-227).
-          if (!CONNECTOR_OFF_TOOLS.has(name) && !(await getWorkspaces().getSettings(ctx)).connectorEnabled)
-            throw new ConnectorOff((await getWorkspaces().getWorkspace(ctx))?.name ?? '');
-          await getWorkspaces().authorize(ctx, action, await resource?.(ctx, parsed));
-          return output.parse(await handler(ctx, parsed));
-        });
-        outcome = 'ok';
-        return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
-      } catch (error) {
-        if (error instanceof ConnectorOff) {
-          outcome = 'connector_off';
-          return await refusal('mcp.connectorOff', { workspace: error.workspace });
-        }
-        if (error instanceof ForbiddenError) {
-          outcome = 'forbidden';
-          return await refusal('access.forbidden');
-        }
-        // The SDK would send the error's message to the chat, and a stack starts with it: the type alone is logged, and
-        // the chat gets a fixed sentence.
-        log.error({ area: 'mcp', 'error.type': error instanceof Error ? error.name : 'unknown' }, 'mcp tool failed');
-        return await refusal('mcp.failed');
-      } finally {
-        annotateSpan({ 'credalent.mcp.outcome': outcome });
-      }
+  const call = toolCall(name, input, async (userId, parsed) => {
+    // shortcut: no active workspace is refused until AIV-P1-245 (#907) asks the user which workspace to use
+    const workspaceId = await getWorkspaces().activeWorkspace(userId);
+    if (!workspaceId) throw new ForbiddenError();
+    annotateSpan({ 'workspace.id': workspaceId });
+    return getWorkspaces().withWorkspace({ userId }, workspaceId, async (ctx) => {
+      // SAFETY: see "Scenario: A new workspace starts with the connector off" in mcp.test.ts (AIV-P1-227).
+      if (!CONNECTOR_OFF_TOOLS.has(name) && !(await getWorkspaces().getSettings(ctx)).connectorEnabled)
+        throw new ConnectorOff((await getWorkspaces().getWorkspace(ctx))?.name ?? '');
+      await getWorkspaces().authorize(ctx, action, await resource?.(ctx, parsed));
+      return output.parse(await handler(ctx, parsed));
     });
+  });
+  return new Tool(name, { inputSchema: input, outputSchema: output, annotations }, call);
+}
+
+/**
+ * Declares an MCP tool about the member's own memberships, which opens no workspace (as the app's workspace switcher,
+ * a `sessionEntry`): `handler` gets the token's user id only, never one from the chat, and reads through a contract
+ * keyed on it that re-checks membership. No workspace transaction is held while it opens its own, and no workspace's
+ * connector switch applies (ADR-021 point 2). Input, rate limit, tracing and refusals are `mcpTool`'s.
+ */
+export function mcpSessionTool<I extends z.ZodObject, O extends z.ZodObject>(
+  handler: (userId: string, input: z.output<I>) => Promise<z.input<O>>,
+  options: { name: ToolName; input: I; output: O; annotations: ToolAnnotations },
+): Tool {
+  const { name, input, output, annotations } = options;
+  const call = toolCall(name, input, async (userId, parsed) => output.parse(await handler(userId, parsed)));
   return new Tool(name, { inputSchema: input, outputSchema: output, annotations }, call);
 }
 

@@ -28,32 +28,48 @@ export function clientOf(clientId: string): McpClient {
 export const whoamiInput = z.object({});
 export const whoamiOutput = z.object({ name: z.string().nullable(), role: z.string(), workspace: z.string() });
 
-// The read tools (AIV-P1-229). A host that shows text only shows `summary`; the other fields are the structured result.
+// The read tools (AIV-P1-229). `summary` is the text content, what a host that shows text only shows (`mcpTool`); the
+// whole object is the structured content.
 type T = Awaited<ReturnType<typeof getTranslations>>;
 const summary = z.string();
 const joined = (...parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
 
 export const listWorkspacesInput = z.object({});
 export const listWorkspacesOutput = z.object({
-  workspaces: z.array(z.object({ id: z.uuid(), name: z.string(), role: z.string(), active: z.boolean() })),
+  workspaces: z.array(
+    z.object({ id: z.uuid(), name: z.string(), role: z.string(), on: z.boolean(), active: z.boolean() }),
+  ),
   summary,
 });
 
-/** The member's workspaces, the active one marked; `role` is the role's word ("Workspace admin"). */
+/**
+ * The member's workspaces, the active one marked; `role` is the role's word ("Workspace admin"), `on` whether a workspace
+ * admin has turned ChatGPT and Claude on there (AIV-P1-227). No active workspace (`null`) marks none.
+ */
 export function listWorkspacesResult(
   t: T,
-  activeId: string,
-  mine: readonly Pick<MyWorkspace, 'id' | 'name' | 'role'>[],
+  activeId: string | null,
+  mine: readonly Pick<MyWorkspace, 'id' | 'name' | 'role' | 'connectorEnabled'>[],
 ): z.input<typeof listWorkspacesOutput> {
   const workspaces = mine.map((w) => ({
     id: w.id,
     name: w.name,
     role: t(`members.roles.${w.role}`),
+    on: w.connectorEnabled,
     active: w.id === activeId,
   }));
   return {
     workspaces,
-    summary: workspaces.map((w) => joined(w.name, w.role, w.active ? t('mcp.workspaces.active') : null)).join('\n'),
+    summary: workspaces
+      .map((w) =>
+        joined(
+          w.name,
+          w.role,
+          t(w.on ? 'mcp.workspaces.on' : 'mcp.workspaces.off'),
+          w.active ? t('mcp.workspaces.active') : null,
+        ),
+      )
+      .join('\n'),
   };
 }
 

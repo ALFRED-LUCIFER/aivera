@@ -31,6 +31,7 @@ vi.mock('@/server/workspace', () => ({
     withWorkspace: (_session: unknown, _id: string, fn: (c: object) => unknown) => fn(ctx),
     authorize,
     listClients,
+    getSettings: async () => ({ connectorEnabled: true }),
   }),
 }));
 vi.mock('@/server/jobs', () => ({ getJobs: () => jobs }));

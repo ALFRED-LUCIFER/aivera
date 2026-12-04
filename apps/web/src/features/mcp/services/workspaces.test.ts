@@ -9,25 +9,23 @@ const MERIDIAN = '0190d4a2-0000-7000-8000-00000000c001';
 const GULF = '0190d4a2-0000-7000-8000-00000000c002';
 const DEMO = '0190d4a2-0000-7000-8000-00000000c003';
 const caller = { userId: AYESHA, client: 'Claude' as const };
-const ctx = { userId: AYESHA, workspaceId: MERIDIAN, role: 'admin' };
 
-const workspaces = vi.hoisted(() => ({ listMyWorkspaces: vi.fn(), switchWorkspace: vi.fn() }));
-vi.mock('@/server/workspace', () => ({
-  getWorkspaces: () => ({
-    activeWorkspace: async () => MERIDIAN,
-    withWorkspace: (_session: unknown, _id: string, fn: (c: object) => unknown) => fn(ctx),
-    authorize: async () => undefined,
-    ...workspaces,
-  }),
+// Session tools: no workspace transaction is opened, so none of the workspace-scoped calls exist on the stand-in.
+const workspaces = vi.hoisted(() => ({
+  activeWorkspace: vi.fn(),
+  listMyWorkspaces: vi.fn(),
+  switchWorkspace: vi.fn(),
 }));
+vi.mock('@/server/workspace', () => ({ getWorkspaces: () => workspaces }));
 vi.mock('@/server/oauth', () => ({ oauthServer: () => ({ issuer: 'https://app.credalent.example' }) }));
 vi.mock('@/server/env', () => ({ env: () => ({}) }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  workspaces.activeWorkspace.mockResolvedValue(MERIDIAN);
   workspaces.listMyWorkspaces.mockResolvedValue([
-    { id: MERIDIAN, name: 'Meridian Talent', type: 'in_house', role: 'admin' },
-    { id: GULF, name: 'Gulf Talent Partners', type: 'agency', role: 'recruiter' },
+    { id: MERIDIAN, name: 'Meridian Talent', type: 'in_house', role: 'admin', connectorEnabled: true },
+    { id: GULF, name: 'Gulf Talent Partners', type: 'agency', role: 'recruiter', connectorEnabled: false },
   ]);
 });
 
@@ -36,10 +34,12 @@ describe('Scenario: List workspaces and switch', () => {
     const result = await listWorkspaces.call(caller, {});
     expect(result.structuredContent).toEqual({
       workspaces: [
-        { id: MERIDIAN, name: 'Meridian Talent', role: 'Workspace admin', active: true },
-        { id: GULF, name: 'Gulf Talent Partners', role: 'Recruiter', active: false },
+        { id: MERIDIAN, name: 'Meridian Talent', role: 'Workspace admin', on: true, active: true },
+        { id: GULF, name: 'Gulf Talent Partners', role: 'Recruiter', on: false, active: false },
       ],
-      summary: 'Meridian Talent · Workspace admin · active\nGulf Talent Partners · Recruiter',
+      summary:
+        'Meridian Talent · Workspace admin · ChatGPT and Claude on · active\n' +
+        'Gulf Talent Partners · Recruiter · ChatGPT and Claude off',
     });
     expect(workspaces.listMyWorkspaces).toHaveBeenCalledWith(AYESHA);
   });

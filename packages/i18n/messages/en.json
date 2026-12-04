@@ -530,6 +530,8 @@
     },
     "workspaces": {
       "active": "active",
+      "on": "ChatGPT and Claude on",
+      "off": "ChatGPT and Claude off",
       "switched": "You are now working in {workspace}."
     },
     "rubricStatus": {

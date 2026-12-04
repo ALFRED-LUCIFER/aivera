@@ -44,16 +44,26 @@ const competency = (name: string, weightPercent: number, levelNeeded: number) =>
 });
 
 describe('list_workspaces', () => {
-  it("names each workspace with the member's role in it, the active one marked", () => {
+  it("names each workspace with the member's role in it, whether ChatGPT and Claude are on, the active one marked", () => {
     const result = listWorkspacesResult(t, MERIDIAN, [
-      { id: MERIDIAN, name: 'Meridian Talent', role: 'admin' },
-      { id: GULF, name: 'Gulf Talent Partners', role: 'recruiter' },
+      { id: MERIDIAN, name: 'Meridian Talent', role: 'admin', connectorEnabled: true },
+      { id: GULF, name: 'Gulf Talent Partners', role: 'recruiter', connectorEnabled: false },
     ]);
     expect(listWorkspacesOutput.parse(result).workspaces).toEqual([
-      { id: MERIDIAN, name: 'Meridian Talent', role: 'Workspace admin', active: true },
-      { id: GULF, name: 'Gulf Talent Partners', role: 'Recruiter', active: false },
+      { id: MERIDIAN, name: 'Meridian Talent', role: 'Workspace admin', on: true, active: true },
+      { id: GULF, name: 'Gulf Talent Partners', role: 'Recruiter', on: false, active: false },
     ]);
-    expect(result.summary).toBe('Meridian Talent · Workspace admin · active\nGulf Talent Partners · Recruiter');
+    expect(result.summary).toBe(
+      'Meridian Talent · Workspace admin · ChatGPT and Claude on · active\n' +
+        'Gulf Talent Partners · Recruiter · ChatGPT and Claude off',
+    );
+  });
+
+  it('marks none active when the member has no active workspace', () => {
+    const result = listWorkspacesResult(t, null, [
+      { id: GULF, name: 'Gulf Talent Partners', role: 'recruiter', connectorEnabled: true },
+    ]);
+    expect(result.workspaces.map((w) => w.active)).toEqual([false]);
   });
 
   it('switch_workspace names the workspace only, by id and name', () => {

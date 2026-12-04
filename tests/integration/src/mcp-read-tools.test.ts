@@ -10,13 +10,14 @@ import { createJobs } from '@credalent/jobs/composition';
 import { ForbiddenError, type Role, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
 import { createWorkspaces } from '@credalent/workspaces/composition';
 import { sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // AIV-P1-229: the module chain the MCP read tools stand on, on real PostgreSQL as the non-owner aivera_app role: a
-// copy of the guard's steps (apps/web/src/server/mcp.ts: the user's active workspace, its scoped transaction) and of
-// get_job's stored-job lookup, over the workspaces and jobs contracts. The tools' own code is proven by
-// apps/web/src/features/mcp/services/jobs.test.ts and workspaces.test.ts; the bearer token by mcp.test.ts here.
-// Synthetic cast only (personas.md).
+// copy of the guards' steps (apps/web/src/server/mcp.ts: `mcpTool` opens the user's active workspace, refuses while
+// ChatGPT and Claude are off there, then runs in its scoped transaction; `mcpSessionTool` opens none) and of get_job's
+// stored-job lookup, over the workspaces and jobs contracts. The tools' own code, and the mutation checks on it, are in
+// apps/web/src/features/mcp/services/{jobs,workspaces}.test.ts and apps/web/src/server/mcp.test.ts; the bearer token in
+// mcp.test.ts here. Synthetic cast only (personas.md).
 
 const rolesSql = readFileSync(createRequire(import.meta.url).resolve('@credalent/db/sql/roles.sql'), 'utf8');
 const dbCli = join(import.meta.dirname, '..', '..', '..', 'packages', 'db', 'src', 'cli.ts');
@@ -45,12 +46,26 @@ let designer: string;
 const urlFor = (role: string) =>
   `postgres://${role}:local_dev_only@${container.getHost()}:${container.getPort()}/${container.getDatabase()}`;
 
-/** The guard's chain for a tool call: the user's active workspace, read server-side, then its scoped transaction. */
+class ConnectorOff extends Error {}
+
+/**
+ * `mcpTool`'s chain for list_jobs and get_job: the user's active workspace, read server-side, its scoped transaction,
+ * and the off refusal before anything is read when ChatGPT and Claude are off there (AIV-P1-227).
+ */
 async function asCaller<T>(userId: string, work: (ctx: WorkspaceContext) => Promise<T>): Promise<T> {
   const workspaceId = await workspaces.activeWorkspace(userId);
   if (!workspaceId) throw new ForbiddenError();
-  return workspaces.withWorkspace({ userId }, workspaceId, work);
+  return workspaces.withWorkspace({ userId }, workspaceId, async (ctx) => {
+    if (!(await workspaces.getSettings(ctx)).connectorEnabled) throw new ConnectorOff();
+    return work(ctx);
+  });
 }
+
+/** Turns ChatGPT and Claude on or off in a workspace, as its admin does in Settings (AIV-P1-227). */
+const connector = (adminId: string, workspaceId: string, enabled: boolean) =>
+  workspaces.withWorkspace({ userId: adminId }, workspaceId, (ctx) =>
+    workspaces.setConnector(ctx, { enabled, reason: 'Synthetic pilot test' }),
+  );
 
 /** get_job's `resource`: the stored job and its client, read in the caller's scope; none is refused. */
 async function storedJob(ctx: WorkspaceContext, jobId: string) {
@@ -138,6 +153,10 @@ beforeAll(async () => {
     await workspaces.grantJobAccess(ctx, { userId: HUDA, clientId: falconPay });
     await workspaces.grantJobAccess(ctx, { userId: LINA, jobId: staffBackend });
   });
+  // Background: ChatGPT and Claude are on in every workspace but Demo Hiring Co.
+  await connector(AYESHA, meridian, true);
+  await connector(OMAR, gulf, true);
+  await connector(NADIA, nadia, true);
 });
 
 afterAll(async () => {
@@ -147,25 +166,26 @@ afterAll(async () => {
 
 describe('Feature: Recruiters see their workspaces and jobs from ChatGPT or Claude', () => {
   it('Scenario: List workspaces and switch', async () => {
-    const listed = await asCaller(AYESHA, async (ctx) => ({
-      active: ctx.workspaceId,
-      mine: await workspaces.listMyWorkspaces(ctx.userId),
-    }));
-    expect(listed.active).toBe(meridian);
-    expect(listed.mine.map(({ id, name, role }) => ({ id, name, role }))).toEqual([
-      { id: meridian, name: 'Meridian Talent', role: 'admin' },
-      { id: gulf, name: 'Gulf Talent Partners', role: 'recruiter' },
+    // list_workspaces and switch_workspace are session tools: keyed on the user, in no workspace transaction.
+    expect(await workspaces.activeWorkspace(AYESHA)).toBe(meridian);
+    expect(
+      (await workspaces.listMyWorkspaces(AYESHA)).map(({ id, name, role, connectorEnabled }) => ({
+        id,
+        name,
+        role,
+        connectorEnabled,
+      })),
+    ).toEqual([
+      { id: meridian, name: 'Meridian Talent', role: 'admin', connectorEnabled: true },
+      { id: gulf, name: 'Gulf Talent Partners', role: 'recruiter', connectorEnabled: true },
     ]);
-    // switch_workspace runs inside the open workspace's transaction, as the tool does.
-    await asCaller(AYESHA, () => workspaces.switchWorkspace({ userId: AYESHA }, gulf));
+    await workspaces.switchWorkspace({ userId: AYESHA }, gulf);
     expect(await titles(AYESHA)).toEqual(['Senior Product Manager, Payments', 'Staff Backend Engineer']);
     await workspaces.switchWorkspace({ userId: AYESHA }, meridian);
   });
 
   it('Scenario: Switching to a workspace she is not in is refused, and the active workspace is unchanged', async () => {
-    await expect(asCaller(AYESHA, () => workspaces.switchWorkspace({ userId: AYESHA }, demo))).rejects.toThrow(
-      ForbiddenError,
-    );
+    await expect(workspaces.switchWorkspace({ userId: AYESHA }, demo)).rejects.toThrow(ForbiddenError);
     expect(await workspaces.activeWorkspace(AYESHA)).toBe(meridian);
     expect(await titles(AYESHA)).toEqual(['Senior AI Engineer', 'Senior Product Designer']);
   });
@@ -226,5 +246,27 @@ describe('Feature: Recruiters see their workspaces and jobs from ChatGPT or Clau
         ],
       ],
     ]);
+  });
+
+  it('with ChatGPT and Claude off, the workspace tools still answer and the job tools read nothing', async () => {
+    await connector(AYESHA, meridian, false);
+    try {
+      // list_workspaces: her memberships, Meridian shown off, read with no workspace transaction.
+      expect((await workspaces.listMyWorkspaces(AYESHA)).map((w) => [w.name, w.connectorEnabled])).toEqual([
+        ['Meridian Talent', false],
+        ['Gulf Talent Partners', true],
+      ]);
+      // list_jobs and get_job: refused before anything is read.
+      const read = vi.fn(async (ctx: WorkspaceContext) => jobs.listJobsForDesk(ctx));
+      await expect(asCaller(AYESHA, read)).rejects.toThrow(ConnectorOff);
+      await expect(asCaller(AYESHA, (ctx) => storedJob(ctx, designer))).rejects.toThrow(ConnectorOff);
+      expect(read).not.toHaveBeenCalled();
+      // switch_workspace: she moves to where it is on, and works there.
+      await workspaces.switchWorkspace({ userId: AYESHA }, gulf);
+      expect(await titles(AYESHA)).toEqual(['Senior Product Manager, Payments', 'Staff Backend Engineer']);
+    } finally {
+      await workspaces.switchWorkspace({ userId: AYESHA }, meridian);
+      await connector(AYESHA, meridian, true);
+    }
   });
 });
