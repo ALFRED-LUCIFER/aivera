@@ -29,6 +29,8 @@ const page = {
   ],
   answers: [],
   answered: false,
+  confirmLogin: false,
+  login: null,
 };
 const item = (over: Partial<ItemState> = {}): ItemState => ({
   link: '',
@@ -48,6 +50,9 @@ const model = (over: Partial<PortalModel> = {}): PortalModel => ({
   onFile: vi.fn(),
   onSave: vi.fn(),
   onSend: vi.fn(),
+  login: '',
+  loginError: false,
+  onLogin: vi.fn(),
   ...over,
 });
 const show = (m: PortalModel, p = page) =>
@@ -165,5 +170,26 @@ describe('Scenario: Deletion on request (AIV-P1-042): a link already answered', 
   it('a failed deletion says so in words', () => {
     showSent(sentModel({ phase: 'failed' }));
     expect(screen.getByText('That did not go through. Try again in a moment.')).toBeTruthy();
+  });
+});
+
+// AIV-P1-187: the GitHub login her CV lists, confirmed on the page; a login GitHub would refuse says so.
+describe('Your GitHub login', () => {
+  it('is the last item: one labelled field; a refused login shows the rule, tied to the field', () => {
+    const onLogin = vi.fn();
+    show(model({ login: '-maria', loginError: true, onLogin }), { ...page, confirmLogin: true });
+    expect(screen.getByRole('heading', { level: 2, name: '2. Your GitHub login' })).toBeTruthy();
+    const field = screen.getByRole('textbox', { name: 'GitHub login' });
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Enter a GitHub login: letters, numbers and single hyphens, up to 39 characters.').id).toBe(
+      field.getAttribute('aria-describedby'),
+    );
+    fireEvent.change(field, { target: { value: 'maria-credalent-example' } });
+    expect(onLogin).toHaveBeenCalledWith('maria-credalent-example');
+  });
+
+  it('is not shown on a request that does not ask for it', () => {
+    show(model());
+    expect(screen.queryByRole('textbox', { name: 'GitHub login' })).toBeNull();
   });
 });

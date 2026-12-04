@@ -25,7 +25,10 @@ import type { ItemState, PortalModel, SentModel } from '../domain/portal.ts';
 //   note's "you can ask for it to be deleted" needs a place to ask, so it offers only "Delete what I sent";
 // - a GitHub profile the CV lists that Credalent could not read is its own item (AIV-P1-210), in the artboard's item
 //   layout: its title, the profile as "What you told us:", a note in place of the guidance, the link field and the
-//   interview choice. It has no file upload: the ticket asks for a repository link.
+//   interview choice. It has no file upload: the ticket asks for a repository link;
+// - "Your GitHub login" (AIV-P1-187), which the artboard does not draw, is the last item in the same layout when the
+//   authorship cap holds a CV-profile repository down: one 44 px field with its label and the refusal line. What she
+//   confirms is her own claim: it lifts no cap.
 
 /** The artboard's 760 px column with fluid gutters. */
 const column = 'mx-auto w-full max-w-190 px-[clamp(20px,4vw,40px)]';
@@ -108,7 +111,7 @@ export function PortalPage({ page, model }: { page: Page; model: PortalModel }) 
       )}
       <div className="flex flex-col gap-2.5">
         <h1 className="font-display text-[clamp(28px,4vw,36px)] leading-[1.15] font-bold tracking-[-0.02em] text-balance">
-          {t('heading', { named, firstName, count: page.items.length })}
+          {t('heading', { named, firstName, count: page.items.length + (page.confirmLogin ? 1 : 0) })}
         </h1>
         <p className="max-w-[62ch] text-[16px] leading-6 text-text-2">{t('lead', { jobTitle: page.jobTitle })}</p>
       </div>
@@ -124,6 +127,7 @@ export function PortalPage({ page, model }: { page: Page; model: PortalModel }) 
             const state = model.items[item.competencyId];
             return state ? <Item key={item.competencyId} n={i + 1} item={item} state={state} model={model} /> : null;
           })}
+          {page.confirmLogin && <LoginItem n={page.items.length + 1} model={model} />}
           <p className="flex items-start gap-2.5 rounded-[10px] border border-border bg-surface-subtle px-3.5 py-3 text-meta text-text-2">
             <InfoIcon />
             <span>{t('confidential')}</span>
@@ -281,6 +285,45 @@ function Item({
         checked={state.interview}
         onChange={(event) => model.onInterview(item.competencyId, event.target.checked)}
       />
+    </section>
+  );
+}
+
+/** "Your GitHub login" (AIV-P1-187): the login her CV's GitHub profile belongs to, as she confirms it. */
+function LoginItem({ n, model }: { n: number; model: PortalModel }) {
+  const t = useTranslations('portal.login');
+  const id = useId();
+  return (
+    <section
+      aria-labelledby={`${id}-title`}
+      className="flex flex-col gap-3.5 rounded-card border border-border bg-surface p-6 shadow-1"
+    >
+      <h2 id={`${id}-title`} className="font-display text-section text-text">
+        {t('title', { n })}
+      </h2>
+      <p className="text-text-2">{t('note')}</p>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${id}-login`}>{t('label')}</Label>
+        <Input
+          id={`${id}-login`}
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={100}
+          className="min-h-11"
+          disabled={model.preview}
+          value={model.login}
+          aria-invalid={model.loginError || undefined}
+          aria-describedby={model.loginError ? `${id}-error` : undefined}
+          onChange={(event) => model.onLogin(event.target.value)}
+        />
+        {model.loginError && (
+          <span id={`${id}-error`} className="flex items-start gap-1.5 text-meta text-err-text">
+            <InfoIcon />
+            {t('invalid')}
+          </span>
+        )}
+      </div>
     </section>
   );
 }

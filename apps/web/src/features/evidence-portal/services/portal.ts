@@ -24,9 +24,9 @@ export const savePortalAnswers = publicEntry(
     if (!(await portalAllowed())) return 'limited';
     const parsed = saveInput.safeParse(input);
     if (!parsed.success) return 'invalid';
-    const { token, answers, send } = parsed.data;
+    const { token, answers, send, login = null } = parsed.data;
     try {
-      return (await getPortal().saveAnswers(token, answers, send)) ?? 'gone';
+      return (await getPortal().saveAnswers(token, answers, send, login)) ?? 'gone';
     } catch (error) {
       unstable_rethrow(error);
       failed('portal answers not saved', error);

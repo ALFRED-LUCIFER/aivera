@@ -18,6 +18,7 @@ const wrapper = ({ children }: { children: ReactNode }) => <IntlProvider {...int
 
 const draft = (over: Partial<DraftPreview> = {}): DraftPreview => ({
   requestId: 'r1',
+  confirmLogin: false,
   saved: null,
   claims: ['Cut the cost per request by 40%.'],
   drafted: { phrases: ['the cost-per-request reduction'], examples: ['a dashboard export', 'a document'] },

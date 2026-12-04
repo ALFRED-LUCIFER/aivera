@@ -421,6 +421,10 @@ export const request = evidence
       // That email was not delivered, and how (AIV-P1-170); null while none failed. The status stays as it was.
       deliveryFailedAt: timestamp('delivery_failed_at', tz),
       deliveryFailure: text('delivery_failure', { enum: DELIVERY_FAILURES }),
+      // The repository read (a CV-profile source held by the authorship cap) whose GitHub login the request asks the
+      // candidate to confirm (AIV-P1-187), and the login she confirmed: her own claim, which never lifts the cap.
+      loginSourceId: uuid('login_source_id'),
+      confirmedLogin: text('confirmed_login'),
     },
     (t) => [
       unique('request_workspace_id_key').on(t.workspaceId, t.id),
@@ -445,6 +449,11 @@ export const request = evidence
       check(
         'request_delivery_check',
         sql`(${t.deliveryFailure} is null) = (${t.deliveryFailedAt} is null) and (${t.deliveryFailure} is null or ${t.deliveryFailure} in ('failed', 'bounced'))`,
+      ),
+      // A confirmed login answers the login item only, and is one GitHub would accept, lower-cased (confirmedLoginOf).
+      check(
+        'request_confirmed_login_check',
+        sql`${t.confirmedLogin} is null or (${t.loginSourceId} is not null and ${t.confirmedLogin} ~ '^[a-z0-9]([a-z0-9]|-[a-z0-9]){0,38}$' and length(${t.confirmedLogin}) <= 39)`,
       ),
       tenantPolicy('request_tenant_isolation', t.workspaceId),
     ],
