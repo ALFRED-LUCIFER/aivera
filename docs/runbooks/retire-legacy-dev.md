@@ -43,7 +43,7 @@ Kept here so the new environment can be rebuilt without the old one. Secret **na
 | `applicationinsights-connection-string` | the new Application Insights resource                                                          |
 | `entra-recruiter-client-secret`         | a new secret on the new recruiter app registration ([recruiter sign-in](recruiter-sign-in.md)) |
 | `google-client-secret`                  | the Google OAuth client: add a new secret, or reuse the client and update its redirect URIs    |
-| `github-app-private-key`                | GitHub App 5927224 → Settings → Private keys → generate a new key                              |
+| `github-app-private-key`                | GitHub App 6061920 → Settings → Private keys → generate a new key                              |
 | `platform-operator-emails`              | the owner types the operator list again                                                        |
 
 **Queues** (Service Bus `sb-aivera-dev-3afs7i`): `assessment`, `candidates`, `evidence`, `jobs`, `notifications`. **Blob containers** (`stcredalentdev3afs7i`): `cvs`, `evidence`, `uploads-quarantine`. All are declared in `infra/modules`.
