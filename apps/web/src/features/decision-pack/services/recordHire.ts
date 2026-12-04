@@ -10,8 +10,8 @@ import { inActiveWorkspace } from '@/server/workspace';
 import { recordHireSchema, type RecordHireResult } from '../domain/pack.ts';
 
 /**
- * Records "Hired" for a member the hiring owner advanced on the decided pack (AIV-P2-032) through the decisions contract:
- * the hire, one `HireCompleted.v1` and its audit entry, last. Only the hiring owner named on the pack's job may: the
+ * Records "Hired" for a member advanced on the decided pack (AIV-P2-032) through the decisions contract:
+ * the hire, one `HireCompleted.v1` and its audit entry, last. Only a recruiter or an admin may (AIV-P1-217): the
  * module refuses anyone else with `ForbiddenError`, so a direct request gets the 403 page. It contacts no candidate.
  * Logs ids and error names only, never the reason.
  */

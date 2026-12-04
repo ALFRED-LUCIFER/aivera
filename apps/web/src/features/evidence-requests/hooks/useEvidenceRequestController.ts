@@ -77,6 +77,7 @@ export function useEvidenceRequestController(
       competencies: draft.claims.length,
       claims: draft.claims,
       listedProfile: draft.listedProfile || null,
+      confirmLogin: draft.confirmLogin,
       // As the server checks it: a saved edit may still hold the template's ask (only its greeting changed).
       templateAsk: draft.drafted ? null : templateAsk(text, jobTitle, draft.claims),
     };
@@ -152,6 +153,8 @@ export function useEvidenceRequestController(
             competencies: 0,
             claims: [],
             listedProfile: null,
+            // A waiting link request: only its new link is shown, so none of its items is listed.
+            confirmLogin: false,
             templateAsk: null,
           },
         ]);

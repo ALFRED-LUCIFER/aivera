@@ -2412,8 +2412,8 @@
     "loading": "Loading the decision pack…",
     "error": "We could not load the decision pack. Try again.",
     "openPreview": "Preview the client view",
-    "empty": "A decision pack holds the candidates you put forward, with their scores and sources, for the hiring owner to decide on. This pack has no candidates yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
-    "none": "A decision pack holds the candidates you put forward, with their scores and sources, for the hiring owner to decide on. This job has no decision pack yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
+    "empty": "A decision pack holds the candidates you put forward, with their scores and sources, to decide on and share with the hiring owner. This pack has no candidates yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
+    "none": "A decision pack holds the candidates you put forward, with their scores and sources, to decide on and share with the hiring owner. This job has no decision pack yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.",
     "toRanking": "Go to ranking",
     "top": {
       "title": "Summary",
@@ -2476,6 +2476,9 @@
         "languages": "Languages",
         "availability": "Free for interview"
       },
+      "decision": "Decision: {decision}",
+      "decidedBy": "Recorded by {name} on {date, date, ::d MMM yyyy}",
+      "decidedOn": "Recorded on {date, date, ::d MMM yyyy}",
       "choice": {
         "legend": "The hiring owner’s choice for {name}",
         "interview": "Interview",
@@ -2495,7 +2498,7 @@
     },
     "record": {
       "title": "Record the decision",
-      "lead": "You are deciding as the authorised hiring owner: the person who signs off this hire. Recording a decision updates stages in Credalent only. No candidate is contacted until you send a message yourself.",
+      "lead": "You record the decision for this job. Recording a decision updates stages in Credalent only. No candidate is contacted until you send a message yourself.",
       "legend": "Your decision for {name}",
       "options": {
         "advance": "Advance to Round 2",
@@ -2504,21 +2507,7 @@
       },
       "choose": "Choose a decision for {name}",
       "submit": "Record decisions",
-      "onlyOwner": "Only the hiring owner can record decisions.",
-      "noOwner": "This job has no hiring owner yet. Only the job's hiring owner records decisions, and as an admin you can name yourself.",
-      "nameSelf": {
-        "open": "Record decisions yourself",
-        "title": "Preview: become this job's hiring owner",
-        "consequence": "You become this job's hiring owner and can record the decisions on its packs. Nobody is contacted.",
-        "reason": "Reason, recorded in the audit log",
-        "reasonRequired": "Give a reason",
-        "confirm": "Become hiring owner",
-        "pending": "Saving…",
-        "cancel": "Cancel",
-        "footer": "Nothing changes until you confirm.",
-        "taken": "This job already has a hiring owner. Nothing was changed.",
-        "failed": "That did not go through. Nothing was changed. Try again."
-      },
+      "onlyOwner": "Only the job's recruiters and admins can record decisions.",
       "done": "Decisions recorded by you on {date, date, ::d MMM yyyy} and added to the audit trail.",
       "recorded": "Decisions recorded by {name} on {date, date, ::d MMM yyyy} and added to the audit trail.",
       "recordedUnknown": "Decisions recorded on {date, date, ::d MMM yyyy} and added to the audit trail.",
@@ -2624,19 +2613,27 @@
       "metLine": "{name} is proven at the level needed on {count} of {total}: {list}."
     },
     "share": {
-      "open": "Share with client",
-      "title": "Preview: share with the client",
-      "clientName": "Client name",
+      "open": "Share pack",
+      "title": "Preview: share the pack",
+      "person": "Person {n}",
+      "ownerRow": "{name}, hiring owner",
+      "ownerRowUnnamed": "Hiring owner",
+      "clientName": "Name",
       "clientNameHint": "How the link and email greet them, for example CPO, Payments.",
-      "clientEmail": "Client email",
-      "nameRequired": "Enter the client's name.",
+      "clientEmail": "Email",
+      "add": "Add another person",
+      "max": "You can share with up to {max} people at once.",
+      "remove": "Remove",
+      "removeFor": "Remove {who}",
+      "emailDuplicate": "This address is already listed.",
+      "nameRequired": "Enter their name.",
       "emailInvalid": "Enter a valid email address.",
       "expiry": "The link works for {days, plural, one {# day} other {# days}}, until {date, date, ::d MMM yyyy}. Change this in Settings.",
-      "emailPreview": "Email to the client",
+      "emailPreview": "Email to each person",
       "notSent": "Not sent yet",
       "subject": "Subject:",
-      "consequence": "{client} gets one email with the link, with replies to you. They see summaries and sources, not candidates' raw files or contact details.",
-      "consequenceLink": "Sending email is off here: you get the link to send to {client} yourself. They see summaries and sources, not candidates' raw files or contact details.",
+      "consequence": "{count, plural, one {# person gets their own link by email} other {# people get their own link by email}}, with replies to you. They see summaries and sources, not candidates' raw files or contact details.",
+      "consequenceLink": "Sending email is off here: you get {count, plural, one {# link} other {# links}} to send yourself. They see summaries and sources, not candidates' raw files or contact details.",
       "send": "Send link",
       "createLink": "Create link",
       "sending": "Sending…",
@@ -2644,8 +2641,8 @@
       "close": "Close",
       "footer": "Nothing changes until you confirm.",
       "failed": "That did not go through. Nothing was sent.",
-      "linked": "Link created for {client}. Copy it and send it yourself: it is shown only now.",
-      "copy": "Link to send",
+      "linked": "Sending email is off here: you get {count, plural, one {# link} other {# links}} to send yourself. Each is shown only now.",
+      "copyFor": "Link to send to {client}",
       "copied": "Link copied",
       "links": "Client links",
       "none": "Not shared with a client yet.",
@@ -2673,7 +2670,7 @@
       "openLabel": "Record hire for {name}",
       "hired": "{name}: hired. Recorded by {by} on {date, date, ::d MMM yyyy}.",
       "hiredUnknown": "{name}: hired. Recorded on {date, date, ::d MMM yyyy}.",
-      "onlyOwner": "Only the hiring owner can record a hire.",
+      "onlyOwner": "Only the job's recruiters and admins can record a hire.",
       "none": "Nobody was advanced on this pack, so there is no hire to record here.",
       "preview": {
         "title": "Preview: record {name} as hired",
@@ -2846,7 +2843,7 @@
       "reason": "Reason, recorded in the audit log",
       "defaultReason": "Shortlist for the hiring decision",
       "reasonRequired": "Give a reason for adding them",
-      "consequence": "A decision pack holds these candidates’ scores and sources for the hiring owner to decide on. Nobody is contacted, and everyone else stays in the ranking unchanged.",
+      "consequence": "A decision pack holds these candidates’ scores and sources, to decide on and share with the hiring owner. Nobody is contacted, and everyone else stays in the ranking unchanged.",
       "confirm": "{count, plural, =0 {Nobody to add} one {Add # to the pack} other {Add # to the pack}}",
       "pending": "Adding…",
       "cancel": "Cancel",
@@ -3265,7 +3262,7 @@
       "more_evidence": "Ask for more evidence first",
       "not_recommended": "{round, plural, =1 {Do not recommend for Round 2} other {Do not recommend for the next stage}}"
     },
-    "notADecision": "A recommendation, not a decision. The hiring owner decides in the decision pack.",
+    "notADecision": "A recommendation, not a decision. The recruiter records the decision in the decision pack.",
     "submit": "Submit scorecard",
     "submitHelp": "Submitting applies your ratings to the assessment as previewed and completes the interview. Your recommendation is kept with the scorecard. It changes no stage.",
     "waits": {
@@ -3498,7 +3495,8 @@
     "items": {
       "title": "What it asks for",
       "listedProfile": "A public repository of your own work",
-      "leaveOut": "Untick the repository to leave it out. The claims are sent either way."
+      "leaveOut": "Untick the repository to leave it out. The claims are sent either way.",
+      "confirmLogin": "Confirm the GitHub login on your CV"
     },
     "link": {
       "title": "Evidence request to {name}",
@@ -3543,12 +3541,17 @@
       "numbered": "({n}) {text}",
       "quoted": "“{text}”",
       "close": "A link or file is fine. Please remove anything confidential to your employer.",
-      "askListedProfile": "Your CV lists a GitHub profile we could not open. To complete your assessment for {jobTitle}, could you share a link to a public repository of your own work?"
+      "askListedProfile": "Your CV lists a GitHub profile we could not open. To complete your assessment for {jobTitle}, could you share a link to a public repository of your own work?",
+      "askLogin": "On the upload page, please also confirm the GitHub login your CV lists, so we can match your commits to you."
     },
     "notDelivered": {
       "status": "Not delivered",
       "failed": "The email could not be delivered. Send it again from My desk.",
       "bounced": "The email bounced. Check the address on record, then send it again from My desk."
+    },
+    "confirmedLogin": {
+      "status": "Candidate-confirmed",
+      "line": "The candidate confirmed the GitHub login {login}. It is their own claim: the repository stays capped at Medium until a second source confirms it."
     }
   },
   "portal": {
@@ -3595,7 +3598,13 @@
     "deleteYes": "Delete it",
     "deleteNo": "Keep it",
     "deleting": "Deleting…",
-    "deleted": "What you sent has been deleted."
+    "deleted": "What you sent has been deleted.",
+    "login": {
+      "title": "{n}. Your GitHub login",
+      "note": "Your CV lists a GitHub profile. Confirm the login it belongs to, so the hiring team can match your commits to you.",
+      "label": "GitHub login",
+      "invalid": "Enter a GitHub login: letters, numbers and single hyphens, up to 39 characters."
+    }
   },
   "assistant": {
     "open": "Ask Credalent",
@@ -3792,6 +3801,7 @@
     "unnamed": "Unnamed applicant",
     "error": {
       "already_sent": "Your decisions were already sent from this link.",
+      "decided": "The decisions on this shortlist are already recorded. Nothing was sent.",
       "gone": "This link is no longer active. Ask your recruiter for a new one.",
       "limited": "Too many tries from this link. Wait a minute and try again.",
       "failed": "That did not go through. Nothing was sent. Try again."

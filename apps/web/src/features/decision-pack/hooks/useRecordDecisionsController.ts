@@ -10,7 +10,7 @@ import {
 import * as actions from '../services/recordDecisions.ts';
 
 /**
- * "Record the decision" on the pack (AIV-P2-012): the hiring owner's choice per member, none chosen at first (Credalent's
+ * "Record the decision" on the pack (AIV-P2-012): the recruiter's choice per member, none chosen at first (Credalent's
  * recommendation decides nothing), then "Record decisions" checks every member has one and opens the preview with the
  * required reason. Confirm is the only thing that writes. A refused or failed record keeps the preview and reason so the
  * person can try again; once recorded the choices are read-only at once, and the page is read again.

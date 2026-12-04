@@ -6,14 +6,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { useId } from 'react';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
-import {
-  DECISIONS,
-  NOTE_MAX,
-  type DecisionValue,
-  type NameSelfView,
-  type PackPage,
-  type RecordView,
-} from '../domain/pack.ts';
+import { DECISIONS, NOTE_MAX, type DecisionValue, type PackPage, type RecordView } from '../domain/pack.ts';
 
 // AIV-P2-012: "Record the decision" on the Pack artboard (docs/01-design/artboards/Pack.dc.html), ported as its own
 // card (the shared Card) under the members. Deviations:
@@ -32,15 +25,13 @@ import {
 //   decision, the stage it leads to and a required reason, written to each decision's audit entry (AGENTS.md 1.5: who,
 //   when and why); the artboard records at once and asks for no reason;
 // - "Back to ranking" stays at the foot of the pack, where AIV-P2-010 put it, not beside "Record decisions";
-// - a recruiter, an admin or another hiring owner sees the choices read-only with "Only the hiring owner can record
-//   decisions"; a decided pack shows them read-only with who recorded them and when (the ticket's scenarios);
-// - on a job with no hiring owner an admin reads "This job has no hiring owner yet…" and is offered "Record decisions
-//   yourself" (a secondary button, then the shared preview-confirm banner with a required reason), which names them the
-//   hiring owner (owner decision (b), AIV-P1-165): the artboard assumes a hiring owner is named and draws neither.
+// - a hiring owner or an interviewer sees the choices read-only with "Only the job's recruiters and admins can record
+//   decisions" (AIV-P1-217: the recruiter records, the hiring owner reviews); a decided pack shows them read-only with
+//   who recorded them and when (the ticket's scenarios).
 
 const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
-/** One member's decision: chosen by the hiring owner, or read-only (recorded, or anyone else). */
+/** One member's decision: chosen by a recruiter or an admin, or read-only (recorded, or anyone else). */
 export function DecisionChoice({
   member,
   name,
@@ -77,17 +68,14 @@ export function DecisionChoice({
   );
 }
 
-/** "Record the decision": the hiring owner's one primary action, its preview, and what happened after. */
+/** "Record the decision": the recruiter's one primary action, its preview, and what happened after. */
 export function RecordSection({
   pack,
   record,
-  nameSelf,
   names,
 }: {
   pack: PackPage;
   record: RecordView | undefined;
-  /** "Record decisions yourself", for an admin on a job with no hiring owner (`pack.mayNameSelf`). */
-  nameSelf?: NameSelfView | undefined;
   /** Each member's name by candidate id, as the cards show it. */
   names: ReadonlyMap<string, string>;
 }) {
@@ -127,10 +115,7 @@ export function RecordSection({
               {schedule}
             </p>
           ) : !pack.mayDecide || !record ? (
-            <>
-              <p className="text-body text-text">{t(pack.mayNameSelf ? 'noOwner' : 'onlyOwner')}</p>
-              {pack.mayNameSelf && nameSelf && <NameSelf view={nameSelf} />}
-            </>
+            <p className="text-body text-text">{t('onlyOwner')}</p>
           ) : (
             <>
               <p className="max-w-[72ch] text-body text-text-2">{t('lead')}</p>
@@ -200,54 +185,5 @@ export function RecordSection({
         </div>
       </Card>
     </section>
-  );
-}
-
-/** "Record decisions yourself": an admin names themselves the job's hiring owner, after a preview with a reason. */
-function NameSelf({ view }: { view: NameSelfView }) {
-  const t = useTranslations('decisionPack.record.nameSelf');
-  const reasonId = useId();
-  const errorId = useId();
-  if (!view.previewing)
-    return (
-      <div>
-        <Button variant="secondary" onClick={view.onOpen}>
-          {t('open')}
-        </Button>
-      </div>
-    );
-  return (
-    <PreviewBanner
-      title={t('title')}
-      consequence={t('consequence')}
-      confirmLabel={t('confirm')}
-      pendingLabel={t('pending')}
-      cancelLabel={t('cancel')}
-      footer={t('footer')}
-      errorMessage={t(view.error === 'taken' ? 'taken' : 'failed')}
-      onConfirm={view.onConfirm}
-      onCancel={view.onCancel}
-    >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={reasonId}>{t('reason')}</Label>
-        <Textarea
-          ref={focusOnMount}
-          id={reasonId}
-          required
-          rows={2}
-          maxLength={NOTE_MAX}
-          aria-invalid={view.reasonError || undefined}
-          aria-describedby={view.reasonError ? errorId : undefined}
-          value={view.reason}
-          onChange={(event) => view.onReasonChange(event.target.value)}
-          onBlur={view.onReasonBlur}
-        />
-        {view.reasonError && (
-          <span id={errorId} role="alert" className="text-meta text-err-text">
-            {t('reasonRequired')}
-          </span>
-        )}
-      </div>
-    </PreviewBanner>
   );
 }

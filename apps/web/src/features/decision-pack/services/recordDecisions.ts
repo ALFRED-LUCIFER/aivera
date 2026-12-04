@@ -10,9 +10,9 @@ import { inActiveWorkspace } from '@/server/workspace';
 import { recordDecisionsSchema, type RecordDecisionsResult } from '../domain/pack.ts';
 
 /**
- * Records the hiring owner's confirmed decisions on a pack (AIV-P2-012) through the decisions contract, in one
+ * Records the recruiter's confirmed decisions on a pack (AIV-P2-012) through the decisions contract, in one
  * transaction: every decision with the reason, the pack `decided`, one `DecisionsRecorded.v1` (intake's consumer moves
- * the stages) and one audit entry per decision, last. Only the hiring owner named on the pack's job may: the module
+ * the stages) and one audit entry per decision, last. Only a recruiter or an admin may (AIV-P1-217): the module
  * refuses anyone else with `ForbiddenError`, so a direct request gets the 403 page. A pack the member cannot see is not
  * found. It contacts no candidate (AGENTS.md 1.5). Logs ids and error names only, never the reason.
  */

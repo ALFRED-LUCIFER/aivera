@@ -14,6 +14,7 @@ const sara = { name: 'Sara Al Qahtani', jobTitle: 'Senior AI Engineer' };
 const claims = ['States they built a Gulf Arabic evaluation set.', 'Cut the cost per request by 40%.'];
 const draft = (over: Partial<DraftPreview> = {}): DraftPreview => ({
   requestId: 'r1',
+  confirmLogin: false,
   saved: null,
   claims,
   drafted: {
@@ -82,5 +83,22 @@ describe('Feature: Send evidence requests after the preview (AIV-P1-039)', () =>
     );
     // A model draft carries no template ask.
     expect(sendsTemplateUnedited(composeMessage(text, list, sara, draft()), null)).toBe(false);
+  });
+});
+
+describe('Confirm the GitHub login on your CV (AIV-P1-187)', () => {
+  const ask =
+    'On the upload page, please also confirm the GitHub login your CV lists, so we can match your commits to you.';
+
+  it('the message gains one line asking for it, before the close', () => {
+    const message = composeMessage(text, list, sara, draft({ confirmLogin: true }));
+    expect(message.split('\n\n').at(-2)).toBe(ask);
+  });
+
+  it('alone, the message asks only for the login, never for a repository', () => {
+    const only = composeMessage(text, list, sara, draft({ confirmLogin: true, claims: [], drafted: null }));
+    expect(only).toBe(
+      ['Hi Sara,', ask, 'A link or file is fine. Please remove anything confidential to your employer.'].join('\n\n'),
+    );
   });
 });

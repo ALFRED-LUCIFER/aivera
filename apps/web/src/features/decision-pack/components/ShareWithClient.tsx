@@ -3,12 +3,14 @@
 import { useTranslations } from '@credalent/i18n/react';
 import { Button, Card, Chip, Input, Label, PreviewConfirmCard } from '@credalent/ui';
 import { useId } from 'react';
-import type { ClientLinks, ShareView } from '../domain/pack.ts';
+import { RECIPIENTS_MAX, type ClientLinks, type ShareView } from '../domain/pack.ts';
 
 // AIV-P2-013: "Share with client" beside "Preview the client view", and the pack's client links with "Revoke link".
 // Deviations: the Pack artboard (docs/01-design/artboards/Pack.dc.html) draws neither; they use the shared
 // preview-confirm card ("Nothing changes until you confirm.") and the email's own copy (EPack.dc.html) as its preview.
 // The link's length is the workspace setting (AIV-P1-051), shown, not chosen here: an owner decision (18 Nov 2026).
+// AIV-P1-218: 1 to 10 people, one fieldset each with "Add another person", the job's hiring owner offered first; one
+// link per person, all or nothing.
 
 type PackFacts = { job: string; count: number; competencies: number };
 
@@ -18,13 +20,12 @@ const error = (id: string, message: string) => (
   </span>
 );
 
-/** The trigger and the preview-confirm card; the client's name and email, the link's expiry and the email preview. */
+/** The trigger and the preview-confirm card: who gets a link, the links' expiry and the email preview. */
 export function ShareWithClient({ view, links, pack }: { view: ShareView; links: ClientLinks; pack: PackFacts }) {
   const t = useTranslations('decisionPack.share');
   const tEmail = useTranslations('emails.packShared');
-  const nameId = useId();
-  const emailId = useId();
-  const client = view.clientName.trim() || t('clientName');
+  const formId = useId();
+  const count = view.recipients.length;
   const { expiresAt } = links;
   return (
     <PreviewConfirmCard
@@ -33,7 +34,7 @@ export function ShareWithClient({ view, links, pack }: { view: ShareView; links:
       open={view.open}
       onOpenChange={view.onOpenChange}
       closeLabel={t('close')}
-      consequence={links.outbound ? t('consequence', { client }) : t('consequenceLink', { client })}
+      consequence={links.outbound ? t('consequence', { count }) : t('consequenceLink', { count })}
       confirmLabel={links.outbound ? t('send') : t('createLink')}
       pendingLabel={t('sending')}
       cancelLabel={t('cancel')}
@@ -43,38 +44,69 @@ export function ShareWithClient({ view, links, pack }: { view: ShareView; links:
       onCancel={() => {}}
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={nameId}>{t('clientName')}</Label>
-          <Input
-            id={nameId}
-            required
-            maxLength={120}
-            autoComplete="off"
-            aria-invalid={view.errors.clientName || undefined}
-            aria-describedby={`${nameId}-hint${view.errors.clientName ? ` ${nameId}-error` : ''}`}
-            value={view.clientName}
-            onChange={(event) => view.onClientNameChange(event.target.value)}
-          />
-          <span id={`${nameId}-hint`} className="text-meta text-text-2">
-            {t('clientNameHint')}
-          </span>
-          {view.errors.clientName && error(`${nameId}-error`, t('nameRequired'))}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={emailId}>{t('clientEmail')}</Label>
-          <Input
-            id={emailId}
-            type="email"
-            required
-            maxLength={254}
-            autoComplete="off"
-            aria-invalid={view.errors.clientEmail || undefined}
-            aria-describedby={view.errors.clientEmail ? `${emailId}-error` : undefined}
-            value={view.clientEmail}
-            onChange={(event) => view.onClientEmailChange(event.target.value)}
-          />
-          {view.errors.clientEmail && error(`${emailId}-error`, t('emailInvalid'))}
-        </div>
+        {view.recipients.map((row, i) => {
+          const id = `${formId}-${i}`;
+          const errors = view.errors[i] ?? {};
+          const legend = row.owner
+            ? row.name.trim()
+              ? t('ownerRow', { name: row.name })
+              : t('ownerRowUnnamed')
+            : t('person', { n: i + 1 });
+          return (
+            <fieldset key={row.key} className="flex flex-col gap-3 rounded-card border border-border p-3">
+              <legend className="px-1 text-meta font-semibold text-text">{legend}</legend>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`${id}-name`}>{t('clientName')}</Label>
+                <Input
+                  id={`${id}-name`}
+                  required
+                  maxLength={120}
+                  autoComplete="off"
+                  aria-invalid={errors.name || undefined}
+                  aria-describedby={`${id}-hint${errors.name ? ` ${id}-name-error` : ''}`}
+                  value={row.name}
+                  onChange={(event) => view.onRecipientChange(i, 'name', event.target.value)}
+                />
+                <span id={`${id}-hint`} className="text-meta text-text-2">
+                  {t('clientNameHint')}
+                </span>
+                {errors.name && error(`${id}-name-error`, t('nameRequired'))}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`${id}-email`}>{t('clientEmail')}</Label>
+                <Input
+                  id={`${id}-email`}
+                  type="email"
+                  required
+                  maxLength={254}
+                  autoComplete="off"
+                  aria-invalid={errors.email ? true : undefined}
+                  aria-describedby={errors.email ? `${id}-email-error` : undefined}
+                  value={row.email}
+                  onChange={(event) => view.onRecipientChange(i, 'email', event.target.value)}
+                />
+                {errors.email &&
+                  error(`${id}-email-error`, errors.email === 'duplicate' ? t('emailDuplicate') : t('emailInvalid'))}
+              </div>
+              {count > 1 && (
+                <Button
+                  className="self-start"
+                  aria-label={t('removeFor', { who: legend })}
+                  onClick={() => view.onRemove(i)}
+                >
+                  {t('remove')}
+                </Button>
+              )}
+            </fieldset>
+          );
+        })}
+        {view.onAdd ? (
+          <Button className="self-start" onClick={view.onAdd}>
+            {t('add')}
+          </Button>
+        ) : (
+          <p className="text-meta text-text-2">{t('max', { max: RECIPIENTS_MAX })}</p>
+        )}
         <p className="text-meta text-text-2">{t('expiry', { days: links.days, date: expiresAt })}</p>
         {links.outbound && (
           <section aria-label={t('emailPreview')} className="flex flex-col gap-2 rounded-card bg-surface-subtle p-4">
@@ -114,10 +146,14 @@ export function ClientLinksList({ view, links }: { view: ShareView; links: Clien
       </h3>
       {view.linked && (
         <Card>
-          <div className="flex flex-col gap-2">
-            <output className="block text-body text-text">{t('linked', { client: view.linked.client })}</output>
-            <Label htmlFor={linkId}>{t('copy')}</Label>
-            <Input id={linkId} readOnly value={view.linked.url} onFocus={(event) => event.target.select()} />
+          <div className="flex flex-col gap-3">
+            <output className="block text-body text-text">{t('linked', { count: view.linked.length })}</output>
+            {view.linked.map((link, i) => (
+              <div key={link.url} className="flex flex-col gap-1.5">
+                <Label htmlFor={`${linkId}-${i}`}>{t('copyFor', { client: link.client })}</Label>
+                <Input id={`${linkId}-${i}`} readOnly value={link.url} onFocus={(event) => event.target.select()} />
+              </div>
+            ))}
             <Button className="self-start" onClick={view.onDismissLinked}>
               {t('close')}
             </Button>
@@ -176,7 +212,7 @@ export function ClientLinksList({ view, links }: { view: ShareView; links: Clien
 
 /**
  * "Client said: Interview" with the client's feedback (AIV-P2-015), from the newest link the client answered. It informs:
- * the hiring owner's recorded decision is what moves a stage (AGENTS.md 1.5).
+ * the recorded decision is what moves a stage (AGENTS.md 1.5).
  */
 export function ClientSaid({ links, candidateId }: { links: ClientLinks; candidateId: string }) {
   const t = useTranslations('decisionPack.share');

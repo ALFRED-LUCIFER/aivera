@@ -128,6 +128,29 @@ export const STRENGTH_CAP: Record<AuthorshipClass, Strength> = {
   minor: 'supporting',
 };
 
+/**
+ * A repository a GitHub profile on the CV led to whose strength only the missing login holds down (AIV-P1-187): read,
+ * clearly the candidate's by the commits, with no login supplied. Asking the candidate to confirm the login records
+ * it as the candidate's own claim: it never lifts the cap (owner decision, 4 Dec 2026; AGENTS.md 1.6).
+ */
+export const heldByLoginCap = (read: {
+  via: string | null;
+  githubLogin: string | null;
+  status: string;
+  authorship: Authorship | null;
+}): boolean =>
+  read.via === 'cv_profile' &&
+  read.githubLogin === null &&
+  read.status === 'read' &&
+  read.authorship !== null &&
+  classifyAuthorship(read.authorship) === 'clear';
+
+/** A login as the candidate typed it, lower-cased as GitHub treats it, or null when GitHub would refuse it. */
+export const confirmedLoginOf = (input: string): string | null => {
+  const login = input.trim().toLowerCase();
+  return isGitHubLogin(login) ? login : null;
+};
+
 /** The read's cap: with no GitHub login supplied, authorship is unclear, so never above Medium (AIV-P1-076). */
 export const strengthCapOf = (cls: AuthorshipClass, hasLogin: boolean): Strength =>
   hasLogin || cls !== 'clear' ? STRENGTH_CAP[cls] : 'medium';

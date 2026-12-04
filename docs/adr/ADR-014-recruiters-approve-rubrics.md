@@ -3,6 +3,7 @@
 - **Status:** Accepted, 21 Nov 2026 (owner decision).
 - **Ticket:** AIV-P1-083 (#448); My desk follows in AIV-P1-084 (#449).
 - **Amends:** the J1 journey step 4 ([journeys](../01-design/journeys.md)) and AIV-P1-014's rule that only the job's hiring owner, or an admin acting as owner, approves a rubric.
+- **Amended, 4 Dec 2026 (AIV-P1-217, owner decision on #677):** the same rule now covers a decision pack's decisions and its hire. The recruiter records them: any admin or recruiter the job is open to records Advance to Round 2, Hold or Do not advance for each candidate, and the hire, after a preview with a reason, audited as theirs (`decision.recorded`, `hire.recorded`). The hiring owner reviews: every hiring owner, named on the job or not, and every interviewer reads the pack and gets 403 from the server on a record. The recruiter then shares the decided pack with the hiring owner or anyone they choose (AIV-P1-218). Admins record because they hold a recruiter's capabilities. The "Record decisions yourself" path (AIV-P1-165), where an admin named themselves hiring owner to decide, is gone. Job scope ([ADR-005](ADR-005-workspace-tenancy.md) point 6, [ADR-009](ADR-009-identity-and-account-model.md)) is unchanged.
 
 ## Context
 

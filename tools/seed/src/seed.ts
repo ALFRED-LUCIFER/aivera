@@ -405,7 +405,7 @@ export async function seedDemo(
     }
   });
 
-  // AIV-P2-026: four decision packs prepared by the recruiter, each decided by its job's hiring owner on its own date
+  // AIV-P2-026: four decision packs prepared by the recruiter, each decided by the recruiter on its own date
   // (each module's clock), one transaction per step as above. A rerun finds the packs and decides none twice.
   const on = (iso: string) => {
     const date = new Date(iso);
@@ -446,19 +446,19 @@ export async function seedDemo(
       );
     }
   });
+  // AIV-P1-217: the recruiter records the decisions; the hiring owner reviews.
   for (const p of DECIDED_PACKS) {
-    const owner = ownerOf(JOBS.find((j) => j.title === p.job)?.hiringOwner ?? '');
     const packId = packIds.get(p.name);
     const decided = decisionOf.get(p.name);
-    if (!owner || !packId || !decided) throw new Error(`No hiring owner or pack for ${p.job}`);
-    await workspaces.withWorkspace({ userId: owner }, workspaceId, async (ctx) => {
+    if (!packId || !decided) throw new Error(`No pack for ${p.job}`);
+    await asRecruiter(async (ctx) => {
       if ((await on(p.decidedAt).getPack(ctx, packId))?.status !== 'ready') return;
       await on(p.decidedAt).recordDecisions(ctx, {
         packId,
         decisions: [...decided].map(([candidateId, decision]) => ({
           candidateId,
           decision,
-          note: 'Demo seed: decided by the hiring owner.',
+          note: 'Demo seed: decided by the recruiter.',
         })),
       });
     });

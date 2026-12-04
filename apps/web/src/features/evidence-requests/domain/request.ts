@@ -22,6 +22,8 @@ export type DraftPreview = {
    * item (AIV-P1-210), listed after the claims, which the person may leave out unless it is the only one.
    */
   listedProfile: boolean;
+  /** The request asks the candidate to confirm the GitHub login her CV lists (AIV-P1-187), last; it cannot be left out. */
+  confirmLogin: boolean;
 };
 
 export type OpenOutcome =
@@ -78,6 +80,8 @@ export type PreviewPerson = {
   claims: string[];
   /** The listed-profile item (AIV-P1-210): null when the request has none, false when the person left it out. */
   listedProfile: boolean | null;
+  /** The request asks the candidate to confirm her GitHub login (AIV-P1-187). */
+  confirmLogin: boolean;
   /** The template's ask, quoting the claims as recorded, unless the model drafted the message; null then. */
   templateAsk: string | null;
 };
@@ -128,7 +132,15 @@ export type RequestPreviewView = {
 
 /** The `evidenceRequests.message` strings, as the hook's translator gives them. */
 export type MessageKey =
-  'greeting' | 'greetingUnnamed' | 'ask' | 'askTemplate' | 'askListedProfile' | 'numbered' | 'quoted' | 'close';
+  | 'greeting'
+  | 'greetingUnnamed'
+  | 'ask'
+  | 'askTemplate'
+  | 'askListedProfile'
+  | 'askLogin'
+  | 'numbered'
+  | 'quoted'
+  | 'close';
 export type MessageText = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /** "See what Sara will see": the upload page as the candidate will see it, in preview mode (AIV-P1-041). */
@@ -182,6 +194,8 @@ export function composeMessage(
         asks: list(numbered(draft.drafted.phrases), 'conjunction'),
         examples: list(draft.drafted.examples, 'disjunction'),
       })
-    : (templateAsk(t, jobTitle, draft.claims) ?? t('askListedProfile', { jobTitle }));
-  return [greeting, ask, t('close')].join('\n\n');
+    : (templateAsk(t, jobTitle, draft.claims) ?? (draft.listedProfile ? t('askListedProfile', { jobTitle }) : null));
+  // The login item's own line (AIV-P1-187): the upload page asks for it.
+  const login = draft.confirmLogin ? t('askLogin') : null;
+  return [greeting, ask, login, t('close')].filter((part) => part !== null).join('\n\n');
 }

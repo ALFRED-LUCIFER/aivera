@@ -4,7 +4,7 @@ import { recordHireSchema, type HireView, type PackPage } from '../domain/pack.t
 import * as actions from '../services/recordHire.ts';
 
 /**
- * "Record hire" on a decided pack (AIV-P2-032): the hiring owner opens the preview for one advanced member, gives the
+ * "Record hire" on a decided pack (AIV-P2-032): the recruiter opens the preview for one advanced member, gives the
  * required reason and confirms; confirm is the only thing that writes. A refused or failed record keeps the preview and
  * the reason; once recorded, the page is read again and shows who recorded the hire and when.
  */
