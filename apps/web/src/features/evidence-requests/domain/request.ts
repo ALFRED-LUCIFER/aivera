@@ -62,6 +62,8 @@ export type SendOutcome =
 /** "Make a new link" for a request sent by a copied link (AIV-P1-204). */
 export const reissueInput = z.object({ requestId: z.uuid() });
 export type ReissueOutcome = Linked | { status: 'failed' };
+/** "Send again" for a request whose email was not delivered (AIV-P1-170); `alreadySent`: nothing was undelivered. */
+export type ResendOutcome = { status: 'sent' | 'alreadySent' | 'noEmail' | 'failed' };
 
 /** One person's message in the preview. */
 export type PreviewPerson = {

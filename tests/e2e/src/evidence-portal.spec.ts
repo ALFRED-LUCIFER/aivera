@@ -56,7 +56,7 @@ const sendToYoussef = () =>
       ctx,
       draft.id,
       { message: 'Hi, a link please.', followUp: false },
-      async () => undefined,
+      async () => ({ messageId: crypto.randomUUID() }),
     );
     return { requestId: draft.id, token: portalToken };
   });

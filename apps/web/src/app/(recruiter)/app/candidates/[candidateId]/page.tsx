@@ -6,6 +6,7 @@ import { loadHistory, loadRoles } from '@/features/evidence-profile/services/loa
 import { loadNotes } from '@/features/evidence-profile/services/loadNotes.ts';
 import { loadProfile } from '@/features/evidence-profile/services/loadProfile.ts';
 import { loadProbes, loadQuestions } from '@/features/evidence-profile/services/loadQuestions.ts';
+import { loadDeliveryFailure } from '@/features/evidence-requests/services/loadDeliveryFailure.ts';
 import { loadFollowUpPolicy } from '@/features/evidence-requests/services/loadFollowUpPolicy.ts';
 import { loadRanking } from '@/features/ranking/services/loadRanking.ts';
 import { mayOpen } from '@/features/shell/services/request.ts';
@@ -70,6 +71,8 @@ export default async function CandidateProfilePage({
       history={await loadHistory(candidateId, profile.jobId)}
       roles={await loadRoles(candidateId)}
       openRequest={request === 'open'}
+      // "Not delivered" (AIV-P1-170): only for the members who send requests, whom the evidence module authorises.
+      notDelivered={profile.canRequestEvidence ? await loadDeliveryFailure(candidateId, profile.jobId) : null}
       notes={
         notes && (
           <ProfileNotes

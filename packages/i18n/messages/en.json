@@ -2134,6 +2134,21 @@
     "scorecard": "Round {round} scorecard: {named, select, yes {{name}} other {an applicant}}",
     "scorecardContext": "{job}. {when, select, today {Interview today at {at, time, ::HHmm}.} past {Interview held {at, date, ::dMMM}.} other {Not scheduled yet.}}",
     "openScorecardLabel": "Open the round {round} scorecard for {job}",
+    "undelivered": "Evidence request not delivered: {named, select, yes {{name}} other {an applicant}}",
+    "undeliveredContext": "{job}. {failure, select, bounced {The email bounced.} other {The email could not be delivered.}}",
+    "sendAgain": "Send again",
+    "sendAgainLabel": "Send again: evidence request for {job}",
+    "resend": {
+      "title": "Send the evidence request to {named, select, yes {{name}} other {the applicant}} again",
+      "job": "For {job}",
+      "message": "Message as sent",
+      "consequence": "One email with a new upload link. The old link stops working.",
+      "pending": "Sending…",
+      "cancel": "Cancel",
+      "footer": "Nothing is sent until you confirm.",
+      "failed": "That did not go through. Nothing was sent.",
+      "sent": "Evidence request sent to {named, select, yes {{name}} other {the applicant}} again. Nothing else changed."
+    },
     "triage": "Triage new applications",
     "triageContext": "{count, plural, one {# new application} other {# new applications}} across your jobs.",
     "openInbox": "Open inbox",
@@ -3529,6 +3544,11 @@
       "quoted": "“{text}”",
       "close": "A link or file is fine. Please remove anything confidential to your employer.",
       "askListedProfile": "Your CV lists a GitHub profile we could not open. To complete your assessment for {jobTitle}, could you share a link to a public repository of your own work?"
+    },
+    "notDelivered": {
+      "status": "Not delivered",
+      "failed": "The email could not be delivered. Send it again from My desk.",
+      "bounced": "The email bounced. Check the address on record, then send it again from My desk."
     }
   },
   "portal": {

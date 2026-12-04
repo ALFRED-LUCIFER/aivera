@@ -98,6 +98,8 @@ export const ACTIONS = [
   'hire.recorded',
   // AIV-P2-025: a workspace entered its own baseline for a metric; the metric key and the value, never the source text.
   'insights.baseline_changed',
+  // AIV-P1-170: a person sent an evidence request again after its email was not delivered; ids and statuses only.
+  'evidence_request.resent',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

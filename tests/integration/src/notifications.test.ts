@@ -77,6 +77,14 @@ const row = async (id: string) =>
     )
   )[0];
 
+/** The EmailNotDelivered.v1 events written for a message (AIV-P1-170), with the workspace each was written under. */
+const notDelivered = async (messageId: string) => [
+  ...(await admin.execute<{ workspace_id: string; payload: Record<string, unknown> }>(
+    sql`select workspace_id, payload from notifications.outbox
+        where type = 'EmailNotDelivered.v1' and payload->>'messageId' = ${messageId}`,
+  )),
+];
+
 /** One relay pass, and every envelope it sent handed to the worker's consumer for the notifications queue. */
 async function relayAndConsume() {
   const sent: Envelope[] = [];
@@ -183,10 +191,18 @@ describe('Scenario: An email is queued in the transaction and sent by the worker
 
   it('a redelivered message is not sent twice, and a final ACS refusal marks the row failed', async () => {
     acsStatus = 400;
-    const { messageId } = await confirm();
+    const input = evidenceRequest();
+    const { messageId } = await confirm(input);
     expect(await relayAndConsume()).toEqual(['complete']);
     expect((await row(messageId))?.status).toBe('failed');
     expect(acsCalls).toHaveLength(1);
+    // AIV-P1-170: one EmailNotDelivered.v1, written with the row's move, carrying ids, the template and the status only.
+    expect(await notDelivered(messageId)).toEqual([
+      {
+        workspace_id: W1,
+        payload: { messageId, causedBy: input.causedBy, template: 'evidence-request', status: 'failed' },
+      },
+    ]);
   });
 
   it('stores the address and bodies sealed, never in the clear', async () => {
@@ -248,6 +264,40 @@ describe('Scenario: A bounce is recorded', () => {
     expect((await row(messageId))?.status).toBe('bounced');
     // Repeated: nothing more changes.
     expect(await handleEventGrid(app, report(providerId, 'Bounced'))).toEqual({ updated: 0 });
+  });
+
+  // AIV-P1-170: the webhook has no workspace; the event is written under the message's own, once.
+  it.each([
+    ['Bounced', 'bounced', W2],
+    ['Quarantined', 'failed', W1],
+  ])(
+    'a %s report writes the status and one EmailNotDelivered.v1 under its workspace; a repeat writes none',
+    async (provider, status, workspaceId) => {
+      const input = evidenceRequest();
+      const { messageId } = await confirm(input, workspaceId);
+      await relayAndConsume();
+      const providerId = (await row(messageId))?.provider_message_id ?? '';
+      await handleEventGrid(app, report(providerId, provider));
+      await handleEventGrid(app, report(providerId, provider));
+      expect((await row(messageId))?.status).toBe(status);
+      const events = await notDelivered(messageId);
+      expect(events).toEqual([
+        {
+          workspace_id: workspaceId,
+          payload: { messageId, causedBy: input.causedBy, template: 'evidence-request', status },
+        },
+      ]);
+      // Nothing personal: no address, subject or provider text in the event.
+      expect(JSON.stringify(events)).not.toMatch(/example\.com|Senior AI Engineer|Bounced|Quarantined/);
+    },
+  );
+
+  it('a Delivered report publishes nothing', async () => {
+    const { messageId } = await confirm();
+    await relayAndConsume();
+    const providerId = (await row(messageId))?.provider_message_id ?? '';
+    await handleEventGrid(app, report(providerId, 'Delivered'));
+    expect(await notDelivered(messageId)).toEqual([]);
   });
 
   it('leaves a delivered message sent, and answers the Event Grid handshake', async () => {
