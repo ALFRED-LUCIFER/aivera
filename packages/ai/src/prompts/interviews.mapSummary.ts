@@ -142,6 +142,41 @@ export const quotesAQuestion = (quote: string, sourceTexts: readonly string[]) =
   });
 };
 
+// AIV-P1-153: a sentence reporting someone else's opinion ("Her previous team lead confirmed that ...").
+const HEARSAY =
+  /\b(?:confirm(?:s|ed)|verifie[sd]|vouch(?:es|ed)|according to|reportedly|speaks? highly|spoke highly|recommends|recommended|praised)\b/i;
+// Work the quote itself names: a thing built, shown or measured (AGENTS.md 1.6).
+const WORK =
+  /\b(?:buil[td]|wr[io]te|written|design(?:s|ed)|ship(?:s|ped)|measur(?:es|ed)|cut|ran|run|implement(?:s|ed)|creat(?:es|ed)|automat(?:es|ed)|add(?:s|ed)|migrat(?:es|ed)|deploy(?:s|ed)|test(?:s|ed)|reduc(?:es|ed)|rais(?:es|ed)|fix(?:es|ed)|refactor(?:s|ed)|set up|led|launch(?:es|ed)|deliver(?:s|ed)|show(?:s|ed|n)|walk(?:s|ed) through|explain(?:s|ed)|demonstrat(?:es|ed))\b/i;
+
+/**
+ * Whether a finding's excerpt rests on hearsay naming no work (AIV-P1-153): its sentence in `text` reports someone
+ * else's opinion and the excerpt names nothing built, shown or measured. One person's report of another's opinion is
+ * not evidence of a competency (AGENTS.md 1.6).
+ */
+// shortcut: English keyword lists, as OFF_RUBRIC: hearsay in other words passes (the prompt, the eval's noChange case
+// and the person who confirms each change are the backstop), and a work verb outside the list drops a finding resting
+// on hearsay that does name work. Widen either list when an eval or the pilot shows one.
+export const restsOnHearsay = (text: string, excerpt: { quote: string; start: number; end: number }) => {
+  const from = Math.max(text.lastIndexOf('.', excerpt.start - 1), text.lastIndexOf('\n', excerpt.start - 1)) + 1;
+  const stop = text.slice(excerpt.end).search(/[.!?](?=\s|$)|\n/);
+  const sentence = text.slice(from, stop === -1 ? text.length : excerpt.end + stop);
+  return HEARSAY.test(sentence) && !WORK.test(excerpt.quote);
+};
+
+/**
+ * The answer without the findings resting on hearsay that names no work, and how many were dropped: dropped whole,
+ * never reworded, so the competency reads "not covered in the summary · stays a gap" (as `draftWithoutProxies`).
+ * `text` is the one source the answer cites, as sent.
+ */
+export function findingsWithoutHearsay<
+  F extends { citations: readonly { quote: string; start: number; end: number }[] },
+  A extends { findings: F[] },
+>(answer: A, text: string): { answer: A; dropped: number } {
+  const findings = answer.findings.filter((f) => !f.citations.some((c) => restsOnHearsay(text, c)));
+  return { answer: { ...answer, findings }, dropped: answer.findings.length - findings.length };
+}
+
 // The rule's name goes on telemetry in place of zod's `custom` (citations.ts schemaRules): never output text.
 const rule = (reason: string) => ({ params: { reason } });
 

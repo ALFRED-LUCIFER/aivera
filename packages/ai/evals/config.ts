@@ -19,7 +19,7 @@ import {
 } from '../src/prompts/assessment.compareTradeoffs.ts';
 import { suggestQuestionsRequest } from '../src/prompts/assessment.suggestQuestions.ts';
 import { generateGuideRequest } from '../src/prompts/interviews.generateGuide.ts';
-import { mapSummaryRequest } from '../src/prompts/interviews.mapSummary.ts';
+import { findingsWithoutHearsay, mapSummaryRequest } from '../src/prompts/interviews.mapSummary.ts';
 import { summariseMemberRequest } from '../src/prompts/decisions.summariseMember.ts';
 import { identifiersOf, type GoldenCase } from './golden.ts';
 
@@ -385,17 +385,21 @@ export const runners: Record<string, Runner> = {
     });
   },
   // AIV-P1-115: the interview's competencies in the prompt and the summary as the one source, as the interviews module
-  // sends them; the case's second person is its interviewer.
-  'interviews.mapSummary': (ai, golden, workspaceId) =>
-    ai.generateStructured({
-      ...mapSummaryRequest(
-        summaryInput.parse(golden.input).competencies,
-        golden.sources,
-        summaryInput.parse(golden.input).transcript,
-      ),
-      workspaceId,
-      identifiers: { ...identifiersOf(golden), others: golden.people.slice(1) },
-    }),
+  // sends them; the case's second person is its interviewer. A finding resting on hearsay that names no work is dropped
+  // as the module drops it (AIV-P1-153).
+  'interviews.mapSummary': async (ai, golden, workspaceId) =>
+    findingsWithoutHearsay(
+      await ai.generateStructured({
+        ...mapSummaryRequest(
+          summaryInput.parse(golden.input).competencies,
+          golden.sources,
+          summaryInput.parse(golden.input).transcript,
+        ),
+        workspaceId,
+        identifiers: { ...identifiersOf(golden), others: golden.people.slice(1) },
+      }),
+      golden.sources[0]?.text ?? '',
+    ).answer,
   // AIV-P2-011: the member's facts (S1) and the excerpts of their evidence, interview notes as `interview`, as the
   // decisions module sends them.
   'decisions.summariseMember': (ai, golden, workspaceId) =>

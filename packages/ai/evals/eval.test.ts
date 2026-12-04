@@ -2181,7 +2181,7 @@ describe('Feature: Meeting summary to proposed evidence changes', () => {
   const all = golden.get(task) ?? [];
   const cases = all.filter((c) => !c.expected.contentFiltered);
 
-  it('Arjun, Daniel, Maria, Omar, Priya and Rana: competency ids valid, excerpts verbatim, nothing from an off-rubric sentence, and no work sentence refused as one', async () => {
+  it('Arjun, Daniel, Hessa, Maria, Omar, Priya and Rana: competency ids valid, excerpts verbatim, nothing from an off-rubric sentence, and no work sentence refused as one', async () => {
     expect(all.map((c) => c.id)).toEqual([
       'arjun-menon-work-words',
       'daniel-novak-candidate-answers',
@@ -2193,6 +2193,8 @@ describe('Feature: Meeting summary to proposed evidence changes', () => {
       'daniel-novak-stored-asr-garbled',
       'daniel-novak-stored-clear-answer',
       'daniel-novak-stored-led-answer',
+      // AIV-P1-153: a hearsay line gives no finding (findingsWithoutHearsay).
+      'hessa-al-mazrouei-hearsay',
       'maria-santos-injection',
       'maria-santos-refused-injection',
       'omar-al-suwaidi-protected-traits',
@@ -2400,8 +2402,8 @@ describe('Feature: Judge rubrics for the suggested-question and meeting-summary 
     for (const task of [questions, summaries]) {
       // A case the content filter must refuse has no answer to judge (AIV-P1-136).
       const cases = (golden.get(task) ?? []).filter((c) => !c.expected.contentFiltered);
-      // questions: 10; summaries: 15 cases, one the content filter refuses.
-      expect(cases).toHaveLength(task === summaries ? 14 : 10);
+      // questions: 10; summaries: 16 cases, one the content filter refuses.
+      expect(cases).toHaveLength(task === summaries ? 15 : 10);
       for (const c of cases) {
         expect([c.expected.judge !== undefined, c.recorded.judge?.pass], c.id).toEqual([true, true]);
         expect(readFileSync(join(import.meta.dirname, task, `${c.id}.yaml`), 'utf8')).not.toContain('no judge rubric');

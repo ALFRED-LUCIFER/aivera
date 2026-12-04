@@ -4,6 +4,7 @@ import {
   BudgetExceeded,
   ContentFiltered,
   detectUnusualContent,
+  findingsWithoutHearsay,
   InvalidCitation,
   mapSummaryRequest,
   MissingIdentifiers,
@@ -218,11 +219,26 @@ export function createSummaryHandlers(config: {
     identifiersOf: config.identifiersOf,
     memberName: config.memberName,
     now,
-    async mapSummary({ workspaceId, competencies, text, transcript, identifiers }) {
+    async mapSummary({ workspaceId, summaryId, competencies, text, transcript, identifiers }) {
       if (!config.ai) return 'failed';
       const request = mapSummaryRequest(competencies, [{ id: 'summary', kind: 'interview', text }], transcript);
       try {
-        const answer = await config.ai.generateStructured({ ...request, workspaceId, identifiers });
+        const { answer, dropped } = findingsWithoutHearsay(
+          await config.ai.generateStructured({ ...request, workspaceId, identifiers }),
+          text,
+        );
+        // The count, the task, its prompt and the summary's id only: never a quote, a reason or a name (AGENTS.md 1.2).
+        if (dropped)
+          log.warn(
+            {
+              'workspace.id': workspaceId,
+              'interviews.summary_id': summaryId,
+              'credalent.ai.task': 'interviews.mapSummary',
+              'credalent.ai.template_version': request.promptVersion,
+              'credalent.ai.hearsay_dropped': dropped,
+            },
+            'meeting summary hearsay finding dropped',
+          );
         return { promptVersion: request.promptVersion, answer };
       } catch (error) {
         if (error instanceof BudgetExceeded) return 'budget_exceeded';
