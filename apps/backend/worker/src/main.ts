@@ -455,10 +455,12 @@ if (env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY && env.GITHUB_APP_INSTALLATI
     privateKey: env.GITHUB_APP_PRIVATE_KEY,
     installationId: env.GITHUB_APP_INSTALLATION_ID,
   };
+  // The jobs a candidate applied to and their approved rubrics: a testing competency reads test files (AIV-P1-186).
+  const testingReads = { ...createApprovedRubricReads(), jobsForCandidate: createApplicationReads().jobsForCandidate };
   evidenceHandlers.push(
-    createRepositoryReadHandler({ github, scheduler, now }),
+    createRepositoryReadHandler({ github, scheduler, now, ...testingReads }),
     createProfileExpansionHandler({ github, scheduler, now }),
-    createRepositoryRefreshHandler({ github, scheduler, now, ...createApprovedRubricReads() }),
+    createRepositoryRefreshHandler({ github, scheduler, now, ...testingReads }),
   );
 }
 // shortcut: without the GitHub App, repository reads (and, without CV parsing too, arrivals) wait unsent in their

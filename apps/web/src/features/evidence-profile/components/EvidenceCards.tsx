@@ -2,9 +2,12 @@
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Card, EvidenceHighlight } from '@credalent/ui';
-import type { ReactNode } from 'react';
+import { useRef, type MouseEvent } from 'react';
+import type { DuplicateView } from '../domain/duplicates.ts';
 import type { EvidenceCard, SourceChip, SourceNoteView } from '../domain/evidenceCards.ts';
 import { competencyAnchor, evidenceAnchor } from '../domain/profile.ts';
+import { DuplicateNotes, ResolveDialog } from './DuplicateNotes.tsx';
+import { icon } from './icon.tsx';
 import { LimitLine, Standing } from './Standing.tsx';
 
 // AIV-P1-045: "Competency by competency" of the Candidate artboard (docs/01-design/artboards/Candidate.dc.html): the
@@ -46,24 +49,9 @@ import { LimitLine, Standing } from './Standing.tsx';
 // - AIV-P1-118: a repository Credalent read from the GitHub profile a CV links reads "github.com/…/rag-notebook · from
 //   the GitHub profile in the CV": the artboard draws no such chip (AIV-P1-112 added those reads). The suffix is plain
 //   ink in the sans face, inside the link and not underlined; the path stays mono and underlined as drawn;
-// - "Also submitted by another applicant" flags (AIV-P1-071) and a retry for a CV that failed to parse (AIV-P1-025),
-//   both carried to this ticket in its comments, are not shown: neither is in its scenarios, each needs a contract
-//   read the evidence module does not have yet, and neither has a ticket of its own yet.
+// - "Also submitted by another applicant" (AIV-P1-133, DuplicateNotes) sits under the source chips of a card that
+//   cites a flagged source, for admins and recruiters: the artboard draws no such note.
 
-const icon = (path: ReactNode) => (
-  <svg
-    aria-hidden="true"
-    viewBox="0 0 24 24"
-    className="size-3.5 flex-none"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    {path}
-  </svg>
-);
 const linkIcon = icon(
   <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
 );
@@ -97,8 +85,30 @@ function Chip({ chip }: { chip: SourceChip }) {
   );
 }
 
-export function EvidenceCards({ cards, notes }: { cards: EvidenceCard[]; notes: SourceNoteView[] }) {
+export function EvidenceCards({
+  cards,
+  notes,
+  resolve,
+}: {
+  cards: EvidenceCard[];
+  notes: SourceNoteView[];
+  /** "Resolve" on a duplicate note; absent, the notes offer no action. */
+  resolve?: DuplicateView | undefined;
+}) {
   const t = useTranslations();
+  // The dialog has no trigger, so focus goes back by hand to the "Resolve" button that opened it.
+  const opener = useRef<HTMLElement | null>(null);
+  const onResolve =
+    resolve &&
+    ((flagId: string, event: MouseEvent<HTMLElement>) => {
+      opener.current = event.currentTarget;
+      resolve.onOpenChange(flagId, true);
+    });
+  const returnFocus = (event: Event) => {
+    if (!opener.current?.isConnected) return;
+    event.preventDefault();
+    opener.current.focus();
+  };
   // An item backing two competencies is drawn on both rows; only the first carries the id a cited phrase scrolls to.
   const anchored = new Map(cards.toReversed().flatMap((card) => card.items.map((i) => [i.id, card.competencyId])));
   return (
@@ -172,6 +182,7 @@ export function EvidenceCards({ cards, notes }: { cards: EvidenceCard[]; notes: 
                 ))}
               </ul>
             )}
+            {card.duplicates && <DuplicateNotes notes={card.duplicates} onResolve={onResolve} />}
             <LimitLine card={card} />
           </article>
         ))}
@@ -200,6 +211,8 @@ export function EvidenceCards({ cards, notes }: { cards: EvidenceCard[]; notes: 
             ))}
           </ul>
         )}
+        {/* One dialog for the view: a flag on two cards opens it once (AIV-P1-133). */}
+        {resolve && <ResolveDialog view={resolve} onCloseAutoFocus={returnFocus} />}
       </section>
     </Card>
   );

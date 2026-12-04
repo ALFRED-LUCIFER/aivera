@@ -21,6 +21,7 @@ import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import { PageHeader } from '@/features/shell';
 import type { ProfileActions } from '../domain/actions.ts';
 import type { CvRetryView, CvView } from '../domain/cvStatus.ts';
+import type { DuplicateView } from '../domain/duplicates.ts';
 import type { NameView } from '../domain/name.ts';
 import { evidenceAnchor, SECTIONS, type Fit, type ProfileData } from '../domain/profile.ts';
 import type { HistoryView, RolesView } from '../domain/history.ts';
@@ -95,6 +96,7 @@ export function CandidateProfile({
   retry,
   actions,
   rename,
+  resolve,
   banner,
   children,
   history,
@@ -111,6 +113,8 @@ export function CandidateProfile({
   actions?: ProfileActions | undefined;
   /** "Correct name", for the members the server allows it (admins and recruiters, AIV-P1-165 §8). */
   rename?: NameView | undefined;
+  /** "Resolve" on an "Also submitted by another applicant" note (AIV-P1-133); the server shows notes only to those who may. */
+  resolve?: DuplicateView | undefined;
   /** The primary action's preview and its success message, from the feature that owns the action. */
   banner?: ReactNode;
   /** "Interview questions"; absent when the candidate has no result on the approved rubric. */
@@ -255,7 +259,7 @@ export function CandidateProfile({
         )}
         {view.needs.length > 0 && <AgainstNeed rows={view.needs} />}
         {(view.competencies.length > 0 || view.notes.length > 0) && (
-          <EvidenceCards cards={view.competencies} notes={view.notes} />
+          <EvidenceCards cards={view.competencies} notes={view.notes} resolve={resolve} />
         )}
         {view.listedProfiles.length > 0 && (
           <ListedProfiles claims={view.listedProfiles} onRequestEvidence={actions?.requestEvidence ?? null} />

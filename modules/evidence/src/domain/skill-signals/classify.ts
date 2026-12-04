@@ -14,9 +14,9 @@ import { canonicalizeToken, extractSkills, impliedSkills } from './vocabulary.ts
 /**
  * The classifier's version, stored with a read's signals (AIV-P1-182). Raise it whenever a change here or in
  * vocabulary.ts would find different signals in the same files: reads on an older version go stale and are re-read.
- * 1: before AIV-P1-180; 2: AIV-P1-180's test-tool and CI vocabulary.
+ * 1: before AIV-P1-180; 2: AIV-P1-180's test-tool and CI vocabulary; 3: GitLab CI and CircleCI files (AIV-P1-185).
  */
-export const SKILL_SIGNALS_VERSION = 2;
+export const SKILL_SIGNALS_VERSION = 3;
 
 export const SKILL_GRADES = ['STRONG', 'PARTIAL', 'NO_EVIDENCE', 'UNABLE_TO_VERIFY'] as const;
 export type SkillGrade = (typeof SKILL_GRADES)[number];
@@ -96,8 +96,15 @@ const segments = (path: string) => path.split('/');
 const basename = (path: string) => segments(path).at(-1) ?? '';
 const depth = (path: string) => segments(path).length - 1;
 
-/** Never read or counted: hidden segments (except `.github`), vendored and built folders, minified bundles. */
+/** The hidden CI files a scan reads, by their exact root paths (AIV-P1-185); keep in step with their PATH_SKILLS rules. */
+const HIDDEN_CI_FILE = /^(?:\.gitlab-ci\.yml|\.circleci\/config\.ya?ml)$/;
+
+/**
+ * Never read or counted: hidden segments (except `.github` and the GitLab CI and CircleCI files), vendored and built
+ * folders, minified bundles.
+ */
 export function isIgnoredPath(path: string): boolean {
+  if (HIDDEN_CI_FILE.test(path)) return false;
   const parts = segments(path);
   // Control and format characters (bidi overrides) in a path are never read, counted or stored.
   if (parts.some((p) => !p) || /[\p{Cc}\p{Cf}]/u.test(path)) return true;
@@ -167,6 +174,50 @@ export function selectFiles(
     capped: candidates.length > maxFiles,
     oversized,
   };
+}
+
+/** A test plan or strategy document by its conventional names (AIV-P1-186). */
+const TEST_PLAN = /^(?:docs\/test-(?:plan|strategy)\.md|test_plan\.md|testing\.md)$/i;
+export const isTestPlan = (path: string) => TEST_PLAN.test(path);
+const MAX_SPEC_SAMPLE = 3;
+
+/** Whether a rubric has a testing competency: one whose named or implied skills include a test tool (AIV-P1-186). */
+// shortcut: a rubric whose only testing competency names or implies no tool ("Test strategy and risk assessment" alone)
+// gets no test plan read; match testing words too if a pilot rubric asks for strategy without a tool.
+export const isTestingRubric = (competencies: readonly { id: string; name: string; evidenceExpected: string }[]) =>
+  targetSkills(competencies).some((t) => TEST_TOOLS.has(canonicalize(t.skill)));
+
+/**
+ * The files read for a testing competency (AIV-P1-186): the shallowest test plan, and up to three spec files of the
+ * repository's only runner (none when `signals` show a second), shallowest first. Never a file under an example,
+ * fixture or similar folder; an oversized file is reported, not read.
+ */
+export function selectTestFiles(
+  listing: readonly { path: string; size?: number | undefined }[],
+  signals: readonly SkillSignal[],
+): { selected: string[]; oversized: string[] } {
+  const runners = runnersOf(signals);
+  const oversized: string[] = [];
+  const fits = (entry: { path: string; size?: number | undefined }) => {
+    if (entry.size === undefined || entry.size <= MAX_FILE_BYTES) return true;
+    oversized.push(entry.path);
+    return false;
+  };
+  const shown = listing
+    .filter(
+      ({ path }) =>
+        !isIgnoredPath(path) &&
+        !segments(path)
+          .slice(0, -1)
+          .some((d) => WEAK_DIRS.test(d) && !TEST_DIRS.test(d)),
+    )
+    .toSorted((a, b) => byDepth(a.path, b.path));
+  const plan = shown.filter((e) => isTestPlan(e.path)).find(fits);
+  const specs: string[] = [];
+  if (runners.size === 1)
+    for (const e of shown)
+      if (specs.length < MAX_SPEC_SAMPLE && SPEC_FILE.test(basename(e.path)) && fits(e)) specs.push(e.path);
+  return { selected: [...(plan ? [plan.path] : []), ...specs], oversized };
 }
 
 // --- Signals --------------------------------------------------------------------------------------------------------
@@ -244,6 +295,8 @@ const PATH_SKILLS: [RegExp, string, SignalKind, string][] = [
   [/^\.github\/dependabot\.ya?ml$/i, 'Dependabot', 'config', 'Dependabot config'],
   [/(?:^|\/)Jenkinsfile$/, 'Jenkins', 'config', 'Jenkinsfile'],
   [/^azure-pipelines\.ya?ml$/i, 'Azure Pipelines', 'config', 'Azure Pipelines definition'],
+  [/^\.gitlab-ci\.yml$/, 'GitLab CI', 'config', 'GitLab CI pipeline'],
+  [/^\.circleci\/config\.ya?ml$/, 'CircleCI', 'config', 'CircleCI config'],
   [/(?:^|\/)Chart\.yaml$/, 'Helm', 'config', 'Helm chart'],
   // Not under docs/: a manifest quoted in documentation is not one that is deployed.
   [/^(?!(?:.*\/)?docs?\/)(?:.*\/)?(?:k8s|kubernetes)\/.+\.ya?ml$/i, 'Kubernetes', 'config', 'Kubernetes manifest'],
@@ -266,6 +319,9 @@ const PATH_SKILLS: [RegExp, string, SignalKind, string][] = [
  * config file, so it is only ever the second).
  */
 const SPEC_RUNNERS = new Set(['Playwright', 'Jest', 'Vitest', 'WebdriverIO', 'Mocha']);
+/** The spec runners a manifest or config shows; a README mention configures nothing. */
+const runnersOf = (signals: readonly SkillSignal[]) =>
+  new Set(signals.filter((s) => SPEC_RUNNERS.has(s.skill) && s.kind !== 'readme').map((s) => s.skill));
 const SPEC_FILE = new RegExp(`\\.(?:spec|test)\\.${JS}x?$`, 'i');
 /** A runner's spec signal: the only `path` signal a spec runner gets. */
 const isSpecCredit = (s: SkillSignal) => s.kind === 'path' && SPEC_RUNNERS.has(s.skill);
@@ -643,16 +699,13 @@ const RULE_SKILLS = new Set(
 );
 
 // shortcut: tools with no file rule (Pulumi, CloudFormation, Snyk, Trivy, Semgrep, OWASP ZAP, Karate) are found only by a
-// README mention, so a scan without one grades them NO EVIDENCE, not UNABLE TO VERIFY; add a file rule per tool or list
-// them here if a pilot job names one.
-// shortcut: `.gitlab-ci.yml` and `.circleci/` are hidden paths, which are never read, so a scan that finds neither tool
-// says nothing; they grade UNABLE TO VERIFY unless a README names them. Read those two paths if a pilot job asks for them.
-const HIDDEN_CONFIG_SKILLS = new Set(['GitLab CI', 'CircleCI']);
+// README mention, so a scan without one grades them NO EVIDENCE, not UNABLE TO VERIFY; add a file rule per tool, or a
+// set of undetectable skills checked here, if a pilot job names one.
 
 /** Whether a file scan could ever find evidence for the skill. */
 export function isDetectable(skill: string): boolean {
   const name = canonicalize(skill);
-  return !HIDDEN_CONFIG_SKILLS.has(name) && (RULE_SKILLS.has(name) || extractSkills(name).has(name));
+  return RULE_SKILLS.has(name) || extractSkills(name).has(name);
 }
 
 /** The repository's grade for one target skill, citing up to six signals, code-level first. */
@@ -660,7 +713,7 @@ export function classifySkill(skill: string, signals: readonly SkillSignal[], co
   const name = canonicalize(skill);
   // A spec file is credited to a runner by its name alone, so the credit holds only while no manifest or config shows
   // a second runner the spec could belong to (unit tests under Jest beside a Playwright suite).
-  const runners = new Set(signals.filter((s) => SPEC_RUNNERS.has(s.skill) && s.kind !== 'readme').map((s) => s.skill));
+  const runners = runnersOf(signals);
   const relevant = signals.filter((s) => s.skill === name && !(runners.size > 1 && isSpecCredit(s)));
   const code = relevant.filter((s) => s.weight === 'code');
   const kinds = new Set(relevant.map((s) => s.kind));

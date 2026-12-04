@@ -21,7 +21,7 @@ import {
 } from './evidence.mapToCompetency.ts';
 import { draftRequestRequest, draftRequestSchema, namedWords } from './evidence.draftRequest.ts';
 import { firstPassRequest, firstPassSchema } from './evidence.firstPass.ts';
-import { parseCvSchema } from './evidence.parseCv.ts';
+import { PARSE_CV_SYSTEM, PARSE_CV_VERSION, parseCvRequest, parseCvSchema } from './evidence.parseCv.ts';
 import { generateGuideSchema } from './interviews.generateGuide.ts';
 import { mapSummarySchema } from './interviews.mapSummary.ts';
 import { summariseMemberRequest, summariseMemberSchema } from './decisions.summariseMember.ts';
@@ -158,6 +158,51 @@ describe('evidence.mapToCompetency prompt (AIV-P2-080)', () => {
     expect(MAP_TO_COMPETENCY_SYSTEM).toContain("A test tool's own files under a test folder");
     expect(MAP_TO_COMPETENCY_SYSTEM).toContain('a language or library whose code is only under test folders');
     expect(MAP_TO_COMPETENCY_SYSTEM).toContain('any skill whose files are only under example or fixture folders');
+  });
+});
+
+describe('evidence.parseCv (AIV-P1-159)', () => {
+  const cv = [
+    {
+      id: 'cv',
+      kind: 'cv' as const,
+      text: 'QA Engineer\nPython, SQL\nJan 2018 – Feb 2022\nSKILLS\n• Playwright • Jira',
+    },
+  ];
+  const parse = (role: string, skill: string) =>
+    checkOutput(
+      'evidence.parseCv',
+      JSON.stringify({
+        contact: { emails: [], phones: [] },
+        workHistory: [
+          { role: 'QA Engineer', dates: 'Jan 2018 – Feb 2022', citations: [{ sourceId: 'S1', quote: role }] },
+        ],
+        skills: [{ skill: 'Playwright', citations: [{ sourceId: 'S1', quote: skill }] }],
+        statements: [],
+      }),
+      parseCvRequest(cv).schema,
+      cv,
+      () => undefined,
+    );
+
+  it('(@6) lists the current role, takes dates from another line, and quotes a role or skill by its own line', () => {
+    expect(PARSE_CV_VERSION).toBe('evidence.parseCv@6');
+    expect(PARSE_CV_SYSTEM).toContain('the current one too (a start date and no end date, or "Present")');
+    expect(PARSE_CV_SYSTEM).toContain("they are still that role's dates");
+    expect(PARSE_CV_SYSTEM).toContain('Quote only the one line that names the role: the quote holds no line break');
+    expect(PARSE_CV_SYSTEM).toContain("A skill's quote is the skill's own words as the CV writes them");
+  });
+
+  it("keeps a role quoted by its own line with dates from a later line; @5's quotes are dropped", () => {
+    expect(parse('QA Engineer', 'Playwright')).toMatchObject({
+      workHistory: [{ dates: 'Jan 2018 – Feb 2022' }],
+      skills: [{ skill: 'Playwright' }],
+    });
+    // The lines around a role on a two-column CV, read with one skipped, and a heading with its bulleted line.
+    expect(parse('QA Engineer\nJan 2018 – Feb 2022', 'SKILLS\n• Playwright • Jira')).toMatchObject({
+      workHistory: [],
+      skills: [],
+    });
   });
 });
 

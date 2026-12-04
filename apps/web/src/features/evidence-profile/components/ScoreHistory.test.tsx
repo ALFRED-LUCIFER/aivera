@@ -31,7 +31,15 @@ const INTERVIEW: Extract<HistoryView[number], { kind: 'interview' }> = {
 };
 const HISTORY: HistoryView = [
   INTERVIEW,
-  { kind: 'assessed', at: '2026-11-10T09:00:00.000Z', actor: { kind: 'credalent' }, from: null, to: 55, cause: null },
+  {
+    kind: 'assessed',
+    at: '2026-11-10T09:00:00.000Z',
+    actor: { kind: 'credalent' },
+    from: null,
+    to: 55,
+    cause: null,
+    count: 1,
+  },
 ];
 describe('ScoreHistory', () => {
   it('Scenario: Score history with reasons: the round, each change with its note, and the backed score', () => {
@@ -63,10 +71,29 @@ describe('ScoreHistory', () => {
       from: 55,
       to: 49,
       cause,
+      count: 1,
     };
     wrap(<ScoreHistory steps={[step as HistoryView[number]]} title="History" headingId="history" />);
     expect(screen.getByRole('listitem').textContent).toBe(
       `Evidence assessed · 12 Nov 2026${line}Evidence score 55 to 49, out of 100.`,
+    );
+  });
+
+  // AIV-P1-221: a collapsed run of re-assessments that changed nothing.
+  it('Scenario: Repeated unchanged re-assessments collapse into one line', () => {
+    const step: HistoryView[number] = {
+      kind: 'assessed',
+      at: '2026-12-04T09:00:00.000Z',
+      actor: { kind: 'credalent' },
+      from: 63,
+      to: 63,
+      cause: 'evidence',
+      count: 6,
+    };
+    wrap(<ScoreHistory steps={[step]} title="History" headingId="history" />);
+    expect(screen.getByRole('listitem').textContent).toBe(
+      'Evidence assessed · 4 Dec 2026Why: new evidence was mapped to the scoring guide.' +
+        'Evidence score unchanged at 63 of 100. Assessed 6 times, nothing changed.',
     );
   });
 

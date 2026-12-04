@@ -26,7 +26,7 @@ import type {
 import type { portalUseCases } from '../application/portal.ts';
 import type { AnsweredRequest } from '../application/portalSubmissions.ts';
 import type { RepositoryReadView, RequestRepositoryReadInput, SkillGradeView } from '../application/repositoryRead.ts';
-import type { CompetencyLink } from '../domain/evidence.ts';
+import type { CompetencyLink, SourceDescription } from '../domain/evidence.ts';
 import type { DuplicateFlag, DuplicateResolution } from '../domain/fingerprint.ts';
 
 export {
@@ -44,6 +44,7 @@ export type {
   EvidenceSource,
   Provenance,
   ReferenceRole,
+  SourceDescription,
   SourceKind,
   Strength,
 } from '../domain/evidence.ts';
@@ -336,6 +337,12 @@ export interface EvidenceContract {
    * Each cites both sources by opaque id. A flag changes no score, rank, stage or contact. Admins and recruiters.
    */
   listDuplicateFlags(ctx: WorkspaceContext, candidateId: string): Promise<DuplicateFlag[]>;
+  /**
+   * Names the workspace's sources among `sourceIds` (AIV-P1-133): id, candidate id, kind, label and captured date, never
+   * an excerpt, file id or address, so a flag can cite the other applicant's source. Another workspace's or an unknown id
+   * is absent from the result. Admins and recruiters.
+   */
+  describeSources(ctx: WorkspaceContext, sourceIds: readonly string[]): Promise<SourceDescription[]>;
   /**
    * A person resolves a flag with a reason; resolving again replaces the reason. Audited (`evidence.flag_resolved`:
    * actor, time, reason) as the last statement. Admins and recruiters. Throws `EvidenceError` (`resolution`,
