@@ -19,7 +19,7 @@ describe('Connected apps when the grants cannot be loaded', () => {
       </IntlProvider>,
     );
     expect(screen.getByRole('heading', { level: 1, name: 'Your account' })).toBeDefined();
-    expect(screen.getByRole('alert').textContent).toContain('Connected apps could not be loaded. Try again.');
+    expect(screen.getByRole('alert').textContent).toContain('We could not load your connected apps. Try again.');
     expect(screen.queryByText(/oauth_grant/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledOnce();

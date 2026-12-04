@@ -397,7 +397,11 @@ describe("a member's connected apps on PostgreSQL (AIV-P1-228)", () => {
     const claude = await connectWith(ayesha);
     const [grant] = (await asMember(ayesha, (ctx) => oauth.listGrantsOf(ayesha, ctx))).slice(-1);
     await expect(disconnect(zaid, grant?.id ?? '')).rejects.toThrow('refused');
-    expect(await oauth.findAccessToken(claude.accessToken, RESOURCE)).toEqual({ userId: ayesha, clientId: CLIENT });
+    expect(await oauth.findAccessToken(claude.accessToken, RESOURCE)).toMatchObject({
+      grantId: grant?.id,
+      userId: ayesha,
+      clientId: CLIENT,
+    });
     expect(await refusal(refresh(claude.refreshToken))).toBe('issued');
     expect(await audit.listFor(workspaceId, { type: 'member', id: zaid })).toEqual([]);
   });
