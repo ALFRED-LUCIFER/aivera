@@ -440,7 +440,7 @@ export const liveTaskTokenCap: Record<string, number> = {
   'evidence.draftRequest': 40_000, // 31,338
   'evidence.firstPass': 25_000, // 19,626 (AIV-P1-020, one run)
   'evidence.mapToCompetency': 45_000, // 34,598 (AIV-P1-155, 20 cases)
-  'evidence.parseCv': 30_000, // 23,133 (AIV-P1-155)
+  'evidence.parseCv': 30_000, // 23,133 (AIV-P1-155); 25,291 the most of four live runs on @6 (AIV-P1-159)
   // 71,373 and 90,703 on two live runs of all 15 cases, the 4 stored-transcript ones with Priya's hour-long call (AIV-P2-101)
   'interviews.mapSummary': 130_000,
   'interviews.generateGuide': 25_000, // 18,273 (AIV-P2-003, one run of five cases)
