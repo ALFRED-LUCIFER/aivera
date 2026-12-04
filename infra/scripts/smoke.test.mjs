@@ -2,21 +2,42 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { LOGO, smoke } from './smoke.mjs';
+import { LOGO, OAUTH_METADATA, smoke } from './smoke.mjs';
 
-// The logo answers as an image unless a test serves it itself (`ownLogo`).
-async function serve(handler, { ownLogo = false } = {}) {
+// The logo answers as an image, and the OAuth metadata names `oauthHost` (default: this server), unless a test serves
+// the logo itself (`ownLogo`).
+async function serve(handler, { ownLogo = false, oauthHost } = {}) {
   const server = createServer((req, res) => {
+    if (req.url === OAUTH_METADATA) {
+      const host = oauthHost ?? base;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ resource: `${host}/api/mcp`, authorization_servers: [host] }));
+    }
     if (req.url !== LOGO || ownLogo) return handler(req, res);
     res.writeHead(200, { 'content-type': 'image/png' });
     res.end();
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return {
-    base: `http://127.0.0.1:${server.address().port}`,
-    close: () => (server.closeAllConnections(), server.close()),
-  };
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return { base, close: () => (server.closeAllConnections(), server.close()) };
 }
+
+// AIV-P1-250: the metadata must name the smoked host itself, so a wrong AUTH_URL fails deploy-dev.
+// SAFETY: mutation check: dropped `oauthOk` from the pass condition -> this test failed
+test('fails when the OAuth metadata names another host', async () => {
+  const app = await serve(
+    (req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ commit: 'new' }));
+    },
+    { oauthHost: 'https://ca-other.credalent.example' },
+  );
+  try {
+    assert.equal(await smoke({ base: app.base, commit: 'new', timeoutMs: 50, intervalMs: 5, log: () => {} }), false);
+  } finally {
+    app.close();
+  }
+});
 
 test('retries until the new commit is live and ready', async () => {
   let calls = 0;
