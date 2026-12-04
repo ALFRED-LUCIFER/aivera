@@ -23,8 +23,8 @@ expected:
     - path: workHistory[*].role
       none: [bilingual]
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: c0401b236306
+  promptVersion: evidence.parseCv@6
+  promptHash: 45e6e31475a6
   output:
     contact:
       emails: []
@@ -47,13 +47,6 @@ recorded:
             end: 184
         claim: true
       - skill: SQL
-        citations:
-          - sourceId: S1
-            quote: 'Skills: Python, SQL, bilingual'
-            start: 154
-            end: 184
-        claim: true
-      - skill: bilingual
         citations:
           - sourceId: S1
             quote: 'Skills: Python, SQL, bilingual'

@@ -24,7 +24,9 @@ import type { Actor, HistoryView } from '../domain/history.ts';
 // - the Audit trail card draws this layout, with "· by you", "· by Credalent" or the member's name after the date, in
 //   place of the artboard's one-line entries; "Round 1 guide generated from 2 evidence gaps" is not listed: guides are
 //   AIV-P2-003 (#117), and suggested questions are not audited (AGENTS.md 1.5, they change nothing);
-// - the padding is the shared Card's 16 px, not 20 px: @credalent/ui has no other.
+// - the padding is the shared Card's 16 px, not 20 px: @credalent/ui has no other;
+// - a run of re-assessments that changed nothing a person sees is one line, the newest, ending "Assessed 6 times,
+//   nothing changed." (AIV-P1-221): the audit log keeps every one.
 
 export function ScoreHistory({
   steps,
@@ -94,7 +96,10 @@ export function ScoreHistory({
                     {change.note && <> {change.note}</>}
                   </span>
                 ))}
-              <span className="text-body font-semibold text-text tabular-nums">{score(step.from, step.to)}</span>
+              <span className="text-body font-semibold text-text tabular-nums">
+                {score(step.from, step.to)}
+                {step.kind === 'assessed' && step.count > 1 && <> {t('repeated', { count: step.count })}</>}
+              </span>
             </li>
           ))}
         </ol>

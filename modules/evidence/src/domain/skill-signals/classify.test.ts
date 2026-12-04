@@ -10,11 +10,14 @@ import {
   gradeTargets,
   isDetectable,
   isIgnoredPath,
+  isTestingRubric,
+  isTestPlan,
   isWeakPath,
   manifestSignals,
   pathSignals,
   readmeSignals,
   selectFiles,
+  selectTestFiles,
   type SkillSignal,
   targetSkills,
 } from './classify.ts';
@@ -242,14 +245,14 @@ describe('readmeSignals and repository text', () => {
   });
 });
 
-describe('classifySkill', () => {
-  const en = JSON.parse(
-    readFileSync(
-      join(import.meta.dirname, '..', '..', '..', '..', '..', 'packages', 'i18n', 'messages', 'en.json'),
-      'utf8',
-    ),
-  ) as { evidence: { skillGrade: { reason: Record<string, string> } } };
+const en = JSON.parse(
+  readFileSync(
+    join(import.meta.dirname, '..', '..', '..', '..', '..', 'packages', 'i18n', 'messages', 'en.json'),
+    'utf8',
+  ),
+) as { evidence: { skillGrade: { noEvidence: string; reason: Record<string, string> } } };
 
+describe('classifySkill', () => {
   it.each([
     ['PyTorch', '"torch" in requirements.txt', manifestSignals('requirements.txt', 'torch==2.4\n')],
     ['Kubernetes', 'the word "Kubernetes" in the root README', readmeSignals('README.md', 'Deploys to Kubernetes.')],
@@ -470,13 +473,59 @@ describe('a QA automation repository (example-qa-suite)', () => {
     expect(skills(pathSignals(['deploy/k8s/api.yaml']))).toEqual(['Kubernetes']);
   });
 
-  it('GitLab CI and CircleCI live in hidden paths the scan never reads: Unable to verify, never No evidence', () => {
-    for (const skill of ['GitLab CI', 'CircleCI'])
-      expect(classifySkill(skill, signals, FULL), skill).toMatchObject({
-        grade: 'UNABLE_TO_VERIFY',
-        reason: 'not_detectable',
+  // AIV-P1-185: GitLab CI and CircleCI keep their pipeline files in hidden paths.
+  it.each([
+    ['.gitlab-ci.yml', 'GitLab CI', 'GitLab CI pipeline'],
+    ['.circleci/config.yml', 'CircleCI', 'CircleCI config'],
+  ])('Scenario Outline: A hidden CI config is read and grades its tool: %s grades %s', (path, tool, detail) => {
+    const repo = pathSignals([path, 'playwright.config.ts', 'tests/e2e/checkout.spec.ts']);
+    const grades = gradeTargets(
+      targetSkills([{ id: 'c', name: 'Continuous Integration test management', evidenceExpected: 'Pipelines.' }]),
+      repo,
+      FULL,
+    );
+    const ci = grades.find((g) => g.skill === tool);
+    expect(ci?.citations).toEqual([{ path, kind: 'config', weight: 'code', detail }]);
+    expect(ci?.grade).not.toBe('UNABLE_TO_VERIFY');
+  });
+
+  it('Scenario: A scan with neither file grades No evidence, never Could not check', () => {
+    const coverage = { filesInspected: listing.length, gap: null };
+    for (const tool of ['GitLab CI', 'CircleCI'])
+      expect(classifySkill(tool, signals, coverage), tool).toMatchObject({
+        grade: 'NO_EVIDENCE',
+        reason: 'not_found',
+        citations: [],
       });
-    expect(gradeOf('GitLab CI', [readme('GitLab CI')])).toBe('PARTIAL');
+    expect(en.evidence.skillGrade.noEvidence.replace('{n}', String(coverage.filesInspected))).toBe(
+      'Not found in the 14 files inspected. This is not evidence the skill is missing.',
+    );
+    // Never a negative signal: an implied CI tool the repository does not show is not graded at all.
+    expect(graded('Continuous Integration test management')).toEqual({ 'GitHub Actions': 'STRONG' });
+  });
+
+  // SAFETY: mutation check: HIDDEN_CI_FILE widened to every dot path (/^\./) -> this test failed
+  it('Scenario: Other hidden paths stay ignored', () => {
+    const hidden = [
+      '.env.example',
+      '.vscode/settings.json',
+      '.husky/pre-commit',
+      '.gitlab/issue_templates/bug.md',
+      'services/api/.gitlab-ci.yml',
+      '.circleci/other.yml',
+    ];
+    for (const path of hidden) expect(isIgnoredPath(path), path).toBe(true);
+    expect(pathSignals(hidden)).toEqual([]);
+  });
+
+  it('Scenario: "CI/CD pipelines" grades the CI tool the repository shows', () => {
+    expect(gradesFor('CI/CD pipelines', pathSignals(['.gitlab-ci.yml']))).toEqual({
+      'CI/CD': 'NO_EVIDENCE',
+      'GitLab CI': 'PARTIAL',
+    });
+    expect(classifySkill('GitLab CI', pathSignals(['.gitlab-ci.yml']), FULL).citations).toEqual([
+      { path: '.gitlab-ci.yml', kind: 'config', weight: 'code', detail: 'GitLab CI pipeline' },
+    ]);
   });
 
   // SAFETY: mutation check: `if (named.size) return implied;` removed in impliedSkills -> this test failed
@@ -526,5 +575,66 @@ describe('competency wording beyond QA (AIV-P1-180)', () => {
       Docker: 'PARTIAL',
       Kubernetes: 'PARTIAL',
     });
+  });
+});
+
+const entries = (paths: readonly string[]) => paths.map((path) => ({ path, size: 2_000 }));
+const c = (name: string) => ({ id: name, name, evidenceExpected: '' });
+
+describe('AIV-P1-186: the test plan and a sample of spec files', () => {
+  const hessa = [
+    'README.md',
+    'docs/test-plan.md',
+    'playwright.config.ts',
+    'tests/api/orders.spec.ts',
+    'tests/e2e/checkout.spec.ts',
+    'tests/hybrid/refund.spec.ts',
+    'tests/e2e/returns.spec.ts',
+  ];
+
+  it('Scenario: the test plan and 3 of the 4 spec files are chosen, shallowest first', () => {
+    expect(selectTestFiles(entries(hessa), pathSignals(hessa))).toEqual({
+      selected: [
+        'docs/test-plan.md',
+        'tests/api/orders.spec.ts',
+        'tests/e2e/checkout.spec.ts',
+        'tests/e2e/returns.spec.ts',
+      ],
+      oversized: [],
+    });
+  });
+
+  it('Scenario: no spec is sampled when two runners are configured, and the test plan still is', () => {
+    const both = [...hessa, 'vitest.config.ts'];
+    expect(selectTestFiles(entries(both), pathSignals(both)).selected).toEqual(['docs/test-plan.md']);
+  });
+
+  // SAFETY: mutation check: the example and fixture folder filter removed from selectTestFiles -> this test failed
+  it('Scenario: example and fixture folders are never chosen; an oversized plan is reported, not read', () => {
+    const listing = [
+      { path: 'examples/tests/demo.spec.ts', size: 10 },
+      { path: 'fixtures/a.spec.ts', size: 10 },
+      { path: 'docs/test-plan.md', size: 70_000 },
+      { path: 'playwright.config.ts', size: 10 },
+      { path: 'tests/e2e/checkout.spec.ts', size: 10 },
+    ];
+    expect(selectTestFiles(listing, pathSignals(listing.map((e) => e.path)))).toEqual({
+      selected: ['tests/e2e/checkout.spec.ts'],
+      oversized: ['docs/test-plan.md'],
+    });
+  });
+
+  it('a plan by any conventional name, case-insensitive; the shallowest wins', () => {
+    expect(['docs/Test-Strategy.md', 'TEST_PLAN.md', 'testing.md', 'docs/test-plan.md'].every(isTestPlan)).toBe(true);
+    expect(isTestPlan('src/docs/test-plan.md')).toBe(false);
+    expect(selectTestFiles(entries(['docs/test-plan.md', 'TESTING.md']), []).selected).toEqual(['TESTING.md']);
+  });
+
+  it('Scenario: a rubric with no testing competency reads no test files', () => {
+    expect(
+      isTestingRubric([c('Automated end-to-end and API test design'), c('Test strategy and risk assessment')]),
+    ).toBe(true);
+    expect(isTestingRubric([c('Unit testing in Jest')])).toBe(true);
+    expect(isTestingRubric([c('Test strategy and risk assessment'), c('Stakeholder communication')])).toBe(false);
   });
 });

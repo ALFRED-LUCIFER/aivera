@@ -21,7 +21,9 @@ import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 // the scorecard page's "Audit trail". A workspace of its own: Sara Haddad (synthetic) applies to Senior AI Engineer
 // (assessed at 55, then a Round 1 rating "Clearly shown" on "Retrieval and evaluation" moves it to 67), Staff Backend
 // Engineer (assessed lower) and Senior Product Designer (no approved rubric). A hiring owner is granted only Senior AI
-// Engineer. The numbers are the formula's, not the ticket's illustrative 58 to 68 (owner decision, #404).
+// Engineer. The numbers are the formula's, not the ticket's illustrative 58 to 68 (owner decision, #404). Before the
+// interview, two more repositories cite "Python service engineering" at the same level: two stored results that change
+// nothing a person sees, shown as one line (AIV-P1-221).
 let recruiter: string;
 let owner: string;
 let sara: string;
@@ -135,11 +137,14 @@ test.beforeAll(async () => {
       await workspaces.grantJobAccess(ctx, { userId: ownerId, jobId: sae.id });
       const backend = await job('Staff Backend Engineer', true);
       await job('Senior Product Designer', false);
-      const snapshot = await evidenceFor(sae.id, [
+      const first = await evidenceFor(sae.id, [
         ['Python service engineering', 5, 'repository'],
         ['Retrieval and evaluation', 4, 'cv'],
       ]);
-      if (snapshot.backedScore !== 55) throw new Error(`Expected a backed score of 55, got ${snapshot.backedScore}.`);
+      if (first.backedScore !== 55) throw new Error(`Expected a backed score of 55, got ${first.backedScore}.`);
+      await evidenceFor(sae.id, [['Python service engineering', 5, 'repository']]);
+      const snapshot = await evidenceFor(sae.id, [['Python service engineering', 5, 'repository']]);
+      if (snapshot.id === first.id || snapshot.backedScore !== 55) throw new Error('Expected a new result at 55.');
       await evidenceFor(backend.id, [['Python service engineering', 3, 'repository']]);
       const retrieval =
         (await approvedRubric(ctx.tx, made.workspaceId, sae.id))?.competencies.find(
@@ -195,10 +200,13 @@ for (const theme of themes) {
     }).toPass();
 
     const steps = region(page, 'Interview history and score changes').getByRole('listitem');
-    await expect(steps).toHaveCount(2);
+    await expect(steps).toHaveCount(3);
     await expect(steps.first()).toContainText(/^Round 1 · \d{1,2} \w{3} \d{4}/);
     await expect(steps.first()).toContainText(`Retrieval and evaluation: Supporting to Medium. ${NOTE}`);
     await expect(steps.first()).toContainText('Evidence score 55 to 67, out of 100.');
+    await expect(steps.nth(1)).toContainText(
+      /^Evidence assessed · .*Evidence score unchanged at 55 of 100\. Assessed 2 times, nothing changed\.$/,
+    );
     // Scenario: No history yet, as it was before the interview: only "Evidence assessed" with the first backed score.
     await expect(steps.last()).toContainText('Evidence assessed');
     await expect(steps.last()).toContainText('First assessment. Evidence score 55 of 100.');
@@ -222,6 +230,9 @@ for (const theme of themes) {
     );
     await expect(trail.getByRole('listitem').first()).toContainText(NOTE);
     await expect(trail.getByRole('listitem').first()).toContainText('Evidence score 55 to 67, out of 100.');
+    await expect(trail.getByRole('listitem').nth(1)).toContainText(
+      'Evidence score unchanged at 55 of 100. Assessed 2 times, nothing changed.',
+    );
     await expect(trail.getByRole('listitem').last()).toContainText('· by you');
     await expectAccessible(page);
   });

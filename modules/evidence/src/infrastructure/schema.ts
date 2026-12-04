@@ -25,7 +25,7 @@ import { LINK_READ_STATUSES } from '../domain/link.ts';
 import { COMPARISON_METHODS, COMPARISON_OUTCOMES } from '../domain/corroboration.ts';
 import { PROVENANCES, SOURCE_KINDS, STRENGTHS } from '../domain/evidence.ts';
 import { DUPLICATE_RESOLUTIONS } from '../domain/fingerprint.ts';
-import { GAP_KINDS, type StoredChange } from '../domain/mapping.ts';
+import { GAP_KINDS, MAPPING_FAILURE_REASONS, type StoredChange } from '../domain/mapping.ts';
 import { PROFILE_EXPANSION_STATUSES, REPOSITORY_READ_STATUSES, REPOSITORY_VIAS } from '../domain/repository.ts';
 import { DEFAULT_FOLLOW_UP, REQUEST_CHANNELS, REQUEST_STATUSES } from '../domain/request.ts';
 import {
@@ -125,7 +125,8 @@ export const mapping = evidence
 
 // A candidate's evidence mapping for a job that failed for good (AIV-P1-165): an answer no redelivery can fix, or the
 // last delivery. Written in its own transaction, since the delivery's rolls back; a later run's success deletes it, and
-// so does a person's "Try again". The recruiter sees "Could not assess" until then.
+// so does a person's "Try again" on a `failed` one. The recruiter sees "Could not assess" until then, or for a `refused`
+// one (AIV-P1-167) "Not assessed automatically", with no retry.
 export const mappingFailure = evidence
   .table(
     'mapping_failure',
@@ -135,9 +136,12 @@ export const mappingFailure = evidence
       // The jobs module's job id: opaque, no foreign key across modules.
       jobId: uuid('job_id').notNull(),
       failedAt: timestamp('failed_at', tz).notNull(),
+      reason: text({ enum: MAPPING_FAILURE_REASONS }).notNull().default('failed'),
     },
     (t) => [
       primaryKey({ name: 'mapping_failure_pkey', columns: [t.workspaceId, t.candidateId, t.jobId] }),
+      // Must list exactly MAPPING_FAILURE_REASONS (domain/mapping.ts); changing it needs a new migration.
+      check('mapping_failure_reason_check', sql`${t.reason} in ('failed', 'refused')`),
       tenantPolicy('mapping_failure_tenant_isolation', t.workspaceId),
     ],
   )

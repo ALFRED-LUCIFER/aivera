@@ -1,4 +1,5 @@
-// pnpm ai:eval [--task <name>] [--live] [--dir <golden dir>] [--out <results.json>] (AIV-P0-029).
+// pnpm ai:eval [--task <name>] [--live [--repeat <n>]] [--dir <golden dir>] [--out <results.json>] (AIV-P0-029).
+// --repeat runs each task's cases n times live and reports each mapping case's spread (AIV-P1-160); it gates nothing.
 // Scores the recorded answers by default: deterministic, free and offline. --live asks the dev AI deployment instead
 // (ADR-011: synthetic data only), each task within its own liveTaskTokenCap (AIV-P1-211). Exits 1 when a threshold
 // fails or a case meets a spent budget, 2 on a usage error.
@@ -9,10 +10,12 @@ import { providerFromEnv } from '../src/providers.ts';
 import { aiServiceFromEnv } from '../src/service.ts';
 import { liveTaskTokenCap, taskThresholds } from './config.ts';
 import { loadGolden, loadJudgeCases } from './golden.ts';
-import { judgePrompt, matchPrompt, runEval, suggestionPrompt, summaryTable, tokenTotals } from './run.ts';
+import { judgePrompt, matchPrompt, runEval, spreadLine, suggestionPrompt, summaryTable, tokenTotals } from './run.ts';
 
 const usage = (message: string): never => {
-  console.error(`${message}\nUsage: pnpm ai:eval [--task <name>] [--live] [--dir <golden dir>] [--out <file.json>]`);
+  console.error(
+    `${message}\nUsage: pnpm ai:eval [--task <name>] [--live [--repeat <n>]] [--dir <golden dir>] [--out <file.json>]`,
+  );
   process.exit(2);
 };
 
@@ -22,8 +25,14 @@ const { values } = parseArgs({
     live: { type: 'boolean', default: false },
     dir: { type: 'string', default: import.meta.dirname },
     out: { type: 'string' },
+    repeat: { type: 'string' },
   },
 });
+// Recorded answers never change between runs, so a repeat without the model would report no spread at all.
+if (values.repeat !== undefined && !values.live) usage('--repeat needs --live');
+const repeat = Number(values.repeat ?? 1);
+// Each pass gets its own task caps, so a repeat spends up to `repeat` times liveTaskTokenCap: kept small.
+if (!Number.isInteger(repeat) || repeat < 1 || repeat > 10) usage('--repeat needs a whole number of runs, 1 to 10');
 
 // AIV-P2-084: the judge's own golden cases run as the pseudo-task evals.judge.
 const JUDGE = 'evals.judge';
@@ -52,9 +61,16 @@ const live = values.live
   ? { provider: providerFromEnv(process.env), service: aiServiceFromEnv(process.env), caps: liveTaskTokenCap }
   : undefined;
 
-const reports = await runEval(tasks, !values.task || values.task === JUDGE ? judgeCases : [], live, console.log);
+const reports = await runEval(
+  tasks,
+  !values.task || values.task === JUDGE ? judgeCases : [],
+  live,
+  console.log,
+  repeat,
+);
 
-const summary = reports.length ? summaryTable(reports) : 'No task ran.';
+const spreads = reports.flatMap((report) => report.spreads ?? []).map(spreadLine);
+const summary = `${reports.length ? summaryTable(reports) : 'No task ran.'}${spreads.length ? `\n\n${spreads.join('\n')}` : ''}`;
 console.log(`\n${summary}`);
 // A case a spent budget stopped has failed its task (evaluateTask), so a starved run exits 1 too.
 const passed = reports.every((report) => report.passed);
