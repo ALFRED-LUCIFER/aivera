@@ -17,6 +17,7 @@ Credalent ranks job candidates on evidence of their work and holds their CVs, do
 9. **Clients and hiring owners see summaries and sources, not raw candidate files.** Candidate contact details stay private until the candidate accepts an introduction. Candidates can ask for their data to be deleted.
 10. **Data stays in region.** Azure resources, AI inference and backups run in UAE North. No cross-region replication or inference without a new ADR.
     Exception: non-prod (dev and test), which holds synthetic data only, may run `gpt-main` on Global Standard ([ADR-017](docs/adr/ADR-017-environments-and-telemetry.md)).
+    Exception: a recruiter-chosen ChatGPT or Claude connector, turned on per workspace by an admin, returns only what [ADR-021](docs/adr/ADR-021-recruiter-chosen-chatgpt-and-claude.md) allows to the recruiter's assistant.
 11. **Secrets** live only in Key Vault (cloud) or a local `.env.local` that is never committed. `.env.example` holds names, never values. Never commit a secret, even a test one that looks real.
 
 ## 2 · How to work
