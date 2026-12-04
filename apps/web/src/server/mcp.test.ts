@@ -19,11 +19,13 @@ const h = vi.hoisted(() => ({
   // token -> the grant behind it: the user, the client and the audience it was issued for
   grants: {} as Record<string, { userId: string; clientId: string; resource: string }>,
   members: {} as Record<string, { workspaceId: string; role: string; name: string }>,
+  connectorOn: new Set<string>(),
   workspaces: {
     activeWorkspace: vi.fn(),
     withWorkspace: vi.fn(),
     authorize: vi.fn(),
     getWorkspace: vi.fn(),
+    getSettings: vi.fn(),
   },
   telemetry: {
     annotateSpan: vi.fn(),
@@ -113,6 +115,11 @@ beforeEach(() => {
     id: ctx.workspaceId,
     name: ctx.workspaceId === MERIDIAN ? 'Meridian Talent' : 'Demo',
   }));
+  // A workspace admin has turned ChatGPT and Claude on in both workspaces unless a test turns them off (AIV-P1-227).
+  h.connectorOn = new Set([MERIDIAN, DEMO]);
+  h.workspaces.getSettings.mockImplementation(async (ctx: WorkspaceContext) => ({
+    connectorEnabled: h.connectorOn.has(ctx.workspaceId),
+  }));
   member('t-ayesha', 'user-ayesha', MERIDIAN, 'admin', 'Ayesha Perera');
   member('t-hana', 'user-hana', DEMO, 'hiring_owner', 'Hana Owner');
 });
@@ -129,9 +136,9 @@ describe('Scenario: A call without a token starts the OAuth flow', () => {
     expect(response.headers.get('www-authenticate')).toBe(challenge);
   });
 
-  it('is not served outside local and test builds until a workspace admin can turn it on (AIV-P1-227)', async () => {
+  it('is served in every environment, behind the workspace switch (AIV-P1-227)', async () => {
     h.env.APP_ENV = 'dev';
-    expect((await POST(rpc('initialize', initialize, { authorization: 'Bearer t-ayesha' }))).status).toBe(404);
+    expect((await POST(rpc('initialize', initialize, { authorization: 'Bearer t-ayesha' }))).status).toBe(200);
   });
 });
 
@@ -312,5 +319,55 @@ describe('Scenario: Arguments and results stay out of telemetry', () => {
       { candidateId: CANDIDATE },
     );
     expect(JSON.stringify(result)).not.toContain('sara@example.com');
+  });
+});
+
+// AIV-P1-227 (ADR-021 point 2): off until a workspace admin turns it on. A tool the switch governs: "list_jobs" is not
+// built yet (AIV-P1-233), so its name is widened here; the exempt tools are the ones listed today.
+const listJobs = vi.fn(async () => ({ titles: ['Senior AI Engineer'] }));
+const governed = mcpEndpoint([
+  mcpTool('job.view', listJobs, {
+    name: 'list_jobs' as string as Parameters<typeof mcpTool>[2]['name'],
+    input: z.object({}),
+    output: z.object({ titles: z.array(z.string()) }),
+    annotations: { readOnlyHint: true },
+  }),
+]);
+const OFF = 'ChatGPT and Claude are off for Meridian Talent. Ask your workspace admin to turn them on in Settings.';
+
+describe('Scenario: A new workspace starts with the connector off', () => {
+  // SAFETY: mutation check: removed the connectorEnabled check from mcpTool -> this test failed (the job titles came back)
+  it('"list_jobs" returns the off message, no data, and runs nothing', async () => {
+    h.connectorOn.clear();
+    const result = await callTool(governed, 't-ayesha', 'list_jobs');
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: OFF }] });
+    expect(listJobs).not.toHaveBeenCalled();
+    expect(h.workspaces.authorize).not.toHaveBeenCalled();
+    expect(Object.assign({}, ...h.telemetry.annotateSpan.mock.calls.map(([a]) => a))).toMatchObject({
+      'credalent.mcp.outcome': 'connector_off',
+    });
+  });
+});
+
+describe('Scenario: Turning it off stops every tool at once', () => {
+  it('on, the tool answers; off, the next call returns the off message and no data', async () => {
+    expect((await callTool(governed, 't-ayesha', 'list_jobs')).structuredContent).toEqual({
+      titles: ['Senior AI Engineer'],
+    });
+    h.connectorOn.delete(MERIDIAN);
+    const result = await callTool(governed, 't-ayesha', 'list_jobs');
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: OFF }] });
+    expect(JSON.stringify(result)).not.toContain('Senior AI Engineer');
+    expect(listJobs).toHaveBeenCalledTimes(1);
+  });
+
+  // SAFETY: mutation check: dropped 'whoami' from CONNECTOR_OFF_TOOLS -> this test failed (the off message came back)
+  it('whoami still answers while it is off, about the caller only', async () => {
+    h.connectorOn.clear();
+    expect((await callTool(POST, 't-ayesha', 'whoami')).structuredContent).toEqual({
+      name: 'Ayesha Perera',
+      role: 'Workspace admin',
+      workspace: 'Meridian Talent',
+    });
   });
 });

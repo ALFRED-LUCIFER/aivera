@@ -446,8 +446,8 @@ describe('Scenario: The switcher lists my workspaces', () => {
     const gulf = (await newWorkspace('Gulf Talent Partners P1-055')).id;
     await addMember(gulf, nadia, 'recruiter');
     expect(await workspaces.listMyWorkspaces(nadia)).toEqual([
-      { id: own, name: 'Nadia Freelance P1-055', type: 'in_house', role: 'admin' },
-      { id: gulf, name: 'Gulf Talent Partners P1-055', type: 'in_house', role: 'recruiter' },
+      { id: own, name: 'Nadia Freelance P1-055', type: 'in_house', role: 'admin', connectorEnabled: false },
+      { id: gulf, name: 'Gulf Talent Partners P1-055', type: 'in_house', role: 'recruiter', connectorEnabled: false },
     ]);
   });
 
@@ -972,6 +972,107 @@ describe('AIV-P1-051: workspace settings with approved defaults', () => {
     await as(ALEX, id, (ctx) => workspaces.updateSettings(ctx, { clientShareLinkDays: 7 }));
     expect(issuedWith.clientShareLinkDays).toBe(14);
     expect((await as(ALEX, id, (ctx) => workspaces.getSettings(ctx))).clientShareLinkDays).toBe(7);
+  });
+});
+
+const connectorEntries = async (workspaceId: string) =>
+  (await settingsEntries(workspaceId)).filter((e) => e.action.startsWith('workspace.connector_'));
+
+// AIV-P1-227 (ADR-021 point 2): ChatGPT and Claude are off by default; only an admin turns them on or off, with a
+// reason, audited last as its own action and never as a settings change.
+describe('AIV-P1-227: a workspace admin turns ChatGPT and Claude on or off', () => {
+  const RECRUITER = user(5271); // Zaid Recruiter
+  const OWNER = user(5272); // Hana Owner
+  const PANEL = user(5273); // Rami Panel
+  let meridian: string;
+
+  beforeAll(async () => {
+    meridian = (await newWorkspace('Meridian Talent P1-227')).id;
+    await addMember(meridian, RECRUITER, 'recruiter');
+    await addMember(meridian, OWNER, 'hiring_owner');
+    await addMember(meridian, PANEL, 'interviewer');
+  });
+
+  it('Scenario: A new workspace starts with the connector off', async () => {
+    expect((await as(RECRUITER, meridian, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(false);
+  });
+
+  // SAFETY: mutation check: removed authorize from setConnector -> the recruiter, hiring_owner and interviewer rows failed (turned on)
+  it.each([
+    ['recruiter', RECRUITER],
+    ['hiring_owner', OWNER],
+    ['interviewer', PANEL],
+  ])('Scenario Outline: a %s turning it on is refused with 403 and the setting stays off', async (_role, userId) => {
+    await expect(
+      as(userId, meridian, (ctx) => workspaces.setConnector(ctx, { enabled: true, reason: 'Pilot recruiters asked' })),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await as(ALEX, meridian, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(false);
+    expect(await connectorEntries(meridian)).toEqual([]);
+  });
+
+  it('a change with no reason is refused, nothing saved or audited', async () => {
+    await expect(
+      as(ALEX, meridian, (ctx) => workspaces.setConnector(ctx, { enabled: true, reason: '  ' })),
+    ).rejects.toBeInstanceOf(SettingsError);
+    expect((await as(ALEX, meridian, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(false);
+  });
+
+  it('no settings patch turns it on', async () => {
+    const patch = { connectorEnabled: true } as Parameters<WorkspacesContract['updateSettings']>[1];
+    await expect(as(ALEX, meridian, (ctx) => workspaces.updateSettings(ctx, patch))).rejects.toBeInstanceOf(
+      SettingsError,
+    );
+  });
+
+  // SAFETY: mutation check: wrote the audit entry before writeSettings and swallowed its failure -> this test failed (turned on with nothing on record)
+  it('the audit write is last in its transaction: when it fails, the connector stays off', async () => {
+    const failing = createWorkspaces(app, { ...audit, record: async () => Promise.reject(new Error('audit down')) });
+    await expect(
+      failing.withWorkspace({ userId: ALEX }, meridian, (ctx) =>
+        failing.setConnector(ctx, { enabled: true, reason: 'Pilot recruiters asked for it' }),
+      ),
+    ).rejects.toThrow('audit down');
+    expect((await as(ALEX, meridian, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(false);
+  });
+
+  it('Scenario: The admin turns it on, then off; each change is audited with the actor, time and reason', async () => {
+    const before = (await settingsEntries(meridian)).length;
+    const on = await as(ALEX, meridian, (ctx) =>
+      workspaces.setConnector(ctx, { enabled: true, reason: 'Pilot recruiters asked for it' }),
+    );
+    expect(on.connectorEnabled).toBe(true);
+    expect((await as(RECRUITER, meridian, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(true);
+    // Turning it on again changes nothing and writes nothing.
+    await as(ALEX, meridian, (ctx) => workspaces.setConnector(ctx, { enabled: true, reason: 'Again' }));
+    await as(ALEX, meridian, (ctx) => workspaces.setConnector(ctx, { enabled: false, reason: 'Pilot paused' }));
+    expect((await as(ALEX, meridian, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(false);
+    // Only the two connector entries: no generic settings change is written alongside.
+    const added = (await settingsEntries(meridian)).slice(before);
+    expect(added.map((e) => [e.action, e.actor, e.note])).toEqual([
+      ['workspace.connector_enabled', { type: 'user', id: ALEX }, 'Pilot recruiters asked for it'],
+      ['workspace.connector_disabled', { type: 'user', id: ALEX }, 'Pilot paused'],
+    ]);
+    expect(added.every((e) => e.occurredAt instanceof Date)).toBe(true);
+  });
+
+  it('a settings save keeps the connector as it is', async () => {
+    const { id } = await newWorkspace('Connector Keep Co');
+    await as(ALEX, id, (ctx) => workspaces.setConnector(ctx, { enabled: true, reason: 'Pilot recruiters asked' }));
+    await as(ALEX, id, (ctx) => workspaces.updateSettings(ctx, { clientShareLinkDays: 7 }));
+    expect((await as(ALEX, id, (ctx) => workspaces.getSettings(ctx))).connectorEnabled).toBe(true);
+  });
+
+  it("listMyWorkspaces says where it is on, read in each workspace's own scope", async () => {
+    const ayesha = user(5274);
+    const own = (await newWorkspace('Ayesha Own P1-227', ayesha)).id;
+    await addMember(meridian, ayesha, 'recruiter');
+    await as(ALEX, meridian, (ctx) => workspaces.setConnector(ctx, { enabled: true, reason: 'Pilot on again' }));
+    expect(
+      (await workspaces.listMyWorkspaces(ayesha)).map(({ id, connectorEnabled }) => ({ id, connectorEnabled })),
+    ).toEqual([
+      { id: own, connectorEnabled: false },
+      { id: meridian, connectorEnabled: true },
+    ]);
   });
 });
 

@@ -358,6 +358,13 @@
       "when": 1796381317650,
       "tag": "0050_connector_grant_revoked",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796396560253,
+      "tag": "0051_workspace_connector",
+      "breakpoints": true
     }
   ]
 }

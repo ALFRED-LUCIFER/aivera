@@ -147,4 +147,28 @@ describe("the MCP guard's chain on PostgreSQL", () => {
     // whoami's own action is open to every member, a hiring owner with no job included.
     await expect(asCaller(tokens.hana, (ctx) => workspaces.authorize(ctx, 'member.self'))).resolves.toBeUndefined();
   });
+
+  // AIV-P1-227: the guard's connector check (mcpTool), read in the caller's own workspace before authorize. The mutation
+  // check of the guard itself is in apps/web/src/server/mcp.test.ts; here the setting it reads is real.
+  it('Scenario: A new workspace starts with the connector off; turning it off stops every tool at once', async () => {
+    const EXEMPT = new Set(['whoami', 'list_workspaces', 'switch_workspace']);
+    const runs = (tool: string) =>
+      asCaller(tokens.ayesha, async (ctx) => EXEMPT.has(tool) || (await workspaces.getSettings(ctx)).connectorEnabled);
+    expect(await runs('list_jobs')).toBe(false);
+    expect([await runs('whoami'), await runs('list_workspaces'), await runs('switch_workspace')]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    await asCaller(tokens.ayesha, (ctx) =>
+      workspaces.setConnector(ctx, { enabled: true, reason: 'Pilot recruiters asked for it' }),
+    );
+    expect(await runs('list_jobs')).toBe(true);
+    await asCaller(tokens.ayesha, (ctx) => workspaces.setConnector(ctx, { enabled: false, reason: 'Pilot paused' }));
+    expect(await runs('list_jobs')).toBe(false);
+    // Hana's Demo workspace was never turned on: Meridian's switch is Meridian's alone.
+    expect(await asCaller(tokens.hana, async (ctx) => (await workspaces.getSettings(ctx)).connectorEnabled)).toBe(
+      false,
+    );
+  });
 });

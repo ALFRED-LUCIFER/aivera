@@ -51,6 +51,10 @@ export default async function SettingsPage() {
             {t('settings.roundsLink')}
           </Link>
         )}
+        {/* AIV-P1-227: whether ChatGPT and Claude are on; every member reads it, only an admin changes it. */}
+        <Link href="/app/settings/integrations" className="font-semibold text-text underline underline-offset-2">
+          {t('settings.integrationsLink')}
+        </Link>
         {members && (
           <Link href="/app/settings/members" className="font-semibold text-text underline underline-offset-2">
             {t('settings.membersLink')}
