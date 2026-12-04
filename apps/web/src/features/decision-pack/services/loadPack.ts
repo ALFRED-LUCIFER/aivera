@@ -86,7 +86,8 @@ const readPreview = async (
     preparedAt: page.preparedAt,
     note: page.note,
     // AIV-P1-218: the decisions travel with the pack, with who recorded them and when; never the reason (audit text).
-    decided: page.decided,
+    // The recorder by display name only: an address would make the view unshareable (`raw_data_in_view`).
+    decided: page.decided && { by: await displayName(pack.decisions[0]?.decidedBy), at: page.decided.at },
     competencies:
       rubric?.competencies
         .toSorted((a, b) => b.weightPercent - a.weightPercent)
@@ -106,6 +107,10 @@ const readPreview = async (
     })),
   };
 };
+
+/** A member's display name, or null with none: never their address. */
+const displayName = async (userId: string | undefined) =>
+  (userId ? (await getIdentity().getUser(userId))?.displayName : null) ?? null;
 
 /** A read of a member's assessment, or null when the reader may no longer see the member (a merged person). */
 async function visible<T>(read: () => Promise<T>): Promise<T | null> {

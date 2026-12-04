@@ -197,6 +197,25 @@ describe('loadPack', () => {
     ]);
   });
 
+  // SAFETY: mutation check: used the page's `decided` (email fallback) in the preview -> this test failed (an address in the view)
+  it('AIV-P1-218: the shared view carries each decision and the recorder by display name, never an address', async () => {
+    const ZAID = id(8);
+    const decidedAt = new Date('2026-12-04T09:30:00.000Z');
+    fake.getPack.mockResolvedValue({
+      ...stored(),
+      decisions: [{ candidateId: 'p1', decision: 'hold', decidedBy: ZAID, decidedAt }],
+    });
+    fake.getUser.mockImplementation(async (userId: string) =>
+      userId === ZAID ? { id: ZAID, email: 'zaid@example.com', displayName: null } : null,
+    );
+    const preview = await loadPackPreview(JOB, PACK);
+    expect(preview !== 'notFound' && preview && [preview.decided, preview.members[0]?.decision]).toEqual([
+      { by: null, at: decidedAt },
+      'hold',
+    ]);
+    expect(JSON.stringify(preview)).not.toContain('@example.com');
+  });
+
   it('who added a member: their email with no display name; no line once the account is gone, nor on older members', async () => {
     fake.getPack.mockResolvedValue({
       ...stored(),

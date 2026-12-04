@@ -12,7 +12,11 @@ export const generateMetadata = jobPageMetadata('pack');
 // scope itself.
 export default async function PackPage({ params }: PageProps<'/app/jobs/[jobId]/packs/[packId]'>) {
   const { jobId, packId } = await params;
-  const [pack, branding, links] = await Promise.all([loadPack(jobId, packId), loadBranding(), loadClientLinks(packId)]);
+  const [pack, branding, links] = await Promise.all([
+    loadPack(jobId, packId),
+    loadBranding(),
+    loadClientLinks(jobId, packId),
+  ]);
   // No workspace: the recruiter layout shows the create-workspace page instead.
   if (!pack || !branding) return null;
   if (pack === 'notFound') notFound();

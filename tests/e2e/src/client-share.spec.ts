@@ -31,6 +31,7 @@ let recruiter: string;
 let owner: string;
 let creatorUserId: string;
 let memberIds: string[] = [];
+let workspaceName: string;
 let workspaceId: string;
 let packId: string;
 let packPath: string;
@@ -83,7 +84,8 @@ test.beforeAll(async () => {
   const stamp = Date.now();
   recruiter = `alex+share-${stamp}@example.com`;
   owner = `hassan+share-${stamp}@example.com`;
-  const made = await approvedWorkspace(recruiter, `Share ${stamp}`);
+  workspaceName = `Share ${stamp}`;
+  const made = await approvedWorkspace(recruiter, workspaceName);
   workspaceId = made.workspaceId;
   creatorUserId = made.creatorUserId;
   const db = createDb(databaseUrl, { max: 1 });
@@ -445,7 +447,8 @@ test('Scenarios: Several recipients by keyboard, and the recipient sees the deci
     emails: before.emails + 2,
   });
 
-  // The recipient, signed out: the decisions with their summaries and sources, branded, and nothing to send.
+  // The recipient, signed out: the decisions with their summaries and sources, branded, and nothing to send. The tokens
+  // just sent are sealed in their emails, so the link opened is another one to the same stored view (`linkMadeAt`).
   const token = await linkMadeAt(new Date());
   const context = await browser.newContext();
   const client = await context.newPage();
@@ -453,6 +456,10 @@ test('Scenarios: Several recipients by keyboard, and the recipient sees the deci
   const body = (await response?.text()) ?? '';
   expect(body).not.toMatch(/blob\.core\.windows\.net|[?&]sig=|@example\.com|weighted competencies/);
   await expect(client.getByText('Powered by Credalent')).toBeVisible();
+  await expect(client.getByRole('heading', { level: 1, name: workspaceName })).toBeVisible();
+  // Each card's strengths, risks and cited sources come from the worker's summaries, which this app does not run: the
+  // cards render them as PackPreview.test.tsx proves; here the decided view keeps the cards and the summaries line.
+  await expect(client.getByText("You see summaries and sources, not candidates' raw files.")).toBeVisible();
   for (const decision of ['Decision: Advance to Round 2', 'Decision: Hold', 'Decision: Do not advance'])
     await expect(client.getByText(decision)).toBeVisible();
   await expect(client.getByRole('button', { name: 'Send decisions to the recruiter' })).toHaveCount(0);

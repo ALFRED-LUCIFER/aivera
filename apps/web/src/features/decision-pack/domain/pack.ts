@@ -412,7 +412,7 @@ export type ShareView = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Who gets a link, 1 to 10 rows; `owner` marks the job's hiring owner, offered first (AIV-P1-218). */
-  recipients: { name: string; email: string; owner: boolean }[];
+  recipients: { key: number; name: string; email: string; owner: boolean }[];
   onRecipientChange: (index: number, field: 'name' | 'email', value: string) => void;
   /** "Add another person", while fewer than 10. */
   onAdd: (() => void) | null;

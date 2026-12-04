@@ -34,6 +34,7 @@ const ALEX = '0190d4a2-0000-7000-8000-00000000a1e1'; // admin, creator of W1
 const ZAID = '0190d4a2-0000-7000-8000-000000002a1d'; // recruiter
 const HASSAN = '0190d4a2-0000-7000-8000-0000000a55a0'; // hiring owner named on Senior AI Engineer
 const OMAR = '0190d4a2-0000-7000-8000-00000000a6e0'; // admin, creator of W2
+const LINA = '0190d4a2-0000-7000-8000-0000000011aa'; // interviewer, granted Senior AI Engineer in the 403 scenario
 const NOW = new Date('2026-11-17T08:00:00.000Z');
 const DAY = 86_400_000;
 const CPO = { name: 'CPO, Payments', email: 'cpo.payments@example.com' };
@@ -297,9 +298,16 @@ describe('Share with a client', () => {
   );
 
   // SAFETY: mutation check: removed authorize(ctx, 'pack.prepare', job) from preparing() -> this test failed (Hassan's link was stored)
-  it('Scenario: Only those who prepare packs may share: a hiring owner is refused (403) and nothing is stored', async () => {
+  it('Scenario: Only those who prepare packs may share: a hiring owner or an interviewer is refused (403), nothing stored', async () => {
+    await as(ALEX, w1, async (ctx) => {
+      await ctx.tx.execute(
+        sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${w1}, ${LINA}, 'interviewer', 'active')`,
+      );
+      await workspaces.grantJobAccess(ctx, { userId: LINA, jobId });
+    });
     const rows = (await shareRows()).length;
     await expect(share(HASSAN)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(share(LINA)).rejects.toBeInstanceOf(ForbiddenError);
     expect(await shareRows()).toHaveLength(rows);
     const { shareId } = await share();
     await expect(as(HASSAN, w1, (ctx) => decisions.revokeShare(ctx, shareId))).rejects.toBeInstanceOf(ForbiddenError);
@@ -619,9 +627,10 @@ describe('Share the decided pack with several people', () => {
     expect(await shares.respond(link.token, [{ candidateId: sara, choice: 'interview' }])).toEqual({
       status: 'decided',
     });
-    const [row] = await admin.execute<{ responded_at: Date | null }>(
-      sql`select responded_at from decisions.pack_share where id = ${link.shareId}`,
+    const [row] = await admin.execute<{ responded_at: Date | null; choices: number }>(
+      sql`select responded_at, (select count(*)::int from decisions.client_response where share_id = ${link.shareId})
+        as choices from decisions.pack_share where id = ${link.shareId}`,
     );
-    expect(row?.responded_at).toBeNull();
+    expect(row).toEqual({ responded_at: null, choices: 0 });
   });
 });

@@ -17,8 +17,8 @@ const isId = (id: string) => z.uuid().safeParse(id).success;
  * The pack's client links for its page (AIV-P2-013), with the workspace's link length and who the email is from; null
  * for a reader who may not share (hiring owners), with no workspace, or for a pack outside the member's reach.
  */
-export async function loadClientLinks(packId: string): Promise<ClientLinks | null> {
-  if (!isId(packId)) return null;
+export async function loadClientLinks(jobId: string, packId: string): Promise<ClientLinks | null> {
+  if (!isId(jobId) || !isId(packId)) return null;
   try {
     const result = await inActiveWorkspace(async (ctx) => {
       // Caught here: inActiveWorkspace would turn a refusal into the 403 page, and a hiring owner may read the pack.
@@ -28,9 +28,9 @@ export async function loadClientLinks(packId: string): Promise<ClientLinks | nul
       if (!links) return null;
       const user = await getIdentity().getUser(ctx.userId, ctx);
       const days = (await getWorkspaces().getSettings(ctx)).clientShareLinkDays;
-      // AIV-P1-218: the job's hiring owner is offered as the first recipient.
-      const pack = await getDecisions().getPack(ctx, packId);
-      const ownerId = pack && (await getJobs().getJobHeader(ctx, pack.jobId))?.job.hiringOwnerUserId;
+      // AIV-P1-218: the job's hiring owner is offered as the first recipient. The page renders these links only when
+      // `loadPack` found the pack on this job, so the job id from the path is the pack's.
+      const ownerId = (await getJobs().getJobHeader(ctx, jobId))?.job.hiringOwnerUserId;
       const owner = ownerId ? await getIdentity().getUser(ownerId) : null;
       return {
         links,
@@ -39,7 +39,8 @@ export async function loadClientLinks(packId: string): Promise<ClientLinks | nul
         outbound: outboundOn(),
         sender: user ? (user.displayName ?? user.email) : '',
         workspace: (await getWorkspaces().getWorkspace(ctx))?.name ?? '',
-        hiringOwner: owner ? { name: owner.displayName ?? owner.email, email: owner.email } : null,
+        // The name only, never the address: it becomes the view's "Prepared for" and the audit note.
+        hiringOwner: owner ? { name: owner.displayName ?? '', email: owner.email } : null,
       };
     });
     return result?.value ?? null;

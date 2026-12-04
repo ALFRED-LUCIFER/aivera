@@ -47,9 +47,13 @@ export function ShareWithClient({ view, links, pack }: { view: ShareView; links:
         {view.recipients.map((row, i) => {
           const id = `${formId}-${i}`;
           const errors = view.errors[i] ?? {};
-          const legend = row.owner ? t('ownerRow', { name: row.name }) : t('person', { n: i + 1 });
+          const legend = row.owner
+            ? row.name.trim()
+              ? t('ownerRow', { name: row.name })
+              : t('ownerRowUnnamed')
+            : t('person', { n: i + 1 });
           return (
-            <fieldset key={i} className="flex flex-col gap-3 rounded-card border border-border p-3">
+            <fieldset key={row.key} className="flex flex-col gap-3 rounded-card border border-border p-3">
               <legend className="px-1 text-meta font-semibold text-text">{legend}</legend>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor={`${id}-name`}>{t('clientName')}</Label>

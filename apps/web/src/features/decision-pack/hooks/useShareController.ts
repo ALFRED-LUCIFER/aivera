@@ -17,7 +17,11 @@ export function useShareController(
   services = actions,
 ): ShareView {
   const router = useRouter();
-  const initial = (): Row[] => [hiringOwner ? { ...hiringOwner, owner: true } : { name: '', email: '', owner: false }];
+  // A row's key stays with it when another row is removed, so focus and errors stay on the right person.
+  const [nextKey, setNextKey] = useState(1);
+  const initial = (): Row[] => [
+    hiringOwner ? { key: 0, ...hiringOwner, owner: true } : { key: 0, name: '', email: '', owner: false },
+  ];
   const [open, setOpen] = useState(false);
   const [recipients, setRecipients] = useState<Row[]>(initial);
   const [errors, setErrors] = useState<ShareView['errors']>([]);
@@ -42,7 +46,10 @@ export function useShareController(
     },
     onAdd:
       recipients.length < RECIPIENTS_MAX
-        ? () => setRecipients((rows) => [...rows, { name: '', email: '', owner: false }])
+        ? () => {
+            setRecipients((rows) => [...rows, { key: nextKey, name: '', email: '', owner: false }]);
+            setNextKey(nextKey + 1);
+          }
         : null,
     onRemove(index) {
       setRecipients((rows) => rows.filter((_, i) => i !== index));
