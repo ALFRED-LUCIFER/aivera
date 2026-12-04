@@ -512,9 +512,9 @@ describe('the golden set', () => {
     expect(report.passed).toBe(false);
   });
 
-  it('AIV-P1-025, AIV-P1-172: eighteen CVs, every recorded parse valid against the product schema, and the runner passes the gates', async () => {
+  it('AIV-P1-025, AIV-P1-172: twenty-one CVs, every recorded parse valid against the product schema, and the runner passes the gates', async () => {
     const cases = golden.get('evidence.parseCv') ?? [];
-    expect(cases).toHaveLength(18);
+    expect(cases).toHaveLength(21);
     for (const c of cases) expect(parseCvSchema.safeParse(c.recorded.output).error, c.id).toBeUndefined();
     const runner = runners['evidence.parseCv'];
     if (!runner) throw new Error('no runner for evidence.parseCv');
@@ -539,6 +539,15 @@ describe('the golden set', () => {
     const report = await run('evidence.parseCv', [kept]);
     expect(report.cases[0]?.scores.prompt?.failures).toEqual(['prompt contains "Arabic OCR"']);
     expect(report.passed).toBe(false);
+  });
+
+  it.each([
+    ['noura-al-ketbi-every-skill', 'noura-al-ketbi-personal-block'],
+    ['kristine-dela-cruz-two-columns-dates', 'kristine-dela-cruz-two-columns'],
+    ['imran-qureshi-current-role-and-skills', 'imran-qureshi-fragments'],
+  ])('AIV-P1-159: %s reads the AIV-P1-155 CV of %s, unchanged', (id, of) => {
+    const [mine, theirs] = [caseOf('evidence.parseCv', id), caseOf('evidence.parseCv', of)];
+    expect([mine.people, mine.sources]).toEqual([theirs.people, theirs.sources]);
   });
 
   // SAFETY: mutation check: matched the text as written only in identifiers.ts redactSources -> this test failed

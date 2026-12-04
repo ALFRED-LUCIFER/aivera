@@ -35,8 +35,8 @@ expected:
       },
   }
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: 958fa82d7b54
+  promptVersion: evidence.parseCv@6
+  promptHash: 6acc7269c62a
   output:
     contact:
       emails:

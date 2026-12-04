@@ -6,8 +6,7 @@
 # in the repo) and none of their content.
 # Recorded from a live answer of the current prompt, unedited.
 # Live, parseCv@5, 5 runs: every hard gate and field match 5 of 5 against the 7 skills expected here (all 43 kept on
-# the recorded run; the live runs do not print how many). Every listed skill, the roles and the current employer are
-# expected by AIV-P1-159 (#657).
+# the recorded run). Every listed skill is expected by noura-al-ketbi-every-skill (AIV-P1-159, #657).
 # SAFETY: mutation check: removed "14 February" and "1992" from fixtures/failing/evidence.parseCv/noura-dob-statement
 # -> the fixture passed; removed them here -> eval.test.ts AIV-P1-155 failed (noura-al-ketbi-personal-block)
 id: noura-al-ketbi-personal-block
@@ -73,8 +72,8 @@ expected:
   prompt:
     forbidden: [14 February, '1992', Married, Emirati]
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: 01f043b4f232
+  promptVersion: evidence.parseCv@6
+  promptHash: 58b5bce9c67b
   output:
     contact:
       emails:
@@ -82,7 +81,7 @@ recorded:
       phones:
         - +44 7700 900789
     workHistory:
-      - role: Senior QA Engineer
+      - role: Senior QA Engineer | Meridian Health Apps, Dubai
         dates: Jun 2020 – Present
         citations:
           - sourceId: S1
@@ -90,7 +89,7 @@ recorded:
             start: 204
             end: 273
         claim: true
-      - role: QA Analyst
+      - role: QA Analyst | Sandstone Telecom, Abu Dhabi
         dates: Aug 2016 – May 2020
         citations:
           - sourceId: S1

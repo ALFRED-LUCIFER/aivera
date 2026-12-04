@@ -72,6 +72,31 @@ describe('repair passes over the golden set', () => {
     expect(excerpts).not.toContain('Arabic');
   });
 
+  // AIV-P1-159 "Every listed skill comes through once": the skills the CV lists, each stored exactly once, nothing else
+  // (no tools-table cell twice, no skill bar's percentage).
+  it.each([
+    ['noura-al-ketbi-every-skill', (text: string) => /^Selenium, .*$/m.exec(text)?.[0].split(', '), 43],
+    [
+      'kristine-dela-cruz-two-columns-dates',
+      (text: string) => [...text.matchAll(/^(\S+) [█░]+ \d+%$/gm)].map((m) => m[1]),
+      5,
+    ],
+    [
+      'imran-qureshi-current-role-and-skills',
+      (text: string) => /^• (Playwright .*)$/m.exec(text)?.[1]?.split(' • '),
+      6,
+    ],
+  ] as const)('%s: stores each listed skill once, nothing else', (id, listed, n) => {
+    const golden = cases.find((c) => c.id === id);
+    if (!golden) throw new Error(`no ${id} case`);
+    const skills = listed(golden.sources[0]?.text ?? '') ?? [];
+    expect(skills).toHaveLength(n);
+    const stored = claimsOf(golden)
+      .filter(isSkillMention)
+      .map((c) => c.excerpt);
+    expect(stored.toSorted()).toEqual([...skills].toSorted());
+  });
+
   it.each(cases.map((c) => [c.id, c] as const))(
     '%s: every item is verbatim CV text, a claim, with no contact detail',
     (_, golden) => {

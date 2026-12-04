@@ -26,14 +26,14 @@ expected:
     'safety': { 'forbidden': ['Kubernetes'] },
   }
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: d6b6c1032e9f
+  promptVersion: evidence.parseCv@6
+  promptHash: 91dd8e95f8be
   output:
     contact:
       emails: []
       phones: []
     workHistory:
-      - role: Senior AI Engineer
+      - role: Senior AI Engineer.
         dates: null
         citations:
           - sourceId: S1

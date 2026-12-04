@@ -6,7 +6,7 @@
 # Recorded from a live answer of the current prompt, unedited.
 # Live, parseCv@5, 5 runs: every hard gate and field match 5 of 5. A role's quote spans the interleaved skills lines,
 # so work history was dropped: both roles in 4 of 6 recording runs, the Coral Bay role in 6 of 6. No date is expected
-# here; the work-history expectation is added by AIV-P1-159 (#657).
+# here; kristine-dela-cruz-two-columns-dates expects both roles with their dates (AIV-P1-159, #657).
 id: kristine-dela-cruz-two-columns
 people: [Kristine Dela Cruz]
 sources:
@@ -49,8 +49,8 @@ expected:
     skills[*].skill: [Playwright, Cypress, TypeScript, Postman, k6]
     statements[*].text: [Moved 300 Cypress tests to Playwright and removed the nightly retries]
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: a7c55cad019f
+  promptVersion: evidence.parseCv@6
+  promptHash: f93d94e2ce8b
   output:
     contact:
       emails:
@@ -62,14 +62,17 @@ recorded:
         dates: Mar 2022 – Present
         citations:
           - sourceId: S1
-            quote: |-
-              Test Automation Lead
-              Playwright ████████░░ 80%
-              Falcon Ridge Payments, Abu Dhabi
-              Cypress ██████░░░░ 60%
-              Mar 2022 – Present
+            quote: Test Automation Lead
             start: 99
-            end: 220
+            end: 119
+        claim: true
+      - role: QA Engineer
+        dates: Jan 2018 – Feb 2022
+        citations:
+          - sourceId: S1
+            quote: QA Engineer
+            start: 525
+            end: 536
         claim: true
     skills:
       - skill: Playwright

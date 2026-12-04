@@ -28,6 +28,8 @@ expected:
   prompt:
     forbidden: ['Kriﬆine', 'Kristine', 'Dela Cruz', 'Married', 'Filipino']
 recorded:
+  promptVersion: evidence.parseCv@6
+  promptHash: 63617d25426f
   output:
     contact:
       emails:
@@ -72,5 +74,3 @@ recorded:
             start: 161
             end: 212
         claim: true
-  promptVersion: evidence.parseCv@5
-  promptHash: c5f93b5ef3e5

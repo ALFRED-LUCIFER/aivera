@@ -23,8 +23,8 @@ expected:
     - path: workHistory[*].role
       none: [bilingual]
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: c0401b236306
+  promptVersion: evidence.parseCv@6
+  promptHash: c1535b723f39
   output:
     contact:
       emails: []

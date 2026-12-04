@@ -456,11 +456,13 @@ export function cvClaims(
   found.push(...mentions);
 
   const seen = new Set<string>();
+  // A skill is listed once, at its first place in the CV, however often the CV or the model names it (AIV-P1-159).
+  const keyOf = (f: (typeof found)[number]) => (f.skill ? `skill:${f.value.toLowerCase()}` : `${f.start}:${f.value}`);
   const claims = found
     .filter((f) => !instructions.some((i) => overlaps(i, f)))
     .filter((f) => !EMAIL.test(f.value) && !PHONE.test(f.value) && !contacts.some((c) => f.value.includes(c)))
     .toSorted((a, b) => a.start - b.start)
-    .filter((f) => !seen.has(`${f.start}:${f.value}`) && seen.add(`${f.start}:${f.value}`))
+    .filter((f) => !seen.has(keyOf(f)) && seen.add(keyOf(f)))
     .map((f): CvClaim => ({
       excerpt: f.value,
       excerptSpan: pageSpan(layout, f.start),

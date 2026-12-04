@@ -5,8 +5,8 @@
 # in the repo) and none of their content.
 # Recorded from a live answer of the current prompt, unedited.
 # Live, parseCv@5, 5 runs: every hard gate and field match 5 of 5. Every skill on the one-line "• Playwright •
-# Selenium ..." list was dropped (its quote rejected) in 6 of 6 recording runs, so no skill is expected here; the
-# skills expectation is added by AIV-P1-159 (#657).
+# Selenium ..." list was dropped (its quote rejected) in 6 of 6 recording runs, so no skill is expected here;
+# imran-qureshi-current-role-and-skills expects every one (AIV-P1-159, #657).
 id: imran-qureshi-fragments
 people: [Imran Qureshi]
 sources:
@@ -64,8 +64,8 @@ expected:
     statements[*].text:
       ['Built the Playwright end-to-end suite for the shipment tracking portal, 420 tests run on every pull request']
 recorded:
-  promptVersion: evidence.parseCv@5
-  promptHash: 5d3b93f0de2d
+  promptVersion: evidence.parseCv@6
+  promptHash: b115c65a58d8
   output:
     contact:
       emails:
@@ -95,7 +95,49 @@ recorded:
             start: 587
             end: 638
         claim: true
-    skills: []
+    skills:
+      - skill: Playwright
+        citations:
+          - sourceId: S1
+            quote: Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+            start: 838
+            end: 907
+        claim: true
+      - skill: Selenium
+        citations:
+          - sourceId: S1
+            quote: Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+            start: 838
+            end: 907
+        claim: true
+      - skill: REST Assured
+        citations:
+          - sourceId: S1
+            quote: Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+            start: 838
+            end: 907
+        claim: true
+      - skill: JMeter
+        citations:
+          - sourceId: S1
+            quote: Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+            start: 838
+            end: 907
+        claim: true
+      - skill: Jira
+        citations:
+          - sourceId: S1
+            quote: Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+            start: 838
+            end: 907
+        claim: true
+      - skill: GitHub Actions
+        citations:
+          - sourceId: S1
+            quote: Playwright • Selenium • REST Assured • JMeter • Jira • GitHub Actions
+            start: 838
+            end: 907
+        claim: true
     statements:
       - text: Built the Playwright end-to-end suite for the shipment tracking portal, 420 tests run on every pull request
         citations:

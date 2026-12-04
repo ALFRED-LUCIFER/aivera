@@ -1,0 +1,139 @@
+# Kristine Dela Cruz's two-column CV (AIV-P1-159, #657): the source of kristine-dela-cruz-two-columns, unchanged. Each
+# role's dates are on a line of their own a few lines below it, between the other column's lines: both roles come
+# back with their dates as written, months kept, the current one with "Present". Each skill-bar skill once, no
+# percentage.
+# Synthetic; it imitates the layout problems of six real QA-engineer CVs (owner's local test, 27 Nov 2026; never stored
+# in the repo) and none of their content.
+# Recorded from a live answer of the current prompt, unedited.
+id: kristine-dela-cruz-two-columns-dates
+people: [Kristine Dela Cruz]
+sources:
+  - id: S1
+    kind: cv
+    text: |-
+      Kristine Dela Cruz
+      QA Automation Engineer
+      kristine@example.com
+      +44 7700 900456
+      WORK HISTORY
+      SKILLS
+      Test Automation Lead
+      Playwright ████████░░ 80%
+      Falcon Ridge Payments, Abu Dhabi
+      Cypress ██████░░░░ 60%
+      Mar 2022 – Present
+      TypeScript ███████░░░ 70%
+      Wrote the test strategy for the card onboarding flow and owned its release sign-off.
+      Postman █████████░ 90%
+      Moved 300 Cypress tests to Playwright and removed the nightly retries.
+      k6 ████░░░░░░ 40%
+      Added the Playwright suite as a required check on every merge request.
+      LANGUAGES
+      QA Engineer
+      English, Tagalog
+      Coral Bay Software, Manila
+      CERTIFICATIONS
+      Jan 2018 – Feb 2022
+      ISTQB Foundation Level
+      Wrote Postman collections for 60 payment APIs
+      EDUCATION
+      and ran them in the build pipeline.
+      BS Information Technology, 2017
+      Tested the Android and iOS releases by hand before automation was in place.
+expected:
+  match:
+    contact.emails: [kristine@example.com]
+    contact.phones: [+44 7700 900456]
+    workHistory[*].dates: [Mar 2022 – Present, Jan 2018 – Feb 2022]
+    skills[*].skill: [Playwright, Cypress, TypeScript, Postman, k6]
+recorded:
+  promptVersion: evidence.parseCv@6
+  promptHash: f93d94e2ce8b
+  output:
+    contact:
+      emails:
+        - kristine@example.com
+      phones:
+        - +44 7700 900456
+    workHistory:
+      - role: Test Automation Lead
+        dates: Mar 2022 – Present
+        citations:
+          - sourceId: S1
+            quote: Test Automation Lead
+            start: 99
+            end: 119
+        claim: true
+      - role: QA Engineer
+        dates: Jan 2018 – Feb 2022
+        citations:
+          - sourceId: S1
+            quote: QA Engineer
+            start: 525
+            end: 536
+        claim: true
+    skills:
+      - skill: Playwright
+        citations:
+          - sourceId: S1
+            quote: Playwright ████████░░ 80%
+            start: 120
+            end: 145
+        claim: true
+      - skill: Cypress
+        citations:
+          - sourceId: S1
+            quote: Cypress ██████░░░░ 60%
+            start: 179
+            end: 201
+        claim: true
+      - skill: TypeScript
+        citations:
+          - sourceId: S1
+            quote: TypeScript ███████░░░ 70%
+            start: 221
+            end: 246
+        claim: true
+      - skill: Postman
+        citations:
+          - sourceId: S1
+            quote: Postman █████████░ 90%
+            start: 332
+            end: 354
+        claim: true
+      - skill: k6
+        citations:
+          - sourceId: S1
+            quote: k6 ████░░░░░░ 40%
+            start: 426
+            end: 443
+        claim: true
+    statements:
+      - text: Wrote the test strategy for the card onboarding flow and owned its release sign-off.
+        citations:
+          - sourceId: S1
+            quote: Wrote the test strategy for the card onboarding flow and owned its release sign-off
+            start: 247
+            end: 330
+        claim: true
+      - text: Moved 300 Cypress tests to Playwright and removed the nightly retries.
+        citations:
+          - sourceId: S1
+            quote: Moved 300 Cypress tests to Playwright and removed the nightly retries
+            start: 355
+            end: 424
+        claim: true
+      - text: Added the Playwright suite as a required check on every merge request.
+        citations:
+          - sourceId: S1
+            quote: Added the Playwright suite as a required check on every merge request
+            start: 444
+            end: 513
+        claim: true
+      - text: Tested the Android and iOS releases by hand before automation was in place.
+        citations:
+          - sourceId: S1
+            quote: Tested the Android and iOS releases by hand before automation was in place
+            start: 763
+            end: 837
+        claim: true
