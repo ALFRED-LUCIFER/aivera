@@ -5,6 +5,7 @@ import { useTranslations } from '@credalent/i18n/react';
 import { Button, Dialog, RadioGroup } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { RESOLUTIONS, type DuplicateNote, type DuplicateView } from '../domain/duplicates.ts';
 
 // AIV-P1-133: "Also submitted by another applicant" under a card's source chips, citing the other applicant's source,
@@ -12,7 +13,7 @@ import { RESOLUTIONS, type DuplicateNote, type DuplicateView } from '../domain/d
 // draws no duplicate note; this is the ticket's deliverable. Neutral ink with an icon and the words: never the
 // highlighter (the assessment does not rest on it) and never a warning colour (DESIGN.md: status is icon and word).
 
-const copyIcon = (
+const icon = (path: ReactNode) => (
   <svg
     aria-hidden="true"
     viewBox="0 0 24 24"
@@ -23,10 +24,17 @@ const copyIcon = (
     strokeLinecap="round"
     strokeLinejoin="round"
   >
-    <rect x="9" y="9" width="11" height="11" rx="2" />
-    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+    {path}
   </svg>
 );
+const copyIcon = icon(
+  <>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+  </>,
+);
+// A status travels with an icon and its words (DESIGN.md).
+const checkIcon = icon(<path d="m5 12 5 5 9-10" />);
 
 export function DuplicateNotes({ notes, view }: { notes: DuplicateNote[]; view: DuplicateView | undefined }) {
   const t = useTranslations('evidence.duplicate');
@@ -57,7 +65,8 @@ export function DuplicateNotes({ notes, view }: { notes: DuplicateNote[]; view: 
               )}
             </span>
             {note.resolution && (
-              <span className="text-meta text-text-2">
+              <span className="inline-flex items-center gap-1 text-meta text-text-2">
+                {checkIcon}
                 {t('resolved', { reason: t(`resolution.${note.resolution}`) })}
               </span>
             )}

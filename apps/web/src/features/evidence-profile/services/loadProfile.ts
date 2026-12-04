@@ -35,14 +35,14 @@ async function notesOf(ctx: WorkspaceContext, evidence: readonly EvidenceItemVie
 
 /**
  * "Also submitted by another applicant" (AIV-P1-133): the candidate's flags, each citing the other applicant's source by
- * kind, label, name and date; linked to their profile when `applied` (this job's applicants) holds them. The caller
- * reads it for admins and recruiters only, and evidence and candidates refuse anyone else.
+ * kind, label, name and date; linked to their profile when `applied` (this job's applicants, by person id, with their
+ * names) holds them. The caller reads it for admins and recruiters only, and evidence and candidates refuse anyone else.
  */
 async function duplicatesOf(
   ctx: WorkspaceContext,
   candidateId: string,
   jobId: string,
-  applied: ReadonlySet<string>,
+  applied: ReadonlyMap<string, string | null>,
 ): Promise<Map<string, DuplicateNote[]>> {
   const flags = await getEvidence().listDuplicateFlags(ctx, candidateId);
   if (!flags.length) return new Map();
@@ -50,10 +50,11 @@ async function duplicatesOf(
     ctx,
     flags.map((f) => (f.candidateId === candidateId ? f.otherSourceId : f.sourceId)),
   );
-  const names = new Map<string, string | null>();
+  // An applicant of this job is named from its list; anyone else from the candidates module.
+  const names = new Map(applied);
   for (const { candidateId: other } of described)
     if (!names.has(other)) names.set(other, (await getCandidates().getPerson(ctx, other))?.displayName ?? null);
-  return duplicateNotes(candidateId, jobId, flags, described, names, applied);
+  return duplicateNotes(candidateId, jobId, flags, described, names, new Set(applied.keys()));
 }
 
 /**
@@ -127,7 +128,7 @@ export async function loadProfile(
     // SAFETY: a flag names another applicant, who may be on a job a hiring owner or interviewer is not granted
     // (AGENTS.md 1.3, 1.9): read for admins and recruiters only.
     const duplicates = seesFiles
-      ? await duplicatesOf(ctx, candidateId, job, new Set(applicants.map((a) => a.personId)))
+      ? await duplicatesOf(ctx, candidateId, job, new Map(applicants.map((a) => [a.personId, a.displayName] as const)))
       : undefined;
     const fit: Fit = {
       status: 'scored',

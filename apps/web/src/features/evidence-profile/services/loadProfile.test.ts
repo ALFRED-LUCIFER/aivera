@@ -303,7 +303,10 @@ describe('loadProfile', () => {
         resolution: 'shared_group_project',
       },
     ]);
-    fake.list.mockResolvedValue([sara, { ...sara, applicationId: 'a2', personId: OMAR, displayName: 'Omar' }]);
+    fake.list.mockResolvedValue([
+      sara,
+      { ...sara, applicationId: 'a2', personId: OMAR, displayName: 'Omar Al Suwaidi' },
+    ]);
     const profile = await loadProfile(SARA, JOB);
     expect(profile).toMatchObject({
       competencies: [
@@ -324,13 +327,18 @@ describe('loadProfile', () => {
       ],
     });
     expect(fake.describe).toHaveBeenCalledWith(ctx, [OMAR_SOURCE]);
+    // An applicant of this job is named from the job's list: no further read.
+    expect(fake.person).not.toHaveBeenCalled();
     // The flag decides nothing: the fit is the ranking row's.
     expect(profile).toMatchObject({ fit: { backedScore: 68, upperBound: 84, rank: 1 } });
   });
 
   it('Scenario: The other applicant applied to another job only: the source is cited as text', async () => {
     flagged();
-    expect(await loadProfile(SARA, JOB)).toMatchObject({ competencies: [{ duplicates: [{ href: null }] }] });
+    expect(await loadProfile(SARA, JOB)).toMatchObject({
+      competencies: [{ duplicates: [{ name: 'Omar Al Suwaidi', href: null }] }],
+    });
+    expect(fake.person).toHaveBeenCalledWith(ctx, OMAR);
   });
 
   it('Scenario: A candidate with no flag shows no note', async () => {

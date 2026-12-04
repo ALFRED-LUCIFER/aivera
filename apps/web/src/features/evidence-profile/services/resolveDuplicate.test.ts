@@ -46,6 +46,8 @@ describe('the "Resolve" action', () => {
     expect(evidence.resolveDuplicateFlag).not.toHaveBeenCalled();
   });
 
+  // Proves the action shows a refusal as the 403 page. The authorisation itself is evidence's `authorize(ctx, 'candidate.create')`,
+  // mutation-checked in tests/integration/src/evidence.test.ts ("Lina, an interviewer, gets 403").
   // SAFETY: mutation check: removed `if (error instanceof ForbiddenError) forbidden()` -> this test failed (ok: false, not the 403 page)
   it('a hiring owner or interviewer, refused by evidence, gets the 403 page and nothing changes', async () => {
     evidence.resolveDuplicateFlag.mockRejectedValueOnce(new ForbiddenError());
