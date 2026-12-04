@@ -104,7 +104,9 @@ import { StageLine } from './StageLine.tsx';
 //   which the artboard does not draw; the row keeps its score and says it is being assessed again.
 // - candidates whose evidence score is 0 are grouped under "Claims only · up to N–M" band headings, share the band's #
 //   and are listed in application order (AIV-P1-160 option A, AIV-P1-244); a line under the intro states the band
-//   width and its basis, "Observed". The artboard draws a strictly ordered list.
+//   width and its basis, "Observed". The artboard draws a strictly ordered list. The band header row has no artboard
+//   style: it takes the table header's subtle surface and the meta size, semibold, in ink; the rule line moves the table
+//   about 3 lines down.
 
 export type RankingTableView =
   | { status: 'loading' }

@@ -207,7 +207,8 @@ test('Scenarios: Each row gives a one-line cited reason; Before scoring, one cel
   await expect(row(page, 'Synthetic applicant 07')).toHaveText(
     'Select Synthetic applicant 07Synthetic applicant 07NewReading the CV…',
   );
-  // Everyone stays listed, the unscored after the ranked (AGENTS.md 1.5); Maria's band (20 wide on this 2-competency guide) adds its header row (AIV-P1-244).
+  // Everyone stays listed, the unscored after the ranked (AGENTS.md 1.5); Maria's band (20 wide on this
+  // 2-competency guide) adds its header row (AIV-P1-244).
   await expect(table(page).getByRole('row')).toHaveCount(9);
   await expect(table(page).getByRole('rowheader', { name: 'Claims only · up to 20–39' })).toBeVisible();
 
