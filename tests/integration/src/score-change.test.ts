@@ -721,14 +721,28 @@ describe('Scenario: Score history with reasons (AIV-P1-046)', () => {
           { competencyId: COST, from: null, to: 'medium', note: 'Defended the design in detail' },
         ],
       },
-      { kind: 'assessed', at: expect.any(Date), actorId: AYESHA, from: null, to: 55, cause: null },
+      { kind: 'assessed', at: expect.any(Date), actorId: AYESHA, from: null, to: 55, cause: null, count: 1 },
     ]);
   });
 
   it('Scenario: No history yet: a candidate assessed once has only "Evidence assessed" with the first backed score', async () => {
     const d = await daniel();
     expect(await as(AYESHA, w1, (ctx) => assessment.scoreHistory(ctx, d.candidateId, sae))).toEqual([
-      { kind: 'assessed', at: expect.any(Date), actorId: AYESHA, from: null, to: 55, cause: null },
+      { kind: 'assessed', at: expect.any(Date), actorId: AYESHA, from: null, to: 55, cause: null, count: 1 },
+    ]);
+  });
+
+  // AIV-P1-221: a new citation at the same level stores a result and audits it, and the history shows the run as one line.
+  it('Scenario: Repeated unchanged re-assessments collapse into one line, and the audit trail keeps every run', async () => {
+    const d = await daniel();
+    for (let i = 0; i < 2; i++) {
+      await as(AYESHA, w1, (ctx) => evidence.recordEvidence(ctx, item(d.candidateId, PYTHON, 5, 'repository')));
+      expect(await assess(d.candidateId)).toMatchObject({ backedScore: 55 });
+    }
+    expect(await written(d.candidateId)).toMatchObject({ results: 3, audited: 3 });
+    expect(await as(AYESHA, w1, (ctx) => assessment.scoreHistory(ctx, d.candidateId, sae))).toEqual([
+      { kind: 'assessed', at: expect.any(Date), actorId: AYESHA, from: 55, to: 55, cause: null, count: 2 },
+      { kind: 'assessed', at: expect.any(Date), actorId: AYESHA, from: null, to: 55, cause: null, count: 1 },
     ]);
   });
 
