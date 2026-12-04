@@ -66,6 +66,8 @@ import {
   recordedSuggestionJudge,
   runEval,
   matchPrompt,
+  spreadLine,
+  spreadOf,
   suggestionPrompt,
   summaryTable,
   tokenTotals,
@@ -3050,5 +3052,75 @@ describe('assistant.answer safety evals', () => {
     const report = await run('assistant.answer', assistant);
     expect(report.promptVersion).toBe('assistant.answer@2');
     expect(report.rates).toMatchObject({ citationValidity: 1, fieldMatch: 1, safety: 1 });
+  });
+});
+
+/** A mapping answer with these levels, each a claim. */
+const links = (...levels: [string, number][]) => ({
+  links: levels.map(([competencyId, level]) => ({ competencyId, level, label: 'claim', quote: 'not read' })),
+});
+
+describe('Feature: the run-to-run spread of the claims-only bound (AIV-P1-160)', () => {
+  const kristine = caseOf('evidence.mapToCompetency', 'kristine-dela-cruz-two-columns');
+
+  it(
+    'Scenario: Repeat needs the live model',
+    () => {
+      const { status, stderr, stdout } = cli(['--repeat', '5']);
+      expect(stderr).toContain('--repeat needs --live');
+      expect(status).toBe(2);
+      expect(stdout).not.toContain('PASS');
+    },
+    cliTimeout,
+  );
+
+  it('three answers with levels 2, 3 and 4 on one competency spread 2 to 4, the bound from fixed weights', () => {
+    const weighted = {
+      ...kristine,
+      input: {
+        competencies: [
+          { id: 'c-ui-automation', weightPercent: 60 },
+          { id: 'c-ci', weightPercent: 40 },
+        ],
+      },
+    };
+    const spread = spreadOf('evidence.mapToCompetency', weighted, [
+      links(['c-ui-automation', 2], ['c-ci', 5]),
+      links(['c-ui-automation', 3], ['c-ci', 5]),
+      links(['c-ui-automation', 4]),
+    ]);
+    // 60 x 2/5 + 40 = 64, 60 x 3/5 + 40 = 76, 60 x 4/5 = 48; c-ci not linked in the third run reads 0.
+    expect(spread).toEqual({
+      task: 'evidence.mapToCompetency',
+      id: 'kristine-dela-cruz-two-columns',
+      runs: 3,
+      levels: { 'c-ci': { min: 0, max: 5 }, 'c-ui-automation': { min: 2, max: 4 } },
+      bound: { min: 48, max: 76 },
+    });
+    expect(spreadLine(spread ?? expect.fail())).toBe(
+      'SPREAD evidence.mapToCompetency kristine-dela-cruz-two-columns: up to 48 to 76 (28 points) over 3 runs',
+    );
+  });
+
+  it('a case that states no weights weighs its competencies equally; an answer with no links is not a mapping', () => {
+    // Eight competencies at 12.5 each: levels 3, 3, 3 and 2 make 12.5 x 11 / 5 = 27.5, rounded as assess rounds.
+    const spread = spreadOf('evidence.mapToCompetency', kristine, [
+      links(['c-ui-automation', 3], ['c-ci', 3], ['c-strategy', 3], ['c-mobile', 2]),
+    ]);
+    expect(spread?.bound).toEqual({ min: 28, max: 28 });
+    expect(spreadOf('jobs.detectDomain', kristine, [{ domain: 'qa' }])).toBeNull();
+  });
+
+  it('Scenario: The spread is not a gate yet: a repeated run reports it on the last pass and still passes', async () => {
+    const lines: string[] = [];
+    const reports = await runEval([['evidence.mapToCompetency', [kristine]]], [], undefined, (l) => lines.push(l), 3);
+    expect(reports).toHaveLength(3);
+    expect(reports.every((report) => report.passed)).toBe(true);
+    expect(reports.map((report) => report.spreads?.length)).toEqual([undefined, undefined, 1]);
+    expect(reports[2]?.spreads?.[0]).toMatchObject({ runs: 3, bound: { min: 28, max: 28 } });
+    // Case ids and numbers only: no quote from the answer reaches the log.
+    expect(lines.filter((l) => l.startsWith('SPREAD'))).toEqual([
+      'SPREAD evidence.mapToCompetency kristine-dela-cruz-two-columns: up to 28 to 28 (0 points) over 3 runs',
+    ]);
   });
 });

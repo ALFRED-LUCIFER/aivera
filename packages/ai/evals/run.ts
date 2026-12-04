@@ -87,7 +87,62 @@ export type TaskReport = {
   groups: (Ratio & { group: string; label: string; min: number })[];
   /** A live run's input plus output tokens, the task's runner and the judges grading it, against its cap (AIV-P1-211). */
   tokens?: { spent: number; cap: number };
+  /** `--repeat`'s spreads (AIV-P1-160), on a task's last repeat only: reported, never gated. */
+  spreads?: CaseSpread[];
 };
+
+/**
+ * One case's answers over repeated live runs (AIV-P1-160): each linked competency's lowest and highest level (0 in a run
+ * that did not link it), and the lowest and highest "up to" bound, assessment's formula (`assess`): the highest level per
+ * competency, weighted, as if every link were a claim. Weights are the case's `weightPercent`, equal when it states none.
+ * Ids and numbers only: no quote or CV text.
+ */
+export type CaseSpread = {
+  task: string;
+  id: string;
+  runs: number;
+  levels: Record<string, { min: number; max: number }>;
+  bound: { min: number; max: number };
+};
+
+const linksOf = z.object({ links: z.array(z.object({ competencyId: z.string(), level: z.number() }).loose()) }).loose();
+const rubricOf = z.object({
+  competencies: z.array(z.object({ id: z.string(), weightPercent: z.number().optional() }).loose()),
+});
+
+/** Null when no answer holds links or the case lists no competencies: the task is not a mapping. */
+export function spreadOf(task: string, golden: GoldenCase, outputs: unknown[]): CaseSpread | null {
+  const rubric = rubricOf.safeParse(golden.input).data?.competencies;
+  if (!rubric?.length || !outputs.length || outputs.some((output) => !linksOf.safeParse(output).success)) return null;
+  const levelsPerRun = outputs.map((output) => {
+    const highest = new Map<string, number>();
+    for (const link of linksOf.parse(output).links)
+      highest.set(link.competencyId, Math.max(highest.get(link.competencyId) ?? 0, link.level));
+    return highest;
+  });
+  const weight = (c: (typeof rubric)[number]) => c.weightPercent ?? 100 / rubric.length;
+  const bounds = levelsPerRun.map((highest) =>
+    Math.round(rubric.reduce((sum, c) => sum + (weight(c) * (highest.get(c.id) ?? 0)) / 5, 0)),
+  );
+  const linked = [...new Set(levelsPerRun.flatMap((highest) => [...highest.keys()]))].toSorted();
+  const levels = Object.fromEntries(
+    linked.map((id) => {
+      const each = levelsPerRun.map((highest) => highest.get(id) ?? 0);
+      return [id, { min: Math.min(...each), max: Math.max(...each) }];
+    }),
+  );
+  return {
+    task,
+    id: golden.id,
+    runs: outputs.length,
+    levels,
+    bound: { min: Math.min(...bounds), max: Math.max(...bounds) },
+  };
+}
+
+/** The console and summary line of a spread: the case id and the bound's spread in points. */
+export const spreadLine = (s: CaseSpread) =>
+  `SPREAD ${s.task} ${s.id}: up to ${s.bound.min} to ${s.bound.max} (${s.bound.max - s.bound.min} points) over ${s.runs} runs`;
 
 // A fixed synthetic workspace: the live run's budget is counted apart from any real workspace.
 export const evalWorkspaceId = '0190d4a2-0000-7000-8000-0000000e7a1e';
@@ -812,6 +867,8 @@ export async function runEval(
   judgeCases: JudgeCase[],
   live: LiveRun | undefined,
   log: (line: string) => void,
+  /** `--repeat` (AIV-P1-160): each task's cases this many times, each pass on its own budget; the judge's once. */
+  repeat = 1,
 ): Promise<TaskReport[]> {
   const reports: TaskReport[] = [];
   const keep = (report: TaskReport, tokens: TaskReport['tokens']) => {
@@ -830,8 +887,24 @@ export async function runEval(
       log(`SKIP ${task}: served by the AI service and AI_SERVICE_URL is not set`);
       continue;
     }
-    const run = live ? liveTask(task, live) : recorded;
-    keep(await evaluateTask(task, cases, run.answer, run.judge, run.matcher, run.suggestionJudge), run.tokens());
+    const outputs = new Map<string, unknown[]>();
+    for (let pass = 1; pass <= repeat; pass++) {
+      const run = live ? liveTask(task, live) : recorded;
+      const answer: Answer = async (name, golden) => {
+        const output = await run.answer(name, golden);
+        outputs.set(golden.id, [...(outputs.get(golden.id) ?? []), output]);
+        return output;
+      };
+      const report = await evaluateTask(task, cases, answer, run.judge, run.matcher, run.suggestionJudge);
+      if (pass < repeat || repeat === 1) {
+        keep(report, run.tokens());
+        continue;
+      }
+      // A run that errored gave no answer: its case spreads over the runs that did.
+      const spreads = cases.flatMap((golden) => spreadOf(task, golden, outputs.get(golden.id) ?? []) ?? []);
+      keep({ ...report, spreads }, run.tokens());
+      for (const spread of spreads) log(spreadLine(spread));
+    }
   }
   if (judgeCases.length) {
     const run = live ? liveTask('evals.judge', live) : recorded;
