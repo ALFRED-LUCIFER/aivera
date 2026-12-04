@@ -47,12 +47,19 @@ const allowFetch = windowLimiter(20, 60_000);
 const checked = new Map<string, number>();
 const FIVE_MINUTES = 5 * 60_000;
 
+/**
+ * The caller's address, to rate-limit by: behind Azure Container Apps' ingress the last X-Forwarded-For entry is the
+ * address the ingress saw; the earlier ones are the client's to write.
+ */
+export const addressOf = (requestHeaders: Headers): string =>
+  requestHeaders.get('x-forwarded-for')?.split(',').at(-1)?.trim() || 'unknown';
+
 async function clientDocument(clientId: string, fetch: FetchDocument): Promise<unknown> {
   if (env().OAUTH_TEST_CLIENT === 'on' && clientId === TEST_CLIENT.id)
     return { client_id: TEST_CLIENT.id, redirect_uris: [TEST_CLIENT.redirect] };
-  const forwarded = (await headers()).get('x-forwarded-for');
-  if (!allowFetch(forwarded?.split(',').at(-1)?.trim() || 'unknown', Date.now()))
-    throw new OAuthError('temporarily_unavailable');
+  // A client registered here (RFC 7591, AIV-P1-225) has an opaque id; any other names its own metadata document.
+  if (!URL.canParse(clientId)) return getOAuth().findClient(clientId);
+  if (!allowFetch(addressOf(await headers()), Date.now())) throw new OAuthError('temporarily_unavailable');
   const fetched = await fetch(clientId);
   try {
     return fetched && JSON.parse(fetched.data.toString('utf8'));

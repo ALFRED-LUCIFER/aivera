@@ -48,6 +48,15 @@ vi.mock('@/server/notifications', () => ({
   outboundOn: () => outbound,
   senderFor: async () => null,
 }));
+const oauth = {
+  revokeGrantsOf: vi.fn(async (_userId: string, _within: unknown) => {
+    calls.push('revoke grants');
+    return ['grant-claude', 'grant-chatgpt'];
+  }),
+};
+const audit = { record: vi.fn(async (_ctx: unknown, _entry: unknown) => void calls.push('audit')) };
+vi.mock('@/server/oauth', () => ({ getOAuth: () => oauth }));
+vi.mock('@/server/operator', () => ({ getAudit: () => audit }));
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
 const logged: unknown[] = [];
 vi.mock('@credalent/observability', () => ({ log: { error: (...args: unknown[]) => logged.push(args) } }));
@@ -69,7 +78,32 @@ describe('Scenario: A removed hiring owner is not emailed', () => {
   // SAFETY: mutation check: dropped the changeHiringOwner loop from removeMember -> this test failed
   it('only an admin goes on; the jobs he owns lose their hiring owner before he is removed, and no other job changes', async () => {
     expect(await remove(HEAD)).toEqual({ error: null, done: 1, link: null });
-    expect(calls).toEqual(['authorize member.invite', 'owner sae null', `remove ${HEAD}`]);
+    expect(calls).toEqual([
+      'authorize member.invite',
+      'owner sae null',
+      'revoke grants',
+      'audit',
+      'audit',
+      `remove ${HEAD}`,
+    ]);
+  });
+});
+
+describe('Scenario: Removing a member cuts their connections', () => {
+  // SAFETY: mutation check: dropped the revokeGrantsOf loop from removeMember -> this test failed
+  it('revokes every grant of his in the removal transaction, each audited with the reason membership_ended', async () => {
+    expect(await remove(HEAD)).toEqual({ error: null, done: 1, link: null });
+    expect(oauth.revokeGrantsOf).toHaveBeenCalledWith(HEAD, ctx);
+    for (const grantId of ['grant-claude', 'grant-chatgpt'])
+      expect(audit.record).toHaveBeenCalledWith(
+        { tx: ctx.tx, workspaceId: 'w1', actor: { type: 'user', id: 'admin' } },
+        {
+          action: 'connector.grant_revoked',
+          subject: { type: 'member', id: HEAD },
+          note: 'membership_ended',
+          after: { grantId },
+        },
+      );
   });
 });
 

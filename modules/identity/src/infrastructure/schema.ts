@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, index, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const identity = pgSchema('identity');
 
@@ -30,11 +30,11 @@ export const signInMethod = identity.table(
   (t) => [primaryKey({ name: 'sign_in_method_pkey', columns: [t.issuer, t.subject] })],
 );
 
-// One row per authorization an MCP client obtained (AIV-P1-224): the code, then the access token it was exchanged for.
-// Codes and tokens are stored as SHA-256 only. Refresh tokens and revocation (AIV-P1-225) and the list of connected
-// apps (AIV-P1-228) build on this row.
-// shortcut: expired and revoked rows are kept, and the user_id key has no ON DELETE; AIV-P1-225 deletes rows whose
-// code and tokens have all expired, and a person's deletion removes theirs when the identity module gains one.
+// One row per authorization an MCP client obtained (AIV-P1-224): the code, then the access token it was exchanged for
+// (the latest only) and the grant's 30-day end (AIV-P1-225). Codes and tokens are stored as SHA-256 only. A row whose
+// code expired unused, or which ended, is deleted when the next code is issued (issueCode); the list of connected apps
+// (AIV-P1-228) builds on it.
+// shortcut: the user_id key has no ON DELETE; a person's deletion removes their grants when the identity module gains one.
 export const oauthGrant = identity.table(
   'oauth_grant',
   {
@@ -49,6 +49,7 @@ export const oauthGrant = identity.table(
     codeHash: text('code_hash').notNull().unique('oauth_grant_code_hash_unique'),
     codeExpiresAt: timestamp('code_expires_at', { withTimezone: true }).notNull(),
     codeUsedAt: timestamp('code_used_at', { withTimezone: true }),
+    endsAt: timestamp('ends_at', { withTimezone: true }),
     accessTokenHash: text('access_token_hash').unique('oauth_grant_access_token_hash_unique'),
     accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
@@ -62,3 +63,31 @@ export const oauthGrant = identity.table(
     ),
   ],
 );
+
+// Every refresh token a grant was given (AIV-P1-225), as SHA-256: the live one, and the used ones, kept so that a used
+// one presented again is recognised and revokes the grant. Deleted with the grant.
+export const oauthRefreshToken = identity.table(
+  'oauth_refresh_token',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    grantId: uuid('grant_id')
+      .notNull()
+      .references(() => oauthGrant.id, { onDelete: 'cascade' }),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('oauth_refresh_token_grant_id').on(t.grantId),
+    // A grant has one live refresh token at a time.
+    uniqueIndex('oauth_refresh_token_one_live')
+      .on(t.grantId)
+      .where(sql`${t.usedAt} is null`),
+  ],
+);
+
+// A client registered dynamically (RFC 7591, AIV-P1-225): an opaque id and redirects from the hosts' allowlist only.
+// Deleted after 30 days unused (registerClient).
+export const oauthClient = identity.table('oauth_client', {
+  id: text().primaryKey(),
+  redirectUris: text('redirect_uris').array().notNull(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull(),
+});

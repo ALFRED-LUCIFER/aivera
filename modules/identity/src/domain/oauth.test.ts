@@ -4,11 +4,14 @@ import {
   checkClientMetadata,
   HOST_REDIRECTS,
   OAuthError,
+  parseRegistration,
+  parseRevokeRequest,
   parseTokenRequest,
   sha256,
 } from './oauth.ts';
 
-// AIV-P1-224: the authorize and token request rules of Credalent's authorization server.
+// AIV-P1-224 and AIV-P1-225: the authorize, token, revocation and registration request rules of Credalent's
+// authorization server.
 
 const server = {
   issuer: 'https://app.credalent.example',
@@ -94,12 +97,63 @@ describe('parseTokenRequest', () => {
   };
 
   it('accepts an authorization code request', () => {
-    expect(parseTokenRequest(token).code_verifier).toBe(verifier);
+    expect(parseTokenRequest(token)).toMatchObject({ code_verifier: verifier });
+  });
+
+  it('accepts a refresh token request, and refuses one without its token', () => {
+    const refresh = { grant_type: 'refresh_token', refresh_token: 'r', client_id: valid.client_id, scope: 'mcp' };
+    expect(parseTokenRequest(refresh)).toEqual({
+      grant_type: 'refresh_token',
+      refresh_token: 'r',
+      client_id: valid.client_id,
+    });
+    expect(refusal(() => parseTokenRequest({ ...refresh, refresh_token: '' }))).toBe('invalid_request');
   });
 
   it('refuses another grant type, and a verifier outside RFC 7636', () => {
     expect(refusal(() => parseTokenRequest({ ...token, grant_type: 'password' }))).toBe('unsupported_grant_type');
     expect(refusal(() => parseTokenRequest({ ...token, code_verifier: 'short' }))).toBe('invalid_request');
+  });
+});
+
+describe('checkAuthorizeRequest with a registered client', () => {
+  it('accepts the opaque id this server gave a client, and nothing else that is not an https URL', () => {
+    expect(checkAuthorizeRequest({ ...valid, client_id: 'c'.repeat(43) }, server).client_id).toBe('c'.repeat(43));
+    expect(refusal(() => checkAuthorizeRequest({ ...valid, client_id: 'not a client' }, server))).toBe(
+      'invalid_request',
+    );
+  });
+});
+
+describe('parseRevokeRequest', () => {
+  it('takes the token, and refuses a request without one', () => {
+    expect(parseRevokeRequest({ token: 't', token_type_hint: 'refresh_token' })).toBe('t');
+    expect(refusal(() => parseRevokeRequest({}))).toBe('invalid_request');
+  });
+});
+
+describe('Scenario Outline: Dynamic registration accepts only allowlisted redirects', () => {
+  it.each([
+    ['https://claude.ai/api/mcp/auth_callback', 'accepted'],
+    ['https://chatgpt.com/connector_platform_oauth_redirect', 'accepted'],
+    // SAFETY: mutation check: dropped the allowlist check in parseRegistration -> this case failed
+    ['https://evil.credalent.example/cb', 'invalid_redirect_uri'],
+    ['__proto__', 'invalid_redirect_uri'],
+  ])('registering redirect_uris [%s] is %s', (uri, result) => {
+    expect(refusal(() => parseRegistration({ redirect_uris: [uri], client_name: 'Claude' }, server))).toBe(result);
+  });
+
+  it('refuses a listed redirect beside an unlisted one, and metadata asking for a client secret', () => {
+    const both = ['https://claude.ai/api/mcp/auth_callback', 'https://evil.credalent.example/cb'];
+    expect(refusal(() => parseRegistration({ redirect_uris: both }, server))).toBe('invalid_redirect_uri');
+    expect(
+      refusal(() =>
+        parseRegistration(
+          { redirect_uris: [valid.redirect_uri], token_endpoint_auth_method: 'client_secret_basic' },
+          server,
+        ),
+      ),
+    ).toBe('invalid_client_metadata');
   });
 });
 
