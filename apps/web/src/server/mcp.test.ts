@@ -44,6 +44,9 @@ vi.mock('./oauth', () => ({
   }),
 }));
 vi.mock('./workspace', () => ({ getWorkspaces: () => h.workspaces }));
+// The read tools' modules (AIV-P1-229), which the route registers; their own tests are in features/mcp.
+vi.mock('./jobs', () => ({}));
+vi.mock('./assessment', () => ({}));
 vi.mock('./auth', () => ({
   getIdentity: () => ({ getUser: async (id: string) => ({ id, displayName: h.members[id]?.name ?? null }) }),
 }));
@@ -191,13 +194,19 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
     const { tools } = (
       (await response.json()) as { result: { tools: { name: string; description: string; annotations: object }[] } }
     ).result;
-    expect(tools).toEqual([
+    expect(tools.map((tool) => tool.name)).toEqual([
+      'whoami',
+      'list_workspaces',
+      'switch_workspace',
+      'list_jobs',
+      'get_job',
+    ]);
+    expect(tools[0]).toEqual(
       expect.objectContaining({
-        name: 'whoami',
         description: expect.stringContaining('your role'),
         annotations: { readOnlyHint: true, openWorldHint: false },
       }),
-    ]);
+    );
   });
 });
 
