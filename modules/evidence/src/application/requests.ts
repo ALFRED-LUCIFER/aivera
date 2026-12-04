@@ -1,6 +1,6 @@
 import { recordFallback } from '@credalent/ai';
 import type { Tx } from '@credalent/db';
-import type { Action, WorkspaceContext } from '@credalent/workspaces';
+import type { Action, InWorkspace, WorkspaceContext } from '@credalent/workspaces';
 import type { NewEntry } from '@credalent/audit';
 import { EvidenceError } from '../domain/evidence.ts';
 import {
@@ -189,9 +189,10 @@ export type RequestPorts = {
   profileStoreFor(tx: Tx): Pick<ProfileExpansionStore, 'listForCandidate'>;
   /**
    * The `evidence.draftRequest` call through `@credalent/ai`, with the candidate's identifiers redacted; absent when the
-   * app has no AI, and the template is used. Throws on anything but a checked answer.
+   * app has no AI, and the template is used. Reads the identifiers in `ctx.tx`, then returns the call, which uses no
+   * transaction (AIV-P1-169). The call throws on anything but a checked answer.
    */
-  draftAsks?: (ctx: WorkspaceContext, candidateId: string, sources: DraftSource[]) => Promise<DraftedAsks>;
+  draftAsks?: (ctx: WorkspaceContext, candidateId: string) => Promise<(sources: DraftSource[]) => Promise<DraftedAsks>>;
   /** Ids and the error's name only (AGENTS.md 1.2). */
   logDraftFailed(requestId: string, errorType: string): void;
 };
@@ -445,30 +446,37 @@ export function requestUseCases(ports: RequestPorts) {
      * and, for each, the mapping's "What would change this" for its competency (AIV-P1-027). Nothing else about the
      * candidate reaches the model. `drafted` is null, and the caller shows its template, when a message is already saved
      * on the draft or the model is unavailable, refuses or answers off the contract. Nothing is saved or sent.
-     * Throws `EvidenceError('request_status')` unless a draft.
+     * Throws `EvidenceError('request_status')` unless a draft. The draft and what the model reads are read, and the
+     * member authorised, in one `inWorkspace` step; the model is asked after it, with no transaction open (AIV-P1-169).
      */
-    async draftRequestMessage(ctx: WorkspaceContext, requestId: string): Promise<RequestDraft> {
-      await authorize(ctx, 'candidate.create');
-      const request = await loadDraft(ctx, requestId);
-      // A request asking only for the listed profile has no claim to phrase: its template asks for the repository.
-      if (request.message !== null || !draftAsks || request.items.length === 0) return { request, drafted: null };
-      const mapping = await mappingStoreFor(ctx.tx).newest(ctx.workspaceId, request.candidateId, request.jobId);
-      // One source per claim sentence (AIV-P1-172): a claim on two competencies is asked once.
-      const sources = claimGroups(request.items).map((group) => {
-        const shows = group.competencyIds.flatMap(
-          (id) => mapping?.changes.find((c) => c.competencyId === id && c.text)?.text ?? [],
-        );
-        return {
-          itemId: group.itemId,
-          text: [group.claim, ...shows.map((text) => `Evidence that would show it: ${text}`)].join('\n'),
-        };
+    async draftRequestMessage(inWorkspace: InWorkspace, requestId: string): Promise<RequestDraft> {
+      const { request, sources, ask } = await inWorkspace(async (ctx) => {
+        await authorize(ctx, 'candidate.create');
+        const found = await loadDraft(ctx, requestId);
+        // A request asking only for the listed profile has no claim to phrase: its template asks for the repository.
+        if (found.message !== null || !draftAsks || found.items.length === 0)
+          return { request: found, sources: [], ask: null };
+        const mapping = await mappingStoreFor(ctx.tx).newest(ctx.workspaceId, found.candidateId, found.jobId);
+        // One source per claim sentence (AIV-P1-172): a claim on two competencies is asked once.
+        const read = claimGroups(found.items).map((group) => {
+          const shows = group.competencyIds.flatMap(
+            (id) => mapping?.changes.find((c) => c.competencyId === id && c.text)?.text ?? [],
+          );
+          return {
+            itemId: group.itemId,
+            text: [group.claim, ...shows.map((text) => `Evidence that would show it: ${text}`)].join('\n'),
+          };
+        });
+        return { request: found, sources: read, ask: await draftAsks(ctx, found.candidateId) };
       });
+      if (!ask) return { request, drafted: null };
       try {
-        return { request, drafted: await draftAsks(ctx, request.candidateId, sources) };
+        // SAFETY: no transaction is open here: a slow model holds no pooled connection (AIV-P1-169).
+        return { request, drafted: await ask(sources) };
       } catch (error) {
         logDraftFailed(requestId, error instanceof Error ? error.name : 'unknown');
         // The template stands in for the drafted message (AIV-P1-125).
-        await recordFallback('evidence.draftRequest', ctx.workspaceId, request.jobId);
+        await recordFallback('evidence.draftRequest', request.workspaceId, request.jobId);
         return { request, drafted: null };
       }
     },

@@ -83,7 +83,7 @@ describe('suggestQuestions', () => {
   it('returns the questions with their competency name and source label', async () => {
     fake.suggest.mockResolvedValue(suggested);
     const result = await suggestQuestions(ids);
-    expect(fake.suggest).toHaveBeenCalledWith(ctx, DANIEL, JOB);
+    expect(fake.suggest).toHaveBeenCalledWith(expect.any(Function), DANIEL, JOB);
     expect(result).toMatchObject({
       status: 'suggested',
       stale: false,
@@ -106,7 +106,12 @@ describe('suggestQuestions', () => {
 
   // SAFETY: mutation check: returned { status: 'failed' } for a ForbiddenError instead of rethrowing -> this test failed
   it('an interviewer without a grant on the job gets the 403 page', async () => {
-    fake.suggest.mockRejectedValue(new ForbiddenError());
+    // The module refuses inside its read step, in the workspace transaction (AIV-P1-169).
+    fake.suggest.mockImplementation(async (step: (work: () => Promise<never>) => Promise<never>) =>
+      step(async () => {
+        throw new ForbiddenError();
+      }),
+    );
     await expect(suggestQuestions(ids)).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;403');
   });
 

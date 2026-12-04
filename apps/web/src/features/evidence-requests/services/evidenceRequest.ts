@@ -9,7 +9,7 @@ import {
   type RequestSend,
 } from '@credalent/evidence';
 import type { Sender } from '@credalent/notifications';
-import type { WorkspaceContext } from '@credalent/workspaces';
+import type { InWorkspace, WorkspaceContext } from '@credalent/workspaces';
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { log } from '@credalent/observability';
 import { ForbiddenError } from '@credalent/workspaces';
@@ -35,6 +35,13 @@ import {
   type SendOutcome,
 } from '../domain/request.ts';
 
+/** One short workspace transaction of a use case that asks a model between them (AIV-P1-169); no workspace: 403. */
+const step: InWorkspace = async (work) => {
+  const result = await inActiveWorkspace(work);
+  if (!result) forbidden();
+  return result.value;
+};
+
 const failed = (area: string, error: unknown) =>
   // The name only: an error's detail could repeat a claim or the message (AGENTS.md 1.2).
   log.warn({ area: 'evidence-requests', 'error.type': error instanceof Error ? error.name : 'unknown' }, area);
@@ -46,10 +53,8 @@ const failed = (area: string, error: unknown) =>
  * recruiters; anyone else gets the 403 page) and audits a new draft. Nothing is sent or queued: sending is a person's
  * confirm (AIV-P1-039).
  */
-// The draft commits (with its audit entry last) before the model is asked, in a transaction of its own, so a slow model
-// never holds the new row's unique-index entry or delays the audit write.
-// shortcut: the model call (up to 30 s, twice on a rejected answer) still holds a connection for its transaction, as
-// the suggested questions' does; move it to a worker if pilot recruiters wait on it or it starves the pool.
+// The draft commits (with its audit entry last) before the model is asked, in a transaction of its own; the draft is
+// then read in another, and the model asked with none open, so a slow model holds no pooled connection (AIV-P1-169).
 export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> {
   const parsed = openInput.safeParse(input);
   if (!parsed.success) notFound();
@@ -68,17 +73,13 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
       return sentChannel === 'link' && REISSUABLE.includes(status)
         ? { status: 'linkSent', requestId }
         : { status: 'alreadySent' };
-    const result = await inActiveWorkspace(async (ctx): Promise<OpenOutcome> => {
-      const { request, drafted } = await evidence.draftRequestMessage(ctx, requestId);
-      const claims = claimGroups(request.items).map((group) => group.claim);
-      const listedProfile = request.listedProfile !== null;
-      return {
-        status: 'ready',
-        draft: { requestId: request.id, saved: request.message, claims, drafted, listedProfile },
-      };
-    });
-    if (!result) forbidden();
-    return result.value;
+    const { request, drafted } = await evidence.draftRequestMessage(step, requestId);
+    const claims = claimGroups(request.items).map((group) => group.claim);
+    const listedProfile = request.listedProfile !== null;
+    return {
+      status: 'ready',
+      draft: { requestId: request.id, saved: request.message, claims, drafted, listedProfile },
+    };
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof ForbiddenError) forbidden();

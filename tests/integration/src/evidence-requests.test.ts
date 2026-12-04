@@ -350,7 +350,7 @@ describe('Feature: Drafted evidence request shown as a preview (AIV-P1-038)', ()
   });
 
   it("Scenario: Only her own claims: the model is sent only the request's items, redacted, and each phrase cites its item", async () => {
-    const draft = await as(w1, (ctx) => drafting(model).draftRequestMessage(ctx, id));
+    const draft = await drafting(model).draftRequestMessage((work) => as(w1, work), id);
     expect(draft.drafted).toEqual({
       phrases: ['the onboarding time cut', 'the Arabic intent model you described'],
       examples: ['a dashboard export', 'a short write-up'],
@@ -368,7 +368,7 @@ describe('Feature: Drafted evidence request shown as a preview (AIV-P1-038)', ()
 
   it('Scenario: Model unavailable: the template stands in, still a draft', async () => {
     const down = { generateStructured: async () => Promise.reject(new AiUnavailable('evidence.draftRequest', 'down')) };
-    const draft = await as(w1, (ctx) => drafting(down).draftRequestMessage(ctx, id));
+    const draft = await drafting(down).draftRequestMessage((work) => as(w1, work), id);
     expect(draft.drafted).toBeNull();
     expect(draft.request.items.map((i) => i.claim)).toEqual([
       'cut onboarding time by 30%',
@@ -379,7 +379,7 @@ describe('Feature: Drafted evidence request shown as a preview (AIV-P1-038)', ()
       provider: fakeProvider({ completion: JSON.stringify({ ...answer, asks: [answer.asks[1], answer.asks[0]] }) }),
       budget: memoryTokenBudget(),
     });
-    expect((await as(w1, (ctx) => drafting(wrong).draftRequestMessage(ctx, id))).drafted).toBeNull();
+    expect((await drafting(wrong).draftRequestMessage((work) => as(w1, work), id)).drafted).toBeNull();
   });
 
   it("A person's edit is saved on the draft and audited without its text; the saved message is not redrafted", async () => {
@@ -392,7 +392,7 @@ describe('Feature: Drafted evidence request shown as a preview (AIV-P1-038)', ()
       ['evidence_request.edited', { status: 'draft' }],
     ]);
     const calls = sent.length;
-    expect((await as(w1, (ctx) => drafting(model).draftRequestMessage(ctx, id))).drafted).toBeNull();
+    expect((await drafting(model).draftRequestMessage((work) => as(w1, work), id)).drafted).toBeNull();
     expect(sent).toHaveLength(calls);
     const events = await withWorkspace(app, w1, (tx) =>
       tx.execute(sql`select 1 from evidence.outbox where payload->>'requestId' = ${id}`),
@@ -406,9 +406,68 @@ describe('Feature: Drafted evidence request shown as a preview (AIV-P1-038)', ()
     await expect(as(w1, (ctx) => evidence.saveRequestMessage(ctx, id, 'Later.'))).rejects.toThrow(
       'This request cannot move to that status',
     );
-    await expect(as(w1, (ctx) => drafting(model).draftRequestMessage(ctx, id))).rejects.toThrow(
+    await expect(drafting(model).draftRequestMessage((work) => as(w1, work), id)).rejects.toThrow(
       'This request cannot move to that status',
     );
+  });
+});
+
+// AIV-P1-169: four drafts waiting on a model that has not answered, over a pool of two connections.
+const POOLED = [
+  '0190d4a2-0000-7000-8000-00000000c014',
+  '0190d4a2-0000-7000-8000-00000000c015',
+  '0190d4a2-0000-7000-8000-00000000c016',
+  '0190d4a2-0000-7000-8000-00000000c017',
+];
+
+/** `promise`, or 'timeout' after `ms`. */
+const within = <T>(promise: Promise<T>, ms: number) =>
+  Promise.race([promise, new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), ms))]);
+
+describe('Feature: The model call for a draft runs outside a database transaction (AIV-P1-169)', () => {
+  // SAFETY: mutation check: ran `ask(sources)` inside the inWorkspace step of draftRequestMessage -> this test failed (2 of 4 asks arrived)
+  it('Scenario: Concurrent drafts do not exhaust the pool: no connection is held while the model is pending', async () => {
+    const ids = [];
+    for (const [i, candidateId] of POOLED.entries()) ids.push(await draftFor(candidateId, `shipped pipeline ${i}`));
+    const pool = createDb(urlFor('aivera_app'), { max: 2 });
+    const poolAudit = createAudit(pool);
+    const poolWorkspaces = createWorkspaces(pool, poolAudit);
+    const release = Promise.withResolvers<void>();
+    let arrived = 0;
+    const allArrived = Promise.withResolvers<void>();
+    const blocked = createEvidence(poolWorkspaces, poolAudit, () => NOW, undefined, {
+      readPerson: async () => null,
+      ai: {
+        generateStructured: (async () => {
+          if (++arrived === POOLED.length) allArrived.resolve();
+          await release.promise;
+          return {
+            asks: [{ phrase: 'the pipeline you shipped', citations: [] }],
+            examples: ['a run log', 'a diagram'],
+          };
+        }) as AiClient['generateStructured'],
+      },
+    });
+    try {
+      const drafts = ids.map((id) =>
+        blocked.draftRequestMessage((work) => poolWorkspaces.withWorkspace({ userId: ALEX }, w1, work), id),
+      );
+      // Every ask reached the model: none is queued behind a connection another holds.
+      expect(await within(allArrived.promise, 5000)).not.toBe('timeout');
+      // Another member's page still gets a connection at once.
+      expect(await within(pool.execute(sql`select 1 as ok`), 2000)).not.toBe('timeout');
+      const [idle] = await admin.execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity where usename = 'aivera_app' and state like 'idle in transaction%'`,
+      );
+      expect(idle?.n).toBe(0);
+      release.resolve();
+      expect((await Promise.all(drafts)).map((d) => d.drafted?.phrases)).toEqual(
+        POOLED.map(() => ['the pipeline you shipped']),
+      );
+    } finally {
+      release.resolve();
+      await pool.$client.end();
+    }
   });
 });
 

@@ -1,6 +1,6 @@
 // The only public surface of @credalent/evidence (ADR-002).
 import type { EventDefinition } from '@credalent/db/outbox';
-import type { WorkspaceContext } from '@credalent/workspaces';
+import type { InWorkspace, WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
 import type { CvParseView, CvStatusView, RequestCvParseInput } from '../application/cvParse.ts';
 import type { ListedProfileClaim } from '../application/profileExpansion.ts';
@@ -509,9 +509,10 @@ export interface EvidenceContract {
    * claim, and what would show it from "What would change this"), redacted: never the candidate's name, another
    * candidate or competency. `drafted` is null, for the caller's template, when a message is saved on the draft or the
    * model is unavailable or answers off the contract. Nothing is saved or sent. Admins and recruiters. Throws
-   * `EvidenceError('request_status')` unless a draft.
+   * `EvidenceError('request_status')` unless a draft. Reads and authorises in one `inWorkspace` transaction, then asks
+   * the model with none open (AIV-P1-169).
    */
-  draftRequestMessage(ctx: WorkspaceContext, requestId: string): Promise<RequestDraft>;
+  draftRequestMessage(inWorkspace: InWorkspace, requestId: string): Promise<RequestDraft>;
   /**
    * A person's edit of a draft's message, saved on the draft (AIV-P1-038); nothing is sent. Audited
    * (`evidence_request.edited`, never the text). Admins and recruiters. Throws `EvidenceError('request_status')` unless

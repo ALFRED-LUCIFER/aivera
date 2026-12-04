@@ -69,6 +69,11 @@ export type { ChangeRoleInput, CreateWorkspaceInput } from '../application/works
 
 /** `{ userId, workspaceId, role, tx }`. Module repositories take this scoped `tx`, never the pool (AIV-P0-010). */
 export type WorkspaceContext = Context<Tx>;
+/**
+ * Runs `work` in a short workspace-scoped transaction of its own, as the request's member (AIV-P1-169): a use case that
+ * calls a model reads in one, asks with none open, and writes in another, so no pooled connection waits on the model.
+ */
+export type InWorkspace = <T>(work: (ctx: WorkspaceContext) => Promise<T>) => Promise<T>;
 
 /**
  * The candidate site's way into a workspace (AIV-P3-008): an application from the apply form comes from no member, so it

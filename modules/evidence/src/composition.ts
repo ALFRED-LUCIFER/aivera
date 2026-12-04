@@ -309,16 +309,20 @@ export function createEvidence(
       profileStoreFor: profileExpansionStore,
       followUpSettings: async (ctx) => followUpPolicy(await workspaces.getSettings(ctx)),
       ...(drafting && {
-        draftAsks: async (ctx, candidateId, items) => {
+        draftAsks: async (ctx, candidateId) => {
           const { identifiers } = await candidateOf(drafting.readPerson, ctx.tx, ctx.workspaceId, candidateId);
-          const answer = await drafting.ai.generateStructured({
-            // Every item is a claim in the candidate's own account, so each is redacted as strictly as a CV is.
-            ...draftRequestRequest(items.map((i) => ({ id: i.itemId, kind: 'cv' as const, text: i.text }))),
-            workspaceId: ctx.workspaceId,
-            identifiers,
-          });
-          // In the items' order: the schema rejects an answer whose ask i cites anything but item i.
-          return { phrases: answer.asks.map((a) => a.phrase), examples: answer.examples };
+          const { workspaceId } = ctx;
+          // Called after the read's transaction ends: it uses no `ctx`, so it holds no connection (AIV-P1-169).
+          return async (items) => {
+            const answer = await drafting.ai.generateStructured({
+              // Every item is a claim in the candidate's own account, so each is redacted as strictly as a CV is.
+              ...draftRequestRequest(items.map((i) => ({ id: i.itemId, kind: 'cv' as const, text: i.text }))),
+              workspaceId,
+              identifiers,
+            });
+            // In the items' order: the schema rejects an answer whose ask i cites anything but item i.
+            return { phrases: answer.asks.map((a) => a.phrase), examples: answer.examples };
+          };
         },
       }),
       logDraftFailed: (requestId, errorType) =>

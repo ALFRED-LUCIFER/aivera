@@ -423,8 +423,10 @@ describe('Scenario: Questions are kept for the snapshot they were made from (AIV
   });
 
   const suggest = (workspaceId = w1) =>
-    poolWorkspaces.withWorkspace({ userId: ALEX }, workspaceId, (ctx) =>
-      questions.suggestInterviewQuestions(ctx, DANIEL, JOB),
+    questions.suggestInterviewQuestions(
+      (work) => poolWorkspaces.withWorkspace({ userId: ALEX }, workspaceId, work),
+      DANIEL,
+      JOB,
     );
   const stored = () =>
     poolWorkspaces.withWorkspace({ userId: ALEX }, w1, (ctx) => questions.getSuggestedQuestions(ctx, DANIEL, JOB));
