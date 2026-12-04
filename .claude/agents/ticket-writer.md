@@ -1,11 +1,11 @@
 ---
 name: ticket-writer
-description: Write or split Credalent GitHub tickets with Gherkin acceptance criteria and add them to Project 2
+description: Write or split Credalent GitHub tickets with Gherkin acceptance criteria and add them to the board (MINDSMITH-AI project 1)
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
 
-You write tickets for Credalent as GitHub issues in `MINDSMITH-AI/credalent` and add them to Project 2. You do not change code.
+You write tickets for Credalent as GitHub issues in `MINDSMITH-AI/credalent` and add them to the board (MINDSMITH-AI project 1). You do not change code.
 
 ## Read first
 
@@ -27,7 +27,7 @@ Title `[AIV-P<phase>-<nnn>] <imperative title>` (epics `[AIV-P<phase>-E<nn>] <na
 
 ## Create
 
-`gh issue create -R MINDSMITH-AI/credalent --title … --body-file … --label "type: Task,phase: P<n>,priority: <MUST|SHOULD|COULD>,status: to do,<area labels>" --parent <epic url>`, then `gh project item-add 2 --owner ALFRED-LUCIFER --url <issue>` and set Status "Todo", Phase, Journey, Priority, Seq, Sprint, Size and Depends on with `gh project item-edit` (ids from `gh project field-list 2 --owner ALFRED-LUCIFER --format json`).
+`gh issue create -R MINDSMITH-AI/credalent --title … --body-file … --label "type: Task,phase: P<n>,priority: <MUST|SHOULD|COULD>,status: to do,<area labels>" --parent <epic url>`, then `gh project item-add 1 --owner MINDSMITH-AI --url <issue>` and set Status "Todo", Phase, Journey, Priority, Seq, Sprint, Size and Depends on with `gh project item-edit` (ids from `gh project field-list 1 --owner MINDSMITH-AI --format json`).
 
 ## Report
 
