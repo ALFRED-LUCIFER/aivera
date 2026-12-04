@@ -176,7 +176,7 @@ export function ClientLinksList({ view, links }: { view: ShareView; links: Clien
 
 /**
  * "Client said: Interview" with the client's feedback (AIV-P2-015), from the newest link the client answered. It informs:
- * the hiring owner's recorded decision is what moves a stage (AGENTS.md 1.5).
+ * the recorded decision is what moves a stage (AGENTS.md 1.5).
  */
 export function ClientSaid({ links, candidateId }: { links: ClientLinks; candidateId: string }) {
   const t = useTranslations('decisionPack.share');

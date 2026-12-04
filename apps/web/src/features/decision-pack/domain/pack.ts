@@ -54,7 +54,7 @@ export type PackPage = {
     /** Who added the member and when; null on members added before this was stored, or once that account is gone. */
     added: { by: string; at: Date } | null;
     summary: CardSummary;
-    /** The hiring owner's recorded decision (AIV-P2-012), or null while none is recorded. */
+    /** The recorded decision (AIV-P2-012), or null while none is recorded. */
     decision: DecisionValue | null;
     /** What the recruiter knows about the member and Credalent has not checked (AIV-P1-174), or null when none. */
     facts: MemberFacts | null;
@@ -65,13 +65,8 @@ export type PackPage = {
   mayPrepare: boolean;
   /** The job's other applicants: they stay in the ranking and can be added to a later pack. */
   others: number;
-  /** Whether the reader is the member named as the job's hiring owner, who alone records the decisions (AIV-P2-012). */
+  /** Whether the reader may record the decisions and the hire: a recruiter or an admin (AIV-P1-217). */
   mayDecide: boolean;
-  /**
-   * An admin on a job with no hiring owner, who may name themselves and then decide (owner decision (b), AIV-P1-165):
-   * a solo recruiter records decisions without a second account. Never offered over a hiring owner already named.
-   */
-  mayNameSelf: boolean;
   /** Who recorded the decisions and when; null while undecided. `by` is null once that account is gone. */
   decided: { by: string | null; at: Date } | null;
   /** The hires recorded on the pack's members (AIV-P2-032): who recorded each and when. */
@@ -176,7 +171,7 @@ export type DecisionPackView =
 export type PackLink = { id: string; name: string; members: number };
 
 /**
- * The hiring owner's confirmed decisions (AIV-P2-012): one per member, and one reason, written to each decision's audit
+ * The recruiter's confirmed decisions (AIV-P2-012): one per member, and one reason, written to each decision's audit
  * entry. The server action validates it with this schema; the decisions module checks it again.
  */
 export const recordDecisionsSchema = z.strictObject({
@@ -212,28 +207,6 @@ export type HireView = {
   reasonError: boolean;
   error: 'recorded' | 'failed' | null;
   /** Rejects when nothing was recorded; false, and nothing sent, when the reason is empty. */
-  onConfirm: () => Promise<boolean>;
-};
-
-/** An admin naming themselves the job's hiring owner, with the reason audited (AIV-P1-165, owner decision (b)). */
-export const nameSelfSchema = z.strictObject({ jobId: z.uuid(), reason: z.string().trim().min(1).max(NOTE_MAX) });
-
-export type NameSelfResult = { ok: true } | { ok: false; error: 'invalid' | 'taken' | 'failed' };
-
-/** What "Record decisions yourself" shows and does; its controller hook builds it. */
-export type NameSelfView = {
-  /** True while the preview is open. */
-  previewing: boolean;
-  onOpen: () => void;
-  onCancel: () => void;
-  reason: string;
-  onReasonChange: (reason: string) => void;
-  /** Leaving the field: an emptied reason then says "Give a reason" (AIV-P1-172). */
-  onReasonBlur: () => void;
-  /** "Give a reason", shown only once the person confirmed with it empty or emptied it (AIV-P1-172). */
-  reasonError: boolean;
-  error: 'taken' | 'failed' | null;
-  /** Rejects when nothing was saved, so the card shows "Nothing was changed"; false when the reason is empty. */
   onConfirm: () => Promise<boolean>;
 };
 

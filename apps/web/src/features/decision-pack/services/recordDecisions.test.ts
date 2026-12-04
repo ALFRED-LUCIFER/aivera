@@ -3,7 +3,7 @@ import { ForbiddenError } from '@credalent/workspaces';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordDecisions } from './recordDecisions.ts';
 
-// AIV-P2-012: the action the hiring owner records a pack's decisions with. Decisions is replaced; its checks are proven
+// AIV-P2-012: the action a recruiter records a pack's decisions with (AIV-P1-217). Decisions is replaced; its checks are proven
 // against PostgreSQL in tests/integration/src/decisions.test.ts and record-decisions.test.ts. Synthetic ids only.
 const id = (n: number) => `0190d4a2-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const PACK = id(2);
@@ -57,7 +57,7 @@ describe('recordDecisions', () => {
     );
   });
 
-  it('Scenario: Only the authorised hiring owner: the module refuses anyone else, and the request gets the 403 page', async () => {
+  it('Scenario: The server refuses anyone else: the module refuses anyone else, and the request gets the 403 page', async () => {
     decisions.recordDecisions.mockRejectedValue(new ForbiddenError());
     await expect(recordDecisions(input())).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;403');
   });

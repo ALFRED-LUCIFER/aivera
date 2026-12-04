@@ -16,7 +16,6 @@ import type {
   DecisionPackView,
   FactsView,
   HireView,
-  NameSelfView,
   NoteView,
   PackPage,
   RecordView,
@@ -72,13 +71,12 @@ import { TopSummary } from './TopSummary.tsx';
 //   several where the artboard draws one sentence: leaving a gap off hid the heaviest one (owner decision on #676, 30 Nov).
 
 /**
- * `record`: the hiring owner's choices and "Record decisions" (AIV-P2-012); without it the choices are read-only.
+ * `record`: the recruiter's choices and "Record decisions" (AIV-P2-012); without it the choices are read-only.
  * `note` and `facts`: the recruiter's forms (AIV-P1-174), shown only when the pack says the reader may write them.
  */
 export function DecisionPack({
   view,
   record,
-  nameSelf,
   note,
   facts,
   share,
@@ -86,9 +84,8 @@ export function DecisionPack({
 }: {
   view: DecisionPackView;
   record?: RecordView;
-  /** "Record hire" for the hiring owner once the pack is decided (AIV-P2-032); without it the hires are read-only. */
+  /** "Record hire" for a recruiter or an admin once the pack is decided (AIV-P2-032); without it the hires are read-only. */
   hire?: HireView;
-  nameSelf?: NameSelfView;
   note?: NoteView;
   facts?: FactsView;
   /** "Share with client" and the client links (AIV-P2-013), for a reader who may share. */
@@ -110,16 +107,13 @@ export function DecisionPack({
         <Button onClick={view.onRetry}>{t('ranking.retry')}</Button>
       </div>
     );
-  return (
-    <Pack pack={view.pack} record={record} hire={hire} nameSelf={nameSelf} note={note} facts={facts} share={share} />
-  );
+  return <Pack pack={view.pack} record={record} hire={hire} note={note} facts={facts} share={share} />;
 }
 
 function Pack({
   pack,
   record,
   hire,
-  nameSelf,
   note,
   facts,
   share,
@@ -127,14 +121,13 @@ function Pack({
   pack: PackPage;
   record: RecordView | undefined;
   hire: HireView | undefined;
-  nameSelf: NameSelfView | undefined;
   note: NoteView | undefined;
   facts: FactsView | undefined;
   share: { view: ShareView; links: ClientLinks } | undefined;
 }) {
   const t = useTranslations();
   const names = new Map(pack.members.map((m) => [m.candidateId, m.name ?? t('ranking.unnamed')] as const));
-  // Read-only once recorded, before the page is read again too, and for anyone but the job's hiring owner.
+  // Read-only once recorded, before the page is read again too, and for anyone but a recruiter or an admin.
   const readOnly = pack.decided !== null || !pack.mayDecide || Boolean(record?.recordedAt);
   // jobPageHref builds the path from the job id, which typed routes cannot check.
   const ranking = (label: string, variant: 'primary' | 'secondary') => (
@@ -228,7 +221,7 @@ function Pack({
           ))}
         </>
       )}
-      {pack.members.length > 0 && <RecordSection pack={pack} record={record} nameSelf={nameSelf} names={names} />}
+      {pack.members.length > 0 && <RecordSection pack={pack} record={record} names={names} />}
       {pack.decided && <HireSection pack={pack} hire={hire} names={names} />}
       <p className="flex flex-wrap items-center gap-2 text-meta text-text-2">
         <ValueBasis basis="observed" label={t('ranking.observed')} />

@@ -99,7 +99,7 @@ export const COHORTS: CastCohort[] = [
 /**
  * Four decision packs already decided, so time to decision reads "6 days from 4 decisions" (4, 6, 6 and 8 days from
  * ready to decided, median 6), and nine members, 7 advanced and 2 declined, none on hold, so shortlist acceptance reads
- * "7 of 9". Decided by each job's hiring owner. The "Round 2 shortlist" of PACK stays undecided: "1 decision pack is
+ * "7 of 9". Recorded by the recruiter (AIV-P1-217). The "Round 2 shortlist" of PACK stays undecided: "1 decision pack is
  * waiting". Members have no demo interview: the worker's stage job moves a decided member's application, and the seed's
  * interview-stage repair would move an interviewed one back.
  */

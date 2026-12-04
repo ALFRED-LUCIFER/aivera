@@ -306,14 +306,7 @@ test('The whole pilot path, in light and dark with axe clean, and nothing is sen
   await expect(page.getByRole('heading', { level: 2, name: packTitle })).toBeVisible();
   await expectAccessibleInBothThemes(page);
 
-  // Record the decision: she names herself the job's hiring owner, then decides each member, each step after a preview.
-  const naming = page.getByRole('region', { name: t('decisionPack.record.nameSelf.title') });
-  await press(page.getByRole('button', { name: t('decisionPack.record.nameSelf.open') }), () =>
-    expect(naming).toBeVisible({ timeout: 1000 }),
-  );
-  await naming.getByRole('textbox', { name: /^Reason/ }).fill('Solo recruiter: I decide this hire');
-  await expectAccessibleInBothThemes(page);
-  await naming.getByRole('button', { name: t('decisionPack.record.nameSelf.confirm') }).click();
+  // Record the decision: she decides each member directly, after a preview (AIV-P1-217).
   // Every member gets a decision: Daniel advances, Priya is held. The radios sit visually hidden under their labels.
   for (const [name, option] of [
     [ASSESSED[0], 'advance'],

@@ -79,7 +79,6 @@ const page = (members: PackPage['members'], client: string | null = null): PackP
   hires: [],
   others: 4,
   mayDecide: false,
-  mayNameSelf: false,
   decided: null,
   note: null,
   mayPrepare: false,
@@ -299,7 +298,7 @@ describe('DecisionPack', () => {
     show(page([]));
     expect(
       screen.getByText(
-        'A decision pack holds the candidates you put forward, with their scores and sources, for the hiring owner to decide on. This pack has no candidates yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.',
+        'A decision pack holds the candidates you put forward, with their scores and sources, to decide on and share with the hiring owner. This pack has no candidates yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.',
       ),
     ).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Go to ranking' }).getAttribute('href')).toBe(
