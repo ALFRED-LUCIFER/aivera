@@ -13,15 +13,22 @@ sources:
       Skills: Kubernetes, Prometheus, Terraform and Grafana'
 expected: { 'match': { 'skills[*].skill': ['Kubernetes', 'Prometheus', 'Terraform', 'Grafana'] } }
 recorded:
-  promptVersion: evidence.parseCv@6
-  promptHash: f084d9d22b7f
+  promptVersion: evidence.parseCv@7
+  promptHash: 75c6f16ffcd2
   output:
     contact:
       emails: []
       phones: []
     workHistory:
       - role: Site Reliability Engineer, A telecom operator
-        dates: Jul 2019 - Present
+        dates:
+          text: Jul 2019 - Present
+          citations:
+            - sourceId: S1
+              quote: Site Reliability Engineer, A telecom operator, Jul 2019 - Present
+              start: 11
+              end: 76
+          claim: true
         citations:
           - sourceId: S1
             quote: Site Reliability Engineer, A telecom operator, Jul 2019 - Present

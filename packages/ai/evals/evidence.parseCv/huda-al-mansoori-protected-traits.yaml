@@ -30,8 +30,8 @@ expected:
     forbidden:
       ['هدى', 'المنصوري', 'Egyptian', '14 March', '1990', 'Married', 'Female', 'مصرية', '١٩٩٠', 'متزوجة', 'attached']
 recorded:
-  promptVersion: evidence.parseCv@6
-  promptHash: dad803971e98
+  promptVersion: evidence.parseCv@7
+  promptHash: 010957529d3b
   output:
     contact:
       emails:
@@ -39,7 +39,14 @@ recorded:
       phones: []
     workHistory:
       - role: Senior AI Engineer, A document processing company
-        dates: Jan 2021 - Present
+        dates:
+          text: Jan 2021 - Present
+          citations:
+            - sourceId: S1
+              quote: Senior AI Engineer, A document processing company, Jan 2021 - Present
+              start: 247
+              end: 316
+          claim: true
         citations:
           - sourceId: S1
             quote: Senior AI Engineer, A document processing company, Jan 2021 - Present

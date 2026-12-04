@@ -61,13 +61,13 @@ expected:
   match:
     contact.emails: [imran@example.com]
     contact.phones: [+44 7700 900123]
-    workHistory[*].dates: [2021 – Present, 2018 – 2021]
+    workHistory[*].dates.text: [2021 – Present, 2018 – 2021]
     skills[*].skill: [Playwright, Selenium, REST Assured, JMeter, Jira, GitHub Actions]
     statements[*].text:
       ['Built the Playwright end-to-end suite for the shipment tracking portal, 420 tests run on every pull request']
 recorded:
-  promptVersion: evidence.parseCv@6
-  promptHash: c468be74ed16
+  promptVersion: evidence.parseCv@7
+  promptHash: 11dad414c0b0
   output:
     contact:
       emails:
@@ -75,8 +75,18 @@ recorded:
       phones:
         - +44 7700 900123
     workHistory:
-      - role: Senior QA Engineer
-        dates: 2021 – Present
+      - role: Senior QA Engineer Harbourline Logistics, Dubai
+        dates:
+          text: 2021 – Present
+          citations:
+            - sourceId: S1
+              quote: |-
+                Senior QA Engineer
+                Harbourline Logistics, Dubai
+                2021 – Present
+              start: 190
+              end: 252
+          claim: true
         citations:
           - sourceId: S1
             quote: |-
@@ -86,8 +96,18 @@ recorded:
             start: 190
             end: 252
         claim: true
-      - role: QA Engineer
-        dates: 2018 – 2021
+      - role: QA Engineer Saffron Retail Group, Dubai
+        dates:
+          text: 2018 – 2021
+          citations:
+            - sourceId: S1
+              quote: |-
+                QA Engineer
+                Saffron Retail Group, Dubai
+                2018 – 2021
+              start: 587
+              end: 638
+          claim: true
         citations:
           - sourceId: S1
             quote: |-
@@ -173,16 +193,6 @@ recorded:
               in REST Assured
             start: 456
             end: 520
-        claim: true
-      - text: Reduced flaky tests by replacing fixed sleeps with explicit waits
-        citations:
-          - sourceId: S1
-            quote: |-
-              → Reduced ﬂaky tests
-              by replacing ﬁxed sleeps
-              with explicit waits
-            start: 521
-            end: 586
         claim: true
       - text: Automated the checkout regression pack with Selenium and Java
         citations:

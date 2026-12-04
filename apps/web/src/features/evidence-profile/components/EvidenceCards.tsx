@@ -51,6 +51,8 @@ import { LimitLine, Standing } from './Standing.tsx';
 //   ink in the sans face, inside the link and not underlined; the path stays mono and underlined as drawn;
 // - "Also submitted by another applicant" (AIV-P1-133, DuplicateNotes) sits under the source chips of a card that
 //   cites a flagged source, for admins and recruiters: the artboard draws no such note.
+// - AIV-P1-251: a CV role reads with its dates after it ("Test Automation Lead · Mar 2022 – Present"), each its own
+//   excerpt, marked like the role (a claim stays plain), and each page among the source chips: the artboard draws no role.
 
 const linkIcon = icon(
   <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
@@ -109,6 +111,16 @@ export function EvidenceCards({
     event.preventDefault();
     opener.current.focus();
   };
+  const cited = (text: string, id: string, highlighted: boolean) =>
+    highlighted ? (
+      <EvidenceHighlight
+        text={text}
+        citations={[{ start: 0, end: text.length, sourceId: id }]}
+        markLabel={t('candidateProfile.markLabel')}
+      />
+    ) : (
+      text
+    );
   // An item backing two competencies is drawn on both rows; only the first carries the id a cited phrase scrolls to.
   const anchored = new Map(cards.toReversed().flatMap((card) => card.items.map((i) => [i.id, card.competencyId])));
   return (
@@ -151,14 +163,12 @@ export function EvidenceCards({
                   >
                     {/* SAFETY: the highlighter marks only what the proven level rests on; a claim stays plain (AGENTS.md 1.6). */}
                     <span>
-                      {item.highlighted ? (
-                        <EvidenceHighlight
-                          text={item.excerpt}
-                          citations={[{ start: 0, end: item.excerpt.length, sourceId: item.id }]}
-                          markLabel={t('candidateProfile.markLabel')}
-                        />
-                      ) : (
-                        item.excerpt
+                      {cited(item.excerpt, item.id, item.highlighted)}
+                      {item.date && (
+                        <>
+                          {' · '}
+                          {cited(item.date, item.id, item.highlighted)}
+                        </>
                       )}
                     </span>
                     {/* SAFETY: an item weaker than the row's lead says so itself; it never reads under the lead's tag. */}

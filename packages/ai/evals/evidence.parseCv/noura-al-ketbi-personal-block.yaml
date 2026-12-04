@@ -65,7 +65,7 @@ expected:
   match:
     contact.emails: [noura@example.com]
     contact.phones: [+44 7700 900789]
-    workHistory[*].dates: [Jun 2020 – Present, Aug 2016 – May 2020]
+    workHistory[*].dates.text: [Jun 2020 – Present, Aug 2016 – May 2020]
     # The 7 skills of AIV-P1-155 first, then the other 36 the CV lists (AIV-P1-159).
     skills[*].skill:
       [
@@ -119,8 +119,8 @@ expected:
   prompt:
     forbidden: [14 February, '1992', Married, Emirati]
 recorded:
-  promptVersion: evidence.parseCv@6
-  promptHash: 8078c4578829
+  promptVersion: evidence.parseCv@7
+  promptHash: d810ed4a4305
   output:
     contact:
       emails:
@@ -129,7 +129,14 @@ recorded:
         - +44 7700 900789
     workHistory:
       - role: Senior QA Engineer | Meridian Health Apps, Dubai
-        dates: Jun 2020 – Present
+        dates:
+          text: Jun 2020 – Present
+          citations:
+            - sourceId: S1
+              quote: Senior QA Engineer | Meridian Health Apps, Dubai | Jun 2020 – Present
+              start: 204
+              end: 273
+          claim: true
         citations:
           - sourceId: S1
             quote: Senior QA Engineer | Meridian Health Apps, Dubai | Jun 2020 – Present
@@ -137,7 +144,14 @@ recorded:
             end: 273
         claim: true
       - role: QA Analyst | Sandstone Telecom, Abu Dhabi
-        dates: Aug 2016 – May 2020
+        dates:
+          text: Aug 2016 – May 2020
+          citations:
+            - sourceId: S1
+              quote: QA Analyst | Sandstone Telecom, Abu Dhabi | Aug 2016 – May 2020
+              start: 517
+              end: 580
+          claim: true
         citations:
           - sourceId: S1
             quote: QA Analyst | Sandstone Telecom, Abu Dhabi | Aug 2016 – May 2020

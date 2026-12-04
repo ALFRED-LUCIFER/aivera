@@ -351,7 +351,15 @@ for (const theme of themes) {
     for (const card of await page.getByRole('article').all())
       expect(await card.getByText(/^Limit:/).count()).toBeLessThanOrEqual(1);
     await expect(cvClaim.locator('mark')).toHaveCount(0);
-    await expect(product.getByRole('list', { name: 'Sources' }).getByRole('listitem')).toContainText(['CV, page 2']);
+    await expect(product.getByRole('list', { name: 'Sources' }).getByRole('listitem')).toContainText([
+      'CV, page 1',
+      'CV, page 2',
+    ]);
+    // AIV-P1-251 "The recruiter reads the role with its dates on the profile": the role and its dates, each its own
+    // excerpt cited "CV, page 1"; a claim, so neither is highlighted.
+    const role = product.getByRole('listitem').filter({ hasText: 'Senior AI Engineer, A BNPL fintech' });
+    await expect(role).toContainText('Senior AI Engineer, A BNPL fintech · Jun 2020 - Aug 2023');
+    await expect(role.locator('mark')).toHaveCount(0);
 
     // Only cited text is highlighted: every mark is a cited excerpt, and nothing else on the page is painted with the
     // highlighter.

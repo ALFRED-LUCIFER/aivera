@@ -161,7 +161,7 @@ describe('evidence.mapToCompetency prompt (AIV-P2-080)', () => {
   });
 });
 
-describe('evidence.parseCv (AIV-P1-159)', () => {
+describe('evidence.parseCv (AIV-P1-159, AIV-P1-251)', () => {
   const cv = [
     {
       id: 'cv',
@@ -169,13 +169,17 @@ describe('evidence.parseCv (AIV-P1-159)', () => {
       text: 'QA Engineer\nPython, SQL\nJan 2018 – Feb 2022\nSKILLS\n• Playwright • Jira',
     },
   ];
-  const parse = (role: string, skill: string) =>
+  const parse = (role: string, skill: string, dates = 'Jan 2018 – Feb 2022') =>
     checkOutput(
       'evidence.parseCv',
       JSON.stringify({
         contact: { emails: [], phones: [] },
         workHistory: [
-          { role: 'QA Engineer', dates: 'Jan 2018 – Feb 2022', citations: [{ sourceId: 'S1', quote: role }] },
+          {
+            role: 'QA Engineer',
+            dates: { text: 'Jan 2018 – Feb 2022', citations: [{ sourceId: 'S1', quote: dates }] },
+            citations: [{ sourceId: 'S1', quote: role }],
+          },
         ],
         skills: [{ skill: 'Playwright', citations: [{ sourceId: 'S1', quote: skill }] }],
         statements: [],
@@ -185,19 +189,24 @@ describe('evidence.parseCv (AIV-P1-159)', () => {
       () => undefined,
     );
 
-  it('(@6) lists the current role, takes dates from another line, and quotes a role or skill by its own line', () => {
-    expect(PARSE_CV_VERSION).toBe('evidence.parseCv@6');
+  it('(@7) lists the current role, quotes it by its own line and its dates apart, and a skill by its own words', () => {
+    expect(PARSE_CV_VERSION).toBe('evidence.parseCv@7');
     expect(PARSE_CV_SYSTEM).toContain('the current one too (a start date and no end date, or "Present")');
     expect(PARSE_CV_SYSTEM).toContain("they are still that role's dates");
-    expect(PARSE_CV_SYSTEM).toContain('Quote only the one line that names the role: the quote holds no line break');
+    expect(PARSE_CV_SYSTEM).toContain('quoted by the one line that names the role (the quote holds no line break)');
+    expect(PARSE_CV_SYSTEM).toContain('The dates have their own quote: the dates exactly as the CV writes them');
+    expect(PARSE_CV_SYSTEM).toContain('Never quote the role and its dates together.');
     expect(PARSE_CV_SYSTEM).toContain("A skill's quote is the skill's own words as the CV writes them");
   });
 
-  it("keeps a role quoted by its own line with dates from a later line; @5's quotes are dropped", () => {
+  it("keeps a role quoted by its own line with its dates quoted apart; @5's quotes are dropped", () => {
     expect(parse('QA Engineer', 'Playwright')).toMatchObject({
-      workHistory: [{ dates: 'Jan 2018 – Feb 2022' }],
+      workHistory: [{ dates: { text: 'Jan 2018 – Feb 2022', citations: [{ start: 24, end: 43 }] } }],
       skills: [{ skill: 'Playwright' }],
     });
+    // AIV-P1-251: a quote joining the role and its dates across the other column is still refused, as is a joined date.
+    expect(parse('QA Engineer\nJan 2018 – Feb 2022', 'Playwright')).toMatchObject({ workHistory: [] });
+    expect(parse('QA Engineer', 'Playwright', 'QA Engineer\nJan 2018 – Feb 2022')).toMatchObject({ workHistory: [] });
     // The lines around a role on a two-column CV, read with one skipped, and a heading with its bulleted line.
     expect(parse('QA Engineer\nJan 2018 – Feb 2022', 'SKILLS\n• Playwright • Jira')).toMatchObject({
       workHistory: [],

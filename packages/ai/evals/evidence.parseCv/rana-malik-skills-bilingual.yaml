@@ -23,15 +23,22 @@ expected:
     - path: workHistory[*].role
       none: [bilingual]
 recorded:
-  promptVersion: evidence.parseCv@6
-  promptHash: 45e6e31475a6
+  promptVersion: evidence.parseCv@7
+  promptHash: e93b20fe0084
   output:
     contact:
       emails: []
       phones: []
     workHistory:
       - role: Product Engineer, A travel marketplace
-        dates: Feb 2021 - Present
+        dates:
+          text: Feb 2021 - Present
+          citations:
+            - sourceId: S1
+              quote: Product Engineer, A travel marketplace, Feb 2021 - Present
+              start: 11
+              end: 69
+          claim: true
         citations:
           - sourceId: S1
             quote: Product Engineer, A travel marketplace, Feb 2021 - Present

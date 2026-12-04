@@ -144,7 +144,7 @@ export const CV_SKILL_LIMIT = 'Skill listed on the CV; a mention, not a claim to
 /** True for a CV item that is a skills-list token: the mapping leaves it out (AIV-P1-172). */
 export const isSkillMention = (item: { limit: string }) => item.limit === CV_SKILL_LIMIT;
 /**
- * A work-history line (a role, its employer and dates): a claim to the role, still mapped, but not work the candidate
+ * A work-history line (the role's own line; its dates are stored apart, AIV-P1-251): a claim to the role, still mapped, but not work the candidate
  * can show, so it never becomes an evidence request item (AIV-P1-173, `openClaims`). Stored discriminator, as above.
  */
 export const CV_ROLE_LIMIT = 'Role listed on the CV; a job held, not work to inspect.';
@@ -261,7 +261,10 @@ const MONTH_DATE = new RegExp(
   `\\b${MONTH}\\.?\\s+\\d{4}(?:\\s*[-–—]\\s*(?:${MONTH}\\.?\\s+\\d{4}|Present|Current|Now|Ongoing))?`,
   'gi',
 );
-/** How far from the role's line a date may be and still be that role's (one or two lines). */
+/**
+ * How far from the role's line a date may be and still be that role's: a few lines, with a two-column CV's other column
+ * between them (AIV-P1-251).
+ */
 const DATE_WINDOW = 200;
 
 /** "2020 - 2023", "2021 - current": the years and whether it runs to now, so differently written dates compare. */
@@ -404,12 +407,15 @@ type Cite = { start: number; end: number; quote: string };
 /** The model's answer after the citation contract (`parseCvSchema` of @credalent/ai, checked). */
 export type CvExtraction = {
   contact: { emails: string[]; phones: string[] };
-  workHistory: { role: string; dates: string | null; citations: Cite[] }[];
+  workHistory: { role: string; dates: { text: string; citations: Cite[] } | null; citations: Cite[] }[];
   skills: { skill: string; citations: Cite[] }[];
   statements: { text: string; citations: Cite[] }[];
 };
 
-export type CvClaim = Pick<EvidenceItem, 'excerpt' | 'excerptSpan' | 'provenance' | 'strength' | 'limit'>;
+export type CvClaim = Pick<
+  EvidenceItem,
+  'excerpt' | 'excerptSpan' | 'provenance' | 'strength' | 'limit' | 'dateExcerpt' | 'dateExcerptSpan'
+>;
 
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 // A phone in international (+971 50 ...) or local (050 123 4567) form; a local number has no dots, so a European date
@@ -419,7 +425,8 @@ const PHONE = /\+\s?\d[\d\s().-]{6,}\d|\b0\d{1,3}[\s-]?\d{3}[\s-]?\d{3,4}\b/;
 /**
  * Every statement, role and skill as a claim, CV order, after the repair passes. Left out: anything inside text aimed at
  * the AI (`instructions`, from `detectUnusualContent`), and any excerpt holding contact details, which go to the
- * candidate record only (AGENTS.md 1.2). `contact` keeps only values the CV writes verbatim.
+ * candidate record only (AGENTS.md 1.2). `contact` keeps only values the CV writes verbatim. A role carries its dates as
+ * their own excerpt and span (`dateExcerpt`, `dateExcerptSpan`, AIV-P1-251), part of the role's claim, never an item.
  */
 export function cvClaims(
   extraction: CvExtraction,
@@ -432,26 +439,23 @@ export function cvClaims(
     phones: extraction.contact.phones.filter((p) => p && text.includes(p)),
   };
   const contacts = [...contact.emails, ...contact.phones];
-  const found: (Located & { skill?: true; role?: true })[] = [];
+  const holdsContact = (value: string) =>
+    EMAIL.test(value) || PHONE.test(value) || contacts.some((c) => value.includes(c));
+  const found: (Located & { skill?: true; role?: true; date?: Located | undefined })[] = [];
   // A statement repeating the CV's own contact is dropped whole: contact goes to the candidate record only (AIV-P1-080).
   for (const s of extraction.statements.filter((statement) => !contacts.some((c) => statement.text.includes(c))))
     for (const c of s.citations.slice(0, 1)) found.push({ value: c.quote, ...c });
   for (const w of extraction.workHistory)
     for (const c of w.citations.slice(0, 1)) {
-      // The role's own line, and its date only when at most one line (the employer's) lies between: on a two-column CV
-      // read interleaved, a quote's later lines and the lines before a far date are the other column's (AIV-P1-159).
-      // shortcut: a role whose date is 2 or more lines away is stored with no date: every two-column role, and
-      // one-column layouts such as role / employer / location / date or a blank line before the date; and one
-      // other-column line between a role and its date still joins the item. The fix is a code change, not a prompt
-      // one: store the date as its own span (or read the layout's line positions) when pilot CVs show it (#657).
+      // The role's own line, and its dates as their own span wherever restoreDate finds them near it (AIV-P1-251): on a
+      // two-column CV read interleaved, the lines between a role and its dates are the other column's, so nothing
+      // between them is stored with either. Dates on the role's own line are already in its excerpt.
       const lineEnd = text.indexOf('\n', c.start);
       const role = { start: c.start, end: lineEnd >= 0 && lineEnd < c.end ? lineEnd : c.end };
-      const near = restoreDate(text, w.dates, role);
-      const gap = near ? text.slice(Math.min(role.end, near.end), Math.max(role.start, near.start)) : '';
-      const date = near && (gap.match(/\n/g)?.length ?? 0) <= 2 ? near : null;
-      const start = Math.min(role.start, date?.start ?? role.start);
-      const stop = Math.max(role.end, date?.end ?? role.end);
-      found.push({ value: text.slice(start, stop), start, end: stop, role: true });
+      const near = restoreDate(text, w.dates?.text ?? null, role);
+      const apart = near && !overlaps(near, role) && !instructions.some((i) => overlaps(i, near));
+      const date = apart && !holdsContact(near.value) ? near : undefined;
+      found.push({ value: text.slice(role.start, role.end), ...role, role: true, date });
     }
   const skills = extraction.skills.flatMap((s) =>
     s.citations.slice(0, 1).flatMap((c) => inSource(text, s.skill, c.start, c.end) ?? []),
@@ -470,7 +474,7 @@ export function cvClaims(
   const keyOf = (f: (typeof found)[number]) => (f.skill ? `skill:${f.value.toLowerCase()}` : `${f.start}:${f.value}`);
   const claims = found
     .filter((f) => !instructions.some((i) => overlaps(i, f)))
-    .filter((f) => !EMAIL.test(f.value) && !PHONE.test(f.value) && !contacts.some((c) => f.value.includes(c)))
+    .filter((f) => !holdsContact(f.value))
     .toSorted((a, b) => a.start - b.start)
     .filter((f) => !seen.has(keyOf(f)) && seen.add(keyOf(f)))
     .map((f): CvClaim => ({
@@ -479,6 +483,8 @@ export function cvClaims(
       provenance: 'claim',
       strength: 'claim',
       limit: f.skill ? CV_SKILL_LIMIT : f.role ? CV_ROLE_LIMIT : CV_LIMIT,
+      dateExcerpt: f.date?.value ?? null,
+      dateExcerptSpan: f.date ? pageSpan(layout, f.date.start) : null,
     }));
   return { claims, contact };
 }
