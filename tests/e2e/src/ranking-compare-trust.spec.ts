@@ -207,8 +207,10 @@ test('Scenarios: Each row gives a one-line cited reason; Before scoring, one cel
   await expect(row(page, 'Synthetic applicant 07')).toHaveText(
     'Select Synthetic applicant 07Synthetic applicant 07NewReading the CV…',
   );
-  // Everyone stays listed, the unscored after the ranked (AGENTS.md 1.5).
-  await expect(table(page).getByRole('row')).toHaveCount(8);
+  // Everyone stays listed, the unscored after the ranked (AGENTS.md 1.5); Maria's band (20 wide on this
+  // 2-competency guide) adds its header row (AIV-P1-244).
+  await expect(table(page).getByRole('row')).toHaveCount(9);
+  await expect(table(page).getByRole('rowheader', { name: 'Claims only · up to 20–39' })).toBeVisible();
 
   // The cited item opens on the profile.
   await maria.getByRole('link', { name: 'Evaluation design' }).click();
@@ -256,8 +258,11 @@ test('Scenarios: Shortcuts and counts that open; The Columns menu closes with Es
 
 test('Scenario: The ranking fits 1280 and keeps fast ticks', async ({ page }) => {
   await openRanking(page);
-  // No sideways scroll at 1280 x 800: neither the page nor the table's own scroll box, "Next action" included.
-  await expect(table(page).getByRole('columnheader', { name: 'Next action' })).toBeInViewport({ ratio: 1 });
+  // No sideways scroll at 1280 x 800: neither the page nor the table's own scroll box, "Next action" included. Scrolled
+  // down first: the claims-only band rule (AIV-P1-244) can push the table below the fold, which is not what this checks.
+  const nextAction = table(page).getByRole('columnheader', { name: 'Next action' });
+  await nextAction.scrollIntoViewIfNeeded();
+  await expect(nextAction).toBeInViewport({ ratio: 1 });
   expect(
     await table(page).evaluate((el) => {
       const scroller = el.parentElement;

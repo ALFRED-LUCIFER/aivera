@@ -94,7 +94,7 @@ describe('evidenceCards', () => {
       name: 'Retrieval and evaluation',
       weightPercent: 20,
       lead: { strength: 'strong', provenance: 'corroborated' },
-      items: [{ id: 'harness', excerpt: 'authored 412 of 460 commits', highlighted: true, own: null }],
+      items: [{ id: 'harness', excerpt: 'authored 412 of 460 commits', date: null, highlighted: true, own: null }],
       sources: [
         {
           key: 's-llm-eval-harness:',
@@ -113,7 +113,9 @@ describe('evidenceCards', () => {
     const [card] = evidenceCards([result('arabic', 10, [], ['arabic'])], names, evidence, true);
     expect(card).toMatchObject({
       lead: { strength: 'claim', provenance: 'awaiting-defence' },
-      items: [{ id: 'arabic', excerpt: 'built a Gulf Arabic evaluation set', highlighted: false, own: null }],
+      items: [
+        { id: 'arabic', excerpt: 'built a Gulf Arabic evaluation set', date: null, highlighted: false, own: null },
+      ],
       sources: [{ kind: 'text', text: 'Round 1 notes' }],
       claimOnly: true,
       limits: [],
@@ -169,13 +171,15 @@ describe('evidenceCards', () => {
       {
         id: 'review',
         excerpt: 'led the March incident review',
+        date: null,
         highlighted: true,
         own: { strength: 'medium', provenance: 'submitted' },
       },
-      { id: 'harness', excerpt: 'authored 412 of 460 commits', highlighted: true, own: null },
+      { id: 'harness', excerpt: 'authored 412 of 460 commits', date: null, highlighted: true, own: null },
       {
         id: 'cost',
         excerpt: 'cut cost per request by 40%',
+        date: null,
         highlighted: false,
         own: { strength: 'supporting', provenance: 'claim' },
       },
@@ -204,6 +208,21 @@ describe('evidenceCards', () => {
       limits: ['A claim until a document or a second source supports it.'],
     });
     expect(wrong?.items).toMatchObject([{ id: 'cost', highlighted: false }]);
+  });
+
+  // AIV-P1-251 "The recruiter reads the role with its dates on the profile": the date reads with its role, a claim kept
+  // plain, and each place it is written among the sources.
+  it('a CV role carries its dates as their own excerpt, cited on their own page', () => {
+    const role = {
+      ...item('role', 'Test Automation Lead', 'claim', 'claim', { kind: 'cv', label: 'CV' }, 'page 1'),
+      dateExcerpt: 'Mar 2022 – Present',
+      dateExcerptSpan: 'page 2',
+    };
+    const [card] = evidenceCards([result('llm', 25, [], ['role'])], names, [role], true);
+    expect(card?.items).toEqual([
+      { id: 'role', excerpt: 'Test Automation Lead', date: 'Mar 2022 – Present', highlighted: false, own: null },
+    ]);
+    expect(card?.sources.map((chip) => chip.kind === 'text' && chip.text)).toEqual(['CV, page 1', 'CV, page 2']);
   });
 
   it('a cited item the evidence no longer lists, and a competency the approved rubric does not name, are left out', () => {

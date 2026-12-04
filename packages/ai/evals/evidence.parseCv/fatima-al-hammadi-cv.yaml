@@ -17,8 +17,8 @@ sources:
       Skills: SQL, Looker, Python'
 expected: { 'match': { 'contact.emails': ['fatima.alhammadi@example.com'], 'contact.phones': ['+971 50 000 0002'] } }
 recorded:
-  promptVersion: evidence.parseCv@6
-  promptHash: 871762843bbf
+  promptVersion: evidence.parseCv@7
+  promptHash: 1c72f9a80ea4
   output:
     contact:
       emails:
@@ -27,7 +27,14 @@ recorded:
         - +971 50 000 0002
     workHistory:
       - role: Product Analyst, A retail bank
-        dates: Apr 2021 - Present
+        dates:
+          text: Apr 2021 - Present
+          citations:
+            - sourceId: S1
+              quote: Product Analyst, A retail bank, Apr 2021 - Present
+              start: 64
+              end: 114
+          claim: true
         citations:
           - sourceId: S1
             quote: Product Analyst, A retail bank, Apr 2021 - Present

@@ -36,9 +36,10 @@ export type EvidenceCard = {
   /**
    * The cited items, those behind the proven level first. Only an item behind the proven level is highlighted; one
    * that counts toward the claimed level only never is. `own` is the item's strength and provenance when either
-   * differs from the lead's, so no item reads under a stronger label than its own (AGENTS.md 1.6).
+   * differs from the lead's, so no item reads under a stronger label than its own (AGENTS.md 1.6). `date` is a CV
+   * role's dates as the CV writes them, their own cited excerpt (AIV-P1-251); null on any other item.
    */
-  items: { id: string; excerpt: string; highlighted: boolean; own: EvidenceCard['lead'] }[];
+  items: { id: string; excerpt: string; date?: string | null; highlighted: boolean; own: EvidenceCard['lead'] }[];
   sources: SourceChip[];
   /**
    * Nothing behind the proven level, only claims: the competency is backed at zero, whatever strength a claim is
@@ -106,9 +107,14 @@ const shown = (i: EvidenceItemView): ShownProvenance =>
 
 function chips(items: readonly EvidenceItemView[], canOpenFiles: boolean): SourceChip[] {
   const found = new Map<string, SourceChip>();
-  for (const { source, excerptSpan } of items) {
-    const key = `${source.id}:${excerptSpan ?? ''}`;
-    const text = citation(source, excerptSpan);
+  // A CV role's dates are cited where they are written (AIV-P1-251), which can be another page than the role's.
+  const spans = items.flatMap(({ source, excerptSpan, dateExcerpt, dateExcerptSpan }) => [
+    { source, span: excerptSpan },
+    ...(dateExcerpt ? [{ source, span: dateExcerptSpan ?? null }] : []),
+  ]);
+  for (const { source, span } of spans) {
+    const key = `${source.id}:${span ?? ''}`;
+    const text = citation(source, span);
     // https only is checked when a source is stored (evidence `checkSource`), so the link is never a script.
     // SAFETY: only a read that came by the GitHub profile in the CV says so; every other link keeps the plain chip.
     if (source.url)
@@ -155,6 +161,7 @@ export function evidenceCards(
       const view = (i: EvidenceItemView, backs: boolean) => ({
         id: i.id,
         excerpt: i.excerpt,
+        date: i.dateExcerpt ?? null,
         // SAFETY: the highlighter marks only what the proven level rests on; a claim is never highlighted, whatever
         // its strength (a CV line is stored as Supporting, "Claim, not yet shown in work").
         highlighted: backs && i.provenance !== 'claim',

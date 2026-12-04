@@ -188,7 +188,15 @@ export function toCandidateRows(
   const rows = applicants.map(row);
   const rank = (r: CandidateRow) => r.score?.rank ?? Number.MAX_SAFE_INTEGER;
   // toSorted is stable, so the unscored keep intake's newest-first order.
-  return rows.toSorted((a, b) => rank(a) - rank(b));
+  const sorted = rows.toSorted((a, b) => rank(a) - rank(b));
+  // Every row of a claims-only band shows the band's first position in "#" (AIV-P1-244); the order stays assessment's.
+  const bandStart = new Map<number, number>();
+  return sorted.map((r) => {
+    if (!r.score?.band) return r;
+    const start = bandStart.get(r.score.band.from) ?? r.score.rank;
+    bandStart.set(r.score.band.from, start);
+    return { ...r, score: { ...r.score, rank: start } };
+  });
 }
 
 /** The first rows shown before "Show all N" (Candidates artboard). */

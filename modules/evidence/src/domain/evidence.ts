@@ -78,6 +78,12 @@ export type EvidenceItem = {
   strength: Strength;
   /** What this evidence does not show (AGENTS.md 1.6). */
   limit: string;
+  /**
+   * A CV role's dates exactly as the CV writes them, and where ("page 1"): their own cited span, part of the role's
+   * claim (AIV-P1-251). Null or absent on every other item.
+   */
+  dateExcerpt?: string | null;
+  dateExcerptSpan?: string | null;
   synthetic: boolean;
   createdAt: Date;
 };
@@ -93,6 +99,9 @@ export const PERSONAL_DATA_FIELDS = [
   'checkMethod',
   'excerpt',
   'excerptSpan',
+  // A CV role's dates and where they are written (AIV-P1-251).
+  'dateExcerpt',
+  'dateExcerptSpan',
   'limit',
   'githubLogin',
   'emails',

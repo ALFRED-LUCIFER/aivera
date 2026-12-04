@@ -160,6 +160,9 @@ export const item = evidence
       provenance: text({ enum: PROVENANCES }).notNull(),
       strength: text({ enum: STRENGTHS }).notNull(),
       limit: text('limit_statement').notNull(),
+      // A CV role's dates as written and their page (AIV-P1-251); null on every other item.
+      dateExcerpt: text('date_excerpt'),
+      dateExcerptSpan: text('date_excerpt_span'),
       synthetic: boolean().notNull(),
       createdAt: timestamp('created_at', tz).notNull(),
       // The mapping run that cited this excerpt (AIV-P1-027); null for an item recorded from its source.
