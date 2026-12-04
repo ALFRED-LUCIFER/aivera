@@ -30,16 +30,16 @@ export function mappingStore(tx: Tx): MappingStore {
         );
       if (comparisons.length) await tx.insert(comparison).values(comparisons);
     },
-    async fail(workspaceId, candidateId, jobId, at) {
+    async fail(workspaceId, candidateId, jobId, at, reason) {
       await tx
         .insert(mappingFailure)
-        .values({ workspaceId, candidateId, jobId, failedAt: at })
+        .values({ workspaceId, candidateId, jobId, failedAt: at, reason })
         .onConflictDoUpdate({
           target: [mappingFailure.workspaceId, mappingFailure.candidateId, mappingFailure.jobId],
-          set: { failedAt: at },
+          set: { failedAt: at, reason },
         });
     },
-    async clearFailure(workspaceId, candidateId, jobId) {
+    async clearFailure(workspaceId, candidateId, jobId, reason) {
       const deleted = await tx
         .delete(mappingFailure)
         .where(
@@ -47,6 +47,7 @@ export function mappingStore(tx: Tx): MappingStore {
             eq(mappingFailure.workspaceId, workspaceId),
             eq(mappingFailure.candidateId, candidateId),
             eq(mappingFailure.jobId, jobId),
+            reason && eq(mappingFailure.reason, reason),
           ),
         )
         .returning({ candidateId: mappingFailure.candidateId });
@@ -54,8 +55,8 @@ export function mappingStore(tx: Tx): MappingStore {
     },
     async failed(workspaceId, jobId, candidateIds) {
       if (!candidateIds.length) return [];
-      const rows = await tx
-        .select({ candidateId: mappingFailure.candidateId })
+      return tx
+        .select({ candidateId: mappingFailure.candidateId, reason: mappingFailure.reason })
         .from(mappingFailure)
         .where(
           and(
@@ -64,7 +65,6 @@ export function mappingStore(tx: Tx): MappingStore {
             inArray(mappingFailure.candidateId, candidateIds),
           ),
         );
-      return rows.map((r) => r.candidateId);
     },
     async resolutions(workspaceId, candidateId, jobId) {
       const other = alias(item, 'other_item');
