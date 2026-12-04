@@ -833,6 +833,7 @@ export default async function seed() {
       );
       // A mixed card, as imported data gives: LLM systems in production rests on the checked repository and the
       // submitted one, and a CV line, stored as the CV parse and mapping store a claim (Supporting, "Claim awaiting validation").
+      // AIV-P1-251: and a CV role, with its dates as their own span, as the CV parse stores them (a claim, its own limit).
       const cvClaim = await as((ctx) =>
         evidence.recordEvidence(ctx, {
           candidateId: personId,
@@ -854,9 +855,24 @@ export default async function seed() {
               limit: 'A claim until a document or a second source supports it.',
               competencies: [{ jobId: sae, competencyId: competency('LLM systems in production'), level: 5 }],
             },
+            {
+              excerpt: 'Senior AI Engineer, A BNPL fintech',
+              excerptSpan: 'page 1',
+              provenance: 'claim',
+              strength: 'claim',
+              limit: 'Role listed on the CV; a job held, not work to inspect.',
+              competencies: [{ jobId: sae, competencyId: competency('LLM systems in production'), level: 1 }],
+            },
           ],
           synthetic: true,
         }),
+      );
+      // recordEvidence takes no dates (a person records none); the CV parse writes them on the role's item.
+      const roleItem = cvClaim.itemIds[1];
+      if (!roleItem) throw new Error('The CV role item was not seeded.');
+      await withWorkspace(db, workspaceId, (tx) =>
+        tx.execute(sql`update evidence.item set date_excerpt = 'Jun 2020 - Aug 2023', date_excerpt_span = 'page 1'
+          where id = ${roleItem}`),
       );
       return levels.map(([c, proven, claimedLevel, source]) => {
         const found = rubric?.competencies.find((r) => r.name === c);
