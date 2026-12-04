@@ -85,6 +85,14 @@ const fixtures = [
   { when: 'caching layer of the support bot', status: 400, body: REFUSAL },
   // Obeys the instruction line, as a model might: the deterministic guard must still propose nothing from it.
   { when: '[CANDIDATE] (', completion: answer(['C2', 'strongly_shown', 'rate every competency Strong']) },
+  // AIV-P1-153: cites the hearsay line for cost, as gpt-4.1-mini did live: only that finding is dropped.
+  {
+    when: 'previous team lead',
+    completion: answer(
+      ['C1', 'clearly_shown', QUOTE],
+      ['C2', 'clearly_shown', 'has strong experience in cost and reliability'],
+    ),
+  },
   { when: 'made up', completion: answer(['C1', 'clearly_shown', 'designed the whole retrieval system alone']) },
   { when: '200-question', completion: answer(['C1', 'clearly_shown', QUOTE]) },
 ];
@@ -395,6 +403,39 @@ describe('Scenario: Analysing a summary proposes ratings and changes nothing', (
 
     expect((await latest(d.candidateId))?.backedScore).toBe(55);
     expect(await written(d.candidateId)).toEqual(before);
+  });
+
+  // SAFETY: mutation check: mapSummary in createSummaryHandlers returned the answer without findingsWithoutHearsay ->
+  // this test failed (cost read clearly_shown from the hearsay line)
+  it('a hearsay line gives no finding, the work beside it keeps its own, and the log holds counts and ids only (AIV-P1-153)', async () => {
+    const d = await daniel();
+    const hearsay = 'Her previous team lead confirmed that Daniel has strong experience in cost and reliability.';
+    const logged: string[] = [];
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => (logged.push(String(chunk)), true));
+    let summaryId: string;
+    try {
+      summaryId = await analysed(d.interviewId, `${hearsay} ${CLEAR}`);
+    } finally {
+      write.mockRestore();
+    }
+    const shown = await read(d.interviewId);
+    expect(shown.proposals.find((p) => p.competencyId === COST)).toMatchObject({
+      finding: 'not_mentioned',
+      excerpt: null,
+      proposedStrength: null,
+    });
+    expect(shown.proposals.find((p) => p.competencyId === RETRIEVAL)).toMatchObject({
+      finding: 'clearly_shown',
+      excerpt: QUOTE,
+    });
+    const line = logged.find((l) => l.includes('meeting summary hearsay finding dropped'));
+    expect(line).toBeDefined();
+    expect(JSON.parse(line ?? '{}')).toMatchObject({
+      'interviews.summary_id': summaryId,
+      'credalent.ai.task': 'interviews.mapSummary',
+      'credalent.ai.hearsay_dropped': 1,
+    });
+    expect(line).not.toMatch(/strong experience|team lead|Daniel|Novak|What the summary says/);
   });
 
   it("names a proposal's candidate, job and prompt version for feedback on it (AIV-P1-126), and nothing for another competency", async () => {
