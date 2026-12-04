@@ -100,8 +100,8 @@ export const ACTIONS = [
   'insights.baseline_changed',
   // AIV-P1-170: a person sent an evidence request again after its email was not delivered; ids and statuses only.
   'evidence_request.resent',
-  // AIV-P1-225: a person's ChatGPT or Claude connection (an OAuth grant) was revoked; the grant and client ids, the
-  // reason (membership_ended) is the note.
+  // AIV-P1-225: a person's ChatGPT or Claude connection (an OAuth grant) was revoked; the grant id, the reason
+  // (membership_ended) is the note.
   'connector.grant_revoked',
 ] as const;
 export type Action = (typeof ACTIONS)[number];

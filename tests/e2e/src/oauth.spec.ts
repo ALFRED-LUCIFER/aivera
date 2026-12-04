@@ -102,7 +102,7 @@ test('Scenario: Signing in goes through Entra External ID first, then the person
   // Opaque: the token carries nothing, so no email, name or workspace can be read from it.
   expect(body.access_token).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
-  // Scenario: A refresh token rotates; then Revocation stops the token (AIV-P1-225).
+  // Scenario: A refresh token rotates (AIV-P1-225).
   const refresh = (refreshToken: string) =>
     request.post('/oauth/token', {
       form: { grant_type: 'refresh_token', refresh_token: refreshToken, client_id: CLIENT_ID },
@@ -111,15 +111,17 @@ test('Scenario: Signing in goes through Entra External ID first, then the person
   expect(rotated.status()).toBe(200);
   const next = await rotated.json();
   expect(next.refresh_token).not.toBe(body.refresh_token);
-  expect((await request.post('/oauth/revoke', { form: { token: next.refresh_token } })).status()).toBe(200);
-  const revoked = await refresh(next.refresh_token);
-  expect(revoked.status()).toBe(400);
-  expect(await revoked.json()).toEqual({ error: 'invalid_grant' });
 
-  // Scenario: A code is used once.
+  // Scenario: A code is used once: presenting it again also cuts the refresh token issued from it.
   const again = await token(request, code);
   expect(again.status()).toBe(400);
   expect(await again.json()).toEqual({ error: 'invalid_grant' });
+  const cut = await refresh(next.refresh_token);
+  expect(cut.status()).toBe(400);
+  expect(await cut.json()).toEqual({ error: 'invalid_grant' });
+
+  // Scenario: Revocation stops the token: /oauth/revoke answers 200 (RFC 7009); the module scenarios are integration.
+  expect((await request.post('/oauth/revoke', { form: { token: next.refresh_token } })).status()).toBe(200);
 });
 
 test('Scenario: The person declines', async ({ recruiter: page, baseURL }) => {

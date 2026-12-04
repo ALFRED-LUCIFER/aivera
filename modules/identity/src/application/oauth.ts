@@ -172,6 +172,8 @@ export function oauthUseCases<Tx>({ inTransaction, storeFor, newId, newSecret, n
         // The grant's foreign key keeps its user's row, and a membership's end revokes the grant (revokeGrantsOf).
         if (!grant.endsAt || grant.endsAt <= at) return new OAuthError('invalid_grant');
         await store.markRefreshTokenUsed(tokenHash, at);
+        // A registered client in use is kept (a no-op for a CIMD client), so the host can authorize again on day 30.
+        await store.touchClient(grant.clientId, at);
         return issueTokens(store, grant.id, at);
       });
       if (result instanceof OAuthError) throw result;

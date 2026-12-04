@@ -14,8 +14,8 @@ export const HOST_REDIRECTS: Readonly<Record<string, string>> = {
 export const CODE_TTL_SECONDS = 120;
 export const ACCESS_TOKEN_TTL_SECONDS = 600;
 // A grant refreshes for 30 days from its code's exchange, however often it is used (AIV-P1-225).
-// shortcut: no idle limit, as the recruiter session has none (tokenMaxAge in apps/web); add sessionIdleHours when
-// AIV-P1-051 (#201) gives the session one.
+// shortcut: no idle limit, as the recruiter session enforces none yet (tokenMaxAge in apps/web, though the workspace
+// setting sessionIdleHours exists); add the same idle limit here when AIV-P1-002 (#66) enforces it on the session.
 export const GRANT_TTL_SECONDS = 30 * 24 * 60 * 60;
 /** A dynamically registered client not used for this long is deleted (AIV-P1-225). */
 export const CLIENT_IDLE_SECONDS = 30 * 24 * 60 * 60;

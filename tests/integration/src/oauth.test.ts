@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { createAudit } from '@credalent/audit/composition';
-import { createDb, type Db } from '@credalent/db';
+import { createDb, withWorkspace, type Db } from '@credalent/db';
 import { HOST_REDIRECTS, OAuthError, type AuthorizeRequest, type OAuthContract } from '@credalent/identity';
 import { createIdentity, createOAuth } from '@credalent/identity/composition';
 import { createWorkspaces } from '@credalent/workspaces/composition';
@@ -43,7 +43,10 @@ const request: AuthorizeRequest = {
   resource: RESOURCE,
   clientName: HOST_REDIRECTS[REDIRECT] ?? '',
 };
-const exchange = (code: string, change: { code_verifier?: string; redirect_uri?: string; resource?: string } = {}) =>
+const exchange = (
+  code: string,
+  change: { code_verifier?: string; redirect_uri?: string; resource?: string; client_id?: string } = {},
+) =>
   oauth.exchangeCode({
     grant_type: 'authorization_code',
     code,
@@ -55,6 +58,14 @@ const exchange = (code: string, change: { code_verifier?: string; redirect_uri?:
 const refresh = (refreshToken: string, clientId = CLIENT) =>
   oauth.refresh({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId });
 const connect = async (forUser = userId) => exchange(await oauth.issueCode(forUser, request));
+const signedIn = (subject: string) =>
+  createIdentity(app, { trustedIssuer: 'https://tenant.credalent.example' }).upsertUserFromIdToken({
+    issuer: 'https://tenant.credalent.example',
+    subject,
+    email: `${subject}@example.com`,
+    emailVerified: true,
+    displayName: subject,
+  });
 const refusal = (promise: Promise<unknown>) =>
   promise.then(
     () => 'issued',
@@ -161,6 +172,14 @@ describe('refresh tokens on PostgreSQL (AIV-P1-225)', () => {
     expect(await oauth.findAccessToken(second.accessToken, RESOURCE)).toBeNull();
   });
 
+  it('refuses a refresh for another resource as invalid_target (RFC 8707)', async () => {
+    const { refreshToken } = await connect();
+    const other = { grant_type: 'refresh_token', refresh_token: refreshToken, client_id: CLIENT } as const;
+    expect(await refusal(oauth.refresh({ ...other, resource: 'https://app.credalent.example/api/other' }))).toBe(
+      'invalid_target',
+    );
+  });
+
   it('refuses a refresh token presented by another client, without using it up', async () => {
     const { refreshToken } = await connect();
     expect(await refusal(refresh(refreshToken, 'https://chatgpt.com/oauth/client.json'))).toBe('invalid_grant');
@@ -202,55 +221,71 @@ describe('refresh tokens on PostgreSQL (AIV-P1-225)', () => {
 });
 
 describe("a member's grants on PostgreSQL (AIV-P1-225)", () => {
-  // SAFETY: mutation check: made revokeAllOf match no user (eq on clientId) -> this test failed (his token still worked)
-  it('Scenario: Removing a member cuts their connections: every live grant of his is revoked in the workspace transaction and audited', async () => {
-    const identity = createIdentity(app, { trustedIssuer: 'https://tenant.credalent.example' });
-    const rami = await identity.upsertUserFromIdToken({
-      issuer: 'https://tenant.credalent.example',
-      subject: 'rami',
-      email: 'rami@example.com',
-      emailVerified: true,
-      displayName: 'Rami Panel',
+  let audit: ReturnType<typeof createAudit>;
+  let workspaces: ReturnType<typeof createWorkspaces>;
+  let workspaceId: string;
+  // The members page's removal (memberActions.ts removeMember), in one workspace transaction as the admin.
+  const remove = (memberId: string) =>
+    workspaces.withWorkspace({ userId }, workspaceId, async (ctx) => {
+      for (const grantId of await oauth.revokeGrantsOf(memberId, ctx))
+        await audit.record(
+          { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: userId } },
+          {
+            action: 'connector.grant_revoked',
+            subject: { type: 'member', id: memberId },
+            note: 'membership_ended',
+            after: { grantId },
+          },
+        );
+      await workspaces.removeMember(ctx, memberId);
     });
-    const audit = createAudit(app);
-    const workspaces = createWorkspaces(app, audit);
-    const workspace = await workspaces.createWorkspace({
+
+  beforeAll(async () => {
+    audit = createAudit(app);
+    workspaces = createWorkspaces(app, audit);
+    ({ id: workspaceId } = await workspaces.createWorkspace({
       name: 'Northwind Talent',
       company: 'Northwind Talent',
       hiringFocus: 'AI and LLM engineering',
       synthetic: true,
       creatorUserId: userId,
-    });
+    }));
+  });
+
+  // SAFETY: mutation check: made revokeAllOf match no user (eq on clientId) -> this test failed (his token still worked)
+  it('Scenario: Removing a member cuts their connections: every grant of his is revoked and audited, then he is removed', async () => {
+    const rami = await signedIn('rami');
+    await withWorkspace(app, workspaceId, (tx) =>
+      tx.execute(
+        sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${workspaceId}, ${rami.id}, 'recruiter', 'active')`,
+      ),
+    );
     const claude = await connect(rami.id);
     const chatgpt = await connect(rami.id);
     const ayesha = await connect(userId);
 
-    const revoked = await workspaces.withWorkspace({ userId }, workspace.id, async (ctx) => {
-      const ids = await oauth.revokeGrantsOf(rami.id, ctx);
-      for (const grantId of ids)
-        await audit.record(
-          { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: userId } },
-          {
-            action: 'connector.grant_revoked',
-            subject: { type: 'member', id: rami.id },
-            note: 'membership_ended',
-            after: { grantId },
-          },
-        );
-      return ids;
-    });
+    await remove(rami.id);
 
-    expect(revoked).toHaveLength(2);
     for (const grant of [claude, chatgpt]) {
       expect(await oauth.findAccessToken(grant.accessToken, RESOURCE)).toBeNull();
       expect(await refusal(refresh(grant.refreshToken))).toBe('invalid_grant');
     }
     expect(await oauth.findAccessToken(ayesha.accessToken, RESOURCE)).toEqual({ userId, clientId: CLIENT });
-    const entries = await audit.listFor(workspace.id, { type: 'member', id: rami.id });
+    const entries = await audit.listFor(workspaceId, { type: 'member', id: rami.id });
     expect(entries.map((e) => [e.action, e.note])).toEqual([
       ['connector.grant_revoked', 'membership_ended'],
       ['connector.grant_revoked', 'membership_ended'],
+      ['member.removed', null],
     ]);
+  });
+
+  // SAFETY: mutation check: ran revokeGrantsOf in a transaction of its own (committed before removeMember) -> this test failed (his token stopped)
+  it("an admin cannot cut a non-member's connections: the refused removal rolls the revocation back", async () => {
+    const outsider = await signedIn('hassan');
+    const grant = await connect(outsider.id);
+    await expect(remove(outsider.id)).rejects.toThrow();
+    expect(await oauth.findAccessToken(grant.accessToken, RESOURCE)).toEqual({ userId: outsider.id, clientId: CLIENT });
+    expect(await audit.listFor(workspaceId, { type: 'member', id: outsider.id })).toEqual([]);
   });
 });
 
@@ -265,5 +300,19 @@ describe('dynamic client registration on PostgreSQL (AIV-P1-225)', () => {
     await oauth.registerClient([REDIRECT]);
     expect(await oauth.findClient(unused)).toBeNull();
     expect(await oauth.findClient(used)).toEqual({ client_id: used, redirect_uris: [REDIRECT] });
+  });
+
+  // SAFETY: mutation check: dropped touchClient from refresh -> this test failed (the client was deleted on day 31)
+  it('keeps a registered client while its grant refreshes, so the host can authorize again when the grant ends', async () => {
+    const clientId = await oauth.registerClient([REDIRECT]);
+    const code = await oauth.issueCode(userId, { ...request, client_id: clientId });
+    let { refreshToken } = await exchange(code, { client_id: clientId });
+    for (let day = 1; day < 30; day += 1) {
+      clock = new Date(clock.getTime() + DAY);
+      ({ refreshToken } = await refresh(refreshToken, clientId));
+    }
+    clock = new Date(clock.getTime() + 2 * DAY);
+    await oauth.registerClient([REDIRECT]);
+    expect(await oauth.findClient(clientId)).toEqual({ client_id: clientId, redirect_uris: [REDIRECT] });
   });
 });

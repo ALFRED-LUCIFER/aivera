@@ -76,6 +76,8 @@ async function removeMember(ctx: WorkspaceContext, userId: string): Promise<void
   await getWorkspaces().authorize(ctx, 'member.invite');
   for (const job of await getJobs().listJobs(ctx))
     if (job.hiringOwnerUserId === userId) await getJobs().changeHiringOwner(ctx, job.id, null);
+  // Revoked before removeMember checks membership: its refusal (not a member, the last admin) rolls the revocation back
+  // with it, so no admin can cut a non-member's grants (tests/integration/src/oauth.test.ts).
   // A grant is the person's, not the workspace's, so it goes even when they belong to another workspace: they connect
   // again from there. Their other workspaces cannot be read inside this one's transaction (ADR-005 point 4).
   const as = { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } } as const;
