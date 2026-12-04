@@ -425,6 +425,39 @@ const within = <T>(promise: Promise<T>, ms: number) =>
   Promise.race([promise, new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), ms))]);
 
 describe('Feature: The model call for a draft runs outside a database transaction (AIV-P1-169)', () => {
+  // SAFETY: mutation check: moved the request insert after the audit write in createDraftRequest -> this test failed (the audit saw no request)
+  it('Scenario: The draft is saved atomically: when the audit write fails, no request and no item is left', async () => {
+    const candidateId = '0190d4a2-0000-7000-8000-00000000c018';
+    await as(w1, (ctx) => evidence.recordEvidence(ctx, record(candidateId, 'tuned the ranking model', 'claim', COST)));
+    const order: string[] = [];
+    const failing = createEvidence(
+      workspaces,
+      {
+        record: async (ctx) => {
+          const [row] = await ctx.tx.execute<{ n: number }>(
+            sql`select count(*)::int as n from evidence.request where candidate_id = ${candidateId}`,
+          );
+          order.push(`audit after ${row?.n} request`);
+          throw new Error('audit write failed');
+        },
+      },
+      () => NOW,
+    );
+    await expect(as(w1, (ctx) => failing.createDraftRequest(ctx, { candidateId, jobId: JOB }))).rejects.toThrow(
+      'audit write failed',
+    );
+    // The audit write was last: the request was already written, and rolled back with it.
+    expect(order).toEqual(['audit after 1 request']);
+    const left = await withWorkspace(app, w1, (tx) =>
+      tx.execute<{
+        n: number;
+      }>(sql`select (select count(*)::int from evidence.request where candidate_id = ${candidateId})
+        + (select count(*)::int from evidence.request_item i join evidence.request r on r.id = i.request_id
+           where r.candidate_id = ${candidateId}) as n`),
+    );
+    expect(left[0]?.n).toBe(0);
+  });
+
   // SAFETY: mutation check: ran `ask(sources)` inside the inWorkspace step of draftRequestMessage -> this test failed (2 of 4 asks arrived)
   it('Scenario: Concurrent drafts do not exhaust the pool: no connection is held while the model is pending', async () => {
     const ids = [];

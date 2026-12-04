@@ -8,7 +8,7 @@ import { walk, type Violation } from './rules.ts';
 // - the export is the call result of a wrapper: `workspaceAction(...)`, `publicEntry('<reason>', handler)` or, for an
 //   action that needs only the signed-in session because there is no workspace yet, `sessionEntry('<reason>', handler)`;
 // - the exported function calls a policy guard itself, directly or through a function of the same file: the workspace
-//   context (`inActiveWorkspace`), the operator policy (`platformOperator`), or a same-file binding that holds
+//   context (`inActiveWorkspace`, or `workspaceSteps` for a use case that asks a model between transactions), the operator policy (`platformOperator`), or a same-file binding that holds
 //   workspaceAction (`const add = workspaceAction(...)`; publicEntry and sessionEntry are labels, not guards).
 // A worker consumer is the `.handle` of a `createConsumer(...)` (each handler runs in its envelope's workspace
 // transaction) or `systemConsumer('<reason>', handler)`.
@@ -16,7 +16,7 @@ import { walk, type Violation } from './rules.ts';
 // path); code review checks the guard is the right one, as the ticket says.
 const WRAPPERS = new Set(['workspaceAction']);
 const REASONED = { web: new Set(['publicEntry', 'sessionEntry']), worker: new Set(['systemConsumer']) };
-const GUARDS = new Set(['inActiveWorkspace', 'platformOperator']);
+const GUARDS = new Set(['inActiveWorkspace', 'workspaceSteps', 'platformOperator']);
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 // Every extension Next.js serves a route from (the default pageExtensions, plus dev.tsx in dev, next.config.ts).
 const ROUTE = /[/\\]src[/\\]app[/\\](?:.+[/\\])?route\.(?:dev\.)?[cm]?[jt]sx?$/;

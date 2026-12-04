@@ -1,19 +1,11 @@
 'use server';
 
 import { log } from '@credalent/observability';
-import type { InWorkspace } from '@credalent/workspaces';
-import { forbidden, notFound, unstable_rethrow } from 'next/navigation';
+import { notFound, unstable_rethrow } from 'next/navigation';
 import { getAssessment } from '@/server/assessment';
-import { inActiveWorkspace } from '@/server/workspace';
+import { workspaceSteps } from '@/server/workspace';
 import { questionsInput, type SuggestOutcome } from '../domain/questions.ts';
 import { viewOf } from './loadQuestions.ts';
-
-/** One short workspace transaction of the use case (AIV-P1-169); no workspace: the 403 page. */
-const step: InWorkspace = async (work) => {
-  const result = await inActiveWorkspace(work);
-  if (!result) forbidden();
-  return result.value;
-};
 
 /**
  * "Suggest interview questions" (AIV-P1-113): one model call for one candidate and job, on demand, so the workspace's
@@ -29,6 +21,7 @@ export async function suggestQuestions(input: unknown): Promise<SuggestOutcome> 
   if (!parsed.success) notFound();
   const { candidateId, jobId } = parsed.data;
   try {
+    const step = workspaceSteps();
     const outcome = await getAssessment().suggestInterviewQuestions(step, candidateId, jobId);
     if (!outcome) notFound();
     if (outcome.status === 'budget_exceeded') return { status: 'waiting' };

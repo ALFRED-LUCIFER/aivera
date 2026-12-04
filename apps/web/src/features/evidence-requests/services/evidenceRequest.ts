@@ -9,7 +9,7 @@ import {
   type RequestSend,
 } from '@credalent/evidence';
 import type { Sender } from '@credalent/notifications';
-import type { InWorkspace, WorkspaceContext } from '@credalent/workspaces';
+import type { WorkspaceContext } from '@credalent/workspaces';
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { log } from '@credalent/observability';
 import { ForbiddenError } from '@credalent/workspaces';
@@ -18,7 +18,7 @@ import { getEvidence } from '@/server/evidence';
 import { getJobs } from '@/server/jobs';
 import { getNotifications, senderFor } from '@/server/notifications';
 import { getCandidates } from '@/server/people';
-import { inActiveWorkspace, workspaceAction } from '@/server/workspace';
+import { inActiveWorkspace, workspaceAction, workspaceSteps } from '@/server/workspace';
 import {
   openInput,
   reissueInput,
@@ -34,13 +34,6 @@ import {
   type SendInput,
   type SendOutcome,
 } from '../domain/request.ts';
-
-/** One short workspace transaction of a use case that asks a model between them (AIV-P1-169); no workspace: 403. */
-const step: InWorkspace = async (work) => {
-  const result = await inActiveWorkspace(work);
-  if (!result) forbidden();
-  return result.value;
-};
 
 const failed = (area: string, error: unknown) =>
   // The name only: an error's detail could repeat a claim or the message (AGENTS.md 1.2).
@@ -73,7 +66,7 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
       return sentChannel === 'link' && REISSUABLE.includes(status)
         ? { status: 'linkSent', requestId }
         : { status: 'alreadySent' };
-    const { request, drafted } = await evidence.draftRequestMessage(step, requestId);
+    const { request, drafted } = await evidence.draftRequestMessage(workspaceSteps(), requestId);
     const claims = claimGroups(request.items).map((group) => group.claim);
     const listedProfile = request.listedProfile !== null;
     return {

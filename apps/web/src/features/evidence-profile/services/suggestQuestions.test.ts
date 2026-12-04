@@ -15,15 +15,18 @@ const fake = vi.hoisted(() => ({
   evidence: vi.fn(),
   warn: vi.fn(),
 }));
+/** One step in the fake workspace, as the server's: a refusal is the 403 page. */
+async function inStep(fn: (c: typeof ctx) => Promise<unknown>) {
+  try {
+    return await fn(ctx);
+  } catch (error) {
+    if (error instanceof ForbiddenError) throw new Error('NEXT_HTTP_ERROR_FALLBACK;403', { cause: error });
+    throw error;
+  }
+}
 vi.mock('@/server/workspace', () => ({
-  inActiveWorkspace: async (fn: (c: typeof ctx) => Promise<unknown>) => {
-    try {
-      return { value: await fn(ctx) };
-    } catch (error) {
-      if (error instanceof ForbiddenError) throw new Error('NEXT_HTTP_ERROR_FALLBACK;403', { cause: error });
-      throw error;
-    }
-  },
+  inActiveWorkspace: async (fn: (c: typeof ctx) => Promise<unknown>) => ({ value: await inStep(fn) }),
+  workspaceSteps: () => inStep,
 }));
 vi.mock('@/server/assessment', () => ({
   getAssessment: () => ({ suggestInterviewQuestions: fake.suggest, getSuggestedQuestions: fake.stored }),
