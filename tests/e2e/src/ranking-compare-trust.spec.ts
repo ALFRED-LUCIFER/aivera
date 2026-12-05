@@ -19,7 +19,7 @@ import { approvedWorkspace } from './workspaces.ts';
 // AIV-P1-165 §9, §10 and §17: the ranking and the comparison as a pilot recruiter reads them, in this spec's own
 // workspace, an agency: Ayesha Perera (admin) and a Senior AI Engineer job for its client Falcon Pay, with an approved
 // scoring guide, no hiring owner and no decision pack. Seven applicants. Sara Al Qahtani is scored on a checked repository (60), Arjun Menon on a submitted document
-// (36), and Maria Santos on one CV line alone, a claim stored Supporting (0, up to 32). Priya Nair and three synthetic
+// (45: level 3 of the 4 needed), and Maria Santos on one CV line alone, a claim stored Supporting (0, up to 40). Priya Nair and three synthetic
 // applicants are not scored yet: their CVs are being read or assessed, so the ranking refreshes itself. The model is
 // stubbed at the port: ai-fixtures.json answers the trade-offs prompt for Sara and Maria.
 // Serial: the pack the "primary action" test makes exists for the tests after it.
@@ -215,7 +215,7 @@ test('Scenarios: Each row gives a one-line cited reason; Before scoring, one cel
   // Everyone stays listed, the unscored after the ranked (AGENTS.md 1.5); Maria's band (20 wide on this
   // 2-competency guide) adds its header row (AIV-P1-244).
   await expect(table(page).getByRole('row')).toHaveCount(9);
-  await expect(table(page).getByRole('rowheader', { name: 'Claims only · up to 20–39' })).toBeVisible();
+  await expect(table(page).getByRole('rowheader', { name: 'Claims only · up to 40–59' })).toBeVisible();
 
   // The cited item opens on the profile.
   await maria.getByRole('link', { name: 'Evaluation design' }).click();
@@ -325,12 +325,12 @@ test('Scenario: A claim never wins a ★', async ({ page }) => {
   await expect(grid(page).getByRole('columnheader')).toHaveText([
     'Skill',
     '60%matchSara Al QahtaniMaybe',
-    '36%matchArjun MenonNeeds more evidence',
+    '45%matchArjun MenonNeeds more evidence',
     '0%matchMaria SantosNeeds more evidence',
   ]);
   // Maria's match is her backed score, 0: the ring's name keeps the claim range in words (AGENTS.md 1.6).
   await expect(
-    grid(page).getByRole('img', { name: '0 of 100 backed by evidence · up to 32 if claims hold' }),
+    grid(page).getByRole('img', { name: '0 of 100 backed by evidence · up to 40 if claims hold' }),
   ).toBeVisible();
   const evaluation = grid(page).getByRole('row', { name: /^Evaluation design/ });
   await expect(
