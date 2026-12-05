@@ -319,10 +319,13 @@ const BASIS = 'Evidence scores and needed levels met are counted from inspected 
 const how = (page: Page) => page.locator('summary').filter({ hasText: 'How this is ordered' });
 const stages = (page: Page) => page.getByRole('navigation', { name: 'Stages of this job' }).getByRole('link');
 
-/** Tabs from the last step of the job's step bar to "How this is ordered", as a keyboard user reaches it. */
+/**
+ * Tabs from the last step of the job's step bar to "How this is ordered", as a keyboard user reaches it: past Simple
+ * mode's top 3, chart and panel first (AIV-P1-263).
+ */
 async function tabToHow(page: Page) {
   await stages(page).last().focus();
-  for (let i = 0; i < 10 && !(await how(page).evaluate((el) => el === document.activeElement)); i++)
+  for (let i = 0; i < 40 && !(await how(page).evaluate((el) => el === document.activeElement)); i++)
     await page.keyboard.press('Tab');
   await expect(how(page)).toBeFocused();
 }
