@@ -1941,7 +1941,7 @@
       "description": "Job description",
       "location": "Location (optional)",
       "deadline": "Next deadline (optional)",
-      "deadlineHelp": "Jobs by pace on My desk measures the job against it. Leave the date empty for none.",
+      "deadlineHelp": "Leave the date empty for none.",
       "deadlineKind": "What is due",
       "deadlineOn": "Due on",
       "kinds": {
@@ -3825,26 +3825,11 @@
   "compare": {
     "title": "Compare candidates",
     "crumb": "Compare",
-    "subtitle": "{job} · scoring guide version {version}. {count, plural, one {The same competency} other {The same # competencies}}, side by side, each judged against the level the job needs and showing what the assessment rests on.",
     "awaitingRubric": "{job}. Jobs without an approved scoring guide are not assessed, so there is nothing to compare yet.",
     "changeSelection": "Change selection",
-    "openPack": "Open decision pack",
-    "addToPack": "Add these to a decision pack",
-    "quote": "“{text}”",
-    "claimStatus": "Claim. Counts 0 against {needed}.",
-    "claimOnlyNote": "{count, plural, one {# competency rests on a claim only. It counts 0.} other {# competencies rest on a claim only. They count 0.}}",
     "tooFew": "Choose {min} to {max} candidates to compare",
-    "notOnJob": "These candidates are not all on this job",
     "loading": "Loading the comparison…",
     "error": "We could not load this comparison. Try again.",
-    "tableLabel": "Candidates compared by competency",
-    "competency": "Competency",
-    "rowMeta": "Weight {weight}% · job needs {needed} of 5",
-    "verdict": {
-      "above": "Above the needed level · {proven} against {needed}",
-      "meets": "At the needed level · {proven} against {needed}",
-      "below": "Below the needed level · {proven} against {needed}"
-    },
     "tradeoffs": {
       "title": "How they differ",
       "intro": "Picked by AI from each candidate's assessment and cited evidence, and shown word for word. It recommends nobody: a person decides.",

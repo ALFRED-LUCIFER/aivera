@@ -61,7 +61,6 @@ type Base = {
 /** The page as it is handed to the browser: plain data. */
 export type CompareData =
   | (Base & { status: 'tooFew' })
-  | (Base & { status: 'notOnJob' })
   | (Base & {
       status: 'ready';
       /** When the page was read: the printed hand-off's "Prepared" date. */

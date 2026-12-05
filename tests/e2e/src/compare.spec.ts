@@ -190,9 +190,9 @@ test('Scenario: One candidate, and candidates from another job', async ({ page }
   await expect(page.getByRole('link', { name: 'Change selection' })).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
   // An id that is no applicant of this job (another job's applicant takes the same path: the only test is this job's
-  // applicant list): no comparison, and nothing about anyone.
-  await page.goto(`${url.pathname}?ids=${sara},0190d4a2-0000-7000-8000-00000000c0ff`);
-  await expect(page.getByText('These candidates are not all on this job')).toBeVisible();
+  // applicant list): not found, and nothing about anyone.
+  const response = await page.goto(`${url.pathname}?ids=${sara},0190d4a2-0000-7000-8000-00000000c0ff`);
+  expect(response?.status()).toBe(404);
   await expect(page.getByRole('table')).toHaveCount(0);
   expect(await page.content()).not.toContain('Sara Al Qahtani');
 });

@@ -253,14 +253,6 @@ describe('Scenario: One candidate', () => {
   });
 });
 
-describe('Scenario: Candidates from another job', () => {
-  it('says so and shows no comparison', () => {
-    show({ ...base, status: 'notOnJob' });
-    expect(screen.getByText('These candidates are not all on this job')).toBeTruthy();
-    expect(screen.queryByRole('table')).toBeNull();
-  });
-});
-
 describe('the page while it loads or fails', () => {
   it('draws the shared header while loading (AIV-P1-202)', () => {
     show({ status: 'loading' });

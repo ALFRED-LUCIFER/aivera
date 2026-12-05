@@ -3,6 +3,7 @@
 import type { FollowUpPolicy } from '@credalent/evidence';
 import { useTranslations } from '@credalent/i18n/react';
 import { useSearchParams } from 'next/navigation';
+import { useEffect } from 'react';
 import { useCvRetryController } from '@/features/evidence-profile';
 import { EvidenceRequestPreview } from '@/features/evidence-requests/components/EvidenceRequestPreview.tsx';
 import { useEvidenceRequestController } from '@/features/evidence-requests/hooks/useEvidenceRequestController.ts';
@@ -16,6 +17,7 @@ import { useChooseController } from '@/features/ranking/hooks/useChooseControlle
 import { useDuplicatesController } from '@/features/ranking/hooks/useDuplicatesController.ts';
 import { usePackController } from '@/features/ranking/hooks/usePackController.ts';
 import { useRankingController } from '@/features/ranking/hooks/useRankingController.ts';
+import { dropInviteFromUrl } from '@/features/ranking/services/selectionUrl.ts';
 
 export function Ranking({
   canSendEvidence,
@@ -29,6 +31,7 @@ export function Ranking({
   // person confirms with a reason.
   const invite = parseSelected(useSearchParams().get('invite'), data.rows);
   const choose = useChooseController(data, t('choose.defaultReason'), clearSelection, undefined, invite);
+  useEffect(dropInviteFromUrl, []);
   const pack = usePackController(data, t('pack.defaultReason'), clearSelection);
   const retry = useCvRetryController(scoredAtOf(data.rows));
   const duplicates = useDuplicatesController();

@@ -147,14 +147,9 @@ describe('loadCompare', () => {
   });
 
   // SAFETY: mutation check: removed the notOnJob return from loadCompare -> this test failed (the ranking was read)
-  it('Scenario: Candidates from another job: no comparison, and nothing about anyone is read', async () => {
+  it('Scenario: A candidate id is not on this job: not found, and nothing about anyone is read', async () => {
     assessed();
-    expect(await loadCompare(JOB, `${SARA},${ELSEWHERE}`)).toEqual({
-      status: 'notOnJob',
-      jobId: JOB,
-      jobTitle: 'Senior AI Engineer',
-      selectionHref: `/app/jobs/${JOB}/candidates?selected=a1`,
-    });
+    expect(await loadCompare(JOB, `${SARA},${ELSEWHERE}`)).toBe('notFound');
     for (const read of [fake.ranking, fake.rubric, fake.packs]) expect(read).not.toHaveBeenCalled();
   });
 

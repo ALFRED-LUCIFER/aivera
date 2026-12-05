@@ -127,11 +127,7 @@ export function Compare({
       <>
         <PageHeader breadcrumb={breadcrumb} title={title} />
         <div className="flex flex-col gap-6">
-          <p className="text-body text-text">
-            {view.status === 'tooFew'
-              ? t('compare.tooFew', { min: MIN_COMPARE, max: MAX_COMPARE })
-              : t('compare.notOnJob')}
-          </p>
+          <p className="text-body text-text">{t('compare.tooFew', { min: MIN_COMPARE, max: MAX_COMPARE })}</p>
           <div>{changeSelection('primary')}</div>
         </div>
       </>

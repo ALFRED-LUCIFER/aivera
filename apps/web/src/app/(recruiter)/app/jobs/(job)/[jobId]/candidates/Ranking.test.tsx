@@ -923,6 +923,9 @@ describe('Scenario: "Invite all 3" from My desk is a preview first (AIV-P1-266)'
     expect(within(preview()).getByRole('heading').textContent).toBe('Preview: 3 people chosen for interview');
     expect(preview().textContent).toContain('Nothing changes until you confirm.');
     expect(fake.choose).not.toHaveBeenCalled();
+    // SAFETY: mutation check: removed dropInviteFromUrl's call in Ranking -> this assertion failed
+    // Read once: a reload after confirming does not reopen the preview.
+    expect(window.location.search).toBe('');
     await userEvent.click(within(preview()).getByRole('button', { name: 'Choose 3 for interview' }));
     expect(fake.choose).toHaveBeenCalledExactlyOnceWith({
       jobId: JOB,

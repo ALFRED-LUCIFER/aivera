@@ -16,8 +16,8 @@ import { MAX_COMPARE, MIN_COMPARE, parseIds, type CompareData, type CompareRow }
  * first, and the chosen candidates as the ranking shows them (match, verified share and proven level per skill), in rank
  * order. Nothing is scored or ranked here. 'forbidden' when a job-scoped member (hiring owner, interviewer) is not
  * granted the job; 'notFound' for a job the workspace does not have or a malformed id or id list: neither says whether
- * a record exists elsewhere. `tooFew` outside 2 to 10 candidates; `notOnJob` when one is not an applicant of this job,
- * and then nothing about anyone is read. Null with no workspace. Jobs, intake and assessment each check the member's
+ * a record exists elsewhere. `tooFew` outside 2 to 10 candidates; 'notFound' too when one is not an applicant of this
+ * job, and then nothing about anyone is read. Null with no workspace. Jobs, intake and assessment each check the member's
  * access to the job themselves; a refusal there renders the 403 page (`inActiveWorkspace`).
  */
 export async function loadCompare(
@@ -39,7 +39,7 @@ export async function loadCompare(
       selectionHref: `${jobPageHref(jobId, 'candidates')}?selected=${chosen.map((a) => a.applicationId).join(',')}`,
     };
     // SAFETY: someone who is not an applicant of this job (or is another workspace's person) is never read.
-    if (chosen.length !== ids.length) return { ...base, status: 'notOnJob' };
+    if (chosen.length !== ids.length) return 'notFound';
     if (ids.length < MIN_COMPARE || ids.length > MAX_COMPARE) return { ...base, status: 'tooFew' };
 
     const ranking = await getAssessment().listRanking(ctx, jobId);
