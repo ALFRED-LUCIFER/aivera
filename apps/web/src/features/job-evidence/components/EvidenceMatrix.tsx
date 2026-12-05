@@ -129,7 +129,11 @@ export function EvidenceMatrix({ view, request, onRequestUnbacked }: EvidenceMat
           <p className="text-body text-text-2">{t('next.unbackedBody')}</p>
           {onRequestUnbacked && (
             <div>
-              <Button onClick={onRequestUnbacked}>{t('next.request')}</Button>
+              {/* Its name tells it apart from the title row's "Request evidence" (drafted requests); it starts with the
+                  visible words (WCAG 2.5.3). */}
+              <Button onClick={onRequestUnbacked} aria-label={t('next.requestLabel')}>
+                {t('next.request')}
+              </Button>
             </div>
           )}
         </section>

@@ -167,7 +167,7 @@ describe('AcrossJobs', () => {
   });
 
   // AIV-P1-278 "No best fit at zero".
-  // SAFETY: mutation check: dropped `backed(best) > 0` from rolesView -> this test failed (best fit, rank 19 of 21).
+  // SAFETY: mutation check: dropped `backed(best) > 0` from rolesView -> this test failed (the QA job was marked best).
   it('Scenario: No "best fit" at zero: the rank alone, in the band wording', () => {
     const zero = { backedScore: 0, upperBound: 30, meetsNeed: 0, competencyCount: 7 };
     const lukas = rolesView('c-lukas', 2, [

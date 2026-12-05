@@ -1499,7 +1499,7 @@ describe('Feature: Tell CV-only candidates apart honestly (AIV-P1-277)', () => {
           awaitingRubric={false}
           rows={tiedBands()}
           bulkActions={[]}
-          skills={7}
+          competencies={['A', 'B', 'C', 'D', 'E', 'F', 'G']}
         />
       </IntlProvider>,
     );

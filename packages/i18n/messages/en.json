@@ -3939,7 +3939,8 @@
       "ranking": "See the ranking",
       "unbacked": "{count, plural, one {Next: request evidence from # candidate with nothing backed} other {Next: request evidence from # candidates with nothing backed}}",
       "unbackedBody": "Their CVs claim skills that no work shows yet, and a claim counts zero. Ask for work you can inspect: thin evidence is a gap to close, never a reason to reject.",
-      "request": "Request evidence"
+      "request": "Request evidence",
+      "requestLabel": "Request evidence from those with nothing backed"
     }
   },
   "compare": {

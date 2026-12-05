@@ -4,6 +4,8 @@
 // "The proof behind it" is EvidenceCards; CandidateProfile lays them out. Deviations, each for a rule or the data:
 // - the summary is a surface card, not the board's ink panel, and "Invite to interview" is the shared ink primary
 //   button, not the board's yellow one: the highlighter marks cited evidence and the top pick only (DESIGN.md);
+// - with a backed score of 0, "Request evidence" is the one primary button and comes first, and "Invite to interview"
+//   is secondary (AIV-P1-278): thin evidence is a gap to close first; both still open a preview that changes nothing;
 // - "Request evidence" sits beside "Add to shortlist" (it was in the header): the suggestion line that asks for
 //   evidence is next to the button that does it; it opens the request's preview, which sends nothing (AGENTS.md 1.5);
 // - the CV facts are the CV's current position and the years its positions span, marked "From the CV, not verified"

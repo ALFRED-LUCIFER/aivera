@@ -214,7 +214,7 @@ test('Scenario: Preview, then send: cancel, preview again, "Send 3 requests" (li
   // The page re-reads the requests: no drafts are left.
   const none = page.getByRole('button', { name: 'Request evidence', exact: true });
   await expect(none).toBeDisabled();
-  await expect(page.getByText('No drafted requests')).toBeVisible();
+  await expect(page.getByText("Draft a request from a candidate's profile or the Evidence tab first")).toBeVisible();
   await expect(page.getByRole('table', { name: 'Evidence by competency, in ranking order' })).not.toContainText(
     'Draft ready',
   );

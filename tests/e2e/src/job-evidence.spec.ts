@@ -89,7 +89,9 @@ test('Scenario: The matrix for Senior AI Engineer', async ({ page }) => {
     'Sara Al Qahtani, LLM systems in production: Strong',
   );
   // Other specs draft or send Sara's request.
-  await expect(sara.getByRole('cell').last()).toHaveText(/^(Not needed yet|Draft ready|Sent \d{1,2} \w{3}.*)$/);
+  await expect(sara.getByRole('cell').last()).toHaveText(
+    /^(Not requested yet|Not needed|Draft ready|Sent \d{1,2} \w{3}.*)$/,
+  );
   // The first seven rows, as the ranking shows them: Omar is eighth or later, behind "Show all".
   await expect(matrix(page).getByRole('row')).toHaveCount(8);
   await expect(

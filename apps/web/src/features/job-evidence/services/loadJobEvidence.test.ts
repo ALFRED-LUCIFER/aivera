@@ -11,6 +11,7 @@ const ctx = { userId: 'u1', workspaceId: '0190d4a2-0000-7000-8000-000000000001',
 const fake = vi.hoisted(() => ({
   job: vi.fn(),
   matrix: vi.fn(),
+  ranking: vi.fn(),
   rubric: vi.fn(),
   list: vi.fn(),
   requests: vi.fn(),
@@ -22,12 +23,20 @@ vi.mock('@/server/jobs', () => ({
   getJobs: () => ({ getJob: fake.job }),
   getApprovedRubricReads: () => ({ approvedRubric: fake.rubric }),
 }));
-vi.mock('@/server/assessment', () => ({ getAssessment: () => ({ evidenceByCompetency: fake.matrix }) }));
+vi.mock('@/server/assessment', () => ({
+  getAssessment: () => ({ evidenceByCompetency: fake.matrix, listRanking: fake.ranking }),
+}));
 vi.mock('@/server/evidence', () => ({ getEvidence: () => ({ listOpenRequests: fake.requests }) }));
 vi.mock('@/server/intake', () => ({ getIntake: () => ({ listApplicationsForJob: fake.list }) }));
 
 const ready = () => {
   fake.job.mockResolvedValue({ id: JOB, title: 'Senior AI Engineer' });
+  // AIV-P1-278: Sara has backed work, but a mandatory competency is still below its need.
+  fake.ranking.mockResolvedValue({
+    status: 'ranked',
+    rubricVersionId: VERSION,
+    rows: [{ candidateId: 'sara', backedScore: 40, missingCritical: ['arabic'] }],
+  });
   fake.matrix.mockResolvedValue({
     status: 'ranked',
     rubricVersionId: VERSION,
@@ -77,6 +86,8 @@ describe('loadJobEvidence', () => {
           personId: 'sara',
           name: 'Sara Al Qahtani',
           cells: { arabic: 'claim', llm: 'strong' },
+          nothingBacked: false,
+          needsMet: false,
           request: { status: 'sent', sentAt: '2026-11-18T06:00:00.000Z' },
         },
       ],

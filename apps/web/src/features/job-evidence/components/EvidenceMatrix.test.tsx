@@ -184,7 +184,7 @@ describe('EvidenceMatrix', () => {
     expect(screen.queryByText(/Calibrate/)).toBeNull();
     expect(screen.getAllByText('Not requested yet')).toHaveLength(4);
     expect(screen.queryByText('Not needed')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Request evidence' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Request evidence from those with nothing backed' }));
     expect(onRequest).toHaveBeenCalledOnce();
   });
 
@@ -199,6 +199,6 @@ describe('EvidenceMatrix', () => {
     expect(
       screen.getByRole('heading', { name: 'Next: request evidence from 3 candidates with nothing backed' }),
     ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Request evidence' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Request evidence from those with nothing backed' })).toBeNull();
   });
 });
