@@ -100,7 +100,9 @@ test.beforeAll(async () => {
       await jobs.approveRubric(ctx, sent[0] ?? '');
       await jobs.approveRubric(ctx, sent[2] ?? '');
     });
-    // Data Engineer: one CV received now, not yet assessed (the worker does not run in this harness).
+    // Data Engineer: one CV received now, not yet assessed (the worker does not run in this harness). Its progress
+    // checks hold for ten minutes after this: with no CV source written, the page then counts him as having no CV
+    // (addCvs.ts withoutCv) and reads "Done".
     const intake = createIntake(workspaces, createCandidates(workspaces), jobs, displayNamesInWorkspace, audit);
     await workspaces.withWorkspace({ userId: creatorUserId }, workspaceId, async (ctx) => {
       const job = (await jobs.listJobs(ctx)).find((j) => j.title === 'Data Engineer');

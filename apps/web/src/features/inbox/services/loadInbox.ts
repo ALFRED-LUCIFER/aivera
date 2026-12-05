@@ -19,10 +19,11 @@ export async function loadInbox({ needsLook = false } = {}): Promise<InboxData |
   const result = await inActiveWorkspace(async (ctx) => {
     const jobs = (await getJobs().listJobs(ctx)).filter((job) => job.stage !== 'closed');
     const loaded: InboxJob[] = [];
-    // shortcut: two reads per open job (three on the Inbox page), and every new application is read at once (the client pages through them 25
-    // at a time), on every full load of the recruiter app since the sidebar counts it; add one cross-job, cursor-paged
-    // read to intake and assessment (and a count-only read for the sidebar) when a workspace runs dozens of open jobs
-    // or thousands of new applications.
+    // shortcut: two reads per open job (three, and the whole read twice, on the Inbox page: the sidebar's count reads it
+    // without CV statuses), and every new application is read at once (the client pages through them 25 at a time), on
+    // every full load of the recruiter app since the sidebar counts it; add one cross-job, cursor-paged read to intake and
+    // assessment (and a count-only read for the sidebar) when a workspace runs dozens of open jobs or thousands of new
+    // applications.
     for (const job of jobs) {
       const applications = await getIntake().listNewApplications(ctx, job.id);
       // AIV-P1-267: whose CV a person must read, for "CV needs a look", linked from Add CVs.

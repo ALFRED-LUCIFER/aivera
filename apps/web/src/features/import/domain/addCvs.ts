@@ -36,6 +36,8 @@ export type AddCvsView = {
 
 const MINUTE = 60_000;
 // A CV's read is queued when its application arrives; past this, an applicant with no CV on record has none coming.
+// shortcut: an arrival whose CV source the worker has not written within 10 minutes (worker down or a backlog) counts as
+// having no CV, so the page reads "Done" early; count from intake's file_ids when that happens on a pilot.
 const SETTLE_MS = 10 * MINUTE;
 
 /**

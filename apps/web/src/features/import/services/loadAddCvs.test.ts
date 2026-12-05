@@ -74,6 +74,36 @@ describe('loadAddCvs', () => {
     });
   });
 
+  it('an applicant with no CV on record long after arriving does not hold the page on "Reading"', async () => {
+    fake.workspace.mockImplementation(async (fn: (c: typeof ctx) => Promise<unknown>) => ({ value: await fn(ctx) }));
+    fake.applicants.mockResolvedValue([applicant('p-sara', 'Sara Al Qahtani'), applicant('p-youssef', 'Youssef Aziz')]);
+    fake.ranking.mockResolvedValue({
+      status: 'ranked',
+      rubricVersionId: 'r1',
+      rows: [
+        {
+          candidateId: 'p-sara',
+          rank: 1,
+          backedScore: 68,
+          upperBound: 84,
+          verifiedScore: 20,
+          meetsNeed: 4,
+          competencyCount: 6,
+          confidence: 'High',
+          skills: [],
+          missingCritical: [],
+          gaps: [],
+          cited: null,
+          band: null,
+          assessedAt: new Date('2026-12-05T08:05:00.000Z'),
+        },
+      ],
+    });
+    fake.cvs.mockResolvedValue([]);
+    fake.rubric.mockResolvedValue({ id: 'r1', competencies: [1, 2, 3, 4, 5, 6] });
+    expect(await loadAddCvs(JOB)).toMatchObject({ stage: 'done', received: 2, assessed: 1, skills: 6 });
+  });
+
   it('is null with no workspace', async () => {
     fake.workspace.mockResolvedValue(null);
     expect(await loadAddCvs(JOB)).toBeNull();
