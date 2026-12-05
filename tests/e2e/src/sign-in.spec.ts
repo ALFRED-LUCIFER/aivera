@@ -10,7 +10,7 @@ import { css, expectAccessible, themes } from './gallery.ts';
 
 const desk = async (page: import('@playwright/test').Page) => {
   await expect(page).toHaveURL(/\/app$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
 };
 
 // SAFETY: mutation check: pointed the proxy matcher at /nowhere instead of /app/:path* -> this test failed

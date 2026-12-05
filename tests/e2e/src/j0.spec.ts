@@ -8,7 +8,7 @@ test('Scenario: J0 smoke journey', async ({ recruiter: page }) => {
   // No 120 ms colour transition after the theme switch, so axe reads the settled dark colours.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page).toHaveURL(/\/app$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
   await expect(page.getByText('Synthetic demo data')).toBeVisible();
   const primary = page.getByRole('navigation', { name: 'Primary' });
   await expect(primary.getByRole('link', { name: 'My desk' })).toBeVisible();
@@ -28,7 +28,7 @@ test('the hiring owner fixture is signed in, on a desk without the recruiter que
   expect((await context.cookies()).some((c) => c.name === '__Host-credalent-session')).toBe(true);
   // Every role opens the desk (AIV-P1-091); the recruiter-only screens answer 404.
   await page.goto('/app');
-  await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
   await page.goto('/app/settings');
   await expect(page.getByRole('heading', { level: 1, name: 'We could not find that page.' })).toBeVisible();
 });

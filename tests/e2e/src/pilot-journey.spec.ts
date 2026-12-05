@@ -159,6 +159,9 @@ test('The whole pilot path, in light and dark with axe clean, and nothing is sen
   await expectAccessibleInBothThemes(page);
   await signIn(page, { email: admin });
   await expect(page).toHaveURL(/\/app$/);
+  // AIV-P1-266: a new workspace's desk greets her, needs nothing from her yet and leads with Add a job.
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
+  await expect(page.getByText(/^\w+day \d{1,2} \w+\. Nothing needs you today\.$/)).toBeVisible();
   await expectAccessibleInBothThemes(page);
 
   // Add a job: the fake model drafts its competencies, then Job saved.
