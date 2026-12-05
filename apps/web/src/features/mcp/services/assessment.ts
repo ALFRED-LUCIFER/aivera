@@ -1,0 +1,127 @@
+import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
+import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
+import { toCandidateRows } from '@/features/ranking/domain/ranking';
+import { getAssessment } from '@/server/assessment';
+import { getEvidence } from '@/server/evidence';
+import { getIntake } from '@/server/intake';
+import { getApprovedRubricReads, getJobs } from '@/server/jobs';
+import { mcpOrigin as origin, mcpTool } from '@/server/mcp';
+import {
+  getCandidateEvidenceInput,
+  getCandidateEvidenceOutput,
+  getCandidateEvidenceResult,
+  getRankingInput,
+  getRankingOutput,
+  getRankingResult,
+  RANKING_PAGE,
+  type RankedRow,
+} from '../domain/assessment';
+
+// MCP tools that return candidate data (AIV-P1-233, AIV-P1-234): every export here is one tool (entry-point
+// architecture test), each audited `connector.tool_called` (ADR-021 point 5). `evidence.matrix`, as the job's evidence
+// by competency: admins, recruiters and hiring owners on a granted job; interviewers see the candidates they interview,
+// never a ranking or another candidate's scores.
+
+/** The stored job and its client, read in the member's scope: an ungranted job reads as none and is refused. */
+async function storedJob(ctx: WorkspaceContext, jobId: string) {
+  const job = await getJobs().getJob(ctx, jobId);
+  if (!job) throw new ForbiddenError();
+  return { jobId: job.id, clientId: job.clientId };
+}
+
+/** The approved scoring guide's competency names, by id, when the ranking is on that version; none otherwise. */
+async function competencyNames(ctx: WorkspaceContext, jobId: string, rubricVersionId: string) {
+  // Not authorised itself: `mcpTool` authorised the job before the handler ran.
+  const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, jobId);
+  return new Map(rubric?.id === rubricVersionId ? rubric.competencies.map((c) => [c.id, c.name] as const) : []);
+}
+
+/**
+ * The job's ranking, a page at a time, as the ranking page orders it (`toCandidateRows`): backed score and claim range
+ * with their basis, the row's reason with its citation, and the evidence to request. Everyone assessed is on some page.
+ */
+// shortcut: one evidence read per listed candidate for its reason's citation (20 a page by default); add an items-by-id
+// read to evidence if a page ever needs to be faster.
+// shortcut: pages by position, so a reassessment landing between two calls can move a candidate across a page edge;
+// carry the ranking's snapshot in the cursor if recruiters page through a ranking that is still being assessed.
+export const getRanking = mcpTool(
+  'evidence.matrix',
+  async (ctx, { jobId, limit, cursor }) => {
+    const t = await getTranslations(defaultLocale, defaultTimeZone);
+    const ranking = await getAssessment().listRanking(ctx, jobId);
+    if (ranking.status === 'awaiting_rubric')
+      return getRankingResult(t, origin(), jobId, { rows: [], total: 0, start: 0, awaitingRubric: true });
+    const names = await competencyNames(ctx, jobId, ranking.rubricVersionId);
+    const applicants = await getIntake().listApplicationsForJob(ctx, jobId);
+    const scored = toCandidateRows(applicants, ranking.rows, (id) => names.get(id)).flatMap((row) =>
+      row.score ? [{ ...row, score: row.score }] : [],
+    );
+    const start = Number(cursor ?? 0);
+    const rows: RankedRow[] = [];
+    for (const { personId, name, score } of scored.slice(start, start + (limit ?? RANKING_PAGE))) {
+      const itemId = score.reason?.itemId;
+      const cited = itemId
+        ? ((await getEvidence().listEvidenceForCandidate(ctx, personId, jobId)).find((i) => i.id === itemId) ?? null)
+        : null;
+      rows.push({ personId, name, score, cited });
+    }
+    return getRankingResult(t, origin(), jobId, { rows, total: scored.length, start, awaitingRubric: false });
+  },
+  {
+    name: 'get_ranking',
+    input: getRankingInput,
+    output: getRankingOutput,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    resource: (ctx, { jobId }) => storedJob(ctx, jobId),
+    audit: ({ jobId }, { candidates }) => ({
+      subject: { type: 'job', id: jobId },
+      after: { count: candidates.length },
+    }),
+  },
+);
+
+/**
+ * One candidate's evidence for one job (AIV-P1-234): each competency's level against the need, what it rests on as
+ * references, contradictions, and the gaps to close. Authorised on the stored job of the candidate's application: a
+ * job they did not apply to, or another workspace's candidate, is refused with nothing about them.
+ */
+export const getCandidateEvidence = mcpTool(
+  'evidence.matrix',
+  async (ctx, { candidateId, jobId }) => {
+    const t = await getTranslations(defaultLocale, defaultTimeZone);
+    const applicant = (await getIntake().listApplicationsForJob(ctx, jobId)).find((a) => a.personId === candidateId);
+    // `resource` has found the application in this transaction already; this only narrows the type.
+    if (!applicant) throw new ForbiddenError();
+    const latest = await getAssessment().getLatestAssessment(ctx, candidateId, jobId);
+    const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, jobId);
+    // Only a result on the approved scoring guide is shown; one on an earlier version is not assessed yet here.
+    const current = latest && rubric && latest.rubricVersionId === rubric.id ? latest : null;
+    const assessed = current && {
+      backedScore: current.backedScore,
+      upperBound: current.upperBound,
+      results: current.competencies,
+      names: await competencyNames(ctx, jobId, current.rubricVersionId),
+      evidence: await getEvidence().listEvidenceForCandidate(ctx, candidateId, jobId),
+    };
+    return getCandidateEvidenceResult(t, origin(), { candidateId, jobId }, applicant.displayName, assessed);
+  },
+  {
+    name: 'get_candidate_evidence',
+    input: getCandidateEvidenceInput,
+    output: getCandidateEvidenceOutput,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    // SAFETY: the job is the stored application's, never the input's alone: see "A candidate from another job" in
+    // assessment.test.ts.
+    // shortcut: reads the job's whole applicant list to find one, as the profile does; add a single-application read
+    // to intake past ~500 applicants.
+    resource: async (ctx, { candidateId, jobId }) => {
+      const job = await storedJob(ctx, jobId);
+      const applied = (await getIntake().listApplicationsForJob(ctx, job.jobId)).some(
+        (a) => a.personId === candidateId,
+      );
+      if (!applied) throw new ForbiddenError();
+      return job;
+    },
+    audit: ({ candidateId, jobId }) => ({ subject: { type: 'candidate', id: candidateId }, after: { jobId } }),
+  },
+);

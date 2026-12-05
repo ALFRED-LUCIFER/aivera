@@ -109,6 +109,9 @@ export const ACTIONS = [
   'workspace.connector_disabled',
   // AIV-P1-245: a member made another of their workspaces the active one; where from (`via`: app or connector), no name.
   'workspace.switched',
+  // AIV-P1-233: ChatGPT or Claude called a tool that returned candidate data (ADR-021 point 5); the tool, the client and
+  // opaque ids or counts, never what it returned.
+  'connector.tool_called',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

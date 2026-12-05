@@ -372,6 +372,13 @@
       "when": 1796404935142,
       "tag": "0052_workspace_switched",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796446014371,
+      "tag": "0053_connector_tool_called",
+      "breakpoints": true
     }
   ]
 }

@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
   connectorOn: new Set<string>(),
   status: 'active' as WorkspaceStatus,
   markWorkspaceChosen: vi.fn(),
+  record: vi.fn(),
   workspaces: {
     activeWorkspace: vi.fn(),
     withWorkspace: vi.fn(),
@@ -59,10 +60,12 @@ vi.mock('./oauth', () => ({
   }),
 }));
 vi.mock('./workspace', () => ({ getWorkspaces: () => h.workspaces }));
-// The tools' modules (AIV-P1-229 to 231), which the route registers; their own tests are in features/mcp.
+vi.mock('./operator', () => ({ getAudit: () => ({ record: h.record }) }));
+// The tools' modules (AIV-P1-229 to 234), which the route registers; their own tests are in features/mcp.
 vi.mock('./jobs', () => ({}));
 vi.mock('./assessment', () => ({}));
 vi.mock('./intake', () => ({}));
+vi.mock('./evidence', () => ({}));
 vi.mock('./auth', () => ({
   getIdentity: () => ({ getUser: async (id: string) => ({ id, displayName: h.members[id]?.name ?? null }) }),
 }));
@@ -267,6 +270,8 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
       'list_job_types',
       'create_job_draft',
       'get_cv_upload_link',
+      'get_ranking',
+      'get_candidate_evidence',
     ]);
     // A write tool takes the preview's confirmationId beside its own input (AIV-P1-230).
     expect(tools.find((tool) => tool.name === 'create_job_draft')?.inputSchema).toMatchObject({
@@ -394,6 +399,55 @@ describe('Scenario: Arguments and results stay out of telemetry', () => {
       { candidateId: CANDIDATE },
     );
     expect(JSON.stringify(result)).not.toContain('sara@example.com');
+  });
+});
+
+// AIV-P1-233 (ADR-021 point 5): a tool that returns candidate data is audited `connector.tool_called`, last.
+describe('The call is audited, last', () => {
+  const handler = vi.fn(async () => ({ name: NAME }));
+  const audited = mcpEndpoint([
+    mcpTool('candidate.view', handler, {
+      name: 'whoami',
+      input: z.object({ candidateId: z.string() }),
+      output: z.object({ name: z.string() }),
+      annotations: { readOnlyHint: true },
+      resource: async () => ({ jobId: 'job-senior-ai-engineer' }),
+      audit: ({ candidateId }) => ({ subject: { type: 'candidate', id: candidateId }, after: { count: 1 } }),
+    }),
+  ]);
+
+  // SAFETY: mutation check: dropped the getAudit().record call from mcpTool -> this test failed
+  it('records the tool, the client and opaque ids after the handler, in its transaction, never the result', async () => {
+    const result = await callTool(audited, 't-ayesha', 'whoami', { candidateId: CANDIDATE });
+    expect(result.structuredContent).toEqual({ name: NAME });
+    expect(h.record).toHaveBeenCalledExactlyOnceWith(
+      { tx: expect.anything(), workspaceId: MERIDIAN, actor: { type: 'user', id: 'user-ayesha' } },
+      {
+        action: 'connector.tool_called',
+        subject: { type: 'candidate', id: CANDIDATE },
+        after: { count: 1, tool: 'whoami', client: 'Claude' },
+      },
+    );
+    expect(JSON.stringify(h.record.mock.calls)).not.toContain(NAME);
+    const [handled] = handler.mock.invocationCallOrder;
+    const [recordedAt] = h.record.mock.invocationCallOrder;
+    expect(handled).toBeLessThan(recordedAt ?? 0);
+  });
+
+  // SAFETY: mutation check: recorded the entry without awaiting it -> this test failed (the name came back)
+  it('a failed entry fails the call, and nothing about the candidate comes back', async () => {
+    h.record.mockRejectedValueOnce(new Error('audit down'));
+    const result = await callTool(audited, 't-ayesha', 'whoami', { candidateId: CANDIDATE });
+    expect(result).toEqual({
+      isError: true,
+      content: [{ type: 'text', text: 'Credalent could not finish this. Try again.' }],
+    });
+  });
+
+  it('a refused call is not audited as a tool call', async () => {
+    const result = await callTool(audited, 't-hana', 'whoami', { candidateId: CANDIDATE });
+    expect(result.isError).toBe(true);
+    expect(h.record).not.toHaveBeenCalled();
   });
 });
 
