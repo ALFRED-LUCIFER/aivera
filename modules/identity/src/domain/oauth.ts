@@ -93,9 +93,7 @@ const clientMetadataSchema = z
     token_endpoint_auth_method: z.string().optional(),
     token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
   })
-  // A public client: PKCE is its proof, and no secret is held for it, so `none` (the only method this server takes) must
-  // be one the client supports. A document listing several may prefer another as its singular field: ChatGPT's lists
-  // `none` and `private_key_jwt`, preferring the latter, and the overlap is `none`.
+  // `none` (PKCE, the only method this server takes) must be one the client supports; it may prefer another (ChatGPT).
   .refine(({ token_endpoint_auth_method: one, token_endpoint_auth_methods_supported: many }) =>
     many ? many.includes('none') : (one ?? 'none') === 'none',
   );
