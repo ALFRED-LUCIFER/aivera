@@ -484,9 +484,13 @@ export async function mapEvidence(
         v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).toSorted()) : v,
     ),
   );
+  const counts: Partial<Record<DiscardReason, number>> = {};
+  for (const d of discarded) counts[d.reason] = (counts[d.reason] ?? 0) + 1;
   // SAFETY: the same evidence keeps the same items (AIV-P1-260): a run that would store exactly what the newest run
   // stored stores nothing new, so the assessment re-scores the same items, stores no new result and audits no score
   // change. Its re-assess is still audited by `reassess`, and the event still lets the assessment re-score.
+  // shortcut: the newest run's time does not move, so a request queued behind such a run is not coalesced (`servedBy`):
+  // it runs again, with no model call, and publishes again; stamp a "served at" on the newest run if pilot queues show it.
   if (previous?.digest === digest) {
     const newest = await ports.mappingStoreFor(tx).newest(workspaceId, candidateId, jobId);
     if (newest) {
@@ -497,8 +501,8 @@ export async function mapEvidence(
         links: links.length,
         gaps: gaps.length,
         contradictions: pairs.filter((p) => p.outcome === 'contradiction').length,
-        discarded: {},
-        uncitedChanges: 0,
+        discarded: counts,
+        uncitedChanges: ranked.uncited,
         uncitedLinks: 0,
         tooLong: tooLong.length,
         reused: unchanged.size,
@@ -578,8 +582,6 @@ export async function mapEvidence(
   // A run that maps ends an earlier failure (AIV-P1-165). Last: a throw after this delete that is not a database error
   // (one of those aborts the transaction, freeing its locks) would hold the row the handler's own transaction records.
   await ports.mappingStoreFor(tx).clearFailure(workspaceId, candidateId, jobId);
-  const counts: Partial<Record<DiscardReason, number>> = {};
-  for (const d of discarded) counts[d.reason] = (counts[d.reason] ?? 0) + 1;
   ports.logMapped({
     mappingId,
     links: links.length,

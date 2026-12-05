@@ -681,11 +681,12 @@ describe('Feature: A re-assess with no new evidence gives the same scores and th
     // The same score, from the same items: one stored result and one score-change entry, its first.
     expect(await results(kristine)).toEqual([first]);
     expect(await scoreChanges()).toHaveLength(1);
-    // Each re-assess is audited, with the recruiter as actor.
-    const retried = await rows<{ actor_id: string }>(
+    // Each re-assess is audited, with the recruiter as actor, its time and the reason.
+    const retried = await rows<{ actor_id: string; reason: string }>(
       w1,
-      sql`select actor_id from audit.entry where action = 'evidence.retried' and subject_id = ${kristine}`,
+      sql`select actor_id, after->>'reason' as reason from audit.entry
+        where action = 'evidence.retried' and subject_id = ${kristine}`,
     );
-    expect(retried.map((r) => r.actor_id)).toEqual(Array.from({ length: 7 }, () => ALEX));
+    expect(retried).toEqual(Array.from({ length: 7 }, () => ({ actor_id: ALEX, reason: 'reassess' })));
   });
 });
