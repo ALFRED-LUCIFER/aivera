@@ -1,12 +1,13 @@
 import { portalPath, type QueueRequestEmail } from '@credalent/evidence';
 import type { Sender } from '@credalent/notifications';
 import type { WorkspaceContext } from '@credalent/workspaces';
-import type { getNotifications } from '@/server/notifications';
+import type { getNotifications } from './notifications';
 
 /**
  * The candidate's evidence request email for the request being sent, to `to`, with the message the person confirmed,
  * queued in the action's transaction (AIV-P1-039, "Send again" AIV-P1-170, and the assistant's request_evidence,
- * AIV-P1-235). Server only: no 'use server', so it is not a server action of its own.
+ * AIV-P1-235). Here, not in the feature, so the feature's client-facing API never pulls the evidence module into a
+ * browser bundle.
  */
 export const requestEmail =
   (

@@ -59,8 +59,7 @@ vi.mock('./oauth', () => ({
     markWorkspaceChosen: h.markWorkspaceChosen,
   }),
 }));
-// `workspaceAction`: the evidence-requests feature's API, which request_evidence imports, declares its actions on load.
-vi.mock('./workspace', () => ({ getWorkspaces: () => h.workspaces, workspaceAction: () => vi.fn() }));
+vi.mock('./workspace', () => ({ getWorkspaces: () => h.workspaces }));
 vi.mock('./operator', () => ({ getAudit: () => ({ record: h.record }) }));
 // The tools' modules (AIV-P1-229 to 248), which the route registers; their own tests are in features/mcp.
 vi.mock('./jobs', () => ({}));

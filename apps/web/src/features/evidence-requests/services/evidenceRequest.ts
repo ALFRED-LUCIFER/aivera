@@ -7,6 +7,7 @@ import { ForbiddenError } from '@credalent/workspaces';
 import { forbidden, notFound, unstable_rethrow } from 'next/navigation';
 import { getEvidence } from '@/server/evidence';
 import { getJobs } from '@/server/jobs';
+import { requestEmail } from '@/server/evidenceRequestEmail';
 import { getNotifications, senderFor } from '@/server/notifications';
 import { getCandidates } from '@/server/people';
 import { inActiveWorkspace, workspaceAction, workspaceSteps } from '@/server/workspace';
@@ -25,7 +26,6 @@ import {
   type SendInput,
   type SendOutcome,
 } from '../domain/request.ts';
-import { requestEmail } from './requestEmail.ts';
 
 const failed = (area: string, error: unknown) =>
   // The name only: an error's detail could repeat a claim or the message (AGENTS.md 1.2).

@@ -3,12 +3,12 @@ import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import type { z } from 'zod';
 import { profileHref } from '@/features/evidence-profile/domain/profile';
-import { requestEmail } from '@/features/evidence-requests';
 import { composeMessage, type MessageText } from '@/features/evidence-requests/domain/request';
 import { getEvidence } from '@/server/evidence';
 import { getIntake } from '@/server/intake';
 import { getJobs } from '@/server/jobs';
 import { McpRefusal, mcpOrigin as origin, mcpWriteTool } from '@/server/mcp';
+import { requestEmail } from '@/server/evidenceRequestEmail';
 import { getNotifications, senderFor } from '@/server/notifications';
 import { getCandidates } from '@/server/people';
 import { getWorkspaces } from '@/server/workspace';

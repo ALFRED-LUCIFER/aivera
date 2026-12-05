@@ -44,7 +44,7 @@ const evidence = vi.hoisted(() => ({
   sendRequests: vi.fn(),
 }));
 const fake = vi.hoisted(() => ({ outbound: true, queueEmail: vi.fn(), person: vi.fn(), applicants: vi.fn() }));
-vi.mock('@/server/workspace', () => ({ getWorkspaces: () => workspaces, workspaceAction: () => vi.fn() }));
+vi.mock('@/server/workspace', () => ({ getWorkspaces: () => workspaces }));
 vi.mock('@/server/evidence', () => ({ getEvidence: () => evidence }));
 vi.mock('@/server/intake', () => ({ getIntake: () => ({ listApplicationsForJob: fake.applicants }) }));
 vi.mock('@/server/jobs', () => ({
