@@ -2825,6 +2825,7 @@
       "rawFiles": "You see summaries and sources, not candidates' raw files."
     },
     "record": {
+      "ownerChose": "Hiring owner chose: {choice, select, interview {Interview} hold {Not now} question {Question} other {Pass}}",
       "title": "Record the decision",
       "lead": "You record the decision for this job. Recording a decision updates stages in Credalent only. No candidate is contacted until you send a message yourself.",
       "legend": "Your decision for {name}",
@@ -2991,6 +2992,8 @@
       "rawData": "This pack quotes a contact detail or a file link, so it cannot be shared. Nothing was sent.",
       "clientSaid": "Client said: {choice, select, interview {Interview} hold {Hold} question {Question} other {Pass}}",
       "clientSaidBy": "{client}, {date, date, ::d MMM yyyy}",
+      "willJoin": "{client} will join",
+      "suits": "suits {start, date, ::EEEdMMM} {start, time, ::HHmm}–{end, time, ::HHmm} ({timeZone})",
       "responded": "Responded {date, date, ::d MMM yyyy}"
     },
     "hire": {
@@ -3545,6 +3548,10 @@
     "rubric": "the job's scoring guide"
   },
   "interviews": {
+    "ownerJoin": {
+      "willJoin": "{client} will join",
+      "suits": "suits {start, date, ::EEEdMMM} {start, time, ::HHmm}–{end, time, ::HHmm} ({timeZone})"
+    },
     "panel": {
       "progress": "{submitted} of {of} scorecards in",
       "add": "Add interviewer",
@@ -4370,6 +4377,16 @@
         "question": "Question"
       },
       "question": "Your question about {name}",
+      "join": {
+        "willJoin": "I'll join the interview",
+        "times": "Times that suit me ({timeZone}), optional",
+        "date": "Date, time {n}",
+        "from": "From, time {n}",
+        "to": "To, time {n}",
+        "addTime": "Add another time",
+        "sent": "You will join the interview.",
+        "suits": "Suits {start, date, ::EEEdMMM} {start, time, ::HHmm}–{end, time, ::HHmm} ({timeZone})"
+      },
       "questionRequired": "Write your question, or choose another answer.",
       "sideBySide": "Side by side",
       "meaning": "What the numbers mean",

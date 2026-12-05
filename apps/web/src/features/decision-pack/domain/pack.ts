@@ -10,6 +10,8 @@ import {
   CLIENT_CHOICES,
   CLIENT_NAME_MAX,
   FEEDBACK_MAX,
+  JOIN_TIMES_MAX,
+  type TimeRange,
   hasDuplicateEmail,
   RECIPIENTS_MAX,
   type ClientChoice,
@@ -20,6 +22,7 @@ import type { Accent } from '@/features/branding/domain/branding.ts';
 import type { NeedRow } from '@/features/evidence-profile/domain/needs.ts';
 import type { QuestionsView } from '@/features/evidence-profile/domain/questions.ts';
 import type { OverviewCompetency } from './overview.ts';
+import type { JoinDraft } from './client.ts';
 import type { SimpleView } from './send.ts';
 
 export { DECISIONS, NOTE_MAX, type DecisionValue };
@@ -236,10 +239,40 @@ export const undecided = (
   choices: Readonly<Record<string, DecisionValue>>,
 ) => members.filter((m) => !choices[m.candidateId]).map((m) => m.candidateId);
 
+/** The decision an owner's answer starts from (AIV-P1-282): a Question starts none. */
+const FROM_OWNER: Partial<Record<ClientChoice, DecisionValue>> = {
+  interview: 'advance',
+  hold: 'hold',
+  pass: 'do_not_advance',
+};
+
+/**
+ * Each candidate's answer on the newest link the client answered (links come newest first), and the decision it starts
+ * "Record decisions" from (AIV-P1-282). A starting point only: the recruiter changes it, gives each reason and confirms.
+ */
+export type ShareSummaryLike = Pick<ShareSummary, 'respondedAt' | 'responses'>;
+export function ownerAnswers(links: readonly ShareSummaryLike[]) {
+  const said: Record<string, ClientChoice> = {};
+  for (const link of links.filter((l) => l.respondedAt))
+    for (const r of link.responses) said[r.candidateId] ??= r.choice;
+  const choices = Object.fromEntries(
+    Object.entries(said).flatMap(([id, choice]) => {
+      const decision = FROM_OWNER[choice];
+      return decision ? [[id, decision]] : [];
+    }),
+  ) as Record<string, DecisionValue>;
+  return { said, choices };
+}
+
 /** What "Record the decision" shows and does; the controller hook builds it and the components only render it. */
 export type RecordView = {
-  /** The decision chosen per candidate id; none is chosen for anyone at first (the recommendation decides nothing). */
+  /**
+   * The decision chosen per candidate id: at first the hiring owner's answer where there is one (AIV-P1-282), otherwise
+   * none (the recommendation decides nothing).
+   */
   choices: Readonly<Record<string, DecisionValue>>;
+  /** The hiring owner's answer per candidate id, marked "Hiring owner chose" beside the decision (AIV-P1-282). */
+  ownerChose: Readonly<Record<string, ClientChoice>>;
   onChoose: (candidateId: string, decision: DecisionValue) => void;
   /** Members with no decision, once "Record decisions" was chosen. */
   missing: readonly string[];
@@ -467,6 +500,12 @@ export const clientDecisionsSchema = z.strictObject({
         candidateId: z.uuid(),
         choice: z.enum(CLIENT_CHOICES),
         feedback: z.string().trim().max(FEEDBACK_MAX).optional(),
+        // "I'll join the interview" and when (AIV-P1-282); the decisions module checks them again.
+        willJoin: z.boolean().optional(),
+        times: z
+          .array(z.strictObject({ start: z.iso.datetime(), end: z.iso.datetime() }))
+          .max(JOIN_TIMES_MAX)
+          .optional(),
       }),
     )
     .max(50),
@@ -484,6 +523,11 @@ export type ClientChoicesView = {
   feedback: Record<string, string>;
   onChoose: (candidateId: string, choice: ClientChoice) => void;
   onFeedback: (candidateId: string, text: string) => void;
+  /** "I'll join the interview" and the times that suit, per candidate chosen Interview (AIV-P1-282). */
+  joins: Record<string, JoinDraft>;
+  onJoin: (candidateId: string, join: JoinDraft) => void;
+  /** The times sent, as UTC ranges, once the answers are sent. */
+  sentJoins: Record<string, { willJoin: boolean; times: TimeRange[] }>;
   /** Candidates a send found with no choice. */
   missing: string[];
   /** Candidates chosen "Question" with no question written yet (AIV-P1-269). */

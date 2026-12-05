@@ -2,17 +2,19 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   copyToEmptyReasons,
+  ownerAnswers,
   undecided,
   unreasoned,
   type DecisionValue,
   type PackPage,
   type RecordView,
+  type ShareSummaryLike,
 } from '../domain/pack.ts';
 import * as actions from '../services/recordDecisions.ts';
 
 /**
- * "Record the decision" on the pack (AIV-P2-012): the recruiter's choice per member, none chosen at first (Credalent's
- * recommendation decides nothing), then "Record decisions" checks every member has one and opens the preview, where
+ * "Record the decision" on the pack (AIV-P2-012): the recruiter's choice per member, at first the hiring owner's answer
+ * where they gave one (AIV-P1-282) and otherwise none (Credalent's recommendation decides nothing), then "Record decisions" checks every member has one and opens the preview, where
  * each member has their own required reason (AIV-P1-272); an optional starting reason is copied into the empty ones
  * only on "Copy to each reason". Confirm is the only thing that writes. A refused or failed record keeps the preview
  * and the reasons so the person can try again; once recorded the choices are read-only at once, and the page is read
@@ -21,9 +23,12 @@ import * as actions from '../services/recordDecisions.ts';
 export function useRecordDecisionsController(
   { packId, members }: Pick<PackPage, 'packId' | 'members'>,
   services: Pick<typeof actions, 'recordDecisions'> = actions,
+  /** The pack's client links, newest first: Record decisions starts from the hiring owner's answers (AIV-P1-282). */
+  links: readonly ShareSummaryLike[] = [],
 ): RecordView {
   const router = useRouter();
-  const [choices, setChoices] = useState<Record<string, DecisionValue>>({});
+  const [owner] = useState(() => ownerAnswers(links));
+  const [choices, setChoices] = useState<Record<string, DecisionValue>>(owner.choices);
   const [checked, setChecked] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -37,6 +42,7 @@ export function useRecordDecisionsController(
 
   return {
     choices,
+    ownerChose: owner.said,
     onChoose: (candidateId, decision) => setChoices((now) => ({ ...now, [candidateId]: decision })),
     missing,
     onRecord() {

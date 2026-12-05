@@ -7,6 +7,7 @@ import {
   CLIENT_CHOICES,
   CLIENT_NAME_MAX,
   FEEDBACK_MAX,
+  JOIN_TIMES_MAX,
   hasDuplicateEmail,
   RECIPIENTS_MAX,
   reminderDue,
@@ -296,7 +297,7 @@ export type RespondOutcome =
   | { status: 'incomplete'; missing: string[] }
   | { status: 'invalid' | 'expired' | 'revoked' | 'unknown' | 'decided' };
 
-const responsesInput = z
+export const responsesInput = z
   .array(
     z
       .strictObject({
@@ -308,9 +309,20 @@ const responsesInput = z
           .max(FEEDBACK_MAX)
           .nullish()
           .transform((f) => f || null),
+        // "I'll join the interview" and when (AIV-P1-282): optional, with Interview only.
+        willJoin: z.boolean().default(false),
+        times: z
+          .array(
+            z
+              .strictObject({ start: z.iso.datetime(), end: z.iso.datetime() })
+              .refine((t) => Date.parse(t.end) > Date.parse(t.start), { path: ['end'] }),
+          )
+          .max(JOIN_TIMES_MAX)
+          .default([]),
       })
       // SAFETY: a Question is sent with what the client asks (AIV-P1-269).
-      .refine((r) => r.choice !== 'question' || r.feedback !== null, { path: ['feedback'] }),
+      .refine((r) => r.choice !== 'question' || r.feedback !== null, { path: ['feedback'] })
+      .refine((r) => r.choice === 'interview' || (!r.willJoin && r.times.length === 0), { path: ['willJoin'] }),
   )
   .max(50);
 

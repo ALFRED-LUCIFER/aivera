@@ -6,6 +6,7 @@ import { unstable_rethrow } from 'next/navigation';
 import { getIdentity } from '@/server/auth';
 import { getIntake } from '@/server/intake';
 import { getInterviews } from '@/server/interviews';
+import { getDecisions } from '@/server/decisions';
 import { getApprovedRubricReads, getJobs } from '@/server/jobs';
 import { outboundOn } from '@/server/notifications';
 import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
@@ -86,8 +87,32 @@ export async function toInterviewRows(
       nextRound: null,
       guide: null,
       panel: null,
+      ownerJoin: null,
     };
   });
+}
+
+/**
+ * The hiring owner's "I'll join the interview" (AIV-P1-282) for each interview with no time yet, by interview id: the
+ * newest answer on the job's shortlist links for that candidate that says so, and the job's hiring owner to pre-add.
+ * shortcut: reads every pack and link of each such job; add a read by job and candidate to decisions past ~50 packs.
+ */
+async function ownerJoins(ctx: WorkspaceContext, interviews: InterviewView[]) {
+  const joins = new Map<string, NonNullable<InterviewRow['ownerJoin']>>();
+  for (const jobId of new Set(interviews.map((i) => i.jobId))) {
+    const owner = (await getJobs().getJob(ctx, jobId))?.hiringOwnerUserId ?? null;
+    const said = new Map<string, NonNullable<InterviewRow['ownerJoin']>>();
+    for (const pack of await getDecisions().listPacks(ctx, jobId))
+      for (const link of await getDecisions().listShares(ctx, pack.id))
+        for (const r of link.responses)
+          if (r.willJoin && !said.has(r.candidateId))
+            said.set(r.candidateId, { client: link.clientName, userId: owner, times: r.times });
+    for (const i of interviews.filter((each) => each.jobId === jobId)) {
+      const join = said.get(i.candidateId);
+      if (join) joins.set(i.id, join);
+    }
+  }
+  return joins;
 }
 
 /**
@@ -139,16 +164,19 @@ export async function loadInterviews(jobId?: string): Promise<InterviewsData | n
     };
     const completed = await list('completed');
     const guides = await getInterviews().guideStatuses(ctx);
-    const ongoing = (await toInterviewRows(ctx, await list('ongoing'), now)).map((r) => ({
+    const open = await list('ongoing');
+    const waiting = open.filter((i) => i.status === 'to_schedule');
+    const ongoing = (await toInterviewRows(ctx, open, now)).map((r) => ({
       ...r,
       guide: guides.get(r.id) ?? null,
     }));
     const held = await toInterviewRows(ctx, completed, now);
+    const joins = ctx.role === 'admin' || ctx.role === 'recruiter' ? await ownerJoins(ctx, waiting) : new Map();
     const plans = ctx.role === 'admin' || ctx.role === 'recruiter' ? await nextRoundPlans(ctx, completed) : new Map();
     const all = [...ongoing, ...held];
     return {
       // "2 of 3 scorecards in" on a round with several interviewers (AIV-P1-281).
-      ongoing: inListOrder(withPanels(ongoing, all)),
+      ongoing: inListOrder(withPanels(ongoing, all)).map((r) => ({ ...r, ownerJoin: joins.get(r.id) ?? null })),
       completed: withNextRounds(withPanels(held, all), all, plans),
       people: new Set(completed.map((i) => i.candidateId)).size,
       jobs: new Set(completed.map((i) => i.jobId)).size,

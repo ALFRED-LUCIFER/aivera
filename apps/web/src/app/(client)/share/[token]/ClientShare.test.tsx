@@ -140,7 +140,7 @@ describe('Feature: The client’s shortlist page in Simple mode', () => {
     expect(fake.send).toHaveBeenCalledExactlyOnceWith({
       token: TOKEN,
       responses: [
-        { candidateId: id(1), choice: 'interview' },
+        { candidateId: id(1), choice: 'interview', willJoin: false, times: [] },
         { candidateId: id(2), choice: 'hold' },
         { candidateId: id(3), choice: 'question', feedback: 'Has she led a payments test plan?' },
       ],

@@ -18,7 +18,21 @@ export const CLIENT_CHOICES = ['interview', 'hold', 'pass', 'question'] as const
 export type ClientChoice = (typeof CLIENT_CHOICES)[number];
 export const FEEDBACK_MAX = 1000;
 
-export type ClientResponse = { candidateId: string; choice: ClientChoice; feedback: string | null };
+/** "Times that suit me" with an Interview choice (AIV-P1-282): up to three, as UTC ISO instants. */
+export const JOIN_TIMES_MAX = 3;
+export type TimeRange = { start: string; end: string };
+
+/**
+ * The client's choice for one candidate. With Interview, the hiring owner may say they will join it and when they are
+ * free (AIV-P1-282); `willJoin` is false and `times` empty for any other choice.
+ */
+export type ClientResponse = {
+  candidateId: string;
+  choice: ClientChoice;
+  feedback: string | null;
+  willJoin: boolean;
+  times: TimeRange[];
+};
 
 /**
  * The client read model: what the client page shows, stored at share time. Opaque to this module but for its members'

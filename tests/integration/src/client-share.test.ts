@@ -395,9 +395,9 @@ describe('The client sends decisions', () => {
       opened.status === 'open' && opened.responses.toSorted((a, b) => a.candidateId.localeCompare(b.candidateId)),
     ).toEqual(
       [
-        { candidateId: sara, choice: 'interview', feedback: null },
-        { candidateId: ARJUN, choice: 'hold', feedback: 'Arjun: ask about on-call' },
-        { candidateId: HUDA, choice: 'interview', feedback: null },
+        { candidateId: sara, choice: 'interview', feedback: null, willJoin: false, times: [] },
+        { candidateId: ARJUN, choice: 'hold', feedback: 'Arjun: ask about on-call', willJoin: false, times: [] },
+        { candidateId: HUDA, choice: 'interview', feedback: null, willJoin: false, times: [] },
       ].toSorted((a, b) => a.candidateId.localeCompare(b.candidateId)),
     );
     expect((await packAudits('pack.client_responded')).at(-1)).toEqual({
@@ -489,8 +489,8 @@ describe('Client decisions return to the recruiter', () => {
     const listed = (await as(ZAID, w1, (ctx) => decisions.listShares(ctx, packId))).find((l) => l.id === shareId);
     expect(listed?.responses.toSorted((a, b) => a.candidateId.localeCompare(b.candidateId))).toEqual(
       [
-        { candidateId: sara, choice: 'interview', feedback: null },
-        { candidateId: ARJUN, choice: 'hold', feedback: 'Arjun: ask about on-call' },
+        { candidateId: sara, choice: 'interview', feedback: null, willJoin: false, times: [] },
+        { candidateId: ARJUN, choice: 'hold', feedback: 'Arjun: ask about on-call', willJoin: false, times: [] },
       ].toSorted((a, b) => a.candidateId.localeCompare(b.candidateId)),
     );
   });
@@ -539,6 +539,8 @@ describe('The client answers in Simple mode', () => {
       candidateId: HESSA,
       choice: 'question',
       feedback: 'Has she led a payments test plan?',
+      willJoin: false,
+      times: [],
     });
     expect(await sideEffects()).toEqual(before);
     expect(await stageOfSara()).toBe(saraStage);
@@ -679,5 +681,53 @@ describe('Share the decided pack with several people', () => {
         as choices from decisions.pack_share where id = ${link.shareId}`,
     );
     expect(row).toEqual({ responded_at: null, choices: 0 });
+  });
+});
+
+// AIV-P1-282: with Interview, the hiring owner may say they will join it and when; optional, with Interview only.
+describe('AIV-P1-282: the hiring owner says they will join the interview', () => {
+  const LUKAS = '0190d4a2-0000-7000-8000-0000000a7600';
+  const TUE_10_12 = { start: '2026-12-09T06:00:00.000Z', end: '2026-12-09T08:00:00.000Z' }; // Tue 9 Dec, 10:00-12:00 Dubai
+  const two = () => ({ ...view(), members: [{ candidateId: sara }, { candidateId: LUKAS }] });
+
+  it('Scenario: Choose Interview and join: the flag and the time are stored with the answer', async () => {
+    const { token } = await share(ZAID, { view: two() });
+    expect(
+      await shares.respond(token, [
+        { candidateId: sara, choice: 'interview', willJoin: true, times: [TUE_10_12] },
+        { candidateId: LUKAS, choice: 'hold' },
+      ]),
+    ).toMatchObject({ status: 'sent' });
+    const opened = await shares.openShare(token);
+    expect(opened.status === 'open' && opened.responses).toEqual(
+      expect.arrayContaining([
+        { candidateId: sara, choice: 'interview', feedback: null, willJoin: true, times: [TUE_10_12] },
+        { candidateId: LUKAS, choice: 'hold', feedback: null, willJoin: false, times: [] },
+      ]),
+    );
+  });
+
+  it.each([
+    ['joining with Not now', { candidateId: sara, choice: 'hold', willJoin: true }],
+    [
+      'a time that ends before it starts',
+      { candidateId: sara, choice: 'interview', times: [{ start: TUE_10_12.end, end: TUE_10_12.start }] },
+    ],
+    ['four times', { candidateId: sara, choice: 'interview', times: [TUE_10_12, TUE_10_12, TUE_10_12, TUE_10_12] }],
+  ])('%s is refused and nothing is stored', async (_, answer) => {
+    const { token } = await share(ZAID, { view: two() });
+    expect(await shares.respond(token, [answer, { candidateId: LUKAS, choice: 'hold' }])).toEqual({
+      status: 'invalid',
+    });
+    expect(await shares.openShare(token)).toMatchObject({ respondedAt: null, responses: [] });
+  });
+
+  // SAFETY: mutation check: dropped constraint client_response_join_check -> this test failed (the row was stored)
+  it('the database refuses joining with any answer but Interview, whatever the module checked', async () => {
+    const { shareId } = await share(ZAID, { view: two() });
+    await expect(
+      raw(sql`insert into decisions.client_response (workspace_id, share_id, candidate_id, choice, will_join)
+        values (${w1}, ${shareId}, ${LUKAS}, 'hold', true)`),
+    ).rejects.toThrow(expect.objectContaining({ code: '23514', constraint: 'client_response_join_check' }));
   });
 });
