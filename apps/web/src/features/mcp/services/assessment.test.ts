@@ -389,6 +389,8 @@ describe('get_candidate_evidence', () => {
     expect(out.competencies[0]?.evidence[0]).toEqual({
       provenance: 'Sent by the candidate',
       strength: 'Strong',
+      provenanceKind: 'submitted',
+      strengthKind: 'strong',
       counts: 'backed',
       text: 'Repository · llm-eval-harness · Strong · Sent by the candidate',
       citation: {
@@ -449,6 +451,12 @@ describe('get_candidate_evidence', () => {
     expect(JSON.stringify(out.competencies[1])).not.toContain('Confirmed');
   });
 
+  it('links the candidate card (AIV-P1-239) for MCP Apps hosts', () => {
+    expect(getCandidateEvidence.config).toMatchObject({
+      _meta: { ui: { resourceUri: 'ui://credalent/candidate' } },
+    });
+  });
+
   it('Scenario: Gaps are next steps, not rejections', async () => {
     const result = await getCandidateEvidence.call(caller, { candidateId: SARA, jobId: SENIOR_AI });
     expect((result.structuredContent as z.output<typeof getCandidateEvidenceOutput>).gaps).toEqual([
@@ -485,14 +493,23 @@ describe('get_candidate_evidence', () => {
   it('Scenario: Not assessed yet', async () => {
     h.assessment.getLatestAssessment.mockResolvedValue(null);
     const result = await getCandidateEvidence.call(caller, { candidateId: SARA, jobId: SENIOR_AI });
-    expect(result.structuredContent).toMatchObject({ basis: 'not_yet_available', score: null, competencies: [] });
+    expect(result.structuredContent).toMatchObject({
+      state: 'reading',
+      basis: 'not_yet_available',
+      score: null,
+      competencies: [],
+    });
     expect(text(result)).toContain('Credalent is still reading the evidence.');
   });
 
   it('no scoring guide approved yet says so, not that the evidence is being read', async () => {
     h.approvedRubric.mockResolvedValue(null);
     const result = await getCandidateEvidence.call(caller, { candidateId: SARA, jobId: SENIOR_AI });
-    expect(result.structuredContent).toMatchObject({ basis: 'not_yet_available', score: null });
+    expect(result.structuredContent).toMatchObject({
+      state: 'awaiting_rubric',
+      basis: 'not_yet_available',
+      score: null,
+    });
     expect(text(result)).toContain("Nothing is ranked until the job's scoring guide is approved in Credalent.");
     expect(text(result)).not.toContain('still reading');
   });

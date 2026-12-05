@@ -4267,6 +4267,19 @@
       "missing": "Missing evidence: {competencies}",
       "empty": "No one is assessed yet.",
       "orders": "Ranking orders your attention. Nobody is rejected automatically."
+    },
+    "candidate": {
+      "open": "Open the profile in Credalent",
+      "competencies": "Competency by competency",
+      "openSource": "Open {source} in Credalent",
+      "gaps": "Gaps to close",
+      "gap": "Gap",
+      "requesting": "Preparing the request…",
+      "preview": "Preview: evidence request",
+      "requestFailed": "We could not prepare the request. Try again.",
+      "countsZero": "Counts zero",
+      "sendInCredalent": "Send it from Credalent, where you can check the message first.",
+      "openRequest": "Open the request in Credalent"
     }
   }
 }
