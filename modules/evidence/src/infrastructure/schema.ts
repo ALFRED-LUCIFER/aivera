@@ -525,7 +525,8 @@ export const portalToken = evidence
   .enableRLS();
 
 // What the candidate gave for one request item on the portal (AIV-P1-041): a link, an uploaded file (a `portal` file
-// of the files module, an opaque id), or "rather in the interview". Saved as a draft, then sent; candidate personal data.
+// of the files module, an opaque id), a short note (AIV-P1-286), or "rather in the interview". Saved as a draft, then
+// sent; candidate personal data.
 export const requestAnswer = evidence
   .table(
     'request_answer',
@@ -536,6 +537,7 @@ export const requestAnswer = evidence
       link: text(),
       fileId: uuid('file_id'),
       interview: boolean().notNull(),
+      note: text(),
       updatedAt: timestamp('updated_at', tz).notNull(),
     },
     (t) => [
@@ -548,6 +550,11 @@ export const requestAnswer = evidence
       check(
         'request_answer_link_check',
         sql`${t.link} is null or (length(${t.link}) <= 2048 and ${t.link} ~ '^https?://')`,
+      ),
+      // NOTE_MAX (domain/request.ts), trimmed and not empty.
+      check(
+        'request_answer_note_check',
+        sql`${t.note} is null or (length(${t.note}) between 1 and 2000 and ${t.note} = btrim(${t.note}))`,
       ),
       tenantPolicy('request_answer_tenant_isolation', t.workspaceId),
     ],

@@ -1,13 +1,13 @@
 'use client';
 
 import { useFormatter, useTranslations } from '@credalent/i18n/react';
-import { Button, Checkbox, EvidenceHighlight, FilePicker, Input, Label, SuccessBanner } from '@credalent/ui';
+import { Button, Checkbox, EvidenceHighlight, FilePicker, Input, Label, SuccessBanner, Textarea } from '@credalent/ui';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
 import { firstNameOf } from '@/features/evidence-requests/domain/request.ts';
 import type { PortalView as Page } from '@credalent/evidence';
-import type { ItemState, PortalModel, SentModel } from '../domain/portal.ts';
+import { NOTE_MAX, type ItemState, type PortalModel, type SentModel } from '../domain/portal.ts';
 
 // AIV-P1-041: the candidate upload page, ported from the Portal artboard (docs/01-design/artboards/Portal.dc.html).
 // Deviations:
@@ -266,6 +266,23 @@ function Item({
           onChange={(event) => model.onLink(item.competencyId, event.target.value)}
         />
       </div>
+      {!item.listedProfile && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${id}-note`}>{t('portal.note')}</Label>
+          <Textarea
+            id={`${id}-note`}
+            rows={3}
+            maxLength={NOTE_MAX}
+            aria-describedby={`${id}-note-hint`}
+            disabled={disabled}
+            value={state.note}
+            onChange={(event) => model.onNote(item.competencyId, event.target.value)}
+          />
+          <p id={`${id}-note-hint`} className="text-meta text-text-2">
+            {t('portal.noteHint')}
+          </p>
+        </div>
+      )}
       {!item.listedProfile && (
         <FilePicker
           label={t('files.upload')}

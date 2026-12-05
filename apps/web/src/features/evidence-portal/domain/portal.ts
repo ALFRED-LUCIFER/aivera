@@ -6,6 +6,9 @@ import type { DirectUpload } from '@/features/files/domain/files.ts';
 // The candidate upload portal (AIV-P1-041), at /r/[token]. Pure.
 
 /** The link's token as `sendRequest` makes it: 32 random bytes, base64url. Anything else opens nothing. */
+/** The longest note per item (AIV-P1-286): the evidence module's NOTE_MAX, which this client code cannot import. */
+export const NOTE_MAX = 2000;
+
 export const portalToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 const answer = z.strictObject({
@@ -16,6 +19,14 @@ const answer = z.strictObject({
     .nullable(),
   fileId: z.uuid().nullable(),
   interview: z.boolean(),
+  /** A short note on how they did it (AIV-P1-286): trimmed; blank is none. */
+  note: z
+    .string()
+    .trim()
+    .max(NOTE_MAX)
+    .transform((note) => note || null)
+    .nullable()
+    .default(null),
 });
 
 /**
@@ -61,6 +72,7 @@ export type PortalLoad = { status: 'open'; page: PortalView } | { status: 'gone'
 /** One item's fields in the browser. */
 export type ItemState = {
   link: string;
+  note: string;
   interview: boolean;
   /** The uploaded file once it is clean, or one saved earlier. */
   fileId: string | null;
@@ -79,6 +91,7 @@ export type PortalModel = {
   accept: string;
   onLink: (competencyId: string, link: string) => void;
   onInterview: (competencyId: string, interview: boolean) => void;
+  onNote: (competencyId: string, note: string) => void;
   onFile: (competencyId: string, file: File) => void;
   /** The GitHub login field (AIV-P1-187), and whether it holds one GitHub would refuse (shown after a try). */
   login: string;
@@ -97,6 +110,7 @@ export const initialItems = (page: PortalView): Record<string, ItemState> =>
         competencyId,
         {
           link: saved?.link ?? '',
+          note: saved?.note ?? '',
           interview: saved?.interview ?? false,
           fileId: saved?.fileId ?? null,
           upload: { phase: 'idle' },
@@ -114,5 +128,6 @@ export const answersOf = (items: Record<string, ItemState>): PortalAnswer[] =>
       link: s.link.trim() || null,
       fileId: s.fileId,
       interview: s.interview,
+      note: s.note.trim() || null,
     }))
-    .filter((a) => a.link !== null || a.fileId !== null || a.interview);
+    .filter((a) => a.link !== null || a.fileId !== null || a.interview || a.note !== null);

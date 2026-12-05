@@ -148,6 +148,7 @@ const answer = (competencyId: string, over: Partial<PortalAnswer> = {}): PortalA
   link: null,
   fileId: null,
   interview: false,
+  note: null,
   ...over,
 });
 

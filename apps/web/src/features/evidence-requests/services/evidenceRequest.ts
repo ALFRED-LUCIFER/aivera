@@ -18,6 +18,7 @@ import {
   sendInput,
   sendsTemplateUnedited,
   templateAsk,
+  type LinkReason,
   type MessageText,
   type OpenOutcome,
   type ReissueOutcome,
@@ -114,6 +115,7 @@ const send = workspaceAction(
     const text: MessageText = (key, values) => t(`evidenceRequests.message.${key}`, values);
     const sender = await senderFor(ctx);
     const sends: RequestSend[] = [];
+    let reason: LinkReason | null = email ? null : 'off';
     for (const { requestId, message, withoutListedProfile = false } of requests) {
       const request = await getEvidence().getRequest(ctx, requestId);
       if (!request) throw new Refused('failed');
@@ -130,6 +132,12 @@ const send = workspaceAction(
       }
       // shortcut: the first email on record; let the recruiter choose when a pilot candidate has several.
       const to = person.emails[0];
+      // One request to a candidate with no email goes by a link to copy, saying why (AIV-P1-286); a bulk send cannot.
+      if (!to && requests.length === 1) {
+        reason = 'noEmail';
+        sends.push({ requestId, message, followUp, withoutListedProfile, channel: 'link' });
+        continue;
+      }
       if (!to) throw new Refused('noEmail');
       sends.push({
         requestId,
@@ -149,8 +157,8 @@ const send = workspaceAction(
     const sent = await getEvidence().sendRequests(ctx, sends);
     const [linked] = sent;
     // The token leaves the server once, in this answer to the person who sent it; never logged (AGENTS.md 1.2).
-    if (!email && linked)
-      return { status: 'linked', path: portalPath(linked.portalToken), message: requests[0]?.message ?? '' };
+    if (reason && linked)
+      return { status: 'linked', path: portalPath(linked.portalToken), message: requests[0]?.message ?? '', reason };
     return { status: 'sent', count: requests.length };
   },
   { input: sendInput },

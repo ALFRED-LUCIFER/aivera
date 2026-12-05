@@ -6,6 +6,7 @@ import {
   templateAsk,
   type Addressee,
   type DraftPreview,
+  type Linked,
   type MessageText,
   type OpenOutcome,
   type PreviewPerson,
@@ -82,9 +83,9 @@ export function useEvidenceRequestController(
       templateAsk: draft.drafted ? null : templateAsk(text, jobTitle, draft.claims),
     };
   };
-  const showLink = ({ path, message }: { path: string; message: string }) => {
+  const showLink = ({ path, message, reason }: Omit<Linked, 'status'>) => {
     setCopied(null);
-    setLink({ url: services.absoluteUrl(path), message });
+    setLink({ url: services.absoluteUrl(path), message, ...(reason && { reason }) });
     setStatus('linked');
   };
 

@@ -147,10 +147,21 @@ export const spreadAnswers = (items: readonly OpenClaim[], answers: readonly Por
 };
 
 /**
- * A candidate's answer to one request item on the upload portal (AIV-P1-041): a link, an uploaded file, or "I would
- * rather walk through it in the interview". Kept against the request as a draft until it is sent.
+ * A candidate's answer to one request item on the upload portal (AIV-P1-041): a link, an uploaded file, a short note on
+ * how they did it (AIV-P1-286), or "I would rather walk through it in the interview". Kept against the request as a
+ * draft until it is sent. The note is their own words: a claim until corroborated.
  */
-export type PortalAnswer = { competencyId: string; link: string | null; fileId: string | null; interview: boolean };
+export type PortalAnswer = {
+  competencyId: string;
+  link: string | null;
+  fileId: string | null;
+  interview: boolean;
+  /** Trimmed, 1 to `NOTE_MAX` characters; absent or null for none. */
+  note?: string | null;
+};
+
+/** The longest note a candidate may write for one item (AIV-P1-286). */
+export const NOTE_MAX = 2000;
 
 /** A portal link opens its request while it is within its days and the request still waits for an answer. */
 export const portalOpen = (status: RequestStatus, expiresAt: Date, now: Date): boolean =>
@@ -163,8 +174,10 @@ export function answersFor(
 ): PortalAnswer[] | null {
   const ids = new Set(items.map((i) => i.competencyId));
   const seen = new Set<string>();
-  for (const { competencyId } of answers) {
+  for (const { competencyId, note } of answers) {
     if (!ids.has(competencyId) || seen.has(competencyId)) return null;
+    if (note !== undefined && note !== null && (note.trim() !== note || note.length === 0 || note.length > NOTE_MAX))
+      return null;
     seen.add(competencyId);
   }
   return [...answers];
@@ -172,18 +185,20 @@ export function answersFor(
 
 /**
  * The portal's answers split into the claim items' and the listed-profile item's (AIV-P1-210), which the page keys by
- * its expansion id. Null when the profile item is answered twice or with a file: it takes a link or the interview choice.
+ * its expansion id. Null when the profile item is answered twice, with a file or a note: it takes a link or the interview choice.
  */
 export function splitProfileAnswer(expansionId: string | null, answers: readonly PortalAnswer[]) {
   const profile = answers.filter((a) => a.competencyId === expansionId);
-  if (profile.length > 1 || profile.some((a) => a.fileId !== null)) return null;
+  if (profile.length > 1 || profile.some((a) => a.fileId !== null || a.note)) return null;
   return { claims: answers.filter((a) => a.competencyId !== expansionId), profile: profile[0] ?? null };
 }
 
-/** Ready to send: every item has a link, a file, or the interview choice (which needs neither). */
+/** Ready to send: every item has a link, a file, a note, or the interview choice (which needs none of them). */
 export const answeredAll = (items: readonly Pick<OpenClaim, 'competencyId'>[], answers: readonly PortalAnswer[]) =>
   items.every((item) =>
-    answers.some((a) => a.competencyId === item.competencyId && (a.interview || a.link !== null || a.fileId !== null)),
+    answers.some(
+      (a) => a.competencyId === item.competencyId && (a.interview || a.link !== null || a.fileId !== null || !!a.note),
+    ),
   );
 
 /** One thing the candidate sent (AIV-P1-042): a file or a link, once, with every competency it was given for. */
@@ -212,4 +227,12 @@ export function submissionsOf(answers: readonly PortalAnswer[]): { sent: Submiss
     if (link !== null) add(`link:${link}`, () => ({ fileId: null, link, competencyIds: [] }), competencyId);
   }
   return { sent: [...sent.values()], deferred: answers.filter((a) => a.interview).map((a) => a.competencyId) };
+}
+
+/** The notes the candidate wrote (AIV-P1-286), each once with every competency it was given for. */
+export function notesOf(answers: readonly PortalAnswer[]): { note: string; competencyIds: string[] }[] {
+  const notes = new Map<string, string[]>();
+  for (const { competencyId, note } of answers)
+    if (note) notes.set(note, [...new Set([...(notes.get(note) ?? []), competencyId])]);
+  return [...notes].map(([note, competencyIds]) => ({ note, competencyIds }));
 }

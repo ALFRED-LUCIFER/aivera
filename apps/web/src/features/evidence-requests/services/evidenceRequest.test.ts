@@ -245,11 +245,27 @@ describe('sendEvidenceRequests', () => {
     expect(queueEmail).not.toHaveBeenCalled();
   });
 
-  it('no email on file sends nothing; with sending off, a bulk send is refused', async () => {
+  it('Scenario: A copied link says why: one request to a candidate with no email goes by link, nothing queued (AIV-P1-286)', async () => {
     person.value = { emails: [] };
-    expect(await sendEvidenceRequests(input())).toEqual({ status: 'noEmail' });
-    outbound.on = false;
+    expect(await sendEvidenceRequests(input())).toEqual({
+      status: 'linked',
+      path: `/r/tok_${REQUEST}`,
+      message,
+      reason: 'noEmail',
+    });
+    // A link is never followed up by Credalent: the module schedules reminders for emailed requests only.
+    expect(evidence.sendRequests).toHaveBeenCalledWith(ctx, [
+      { requestId: REQUEST, message, followUp: true, withoutListedProfile: false, channel: 'link' },
+    ]);
+    expect(queueEmail).not.toHaveBeenCalled();
+  });
+
+  it('a bulk send with a candidate who has no email sends nothing; with sending off, a bulk send is refused', async () => {
+    person.value = { emails: [] };
     const requests = [REQUEST, OTHER].map((requestId) => ({ requestId, message }));
+    expect(await sendEvidenceRequests(input({ requests }))).toEqual({ status: 'noEmail' });
+    expect(evidence.sendRequests).not.toHaveBeenCalled();
+    outbound.on = false;
     expect(await sendEvidenceRequests(input({ requests }))).toEqual({ status: 'failed' });
     expect(evidence.sendRequests).not.toHaveBeenCalled();
   });
@@ -266,6 +282,7 @@ describe('sendEvidenceRequests', () => {
         status: 'linked',
         path: `/r/tok_${REQUEST}`,
         message,
+        reason: 'off',
       });
       expect(evidence.sendRequests).toHaveBeenCalledWith(ctx, [
         { requestId: REQUEST, message, followUp: true, withoutListedProfile: false, channel: 'link' },

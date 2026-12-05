@@ -1,6 +1,6 @@
 import type { Tx } from '@credalent/db';
 import type { WorkspaceContext } from '@credalent/workspaces';
-import { submissionsOf } from '../domain/request.ts';
+import { notesOf, submissionsOf } from '../domain/request.ts';
 import { queueDocumentRead, type DocumentPorts } from './documentRead.ts';
 import type { Ports } from './evidence.ts';
 import { queueLinkRead, type LinkPorts } from './linkRead.ts';
@@ -9,6 +9,9 @@ import type { RequestStore } from './requests.ts';
 
 /** How a citation names what the candidate sent: never their words or the file's name, which could name them. */
 export const PORTAL_SOURCE_LABEL = 'Sent for the evidence request';
+
+/** What a note the candidate wrote on the portal cannot show (AIV-P1-286). */
+export const NOTE_LIMIT = 'The candidate’s own account: there is nothing to inspect behind it yet.';
 
 /** A request whose answers have been turned into evidence and read, for My desk (AIV-P1-042). */
 export type AnsweredRequest = { requestId: string; candidateId: string; jobId: string; ingestedAt: Date };
@@ -79,7 +82,8 @@ export async function ingestAnswered(
   // evidence (it is not in `list` either), so it counts zero and nothing is re-assessed.
   if (request.items.length === 0) return { sources: 0, deferred: 0 };
   const { candidateId, jobId } = request;
-  const { sent, deferred } = submissionsOf(await ports.answerStoreFor(tx).list(workspaceId, requestId));
+  const answers = await ports.answerStoreFor(tx).list(workspaceId, requestId);
+  const { sent, deferred } = submissionsOf(answers);
   const base = { candidateId, label: PORTAL_SOURCE_LABEL, synthetic: await store.synthetic(workspaceId, requestId) };
   let sources = 0;
   for (const submission of sent) {
@@ -103,10 +107,49 @@ export async function ingestAnswered(
       submission.competencyIds.map((competencyId) => ({ workspaceId, requestId, sourceId, candidateId, competencyId })),
     );
   }
-  // A read's EvidenceRecorded.v1 maps the candidate again; with nothing to read, the interview choices are mapped now.
-  if (deferred.length || !sources)
+  // SAFETY: a note is the candidate's word with nothing to inspect: a claim, which counts zero in the backed score and
+  // may only widen "up to N if claims hold" (AGENTS.md 1.6). Stored as it was written, with no read.
+  const notes = notesOf(answers);
+  for (const { note, competencyIds } of notes) {
+    const createdAt = ports.now();
+    const sourceId = ports.newId();
+    const common = { workspaceId, candidateId, synthetic: base.synthetic, createdAt };
+    await ports.storeFor(tx).insert(
+      {
+        ...common,
+        id: sourceId,
+        kind: 'portal_submission',
+        label: PORTAL_SOURCE_LABEL,
+        url: null,
+        blobFileId: null,
+        capturedAt: createdAt,
+        checkedAt: null,
+        checkMethod: null,
+        textFingerprint: null,
+      },
+      [
+        {
+          ...common,
+          id: ports.newId(),
+          sourceId,
+          excerpt: note,
+          excerptSpan: null,
+          provenance: 'claim',
+          strength: 'claim',
+          limit: NOTE_LIMIT,
+        },
+      ],
+      [],
+    );
+    await store.insert(
+      competencyIds.map((competencyId) => ({ workspaceId, requestId, sourceId, candidateId, competencyId })),
+    );
+  }
+  // A read's EvidenceRecorded.v1 maps the candidate again; with nothing to read, the notes and interview choices are
+  // mapped now.
+  if (deferred.length || notes.length || !sources)
     await ports.publishMappingRequested(tx, { workspaceId, candidateId, jobId }, ports.now());
-  return { sources, deferred: deferred.length };
+  return { sources: sources + notes.length, deferred: deferred.length };
 }
 
 export function portalSubmissionUseCases(

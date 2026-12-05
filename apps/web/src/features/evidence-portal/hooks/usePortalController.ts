@@ -59,6 +59,7 @@ export function usePortalController(
     accept: acceptFor('portal'),
     onLink: (id, link) => update(id, { link }),
     onInterview: (id, interview) => update(id, { interview }),
+    onNote: (id, note) => update(id, { note }),
     login,
     loginError,
     onLogin: setLogin,
