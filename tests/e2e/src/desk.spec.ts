@@ -301,9 +301,11 @@ test('Scenario: "Invite all 3" is a preview first; nothing changes until she con
   await invite.focus();
   await page.keyboard.press('Enter');
   // The ranking page compiles on first open: slow on a cold dev server.
-  await expect(page).toHaveURL(new RegExp(`/app/jobs/${qaJob}/candidates\\?invite=`), { timeout: 30_000 });
   const preview = page.getByRole('region', { name: 'Preview: 3 people chosen for interview' });
   await expect(preview).toBeVisible({ timeout: 30_000 });
+  // The link is read once: the address drops it, so a reload does not reopen the preview.
+  await expect(page).toHaveURL(new RegExp(`/app/jobs/${qaJob}/candidates`));
+  await expect(page).not.toHaveURL(/invite=/);
   for (const name of INTERVIEW) await expect(preview).toContainText(name);
   await expect(preview).toContainText('Nothing changes until you confirm.');
   expect((await chosen()).stages).toEqual(['assessing', 'assessing', 'assessing']);

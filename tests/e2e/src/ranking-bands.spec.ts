@@ -536,14 +536,16 @@ for (const theme of themes) {
     await expect(fit.getByText('Observed', { exact: true })).toBeVisible();
     await expect(fit.locator('mark')).toHaveCount(0);
 
-    // Widened scope (owner, 4 Dec 2026). 1: the career line, in the CV's own words, marked a CV statement.
-    const career = fit.getByText(
+    // Widened scope (owner, 4 Dec 2026). 1: the career line, in the CV's own words, marked a CV statement; in the
+    // summary above the Fit card since Simple mode's candidate page (AIV-P1-264).
+    const glance = page.getByRole('region', { name: 'At a glance' });
+    const career = glance.getByText(
       'Current position on the CV: Test Automation Lead, Harbour Retail · Mar 2019 – Present.',
       { exact: true },
     );
     await expect(career).toBeVisible();
-    await expect(fit.getByText('Positions listed run from 2015 to the present.', { exact: true })).toBeVisible();
-    await expect(fit.getByText('From the CV, not verified', { exact: true })).toBeVisible();
+    await expect(glance.getByText('Positions listed run from 2015 to the present.', { exact: true })).toBeVisible();
+    await expect(glance.getByText('From the CV, not verified', { exact: true })).toBeVisible();
     expect((await career.boundingBox())?.y).toBeLessThan((await status2.boundingBox())?.y ?? 0);
     // Neutral ink: the facts carry no status colour.
     expect(await css(career, 'color')).toBe(await css(page.getByRole('heading', { level: 1 }), 'color'));
