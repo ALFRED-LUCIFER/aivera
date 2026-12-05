@@ -308,27 +308,36 @@ export function GlanceActions({
   shortlist,
   requestEvidence,
   focusRequestEvidence = false,
+  nothingBacked = false,
 }: {
   invite: (() => void) | null;
   shortlist: (() => void) | null;
   requestEvidence: (() => void) | null;
   focusRequestEvidence?: boolean | undefined;
+  /** A backed score of 0 (AIV-P1-278): "Request evidence" is the one primary button and comes first. */
+  nothingBacked?: boolean | undefined;
 }) {
   const t = useTranslations();
+  const request = requestEvidence && (
+    <Button
+      variant={nothingBacked ? 'primary' : 'secondary'}
+      onClick={requestEvidence}
+      // oxlint-disable-next-line jsx-a11y/no-autofocus -- My desk's "Step in" lands here on purpose; it opens nothing
+      autoFocus={focusRequestEvidence}
+    >
+      {t('evidenceRequests.open')}
+    </Button>
+  );
   return (
     <>
+      {nothingBacked && request}
       {invite && (
-        <Button variant="primary" onClick={invite}>
+        <Button variant={nothingBacked ? 'secondary' : 'primary'} onClick={invite}>
           {t('evidenceProfile.simple.invite')}
         </Button>
       )}
       {shortlist && <Button onClick={shortlist}>{t('evidenceProfile.simple.shortlist')}</Button>}
-      {requestEvidence && (
-        // oxlint-disable-next-line jsx-a11y/no-autofocus -- My desk's "Step in" lands here on purpose; it opens nothing
-        <Button onClick={requestEvidence} autoFocus={focusRequestEvidence}>
-          {t('evidenceRequests.open')}
-        </Button>
-      )}
+      {!nothingBacked && request}
     </>
   );
 }

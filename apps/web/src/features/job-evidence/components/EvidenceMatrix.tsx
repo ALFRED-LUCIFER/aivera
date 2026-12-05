@@ -4,7 +4,13 @@
 //   header is the job layout's, which a page's data cannot reach. Its preview is the shared evidence request preview,
 //   under the title as drawn, with each person's message shown (see EvidenceRequestPreview's own deviations). It is
 //   left out for hiring owners, as the request column is. With no drafts it reads "Request evidence", disabled, and
-//   "No drafted requests" beside it, which the artboard does not draw.
+//   "Draft a request from a candidate's profile or the Evidence tab first" beside it as its description (AIV-P1-278),
+//   which the artboard does not draw.
+// - While any candidate has nothing backed, the next-step card reads "Next: request evidence from N candidates with
+//   nothing backed" with a secondary "Request evidence" (its preview sends nothing until confirmed), in place of "Ready
+//   for the next step" and its Calibrate line (AIV-P1-278). Secondary, so the title row's button stays the one primary.
+// - A row with no open request reads "Not requested yet" until every mandatory competency meets its need, then "Not
+//   needed" (AIV-P1-278); never "Not needed yet" for someone with nothing backed.
 // - No "Authorship checks" card: AIV-P1-106.
 // - Columns carry the rubric's competency names ("LLM systems in production"), not the artboard's short names: the
 //   rubric has no short name. "needs N" sits on the same line: DataTable headers are text.
@@ -25,12 +31,20 @@ import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
 import { competencyAnchor, profileHref } from '@/features/evidence-profile/domain/profile.ts';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
-import type { EvidenceColumn, EvidenceMatrixView, EvidenceRow, RequestLine } from '../domain/jobEvidence.ts';
+import {
+  noRequestKey,
+  type EvidenceColumn,
+  type EvidenceMatrixView,
+  type EvidenceRow,
+  type RequestLine,
+} from '../domain/jobEvidence.ts';
 
 type EvidenceMatrixProps = {
   view: { status: 'loading' } | { status: 'error'; onRetry: () => void } | EvidenceMatrixView;
   /** "Request evidence from N" and its preview, for admins and recruiters only; the send checks it again. */
   request?: { count: number; onPreview: () => void; preview: ReactNode } | undefined;
+  /** The next step's "Request evidence" for those with nothing backed: a preview that sends nothing (AIV-P1-278). */
+  onRequestUnbacked?: (() => void) | undefined;
 };
 
 // Module-level cell renderers (stable across renders); the component adds the translated headers.
@@ -41,11 +55,11 @@ const strengthCell = (jobId: string, column: EvidenceColumn) => (row: EvidenceRo
 const requestCell = (row: EvidenceRow) =>
   row.request ? (
     <span className="text-text-2">
-      <RequestText request={row.request} />
+      <RequestText request={row.request} needsMet={row.needsMet} />
     </span>
   ) : null;
 
-export function EvidenceMatrix({ view, request }: EvidenceMatrixProps) {
+export function EvidenceMatrix({ view, request, onRequestUnbacked }: EvidenceMatrixProps) {
   const t = useTranslations('jobEvidence');
   const ready = view.status === 'ready' ? view : null;
   const columns: DataTableColumn<EvidenceRow>[] = [
@@ -104,22 +118,39 @@ export function EvidenceMatrix({ view, request }: EvidenceMatrixProps) {
           error: { message: t('error'), retryLabel: t('retry'), onRetry: view.onRetry },
         })}
       />
-      {ready?.topReady && (
+      {ready && ready.unbacked > 0 ? (
         <section
           aria-labelledby="evidence-next-step"
           className="flex max-w-[60ch] flex-col gap-2.5 rounded-card border border-border bg-surface p-5 shadow-1"
         >
           <h2 id="evidence-next-step" className="font-display text-card text-text">
-            {t('next.title')}
+            {t('next.unbacked', { count: ready.unbacked })}
           </h2>
-          <p className="text-body text-text-2">{t('next.body')}</p>
-          <div>
-            {/* jobPageHref builds the path from the job id, which typed routes cannot check. */}
-            <Link href={jobPageHref(ready.jobId, 'candidates') as Route} className={buttonClassName('primary')}>
-              {t('next.ranking')}
-            </Link>
-          </div>
+          <p className="text-body text-text-2">{t('next.unbackedBody')}</p>
+          {onRequestUnbacked && (
+            <div>
+              <Button onClick={onRequestUnbacked}>{t('next.request')}</Button>
+            </div>
+          )}
         </section>
+      ) : (
+        ready?.topReady && (
+          <section
+            aria-labelledby="evidence-next-step"
+            className="flex max-w-[60ch] flex-col gap-2.5 rounded-card border border-border bg-surface p-5 shadow-1"
+          >
+            <h2 id="evidence-next-step" className="font-display text-card text-text">
+              {t('next.title')}
+            </h2>
+            <p className="text-body text-text-2">{t('next.body')}</p>
+            <div>
+              {/* jobPageHref builds the path from the job id, which typed routes cannot check. */}
+              <Link href={jobPageHref(ready.jobId, 'candidates') as Route} className={buttonClassName('primary')}>
+                {t('next.ranking')}
+              </Link>
+            </div>
+          </section>
+        )
       )}
     </section>
   );
@@ -172,9 +203,10 @@ function StrengthCell({ row, jobId, column }: { row: EvidenceRow; jobId: string;
 }
 
 /** "Sent 18 Nov · no reply", the date in the viewer's workspace time zone. */
-function RequestText({ request }: { request: RequestLine }) {
+function RequestText({ request, needsMet }: { request: RequestLine; needsMet: boolean }) {
   const t = useTranslations('jobEvidence.requestStatus');
-  if (request.status === 'none' || request.status === 'draft') return t(request.status);
+  if (request.status === 'none') return t(noRequestKey({ needsMet }));
+  if (request.status === 'draft') return t(request.status);
   return request.sentAt ? t(request.status, { sentAt: new Date(request.sentAt) }) : t('sentUndated');
 }
 

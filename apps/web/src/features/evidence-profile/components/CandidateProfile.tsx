@@ -284,6 +284,7 @@ export function CandidateProfile({
                 shortlist={actions.shortlist}
                 requestEvidence={actions.requestEvidence}
                 focusRequestEvidence={actions.focusRequestEvidence}
+                nothingBacked={score?.backedScore === 0}
               />
             )
           }

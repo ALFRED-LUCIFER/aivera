@@ -27,7 +27,7 @@ import { replaceSelectedInUrl } from '../services/selectionUrl.ts';
  * it, so it survives the filters, "Show all" and a reload; it is offered only when the server allows a bulk action.
  */
 // shortcut: filters live in state, not the URL; move them to the URL if recruiters ask to link a filtered ranking.
-export function useRankingController({ jobId, awaitingRubric, rows, bulkActions }: RankingData) {
+export function useRankingController({ jobId, awaitingRubric, rows, bulkActions, competencies }: RankingData) {
   const router = useRouter();
   // Read once: useSearchParams does not follow the URL while a server refresh is in flight, so a tick read back from
   // it would not show, and the next tick would start from the stale selection (AIV-P1-149).
@@ -65,7 +65,8 @@ export function useRankingController({ jobId, awaitingRubric, rows, bulkActions 
     filters,
     onFiltersChange: (change: Partial<RankingFilters>) => setFilters({ ...filters, ...change }),
     stages: stageOptions(rows),
-    missingChoices: missingOptions(rows),
+    // Every competency of the approved rubric, not only those someone misses (AIV-P1-278).
+    missingChoices: competencies ?? missingOptions(rows),
     onShowAll: () => setShowAll(true),
     hidden,
     onToggleColumn: (column: HideableColumn) =>

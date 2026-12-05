@@ -91,6 +91,8 @@ export type RoleFit =
   | {
       status: 'scored';
       rank: number;
+      /** A shared claims-only band's last position: "tied rank 3–5 of 21" (AIV-P1-277, AIV-P1-278). */
+      tiedTo?: number;
       ranked: number;
       backedScore: number;
       upperBound: number;
@@ -105,14 +107,19 @@ export type RolesView = {
   jobs: { jobId: string; title: string; href: string; fit: RoleFit; best: boolean }[];
 };
 
-/** The jobs in the order given; with two or more scored, the highest backed score (first on a tie) is "best fit". */
+/**
+ * The jobs in the order given; with two or more scored, the highest backed score (first on a tie) is "best fit", and
+ * only above 0: a claim never makes a best fit (AIV-P1-278, AGENTS.md 1.6).
+ */
 export function rolesView(
   candidateId: string,
   total: number,
   jobs: readonly { jobId: string; title: string; fit: RoleFit }[],
 ): RolesView {
   const scored = jobs.filter((j) => j.fit.status === 'scored');
-  const top = scored.length < 2 ? null : scored.reduce((a, b) => (backed(b) > backed(a) ? b : a));
+  const best = scored.length < 2 ? null : scored.reduce((a, b) => (backed(b) > backed(a) ? b : a));
+  // SAFETY: at a backed score of 0 no job is "best fit".
+  const top = best && backed(best) > 0 ? best : null;
   return {
     total,
     jobs: jobs.map((j) => ({ ...j, href: profileHref(candidateId, j.jobId), best: j === top })),

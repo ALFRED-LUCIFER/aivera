@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   columnOrder,
   draftReady,
+  noRequestKey,
+  nothingBacked,
   requestLine,
   thinnestColumn,
   type EvidenceColumn,
@@ -14,7 +16,13 @@ const COLUMNS: EvidenceColumn[] = [
   { competencyId: 'retrieval', name: 'Retrieval and evaluation', needed: 4 },
   { competencyId: 'arabic', name: 'Arabic and bilingual NLP', needed: 2 },
 ];
-const row = (personId: string, cells: EvidenceRow['cells']): EvidenceRow => ({ personId, name: personId, cells });
+const row = (personId: string, cells: EvidenceRow['cells']): EvidenceRow => ({
+  personId,
+  name: personId,
+  cells,
+  nothingBacked: false,
+  needsMet: false,
+});
 
 describe('the thinnest column over the top 10', () => {
   // SAFETY: mutation check: `backed` counting 'claim' as backed -> this test failed (Arabic read backed for 2 of 3)
@@ -42,7 +50,7 @@ describe('the thinnest column over the top 10', () => {
 
 describe('the request line', () => {
   const sent = new Date('2026-11-10T06:00:00.000Z');
-  it('says where the open request stands, with its send time, and "Not needed yet" with none open', () => {
+  it('says where the open request stands, with its send time, and "none" with none open', () => {
     const requests = [
       { candidateId: 'omar', status: 'quiet' as const, sentAt: sent, followUpsSent: 2 },
       { candidateId: 'priya', status: 'draft' as const, sentAt: null, followUpsSent: 0 },
@@ -77,6 +85,8 @@ const withRequest = (personId: string, request?: EvidenceRow['request']): Eviden
   personId,
   name: personId,
   cells: {},
+  nothingBacked: false,
+  needsMet: false,
   ...(request && { request }),
 });
 
@@ -96,5 +106,23 @@ describe('"Request evidence from N" (AIV-P1-107)', () => {
   it('takes at most 10 at a time, the highest ranked first', () => {
     const rows = Array.from({ length: 12 }, (_, i) => withRequest(`p${i}`, { status: 'draft', sentAt: null }));
     expect(draftReady(rows).map((r) => r.personId)).toEqual(rows.slice(0, 10).map((r) => r.personId));
+  });
+});
+
+// AIV-P1-278: the next step for those with nothing backed, and the wording of a row with no open request.
+describe('nothing backed (AIV-P1-278)', () => {
+  it('lists those with nothing backed, in rank order', () => {
+    const rows = [
+      { ...row('youssef', { llm: 'strong' }), nothingBacked: false },
+      { ...row('lukas', { llm: 'claim' }), nothingBacked: true },
+      { ...row('paolo', { llm: null }), nothingBacked: true },
+    ];
+    expect(nothingBacked(rows).map((r) => r.personId)).toEqual(['lukas', 'paolo']);
+  });
+
+  // SAFETY: mutation check: noRequestKey returned 'notNeeded' with needs unmet -> this test failed.
+  it('reads "Not requested yet" until every mandatory competency meets its need, then "Not needed"', () => {
+    expect(noRequestKey({ needsMet: false })).toBe('notRequested');
+    expect(noRequestKey({ needsMet: true })).toBe('notNeeded');
   });
 });

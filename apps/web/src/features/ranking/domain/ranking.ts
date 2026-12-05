@@ -167,8 +167,11 @@ export type RankingData = {
   packs?: PackChoice[];
   /** The job's title, which an evidence request's message names (AIV-P1-038). */
   jobTitle?: string;
-  /** The approved rubric's competency count: "All read against the N skills", also while assessing (AIV-P1-277). */
-  skills?: number;
+  /**
+   * The approved rubric's competency names, in its order: "All read against the N skills", also while assessing
+   * (AIV-P1-277), and every choice of the Missing-evidence filter (AIV-P1-278).
+   */
+  competencies?: string[];
 };
 
 /**
@@ -259,6 +262,13 @@ export type RankingFilters = {
 
 export const NO_FILTERS: RankingFilters = { query: '', stage: '', missing: '', suggestion: '' };
 
+/**
+ * Missing evidence on a competency: proven below the job's need (AIV-P1-278), so every competency the filter lists can
+ * match; a mandatory one below its need is also in `missing`.
+ */
+const lacks = (score: CandidateScore, name: string) =>
+  score.missing.includes(name) || score.skills.some((s) => s.name === name && s.proven < s.levelNeeded);
+
 export function filterRows(rows: CandidateRow[], { query, stage, missing, suggestion: bucket }: RankingFilters) {
   const q = query.trim().toLocaleLowerCase();
   return rows.filter(
@@ -266,7 +276,7 @@ export function filterRows(rows: CandidateRow[], { query, stage, missing, sugges
       // The file name stands in for an unread name in the search, as on the row's secondary line.
       (!q || (row.fileName ?? row.name ?? '').toLocaleLowerCase().includes(q)) &&
       (!stage || row.stage === stage) &&
-      (!missing || (row.score?.missing.includes(missing) ?? false)) &&
+      (!missing || (row.score !== null && lacks(row.score, missing))) &&
       (!bucket || (row.score !== null && suggestion(row.score) === bucket)),
   );
 }
