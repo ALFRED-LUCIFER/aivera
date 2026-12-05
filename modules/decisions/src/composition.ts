@@ -23,7 +23,7 @@ import { log } from '@credalent/observability';
 import { eq, sql } from 'drizzle-orm';
 import type { WorkspacesContract } from '@credalent/workspaces';
 import { packUseCases, type Ports } from './application/packs.ts';
-import { clientShareUseCases, shareUseCases } from './application/shares.ts';
+import { clientShareUseCases, remindDue, shareUseCases, type ReminderPorts } from './application/shares.ts';
 import { workspacePacksUseCases } from './application/workspacePacks.ts';
 import { summarisePack, type SummaryPorts } from './application/summaries.ts';
 import {
@@ -182,7 +182,67 @@ export function createDecisions(
             after: { jobId: pack.jobId, shareId: share.id },
           },
         ),
+      auditUndone: (ctx, pack, share) =>
+        audit.record(
+          { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+          {
+            action: 'pack.share_undone',
+            subject: { type: 'pack', id: pack.id },
+            after: { jobId: pack.jobId, shareId: share.id },
+          },
+        ),
     }),
+  };
+}
+
+/**
+ * The worker's shortlist reminder sweep (AIV-P1-268): every active workspace in its own transaction under its RLS, each
+ * link past its answer-by day with no answer reminded once through `reminders` (the notifications composition's
+ * `createReminderQueue`), marked and audited `pack.share_reminded` (system actor) last. Idempotent. Counts only.
+ */
+export function createPackReminderSweep(config: {
+  db: Db;
+  audit: Pick<AuditContract, 'record'>;
+  /** The notifications composition's `createReminderQueue`, as the worker wires it. */
+  reminders: {
+    queueReminder(
+      ctx: { tx: Tx; workspaceId: string },
+      input: { causedBy: string; last: boolean; template: 'pack-shared' },
+    ): Promise<{ messageId: string } | null>;
+  };
+  /** The active workspaces' opaque ids: a suspended workspace's links read as revoked, so nobody is chased. */
+  workspaceIds(): Promise<string[]>;
+  timeZone: string;
+  now?: () => Date;
+}): () => Promise<{ workspaces: number; reminded: number }> {
+  const ports: ReminderPorts = {
+    shareStoreFor: shareStore,
+    queueReminder: async (tx, workspaceId, shareId) =>
+      (await config.reminders.queueReminder(
+        { tx, workspaceId },
+        { causedBy: shareId, last: false, template: 'pack-shared' },
+      )) !== null,
+    auditReminded: async (tx, share) =>
+      config.audit.record(
+        { tx, workspaceId: share.workspaceId, actor: { type: 'system' } },
+        {
+          action: 'pack.share_reminded',
+          subject: { type: 'pack', id: share.packId },
+          after: {
+            jobId: (await packStore(tx).findPack(share.workspaceId, share.packId))?.jobId ?? null,
+            shareId: share.id,
+          },
+        },
+      ),
+    timeZone: config.timeZone,
+    now: config.now ?? (() => new Date()),
+  };
+  return async () => {
+    const ids = await config.workspaceIds();
+    let reminded = 0;
+    for (const workspaceId of ids)
+      reminded += await withWorkspace(config.db, workspaceId, (tx) => remindDue(ports, tx, workspaceId));
+    return { workspaces: ids.length, reminded };
   };
 }
 

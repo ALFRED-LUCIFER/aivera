@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   foreignKey,
   integer,
   jsonb,
@@ -274,6 +275,11 @@ export const packShare = decisions
       lastOpenedAt: timestamp('last_opened_at', { withTimezone: true }),
       // When the client sent their choices (AIV-P2-014): once per link, then the page is read-only.
       respondedAt: timestamp('responded_at', { withTimezone: true }),
+      // AIV-P1-268: the day the client is asked to answer by (the workspace's calendar), whether to remind them once when
+      // it passes with no answer, and when the worker did. The app role may update only `reminder_sent_at` of these.
+      answerBy: date('answer_by', { mode: 'string' }),
+      remind: boolean().notNull().default(false),
+      reminderSentAt: timestamp('reminder_sent_at', { withTimezone: true }),
     },
     (t) => [
       unique('pack_share_workspace_id_key').on(t.workspaceId, t.id),
@@ -289,6 +295,8 @@ export const packShare = decisions
       check('pack_share_client_email_check', sql`char_length(${t.clientEmail}) between 3 and 254`),
       check('pack_share_expiry_check', sql`${t.expiresAt} > ${t.sharedAt}`),
       check('pack_share_revoked_check', sql`(${t.revokedAt} is null) = (${t.revokedBy} is null)`),
+      // A reminder needs a day to remind after.
+      check('pack_share_remind_check', sql`not ${t.remind} or ${t.answerBy} is not null`),
       tenantPolicy('pack_share_tenant_isolation', t.workspaceId),
       // The client page's one cross-workspace read: aivera_public finds a link's workspace by its hash (grants.sql), and
       // everything else is read in that workspace's scoped transaction. Reads only, as that role only, and only the row

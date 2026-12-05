@@ -112,6 +112,10 @@ export const ACTIONS = [
   // AIV-P1-233: ChatGPT or Claude called a tool that returned candidate data, or confirmed a write made later (AIV-P1-232:
   // CVs attached in the chat) (ADR-021 point 5); the tool, the client and opaque ids or counts, never what it returned.
   'connector.tool_called',
+  // AIV-P1-268: a recruiter took a shortlist back within its "Undo send" window (each link revoked, its email cancelled),
+  // or the worker sent a link's one automatic reminder after its answer-by date; the pack, job and share ids only.
+  'pack.share_undone',
+  'pack.share_reminded',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

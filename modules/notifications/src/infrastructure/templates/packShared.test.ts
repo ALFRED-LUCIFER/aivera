@@ -69,3 +69,14 @@ describe('pack-shared template', () => {
     expect(packSharedData.safeParse({ ...data, count: 0 }).success).toBe(false);
   });
 });
+
+// AIV-P1-268: the one automatic reminder. No artboard: it follows ELayout and EPack, the highlighter on the date.
+describe('pack-reminder template', () => {
+  it('names the job and the workspace, never a candidate, and marks the answer-by day as what to do', async () => {
+    const { subject, text, html } = await renderEmail('pack-reminder', { ...data, answerBy: '2026-12-08' }, ctx);
+    expect(subject).toBe('A reminder: your answer on the shortlist for Senior AI Engineer');
+    expect(text).toContain('*Answer by Tue 8 Dec.* The recruiter books the interviews you choose.');
+    expect(text).toContain('Layla Haddad at Gulf Talent Partners asked for your answer on the shortlist for Senior AI');
+    expect(html).toContain('Answer by Tue 8 Dec.');
+  });
+});

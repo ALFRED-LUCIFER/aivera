@@ -21,6 +21,7 @@
     "@credalent/decisions": "workspace:*",
     "@credalent/evidence": "workspace:*",
     "@credalent/files": "workspace:*",
+    "@credalent/i18n": "workspace:*",
     "@credalent/identity": "workspace:*",
     "@credalent/intake": "workspace:*",
     "@credalent/insights": "workspace:*",

@@ -1,5 +1,5 @@
 import type { Tx } from '@credalent/db/client';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { PackStore } from '../application/packs.ts';
 import type { ShareStore } from '../application/shares.ts';
 import { memberSummary as summaryRow } from '../domain/summary.ts';
@@ -201,6 +201,18 @@ export function shareStore(tx: Tx): ShareStore {
     },
     async markOpened(workspaceId, shareId, at) {
       await tx.update(packShare).set({ lastOpenedAt: at }).where(one(workspaceId, shareId));
+    },
+    listRemindable(workspaceId, at) {
+      // Bounded by the links asked to remind that are not expired; reminderDue (domain) decides each one.
+      return tx
+        .select()
+        .from(packShare)
+        .where(and(eq(packShare.workspaceId, workspaceId), eq(packShare.remind, true), gt(packShare.expiresAt, at)))
+        .orderBy(asc(packShare.sharedAt))
+        .for('update');
+    },
+    async markReminded(workspaceId, shareId, at) {
+      await tx.update(packShare).set({ reminderSentAt: at }).where(one(workspaceId, shareId));
     },
     async markResponded(workspaceId, shareId, at) {
       await tx.update(packShare).set({ respondedAt: at }).where(one(workspaceId, shareId));

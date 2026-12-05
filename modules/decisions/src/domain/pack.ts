@@ -99,6 +99,7 @@ const MESSAGES = {
   raw_data_in_view: 'A client view may not carry a file link or a contact detail.',
   not_advanced: 'Only a candidate advanced on this pack can be recorded as hired.',
   hire_recorded: 'A hire is already recorded on this job.',
+  undo_expired: 'This shortlist can no longer be taken back: revoke its links instead.',
 } as const;
 
 export type PackErrorCode = keyof typeof MESSAGES;

@@ -166,12 +166,13 @@ export function newEnvelope<P>(
 /**
  * Writes the event to the module's outbox in the caller's transaction, so it commits or rolls back with the change.
  * Throws before writing when the payload fails the event's schema. The same `dedupeKey` in a workspace is written once.
+ * With `notBefore`, the relay sends it no earlier (AIV-P1-268: a shortlist's email waits out its "Undo send").
  */
 export async function enqueue<P>(
   tx: Tx,
   outbox: OutboxTable,
   event: EventDefinition<P>,
-  input: { workspaceId: string; payload: P; dedupeKey: string; occurredAt: Date },
+  input: { workspaceId: string; payload: P; dedupeKey: string; occurredAt: Date; notBefore?: Date },
 ): Promise<void> {
   const { id, type, payload, correlationId } = newEnvelope(event, input);
   await tx
@@ -184,7 +185,7 @@ export async function enqueue<P>(
       correlationId,
       dedupeKey: input.dedupeKey,
       occurredAt: input.occurredAt,
-      nextAttemptAt: input.occurredAt,
+      nextAttemptAt: input.notBefore ?? input.occurredAt,
     })
     .onConflictDoNothing({ target: [outbox.workspaceId, outbox.dedupeKey] });
 }

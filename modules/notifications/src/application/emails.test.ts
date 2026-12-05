@@ -65,6 +65,7 @@ describe('queueReminder', () => {
     ['no request email', undefined, sealed],
     ['a failed one', { ...original, status: 'failed' as const }, sealed],
     ['a bounced one', { ...original, status: 'bounced' as const }, sealed],
+    ['a cancelled one (AIV-P1-268, "Undo send")', { ...original, status: 'cancelled' as const }, sealed],
     ['one queued before reminders were sealed with it', original, { ...sealed, reminders: undefined }],
   ])('queues nothing for %s', async (_case, row, open) => {
     const { reminders: _r, ...plain } = open;
@@ -86,6 +87,51 @@ const queuePorts = (attachment: { name: string; contentType: string; content: st
   }) as unknown as QueuePorts & { insert: ReturnType<typeof vi.fn>; seal: ReturnType<typeof vi.fn> };
 
 // AIV-P2-091: only calendar attachments, 64 KB at most, are sealed; anything else is refused before a write.
+// AIV-P1-268: a shortlist with an answer-by day seals its one reminder; the sweep queues it as `pack-reminder`.
+describe('a shortlist reminder', () => {
+  it('queues the sealed reminder of the pack-shared email, logged as pack-reminder', async () => {
+    const p = ports({ ...original, template: 'pack-shared' }, { ...sealed, reminders: [body('answer due')] });
+    expect(await queueReminder(p, ctx, { causedBy: 'r1', last: false, template: 'pack-shared' })).toEqual({
+      messageId: 'm2',
+    });
+    expect(p.findRequestEmail).toHaveBeenCalledWith(ctx.tx, 'w1', 'r1', 'pack-shared');
+    expect(p.seal).toHaveBeenCalledWith({ to: sealed.to, replyTo, ...body('answer due') });
+    expect(p.insert).toHaveBeenCalledWith(ctx.tx, expect.objectContaining({ template: 'pack-reminder' }));
+  });
+
+  it('a shortlist sent with an answer-by day is queued not before its "Undo send" ends, with the reminder sealed', async () => {
+    const render = vi.fn(async (template: string) => body(template));
+    const p = {
+      render,
+      seal: vi.fn((value: SealedEmail) => JSON.stringify(value)),
+      hash: () => 'hash',
+      insert: vi.fn(async () => undefined),
+      publishQueued: vi.fn(async () => undefined),
+      newId: () => 'm4',
+      now: () => new Date('2026-12-05T07:20:00.000Z'),
+    } as unknown as QueuePorts & { seal: ReturnType<typeof vi.fn>; publishQueued: ReturnType<typeof vi.fn> };
+    const notBefore = new Date('2026-12-05T07:20:30.000Z');
+    await queueEmail(p, ctx, {
+      template: 'pack-shared',
+      to: 'huda@example.com',
+      causedBy: '0190d4a2-0000-7000-9000-000000000068',
+      sender: replyTo,
+      notBefore,
+      data: {
+        jobTitle: 'QA Automation Engineer',
+        count: 3,
+        competencies: 11,
+        expiresAt: new Date('2026-12-19T07:20:00.000Z'),
+        link: 'https://credalent.example/share/token',
+        answerBy: '2026-12-08',
+      },
+    });
+    expect(render.mock.calls.map(([template]) => template)).toEqual(['pack-shared', 'pack-reminder']);
+    expect(p.seal).toHaveBeenCalledWith(expect.objectContaining({ reminders: [body('pack-reminder')] }));
+    expect(p.publishQueued).toHaveBeenCalledWith(ctx.tx, expect.objectContaining({ id: 'm4' }), notBefore);
+  });
+});
+
 describe('queueEmail with an attachment', () => {
   const ID = '0190d4a2-0000-7000-9000-000000000060';
   const input = {
@@ -141,6 +187,18 @@ const sendPorts = (accepted: boolean) =>
     publishNotDelivered: vi.fn(async () => undefined),
     now: () => new Date('2026-11-12T09:00:00.000Z'),
   }) satisfies SendPorts;
+
+describe('an email taken back (AIV-P1-268)', () => {
+  it('a cancelled row is never sent', async () => {
+    const send = vi.fn();
+    await sendQueued(
+      { ...sendPorts(true), find: async () => ({ ...original, status: 'cancelled' }), send },
+      ctx.tx,
+      'm1',
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+});
 
 describe('an email that is not delivered', () => {
   it('a final refusal marks the row failed and publishes EmailNotDelivered.v1 in the same transaction', async () => {

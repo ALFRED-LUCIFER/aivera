@@ -39,6 +39,12 @@ export type PackShare = {
   revokedBy: string | null;
   lastOpenedAt: Date | null;
   respondedAt: Date | null;
+  /** The day the recruiter asked for an answer by (AIV-P1-268), YYYY-MM-DD in the workspace's calendar; null before. */
+  answerBy: string | null;
+  /** Whether to remind the client once, automatically, when the day passes with no answer. */
+  remind: boolean;
+  /** When the worker sent that reminder; null until it did. */
+  reminderSentAt: Date | null;
 };
 
 export type ShareState = 'active' | 'expired' | 'revoked';
@@ -46,6 +52,36 @@ export type ShareState = 'active' | 'expired' | 'revoked';
 /** Revoked wins over expired: the recruiter's act is what the client is told about. */
 export const shareState = (share: Pick<PackShare, 'expiresAt' | 'revokedAt'>, now: Date): ShareState =>
   share.revokedAt ? 'revoked' : now.getTime() >= share.expiresAt.getTime() ? 'expired' : 'active';
+
+/** "Undo send" stays open this long after a send, and the emails wait as long before they leave (AIV-P1-268). */
+// shortcut: 30 seconds is the ticket's owner-confirmable proposal; make it a workspace setting if pilots ask for longer.
+export const UNDO_MS = 30_000;
+
+/** Whether "Undo send" can still take the share back at `now`: not revoked, and within `UNDO_MS` of its send. */
+export const undoable = (share: Pick<PackShare, 'sharedAt' | 'revokedAt'>, now: Date) =>
+  share.revokedAt === null && now.getTime() - share.sharedAt.getTime() < UNDO_MS;
+
+/** The calendar day of `at` in `timeZone`, as YYYY-MM-DD. */
+export const calendarDate = (at: Date, timeZone: string) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+
+/**
+ * Whether the link's one automatic reminder is due at `now` (AIV-P1-268): asked for, its answer-by day over in the
+ * workspace's time zone, no answer yet, the link still active, and not reminded already.
+ */
+export const reminderDue = (
+  share: Pick<PackShare, 'remind' | 'answerBy' | 'respondedAt' | 'revokedAt' | 'expiresAt' | 'reminderSentAt'>,
+  now: Date,
+  timeZone: string,
+): boolean =>
+  share.remind &&
+  share.answerBy !== null &&
+  share.respondedAt === null &&
+  // SAFETY: one reminder per link, however often the sweep runs.
+  share.reminderSentAt === null &&
+  // SAFETY: a revoked or expired link is never chased.
+  shareState(share, now) === 'active' &&
+  calendarDate(now, timeZone) > share.answerBy;
 
 /** `days` is the workspace's `clientShareLinkDays` setting, read when the link is made (AIV-P1-051). */
 export const shareExpiry = (sharedAt: Date, days: number) => new Date(sharedAt.getTime() + days * 86_400_000);

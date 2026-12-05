@@ -97,7 +97,8 @@ const {
 } = await import('@credalent/evidence/composition');
 const { createIdentity } = await import('@credalent/identity/composition');
 const { DecisionsRecordedV1, HireCompletedV1, PackMembersAddedV1, PackReadyV1 } = await import('@credalent/decisions');
-const { createPackSummaryHandlers, PACK_SUMMARY_QUEUE, readDecisionsAsSystem } =
+const { defaultTimeZone } = await import('@credalent/i18n');
+const { createPackReminderSweep, createPackSummaryHandlers, PACK_SUMMARY_QUEUE, readDecisionsAsSystem } =
   await import('@credalent/decisions/composition');
 const { InterviewCompletedV1, InterviewScheduledV1, MeetingSummarySubmittedV1 } = await import('@credalent/interviews');
 const {
@@ -609,6 +610,23 @@ const purgeTranscripts = systemConsumer(
 const PURGE_EVERY_MS = 24 * 60 * 60_000;
 let purgedAt = 0;
 
+// The shortlist reminders after their answer-by day (AIV-P1-268), every 10 minutes on the worker's one replica. Only
+// links whose email was queued are reminded: where OUTBOUND is off none was, so nothing is (the shortcut above).
+const remindShortlists = systemConsumer(
+  'remind shared shortlists past their answer-by day: every active workspace in its own transaction, under its RLS',
+  createPackReminderSweep({
+    db: appDb,
+    audit: createAudit(appDb, now),
+    reminders: createReminderQueue({ encryptionKey: env.NOTIFICATIONS_ENCRYPTION_KEY, now }),
+    workspaceIds: async () =>
+      (await createWorkspaceDirectory(appDb).listStatuses()).filter((w) => w.status === 'active').map((w) => w.id),
+    timeZone: defaultTimeZone,
+    now,
+  }),
+);
+const REMIND_EVERY_MS = 10 * 60_000;
+let remindedAt = 0;
+
 log.info('worker started');
 while (!stop.signal.aborted) {
   try {
@@ -624,6 +642,15 @@ while (!stop.signal.aborted) {
       log.info(await purgeTranscripts(), 'transcripts past retention purged');
     } catch (error) {
       log.error({ 'error.type': error instanceof Error ? error.name : 'unknown' }, 'transcript purge failed');
+    }
+  }
+  if (now().getTime() - remindedAt >= REMIND_EVERY_MS) {
+    remindedAt = now().getTime();
+    try {
+      // Counts only, never a client or candidate (AGENTS.md 1.2).
+      log.info(await remindShortlists(), 'shortlist reminders swept');
+    } catch (error) {
+      log.error({ 'error.type': error instanceof Error ? error.name : 'unknown' }, 'shortlist reminder sweep failed');
     }
   }
   // One pass a second keeps an event's send within the 5 seconds of AIV-P0-014.

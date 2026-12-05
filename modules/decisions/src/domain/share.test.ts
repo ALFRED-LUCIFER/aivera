@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carriesRawFileOrContact, hasDuplicateEmail, shareExpiry, shareState } from './share.ts';
+import { carriesRawFileOrContact, hasDuplicateEmail, reminderDue, shareExpiry, shareState, undoable } from './share.ts';
 
 // AIV-P2-013 domain rules. Synthetic cast only.
 const NOW = new Date('2026-11-17T08:00:00.000Z');
@@ -53,5 +53,46 @@ describe('hasDuplicateEmail (AIV-P1-218)', () => {
   it('finds an address listed twice, ignoring case and spaces', () => {
     expect(hasDuplicateEmail(['cpo.payments@example.com', 'panel.lead@example.com'])).toBe(false);
     expect(hasDuplicateEmail(['cpo.payments@example.com', ' CPO.Payments@example.com'])).toBe(true);
+  });
+});
+
+// AIV-P1-268: "Undo send" and the one automatic reminder.
+describe('undoable', () => {
+  const sharedAt = new Date('2026-12-05T07:20:00.000Z');
+  it('for 30 seconds after the send, while not revoked', () => {
+    expect(undoable({ sharedAt, revokedAt: null }, new Date('2026-12-05T07:20:10.000Z'))).toBe(true);
+    expect(undoable({ sharedAt, revokedAt: null }, new Date('2026-12-05T07:20:30.000Z'))).toBe(false);
+    expect(undoable({ sharedAt, revokedAt: sharedAt }, new Date('2026-12-05T07:20:10.000Z'))).toBe(false);
+  });
+});
+
+describe('reminderDue', () => {
+  const due = {
+    remind: true,
+    answerBy: '2026-12-08',
+    respondedAt: null,
+    revokedAt: null,
+    expiresAt: new Date('2026-12-19T07:20:00.000Z'),
+    reminderSentAt: null,
+  };
+  // Wed 9 Dec 00:10 in Asia/Dubai is still Tue 8 Dec 20:10 UTC: the day ends at the workspace's midnight.
+  const wedEarly = new Date('2026-12-08T20:10:00.000Z');
+  const tueLate = new Date('2026-12-08T19:50:00.000Z');
+
+  it('once the answer-by day is over in the workspace time zone, not before', () => {
+    expect(reminderDue(due, wedEarly, 'Asia/Dubai')).toBe(true);
+    expect(reminderDue(due, tueLate, 'Asia/Dubai')).toBe(false);
+    expect(reminderDue(due, wedEarly, 'UTC')).toBe(false);
+  });
+
+  it.each([
+    ['the client answered', { respondedAt: tueLate }],
+    ['the link was revoked', { revokedAt: tueLate }],
+    ['the link expired', { expiresAt: tueLate }],
+    ['it was reminded already', { reminderSentAt: wedEarly }],
+    ['no reminder was asked for', { remind: false }],
+    ['there is no answer-by day', { answerBy: null }],
+  ])('never when %s', (_, change) => {
+    expect(reminderDue({ ...due, ...change }, wedEarly, 'Asia/Dubai')).toBe(false);
   });
 });

@@ -35,13 +35,26 @@ export { createDeleteLinks, type DeleteLinks } from './infrastructure/deleteLink
 export const NOTIFICATIONS_QUEUE = 'notifications';
 
 const insert: QueuePorts['insert'] = async (tx, row) => void (await tx.insert(message).values(row));
-const publishQueued: QueuePorts['publishQueued'] = (tx, row) =>
+const publishQueued: QueuePorts['publishQueued'] = (tx, row, notBefore) =>
   enqueue(tx, outbox, EmailQueuedV1, {
     workspaceId: row.workspaceId,
     payload: { messageId: row.id },
     dedupeKey: `email:${row.id}`,
     occurredAt: row.createdAt,
+    ...(notBefore && { notBefore }),
   });
+
+/** `cancelQueued`: the rows are locked first, so a send in progress (which locks its row) finishes before this reads. */
+async function cancelQueued(ctx: { tx: Tx; workspaceId: string }, causedBy: string): Promise<boolean> {
+  const mine = and(eq(message.workspaceId, ctx.workspaceId), eq(message.causedBy, causedBy));
+  const rows = await ctx.tx.select({ status: message.status }).from(message).where(mine).for('update');
+  if (rows.some((r) => r.status === 'sent' || r.status === 'bounced')) return false;
+  await ctx.tx
+    .update(message)
+    .set({ status: 'cancelled' })
+    .where(and(mine, eq(message.status, 'queued')));
+  return true;
+}
 
 /** EmailNotDelivered.v1 for a row just marked failed or bounced, in that transaction; once per message (AIV-P1-170). */
 const publishNotDelivered = (now: () => Date) => (tx: Tx, row: NotDeliveredRow, status: 'failed' | 'bounced') =>
@@ -73,6 +86,7 @@ export function createNotifications(config: {
   const now = config.now ?? (() => new Date());
   return {
     deleteUrl: (workspaceId, candidateId) => `${config.origin}/l/delete/${deleteLinks.token(workspaceId, candidateId)}`,
+    cancelQueued,
     queueEmail: (ctx, input) =>
       queueEmail(
         {
@@ -108,7 +122,7 @@ export function createReminderQueue(config: { encryptionKey: string; now?: () =>
     queueReminder: (ctx, input) =>
       queueReminder(
         {
-          findRequestEmail: async (tx, workspaceId, causedBy) =>
+          findRequestEmail: async (tx, workspaceId, causedBy, template) =>
             (
               await tx
                 .select()
@@ -117,7 +131,7 @@ export function createReminderQueue(config: { encryptionKey: string; now?: () =>
                   and(
                     eq(message.workspaceId, workspaceId),
                     eq(message.causedBy, causedBy),
-                    eq(message.template, 'evidence-request'),
+                    eq(message.template, template),
                   ),
                 )
                 .orderBy(desc(message.createdAt))
@@ -152,8 +166,9 @@ export function createEmailHandler(config: {
     handle: (tx, { messageId }) =>
       sendQueued(
         {
+          // Locked: an "Undo send" (cancelQueued) waits for a send in progress, then finds it sent.
           find: async (t, id) =>
-            (await t.select().from(message).where(eq(message.id, id)))[0] as MessageRow | undefined,
+            (await t.select().from(message).where(eq(message.id, id)).for('update'))[0] as MessageRow | undefined,
           open: (sealed) => sealer.open<SealedEmail>(sealed),
           send,
           mark: async (t, id, change) => void (await t.update(message).set(change).where(eq(message.id, id))),
