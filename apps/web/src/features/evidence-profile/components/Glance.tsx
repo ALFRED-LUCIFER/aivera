@@ -12,8 +12,8 @@
 // - no gendered pronouns: Credalent does not know a candidate's gender, so "Interview her." names the candidate,
 //   "Where she stands" is "Where {name} stands" and "She is the yellow dot" says the filled, named dot (fairness X3);
 // - the viewed candidate's dot is ink, larger and named with the match, not yellow: selection is ink, and the
-//   highlighter may mark the top pick only (owner decision 3, 5 Dec 2026), so the top pick's dot carries it when it
-//   is someone else. Every dot is named to assistive technology; the axis starts at the nearest ten below the lowest
+//   highlighter may mark the top pick only with a word beside it (DESIGN.md), and the board draws no top pick dot, so
+//   no dot carries it. Every dot is named to assistive technology; the axis starts at the nearest ten below the lowest
 //   match, as S.3's chart and the board's 20%;
 // - the suggestion line is chosen per suggestion (Simple mode's shared rule, AIV-P1-263); only the top pick's says
 //   "Strongest match", and a candidate not assessed yet gets no match, suggestion or line;
@@ -236,11 +236,11 @@ export function WhereTheyStand({ rows, personId, name }: { rows: CandidateRow[];
                 className="absolute top-0 -translate-x-1/2 rtl:translate-x-1/2"
                 style={{ insetInlineStart: at(p.score.backedScore) }}
               >
-                {/* SAFETY: the viewed candidate is ink, never the highlighter; only the top pick may carry it. */}
+                {/* SAFETY: the viewed candidate is ink, never the highlighter, and no dot is yellow alone. */}
                 <span
                   aria-hidden="true"
                   className={`block rounded-full ring-2 ring-text ${
-                    isSelf ? 'size-4.5 bg-text' : `mt-0.75 size-3 ${p.personId === pick ? 'bg-hl' : 'bg-surface'}`
+                    isSelf ? 'size-4.5 bg-text' : 'mt-0.75 size-3 bg-surface'
                   }`}
                 />
                 {isSelf ? (

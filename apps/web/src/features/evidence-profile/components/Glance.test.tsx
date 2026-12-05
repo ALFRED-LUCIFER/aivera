@@ -155,15 +155,14 @@ describe('Scenario: Where they stand and what to ask', () => {
     where.getByText('Karim Nasser, 28% match');
   });
 
-  it("another candidate's page: their dot is ink, and the highlighter marks only the top pick's", () => {
+  it("another candidate's page: their dot is ink, the top pick is named, and no dot is yellow", () => {
     show(<WhereTheyStand rows={rows} personId="p-2" name="Fatima Al Hammadi" />);
     const plot = screen.getByRole('list', { name: /candidates by match/ });
     const self = plot.querySelector('[data-self]') as HTMLElement;
     expect(within(self).getByText('Fatima Al Hammadi, 75% match').className).not.toContain('sr-only');
     expect((self.querySelector('span[aria-hidden="true"]') as HTMLElement).className).toContain('bg-text');
-    const marked = [...plot.querySelectorAll('.bg-hl')];
-    expect(marked).toHaveLength(1);
-    expect(marked[0]?.closest('li')?.textContent).toBe('Priya Nair, 82% match, top pick');
+    expect(plot.querySelectorAll('.bg-hl')).toHaveLength(0);
+    expect(within(plot).getByText('Priya Nair, 82% match, top pick')).toBeTruthy();
   });
 
   it('no copy names the candidate with a gendered pronoun', () => {

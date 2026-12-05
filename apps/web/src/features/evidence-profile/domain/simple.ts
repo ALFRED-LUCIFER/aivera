@@ -4,9 +4,12 @@ import { scored, suggestion, type Suggestion } from '@/features/ranking/domain/s
 // AIV-P1-264: the candidate's page in Simple mode (board S.4), on Simple mode's shared rules (AIV-P1-263). Pure.
 
 /** The suggestion line's key: the top pick's "Interview" line says it is the strongest match. */
-export type SuggestionLine = Suggestion | 'interviewTop';
+type SuggestionLine = Suggestion | 'interviewTop';
 
-export const suggestionLine = (score: Pick<CandidateScore, 'backedScore' | 'verifiedScore'>, isTopPick: boolean) => {
+export const suggestionLine = (
+  score: Pick<CandidateScore, 'backedScore' | 'verifiedScore'>,
+  isTopPick: boolean,
+): SuggestionLine => {
   const bucket = suggestion(score);
   return bucket === 'interview' && isTopPick ? 'interviewTop' : bucket;
 };

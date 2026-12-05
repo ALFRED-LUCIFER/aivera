@@ -26,8 +26,9 @@ export default async function DeskPage() {
   await requireScreen('desk');
   const [desk, t] = await Promise.all([loadDesk(), getTranslations(defaultLocale, defaultTimeZone)]);
   if (!desk) return null;
-  const [only] = desk.jobs;
-  const addCvs = (desk.jobs.length === 1 && only ? `/app/jobs/${only.jobId}/import` : '/app/jobs') as Route;
+  const jobs = desk.jobs ?? [];
+  const [only] = jobs;
+  const addCvs = (jobs.length === 1 && only ? `/app/jobs/${only.jobId}/import` : '/app/jobs') as Route;
   return (
     <>
       <PageHeader
@@ -35,7 +36,7 @@ export default async function DeskPage() {
         description={t('desk.simple.lead', { today: desk.today, count: needsYou(desk) })}
         actions={
           desk.canAddJob &&
-          (desk.jobs.length > 0 ? (
+          (jobs.length > 0 ? (
             <Link href={addCvs} className={buttonClassName('primary')}>
               <UploadIcon />
               {t('desk.simple.addCvs')}
@@ -50,7 +51,7 @@ export default async function DeskPage() {
       <div className="flex flex-col gap-6">
         <DeskActionCards items={desk.you} clients={desk.clientsReceived} answered={desk.answered} />
         <MovingOnItsOwn items={desk.others} />
-        <JobCards jobs={desk.jobs} />
+        {desk.jobs && <JobCards jobs={desk.jobs} />}
       </div>
     </>
   );

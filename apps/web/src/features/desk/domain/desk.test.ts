@@ -130,13 +130,17 @@ describe("proofItem: the job's evidence waiting on proof (AIV-P1-266)", () => {
 });
 
 describe('Scenario Outline: The next action per job (AIV-P1-266)', () => {
-  const none: JobFacts = { shortlistToSend: null, round2: null, toInterview: 0, verifyFirst: 0 };
+  const none: JobFacts = { shortlistToSend: null, round2: null, toInterview: 0, verifyFirst: 0, acts: true };
   it.each([
     ['a shortlist is ready and not shared', { shortlistToSend: 'pk1', round2: 'pk2', toInterview: 3 }, 'sendShortlist'],
     ['a pack waits on a Round 2 decision', { round2: 'pk2', toInterview: 3, verifyFirst: 2 }, 'decideRound2'],
     ['3 Interview candidates are not yet chosen', { toInterview: 3, verifyFirst: 2 }, 'reviewTop'],
     ['no Interview candidates, 3 Verify first', { verifyFirst: 3 }, 'askProof'],
     ['nobody is assessed yet', {}, 'addCvs'],
+    // A hiring owner neither sends, invites, requests nor adds CVs: only Round 2 is theirs to decide.
+    ['a hiring owner, a shortlist ready', { acts: false, shortlistToSend: 'pk1', toInterview: 3 }, 'openCandidates'],
+    ['a hiring owner, a pack waits on Round 2', { acts: false, round2: 'pk2', verifyFirst: 3 }, 'decideRound2'],
+    ['a hiring owner, nobody assessed yet', { acts: false }, 'openCandidates'],
   ] as const)('%s: %s', (_situation, facts, kind) => {
     expect(nextAction({ ...none, ...facts }).kind).toBe(kind);
   });
@@ -146,9 +150,12 @@ describe('Scenario Outline: The next action per job (AIV-P1-266)', () => {
     expect(t('desk.simple.askProof', { count: 3 })).toBe('Ask 3 for proof');
     expect(nextAction({ ...none, verifyFirst: 3 })).toEqual({ kind: 'askProof', count: 3 });
     expect(nextAction({ ...none, shortlistToSend: 'pk1' })).toEqual({ kind: 'sendShortlist', packId: 'pk1' });
-    expect(['sendShortlist', 'decideRound2', 'reviewTop', 'addCvs'].map((k) => t(`desk.simple.${k}` as never))).toEqual(
-      ['Send shortlist', 'Decide Round 2', 'Review top 3', 'Add CVs'],
-    );
+    expect(nextAction({ ...none, toInterview: 5 })).toEqual({ kind: 'reviewTop', count: 3 });
+    expect(nextAction({ ...none, toInterview: 2 })).toEqual({ kind: 'reviewTop', count: 2 });
+    expect(t('desk.simple.reviewTop', { count: 2 })).toBe('Review top 2');
+    expect(
+      ['sendShortlist', 'decideRound2', 'addCvs', 'openCandidates'].map((k) => t(`desk.simple.${k}` as never)),
+    ).toEqual(['Send shortlist', 'Decide Round 2', 'Add CVs', 'Open candidates']);
   });
 });
 
@@ -241,7 +248,7 @@ describe("A job's card: best match, buckets and the people to invite (AIV-P1-266
   ];
 
   it('the best backed match of current applicants, the bucket counts, and the Interview ones not yet chosen', () => {
-    const { card, toInvite } = jobCard(job, applications, ranking, [pack('pk1', 0)]);
+    const { card, toInvite } = jobCard(job, applications, ranking, [pack('pk1', 0)], true);
     expect(card).toEqual({
       jobId: 'qa',
       title: 'QA Automation Engineer',
@@ -256,17 +263,18 @@ describe("A job's card: best match, buckets and the people to invite (AIV-P1-266
   });
 
   it('a shared ready pack waits on the Round 2 decision; a decided one asks nothing', () => {
-    expect(jobCard(job, applications, ranking, [pack('pk2', 1)]).card.next).toEqual({
+    expect(jobCard(job, applications, ranking, [pack('pk2', 1)], true).card.next).toEqual({
       kind: 'decideRound2',
       packId: 'pk2',
     });
-    expect(jobCard(job, applications, ranking, [{ ...pack('pk3', 0), status: 'decided' }]).card.next).toEqual({
+    expect(jobCard(job, applications, ranking, [{ ...pack('pk3', 0), status: 'decided' }], true).card.next).toEqual({
       kind: 'reviewTop',
+      count: 3,
     });
   });
 
   it('nobody assessed yet, or a rubric not approved: no best match, and "Add CVs"', () => {
-    const { card, toInvite } = jobCard(job, [], { status: 'awaiting_rubric' }, []);
+    const { card, toInvite } = jobCard(job, [], { status: 'awaiting_rubric' }, [], true);
     expect([card.best, card.cvs, card.next, toInvite]).toEqual([null, 0, { kind: 'addCvs' }, []]);
   });
 });

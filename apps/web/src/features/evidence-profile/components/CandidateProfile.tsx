@@ -111,7 +111,7 @@ import { ScoreHistory } from './ScoreHistory.tsx';
 //   designer's approval.
 
 /** Simple mode's figures (AIV-P1-264): the candidate's ranking row, null when the ranking does not list them, and every row. */
-export type GlanceData = { row: CandidateRow | null; rows: CandidateRow[] };
+type GlanceData = { row: CandidateRow | null; rows: CandidateRow[] };
 
 /** The "On this page" label of each section: Simple mode's headings, then the full detail's. */
 const INDEX_LABEL = {

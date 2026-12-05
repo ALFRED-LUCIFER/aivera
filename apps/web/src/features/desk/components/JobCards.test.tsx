@@ -64,7 +64,7 @@ describe('Scenario: Her jobs, each with its best match and one next action', () 
   it('each next action names its job and opens the right page', () => {
     show([
       { ...QA, jobId: 'ai', title: 'Senior AI Engineer', next: { kind: 'decideRound2', packId: 'p2' } },
-      { ...QA, jobId: 'pm', title: 'Senior Product Manager', client: null, next: { kind: 'reviewTop' } },
+      { ...QA, jobId: 'pm', title: 'Senior Product Manager', client: null, next: { kind: 'reviewTop', count: 3 } },
       { ...QA, jobId: 'sb', title: 'Staff Backend Engineer', next: { kind: 'askProof', count: 3 } },
       { ...QA, jobId: 'pd', title: 'Senior Product Designer', best: null, cvs: 0, next: { kind: 'addCvs' } },
     ]);

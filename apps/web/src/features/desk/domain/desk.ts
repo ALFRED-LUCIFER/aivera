@@ -100,9 +100,8 @@ export type AnsweredItem = {
 /** What a job card's one next action is (AIV-P1-266), in the order `nextAction` checks. */
 export type NextStep =
   | { kind: 'sendShortlist' | 'decideRound2'; packId: string }
-  | { kind: 'reviewTop' }
-  | { kind: 'askProof'; count: number }
-  | { kind: 'addCvs' };
+  | { kind: 'reviewTop' | 'askProof'; count: number }
+  | { kind: 'addCvs' | 'openCandidates' };
 
 /** One card of "Your jobs" (AIV-P1-266). */
 export type JobCard = {
@@ -129,7 +128,8 @@ export type Desk = {
   answered: AnsweredItem[];
   /** The member's client links the client has answered (AIV-P2-015). */
   clientsReceived: ClientLinkItem[];
-  jobs: JobCard[];
+  /** Null for an interviewer, who sees the candidates they interview, not a job's whole field (`permissions.ts`). */
+  jobs: JobCard[] | null;
   /** Admins and recruiters add jobs and CVs (`job.create`); the server refuses the rest. */
   canAddJob: boolean;
 };
@@ -155,19 +155,20 @@ export type JobFacts = {
   /** Interview-bucket candidates not yet chosen. */
   toInterview: number;
   verifyFirst: number;
+  /** Admins and recruiters send, invite, request and add CVs; a hiring owner only decides Round 2 and looks. */
+  acts: boolean;
 };
 
 /** A job's one next action (AIV-P1-266; the order is owner-confirmable). */
-export const nextAction = (job: JobFacts): NextStep =>
-  job.shortlistToSend
-    ? { kind: 'sendShortlist', packId: job.shortlistToSend }
-    : job.round2
-      ? { kind: 'decideRound2', packId: job.round2 }
-      : job.toInterview > 0
-        ? { kind: 'reviewTop' }
-        : job.verifyFirst > 0
-          ? { kind: 'askProof', count: job.verifyFirst }
-          : { kind: 'addCvs' };
+export function nextAction(job: JobFacts): NextStep {
+  if (!job.acts) return job.round2 ? { kind: 'decideRound2', packId: job.round2 } : { kind: 'openCandidates' };
+  if (job.shortlistToSend) return { kind: 'sendShortlist', packId: job.shortlistToSend };
+  if (job.round2) return { kind: 'decideRound2', packId: job.round2 };
+  // "Review top 3" at most, as the board reads; fewer when fewer wait.
+  if (job.toInterview > 0) return { kind: 'reviewTop', count: Math.min(job.toInterview, 3) };
+  if (job.verifyFirst > 0) return { kind: 'askProof', count: job.verifyFirst };
+  return { kind: 'addCvs' };
+}
 
 /** A pack as `listWorkspacePacks` gives it: shared once any client link was made for it. */
 export type PackFacts = { id: string; status: string; links: { active: number; expired: number; revoked: number } };
@@ -182,6 +183,7 @@ export function jobCard(
   applications: readonly { applicationId: string; personId: string; stage: Stage }[],
   ranking: JobRanking | undefined,
   packs: readonly PackFacts[],
+  acts: boolean,
 ): { card: JobCard; toInvite: string[] } {
   const byPerson = new Map(applications.map((a) => [a.personId, a]));
   const rows = ranking?.status === 'ranked' ? ranking.rows.filter((r) => byPerson.has(r.candidateId)) : [];
@@ -208,6 +210,7 @@ export function jobCard(
         round2: ready.find(isShared)?.id ?? null,
         toInterview: toInvite.length,
         verifyFirst: counts.verifyFirst,
+        acts,
       }),
     },
     toInvite,
@@ -290,7 +293,7 @@ export const undeliveredItems = (
   });
 
 /** A request still with the candidate: sent, and neither answered nor closed. */
-export const WAITING_STATUSES: readonly string[] = ['sent', 'opened', 'quiet'];
+const WAITING_STATUSES: readonly string[] = ['sent', 'opened', 'quiet'];
 
 /** The job's evidence requests still with candidates as one card, since the first was sent; null with none. */
 export function proofItem(

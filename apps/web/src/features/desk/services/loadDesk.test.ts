@@ -117,25 +117,26 @@ describe('loadDesk per role', () => {
     expect(desk?.canAddJob).toBe(true);
   });
 
-  it('a hiring owner gets the rubric sent to them and the shortlist, but no invite, proof, triage or client names', async () => {
+  it('a hiring owner gets the rubric sent to them, but no shortlist, invite, proof, triage or client names', async () => {
     setUp('hiring_owner');
     fake.approvals.mockResolvedValue([approval(ME)]);
     const desk = await loadDesk();
-    expect(kinds(desk?.you)).toEqual(['pack', 'ownerRubric', 'scorecard']);
+    expect(kinds(desk?.you)).toEqual(['ownerRubric', 'scorecard']);
     expect(kinds(desk?.others)).not.toContain('approval');
     expect(fake.clients).not.toHaveBeenCalled();
     expect(fake.requests).not.toHaveBeenCalled();
-    expect(desk?.jobs[0]?.client).toBeNull();
+    expect(desk?.jobs?.[0]).toMatchObject({ client: null, next: { kind: 'openCandidates' } });
     expect(desk?.canAddJob).toBe(false);
   });
 
-  it('Scenario: an interviewer sees only their own scorecards and their jobs, with no pack', async () => {
+  it('Scenario: an interviewer sees only their own scorecards, with no job field and no pack', async () => {
     setUp('interviewer');
     const desk = await loadDesk();
     expect(kinds(desk?.you)).toEqual(['scorecard']);
     expect(fake.rows).toHaveBeenCalledWith(ctx, [{ interviewerUserId: ME }], expect.any(Date));
     expect(fake.packs).not.toHaveBeenCalled();
-    expect(desk?.jobs.map((j) => j.jobId)).toEqual(['qa']);
+    expect(desk?.jobs).toBeNull();
+    expect(fake.rankings).not.toHaveBeenCalled();
   });
 
   it('a request whose email bounced is its "Send again" card, not also waiting on proof', async () => {

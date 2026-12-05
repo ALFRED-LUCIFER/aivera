@@ -103,6 +103,7 @@ async function jobItems(
   now: Date,
   notDelivered: readonly UndeliveredRequest[],
 ) {
+  if (ctx.role === 'interviewer') return { jobs: null, interview: [], proof: [], shortlists: [], triage: [] };
   const clients = sends
     ? new Map((await getWorkspaces().listClients(ctx)).map((c) => [c.id, c.name] as const))
     : new Map<string, string>();
@@ -110,8 +111,7 @@ async function jobItems(
     ctx,
     open.map((j) => j.id),
   );
-  // Mirrors pack.view: an interviewer reads no packs.
-  const packs = ctx.role === 'interviewer' ? [] : await getDecisions().listWorkspacePacks(ctx);
+  const packs = await getDecisions().listWorkspacePacks(ctx);
   const jobs: JobCard[] = [];
   const interview: Unaged<YouItem>[] = [];
   const proof: Unaged<YouItem>[] = [];
@@ -121,8 +121,10 @@ async function jobItems(
     const client = (job.clientId && clients.get(job.clientId)) || null;
     const applications = await getIntake().listApplicationsForJob(ctx, job.id);
     const jobPacks = packs.filter((p) => p.jobId === job.id);
-    const { card, toInvite } = jobCard({ ...job, client }, applications, rankings[job.id], jobPacks);
+    const { card, toInvite } = jobCard({ ...job, client }, applications, rankings[job.id], jobPacks, sends);
     jobs.push(card);
+    if (!sends) continue;
+    // Sharing a shortlist is for admins and recruiters (`pack.share`); a hiring owner gets no card they cannot act on.
     for (const p of jobPacks)
       if (p.status === 'ready' && !isShared(p))
         shortlists.push({
@@ -134,7 +136,6 @@ async function jobItems(
           client,
           since: p.preparedAt,
         });
-    if (!sends) continue;
     // Choosing for interview is for admins and recruiters (`interview.schedule`), as the ranking offers it.
     if (toInvite.length)
       interview.push({
@@ -224,9 +225,9 @@ async function ownerNames(ctx: WorkspaceContext, ids: string[]): Promise<Map<str
 
 /**
  * My desk in Simple mode (AIV-P1-266), read through each source module's contract, which checks the member's role and
- * job scope. Every member gets a card per open job they may see; admins and recruiters also the candidates to invite,
- * the evidence waiting on proof, the rubrics to approve, the applications to triage, the requests not delivered and the
- * answered ones; a hiring owner the rubrics sent to them and their jobs' shortlists; every member their own scorecards
+ * job scope. Every member but an interviewer gets a card per open job they may see; admins and recruiters also the
+ * candidates to invite, the evidence waiting on proof, the rubrics to approve, the applications to triage, the requests not delivered and the
+ * answered ones and the shortlists to send; a hiring owner the rubrics sent to them; every member their own scorecards
  * and the rubric approvals waiting on others (AIV-P1-014). Null when there is no workspace.
  */
 export async function loadDesk(): Promise<Desk | null> {

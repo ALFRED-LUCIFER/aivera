@@ -253,14 +253,18 @@ test("Scenario: Faisal Client, granted only Dune's job, sees only Staff Backend 
   await expect(jobCard(page, 'Staff Backend Engineer')).toBeVisible();
   await expect(page.getByRole('main')).not.toContainText('QA Automation Engineer');
   await expect(page.getByRole('main')).not.toContainText('Falcon Pay');
-  // A hiring owner adds no CVs and gets no invite or reminder cards.
-  await expect(page.getByRole('link', { name: 'Add CVs', exact: true })).toHaveCount(0);
+  // A hiring owner adds no CVs and gets no invite, reminder or shortlist cards: the job's action only opens it.
+  await expect(page.getByRole('link', { name: 'Open candidates: Staff Backend Engineer' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^(Add CVs|Send shortlist|Review top|Ask \d+ for proof)/ })).toHaveCount(
+    0,
+  );
   await expectAccessible(page);
 });
 
 test('Scenario: Noor Panel, granted no job, sees no job card and no candidate', async ({ page }) => {
   await openDesk(page, 'dark', noor);
-  await expect(page.getByText('No open jobs yet.')).toBeVisible();
+  // An interviewer sees the candidates they interview, not a job's whole field: no "Your jobs" at all.
+  await expect(page.getByRole('heading', { name: 'Your jobs' })).toHaveCount(0);
   await expect(page.getByText(/^\w+day \d{1,2} \w+\. Nothing needs you today\.$/)).toBeVisible();
   for (const [name] of CAST) await expect(page.getByRole('main')).not.toContainText(name);
   await expectAccessible(page);

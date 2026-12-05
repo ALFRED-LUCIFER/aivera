@@ -8,7 +8,8 @@
 // - the ring is the shared MatchRing (104 px, unit "best"), not a 76 px copy; with nobody assessed it reads "No one
 //   assessed yet" instead of a figure (AGENTS.md 1.7);
 // - "Send shortlist" and "Decide Round 2" open the job's pack (the send-shortlist page is AIV-P1-268), "Review top 3"
-//   and "Ask N for proof" its ranking, "Add CVs" its Add CVs page; each action is a secondary button (one primary per
+//   and "Ask N for proof" its ranking, "Add CVs" its Add CVs page; a hiring owner, who neither sends nor invites,
+//   gets "Decide Round 2" or "Open candidates" (its ranking); each action is a secondary button (one primary per
 //   view) and its accessible name adds the job;
 // - the cards wrap to one column on narrow screens instead of a fixed two-column grid.
 
@@ -53,7 +54,7 @@ function Card({ job }: { job: JobCard }) {
   const t = useTranslations('desk.simple');
   const percentSign = useTranslations('ranking.simple')('percentSign');
   const total = SUGGESTIONS.reduce((sum, s) => sum + job.counts[s], 0);
-  const action = job.next.kind === 'askProof' ? t('askProof', { count: job.next.count }) : t(job.next.kind);
+  const action = 'count' in job.next ? t(job.next.kind, { count: job.next.count }) : t(job.next.kind);
   return (
     <li className="flex flex-col gap-3.5 rounded-card border border-border bg-surface p-5 shadow-1">
       <div className="flex items-center gap-4">
