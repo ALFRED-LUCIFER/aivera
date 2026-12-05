@@ -347,17 +347,23 @@ export function mcpEndpoint(tools: readonly Tool[]): (request: Request) => Promi
       client: clientOf(grant.clientId),
     };
     const t = await getTranslations(defaultLocale, defaultTimeZone);
-    // So hosts show the connector's name and icon before a directory listing exists (AIV-P1-242).
-    const mcp = new McpServer({
-      name: 'credalent',
-      title: 'Credalent',
-      version: env().COMMIT_SHA,
-      websiteUrl: server.issuer,
-      icons: [{ src: `${server.issuer}/brand/credalent-mark.png`, mimeType: 'image/png', sizes: ['512x512'] }],
-    });
+    // So hosts show the connector's name and icon before a directory listing exists (AIV-P1-242). Without tool titles
+    // and these instructions, hosts show tool ids (`list_jobs`) and fill gaps with invented examples (AIV-P1-262).
+    const mcp = new McpServer(
+      {
+        name: 'credalent',
+        title: 'Credalent',
+        version: env().COMMIT_SHA,
+        websiteUrl: server.issuer,
+        icons: [{ src: `${server.issuer}/brand/credalent-mark.png`, mimeType: 'image/png', sizes: ['512x512'] }],
+      },
+      { instructions: t('mcp.instructions') },
+    );
     for (const tool of tools)
-      mcp.registerTool(tool.name, { ...tool.config, description: t(`mcp.tools.${tool.name}`) }, (args) =>
-        tool.call(caller, args),
+      mcp.registerTool(
+        tool.name,
+        { ...tool.config, title: t(`mcp.titles.${tool.name}`), description: t(`mcp.tools.${tool.name}`) },
+        (args) => tool.call(caller, args),
       );
     const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
     await mcp.connect(transport);

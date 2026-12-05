@@ -305,6 +305,17 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
       }),
     );
   });
+
+  // SAFETY: mutation check: dropped `title` from registerTool -> this test failed (hosts show `list_jobs`)
+  it('every tool has a plain title, never its id, and the server tells the host not to invent data', async () => {
+    const listed = await POST(rpc('tools/list', {}, { authorization: 'Bearer t-ayesha' }));
+    const { tools } = ((await listed.json()) as { result: { tools: { name: string; title?: string }[] } }).result;
+    expect(tools.find((tool) => tool.name === 'list_jobs')?.title).toBe('List jobs');
+    for (const tool of tools) expect(tool.title, tool.name).toMatch(/^[A-Z][^_]+$/);
+    const init = await POST(rpc('initialize', initialize, { authorization: 'Bearer t-ayesha' }));
+    const { instructions } = ((await init.json()) as { result: { instructions?: string } }).result;
+    expect(instructions).toContain('never invent example candidates, scores, jobs or workspaces');
+  });
 });
 
 describe('Scenario: Role and job scoping are the same as in the app', () => {

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { expectAccessibleInBothThemes } from './a11y.ts';
 import { signIn, test } from './auth.ts';
+import { css } from './gallery.ts';
 
 // AIV-P1-224 and AIV-P1-225: Credalent's authorization server for MCP clients, end to end with the stand-in client (OAUTH_TEST_CLIENT,
 // apps/web/src/server/oauth.ts): its callback on client.credalent.example is intercepted here, never reached. The
@@ -134,6 +135,96 @@ test('Scenario: The person declines', async ({ recruiter: page, baseURL }) => {
   expect(callback.searchParams.get('state')).toBe('state-e2e');
   expect(callback.searchParams.get('iss')).toBe(baseURL);
   expect(callback.searchParams.has('code')).toBe(false);
+});
+
+/** The display name of the user a code was issued to, through the token and the MCP tool `whoami`. */
+async function grantedTo(request: APIRequestContext, code: string): Promise<string> {
+  const { access_token: accessToken } = await (await token(request, code)).json();
+  const response = await request.post('/api/mcp', {
+    headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json, text/event-stream' },
+    data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'whoami', arguments: {} } },
+  });
+  return (await response.json()).result.structuredContent.name;
+}
+
+const CONSENT_HEADING = 'Allow Test client to use Credalent as you?';
+
+// AIV-P1-262: a session left in the browser is never granted unseen.
+// SAFETY: mutation check: dropped the "Signed in as" line from ConsentForm -> this test failed
+// SAFETY: mutation check: switchConsentAccount redirected to /sign-in without the request -> this test failed
+test('Scenario: "Use another account" signs in as another account and returns to the same consent', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const urls: string[] = [];
+  page.on('request', (sent) => {
+    if (sent.isNavigationRequest()) urls.push(decodeURIComponent(sent.url()));
+  });
+  const nadia = `nadia+consent-new-${Date.now()}@example.com`;
+  await page.goto(authorizeUrl(baseURL ?? ''));
+  await signIn(page, { email: nadia });
+  await expect(page.getByRole('heading', { level: 1, name: CONSENT_HEADING })).toBeVisible();
+  await expect(page.getByText(`Signed in as ${nadia}.`)).toBeVisible();
+  await expectAccessibleInBothThemes(page);
+
+  // Keyboard path: Tab reaches "Use another account" with a focus ring, and Enter ends the session.
+  const another = page.getByRole('button', { name: 'Use another account' });
+  for (let presses = 0; presses < 20 && !(await another.evaluate((el) => el === document.activeElement)); presses++)
+    await page.keyboard.press('Tab');
+  await expect(another).toBeFocused();
+  expect(await css(another, 'outline-style')).toBe('solid');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Foauth%2Fconsent%3F.*state%3Dstate-e2e/);
+
+  await signIn(page, { email: 'ap@example.com', name: 'Ayesha Perera' });
+  await expect(page.getByText('Signed in as ap@example.com.')).toBeVisible();
+  const callback = await callbackAfter(page, () => page.getByRole('button', { name: 'Allow' }).click());
+  expect(callback.searchParams.get('state')).toBe('state-e2e');
+  expect(callback.searchParams.get('iss')).toBe(baseURL);
+  expect(await grantedTo(request, callback.searchParams.get('code') ?? '')).toBe('Ayesha Perera');
+  for (const url of urls) expect(url).not.toContain('nadia+consent-new');
+});
+
+test('Scenario: A tampered request after "Use another account" still ends at not found', async ({ page, baseURL }) => {
+  const tampered = authorizeUrl(baseURL ?? '', { redirect_uri: 'https://chatgpt.example/callback' }).replace(
+    '/oauth/authorize',
+    '/oauth/consent',
+  );
+  await signIn(page, {
+    email: 'ap@example.com',
+    name: 'Ayesha Perera',
+    from: `/sign-in?next=${encodeURIComponent(tampered)}`,
+  });
+  await expect(page).toHaveURL(/\/oauth\/consent\?/);
+  await expect(page.getByRole('heading', { level: 1, name: 'We could not find that page.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Allow' })).toHaveCount(0);
+});
+
+// SAFETY: mutation check: /signup redirected to DESK again -> this test failed (it landed on /app)
+test('Scenario Outline: "Create a workspace" keeps a consent in progress through sign-up', async ({
+  page,
+  baseURL,
+}) => {
+  await page.goto(authorizeUrl(baseURL ?? ''));
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Foauth%2Fconsent/);
+  await page.getByRole('link', { name: 'Create a workspace' }).click();
+  await expect(page.getByText('Prompt: create', { exact: true })).toBeVisible();
+  const email = `nadia+consent-signup-${Date.now()}@example.com`;
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: CONSENT_HEADING })).toBeVisible();
+  await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
+});
+
+test('Scenario: A person already signed in who opens sign-up from a consent next goes back to the consent page', async ({
+  recruiter: page,
+  baseURL,
+}) => {
+  const consent = authorizeUrl(baseURL ?? '').replace('/oauth/authorize', '/oauth/consent');
+  await page.goto(`/signup?next=${encodeURIComponent(consent)}`);
+  await expect(page.getByRole('heading', { level: 1, name: CONSENT_HEADING })).toBeVisible();
+  await expect(page.getByText('Signed in as ap@example.com.')).toBeVisible();
 });
 
 test('Scenario Outline: A request that breaks the rules is refused', async ({ request, baseURL }) => {

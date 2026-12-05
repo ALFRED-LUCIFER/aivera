@@ -6,6 +6,7 @@ import {
   safeNext,
   signInError,
   signInPath,
+  signUpPath,
   signUpRedirect,
 } from './signIn';
 
@@ -121,5 +122,18 @@ describe('signUpRedirect (AIV-P1-059)', () => {
     [true, false, null],
   ] as const)('configured %s, signed in %s: %s', (configured, signedIn, target) => {
     expect(signUpRedirect(configured, signedIn)).toBe(target);
+  });
+
+  it('sends a signed-in user to the next they came with, such as a consent in progress', () => {
+    expect(signUpRedirect(true, true, '/oauth/consent?state=s')).toBe('/oauth/consent?state=s');
+  });
+});
+
+describe('signUpPath', () => {
+  it('keeps a consent in progress through sign-up, and the desk needs no next', () => {
+    expect(signUpPath(DESK)).toBe('/signup');
+    expect(signUpPath('/oauth/consent?state=s&client_id=c')).toBe(
+      '/signup?next=%2Foauth%2Fconsent%3Fstate%3Ds%26client_id%3Dc',
+    );
   });
 });

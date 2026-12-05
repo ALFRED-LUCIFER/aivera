@@ -4,9 +4,10 @@ import type { Metadata, Route } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { ConsentForm } from '@/features/oauth-consent/components/ConsentForm.tsx';
 import { decideConsent } from '@/features/oauth-consent/services/decideConsent.ts';
+import { switchConsentAccount } from '@/features/oauth-consent/services/switchConsentAccount.ts';
 import { AuthPage, inkMark } from '@/features/sign-in/components/AuthPage.tsx';
 import { signInPath } from '@/features/sign-in/domain/signIn.ts';
-import { getSessionUserId } from '@/server/auth';
+import { getIdentity, getSessionUserId } from '@/server/auth';
 import { checkAuthorize, oauthServer } from '@/server/oauth';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,7 +16,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // The consent step of Credalent's authorization server (AIV-P1-224): the authorize request is checked again here,
-// the person signs in through Entra External ID first when there is no session, then allows or declines.
+// the person signs in through Entra External ID first when there is no session, sees which account is signed in (or
+// uses another), then allows or declines.
 export default async function ConsentPage({ searchParams }: PageProps<'/oauth/consent'>) {
   const server = oauthServer();
   if (!server) notFound();
@@ -29,7 +31,11 @@ export default async function ConsentPage({ searchParams }: PageProps<'/oauth/co
     if (error instanceof OAuthError) notFound();
     throw error;
   }
-  if (!(await getSessionUserId())) redirect(signInPath('/oauth/consent', `?${new URLSearchParams(params)}`) as Route);
+  const userId = await getSessionUserId();
+  if (!userId) redirect(signInPath('/oauth/consent', `?${new URLSearchParams(params)}`) as Route);
+  // The person's own email, on their own page, never in a URL: it names the account the client will act as.
+  const user = await getIdentity().getUser(userId);
+  if (!user) redirect(signInPath('/oauth/consent', `?${new URLSearchParams(params)}`) as Route);
   const { clientName: client, ...checked } = request;
   const fields = Object.fromEntries(Object.entries(checked).filter((e): e is [string, string] => e[1] !== undefined));
   const t = await getTranslations(defaultLocale, defaultTimeZone);
@@ -44,7 +50,10 @@ export default async function ConsentPage({ searchParams }: PageProps<'/oauth/co
       <ConsentForm
         fields={fields}
         action={decideConsent}
+        switchAccount={switchConsentAccount}
         labels={{
+          signedInAs: t('oauthConsent.signedInAs', { email: user.email }),
+          useAnother: t('oauthConsent.useAnother'),
           canTitle: t('oauthConsent.canTitle', { client }),
           can: [t('oauthConsent.can.read'), t('oauthConsent.can.act')],
           cannotTitle: t('oauthConsent.cannotTitle', { client }),

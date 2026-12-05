@@ -8,7 +8,11 @@ type ConsentFormProps = {
   /** The checked authorize request, posted back so the action checks it again. */
   fields: Readonly<Record<string, string>>;
   action: (form: FormData) => Promise<void>;
+  /** Ends this session and signs in again for the same request ("Use another account"). */
+  switchAccount: (form: FormData) => Promise<void>;
   labels: {
+    signedInAs: string;
+    useAnother: string;
     canTitle: string;
     can: readonly string[];
     cannotTitle: string;
@@ -34,23 +38,44 @@ function List({ id, title, items }: { id: string; title: string; items: readonly
   );
 }
 
-export function ConsentForm({ fields, action, labels: l }: ConsentFormProps) {
+const SWITCH_FORM = 'consent-switch-account';
+
+function Fields({ fields }: { fields: Readonly<Record<string, string>> }) {
+  return Object.entries(fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />);
+}
+
+export function ConsentForm({ fields, action, switchAccount, labels: l }: ConsentFormProps) {
   return (
-    <form action={action} className="flex flex-col gap-6">
-      {Object.entries(fields).map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
-      ))}
-      <List id="consent-can" title={l.canTitle} items={l.can} />
-      <List id="consent-cannot" title={l.cannotTitle} items={l.cannot} />
-      <p className="text-[14px] leading-5 text-text-2">{l.region}</p>
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" name="decision" value="allow" variant="primary" size="large">
-          {l.allow}
-        </Button>
-        <Button type="submit" name="decision" value="deny" size="large">
-          {l.cancel}
-        </Button>
-      </div>
-    </form>
+    <>
+      <form action={action} className="flex flex-col gap-6">
+        <Fields fields={fields} />
+        {/* Which account the client will act as, so a session left in this browser is never granted unseen. */}
+        <p className="flex flex-wrap items-center gap-x-2 text-[15px] leading-6 text-text">
+          {l.signedInAs}
+          <button
+            type="submit"
+            form={SWITCH_FORM}
+            className="inline-flex min-h-11 cursor-pointer items-center underline decoration-1 underline-offset-3 hover:text-brand-hover"
+          >
+            {l.useAnother}
+          </button>
+        </p>
+        <List id="consent-can" title={l.canTitle} items={l.can} />
+        <List id="consent-cannot" title={l.cannotTitle} items={l.cannot} />
+        <p className="text-[14px] leading-5 text-text-2">{l.region}</p>
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" name="decision" value="allow" variant="primary" size="large">
+            {l.allow}
+          </Button>
+          <Button type="submit" name="decision" value="deny" size="large">
+            {l.cancel}
+          </Button>
+        </div>
+      </form>
+      {/* Its own form, as forms do not nest: the "Use another account" button above submits it through `form`. */}
+      <form id={SWITCH_FORM} action={switchAccount} hidden>
+        <Fields fields={fields} />
+      </form>
+    </>
   );
 }
