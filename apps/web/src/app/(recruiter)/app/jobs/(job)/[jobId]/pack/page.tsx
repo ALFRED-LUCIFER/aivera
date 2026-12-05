@@ -1,18 +1,18 @@
 import { notFound } from 'next/navigation';
-import { PackList } from '@/features/decision-pack/components/PackList.tsx';
-import { loadJobPacks } from '@/features/decision-pack/services/loadPack.ts';
+import { loadBranding } from '@/features/branding';
+import { loadSendShortlist } from '@/features/decision-pack/services/loadSendShortlist.ts';
 import { jobPageMetadata } from '../metadata.ts';
+import { SendShortlistClient } from './SendShortlistClient.tsx';
 
 export const generateMetadata = jobPageMetadata('pack');
 
-// The job's Decision tab (AIV-P2-010): its undecided packs, each opening its page, or why there is none yet.
-// shortcut: decided packs and the hiring owner's decisions are not listed; the pack's content and decisions are
-// AIV-P2-011 (#125).
+// The job's Decision tab, rebuilt as Simple mode's "Send the shortlist" (AIV-P1-268, board S.6): the three steps, the
+// latest send and the earlier shortlists. Admins and recruiters on the job; anyone else gets the 403 page.
 export default async function JobPackPage({ params }: PageProps<'/app/jobs/[jobId]/pack'>) {
   const { jobId } = await params;
-  const packs = await loadJobPacks(jobId);
+  const [page, branding] = await Promise.all([loadSendShortlist(jobId), loadBranding()]);
   // No workspace: the recruiter layout shows the create-workspace page instead.
-  if (!packs) return null;
-  if (packs === 'notFound') notFound();
-  return <PackList jobId={jobId} packs={packs} />;
+  if (!page || !branding) return null;
+  if (page === 'notFound') notFound();
+  return <SendShortlistClient page={page} branding={branding} />;
 }
