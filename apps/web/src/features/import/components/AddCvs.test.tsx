@@ -58,6 +58,7 @@ const base: AddCvsView = {
   needLook: 0,
   justScored: [],
   done: null,
+  batch: null,
 };
 const reading: AddCvsView = {
   ...base,
@@ -228,5 +229,37 @@ describe('Add CVs in Simple mode (AIV-P1-267)', () => {
     show(reading);
     const bar = document.querySelector('[style*="width: 62%"]');
     expect(bar?.className).toContain('motion-reduce:transition-none');
+  });
+
+  describe('AIV-P1-284: the newest save is summed up by the duplicate rule of the results page', () => {
+    it('Scenario: The summary names possible matches in the workspace, with the way to the results page', () => {
+      show({ ...done, batch: { people: 20, merged: 0, matched: 3 } });
+      const line = screen.getByText(/^20 people · 0 merged in this batch/);
+      expect(line.textContent).toBe(
+        '20 people · 0 merged in this batch · 3 may be people already in this workspace: check on the results page',
+      );
+      expect(screen.getByRole('link', { name: 'check on the results page' }).getAttribute('href')).toBe(hrefs.results);
+    });
+
+    it('with no possible match the line has no "may be" clause; merged CVs are counted', () => {
+      show({ ...reading, batch: { people: 1, merged: 2, matched: 0 } });
+      expect(screen.getByText('1 person · 2 merged in this batch')).toBeTruthy();
+      expect(screen.queryByText(/may be people/)).toBeNull();
+    });
+
+    it('one match reads "1 may be a person already in this workspace"', () => {
+      show({ ...done, batch: { people: 4, merged: 0, matched: 1 } });
+      expect(screen.getByText(/^4 people/).textContent).toBe(
+        '4 people · 0 merged in this batch · 1 may be a person already in this workspace: check on the results page',
+      );
+    });
+
+    it('no save yet, or no CV on the job: no line', () => {
+      show(reading);
+      expect(screen.queryByText(/merged in this batch/)).toBeNull();
+      cleanup();
+      show({ ...base, batch: { people: 1, merged: 0, matched: 0 } });
+      expect(screen.queryByText(/merged in this batch/)).toBeNull();
+    });
   });
 });

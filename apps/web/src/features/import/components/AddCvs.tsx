@@ -23,7 +23,9 @@
 // - "From a CSV or Excel file" (AIV-P1-103) stays reachable under the drop zone; the job picker of the earlier page is
 //   gone: the Jobs list and the job header choose the job;
 // - while a job's scoring guide is not approved, a note says scoring starts once it is, with a link to it;
-// - the prototype's "Skip ahead to the result" is not built; the shell (navigation, search, assistant) is the app's.
+// - the prototype's "Skip ahead to the result" is not built; the shell (navigation, search, assistant) is the app's;
+// - AIV-P1-284: a line the board does not draw sums up the newest save, "20 people · 0 merged in this batch · 3 may be
+//   people already in this workspace: check on the results page", by the results page's duplicate rule.
 
 import { useTranslations } from '@credalent/i18n/react';
 import { Button, Card, MatchRing, StatTile, UploadIcon, ValueBasis, buttonClassName } from '@credalent/ui';
@@ -32,7 +34,7 @@ import Link from 'next/link';
 import { useRef, type ComponentProps, type ReactNode } from 'react';
 import { AddApplicantsDialog } from '@/features/add-applicants';
 import type { Suggestion } from '@/features/ranking/domain/simple.ts';
-import type { AddCvsView } from '../domain/addCvs.ts';
+import type { AddCvsView, BatchSummary } from '../domain/addCvs.ts';
 
 export type AddCvsProps = {
   view: AddCvsView;
@@ -102,6 +104,7 @@ export function AddCvs({ view, jobTitle, client, hrefs, onFiles, upload }: AddCv
           </Link>
         </p>
       )}
+      {view.batch && view.stage !== 'empty' && <Batch batch={view.batch} results={hrefs.results} />}
       {dropZone && (
         <div className="flex flex-col gap-3">
           <div
@@ -139,6 +142,22 @@ export function AddCvs({ view, jobTitle, client, hrefs, onFiles, upload }: AddCv
       )}
       {view.stage !== 'done' && <Steps skills={view.skills} />}
     </div>
+  );
+}
+
+/** The newest save's summary (AIV-P1-284), by the results page's duplicate rule; a "may be" count merges nothing. */
+function Batch({ batch, results }: { batch: BatchSummary; results: Route }) {
+  const t = useTranslations('importPage.simple');
+  const link = (chunks: ReactNode) => (
+    <Link href={results} className="underline underline-offset-3">
+      {chunks}
+    </Link>
+  );
+  return (
+    <p className="text-body text-text">
+      {t('batch', { people: batch.people, merged: batch.merged })}
+      {batch.matched > 0 && t.rich('batchMatched', { matched: batch.matched, results: link })}
+    </p>
   );
 }
 

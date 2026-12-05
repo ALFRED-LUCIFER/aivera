@@ -184,7 +184,9 @@ describe('Scenario: The check summarises the batch', () => {
     });
     expect(screen.getByRole('heading', { name: 'Check before adding: 48 files read' })).toBeTruthy();
     expect(
-      screen.getByText('46 people after merging 2 duplicates. 1 was already submitted to this client.'),
+      screen.getByText(
+        '46 people · 2 merged in this batch. 1 was already submitted to this client. People already in this workspace by name or contact are flagged once the CVs are read.',
+      ),
     ).toBeTruthy();
     const items = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(items).toEqual([

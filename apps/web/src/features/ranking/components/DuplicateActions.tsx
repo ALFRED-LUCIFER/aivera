@@ -14,7 +14,9 @@ import { MERGE_REASON_MAX, type DuplicatesView, type MergeSide, type RowDuplicat
 // - "Undo merge" undoes the row's newest merge still inside the workspace's undo window, admins only; listing every
 //   merge with its own undo waits for the candidate profile (AIV-P1-043);
 // - the preview names each application's job, its stage and its sources as chips, and counts evidence sources; it
-//   does not list each evidence item (the evidence profile is AIV-P1-043).
+//   does not list each evidence item (the evidence profile is AIV-P1-043);
+// - AIV-P1-284: the prompt names another job the earlier record applied to, "Possible duplicate of {name} from “{job}”.",
+//   which the artboard does not draw, so the recruiter sees where the match is; with none they can see, no "from".
 
 /** The row's duplicate flags and actions; renders nothing for a row without duplicates or a viewer who cannot merge. */
 export function DuplicateActions({
@@ -29,6 +31,7 @@ export function DuplicateActions({
   const t = useTranslations('ranking.duplicates');
   const reasonId = useId();
   const { possible, undo } = duplicates;
+  const from = possible?.from;
   const reasonField = (
     <div className="mt-4 flex flex-col gap-1.5">
       <Label htmlFor={reasonId}>{t('reason')}</Label>
@@ -79,7 +82,7 @@ export function DuplicateActions({
       )}
       {possible && (
         <span className="flex flex-wrap items-center gap-2 text-meta text-text-2">
-          {t('possible', { name: possible.name })}
+          {from ? t('possibleFrom', { name: possible.name, job: from }) : t('possible', { name: possible.name })}
           <PreviewConfirmCard
             {...card}
             title={t('mergeTitle', { merged: possible.merged.name, survivor: possible.survivor.name })}

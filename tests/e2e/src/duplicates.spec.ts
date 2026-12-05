@@ -24,6 +24,7 @@ import { approvedWorkspace } from './workspaces.ts';
 
 let creator: string;
 let jobId: string;
+let seniorQaId: string;
 
 test.beforeAll(async () => {
   const stamp = Date.now();
@@ -76,11 +77,68 @@ test.beforeAll(async () => {
     await arrive('Sneha Iyer', 'linkedin', { email: 'sneha.iyer@example.com' });
     await arrive('Sneha Iyer', 'email', { cv: 3 });
     await arrive('Sneha Iyer', 'email', { email: 'sneha.iyer@example.com', cv: 3 });
+    // AIV-P1-284: Lukas, Hessa and Mark applied to QA Automation Engineer; one save of five CVs for Senior QA
+    // Automation Engineer brings the three again (new files, same names) and Priya's CV twice (the same file).
+    const qa = await as(
+      async (ctx) =>
+        (
+          await jobs.createJob(ctx, {
+            title: 'QA Automation Engineer',
+            jobType: 'ai_llm_engineering',
+            description: 'QA Automation Engineer, synthetic e2e job.',
+            synthetic: true,
+          })
+        ).id,
+    );
+    seniorQaId = await as(
+      async (ctx) =>
+        (
+          await jobs.createJob(ctx, {
+            title: 'Senior QA Automation Engineer',
+            jobType: 'ai_llm_engineering',
+            description: 'Senior QA Automation Engineer, synthetic e2e job.',
+            synthetic: true,
+          })
+        ).id,
+    );
+    for (const [name, n] of [
+      ['Lukas Schmidt', 11],
+      ['Hessa Al Mazrouei', 12],
+      ['Mark Reyes', 13],
+    ] as const)
+      await as((ctx) =>
+        receiveConfirmed(intake, ctx, {
+          jobId: qa,
+          person: { displayName: name, identifiers: cv(n), synthetic: true },
+          source: 'linkedin',
+          fileIds: [crypto.randomUUID()],
+        }),
+      );
+    await as((ctx) =>
+      intake.receiveBatch(ctx, {
+        jobId: seniorQaId,
+        rightToProcessConfirmed: true,
+        wordingKey: 'import.rightToProcess.v1',
+        arrivals: [
+          ['Lukas Schmidt', 21],
+          ['Hessa Al Mazrouei', 22],
+          ['Mark Reyes', 23],
+          ['Priya Nair', 24],
+          ['Priya Nair', 24],
+        ].map(([name, n]) => ({
+          jobId: seniorQaId,
+          person: { displayName: String(name), identifiers: cv(Number(n)), synthetic: true },
+          source: 'email' as const,
+          fileIds: [crypto.randomUUID()],
+        })),
+      }),
+    );
   } finally {
     await db.$client.end();
   }
 });
 
+const cv = (n: number) => [{ type: 'cv_hash' as const, value: n.toString(16).padStart(64, '0') }];
 const row = (table: Locator, text: string) => table.getByRole('row').filter({ hasText: text });
 
 for (const theme of themes) {
@@ -150,5 +208,40 @@ for (const theme of themes) {
     await expect(card).toBeHidden();
     await expect(undo).toBeFocused();
     await expect(sneha).toContainText('1 duplicate merged');
+  });
+
+  test(`Scenario: The summary names possible matches in the workspace; the results page says where each is from (AIV-P1-284, ${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email: creator });
+    await page.goto(`/app/jobs/${seniorQaId}/import`);
+    await expect(page).toHaveTitle('Senior QA Automation Engineer: Bring in candidates · Credalent');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(
+      page.getByText(
+        '4 people · 1 merged in this batch · 3 may be people already in this workspace: check on the results page',
+      ),
+    ).toBeVisible();
+    await expectAccessible(page);
+    // By keyboard: the link is a real link to the job's results.
+    await page.getByRole('link', { name: 'check on the results page' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveTitle('Senior QA Automation Engineer: Ranking · Credalent');
+    const table = page.getByRole('table', { name: 'Ranked candidates' });
+    const lukas = row(table, 'Lukas Schmidt');
+    await expect(lukas).toContainText('Possible duplicate of Lukas Schmidt from “QA Automation Engineer”.');
+    await expect(table.getByText(/^Possible duplicate of/)).toHaveCount(3);
+    // Scenario: Nothing merges without a person.
+    await lukas.getByRole('button', { name: 'Merge?' }).click();
+    const card = page.getByRole('dialog', { name: 'Preview: merge Lukas Schmidt into Lukas Schmidt' });
+    await expect(card).toContainText('Nothing changes until you confirm.');
+    await expect(card.getByRole('button', { name: 'Merge', exact: true })).toBeDisabled();
+    await expectAccessible(page);
+    await page.keyboard.press('Escape');
+    await expect(card).toBeHidden();
+    await expect(table.getByText(/^Possible duplicate of/)).toHaveCount(3);
   });
 }
