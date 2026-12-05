@@ -8,6 +8,7 @@ import type { AssessmentContract } from '@credalent/assessment';
 import {
   createAssessment,
   createAssessmentHandlers,
+  createCappedRescoreJob,
   createVerifiedBackfillJob,
 } from '@credalent/assessment/composition';
 import type { AuditContract } from '@credalent/audit';
@@ -333,14 +334,16 @@ describe('Scenario: New evidence updates the ranking', () => {
     await deliver(mapped(w1, DANIEL, sae, versions['sae2'] as string));
     expect(await ranks(sae)).toEqual({
       rubricVersionId: versions['sae2'],
+      // Both meet the need of level 3 on that competency, so both score its 50 (AIV-P1-271); Sara's level 5 orders her
+      // first on the uncapped figure, though Daniel's result is no later than hers in the tie.
       rows: [
         [1, SARA, 50],
-        [2, DANIEL, 30],
+        [2, DANIEL, 50],
       ],
     });
     expect(await results(sae)).toEqual([
       { candidate_id: SARA, rubric_version_id: versions['sae2'], backed_score: 50 },
-      { candidate_id: DANIEL, rubric_version_id: versions['sae2'], backed_score: 30 },
+      { candidate_id: DANIEL, rubric_version_id: versions['sae2'], backed_score: 50 },
     ]);
     const [entry] = await audit.listFor(w1, { type: 'candidate', id: SARA });
     expect([entry?.action, entry?.actor]).toEqual(['score.changed', { type: 'system' }]);
@@ -431,7 +434,7 @@ describe('Scenario: Duplicate messages do not duplicate snapshots', () => {
     // SAFETY: mutation check: createConsumer ran the handler on a duplicate (inbox conflict check removed) -> this test failed (3 results)
     expect((await results(sae)).filter((r) => r.candidate_id === DANIEL)).toHaveLength(2);
     expect((await ranks(sae)).rows).toEqual([
-      [1, DANIEL, 70],
+      [1, DANIEL, 100],
       [2, SARA, 50],
     ]);
   });
@@ -664,9 +667,9 @@ describe('Concurrent runs for one candidate and job', () => {
     release();
     await Promise.all([older, newer]);
 
-    // SAFETY: mutation check: AssessmentStore.lock made a no-op, and separately the lock moved back after the evidence read -> this test failed (stored [70, 28]: the older read last)
+    // SAFETY: mutation check: AssessmentStore.lock made a no-op, and separately the lock moved back after the evidence read -> this test failed (stored [70, 28] under the formula before AIV-P1-271: the older read last)
     const omar = (await results(sae)).filter((r) => r.candidate_id === OMAR);
-    expect(omar.map((r) => r.backed_score)).toEqual([28, 70]);
+    expect(omar.map((r) => r.backed_score)).toEqual([47, 70]);
   });
 });
 
@@ -774,6 +777,56 @@ describe('AIV-P1-263: the verified-share backfill', () => {
     expect(await backfill()).toEqual({ workspaces: 2, jobsChecked: 0 });
     expect((await results(sae)).length - storedBefore).toBe(added);
     // The other workspace's results are its own: nothing of w1's reached it.
+    expect((await resultsUnderRls(w2, sae)).length).toBe(0);
+  });
+});
+
+describe('AIV-P1-271: the one-off re-score after the cap at the level needed', () => {
+  it('Scenario: The owner re-scores results stored before the change: once, audited, and a rerun writes nothing', async () => {
+    const before = await ranking(RANA, w1, sae);
+    if (before.status !== 'ranked') throw new Error('not ranked');
+    expect(before.rows.some((r) => r.backedScore > 0)).toBe(true);
+    // Results as stored under the earlier formula: scores that today's formula does not give their own competencies.
+    await admin.execute(sql`update assessment.result set backed_score = backed_score - 1 where backed_score > 0`);
+    const storedBefore = (await results(sae)).length;
+
+    const rescore = createCappedRescoreJob({
+      db: app,
+      workspaceIds: async () => [w1, w2],
+      audit,
+      ...createApprovedRubricReads(),
+      evidenceForJob: readEvidenceForJobAsSystem,
+      applications: {
+        jobsForCandidate: async () => [],
+        candidatesForJob: async () => [],
+        submittedToClient: async () => false,
+      },
+      identifiersOf: async () => null,
+      now: () => new Date(NOW.getTime() + 120_000),
+    });
+    expect((await rescore()).jobsChecked).toBeGreaterThan(0);
+
+    const after = await ranking(RANA, w1, sae);
+    if (after.status !== 'ranked') throw new Error('not ranked');
+    // Every candidate is still listed, in the same order, each with the score the formula gives its competencies.
+    expect(after.rows.map((r) => [r.candidateId, r.backedScore, r.upperBound])).toEqual(
+      before.rows.map((r) => [r.candidateId, r.backedScore, r.upperBound]),
+    );
+    const added = (await results(sae)).length - storedBefore;
+    expect(added).toBeGreaterThan(0);
+    const rescored = after.rows.find((r) => r.backedScore > 0)?.candidateId as string;
+    const entries = await audit.listFor(w1, { type: 'candidate', id: rescored });
+    expect(
+      entries.find(
+        (e) =>
+          e.note === 'Re-assessed with the capped scoring: 100 means the work meets every level the job asked for.',
+      ),
+    ).toMatchObject({ action: 'score.changed', actor: { type: 'system' }, after: { cause: 'rubric' } });
+
+    // SAFETY: mutation check: `rescorable` returned every latest result, not only those whose scores differ -> this
+    // failed (jobs checked again on the rerun).
+    expect(await rescore()).toEqual({ workspaces: 2, jobsChecked: 0 });
+    expect((await results(sae)).length - storedBefore).toBe(added);
     expect((await resultsUnderRls(w2, sae)).length).toBe(0);
   });
 });

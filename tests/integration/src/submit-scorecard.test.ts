@@ -13,7 +13,7 @@ import type { EvidenceContract } from '@credalent/evidence';
 import { createEvidence, readEvidenceForJobAsSystem } from '@credalent/evidence/composition';
 import type { IntakeContract } from '@credalent/intake';
 import { createCandidateJobResolver, createIntake, findApplication } from '@credalent/intake/composition';
-import { NOT_SHOWN_REASON, type InterviewsContract, type ScorecardDraft } from '@credalent/interviews';
+import type { InterviewsContract, ScorecardDraft } from '@credalent/interviews';
 import { createInterviews } from '@credalent/interviews/composition';
 import type { Competency, JobsContract } from '@credalent/jobs';
 import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
@@ -24,7 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // AIV-P2-006 against real PostgreSQL, connected as the non-owner aivera_app role (ADR-004, ADR-005): the real
 // interviews, assessment, evidence and audit modules wired as apps/web/src/server wires them. Synthetic cast only. The
-// numbers follow the scoring formula (Clearly shown adds Medium at the level the job needs: 55 to 67), not the ticket's
+// numbers follow the scoring formula (Clearly shown adds Medium at the level the job needs: 55 to 75), not the ticket's
 // illustrative 61 (owner decision, 20 Nov 2026). Two connections, so two submits can race for the interview's row.
 
 const rolesSql = readFileSync(createRequire(import.meta.url).resolve('@credalent/db/sql/roles.sql'), 'utf8');
@@ -273,7 +273,7 @@ afterAll(async () => {
 });
 
 describe('Scenario: Submitting applies the change', () => {
-  it('completes the interview, records the note as evidence and gives a new snapshot the ranking reads: 55 to 67', async () => {
+  it('completes the interview, records the note as evidence and gives a new snapshot the ranking reads: 55 to 75', async () => {
     const d = await daniel();
     const prior = await latest(d.candidateId);
     const previewId = await prepared(d.interviewId, rated());
@@ -294,10 +294,10 @@ describe('Scenario: Submitting applies the change', () => {
       },
     ]);
 
-    expect((await latest(d.candidateId))?.backedScore).toBe(67);
+    expect((await latest(d.candidateId))?.backedScore).toBe(75);
     const ranking = await as(AYESHA, w1, (ctx) => assessment.listRanking(ctx, sae));
     expect(ranking.status === 'ranked' && ranking.rows.find((r) => r.candidateId === d.candidateId)?.backedScore).toBe(
-      67,
+      75,
     );
     expect(await written(d.candidateId, d.interviewId)).toMatchObject({
       status: 'completed',
@@ -386,11 +386,20 @@ describe('Scenario: Only what the preview showed is recorded', () => {
   });
 });
 
+/** A scorecard rating Retrieval and evaluation Not shown with `note`, Cost and reliability left unrated. */
+const notShown = (note: string): ScorecardDraft => ({
+  competencies: [
+    { competencyId: RETRIEVAL, rating: 'not_shown', note, questions: [{ text: '', mark: null }] },
+    { competencyId: COST, rating: null, note: '', questions: [{ text: '', mark: null }] },
+  ],
+  recommendation: null,
+});
+
 describe('Scenario: Every change is logged', () => {
   // SAFETY: mutation check: removed the `auditScoreChange` loop from the assessment's `applyScoreChange` -> this test
   // failed (no score.changed entry from Lina).
   // The ticket's Background: "Cost and reliability" rated Partly shown, with a note, which changes nothing.
-  it('one entry with Lina, the time, Supporting to Medium, 55 to 67 and her note; none for Cost and reliability, Partly shown, because nothing changed', async () => {
+  it('one entry with Lina, the time, Supporting to Medium, 55 to 75 and her note; none for Cost and reliability, Partly shown, because nothing changed', async () => {
     const d = await daniel();
     const before = (await audit.listFor(w1, { type: 'candidate', id: d.candidateId })).length;
     const background: ScorecardDraft = {
@@ -414,7 +423,7 @@ describe('Scenario: Every change is logged', () => {
       occurredAt: NOW,
       note: NOTE,
       before: { competencyId: RETRIEVAL, strength: 'supporting', backedScore: 55 },
-      after: { competencyId: RETRIEVAL, strength: 'medium', backedScore: 67, interviewId: d.interviewId },
+      after: { competencyId: RETRIEVAL, strength: 'medium', backedScore: 75, interviewId: d.interviewId },
     });
   });
 });
@@ -440,33 +449,38 @@ describe('Scenario: Rate only what was tested (AIV-P1-165)', () => {
     expect([...changed]).toEqual([{ competency: RETRIEVAL }]);
   });
 
-  // SAFETY: mutation check: sent the empty note as the change's reason -> this test failed (the assessment refuses an
-  // empty reason, so the submit threw and nothing was logged).
-  it('"Not shown" with no note is applied and logged with a stated reason, and records no interview note', async () => {
+  // AIV-P1-274 (owner decision of 5 Dec 2026, reversing AIV-P1-165 section 12): Not shown lowers the evidence, so it
+  // carries the interviewer's note of what was asked and what was missing.
+  // SAFETY: mutation check: restored the `not_shown` exemption in `unexplained` -> this test failed (the submit went
+  // through and a change lowering the evidence was stored with no reason from the person).
+  it('Scenario: The server refuses a Not shown with no note: "scorecard_incomplete", nothing stored or audited', async () => {
+    const d = await daniel();
+    const before = await written(d.candidateId, d.interviewId);
+    const audited = (await audit.listFor(w1, { type: 'candidate', id: d.candidateId })).length;
+    await expect(submit(d.interviewId, await prepared(d.interviewId, notShown('  ')))).rejects.toMatchObject({
+      code: 'scorecard_incomplete',
+    });
+    expect(await written(d.candidateId, d.interviewId)).toEqual(before);
+    expect((await audit.listFor(w1, { type: 'candidate', id: d.candidateId })).length).toBe(audited);
+  });
+
+  it('Scenario: Not shown with a note is submitted and logged with it as the reason', async () => {
     const d = await daniel();
     const before = (await audit.listFor(w1, { type: 'candidate', id: d.candidateId })).length;
-    const draft: ScorecardDraft = {
-      competencies: [
-        { competencyId: RETRIEVAL, rating: 'not_shown', note: '', questions: [{ text: '', mark: null }] },
-        { competencyId: COST, rating: null, note: '', questions: [{ text: '', mark: null }] },
-      ],
-      recommendation: null,
-    };
-    await submit(d.interviewId, await prepared(d.interviewId, draft));
+    const note = 'Asked how he measured retrieval quality; he described the tooling but gave no recall figures';
+    await submit(d.interviewId, await prepared(d.interviewId, notShown(note)));
     const entries = (await audit.listFor(w1, { type: 'candidate', id: d.candidateId })).slice(before);
-    expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({
-      action: 'score.changed',
-      actor: { type: 'user', id: LINA },
-      occurredAt: NOW,
-      note: NOT_SHOWN_REASON,
-      after: { competencyId: RETRIEVAL, strength: 'claim', rating: 'not_shown' },
-    });
-    const notes = await admin.execute(
-      sql`select 1 from evidence.source where candidate_id = ${d.candidateId} and kind = 'interview_note'`,
-    );
-    expect([...notes]).toEqual([]);
-    // A claim already counts zero: the backed score is where it was.
+    expect(entries.filter((e) => e.action === 'score.changed')).toEqual([
+      expect.objectContaining({
+        actor: { type: 'user', id: LINA },
+        occurredAt: NOW,
+        note,
+        after: expect.objectContaining({ competencyId: RETRIEVAL, strength: 'claim', rating: 'not_shown' }),
+      }),
+    ]);
+    // No entry uses the stock sentence any more.
+    expect(entries.map((e) => e.note)).not.toContain('Rated Not shown in the interview, with no note.');
+    // A claim already counts zero: the backed score is where it was, and he stays assessed and ranked.
     expect((await latest(d.candidateId))?.backedScore).toBe(55);
   });
 

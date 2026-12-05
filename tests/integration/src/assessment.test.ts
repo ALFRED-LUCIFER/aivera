@@ -208,11 +208,11 @@ describe('Scenario: Claims count zero in the backed score, stored and audited', 
   it('a claim alone scores 0 backed; real work raises it; a re-run with nothing new stores nothing; every stored change is audited', async () => {
     await as(ALEX, w1, (ctx) => evidence.recordEvidence(ctx, claim(ARABIC, 4)));
     const first = await assessSara(w1);
-    expect([first.backedScore, first.upperBound]).toEqual([0, 32]);
+    expect([first.backedScore, first.upperBound]).toEqual([0, 40]);
 
     await as(ALEX, w1, (ctx) => evidence.recordEvidence(ctx, harness(RETRIEVAL, 5)));
     const second = await assessSara(w1);
-    expect([second.backedScore, second.upperBound, second.meetsNeed, second.confidence]).toEqual([60, 92, 1, 'High']);
+    expect([second.backedScore, second.upperBound, second.meetsNeed, second.confidence]).toEqual([60, 100, 1, 'High']);
     expect(second.competencies[0]?.proven.itemIds).toHaveLength(1);
 
     const again = await assessSara(w1);
@@ -223,7 +223,7 @@ describe('Scenario: Claims count zero in the backed score, stored and audited', 
     await as(ALEX, w1, (ctx) => evidence.recordEvidence(ctx, harness(RETRIEVAL, 5)));
     const third = await assessSara(w1);
     expect(third.id).not.toBe(second.id);
-    expect([third.backedScore, third.upperBound]).toEqual([60, 92]);
+    expect([third.backedScore, third.upperBound]).toEqual([60, 100]);
     expect(third.competencies[0]?.proven.itemIds).toHaveLength(2);
 
     const entries = await audit.listFor(w1, { type: 'candidate', id: SARA });
@@ -231,9 +231,9 @@ describe('Scenario: Claims count zero in the backed score, stored and audited', 
     expect(entries.map((e) => e.after?.['resultId'])).toEqual([first.id, second.id, third.id]);
     expect(entries.map((e) => e.before?.['resultId'] ?? null)).toEqual([null, first.id, second.id]);
     expect(entries.map((e) => [e.action, withoutId(e.before), withoutId(e.after)])).toEqual([
-      ['score.changed', null, summary(0, 32, 0, 'Low', 0)],
-      ['score.changed', summary(0, 32, 0, 'Low', 0), summary(60, 92, 1, 'High', 5)],
-      ['score.changed', summary(60, 92, 1, 'High', 5), summary(60, 92, 1, 'High', 5)],
+      ['score.changed', null, summary(0, 40, 0, 'Low', 0)],
+      ['score.changed', summary(0, 40, 0, 'Low', 0), summary(60, 100, 1, 'High', 5)],
+      ['score.changed', summary(60, 100, 1, 'High', 5), summary(60, 100, 1, 'High', 5)],
     ]);
   });
 });
@@ -386,8 +386,8 @@ describe('Claims-only candidates rank in tied bands (AIV-P1-244)', () => {
       ranking.rows.map((r) => [r.candidateId, r.backedScore, r.upperBound, r.band && `${r.band.from}–${r.band.to}`]),
     ).toEqual([
       [hessa, 35, 35, null],
-      [kristine, 0, 47, '40–49'],
-      [imran, 0, 49, '40–49'],
+      [kristine, 0, 50, '50–59'],
+      [imran, 0, 50, '50–59'],
     ]);
     await expect(as(LINA, w1, (ctx) => assessment.listRanking(ctx, jobId))).rejects.toBeInstanceOf(ForbiddenError);
   });

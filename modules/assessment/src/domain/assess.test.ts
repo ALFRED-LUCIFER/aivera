@@ -4,6 +4,8 @@ import {
   assess,
   confidenceFor,
   counts,
+  sixtieths,
+  uncappedScore,
   verifiedScore,
   withoutVerified,
   type EvidenceLink,
@@ -66,12 +68,13 @@ const proven = (r: ReturnType<typeof assess>) => ({
 });
 
 describe("Scenario: Sara's assessment on rubric version 2", () => {
-  // Owner decision 20 Nov 2026: the formula wins over the artboard's 68 up to 84 (AIV-P1-030 PR).
+  // Owner decision 5 Dec 2026: the score is capped at the level the job needs (it replaces 20 Nov's 63 up to 83).
   const sara = assess(SAE_V2, SARA);
 
-  it('backed 63, up to 83 if her two open claims hold', () => {
-    expect(sara.backedScore).toBe(63);
-    expect(sara.upperBound).toBe(83);
+  it('backed 75, up to 100 if her two open claims hold', () => {
+    // 25 + 20 + 15 + 15: her level 5 on two competencies needing 4 adds no more than their weight.
+    expect(sara.backedScore).toBe(75);
+    expect(sara.upperBound).toBe(100);
   });
 
   it('meets the need on 4 of 6, and Arabic NLP is proven 0 of 5 with the job needing 2', () => {
@@ -86,6 +89,147 @@ describe("Scenario: Sara's assessment on rubric version 2", () => {
   it('confidence is Medium: 45% of the weight rests on Strong work', () => {
     // 25 + 20 of 100 proven by Strong items.
     expect(sara.confidence).toBe('Medium');
+  });
+});
+
+/** The backed score of submitted work at `level` on one competency holding all the weight and needing `needed`. */
+const one = (needed: number, level: number) =>
+  assess(
+    { versionId: 'one', competencies: [{ id: 'c', weightPercent: 100, levelNeeded: needed, type: 'mandatory' }] },
+    [link('i', 'c', level, 'medium', 'submitted')],
+  ).backedScore;
+/** Submitted work on every competency of the Senior AI Engineer rubric, at a level set from the level each needs. */
+const at = (level: (needed: number) => number) =>
+  assess(
+    SAE_V2,
+    SAE_V2.competencies.map((c) => link(`i-${c.id}`, c.id, level(c.levelNeeded), 'medium', 'submitted')),
+  );
+
+describe('Scenario: The score is capped at the level the job needs (AIV-P1-271, 5 Dec 2026)', () => {
+  // Two competencies, 50% each, both needing level 3.
+  const PAIR: RubricInput = {
+    versionId: 'pair',
+    competencies: ['c-1', 'c-2'].map((id) => ({ id, weightPercent: 50, levelNeeded: 3, type: 'mandatory' as const })),
+  };
+  const pair = (first: number, second: number, provenance: Provenance = 'submitted') =>
+    assess(PAIR, [
+      link('i-1', 'c-1', first, provenance === 'claim' ? 'supporting' : 'medium', provenance),
+      link('i-2', 'c-2', second, provenance === 'claim' ? 'supporting' : 'medium', provenance),
+    ]);
+
+  // SAFETY: mutation check: dropped `Math.min(level, c.levelNeeded)` from sixtieths -> this test and the claim test below
+  // failed (B scored 117, and a claim widened "up to" past its weight)
+  it('Scenario: Fit outranks depth the job did not ask for: A (3, 3) scores 100, B (5, 2) scores 83', () => {
+    expect([pair(3, 3).backedScore, pair(5, 2).backedScore]).toEqual([100, 83]);
+    // B's evidence still backs what it backs: both competencies proven, one short of the need.
+    expect(pair(5, 2).competencies.map((c) => c.proven.level)).toEqual([5, 2]);
+  });
+
+  it('Scenario: A claim still counts zero and only widens the range, by its weight at most', () => {
+    const claimed = pair(5, 5, 'claim');
+    expect([claimed.backedScore, claimed.upperBound]).toEqual([0, 100]);
+    const sara = assess(SAE_V2, SARA);
+    // Her cost claim of level 4 where the job needs 2 adds its full 15%, never more; so does Arabic's 10%.
+    expect(sara.upperBound - sara.backedScore).toBe(25);
+  });
+
+  it('a need of 1 is met in full by level 1, and a need of 5 counts each level a fifth', () => {
+    expect([one(1, 1), one(1, 5), one(5, 1), one(5, 4), one(5, 5)]).toEqual([100, 100, 20, 80, 100]);
+  });
+
+  it('a half rounds up, exactly: 25% at 2 of 4 beside 0 is 12.5, shown as 13', () => {
+    const rubric: RubricInput = {
+      versionId: 'half',
+      competencies: [
+        { id: 'c-1', weightPercent: 25, levelNeeded: 4, type: 'mandatory' },
+        { id: 'c-2', weightPercent: 75, levelNeeded: 3, type: 'mandatory' },
+      ],
+    };
+    expect(assess(rubric, [link('i', 'c-1', 2, 'medium', 'submitted')]).backedScore).toBe(13);
+  });
+
+  it('Scenario: No stored score falls: for every level and need the capped share is at least the old fifth', () => {
+    for (let needed = 1; needed <= 5; needed++)
+      for (let level = 0; level <= 5; level++) {
+        const competency = { weightPercent: 100, levelNeeded: needed };
+        expect(sixtieths(competency, level) / 60, `level ${level}, need ${needed}`).toBeGreaterThanOrEqual(
+          (100 * level) / 5,
+        );
+      }
+    // And on the seeded evidence: every figure is the same or higher than under the formula before the cap.
+    for (const links of [SARA, ARJUN]) {
+      const result = assess(SAE_V2, links);
+      expect(result.backedScore).toBeGreaterThanOrEqual(Math.round(uncappedScore(result)));
+    }
+  });
+
+  it('a candidate who exactly meets every need scores 100, and work above the need adds nothing', () => {
+    expect(at((needed) => needed).backedScore).toBe(100);
+    expect(at(() => 5).backedScore).toBe(100);
+  });
+
+  it('a level below the need counts its share of the need: 3 of 4 on a 20% competency is 15', () => {
+    const result = assess(SAE_V2, [link('i', RETRIEVAL, 3, 'medium', 'submitted')]);
+    expect([result.backedScore, result.upperBound, result.missingCritical.includes(RETRIEVAL)]).toEqual([15, 15, true]);
+  });
+
+  it('the uncapped figure still tells work above the need apart, for the ranking tie-break', () => {
+    expect([uncappedScore(at((needed) => needed)), uncappedScore(at(() => 5))]).toEqual([64, 100]);
+  });
+
+  it('thirds add up exactly: three competencies at 1 of 3 make 33, at 2 of 3 make 67', () => {
+    const thirds: RubricInput = {
+      versionId: 'thirds',
+      competencies: [33, 33, 34].map((weightPercent, i) => ({
+        id: `c-${i}`,
+        weightPercent,
+        levelNeeded: 3,
+        type: 'mandatory' as const,
+      })),
+    };
+    const all = (level: number) =>
+      assess(
+        thirds,
+        thirds.competencies.map((c) => link(`i-${c.id}`, c.id, level, 'medium', 'submitted')),
+      ).backedScore;
+    expect([all(1), all(2), all(3)]).toEqual([33, 67, 100]);
+  });
+
+  it('a level needed outside 1–5 is refused', () => {
+    const broken = { versionId: 'v', competencies: SAE_V2.competencies.map((c) => ({ ...c, levelNeeded: 0 })) };
+    expect(() => assess(broken, [])).toThrow(RangeError);
+  });
+});
+
+// AIV-P1-273: evidence stored Medium for want of a second source (a Strong link at level 5 before it) is still real
+// work that counts: Medium, Candidate-submitted, at level 4.
+describe('Scenario: Nobody drops out or loses a proven competency when Strong needs a second source', () => {
+  const rubric = (levelNeeded: number): RubricInput => ({
+    versionId: 'r',
+    competencies: [
+      { id: PYTHON, weightPercent: 60, levelNeeded, type: 'mandatory' },
+      { id: COST, weightPercent: 40, levelNeeded: 2, type: 'desirable' },
+    ],
+  });
+  const before = link('queue', PYTHON, 5, 'strong', 'submitted');
+  const after = link('queue', PYTHON, 4, 'medium', 'submitted');
+
+  it('a need of level 3 is still met in full, and the backed score is unchanged', () => {
+    const [was, now] = [assess(rubric(3), [before]), assess(rubric(3), [after])];
+    expect(now.competencies[0]?.proven).toEqual({ level: 4, itemIds: ['queue'] });
+    expect([was.backedScore, now.backedScore, now.missingCritical]).toEqual([60, 60, []]);
+  });
+
+  it('where the job needs level 5 it reads short of the need, evidence to request, a fifth of the weight lower', () => {
+    const [was, now] = [assess(rubric(5), [before]), assess(rubric(5), [after])];
+    expect([was.backedScore, now.backedScore]).toEqual([60, 48]);
+    expect(now.competencies[0]?.proven.level).toBe(4);
+    expect(now.missingCritical).toEqual([PYTHON]);
+  });
+
+  it('Confidence follows Strong evidence: her own repositories alone read Low, a corroborated Strong link High', () => {
+    expect([assess(rubric(3), [before]).confidence, assess(rubric(3), [after]).confidence]).toEqual(['High', 'Low']);
+    expect(assess(rubric(3), [link('queue', PYTHON, 5, 'strong', 'corroborated')]).confidence).toBe('High');
   });
 });
 
@@ -120,7 +264,7 @@ describe('Scenario: Described work ranks above self-rating among CV-only candida
     const kristine = assess(QA, cvClaims('kristine', 4));
     const lukas = assess(QA, cvClaims('lukas', 1));
     expect([kristine.backedScore, lukas.backedScore]).toEqual([0, 0]);
-    expect([kristine.upperBound, lukas.upperBound]).toEqual([80, 20]);
+    expect([kristine.upperBound, lukas.upperBound]).toEqual([100, 33]);
   });
 });
 
@@ -128,9 +272,9 @@ describe('Scenario: A new claim moves only the range', () => {
   it("Arjun's backed score stays when a claim for Arabic NLP arrives; only the upper bound rises", () => {
     const before = assess(SAE_V2, ARJUN);
     const after = assess(SAE_V2, [...ARJUN, link('arjun-arabic-claim', ARABIC, 3, 'claim', 'claim')]);
-    expect([before.backedScore, before.upperBound]).toEqual([56, 65]);
+    expect([before.backedScore, before.upperBound]).toEqual([70, 85]);
     expect(after.backedScore).toBe(before.backedScore);
-    expect(after.upperBound).toBe(71);
+    expect(after.upperBound).toBe(95);
   });
 
   // SAFETY: mutation check: counted claim links in the proven level (counts() returning true) -> this test failed
@@ -249,10 +393,10 @@ describe('Scenario: Same input, same output', () => {
 describe('verifiedScore (AIV-P1-263)', () => {
   it('counts only corroborated links that count: submitted work is backed but never verified', () => {
     const sara = assess(SAE_V2, SARA);
-    // Backed 25 + 20 + 9 (submitted Python) + 9; verified leaves the submitted Python out.
-    expect(sara.backedScore).toBe(63);
-    // SAFETY: mutation check: verifiedLevel counted `submitted` links -> this test failed (63 for 54).
-    expect(verifiedScore(sara)).toBe(54);
+    // Backed 25 + 20 + 15 (submitted Python) + 15; verified leaves the submitted Python out.
+    expect(sara.backedScore).toBe(75);
+    // SAFETY: mutation check: verifiedLevel counted `submitted` links -> this test failed (75 for 60).
+    expect(verifiedScore(sara)).toBe(60);
     expect(of(sara, PYTHON)?.verifiedLevel).toBe(0);
     expect(verifiedScore(assess(SAE_V2, ARJUN))).toBe(15);
   });

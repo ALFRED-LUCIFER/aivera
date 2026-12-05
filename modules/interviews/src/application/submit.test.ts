@@ -1,7 +1,7 @@
 import { ForbiddenError, type Role, type WorkspaceContext } from '@credalent/workspaces';
 import { describe, expect, it, vi } from 'vitest';
 import type { Interview } from '../domain/interview.ts';
-import { NOT_SHOWN_REASON, type ScorecardDraft } from '../domain/scorecard.ts';
+import { type ScorecardDraft } from '../domain/scorecard.ts';
 import type { InterviewStore } from './interviews.ts';
 import { submitUseCases, type SubmitPorts } from './submit.ts';
 
@@ -212,23 +212,22 @@ describe('Scenario: Rate only what was tested (AIV-P1-165 §12)', () => {
     ]);
   });
 
-  // SAFETY: mutation check: sent the empty note as the reason (`r.note`) -> this test failed (the assessment refuses
-  // an empty reason, so a score change would have had none on record).
-  it('"Not shown" with no note is applied with a recorded reason, and cites no words', async () => {
+  // AIV-P1-274: the note is the reason logged with the change, never a stock sentence.
+  it('Scenario: Not shown with a note is submitted and logged with it', async () => {
+    const note = 'Asked how she measured retrieval quality; she described the tooling but gave no recall figures';
     const draft: ScorecardDraft = {
       ...DRAFT,
       competencies: [
-        { competencyId: RETRIEVAL, rating: 'not_shown', note: '', questions: [] },
+        { competencyId: RETRIEVAL, rating: 'not_shown', note, questions: [] },
         { competencyId: COST, rating: null, note: '', questions: [] },
       ],
     };
     const { submit, ports } = setup({ suggestedQuestions: async () => new Map() }, interview(), draft);
     await submit(ctxAs('interviewer'), id(60), { previewId: 'p1' });
-    expect(ports.recordSummaryEvidence).not.toHaveBeenCalled();
     expect(vi.mocked(ports.applyScoreChange).mock.calls[0]?.[1]).toMatchObject({
       changes: [{ competencyId: RETRIEVAL, rating: 'not_shown' }],
-      reason: NOT_SHOWN_REASON,
-      reasons: { [RETRIEVAL]: NOT_SHOWN_REASON },
+      reason: note,
+      reasons: { [RETRIEVAL]: note },
     });
   });
 });
@@ -246,6 +245,12 @@ describe('refusals write nothing', () => {
     [
       'a rating with no note',
       [DRAFT.competencies[0], { competencyId: COST, rating: 'partly_shown' as const, note: '  ', questions: [] }],
+    ],
+    // SAFETY: mutation check: restored the `not_shown` exemption in unexplained -> this row failed (the submit applied
+    // a change that lowers the evidence with no reason from the person).
+    [
+      'Scenario: The server refuses a Not shown with no note (AIV-P1-274): it',
+      [DRAFT.competencies[0], { competencyId: COST, rating: 'not_shown' as const, note: '', questions: [] }],
     ],
   ])('%s is "scorecard_incomplete"', async (_case, competencies) => {
     const draft = { ...DRAFT, competencies } as ScorecardDraft;

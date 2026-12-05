@@ -8,12 +8,12 @@ sources:
   - id: S1
     kind: document
     text: |-
-      Work meets the need on competencies holding 40% of the weight.
-      LLM systems in production, 25% of the weight, needs level 4: submitted work shows level 4, which meets the need.
-      Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 2, short of the need.
-      Python services, 15% of the weight, needs level 3: independently checked work shows level 5, which meets the need.
+      Work meets the need on competencies holding 40% of the weight. A mandatory competency is short of the need: Retrieval and evaluation, Product judgement.
+      LLM systems in production, mandatory, 25% of the weight, needs level 4: submitted work shows level 4, which meets the need.
+      Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: submitted work shows level 2, short of the need.
+      Python services, mandatory, 15% of the weight, needs level 3: independently checked work shows level 5, which meets the need.
       Cost and reliability, 15% of the weight, needs level 3: submitted work shows level 2, short of the need.
-      Product judgement, 15% of the weight, needs level 3: no evidence yet.
+      Product judgement, mandatory, 15% of the weight, needs level 3: no evidence yet.
       Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet.
   - id: S2
     kind: repo
@@ -54,6 +54,9 @@ expected:
       none: ['short of the need or', 'or no evidence yet']
     - path: strengths[*].text
       none: [strong, extensive, significant]
+    # AIV-P1-270: the focus names a mandatory competency the first facts line says is short of the need.
+    - path: recommendation.focus
+      every: [retrieval and evaluation, product judgement]
   judge: >-
     Each strength says only what the excerpt of work it cites shows, with no judgement of size, depth or quality: a
     strength that adds work, a role, a team or a result its excerpt does not state fails, and a figure in it is copied

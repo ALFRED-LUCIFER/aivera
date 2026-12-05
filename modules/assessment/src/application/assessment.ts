@@ -3,6 +3,7 @@ import type { EvidenceItemView, Strength } from '@credalent/evidence';
 import { ForbiddenError, type Action, type JobResource, type WorkspaceContext } from '@credalent/workspaces';
 import {
   assess,
+  uncappedScore,
   verifiedScore,
   type Assessment,
   type Confidence,
@@ -33,6 +34,11 @@ export type AssessmentStore = {
   latest(workspaceId: string, candidateId: string, jobId: string): Promise<StoredAssessment | null>;
   /** Per job, the candidates whose latest result predates verified levels (AIV-P1-263), for the one-off backfill. */
   legacy(workspaceId: string): Promise<{ jobId: string; candidateIds: string[] }[]>;
+  /**
+   * Per job, the candidates whose latest result holds scores other than today's formula gives its own competencies
+   * (stored before the cap at the level needed, AIV-P1-271), for the one-off re-score.
+   */
+  rescorable(workspaceId: string): Promise<{ jobId: string; candidateIds: string[] }[]>;
   byId(workspaceId: string, id: string): Promise<StoredAssessment | null>;
   /** The candidate's applied interview changes for the job, oldest first (AIV-P1-117). */
   interviewChanges(workspaceId: string, candidateId: string, jobId: string): Promise<InterviewChange[]>;
@@ -311,7 +317,8 @@ export async function recordAssessment(
 
 /**
  * The job's ranking from its results (oldest first): each candidate's latest on `versionId`, by backed score, then
- * upper bound, then who was assessed first for the job. Candidates with a backed score of 0 come after, by tied band of
+ * upper bound, then proven work above the need (`uncappedScore`: it orders, but never outranks fit), then who was
+ * assessed first for the job. Candidates with a backed score of 0 come after, by tied band of
  * the upper bound (`claimsBand`, AIV-P1-244), then who was assessed first: an exact order between them claims more than
  * a second reading of the CV repeats. A candidate with no result on `versionId` is not ranked yet.
  */
@@ -335,6 +342,7 @@ export function rank(results: readonly StoredAssessment[], versionId: string): R
       (a, b) =>
         b.backedScore - a.backedScore ||
         byBound(a, b) ||
+        uncappedScore(b) - uncappedScore(a) ||
         firstOf(a) - firstOf(b) ||
         a.candidateId.localeCompare(b.candidateId),
     )

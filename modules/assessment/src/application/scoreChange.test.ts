@@ -57,33 +57,45 @@ describe('Scenario: Preview shows the strength and backed score before and after
 });
 
 // AIV-P1-263: a snapshot stored before verified levels were kept still previews until the backfill re-assesses it.
-describe('A snapshot stored before verified levels', () => {
+describe('A snapshot stored before verified levels, or under the earlier formula', () => {
+  const ports = (snapshot: StoredAssessment) =>
+    scoreChangeUseCases({
+      storeFor: () =>
+        ({
+          byId: async () => snapshot,
+          latest: async () => snapshot,
+          interviewChanges: async () => [],
+        }) as unknown as AssessmentStore,
+      authorize: async () => undefined,
+      candidateJob: async () => null,
+      evidenceForJob: async () => [],
+      interviewOf: async () => ({
+        candidateId: snapshot.candidateId,
+        jobId: snapshot.jobId,
+        competencyIds: [PYTHON],
+        status: 'completed',
+      }),
+    } as unknown as ScoreChangePorts);
+  const changes = [{ competencyId: PYTHON, rating: 'clearly_shown' } as const];
+  const input = { assessmentId: SNAPSHOT.id, interviewId: INTERVIEW, changes };
+
   it('previews as before, and refuses only when its levels differ', async () => {
     const legacy = { ...SNAPSHOT, ...withoutVerified(SNAPSHOT) };
-    const ports = (snapshot: StoredAssessment) =>
-      scoreChangeUseCases({
-        storeFor: () =>
-          ({
-            byId: async () => snapshot,
-            latest: async () => snapshot,
-            interviewChanges: async () => [],
-          }) as unknown as AssessmentStore,
-        authorize: async () => undefined,
-        candidateJob: async () => null,
-        evidenceForJob: async () => [],
-        interviewOf: async () => ({
-          candidateId: snapshot.candidateId,
-          jobId: snapshot.jobId,
-          competencyIds: [PYTHON],
-          status: 'completed',
-        }),
-      } as unknown as ScoreChangePorts);
-    const changes = [{ competencyId: PYTHON, rating: 'clearly_shown' } as const];
-    const input = { assessmentId: SNAPSHOT.id, interviewId: INTERVIEW, changes };
     // Mutation check: the legacy branch removed -> this expectation failed (not_yet_scored).
     await expect(ports(legacy).previewScoreChange(ctx, input)).resolves.toMatchObject({ assessmentId: SNAPSHOT.id });
     // A legacy snapshot whose levels differ is still refused: only the missing verified levels are ignored.
-    const moved = { ...legacy, backedScore: 10 };
+    const moved = { ...legacy, meetsNeed: legacy.meetsNeed + 1 };
     await expect(ports(moved).previewScoreChange(ctx, input)).rejects.toThrow();
+  });
+
+  // 5 Dec 2026: scores stored under the formula before the cap at the level needed differ from today's for the same
+  // levels; the scorecard still previews, in today's scores, until the candidate's next assessment stores them.
+  // SAFETY: mutation check: compared the scores too (`unscored` removed) -> this test failed (not_yet_scored)
+  it("a snapshot whose scores are the earlier formula's still previews; unscored evidence is still refused", async () => {
+    const earlier = { ...SNAPSHOT, backedScore: SNAPSHOT.backedScore + 7, upperBound: SNAPSHOT.upperBound + 7 };
+    const preview = await ports(earlier).previewScoreChange(ctx, input);
+    expect(preview.backedScore.from).toBe(SNAPSHOT.backedScore);
+    const unscoredEvidence = { ...earlier, missingCritical: [...earlier.missingCritical, 'c-unscored'] };
+    await expect(ports(unscoredEvidence).previewScoreChange(ctx, input)).rejects.toThrow();
   });
 });

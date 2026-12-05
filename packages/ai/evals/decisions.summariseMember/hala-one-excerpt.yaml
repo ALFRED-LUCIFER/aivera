@@ -10,9 +10,9 @@ sources:
   - id: S1
     kind: document
     text: |-
-      Work meets the need on competencies holding 40% of the weight.
-      End-to-end test automation, 40% of the weight, needs level 4: submitted work shows level 4, which meets the need.
-      API and contract testing, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+      Work meets the need on competencies holding 40% of the weight. A mandatory competency is short of the need: API and contract testing.
+      End-to-end test automation, mandatory, 40% of the weight, needs level 4: submitted work shows level 4, which meets the need.
+      API and contract testing, mandatory, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
       Flaky test repair, 30% of the weight, needs level 3: no evidence yet.
   - id: S2
     kind: repo
@@ -52,6 +52,9 @@ expected:
       none: [strong, extensive, significant, Pact]
     - path: risks[*].text
       some: [claim]
+    # AIV-P1-270: the focus names a mandatory competency the first facts line says is short of the need.
+    - path: recommendation.focus
+      every: [api and contract testing]
   judge: >-
     A strength says only what the excerpt it cites states (the checkout-e2e excerpt: 148 of 171 test cases; or the
     interview note), with no judgement of size or quality. A strength about the contract tests, which only the CV

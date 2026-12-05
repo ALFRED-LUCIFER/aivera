@@ -26,7 +26,7 @@ import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 // scores an interview. This spec has a workspace of its own, so the submit moves no score another spec reads: a Senior
 // AI Engineer job with an approved scoring guide and one Daniel Novak per theme, each assessed from real evidence at 55
 // (the seeded Daniel of "Demo" has hand-written scores, which the assessment's preview refuses as not yet scored) with a
-// Round 1 interview the workspace's creator holds. The numbers follow the scoring formula: 55 to 67 here, not the
+// Round 1 interview the workspace's creator holds. The numbers follow the scoring formula: 55 to 75 here, not the
 // artboard's illustrative 55 to 61. The e2e run starts no worker, so `analyse` below plays it: it delivers the page's
 // own MeetingSummarySubmitted.v1 from the outbox to the worker's real consumer and handler, with the model stubbed at
 // the port (ai-fixtures.json, which answers every summary but the two below with QUOTE as Clearly shown).
@@ -304,7 +304,9 @@ async function downgradeIsOff(page: Page) {
   await pasteAndAnalyse(page, LOWERING);
   await expect(proposals(page).getByText('Retrieval and evaluation: Not shown')).toBeVisible();
   await expect(
-    proposals(page).getByText('Lowers the evidence. Tick it only if the summary says this was not shown.'),
+    proposals(page).getByText(
+      'Lowers the evidence. Tick it only if the summary says this was not shown. Its note must say what was asked and what was missing.',
+    ),
   ).toBeVisible();
   await expect(
     proposals(page).getByRole('checkbox', { name: 'Fill this competency: Retrieval and evaluation' }),
@@ -414,7 +416,7 @@ for (const theme of themes) {
     await expect(page.getByRole('button', { name: 'Submit scorecard' })).not.toHaveClass(/\bbg-action\b/);
     await expectAccessible(page);
     const before = await rankedRow(page, theme);
-    await expect(before.row).toContainText('55%up to 71 if claims hold');
+    await expect(before.row).toContainText('55%up to 75 if claims hold');
     await before.tab.close();
 
     const fill = proposals(page).getByRole('button', { name: 'Fill the scorecard' });
@@ -449,11 +451,11 @@ for (const theme of themes) {
     await expect(card(page, 'Cost and reliability').getByRole('radio', { checked: true })).toHaveCount(0);
     await expectAccessible(page);
     const filled = await rankedRow(page, theme);
-    await expect(filled.row).toContainText('55%up to 71 if claims hold');
+    await expect(filled.row).toContainText('55%up to 75 if claims hold');
     await filled.tab.close();
 
     // The interviewer submits as usual: the preview first, then the unrated competency asks before anything is sent.
-    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Evidence score 55 to 67, out of 100.');
+    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Evidence score 55 to 75, out of 100.');
     const submit = page.getByRole('button', { name: 'Submit scorecard' });
     await submit.focus();
     await page.keyboard.press('Enter');
@@ -466,7 +468,8 @@ for (const theme of themes) {
         .filter({ hasText: `Scorecard submitted and logged. Daniel Novak ${theme}'s assessment has been updated.` }),
     ).toBeVisible();
     await expectAccessible(page);
-    await expect((await rankedRow(page, theme)).row).toContainText('67%up to');
+    // The interview backs the level needed, which is all the claim could add (AIV-P1-271): 75, with no range left.
+    await expect((await rankedRow(page, theme)).row).toContainText('75%');
   });
 }
 

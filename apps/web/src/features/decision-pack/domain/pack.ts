@@ -172,18 +172,35 @@ export type DecisionPackView =
 /** One undecided pack on the job's Decision tab. */
 export type PackLink = { id: string; name: string; members: number };
 
+/** Why one candidate's decision was made: required, and written to that candidate's audit entry (AIV-P1-272). */
+export const decisionReasonSchema = z.string().trim().min(1).max(NOTE_MAX);
+
 /**
- * The recruiter's confirmed decisions (AIV-P2-012): one per member, and one reason, written to each decision's audit
- * entry. The server action validates it with this schema; the decisions module checks it again.
+ * The recruiter's confirmed decisions (AIV-P2-012): one per member, each with its own reason (AIV-P1-272), written to
+ * that decision's audit entry. Strict, so the earlier shape with one top-level `reason` is refused. The server action
+ * validates it with this schema; the decisions module checks it again.
  */
 export const recordDecisionsSchema = z.strictObject({
   packId: z.uuid(),
   decisions: z
-    .array(z.strictObject({ candidateId: z.uuid(), decision: z.enum(DECISIONS) }))
+    .array(z.strictObject({ candidateId: z.uuid(), decision: z.enum(DECISIONS), reason: decisionReasonSchema }))
     .min(1)
     .max(50),
-  reason: z.string().trim().min(1).max(NOTE_MAX),
 });
+
+/** "Copy to each reason": the starting reason into every member's reason that is still empty; a written one stays. */
+export const copyToEmptyReasons = (
+  reasons: Readonly<Record<string, string>>,
+  candidateIds: readonly string[],
+  starting: string,
+): Record<string, string> =>
+  Object.fromEntries(candidateIds.map((id) => [id, reasons[id]?.trim() ? reasons[id] : starting]));
+
+/** The members whose reason is missing or too long, in pack order: "Give a reason for Arjun Menon". */
+export const unreasoned = (
+  members: readonly Pick<PackPage['members'][number], 'candidateId'>[],
+  reasons: Readonly<Record<string, string>>,
+) => members.map((m) => m.candidateId).filter((id) => !decisionReasonSchema.safeParse(reasons[id] ?? '').success);
 
 export type RecordDecisionsResult =
   { ok: true; decidedAt: Date } | { ok: false; error: 'invalid' | 'decided' | 'failed' };
@@ -228,16 +245,21 @@ export type RecordView = {
   onRecord: () => void;
   /** True while the preview is open. */
   previewing: boolean;
-  reason: string;
-  onReasonChange: (reason: string) => void;
-  /** Leaving the field: an emptied reason then says "Give a reason for these decisions" (AIV-P1-172). */
-  onReasonBlur: () => void;
-  /** The reason's error, shown only once the person confirmed with it empty or emptied it (AIV-P1-172). */
-  reasonError: boolean;
+  /** Each member's own reason by candidate id (AIV-P1-272). */
+  reasons: Readonly<Record<string, string>>;
+  onReasonChange: (candidateId: string, reason: string) => void;
+  /** The optional starting reason, copied nowhere until "Copy to each reason" is chosen. */
+  starting: string;
+  onStartingChange: (reason: string) => void;
+  onCopy: () => void;
+  /** Members with no reason, once the person confirmed with one missing: "Give a reason for {name}". */
+  unreasoned: readonly string[];
+  /** The member whose reason takes the focus after such a confirm: the first one missing. */
+  focusReason: string | null;
   error: 'decided' | 'failed' | null;
   /** When this person recorded the decisions on this page; from then on the choices are read-only. */
   recordedAt: Date | null;
-  /** Rejects when nothing was recorded; false, and nothing sent, when the reason is empty. */
+  /** Rejects when nothing was recorded; false, and nothing sent, when a reason is missing. */
   onConfirm: () => Promise<boolean>;
   onCancel: () => void;
 };

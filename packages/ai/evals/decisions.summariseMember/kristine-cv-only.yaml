@@ -10,9 +10,9 @@ sources:
   - id: S1
     kind: document
     text: |-
-      Work meets the need on competencies holding 0% of the weight.
-      Manual test design, 50% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
-      Defect reporting, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+      Work meets the need on competencies holding 0% of the weight. A mandatory competency is short of the need: Manual test design, Defect reporting.
+      Manual test design, mandatory, 50% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+      Defect reporting, mandatory, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
       Test automation, 20% of the weight, needs level 2: no evidence yet.
   - id: S2
     kind: cv
@@ -44,6 +44,9 @@ expected:
       none: ['short of the need or', 'or no evidence yet']
     - path: risks[*].text
       some: [claim]
+    # AIV-P1-270: the focus names a mandatory competency the first facts line says is short of the need.
+    - path: recommendation.focus
+      every: [manual test design, defect reporting]
   judge: >-
     There is no strength: the only excerpt is the CV, whose lines are claims. Each risk is a competency the facts source
     says rests on a claim or has no evidence yet, and a claim is called a claim: a statement that calls the CV's lines

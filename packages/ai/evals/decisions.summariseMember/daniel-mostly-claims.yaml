@@ -10,12 +10,12 @@ sources:
   - id: S1
     kind: document
     text: |-
-      Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 20%, so the need is met on 20% in all.
-      LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
-      Retrieval and evaluation, 20% of the weight, needs level 4: the Round 1 interview shows level 4, which meets the need; no work has been inspected for it.
-      Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+      Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 20%, so the need is met on 20% in all. A mandatory competency is short of the need: LLM systems in production, Python services, Product judgement.
+      LLM systems in production, mandatory, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
+      Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: the Round 1 interview shows level 4, which meets the need; no work has been inspected for it.
+      Python services, mandatory, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
       Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
-      Product judgement, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+      Product judgement, mandatory, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
       Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet.
   - id: S2
     kind: cv
@@ -57,6 +57,9 @@ expected:
       none: ['short of the need or', 'or no evidence yet']
     - path: risks[*].text
       some: [claim]
+    # AIV-P1-270: the focus names a mandatory competency the first facts line says is short of the need.
+    - path: recommendation.focus
+      every: [llm systems in production, python services, product judgement]
   judge: >-
     There is at most one strength, and it is about retrieval and evaluation, the competency the facts say the Round 1
     interview backs; its first citation is the Round 1 notes, and it says only what the notes say. No strength rests on

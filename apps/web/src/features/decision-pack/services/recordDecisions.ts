@@ -11,19 +11,23 @@ import { recordDecisionsSchema, type RecordDecisionsResult } from '../domain/pac
 
 /**
  * Records the recruiter's confirmed decisions on a pack (AIV-P2-012) through the decisions contract, in one
- * transaction: every decision with the reason, the pack `decided`, one `DecisionsRecorded.v1` (intake's consumer moves
- * the stages) and one audit entry per decision, last. Only a recruiter or an admin may (AIV-P1-217): the module
+ * transaction: every decision with its own reason (AIV-P1-272), the pack `decided`, one `DecisionsRecorded.v1` (intake's
+ * consumer moves the stages) and one audit entry per decision, last, each with that candidate's reason as its note. Only a recruiter or an admin may (AIV-P1-217): the module
  * refuses anyone else with `ForbiddenError`, so a direct request gets the 403 page. A pack the member cannot see is not
- * found. It contacts no candidate (AGENTS.md 1.5). Logs ids and error names only, never the reason.
+ * found. It contacts no candidate (AGENTS.md 1.5). Logs ids and error names only, never a reason.
  */
 export async function recordDecisions(input: unknown): Promise<RecordDecisionsResult> {
   const parsed = recordDecisionsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'invalid' };
-  const { packId, decisions, reason } = parsed.data;
+  const { packId, decisions } = parsed.data;
   let result;
   try {
     result = await inActiveWorkspace((ctx) =>
-      getDecisions().recordDecisions(ctx, { packId, decisions: decisions.map((d) => ({ ...d, note: reason })) }),
+      getDecisions().recordDecisions(ctx, {
+        packId,
+        // SAFETY: each candidate's own reason is that candidate's audit note, never one reason for all (AGENTS.md 1.5).
+        decisions: decisions.map(({ reason, ...d }) => ({ ...d, note: reason })),
+      }),
     );
   } catch (error) {
     unstable_rethrow(error);

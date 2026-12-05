@@ -1,8 +1,9 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
-  recordDecisionsSchema,
+  copyToEmptyReasons,
   undecided,
+  unreasoned,
   type DecisionValue,
   type PackPage,
   type RecordView,
@@ -11,9 +12,11 @@ import * as actions from '../services/recordDecisions.ts';
 
 /**
  * "Record the decision" on the pack (AIV-P2-012): the recruiter's choice per member, none chosen at first (Credalent's
- * recommendation decides nothing), then "Record decisions" checks every member has one and opens the preview with the
- * required reason. Confirm is the only thing that writes. A refused or failed record keeps the preview and reason so the
- * person can try again; once recorded the choices are read-only at once, and the page is read again.
+ * recommendation decides nothing), then "Record decisions" checks every member has one and opens the preview, where
+ * each member has their own required reason (AIV-P1-272); an optional starting reason is copied into the empty ones
+ * only on "Copy to each reason". Confirm is the only thing that writes. A refused or failed record keeps the preview
+ * and the reasons so the person can try again; once recorded the choices are read-only at once, and the page is read
+ * again. The reasons live in this state only: never in a URL or the browser's storage (AGENTS.md 1.2).
  */
 export function useRecordDecisionsController(
   { packId, members }: Pick<PackPage, 'packId' | 'members'>,
@@ -23,13 +26,13 @@ export function useRecordDecisionsController(
   const [choices, setChoices] = useState<Record<string, DecisionValue>>({});
   const [checked, setChecked] = useState(false);
   const [previewing, setPreviewing] = useState(false);
-  const [reason, setReason] = useState('');
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [starting, setStarting] = useState('');
   const [error, setError] = useState<RecordView['error']>(null);
   const [recordedAt, setRecordedAt] = useState<Date | null>(null);
-  // The reason's error waits for the person: a confirm with it empty, or leaving it emptied (AIV-P1-172).
-  const [edited, setEdited] = useState(false);
-  const [reasonChecked, setReasonChecked] = useState(false);
-  const reasonValid = recordDecisionsSchema.shape.reason.safeParse(reason).success;
+  // A reason's error waits for the person: a confirm with it missing.
+  const [reasonsChecked, setReasonsChecked] = useState(false);
+  const [focusReason, setFocusReason] = useState<string | null>(null);
   const missing = checked ? undecided(members, choices) : [];
 
   return {
@@ -39,29 +42,44 @@ export function useRecordDecisionsController(
     onRecord() {
       setChecked(true);
       setError(null);
-      setReasonChecked(false);
-      setEdited(false);
+      setReasonsChecked(false);
+      setFocusReason(null);
       setPreviewing(undecided(members, choices).length === 0);
     },
     previewing,
-    reason,
-    onReasonChange(next) {
-      setReason(next);
-      setEdited(true);
+    reasons,
+    onReasonChange(candidateId, reason) {
+      setReasons((now) => ({ ...now, [candidateId]: reason }));
+      setFocusReason(null);
     },
-    onReasonBlur: () => setReasonChecked((now) => now || edited),
-    reasonError: reasonChecked && !reasonValid,
+    starting,
+    onStartingChange: setStarting,
+    onCopy: () =>
+      setReasons((now) =>
+        copyToEmptyReasons(
+          now,
+          members.map((m) => m.candidateId),
+          starting,
+        ),
+      ),
+    unreasoned: reasonsChecked ? unreasoned(members, reasons) : [],
+    focusReason,
     error,
     recordedAt,
     async onConfirm() {
-      if (!reasonValid) {
-        setReasonChecked(true);
+      const [first] = unreasoned(members, reasons);
+      if (first) {
+        setReasonsChecked(true);
+        setFocusReason(first);
         return false;
       }
       const result = await services.recordDecisions({
         packId,
-        decisions: members.map((m) => ({ candidateId: m.candidateId, decision: choices[m.candidateId] })),
-        reason,
+        decisions: members.map((m) => ({
+          candidateId: m.candidateId,
+          decision: choices[m.candidateId],
+          reason: reasons[m.candidateId],
+        })),
       });
       if (!result.ok) {
         setError(result.error === 'decided' ? 'decided' : 'failed');

@@ -4,6 +4,7 @@ import type { AssessmentStore } from '../application/assessment.ts';
 import type { ExplanationStore } from '../application/explain.ts';
 import type { FirstPassStore } from '../application/firstPass.ts';
 import type { QuestionStore } from '../application/questions.ts';
+import { scoresOf } from '../domain/assess.ts';
 import { explanation, firstPass, interviewChange, interviewOutcome, result, suggestedQuestions } from './schema.ts';
 
 /**
@@ -42,6 +43,26 @@ export function assessmentStore(tx: Tx): AssessmentStore {
         .orderBy(result.candidateId, result.jobId, desc(result.assessedAt), desc(result.id));
       const jobs = new Map<string, string[]>();
       for (const r of latest) if (r.legacy) jobs.set(r.jobId, [...(jobs.get(r.jobId) ?? []), r.candidateId]);
+      return [...jobs].map(([jobId, candidateIds]) => ({ jobId, candidateIds }));
+    },
+    async rescorable(workspaceId) {
+      const latest = await tx
+        .selectDistinctOn([result.candidateId, result.jobId], {
+          candidateId: result.candidateId,
+          jobId: result.jobId,
+          backedScore: result.backedScore,
+          upperBound: result.upperBound,
+          competencies: result.competencies,
+        })
+        .from(result)
+        .where(eq(result.workspaceId, workspaceId))
+        .orderBy(result.candidateId, result.jobId, desc(result.assessedAt), desc(result.id));
+      const jobs = new Map<string, string[]>();
+      for (const r of latest) {
+        const now = scoresOf(r);
+        if (now.backedScore !== r.backedScore || now.upperBound !== r.upperBound)
+          jobs.set(r.jobId, [...(jobs.get(r.jobId) ?? []), r.candidateId]);
+      }
       return [...jobs].map(([jobId, candidateIds]) => ({ jobId, candidateIds }));
     },
     async byId(workspaceId, id) {

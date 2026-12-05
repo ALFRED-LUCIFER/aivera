@@ -77,7 +77,6 @@ export {
   scorecardDraftSchema,
   scorecardRatingsSchema,
   toInterviewNoteEvidence,
-  NOT_SHOWN_REASON,
   nothingAssessed,
   unexplained,
 } from '../domain/scorecard.ts';

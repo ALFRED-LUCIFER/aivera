@@ -10,8 +10,9 @@ import type { EffectLine, EffectState } from '../domain/scorecard.ts';
 // Deviations, each for the ticket, a rule, the data or another component:
 // - the numbers are the assessment's own preview (`previewScoreChange`, AIV-P1-117), not the artboard's illustrative
 //   ones. Strongly shown adds Medium evidence like Clearly shown, never Strong: one interviewer's word is not a second
-//   source (AGENTS.md 1.6, AIV-P1-117), so both read "Supporting to Medium" (55 to 67 in the e2e). Not shown on a
-//   claim reads "Supporting to Claim only" and the backed score stays: a claim already counts zero;
+//   source (AGENTS.md 1.6, AIV-P1-117), so both read "Supporting to Medium" (55 to 75 in the e2e). Not shown on a
+//   claim reads "Supporting to Claim only" and the backed score stays: a claim already counts zero; under "Evidence
+//   weakened" a line the artboard does not draw says what would lift it (AIV-P1-274);
 // - the heading follows what moved (strength, then proven level), not the rating: a rating that moves nothing, such as
 //   Clearly shown beside stronger checked work, reads "No change";
 // - every rated competency gets its heading and strength line (the artboard draws one), and the backed score line is
@@ -45,6 +46,10 @@ export function ScoreEffect({ state, first }: { state: EffectState; first: strin
                   ? t('scorecard.effect.stays', { name: line.name, strength: strength(line.to) })
                   : t('scorecard.effect.change', { name: line.name, from: strength(line.from), to: strength(line.to) })}
               </span>
+              {/* Only Not shown weakens evidence: say what would lift it (AIV-P1-274). */}
+              {line.direction === 'weakened' && (
+                <span className="text-meta text-text-2">{t('scorecard.effect.lift', { name: line.name })}</span>
+              )}
             </div>
           ))}
         <div className="flex flex-wrap items-center gap-2">

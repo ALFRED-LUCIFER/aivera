@@ -209,10 +209,12 @@ const ANSWER = {
     },
     {
       text: 'Cost and reliability has no evidence yet.',
-      citations: [{ sourceId: 'S1', quote: 'Cost and reliability, 25% of the weight' }],
+      citations: [{ sourceId: 'S1', quote: 'Cost and reliability, mandatory, 25% of the weight' }],
     },
   ],
   round1: null,
+  // The model says "advance"; the stored action is decided in code (AIV-P1-270): "hold", as Retrieval and evaluation and
+  // Cost and reliability are mandatory and short of the need. The focus names one of them, or the answer is refused.
   recommendation: {
     action: 'advance',
     focus: 'Cost and reliability',
@@ -479,8 +481,10 @@ test('AIV-P2-011 Scenarios: the role and its weights, a card citing its evidence
     '[1]Source: the assessment',
   ]);
   // AIV-P1-165: the recommendation is the recruiter's, marked "Prepared with Credalent".
+  // AIV-P1-270: work meets the need on 55% of the weight, but two mandatory competencies are short of it, so the card
+  // recommends holding and names the mandatory evidence to look into: what would lift it, never a rejection.
   await expect(sara.getByText('Your recommendation:')).toHaveText(
-    'Your recommendation: advance, and look into Cost and reliability next [1]',
+    'Your recommendation: hold, and look into Cost and reliability next [1]',
   );
   await expect(sara.getByText('Prepared with Credalent')).toBeVisible();
   // AIV-P1-165: the top summary, one line per person in the pack's order. Everyone here has 55 backed, so the line
@@ -648,8 +652,9 @@ test('AIV-P1-116 Scenario: Open the preview, by keyboard: each person, score and
     );
     await expect(card.locator('mark').filter({ hasText: 'authored 301 of 340 commits' })).toBeVisible();
     await expect(card.getByText('Source: rag-service')).toBeVisible();
+    // AIV-P1-270, "A hiring owner sees the same recommendation": hold, naming the mandatory evidence to look into.
     await expect(card.getByText(`${workspaceName} recommends:`)).toHaveText(
-      `${workspaceName} recommends: advance, and look into Cost and reliability next [1]`,
+      `${workspaceName} recommends: hold, and look into Cost and reliability next [1]`,
     );
     await expect(card.getByText('Prepared with Credalent')).toBeVisible();
   }

@@ -10,7 +10,7 @@ import {
 } from './scoreChange.ts';
 
 // Daniel Novak (synthetic): backed score 55, "Retrieval and evaluation" Supporting on a CV claim. The numbers follow
-// the formula, not the scorecard artboard's illustrative ones (owner decision, 20 Nov 2026).
+// the formula (capped at the level the job needs, owner decision of 5 Dec 2026), not the scorecard artboard's.
 const RUBRIC: RubricInput = {
   versionId: 'rubric-v2',
   competencies: [
@@ -61,10 +61,10 @@ describe('Scenario: Preview shows the strength and backed score before and after
   });
 
   it.each(['clearly_shown', 'strongly_shown'] as const)(
-    '%s: Supporting to Medium at the level the job needs, cited to the interview, 55 to 67',
+    '%s: Supporting to Medium at the level the job needs, cited to the interview, 55 to 75',
     (rating) => {
       const { before, after, changes } = preview('c-retrieval', rating);
-      expect([before.backedScore, after.backedScore]).toEqual([55, 67]);
+      expect([before.backedScore, after.backedScore]).toEqual([55, 75]);
       expect(changes.map((c) => [c.rating, c.from, c.to, c.noChange])).toEqual([
         [rating, { strength: 'supporting', provenLevel: 0 }, { strength: 'medium', provenLevel: 3 }, null],
       ]);
@@ -78,9 +78,9 @@ describe('Scenario: Preview shows the strength and backed score before and after
     expect(changes).toEqual([]);
   });
 
-  it('not_shown weakens submitted work that counted to Claim only: backed score 70 to 55, the claim range kept', () => {
+  it('not_shown weakens submitted work that counted to Claim only: backed score 80 to 55, the claim range kept', () => {
     const { before, after, changes } = preview('c-cost', 'not_shown', [...LINKS, DOC]);
-    expect([before.backedScore, after.backedScore, after.upperBound]).toEqual([70, 55, before.upperBound]);
+    expect([before.backedScore, after.backedScore, after.upperBound]).toEqual([80, 55, before.upperBound]);
     expect(changes.map((c) => [c.from, c.to, c.change.itemIds])).toEqual([
       [{ strength: 'medium', provenLevel: 3 }, { strength: 'claim', provenLevel: 0 }, ['i-doc']],
     ]);
@@ -89,7 +89,7 @@ describe('Scenario: Preview shows the strength and backed score before and after
   it('a gap the interview shows is backed at the level the job needs', () => {
     const { after, changes } = preview('c-cost', 'clearly_shown');
     expect(changes[0]?.to).toEqual({ strength: 'medium', provenLevel: 3 });
-    expect(after.backedScore).toBe(70);
+    expect(after.backedScore).toBe(80);
   });
 
   it('a rating that moves nothing now is still listed, with why, so it is stored', () => {

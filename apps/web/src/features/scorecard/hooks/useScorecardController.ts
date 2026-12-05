@@ -20,7 +20,7 @@ const AUTOSAVE_MS = 1500;
 /**
  * The scorecard form (AIV-P2-004): the draft the page read, kept in one object, saved by itself a moment after each
  * change and by "Save and close". "Submit scorecard" (AIV-P2-006) checks that at least one competency is rated or
- * marked as not tested (AIV-P1-165 §12: rate only what was tested), with a note for each rating but "Not shown", saves
+ * marked as not tested (AIV-P1-165 §12: rate only what was tested), with a note for each rating (AIV-P1-274), saves
  * the draft, then submits it with the preview the person saw: only the submit changes the assessment, and a failed one
  * leaves the saved draft as it was.
  */
@@ -35,6 +35,8 @@ export function useScorecardController(data: ScorecardData) {
   const [outcome, setOutcome] = useState<SubmitOutcome | 'submitting' | null>(null);
   // "3 of 7 competencies are not rated. Submit anyway?": the preview id to submit with once confirmed (AIV-P1-172).
   const [unratedAsk, setUnratedAsk] = useState<{ previewId: string | null } | null>(null);
+  // The first rated competency with no note when a submit was refused for it: its note takes the focus (AIV-P1-274).
+  const [focusNote, setFocusNote] = useState<string | null>(null);
   const latest = useRef(draft);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -67,6 +69,7 @@ export function useScorecardController(data: ScorecardData) {
   const change = (next: ScorecardDraft) => {
     latest.current = next;
     setDraft(next);
+    setFocusNote(null);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void save(), AUTOSAVE_MS);
   };
@@ -85,6 +88,7 @@ export function useScorecardController(data: ScorecardData) {
     blocked,
     /** Rated competencies with no note, once "Submit scorecard" was chosen. */
     noNote,
+    focusNote,
     /** How the last submit ended; `submitting` while it runs. */
     outcome,
     onRate: (competencyId: string, rating: Rating) => changeCompetency(competencyId, (c) => ({ ...c, rating })),
@@ -136,7 +140,12 @@ export function useScorecardController(data: ScorecardData) {
   async function submit(previewId: string | null, unratedConfirmed: boolean) {
     setChecked(true);
     setUnratedAsk(null);
-    if (nothingAssessed(latest.current) || unexplained(latest.current).length > 0) return setOutcome(null);
+    if (nothingAssessed(latest.current)) return setOutcome(null);
+    const [noteless] = unexplained(latest.current);
+    if (noteless) {
+      setFocusNote(noteless);
+      return setOutcome('incomplete');
+    }
     // SAFETY: a competency left unrated stays a gap; nothing is submitted until the person confirms that.
     if (!unratedConfirmed && unratedCount(latest.current) > 0) return setUnratedAsk({ previewId });
     setOutcome('submitting');

@@ -1,7 +1,7 @@
 // The facts behind a ranking explanation (AIV-P1-033), from a stored snapshot and the evidence it cites. Pure: every
 // number the recruiter reads is filled in here from the snapshot, never written by the model (AGENTS.md 1.6, 1.7).
 import type { EvidenceItemView } from '@credalent/evidence';
-import type { Assessment } from './assess.ts';
+import { sixtieths, type Assessment } from './assess.ts';
 
 /** The id of the facts source among the sources the model reads; evidence items use their own ids. */
 export const FACTS_ID = 'facts';
@@ -50,15 +50,15 @@ export const listText = (names: string[]) =>
 
 /**
  * What a ranking row's one-line reason cites (AIV-P1-165 §9), from the snapshot alone: the competency that adds most to
- * the backed score (weight times proven level) and the first item behind its proven level. With nothing proven, the
- * largest claim (weight times the levels still claimed) and its first item, marked `claim`: it counts zero and the row
+ * the backed score (`sixtieths` of its proven level) and the first item behind its proven level. With nothing proven, the
+ * largest claim (what the levels still claimed would add) and its first item, marked `claim`: it counts zero and the row
  * must call it a claim (AGENTS.md 1.6). Null when the snapshot cites nothing. Equal parts keep the rubric's order.
  */
 export type CitedLead = { competencyId: string; itemId: string; level: number; claim: boolean };
 export function citedLead({ competencies }: Pick<Assessment, 'competencies'>): CitedLead | null {
   const largest = (part: (c: Assessment['competencies'][number]) => number) =>
     competencies.filter((c) => part(c) > 0).toSorted((a, b) => part(b) - part(a))[0];
-  const proven = largest((c) => c.weightPercent * c.proven.level);
+  const proven = largest((c) => sixtieths(c, c.proven.level));
   if (proven?.proven.itemIds[0])
     return {
       competencyId: proven.competencyId,
@@ -66,7 +66,9 @@ export function citedLead({ competencies }: Pick<Assessment, 'competencies'>): C
       level: proven.proven.level,
       claim: false,
     };
-  const claimed = largest((c) => (c.claimItemIds.length > 0 ? c.weightPercent * (c.claimedLevel - c.proven.level) : 0));
+  const claimed = largest((c) =>
+    c.claimItemIds.length > 0 ? sixtieths(c, c.claimedLevel) - sixtieths(c, c.proven.level) : 0,
+  );
   const [itemId] = claimed?.claimItemIds ?? [];
   // SAFETY: an item that counts only toward the claimed level is never cited as backing (AGENTS.md 1.6).
   return claimed && itemId

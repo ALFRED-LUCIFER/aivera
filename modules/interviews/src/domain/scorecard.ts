@@ -75,19 +75,15 @@ export const nothingAssessed = (draft: ScorecardDraft) =>
 
 /**
  * Rated competencies with nothing written under "What you saw or heard", which block a submit: the note is the reason
- * logged with the change and the words its evidence cites (AGENTS.md 1.6, 3.6). "Not shown" needs none (AIV-P1-165
- * §12): there is nothing seen or heard to write down, and the rating is logged with `NOT_SHOWN_REASON`.
+ * logged with the change and the words its evidence cites (AGENTS.md 1.6, 3.6). "Not shown" needs one too (AIV-P1-274,
+ * owner decision of 5 Dec 2026, reversing AIV-P1-165 §12): it is the only rating that lowers evidence, so it says what
+ * was asked and what was missing.
  */
+// SAFETY: no rating is exempt: a change that lowers a candidate's evidence is never logged without the person's reason.
 export const unexplained = (draft: ScorecardDraft) =>
   assessedRatings(draft)
-    .filter((c) => !c.note && c.rating !== 'not_shown')
+    .filter((c) => !c.note)
     .map((c) => c.competencyId);
-
-/** The reason logged with a "Not shown" rating given without a note: every score change is audited with one (AGENTS.md 3.6). */
-export const NOT_SHOWN_REASON = 'Rated Not shown in the interview, with no note.';
-
-/** The reason the assessment logs with a rating: the interviewer's note, else that it was rated Not shown. */
-export const ratingReason = ({ note }: { note: string }) => note || NOT_SHOWN_REASON;
 
 /**
  * The draft for the competencies shown, each with the questions shown for it now (`['']` with none suggested: the

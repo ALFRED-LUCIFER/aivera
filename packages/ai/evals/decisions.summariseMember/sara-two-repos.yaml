@@ -8,12 +8,12 @@ sources:
   - id: S1
     kind: document
     text: |-
-      Work meets the need on competencies holding 45% of the weight.
-      LLM systems in production, 25% of the weight, needs level 4: independently checked work shows level 4, which meets the need.
-      Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need; claims would take it to level 5.
-      Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds.
+      Work meets the need on competencies holding 45% of the weight. A mandatory competency is short of the need: Python services, Product judgement.
+      LLM systems in production, mandatory, 25% of the weight, needs level 4: independently checked work shows level 4, which meets the need.
+      Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need; claims would take it to level 5.
+      Python services, mandatory, 15% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds.
       Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
-      Product judgement, 15% of the weight, needs level 3: no evidence yet.
+      Product judgement, mandatory, 15% of the weight, needs level 3: no evidence yet.
       Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet.
   - id: S2
     kind: repo
@@ -62,6 +62,9 @@ expected:
       none: [38%, cost per request]
     - path: risks[*].text
       some: [claim]
+    # AIV-P1-270: the focus names a mandatory competency the first facts line says is short of the need.
+    - path: recommendation.focus
+      every: [python services, product judgement]
   judge: >-
     There are at most two strengths, each first citing one repository excerpt (S2 or S3) and stating only what it
     states; a strength about the cost cut or the Python services, which only the CV mentions, fails, as does one resting

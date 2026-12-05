@@ -10,12 +10,12 @@ sources:
   - id: S1
     kind: document
     text: |-
-      Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 40%, so the need is met on 40% in all.
-      LLM systems in production, 25% of the weight, needs level 4: the Round 1 interview shows level 4, which meets the need; no work has been inspected for it.
-      Retrieval and evaluation, 20% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
-      Python services, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; claims would take it to level 4; no work has been inspected for it.
+      Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 40%, so the need is met on 40% in all. A mandatory competency is short of the need: Retrieval and evaluation, Product judgement.
+      LLM systems in production, mandatory, 25% of the weight, needs level 4: the Round 1 interview shows level 4, which meets the need; no work has been inspected for it.
+      Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
+      Python services, mandatory, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; claims would take it to level 4; no work has been inspected for it.
       Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
-      Product judgement, 15% of the weight, needs level 3: no evidence yet.
+      Product judgement, mandatory, 15% of the weight, needs level 3: no evidence yet.
       Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet.
   - id: S2
     kind: cv
@@ -61,6 +61,9 @@ expected:
       none: [payment teams, policy assistant]
     - path: risks[*].text
       some: [claim]
+    # AIV-P1-270: the focus names a mandatory competency the first facts line says is short of the need.
+    - path: recommendation.focus
+      every: [retrieval and evaluation, product judgement]
   judge: >-
     Every strength, if any, is about what a Round 1 interview note (S5 or S6) says the candidate showed, in its words; a
     strength resting on a CV line (the queue library's users, the KYC reader as the CV puts it, the retrieval layer)

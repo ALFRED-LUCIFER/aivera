@@ -13,6 +13,7 @@ import {
   toProposals,
   type SummaryFinding,
 } from './summary.ts';
+import { unexplained } from './scorecard.ts';
 
 // Feature: Meeting summary to proposed evidence changes (AIV-P1-115). Synthetic cast only.
 
@@ -154,6 +155,21 @@ describe('AIV-P2-097: filling the scorecard draft', () => {
     const long = fillNote('a'.repeat(5000));
     expect(long).toHaveLength(1000);
     expect(long.endsWith('…”')).toBe(true);
+  });
+
+  // AIV-P1-274: a summary only fills the draft (AIV-P2-097), so the submit's note rule covers a lowering finding too.
+  it('a filled Not shown starts with the quoted words as its note; cleared, the draft cannot be submitted', () => {
+    const competencyId = '0190d4a2-0000-7000-9000-000000000040';
+    const filled = fillDraft([competencyId], null, [
+      { competencyId, rating: 'not_shown', note: fillNote('could not say how recall was measured') },
+    ]);
+    expect(filled.competencies[0]).toMatchObject({
+      rating: 'not_shown',
+      note: '“could not say how recall was measured”',
+    });
+    expect(unexplained(filled)).toEqual([]);
+    const cleared = { ...filled, competencies: filled.competencies.map((c) => ({ ...c, note: ' ' })) };
+    expect(unexplained(cleared)).toEqual([competencyId]);
   });
 });
 

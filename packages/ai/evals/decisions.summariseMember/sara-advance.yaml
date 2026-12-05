@@ -1,6 +1,7 @@
 # Sara Al Qahtani (AIV-P2-011): the decision pack's first card. Inspected work meets the need on most of the weight, two
 # competencies rest on claims and one has no evidence, and the Round 1 notes say what she defended: cited strengths,
-# claims named as risks, a Round 1 finding from the notes, and "advance".
+# claims named as risks, a Round 1 finding from the notes, and "advance": every mandatory competency meets its need
+# (AIV-P1-270; product judgement is desirable in this case, and mandatory in sara-mandatory-gap-hold).
 # The recorded answer is the dev deployment's live answer (`pnpm ai:eval --task decisions.summariseMember --live`).
 id: sara-advance
 people: ['Sara Al Qahtani']
@@ -10,9 +11,9 @@ sources:
     kind: document
     text: |-
       Work meets the need on competencies holding 60% of the weight.
-      LLM systems in production, 25% of the weight, needs level 4: independently checked work shows level 4, which meets the need.
-      Retrieval and evaluation, 20% of the weight, needs level 4: independently checked work shows level 5, which meets the need.
-      Python services, 15% of the weight, needs level 3: submitted work shows level 4, which meets the need.
+      LLM systems in production, mandatory, 25% of the weight, needs level 4: independently checked work shows level 4, which meets the need.
+      Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: independently checked work shows level 5, which meets the need.
+      Python services, mandatory, 15% of the weight, needs level 3: submitted work shows level 4, which meets the need.
       Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
       Product judgement, 15% of the weight, needs level 3: no evidence yet.
       Arabic and bilingual NLP, 10% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds.

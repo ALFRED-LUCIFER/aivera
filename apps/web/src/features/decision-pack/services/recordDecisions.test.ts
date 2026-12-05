@@ -28,13 +28,13 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
+const HUDA_WHY = 'Mandatory product judgement evidence requested first.';
 const input = (reason = WHY) => ({
   packId: PACK,
   decisions: [
-    { candidateId: SARA, decision: 'advance' },
-    { candidateId: HUDA, decision: 'do_not_advance' },
+    { candidateId: SARA, decision: 'advance', reason },
+    { candidateId: HUDA, decision: 'hold', reason: HUDA_WHY },
   ],
-  reason,
 });
 
 beforeEach(() => {
@@ -43,7 +43,10 @@ beforeEach(() => {
 });
 
 describe('recordDecisions', () => {
-  it('records each decision with the one reason as its note', async () => {
+  // AIV-P1-272: each candidate's own reason is that candidate's note.
+  // SAFETY: mutation check: put the first decision's reason on every decision in the action -> this test failed (Huda's
+  // note read Sara's reason)
+  it("Scenario: Each decision is audited with its own reason: each reason, trimmed, is its decision's note", async () => {
     expect(await recordDecisions(input(`  ${WHY} `))).toEqual({ ok: true, decidedAt: NOW });
     expect(decisions.recordDecisions).toHaveBeenCalledWith(
       {},
@@ -51,10 +54,22 @@ describe('recordDecisions', () => {
         packId: PACK,
         decisions: [
           { candidateId: SARA, decision: 'advance', note: WHY },
-          { candidateId: HUDA, decision: 'do_not_advance', note: WHY },
+          { candidateId: HUDA, decision: 'hold', note: HUDA_WHY },
         ],
       },
     );
+  });
+
+  it('Scenario: The old one-reason request is refused, and so is a decision with no reason of its own', async () => {
+    const bare = input().decisions.map(({ candidateId, decision }) => ({ candidateId, decision }));
+    for (const old of [
+      { packId: PACK, decisions: bare, reason: WHY },
+      { packId: PACK, decisions: bare },
+      { ...input(), reason: WHY },
+      { packId: PACK, decisions: [input().decisions[0], { ...input().decisions[1], reason: 'x'.repeat(1001) }] },
+    ])
+      expect(await recordDecisions(old)).toEqual({ ok: false, error: 'invalid' });
+    expect(decisions.recordDecisions).not.toHaveBeenCalled();
   });
 
   it('Scenario: The server refuses anyone else: the module refuses anyone else, and the request gets the 403 page', async () => {
@@ -71,10 +86,9 @@ describe('recordDecisions', () => {
     expect(await recordDecisions(input())).toEqual({ ok: false, error: 'failed' });
     decisions.recordDecisions.mockClear();
     expect(await recordDecisions(input('  '))).toEqual({ ok: false, error: 'invalid' });
-    expect(await recordDecisions({ ...input(), decisions: [{ candidateId: SARA, decision: 'reject' }] })).toEqual({
-      ok: false,
-      error: 'invalid',
-    });
+    expect(
+      await recordDecisions({ ...input(), decisions: [{ candidateId: SARA, decision: 'reject', reason: WHY }] }),
+    ).toEqual({ ok: false, error: 'invalid' });
     expect(decisions.recordDecisions).not.toHaveBeenCalled();
   });
 });

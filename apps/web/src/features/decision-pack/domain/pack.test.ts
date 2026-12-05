@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { byBackedScore, byNeed, numberedSources, packQuestions, standing } from './pack.ts';
+import {
+  byBackedScore,
+  byNeed,
+  copyToEmptyReasons,
+  NOTE_MAX,
+  numberedSources,
+  packQuestions,
+  recordDecisionsSchema,
+  standing,
+  unreasoned,
+} from './pack.ts';
 
 // AIV-P1-116: "Backed by evidence" and "Still to test in the interview" in the hiring owner's preview.
 const row = (competencyId: string, proven: number, needed: number) => ({
@@ -105,5 +115,53 @@ describe('packQuestions', () => {
         { text: 'C?', sources: ['CV'] },
       ],
     });
+  });
+});
+
+// AIV-P1-272: each candidate's decision carries its own reason.
+describe('Give each candidate their own reason', () => {
+  const [PACK, SARA, HUDA] = [
+    '0190d4a2-0000-7000-8000-000000000002',
+    '0190d4a2-0000-7000-8000-000000000021',
+    '0190d4a2-0000-7000-8000-000000000022',
+  ];
+  const input = (reason: unknown) => ({
+    packId: PACK,
+    decisions: [
+      { candidateId: SARA, decision: 'advance', reason: 'Round 1 scorecard and evidence reviewed' },
+      { candidateId: HUDA, decision: 'hold', reason },
+    ],
+  });
+
+  it('the strict schema takes a trimmed reason per decision and refuses an empty, blank or over-long one', () => {
+    const parsed = recordDecisionsSchema.parse(input('  Evidence requested first '));
+    expect(parsed.decisions.map((d) => d.reason)).toEqual([
+      'Round 1 scorecard and evidence reviewed',
+      'Evidence requested first',
+    ]);
+    for (const reason of ['', '   ', 'x'.repeat(NOTE_MAX + 1), undefined])
+      expect(recordDecisionsSchema.safeParse(input(reason)).success).toBe(false);
+    expect(recordDecisionsSchema.safeParse(input('x'.repeat(NOTE_MAX))).success).toBe(true);
+  });
+
+  it('Scenario: The old one-reason request is refused', () => {
+    expect(
+      recordDecisionsSchema.safeParse({ ...input('Evidence requested first'), reason: 'One for all' }).success,
+    ).toBe(false);
+  });
+
+  it('Scenario: A starting reason is copied only into empty fields', () => {
+    const reasons = { [HUDA]: 'Mandatory product judgement evidence requested first', b: '   ' };
+    expect(copyToEmptyReasons(reasons, [SARA, HUDA, 'b'], 'Round 1 scorecard and evidence reviewed')).toEqual({
+      [SARA]: 'Round 1 scorecard and evidence reviewed',
+      [HUDA]: 'Mandatory product judgement evidence requested first',
+      b: 'Round 1 scorecard and evidence reviewed',
+    });
+  });
+
+  it('lists the members with no usable reason, in pack order', () => {
+    const members = [{ candidateId: SARA }, { candidateId: HUDA }];
+    expect(unreasoned(members, { [HUDA]: ' ' })).toEqual([SARA, HUDA]);
+    expect(unreasoned(members, { [SARA]: 'a', [HUDA]: 'b' })).toEqual([]);
   });
 });

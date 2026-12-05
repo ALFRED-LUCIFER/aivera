@@ -320,11 +320,13 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
       .toSorted((a, b) => competencyOf(a).localeCompare(competencyOf(b)));
     expect(linked.map((i) => [i.competencies, i.excerpt, i.strength, i.provenance, i.limit])).toEqual([
       [
+        // AIV-P1-273, "The model's 'strong' alone never makes Strong": one clear-authorship repository and no second
+        // source is stored Medium, still Candidate-submitted, and its limit says what would make it Strong.
         [{ jobId: JOB, competencyId: RETRIEVAL, level: 4 }],
         'authored 412 of 460 commits',
-        'strong',
+        'medium',
         'submitted',
-        'Shows the tooling, not how results changed product decisions.',
+        'Real work with clear authorship, not yet checked by a second source: Medium until an independent source confirms it.',
       ],
       [
         [{ jobId: JOB, competencyId: COST, level: 3 }],
@@ -1453,7 +1455,8 @@ describe('Feature: Read a test plan and a sample of spec files for testing compe
       // Scenario 1: each link cites its file by path.
       [
         [RETRIEVAL, PLAN, 'docs/test-plan.md', 'medium', 'submitted'],
-        [COST, SPEC, 'tests/hybrid/refund.spec.ts', 'strong', 'submitted'],
+        // A spec quote is real work on one source: Medium until a second source confirms it (AIV-P1-273).
+        [COST, SPEC, 'tests/hybrid/refund.spec.ts', 'medium', 'submitted'],
       ].toSorted(),
     );
     // The older read's plan was never sent, so the quote of it is not in the source and is dropped.
@@ -1481,14 +1484,18 @@ describe('Feature: A STRONG skill grade backs its competency with no model citat
     const listed = await as(ALEX, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, sara, JOB));
     const python = listed.filter((i) => i.competencies.some((c) => c.competencyId === PYTHON));
     expect(python.map((i) => [i.competencies, i.excerpt, i.strength, i.provenance])).toEqual([
+      // AIV-P1-273, "One repository alone is stored Medium": the STRONG grade is the same single source, so it is
+      // stored Medium at level 4 (Medium's cap) until an independent source corroborates it.
       [
-        [{ jobId: JOB, competencyId: PYTHON, level: 5 }],
+        [{ jobId: JOB, competencyId: PYTHON, level: 4 }],
         'Skill signal Python: STRONG (code_files)',
-        'strong',
+        'medium',
         'submitted',
       ],
     ]);
-    expect(python[0]?.limit).toContain('skill scan');
+    expect(python[0]?.limit).toBe(
+      'Real work with clear authorship, not yet checked by a second source: Medium until an independent source confirms it.',
+    );
     // Python is backed now, so it is no longer a gap.
     const mapping = await as(ALEX, w1, (ctx) => evidence.getEvidenceMapping(ctx, sara, JOB));
     expect(mapping?.gaps.map((g) => g.competencyId)).not.toContain(PYTHON);

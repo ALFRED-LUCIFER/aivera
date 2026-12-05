@@ -495,13 +495,15 @@ const repo = (handle: string, name: string) => `https://code.credalent.example/$
 /**
  * The Senior AI Engineer evidence of the three candidates the Candidate and Compare artboards show (Sara Al Qahtani,
  * Arjun Menon, Huda Al Mansoori), one item per competency the artboards cite, and of Rana Malik, the Calibrate
- * artboard's "#19, backed score 29". A competency an artboard marks as having nothing stated (Arjun's Arabic NLP)
+ * artboard's "#19". A competency an artboard marks as having nothing stated (Arjun's Arabic NLP)
  * has no item. Scores are never written here: assess() computes them from these levels (owner decision of 20 Nov
- * 2026, AIV-P1-073), so they can differ from the artboards' illustrative numbers. Huda's levels are set so assess()
- * gives the design's 61 up to 82 (owner decision of 29 Nov 2026, AIV-P1-109). Deviations from the Compare artboard,
- * for that reason: LLM systems in production 4 (artboard 3, a prototype), Python service engineering 5 (artboard 3),
- * and a CV claim on cost and reliability (artboard: no evidence), which stays unproven and counts zero. She ranks above
- * Arjun's computed 56.
+ * 2026, AIV-P1-073), so they differ from the artboards' illustrative numbers. Since the score is capped at the level
+ * the job needs (owner decision of 5 Dec 2026) these levels give Sara 75 up to 100, Arjun 70 up to 85, Huda 70 up to
+ * 100 and Rana 35 up to 54 (cast.test.ts). Huda's levels were set to give the design's 61 up to 82 under the earlier
+ * formula (29 Nov 2026, AIV-P1-109) and are kept. Deviations from the Compare artboard, for that reason: LLM systems
+ * in production 4 (artboard 3, a prototype), Python service engineering 5 (artboard 3), and a CV claim on cost and
+ * reliability (artboard: no evidence), which stays unproven and counts zero. She ties Arjun's computed 70 and ranks
+ * above him on the claim range.
  * Limits the artboards do not show are synthetic. Deviation (AIV-P1-094): the artboards show short labels; the excerpts
  * here are full synthetic sentences, so the demo reads as quoted evidence.
  */
@@ -623,7 +625,8 @@ export const EVIDENCE: CastEvidence[] = [
         excerpt:
           'The KYC document reader has run in production for 14 months and extracts fields from about 3,000 documents a week.',
         provenance: 'submitted',
-        strength: 'strong',
+        // Strong needs a second source (AIV-P1-273); a document is Medium at most in the mapping guards too.
+        strength: 'medium',
         limit: 'His own write-up, with no second source.',
       },
     ],

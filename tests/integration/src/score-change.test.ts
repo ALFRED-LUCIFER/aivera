@@ -252,7 +252,7 @@ describe('Scenario: Preview changes nothing', () => {
     expect(shown).toMatchObject({
       assessmentId: d.snapshot.id,
       label: 'interviewer_word',
-      backedScore: { from: 55, to: 67 },
+      backedScore: { from: 55, to: 75 },
       changes: [
         {
           competencyId: RETRIEVAL,
@@ -275,7 +275,7 @@ describe('Scenario: Apply with a reason', () => {
     const d = await daniel();
     const stored = await apply(d, (await preview(d)).previewId);
     expect(stored.id).not.toBe(d.snapshot.id);
-    expect([stored.backedScore, stored.assessedAt]).toEqual([67, NOW]);
+    expect([stored.backedScore, stored.assessedAt]).toEqual([75, NOW]);
     expect(stored.competencies.find((c) => c.competencyId === RETRIEVAL)?.proven).toEqual({
       level: 3,
       itemIds: [d.interviewId],
@@ -301,7 +301,7 @@ describe('Scenario: Apply with a reason', () => {
         competencyId: RETRIEVAL,
         strength: 'medium',
         provenLevel: 3,
-        backedScore: 67,
+        backedScore: 75,
         rating: 'clearly_shown',
         interviewId: d.interviewId,
       },
@@ -318,7 +318,7 @@ describe('Scenario: Apply with a reason', () => {
     ];
     const before = await written(d.candidateId);
     const stored = await apply(d, (await preview(d, { changes })).previewId, { changes });
-    expect(stored.backedScore).toBe(82);
+    expect(stored.backedScore).toBe(100);
     expect(await written(d.candidateId)).toEqual({
       results: (before.results ?? 0) + 1,
       changes: 2,
@@ -334,7 +334,7 @@ describe('Scenario: Apply with a reason', () => {
           competencyId: RETRIEVAL,
           strength: 'medium',
           provenLevel: 3,
-          backedScore: 82,
+          backedScore: 100,
           rating: 'clearly_shown',
           interviewId: d.interviewId,
         },
@@ -347,7 +347,7 @@ describe('Scenario: Apply with a reason', () => {
           competencyId: COST,
           strength: 'medium',
           provenLevel: 3,
-          backedScore: 82,
+          backedScore: 100,
           rating: 'strongly_shown',
           interviewId: d.interviewId,
         },
@@ -673,7 +673,7 @@ describe('Who may preview and apply', () => {
     const d = await daniel();
     const shown = await preview(d, { userId: LINA });
     const stored = await apply(d, shown.previewId, { userId: LINA });
-    expect(stored.backedScore).toBe(67);
+    expect(stored.backedScore).toBe(75);
     const entries = await audit.listFor(w1, { type: 'candidate', id: d.candidateId });
     expect(entries.at(-1)).toMatchObject({ action: 'score.changed', actor: { type: 'user', id: LINA } });
   });
@@ -715,7 +715,7 @@ describe('Scenario: Score history with reasons (AIV-P1-046)', () => {
         actorId: AYESHA,
         interviewId: d.interviewId,
         from: 55,
-        to: 82,
+        to: 100,
         changes: [
           { competencyId: RETRIEVAL, from: 'supporting', to: 'medium', note: 'Defended the design in detail' },
           { competencyId: COST, from: null, to: 'medium', note: 'Defended the design in detail' },
