@@ -5,7 +5,7 @@
 
 export type Theme = 'light' | 'dark';
 /** A CallToolResult as the host relays it; its structured content is parsed by the widget's domain, never trusted. */
-export type ToolResult = { structuredContent?: unknown; isError?: boolean };
+export type ToolResult = { structuredContent?: unknown; content?: unknown; isError?: boolean };
 
 export type HostHandlers = {
   /** The host delivers the result of the tool the widget is linked to (and later ones it re-renders). */

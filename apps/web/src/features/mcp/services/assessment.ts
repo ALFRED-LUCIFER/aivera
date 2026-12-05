@@ -1,6 +1,7 @@
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import type { ApplicationListItem } from '@credalent/intake';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
+import { CANDIDATE_URI } from '@/features/mcp-widgets/domain/candidate';
 import { RANKING_URI } from '@/features/mcp-widgets/domain/ranking';
 import { toCandidateRows } from '@/features/ranking/domain/ranking';
 import { getAssessment } from '@/server/assessment';
@@ -140,6 +141,8 @@ export const getCandidateEvidence = mcpTool(
     input: getCandidateEvidenceInput,
     output: getCandidateEvidenceOutput,
     annotations: { readOnlyHint: true, openWorldHint: false },
+    // The candidate card renders the result in ChatGPT and Claude (AIV-P1-239), as get_ranking's widget does.
+    meta: { ui: { resourceUri: CANDIDATE_URI } },
     // SAFETY: the job is the stored application's, never the input's alone: see "A candidate from another job" in
     // assessment.test.ts.
     // shortcut: reads the job's whole applicant list to find one, as the profile does; add a single-application read

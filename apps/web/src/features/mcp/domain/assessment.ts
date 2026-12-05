@@ -174,6 +174,8 @@ export const getCandidateEvidenceOutput = z.object({
   candidateId: z.uuid(),
   jobId: z.uuid(),
   name: z.string(),
+  // Why there is no score yet, or that there is one: the candidate card says which (AIV-P1-239).
+  state: z.enum(['assessed', 'reading', 'awaiting_rubric']),
   basis,
   score: scoreOutput.nullable(),
   competencies: z.array(
@@ -189,6 +191,16 @@ export const getCandidateEvidenceOutput = z.object({
         z.object({
           provenance: z.string(),
           strength: z.string(),
+          // The same two as keys, for the card's ProvenanceTag and StrengthMeter (AIV-P1-239).
+          provenanceKind: z.enum([
+            'corroborated',
+            'submitted',
+            'interviewer',
+            'claim',
+            'contradictory',
+            'awaiting-defence',
+          ]),
+          strengthKind: z.enum(['strong', 'medium', 'supporting', 'claim']),
           // Behind the backed level, or a claim that only widens the "up to" figure.
           counts: z.enum(['backed', 'claimed', 'nothing']),
           text: z.string(),
@@ -232,6 +244,7 @@ export function getCandidateEvidenceResult(
       candidateId,
       jobId,
       name: shownName,
+      state: assessed,
       basis: 'not_yet_available',
       score: null,
       competencies: [],
@@ -300,6 +313,8 @@ export function getCandidateEvidenceResult(
           return {
             provenance: t(`evidence.provenance.${provenance}`),
             strength: t(`rubric.strength.${strength}`),
+            provenanceKind: provenance,
+            strengthKind: strength,
             counts,
             text:
               item.provenance === 'claim'
@@ -324,6 +339,7 @@ export function getCandidateEvidenceResult(
     candidateId,
     jobId,
     name: shownName,
+    state: 'assessed',
     basis: 'observed',
     score,
     competencies,
