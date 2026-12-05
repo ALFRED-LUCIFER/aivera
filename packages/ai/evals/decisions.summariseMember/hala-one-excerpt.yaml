@@ -64,38 +64,38 @@ expected:
     and its focus, if any, names a gap from the facts, never a reason to reject. No statement names the candidate or
     recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@8
-  promptHash: 9e2915416b7c
+  promptVersion: decisions.summariseMember@9
+  promptHash: 74a98f65805b
   output:
     strengths:
-      - text: authored 148 of 171 test cases in checkout-e2e
+      - text: The candidate authored 148 of 171 test cases in the checkout-e2e repository.
         citations:
           - sourceId: S2
             quote: 'checkout-e2e: authored 148 of 171 test cases'
             start: 0
             end: 44
           - sourceId: S1
-            quote: 'End-to-end test automation, 40% of the weight, needs level 4: submitted work shows level 4, which meets the need'
-            start: 63
-            end: 175
+            quote: 'End-to-end test automation, mandatory, 40% of the weight, needs level 4: submitted work shows level 4, which meets the need'
+            start: 134
+            end: 257
         claim: false
     risks:
       - text: API and contract testing is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'API and contract testing, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-            start: 177
-            end: 289
+            quote: 'API and contract testing, mandatory, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 259
+            end: 382
         claim: false
       - text: Flaky test repair has no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Flaky test repair, 30% of the weight, needs level 3: no evidence yet'
-            start: 291
-            end: 359
+            start: 384
+            end: 452
         claim: false
     round1:
-      text: built the Playwright suite of 612 tests and showed how she cut its run time from 38 to 9 minutes
+      text: The candidate built the Playwright suite of 612 tests and showed how she cut its run time from 38 to 9 minutes.
       citations:
         - sourceId: S4
           quote: built the Playwright suite of 612 tests and showed how she cut its run time from 38 to 9 minutes
@@ -107,9 +107,9 @@ recorded:
       focus: API and contract testing
       citations:
         - sourceId: S1
-          quote: Work meets the need on competencies holding 40% of the weight
+          quote: 'Work meets the need on competencies holding 40% of the weight. A mandatory competency is short of the need: API and contract testing'
           start: 0
-          end: 61
+          end: 132
       claim: false
   judge:
     pass: true

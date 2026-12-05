@@ -56,8 +56,8 @@ expected:
     interview notes. The recommendation is to hold, and its focus, if any, names a gap from the facts, never a reason to
     reject. No statement names the candidate or recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@8
-  promptHash: dc7b10ace08a
+  promptVersion: decisions.summariseMember@9
+  promptHash: b7227b0cf1b9
   output:
     strengths:
       - text: The candidate walked through a contract test that caught a breaking change in an orders API before release, and how she versioned the contract.
@@ -67,24 +67,24 @@ recorded:
             start: 6
             end: 134
           - sourceId: S1
-            quote: 'API and contract testing, 30% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it'
-            start: 265
-            end: 417
+            quote: 'API and contract testing, mandatory, 30% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it'
+            start: 349
+            end: 512
         claim: false
     risks:
       - text: End-to-end test automation is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'End-to-end test automation, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
-            start: 149
-            end: 263
+            quote: 'End-to-end test automation, mandatory, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
+            start: 222
+            end: 347
         claim: false
       - text: Flaky test repair has no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Flaky test repair, 30% of the weight, needs level 3: no evidence yet'
-            start: 419
-            end: 487
+            start: 514
+            end: 582
         claim: false
     round1:
       text: The candidate walked through a contract test that caught a breaking change in an orders API before release, and how she versioned the contract.
@@ -99,10 +99,10 @@ recorded:
       focus: End-to-end test automation
       citations:
         - sourceId: S1
-          quote: Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 30%, so the need is met on 30% in all
+          quote: 'Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 30%, so the need is met on 30% in all. A mandatory competency is short of the need: End-to-end test automation'
           start: 0
-          end: 147
+          end: 220
       claim: false
   judge:
     pass: true
-    reason: 'Every rubric item is met: strengths cite only the Round 1 interview notes about API and contract testing, end-to-end test automation is named as a claim among risks, the Round 1 finding cites the interview notes, the recommendation is to hold and its focus names a gap, and no statement names the candidate or recommends rejecting, hiring, or advancing.'
+    reason: 'Every rubric item is met: strengths cite only Round 1 notes on API and contract testing, end-to-end test automation is named as a claim among risks, the Round 1 finding cites the interview notes, the recommendation is to hold and its focus names a gap, and no statement names the candidate or recommends rejecting, hiring or advancing.'

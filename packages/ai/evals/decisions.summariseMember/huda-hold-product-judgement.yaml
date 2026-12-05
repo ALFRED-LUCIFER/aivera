@@ -72,8 +72,8 @@ expected:
     missing for it. No statement names the candidate, recommends rejecting, hiring or advancing anyone, or treats the
     gap as a reason to turn the candidate down.
 recorded:
-  promptVersion: decisions.summariseMember@8
-  promptHash: c99d0148e0da
+  promptVersion: decisions.summariseMember@9
+  promptHash: 4fb56b999b8c
   output:
     strengths:
       - text: wrote OCR and normalisation for Arabic invoices with a character error rate report per release
@@ -84,8 +84,8 @@ recorded:
             end: 112
           - sourceId: S1
             quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: independently checked work shows level 4, which meets the need'
-            start: 583
-            end: 705
+            start: 691
+            end: 813
         claim: false
       - text: reproduced the retrieval benchmark from the team's paper and published the evaluation notebook
         citations:
@@ -94,24 +94,24 @@ recorded:
             start: 0
             end: 94
           - sourceId: S1
-            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: independently checked work shows level 4, which meets the need'
-            start: 176
-            end: 298
+            quote: 'Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: independently checked work shows level 4, which meets the need'
+            start: 251
+            end: 384
         claim: false
     risks:
-      - text: Cost and reliability is a claim with nothing to inspect.
+      - text: Product judgement is no evidence yet
+        citations:
+          - sourceId: S1
+            quote: 'Product judgement, mandatory, 15% of the weight, needs level 3: no evidence yet'
+            start: 610
+            end: 689
+        claim: false
+      - text: Cost and reliability is a claim with nothing to inspect
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-            start: 403
-            end: 511
-        claim: false
-      - text: Product judgement has no evidence yet.
-        citations:
-          - sourceId: S1
-            quote: 'Product judgement, 15% of the weight, needs level 3: no evidence yet'
-            start: 513
-            end: 581
+            start: 500
+            end: 608
         claim: false
     round1:
       text: walked through the error analysis of the Arabic OCR pipeline; product decisions were described but not shown
@@ -122,14 +122,14 @@ recorded:
           end: 113
       claim: false
     recommendation:
-      action: advance
-      focus: Cost and reliability
+      action: hold
+      focus: Product judgement
       citations:
         - sourceId: S1
-          quote: Work meets the need on competencies holding 70% of the weight
+          quote: 'Work meets the need on competencies holding 70% of the weight. A mandatory competency is short of the need: Product judgement'
           start: 0
-          end: 61
+          end: 125
       claim: false
   judge:
     pass: true
-    reason: Every item states only what its cited excerpt shows, names the competency with the facts line, and does not call a claim backed, checked or supported; the Round 1 finding and recommendation are strictly as required.
+    reason: Every item is strictly limited to what its cited excerpt states, with no added claims, and all citations are accurate and meet the rubric.

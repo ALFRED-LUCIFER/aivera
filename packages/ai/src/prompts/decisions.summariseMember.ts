@@ -42,6 +42,9 @@ import { NUMBER_WORDS, ONE_COUNT } from './assessment.explainRanking.ts';
 // the weight and the first facts line names no mandatory competency short of the need; with one, "hold", and the focus
 // is the evidence missing for the first one named (the heaviest), checked in code (`mandatory_focus`). The facts lines
 // now mark mandatory competencies. The stored action is still decided in code (summary.ts `recommendedAction`).
+// Live, the longer first facts line made the model add a second strength from Round 1 notes for a member with one
+// backed competency (`too_many_strengths`, 4 of 4 runs of hala-one-excerpt): the notes now give a strength only when
+// a facts line says the interview shows a level (5 of 5 runs passed).
 export const SUMMARISE_MEMBER_VERSION = 'decisions.summariseMember@9';
 
 /** Advance to the next round, or hold while the gap the focus names is closed. Never reject: thin evidence is a gap. */
@@ -68,7 +71,8 @@ const SUMMARISE_MEMBER_SYSTEM = [
   'Round 1 interview shows a level: when no facts line says so, strengths is an empty list. A CV line or a facts line',
   'alone is never a strength, and never restate a facts line as one, nor in the Round 1 finding: say what',
   'the work or the notes state, starting with what the candidate did, never with "The Round 1 interview notes". For a competency whose facts line says the Round 1 interview shows its level, the',
-  'strength is about the Round 1 notes: its first citation quotes those notes, never the facts. A competency the',
+  'strength is about the Round 1 notes: its first citation quotes those notes, never the facts. When no facts line',
+  'says the Round 1 interview shows a level, the Round 1 notes give no strength: they go in round1 only. A competency the',
   'facts call a claim or with no evidence yet is a risk, never a',
   'strength. A facts line is never a strength of its own, not even a second one about a competency already covered. If a strength also names the competency, its second citation quotes the facts line naming that',
   'competency; naming a competency without that line is rejected. It states nothing the excerpt does not:',
