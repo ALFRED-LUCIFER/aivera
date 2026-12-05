@@ -1,5 +1,7 @@
 # A Head of Quality's checklist of fifteen needs (synthetic), more than the cap of 12: related ones are merged and none
-# is dropped or moved to the suggestions. Live, @4 kept 8, dropped two or three and suggested the rest as "missing".
+# is dropped or moved to the suggestions. Live, @4 kept 8, dropped two or three and suggested the rest as "missing". The
+# recorded @10 answer suggests needs 12 and 13 (the suggestion judge fails both as stated, AIV-P1-151); live, @10 drops
+# two of needs 11 to 13 instead, in every run of 6 Dec 2026.
 id: checklist-fifteen-needs
 input:
   jobType: qa_test_automation

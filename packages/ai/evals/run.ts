@@ -399,8 +399,8 @@ export const suggestionPrompt = {
     'description does not mention it. statedInDescription: does a sentence of the description already ask the person ' +
     'hired to do this work or have this skill, as a duty, a requirement or a nice to have, under this name or another? ' +
     'Saying who the users, customers or market are, or what the product is, does not ask for the work it implies: ' +
-    '"our customers shop in Arabic" does not ask for right-to-left design (false); "you will mentor two junior ' +
-    'testers" asks for mentoring (true). closestListed: the listed competency nearest to it. sameWorkAsClosest: is it ' +
+    '"our travellers book in Portuguese" does not ask for writing in Portuguese (false); "you will train each new ' +
+    'cabin crew intake" asks for training (true). closestListed: the listed competency nearest to it. sameWorkAsClosest: is it ' +
     'that listed competency again under another name, a part of it or the tools for it, so the evidence for the ' +
     'listed one would show it too? A listed "Payroll processing" and a suggested "Payroll software expertise" are ' +
     'the same work (true). A distinct skill the same work also needs is not (false): "Building REST APIs" and "API ' +
@@ -463,7 +463,8 @@ export function liveSuggestionJudge(ai: Pick<AiClient, 'generateStructured'>): S
       verdicts.map((v) => [v.name, faultOf(v)]),
     );
     // AIV-P2-088: citing nothing is decided here (the judge may skip it); a graver judge fault stays, as does a cited
-    // name's. AIV-P1-151: "unrelated" is not graver: with nothing cited, the judge found nothing implying it, live 2 of 3.
+    // name's. AIV-P1-151: for an uncited suggestion the judge's "unrelated" only echoes the missing citation, so code
+    // says citation (the judge said unrelated in 2 of 3 live runs).
     const items = valuesAt(output, 'suggestions[*]');
     const cited = new Set(items.flatMap((s) => (valuesAt(s, 'citations[*]').length ? valuesAt(s, 'name') : [])));
     for (const name of items.flatMap((s) => valuesAt(s, 'name')))
