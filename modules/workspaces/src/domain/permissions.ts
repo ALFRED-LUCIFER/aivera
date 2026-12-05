@@ -22,6 +22,9 @@ export const PERMISSIONS = {
   'job.change_owner': { scope: 'job', roles: ['admin'] },
   // Inviting, revoking invitations and removing members (AIV-P1-003).
   'member.invite': { scope: 'workspace', roles: ['admin'] },
+  // Inviting one job's hiring owner from Add a job and the job header, granted that job only (AIV-P1-280); the caller
+  // checks the job is the workspace's.
+  'job.invite_owner': { scope: 'workspace', roles: ['admin', 'recruiter'] },
   // Recruiters approve their jobs' rubrics; the hiring owner only what was sent to them (ADR-014, AIV-P1-083).
   'rubric.approve': { scope: 'job', roles: ['admin', 'recruiter', 'hiring_owner'] },
   // Moving a job between its five stages (AIV-P1-067); the jobs module refuses leaving "defining rubric" unapproved.

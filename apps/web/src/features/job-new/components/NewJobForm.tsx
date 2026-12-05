@@ -38,7 +38,8 @@ type NewJobLabels = {
   hiringOwner: string;
   notChosen: string;
   noHiringOwner: string;
-  inviteHiringOwner: string;
+  /** "You can invite one once the job is saved.": Job saved offers "Invite a hiring owner" (AIV-P1-280). */
+  inviteAfterSave: string;
   /** "Edit job details": opens the job fields again once they have collapsed to their summary. */
   editDetails: string;
   submit: string;
@@ -97,8 +98,6 @@ type NewJobFormProps = {
   hiringOwners: readonly Option[];
   /** An agency's clients; null for an in-house team, which names a team instead. */
   clients: readonly Option[] | null;
-  /** Members, for "Invite a hiring owner"; null where sending is off, since inviting is an email (AIV-P1-165). */
-  membersHref: string | null;
   labels: NewJobLabels;
 };
 
@@ -280,15 +279,7 @@ export function NewJobForm(props: NewJobFormProps) {
                 {optional}
               </p>
               <p className="text-body text-text-2">
-                {labels.noHiringOwner}
-                {props.membersHref && (
-                  <>
-                    {' '}
-                    <a href={props.membersHref} className="font-semibold text-text underline underline-offset-2">
-                      {labels.inviteHiringOwner}
-                    </a>
-                  </>
-                )}
+                {labels.noHiringOwner} {labels.inviteAfterSave}
               </p>
             </div>
           )}

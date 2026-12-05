@@ -3,6 +3,7 @@ import {
   assertAccessFitsRole,
   invitationExpiry,
   invitationState,
+  invitesOwnerOf,
   type Invitation,
   type InvitationState,
 } from '../domain/invitation.ts';
@@ -15,7 +16,9 @@ import type { WorkspaceStore } from './workspaces.ts';
 
 /** Job ids are opaque jobs-module ids; the caller checks them against the jobs the workspace has. */
 export type JobAccess = { jobIds: string[]; clientIds: string[] };
-export type InviteMemberInput = JobAccess & { email: string; role: Role; title: string | null };
+export type InviteMemberInput = JobAccess & { email: string; role: Role; title: string | null; name?: string | null };
+/** "Invite a hiring owner" for one job (AIV-P1-280); `reason` is the inviter's, kept as the audit note. */
+export type InviteHiringOwnerInput = { jobId: string; email: string; name: string; reason: string };
 
 /** What the accept page shows about a link: the invitation, its workspace's name and whether it is still open. */
 export type InvitationView = { invitation: Invitation; workspaceName: string; state: InvitationState };
@@ -53,6 +56,50 @@ const unique = (ids: string[]) => [...new Set(ids)];
 export function invitationsUseCases<Tx>(ports: InvitationPorts<Tx>) {
   const { storeFor, inWorkspace, newId, now, authorize } = ports;
 
+  /** Stores an invitation the caller has authorised, runs `alongside` (its email), then audits it last. */
+  async function invite(
+    ctx: WorkspaceContext<Tx>,
+    input: InviteMemberInput,
+    alongside?: (invitation: Invitation, token: string) => Promise<void>,
+    owner?: { jobId: string; note: string },
+  ): Promise<{ invitation: Invitation; token: string }> {
+    const access = { jobIds: unique(input.jobIds), clientIds: unique(input.clientIds) };
+    assertAccessFitsRole(input.role, access);
+    const store = storeFor(ctx.tx);
+    for (const clientId of access.clientIds) {
+      const client = await store.findClient(ctx.workspaceId, clientId);
+      if (!client || client.archivedAt) throw new WorkspaceError('client_not_found');
+    }
+    const token = newToken(ctx.workspaceId);
+    const invitation = await store.insertInvitation(ctx.workspaceId, {
+      id: newId(),
+      email: input.email.trim().toLowerCase(),
+      name: input.name?.trim() || null,
+      role: input.role,
+      title: input.title?.trim() || null,
+      ...access,
+      channel: alongside ? 'email' : 'link',
+      invitedBy: ctx.userId,
+      expiresAt: invitationExpiry(now(), withDefaults(await store.readSettings(ctx.workspaceId)).invitationDays),
+      tokenHash: hashToken(token),
+    });
+    // The invitation email, queued in this transaction: no invitation without its email, nor an email without it.
+    await alongside?.(invitation, token);
+    await store.audit(ctx.workspaceId, ctx.userId, {
+      action: 'member.invited',
+      subject: { type: 'invitation', id: invitation.id },
+      ...(owner && { note: owner.note }),
+      after: {
+        role: invitation.role,
+        channel: invitation.channel,
+        jobs: access.jobIds.length,
+        clients: access.clientIds.length,
+        ...(owner && { jobId: owner.jobId }),
+      },
+    });
+    return { invitation, token };
+  }
+
   return {
     /**
      * Admins. Stores the invitation with the hash of a new token, valid for the workspace's `invitationDays` (default 7), and runs `alongside` with the token
@@ -65,38 +112,30 @@ export function invitationsUseCases<Tx>(ports: InvitationPorts<Tx>) {
       alongside?: (invitation: Invitation, token: string) => Promise<void>,
     ): Promise<{ invitation: Invitation; token: string }> {
       await authorize(ctx, 'member.invite');
-      const access = { jobIds: unique(input.jobIds), clientIds: unique(input.clientIds) };
-      assertAccessFitsRole(input.role, access);
-      const store = storeFor(ctx.tx);
-      for (const clientId of access.clientIds) {
-        const client = await store.findClient(ctx.workspaceId, clientId);
-        if (!client || client.archivedAt) throw new WorkspaceError('client_not_found');
-      }
-      const token = newToken(ctx.workspaceId);
-      const invitation = await store.insertInvitation(ctx.workspaceId, {
-        id: newId(),
-        email: input.email.trim().toLowerCase(),
-        role: input.role,
-        title: input.title?.trim() || null,
-        ...access,
-        channel: alongside ? 'email' : 'link',
-        invitedBy: ctx.userId,
-        expiresAt: invitationExpiry(now(), withDefaults(await store.readSettings(ctx.workspaceId)).invitationDays),
-        tokenHash: hashToken(token),
-      });
-      // The invitation email, queued in this transaction: no invitation without its email, nor an email without it.
-      await alongside?.(invitation, token);
-      await store.audit(ctx.workspaceId, ctx.userId, {
-        action: 'member.invited',
-        subject: { type: 'invitation', id: invitation.id },
-        after: {
-          role: invitation.role,
-          channel: invitation.channel,
-          jobs: access.jobIds.length,
-          clients: access.clientIds.length,
-        },
-      });
-      return { invitation, token };
+      return invite(ctx, input, alongside);
+    },
+
+    /**
+     * Admins and recruiters (AIV-P1-280): `inviteMember` for one job's hiring owner, granted that job only. The caller
+     * checks the job is the workspace's. Audited with the job id and the inviter's reason as the note.
+     */
+    async inviteHiringOwner(
+      ctx: WorkspaceContext<Tx>,
+      { jobId, email, name, reason }: InviteHiringOwnerInput,
+      alongside?: (invitation: Invitation, token: string) => Promise<void>,
+    ): Promise<{ invitation: Invitation; token: string }> {
+      await authorize(ctx, 'job.invite_owner');
+      const input = { email, name, role: 'hiring_owner' as const, title: null, jobIds: [jobId], clientIds: [] };
+      return invite(ctx, input, alongside, { jobId, note: reason });
+    },
+
+    /**
+     * Admins and recruiters (AIV-P1-280): the open invitations for this job's hiring owner (`invitesOwnerOf`), newest
+     * first, expired ones included, for the job header.
+     */
+    async listJobInvitations(ctx: WorkspaceContext<Tx>, jobId: string): Promise<Invitation[]> {
+      await authorize(ctx, 'job_access.view');
+      return (await storeFor(ctx.tx).listInvitations(ctx.workspaceId)).filter((i) => invitesOwnerOf(i, jobId));
     },
 
     /**
@@ -104,14 +143,22 @@ export function invitationsUseCases<Tx>(ports: InvitationPorts<Tx>) {
      * guarded update, so the old link opens nothing, the expiry restarts under `invitationDays` and the channel becomes
      * `link` (an emailed invitation's link is now the admin's to send). Audited last; the
      * new token is returned once. Throws `invitation_invalid` for an unknown, accepted or revoked invitation, or one of
-     * another workspace.
+     * another workspace. With `jobId`, "Copy the link again" in the job header (AIV-P1-280): admins and recruiters, for
+     * that job's hiring-owner invitation only (`invitesOwnerOf`).
      */
     async reissueInvitationLink(
       ctx: WorkspaceContext<Tx>,
       invitationId: string,
+      jobId?: string,
     ): Promise<{ invitation: Invitation; token: string }> {
-      await authorize(ctx, 'member.invite');
       const store = storeFor(ctx.tx);
+      if (jobId === undefined) await authorize(ctx, 'member.invite');
+      else {
+        await authorize(ctx, 'job.invite_owner');
+        const open = await store.listInvitations(ctx.workspaceId);
+        if (!open.some((i) => i.id === invitationId && invitesOwnerOf(i, jobId)))
+          throw new WorkspaceError('invitation_invalid');
+      }
       const token = newToken(ctx.workspaceId);
       const expiresAt = invitationExpiry(now(), withDefaults(await store.readSettings(ctx.workspaceId)).invitationDays);
       const invitation = await store.replaceInvitationToken(ctx.workspaceId, invitationId, hashToken(token), expiresAt);

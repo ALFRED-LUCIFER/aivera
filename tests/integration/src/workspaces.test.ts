@@ -90,9 +90,9 @@ const applied = async () =>
 
 describe('Scenario: Migrations are forward-only and per schema', () => {
   it('the workspaces schema has its own migrations table and a second pnpm db:migrate applies nothing', async () => {
-    expect(await applied()).toBe(22);
+    expect(await applied()).toBe(23);
     dbMigrate();
-    expect(await applied()).toBe(22);
+    expect(await applied()).toBe(23);
   });
 
   it('the tables are owned by aivera_migrator; the workspace-owned ones have row-level security enabled and forced', async () => {
@@ -1616,6 +1616,119 @@ describe('AIV-P1-003: invitations to the workspace and to its jobs', () => {
           tx.execute(sql`update workspaces.invitation set channel = 'sms' where workspace_id = ${gulf}`),
         ),
       ).rejects.toThrow(expect.objectContaining({ code: '23514', constraint: 'invitation_channel_check' }));
+    });
+  });
+});
+
+describe('AIV-P1-280: invite a hiring owner from the job, granted that job only', () => {
+  const ADMIN = user(1281);
+  const AYESHA = user(1282); // recruiter
+  const RAMI = user(1283); // interviewer granted QA
+  const HUDA = user(1284);
+  const [QA, OTHER] = [job(1281), job(1282)] as [string, string];
+  const huda = { jobId: QA, email: 'huda@example.com', name: 'Huda Client', reason: 'She signs off the QA hire' };
+  let recruitSuper: string;
+  const listed = () => as(ADMIN, recruitSuper, (ctx) => workspaces.listInvitations(ctx));
+  const openJob = (userId: string, jobId: string) =>
+    as(userId, recruitSuper, (ctx) => workspaces.authorize(ctx, 'job.view', { jobId })).then(
+      () => 'allowed',
+      (error: unknown) => (error instanceof ForbiddenError ? '403' : `threw ${String(error)}`),
+    );
+
+  beforeAll(async () => {
+    recruitSuper = (await newWorkspace('RECRUIT-SUPER', ADMIN)).id;
+    await addMember(recruitSuper, AYESHA, 'recruiter');
+    await addMember(recruitSuper, RAMI, 'interviewer');
+    await as(ADMIN, recruitSuper, (ctx) => workspaces.grantJobAccess(ctx, { userId: RAMI, jobId: QA }));
+  });
+
+  it('Scenario: Invite from the job: a hiring-owner invitation granting this job only, audited with the reason', async () => {
+    const { invitation } = await as(AYESHA, recruitSuper, (ctx) => workspaces.inviteHiringOwner(ctx, huda));
+    expect(invitation).toMatchObject({
+      name: 'Huda Client',
+      email: 'huda@example.com',
+      role: 'hiring_owner',
+      jobIds: [QA],
+      clientIds: [],
+      channel: 'link',
+    });
+    expect(await as(AYESHA, recruitSuper, (ctx) => workspaces.listJobInvitations(ctx, QA))).toEqual([invitation]);
+    expect(await as(AYESHA, recruitSuper, (ctx) => workspaces.listJobInvitations(ctx, OTHER))).toEqual([]);
+    const [entry] = await audit.listFor(recruitSuper, { type: 'invitation', id: invitation.id });
+    expect(entry).toMatchObject({
+      action: 'member.invited',
+      actor: { type: 'user', id: AYESHA },
+      note: 'She signs off the QA hire',
+      after: { role: 'hiring_owner', jobId: QA, jobs: 1, clients: 0 },
+    });
+    expect(entry?.occurredAt).toBeInstanceOf(Date);
+    expect(JSON.stringify(entry)).not.toMatch(/huda|Huda Client/i);
+    await as(ADMIN, recruitSuper, (ctx) => workspaces.revokeInvitation(ctx, invitation.id));
+  });
+
+  // SAFETY: mutation check: removed authorize from inviteHiringOwner -> this test failed (the invitation was created)
+  // SAFETY: mutation check: added interviewer to job.invite_owner -> this test failed (Rami's invitation was created)
+  it('Scenario: Only a recruiter or admin can invite: an interviewer granted this job is refused and nothing is created', async () => {
+    const count = (await listed()).length;
+    await expect(as(RAMI, recruitSuper, (ctx) => workspaces.inviteHiringOwner(ctx, huda))).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(await listed()).toHaveLength(count);
+  });
+
+  // SAFETY: mutation check: made inviteHiringOwner invite a recruiter with no jobs -> this test failed (Huda joined as a recruiter, who opens every job)
+  it('Scenario: The new hiring owner reaches only this job', async () => {
+    const { token } = await as(AYESHA, recruitSuper, (ctx) => workspaces.inviteHiringOwner(ctx, huda));
+    await workspaces.acceptInvitation({ userId: HUDA, email: 'huda@example.com' }, token);
+    expect(await workspaces.getMembership(HUDA, recruitSuper)).toMatchObject({ role: 'hiring_owner' });
+    expect(await openJob(HUDA, QA)).toBe('allowed');
+    expect(await openJob(HUDA, OTHER)).toBe('403');
+    expect(await as(AYESHA, recruitSuper, (ctx) => workspaces.listJobInvitations(ctx, QA))).toEqual([]);
+  });
+
+  describe('Copy the link again', () => {
+    // SAFETY: mutation check: skipped the invitesOwnerOf check in reissueInvitationLink -> this test failed (the admin's invitation got a new link)
+    it("a recruiter makes a new link for this job's invitation only; the old one stops working", async () => {
+      const mine = await as(AYESHA, recruitSuper, (ctx) =>
+        workspaces.inviteHiringOwner(ctx, { ...huda, email: 'huda.second@example.com' }),
+      );
+      const fresh = await as(AYESHA, recruitSuper, (ctx) =>
+        workspaces.reissueInvitationLink(ctx, mine.invitation.id, QA),
+      );
+      expect(await workspaces.findInvitation(mine.token)).toBeNull();
+      expect((await workspaces.findInvitation(fresh.token))?.state).toBe('open');
+      // The invitation is for QA, not OTHER; and a wider invitation stays the admin's.
+      await expect(
+        as(AYESHA, recruitSuper, (ctx) => workspaces.reissueInvitationLink(ctx, mine.invitation.id, OTHER)),
+      ).rejects.toThrow(new WorkspaceError('invitation_invalid'));
+      const wide = await as(ADMIN, recruitSuper, (ctx) =>
+        workspaces.inviteMember(ctx, {
+          email: 'faisal@example.com',
+          role: 'hiring_owner',
+          title: null,
+          jobIds: [QA, OTHER],
+          clientIds: [],
+        }),
+      );
+      await expect(
+        as(AYESHA, recruitSuper, (ctx) => workspaces.reissueInvitationLink(ctx, wide.invitation.id, QA)),
+      ).rejects.toThrow(new WorkspaceError('invitation_invalid'));
+      expect((await workspaces.findInvitation(wide.token))?.state).toBe('open');
+      await expect(
+        as(AYESHA, recruitSuper, (ctx) => workspaces.reissueInvitationLink(ctx, wide.invitation.id)),
+      ).rejects.toThrow(ForbiddenError);
+    });
+
+    it('an interviewer cannot', async () => {
+      const { invitation } = await as(AYESHA, recruitSuper, (ctx) =>
+        workspaces.inviteHiringOwner(ctx, { ...huda, email: 'huda.third@example.com' }),
+      );
+      await expect(
+        as(RAMI, recruitSuper, (ctx) => workspaces.reissueInvitationLink(ctx, invitation.id, QA)),
+      ).rejects.toThrow(ForbiddenError);
+      await expect(as(RAMI, recruitSuper, (ctx) => workspaces.listJobInvitations(ctx, QA))).rejects.toThrow(
+        ForbiddenError,
+      );
     });
   });
 });

@@ -27,6 +27,8 @@ export default async function JobLayout({ children, params }: LayoutProps<'/app/
             loaded.submitted,
           )}
           canImport={loaded.canImport}
+          invitedOwner={loaded.invitedOwner}
+          outbound={loaded.outbound}
         />
       </div>
       {children}

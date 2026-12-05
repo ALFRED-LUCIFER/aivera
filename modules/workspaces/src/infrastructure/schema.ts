@@ -173,6 +173,8 @@ export const invitation = workspaces
         .notNull()
         .references(() => workspace.id),
       email: text().notNull(),
+      // The invitee's name as typed (AIV-P1-280); rows from before the column have none.
+      name: text(),
       role: text({ enum: ROLES }).notNull(),
       title: text(),
       jobIds: uuid('job_ids')

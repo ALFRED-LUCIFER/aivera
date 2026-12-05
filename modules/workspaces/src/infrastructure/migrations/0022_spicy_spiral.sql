@@ -1,0 +1,1 @@
+ALTER TABLE "workspaces"."invitation" ADD COLUMN "name" text;
