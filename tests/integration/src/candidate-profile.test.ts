@@ -611,26 +611,27 @@ describe('MCP get_candidate_evidence: the job is the stored application', () => 
     await expect(evidenceJob(OMAR, gulf, sara, gulfJob)).rejects.toThrow(ForbiddenError);
   });
 
-  it('an interviewer is refused', async () => {
+  it('an interviewer granted no job is refused', async () => {
     await expect(evidenceJob(LINA, demo, sara, sae)).rejects.toThrow(ForbiddenError);
   });
 });
 
-describe('MCP get_ranking: paging covers every assessed candidate once', () => {
-  it('pages of one, by position over the ranking joined to the applications, list Sara and Daniel once each', async () => {
-    const seen = await as(RANA, demo, async (ctx) => {
-      const ranking = await assessment.listRanking(ctx, sae);
-      if (ranking.status !== 'ranked') throw new Error('Senior AI Engineer is not ranked.');
-      const applied = new Set((await intake.listApplicationsForJob(ctx, sae)).map((a) => a.personId));
-      // As `toCandidateRows`: a ranked row with no application on the job is left out.
-      const scored = ranking.rows.filter((r) => applied.has(r.candidateId));
-      const pages: string[] = [];
-      for (let start = 0; start < scored.length; start += 1)
-        pages.push(...scored.slice(start, start + 1).map((r) => r.candidateId));
-      return pages;
-    });
-    expect(seen).toEqual([sara, daniel]);
-    // Youssef applied and is not assessed yet: he is not in the ranking, and nobody is listed twice.
-    expect(new Set(seen).size).toBe(seen.length);
+// get_ranking pages by position over this list (its cursor is unit-tested in features/mcp/services/assessment.test.ts):
+// what that relies on here is that every assessed applicant is in it once, and that two reads give the same order.
+/** The ranking joined to the applications, as `toCandidateRows` keeps its scored rows. */
+const scored = () =>
+  as(RANA, demo, async (ctx) => {
+    const ranking = await assessment.listRanking(ctx, sae);
+    if (ranking.status !== 'ranked') throw new Error('Senior AI Engineer is not ranked.');
+    const applied = new Set((await intake.listApplicationsForJob(ctx, sae)).map((a) => a.personId));
+    return ranking.rows.filter((r) => applied.has(r.candidateId)).map((r) => r.candidateId);
+  });
+
+describe('MCP get_ranking: the list it pages through', () => {
+  it('lists every assessed applicant once, in the same order on every read; one not assessed is not in it', async () => {
+    const first = await scored();
+    // Youssef applied and is not assessed yet.
+    expect(first).toEqual([sara, daniel]);
+    expect(await scored()).toEqual(first);
   });
 });

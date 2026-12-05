@@ -8,7 +8,8 @@ import { getCandidateEvidence, getRanking } from './assessment.ts';
 
 // AIV-P1-233 and AIV-P1-234: get_ranking and get_candidate_evidence through the real `mcpTool` guard, with the module
 // contracts stood in. The guard's own audit-last rule is apps/web/src/server/mcp.test.ts; the module chain on
-// PostgreSQL (job scoping, row-level security) is tests/integration/src/mcp-read-tools.test.ts. Synthetic cast only
+// PostgreSQL is tests/integration/src/mcp-read-tools.test.ts (job scoping, the policy, the audit entry) and
+// candidate-profile.test.ts (the stored application, the ranking list it pages through). Synthetic cast only
 // (personas.md), emails @example.com.
 const AYESHA = '0190d4a2-0000-7000-8000-00000000b233';
 const MERIDIAN = '0190d4a2-0000-7000-8000-00000000c233';
@@ -260,6 +261,13 @@ describe('get_ranking', () => {
     const result = await getRanking.call(caller, { jobId: PLATFORM });
     expect(result.structuredContent).toMatchObject({ candidates: [], basis: 'not_yet_available', total: 0 });
     expect(text(result)).toBe('No one is assessed yet. Ask again when Credalent has read the CVs.');
+  });
+
+  it('a cursor past the end lists no one, with no "26 to 25" line and no next cursor', async () => {
+    const result = await getRanking.call(caller, { jobId: SENIOR_AI, cursor: '30' });
+    expect(result.structuredContent).toMatchObject({ candidates: [], total: 25, basis: 'observed' });
+    expect((result.structuredContent as { nextCursor?: string }).nextCursor).toBeUndefined();
+    expect(text(result)).toBe('Ranking orders your attention. Nobody is rejected automatically.');
   });
 
   // SAFETY: mutation check: declared get_ranking with `candidate.view` -> the interviewer case failed (the ranking came back)

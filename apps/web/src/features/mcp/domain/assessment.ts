@@ -168,7 +168,7 @@ export const getCandidateEvidenceOutput = z.object({
       upTo: z.number().int(),
       needed: z.number().int(),
       text: z.string(),
-      // What the cited evidence does not show (AGENTS.md 1.6), in Credalent's words; none for a claim, nothing was inspected.
+      // What the cited evidence does not show (AGENTS.md 1.6), in Credalent's words; a claim stored at Claim only states none.
       limits: z.array(z.string()),
       evidence: z.array(
         z.object({
@@ -280,8 +280,8 @@ export function getCandidateEvidenceResult(
         limits: card.limits,
         evidence: [...cited, ...contradicted].map(({ item, provenance, strength: stored, counts }) => {
           const citation = citationOf(t, origin, jobId, item);
-          // A claim reads "Claim only" whatever strength it is stored with (a CV line is stored as Supporting).
-          const strength = item.provenance === 'claim' ? 'claim' : stored;
+          // The candidate's word only (a claim, or one to check in interview) reads "Claim only", whatever it is stored at.
+          const strength = item.provenance === 'claim' || item.provenance === 'awaiting-defence' ? 'claim' : stored;
           return {
             provenance: t(`evidence.provenance.${provenance}`),
             strength: t(`rubric.strength.${strength}`),
