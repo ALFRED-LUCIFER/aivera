@@ -19,7 +19,7 @@ export const requestEvidenceOutput = z.object({
 });
 
 /** The request as the preview and the send describe it. */
-export type ShownRequest = {
+type ShownRequest = {
   candidate: string;
   title: string;
   /** The open claims, as recorded, in the request's order. */

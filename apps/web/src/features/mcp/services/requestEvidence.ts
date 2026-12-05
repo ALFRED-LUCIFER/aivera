@@ -3,7 +3,12 @@ import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import type { z } from 'zod';
 import { profileHref } from '@/features/evidence-profile/domain/profile';
-import { composeMessage, type MessageText } from '@/features/evidence-requests/domain/request';
+import {
+  composeMessage,
+  sendsTemplateUnedited,
+  templateAsk,
+  type MessageText,
+} from '@/features/evidence-requests/domain/request';
 import { getEvidence } from '@/server/evidence';
 import { getIntake } from '@/server/intake';
 import { getJobs } from '@/server/jobs';
@@ -13,6 +18,7 @@ import { getNotifications, senderFor } from '@/server/notifications';
 import { getCandidates } from '@/server/people';
 import { getWorkspaces } from '@/server/workspace';
 import { requestEvidenceInput, requestEvidenceOutput, requestEvidenceResult } from '../domain/evidenceRequest';
+import type { McpClient } from '../domain/tools';
 
 // request_evidence (AIV-P1-235): the app's "Request evidence" and its send (AIV-P1-038, AIV-P1-039) from ChatGPT or
 // Claude, through the evidence module's own path: the candidate's open draft or a new one (`createDraftRequest`, naming
@@ -27,13 +33,13 @@ const list = (items: string[], type: 'conjunction' | 'disjunction') =>
 
 /**
  * The request as it will be sent, prepared once: sending on and an email on file, the candidate on the job, and the
- * draft's message. A draft with no message gets the model's, saved on it (audited `evidence_request.edited`, never the
- * text), so the confirm sends exactly what the preview showed; the template is never sent unedited (AIV-P1-039), so
- * with no model it refuses and points to Credalent.
+ * draft's message: its saved one, else the model's (saved on it, audited `evidence_request.edited` with `via: connector`,
+ * never the text), so the confirm sends exactly what the preview showed. A message that is still the template's ask
+ * (no model, or a saved greeting-only edit) is never sent (AIV-P1-039): it refuses and points to Credalent.
  */
 // shortcut: the model is asked inside the tool's transaction, holding one pooled connection for its few seconds (the
 // app drafts with none open, AIV-P1-169); draft after a first commit if pilot traffic exhausts the pool.
-async function prepared(ctx: WorkspaceContext, { candidateId, jobId }: Input) {
+async function prepared(ctx: WorkspaceContext, { candidateId, jobId }: Input, client: McpClient) {
   const t = await getTranslations(defaultLocale, defaultTimeZone);
   const link = `${origin()}${profileHref(candidateId, jobId)}`;
   const applicant = (await getIntake().listApplicationsForJob(ctx, jobId)).find((a) => a.personId === candidateId);
@@ -59,19 +65,29 @@ async function prepared(ctx: WorkspaceContext, { candidateId, jobId }: Input) {
   const claims = claimGroups(request.items).map((group) => group.claim);
   const listedProfile = request.listedProfile !== null;
   const confirmLogin = !!request.loginSourceId;
-  let message = request.message;
-  if (message === null) {
-    const { drafted } = await getEvidence().draftRequestMessage((work) => work(ctx), request.id);
-    if (!drafted) throw new McpRefusal('mcp.evidenceRequest.noDraft', { link });
-    const text: MessageText = (key, values) => t(`evidenceRequests.message.${key}`, values);
-    message = composeMessage(
-      text,
-      list,
-      { name: applicant.displayName, jobTitle: job.title },
-      { requestId: request.id, saved: null, claims, drafted, listedProfile, confirmLogin },
-    );
-    await getEvidence().saveRequestMessage(ctx, request.id, message);
-  }
+  const text: MessageText = (key, values) => t(`evidenceRequests.message.${key}`, values);
+  // The saved message, else the model's around the house template, else the template (as the app's preview composes it).
+  const drafted =
+    request.message === null && (await getEvidence().draftRequestMessage((work) => work(ctx), request.id));
+  const message = composeMessage(
+    text,
+    list,
+    { name: applicant.displayName, jobTitle: job.title },
+    {
+      requestId: request.id,
+      saved: request.message,
+      claims,
+      drafted: drafted ? drafted.drafted : null,
+      listedProfile,
+      confirmLogin,
+    },
+  );
+  // SAFETY: the app's own rule (AIV-P1-039): a message still holding the template's ask quotes each claim as recorded,
+  // maybe from interview notes, and is never sent as it stands, saved or not.
+  if (sendsTemplateUnedited(message, templateAsk(text, job.title, claims)))
+    throw new McpRefusal('mcp.evidenceRequest.unedited', { link });
+  if (request.message === null)
+    await getEvidence().saveRequestMessage(ctx, request.id, message, { client, tool: TOOL });
   const policy = followUpPolicy(await getWorkspaces().getSettings(ctx));
   const shown = { candidate, title: job.title, claims, listedProfile, confirmLogin, message, policy, link };
   return { t, shown, request, person, job, email, address: person.emails[0] };
@@ -86,12 +102,12 @@ async function prepared(ctx: WorkspaceContext, { candidateId, jobId }: Input) {
 export const requestEvidence = mcpWriteTool(
   'candidate.create',
   {
-    preview: async (ctx, input) => {
-      const { t, shown } = await prepared(ctx, input);
+    preview: async (ctx, input, client) => {
+      const { t, shown } = await prepared(ctx, input, client);
       return requestEvidenceResult(t, shown);
     },
     apply: async (ctx, input, client) => {
-      const { t, shown, request, person, job, email, address } = await prepared(ctx, input);
+      const { t, shown, request, person, job, email, address } = await prepared(ctx, input, client);
       try {
         await getEvidence().sendRequests(ctx, [
           {
@@ -121,6 +137,8 @@ export const requestEvidence = mcpWriteTool(
     name: TOOL,
     input: requestEvidenceInput,
     output: requestEvidenceOutput,
+    // The preview saves a draft in Credalent (as the app's "Request evidence" does); what waits is the email.
+    confirmLine: 'mcp.confirm.nothingSent',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     // The stored job, read in the member's scope: an ungranted job reads as none and is refused.
     resource: async (ctx, { jobId }) => {

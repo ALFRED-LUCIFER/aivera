@@ -16,6 +16,7 @@ import {
 // tests/integration/src/choose-for-interview.test.ts ("From the assistant"). Synthetic cast (personas.md).
 const AYESHA = '0190d4a2-0000-7000-8000-00000000e240'; // Ayesha Perera, recruiter
 const RAMI = '0190d4a2-0000-7000-8000-00000000e241'; // Rami Panel, interviewer
+const NOOR = '0190d4a2-0000-7000-8000-00000000e242'; // Noor Panel, interviewer granted no job
 const MERIDIAN = '0190d4a2-0000-7000-8000-00000000c240';
 const JOB = '0190d4a2-0000-7000-9000-000000002401';
 const SARA = '0190d4a2-0000-7000-9000-0000000024aa';
@@ -52,6 +53,7 @@ const workspaces = vi.hoisted(() => ({
   getWorkspace: async () => ({ name: 'Meridian Talent' }),
   getMembership: async () => ({ title: null }),
   listMembers: vi.fn(),
+  listJobGrants: vi.fn(),
   prepareConfirmation: vi.fn(),
   useConfirmation: vi.fn(),
 }));
@@ -92,6 +94,13 @@ vi.mock('@/server/notifications', () => ({
 }));
 vi.mock('@/server/oauth', () => ({ oauthServer: () => ({ issuer: 'https://app.credalent.example' }) }));
 vi.mock('@/server/env', () => ({ env: () => ({}) }));
+// What the calls put on spans and in logs (AIV-P1-248 "Nothing personal in telemetry").
+const telemetry = vi.hoisted(() => ({
+  annotateSpan: vi.fn(),
+  withSpan: (_name: string, fn: () => unknown) => fn(),
+  log: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
+}));
+vi.mock('@credalent/observability', async (actual) => ({ ...(await actual<object>()), ...telemetry }));
 
 const text = (result: { content: unknown[] }) => (result.content[0] as { text: string }).text;
 const confirmationOf = (result: { structuredContent?: unknown }) =>
@@ -145,9 +154,12 @@ beforeEach(() => {
     if (action === 'interview.schedule' && c.role !== 'admin' && c.role !== 'recruiter') throw new ForbiddenError();
   });
   workspaces.listMembers.mockResolvedValue([
-    { userId: AYESHA, status: 'active' },
-    { userId: RAMI, status: 'active' },
+    { userId: AYESHA, role: 'recruiter', status: 'active' },
+    { userId: RAMI, role: 'interviewer', status: 'active' },
+    { userId: NOOR, role: 'interviewer', status: 'active' },
   ]);
+  // Rami is on the job's panel; Noor Panel is granted no job.
+  workspaces.listJobGrants.mockResolvedValue([{ userId: RAMI, jobId: JOB, clientId: null }]);
   workspaces.prepareConfirmation.mockImplementation(async (c: { userId: string }, tool: string, args: object) => {
     const id = `0190d4a2-0000-7000-a000-00000000000${confirmations.size}`;
     confirmations.set(id, { userId: c.userId, tool, input: JSON.stringify(args), used: false });
@@ -294,7 +306,8 @@ describe('Feature: Schedule an interview from the assistant after a preview with
 });
 
 describe('list_interviews_to_schedule (AIV-P1-236)', () => {
-  it('lists the job interviews waiting for a time and the interviewers, by name and id, and audits the read', async () => {
+  // SAFETY: mutation check: the grantsCover filter removed (every active member listed) -> this test failed
+  it('lists the job interviews waiting for a time and the interviewers on the job, by name and id, and audits the read', async () => {
     interviews.listInterviews.mockResolvedValue([
       toSchedule(),
       scheduled({ id: 'other' }),
@@ -452,6 +465,12 @@ describe('Feature: Choose a candidate for interview from the assistant, after a 
       'Sara Al Qahtani is already chosen for interview on this job.',
     ],
     [
+      'a candidate the hiring owner did not advance',
+      {},
+      () => intake.listApplicationsForJob.mockResolvedValue([sara('not_advanced')]),
+      'The hiring owner has already recorded a decision on Sara Al Qahtani for this job. It stays in the decision pack in Credalent.',
+    ],
+    [
       'a candidate who never applied to the job',
       {},
       () => intake.listApplicationsForJob.mockResolvedValue([]),
@@ -465,6 +484,7 @@ describe('Feature: Choose a candidate for interview from the assistant, after a 
     expect(intake.chooseForInterview).not.toHaveBeenCalled();
   });
 
+  // SAFETY: mutation check: mcpTool's authorize call removed -> both rows failed
   it.each(['hiring_owner', 'interviewer'])(
     'Scenario Outline: Only admins and recruiters on the job may choose: %s',
     async (role) => {
@@ -565,6 +585,7 @@ describe('Feature: Send a candidate interview invitation from the assistant, aft
     expect(fake.queueEmail).not.toHaveBeenCalled();
   });
 
+  // SAFETY: mutation check: mcpTool's authorize call removed -> both rows failed
   it.each(['hiring_owner', 'interviewer'])(
     'Scenario Outline: Only admins and recruiters on the job may send: %s',
     async (role) => {
@@ -574,4 +595,20 @@ describe('Feature: Send a candidate interview invitation from the assistant, aft
       expect(fake.queueEmail).not.toHaveBeenCalled();
     },
   );
+
+  // SAFETY: mutation check: mcpTool annotated the span with the tool's result -> this test failed
+  it('Scenario: Nothing personal in telemetry', async () => {
+    interviews.getInterview.mockResolvedValue(scheduled({ meetingUrl: TEAMS }));
+    const preview = await invite(input);
+    await invite({ ...input, confirmationId: confirmationOf(preview) });
+    expect(fake.queueEmail).toHaveBeenCalledOnce();
+    const recorded = JSON.stringify([
+      telemetry.annotateSpan.mock.calls,
+      telemetry.log.info.mock.calls,
+      telemetry.log.warn.mock.calls,
+      telemetry.log.error.mock.calls,
+    ]);
+    expect(telemetry.annotateSpan).toHaveBeenCalledWith({ 'credalent.mcp.outcome': 'ok' });
+    expect(recorded).not.toMatch(/@example\.com|teams\.microsoft\.com|Sara|Through to Round|l\/delete/i);
+  });
 });

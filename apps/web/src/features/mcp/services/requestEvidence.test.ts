@@ -139,7 +139,7 @@ describe('Feature: Request missing evidence from the assistant, sent only after 
         'A link or file is fine. Please remove anything confidential to your employer.',
         'Follow up automatically after 2 days, at most twice',
         "Sent to the candidate's email on file.",
-        'Nothing changes until you confirm.',
+        'Nothing is sent until you confirm.',
       ].join('\n'),
     );
     expect(confirmationOf(result)).toBeDefined();
@@ -202,12 +202,43 @@ describe('Feature: Request missing evidence from the assistant, sent only after 
     expect(evidence.sendRequests).not.toHaveBeenCalled();
   });
 
+  it('saves the drafted message on the draft as the preview showed it, via the connector', async () => {
+    await call(input);
+    expect(evidence.saveRequestMessage).toHaveBeenCalledWith(expect.anything(), REQUEST, draft.value.message, {
+      client: 'Claude',
+      tool: 'request_evidence',
+    });
+  });
+
+  const UNEDITED = `This message still quotes the candidate's claims word for word, so Credalent will not send it as it stands. Write it in Credalent: ${PROFILE}`;
+
   it('never sends the template unedited: with no drafted message it points to Credalent', async () => {
     evidence.draftRequestMessage.mockResolvedValue({ request: draft.value, drafted: null });
     const result = await call(input);
-    expect(text(result)).toBe(`Credalent could not draft the message just now. Write it in Credalent: ${PROFILE}`);
+    expect(text(result)).toBe(UNEDITED);
     expect(confirmationOf(result)).toBeUndefined();
     expect(evidence.saveRequestMessage).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: the sendsTemplateUnedited check removed from `prepared` -> this test failed
+  it('never sends a saved message that is still the template with a new greeting', async () => {
+    const claim = 'Designed the evaluation harness for the retrieval system';
+    draft.value = {
+      ...draft.value,
+      message: `Dear Sara,\n\nTo complete your assessment for Senior AI Engineer, could you share anything that shows the work behind this point?\n(1) “${claim}”`,
+    };
+    const preview = await call(input);
+    expect(text(preview)).toBe(UNEDITED);
+    expect(confirmationOf(preview)).toBeUndefined();
+    expect(evidence.sendRequests).not.toHaveBeenCalled();
+  });
+
+  it('sends a request with no claim to quote (the listed GitHub profile only) on the template, as the app does', async () => {
+    draft.value = { ...draft.value, items: [], listedProfile: { url: 'https://code.credalent.example/sara' } };
+    evidence.draftRequestMessage.mockResolvedValue({ request: draft.value, drafted: null });
+    const result = await call(input);
+    expect(text(result)).toContain('Your CV lists a GitHub profile we could not open.');
+    expect(confirmationOf(result)).toBeDefined();
   });
 
   it('says so when nothing rests on a claim, and when a request was sent already', async () => {

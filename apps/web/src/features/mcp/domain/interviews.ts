@@ -90,7 +90,7 @@ export const scheduleInterviewInput = z.strictObject({
 });
 
 /** A slot as a preview shows it; `clash` the sentence, or null. */
-export type ShownSlot = {
+type ShownSlot = {
   candidate: string;
   round: string;
   when: string;

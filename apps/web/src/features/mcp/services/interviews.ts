@@ -2,7 +2,7 @@ import { DbQueryError } from '@credalent/db/client';
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { chosenOrDecided, IntakeError } from '@credalent/intake';
 import { InterviewError, meetingToolOf, meetingUrlSchema, type InterviewErrorCode } from '@credalent/interviews';
-import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
+import { ForbiddenError, grantsCover, JOB_SCOPED_ROLES, type WorkspaceContext } from '@credalent/workspaces';
 import type { z } from 'zod';
 import { InvitationRefused, invitationFor, sendInvitation } from '@/features/interviews';
 import { getIdentity } from '@/server/auth';
@@ -136,8 +136,19 @@ export const listInterviewsToSchedule = mcpTool(
     const waiting = (await getInterviews().listInterviews(ctx, 'ongoing')).filter(
       (i) => i.jobId === jobId && i.status === 'to_schedule',
     );
-    // As the Schedule dialog: every active member; the module refuses one the job does not grant.
-    const members = (await getWorkspaces().listMembers(ctx)).filter((m) => m.status === 'active');
+    // The interviewers on the job, by the module's own rule (`canInterview`): active admins and recruiters, and hiring
+    // owners and interviewers the job (or its client) is granted to.
+    const job = await storedJob(ctx, jobId);
+    const grants = await getWorkspaces().listJobGrants(ctx);
+    const members = (await getWorkspaces().listMembers(ctx)).filter(
+      (m) =>
+        m.status === 'active' &&
+        (!JOB_SCOPED_ROLES.includes(m.role) ||
+          grantsCover(
+            grants.filter((g) => g.userId === m.userId),
+            job,
+          )),
+    );
     const interviewers = await Promise.all(
       members.map(async (m) => ({ id: m.userId, name: await memberName(t, ctx, m.userId) })),
     );
@@ -242,7 +253,7 @@ export const getInterviewLinks = mcpTool(
     const listed = [
       ...(await getInterviews().listInterviews(ctx, 'ongoing')),
       ...(await getInterviews().listInterviews(ctx, 'completed')),
-    ].filter((i) => i.jobId === jobId && i.status !== 'cancelled');
+    ].filter((i): i is typeof i & { status: LinkedStatus } => i.jobId === jobId && i.status !== 'cancelled');
     return getInterviewLinksResult(
       t,
       origin(),
@@ -250,7 +261,7 @@ export const getInterviewLinks = mcpTool(
         id: i.id,
         candidate: names.get(i.applicationId) ?? t('mcp.unnamed'),
         round: roundText(t, i.round, i.roundName),
-        status: i.status as LinkedStatus,
+        status: i.status,
         when: i.scheduledAt && slotText(i.scheduledAt, TZ),
       })),
       ctx.role === 'interviewer' ? null : `${origin()}/app/jobs/${jobId}/pack`,
@@ -283,7 +294,9 @@ async function shownChoice(ctx: WorkspaceContext, input: ChooseArgs) {
   if (!reason) throw new McpRefusal('mcp.choose.reasonRequired');
   if (!(await getJobs().listRubricVersions(ctx, input.jobId))?.some((v) => v.status === 'approved'))
     throw new McpRefusal('mcp.choose.rubric', { link: `${origin()}/app/jobs/${input.jobId}/rubric` });
-  if (chosenOrDecided(applicant.stage)) throw new McpRefusal('mcp.choose.already', { candidate });
+  if (applicant.stage === 'interview') throw new McpRefusal('mcp.choose.already', { candidate });
+  // A hiring owner's recorded decision (Round 2 shortlist, not advanced) is never reversed by a new choice (AIV-P2-012).
+  if (chosenOrDecided(applicant.stage)) throw new McpRefusal('mcp.choose.decided', { candidate });
   const first = (await getInterviews().getRoundPlan(ctx, input.jobId))?.rounds[0];
   if (!first) throw new McpRefusal('mcp.choose.noRounds');
   const slot = input.startsAt

@@ -87,7 +87,7 @@ export type StageChange = {
 };
 
 /** The assistant ("Claude") and MCP tool a change came through (AIV-P1-247), as the jobs module records it. */
-export type Connector = { client: string; tool: string };
+type Connector = { client: string; tool: string };
 
 /**
  * What a choice from the assistant adds (AIV-P1-247): the connector it came through, for the audit entries, and

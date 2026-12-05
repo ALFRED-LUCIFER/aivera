@@ -264,7 +264,11 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
 export function mcpWriteTool<I extends z.ZodObject, O extends z.ZodObject>(
   action: Action,
   steps: {
-    preview: (ctx: WorkspaceContext, input: z.output<I>) => Promise<z.input<O> & { summary: string }>;
+    preview: (
+      ctx: WorkspaceContext,
+      input: z.output<I>,
+      client: McpClient,
+    ) => Promise<z.input<O> & { summary: string }>;
     apply: (ctx: WorkspaceContext, input: z.output<I>, client: McpClient) => Promise<z.input<O>>;
   },
   options: {
@@ -299,7 +303,7 @@ export function mcpWriteTool<I extends z.ZodObject, O extends z.ZodObject>(
       const { confirmationId, ...fields } = args as { confirmationId?: string };
       const parsed = fields as z.output<I>;
       if (!confirmationId) {
-        const shown = await steps.preview(ctx, parsed);
+        const shown = await steps.preview(ctx, parsed, client);
         const t = await getTranslations(defaultLocale, defaultTimeZone);
         return {
           ...shown,

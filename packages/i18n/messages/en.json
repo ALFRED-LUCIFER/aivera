@@ -669,7 +669,7 @@
       "emailOff": "Email is off for this workspace. Open the request in Credalent to copy the candidate's link: {link}",
       "nothing": "Nothing rests on a claim for {candidate} on this job, so there is nothing to request.",
       "alreadySent": "{candidate} already has a request sent for this job. Open it in Credalent: {link}",
-      "noDraft": "Credalent could not draft the message just now. Write it in Credalent: {link}"
+      "unedited": "This message still quotes the candidate's claims word for word, so Credalent will not send it as it stands. Write it in Credalent: {link}"
     },
     "interviews": {
       "toSchedule": "{candidate} · {round} · interview id {id}",
@@ -707,6 +707,7 @@
       "reasonRequired": "Say why you are choosing this candidate.",
       "rubric": "Approve the scoring guide in Credalent first: {link}",
       "already": "{candidate} is already chosen for interview on this job.",
+      "decided": "The hiring owner has already recorded a decision on {candidate} for this job. It stays in the decision pack in Credalent.",
       "noRounds": "This job's interview plan has no rounds. Set them up in Credalent."
     },
     "invitation": {

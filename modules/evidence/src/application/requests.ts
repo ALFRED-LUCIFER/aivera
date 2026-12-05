@@ -489,7 +489,8 @@ export function requestUseCases(ports: RequestPorts) {
       });
       if (!ask) return { request, drafted: null };
       try {
-        // SAFETY: no transaction is open here: a slow model holds no pooled connection (AIV-P1-169).
+        // SAFETY: no transaction of ours is open here: a slow model holds no pooled connection (AIV-P1-169). An
+        // `inWorkspace` that reuses an open transaction (request_evidence, AIV-P1-235) keeps its own open, by its shortcut.
         return { request, drafted: await ask(sources) };
       } catch (error) {
         logDraftFailed(requestId, error instanceof Error ? error.name : 'unknown');
@@ -503,7 +504,12 @@ export function requestUseCases(ports: RequestPorts) {
      * A person's edit of a draft's message, saved on the draft; nothing is sent. Audited with the actor and time, never
      * the text. Throws `EvidenceError('request_status')` unless a draft.
      */
-    async saveRequestMessage(ctx: WorkspaceContext, requestId: string, message: string): Promise<void> {
+    async saveRequestMessage(
+      ctx: WorkspaceContext,
+      requestId: string,
+      message: string,
+      connector?: { client: string; tool: string },
+    ): Promise<void> {
       await authorize(ctx, 'candidate.create');
       await loadDraft(ctx, requestId);
       if (!(await requestStoreFor(ctx.tx).setMessage(ctx.workspaceId, requestId, message)))
@@ -511,7 +517,11 @@ export function requestUseCases(ports: RequestPorts) {
       await audit(ctx, {
         action: 'evidence_request.edited',
         subject: { type: 'evidence_request', id: requestId },
-        after: { status: 'draft' },
+        // From the assistant (AIV-P1-235) the message is the one its preview showed, not the person's own edit.
+        after: {
+          status: 'draft',
+          ...(connector && { via: 'connector', client: connector.client, tool: connector.tool }),
+        },
       });
     },
 
