@@ -48,6 +48,8 @@ export function useRankingController() {
     loading,
     failed,
     focusRank,
+    // Focus moves once: clearing it stops a later render (a theme change, another page) pulling focus back.
+    onFocused: () => setFocusRank(null),
     showMore: () => void showMore(),
     // The host opens it; a host that refuses leaves the chat as it was.
     open: (url: string) => void host.current?.openLink(url).catch(() => undefined),

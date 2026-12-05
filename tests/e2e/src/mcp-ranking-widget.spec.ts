@@ -54,7 +54,12 @@ const candidate = (rank: number) => {
             claim: false,
             citation: { kind: 'Repository', label: 'rag-service', date: '2026-11-12', link: `${ORIGIN}/x#e` },
           }
-        : { text: 'Claim: Retrieval and evaluation at level 4, counts 0', claim: true, citation: null },
+        : // A claim's reason still cites its item, as get_ranking sends it (explain.ts gives a claim lead an item).
+          {
+            text: 'No work inspected yet. Largest claim: Retrieval and evaluation, claimed at 4 of 5. A claim counts 0.',
+            claim: true,
+            citation: { kind: 'CV', label: 'CV', date: '2026-11-10', link: `${ORIGIN}/x#c` },
+          },
     gaps: rank > 20 ? ['Retrieval and evaluation'] : [],
     link: `${ORIGIN}/app/candidates/${id(rank)}?job=${JOB}`,
   };
@@ -118,9 +123,12 @@ test('Scenario: The widget shows the ranking with scores, bases and sources', as
     first.getByRole('img', { name: '76 of 100 backed by evidence · up to 88 if claims hold' }),
   ).toBeVisible();
   await expect(first).toContainText('Backed: LLM systems in production at level 4');
-  // The highlighter marks the cited source and nothing else.
-  await expect(first.locator('mark')).toHaveText(/ Repository · rag-service · 2026-11-12$/);
-  await expect(rows(widget).nth(1).locator('mark')).toHaveCount(0);
+  await expect(first).toContainText('Cited: Repository · rag-service · 2026-11-12');
+  // A claim's source reads as a plain reference, never as backing: the highlighter is for a cited excerpt, which the
+  // tool does not send, so nothing in the widget is highlighted (AGENTS.md 1.6, DESIGN.md).
+  // SAFETY: mutation check: the reason line put under a <mark> -> this test failed (a mark counted)
+  await expect(rows(widget).nth(1)).toContainText('A claim counts 0. Cited: CV · CV · 2026-11-10');
+  await expect(widget.locator('mark')).toHaveCount(0);
   for (const [i, row] of (await rows(widget).all()).entries()) {
     await expect(row).toContainText(nameOf(i + 1));
     await expect(row.getByRole('link', { name: `Open in Credalent: ${nameOf(i + 1)}` })).toHaveAttribute(
@@ -149,6 +157,12 @@ test('Scenario: Show more keeps lower-ranked candidates in view', async ({ page 
   await expect(widget.getByRole('button', { name: 'Show more' })).toHaveCount(0);
   // Focus moves to the first added row, so a keyboard user carries on down the list.
   await expect(widget.getByRole('link', { name: 'Open in Credalent: Candidate 21' })).toBeFocused();
+  // Moved once: the keyboard user tabs on, the host changes theme, and focus stays where they put it.
+  // SAFETY: mutation check: the link's ref focused it on every render (no onFocused) -> this test failed (back on 21)
+  await page.keyboard.press('Tab');
+  await page.evaluate(() => window.mcpHost?.setTheme('dark'));
+  await expect(widget.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(widget.getByRole('link', { name: 'Open in Credalent: Candidate 22' })).toBeFocused();
   // No row is hidden or dimmed for its score: the last (backed 0) reads as the first does.
   const looks = await widgetFrame(page).evaluate(() =>
     [...document.querySelectorAll('li')].map((li) => {

@@ -97,8 +97,8 @@ export const getRanking = mcpTool(
     input: getRankingInput,
     output: getRankingOutput,
     annotations: { readOnlyHint: true, openWorldHint: false },
-    // The ranking widget renders the result in ChatGPT and Claude (AIV-P1-238): the MCP Apps link, and ChatGPT's alias.
-    meta: { ui: { resourceUri: RANKING_URI }, 'openai/outputTemplate': RANKING_URI },
+    // The ranking widget renders the result in ChatGPT and Claude (AIV-P1-238): the MCP Apps link, which both read.
+    meta: { ui: { resourceUri: RANKING_URI } },
     resource: (ctx, { jobId }) => storedJob(ctx, jobId),
     audit: ({ jobId }, { candidates }) => ({
       subject: { type: 'job', id: jobId },

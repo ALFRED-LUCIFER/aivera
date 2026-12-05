@@ -1,14 +1,17 @@
 import { useTranslations } from '@credalent/i18n/react';
-import { Button, EvidenceHighlight, ProvenanceTag, ScoreWithUncertainty, ValueBasis } from '@credalent/ui';
+import { Button, ScoreWithUncertainty, ValueBasis } from '@credalent/ui';
 import type { RankingView } from '../domain/ranking.ts';
 
 // The ranking widget for ChatGPT and Claude (AIV-P1-238): get_ranking's result condensed from the Candidates artboard
 // (docs/01-design/artboards/Candidates.dc.html) for a chat-width frame. Deviations from the artboard:
 // - a list, not a table: a chat frame is narrow, and each row reads top to bottom (rank, name, backed score, its top
-//   cited reason, missing evidence, "Open in Credalent");
+//   reason with its source, missing evidence, "Open in Credalent");
 // - no "Meets the job's need", confidence, last review or next action columns, no selection and no bulk bar: the tool
 //   returns none of them, and no action that changes anything lives in the widget (the tools with previews do that);
 // - no page header, job switcher, filters or search: the chat names the job, and the tool pages the list;
+// - the reason line as the Candidates page writes it (features/ranking RankingTable), in plain words: no claim pill (it
+//   read as a failed check there) and no highlighter, since the tool sends a source reference, not the cited excerpt
+//   the highlighter marks (DESIGN.md), and a claim must never read as backing (AGENTS.md 1.6);
 // - the host's frame and fonts: the widget has no logo or app shell, and its type falls back to the system font, since
 //   the frame loads nothing from outside (no network of its own).
 // Lower-ranked candidates stay in view: no row is hidden or dimmed for its score (AGENTS.md 1.5).
@@ -19,11 +22,13 @@ export type RankingWidgetProps = {
   failed: boolean;
   /** The rank whose link takes focus: the first row "Show more" added. */
   focusRank: number | null;
+  /** Called once that link has focus, so a later render does not pull focus back to it. */
+  onFocused: () => void;
   onShowMore: () => void;
   onOpen: (url: string) => void;
 };
 
-export function RankingWidget({ view, loading, failed, focusRank, onShowMore, onOpen }: RankingWidgetProps) {
+export function RankingWidget({ view, loading, failed, focusRank, onFocused, onShowMore, onOpen }: RankingWidgetProps) {
   const t = useTranslations();
   if (!view) return null;
   const basisLabel = view.basis === 'observed' ? t('ranking.observed') : t('ranking.notYetAvailable');
@@ -65,7 +70,15 @@ export function RankingWidget({ view, loading, failed, focusRank, onShowMore, on
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={t('mcpWidgets.ranking.openFor', { name: row.name })}
-                  ref={row.rank === focusRank ? (link) => link?.focus() : undefined}
+                  ref={
+                    row.rank === focusRank
+                      ? (link) => {
+                          if (!link) return;
+                          link.focus();
+                          onFocused();
+                        }
+                      : undefined
+                  }
                   onClick={(event) => {
                     event.preventDefault();
                     onOpen(row.link);
@@ -86,20 +99,10 @@ export function RankingWidget({ view, loading, failed, focusRank, onShowMore, on
                 unavailableLabel={t('score.unavailable')}
               />
               {row.reason && (
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-text-2">
-                  {row.reason.claim && <ProvenanceTag provenance="claim" label={t('evidence.provenance.claim')} />}
-                  <span>{row.reason.text}</span>
-                  {row.reason.citation && (
-                    <span>
-                      {t('mcpWidgets.ranking.cited')}{' '}
-                      <CitedSource
-                        text={[row.reason.citation.kind, row.reason.citation.label, row.reason.citation.date].join(
-                          ' · ',
-                        )}
-                        markLabel={t('candidateProfile.markLabel')}
-                      />
-                    </span>
-                  )}
+                <p className="text-meta text-text-2">
+                  {row.reason.text}
+                  {row.reason.citation &&
+                    ` ${t('mcpWidgets.ranking.cited')} ${[row.reason.citation.kind, row.reason.citation.label, row.reason.citation.date].join(' · ')}`}
                 </p>
               )}
               {row.gaps.length > 0 && (
@@ -124,18 +127,5 @@ export function RankingWidget({ view, loading, failed, focusRank, onShowMore, on
       )}
       <p className="text-meta text-text-2">{t('mcpWidgets.ranking.orders')}</p>
     </main>
-  );
-}
-
-/** The cited source, under the highlighter: it marks cited evidence and nothing else (DESIGN.md). */
-function CitedSource({ text, markLabel }: { text: string; markLabel: string }) {
-  return (
-    <span>
-      <EvidenceHighlight
-        text={text}
-        citations={[{ start: 0, end: text.length, sourceId: 'S1' }]}
-        markLabel={markLabel}
-      />
-    </span>
   );
 }

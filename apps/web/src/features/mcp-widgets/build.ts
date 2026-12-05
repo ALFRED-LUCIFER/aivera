@@ -14,15 +14,7 @@ const here = import.meta.dirname;
 const generated = join(here, 'generated');
 
 // Only the catalogue keys the widgets show: the whole catalogue would add 200 KB to each.
-const KEYS = [
-  'mcpWidgets',
-  'score',
-  'ranking.observed',
-  'ranking.notYetAvailable',
-  'evidence.provenance',
-  'candidateProfile.markLabel',
-  'mcp.ranking.stillAssessing',
-];
+const KEYS = ['mcpWidgets', 'score', 'ranking.observed', 'ranking.notYetAvailable', 'mcp.ranking.stillAssessing'];
 // The frame loads and sends nothing of its own: inline script and styles only (MCP Apps hosts add their own policy).
 const CSP =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; " +

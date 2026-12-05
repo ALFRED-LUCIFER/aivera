@@ -10,6 +10,7 @@ export {
   checkAuthorizeRequest,
   checkClientMetadata,
   HOST_REDIRECTS,
+  isLoopbackRedirect,
   OAuthError,
   parseRegistration,
   parseRevokeRequest,

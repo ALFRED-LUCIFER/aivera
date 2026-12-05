@@ -10,13 +10,14 @@ import { useRankingController } from './hooks/useRankingController.ts';
 declare const WIDGET_MESSAGES: Messages;
 
 function Ranking() {
-  const { view, loading, failed, focusRank, showMore, open } = useRankingController();
+  const { view, loading, failed, focusRank, onFocused, showMore, open } = useRankingController();
   return (
     <RankingWidget
       view={view}
       loading={loading}
       failed={failed}
       focusRank={focusRank}
+      onFocused={onFocused}
       onShowMore={showMore}
       onOpen={open}
     />
@@ -24,6 +25,8 @@ function Ranking() {
 }
 
 createRoot(document.body.appendChild(document.createElement('div'))).render(
+  // The workspace default (@credalent/i18n defaultTimeZone), written out: importing it would bundle the whole catalogue.
+  // The widget formats no dates of its own; the tool sends them formatted.
   <IntlProvider locale="en" timeZone="Asia/Dubai" messages={WIDGET_MESSAGES}>
     <Ranking />
   </IntlProvider>,

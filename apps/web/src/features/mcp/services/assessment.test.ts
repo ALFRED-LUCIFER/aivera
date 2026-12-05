@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { getCandidateEvidenceOutput, getRankingOutput } from '../domain/assessment.ts';
 import { getJobProgressOutput } from '../domain/progress.ts';
+import { firstPage, withNextPage } from '@/features/mcp-widgets/domain/ranking.ts';
 import { getCandidateEvidence, getJobProgress, getRanking } from './assessment.ts';
 
 // AIV-P1-233 and AIV-P1-234: get_ranking and get_candidate_evidence through the real `mcpTool` guard, with the module
@@ -254,6 +255,17 @@ describe('get_ranking', () => {
   });
 
   // SAFETY: mutation check: showed upperBound as the backed figure -> this test failed
+  // AIV-P1-238: the ranking widget parses exactly what the tool sends; a drift would leave it blank inside the hosts.
+  it('the ranking widget reads every page the tool sends, rows, cursor and claim reasons alike', async () => {
+    const view = firstPage((await getRanking.call(caller, { jobId: SENIOR_AI })).structuredContent);
+    expect(view?.rows).toHaveLength(20);
+    expect(view?.nextCursor).toBe('20');
+    const next = await getRanking.call(caller, { jobId: SENIOR_AI, cursor: '20' });
+    const all = withNextPage(view ?? expect.fail('the widget could not read the first page'), next.structuredContent);
+    expect(all.rows).toHaveLength(25);
+    expect(all.rows.at(-1)?.reason?.claim).toBe(true);
+  });
+
   it('Scenario: A claim with nothing to inspect counts zero', async () => {
     const result = await getRanking.call(caller, { jobId: SENIOR_AI, cursor: '20' });
     const last = (result.structuredContent as z.output<typeof getRankingOutput>).candidates.at(-1);

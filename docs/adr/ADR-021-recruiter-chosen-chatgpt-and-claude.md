@@ -41,7 +41,7 @@ Recruiters want to work in Credalent from inside ChatGPT and Claude: create a jo
    - limit: a host may let the person stop being asked for a tool (Claude's "always allow"), and then the model alone makes the confirm call.
 
    The owner's answer (4 Dec 2026):
-   - (c) **A confirm that contacts or moves a candidate** (send an evidence request, send an interview invitation, choose for interview) is made from the Confirm button in the preview widget (MCP Apps), through a tool only the widget can call and the model cannot; if a host cannot hide a tool from the model (checked in AIV-P1-238), on a Credalent page the preview links to. Confirms that change only Credalent's own records (a job draft, an interview time) rely on the host's prompt.
+   - (c) **A confirm that contacts or moves a candidate** (send an evidence request, send an interview invitation, choose for interview) is made from the Confirm button in the preview widget (MCP Apps), through a tool only the widget can call and the model cannot; if a host cannot hide a tool from the model (checked in the real hosts in AIV-P1-240; the ranking widget, AIV-P1-238, has no action), on a Credalent page the preview links to. Confirms that change only Credalent's own records (a job draft, an interview time) rely on the host's prompt.
 
    No tool rejects a candidate, approves a rubric, submits a scorecard or records a hiring decision: those stay on Credalent's pages, reached by deep links (AIV-P1-237). The one tool that moves a candidate, choose for interview (AIV-P1-247), takes one candidate per call behind its confirmed preview, as the app's "Choose for interview" does. Ranking orders attention; a tool that lists candidates lists the lower-ranked ones too.
 
@@ -55,7 +55,7 @@ Recruiters want to work in Credalent from inside ChatGPT and Claude: create a jo
 
 8. **Supported plans:** ChatGPT Business, Enterprise and Edu (full, web only); ChatGPT Pro read-only; Claude Free, Pro, Max, Team and Enterprise.
 
-9. **Credalent runs its own OAuth 2.1 authorization server** for MCP clients (AIV-P1-224). It federates sign-in to Entra External ID through the recruiter's existing Credalent session, sets the token's audience from `resource`, sends `iss`, and requires PKCE `S256`. Access tokens are opaque random values stored only as hashes: they carry no email, name or workspace, need no signing key, and a revocation takes effect at once (AIV-P1-224). Its issuer, resource and redirect allowlist are environment settings (AIV-P1-250).
+9. **Credalent runs its own OAuth 2.1 authorization server** for MCP clients (AIV-P1-224). It federates sign-in to Entra External ID through the recruiter's existing Credalent session, sets the token's audience from `resource`, sends `iss`, and requires PKCE `S256`. Access tokens are opaque random values stored only as hashes: they carry no email, name or workspace, need no signing key, and a revocation takes effect at once (AIV-P1-224). Its issuer, resource and redirect allowlist are environment settings (AIV-P1-250); loopback callbacks for a client on the recruiter's own computer (Claude Code, RFC 8252 section 7.3: `http`, `localhost` or `127.0.0.1`, any port, exactly `/callback`) are a code rule, not a setting (AIV-P1-254).
 
 ## Consequences
 

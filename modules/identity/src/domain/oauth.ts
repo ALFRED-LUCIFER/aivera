@@ -86,6 +86,9 @@ function loopbackHost(uri: string): string | null {
   return host && Number(port ?? 1) <= 65535 ? host : null;
 }
 
+/** A loopback callback (RFC 8252 section 7.3): it proves only that a code returns to this computer, so it names no app. */
+export const isLoopbackRedirect = (uri: string): boolean => loopbackHost(uri) !== null;
+
 /** An allowed redirect's client name: a host's fixed name, null for a loopback callback, undefined when not allowed. */
 function clientNameOf(uri: string, server: OAuthServer): string | null | undefined {
   // Object.hasOwn: a plain-object lookup would also find inherited keys ("constructor", "__proto__").

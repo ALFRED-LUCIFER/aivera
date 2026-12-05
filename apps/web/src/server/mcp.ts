@@ -350,7 +350,7 @@ const MCP_APP = 'text/html;profile=mcp-app';
  * A widget's `ui://` resource (AIV-P1-238): one self-contained document, the same for every caller, holding no data
  * and no token; the host feeds it the linked tool's structured content. Read behind the same bearer-token guard.
  */
-export type UiResource = { name: string; uri: string; html: string };
+type UiResource = { name: string; uri: string; html: string };
 
 /**
  * The MCP endpoint over Streamable HTTP, stateless (any replica answers): a missing, expired, revoked or other-audience

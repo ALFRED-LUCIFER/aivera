@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { OAuthError } from '@credalent/identity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as authorize } from '../app/oauth/authorize/route';
 import { POST as register } from '../app/oauth/register/route';
@@ -283,5 +284,27 @@ describe('the OAuth flow through its handlers', () => {
     expect(await refused.json()).toEqual({ error: 'invalid_request' });
     expect(h.oauth.registerClient).not.toHaveBeenCalled();
     expect(output.join('\n')).not.toContain('evil.example');
+  });
+
+  it('Scenario: Refusals carry the error code alone: a token exchange on another loopback port', async () => {
+    // The module refuses another port (tests/integration/src/oauth.test.ts); here, what the endpoint answers and logs.
+    h.oauth.exchangeCode.mockRejectedValueOnce(new OAuthError('invalid_grant'));
+    const refused = await tokenRequest(
+      'application/x-www-form-urlencoded',
+      form({
+        grant_type: 'authorization_code',
+        code: h.CODE,
+        client_id: h.CLIENT,
+        redirect_uri: 'http://localhost:53683/callback',
+        code_verifier: VERIFIER,
+      }),
+    );
+    expect(refused.status).toBe(400);
+    const body = await refused.text();
+    expect(JSON.parse(body)).toEqual({ error: 'invalid_grant' });
+    for (const secret of ['53683', h.CODE, VERIFIER]) {
+      expect(body).not.toContain(secret);
+      expect(output.join('\n')).not.toContain(secret);
+    }
   });
 });

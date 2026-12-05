@@ -172,6 +172,7 @@ async function addAssessedCandidates(workspaceId: string, adminId: string, jobId
     const rubric = await createApprovedRubricReads().approvedRubric(ctx.tx, workspaceId, jobId);
     if (!rubric) throw new Error('The rubric was not approved.');
     const [shown, first, second] = rubric.competencies;
+    if (!shown || !first || !second) throw new Error('The drafted rubric has fewer than three competencies.');
     for (const [i, displayName] of CANDIDATES.entries()) {
       const { personId } = await receiveConfirmed(intake, ctx, {
         jobId,
@@ -206,7 +207,7 @@ async function addAssessedCandidates(workspaceId: string, adminId: string, jobId
             provenance: 'corroborated',
             strength: 'strong',
             limit: 'Shows the code, not its use.',
-            competencies: [{ jobId, competencyId: shown?.id ?? '', level: 5 - i }],
+            competencies: [{ jobId, competencyId: shown.id, level: 5 - i }],
           },
         ],
         synthetic: true,
@@ -228,7 +229,7 @@ async function addAssessedCandidates(workspaceId: string, adminId: string, jobId
           provenance: 'claim' as const,
           strength: 'supporting' as const,
           limit: 'A claim until a second source supports it.',
-          competencies: [{ jobId, competencyId: (n === 0 ? first : second)?.id ?? '', level: 4 }],
+          competencies: [{ jobId, competencyId: (n === 0 ? first : second).id, level: 4 }],
         })),
         synthetic: true,
       });
@@ -243,6 +244,8 @@ async function addAssessedCandidates(workspaceId: string, adminId: string, jobId
 }
 
 /** What the write tools change, read in the workspace: a write without a valid confirmation leaves all of it as it was. */
+// jobs.job is left out: its job-scope policy (app.job_scope, set from a member's grants) hides every job from this
+// workspace-only read; list_jobs and the audit count stand for create_job_draft.
 async function written(workspaceId: string) {
   const db = createDb(databaseUrl, { max: 1 });
   try {
@@ -378,7 +381,7 @@ async function journey(client: Client, page: Page, workspaceId: string, adminId:
   const RANKING = 'ui://credalent/ranking';
   const { tools } = await within10s(() => client.listTools());
   expect(tools.find((tool) => tool.name === 'get_ranking')).toMatchObject({
-    _meta: { ui: { resourceUri: RANKING }, 'openai/outputTemplate': RANKING },
+    _meta: { ui: { resourceUri: RANKING } },
   });
   const { contents } = await within10s(() => client.readResource({ uri: RANKING }));
   expect(contents).toEqual([
