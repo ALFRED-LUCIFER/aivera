@@ -31,6 +31,7 @@ const upload: ComponentProps<typeof UploadLink>['upload'] = {
   checking: false,
   checkError: null,
   onRemove: () => {},
+  onRetry: () => {},
   confirmed: false,
   onConfirmedChange: () => {},
   canSubmit: false,

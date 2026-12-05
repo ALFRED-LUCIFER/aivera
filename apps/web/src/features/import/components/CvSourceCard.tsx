@@ -7,7 +7,8 @@ import { AddApplicantsDialog } from '@/features/add-applicants';
 
 /**
  * The Import artboard's "From CV files" card (AIV-P1-101): its icon, title, `body` and the "Add CVs" button that opens
- * the Add CVs dialog. Shown on a job's Import page and on the CV upload link's page (AIV-P1-231).
+ * the Add CVs dialog. Shown on the CV upload link's page (AIV-P1-231); a job's Add CVs page is Simple mode's drop zone
+ * (AIV-P1-267).
  */
 export function CvSourceCard({
   body,

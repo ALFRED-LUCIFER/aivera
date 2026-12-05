@@ -241,12 +241,13 @@ for (const theme of themes)
     await signIn(page, { email: AP });
     // Not before processing finishes: the worker has not turned his answers into evidence yet.
     await page.goto('/app');
-    await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
     await expect(page.getByText('Youssef Aziz answered your evidence request')).toHaveCount(0);
     // The worker's step (evidence.request.answered), as it records it: this harness runs no worker.
     await asAp((ctx) => ctx.tx.execute(sql`update evidence.request set ingested_at = now() where id = ${requestId}`));
     await page.goto('/app');
-    await expect(page.getByRole('heading', { level: 2, name: 'Evidence answered' })).toBeVisible();
+    // AIV-P1-266: an action card on My desk.
+    await expect(page.getByText('Youssef Aziz answered your evidence request')).toBeVisible();
     const row = page.getByRole('listitem').filter({ hasText: 'Youssef Aziz answered your evidence request' });
     await expect(row).toContainText('Senior AI Engineer');
     await expectAccessible(page);

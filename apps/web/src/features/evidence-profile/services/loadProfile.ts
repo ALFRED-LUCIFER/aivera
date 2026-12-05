@@ -9,7 +9,7 @@ import { getIntake } from '@/server/intake';
 import { getApprovedRubricReads, getJobs } from '@/server/jobs';
 import { getCandidates } from '@/server/people';
 import { glanceStatus } from '@/features/ranking/domain/glance.ts';
-import { inActiveWorkspace } from '@/server/workspace';
+import { clientName, inActiveWorkspace } from '@/server/workspace';
 import { cvFacts } from '../domain/cvFacts.ts';
 import { cvView } from '../domain/cvStatus.ts';
 import { duplicateNotes, type DuplicateNote } from '../domain/duplicates.ts';
@@ -100,6 +100,7 @@ export async function loadProfile(
     const base = {
       jobId: job,
       jobTitle: found.title,
+      client: await clientName(ctx, found.clientId),
       name: applicant.displayName,
       stage: applicant.stage,
       fileName,

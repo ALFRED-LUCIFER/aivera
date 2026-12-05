@@ -61,6 +61,8 @@ const AI: InboxJob = {
     pass('p-anna', 2, 'check_before_acting'),
     pass('p-youssef', 1, 'request_evidence'),
   ),
+  // AIV-P1-267: Sneha's CV could not be read automatically: a person reads it.
+  needsLook: new Set(['p-sneha']),
 };
 const BACKEND: InboxJob = {
   id: 'j-be',
@@ -91,6 +93,7 @@ describe('Scenario: Header and views', () => {
   it('fills each view by its rule', () => {
     expect(names('worth')).toEqual(['Fatima Al Hammadi', 'Mark Reyes', 'Anna Schmidt']);
     expect(names('needsEvidence')).toEqual(['Mark Reyes', 'Youssef Aziz', 'Paolo Garcia']);
+    expect(names('needsLook')).toEqual(['Sneha Iyer']);
     expect(names('severalJobs')).toEqual(['Youssef Aziz']);
     expect(names('submitted')).toEqual(['Anna Schmidt']);
   });

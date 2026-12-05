@@ -53,6 +53,8 @@ export type AssessmentStore = {
   insert(row: StoredAssessment): Promise<void>;
   /** Every result of the job, any rubric version, oldest first. */
   listForJob(workspaceId: string, jobId: string): Promise<StoredAssessment[]>;
+  /** `listForJob` for several jobs in one query: every result of those jobs, any rubric version, oldest first. */
+  listForJobs(workspaceId: string, jobIds: readonly string[]): Promise<StoredAssessment[]>;
   /** Per job, the candidates with a result on that job's rubric version: one read; jobs with none are absent. */
   assessedOnVersions(
     workspaceId: string,
@@ -432,6 +434,45 @@ export function assessmentUseCases(ports: Ports) {
       const ranked = await rankedResults(ctx, jobId, 'candidate.view');
       if (!ranked) return { status: 'awaiting_rubric' };
       return { status: 'ranked', rubricVersionId: ranked.versionId, rows: rank(ranked.results, ranked.versionId) };
+    },
+
+    /**
+     * `listRanking` for every job asked that the context may see, from one read of their results (My desk, AIV-P1-266).
+     * Rows are not filtered by current applicants: the caller joins the applications it reads.
+     */
+    async listRankings(ctx: WorkspaceContext, jobIds: readonly string[]): Promise<Record<string, JobRanking>> {
+      const approved = new Map<string, string | null>();
+      // shortcut: one job read per job, as countAssessed; batch it in the jobs contract if a desk holds 50+ open jobs.
+      for (const jobId of new Set(jobIds)) {
+        const job = await rankingJob(ctx, jobId);
+        if (!job) continue;
+        await authorize(ctx, 'candidate.view', job.resource);
+        approved.set(jobId, job.approvedVersionId);
+      }
+      // SAFETY: only the jobs the context may see are read and returned, never every job asked (AGENTS.md 1.3).
+      const visible = [...approved.keys()];
+      const results = await storeFor(ctx.tx).listForJobs(
+        ctx.workspaceId,
+        visible.filter((id) => approved.get(id)),
+      );
+      return Object.fromEntries(
+        visible.map((jobId): [string, JobRanking] => {
+          const versionId = approved.get(jobId);
+          return [
+            jobId,
+            versionId
+              ? {
+                  status: 'ranked',
+                  rubricVersionId: versionId,
+                  rows: rank(
+                    results.filter((r) => r.jobId === jobId),
+                    versionId,
+                  ),
+                }
+              : { status: 'awaiting_rubric' },
+          ];
+        }),
+      );
     },
 
     // shortcut: no paging, as listRanking; one evidence read for every ranked candidate. Page both together.

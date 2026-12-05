@@ -20,7 +20,7 @@ export const competencyAnchor = (competencyId: string) => `competency-${competen
  * The profile's sections, in page order: each id is its heading's element id, which "On this page" links to and moves
  * focus to (AIV-P1-165 §11).
  */
-export const SECTIONS = ['fit', 'needs', 'evidence', 'questions', 'history', 'notes', 'roles'] as const;
+export const SECTIONS = ['questions', 'skills', 'evidence', 'detail', 'needs', 'history', 'notes', 'roles'] as const;
 
 /** How the candidate fits the job: nothing is assessed before a rubric is approved, and not everyone is scored yet. */
 export type Fit =
@@ -42,6 +42,8 @@ export type Fit =
 export type ProfileData = {
   jobId: string;
   jobTitle: string;
+  /** The agency client the job is for (AIV-P1-264's header), for admins and recruiters; null otherwise. */
+  client: string | null;
   /** Null only if the person record is gone. */
   name: string | null;
   stage: Stage;

@@ -1,7 +1,8 @@
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import type { Metadata } from 'next';
 import { forbidden, notFound } from 'next/navigation';
-import { interviewAction, neighbours, primaryAction } from '@/features/evidence-profile/domain/actions.ts';
+import { interviewAction, neighbours, offers } from '@/features/evidence-profile/domain/actions.ts';
+import { weakestTwo } from '@/features/evidence-profile/domain/simple.ts';
 import { loadHistory, loadRoles } from '@/features/evidence-profile/services/loadHistory.ts';
 import { loadNotes } from '@/features/evidence-profile/services/loadNotes.ts';
 import { loadProfile } from '@/features/evidence-profile/services/loadProfile.ts';
@@ -43,7 +44,8 @@ export default async function CandidateProfilePage({
   // The job's team notes (AIV-P1-208): never read by the ranking or the AI; listNotes authorises the job again.
   const notes = await loadNotes(candidateId, profile.jobId);
   // The job's ranking as its page lists it (AIV-P1-165 §11, §12): its order is Previous and Next, and this
-  // candidate's row is what "Choose for interview", "Add to decision pack" and "Start interview" act on. The ranking
+  // candidate's row is what "Invite to interview", "Add to shortlist" and "Start interview" act on, and its rows are
+  // Simple mode's "#1 of 21" and "Where {name} stands" (AIV-P1-264). The ranking
   // gives the bulk actions to admins and recruiters only, decided on the server (AGENTS.md 1.3).
   // shortcut: reads the whole ranking, as its page does, to place one candidate in it; add a neighbours read to
   // assessment if a job's ranking grows past ~500.
@@ -53,8 +55,9 @@ export default async function CandidateProfilePage({
   const may = (action: 'chooseForInterview' | 'addToPack') => listed?.bulkActions.includes(action) ?? false;
   const next: ProfileNext = {
     row,
+    rows: listed?.rows ?? [],
     packs: listed?.packs ?? [],
-    primary: primaryAction(row ?? undefined, { choose: may('chooseForInterview'), pack: may('addToPack') }),
+    offers: offers(row ?? undefined, { choose: may('chooseForInterview'), pack: may('addToPack') }),
     // Starting an interview from here is for the members who plan them; an interviewer starts theirs from Interviews.
     interview: may('chooseForInterview') ? interviewAction(row ?? undefined) : null,
     ...neighbours(listed?.rows ?? [], candidateId, profile.jobId),
@@ -95,6 +98,7 @@ export default async function CandidateProfilePage({
           initial={questions}
           canRateAi={profile.canRateAi}
           probes={probes}
+          areas={weakestTwo(row?.score?.investigate ?? [])}
         />
       )}
     </ProfileLive>

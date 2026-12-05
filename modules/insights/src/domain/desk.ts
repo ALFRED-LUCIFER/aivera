@@ -45,6 +45,8 @@ export type Pace =
   | { pace: 'at_risk'; reason: 'requests_open'; count: number }
   | { pace: 'blocked'; reason: 'rubric_not_approved' };
 
+// shortcut: unused by the app since My desk's Simple mode (AIV-P1-266) dropped "Jobs by pace"; delete with the
+// `monthlyCloseTarget` setting once the owner confirms it leaves the desk, or bring it back to the value dashboard.
 /** Where the job stands against its next deadline on `today` (`YYYY-MM-DD`). */
 export function paceOf(job: PaceInput, today: string): Pace {
   // Nothing is assessed before the rubric is approved, deadline or not: that is a fact, not a judgement.
@@ -75,6 +77,8 @@ export type MonthlyTarget =
 /**
  * The target card on `today` (`YYYY-MM-DD`). `target` 0 is none set: no figure at all. `closedThisMonth` counts jobs
  * closed this month; `likely` the open jobs at the decision stage, whose shortlist is out (the projection's rule).
+ * shortcut: unused by the app since AIV-P1-266 dropped the desk's target card; delete with `paceOf` (above) once the
+ * owner confirms.
  */
 export function monthlyTarget(
   target: number,

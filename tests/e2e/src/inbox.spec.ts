@@ -25,10 +25,11 @@ test('Scenario: Header and views: opened from the sidebar, with its count', asyn
       /^New applications that have not been assessed yet\. 38 since \w+ from 5 sources, merged into 31 people. 2 of them applied to more than one of your jobs\.$/,
     ),
   ).toBeVisible();
-  await expect(views(page).getByRole('radio')).toHaveCount(5);
+  await expect(views(page).getByRole('radio')).toHaveCount(6);
   for (const name of [
     'Worth your time today 5',
     'Needs evidence 3',
+    'CV needs a look 0',
     'Applied to several jobs 2',
     'Already submitted 1',
     'Everyone 31',
@@ -91,7 +92,7 @@ test('Scenario: Strongest first, nobody rejected: Show more loads the next 25', 
   // Kept in the URL; back to Everyone by keyboard: one Tab stop, the arrow keys choose.
   await expect(views(page).getByRole('radio', { name: 'Needs evidence 3' })).toBeChecked();
   await views(page).getByRole('radio', { name: 'Needs evidence 3' }).focus();
-  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
   await expect(views(page).getByRole('radio', { name: 'Everyone 31' })).toBeChecked();
   await expect(page).toHaveURL(/\/app\/inbox$/);
 

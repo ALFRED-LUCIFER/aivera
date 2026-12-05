@@ -10,7 +10,7 @@ import { useFeedbackController } from '@/features/ai-feedback';
 import { useCvRetryController, useLiveRefresh } from '@/features/evidence-profile';
 import type { HistoryView, RolesView } from '@/features/evidence-profile/domain/history.ts';
 import { CandidateProfile } from '@/features/evidence-profile/components/CandidateProfile.tsx';
-import type { interviewAction, neighbours, primaryAction } from '@/features/evidence-profile/domain/actions.ts';
+import type { interviewAction, neighbours, offers } from '@/features/evidence-profile/domain/actions.ts';
 import { IN_PROGRESS } from '@/features/evidence-profile/domain/cvStatus.ts';
 import { EvidenceRequestPreview } from '@/features/evidence-requests/components/EvidenceRequestPreview.tsx';
 import { ConfirmedLogin } from '@/features/evidence-requests/components/ConfirmedLogin.tsx';
@@ -33,8 +33,10 @@ import { usePackController } from '@/features/ranking/hooks/usePackController.ts
 export type ProfileNext = {
   /** The candidate's row of the ranking, which the ranking's own previews read; null when the ranking does not list them. */
   row: CandidateRow | null;
+  /** Every row of the job's ranking, in its order: Simple mode's "#1 of 21", dot plot and top pick (AIV-P1-264). */
+  rows: CandidateRow[];
   packs: PackChoice[];
-  primary: ReturnType<typeof primaryAction>;
+  offers: ReturnType<typeof offers>;
   interview: ReturnType<typeof interviewAction>;
 } & ReturnType<typeof neighbours>;
 
@@ -42,9 +44,9 @@ const nothing = () => {};
 
 /**
  * The profile with its CV's "Try again" (AIV-P1-134), refreshing itself while the CV is read or assessed, so it shows
- * the name and scores once scoring finishes, without a reload (AIV-P1-165 §7, §11). Its one primary action opens the
- * ranking's own preview of "Choose for interview" or "Add to decision pack" for this one candidate: nothing changes
- * until a person confirms (AGENTS.md 1.5). "Request evidence" opens the request's preview (AIV-P1-038); only its Send sends (AIV-P1-039), or, with sending off, creates it for the recruiter to send by a copied link (AIV-P1-204).
+ * the name and scores once scoring finishes, without a reload (AIV-P1-165 §7, §11). "Invite to interview" and "Add to
+ * shortlist" (AIV-P1-264) open the ranking's own previews of "Choose for interview" and "Add to decision pack" for this
+ * one candidate: nothing changes until a person confirms (AGENTS.md 1.5). "Request evidence" opens the request's preview (AIV-P1-038); only its Send sends (AIV-P1-039), or, with sending off, creates it for the recruiter to send by a copied link (AIV-P1-204).
  */
 export function ProfileLive({
   profile,
@@ -99,11 +101,11 @@ export function ProfileLive({
     canSend: canSendEvidence,
     policy: followUpPolicy,
   });
-  const open = next.primary === 'choose' ? choose.onPreview : pack.onPreview;
   const { row, interview } = next;
   return (
     <CandidateProfile
       view={{ status: 'ready', ...profile }}
+      glance={{ row: next.row, rows: next.rows }}
       linkCandidates={linkCandidates}
       history={history}
       roles={roles}
@@ -115,7 +117,8 @@ export function ProfileLive({
       target={target}
       onTargetClosed={clearHashTarget}
       actions={{
-        primary: next.primary && row ? { kind: next.primary, onOpen: () => open([row.id]) } : null,
+        invite: next.offers.invite && row ? () => choose.onPreview([row.id]) : null,
+        shortlist: next.offers.shortlist && row ? () => pack.onPreview([row.id]) : null,
         interview:
           interview &&
           (interview.kind === 'start'

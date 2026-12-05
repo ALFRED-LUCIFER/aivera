@@ -25,7 +25,8 @@ import { InboxBulk } from './InboxBulk.tsx';
 // AIV-P1-021: the Inbox, from its artboard (docs/01-design/artboards/Inbox.dc.html). Deviations, each for a later
 // ticket or a rule:
 // - the source tags are the shared Chip (a pill), not the artboard's 6 px square tag: no shared tag exists yet;
-// - the five views are the shared FilterTabs, as the ticket asks, not the artboard's pressed pill buttons;
+// - the views are the shared FilterTabs, as the ticket asks, not the artboard's pressed pill buttons; "CV needs a look"
+//   (AIV-P1-267) is added: the CVs a person must read, linked from Add CVs;
 // - the Select column, bulk bar and previews are AIV-P1-023 (InboxBulk.tsx lists its deviations);
 // - flags (AIV-P1-022): "Applied to N jobs" is always the info chip (the artboard's warn for five roles has no rule
 //   behind it); no "2 duplicates merged" flag (merging is AIV-P1-018, shown on the job's ranking); "The same CV sent to

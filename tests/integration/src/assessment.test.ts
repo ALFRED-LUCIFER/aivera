@@ -393,6 +393,101 @@ describe('Claims-only candidates rank in tied bands (AIV-P1-244)', () => {
   });
 });
 
+describe("My desk's rankings for every job (AIV-P1-266)", () => {
+  const FAISAL = '0190d4a2-0000-7000-8000-0000000fa15a';
+  let falcon: string;
+  let dune: string;
+
+  beforeAll(async () => {
+    const jobs = createJobs(workspaces, audit, () => NOW);
+    await withWorkspace(app, w1, (tx) =>
+      tx.execute(
+        sql`insert into workspaces.member (workspace_id, user_id, role, status) values (${w1}, ${FAISAL}, 'hiring_owner', 'active')`,
+      ),
+    );
+    // Falcon Pay's QA job and Dune Logistics' backend job, each with Sara assessed on checked work.
+    [falcon, dune] = await as(ALEX, w1, async (ctx) => {
+      const ids: string[] = [];
+      for (const title of ['QA Automation Engineer', 'Staff Backend Engineer']) {
+        const job = await jobs.createJob(ctx, {
+          title,
+          jobType: 'ai_llm_engineering',
+          description: `${title}, synthetic job for My desk.`,
+          synthetic: true,
+        });
+        const saved = await jobs.saveRubric(ctx, job.id, {
+          successStatement: 'Ships reliable work.',
+          competencies: [
+            {
+              name: 'Retrieval',
+              evidenceExpected: 'Evidence of retrieval',
+              weightPercent: 100,
+              levelNeeded: 3,
+              type: 'mandatory',
+              origin: 'from_description',
+            },
+          ],
+        });
+        const sent = await jobs.submitRubric(ctx, saved.id);
+        await jobs.approveRubric(ctx, sent.id, sent.revision);
+        const rubric = await createApprovedRubricReads().approvedRubric(ctx.tx, w1, job.id);
+        if (!rubric) throw new Error('The rubric was not approved.');
+        const input = harness(rubric.competencies[0]?.id ?? '', 4);
+        await evidence.recordEvidence(ctx, {
+          ...input,
+          source: {
+            ...input.source,
+            label: `llm-eval-harness-${ids.length}`,
+            url: `${input.source.url}-${ids.length}`,
+          },
+          items: input.items.map((item) => ({
+            ...item,
+            competencies: [{ jobId: job.id, competencyId: rubric.competencies[0]?.id ?? '', level: 4 }],
+          })),
+        });
+        await assessment.assessCandidate(ctx, {
+          candidateId: SARA,
+          jobId: job.id,
+          rubric: { versionId: rubric.id, competencies: rubric.competencies },
+          evidence: await evidence.listEvidenceForCandidate(ctx, SARA, job.id),
+        });
+        ids.push(job.id);
+      }
+      await workspaces.grantJobAccess(ctx, { userId: FAISAL, jobId: ids[1] ?? '' });
+      return ids as [string, string];
+    });
+  });
+
+  it('a recruiter gets every job ranked, each from its own results', async () => {
+    const rankings = await as(ALEX, w1, (ctx) => assessment.listRankings(ctx, [falcon, dune]));
+    expect(Object.keys(rankings).toSorted()).toEqual([falcon, dune].toSorted());
+    for (const jobId of [falcon, dune]) {
+      const ranking = rankings[jobId];
+      // Level 4 shown against a need of 3: the capped score (AIV-P1-271) is 100, the work meets everything asked.
+      expect(ranking?.status === 'ranked' && ranking.rows.map((r) => [r.candidateId, r.backedScore])).toEqual([
+        [SARA, 100],
+      ]);
+    }
+  });
+
+  // SAFETY: mutation check: read and returned every job asked (`visible = [...new Set(jobIds)]`) -> this test failed
+  // (Faisal saw Falcon Pay's job)
+  it("a hiring owner granted only Dune's job gets only it; nothing of Falcon Pay's job is returned", async () => {
+    const rankings = await as(FAISAL, w1, (ctx) => assessment.listRankings(ctx, [falcon, dune]));
+    expect(Object.keys(rankings)).toEqual([dune]);
+    expect(await as(LINA, w1, (ctx) => assessment.listRankings(ctx, [falcon, dune]))).toEqual({});
+  });
+
+  it('another workspace reads nothing: the repository filter and row-level security both hold', async () => {
+    expect(await as(ALEX, w2, (ctx) => assessment.listRankings(ctx, [falcon, dune]))).toEqual({});
+    // With the workspace filter removed, row-level security alone still hides W1's results from W2.
+    const rows = await withWorkspace(app, w2, (tx) =>
+      tx.execute(sql`select id from assessment.result where job_id in (${falcon}, ${dune})`),
+    );
+    expect([...rows]).toEqual([]);
+  });
+});
+
 describe('Who may assess', () => {
   it('an interviewer can neither assess nor read assessments', async () => {
     await expect(

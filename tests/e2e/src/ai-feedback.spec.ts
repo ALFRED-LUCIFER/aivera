@@ -16,7 +16,7 @@ async function openSara(page: Page) {
   await page.getByRole('link', { name: 'Senior AI Engineer' }).click();
   await page.getByRole('table', { name: 'Ranked candidates' }).getByRole('link', { name: 'Sara Al Qahtani' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Sara Al Qahtani' })).toBeVisible();
-  const questions = page.getByRole('region', { name: 'Interview questions' });
+  const questions = page.getByRole('region', { name: 'Ask in the interview' });
   const suggest = questions.getByRole('button', { name: 'Suggest interview questions' });
   // Another spec, or an earlier run on a local database, may already have stored her questions.
   if (await suggest.isVisible()) await suggest.click();

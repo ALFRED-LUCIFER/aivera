@@ -7,7 +7,7 @@ import { requireScreen } from '@/features/shell/services/request.ts';
 import { screenMetadata } from '../Placeholder.tsx';
 import { InboxLead } from '@/features/inbox/components/Inbox.tsx';
 import { InboxClient } from './InboxClient.tsx';
-import { inboxOnce } from './inboxOnce.ts';
+import { loadInbox } from '@/features/inbox/services/loadInbox.ts';
 
 export const generateMetadata = screenMetadata('inbox');
 
@@ -15,7 +15,7 @@ export const generateMetadata = screenMetadata('inbox');
 // error.tsx beside this page. The workspace comes from the request context, never the browser (ADR-005).
 export default async function InboxPage() {
   await requireScreen('inbox');
-  const data = await inboxOnce();
+  const data = await loadInbox({ needsLook: true });
   if (!data) notFound();
   const t = await getTranslations(defaultLocale, defaultTimeZone);
   return (

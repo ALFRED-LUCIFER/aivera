@@ -99,6 +99,6 @@ test('Scenario Outline: An admin of "Demo Hiring Co" opening /signup sees My des
   await signIn(page);
   await page.goto('/signup');
   await expect(page).toHaveURL(/\/app$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
   await expect(page.getByText('Synthetic demo data', { exact: true })).toBeVisible();
 });
