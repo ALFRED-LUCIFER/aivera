@@ -32,7 +32,7 @@ async function openFromJobs(page: Page, title: string, approved = true) {
     // AIV-P1-165: a job whose scoring guide is not approved has "Approve the scoring guide" as its row button; Add CVs is its stage.
     await row(page, title).getByRole('link', { name: title }).click();
     const stages = page.getByRole('navigation', { name: 'Stages of this job' });
-    await stages.getByRole('link', { name: /^Bring in candidates/ }).click();
+    await stages.getByRole('link', { name: /^Candidates/ }).click();
   }
   await expect(page).toHaveURL((url) => IMPORT_PATH.test(url.pathname));
   // The title streams in after the page commits: waiting for it means axe never reads a page mid-navigation.
@@ -112,10 +112,10 @@ test('Scenario: The page for Senior AI Engineer', async ({ page }) => {
   // Hidden until candidate-site applications arrive (AIV-P3-008).
   await expect(page.getByText(/published job listing/)).toHaveCount(0);
   const stages = page.getByRole('navigation', { name: 'Stages of this job' });
-  await expect(stages.getByRole('link', { name: /^Bring in candidates/ })).toHaveAttribute('aria-current', 'page');
-  await expect(stages.getByRole('link', { name: /^Bring in candidates/ })).toHaveText(
+  await expect(stages.getByRole('link', { name: /^Candidates/ })).toHaveAttribute('aria-current', 'page');
+  await expect(stages.getByRole('link', { name: /^Candidates/ })).toHaveText(
     // The current stage carries its number (AIV-P1-100).
-    /^2Bring in candidates(Not started|\d+ importedDone)$/,
+    /^2Candidates( Not started| · \d+ Done)$/,
   );
 });
 
@@ -170,7 +170,7 @@ test('Scenario: The header button opens the dialog on the job page', async ({ pa
   const stages = page.getByRole('navigation', { name: 'Stages of this job' });
   for (const [stage, title] of [
     [/^Ranking/, 'Ranking'],
-    [/^Job and scoring guide/, 'Job and scoring guide'],
+    [/^Scoring guide/, 'Job and scoring guide'],
   ] as const) {
     await stages.getByRole('link', { name: stage }).click();
     await expect(page).toHaveTitle(`Senior AI Engineer: ${title} · Credalent`);
@@ -280,7 +280,7 @@ test('Scenario: A job-scoped member cannot bring candidates in: the message, no 
   // Nor any way in from the job's header.
   await page
     .getByRole('navigation', { name: 'Stages of this job' })
-    .getByRole('link', { name: /^Job and scoring guide/ })
+    .getByRole('link', { name: /^Scoring guide/ })
     .click();
   await expect(page.getByRole('button', { name: 'Add CVs' })).toHaveCount(0);
 });

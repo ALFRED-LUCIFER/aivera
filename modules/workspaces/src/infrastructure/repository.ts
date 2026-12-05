@@ -1,6 +1,6 @@
 import type { AuditContract } from '@credalent/audit';
 import { DbQueryError, type Tx } from '@credalent/db/client';
-import { and, asc, count, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, isNull, lte, sql } from 'drizzle-orm';
 import type { WorkspaceStore } from '../application/workspaces.ts';
 import {
   AI_DAILY_TOKEN_BUDGET,
@@ -17,6 +17,7 @@ import {
   aiTokenUsage,
   branding,
   client,
+  connectorConfirmation,
   directory,
   invitation,
   jobGrant,
@@ -148,6 +149,7 @@ export function workspaceStore(tx: Tx, audit: AuditContract): WorkspaceStore {
       await tx.delete(aiTokenUsage).where(eq(aiTokenUsage.workspaceId, workspaceId));
       await tx.delete(settings).where(eq(settings.workspaceId, workspaceId));
       await tx.delete(branding).where(eq(branding.workspaceId, workspaceId));
+      await tx.delete(connectorConfirmation).where(eq(connectorConfirmation.workspaceId, workspaceId));
       await tx.delete(jobGrant).where(eq(jobGrant.workspaceId, workspaceId));
       await tx.delete(invitation).where(eq(invitation.workspaceId, workspaceId));
       await tx.delete(client).where(eq(client.workspaceId, workspaceId));
@@ -230,6 +232,28 @@ export function workspaceStore(tx: Tx, audit: AuditContract): WorkspaceStore {
         .values({ workspaceId, value, updatedBy })
         // shortcut: the database clock, like every timestamp in this module; move to the Clock port when it has one.
         .onConflictDoUpdate({ target: settings.workspaceId, set: { value, updatedBy, updatedAt: sql`now()` } });
+    },
+    async insertConfirmation(workspaceId, confirmation) {
+      await tx.insert(connectorConfirmation).values({ ...confirmation, workspaceId });
+    },
+    async useConfirmation(workspaceId, { id, userId, tool, inputHash, at }) {
+      // One statement: of two concurrent confirms, the second waits on the row lock, then finds it used.
+      const used = await tx
+        .update(connectorConfirmation)
+        .set({ usedAt: at })
+        .where(
+          and(
+            eq(connectorConfirmation.workspaceId, workspaceId),
+            eq(connectorConfirmation.id, id),
+            eq(connectorConfirmation.userId, userId),
+            eq(connectorConfirmation.tool, tool),
+            eq(connectorConfirmation.inputHash, inputHash),
+            isNull(connectorConfirmation.usedAt),
+            gt(connectorConfirmation.expiresAt, at),
+          ),
+        )
+        .returning({ id: connectorConfirmation.id });
+      return used.length === 1;
     },
     listGrants: (workspaceId, userId) =>
       tx

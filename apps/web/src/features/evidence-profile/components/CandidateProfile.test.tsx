@@ -37,7 +37,10 @@ const ready = (
   fit: Fit,
   explanation: ProfileData['explanation'] = null,
   more: Partial<
-    Pick<ProfileData, 'competencies' | 'needs' | 'notes' | 'cv' | 'fileName' | 'uncitedLinkCount' | 'listedProfiles'>
+    Pick<
+      ProfileData,
+      'competencies' | 'needs' | 'notes' | 'cv' | 'fileName' | 'uncitedLinkCount' | 'listedProfiles' | 'cvFacts'
+    >
   > = {},
 ): CandidateProfileView => ({
   status: 'ready',
@@ -58,6 +61,7 @@ const ready = (
   fileName: null,
   uncitedLinkCount: 0,
   listedProfiles: [],
+  cvFacts: null,
   ...more,
 });
 const show = (
@@ -95,6 +99,108 @@ const rename = (over: Partial<NameView> = {}): NameView => ({
   done: false,
   onSave: vi.fn(),
   ...over,
+});
+
+const fitOf = () =>
+  screen.getByRole('heading', { level: 2, name: 'Fit for Senior AI Engineer' }).parentElement as HTMLElement;
+
+// AIV-P1-256 (widened 4 Dec 2026): what the CV itself says, at the top of the Fit card, above the status line.
+describe('CandidateProfile: CV facts on the Fit card', () => {
+  const facts = {
+    current: [{ role: 'Test Automation Lead', dates: 'Mar 2019 – Present' }],
+    span: { from: 2015, to: null },
+    unscored: {
+      count: 2,
+      lines: [
+        { id: 'u1', text: 'Led a team of 12 test engineers across three countries.' },
+        { id: 'u2', text: 'Spoke at a regional testing conference.' },
+      ],
+    },
+  };
+  const glance = { key: 'onPaper', meets: 0, count: 8, status: 'informational' } as const;
+  it("Scenario: the career line is the CV's own words, marked a CV statement, above the status line", () => {
+    show(ready({ ...scored, glance }, null, { cvFacts: facts }));
+    const fit = fitOf();
+    const career = within(fit).getByText('Current position on the CV: Test Automation Lead · Mar 2019 – Present.');
+    within(fit).getByText('Positions listed run from 2015 to the present.');
+    within(fit).getByText('From the CV, not verified');
+    // The heading, the CV facts, then the status line.
+    expect(fit.children[1]?.contains(career)).toBe(true);
+    expect(fit.children[2]?.textContent).toBe('On paper only · nothing inspected yet');
+    // Neutral ink with an icon: no status colour, no highlighter, and never a verdict.
+    expect(fit.children[1]?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(fit.children[1]?.outerHTML).not.toMatch(/warn|err-|ok-|info-|bg-hl|<mark/);
+    expect(fit.children[1]?.textContent).not.toMatch(/overqualified|senior|junior|years of experience/i);
+  });
+
+  it('Scenario: "N CV statements are not scored for this job" opens the stored lines', async () => {
+    show(ready(scored, null, { cvFacts: facts }));
+    const summary = screen.getByText('2 CV statements are not scored for this job');
+    const details = summary.closest('details') as HTMLDetailsElement;
+    expect(summary.tagName).toBe('SUMMARY');
+    expect(details.open).toBe(false);
+    // A native disclosure: the browser opens it on Enter or Space (the Playwright spec presses Enter).
+    await userEvent.click(summary);
+    expect(details.open).toBe(true);
+    expect(
+      within(details)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Led a team of 12 test engineers across three countries.', 'Spoke at a regional testing conference.']);
+    within(details).getByText(/They change no score\./);
+  });
+
+  it('a member who sees summaries only reads the count, with nothing to open; a closed range reads both years', () => {
+    show(
+      ready(scored, null, {
+        cvFacts: { current: [], span: { from: 2015, to: 2023 }, unscored: { count: 1, lines: null } },
+      }),
+    );
+    expect(screen.getByText('1 CV statement is not scored for this job').closest('details')).toBeNull();
+    screen.getByText('Positions listed run from 2015 to 2023.');
+  });
+
+  it('nothing is shown when the CV gave no fact', () => {
+    show(ready(scored));
+    expect(screen.queryByText(/From the CV, not verified|not scored for this job/)).toBeNull();
+  });
+});
+
+// AIV-P1-256: the Fit card opens with the ranking row's own status line.
+describe('CandidateProfile: the status line on the Fit card', () => {
+  it('Scenario: the first line of the Fit card is the status, above the unchanged score and its "Observed" marker', () => {
+    show(
+      ready({
+        ...scored,
+        backedScore: 0,
+        upperBound: 47,
+        meetsNeed: 0,
+        competencyCount: 8,
+        glance: { key: 'onPaper', meets: 0, count: 8, status: 'informational' },
+      }),
+    );
+    const fit = screen.getByRole('heading', { level: 2, name: 'Fit for Senior AI Engineer' })
+      .parentElement as HTMLElement;
+    const status = within(fit).getByText('On paper only · nothing inspected yet');
+    // The heading, then the status, then the score.
+    expect(fit.children[1]?.contains(status)).toBe(true);
+    expect(status.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(status.className).toContain('text-info-text');
+    expect(fit.querySelector('mark')).toBeNull();
+    expect(within(fit).getByRole('img').getAttribute('aria-label')).toMatch(
+      /^0 of 100 backed by evidence · up to 47 if /,
+    );
+    expect(within(fit).getByText('Observed')).toBeTruthy();
+  });
+
+  it('Scenario: No status before there is a result', () => {
+    show(ready({ status: 'not_scored' }));
+    expect(screen.getByText('Not yet scored')).toBeTruthy();
+    expect(screen.queryByText(/on paper|Inspected work meets/i)).toBeNull();
+    cleanup();
+    show(ready({ status: 'awaiting_rubric' }));
+    expect(screen.queryByText(/on paper|Inspected work meets/i)).toBeNull();
+  });
 });
 
 describe('Scenario: One primary action and next / previous (AIV-P1-165 §11)', () => {
@@ -144,7 +250,7 @@ describe('Scenario: One primary action and next / previous (AIV-P1-165 §11)', (
 });
 
 describe('Feature: A GitHub profile listed on a CV stays visible when it cannot be read (AIV-P1-179)', () => {
-  const listed = [{ id: 'x1', login: 'maria-santos-credalent-example' }];
+  const listed = [{ id: 'x1', login: 'maria-santos-credalent-example', status: 'not_expandable' as const }];
 
   it('the claim reads "GitHub profile listed, not readable yet", tagged "Claim only" with its zero and limit', async () => {
     const requestEvidence = vi.fn();
@@ -168,13 +274,37 @@ describe('Feature: A GitHub profile listed on a CV stays visible when it cannot 
     expect(requestEvidence).toHaveBeenCalledOnce();
   });
 
+  // AIV-P1-256 (widened 4 Dec 2026): a read that has not run is not silent.
+  it('a profile not read yet reads "GitHub profile listed, not read yet", a claim, with no "Request evidence"', () => {
+    show(
+      ready(scored, null, {
+        listedProfiles: [{ id: 'x2', login: 'maria-santos-credalent-example', status: 'pending' }],
+      }),
+      false,
+      undefined,
+      {
+        actions: actions({ requestEvidence: vi.fn() }),
+      },
+    );
+    const claim = screen.getByRole('article', { name: 'GitHub profile listed, not read yet' });
+    within(claim).getByText('Claim only');
+    within(claim).getByText('Listed on the CV: github.com/maria-santos-credalent-example');
+    expect(within(claim).getByText('Limit:').parentElement?.textContent).toBe(
+      'Limit: Credalent has not read this profile yet, so none of its work was inspected.',
+    );
+    expect(claim.textContent).not.toMatch(/verified|could not read/i);
+    expect(claim.querySelector('mark')).toBeNull();
+    expect(within(claim).queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('article', { name: 'GitHub profile listed, not readable yet' })).toBeNull();
+  });
+
   it('a member who may not request evidence sees the claim with no button; no claim, no card', () => {
     show(ready(scored, null, { listedProfiles: listed }), false, undefined, { actions: actions() });
     const claim = screen.getByRole('article', { name: 'GitHub profile listed, not readable yet' });
     expect(within(claim).queryByRole('button')).toBeNull();
     cleanup();
     // A job-scoped member gets the claim with no login from the server, and no login line.
-    show(ready(scored, null, { listedProfiles: [{ id: 'x1', login: null }] }));
+    show(ready(scored, null, { listedProfiles: [{ id: 'x1', login: null, status: 'not_expandable' }] }));
     expect(screen.queryByText(/Listed on the CV/)).toBeNull();
     screen.getByRole('article', { name: 'GitHub profile listed, not readable yet' });
     cleanup();

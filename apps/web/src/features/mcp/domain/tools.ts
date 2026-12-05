@@ -3,6 +3,7 @@ import { JOB_STAGES, type DeskJob, type Job, type Rubric, type RubricState } fro
 import type { ListedValue } from '@credalent/observability';
 import type { MyWorkspace } from '@credalent/workspaces';
 import { z } from 'zod';
+import { DESCRIPTION_MAX, TEXT_MAX } from '@/features/job-new/domain/jobNew';
 import { noWorkspaceText } from './firstRun';
 
 // The MCP tools' schemas (AIV-P1-226, ADR-021). An output schema strips every field it does not name, so a tool result
@@ -139,6 +140,93 @@ export function listJobsResult(t: T, origin: string, listed: readonly ListedJob[
     );
   return { jobs, summary: jobs.length === 0 ? t('mcp.jobs.empty') : jobs.map(line).join('\n') };
 }
+
+// The first write tool (AIV-P1-230). Its job types come from list_job_types; the job's fields have the Add a job form's
+// limits (job-new's domain); trimming and every rule the jobs module holds run again when the job is created.
+export const listJobTypesInput = z.strictObject({});
+export const listJobTypesOutput = z.object({
+  jobTypes: z.array(z.object({ id: z.string(), name: z.string() })),
+  summary,
+});
+
+export const listJobTypesResult = (
+  jobTypes: readonly { key: string; label: { en: string } }[],
+): z.input<typeof listJobTypesOutput> => {
+  const listed = jobTypes.map((type) => ({ id: type.key, name: type.label.en }));
+  return { jobTypes: listed, summary: listed.map((type) => `${type.name} (${type.id})`).join('\n') };
+};
+
+const someText = (max: number) => z.string().max(max).regex(/\S/);
+export const createJobDraftInput = z.strictObject({
+  title: someText(TEXT_MAX),
+  jobTypeId: z.string().min(1).max(TEXT_MAX),
+  description: someText(DESCRIPTION_MAX),
+  team: someText(TEXT_MAX).optional(),
+  location: someText(TEXT_MAX).optional(),
+  clientId: z.uuid().optional(),
+});
+export const createJobDraftOutput = z.object({
+  job: z.object({
+    // Present once the job is created.
+    id: z.uuid().optional(),
+    title: z.string(),
+    jobType: z.string(),
+    team: z.string().nullable(),
+    location: z.string().nullable(),
+    client: z.string().nullable(),
+    stage: z.string(),
+    rubricStatus: z.string(),
+  }),
+  // The preview's (`mcpWriteTool`); the created job's links.
+  confirmationId: z.uuid().optional(),
+  link: z.url().optional(),
+  rubricLink: z.url().optional(),
+  summary,
+});
+
+type DraftedJob = {
+  title: string;
+  jobType: string;
+  team: string | null;
+  location: string | null;
+  client: string | null;
+};
+
+/** The job as it will be created (`id` absent) or as created, with its scoring guide still a draft. */
+export function createJobDraftResult(
+  t: T,
+  origin: string,
+  job: DraftedJob & { id?: string },
+): z.input<typeof createJobDraftOutput> & { summary: string } {
+  const stage = t('jobsList.stage.defining_rubric');
+  const line = joined(job.title, job.jobType, job.team, job.location, job.client, stage);
+  const shown = { ...job, stage, rubricStatus: t('mcp.rubricStatus.draft') };
+  if (!job.id)
+    return { job: shown, summary: [t('mcp.jobDraft.preview', { job: line }), t('mcp.jobDraft.guide')].join('\n') };
+  const link = jobLink(origin, job.id);
+  const rubricLink = `${link}/rubric`;
+  return {
+    job: shown,
+    link,
+    rubricLink,
+    summary: [t('mcp.jobDraft.created', { job: line }), t('mcp.jobDraft.review', { link: rubricLink })].join('\n'),
+  };
+}
+
+// The CV upload link (AIV-P1-231): the URL carries the opaque token only, never a name, email or the job's title.
+export const cvUploadLinkInput = z.strictObject({ jobId: z.uuid() });
+export const cvUploadLinkOutput = z.object({ link: z.url(), expiresAt: z.iso.datetime(), summary });
+
+export const cvUploadLinkResult = (
+  t: T,
+  origin: string,
+  title: string,
+  token: string,
+  expiresAt: Date,
+): z.input<typeof cvUploadLinkOutput> => {
+  const link = `${origin}/app/upload/${token}`;
+  return { link, expiresAt: expiresAt.toISOString(), summary: t('mcp.uploadLink', { title, link }) };
+};
 
 export const getJobInput = z.strictObject({ jobId: z.uuid() });
 export const getJobOutput = z.object({

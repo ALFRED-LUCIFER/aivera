@@ -128,13 +128,23 @@ export type ListedProfileClaim = { id: string; login: string };
 export const listedProfileClaims = (expansions: readonly ProfileExpansion[]): ListedProfileClaim[] =>
   expansions.filter((e) => e.status === 'not_expandable').map(({ id, login }) => ({ id, login }));
 
+/**
+ * A listed profile as the candidate's profile page shows it (AIV-P1-256): one that could not be read, or one not read
+ * yet (`pending`), so a read that never ran is not silent. An `expanded` one shows as its repositories instead.
+ */
+export type ListedProfile = ListedProfileClaim & { status: Exclude<ProfileExpansionStatus, 'expanded'> };
+
+/** Every expansion but the `expanded` ones, with its state. An evidence request still asks only for `listedProfileClaims`. */
+export const listedProfiles = (expansions: readonly ProfileExpansion[]): ListedProfile[] =>
+  expansions.flatMap(({ id, login, status }) => (status === 'expanded' ? [] : [{ id, login, status }]));
+
 export function listedProfileUseCases(
   ports: Pick<ExpansionQueuePorts, 'profileStoreFor'> & Pick<Ports, 'authorize' | 'candidateJob'>,
 ) {
   return {
     async listListedProfiles(ctx: WorkspaceContext, candidateId: string, jobId: string) {
       await ports.authorize(ctx, 'candidate.view', (await ports.candidateJob(ctx, candidateId, jobId)) ?? undefined);
-      return listedProfileClaims(await ports.profileStoreFor(ctx.tx).listForCandidate(ctx.workspaceId, candidateId));
+      return listedProfiles(await ports.profileStoreFor(ctx.tx).listForCandidate(ctx.workspaceId, candidateId));
     },
   };
 }

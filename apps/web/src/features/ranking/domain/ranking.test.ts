@@ -87,6 +87,8 @@ describe('toCandidateRows', () => {
         investigate: ['Product judgement'],
         band: null,
         assessedAt: at,
+        // AIV-P1-256: the one status line, from the same ranking rows.
+        glance: { key: 'meetsSome', meets: 3, count: 6, status: 'informational' },
       },
     });
     // An id the scoring guide does not name is left out, never shown raw.
@@ -116,6 +118,16 @@ describe('toCandidateRows with claims-only bands (AIV-P1-244)', () => {
       ['Sara Al Qahtani', 2, 40],
       ['Arjun Menon', 2, 40],
       ['Omar Al Suwaidi', 4, 10],
+    ]);
+  });
+
+  // AIV-P1-256: Sara and Arjun share the highest claims-only band, so neither is "strongest on paper".
+  it("carries each row's status line: a shared top band names no one strongest", () => {
+    expect(banded.map((r) => [r.name, r.score?.glance?.key])).toEqual([
+      ['Huda Al Mansoori', 'meetsSome'],
+      ['Sara Al Qahtani', 'onPaper'],
+      ['Arjun Menon', 'onPaper'],
+      ['Omar Al Suwaidi', 'onPaper'],
     ]);
   });
 });

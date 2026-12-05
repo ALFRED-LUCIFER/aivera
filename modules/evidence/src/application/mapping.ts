@@ -309,7 +309,7 @@ export async function mapEvidence(
     const recent = read ? own.filter((i) => i.createdAt.getTime() === newest) : own;
     const files = read ? recent.filter((i) => i.excerptSpan !== null) : [];
     // A recruiter-typed label could carry a name (AGENTS.md 3.12): only a repository's own name goes to the model.
-    const { text, declarationSpans, fileSpans, documentSpans } = sourceText(
+    const { text, declarationSpans, fileSpans, documentSpans, noEvidenceSpans } = sourceText(
       source.kind === 'repository' ? source.label : source.kind,
       recent.filter((i) => !files.includes(i)).map((i) => i.excerpt),
       grades.filter((g) => g.repositorySourceId === sourceId),
@@ -327,6 +327,7 @@ export async function mapEvidence(
       hasLogin: !!read?.read.githubLogin,
       declarationSpans,
       documentSpans,
+      noEvidenceSpans,
     });
     originSources.push({
       id: sourceId,

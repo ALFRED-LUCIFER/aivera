@@ -7,6 +7,7 @@ import type { CatalogueVersionDetail, CatalogueVersionSummary } from '../applica
 import type { DetectDomainInput, DomainDetection } from '../application/detect-domain.ts';
 import type { CompetencyDraft, DraftInput } from '../application/draft-competencies.ts';
 import type {
+  Connector,
   CreateJobInput,
   CreateJobWithDraftRubricInput,
   PublishJobInput,
@@ -108,6 +109,7 @@ export {
   JOB_STAGES,
   JobError,
   PUBLIC_DESCRIPTOR_MAX,
+  rebalanceWeights,
   RETURN_NOTE_MAX,
   RUBRIC_STATUSES,
 } from '../domain/job.ts';
@@ -132,6 +134,7 @@ export type {
   RubricVersion,
 } from '../domain/job.ts';
 export type {
+  Connector,
   CreateJobInput,
   CreateJobWithDraftRubricInput,
   PublishJobInput,
@@ -193,9 +196,10 @@ export const CatalogueEvalRequestedV1 = {
 export interface JobsContract {
   /**
    * Admins and recruiters. A client id must be one of the workspace's clients that is not archived; a hiring owner gets
-   * a grant on the job (`changeHiringOwner`'s rule). Audited.
+   * a grant on the job (`changeHiringOwner`'s rule). Audited; `connector` is the assistant ("Claude") and MCP tool when
+   * the job came through the connector (AIV-P1-230), recorded as `via: connector`, `client` and `tool`.
    */
-  createJob(ctx: WorkspaceContext, input: CreateJobInput): Promise<Job>;
+  createJob(ctx: WorkspaceContext, input: CreateJobInput, connector?: Connector): Promise<Job>;
   /**
    * Admins and recruiters (AIV-P1-010): the job and rubric version 1 as a draft, with its competencies, in one
    * transaction. Weights that do not total 100 are rebalanced proportionally; a competency with no name, a weight

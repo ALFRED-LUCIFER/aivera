@@ -102,7 +102,7 @@ for (const theme of themes) {
 
     // The recruiter sees Approved, and the desk item moves to done.
     await page.goto(rubricUrl);
-    await expect(page.getByRole('link', { name: /^Job and scoring guide/ })).toContainText('Approved, version 1');
+    await expect(page.getByRole('link', { name: /^Scoring guide/ })).toHaveAccessibleName('Scoring guide Done');
     await page.goto('/app');
     await expect(deskItem(page, title)).toContainText(`Scoring guide approved${title}, version 1.`);
     await expect(deskItem(page, title)).toContainText('Done');

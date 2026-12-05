@@ -150,12 +150,25 @@ export const LISTED = {
   ],
   // One MCP tool call from ChatGPT or Claude (AIV-P1-226, apps/web server/mcp.ts): the tool, its client and how it
   // ended, fixed words only; never its arguments or its result.
-  'credalent.mcp.tool': ['whoami', 'list_workspaces', 'switch_workspace', 'list_jobs', 'get_job'],
+  'credalent.mcp.tool': [
+    'whoami',
+    'list_workspaces',
+    'switch_workspace',
+    'list_jobs',
+    'get_job',
+    'list_job_types',
+    'create_job_draft',
+    'get_cv_upload_link',
+  ],
   'credalent.mcp.client': ['ChatGPT', 'Claude', 'other'],
   // connector_off: a workspace admin has not turned ChatGPT and Claude on there (AIV-P1-227). The first run's stops
-  // (AIV-P1-245, features/mcp/domain/firstRun.ts) and a paused workspace's refused write.
+  // (AIV-P1-245, features/mcp/domain/firstRun.ts) and a paused workspace's refused write. unconfirmed: a write tool's
+  // confirm call whose preview expired, was used or changed; invalid: input a tool refused, such as an unknown job type
+  // (AIV-P1-230).
   'credalent.mcp.outcome': [
     'ok',
+    'unconfirmed',
+    'invalid',
     'forbidden',
     'connector_off',
     'rate_limited',
@@ -223,11 +236,13 @@ export const isPersonalDataKey = (key: string): boolean => words(key).some((word
 
 // A URL or path anywhere in a string loses its query string and fragment: "GET /portal/r?token=abc" -> "GET /portal/r".
 // shortcut: a relative path without a leading slash ("portal/r?x") keeps its query; none is emitted today, widen the pattern if one is
-// The upload portal's link carries its token in the path (AIV-P1-041, `/r/<token>`): it is a credential, so it goes too.
+// The upload portal's link carries its token in the path (AIV-P1-041, `/r/<token>`): it is a credential, so it goes too,
+// as does the recruiter's CV upload link's (AIV-P1-231, `/app/upload/<token>`).
 export const stripQuery = (value: string): string =>
   value
     .replace(/((?:[a-z][a-z0-9+.-]*:\/\/|\/)[^\s?#]*)[?#]\S*/gi, '$1')
-    .replace(/\/r\/[A-Za-z0-9_-]{16,}/g, '/r/[token]');
+    .replace(/\/r\/[A-Za-z0-9_-]{16,}/g, '/r/[token]')
+    .replace(/\/upload\/[A-Za-z0-9_-]{16,}/g, '/upload/[token]');
 
 // A stack trace starts with the error message; only the "    at ..." frames are kept.
 const frames = (stack: string) =>

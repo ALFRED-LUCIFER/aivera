@@ -146,6 +146,31 @@ export const sheetImport = intake
   )
   .enableRLS();
 
+// A recruiter's one-time CV upload link for a job (AIV-P1-231), issued to ChatGPT or Claude: only the token's hash is
+// stored, so a database read never yields a working link. Used once, when its first batch is confirmed, within 30 min.
+// shortcut: used and expired rows are kept (a few bytes each); prune them in a scheduled job when a workspace holds more
+// than a few thousand.
+export const uploadLink = intake
+  .table(
+    'upload_links',
+    {
+      id: uuid().primaryKey(),
+      workspaceId: uuid('workspace_id').notNull(),
+      // Opaque ids: the identity module's user it was issued to, and the jobs module's job.
+      userId: uuid('user_id').notNull(),
+      jobId: uuid('job_id').notNull(),
+      tokenHash: text('token_hash').notNull(),
+      expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+      usedAt: timestamp('used_at', { withTimezone: true }),
+    },
+    (t) => [
+      unique('upload_links_token_hash_unique').on(t.tokenHash),
+      check('upload_links_token_hash_check', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
+      tenantPolicy('upload_links_tenant_isolation', t.workspaceId),
+    ],
+  )
+  .enableRLS();
+
 // Events written in the same transaction as the change; the relay sends them to Service Bus (AIV-P0-014).
 export const outbox = outboxTable(intake);
 

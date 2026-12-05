@@ -141,6 +141,20 @@
       "when": 1796032083163,
       "tag": "0019_normal_groot",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796414406684,
+      "tag": "0020_connector_confirmations",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796414409716,
+      "tag": "0021_force_rls_connector_confirmations",
+      "breakpoints": true
     }
   ]
 }

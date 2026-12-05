@@ -10,7 +10,7 @@ const AP = 'ap@example.com';
 async function openRubric(page: Page) {
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Senior AI Engineer' }).click();
-  await page.getByRole('link', { name: /^Job and scoring guide/ }).click();
+  await page.getByRole('link', { name: /^Scoring guide/ }).click();
   await expect(page).toHaveURL(/\/rubric$/);
   return page.url();
 }
@@ -83,7 +83,7 @@ test('Scenario: The rubric shows the anchors; a competency without anchors shows
   await signIn(page, { email: AP });
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'QA Automation Engineer' }).click();
-  await page.getByRole('link', { name: /^Job and scoring guide/ }).click();
+  await page.getByRole('link', { name: /^Scoring guide/ }).click();
   const rows = table(page).getByRole('row');
   const summary = page.getByText('What each level looks like in code');
   await expect(summary).toHaveCount(1);

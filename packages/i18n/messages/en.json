@@ -529,7 +529,10 @@
       "list_workspaces": "The workspaces you belong to in Credalent: each one's name, your role in it, whether ChatGPT and Claude are on there, and which one you are working in.",
       "switch_workspace": "Work in another of your workspaces, by its id from list_workspaces, or say to keep the active one by giving its id. Credalent then opens it for you everywhere, your browser included. Changes nothing else.",
       "list_jobs": "The jobs you can see in the workspace you are working in: each one's stage, scoring guide status, how many candidates are assessed, and a link to open it in Credalent. Give a stage to list only the jobs at that stage.",
-      "get_job": "One job, by its id from list_jobs: title, team, location, stage, scoring guide status, the competencies it is scored on with their weights and levels needed, and links to the job and its scoring guide in Credalent."
+      "get_job": "One job, by its id from list_jobs: title, team, location, stage, scoring guide status, the competencies it is scored on with their weights and levels needed, and links to the job and its scoring guide in Credalent.",
+      "list_job_types": "The job types a new job can have in Credalent, each with its id, to choose one for create_job_draft.",
+      "create_job_draft": "Create a job in the workspace you are working in, from its title, job type id (from list_job_types), description, and optionally its team, location and client id. Call it first without confirmationId to show the person a preview. Nothing changes. When they confirm, call it again with the same input and the confirmationId. Credalent then drafts the scoring guide, which the person reviews and approves in Credalent, never here.",
+      "get_cv_upload_link": "A one-time link to a Credalent page where you add CVs to a job, by its id from list_jobs. CVs go straight to Credalent, never through the chat. The link works once, for you, for 30 minutes."
     },
     "workspaces": {
       "active": "active",
@@ -559,7 +562,20 @@
     "job": {
       "competency": "{name}: weight {weight, number}%, level {level, number} needed",
       "links": "Open the job: {link}\nOpen its scoring guide: {guideLink}"
-    }
+    },
+    "confirm": {
+      "nothingChanges": "Nothing changes until you confirm.",
+      "unconfirmed": "This preview has expired or changed. Ask me to prepare it again."
+    },
+    "jobDraft": {
+      "preview": "Credalent will create this job: {job}",
+      "guide": "Credalent will draft the scoring guide from this description. You approve it in Credalent, not here.",
+      "created": "Created: {job}",
+      "review": "Review and approve the scoring guide: {link}",
+      "jobType": "Credalent does not offer that job type. Ask me to list the job types and choose one.",
+      "client": "That client is not one of this workspace's clients. Ask me to list the jobs to see the clients."
+    },
+    "uploadLink": "Open this link to add CVs to {title}. It works once, for you, for 30 minutes.\n{link}"
   },
   "access": {
     "forbiddenTitle": "No access",
@@ -1802,19 +1818,18 @@
       "interviews": "Interviews",
       "pack": "Decision"
     },
+    "compact": {
+      "rubric": "Scoring guide",
+      "import": "{count, plural, =0 {Candidates} other {Candidates · #}}",
+      "evidence": "{count, plural, =0 {Evidence} other {Evidence · # assessed}}",
+      "candidates": "Ranking",
+      "calibrate": "Calibrate",
+      "interviews": "{count, plural, =0 {Interviews} other {Interviews · # submitted}}",
+      "pack": "Decision"
+    },
     "status": {
-      "approved": "Approved, version {version}",
-      "draft": "Draft, version {version}",
-      "awaiting_approval": "Awaiting approval, version {version}",
-      "returned": "Returned, version {version}",
-      "assessed": "{count, number} assessed",
-      "imported": "{count, number} imported",
-      "ranked": "{count, number} ranked",
-      "topReady": "Top {count, number} ready",
-      "submitted": "{count, plural, one {# scorecard submitted} other {# scorecards submitted}}",
       "afterApproval": "Starts after scoring guide approval",
-      "notStarted": "Not started",
-      "shortlistReady": "Shortlist ready"
+      "notStarted": "Not started"
     },
     "empty": {
       "calibrate": "Not started. Calibration comes once the ranking has candidates to compare. Until then the ranking stands as assessed.",
@@ -2388,7 +2403,8 @@
       "onJob": "Already on this job",
       "alsoIn": "Also in {title}",
       "submitted": "Submitted to {client} on {at, date, ::dMMM}"
-    }
+    },
+    "linkExpired": "This upload link has expired or is not yours. Ask the assistant for a new one."
   },
   "import": {
     "rightToProcess": {
@@ -2837,6 +2853,8 @@
         "undone": "Merge undone. Both people are separate again."
       }
     },
+    "introShort": "Ranked by evidence score: only inspected work counts. A claim counts 0.",
+    "howOrdered": "How this is ordered",
     "intro": "Ranked by evidence score, out of 100: only work that can be inspected counts. The striped part of each bar is what still rests on claims, things a CV says that no work shows yet. A claim counts 0.",
     "allZero": {
       "tag": "Not verified",
@@ -2859,10 +2877,17 @@
     "missingOption": "Missing evidence: {name}",
     "columnsMenu": "Columns",
     "compareTop": "Compare top {count}",
+    "glance": {
+      "strongestOnPaper": "Strongest on paper · nothing inspected yet",
+      "onPaper": "On paper only · nothing inspected yet",
+      "meetsAll": "{count, plural, one {Inspected work meets the need on the one competency} other {Inspected work meets the need on all #}}",
+      "meetsSome": "Inspected work meets the need on {meets} of {count}"
+    },
     "reason": {
       "backed": "Largest part of the evidence score:",
       "backedLevel": ", proven at {level} of 5.",
       "claim": "No work inspected yet. Largest claim:",
+      "claimShort": "Largest claim:",
       "claimLevel": ", claimed at {level} of 5. A claim counts 0."
     },
     "missingCount": "{count, plural, one {# competency} other {# competencies}}",
@@ -3017,9 +3042,19 @@
     "claimLimit": "A claim, not inspected work. It counts zero in the evidence score.",
     "listedProfile": {
       "title": "GitHub profile listed, not readable yet",
+      "pendingTitle": "GitHub profile listed, not read yet",
+      "pendingLimit": "Credalent has not read this profile yet, so none of its work was inspected.",
       "login": "Listed on the CV: github.com/{login}",
       "limit": "Credalent could not read this profile, so none of its work was inspected. A public repository the candidate wrote would show it.",
       "request": "Request evidence for the listed GitHub profile"
+    },
+    "cvFacts": {
+      "current": "Current position on the CV: {role} · {dates}.",
+      "span": "Positions listed run from {from} to {to}.",
+      "spanPresent": "Positions listed run from {from} to the present.",
+      "basis": "From the CV, not verified",
+      "unscored": "{count, plural, one {# CV statement is not scored for this job} other {# CV statements are not scored for this job}}",
+      "unscoredNote": "These lines of the CV are linked to no competency of this job's scoring guide. They change no score."
     },
     "previous": "Previous candidate",
     "next": "Next candidate",
@@ -4061,5 +4096,16 @@
       "add_baseline": "Add your baseline",
       "review_declined": "Review the declined"
     }
+  },
+  "uploadLink": {
+    "metaTitle": "Add CVs",
+    "title": "Add CVs to {title}",
+    "unavailableTitle": "Add CVs",
+    "intro": "PDF or Word, up to 200 per save. The CVs go straight to Credalent, never through the chat. This link works once.",
+    "unavailable": "This upload link has expired or is not yours. Ask the assistant for a new one.",
+    "added": "{count, plural, one {# CV added to {title}.} other {# CVs added to {title}.}} Credalent is reading them. Ask the assistant for the ranking when they are assessed.",
+    "loading": "Opening the upload link",
+    "loadFailed": "This upload link could not be opened. Try again.",
+    "retry": "Try again"
   }
 }

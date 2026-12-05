@@ -10,6 +10,9 @@ import type { ProfileData } from '../domain/profile.ts';
 // "Competency by competency", since a listed profile backs no competency. No highlighter: nothing here is cited.
 // Deviation: the ticket's "GitHub profile listed; not readable yet" takes a comma, not a semicolon: the catalogue uses
 // none (packages/i18n/test/copy.test.ts).
+// AIV-P1-256 (owner, 4 Dec 2026): a profile not read yet (`pending`) is drawn in the same card, titled "GitHub profile
+// listed, not read yet", so a read that never ran is not silent. It has no "Request evidence" button: the read is
+// still due, and a request asks only for a profile that could not be read.
 
 export function ListedProfiles({
   claims,
@@ -28,7 +31,7 @@ export function ListedProfiles({
             <article aria-labelledby={`listed-${claim.id}`} className="flex flex-col gap-2.5">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <h3 id={`listed-${claim.id}`} className="flex-[1_1_200px] text-card text-text">
-                  {t('candidateProfile.listedProfile.title')}
+                  {t(`candidateProfile.listedProfile.${claim.status === 'pending' ? 'pendingTitle' : 'title'}`)}
                 </h3>
                 {/* SAFETY: a claim is called a claim and never verified (AGENTS.md 1.6). */}
                 <ProvenanceTag provenance="claim" label={t('rubric.strength.claim')} />
@@ -41,9 +44,9 @@ export function ListedProfiles({
               )}
               <p className="max-w-[72ch] text-meta text-text-2">
                 <strong className="font-semibold text-text">{t('candidateProfile.limit')}</strong>{' '}
-                {t('candidateProfile.listedProfile.limit')}
+                {t(`candidateProfile.listedProfile.${claim.status === 'pending' ? 'pendingLimit' : 'limit'}`)}
               </p>
-              {onRequestEvidence && (
+              {onRequestEvidence && claim.status !== 'pending' && (
                 <div>
                   <Button
                     size="compact"

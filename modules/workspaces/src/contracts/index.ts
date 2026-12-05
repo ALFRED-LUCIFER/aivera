@@ -221,6 +221,15 @@ export interface WorkspacesContract {
    * settings now in force; a change to the current value writes nothing (AIV-P1-227).
    */
   setConnector(ctx: WorkspaceContext, change: ConnectorChange): Promise<WorkspaceSettings>;
+  // A connector write tool's preview and confirm (AIV-P1-230, ADR-021 point 3). The caller authorises the tool's action.
+  /** Records a preview of `tool` with this input for the context's member; the opaque confirmationId, valid 10 minutes. */
+  prepareConfirmation(ctx: WorkspaceContext, tool: string, input: unknown): Promise<string>;
+  /**
+   * True, and the confirmation is used, when `id` is the context's member's preview of `tool` with the same input
+   * (`hashInput`), unused and unexpired; false with nothing written otherwise. Call it in the change's transaction, so a
+   * change that fails leaves it unused. Of two concurrent calls only one gets true.
+   */
+  useConfirmation(ctx: WorkspaceContext, id: string, tool: string, input: unknown): Promise<boolean>;
   // Workspace branding (AIV-P2-077, ADR-016).
   /** Every member: the workspace's name, its logo's file id (null: none) and its accent token name (`ink` by default). */
   getBranding(ctx: WorkspaceContext): Promise<Branding>;
