@@ -343,11 +343,23 @@ export function mcpSessionTool<I extends z.ZodObject, O extends z.ZodObject>(
   return new Tool(name, { inputSchema: input, outputSchema: output, annotations }, call);
 }
 
+/** The MCP Apps resource type (SEP-1865): an HTML document a host renders in a sandboxed frame. */
+const MCP_APP = 'text/html;profile=mcp-app';
+
+/**
+ * A widget's `ui://` resource (AIV-P1-238): one self-contained document, the same for every caller, holding no data
+ * and no token; the host feeds it the linked tool's structured content. Read behind the same bearer-token guard.
+ */
+export type UiResource = { name: string; uri: string; html: string };
+
 /**
  * The MCP endpoint over Streamable HTTP, stateless (any replica answers): a missing, expired, revoked or other-audience
  * bearer token is 401 with the resource's metadata URL (RFC 9728), which starts the host's OAuth flow.
  */
-export function mcpEndpoint(tools: readonly Tool[]): (request: Request) => Promise<Response> {
+export function mcpEndpoint(
+  tools: readonly Tool[],
+  widgets: readonly UiResource[] = [],
+): (request: Request) => Promise<Response> {
   return async (request) => {
     const server = oauthServer();
     if (!server) return Response.json({ error: 'not_found' }, { status: 404 });
@@ -388,6 +400,10 @@ export function mcpEndpoint(tools: readonly Tool[]): (request: Request) => Promi
         { ...tool.config, title: t(`mcp.titles.${tool.name}`), description: t(`mcp.tools.${tool.name}`) },
         (args) => tool.call(caller, args),
       );
+    for (const { name, uri, html } of widgets)
+      mcp.registerResource(name, uri, { mimeType: MCP_APP }, async () => ({
+        contents: [{ uri, mimeType: MCP_APP, text: html, _meta: { ui: { prefersBorder: true } } }],
+      }));
     const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
     await mcp.connect(transport);
     return transport.handleRequest(request);

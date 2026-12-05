@@ -1,4 +1,4 @@
 {
   "extends": ["../../packages/config/oxlint/web.json"],
-  "ignorePatterns": [".next/**", "next-env.d.ts"]
+  "ignorePatterns": [".next/**", "next-env.d.ts", "src/features/mcp-widgets/generated/**"]
 }

@@ -154,7 +154,7 @@ async function approveDraftedRubric(workspaceId: string, adminId: string, jobId:
   });
 }
 
-const CANDIDATES = ['Daniel Novak', 'Priya Nair', 'Maria Santos', 'Omar Haddad', 'Lena Fischer'] as const;
+const CANDIDATES = ['Daniel Novak', 'Priya Nair', 'Maria Santos', 'Omar Al Suwaidi', 'Rana Malik'] as const;
 // The fake model's evidence-request fixtures (ai-fixtures.json) answer these two claims, as seed.ts records them.
 const CLAIMS = [
   'States they built a Gulf Arabic evaluation set. Nothing to inspect yet.',
@@ -372,6 +372,22 @@ async function journey(client: Client, page: Page, workspaceId: string, adminId:
     expect(candidate.reason?.citation).toBeTruthy();
   }
   const first = ranking.candidates[0]?.candidateId ?? '';
+
+  // AIV-P1-238: get_ranking links its widget, and the server serves it as an MCP Apps resource; the widget itself is
+  // mcp-ranking-widget.spec.ts.
+  const RANKING = 'ui://credalent/ranking';
+  const { tools } = await within10s(() => client.listTools());
+  expect(tools.find((tool) => tool.name === 'get_ranking')).toMatchObject({
+    _meta: { ui: { resourceUri: RANKING }, 'openai/outputTemplate': RANKING },
+  });
+  const { contents } = await within10s(() => client.readResource({ uri: RANKING }));
+  expect(contents).toEqual([
+    expect.objectContaining({
+      uri: RANKING,
+      mimeType: 'text/html;profile=mcp-app',
+      text: expect.stringMatching(/^<!DOCTYPE html>/),
+    }),
+  ]);
 
   type Profile = { name: string; competencies: { evidence: { citation: unknown }[] }[]; gaps: unknown[] };
   const profile = content<Profile>(await call(client, 'get_candidate_evidence', { candidateId: first, jobId }));
