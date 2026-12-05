@@ -34,7 +34,7 @@ import Link from 'next/link';
 import { useRef, type ComponentProps, type ReactNode } from 'react';
 import { AddApplicantsDialog } from '@/features/add-applicants';
 import type { Suggestion } from '@/features/ranking/domain/simple.ts';
-import type { AddCvsView } from '../domain/addCvs.ts';
+import type { AddCvsView, BatchSummary } from '../domain/addCvs.ts';
 
 export type AddCvsProps = {
   view: AddCvsView;
@@ -146,7 +146,7 @@ export function AddCvs({ view, jobTitle, client, hrefs, onFiles, upload }: AddCv
 }
 
 /** The newest save's summary (AIV-P1-284), by the results page's duplicate rule; a "may be" count merges nothing. */
-function Batch({ batch, results }: { batch: NonNullable<AddCvsView['batch']>; results: Route }) {
+function Batch({ batch, results }: { batch: BatchSummary; results: Route }) {
   const t = useTranslations('importPage.simple');
   const link = (chunks: ReactNode) => (
     <Link href={results} className="underline underline-offset-3">
