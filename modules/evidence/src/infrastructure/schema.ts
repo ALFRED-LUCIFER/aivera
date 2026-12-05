@@ -114,6 +114,8 @@ export const mapping = evidence
       // Each source sent to the model, its fingerprint (a hash) and the links the model gave for it, spans only, so the
       // next run reuses them while the source is unchanged (AIV-P1-260). Empty for runs before it: those map again.
       sources: jsonb().$type<RunSource[]>().notNull().default([]),
+      // A hash of everything the run stored but its ids and time: a re-run that would store the same stores nothing.
+      digest: text(),
       createdAt: timestamp('created_at', tz).notNull(),
     },
     (t) => [

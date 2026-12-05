@@ -81,13 +81,23 @@ export type MappingStore = {
     gaps: EvidenceGapRow[],
     comparisons: Comparison[],
     sources: RunSource[],
+    digest: string,
   ): Promise<void>;
-  /** The newest run's sent sources, checks and uncited count, which the next run reuses for unchanged sources. */
+  /**
+   * The newest run's sent sources, checks and uncited count, which the next run reuses for unchanged sources, and the
+   * digest of what it stored (null on runs from before AIV-P1-260).
+   */
   previous(
     workspaceId: string,
     candidateId: string,
     jobId: string,
-  ): Promise<{ sources: RunSource[]; changes: StoredChange[]; uncitedLinkCount: number } | null>;
+  ): Promise<{
+    id: string;
+    sources: RunSource[];
+    changes: StoredChange[];
+    uncitedLinkCount: number;
+    digest: string | null;
+  } | null>;
   /** Resolved contradictions of the candidate's earlier runs for the job, by `pairKey` of their two cited excerpts. */
   resolutions(workspaceId: string, candidateId: string, jobId: string): Promise<Map<string, Resolution>>;
   /** `pairKey`s of every pair the AI comparison flagged in the candidate's earlier runs for the job (AIV-P1-078). */
@@ -245,8 +255,9 @@ export async function comparePairs(
  * point past what the model saw.
  */
 // shortcut: a source left out only because the call's total was full is marked "too long" like an oversized one, and
-// stays out while the candidate's earlier sources fill the total; split sources over several calls and record the two
-// reasons apart if pilot candidates hit the total.
+// stays out while the candidate's earlier sources fill the total (reused ones too, AIV-P1-260, so a run marks the same
+// sources too long as a run that sends every source); split sources over several calls and record the two reasons apart
+// if pilot candidates hit the total.
 export function fitSources<S extends { id: string; text: string }>(sources: readonly S[]) {
   const sent: S[] = [];
   const tooLong: string[] = [];
@@ -452,6 +463,50 @@ export async function mapEvidence(
     earlier: (unchanged.size && previous?.changes) || [],
   });
 
+  const uncitedLinkCount = sent.length ? answer.uncited : (previous?.uncitedLinkCount ?? 0);
+  // Everything the run would store but its ids and time: equal to the newest run's, nothing has changed. Keys sorted, as
+  // jsonb returns the stored sources' links in its own key order.
+  const digest = ports.hash(
+    JSON.stringify(
+      [
+        rubric.id,
+        ports.promptVersion,
+        ports.model,
+        links,
+        gaps,
+        ranked.changes,
+        pairs,
+        tooLong,
+        uncitedLinkCount,
+        runSources,
+      ],
+      (_, v: unknown) =>
+        v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).toSorted()) : v,
+    ),
+  );
+  // SAFETY: the same evidence keeps the same items (AIV-P1-260): a run that would store exactly what the newest run
+  // stored stores nothing new, so the assessment re-scores the same items, stores no new result and audits no score
+  // change. Its re-assess is still audited by `reassess`, and the event still lets the assessment re-score.
+  if (previous?.digest === digest) {
+    const newest = await ports.mappingStoreFor(tx).newest(workspaceId, candidateId, jobId);
+    if (newest) {
+      await ports.publishMapped(tx, { ...newest, createdAt });
+      await ports.mappingStoreFor(tx).clearFailure(workspaceId, candidateId, jobId);
+      ports.logMapped({
+        mappingId: newest.id,
+        links: links.length,
+        gaps: gaps.length,
+        contradictions: pairs.filter((p) => p.outcome === 'contradiction').length,
+        discarded: {},
+        uncitedChanges: 0,
+        uncitedLinks: 0,
+        tooLong: tooLong.length,
+        reused: unchanged.size,
+        compared: comparedCounts,
+      });
+      return newest;
+    }
+  }
   const mappingId = ports.newId();
   const items = links.map((l) => ({
     id: ports.newId(),
@@ -507,7 +562,7 @@ export async function mapEvidence(
     tooLongSourceIds: tooLong,
     // shortcut: a run that sends some sources counts only their uncited links, so an earlier uncited link of a reused
     // source stops showing "lines could not be cited"; count uncited links per source if pilot profiles need it.
-    uncitedLinkCount: sent.length ? answer.uncited : (previous?.uncitedLinkCount ?? 0),
+    uncitedLinkCount,
     createdAt,
   };
   await ports.mappingStoreFor(tx).insert(
@@ -517,6 +572,7 @@ export async function mapEvidence(
     gapRows,
     comparisons,
     runSources,
+    digest,
   );
   await ports.publishMapped(tx, run);
   // A run that maps ends an earlier failure (AIV-P1-165). Last: a throw after this delete that is not a database error

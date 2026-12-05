@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -254,13 +255,6 @@ beforeAll(async () => {
   });
 });
 
-// AIV-P1-260 reuses a run's links for unchanged sources. These suites test what one model answer does, so each test
-// starts as if every earlier run predated reuse (no stored sources) and its re-maps call the model; the reuse scenarios
-// map several times inside one test.
-beforeEach(async () => {
-  await admin?.execute(sql`update evidence.mapping set sources = '[]'::jsonb`);
-});
-
 afterAll(async () => {
   await app?.$client.end();
   await admin?.$client.end();
@@ -296,6 +290,12 @@ const saraAnswer = (extra: object[] = []) =>
   });
 
 describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-027)', () => {
+  // These scenarios test what one model answer does for Sara, re-mapped with each: every run starts as if her earlier
+  // runs predated AIV-P1-260 (no stored sources or digest), so it calls the model.
+  beforeEach(async () => {
+    await admin.execute(sql`update evidence.mapping set sources = '[]'::jsonb, digest = null`);
+  });
+
   it('Scenario: No mapping before the rubric is approved', async () => {
     approved = { [DESIGN_JOB]: null };
     completion = saraAnswer();
@@ -535,7 +535,7 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
     const mapping = await as(ALEX, w1, (ctx) => evidence.getEvidenceMapping(ctx, sara, JOB));
     const [mapped] = await rows(
       w1,
-      sql`select payload from evidence.outbox where dedupe_key = ${`mapped:${mapping?.id ?? ''}`}`,
+      sql`select payload from evidence.outbox where dedupe_key like ${`mapped:${mapping?.id ?? ''}:%`}`,
     );
     expect(mapped?.['payload']).toMatchObject({ mappingId: mapping?.id, classifierVersion: 2 });
   });
@@ -706,9 +706,10 @@ describe('Feature: Evidence mapping runs in order and stays bounded (AIV-P2-062)
     }
 
     expect(most).toBe(1);
-    // The rescheduled run is the newest, and with no new evidence it reuses the first run's links (AIV-P1-260): no call.
+    // The rescheduled run reuses the first run's links (AIV-P1-260): with no new evidence it makes no call and stores
+    // nothing new, so the first run stays the newest.
     expect(calls).toBe(1);
-    expect(await runsFor(w1, omar, JOB)).toBe(2);
+    expect(await runsFor(w1, omar, JOB)).toBe(1);
     const listed = await as(ALEX, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, omar, JOB));
     expect(listed.flatMap((i) => i.competencies)).toEqual([{ jobId: JOB, competencyId: RETRIEVAL, level: 2 }]);
   });
@@ -1351,9 +1352,18 @@ describe("Feature: A candidate's score arrives sooner after her CV (AIV-P1-184)"
     // The CV and the 3 repository reads each asked for a mapping of both jobs.
     for (const jobId of [JOB, DESIGN_JOB]) for (let i = 0; i < 4; i++) await mapAt(w1, maria, jobId, EARLIER);
     expect([await runsFor(w1, maria, JOB), await runsFor(w1, maria, DESIGN_JOB)]).toEqual([1, 1]);
-    // A request made after the newest run started is a follow-up: it runs.
+    // A request made after the newest run started is a follow-up: it runs. Nothing changed since, so it stores no new
+    // run (AIV-P1-260) and publishes the newest again.
+    const published = () =>
+      rows(
+        w1,
+        sql`select id from evidence.outbox where type = 'EvidenceMapped.v1' and payload->>'candidateId' = ${maria}
+          and payload->>'jobId' = ${JOB}`,
+      );
+    expect(await published()).toHaveLength(1);
     await mapAt(w1, maria, JOB, new Date(NOW.getTime() + 60_000));
-    expect(await runsFor(w1, maria, JOB)).toBe(2);
+    expect(await published()).toHaveLength(2);
+    expect(await runsFor(w1, maria, JOB)).toBe(1);
   });
 
   it('Scenario: A failed run does not swallow the coalesced follow-up', async () => {
@@ -1526,6 +1536,7 @@ describe('Feature: A STRONG skill grade backs its competency with no model citat
 });
 
 // AIV-P1-260 helpers.
+const sha256 = (input: string) => createHash('sha256').update(input).digest('hex');
 const cvLine = 'built the flaky-test quarantine for the checkout suite';
 /** The fake model's answer for one source, S1, at `level`: run-to-run noise in level and limit. */
 const answerFor = (quote: string, level: number) =>
@@ -1555,6 +1566,8 @@ const stored = async (candidateId: string) =>
 
 describe('Feature: A re-assess with no new evidence gives the same scores and the same rank (AIV-P1-260)', () => {
   // SAFETY: mutation check: sent every source to the model whatever its fingerprint (unchanged = empty) -> this test failed
+  // SAFETY: mutation check: stored a new run when the digest matched the newest run's -> this test failed (8 runs)
+  // SAFETY: mutation check: fingerprinted with a fixed prompt version in mapEvidence -> this test failed
   it('Scenario: Eight re-assesses with no new evidence change nothing', async () => {
     approved = { [JOB]: V1 };
     const kristine = await newCandidate('Kristine Dela Cruz', 'kristine.dela.cruz.reuse@example.com');
@@ -1573,7 +1586,18 @@ describe('Feature: A re-assess with no new evidence gives the same scores and th
       expect(await stored(kristine)).toEqual(first);
     }
     expect(modelRequests).toBe(requestsBefore);
-    expect(await runsFor(w1, kristine, JOB)).toBe(8);
+    // Nothing changed, so nothing new is stored: the newest run stands, with its items, and each re-assess publishes it
+    // again for the assessment, which re-scores the same items and stores no new result (assessment's sameResult).
+    expect(await runsFor(w1, kristine, JOB)).toBe(1);
+    const [{ id: runId } = { id: '' }] = await rows(
+      w1,
+      sql`select id from evidence.mapping where candidate_id = ${kristine}`,
+    );
+    const published = await rows(
+      w1,
+      sql`select payload from evidence.outbox where type = 'EvidenceMapped.v1' and payload->>'mappingId' = ${String(runId)}`,
+    );
+    expect(published).toHaveLength(8);
     // "What would change this" keeps the first run's wording too.
     const last = await as(ALEX, w1, (ctx) => evidence.getEvidenceMapping(ctx, kristine, JOB));
     expect(last?.changes.map((c) => c.text)).toEqual(firstChanges?.map((c) => c.text));
@@ -1582,7 +1606,10 @@ describe('Feature: A re-assess with no new evidence gives the same scores and th
     // The fingerprint is a hash; the stored run holds spans, not the CV's words.
     const [run] = await rows(w1, sql`select sources from evidence.mapping where candidate_id = ${kristine} limit 1`);
     const sources = run?.['sources'] as { fingerprint: string }[];
-    expect(sources.map((s) => s.fingerprint)).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/)]);
+    // Over exactly what the model saw (a CV is labelled by its kind), the rubric version and the mapping prompt version.
+    expect(sources.map((s) => s.fingerprint)).toEqual([
+      sha256(JSON.stringify([V1, MAP_TO_COMPETENCY_VERSION, `cv\n${cvLine}`])),
+    ]);
     expect(JSON.stringify(sources)).not.toContain('flaky');
     // Row-level security alone: another workspace reads none of her runs' fingerprints.
     expect(await rows(w2, sql`select sources from evidence.mapping where candidate_id = ${kristine}`)).toEqual([]);
@@ -1596,17 +1623,47 @@ describe('Feature: A re-assess with no new evidence gives the same scores and th
     await mapNow(w1, lukas, JOB);
     const cv = await stored(lukas);
 
-    const repoLine = 'quarantined 41 flaky specs in the checkout suite';
-    await recordCv(lukas, repoLine, 'Repository one');
-    completion = answerFor(repoLine, 2);
+    // His repository is read: 96 of 101 commits are his (clear authorship, his login).
+    const repoLine = 'authored 96 of 101 commits';
+    await as(ALEX, w1, async (ctx) => {
+      const { sourceId } = await evidence.requestRepositoryRead(ctx, {
+        candidateId: lukas,
+        url: 'https://github.com/lukas-credalent-example/flaky-hunter',
+        githubLogin: 'lukas-credalent-example',
+        emails: [],
+        synthetic: true,
+      });
+      await ctx.tx.execute(sql`update evidence.repository_read set status = 'read', total_commits = 101,
+        authored_commits = 96, generated_only_commits = 0, generated_checked = 96, commits_truncated = false,
+        files_inspected = 12 where source_id = ${sourceId}`);
+      await ctx.tx.execute(sql`insert into evidence.item (id, workspace_id, source_id, candidate_id, excerpt,
+        provenance, strength, limit_statement, synthetic, created_at) values (gen_random_uuid(), ${w1}, ${sourceId},
+        ${lukas}, ${repoLine}, 'submitted', 'medium', 'Measured from the commit history.', true, ${NOW.toISOString()})`);
+    });
+    completion = JSON.stringify({
+      links: [
+        {
+          competencyId: RETRIEVAL,
+          strength: 'medium',
+          label: 'submitted',
+          level: 3,
+          limit: 'Shows the suite, not how flaky tests were found.',
+          citations: cite('S1', repoLine),
+        },
+      ],
+      changes: [],
+    });
     prompts.length = 0;
     await mapNow(w1, lukas, JOB);
     expect(mappingPrompts()).toHaveLength(1);
-    expect(mappingPrompts()[0]).toContain(repoLine);
+    expect(mappingPrompts()[0]).toContain('flaky-hunter');
     expect(mappingPrompts()[0]).not.toContain(cvLine);
     const after = await stored(lukas);
+    // The CV claim is exactly as it was; the backed score can move only by the repository's own link.
     expect(after.filter((l) => l['excerpt'] === cvLine)).toEqual(cv);
-    expect(after.filter((l) => l['excerpt'] === repoLine)).toMatchObject([{ level: 2, provenance: 'claim' }]);
+    expect(after.filter((l) => l['excerpt'] !== cvLine)).toMatchObject([
+      { excerpt: repoLine, provenance: 'submitted', strength: 'medium', level: 3 },
+    ]);
   });
 
   it('Scenario: Everything is mapped again when the hiring owner approves a new rubric version', async () => {

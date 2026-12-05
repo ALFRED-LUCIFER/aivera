@@ -82,6 +82,8 @@ const ALLOWED = [
   'credalent.evidence.discarded.unknown_source',
   'credalent.evidence.discarded.claim_above_supporting',
   'credalent.evidence.discarded.no_evidence_grade',
+  // Sources whose links a mapping run reused, unchanged since the last run (AIV-P1-260): a count.
+  'credalent.evidence.sources_reused',
   // A catalogue eval run's end (AIV-P2-048): the version, tokens and failed case count; never a golden case.
   'credalent.catalogue.version',
   'credalent.catalogue.eval_tokens',

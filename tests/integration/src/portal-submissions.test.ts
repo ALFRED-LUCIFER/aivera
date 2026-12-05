@@ -655,3 +655,37 @@ describe('Feature: Portal submissions become evidence (AIV-P1-042)', () => {
     );
   });
 });
+
+describe('Feature: A re-assess with no new evidence gives the same scores and the same rank (AIV-P1-260)', () => {
+  // SAFETY: mutation check: stored a new run when the digest matched the newest run's -> this test failed (8 results)
+  it('Scenario: Eight re-assesses through the assessment worker store no new result and audit no score change', async () => {
+    const kristine = await as(w1, async (ctx) => {
+      const created = await candidates.findOrCreatePerson(ctx, {
+        displayName: 'Kristine Dela Cruz',
+        identifiers: [{ type: 'email', value: 'kristine.dela.cruz@example.com' }],
+        synthetic: true,
+      });
+      await evidence.recordEvidence(ctx, claims(created.personId));
+      return created.personId;
+    });
+    await pump();
+    const [first] = await results(kristine);
+    expect(first?.backed_score).toBe(0);
+    const scoreChanges = () =>
+      rows(w1, sql`select id from audit.entry where action = 'score.changed' and subject_id = ${kristine}`);
+    expect(await scoreChanges()).toHaveLength(1);
+    for (let run = 2; run <= 8; run++) {
+      await as(w1, (ctx) => evidence.reassess(ctx, kristine, JOB));
+      await pump();
+    }
+    // The same score, from the same items: one stored result and one score-change entry, its first.
+    expect(await results(kristine)).toEqual([first]);
+    expect(await scoreChanges()).toHaveLength(1);
+    // Each re-assess is audited, with the recruiter as actor.
+    const retried = await rows<{ actor_id: string }>(
+      w1,
+      sql`select actor_id from audit.entry where action = 'evidence.retried' and subject_id = ${kristine}`,
+    );
+    expect(retried.map((r) => r.actor_id)).toEqual(Array.from({ length: 7 }, () => ALEX));
+  });
+});

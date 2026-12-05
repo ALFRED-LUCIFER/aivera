@@ -908,7 +908,7 @@ export function createEvidenceMappingHandlers(config: {
       portalSubmissionStore(tx).scope(workspaceId, candidateId, jobId),
     promptVersion: MAP_TO_COMPETENCY_VERSION,
     model: modelOf('evidence.mapToCompetency'),
-    hash: (input) => createHash('sha256').update(input).digest('hex'),
+    hash: hashToken,
     publishMapped: (tx, run) =>
       enqueue(tx, outbox, EvidenceMappedV1, {
         workspaceId: run.workspaceId,
@@ -919,7 +919,8 @@ export function createEvidenceMappingHandlers(config: {
           mappingId: run.id,
           ...(classifierVersion && { classifierVersion }),
         },
-        dedupeKey: `mapped:${run.id}`,
+        // A run that changed nothing publishes the newest run again (AIV-P1-260), so the key names this attempt too.
+        dedupeKey: `mapped:${run.id}:${uuidv7()}`,
         occurredAt: run.createdAt,
       }),
     logMapped: ({ discarded, compared, ...counts }) =>

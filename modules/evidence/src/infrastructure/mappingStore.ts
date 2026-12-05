@@ -15,8 +15,8 @@ export function mappingStore(tx: Tx): MappingStore {
       );
       return row?.got === true;
     },
-    async insert(run, items, links, gaps, comparisons, sources) {
-      await tx.insert(mapping).values({ ...run, sources });
+    async insert(run, items, links, gaps, comparisons, sources, digest) {
+      await tx.insert(mapping).values({ ...run, sources, digest });
       if (items.length) await tx.insert(item).values(items);
       if (links.length)
         await tx.insert(competencyLink).values(links.map((l) => ({ ...l, workspaceId: run.workspaceId })));
@@ -115,7 +115,13 @@ export function mappingStore(tx: Tx): MappingStore {
     },
     async previous(workspaceId, candidateId, jobId) {
       const [run] = await tx
-        .select({ sources: mapping.sources, changes: mapping.changes, uncitedLinkCount: mapping.uncitedLinkCount })
+        .select({
+          id: mapping.id,
+          sources: mapping.sources,
+          changes: mapping.changes,
+          uncitedLinkCount: mapping.uncitedLinkCount,
+          digest: mapping.digest,
+        })
         .from(mapping)
         .where(
           and(eq(mapping.workspaceId, workspaceId), eq(mapping.candidateId, candidateId), eq(mapping.jobId, jobId)),
@@ -126,7 +132,7 @@ export function mappingStore(tx: Tx): MappingStore {
     },
     async newest(workspaceId, candidateId, jobId) {
       // The reuse record stays in the worker (AIV-P1-260): readers get the run as before.
-      const { sources: _, ...columns } = getTableColumns(mapping);
+      const { sources: _, digest: __, ...columns } = getTableColumns(mapping);
       const [run] = await tx
         .select(columns)
         .from(mapping)

@@ -1,5 +1,5 @@
 {
-  "id": "d717e962-1c0a-4630-8761-514107c5857a",
+  "id": "990f82e7-7f53-43dd-8b8c-dd71f427e077",
   "prevId": "1cb79dd8-3443-41be-8942-1462fa0f1009",
   "version": "7",
   "dialect": "postgresql",
@@ -1280,6 +1280,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "digest": {
+          "name": "digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
