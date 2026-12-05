@@ -1,0 +1,1 @@
+ALTER TABLE "evidence"."mapping" ADD COLUMN "sources" jsonb DEFAULT '[]'::jsonb NOT NULL;

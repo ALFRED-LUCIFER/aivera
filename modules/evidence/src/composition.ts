@@ -908,6 +908,7 @@ export function createEvidenceMappingHandlers(config: {
       portalSubmissionStore(tx).scope(workspaceId, candidateId, jobId),
     promptVersion: MAP_TO_COMPETENCY_VERSION,
     model: modelOf('evidence.mapToCompetency'),
+    hash: (input) => createHash('sha256').update(input).digest('hex'),
     publishMapped: (tx, run) =>
       enqueue(tx, outbox, EvidenceMappedV1, {
         workspaceId: run.workspaceId,
@@ -931,6 +932,7 @@ export function createEvidenceMappingHandlers(config: {
           'credalent.evidence.uncited_changes': counts.uncitedChanges,
           'credalent.evidence.uncited_links': counts.uncitedLinks,
           'credalent.evidence.too_long': counts.tooLong,
+          'credalent.evidence.sources_reused': counts.reused,
           'credalent.evidence.compared.sent': compared.sent,
           'credalent.evidence.compared.flagged': compared.flagged,
           'credalent.evidence.compared.rejected': compared.rejected,

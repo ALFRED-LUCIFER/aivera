@@ -101,6 +101,16 @@ const mapAnswer = JSON.stringify({
   changes: [],
 });
 
+/**
+ * Once she sends it, the model sees the export alone as S1 (AIV-P1-260): her CV is unchanged, so its links are kept.
+ */
+const exportAnswer = JSON.stringify({
+  links: JSON.parse(mapAnswer)
+    .links.slice(0, 2)
+    .map((l: object) => ({ ...l, citations: [{ sourceId: 'S1', quote: EXPORT_LINE }] })),
+  changes: [],
+});
+
 /** Before she sends anything, or after it is deleted, the model sees her CV alone. */
 const cvAnswer = JSON.stringify({
   links: JSON.parse(mapAnswer).links.slice(2),
@@ -335,7 +345,7 @@ beforeAll(async () => {
     ...createEvidenceMappingHandlers({
       db: app,
       ai: createAiClient({
-        provider: fakeProvider({ completion: cvAnswer, fixtures: [{ when: EXPORT_LINE, completion: mapAnswer }] }),
+        provider: fakeProvider({ completion: cvAnswer, fixtures: [{ when: EXPORT_LINE, completion: exportAnswer }] }),
         budget: { spentToday: async () => ({ spent: 0, limit: 10_000_000 }), add: async () => {} },
         sleep: async () => {},
       }),

@@ -362,14 +362,12 @@ describe('Feature: Corroboration and contradictions (AIV-P1-029)', () => {
     await mapNow(omar);
     expect((await linked(omar, LLM)).map((i) => i.provenance)).toEqual(['claim', 'claim']);
 
-    // Reference notes copied from the write-up are the same origin too, so they confirm nothing.
+    // Reference notes copied from the write-up are the same origin too, so they confirm nothing. The two unchanged
+    // sources keep their links (AIV-P1-260): only the reference call is sent, as S1.
     await reference(omar, COPIED);
-    completion = answer(LLM, [
-      [1, 'designed the refusal path'],
-      [3, 'designed the refusal path'],
-    ]);
+    completion = answer(LLM, [[1, 'designed the refusal path']]);
     await mapNow(omar);
-    expect((await linked(omar, LLM)).map((i) => i.provenance).toSorted()).toEqual(['claim', 'submitted']);
+    expect((await linked(omar, LLM)).map((i) => i.provenance).toSorted()).toEqual(['claim', 'claim', 'submitted']);
   });
 
   it('Scenario Outline: a merged pull request corroborates only when someone else merged it into a repository the candidate does not own', async () => {

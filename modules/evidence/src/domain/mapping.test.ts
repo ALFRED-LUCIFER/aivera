@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { findQuote } from '@credalent/ai';
 import { describe, expect, it } from 'vitest';
 import {
@@ -6,7 +7,9 @@ import {
   findGaps,
   GRADE_LIMIT,
   guardLinks,
+  linksBySource,
   MAX_CHANGES,
+  modelLinksOf,
   OWN_ACCOUNT_LIMIT,
   rankChanges,
   SECOND_SOURCE_CHANGE,
@@ -14,6 +17,7 @@ import {
   settleProvenance,
   servedBy,
   COALESCE_MARGIN_MS,
+  sourceFingerprint,
   sourceText,
   type MapGrade,
   type MapSource,
@@ -951,3 +955,130 @@ describe('Feature: A STRONG skill grade backs its competency with no model citat
     expect(discarded).toEqual([{ competencyId: PYTHON, reason: 'outside_request' }]);
   });
 });
+
+describe('Feature: A re-assess with no new evidence gives the same scores and the same rank (AIV-P1-260)', () => {
+  const spec = {
+    path: 'tests/checkout.spec.ts',
+    kind: 'config' as const,
+    weight: 'code' as const,
+    detail: 'page.goto',
+  };
+  const strong = { skill: 'Playwright', grade: 'STRONG' as const, reason: 'code_files' as const, citations: [spec] };
+  const read = (over: { excerpts?: string[]; grades?: Parameters<typeof sourceText>[2] } = {}) =>
+    sourceText('flaky-hunter', over.excerpts ?? ['authored 96 of 101 commits'], over.grades ?? [strong]).text;
+
+  it('the fingerprint is stable for the same text, rubric version and prompt version, and is a hash only', () => {
+    expect(fingerprint(read())).toBe(fingerprint(read()));
+    expect(fingerprint(read())).toMatch(/^[0-9a-f]{64}$/);
+    expect(fingerprint(read())).not.toContain('flaky');
+  });
+
+  // SAFETY: mutation check: left the rubric version out of sourceFingerprint -> this test failed
+  // SAFETY: mutation check: fingerprinted the text with its grade lines removed -> this test failed (a grade line)
+  it.each([
+    ['an excerpt', () => fingerprint(read({ excerpts: ['authored 97 of 101 commits'] }))],
+    [
+      'a grade line',
+      () => fingerprint(read({ grades: [{ ...strong, grade: 'PARTIAL', reason: 'single_code_file' }] })),
+    ],
+    [
+      'a citation line',
+      () => fingerprint(read({ grades: [{ ...strong, citations: [{ ...spec, path: 'tests/cart.spec.ts' }] }] })),
+    ],
+    ['the rubric version', () => fingerprint(read(), 'v2')],
+    ['the mapping prompt version', () => fingerprint(read(), 'v1', 'map@4')],
+  ])('the fingerprint changes with %s', (_, changed) => {
+    expect(changed()).not.toBe(fingerprint(read()));
+  });
+
+  it('stored links give the guards the same links the model gave, one per citation, quotes cut from the same text', () => {
+    const cvText = 'cv\nBuilt the end-to-end suite for the checkout flow\nWrote contract tests for the payments API';
+    const repoText = read();
+    const model: ModelLink[] = [
+      {
+        competencyId: 'c-e2e',
+        strength: 'supporting',
+        label: 'claim',
+        level: 3,
+        limit: 'A claim.',
+        citations: [
+          { sourceId: 'cv', ...quote(cvText, 'Built the end-to-end suite for the checkout flow') },
+          { sourceId: 'repo', ...quote(repoText, 'authored 96 of 101 commits') },
+        ],
+      },
+      {
+        competencyId: 'c-api',
+        strength: 'supporting',
+        label: 'claim',
+        level: 2,
+        limit: 'A claim.',
+        citations: [{ sourceId: 'cv', ...quote(cvText, 'Wrote contract tests for the payments API') }],
+      },
+    ];
+    const by = linksBySource(model);
+    const stored = [
+      { sourceId: 'cv', fingerprint: 'f-cv', links: by.get('cv') ?? [] },
+      { sourceId: 'repo', fingerprint: 'f-repo', links: by.get('repo') ?? [] },
+    ];
+    // Stored as JSON: spans only, no quote.
+    expect(JSON.stringify(stored)).not.toContain('checkout');
+    const texts = new Map([
+      ['cv', cvText],
+      ['repo', repoText],
+    ]);
+    const again = modelLinksOf(JSON.parse(JSON.stringify(stored)) as typeof stored, (id) => texts.get(id) ?? '');
+    expect(again.map((l) => l.citations[0]?.quote)).toEqual([
+      'Built the end-to-end suite for the checkout flow',
+      'Wrote contract tests for the payments API',
+      'authored 96 of 101 commits',
+    ]);
+    expect(guardTwo(again).links.toSorted(byStart)).toEqual(guardTwo(model).links.toSorted(byStart));
+  });
+
+  it("a reused run's checks word its targets when the model named none, and are never counted as uncited", () => {
+    const earlier = [
+      { competencyId: COST, text: 'Ask for the billing dashboard export behind the 40% figure.' },
+      { competencyId: ARABIC, text: SECOND_SOURCE_CHANGE },
+      { competencyId: LLM, text: 'A competency that is no longer a target.' },
+    ];
+    const { changes, uncited } = rankChanges({
+      competencies: [
+        { id: COST, weight: 30 },
+        { id: ARABIC, weight: 20 },
+      ],
+      gaps: [{ competencyId: COST }, { competencyId: ARABIC }],
+      links: [],
+      suggested: [],
+      earlier,
+    });
+    expect(changes.map((c) => c.text)).toEqual(['Ask for the billing dashboard export behind the 40% figure.', null]);
+    expect(uncited).toBe(0);
+  });
+});
+
+const repoSource = (id: string): MapSource => ({
+  id,
+  kind: 'repository',
+  authorship: null,
+  hasLogin: false,
+  declarationSpans: [],
+  documentSpans: [],
+  noEvidenceSpans: [],
+  fileSpans: [],
+  gradeLines: [],
+});
+const byStart = (a: { sourceId: string; start: number }, b: { sourceId: string; start: number }) =>
+  a.sourceId.localeCompare(b.sourceId) || a.start - b.start;
+const guardTwo = (links: ModelLink[]) =>
+  guardLinks({
+    competencyIds: ['c-e2e', 'c-api'],
+    sources: [
+      { ...repoSource('cv'), kind: 'cv' },
+      { ...repoSource('repo'), authorship: 'clear', hasLogin: true },
+    ],
+    grades: [],
+    links,
+  });
+const sha256 = (input: string) => createHash('sha256').update(input).digest('hex');
+const quote = (text: string, q: string) => ({ quote: q, start: text.indexOf(q), end: text.indexOf(q) + q.length });
+const fingerprint = (text: string, rubric = 'v1', prompt = 'map@3') => sourceFingerprint(sha256, text, rubric, prompt);
