@@ -228,7 +228,10 @@ const job = (id: string, title: string, over: Partial<JobRow> = {}): JobRow => (
   location: null,
   stage: 'round_1',
   rubric: { approved: true, latest: 'approved' },
-  coveragePercent: 71,
+  backed: 0,
+  step: null,
+  round: null,
+  needsYou: 0,
   nextAction: null,
   hiringOwner: null,
   assessed: 64,
@@ -301,7 +304,10 @@ describe('Feature: Decisions needed, thin evidence and active jobs (AIV-P2-027)'
       job('j5', 'Senior Product Designer', {
         stage: 'defining_rubric',
         rubric: { approved: false, latest: 'draft' },
-        coveragePercent: null,
+        backed: 0,
+        step: 'rubric',
+        round: null,
+        needsYou: 0,
         assessed: 0,
         nextAction: { kind: 'approve_rubric' },
       }),
@@ -310,12 +316,7 @@ describe('Feature: Decisions needed, thin evidence and active jobs (AIV-P2-027)'
     const region = screen.getByRole('region', { name: 'Active jobs' });
     expect(within(region).getAllByRole('row')).toHaveLength(6);
     const designer = within(region).getByRole('row', { name: /^Senior Product Designer/ });
-    for (const text of [
-      'Writing the scoring guide',
-      '0',
-      'Starts after scoring guide approval',
-      'Draft, needs approval',
-    ])
+    for (const text of ['Job and scoring guide', '0', 'Starts after scoring guide approval', 'Draft, needs approval'])
       expect(designer.textContent).toContain(text);
     expect(within(region).getByRole('link', { name: 'All jobs' }).getAttribute('href')).toBe('/app/jobs');
     expect(within(region).queryByRole('tablist')).toBeNull();

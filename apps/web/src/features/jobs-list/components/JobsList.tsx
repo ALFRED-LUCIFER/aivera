@@ -158,29 +158,39 @@ function OwnerCell({ row }: { row: JobRow }) {
   return row.hiringOwner ?? t('noHiringOwner');
 }
 
+/** The job header's current step (AIV-P1-283), so the two never disagree; a closed job reads "Closed". */
 function StageCell({ row }: { row: JobRow }) {
-  const t = useTranslations('jobsList');
-  return t(`stage.${row.stage}`);
+  const t = useTranslations();
+  if (row.stage === 'closed') return t('jobsList.stage.closed');
+  if (!row.step) return t('jobsList.stage.allDone');
+  if (row.step === 'interviews' && row.round) return row.round.name ?? t('interviews.roundNumber', { n: row.round.n });
+  return t(`jobHeader.stages.${row.step}`);
 }
 
-/** A count or a percentage with its basis; null is "Not yet available". */
-function Figure({ value, percent = false }: { value: number | null; percent?: boolean }) {
+/** A count with its basis. */
+function Figure({ value }: { value: number }) {
   const t = useTranslations('jobsList');
-  if (value === null) return <ValueBasis basis="not-available" label={t('notYetAvailable')} />;
   // A zero count is shown bare, with no "Observed" chip (AIV-P1-165 §5).
-  if (value === 0 && !percent) return <span className="tabular-nums">{t('count', { count: 0 })}</span>;
+  if (value === 0) return <span className="tabular-nums">{t('count', { count: 0 })}</span>;
   return (
     <span className="inline-flex items-center gap-2 tabular-nums">
-      {percent ? t('percent', { value }) : t('count', { count: value })}
+      {t('count', { count: value })}
       <ValueBasis basis="observed" label={t('observed')} />
     </span>
   );
 }
 
+/** "3 of 11 · observed": the assessed candidates with a backed competency; none assessed is "Not yet available". */
 function CoverageCell({ row }: { row: JobRow }) {
   const t = useTranslations('jobsList');
   if (!row.rubric.approved) return <span className="text-text-2">{t('coverageAfterApproval')}</span>;
-  return <Figure value={row.coveragePercent} percent />;
+  if (row.assessed === 0) return <ValueBasis basis="not-available" label={t('notYetAvailable')} />;
+  return (
+    <span className="inline-flex items-center gap-2 tabular-nums">
+      {t('backedOf', { backed: row.backed, assessed: row.assessed })}
+      <ValueBasis basis="observed" label={t('observed')} />
+    </span>
+  );
 }
 
 function RubricCell({ row }: { row: JobRow }) {

@@ -138,6 +138,14 @@ export type Desk = {
 export const needsYou = (desk: Pick<Desk, 'you' | 'answered' | 'clientsReceived'>) =>
   desk.you.length + desk.answered.length + desk.clientsReceived.length;
 
+/**
+ * The action cards `needsYou` counts that one job holds up, for the Jobs list's "Needs your action" (AIV-P1-283).
+ * shortcut: cards name their job by title, so two open jobs with one title share a count; carry the job id on every card
+ * when a workspace reuses titles.
+ */
+export const needsYouFor = (desk: Pick<Desk, 'you' | 'answered' | 'clientsReceived'>, job: string) =>
+  [...desk.you, ...desk.answered, ...desk.clientsReceived].filter((card) => card.job === job).length;
+
 export type DayPart = 'morning' | 'afternoon' | 'evening';
 
 /** "Good morning" until 12:00, "Good afternoon" until 18:00, then "Good evening", by the hour in `timeZone`. */

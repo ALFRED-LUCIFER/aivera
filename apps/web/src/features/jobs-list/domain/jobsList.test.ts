@@ -4,6 +4,7 @@ import {
   filterCounts,
   filterJobs,
   jobHref,
+  jobProgress,
   parseClient,
   parseFilter,
   rowButton,
@@ -19,7 +20,10 @@ const row = (title: string, more: Partial<JobRow>): JobRow => ({
   stage: 'collecting_evidence',
   rubric: { approved: true, latest: 'approved' },
   assessed: 0,
-  coveragePercent: null,
+  backed: 0,
+  step: null,
+  round: null,
+  needsYou: 0,
   nextAction: null,
   hiringOwner: null,
   client: null,
@@ -28,8 +32,8 @@ const row = (title: string, more: Partial<JobRow>): JobRow => ({
 });
 
 const rows = [
-  row('Senior AI Engineer', { stage: 'round_1', nextAction: { kind: 'decide_shortlist' } }),
-  row('QA Automation Engineer', { nextAction: { kind: 'chase_evidence', count: 3 } }),
+  row('Senior AI Engineer', { stage: 'round_1', nextAction: { kind: 'decide_shortlist' }, needsYou: 5 }),
+  row('QA Automation Engineer', { nextAction: { kind: 'chase_evidence', count: 3 }, needsYou: 2 }),
   row('Staff Backend Engineer', { rubric: { approved: true, latest: 'awaiting_approval' } }),
   row('Platform Engineer', {
     stage: 'defining_rubric',
@@ -42,12 +46,13 @@ const rows = [
     rubric: { approved: false, latest: 'draft' },
     assessed: 0,
     nextAction: { kind: 'approve_rubric' },
+    needsYou: 1,
   }),
 ];
 
 describe('Jobs list filters', () => {
   it('count every job, the ones needing the recruiter, and the ones without an approved scoring guide', () => {
-    expect(filterCounts(rows)).toEqual({ all: 5, needsAction: 3, rubricNotApproved: 2, closed: 0 });
+    expect(filterCounts(rows)).toEqual({ all: 5, needsAction: 8, rubricNotApproved: 2, closed: 0 });
   });
 
   it('a closed job is listed only under "Closed" (AIV-P1-206)', () => {
@@ -55,13 +60,14 @@ describe('Jobs list filters', () => {
       stage: 'closed',
       rubric: { approved: false, latest: 'draft' },
       nextAction: { kind: 'approve_rubric' },
+      needsYou: 1,
     });
     const withClosed = [...rows, closed];
-    expect(filterCounts(withClosed)).toEqual({ all: 5, needsAction: 3, rubricNotApproved: 2, closed: 1 });
+    expect(filterCounts(withClosed)).toEqual({ all: 5, needsAction: 8, rubricNotApproved: 2, closed: 1 });
     expect(filterJobs(withClosed, 'closed')).toEqual([closed]);
   });
 
-  it('"Needs your action" leaves out a scoring guide waiting on the hiring owner and jobs with no known action', () => {
+  it('"Needs your action" lists the jobs My desk holds cards for, and counts the cards (AIV-P1-283)', () => {
     expect(filterJobs(rows, 'needsAction').map((r) => r.title)).toEqual([
       'Senior AI Engineer',
       'QA Automation Engineer',
@@ -136,5 +142,32 @@ describe('AIV-P1-165: the row button', () => {
     [{ rubric: { approved: true, latest: 'approved' }, nextAction: { kind: 'chase_evidence', count: 2 } }, null],
   ] as const)('%j -> %s', (job, page) => {
     expect(rowButton(job)).toBe(page);
+  });
+});
+
+// AIV-P1-283 "Stage follows the job": the job header's current step and counts, from the same facts.
+describe('jobProgress', () => {
+  const facts = { imported: 21, assessed: 11, backed: 3, round: null, packReady: false, decided: false };
+
+  it('an approved rubric and 11 of 21 assessed: Interviews is the current step, not the scoring guide', () => {
+    expect(jobProgress(true, facts, 5)).toEqual({
+      assessed: 11,
+      backed: 3,
+      step: 'interviews',
+      round: null,
+      needsYou: 5,
+    });
+  });
+
+  it('a draft scoring guide: the scoring guide is the current step', () => {
+    expect(jobProgress(false, { ...facts, assessed: 0, backed: 0 }, 0).step).toBe('rubric');
+  });
+
+  it("Round 1's only scorecard in: Decision is the current step, and the round names the Interviews step", () => {
+    const round = { n: 1, name: null, submitted: 1, done: true };
+    expect(jobProgress(true, { ...facts, round }, 0)).toMatchObject({
+      step: 'pack',
+      round: { n: 1, name: null },
+    });
   });
 });

@@ -2,8 +2,8 @@ import { UNNAMED_APPLICANT } from '@credalent/candidates';
 import { log } from '@credalent/observability';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import { unstable_rethrow } from 'next/navigation';
-import { toJobRow } from '@/features/jobs-list/domain/jobsList.ts';
-import { getAssessment } from '@/server/assessment';
+import { loadJobFacts } from '@/features/job-header';
+import { jobProgress, toJobRow } from '@/features/jobs-list/domain/jobsList.ts';
 import { getIdentity } from '@/server/auth';
 import { getDecisions } from '@/server/decisions';
 import { getInsights } from '@/server/insights';
@@ -75,7 +75,8 @@ export async function loadValue(now: Date): Promise<ValueDashboard | null> {
   if (!metrics) return null;
   const result = await inActiveWorkspace(async (ctx) => {
     const open = (await getJobs().listJobsForDesk(ctx)).filter((job) => job.stage !== 'closed');
-    const assessed = await getAssessment().countAssessed(
+    // The job header's facts (AIV-P1-283), so an active job's stage and counts are the header's and the Jobs list's.
+    const facts = await loadJobFacts(
       ctx,
       open.map((job) => job.id),
     );
@@ -99,10 +100,10 @@ export async function loadValue(now: Date): Promise<ValueDashboard | null> {
       const [latest] = (await getJobs().listRubricVersions(ctx, job.id)) ?? [];
       decisions.push({ kind: 'rubric', jobId: job.id, job: job.title, competencies: latest?.competencies.length ?? 0 });
     }
-    return { open, assessed, decisions, waitingPacks };
+    return { open, facts, decisions, waitingPacks };
   });
   if (!result) return null;
-  const { open, assessed, decisions, waitingPacks } = result.value;
+  const { open, facts, decisions, waitingPacks } = result.value;
   // shortcut: one identity read per distinct hiring owner, as the Jobs list; batch it with that page's.
   const ownerIds = [...new Set(open.flatMap((job) => job.hiringOwnerUserId ?? []))];
   const owners = new Map(
@@ -113,17 +114,21 @@ export async function loadValue(now: Date): Promise<ValueDashboard | null> {
       }),
     ),
   );
-  const coverage = metrics.status === 'ready' ? metrics.coverageByJob : {};
   // Newest job first, so a job added later shows on the overview (the desk lists oldest first).
-  const jobs = open.toReversed().map((job) =>
-    toJobRow(
-      { ...job, coveragePercent: coverage[job.id] ?? job.coveragePercent },
-      assessed[job.id] ?? 0,
-      owners.get(job.hiringOwnerUserId ?? '') ?? null,
-      // The overview lists the jobs without the agency's Client column.
-      null,
-    ),
-  );
+  const jobs = open.toReversed().flatMap((job) => {
+    const read = facts.get(job.id);
+    // The overview offers no "Needs your action" filter, so it reads no desk cards.
+    if (!read) return [];
+    return [
+      toJobRow(
+        job,
+        jobProgress(job.rubric.approved, read, 0),
+        owners.get(job.hiringOwnerUserId ?? '') ?? null,
+        // The overview lists the jobs without the agency's Client column.
+        null,
+      ),
+    ];
+  });
   return {
     headline: { activeJobs: open.length, approved: open.filter((job) => job.rubric.approved).length, asOf: now },
     metrics,

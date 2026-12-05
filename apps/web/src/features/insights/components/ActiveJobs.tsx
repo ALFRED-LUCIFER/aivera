@@ -4,7 +4,7 @@ import { JobsList } from '@/features/jobs-list';
 import type { JobRow } from '@/features/jobs-list/domain/jobsList.ts';
 
 // AIV-P2-027: "Active jobs" on the Main artboard (docs/01-design/artboards/Main.dc.html): the Jobs list's own table
-// (AIV-P1-006), open jobs only, with each approved job's evidence coverage from insights. Deviations: the Jobs list's
+// (AIV-P1-006), open jobs only, with the job header's facts (AIV-P1-283). Deviations: the Jobs list's
 // columns and copy as they are (the hiring owner in its own column, "scoring guide" for rubric, AIV-P1-165), not the
 // artboard's owner line under the title; no filter tabs or client filter: "All jobs" opens the Jobs list for those. The
 // newest five open jobs only (AIV-P2-027 Gherkin), the rest behind "All jobs".

@@ -86,6 +86,12 @@ export function jobSteps(f: JobFacts): Record<JobPage, StepState> {
   return Object.fromEntries(JOB_PAGES.map((page) => [page, state(page)])) as Record<JobPage, StepState>;
 }
 
+/** The job's current step, for the Jobs list's stage (AIV-P1-283); null when no step is current. */
+export const currentStep = (f: JobFacts): JobPage | null => {
+  const steps = jobSteps(f);
+  return JOB_PAGES.find((page) => steps[page] === 'current') ?? null;
+};
+
 /**
  * The latest round of a job's interviews (`listInterviews` leaves cancelled ones out), its submitted scorecards and
  * whether all are in: `JobFacts.round` (AIV-P1-279).

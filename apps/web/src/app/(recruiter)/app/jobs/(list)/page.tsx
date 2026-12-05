@@ -1,8 +1,9 @@
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { notFound } from 'next/navigation';
-import { toJobRow } from '@/features/jobs-list/domain/jobsList.ts';
+import { loadDesk, needsYouFor } from '@/features/desk';
+import { loadJobFacts } from '@/features/job-header';
+import { jobProgress, toJobRow } from '@/features/jobs-list/domain/jobsList.ts';
 import { requireScreen } from '@/features/shell/services/request.ts';
-import { getAssessment } from '@/server/assessment';
 import { getIdentity } from '@/server/auth';
 import { getJobs } from '@/server/jobs';
 import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
@@ -25,15 +26,18 @@ export default async function JobsPage() {
     const clients =
       agency && (ctx.role === 'admin' || ctx.role === 'recruiter') ? await getWorkspaces().listClients(ctx) : [];
     const jobs = await getJobs().listJobsForDesk(ctx);
-    // jobs cannot import assessment (it reads jobs), so the count is composed here, in the same transaction (AIV-P1-099).
-    const assessed = await getAssessment().countAssessed(
+    // The job header's facts, in the same transaction, so a row's stage and counts are the header's (AIV-P1-283).
+    const facts = await loadJobFacts(
       ctx,
       jobs.map((job) => job.id),
     );
-    return { jobs, assessed, agency, clients, canAdd: ctx.role === 'admin' || ctx.role === 'recruiter' };
+    return { jobs, facts, agency, clients, canAdd: ctx.role === 'admin' || ctx.role === 'recruiter' };
   });
   if (!result) notFound();
-  const { jobs, assessed, agency, clients, canAdd } = result.value;
+  const { jobs, facts, agency, clients, canAdd } = result.value;
+  // "Needs your action" counts My desk's own cards (AIV-P1-283), read after the list's transaction has ended.
+  // shortcut: reads the whole desk again; share one read with My desk when the Jobs list must load faster.
+  const desk = await loadDesk();
   const clientName = new Map(clients.map((c) => [c.id, c.name]));
   // shortcut: one identity read per distinct hiring owner; batch it if agency workspaces list hundreds of jobs.
   const ownerIds = [...new Set(jobs.flatMap((job) => job.hiringOwnerUserId ?? []))];
@@ -45,14 +49,19 @@ export default async function JobsPage() {
       }),
     ),
   );
-  const rows = jobs.map((job) =>
-    toJobRow(
-      job,
-      assessed[job.id] ?? 0,
-      owners.get(job.hiringOwnerUserId ?? '') ?? null,
-      clientName.get(job.clientId ?? '') ?? null,
-    ),
-  );
+  const rows = jobs.flatMap((job) => {
+    const read = facts.get(job.id);
+    if (!read) return [];
+    const progress = jobProgress(job.rubric.approved, read, desk ? needsYouFor(desk, job.title) : 0);
+    return [
+      toJobRow(
+        job,
+        progress,
+        owners.get(job.hiringOwnerUserId ?? '') ?? null,
+        clientName.get(job.clientId ?? '') ?? null,
+      ),
+    ];
+  });
   return (
     <>
       <JobsHeader title={t('shell.nav.jobs')} intro={t('jobsList.intro')} add={canAdd ? t('jobsList.add') : null} />

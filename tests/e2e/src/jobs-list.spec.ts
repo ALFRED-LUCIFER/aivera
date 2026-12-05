@@ -12,8 +12,9 @@ const row = (page: Page, title: string) =>
 test('Scenario: The seeded workspace shows five jobs', async ({ page }) => {
   await signIn(page, { email: AP });
   await page.goto('/app/jobs');
-  // "Needs your action" counts only what is known: the draft rubric. Packs and evidence requests are not built yet.
-  for (const name of ['All 5', 'Needs your action 1', 'Scoring guide not approved 1'])
+  // AIV-P1-283: "Needs your action" counts My desk's cards for these jobs, at least the draft scoring guide to approve;
+  // other specs on this database add more.
+  for (const name of ['All 5', /^Needs your action [1-9]\d*$/, 'Scoring guide not approved 1'])
     await expect(page.getByRole('radio', { name })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
   await expect(page.getByText('Every job runs on an approved scoring guide:', { exact: false })).toBeVisible();
@@ -23,10 +24,12 @@ test('Scenario: The seeded workspace shows five jobs', async ({ page }) => {
   await expect(sae.getByRole('cell')).toHaveText([
     'Senior AI EngineerEngineering · DIFC, Dubai',
     'Head of Engineering',
-    'Round 1 interviews',
+    // AIV-P1-283: the job header's current step; Round 1's interviews are under way (seed.ts).
+    /^Round \d$/,
     // A count shows its basis; before anything is assessed it is a bare "0" (AIV-P1-165).
     /^(0|\d+Observed)$/,
-    'Not yet available',
+    // AIV-P1-283: the assessed candidates with a backed competency, observed; none assessed is "Not yet available".
+    /^(Not yet available|\d+ of \d+Observed)$/,
     'Approved',
     // AIV-P1-165 "The next action is the button": for an admin or recruiter, an approved job's is "Add CVs".
     'Add CVs',
@@ -44,7 +47,8 @@ test('Scenario: A job without an approved scoring guide is not assessed', async 
   await expect(row(page, 'Senior Product Designer').getByRole('cell')).toHaveText([
     'Senior Product DesignerDesign · Abu Dhabi',
     'Design Director',
-    'Writing the scoring guide',
+    // AIV-P1-283: the job header's current step, not the stored "Writing the scoring guide".
+    'Job and scoring guide',
     // AIV-P1-165: a zero count is "0", with no "Observed" chip.
     '0',
     'Starts after scoring guide approval',
@@ -105,3 +109,17 @@ for (const theme of themes) {
     await expectAccessible(page);
   });
 }
+
+// AIV-P1-283 "A hiring owner sees only granted jobs": Head of Engineering is granted Senior AI Engineer, and their row
+// reads the same stage as AP's.
+test('Scenario: A hiring owner sees their granted jobs with the same stage', async ({ page, context }) => {
+  await signIn(page, { email: AP });
+  await page.goto('/app/jobs');
+  const stage = (p: Page) => row(p, 'Senior AI Engineer').getByRole('cell').nth(2);
+  const recruiterSees = await stage(page).textContent();
+  await context.clearCookies({ name: '__Host-credalent-session' });
+  await signIn(page, { email: 'head.engineering@example.com', name: 'Head of Engineering' });
+  await page.goto('/app/jobs');
+  await expect(stage(page)).toHaveText(recruiterSees ?? '');
+  await expect(row(page, 'Senior Product Manager, Payments')).toHaveCount(0);
+});
