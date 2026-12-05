@@ -168,6 +168,19 @@ describe('loadCompare', () => {
     expect(fake.ranking).not.toHaveBeenCalled();
   });
 
+  it('Scenario Outline: Two to ten candidates: ten compare, eleven ask for 2 to 10 and compare nobody', async () => {
+    assessed();
+    const ids = Array.from({ length: 11 }, (_, i) => `0190d4a2-0000-7000-8000-0000000001${String(i).padStart(2, '0')}`);
+    fake.list.mockResolvedValue(ids.map((id, i) => applicant(id, `a${i}`, `Synthetic applicant ${i}`)));
+    expect(await loadCompare(JOB, ids.slice(0, 10).join())).toMatchObject({
+      status: 'ready',
+      candidates: expect.arrayContaining([expect.objectContaining({ personId: ids[9] })]),
+    });
+    fake.ranking.mockClear();
+    expect(await loadCompare(JOB, ids.join())).toMatchObject({ status: 'tooFew' });
+    expect(fake.ranking).not.toHaveBeenCalled();
+  });
+
   it('shows nothing to compare before a scoring guide version is approved', async () => {
     assessed();
     fake.ranking.mockResolvedValue({ status: 'awaiting_rubric' });

@@ -3836,7 +3836,6 @@
       "couldChange": "If the open claims hold, they can change this order."
     },
     "simple": {
-      "title": "{top, select, true {Compare your top {count}} other {Compare {count} candidates}}",
       "subtitle": "One row per skill. ★ marks who is strongest on it.",
       "send": "Send these {count} to {client}",
       "shortlist": "Add these to a shortlist",

@@ -109,9 +109,9 @@ const cells = (name: string) => within(row(name)).getAllByRole('cell');
 const TRIO = [priya, daniel, hessa];
 
 describe('Scenario: The top 3 compared, with computed stars and recommendation lines', () => {
-  it('titles the top 3, with one row per skill showing its weight and need', () => {
+  it('shows one row per skill with its weight and need', () => {
     show(ready(TRIO));
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Compare your top 3');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Compare candidates');
     expect(screen.getByText('One row per skill. ★ marks who is strongest on it.')).toBeTruthy();
     expect(within(row('Risk-based testing')).getByRole('rowheader').textContent).toBe(
       'Risk-based testingweight 9% · needs 3',
@@ -173,7 +173,6 @@ describe('Scenario: The top 3 compared, with computed stars and recommendation l
 describe('Scenario: No safest pick when the top match is tied or not an Interview suggestion', () => {
   it('names nobody safest on a tie, and each "pick if" line names a skill they alone lead', () => {
     show(ready([daniel, hessa]));
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Compare 2 candidates');
     expect(screen.queryByText(/safest pick/)).toBeNull();
     const lines = screen.getByRole('region', { name: 'What the figures say' });
     expect(lines.textContent).toContain('Pick Daniel Novak if risk-based testing matters most');

@@ -15,7 +15,8 @@
 //   nothing is sent from this page, and it is offered only to members the server lets add to a pack;
 // - "Change selection" stays beside it as the secondary action, which the board does not draw: it is the way back to
 //   the ranking with the same candidates ticked; "Open decision pack" is gone, as the sidebar reaches packs;
-// - the title reads "Compare your top 3" only when the candidates are ranks 1 to 3, else "Compare 3 candidates";
+// - the title stays "Compare candidates", not "Compare your top 3": the candidates are whoever was ticked, and the
+//   page's title names the page, never how many or who (the shared header and the browser tab read the same);
 // - 2 to 10 candidates, in rank order (owner decision 26 Nov 2026): the board draws 3; with more, the candidate columns
 //   scroll sideways and the skill column stays in view. A candidate not yet scored keeps their column, reading "Not yet
 //   scored", basis "Not yet available" (AGENTS.md 1.5, 1.7);
@@ -137,14 +138,13 @@ export function Compare({
     );
   const { candidates, rows } = view;
   const count = candidates.length;
-  const top = candidates.every((c, i) => c.score?.rank === i + 1);
   const lines = recommendations(candidates, rows);
   const nameOf = (row: CandidateRow) => rowName(row, t('ranking.unnamed'), t('ranking.nameNotRead'));
   return (
     <>
       <PageHeader
         breadcrumb={breadcrumb}
-        title={t('compare.simple.title', { top: String(top), count })}
+        title={title}
         description={
           <>
             {rows.length === 0 ? t('compare.awaitingRubric', { job: view.jobTitle }) : t('compare.simple.subtitle')}
