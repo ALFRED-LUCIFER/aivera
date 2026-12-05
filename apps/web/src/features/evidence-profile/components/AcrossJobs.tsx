@@ -19,7 +19,8 @@ import type { RolesView } from '../domain/history.ts';
 // - a job without an approved rubric reads "Not assessed: scoring guide not approved" (plain words, AIV-P1-165 §15), and an applicant not yet scored "Not
 //   yet scored" with its basis, which the artboard does not draw (the ticket, AGENTS.md 1.7);
 // - "best fit" marks only a job where the backed score is highest and above 0, and a claims-only rank in a shared band
-//   reads "tied rank 3–5 of 21", as the ranking's "Tied #3–5" (AIV-P1-277, AIV-P1-278): a claim never makes a best fit;
+//   reads "tied rank 3–5 of 21", as the ranking's "Tied #3–5", and alone in its band "claims only", as the ranking's
+//   "Claims only" (AIV-P1-277, AIV-P1-278): a claim never makes a best fit or a lead;
 // - no "Not yet submitted to any client" chip: client submission tracking is AIV-P2-013;
 // - the padding is the shared Card's 16 px, not 20 px: @credalent/ui has no other.
 
@@ -50,10 +51,12 @@ export function AcrossJobs({ roles }: { roles: RolesView }) {
                     {' '}
                     {fit.tiedTo
                       ? t('candidateProfile.roles.tied', { rank: fit.rank, tiedTo: fit.tiedTo, ranked: fit.ranked })
-                      : t(best ? 'candidateProfile.roles.best' : 'candidateProfile.roles.rank', {
-                          rank: fit.rank,
-                          ranked: fit.ranked,
-                        })}
+                      : fit.backedScore === 0
+                        ? t('candidateProfile.roles.claimsOnly')
+                        : t(best ? 'candidateProfile.roles.best' : 'candidateProfile.roles.rank', {
+                            rank: fit.rank,
+                            ranked: fit.ranked,
+                          })}
                   </span>
                 )}
               </span>

@@ -3463,6 +3463,7 @@
       "best": "· best fit, rank {rank} of {ranked}",
       "rank": "· rank {rank} of {ranked}",
       "tied": "· tied rank {rank}–{tiedTo} of {ranked}",
+      "claimsOnly": "· claims only",
       "notAssessed": "Not assessed: scoring guide not approved",
       "footer": "Scores are specific to each job's scoring guide. Jobs without an approved scoring guide are not assessed."
     },

@@ -230,7 +230,7 @@ export function toCandidateRows(
  * Each claims-only band's first and last positions in the job's ranking, by the band's `from` (AIV-P1-244,
  * AIV-P1-277). `ranking` is in rank order, so a band's last row seen holds its last position.
  */
-function bandPositions(ranking: readonly Pick<RankingRow, 'rank' | 'band'>[]) {
+export function bandPositions(ranking: readonly Pick<RankingRow, 'rank' | 'band'>[]) {
   const bands = new Map<number, { from: number; to: number }>();
   for (const { rank, band } of ranking)
     if (band) bands.set(band.from, { from: bands.get(band.from)?.from ?? rank, to: rank });
@@ -238,7 +238,7 @@ function bandPositions(ranking: readonly Pick<RankingRow, 'rank' | 'band'>[]) {
 }
 
 /** A row's shown rank: its band's first position, with `tiedTo` when the band holds more than one; else its own. */
-function tiedRank(
+export function tiedRank(
   { rank, band }: Pick<RankingRow, 'rank' | 'band'>,
   bands: ReturnType<typeof bandPositions>,
 ): { rank: number; tiedTo?: number } {

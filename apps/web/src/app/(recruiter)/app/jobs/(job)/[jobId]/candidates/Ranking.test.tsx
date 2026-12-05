@@ -364,6 +364,42 @@ describe('Scenario: Filter by missing evidence', () => {
     ]);
   });
 
+  // AIV-P1-278 "Every competency is in the Missing-evidence filter".
+  it('lists every competency of the approved scoring guide, and a non-mandatory one below its need still matches', async () => {
+    const names = ['Product judgement', 'Retrieval and evaluation', 'LLM systems in production', 'Arabic NLP'];
+    const huda = scoredRow(1, 'Huda Al Mansoori', 40, 60, []);
+    const rows = [
+      {
+        ...huda,
+        score: huda.score && {
+          ...huda.score,
+          skills: [{ name: 'Arabic NLP', proven: 1, claimed: 1, levelNeeded: 3, weightPercent: 10 }],
+        },
+      },
+    ];
+    render(
+      <IntlProvider {...intl}>
+        <Ranking
+          canSendEvidence
+          followUpPolicy={POLICY}
+          jobId={JOB}
+          awaitingRubric={false}
+          rows={rows}
+          bulkActions={[]}
+          competencies={names}
+        />
+      </IntlProvider>,
+    );
+    const filter = screen.getByRole('combobox', { name: 'Missing evidence' });
+    expect(
+      within(filter)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Missing evidence: any', ...names.map((name) => `Missing evidence: ${name}`)]);
+    await userEvent.selectOptions(filter, 'Missing evidence: Arabic NLP');
+    expect(bodyRows()).toHaveLength(1);
+  });
+
   it('search narrows by name, and no match says so', async () => {
     showRanking(nine);
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search candidates' }), 'zzz');
@@ -1495,7 +1531,15 @@ describe('Feature: Tell CV-only candidates apart honestly (AIV-P1-277)', () => {
           awaitingRubric={false}
           rows={six.slice(1)}
           bulkActions={[]}
-          skills={7}
+          competencies={[
+            'Test frameworks',
+            'CI test runs',
+            'API and SQL',
+            'Test data',
+            'Automated test suites',
+            'Performance testing',
+            'Accessibility testing',
+          ]}
         />
       </IntlProvider>,
     );
