@@ -43,11 +43,12 @@ export function MatchRing({ value, label, unit, percentSign, unavailableLabel }:
         />
       </svg>
       <span className="text-center leading-none" aria-hidden="true">
-        <b className="font-display text-[31px] font-bold tabular-nums">
+        {/* The board's 31/16/11 px map to the title, card and meta tokens (no arbitrary values in @credalent/ui). */}
+        <b className="font-display text-title font-bold tabular-nums">
           {value}
-          <span className="text-base">{percentSign}</span>
+          <span className="text-card">{percentSign}</span>
         </b>
-        <span className="mt-0.5 block text-[11px] opacity-70">{unit}</span>
+        <span className="mt-0.5 block text-meta opacity-70">{unit}</span>
       </span>
     </span>
   );

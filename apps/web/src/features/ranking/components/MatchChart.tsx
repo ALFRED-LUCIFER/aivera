@@ -108,7 +108,9 @@ export function MatchChart({ rows }: { rows: CandidateRow[] }) {
               y={y(p.verified) + 4}
               textAnchor="middle"
               aria-hidden="true"
-              className={`text-[9px] font-bold ${p.top ? 'fill-surface' : 'fill-text'}`}
+              // In the chart's own units: the initials scale with it, as the board draws them inside an 11-unit dot.
+              fontSize={9}
+              className={`font-bold ${p.top ? 'fill-surface' : 'fill-text'}`}
             >
               {initials(p.name)}
             </text>
