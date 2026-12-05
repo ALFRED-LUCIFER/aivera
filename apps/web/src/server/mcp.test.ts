@@ -203,6 +203,18 @@ describe('Scenario: A call without a token starts the OAuth flow', () => {
   });
 });
 
+describe('serverInfo (AIV-P1-242)', () => {
+  it("names itself Credalent with the brand mark from this server's origin (AIV-P1-242)", async () => {
+    const response = await POST(rpc('initialize', initialize, { authorization: 'Bearer t-ayesha' }));
+    expect(((await response.json()) as { result: { serverInfo: object } }).result.serverInfo).toMatchObject({
+      name: 'credalent',
+      title: 'Credalent',
+      websiteUrl: ORIGIN,
+      icons: [{ src: `${ORIGIN}/brand/credalent-mark.png`, mimeType: 'image/png', sizes: ['512x512'] }],
+    });
+  });
+});
+
 describe('Scenario: A token for another audience is refused', () => {
   // SAFETY: mutation check: refused on `!token` instead of `!grant` (findAccessToken's answer ignored) -> this test failed
   it('a token issued for another resource is 401 and no tool runs', async () => {

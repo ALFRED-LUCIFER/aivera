@@ -347,7 +347,14 @@ export function mcpEndpoint(tools: readonly Tool[]): (request: Request) => Promi
       client: clientOf(grant.clientId),
     };
     const t = await getTranslations(defaultLocale, defaultTimeZone);
-    const mcp = new McpServer({ name: 'credalent', version: env().COMMIT_SHA });
+    // So hosts show the connector's name and icon before a directory listing exists (AIV-P1-242).
+    const mcp = new McpServer({
+      name: 'credalent',
+      title: 'Credalent',
+      version: env().COMMIT_SHA,
+      websiteUrl: server.issuer,
+      icons: [{ src: `${server.issuer}/brand/credalent-mark.png`, mimeType: 'image/png', sizes: ['512x512'] }],
+    });
     for (const tool of tools)
       mcp.registerTool(tool.name, { ...tool.config, description: t(`mcp.tools.${tool.name}`) }, (args) =>
         tool.call(caller, args),
