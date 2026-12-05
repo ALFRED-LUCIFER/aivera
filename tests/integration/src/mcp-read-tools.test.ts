@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import type { AuditContract } from '@credalent/audit';
 import { createAudit } from '@credalent/audit/composition';
 import { createDb, withWorkspace, type Db } from '@credalent/db';
 import type { Competency, JobsContract } from '@credalent/jobs';
@@ -12,6 +13,8 @@ import { createWorkspaces } from '@credalent/workspaces/composition';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+// AIV-P1-233 and AIV-P1-234 add get_ranking's and get_candidate_evidence's policy (`evidence.matrix` on the stored job) and
+// the guard's `connector.tool_called` entry, last in the tool's transaction.
 // AIV-P1-229: the module chain the MCP read tools stand on, on real PostgreSQL as the non-owner aivera_app role: a
 // copy of the guards' steps (apps/web/src/server/mcp.ts: `mcpTool` opens the user's active workspace, refuses while
 // ChatGPT and Claude are off there, then runs in its scoped transaction; `mcpSessionTool` opens none) and of get_job's
@@ -34,6 +37,7 @@ let admin: Db;
 let app: Db;
 let workspaces: WorkspacesContract;
 let jobs: JobsContract;
+let audit: AuditContract;
 let meridian: string;
 let gulf: string;
 let demo: string;
@@ -94,7 +98,7 @@ beforeAll(async () => {
     env: { ...process.env, DATABASE_MIGRATOR_URL: urlFor('aivera_migrator') },
   });
   app = createDb(urlFor('aivera_app'), { max: 2 });
-  const audit = createAudit(app, () => NOW);
+  audit = createAudit(app, () => NOW);
   workspaces = createWorkspaces(app, audit);
   jobs = createJobs(workspaces, audit, () => NOW);
   const workspace = async (name: string, creatorUserId: string) =>
@@ -268,5 +272,58 @@ describe('Feature: Recruiters see their workspaces and jobs from ChatGPT or Clau
       await workspaces.switchWorkspace({ userId: AYESHA }, meridian);
       await connector(AYESHA, meridian, true);
     }
+  });
+});
+
+/** `mcpTool`'s chain for get_ranking: the stored job, then `authorize('evidence.matrix', job)`. */
+const mayRank = (userId: string, jobId: string) =>
+  asCaller(userId, async (ctx) => workspaces.authorize(ctx, 'evidence.matrix', await storedJob(ctx, jobId)));
+
+/** The guard's entry, as `mcpTool` writes it after the handler (apps/web/src/server/mcp.ts). */
+const toolCalled = (ctx: WorkspaceContext, jobId: string, count: number) =>
+  audit.record(
+    { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+    {
+      action: 'connector.tool_called',
+      subject: { type: 'job', id: jobId },
+      after: { count, tool: 'get_ranking', client: 'Claude' },
+    },
+  );
+const entries = (jobId: string) =>
+  asCaller(OMAR, async (ctx) =>
+    (await audit.listFor(gulf, { type: 'job', id: jobId }, { tx: ctx.tx })).filter(
+      (e) => e.action === 'connector.tool_called',
+    ),
+  );
+
+describe('Feature: The ranking and evidence tools (AIV-P1-233, AIV-P1-234)', () => {
+  it('Scenario Outline: Who may see the ranking: a granted hiring owner yes, an interviewer and an ungranted job no', async () => {
+    await expect(mayRank(OMAR, staffBackend)).resolves.toBeUndefined();
+    await expect(mayRank(HUDA, productManager)).resolves.toBeUndefined();
+    await expect(mayRank(HUDA, staffBackend)).rejects.toThrow(ForbiddenError);
+    // Interviewers see the candidates they interview, never a ranking: granted the job, still refused.
+    await expect(asCaller(LINA, (ctx) => storedJob(ctx, staffBackend))).resolves.toMatchObject({ jobId: staffBackend });
+    await expect(mayRank(LINA, staffBackend)).rejects.toThrow(ForbiddenError);
+  });
+
+  // SAFETY: mutation check: dropped 'connector.tool_called' from migration 0053's check -> this test and the next failed
+  it('Scenario: The call is audited: the database accepts connector.tool_called (audit migration 0053)', async () => {
+    await asCaller(OMAR, (ctx) => toolCalled(ctx, staffBackend, 20));
+    expect(await entries(staffBackend)).toEqual([
+      expect.objectContaining({
+        actor: { type: 'user', id: OMAR },
+        after: { count: 20, tool: 'get_ranking', client: 'Claude' },
+      }),
+    ]);
+  });
+
+  it('the entry commits or rolls back with the call: a call that fails after it leaves none', async () => {
+    await expect(
+      asCaller(OMAR, async (ctx) => {
+        await toolCalled(ctx, productManager, 5);
+        throw new Error('the response failed after the audit');
+      }),
+    ).rejects.toThrow('the response failed');
+    expect(await entries(productManager)).toEqual([]);
   });
 });

@@ -580,3 +580,58 @@ describe('Scenario: All jobs: one person across two ranked jobs, only in their o
     expect((await read(OMAR, gulf)).map((r) => r.personId)).not.toContain(sara);
   });
 });
+
+// AIV-P1-233 and AIV-P1-234: the steps of the MCP tools get_ranking and get_candidate_evidence
+// (apps/web/src/features/mcp/services/assessment.ts), which a test package may not import (AGENTS.md 9.4), on this
+// seeded data as aivera_app. The tools' own code and its mutation checks are in features/mcp/services/assessment.test.ts.
+
+/** get_candidate_evidence's `resource`, then `authorize('evidence.matrix')` on that stored job, as `mcpTool` runs them. */
+const evidenceJob = (userId: string, workspaceId: string, candidateId: string, jobId: string) =>
+  as(userId, workspaceId, async (ctx) => {
+    const job = await jobs.getJob(ctx, jobId);
+    if (!job) throw new ForbiddenError();
+    if (!(await intake.listApplicationsForJob(ctx, job.id)).some((a) => a.personId === candidateId))
+      throw new ForbiddenError();
+    await workspaces.authorize(ctx, 'evidence.matrix', { jobId: job.id, clientId: job.clientId });
+    return job.id;
+  });
+
+describe('MCP get_candidate_evidence: the job is the stored application', () => {
+  it("Sara's evidence opens on the job she applied to, for the recruiter and the job's hiring owner", async () => {
+    expect(await evidenceJob(RANA, demo, sara, sae)).toBe(sae);
+    expect(await evidenceJob(HEAD, demo, sara, sae)).toBe(sae);
+  });
+
+  it('Scenario: A candidate from another job or workspace is refused', async () => {
+    // Youssef applied to Senior AI Engineer only: the designer job, which exists here, is not his.
+    await expect(evidenceJob(RANA, demo, youssef, spd)).rejects.toThrow(ForbiddenError);
+    // Gulf Talent Partners' applicant on this workspace's job, and this workspace's job from Gulf Talent Partners.
+    await expect(evidenceJob(RANA, demo, maria, sae)).rejects.toThrow(ForbiddenError);
+    await expect(evidenceJob(OMAR, gulf, sara, sae)).rejects.toThrow(ForbiddenError);
+    await expect(evidenceJob(OMAR, gulf, sara, gulfJob)).rejects.toThrow(ForbiddenError);
+  });
+
+  it('an interviewer granted no job is refused', async () => {
+    await expect(evidenceJob(LINA, demo, sara, sae)).rejects.toThrow(ForbiddenError);
+  });
+});
+
+// get_ranking pages by position over this list (its cursor is unit-tested in features/mcp/services/assessment.test.ts):
+// what that relies on here is that every assessed applicant is in it once, and that two reads give the same order.
+/** The ranking joined to the applications, as `toCandidateRows` keeps its scored rows. */
+const scored = () =>
+  as(RANA, demo, async (ctx) => {
+    const ranking = await assessment.listRanking(ctx, sae);
+    if (ranking.status !== 'ranked') throw new Error('Senior AI Engineer is not ranked.');
+    const applied = new Set((await intake.listApplicationsForJob(ctx, sae)).map((a) => a.personId));
+    return ranking.rows.filter((r) => applied.has(r.candidateId)).map((r) => r.candidateId);
+  });
+
+describe('MCP get_ranking: the list it pages through', () => {
+  it('lists every assessed applicant once, in the same order on every read; one not assessed is not in it', async () => {
+    const first = await scored();
+    // Youssef applied and is not assessed yet.
+    expect(first).toEqual([sara, daniel]);
+    expect(await scored()).toEqual(first);
+  });
+});

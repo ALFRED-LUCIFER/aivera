@@ -1,3 +1,4 @@
+import type { Subject, Values } from '@credalent/audit';
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { annotateSpan, log, withSpan, type ListedValue } from '@credalent/observability';
 import {
@@ -16,6 +17,7 @@ import { firstRun, firstRunText, type FirstRun } from '@/features/mcp/domain/fir
 import { clientOf, type McpClient } from '@/features/mcp/domain/tools';
 import { env } from './env';
 import { getOAuth, oauthServer } from './oauth';
+import { getAudit } from './operator';
 import { windowLimiter } from './rateLimit';
 import { getWorkspaces } from './workspace';
 
@@ -190,9 +192,9 @@ function toolCall<I extends z.ZodObject>(
  * job-scoped tool `resource` loads the job of the stored record through `ctx.tx`, never from the input. A tool answers
  * within 10 s (Claude's limit): longer work is started and returns its status.
  */
-// shortcut: no generic `connector.tool_called` audit yet (ADR-021 point 5). The first write, create_job_draft
-// (AIV-P1-230), records the client and the tool on its own `job.created` entry; the first tool that returns candidate
-// data (AIV-P1-233, #895) adds the generic entry here, as the last statement before commit, with its migration and test.
+// ADR-021 point 5: a tool that returns candidate data names what it returned in `audit`, and the call is audited
+// `connector.tool_called` with the tool, the client and those opaque ids, as the last statement before commit
+// (AIV-P1-233). A write tool records the client and the tool on its own change's entry instead (`job.created`, AIV-P1-230).
 export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
   action: Action,
   handler: (ctx: WorkspaceContext, input: z.output<I>, client: McpClient) => Promise<z.input<O>>,
@@ -202,9 +204,11 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
     output: O;
     annotations: ToolAnnotations;
     resource?: (ctx: WorkspaceContext, input: z.output<I>) => Promise<JobResource>;
+    /** What a result with candidate data is about: opaque ids and counts only, never a name or a score (AGENTS.md 1.2). */
+    audit?: (input: z.output<I>, result: z.output<O>) => { subject: Subject; after?: Values };
   },
 ): Tool {
-  const { name, input, output, annotations, resource } = options;
+  const { name, input, output, annotations, resource, audit } = options;
   const call = toolCall(name, input, async ({ userId, workspaceChosen, client }, parsed) => {
     // The workspace is the user's active one, never one from the input (input schemas are strict, AIV-P1-245).
     const workspaceId = await getWorkspaces().activeWorkspace(userId);
@@ -222,7 +226,16 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
       if (!(await getWorkspaces().getSettings(ctx)).connectorEnabled)
         throw new ConnectorOff((await getWorkspaces().getWorkspace(ctx))?.name ?? '');
       await getWorkspaces().authorize(ctx, action, await resource?.(ctx, parsed));
-      return output.parse(await handler(ctx, parsed, client));
+      const result = output.parse(await handler(ctx, parsed, client));
+      if (audit) {
+        const { subject, after } = audit(parsed, result);
+        // SAFETY: see "The call is audited, last" in mcp.test.ts: a failed entry fails the call, which returns nothing.
+        await getAudit().record(
+          { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+          { action: 'connector.tool_called', subject, after: { ...after, tool: name, client } },
+        );
+      }
+      return result;
     });
   });
   return new Tool(name, { inputSchema: input, outputSchema: output, annotations }, call);
