@@ -116,6 +116,8 @@ const summary = (
   rubricVersionId: RUBRIC.versionId,
   backedScore,
   upperBound,
+  // AIV-P1-263: the harness's real work is corroborated, so all of the backed score is verified.
+  verifiedScore: backedScore,
   meetsNeed,
   confidence,
   [`proven:${RETRIEVAL}`]: retrieval,
