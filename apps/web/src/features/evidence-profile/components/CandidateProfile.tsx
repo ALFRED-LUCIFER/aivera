@@ -1,4 +1,18 @@
 'use client';
+// AIV-P1-264: the page is Simple mode's "Candidate at a glance", board S.4
+// (docs/01-design/artboards/SimpleCandidate.dc.html): the header, the summary, then "Why", "Where {name} stands" and
+// "Ask in the interview" beside "Skills" and "The proof behind it" (Glance.tsx, SuggestedQuestions, EvidenceCards, each
+// with its deviations). Deviations here:
+// - the header keeps "Previous candidate", "Next candidate" and "Start interview" or "Open scorecard" beside "Compare
+//   with #2 and #3" (AIV-P1-165 §11, §12), and the job line adds the application's stage and "Correct name";
+// - "Compare with #2 and #3" compares with the two highest-ranked other assessed candidates, so a candidate who is not
+//   #1 reads "Compare with #1 and #2"; none is offered before the candidate is assessed;
+// - "On this page" links each section, which the board does not draw (AIV-P1-165 §11);
+// - no Credalent assistant panel: AIV-P2-028 (#142);
+// - below the proof, "Full detail" keeps today's page, which the board does not draw: the fit with the full
+//   ScoreWithUncertainty line and "Why they are ranked here", "Against what the job needs", listed profiles, the
+//   interview history and score changes (AIV-P1-046), notes, duplicate notes and their resolution (on the evidence
+//   cards), "Correct name", the CV's status and "Try again", and "Across your jobs". Its deviations follow.
 // Deviation (AIV-P1-202): "Correct name" sits after the job line in the shared header, not beside the name.
 // Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
 // plain words, "N of 100"), not the artboard's terms.
@@ -20,6 +34,7 @@ import Link from 'next/link';
 import { AiFeedback, type FeedbackTarget, type FeedbackView } from '@/features/ai-feedback';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import { PageHeader } from '@/features/shell';
+import type { CandidateRow } from '@/features/ranking/domain/ranking.ts';
 import type { ProfileActions } from '../domain/actions.ts';
 import type { CvRetryView, CvView } from '../domain/cvStatus.ts';
 import type { DuplicateView } from '../domain/duplicates.ts';
@@ -29,9 +44,9 @@ import type { HistoryView, RolesView } from '../domain/history.ts';
 import { AcrossJobs } from './AcrossJobs.tsx';
 import { AgainstNeed } from './AgainstNeed.tsx';
 import { CorrectName } from './CorrectName.tsx';
-import { CvFacts } from './CvFacts.tsx';
 import { CvStatusLine } from './CvStatusLine.tsx';
 import { EvidenceCards } from './EvidenceCards.tsx';
+import { CompareLink, GlanceActions, GlanceSummary, GlanceWhy, SkillBars, WhereTheyStand } from './Glance.tsx';
 import { ListedProfiles } from './ListedProfiles.tsx';
 import { ScoreHistory } from './ScoreHistory.tsx';
 
@@ -51,9 +66,8 @@ import { ScoreHistory } from './ScoreHistory.tsx';
 //   candidate alone is nothing to compare;
 // - no "Request evidence" button, preview card or "sent" note: the drafted preview is AIV-P1-038 (#102) and sending is
 //   AIV-P1-039 (#103); no preview is faked here;
-// - the one primary button is "Choose for interview", then "Add to decision pack" once chosen (AIV-P1-165 §11), where
-//   the artboard draws "Open decision pack": each opens the ranking's own preview (`banner`), and nothing changes
-//   until a person confirms. A candidate already in a pack, or decided on, has no primary button;
+// - the one primary button is the summary's "Invite to interview", beside "Add to shortlist" (AIV-P1-264): each opens
+//   the ranking's own preview (`banner`), and nothing changes until a person confirms;
 // - "Previous candidate" and "Next candidate", in the ranking's order, "Start interview" or "Open scorecard" for a
 //   candidate with an open interview, "Correct name" and the "On this page" links, none of which the artboard draws
 //   (AIV-P1-165 §8, §11, §12);
@@ -96,6 +110,21 @@ import { ScoreHistory } from './ScoreHistory.tsx';
 //   AIV-P1-126), for members other than interviewers, which the artboard does not draw: awaiting the owner's or
 //   designer's approval.
 
+/** Simple mode's figures (AIV-P1-264): the candidate's ranking row, null when the ranking does not list them, and every row. */
+export type GlanceData = { row: CandidateRow | null; rows: CandidateRow[] };
+
+/** The "On this page" label of each section: Simple mode's headings, then the full detail's. */
+const INDEX_LABEL = {
+  questions: 'evidenceProfile.simple.ask',
+  skills: 'evidenceProfile.simple.skills',
+  evidence: 'evidenceProfile.simple.proof',
+  detail: 'evidenceProfile.simple.detail',
+  needs: 'candidateProfile.index.needs',
+  history: 'candidateProfile.index.history',
+  notes: 'candidateProfile.index.notes',
+  roles: 'candidateProfile.index.roles',
+} as const;
+
 export type CandidateProfileView =
   { status: 'loading' } | { status: 'error'; onRetry: () => void } | ({ status: 'ready' } & ProfileData);
 
@@ -114,8 +143,11 @@ export function CandidateProfile({
   notes,
   roles,
   feedback,
+  glance = { row: null, rows: [] },
 }: {
   view: CandidateProfileView;
+  /** Simple mode's summary, "Why", "Where {name} stands" and "Skills" read the job's ranking (AIV-P1-264). */
+  glance?: GlanceData;
   /** The server's answer to whether this member may open Candidates (all jobs). */
   linkCandidates?: boolean;
   /** "Try again" on a CV that could not be read or assessed; offered only where the server put a retry on the CV. */
@@ -170,6 +202,7 @@ export function CandidateProfile({
       </>
     );
   const name = view.fileName ?? view.name ?? t('ranking.unnamed');
+  const score = glance.row?.score ?? null;
   return (
     // An empty success banner is a live region waiting for its words: taken out of the flow, it adds no gap above the
     // Fit card, as the artboard spaces it (AIV-P1-172), and is still in place to announce them.
@@ -199,18 +232,24 @@ export function CandidateProfile({
         title={name}
         description={
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <span>{[view.jobTitle, t(`ranking.stages.${view.stage}`)].join(' · ')}</span>
+            <span>{[view.jobTitle, view.client, t(`ranking.stages.${view.stage}`)].filter(Boolean).join(' · ')}</span>
             {rename && <CorrectName view={rename} />}
           </div>
         }
-        actions={actions && <Actions actions={actions} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {score && <CompareLink rows={glance.rows} personId={glance.row?.personId ?? ''} jobId={view.jobId} />}
+            {actions && <Actions actions={actions} />}
+          </div>
+        }
       />
       <div className="flex flex-col gap-6 [&>output:empty]:absolute">
         <nav aria-label={t('candidateProfile.index.label')}>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-meta">
             {SECTIONS.filter(
               (section) =>
-                section === 'fit' ||
+                section === 'detail' ||
+                (section === 'skills' && Boolean(score?.skills.length)) ||
                 (section === 'needs' && view.needs.length > 0) ||
                 (section === 'evidence' && (view.competencies.length > 0 || view.notes.length > 0)) ||
                 (section === 'questions' && Boolean(children)) ||
@@ -225,7 +264,7 @@ export function CandidateProfile({
                   // The heading takes focus, so the next Tab and a screen reader start from the section (WCAG 2.4.3).
                   onClick={() => document.getElementById(section)?.focus()}
                 >
-                  {t(`candidateProfile.index.${section}`)}
+                  {t(INDEX_LABEL[section])}
                 </a>
               </li>
             ))}
@@ -233,65 +272,94 @@ export function CandidateProfile({
         </nav>
         {rename && <SuccessBanner>{rename.done && t('candidateProfile.name.done')}</SuccessBanner>}
         {banner}
-        <Card>
-          <div className="flex flex-wrap items-start gap-x-10 gap-y-6">
-            <section className="flex min-w-0 flex-[1_1_280px] flex-col gap-2.5">
-              <h2 id="fit" tabIndex={-1} className="scroll-mt-6 font-display text-section text-text">
-                {t('candidateProfile.fitTitle', { job: view.jobTitle })}
-              </h2>
-              {view.cvFacts && <CvFacts facts={view.cvFacts} />}
-              <FitBlock fit={view.fit} cv={view.cv} name={name} retry={retry} />
-              {feedback && view.resultId && (
-                <AiFeedback view={feedback({ subjectKind: 'ranking', subjectId: view.resultId })} />
-              )}
-            </section>
-            {view.fit.status === 'scored' && (
-              <section className="flex min-w-0 flex-[2_1_420px] flex-col gap-2">
-                <h3 className="text-card text-text">{t('candidateProfile.whyTitle')}</h3>
-                <RankingWhy
-                  explanation={view.explanation}
-                  onCards={new Set(view.competencies.flatMap((card) => card.items.map((item) => item.id)))}
-                />
-                {feedback && view.resultId && view.explanation && view.explanation.statements.length > 0 && (
-                  <AiFeedback view={feedback({ subjectKind: 'explanation', subjectId: view.resultId })} />
-                )}
-              </section>
+        <GlanceSummary
+          row={glance.row}
+          rows={glance.rows}
+          name={name}
+          cvFacts={view.cvFacts}
+          actions={
+            actions && (
+              <GlanceActions
+                invite={actions.invite}
+                shortlist={actions.shortlist}
+                requestEvidence={actions.requestEvidence}
+                focusRequestEvidence={actions.focusRequestEvidence}
+              />
+            )
+          }
+        />
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-6">
+            {score && <GlanceWhy skills={score.skills} />}
+            {score && glance.row && <WhereTheyStand rows={glance.rows} personId={glance.row.personId} name={name} />}
+            {children}
+          </div>
+          <div className="flex min-w-0 flex-col gap-6">
+            {score && score.skills.length > 0 && <SkillBars skills={score.skills} />}
+            {(view.competencies.length > 0 || view.notes.length > 0) && (
+              <EvidenceCards
+                cards={view.competencies}
+                notes={view.notes}
+                resolve={resolve}
+                target={target}
+                onTargetClosed={onTargetClosed}
+              />
             )}
           </div>
-        </Card>
-        {view.uncitedLinkCount > 0 && (
-          <p className="flex max-w-[72ch] items-start gap-2 text-body text-text">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 16 16"
-              className="mt-1 size-3.5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-            >
-              <path strokeWidth="1.75" d="M8 7v4.5M8 4.5v.25M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0" />
-            </svg>
-            {t('candidateProfile.uncited', { count: view.uncitedLinkCount })}
-          </p>
-        )}
-        {view.needs.length > 0 && <AgainstNeed rows={view.needs} />}
-        {(view.competencies.length > 0 || view.notes.length > 0) && (
-          <EvidenceCards
-            cards={view.competencies}
-            notes={view.notes}
-            resolve={resolve}
-            target={target}
-            onTargetClosed={onTargetClosed}
-          />
-        )}
-        {view.listedProfiles.length > 0 && (
-          <ListedProfiles claims={view.listedProfiles} onRequestEvidence={actions?.requestEvidence ?? null} />
-        )}
-        {children}
-        {history && history.length > 0 && (
-          <ScoreHistory steps={history} title={t('candidateProfile.history.title')} headingId="history" />
-        )}
-        {notes}
-        {roles && roles.jobs.length > 0 && <AcrossJobs roles={roles} />}
+        </div>
+        <section aria-labelledby="detail" className="flex flex-col gap-6 border-t border-border pt-6">
+          <h2 id="detail" tabIndex={-1} className="scroll-mt-6 font-display text-title text-text">
+            {t('evidenceProfile.simple.detail')}
+          </h2>
+          <Card>
+            <div className="flex flex-wrap items-start gap-x-10 gap-y-6">
+              <section className="flex min-w-0 flex-[1_1_280px] flex-col gap-2.5">
+                <h2 id="fit" tabIndex={-1} className="scroll-mt-6 font-display text-section text-text">
+                  {t('candidateProfile.fitTitle', { job: view.jobTitle })}
+                </h2>
+                <FitBlock fit={view.fit} cv={view.cv} name={name} retry={retry} />
+                {feedback && view.resultId && (
+                  <AiFeedback view={feedback({ subjectKind: 'ranking', subjectId: view.resultId })} />
+                )}
+              </section>
+              {view.fit.status === 'scored' && (
+                <section className="flex min-w-0 flex-[2_1_420px] flex-col gap-2">
+                  <h3 className="text-card text-text">{t('candidateProfile.whyTitle')}</h3>
+                  <RankingWhy
+                    explanation={view.explanation}
+                    onCards={new Set(view.competencies.flatMap((card) => card.items.map((item) => item.id)))}
+                  />
+                  {feedback && view.resultId && view.explanation && view.explanation.statements.length > 0 && (
+                    <AiFeedback view={feedback({ subjectKind: 'explanation', subjectId: view.resultId })} />
+                  )}
+                </section>
+              )}
+            </div>
+          </Card>
+          {view.uncitedLinkCount > 0 && (
+            <p className="flex max-w-[72ch] items-start gap-2 text-body text-text">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                className="mt-1 size-3.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+              >
+                <path strokeWidth="1.75" d="M8 7v4.5M8 4.5v.25M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0" />
+              </svg>
+              {t('candidateProfile.uncited', { count: view.uncitedLinkCount })}
+            </p>
+          )}
+          {view.needs.length > 0 && <AgainstNeed rows={view.needs} />}
+          {view.listedProfiles.length > 0 && (
+            <ListedProfiles claims={view.listedProfiles} onRequestEvidence={actions?.requestEvidence ?? null} />
+          )}
+          {history && history.length > 0 && (
+            <ScoreHistory steps={history} title={t('candidateProfile.history.title')} headingId="history" />
+          )}
+          {notes}
+          {roles && roles.jobs.length > 0 && <AcrossJobs roles={roles} />}
+        </section>
       </div>
     </>
   );
@@ -311,12 +379,12 @@ function Neighbour({ href, label }: { href: string | null; label: string }) {
   );
 }
 
-/** The header's actions: one primary button, the interview, and Previous / Next in the ranking's order. */
+/** The header's actions: Previous / Next in the ranking's order, and the interview. */
 function Actions({ actions }: { actions: ProfileActions }) {
   const t = useTranslations();
-  const { primary, interview, previous, next, requestEvidence, focusRequestEvidence } = actions;
+  const { interview, previous, next } = actions;
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <>
       <Neighbour href={previous} label={t('candidateProfile.previous')} />
       <Neighbour href={next} label={t('candidateProfile.next')} />
       {interview?.kind === 'start' && (
@@ -329,18 +397,7 @@ function Actions({ actions }: { actions: ProfileActions }) {
           {t('interviews.openScorecard')}
         </Link>
       )}
-      {requestEvidence && (
-        // oxlint-disable-next-line jsx-a11y/no-autofocus -- My desk's "Step in" lands here on purpose; it opens nothing
-        <Button onClick={requestEvidence} autoFocus={focusRequestEvidence}>
-          {t('evidenceRequests.open')}
-        </Button>
-      )}
-      {primary && (
-        <Button variant="primary" onClick={primary.onOpen}>
-          {t(primary.kind === 'choose' ? 'ranking.bulk.choose' : 'ranking.bulk.pack')}
-        </Button>
-      )}
-    </div>
+    </>
   );
 }
 

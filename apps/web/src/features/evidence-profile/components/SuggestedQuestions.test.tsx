@@ -147,3 +147,45 @@ describe('SuggestedQuestions', () => {
     expect(screen.getByRole('button', { name: 'Suggest interview questions' })).toBeDefined();
   });
 });
+
+const withMore = (): QuestionsView => {
+  const view = suggested();
+  if (view.status !== 'suggested') throw new Error('fixture');
+  return {
+    ...view,
+    gaps: [
+      ...view.gaps,
+      { competencyId: 'c-arabic', name: 'Arabic and bilingual NLP', questions: [] },
+      { competencyId: 'c-third', name: 'Product judgement', questions: [] },
+    ],
+  };
+};
+
+// AIV-P1-264: "Ask in the interview" on board S.4: the two weakest areas, each with its stored questions.
+describe('SuggestedQuestions: Ask in the interview', () => {
+  it('Scenario: names the two weakest areas with their suggested questions, and only those', () => {
+    show(withMore(), { areas: ['Retrieval and evaluation', 'Arabic and bilingual NLP'] });
+    const card = within(screen.getByRole('region', { name: 'Ask in the interview' }));
+    card.getByText(
+      'The two weakest areas against the job. The questions are suggestions for the person who interviews: they change no score, stage or rank.',
+    );
+    expect(card.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'Retrieval and evaluation',
+      'Arabic and bilingual NLP',
+    ]);
+    within(card.getByRole('region', { name: 'Retrieval and evaluation' })).getByText(QUESTION);
+    expect(card.queryByText('Product judgement')).toBeNull();
+  });
+
+  it('with no question generated yet, names the areas and offers "Suggest interview questions"', async () => {
+    const onSuggest = show({ status: 'not_suggested' }, { areas: ['Test data', 'Risk-based testing'] });
+    const card = within(screen.getByRole('region', { name: 'Ask in the interview' }));
+    expect(card.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'Test data',
+      'Risk-based testing',
+    ]);
+    expect(card.queryByText(/No question could be suggested/)).toBeNull();
+    await userEvent.click(card.getByRole('button', { name: 'Suggest interview questions' }));
+    expect(onSuggest).toHaveBeenCalledOnce();
+  });
+});

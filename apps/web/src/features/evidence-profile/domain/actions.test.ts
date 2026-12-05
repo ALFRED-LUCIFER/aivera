@@ -1,32 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { interviewAction, neighbours, primaryAction } from './actions.ts';
+import { interviewAction, neighbours, offers } from './actions.ts';
 
-// AIV-P1-165 §11, §12: the profile's one primary action, Previous / Next and "Start interview".
+// AIV-P1-165 §11, §12 and AIV-P1-264: what the summary offers, Previous / Next and "Start interview".
 const JOB = '0190d4a2-0000-7000-9000-000000001031';
 const may = { choose: true, pack: true };
 
-describe('primaryAction', () => {
+describe('offers', () => {
   it.each([
-    ['new', { score: {} }, 'choose'],
-    ['first_pass_done', { score: null }, 'choose'],
-    ['interview', { score: {} }, 'pack'],
-    // A pack holds each member's assessment, so an unscored chosen candidate has nothing to add yet.
-    ['interview', { score: null }, null],
-    ['interview', { score: {}, inPack: true }, null],
+    ['new', { score: {} }, { invite: true, shortlist: true }],
+    ['first_pass_done', { score: null }, { invite: true, shortlist: false }],
+    ['interview', { score: {} }, { invite: false, shortlist: true }],
+    // A pack holds each member's assessment, so an unscored candidate has nothing to add yet.
+    ['interview', { score: null }, { invite: false, shortlist: false }],
+    ['new', { score: {}, inPack: true }, { invite: true, shortlist: false }],
     // The hiring owner's decision stands: neither chosen again nor added again.
-    ['round2_shortlist', { score: {} }, null],
-    ['not_advanced', { score: {} }, null],
-  ] as const)('stage %s %j -> %s', (stage, rest, expected) => {
-    expect(primaryAction({ stage, ...rest }, may)).toBe(expected);
+    ['round2_shortlist', { score: {} }, { invite: false, shortlist: false }],
+    ['not_advanced', { score: {} }, { invite: false, shortlist: false }],
+  ] as const)('stage %s %j -> %j', (stage, rest, expected) => {
+    expect(offers({ stage, ...rest }, may)).toEqual(expected);
   });
 
-  it('a member who may take neither action has no primary action', () => {
-    expect(primaryAction({ stage: 'new', score: {} }, { choose: false, pack: false })).toBeNull();
-    expect(primaryAction({ stage: 'interview', score: {} }, { choose: true, pack: false })).toBeNull();
+  it('a member who may take neither action is offered neither', () => {
+    expect(offers({ stage: 'new', score: {} }, { choose: false, pack: false })).toEqual({
+      invite: false,
+      shortlist: false,
+    });
   });
 
-  it('a candidate the ranking does not list has none', () => {
-    expect(primaryAction(undefined, may)).toBeNull();
+  it('a candidate the ranking does not list is offered neither', () => {
+    expect(offers(undefined, may)).toEqual({ invite: false, shortlist: false });
   });
 });
 
