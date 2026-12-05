@@ -48,20 +48,24 @@ export function ScoreCell({
   return (
     <span className={onShow ? 'flex flex-col gap-2' : 'flex min-w-44 flex-col gap-2'}>
       {onShow ? (
-        <Button
-          size="compact"
-          aria-pressed={shown}
-          // The match is the backed score; its name states the claim range too (AGENTS.md 1.6).
-          aria-label={t('ranking.simple.matchFor', {
-            name: labelName(row, t('ranking.unnamed'), t('ranking.nameNotRead')),
-            caption: upTo > backed ? t('score.backedUpToCompact', { backed, upTo }) : t('score.backed', { backed }),
-          })}
-          onClick={onShow}
-          // Pressed reads as an ink ring, not a second primary button (DESIGN.md: one primary per view).
-          className={`w-fit font-display text-body font-bold tabular-nums ${shown ? 'ring-2 ring-text' : ''}`}
-        >
-          {t('ranking.simple.percent', { value: backed })}
-        </Button>
+        <>
+          <Button
+            size="compact"
+            aria-pressed={shown}
+            // The match is the backed score; its name states the claim range too (AGENTS.md 1.6).
+            aria-label={t('ranking.simple.matchFor', {
+              name: labelName(row, t('ranking.unnamed'), t('ranking.nameNotRead')),
+              caption: upTo > backed ? t('score.backedUpToCompact', { backed, upTo }) : t('score.backed', { backed }),
+            })}
+            onClick={onShow}
+            // Pressed reads as an ink ring, not a second primary button (DESIGN.md: one primary per view).
+            className={`w-fit font-display text-body font-bold tabular-nums ${shown ? 'ring-2 ring-text' : ''}`}
+          >
+            {t('ranking.simple.percent', { value: backed })}
+          </Button>
+          {/* SAFETY: the claim range stays in words beside the match, which never includes it (AGENTS.md 1.6). */}
+          {upTo > backed && <span className="text-meta text-text-2">{t('score.upToCompact', { upTo })}</span>}
+        </>
       ) : (
         <ScoreWithUncertainty
           compact

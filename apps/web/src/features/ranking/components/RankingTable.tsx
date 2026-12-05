@@ -31,7 +31,6 @@ import type { DuplicatesView } from '../domain/duplicates.ts';
 import type { CvRetryView } from '@/features/evidence-profile/domain/cvStatus.ts';
 import {
   HIDEABLE_COLUMNS,
-  TOP_COMPARED,
   labelName,
   rowName,
   type CandidateRow,
@@ -491,16 +490,12 @@ function Toolbar({ view }: { view: Extract<RankingTableView, { status: 'ready' }
             ))}
           </Select>
         </span>
-        {view.compareTopHref && (
-          <Link href={view.compareTopHref} className={`${buttonClassName('secondary')} ms-auto`}>
-            {t('compareTop', { count: TOP_COMPARED })}
-          </Link>
-        )}
+        {/* "Compare top 3" moved to the page's header with Simple mode (AIV-P1-263, board S.3). */}
         {/* shortcut: a native disclosure, so a click outside does not close it; use a menu component once
             @credalent/ui has one. */}
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape bubbles up from the
             summary and the checkboxes inside; the disclosure itself takes no other input */}
-        <details className={view.compareTopHref ? 'relative' : 'relative ms-auto'} onKeyDown={closeOnEscape}>
+        <details className="relative ms-auto" onKeyDown={closeOnEscape}>
           <summary className={buttonClassName('secondary')}>
             <svg {...icon} className="size-4">
               <rect x="3" y="4" width="18" height="16" rx="2" />
