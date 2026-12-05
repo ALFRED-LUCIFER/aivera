@@ -54,7 +54,17 @@ const view = (over: Partial<ClientView['simple']> | null = {}) =>
     competencies: null,
     counts: { cvsRead: 21, assessed: 21, asOf: new Date('2026-12-05T07:20:00.000Z') },
     accent: 'ink',
-    members: MEMBERS.map((m) => ({ candidateId: m.candidateId, name: m.name, backedScore: m.match, levels: null })),
+    members: MEMBERS.map((m) => ({
+      candidateId: m.candidateId,
+      name: m.name,
+      backedScore: m.match,
+      upperBound: m.match,
+      levels: null,
+      summary: { status: 'preparing' },
+      facts: null,
+      decision: null,
+      questions: { status: 'not_suggested' },
+    })),
     ...(over && {
       simple: {
         client: 'Falcon Pay',
@@ -126,7 +136,7 @@ describe('Feature: The client’s shortlist page in Simple mode', () => {
       'Has she led a payments test plan?',
     );
     expect(document.body.textContent).toContain('3 of 3 decided');
-    await userEvent.click(screen.getByRole('button', { name: 'Send my answers to Layla Haddad' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send my answers to Layla' }));
     expect(fake.send).toHaveBeenCalledExactlyOnceWith({
       token: TOKEN,
       responses: [
@@ -143,7 +153,7 @@ describe('Feature: The client’s shortlist page in Simple mode', () => {
     show();
     await userEvent.click(answer('Priya Nair', 'Interview'));
     await userEvent.click(answer('Daniel Novak', 'Not now'));
-    await userEvent.click(screen.getByRole('button', { name: 'Send my answers to Layla Haddad' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send my answers to Layla' }));
     expect(screen.getByRole('alert').textContent).toContain('2 of 3 decided');
     expect(fake.send).not.toHaveBeenCalled();
   });
@@ -153,8 +163,10 @@ describe('Feature: The client’s shortlist page in Simple mode', () => {
     await userEvent.click(answer('Priya Nair', 'Interview'));
     await userEvent.click(answer('Daniel Novak', 'Not now'));
     await userEvent.click(answer('Hessa Al Mazrouei', 'Question'));
-    await userEvent.click(screen.getByRole('button', { name: 'Send my answers to Layla Haddad' }));
-    expect(screen.getByText('Write your question, or choose another answer.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Send my answers to Layla' }));
+    // Said in the footer's alert, and beside the field.
+    expect(screen.getByRole('alert').textContent).toBe('Write your question, or choose another answer.');
+    expect(screen.getAllByText('Write your question, or choose another answer.')).toHaveLength(2);
     expect(fake.send).not.toHaveBeenCalled();
   });
 
@@ -163,7 +175,7 @@ describe('Feature: The client’s shortlist page in Simple mode', () => {
     show();
     for (const name of ['Priya Nair', 'Daniel Novak', 'Hessa Al Mazrouei'])
       await userEvent.click(answer(name, 'Interview'));
-    await userEvent.click(screen.getByRole('button', { name: 'Send my answers to Layla Haddad' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send my answers to Layla' }));
     expect(screen.getByRole('alert').textContent).toContain('Too many tries from this link.');
   });
 
@@ -179,6 +191,15 @@ describe('Feature: The client’s shortlist page in Simple mode', () => {
     expect(answer('Daniel Novak', 'Not now')).toHaveProperty('checked', true);
     expect(answer('Daniel Novak', 'Not now').matches(':disabled')).toBe(true);
     expect(screen.queryByRole('button', { name: /Send my answers/ })).toBeNull();
+  });
+
+  // SAFETY: mutation check: dropped `renderChoice={() => null}` from ClientPack's decided branch -> this test failed (the
+  // disabled hiring-owner choice form was drawn)
+  it('a decided pack (AIV-P1-218): the recipient reviews, with no answer or choice form and nothing to send', () => {
+    show(view(), { respondedAt: null, responses: [] }, true);
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /^Send/ })).toBeNull();
   });
 
   it('Scenario: A link shared before answer-by dates shows no "Answer by" and every other section', () => {

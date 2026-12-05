@@ -32,7 +32,8 @@ export type ClientPage = {
 export function clientPageOf(view: ClientView): ClientPage {
   const { simple } = view;
   const of = view.competencies?.length ?? 0;
-  // SAFETY: the stored figures by name only, so nothing else a stored view might hold reaches the page (AGENTS.md 1.9).
+  // The stored figures by name only, so only what the board draws is drawn. The guard against a contact detail in the
+  // view itself is `raw_data_in_view` when the link is made (decisions module).
   const members: ShortlistMember[] = simple
     ? simpleViewOf(simple, simple.members).members
     : view.members.map((m) => ({

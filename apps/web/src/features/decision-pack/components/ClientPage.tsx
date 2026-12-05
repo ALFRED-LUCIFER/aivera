@@ -1,12 +1,12 @@
 'use client';
 
+import { FEEDBACK_MAX } from '@credalent/decisions';
 import { useTranslations } from '@credalent/i18n/react';
 import { BrandStrip, BrandTile, Button, Label, MatchRing, SegmentedControl, Textarea } from '@credalent/ui';
 import Image from 'next/image';
 import { useId, type ReactNode } from 'react';
 import { initials } from '@/features/shell/domain/shell.ts';
 import { PAGE_CHOICES, type ClientPage as Page } from '../domain/client.ts';
-import { FEEDBACK_MAX } from '@credalent/decisions';
 import type { ClientChoicesView } from '../domain/pack.ts';
 import type { ShortlistMember } from '../domain/send.ts';
 
@@ -24,6 +24,15 @@ import type { ShortlistMember } from '../domain/send.ts';
 //   shared only after you choose Interview and the candidate agrees to the introduction" (AGENTS.md 1.9);
 // - the footer drops "replies to questions within a working day" and "in touch today": promises the product cannot keep;
 // - the footer's three progress marks are left out: "{n} of 3 decided" says it in words;
+// - the answers are the shared SegmentedControl, 40 px segments in a row with a visible legend ("Your answer for
+//   Priya Nair"), not the board's three 44 px buttons in a grid: the shared radio group (one Tab stop, arrow keys) and
+//   a group needs its name;
+// - the "Recommended" badge, the first card's outline, the match ring and the "Side by side" bars are ink, not the
+//   accent: ink carries scores and selection (DESIGN.md); the accent stays on the header band (ADR-016). The strength
+//   and gap icons are left out: each line says "proven", "from the CV" or "below what the job needs" in words;
+// - type maps to tokens: the 38 px headline is the 28 px title, card names the 18 px section size;
+// - the board's people are the repo's cast (personas.md, epic #958): Nadia Farouk is Layla Haddad, Leila is Huda,
+//   Tyson Paul is Daniel Novak;
 // - with `choices` null (the recruiter's "Preview as Huda", AIV-P1-268), the answers are drawn disabled and nothing
 //   sends. A decided pack's link shows the shared pack instead (ClientPack.tsx).
 
@@ -42,6 +51,9 @@ export function ClientPage({
   // Inside the recruiter's preview dialog the page is not the document: no banner or main landmark of its own.
   const Header = choices ? 'header' : 'div';
   const Main = choices ? 'main' : 'div';
+  const alertId = useId();
+  // "Send my answers to Layla": the recruiter's first name, as the board says it.
+  const firstName = page.recruiter?.split(' ')[0] ?? null;
   return (
     <div className="flex min-h-full flex-col bg-bg text-text">
       <BrandStrip accent={page.accent}>
@@ -100,7 +112,7 @@ export function ClientPage({
         <ol className="grid gap-4.5 md:grid-cols-3">
           {page.members.map((m, i) => (
             <li key={m.candidateId} className="flex">
-              <Card member={m} index={i} choices={choices} readOnly={readOnly} />
+              <Card member={m} index={i} choices={choices} readOnly={readOnly} alertId={alertId} />
             </li>
           ))}
         </ol>
@@ -149,18 +161,20 @@ export function ClientPage({
             >
               {choices.pending
                 ? tr('clientPack.sending')
-                : page.recruiter
-                  ? t('send', { name: page.recruiter })
+                : firstName
+                  ? t('send', { name: firstName })
                   : t('sendNoName')}
             </Button>
           )}
-          {(choices.missing.length > 0 || choices.error) && (
-            <p role="alert" className="basis-full text-meta text-err-text">
-              {choices.error
-                ? tr(`clientPack.error.${choices.error}`)
-                : t('missing', { decided: choices.decided, count })}
-            </p>
-          )}
+          <p id={alertId} role="alert" className="basis-full text-meta text-err-text empty:hidden">
+            {choices.error
+              ? tr(`clientPack.error.${choices.error}`)
+              : choices.missing.length > 0
+                ? t('missing', { decided: choices.decided, count })
+                : choices.needsText.length > 0
+                  ? t('questionRequired')
+                  : null}
+          </p>
         </footer>
       )}
     </div>
@@ -174,11 +188,14 @@ function Card({
   index,
   choices,
   readOnly,
+  alertId,
 }: {
   member: ShortlistMember;
   index: number;
   choices: ClientChoicesView | null;
   readOnly: boolean;
+  /** The footer's message, which says what a send still needs. */
+  alertId: string;
 }) {
   const t = useTranslations('clientPack.simple');
   const tr = useTranslations();
@@ -231,6 +248,7 @@ function Card({
           disabled={readOnly}
           onValueChange={(value) => choices?.onChoose(m.candidateId, value as (typeof PAGE_CHOICES)[number])}
           aria-invalid={missing}
+          {...(missing && { 'aria-describedby': alertId })}
         />
         {chosen === 'question' && (
           <>

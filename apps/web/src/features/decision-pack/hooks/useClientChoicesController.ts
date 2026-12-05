@@ -24,7 +24,6 @@ export function useClientChoicesController(
   const [missing, setMissing] = useState<string[]>([]);
   const [asked, setAsked] = useState(false);
   const [sentAt, setSentAt] = useState(sent.respondedAt);
-  const [justSent, setJustSent] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ClientChoicesView['error']>(null);
 
@@ -41,7 +40,6 @@ export function useClientChoicesController(
     needsText: asked ? needsText(candidateIds, choices, feedback) : [],
     decided: decidedCount(candidateIds, choices, feedback),
     sentAt,
-    justSent,
     pending,
     error,
     onSend() {
@@ -64,7 +62,6 @@ export function useClientChoicesController(
           (result) => {
             if (result.status === 'sent') {
               setSentAt(result.respondedAt);
-              setJustSent(true);
             } else if (result.status === 'incomplete') setMissing(result.missing);
             else setError(result.status);
           },

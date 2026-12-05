@@ -32,6 +32,8 @@ export function ClientPack({
         preview={view}
         branding={{ name: view.workspace, logoSrc: null, accent: view.accent }}
         share={share}
+        // Simple mode's links were shared before the decisions, so their members carry none: draw no choice form.
+        renderChoice={() => null}
       />
       <p className="text-meta text-text-2">{t('notContacted')}</p>
     </main>
