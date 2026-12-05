@@ -88,7 +88,7 @@ const SUMMARISE_MEMBER_SYSTEM = [
   'all, when it gives a total) and names no mandatory competency short of the need, otherwise "hold"; focus, the gap',
   'from the facts to look into next, as a noun phrase with no verb and no full stop (the competency, or the evidence',
   'missing for it), or null; when the first facts line names a mandatory competency short of the need, the focus is',
-  'never null: it names the first competency that line names, by its name as the facts write it (a focus naming none',
+  'never null: it names a competency that line names, by its name as the facts write it (a focus naming none',
   'of them is rejected); cite the facts lines the recommendation rests on.',
   `Each statement is at most ${MAX_STATEMENT_WORDS} words and says only what the sources it cites state. Never call`,
   'anything verified, proven or confirmed: say "independently checked" only where the facts say so.',

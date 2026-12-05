@@ -382,9 +382,13 @@ export type StoredChange = {
  * "What would change this": up to 3 checks, each closing a gap or a capped link (ceiling below Strong) of a rubric
  * competency. The model's items that close nothing are discarded (counted as citation failures). Ordered by
  * competency weight times headroom (how far the cap sits below Strong), ties in rubric order. Empty only when nothing
- * is left to close: a target the model named no check for is kept with `text: null`, for AIV-P1-038 to word, except
- * a link Medium only for want of a second source (AIV-P1-273), which names that source (`SECOND_SOURCE_CHANGE`).
+ * is left to close: a target the model named no check for is kept with `text: null`, for AIV-P1-038 to word. A link
+ * Medium only for want of a second source (AIV-P1-273) is its competency's target and always names that source
+ * (`SECOND_SOURCE_CHANGE`).
  */
+// shortcut: at most 3 checks and gaps rank first, so a candidate with more competencies resting on one source reads the
+// second-source check for the heaviest only (each item's limit still states it); list them all if recruiters ask.
+
 export function rankChanges(input: {
   competencies: readonly { id: string; weight: number }[];
   gaps: readonly Pick<EvidenceGap, 'competencyId'>[];
@@ -395,20 +399,24 @@ export function rankChanges(input: {
   const weight = (id: string) => input.competencies[order(id)]?.weight ?? 0;
   const targets = input.competencies.flatMap(({ id }) => {
     const gap = input.gaps.findIndex((g) => g.competencyId === id);
-    const fallback: string | null = null;
     if (gap >= 0)
-      return [{ competencyId: id, closes: { gap } as ChangeTarget, score: weight(id) * RANK.strong, fallback }];
-    const capped = input.links
+      return [
+        { competencyId: id, closes: { gap } as ChangeTarget, score: weight(id) * RANK.strong, secondSource: false },
+      ];
+    const own = input.links
       .map((l, i) => ({ ...l, i }))
-      .filter((l) => l.competencyId === id && RANK[l.ceiling] < RANK.strong)
-      .toSorted((a, b) => RANK[a.ceiling] - RANK[b.ceiling])[0];
+      .filter((l) => l.competencyId === id && RANK[l.ceiling] < RANK.strong);
+    // Work that is Medium only for want of a second source comes before a weaker link beside it (a CV line): the
+    // second source is the one check that lifts work already inspected.
+    const capped =
+      own.find((l) => l.limit === SECOND_SOURCE_LIMIT) ?? own.toSorted((a, b) => RANK[a.ceiling] - RANK[b.ceiling])[0];
     return capped
       ? [
           {
             competencyId: id,
             closes: { link: capped.i } as ChangeTarget,
             score: weight(id) * (3 - RANK[capped.ceiling]),
-            fallback: capped.limit === SECOND_SOURCE_LIMIT ? SECOND_SOURCE_CHANGE : fallback,
+            secondSource: capped.limit === SECOND_SOURCE_LIMIT,
           },
         ]
       : [];
@@ -421,7 +429,12 @@ export function rankChanges(input: {
   const changes = targets
     .toSorted((a, b) => b.score - a.score || order(a.competencyId) - order(b.competencyId))
     .slice(0, MAX_CHANGES)
-    .map(({ competencyId, closes, fallback }) => ({ competencyId, closes, text: texts.get(competencyId) ?? fallback }));
+    // The second-source check is worded here, never by the model, whose check may name no independent source.
+    .map(({ competencyId, closes, secondSource }) => ({
+      competencyId,
+      closes,
+      text: secondSource ? SECOND_SOURCE_CHANGE : (texts.get(competencyId) ?? null),
+    }));
   return { changes, uncited };
 }
 

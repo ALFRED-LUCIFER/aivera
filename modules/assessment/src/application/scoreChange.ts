@@ -260,14 +260,16 @@ export function scoreChangeUseCases(ports: ScoreChangePorts) {
             competencyId,
             strength: from.strength,
             provenLevel: from.provenLevel,
-            backedScore: before.backedScore,
+            // The stored row's own score: a snapshot stored before AIV-P1-271 holds the old formula's, and the audit
+            // log, which is append-only, must never say a result held a figure it did not.
+            backedScore: snapshot.backedScore,
           },
           after: {
             resultId: row.id,
             competencyId,
             strength: to.strength,
             provenLevel: to.provenLevel,
-            backedScore: after.backedScore,
+            backedScore: row.backedScore,
             rating,
             interviewId: input.interviewId,
           },

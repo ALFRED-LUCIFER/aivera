@@ -19,6 +19,10 @@ import { credentialFor } from './credentials.ts';
 import { identifiersOf } from './identifiers.ts';
 import { systemConsumer } from './serviceBus.ts';
 
+// Read before the pool opens, so a wrong argument stops with nothing to close.
+const JOBS = { 'backfill-verified': createVerifiedBackfillJob, 'rescore-capped': createCappedRescoreJob };
+const name = z.enum(['backfill-verified', 'rescore-capped']).parse(process.argv[2]);
+
 const env = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
@@ -30,9 +34,6 @@ const env = z
 const db = createDb(env.DATABASE_URL, { max: 1 });
 const now = () => new Date();
 const model = env.AZURE_OPENAI_RESOURCE_NAME !== undefined || env.AI_PROVIDER === 'fake';
-
-const JOBS = { 'backfill-verified': createVerifiedBackfillJob, 'rescore-capped': createCappedRescoreJob };
-const name = z.enum(['backfill-verified', 'rescore-capped']).parse(process.argv[2]);
 
 const reassess = systemConsumer(
   'every workspace, one job per transaction; each runs under its workspace id and RLS',

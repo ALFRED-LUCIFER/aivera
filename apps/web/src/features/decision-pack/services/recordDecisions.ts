@@ -12,9 +12,10 @@ import { recordDecisionsSchema, type RecordDecisionsResult } from '../domain/pac
 /**
  * Records the recruiter's confirmed decisions on a pack (AIV-P2-012) through the decisions contract, in one
  * transaction: every decision with its own reason (AIV-P1-272), the pack `decided`, one `DecisionsRecorded.v1` (intake's
- * consumer moves the stages) and one audit entry per decision, last, each with that candidate's reason as its note. Only a recruiter or an admin may (AIV-P1-217): the module
- * refuses anyone else with `ForbiddenError`, so a direct request gets the 403 page. A pack the member cannot see is not
- * found. It contacts no candidate (AGENTS.md 1.5). Logs ids and error names only, never a reason.
+ * consumer moves the stages) and one audit entry per decision, last, each with that candidate's reason as its note.
+ * Only a recruiter or an admin may (AIV-P1-217): the module refuses anyone else with `ForbiddenError`, so a direct
+ * request gets the 403 page. A pack the member cannot see is not found. It contacts no candidate (AGENTS.md 1.5).
+ * Logs ids and error names only, never a reason.
  */
 export async function recordDecisions(input: unknown): Promise<RecordDecisionsResult> {
   const parsed = recordDecisionsSchema.safeParse(input);

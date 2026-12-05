@@ -584,15 +584,23 @@ describe("Feature: Candidate-written sources cannot be proven on the model's wor
       }
     });
 
-    it('"What would change this" lists the link and names the second source; the model\'s own check for it wins', () => {
+    // SAFETY: mutation check: the second-source link no longer preferred as the target, and the model's text let win
+    // -> this test failed (twice).
+    it('"What would change this" names the second source, whatever the model says and beside a weaker CV line', () => {
       const links = settleProvenance(alone(), [repo()], new Set());
       expect(rankChanges({ competencies: weights, gaps: [], links, suggested: [] }).changes).toEqual([
         { competencyId: RETRIEVAL, closes: { link: 0 }, text: SECOND_SOURCE_CHANGE },
       ]);
-      const suggested = [{ competencyId: RETRIEVAL, text: 'A reference from the team lead who reviewed it.' }];
+      // The model's check may name no independent source ("add more tests"): the wording is the code's.
+      const suggested = [{ competencyId: RETRIEVAL, text: 'Add more tests to the repository.' }];
       expect(rankChanges({ competencies: weights, gaps: [], links, suggested }).changes[0]?.text).toBe(
-        'A reference from the team lead who reviewed it.',
+        SECOND_SOURCE_CHANGE,
       );
+      // A CV line on the same competency has a lower ceiling; the inspected work is still the target.
+      const cvLine = { competencyId: RETRIEVAL, ceiling: 'supporting' as const, limit: 'A claim.' };
+      expect(
+        rankChanges({ competencies: weights, gaps: [], links: [cvLine, ...links], suggested: [] }).changes,
+      ).toEqual([{ competencyId: RETRIEVAL, closes: { link: 1 }, text: SECOND_SOURCE_CHANGE }]);
       // A link capped for another reason (no GitHub login) still waits for AIV-P1-038's wording.
       const noLogin = settleProvenance(guard([link()], [repo({ hasLogin: false })]).links, [repo()], new Set());
       expect(

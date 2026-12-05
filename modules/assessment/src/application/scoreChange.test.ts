@@ -98,4 +98,45 @@ describe('A snapshot stored before verified levels, or under the earlier formula
     const unscoredEvidence = { ...earlier, missingCritical: [...earlier.missingCritical, 'c-unscored'] };
     await expect(ports(unscoredEvidence).previewScoreChange(ctx, input)).rejects.toThrow();
   });
+
+  // SAFETY: mutation check: audited `before.backedScore` (today's formula) in place of the stored row's -> this test failed
+  it("audits the score the stored snapshot holds, never today's formula for it", async () => {
+    const earlier = { ...SNAPSHOT, backedScore: SNAPSHOT.backedScore + 7, upperBound: SNAPSHOT.upperBound + 7 };
+    const audited: { before: { resultId: string; backedScore: number }; after: { backedScore: number } }[] = [];
+    const apply = scoreChangeUseCases({
+      storeFor: () =>
+        ({
+          byId: async () => earlier,
+          latest: async () => earlier,
+          interviewChanges: async () => [],
+          lock: async () => undefined,
+          applied: async () => null,
+          insert: async () => undefined,
+          insertInterviewChanges: async () => undefined,
+          insertOutcomes: async () => undefined,
+        }) as unknown as AssessmentStore,
+      authorize: async () => undefined,
+      candidateJob: async () => null,
+      evidenceForJob: async () => [],
+      interviewOf: async () => ({
+        candidateId: earlier.candidateId,
+        jobId: earlier.jobId,
+        competencyIds: [PYTHON],
+        status: 'completed',
+      }),
+      auditScoreChange: async (_ctx: unknown, entry: (typeof audited)[number]) => void audited.push(entry),
+      newId: () => id(9),
+      now: () => new Date('2026-12-06T09:00:00.000Z'),
+    } as unknown as ScoreChangePorts);
+    const { previewId } = await apply.previewScoreChange(ctx, input);
+    const row = await apply.applyScoreChange(ctx, {
+      ...input,
+      previewId,
+      reason: 'Walked through it.',
+      idempotencyKey: id(10),
+    });
+    expect(audited).toHaveLength(1);
+    expect(audited[0]?.before).toMatchObject({ resultId: earlier.id, backedScore: earlier.backedScore });
+    expect(audited[0]?.after.backedScore).toBe(row.backedScore);
+  });
 });
