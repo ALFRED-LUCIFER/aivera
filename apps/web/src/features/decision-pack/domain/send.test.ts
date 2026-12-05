@@ -71,10 +71,11 @@ describe('Feature: Send the shortlist to the client in Simple mode, its rules', 
   // SAFETY: mutation check: added `email: 'priya.nair@example.com'` to each member in simpleViewOf -> this test failed
   it("the client's snapshot carries each person's figures and nothing else: no contact, stage or file", () => {
     const view = simpleViewOf(
-      { answerBy: '2026-12-08', recruiter: 'Layla Haddad', applicants: 21, location: 'Dubai' },
+      { client: 'Falcon Pay', answerBy: '2026-12-08', recruiter: 'Layla Haddad', applicants: 21, location: 'Dubai' },
       rows.slice(0, 1),
     );
     expect(view).toEqual({
+      client: 'Falcon Pay',
       answerBy: '2026-12-08',
       recruiter: 'Layla Haddad',
       applicants: 21,

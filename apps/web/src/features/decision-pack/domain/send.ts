@@ -82,6 +82,8 @@ export function answerByChoices(now: Date, timeZone: string): string[] {
  * the recruiter is, the job's applicants and location, and each person's figures. Absent on links shared before it.
  */
 export type SimpleView = {
+  /** "Shortlist for Falcon Pay": the agency client the job is for, or null in-house. */
+  client: string | null;
   answerBy: string | null;
   /** The recruiter by display name, never an address. */
   recruiter: string;

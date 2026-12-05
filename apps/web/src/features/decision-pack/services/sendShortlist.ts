@@ -46,7 +46,8 @@ export async function sendShortlist(input: unknown): Promise<SendResult> {
       const members = ranked.filter((r) => candidateIds.includes(r.candidateId));
       if (members.length !== new Set(candidateIds).size) return { status: 'error', error: 'invalid' };
       const t = await getTranslations(defaultLocale, defaultTimeZone);
-      const client = (await clientName(ctx, header.job.clientId)) ?? recipients[0]?.name ?? '';
+      const agencyClient = await clientName(ctx, header.job.clientId);
+      const client = agencyClient ?? recipients[0]?.name ?? '';
       const decisions = getDecisions();
       const { packId } = await decisions.createPack(ctx, {
         jobId,
@@ -61,6 +62,7 @@ export async function sendShortlist(input: unknown): Promise<SendResult> {
       const me = await getIdentity().getUser(ctx.userId, ctx);
       const simple = simpleViewOf(
         {
+          client: agencyClient,
           answerBy,
           // The display name only: an address would make the view unshareable (`raw_data_in_view`).
           recruiter: me?.displayName ?? '',
