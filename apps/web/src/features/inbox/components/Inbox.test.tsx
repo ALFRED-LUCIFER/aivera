@@ -32,6 +32,7 @@ const row = (personId: string, name: string, firstPass: InboxRow['firstPass']): 
   firstPass,
   submittedAt: null,
   latest: new Date('2026-11-16T08:00:00.000Z'),
+  needsLook: false,
 });
 const done = (backed: number, restsOn: Extract<InboxRow['firstPass'], { status: 'done' }>['restsOn']) =>
   ({ status: 'done', backed, of: 3, nextStep: backed >= 2 ? 'assess_fully' : 'request_evidence', restsOn }) as const;
@@ -104,11 +105,12 @@ describe('Inbox', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull();
   });
 
-  it('shows the five views with their counts', () => {
+  it('shows the six views with their counts', () => {
     show(<Inbox view={ready()} />);
     expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual([
       'Worth your time today 2',
       'Needs evidence 2',
+      'CV needs a look 0',
       'Applied to several jobs 0',
       'Already submitted 0',
       'Everyone 5',

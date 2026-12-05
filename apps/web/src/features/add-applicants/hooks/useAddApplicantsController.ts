@@ -37,6 +37,8 @@ export function useAddApplicantsController(jobId: string, services = SERVICES) {
   const session = useRef(0);
   const keys = useRef(0);
   const queue = useRef<{ key: string; file: File }[]>([]);
+  // Each listed file by its row, so "Try again" can send it again; never stored beyond this dialog session.
+  const chosen = useRef(new Map<string, File>());
   const workers = useRef(0);
   const [open, setOpen] = useState(false);
   // No default: the recruiter says where these CVs came from (AIV-P1-165).
@@ -94,6 +96,33 @@ export function useAddApplicantsController(jobId: string, services = SERVICES) {
     (r) => r.upload.phase === 'idle' || r.upload.phase === 'uploading' || r.upload.phase === 'checking',
   );
 
+  /** Uploads each file in turn, a few at a time, for this dialog session only. */
+  function enqueue(files: { key: string; file: File }[]) {
+    setResult(null);
+    setFailure(null);
+    setCheckError(null);
+    for (const { key, file } of files) chosen.current.set(key, file);
+    const mine = session.current;
+    const alive = () => session.current === mine;
+    const patch = (key: string) => (upload: DirectUpload) => {
+      if (alive()) setRows((list) => list.map((r) => (r.key === key ? { ...r, upload } : r)));
+    };
+    queue.current.push(...files);
+    const worker = async () => {
+      workers.current++;
+      try {
+        while (alive()) {
+          const next = queue.current.shift();
+          if (!next) return;
+          await services.uploadFile('cv', next.file, patch(next.key), alive);
+        }
+      } finally {
+        workers.current--;
+      }
+    };
+    for (let i = workers.current; i < AT_ONCE; i++) void worker();
+  }
+
   return {
     open,
     onOpenChange(next: boolean) {
@@ -101,6 +130,7 @@ export function useAddApplicantsController(jobId: string, services = SERVICES) {
       if (!next) {
         session.current++;
         queue.current = [];
+        chosen.current.clear();
         setSource(null);
         setRows([]);
         setOver(0);
@@ -121,36 +151,25 @@ export function useAddApplicantsController(jobId: string, services = SERVICES) {
       const listed: CvRow[] = picked.map(({ key, file }) => ({ key, name: file.name, upload: { phase: 'idle' } }));
       setRows((list) => [...list, ...listed]);
       setOver(left);
-      setResult(null);
-      setFailure(null);
-      setCheckError(null);
-      const mine = session.current;
-      const alive = () => session.current === mine;
-      const patch = (key: string) => (upload: DirectUpload) => {
-        if (alive()) setRows((list) => list.map((r) => (r.key === key ? { ...r, upload } : r)));
-      };
-      queue.current.push(...picked);
-      const worker = async () => {
-        workers.current++;
-        try {
-          while (alive()) {
-            const next = queue.current.shift();
-            if (!next) return;
-            await services.uploadFile('cv', next.file, patch(next.key), alive);
-          }
-        } finally {
-          workers.current--;
-        }
-      };
-      for (let i = workers.current; i < AT_ONCE; i++) void worker();
+      enqueue(picked);
+    },
+    // An upload that did not finish (the network, storage) goes again; the other rows keep their state (AIV-P1-267).
+    onRetry(key: string) {
+      const file = chosen.current.get(key);
+      if (!file) return;
+      setRows((list) => list.map((r) => (r.key === key ? { ...r, upload: { phase: 'idle' } } : r)));
+      enqueue([{ key, file }]);
     },
     rows,
     over,
     readyCount: ready.length,
     unsavedCount: unsaved.length,
     failedCount: unsaved.filter((r) => r.upload.phase === 'error').length,
-    // A failed row goes on Remove (AIV-P1-111); pick the file again to retry it.
-    onRemove: (key: string) => setRows((list) => list.filter((r) => r.key !== key)),
+    // A failed row goes on Remove (AIV-P1-111), or "Try again" when its upload did not finish (onRetry).
+    onRemove(key: string) {
+      chosen.current.delete(key);
+      setRows((list) => list.filter((r) => r.key !== key));
+    },
     confirmed,
     onConfirmedChange: setConfirmed,
     check: summariseCheck(rows),

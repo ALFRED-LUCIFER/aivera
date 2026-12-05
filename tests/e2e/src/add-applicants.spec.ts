@@ -63,9 +63,9 @@ async function pickBatch(page: Page, dialog: Locator) {
   await dialog.getByRole('button', { name: 'Choose CV files' }).click();
   await (await chooser).setFiles(batch);
   await expect(dialog.getByRole('listitem')).toHaveText([
-    'cv-sample-a.pdf · not added: The upload did not finish. Try again.Remove',
+    'cv-sample-a.pdf · not added: The upload did not finish. Try again.Try againRemove',
     'cv-sample-b.pdf · not added: PDF or Word, up to 10 MB.Remove',
-    'cv-sample-c.docx · not added: The upload did not finish. Try again.Remove',
+    'cv-sample-c.docx · not added: The upload did not finish. Try again.Try againRemove',
   ]);
   await expect(dialog.getByText('0 of 3 ready · 3 could not be used')).toBeVisible();
 }
@@ -86,7 +86,7 @@ test('Scenario: One file fails and the others carry on: each row has its reason 
   await page.keyboard.press('Enter');
   await expect(dialog.getByRole('list', { name: '1 file' })).toBeFocused();
   await expect(dialog.getByRole('listitem')).toHaveText([
-    'cv-sample-a.pdf · not added: The upload did not finish. Try again.Remove',
+    'cv-sample-a.pdf · not added: The upload did not finish. Try again.Try againRemove',
   ]);
 });
 
