@@ -112,6 +112,9 @@ export function gradeCap(grade: SkillGrade, reason: GradeReason): Strength | nul
   return null;
 }
 
+export const GRADE_LIMIT =
+  "Measured from the repository's code by the skill scan: it shows use of the skill, not how well it was applied.";
+
 const overlaps = (spans: readonly { start: number; end: number }[], start: number, end: number) =>
   spans.some((s) => start < s.end && s.start < end);
 
@@ -134,7 +137,24 @@ export function guardLinks(input: {
   const sources = new Map(input.sources.map((s) => [s.id, s]));
   const kept: MappedLink[] = [];
   const discarded: { competencyId: string; reason: DiscardReason }[] = [];
-  for (const link of input.links)
+  // SAFETY: a STRONG grade backs its competency with no model citation (owner decision 5 Dec 2026, AIV-P1-258): its
+  // line goes through every guard below like a model link at Strong, so the authorship and login caps still bound it.
+  // Only a repository whose authorship was measured: an upstream reached through a merged pull request is not her work.
+  const fromGrades = new Set<ModelLink>();
+  for (const g of input.grades) {
+    const source = sources.get(g.sourceId);
+    const line = source?.authorship && g.grade === 'STRONG' && source.gradeLines.find((l) => l.skill === g.skill);
+    if (line)
+      fromGrades.add({
+        competencyId: g.competencyId,
+        strength: 'strong',
+        label: 'submitted',
+        level: LEVEL_CAP.strong,
+        limit: GRADE_LIMIT,
+        citations: [{ sourceId: g.sourceId, quote: line.quote, start: line.start, end: line.end }],
+      });
+  }
+  for (const link of [...input.links, ...fromGrades])
     for (const citation of link.citations) {
       const discard = (reason: DiscardReason) => discarded.push({ competencyId: link.competencyId, reason });
       if (!input.competencyIds.includes(link.competencyId)) {
@@ -204,8 +224,12 @@ export function guardLinks(input: {
         if (overlaps(source.documentSpans, citation.start, citation.end)) caps.push('medium');
       } else if (source.kind !== 'cv') caps.push(KINDS[source.kind].cap);
       const ceiling = lowest(...caps, ...(claim ? (['supporting'] as const) : []));
+      // A grade line the model already quoted, in whole or in part, is one link.
       const duplicate = kept.some(
-        (k) => k.competencyId === link.competencyId && k.sourceId === source.id && k.start === citation.start,
+        (k) =>
+          k.competencyId === link.competencyId &&
+          k.sourceId === source.id &&
+          (fromGrades.has(link) ? k.start < citation.end && citation.start < k.end : k.start === citation.start),
       );
       if (duplicate) continue;
       kept.push({
