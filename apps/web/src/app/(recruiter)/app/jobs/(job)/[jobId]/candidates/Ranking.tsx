@@ -13,6 +13,7 @@ import { SimpleSummary } from '@/features/ranking/components/SimpleSummary.tsx';
 import { SkillPanel } from '@/features/ranking/components/SkillPanel.tsx';
 import { scoredAtOf, type RankingData } from '@/features/ranking/domain/ranking.ts';
 import { parseSelected } from '@/features/ranking/domain/selection.ts';
+import { firstUnbacked } from '@/features/ranking/domain/simple.ts';
 import { useChooseController } from '@/features/ranking/hooks/useChooseController.ts';
 import { useDuplicatesController } from '@/features/ranking/hooks/useDuplicatesController.ts';
 import { usePackController } from '@/features/ranking/hooks/usePackController.ts';
@@ -48,6 +49,20 @@ export function Ranking({
   // person confirms with a reason, and nobody is contacted.
   const onInvite = canChoose ? (id: string) => choose.onPreview([id]) : undefined;
   const anyScored = !data.awaitingRubric && data.rows.some((row) => row.score);
+  // The drafts are the selected people's, in rank order; nothing is sent until a person confirms (AGENTS.md 1.5).
+  const openRequest =
+    data.bulkActions.includes('requestEvidence') && data.jobTitle !== undefined
+      ? (rows: typeof data.rows) => request.onOpen(rows.map((row) => ({ candidateId: row.personId, name: row.name })))
+      : undefined;
+  // "No top 3 yet" (AIV-P1-277). The other previews close first, as the bulk bar does, so the view never has two
+  // Confirm buttons.
+  const requestUnbacked =
+    openRequest &&
+    (() => {
+      choose.onCancel();
+      pack.onCancel();
+      void openRequest(firstUnbacked(data.rows));
+    });
 
   // AIV-P1-263, board S.3: the counts and top 3, the chart beside the selected candidate's panel, then the table.
   // Deviation: the board runs the panel beside the table too; here it sits beside the chart only, so the table keeps
@@ -55,7 +70,14 @@ export function Ranking({
   return (
     <div className="flex flex-col gap-6 self-stretch">
       {!data.awaitingRubric && data.rows.length > 0 && (
-        <SimpleSummary jobId={data.jobId} rows={data.rows} compareTopHref={view.compareTopHref} onInvite={onInvite} />
+        <SimpleSummary
+          jobId={data.jobId}
+          rows={data.rows}
+          compareTopHref={view.compareTopHref}
+          onInvite={onInvite}
+          onRequestEvidence={requestUnbacked}
+          skills={data.skills}
+        />
       )}
       {anyScored && (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]">
@@ -71,15 +93,9 @@ export function Ranking({
         choose={canChoose ? choose : undefined}
         pack={data.bulkActions.includes('addToPack') ? pack : undefined}
         request={
-          data.bulkActions.includes('requestEvidence') && data.jobTitle !== undefined
+          openRequest
             ? {
-                // The selected applications' people, in rank order: the drafts are theirs.
-                onPreview: (ids) =>
-                  request.onOpen(
-                    data.rows
-                      .filter((row) => ids.includes(row.id))
-                      .map((row) => ({ candidateId: row.personId, name: row.name })),
-                  ),
+                onPreview: (ids) => openRequest(data.rows.filter((row) => ids.includes(row.id))),
                 onCancel: request.onCancel,
                 preview: <EvidenceRequestPreview view={request} />,
               }

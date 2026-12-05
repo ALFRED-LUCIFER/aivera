@@ -1,4 +1,5 @@
 import type { CandidateRow, CandidateScore, Skill } from './ranking.ts';
+import { MAX_REQUEST } from './selection.ts';
 
 // Simple mode's shared display rules (AIV-P1-263, owner decisions of 5 Dec 2026). Pure: they read only what the
 // assessment computed. Match is the backed score, so a claim never orders, buckets or picks anyone (AGENTS.md 1.6), and a
@@ -52,6 +53,25 @@ export function topPick(rows: readonly CandidateRow[]): string | null {
   // SAFETY: a tie names no top pick.
   return !second || first.score.backedScore > second.score.backedScore ? first.personId : null;
 }
+
+/**
+ * "Your top 3" (AIV-P1-277): the three highest ranked with a backed score above 0, in rank order. Empty while nobody
+ * has one: a claims-only order is tied bands, not a top 3.
+ */
+export const topThree = (rows: readonly CandidateRow[]) =>
+  // SAFETY: a claim never lifts a backed-0 candidate into the top 3 (AGENTS.md 1.6).
+  scored(rows)
+    .filter((r) => r.score.backedScore > 0)
+    .slice(0, 3);
+
+/**
+ * Who "No top 3 yet"'s Request evidence asks (AIV-P1-277): the first candidates with nothing backed, in rank order, as
+ * many as one request preview takes. shortcut: at most MAX_REQUEST at a time; asking everyone at once is AIV-P2-119.
+ */
+export const firstUnbacked = (rows: readonly CandidateRow[]) =>
+  scored(rows)
+    .filter((r) => r.score.backedScore === 0)
+    .slice(0, MAX_REQUEST);
 
 /** The one candidate with the strictly highest proven level on the skill; a tie, or nothing proven, names nobody. */
 export function strongestPerSkill(rows: readonly CandidateRow[], skill: string): string | null {

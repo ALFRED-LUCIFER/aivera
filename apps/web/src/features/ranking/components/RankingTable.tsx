@@ -119,10 +119,12 @@ import { StageLine } from './StageLine.tsx';
 // - admins and recruiters see a row's duplicates under the name (AIV-P1-018; deviations in DuplicateActions.tsx).
 // - admins and recruiters get a secondary "Re-assess" under a scored row's score (AIV-P1-201, owner request 30 Nov 2026),
 //   which the artboard does not draw; the row keeps its score and says it is being assessed again.
-// - candidates whose evidence score is 0 are grouped under "Claims only · up to N–M" band headings, share the band's #
-//   and are listed in application order (AIV-P1-160 option A, AIV-P1-244); the band width and its basis, "Observed",
-//   are stated under "How this is ordered" (AIV-P1-255). The artboard draws a strictly ordered list. The band header
-//   row has no artboard style: it takes the table header's subtle surface and the meta size, semibold, in ink.
+// - candidates whose evidence score is 0 are grouped under "Claims only · up to N–M" band headings, read "Tied #4–6"
+//   (or "Claims only" when alone in their band) and "up to N–M" in place of one rank and an exact "up to"
+//   (AIV-P1-277), and are listed in application order (AIV-P1-160 option A, AIV-P1-244); the band width and its
+//   basis, "Observed", are stated under "How this is ordered" (AIV-P1-255). The artboard draws a strictly ordered
+//   list. The band header row has no artboard style: it takes the table header's subtle surface and the meta size,
+//   semibold, in ink.
 
 export type RankingTableView =
   | { status: 'loading' }
@@ -187,7 +189,7 @@ const scored = (render: (score: CandidateScore) => ReactNode) => (row: Candidate
 
 // Module-level cell renderers (stable across renders); the component adds the translated headers.
 const cells: (Omit<DataTableColumn<CandidateRow>, 'header'> & { id: ColumnId })[] = [
-  { id: 'rank', cell: (row) => <span className="text-text-2 tabular-nums">{row.score?.rank}</span> },
+  { id: 'rank', cell: scored((s) => <RankCell score={s} />) },
   { id: 'candidate', cell: (row) => <NameCell row={row} /> },
   { id: 'score', cell: (row) => <ScoreCell row={row} /> },
   { id: 'verified', cell: scored((s) => <VerifiedCell score={s} />) },
@@ -644,6 +646,19 @@ function ReasonLine({
         </Link>
         {t(reason.claim ? 'ranking.reason.claimLevel' : 'ranking.reason.backedLevel', { level: reason.level })}
       </span>
+    </span>
+  );
+}
+
+/**
+ * A shared claims-only band reads "Tied #4–6" and a claims-only row alone in its band "Claims only": never a rank that
+ * reads as a lead on claims (AIV-P1-277, AGENTS.md 1.6). Only backed candidates show a bare rank.
+ */
+function RankCell({ score }: { score: CandidateScore }) {
+  const t = useTranslations('ranking');
+  return (
+    <span className="whitespace-nowrap text-text-2 tabular-nums">
+      {score.tiedTo ? t('tied', { from: score.rank, to: score.tiedTo }) : score.band ? t('claimsOnly') : score.rank}
     </span>
   );
 }

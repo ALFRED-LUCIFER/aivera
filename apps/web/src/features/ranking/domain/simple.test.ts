@@ -9,6 +9,7 @@ import {
   suggestion,
   suggestionCounts,
   topPick,
+  topThree,
   verifiedPercent,
 } from './simple.ts';
 
@@ -102,6 +103,22 @@ describe('topPick', () => {
     expect(topPick([row('daniel', 75, 42), row('hessa', 75, 39)])).toBeNull();
     expect(topPick([row('karim', 0, 0)])).toBeNull();
     expect(topPick([])).toBeNull();
+  });
+});
+
+// AIV-P1-277: "Your top 3" holds only backed candidates; a claims-only order is tied bands, not a top 3.
+describe('topThree', () => {
+  it('is empty while nobody has a backed score above 0', () => {
+    expect(topThree([row('sneha', 0, 0), row('hessa', 0, 0), { ...row('lukas', 0, 0), score: null }])).toEqual([]);
+  });
+
+  // SAFETY: mutation check: dropped the backed > 0 filter from `topThree` -> this test failed (sneha and hessa listed).
+  it('never lifts a backed-0 candidate into it, whatever their "up to"', () => {
+    const youssef = row('youssef', 31, 10);
+    const sneha = row('sneha', 0, 0);
+    expect(sneha.score?.upperBound).toBe(95);
+    expect(topThree([youssef, sneha, row('hessa', 0, 0)]).map((r) => r.personId)).toEqual(['youssef']);
+    expect(topThree([row('a', 80, 60), row('b', 70, 50), row('c', 60, 30), row('d', 50, 20)])).toHaveLength(3);
   });
 });
 

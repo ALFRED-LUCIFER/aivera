@@ -44,7 +44,9 @@ export function ScoreCell({
     );
   const target = row.reassess;
   const problem = target && retry?.problemFor(target);
-  const { backedScore: backed, upperBound: upTo } = row.score;
+  const { backedScore: backed, upperBound: upTo, band } = row.score;
+  // A claims-only row states its band's range, never an exact "up to" its band's order contradicts (AIV-P1-277).
+  const range = band && { from: band.from, to: band.to };
   return (
     <span className={onShow ? 'flex flex-col gap-2' : 'flex min-w-44 flex-col gap-2'}>
       {onShow ? (
@@ -57,7 +59,12 @@ export function ScoreCell({
             aria-label={t('ranking.simple.matchFor', {
               match: backed,
               name: labelName(row, t('ranking.unnamed'), t('ranking.nameNotRead')),
-              caption: upTo > backed ? t('score.backedUpToCompact', { backed, upTo }) : t('score.backed', { backed }),
+              caption:
+                upTo <= backed
+                  ? t('score.backed', { backed })
+                  : range
+                    ? t('score.backedUpToBandCompact', { backed, ...range })
+                    : t('score.backedUpToCompact', { backed, upTo }),
             })}
             onClick={onShow}
             // Pressed reads as an ink ring, not a second primary button (DESIGN.md: one primary per view).
@@ -66,7 +73,11 @@ export function ScoreCell({
             {t('ranking.simple.percent', { value: backed })}
           </Button>
           {/* SAFETY: the claim range stays in words beside the match, which never includes it (AGENTS.md 1.6). */}
-          {upTo > backed && <span className="text-meta text-text-2">{t('score.upToCompact', { upTo })}</span>}
+          {upTo > backed && (
+            <span className="text-meta text-text-2">
+              {range ? t('score.upToBandCompact', range) : t('score.upToCompact', { upTo })}
+            </span>
+          )}
         </>
       ) : (
         <ScoreWithUncertainty
@@ -74,8 +85,12 @@ export function ScoreCell({
           backed={backed}
           upTo={upTo}
           backedLabel={(value) => t('score.backed', { backed: value })}
-          captionLabel={(b, u) => t('score.backedUpToCompact', { backed: b, upTo: u })}
-          upToLabel={(value) => t('score.upToCompact', { upTo: value })}
+          captionLabel={(b, u) =>
+            range
+              ? t('score.backedUpToBandCompact', { backed: b, ...range })
+              : t('score.backedUpToCompact', { backed: b, upTo: u })
+          }
+          upToLabel={(value) => (range ? t('score.upToBandCompact', range) : t('score.upToCompact', { upTo: value }))}
           scaleLabel={(score) => t('score.ofHundred', { score })}
           unavailableLabel={t('score.unavailable')}
         />

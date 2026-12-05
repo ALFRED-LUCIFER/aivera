@@ -6,7 +6,9 @@
 // - the lower zone reads "Strong match · ask for proof", not "Strong on paper", which is reserved for claims-only
 //   candidates (AIV-P1-165); a candidate with no verified share yet is not plotted, and the line under the chart says
 //   how many, so no one is silently left out (AGENTS.md 1.5);
-// - the horizontal axis starts at the nearest ten below the lowest match, as the board's 30%, so the dots spread.
+// - the horizontal axis starts at the nearest ten below the lowest match, as the board's 30%, so the dots spread;
+// - with every match 0 the card reads "Nothing to plot yet: no one has evidence backing a skill" and draws no axes
+//   (AIV-P1-277); the board draws no empty state.
 
 import { useTranslations } from '@credalent/i18n/react';
 import { rowName, type CandidateRow } from '../domain/ranking.ts';
@@ -34,6 +36,7 @@ export function MatchChart({ rows }: { rows: CandidateRow[] }) {
     return verified === null ? [] : [{ id: row.id, name, match: row.score.backedScore, verified, top: i < TOP }];
   });
   const missing = scored(rows).length - points.length;
+  const nothing = scored(rows).every((row) => row.score.backedScore === 0);
   const low = Math.max(0, Math.floor((Math.min(100, ...points.map((p) => p.match)) - 1) / 10) * 10);
   const x = (match: number) => PAD.left + ((match - low) / (100 - low)) * (W - PAD.left - PAD.right);
   const y = (verified: number) => PAD.top + (1 - verified / 100) * (H - PAD.top - PAD.bottom);
@@ -48,7 +51,12 @@ export function MatchChart({ rows }: { rows: CandidateRow[] }) {
       <h2 id="match-chart" className="font-display text-section text-text">
         {t('simple.chart.title')}
       </h2>
-      <p className="text-meta text-text-2">{t('simple.chart.intro')}</p>
+      {/* Every match 0: one line says why the chart is empty, not an intro to marks that are not there (AIV-P1-277). */}
+      {nothing ? (
+        <p className="text-body text-text">{t('simple.chart.nothing')}</p>
+      ) : (
+        <p className="text-meta text-text-2">{t('simple.chart.intro')}</p>
+      )}
       {/* Nothing to plot draws no axes: an empty scale would read as a finding. The line below says why. */}
       {points.length > 0 && (
         <svg
@@ -137,7 +145,9 @@ export function MatchChart({ rows }: { rows: CandidateRow[] }) {
           ))}
         </svg>
       )}
-      {missing > 0 && <p className="text-meta text-text-2">{t('simple.chart.notPlotted', { count: missing })}</p>}
+      {missing > 0 && !nothing && (
+        <p className="text-meta text-text-2">{t('simple.chart.notPlotted', { count: missing })}</p>
+      )}
       {points.length > 0 && (
         <details className="text-meta">
           <summary className="w-fit cursor-pointer rounded-xs py-2 text-text underline underline-offset-2">

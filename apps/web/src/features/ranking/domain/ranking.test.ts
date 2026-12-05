@@ -117,12 +117,13 @@ describe('toCandidateRows with claims-only bands (AIV-P1-244)', () => {
     () => undefined,
   );
 
-  it("keeps assessment's order and gives every row of a band the band's first position", () => {
-    expect(banded.map((r) => [r.name, r.score?.rank, r.score?.band?.from ?? null])).toEqual([
-      ['Huda Al Mansoori', 1, null],
-      ['Sara Al Qahtani', 2, 40],
-      ['Arjun Menon', 2, 40],
-      ['Omar Al Suwaidi', 4, 10],
+  // AIV-P1-277: a shared band reads "Tied #2–3"; a row alone in its band keeps its single position.
+  it("keeps assessment's order and gives every row of a band the band's first and last positions", () => {
+    expect(banded.map((r) => [r.name, r.score?.rank, r.score?.tiedTo ?? null, r.score?.band?.from ?? null])).toEqual([
+      ['Huda Al Mansoori', 1, null, null],
+      ['Sara Al Qahtani', 2, 3, 40],
+      ['Arjun Menon', 2, 3, 40],
+      ['Omar Al Suwaidi', 4, null, 10],
     ]);
   });
 
@@ -267,6 +268,16 @@ describe('the default columns and "Compare top 3"', () => {
   it('compares the three highest ranked, and is not offered until three are scored', () => {
     expect(topRanked(rows)).toEqual(['p1', 'p2', 'p3']);
     expect(topRanked(rows.filter((row) => row.personId !== 'p2'))).toBeNull();
+  });
+
+  // AIV-P1-277: "Compare top 3" is not offered while the order rests on claims.
+  it('is not offered while nobody has a backed score; a claims-only third still compares behind a backed lead', () => {
+    const zero = rows.map((row) => ({ ...row, score: row.score && { ...row.score, backedScore: 0 } }));
+    expect(topRanked(zero)).toBeNull();
+    const third = rows.map((row, i) =>
+      i === 2 ? { ...row, score: row.score && { ...row.score, backedScore: 0 } } : row,
+    );
+    expect(topRanked(third)).toEqual(['p1', 'p2', 'p3']);
   });
 });
 

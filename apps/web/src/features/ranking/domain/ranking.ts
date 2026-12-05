@@ -27,6 +27,11 @@ export type CandidateScore = Omit<RankingRow, 'candidateId' | 'missingCritical' 
    * score built elsewhere (a fixture, a list that draws no status) need not carry one.
    */
   glance?: Glance;
+  /**
+   * The last position of the claims-only band this row shares with others (AIV-P1-277): the row reads "Tied
+   * #{rank}–{tiedTo}", never a single rank its band's order does not hold. Absent when alone in its band or backed.
+   */
+  tiedTo?: number;
 };
 
 /** One competency's levels by name: proven (solid), claimed (striped, counts zero) and the job's need (tick). */
@@ -162,6 +167,8 @@ export type RankingData = {
   packs?: PackChoice[];
   /** The job's title, which an evidence request's message names (AIV-P1-038). */
   jobTitle?: string;
+  /** The approved rubric's competency count: "All read against the N skills", also while assessing (AIV-P1-277). */
+  skills?: number;
 };
 
 /**
@@ -211,14 +218,30 @@ export function toCandidateRows(
   const rank = (r: CandidateRow) => r.score?.rank ?? Number.MAX_SAFE_INTEGER;
   // toSorted is stable, so the unscored keep intake's newest-first order.
   const sorted = rows.toSorted((a, b) => rank(a) - rank(b));
-  // Every row of a claims-only band shows the band's first position in "#" (AIV-P1-244); the order stays assessment's.
-  const bandStart = new Map<number, number>();
-  return sorted.map((r) => {
-    if (!r.score?.band) return r;
-    const start = bandStart.get(r.score.band.from) ?? r.score.rank;
-    bandStart.set(r.score.band.from, start);
-    return { ...r, score: { ...r.score, rank: start } };
-  });
+  // Every row of a claims-only band shows the band's first and last positions in "#"; the order stays assessment's.
+  const bands = bandPositions(ranking);
+  return sorted.map((r) => (r.score ? { ...r, score: { ...r.score, ...tiedRank(r.score, bands) } } : r));
+}
+
+/**
+ * Each claims-only band's first and last positions in the job's ranking, by the band's `from` (AIV-P1-244,
+ * AIV-P1-277). `ranking` is in rank order, so a band's last row seen holds its last position.
+ */
+function bandPositions(ranking: readonly Pick<RankingRow, 'rank' | 'band'>[]) {
+  const bands = new Map<number, { from: number; to: number }>();
+  for (const { rank, band } of ranking)
+    if (band) bands.set(band.from, { from: bands.get(band.from)?.from ?? rank, to: rank });
+  return bands;
+}
+
+/** A row's shown rank: its band's first position, with `tiedTo` when the band holds more than one; else its own. */
+function tiedRank(
+  { rank, band }: Pick<RankingRow, 'rank' | 'band'>,
+  bands: ReturnType<typeof bandPositions>,
+): { rank: number; tiedTo?: number } {
+  const tie = band && bands.get(band.from);
+  if (!tie) return { rank };
+  return tie.to > tie.from ? { rank: tie.from, tiedTo: tie.to } : { rank };
 }
 
 /** The first rows shown before "Show all N" (Candidates artboard). */
@@ -267,9 +290,11 @@ export type HideableColumn = (typeof HIDEABLE_COLUMNS)[number];
 /** Hidden until asked for: the ranking opens on name, match, verified, suggestion and next action (AIV-P1-263). */
 export const HIDDEN_BY_DEFAULT: readonly HideableColumn[] = ['meetsNeed', 'confidence', 'missing', 'lastScored'];
 
-/** "Compare top 3": the three highest-ranked candidates' person ids, or null until three are scored. */
+/** "Compare top 3": the three highest-ranked candidates' person ids; null until three are scored or nobody is backed. */
 export const TOP_COMPARED = 3;
 export const topRanked = (rows: readonly CandidateRow[]): string[] | null => {
   const top = rows.filter((row) => row.score).slice(0, TOP_COMPARED);
-  return top.length === TOP_COMPARED ? top.map((row) => row.personId) : null;
+  // AIV-P1-277: while nobody has a backed score the order rests on claims alone, so there is no "top" to compare (the
+  // page says "No top 3 yet"); once someone leads on evidence, the three highest ranked compare as before.
+  return top.length === TOP_COMPARED && (top[0]?.score?.backedScore ?? 0) > 0 ? top.map((row) => row.personId) : null;
 };

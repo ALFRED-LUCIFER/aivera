@@ -412,6 +412,8 @@
     "upToCompact": "up to {upTo} if claims hold",
     "backedUpTo": "{backed} of 100 backed by evidence · up to {upTo} if claims hold in interview",
     "backedUpToCompact": "{backed} of 100 backed by evidence · up to {upTo} if claims hold",
+    "backedUpToBandCompact": "{backed} of 100 backed by evidence · up to {from}–{to} if claims hold",
+    "upToBandCompact": "up to {from}–{to} if claims hold",
     "unavailable": "Score cannot be shown",
     "level": "Proven {proven} of {levels} · job needs {needed}",
     "levelBar": "Proven {proven} of {levels}, claimed {claimed}, the job needs {needed}",
@@ -3092,10 +3094,12 @@
     "introShort": "Ranked by evidence score: only inspected work counts. A claim counts 0.",
     "howOrdered": "How this is ordered",
     "intro": "Ranked by evidence score, out of 100: only work that can be inspected counts. The striped part of each bar is what still rests on claims, things a CV says that no work shows yet. A claim counts 0.",
+    "tied": "Tied #{from}–{to}",
+    "claimsOnly": "Claims only",
     "allZero": {
       "tag": "Not verified",
-      "banner": "No one has inspected work yet. Ordered by what their CVs claim, which is not verified.",
-      "order": "Ordered by the \"up to\" score, which rests on claims, in bands of {width} points. Every candidate stays in the list."
+      "banner": "No one has evidence backing a skill yet. They are grouped by what their CVs claim, which counts zero.",
+      "order": "Grouped by the \"up to\" score, which rests on claims, in bands of {width} points, then by who applied first. Every candidate stays in the list."
     },
     "bands": {
       "heading": "Claims only · up to {from}–{to}",
@@ -3158,6 +3162,8 @@
       "best": "Best match",
       "noBest": "No single best match yet",
       "topThree": "Your top 3",
+      "noTopThree": "No top 3 yet: request evidence to separate them",
+      "requestFirst": "Request evidence from the first {count}",
       "topPick": "#1 · Top pick",
       "rank": "#{rank}",
       "matchUnit": "match",
@@ -3183,7 +3189,8 @@
         "asTable": "The chart as a table",
         "xAxis": "Match to the job",
         "yAxis": "Verified",
-        "notPlotted": "{count, plural, one {# candidate has} other {# candidates have}} no verified share yet and {count, plural, one {is} other {are}} not plotted."
+        "notPlotted": "{count, plural, one {# candidate has} other {# candidates have}} no verified share yet and {count, plural, one {is} other {are}} not plotted.",
+        "nothing": "Nothing to plot yet: no one has evidence backing a skill"
       },
       "everyone": "Everyone, best first",
       "filterLabel": "Show by suggestion",
@@ -3194,6 +3201,7 @@
       "panel": {
         "title": "Selected",
         "rankOf": "#{rank} of {total}",
+        "tiedOf": "Tied #{from}–{to} of {total}",
         "atNeed": "{meets} / {count}",
         "atNeedLabel": "skills at the need",
         "verifiedLabel": "verified",
