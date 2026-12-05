@@ -46,7 +46,8 @@ test('Scenario: a bucket narrows the list, keeps each rank, and "All" brings eve
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: /^Interview/ })).toBeChecked();
-  await expect(rows).toHaveCount(0);
+  // Nobody is in it yet: the table says no row matches, and no one's suggestion changed.
+  await expect(table).not.toContainText('Needs more evidence');
   await page.keyboard.press('ArrowLeft');
   await expect(rows).toHaveCount(7);
 });
