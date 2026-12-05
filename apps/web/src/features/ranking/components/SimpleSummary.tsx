@@ -14,6 +14,11 @@
 //   "#1 · Top pick" pill, with the words, on the card's ink outline (DESIGN.md, Simple mode exception);
 // - the top 3 follow the ranking's order, which breaks a tie in backed score on the "up to" bound (AIV-P1-034,
 //   unchanged here), so a claim can decide which of two tied candidates is third; both stay in the table below;
+// - the top 3 hold only candidates with a backed score above 0 (AIV-P1-277): while nobody has one, the section says
+//   "No top 3 yet: request evidence to separate them" with a secondary "Request evidence" that opens the shared request
+//   preview (nothing is sent until a person confirms), where the board always draws three cards;
+// - "All read against the N skills" counts the approved scoring guide's competencies, so it never reads 0 while the
+//   assessment runs (AIV-P1-277);
 // - "Invite to interview" opens the shared choose-for-interview preview (AIV-P1-114): nobody is contacted and nothing
 //   changes until a person confirms with a reason; it is offered only to members the server allows.
 
@@ -23,7 +28,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { profileHref } from '@/features/evidence-profile/domain/profile.ts';
 import { rowName, type CandidateRow } from '../domain/ranking.ts';
-import { gap, scored, strengths, suggestionCounts, topPick, verifiedPercent } from '../domain/simple.ts';
+import { gap, scored, strengths, suggestionCounts, topPick, topThree, verifiedPercent } from '../domain/simple.ts';
 import { SuggestionBadge } from './RankingTable.tsx';
 
 const TOP = 3;
@@ -33,6 +38,8 @@ export function SimpleSummary({
   rows,
   compareTopHref,
   onInvite,
+  onRequestEvidence,
+  skills,
 }: {
   jobId: string;
   /** Every applicant, in rank order. */
@@ -40,13 +47,18 @@ export function SimpleSummary({
   compareTopHref: Route | null;
   /** Opens the choose-for-interview preview for one application; absent when this member may not choose. */
   onInvite?: ((applicationId: string) => void) | undefined;
+  /** Opens the evidence request preview, which sends nothing until confirmed; absent when this member may not ask. */
+  onRequestEvidence?: (() => void) | undefined;
+  /** The approved rubric's competency count; absent, the first scored row's (AIV-P1-277: never 0 while assessing). */
+  skills?: number | undefined;
 }) {
   const t = useTranslations('ranking');
   const ranked = scored(rows);
   const counts = suggestionCounts(rows);
   const pick = topPick(rows);
   const best = ranked.find((row) => row.personId === pick);
-  const skills = ranked[0]?.score.competencyCount ?? 0;
+  const top = topThree(rows);
+  const competencies = skills ?? ranked[0]?.score.competencyCount ?? 0;
   const tile = { basis: 'observed' as const, basisLabel: t('observed'), notAvailableLabel: t('notYetAvailable') };
   const nameOf = (row: CandidateRow) => rowName(row, t('unnamed'), t('nameNotRead'));
 
@@ -65,7 +77,7 @@ export function SimpleSummary({
         <StatTile
           label={t('simple.analysed')}
           value={String(ranked.length)}
-          detail={t('simple.analysedDetail', { skills })}
+          detail={t('simple.analysedDetail', { skills: competencies })}
           {...tile}
         />
         <StatTile
@@ -93,18 +105,29 @@ export function SimpleSummary({
           <h2 id="top-three" className="font-display text-section text-text">
             {t('simple.topThree')}
           </h2>
-          <ol className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">
-            {ranked.slice(0, TOP).map((row) => (
-              <TopCard
-                key={row.id}
-                row={row}
-                name={nameOf(row)}
-                jobId={jobId}
-                isPick={row.personId === pick}
-                onInvite={onInvite}
-              />
-            ))}
-          </ol>
+          {top.length === 0 ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface-subtle px-3.5 py-3">
+              <p className="text-body text-text">{t('simple.noTopThree')}</p>
+              {onRequestEvidence && (
+                <Button variant="secondary" onClick={onRequestEvidence}>
+                  {t('bulk.request')}
+                </Button>
+              )}
+            </div>
+          ) : (
+            <ol className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">
+              {top.map((row) => (
+                <TopCard
+                  key={row.id}
+                  row={row}
+                  name={nameOf(row)}
+                  jobId={jobId}
+                  isPick={row.personId === pick}
+                  onInvite={onInvite}
+                />
+              ))}
+            </ol>
+          )}
         </section>
       )}
     </div>

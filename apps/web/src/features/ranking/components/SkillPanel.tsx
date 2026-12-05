@@ -61,10 +61,14 @@ function Selected({
   const { score } = row;
   const name = rowName(row, t('ranking.unnamed'), t('ranking.nameNotRead'));
   const percent = verifiedPercent(score);
+  // A claims-only row states its band's range and tied positions, as in the table (AIV-P1-277).
+  const { band, tiedTo } = score;
   const caption =
-    score.upperBound > score.backedScore
-      ? t('score.backedUpToCompact', { backed: score.backedScore, upTo: score.upperBound })
-      : t('score.backed', { backed: score.backedScore });
+    score.upperBound <= score.backedScore
+      ? t('score.backed', { backed: score.backedScore })
+      : band
+        ? t('score.backedUpToBandCompact', { backed: score.backedScore, from: band.from, to: band.to })
+        : t('score.backedUpToCompact', { backed: score.backedScore, upTo: score.upperBound });
   return (
     <>
       <div className="flex items-center gap-4">
@@ -76,7 +80,12 @@ function Selected({
           unavailableLabel={t('score.unavailable')}
         />
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-meta text-text-2">{t('ranking.simple.panel.rankOf', { rank: score.rank, total })}</span>
+          <span className="text-meta text-text-2">
+            {' '}
+            {tiedTo
+              ? t('ranking.simple.panel.tiedOf', { from: score.rank, to: tiedTo, total })
+              : t('ranking.simple.panel.rankOf', { rank: score.rank, total })}
+          </span>
           <h3 className="font-display text-card font-bold text-text">{name}</h3>
           <SuggestionBadge score={score} />
         </div>

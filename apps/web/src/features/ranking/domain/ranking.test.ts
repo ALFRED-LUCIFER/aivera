@@ -117,12 +117,13 @@ describe('toCandidateRows with claims-only bands (AIV-P1-244)', () => {
     () => undefined,
   );
 
-  it("keeps assessment's order and gives every row of a band the band's first position", () => {
-    expect(banded.map((r) => [r.name, r.score?.rank, r.score?.band?.from ?? null])).toEqual([
-      ['Huda Al Mansoori', 1, null],
-      ['Sara Al Qahtani', 2, 40],
-      ['Arjun Menon', 2, 40],
-      ['Omar Al Suwaidi', 4, 10],
+  // AIV-P1-277: a shared band reads "Tied #2–3"; a row alone in its band keeps its single position.
+  it("keeps assessment's order and gives every row of a band the band's first and last positions", () => {
+    expect(banded.map((r) => [r.name, r.score?.rank, r.score?.tiedTo ?? null, r.score?.band?.from ?? null])).toEqual([
+      ['Huda Al Mansoori', 1, null, null],
+      ['Sara Al Qahtani', 2, 3, 40],
+      ['Arjun Menon', 2, 3, 40],
+      ['Omar Al Suwaidi', 4, null, 10],
     ]);
   });
 

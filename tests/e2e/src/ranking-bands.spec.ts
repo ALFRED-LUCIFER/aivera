@@ -297,19 +297,19 @@ test('Scenarios: Claims-only candidates are grouped in bands of 10, in applicati
   // The first seven show; no band header sits above the backed candidates.
   expect(await named(boxes(page))).toEqual(ORDER.slice(0, 7));
   await expect(table(page).getByRole('rowgroup').nth(1).getByRole('rowheader')).toHaveCount(0);
-  // The # column: each band shares its first position.
+  // The # column: a shared band reads its first and last positions; one alone in its band keeps its own (AIV-P1-277).
   for (const [name, rank] of [
     ['Hessa Al Mazrouei', '1'],
     ['Maria Santos', '3'],
-    ['Kristine Dela Cruz', '4'],
-    ['Noura Al Ketbi', '4'],
-    ['Imran Qureshi', '4'],
+    ['Kristine Dela Cruz', 'Tied #4–6'],
+    ['Noura Al Ketbi', 'Tied #4–6'],
+    ['Imran Qureshi', 'Tied #4–6'],
     ['Lukas Schmidt', '7'],
   ] as const)
     await expect(row(page, name).getByRole('cell').nth(1)).toHaveText(rank);
-  // Each row keeps its own score: a claim counts 0 (AGENTS.md 1.6).
-  await expect(row(page, 'Kristine Dela Cruz')).toContainText('0%up to 45 if claims hold');
-  await expect(row(page, 'Kristine Dela Cruz')).toContainText('up to 45 if claims hold');
+  // Each row keeps its backed score, a claim counts 0 (AGENTS.md 1.6), and states its band's range, not its exact "up to".
+  await expect(row(page, 'Kristine Dela Cruz')).toContainText('0%up to 40–49 if claims hold');
+  await expect(row(page, 'Kristine Dela Cruz')).not.toContainText('up to 45');
 });
 
 // AIV-P1-255: one line of explanation above the table; the detail is behind "How this is ordered".

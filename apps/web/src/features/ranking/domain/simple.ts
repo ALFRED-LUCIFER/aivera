@@ -53,6 +53,16 @@ export function topPick(rows: readonly CandidateRow[]): string | null {
   return !second || first.score.backedScore > second.score.backedScore ? first.personId : null;
 }
 
+/**
+ * "Your top 3" (AIV-P1-277): the three highest ranked with a backed score above 0, in rank order. Empty while nobody
+ * has one: a claims-only order is tied bands, not a top 3.
+ */
+export const topThree = (rows: readonly CandidateRow[]) =>
+  // SAFETY: a claim never lifts a backed-0 candidate into the top 3 (AGENTS.md 1.6).
+  scored(rows)
+    .filter((r) => r.score.backedScore > 0)
+    .slice(0, 3);
+
 /** The one candidate with the strictly highest proven level on the skill; a tie, or nothing proven, names nobody. */
 export function strongestPerSkill(rows: readonly CandidateRow[], skill: string): string | null {
   const levels = scored(rows).map((r) => ({
