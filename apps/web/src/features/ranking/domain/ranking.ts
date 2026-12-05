@@ -290,10 +290,11 @@ export type HideableColumn = (typeof HIDEABLE_COLUMNS)[number];
 /** Hidden until asked for: the ranking opens on name, match, verified, suggestion and next action (AIV-P1-263). */
 export const HIDDEN_BY_DEFAULT: readonly HideableColumn[] = ['meetsNeed', 'confidence', 'missing', 'lastScored'];
 
-/** "Compare top 3": the three highest-ranked candidates' person ids, or null until three have a backed score above 0. */
+/** "Compare top 3": the three highest-ranked candidates' person ids; null until three are scored or nobody is backed. */
 export const TOP_COMPARED = 3;
 export const topRanked = (rows: readonly CandidateRow[]): string[] | null => {
-  // AIV-P1-277: only backed candidates make a top 3; an order resting on claims compares no "top" (AGENTS.md 1.6).
-  const top = rows.filter((row) => row.score && row.score.backedScore > 0).slice(0, TOP_COMPARED);
-  return top.length === TOP_COMPARED ? top.map((row) => row.personId) : null;
+  const top = rows.filter((row) => row.score).slice(0, TOP_COMPARED);
+  // AIV-P1-277: while nobody has a backed score the order rests on claims alone, so there is no "top" to compare (the
+  // page says "No top 3 yet"); once someone leads on evidence, the three highest ranked compare as before.
+  return top.length === TOP_COMPARED && (top[0]?.score?.backedScore ?? 0) > 0 ? top.map((row) => row.personId) : null;
 };

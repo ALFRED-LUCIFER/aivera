@@ -271,9 +271,13 @@ describe('the default columns and "Compare top 3"', () => {
   });
 
   // AIV-P1-277: "Compare top 3" is not offered while the order rests on claims.
-  it('counts only backed candidates toward the top 3', () => {
+  it('is not offered while nobody has a backed score; a claims-only third still compares behind a backed lead', () => {
     const zero = rows.map((row) => ({ ...row, score: row.score && { ...row.score, backedScore: 0 } }));
     expect(topRanked(zero)).toBeNull();
+    const third = rows.map((row, i) =>
+      i === 2 ? { ...row, score: row.score && { ...row.score, backedScore: 0 } } : row,
+    );
+    expect(topRanked(third)).toEqual(['p1', 'p2', 'p3']);
   });
 });
 
