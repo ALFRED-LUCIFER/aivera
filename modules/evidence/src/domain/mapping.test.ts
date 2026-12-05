@@ -852,7 +852,7 @@ describe('Feature: A STRONG skill grade backs its competency with no model citat
     ]);
   });
 
-  it('a source scoped to an evidence request backs only the competencies it asked about', () => {
+  it('a grade link on a source scoped to an evidence request backs only the competencies it asked about', () => {
     const { links, discarded } = guardLinks({
       competencyIds: COMPETENCIES,
       sources: [source()],

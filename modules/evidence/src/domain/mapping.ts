@@ -142,7 +142,11 @@ export function guardLinks(input: {
   // Only a repository whose authorship was measured: an upstream reached through a merged pull request is not her work.
   // Not on minor authorship: the grade measures the whole repository, mostly others' code, and a Supporting link counts
   // nothing alone, yet from someone else's repository it would be an independent origin that corroborates her own
-  // documents with no model or person involved (AGENTS.md 1.6).
+  // documents with no model or person involved (AGENTS.md 1.6). A source too long to send is filtered out by the caller
+  // before this runs, so its grades back nothing.
+  // shortcut: shared authorship on a repository she does not own is still an independent origin although the grade
+  // measures the whole repository (as a model link quoting the line already was); limit grade links there to clear
+  // authorship if pilot data shows corroboration resting on others' code.
   const fromGrades = new Set<ModelLink>();
   for (const g of input.grades) {
     const source = sources.get(g.sourceId);
