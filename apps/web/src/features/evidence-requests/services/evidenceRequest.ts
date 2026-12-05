@@ -1,15 +1,6 @@
 'use server';
 
-import {
-  claimGroups,
-  EvidenceError,
-  portalPath,
-  REISSUABLE,
-  type QueueRequestEmail,
-  type RequestSend,
-} from '@credalent/evidence';
-import type { Sender } from '@credalent/notifications';
-import type { WorkspaceContext } from '@credalent/workspaces';
+import { claimGroups, EvidenceError, portalPath, REISSUABLE, type RequestSend } from '@credalent/evidence';
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import { log } from '@credalent/observability';
 import { ForbiddenError } from '@credalent/workspaces';
@@ -34,6 +25,7 @@ import {
   type SendInput,
   type SendOutcome,
 } from '../domain/request.ts';
+import { requestEmail } from './requestEmail.ts';
 
 const failed = (area: string, error: unknown) =>
   // The name only: an error's detail could repeat a claim or the message (AGENTS.md 1.2).
@@ -100,34 +92,6 @@ export async function saveEvidenceRequestMessage(input: unknown): Promise<SaveOu
     return { ok: false };
   }
 }
-
-/**
- * The candidate's evidence request email for the request being sent, to `to`, with the message the person confirmed,
- * queued in the action's transaction (AIV-P1-039, and again on "Send again", AIV-P1-170).
- */
-const requestEmail =
-  (
-    ctx: WorkspaceContext,
-    email: NonNullable<ReturnType<typeof getNotifications>>,
-    sender: Sender,
-    to: { address: string; candidateId: string; jobTitle: string; message: string },
-  ): QueueRequestEmail =>
-  ({ request, portalToken }) =>
-    email.notifications.queueEmail(
-      { tx: ctx.tx, workspaceId: ctx.workspaceId },
-      {
-        template: 'evidence-request',
-        to: to.address,
-        causedBy: request.id,
-        sender,
-        data: {
-          jobTitle: to.jobTitle,
-          message: to.message,
-          link: `${email.origin}${portalPath(portalToken)}`,
-          deleteUrl: email.notifications.deleteUrl(ctx.workspaceId, to.candidateId),
-        },
-      },
-    );
 
 /** Thrown inside the send's transaction, so a refusal of any one request rolls back every request sent before it. */
 class Refused extends Error {

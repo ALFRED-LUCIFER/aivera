@@ -76,8 +76,10 @@ const refusal = async (
     | 'mcp.firstRun.paused'
     | 'mcp.confirm.unconfirmed'
     | McpRefusal['key'],
-  values?: { workspace: string },
-): Promise<CallToolResult> => toolError((await getTranslations(defaultLocale, defaultTimeZone))(key, values));
+  values?: Record<string, string>,
+): Promise<CallToolResult> =>
+  // The keys' own placeholders, from `McpRefusal`'s values: the translator's types cannot follow a key union here.
+  toolError((await getTranslations(defaultLocale, defaultTimeZone))(key, values as never));
 
 /** The public origin links in the chat start with; the endpoint answers 404 without one (`mcpEndpoint`). */
 export const mcpOrigin = () => oauthServer()?.issuer ?? '';
@@ -114,12 +116,18 @@ class ConnectorOff extends Error {
 /** A write tool's confirm call whose preview is not this member's, for this tool and input, unused and unexpired. */
 class Unconfirmed extends Error {}
 
-/** Input a tool refuses, for a fixed sentence that says what to change (AIV-P1-230): never the value itself. */
+/**
+ * Input a tool refuses, or a state that stops it, for a fixed sentence that says what to change (AIV-P1-230): never the
+ * input's value. `values` fill the sentence: a candidate's display name, a time or a link into Credalent, never contact
+ * details (ADR-021 point 1). Thrown inside the workspace's transaction, it rolls back everything the call wrote.
+ */
 export class McpRefusal extends Error {
-  readonly key: 'mcp.jobDraft.jobType' | 'mcp.jobDraft.client' | 'mcp.chatCvs.none' | 'mcp.chatCvs.noStorage';
-  constructor(key: McpRefusal['key']) {
+  readonly key: Extract<Parameters<Awaited<ReturnType<typeof getTranslations>>>[0], `mcp.${string}`>;
+  readonly values: Record<string, string> | undefined;
+  constructor(key: McpRefusal['key'], values?: Record<string, string>) {
     super(key);
     this.key = key;
+    this.values = values;
   }
 }
 
@@ -166,7 +174,7 @@ function toolCall<I extends z.ZodObject>(
         }
         if (error instanceof McpRefusal) {
           outcome = 'invalid';
-          return await refusal(error.key);
+          return await refusal(error.key, error.values);
         }
         if (error instanceof ConnectorOff) {
           outcome = 'connector_off';
@@ -265,13 +273,24 @@ export function mcpWriteTool<I extends z.ZodObject, O extends z.ZodObject>(
     output: O;
     annotations: ToolAnnotations;
     meta?: Record<string, unknown>;
-    /** What the confirmation is bound to, when not the whole input: the parts a host keeps the same between calls. */
-    confirms?: (input: z.output<I>) => unknown;
+    /**
+     * What the confirmation is bound to, when not the whole input: the parts a host keeps the same between calls, and
+     * the stored state the preview showed (an interview's time, a clash), read again on the confirm, so a change in
+     * Credalent meanwhile makes the confirm "expired or changed" and nothing happens (AIV-P1-236, AIV-P1-248).
+     */
+    confirms?: (input: z.output<I>, ctx: WorkspaceContext) => unknown;
+    /** The line the preview ends with, when "Nothing changes" undersells it: an email is what waits (AIV-P1-248). */
+    confirmLine?: 'mcp.confirm.nothingSent';
     /** As `mcpTool`'s: the stored record's job, for a job-scoped write (AIV-P1-232). */
     resource?: (ctx: WorkspaceContext, input: z.output<I>) => Promise<JobResource>;
   },
 ): Tool {
-  const { confirms = (parsed: z.output<I>) => parsed, resource, ...rest } = options;
+  const {
+    confirms = (parsed: z.output<I>) => parsed,
+    confirmLine = 'mcp.confirm.nothingChanges',
+    resource,
+    ...rest
+  } = options;
   const input = options.input.extend({ confirmationId: zod.uuid().optional() });
   return mcpTool(
     action,
@@ -284,12 +303,12 @@ export function mcpWriteTool<I extends z.ZodObject, O extends z.ZodObject>(
         const t = await getTranslations(defaultLocale, defaultTimeZone);
         return {
           ...shown,
-          summary: `${shown.summary}\n${t('mcp.confirm.nothingChanges')}`,
-          confirmationId: await getWorkspaces().prepareConfirmation(ctx, options.name, confirms(parsed)),
+          summary: `${shown.summary}\n${t(confirmLine)}`,
+          confirmationId: await getWorkspaces().prepareConfirmation(ctx, options.name, await confirms(parsed, ctx)),
         };
       }
       // SAFETY: see "A confirmation that does not match changes nothing" in features/mcp/services/createJobDraft.test.ts.
-      if (!(await getWorkspaces().useConfirmation(ctx, confirmationId, options.name, confirms(parsed))))
+      if (!(await getWorkspaces().useConfirmation(ctx, confirmationId, options.name, await confirms(parsed, ctx))))
         throw new Unconfirmed();
       return steps.apply(ctx, parsed, client);
     },

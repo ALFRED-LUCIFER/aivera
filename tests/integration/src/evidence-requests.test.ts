@@ -700,6 +700,32 @@ describe('Feature: Send evidence requests after the preview (AIV-P1-039)', () =>
     expect(await as(w1, (ctx) => evidence.getRequest(ctx, id))).toMatchObject({ status: 'draft' });
     expect(await queuedFor(id)).toBe(0);
   });
+
+  // AIV-P1-235: request_evidence's confirm is this send, with the assistant it came through on the entry.
+  // SAFETY: mutation check: sendAll dropped `send.connector` from the entry -> this test failed (no via)
+  it('From the assistant: one email, and the send audited via the connector as the last statement', async () => {
+    const noor = '0190d4a2-0000-7000-9000-0000000025ce';
+    const id = await draftFor(noor, 'designed the evaluation harness');
+    await as(w1, (ctx) =>
+      evidence.sendRequests(ctx, [
+        {
+          requestId: id,
+          ...SEND,
+          channel: 'email',
+          queueEmail: emailTo(ctx, 'noor@example.com'),
+          connector: { client: 'Claude', tool: 'request_evidence' },
+        },
+      ]),
+    );
+    expect(await queuedFor(id)).toBe(1);
+    const entries = await audit.listFor(w1, { type: 'evidence_request', id });
+    expect(entries.at(-1)).toMatchObject({
+      action: 'evidence_request.sent',
+      actor: { type: 'user', id: ALEX },
+      after: { status: 'sent', channel: 'email', via: 'connector', client: 'Claude', tool: 'request_evidence' },
+    });
+    expect(JSON.stringify(entries)).not.toContain('noor@example.com');
+  });
 });
 
 // AIV-P1-204: a request sent by a copied link, as stored.

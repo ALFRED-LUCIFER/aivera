@@ -72,7 +72,7 @@ export function createIntake(
           after: { jobId: batch.jobId, wordingVersion: batch.wordingVersion, cvs: batch.cvs, people },
         },
       ),
-    auditStageChanged: (ctx, { applicationId, jobId, from, to, interviewId, reason }) =>
+    auditStageChanged: (ctx, { applicationId, jobId, from, to, interviewId, reason, connector }) =>
       audit.record(
         { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
         {
@@ -80,7 +80,12 @@ export function createIntake(
           subject: { type: 'application', id: applicationId },
           note: reason,
           before: { stage: from },
-          after: { stage: to, jobId, interviewId: interviewId ?? null },
+          after: {
+            stage: to,
+            jobId,
+            interviewId: interviewId ?? null,
+            ...(connector && { via: 'connector', client: connector.client, tool: connector.tool }),
+          },
         },
       ),
     ...(interviews && { interviews }),

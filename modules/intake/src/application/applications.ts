@@ -82,6 +82,21 @@ export type StageChange = {
   to: Stage;
   interviewId?: string;
   reason: string;
+  /** The assistant and MCP tool the change came through (AIV-P1-247), recorded as `via: connector`. */
+  connector?: Connector;
+};
+
+/** The assistant ("Claude") and MCP tool a change came through (AIV-P1-247), as the jobs module records it. */
+export type Connector = { client: string; tool: string };
+
+/**
+ * What a choice from the assistant adds (AIV-P1-247): the connector it came through, for the audit entries, and
+ * `alongside`, run in the same transaction after the interviews are created and before the audit entries (scheduling
+ * the chosen candidate's interview); what it throws rolls the whole choice back.
+ */
+export type ChooseOptions = {
+  connector?: Connector;
+  alongside?: (chosen: ChooseForInterviewResult['chosen']) => Promise<void>;
 };
 
 /**
@@ -498,7 +513,11 @@ export function applicationUseCases({
       return { sourceId: source.id };
     },
 
-    async chooseForInterview(ctx: WorkspaceContext, raw: ChooseForInterviewInput): Promise<ChooseForInterviewResult> {
+    async chooseForInterview(
+      ctx: WorkspaceContext,
+      raw: ChooseForInterviewInput,
+      { connector, alongside }: ChooseOptions = {},
+    ): Promise<ChooseForInterviewResult> {
       if (!interviews) throw new Error('Choosing for interview is not wired in this app');
       const input = chooseForInterviewInputSchema.parse(raw);
       const reason = input.reason.trim();
@@ -548,8 +567,10 @@ export function applicationUseCases({
           to: 'interview',
           interviewId,
           reason,
+          ...(connector && { connector }),
         });
       }
+      await alongside?.(chosen);
       // The last statements before commit (AGENTS.md 3.6). Nothing here contacts the candidate (AGENTS.md 1.5).
       for (const change of changes) await auditStageChanged(ctx, change);
       return { chosen, skipped };

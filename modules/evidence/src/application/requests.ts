@@ -99,6 +99,8 @@ export type RequestSend = {
   followUp: boolean;
   /** The person left the listed-profile item out (AIV-P1-210): it is removed before the send. */
   withoutListedProfile?: boolean;
+  /** The assistant and MCP tool the send came through (AIV-P1-235), recorded on its audit entry as `via: connector`. */
+  connector?: { client: string; tool: string };
 } & ({ channel: 'email'; queueEmail: QueueRequestEmail } | { channel: 'link' });
 
 /** The outcomes the system records after a person sent the request; "sent" is never one of them. */
@@ -276,6 +278,7 @@ export function requestUseCases(ports: RequestPorts) {
             channel,
             // Whether the listed-profile item went out or the person left it out (AIV-P1-210).
             ...(hadListedProfile && { listedProfile: found.listedProfile !== null }),
+            ...(send.connector && { via: 'connector', client: send.connector.client, tool: send.connector.tool }),
           },
         },
       });
