@@ -3229,6 +3229,45 @@
       }
     }
   },
+  "evidenceProfile": {
+    "simple": {
+      "compareWith": "{count, plural, one {Compare with #{first}} other {Compare with #{first} and #{second}}}",
+      "summary": "At a glance",
+      "rankOf": "#{rank} of {total}",
+      "line": {
+        "interviewTop": "Interview {name}. Strongest match, and most of it is proven.",
+        "interview": "Interview {name}. A strong match, and most of it is proven.",
+        "verifyFirst": "Ask {name} for proof first. A strong match, little of it independently checked.",
+        "maybe": "{name} could fit. Look at the gaps before deciding.",
+        "moreEvidence": "Too little is proven to tell yet. Ask {name} for evidence."
+      },
+      "notReady": "The assessment is not ready yet. A match and a suggestion follow once it is.",
+      "invite": "Invite to interview",
+      "shortlist": "Add to shortlist",
+      "verifiedLabel": "verified",
+      "atNeed": "{meets}/{count}",
+      "atNeedLabel": "skills at need",
+      "why": "Why",
+      "strengthProven": "{name}, proven",
+      "strengthCv": "{name}, from the CV, not yet checked",
+      "gap": "{name} below what the job needs",
+      "nothingYet": "Nothing proven stands out yet.",
+      "where": "Where {name} stands",
+      "whereIntro": "Every assessed candidate for this job by match. {name} is the filled, named dot.",
+      "whereLabel": "{count, plural, one {# candidate} other {# candidates}} by match, from {low}% to 100%",
+      "dot": "{name}, {match}% match",
+      "dotTop": "{name}, {match}% match, top pick",
+      "ask": "Ask in the interview",
+      "askIntro": "The two weakest areas against the job.",
+      "skills": "Skills",
+      "legend": "Solid: proven · Striped: from the CV, not yet checked · Tick: needed",
+      "barText": "{proven} / {needed}",
+      "bar": "{name}: {proven} proven, need {needed}",
+      "barClaimed": "{name}: {proven} proven, up to {claimed} from the CV, not yet checked, need {needed}",
+      "proof": "The proof behind it",
+      "detail": "Full detail"
+    }
+  },
   "candidateProfile": {
     "title": "Candidate profile",
     "backToRanking": "Back to the {job} ranking",

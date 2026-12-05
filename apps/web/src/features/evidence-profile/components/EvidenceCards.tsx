@@ -55,6 +55,11 @@ import { LimitLine, Standing } from './Standing.tsx';
 //   ink in the sans face, inside the link and not underlined; the path stays mono and underlined as drawn;
 // - "Also submitted by another applicant" (AIV-P1-133, DuplicateNotes) sits under the source chips of a card that
 //   cites a flagged source, for admins and recruiters: the artboard draws no such note.
+// - AIV-P1-264, board S.4 (docs/01-design/artboards/SimpleCandidate.dc.html): headed "The proof behind it" in the right
+//   column under "Skills". It keeps one collapsed row per competency with its cited items, each with its source and
+//   provenance tag, not the board's flat list of items behind one "Show" button: an item is read with the competency
+//   it backs. A corroborated item's tag reads "Confirmed by a second source" where the board writes "Verified": the
+//   catalogue's one label, and no other item is called verified (AGENTS.md 1.6);
 // - AIV-P1-251: a CV role reads with its dates after it ("Test Automation Lead · Mar 2022 – Present"), each its own
 //   excerpt, marked like the role (a claim stays plain), and each page among the source chips: the artboard draws no role.
 
@@ -170,7 +175,7 @@ export function EvidenceCards({
       <section aria-labelledby="evidence" className="flex flex-col">
         <div className="flex flex-col gap-0.5 pb-3.5">
           <h2 id="evidence" tabIndex={-1} className="scroll-mt-6 font-display text-section text-text">
-            {t('candidateProfile.evidenceTitle')}
+            {t('evidenceProfile.simple.proof')}
           </h2>
           <p className="text-meta text-text-2">{t('candidateProfile.evidenceIntro')}</p>
         </div>

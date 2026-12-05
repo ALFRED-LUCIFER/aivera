@@ -32,6 +32,11 @@ import type { GuideProbe, QuestionsView } from '../domain/questions.ts';
 // - the padding is the shared Card's 16 px, not 20 px: @credalent/ui has no other;
 // - "Helpful", "Not helpful" and "Correct…" under each question (AiFeedback, AIV-P1-126), for members other than
 //   interviewers, which the artboard does not draw: awaiting the owner's or designer's approval.
+// AIV-P1-264: on the profile it is board S.4's "Ask in the interview" (docs/01-design/artboards/SimpleCandidate.dc.html),
+// given `areas`. Deviations from S.4: "Her two weakest areas against the job." reads "The two weakest areas against the
+// job." (no gendered pronoun, fairness X3); each area keeps every stored question with its citations, answers and
+// feedback, not the board's one line; before questions are asked, the areas are named with "Suggest interview
+// questions" under them; the card sits in the left column, under "Where {name} stands", as the board draws it.
 
 export type SuggestedQuestionsProps = {
   view: QuestionsView;
@@ -43,6 +48,11 @@ export type SuggestedQuestionsProps = {
   feedback?: ((target: FeedbackTarget) => FeedbackView) | undefined;
   /** The interview guide's probes for evidence the candidate could not share (AIV-P2-003). */
   probes?: readonly GuideProbe[];
+  /**
+   * "Ask in the interview" (AIV-P1-264, board S.4): the two weakest areas by name, each headed even before questions
+   * are suggested, and only theirs shown. Absent, every gap under "Interview questions".
+   */
+  areas?: readonly string[] | undefined;
 };
 
 export function SuggestedQuestions({
@@ -52,16 +62,30 @@ export function SuggestedQuestions({
   onSuggest,
   feedback,
   probes = [],
+  areas,
 }: SuggestedQuestionsProps) {
   const t = useTranslations('suggestedQuestions');
   const tProfile = useTranslations('candidateProfile');
-  const gaps = view.status === 'suggested' ? view.gaps : [];
+  const tSimple = useTranslations('evidenceProfile.simple');
+  const stored = view.status === 'suggested' ? view.gaps : [];
+  // An area with no stored gap shows its name alone: before questions are asked, or with none suggested for it.
+  const gaps = areas
+    ? areas.map(
+        (name, i) =>
+          stored.find((g) => g.name === name) ?? {
+            // An element id, not a competency's: a name may hold spaces.
+            competencyId: `area-${i}`,
+            name,
+            questions: view.status === 'suggested' ? [] : null,
+          },
+      )
+    : stored;
   const stale = view.status === 'suggested' && view.stale;
   return (
     <Card>
       <section aria-labelledby="questions" className="flex flex-col gap-3">
         <h2 id="questions" tabIndex={-1} className="scroll-mt-6 font-display text-section text-text">
-          {t('title')}
+          {areas ? tSimple('ask') : t('title')}
         </h2>
         {probes.length > 0 && <p className="text-meta font-semibold text-text">{t('probes')}</p>}
         {probes.length > 0 && (
@@ -75,7 +99,7 @@ export function SuggestedQuestions({
           <p className="text-body text-text-2">{t('noGaps')}</p>
         ) : (
           <>
-            <p className="max-w-[72ch] text-meta text-text-2">{t('intro')}</p>
+            <p className="max-w-[72ch] text-meta text-text-2">{areas ? tSimple('askIntro') : t('intro')}</p>
             {gaps.map((gap) => (
               // A labelled section, not an article: the page's articles are the evidence cards above.
               <section
@@ -86,7 +110,7 @@ export function SuggestedQuestions({
                 <h3 id={`questions-${gap.competencyId}`} className="text-card text-text">
                   {gap.name}
                 </h3>
-                {gap.questions.length === 0 ? (
+                {gap.questions === null ? null : gap.questions.length === 0 ? (
                   <p className="text-body text-text-2">{t('noneForGap')}</p>
                 ) : (
                   <ol className="flex max-w-[72ch] list-decimal flex-col gap-3.5 ps-4.5 text-body text-text">
