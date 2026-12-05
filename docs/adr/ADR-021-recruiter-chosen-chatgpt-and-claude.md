@@ -41,7 +41,9 @@ Recruiters want to work in Credalent from inside ChatGPT and Claude: create a jo
    - limit: a host may let the person stop being asked for a tool (Claude's "always allow"), and then the model alone makes the confirm call.
 
    The owner's answer (4 Dec 2026):
-   - (c) **A confirm that contacts or moves a candidate** (send an evidence request, send an interview invitation, choose for interview) is made from the Confirm button in the preview widget (MCP Apps), through a tool only the widget can call and the model cannot; if a host cannot hide a tool from the model (checked in the real hosts in AIV-P1-240; the ranking widget, AIV-P1-238, has no action), on a Credalent page the preview links to. Confirms that change only Credalent's own records (a job draft, an interview time) rely on the host's prompt.
+   - (c) **A confirm that contacts or moves a candidate** (send an evidence request, send an interview invitation, choose for interview) is made from the Confirm button in the preview widget (MCP Apps), through a tool only the widget can call and the model cannot; if a host cannot hide a tool from the model (checked in AIV-P1-238), on a Credalent page the preview links to. Confirms that change only Credalent's own records (a job draft, an interview time) rely on the host's prompt.
+
+   Status (5 Dec 2026): the ranking widget (AIV-P1-238) carries no action, so the check whether a host can hide a tool from the model moved to the trial in the real hosts, AIV-P1-240 (#902).
 
    No tool rejects a candidate, approves a rubric, submits a scorecard or records a hiring decision: those stay on Credalent's pages, reached by deep links (AIV-P1-237). The one tool that moves a candidate, choose for interview (AIV-P1-247), takes one candidate per call behind its confirmed preview, as the app's "Choose for interview" does. Ranking orders attention; a tool that lists candidates lists the lower-ranked ones too.
 

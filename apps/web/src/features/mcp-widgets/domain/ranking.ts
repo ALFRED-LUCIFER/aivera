@@ -29,7 +29,6 @@ export const rankingContent = z.object({
   progress: z.optional(z.object({ stillAssessing: z.int(), received: z.int() })),
 });
 
-export type RankingContent = z.output<typeof rankingContent>;
 export type RankedCandidate = z.output<typeof candidate>;
 
 /**

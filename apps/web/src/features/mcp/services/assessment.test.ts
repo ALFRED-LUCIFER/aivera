@@ -3,9 +3,9 @@ import type { EvidenceItemView } from '@credalent/evidence';
 import { ForbiddenError, type Role } from '@credalent/workspaces';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { firstPage, withNextPage } from '@/features/mcp-widgets/domain/ranking.ts';
 import { getCandidateEvidenceOutput, getRankingOutput } from '../domain/assessment.ts';
 import { getJobProgressOutput } from '../domain/progress.ts';
-import { firstPage, withNextPage } from '@/features/mcp-widgets/domain/ranking.ts';
 import { getCandidateEvidence, getJobProgress, getRanking } from './assessment.ts';
 
 // AIV-P1-233 and AIV-P1-234: get_ranking and get_candidate_evidence through the real `mcpTool` guard, with the module
@@ -255,6 +255,16 @@ describe('get_ranking', () => {
   });
 
   // SAFETY: mutation check: showed upperBound as the backed figure -> this test failed
+  it('Scenario: A claim with nothing to inspect counts zero', async () => {
+    const result = await getRanking.call(caller, { jobId: SENIOR_AI, cursor: '20' });
+    const last = (result.structuredContent as z.output<typeof getRankingOutput>).candidates.at(-1);
+    expect(last?.score.text).toBe('0 of 100 backed by evidence · up to 60 if claims hold');
+    expect(last?.reason).toMatchObject({
+      claim: true,
+      text: 'No work inspected yet. Largest claim: Evaluation design, claimed at 3 of 5. A claim counts 0.',
+    });
+  });
+
   // AIV-P1-238: the ranking widget parses exactly what the tool sends; a drift would leave it blank inside the hosts.
   it('the ranking widget reads every page the tool sends, rows, cursor and claim reasons alike', async () => {
     const view = firstPage((await getRanking.call(caller, { jobId: SENIOR_AI })).structuredContent);
@@ -264,16 +274,6 @@ describe('get_ranking', () => {
     const all = withNextPage(view ?? expect.fail('the widget could not read the first page'), next.structuredContent);
     expect(all.rows).toHaveLength(25);
     expect(all.rows.at(-1)?.reason?.claim).toBe(true);
-  });
-
-  it('Scenario: A claim with nothing to inspect counts zero', async () => {
-    const result = await getRanking.call(caller, { jobId: SENIOR_AI, cursor: '20' });
-    const last = (result.structuredContent as z.output<typeof getRankingOutput>).candidates.at(-1);
-    expect(last?.score.text).toBe('0 of 100 backed by evidence · up to 60 if claims hold');
-    expect(last?.reason).toMatchObject({
-      claim: true,
-      text: 'No work inspected yet. Largest claim: Evaluation design, claimed at 3 of 5. A claim counts 0.',
-    });
   });
 
   it('Scenario: Nothing outside ADR-021 leaves (the result)', async () => {

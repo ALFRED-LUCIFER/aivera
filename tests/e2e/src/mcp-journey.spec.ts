@@ -244,30 +244,33 @@ async function addAssessedCandidates(workspaceId: string, adminId: string, jobId
 }
 
 /** What the write tools change, read in the workspace: a write without a valid confirmation leaves all of it as it was. */
-// jobs.job is left out: its job-scope policy (app.job_scope, set from a member's grants) hides every job from this
-// workspace-only read; list_jobs and the audit count stand for create_job_draft.
 async function written(workspaceId: string) {
   const db = createDb(databaseUrl, { max: 1 });
   try {
-    return await withWorkspace(db, workspaceId, async (tx) => ({
-      stages: (
-        await tx.execute<{ stage: string; n: number }>(
-          sql`select stage, count(*)::int as n from intake.application group by stage order by stage`,
-        )
-      ).map((r) => `${r.stage} ${r.n}`),
-      interviews: (
-        await tx.execute<{ status: string; at: string | null }>(
-          sql`select status, scheduled_at::text as at from interviews.interview order by created_at`,
-        )
-      ).map((r) => `${r.status} ${r.at}`),
-      requests: (
-        await tx.execute<{ status: string }>(sql`select status from evidence.request order by created_at`)
-      ).map((r) => r.status),
-      messages: (
-        await tx.execute<{ template: string }>(sql`select template from notifications.message order by created_at`)
-      ).map((r) => r.template),
-      audit: (await tx.execute<{ n: number }>(sql`select count(*)::int as n from audit.entry`))[0]?.n,
-    }));
+    return await withWorkspace(db, workspaceId, async (tx) => {
+      // jobs.job is job-scoped too (app.job_scope, from a member's grants): this read sees every job, as an admin does.
+      await tx.execute(sql`select set_config('app.job_scope', 'all', true)`);
+      return {
+        jobs: (await tx.execute<{ n: number }>(sql`select count(*)::int as n from jobs.job`))[0]?.n,
+        stages: (
+          await tx.execute<{ stage: string; n: number }>(
+            sql`select stage, count(*)::int as n from intake.application group by stage order by stage`,
+          )
+        ).map((r) => `${r.stage} ${r.n}`),
+        interviews: (
+          await tx.execute<{ status: string; at: string | null }>(
+            sql`select status, scheduled_at::text as at from interviews.interview order by created_at`,
+          )
+        ).map((r) => `${r.status} ${r.at}`),
+        requests: (
+          await tx.execute<{ status: string }>(sql`select status from evidence.request order by created_at`)
+        ).map((r) => r.status),
+        messages: (
+          await tx.execute<{ template: string }>(sql`select template from notifications.message order by created_at`)
+        ).map((r) => r.template),
+        audit: (await tx.execute<{ n: number }>(sql`select count(*)::int as n from audit.entry`))[0]?.n,
+      };
+    });
   } finally {
     await db.$client.end();
   }
