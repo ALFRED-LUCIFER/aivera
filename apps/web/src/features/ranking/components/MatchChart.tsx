@@ -65,14 +65,14 @@ export function MatchChart({ rows }: { rows: CandidateRow[] }) {
               y={y(100)}
               width={x(100) - x(Math.max(low, 70))}
               height={y(50) - y(100)}
-              className="fill-surface-subtle"
+              className="fill-ok-bg"
             />
             <rect
               x={x(Math.max(low, 60))}
               y={y(50)}
               width={x(100) - x(Math.max(low, 60))}
               height={y(0) - y(50)}
-              className="fill-surface-subtle opacity-60"
+              className="fill-info-bg"
             />
             <text x={x(100) - 8} y={y(100) + 18} textAnchor="end" className="fill-ok-text font-semibold">
               {t('simple.chart.interviewZone')}
