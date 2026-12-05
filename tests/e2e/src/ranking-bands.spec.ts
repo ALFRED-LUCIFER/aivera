@@ -297,14 +297,14 @@ test('Scenarios: Claims-only candidates are grouped in bands of 10, in applicati
   // The first seven show; no band header sits above the backed candidates.
   expect(await named(boxes(page))).toEqual(ORDER.slice(0, 7));
   await expect(table(page).getByRole('rowgroup').nth(1).getByRole('rowheader')).toHaveCount(0);
-  // The # column: a shared band reads its first and last positions; one alone in its band keeps its own (AIV-P1-277).
+  // The # column: a shared band reads its first and last positions; one alone in its band reads "Claims only" (AIV-P1-277).
   for (const [name, rank] of [
     ['Hessa Al Mazrouei', '1'],
     ['Maria Santos', '3'],
     ['Kristine Dela Cruz', 'Tied #4–6'],
     ['Noura Al Ketbi', 'Tied #4–6'],
     ['Imran Qureshi', 'Tied #4–6'],
-    ['Lukas Schmidt', '7'],
+    ['Lukas Schmidt', 'Claims only'],
   ] as const)
     await expect(row(page, name).getByRole('cell').nth(1)).toHaveText(rank);
   // Each row keeps its backed score, a claim counts 0 (AGENTS.md 1.6), and states its band's range, not its exact "up to".
@@ -418,7 +418,7 @@ test('Scenario: Nobody is hidden, rejected or advanced by the bands', async ({ p
   await expect(boxes(page)).toHaveCount(8);
   expect(await named(boxes(page))).toEqual(ORDER);
   expect(await named(band(page, '0–9').getByRole('checkbox'))).toEqual(['Paolo Garcia']);
-  await expect(row(page, 'Paolo Garcia').getByRole('cell').nth(1)).toHaveText('8');
+  await expect(row(page, 'Paolo Garcia').getByRole('cell').nth(1)).toHaveText('Claims only');
   await expect(page.getByText(/^8 of 8 assessed\./)).toBeVisible();
   // The address carries no band, score or name.
   expect(new URL(page.url()).pathname).toBe(`/app/jobs/${jobId}/candidates`);

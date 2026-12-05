@@ -12,7 +12,8 @@ import { RankingTable } from '@/features/ranking/components/RankingTable.tsx';
 import { SimpleSummary } from '@/features/ranking/components/SimpleSummary.tsx';
 import { SkillPanel } from '@/features/ranking/components/SkillPanel.tsx';
 import { scoredAtOf, type RankingData } from '@/features/ranking/domain/ranking.ts';
-import { MAX_REQUEST, parseSelected } from '@/features/ranking/domain/selection.ts';
+import { parseSelected } from '@/features/ranking/domain/selection.ts';
+import { firstUnbacked } from '@/features/ranking/domain/simple.ts';
 import { useChooseController } from '@/features/ranking/hooks/useChooseController.ts';
 import { useDuplicatesController } from '@/features/ranking/hooks/useDuplicatesController.ts';
 import { usePackController } from '@/features/ranking/hooks/usePackController.ts';
@@ -53,15 +54,14 @@ export function Ranking({
     data.bulkActions.includes('requestEvidence') && data.jobTitle !== undefined
       ? (rows: typeof data.rows) => request.onOpen(rows.map((row) => ({ candidateId: row.personId, name: row.name })))
       : undefined;
-  // "No top 3 yet" (AIV-P1-277): the first candidates with nothing backed, as many as one request preview takes.
-  // shortcut: at most MAX_REQUEST at a time; asking every candidate at once is AIV-P2-119 (#989).
-  // The other previews close first, as the bulk bar does, so the view never has two Confirm buttons.
+  // "No top 3 yet" (AIV-P1-277). The other previews close first, as the bulk bar does, so the view never has two
+  // Confirm buttons.
   const requestUnbacked =
     openRequest &&
     (() => {
       choose.onCancel();
       pack.onCancel();
-      void openRequest(data.rows.filter((row) => row.score?.backedScore === 0).slice(0, MAX_REQUEST));
+      void openRequest(firstUnbacked(data.rows));
     });
 
   // AIV-P1-263, board S.3: the counts and top 3, the chart beside the selected candidate's panel, then the table.

@@ -265,7 +265,7 @@ test('Scenarios: Tied bands, no top 3 and the chart empty state; "Request eviden
   for (const [name, rank, range] of [
     ['Priya Nair', 'Tied #1–2', '80–100'],
     ['Daniel Novak', 'Tied #1–2', '80–100'],
-    ['Maria Santos', '3', '60–79'],
+    ['Maria Santos', 'Claims only', '60–79'],
   ] as const) {
     await expect(row(name).getByRole('cell').nth(1)).toHaveText(rank);
     await expect(row(name)).toContainText(`0%up to ${range} if claims hold`);
@@ -280,7 +280,8 @@ test('Scenarios: Tied bands, no top 3 and the chart empty state; "Request eviden
   await page.keyboard.press('Enter');
   const preview = page.getByRole('region', { name: 'Preview: evidence requests to 3 people' });
   await expect(preview.getByText('Not sent yet')).toBeVisible();
-  await preview.getByRole('button', { name: 'Cancel' }).click();
+  await preview.getByRole('button', { name: 'Cancel' }).focus();
+  await page.keyboard.press('Enter');
   await expect(preview).toHaveCount(0);
   expect(await stored()).toEqual(before);
 });

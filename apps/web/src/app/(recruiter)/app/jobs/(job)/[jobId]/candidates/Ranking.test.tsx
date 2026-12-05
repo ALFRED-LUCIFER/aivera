@@ -518,7 +518,7 @@ describe('Claims-only candidates in tied bands of the "up to" score (AIV-P1-244)
       'Tied #2–4',
       'Tied #2–4',
       'Tied #2–4',
-      '5',
+      'Claims only',
     ]);
     expect(people[1]?.textContent).toContain('up to 40–49 if claims hold');
     expect(people[1]?.textContent).not.toContain('up to 47');
@@ -1400,6 +1400,48 @@ describe('Feature: Tell CV-only candidates apart honestly (AIV-P1-277)', () => {
     expect(within(card).getByText('Not sent yet')).toBeTruthy();
     expect(fake.openRequest.mock.calls.map(([input]) => input.candidateId)).toEqual(['p1', 'p2', 'p3', 'p4']);
     expect(fake.sendRequests).not.toHaveBeenCalled();
+  });
+
+  // SAFETY: mutation check: RankCell showed score.rank for a band of one -> this test failed ('1').
+  it('a claims-only candidate alone in the top band reads "Claims only", never "#1" alone; no "Compare top 3"', () => {
+    const alone = scoredRow(5, 'Youssef Aziz', 0, 38, []);
+    render(
+      <IntlProvider {...intl}>
+        <Ranking
+          canSendEvidence
+          followUpPolicy={POLICY}
+          jobId={JOB}
+          awaitingRubric={false}
+          rows={[{ ...alone, score: alone.score && { ...alone.score, rank: 1 } }, ...tiedBands(2)]}
+          bulkActions={['compare']}
+        />
+      </IntlProvider>,
+    );
+    expect(bodyRows().map((row) => within(row).getAllByRole('cell')[1]?.textContent)).toEqual([
+      'Claims only',
+      'Tied #2–3',
+      'Tied #2–3',
+      'Tied #4–5',
+      'Tied #4–5',
+    ]);
+    expect(screen.getByRole('region', { name: 'Selected' }).textContent).toContain('Claims only');
+    expect(screen.getByRole('region', { name: 'Selected' }).textContent).not.toContain('#1');
+    expect(screen.queryByRole('link', { name: 'Compare top 3' })).toBeNull();
+  });
+
+  it('with more than ten, "Request evidence from the first 10" previews the first ten in rank order', async () => {
+    fake.openRequest.mockImplementation(drafted);
+    const twelve = Array.from({ length: 12 }, (_, i) => cvOnly(i + 1, `Candidate ${i + 1}`, 25, 1, 12));
+    requestable(true, twelve);
+    await userEvent.click(
+      within(screen.getByRole('region', { name: 'Your top 3' })).getByRole('button', {
+        name: 'Request evidence from the first 10',
+      }),
+    );
+    await screen.findByRole('region', { name: 'Preview: evidence requests to 10 people' });
+    expect(fake.openRequest.mock.calls.map(([input]) => input.candidateId)).toEqual(
+      twelve.slice(0, 10).map((row) => row.personId),
+    );
   });
 
   it('a member who may not request evidence reads the line with no button', () => {

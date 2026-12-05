@@ -269,6 +269,12 @@ describe('the default columns and "Compare top 3"', () => {
     expect(topRanked(rows)).toEqual(['p1', 'p2', 'p3']);
     expect(topRanked(rows.filter((row) => row.personId !== 'p2'))).toBeNull();
   });
+
+  // AIV-P1-277: "Compare top 3" is not offered while the order rests on claims.
+  it('counts only backed candidates toward the top 3', () => {
+    const zero = rows.map((row) => ({ ...row, score: row.score && { ...row.score, backedScore: 0 } }));
+    expect(topRanked(zero)).toBeNull();
+  });
 });
 
 // AIV-P1-172 "An unread CV does not show its file name as the person's name": one rule for every place a row is named.

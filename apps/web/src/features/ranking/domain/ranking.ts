@@ -227,7 +227,7 @@ export function toCandidateRows(
  * Each claims-only band's first and last positions in the job's ranking, by the band's `from` (AIV-P1-244,
  * AIV-P1-277). `ranking` is in rank order, so a band's last row seen holds its last position.
  */
-export function bandPositions(ranking: readonly Pick<RankingRow, 'rank' | 'band'>[]) {
+function bandPositions(ranking: readonly Pick<RankingRow, 'rank' | 'band'>[]) {
   const bands = new Map<number, { from: number; to: number }>();
   for (const { rank, band } of ranking)
     if (band) bands.set(band.from, { from: bands.get(band.from)?.from ?? rank, to: rank });
@@ -235,13 +235,13 @@ export function bandPositions(ranking: readonly Pick<RankingRow, 'rank' | 'band'
 }
 
 /** A row's shown rank: its band's first position, with `tiedTo` when the band holds more than one; else its own. */
-export function tiedRank(
+function tiedRank(
   { rank, band }: Pick<RankingRow, 'rank' | 'band'>,
   bands: ReturnType<typeof bandPositions>,
 ): { rank: number; tiedTo?: number } {
   const tie = band && bands.get(band.from);
   if (!tie) return { rank };
-  return tie.to > tie.from ? { rank: tie.from, tiedTo: tie.to } : { rank: tie.from };
+  return tie.to > tie.from ? { rank: tie.from, tiedTo: tie.to } : { rank };
 }
 
 /** The first rows shown before "Show all N" (Candidates artboard). */
@@ -293,6 +293,7 @@ export const HIDDEN_BY_DEFAULT: readonly HideableColumn[] = ['meetsNeed', 'confi
 /** "Compare top 3": the three highest-ranked candidates' person ids, or null until three are scored. */
 export const TOP_COMPARED = 3;
 export const topRanked = (rows: readonly CandidateRow[]): string[] | null => {
-  const top = rows.filter((row) => row.score).slice(0, TOP_COMPARED);
+  // AIV-P1-277: only backed candidates make a top 3; an order resting on claims compares no "top" (AGENTS.md 1.6).
+  const top = rows.filter((row) => row.score && row.score.backedScore > 0).slice(0, TOP_COMPARED);
   return top.length === TOP_COMPARED ? top.map((row) => row.personId) : null;
 };

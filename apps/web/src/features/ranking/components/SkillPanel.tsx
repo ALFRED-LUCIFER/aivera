@@ -81,10 +81,11 @@ function Selected({
         />
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-meta text-text-2">
-            {' '}
             {tiedTo
               ? t('ranking.simple.panel.tiedOf', { from: score.rank, to: tiedTo, total })
-              : t('ranking.simple.panel.rankOf', { rank: score.rank, total })}
+              : band
+                ? t('ranking.claimsOnly')
+                : t('ranking.simple.panel.rankOf', { rank: score.rank, total })}
           </span>
           <h3 className="font-display text-card font-bold text-text">{name}</h3>
           <SuggestionBadge score={score} />

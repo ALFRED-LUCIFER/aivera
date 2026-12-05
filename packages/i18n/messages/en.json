@@ -3095,6 +3095,7 @@
     "howOrdered": "How this is ordered",
     "intro": "Ranked by evidence score, out of 100: only work that can be inspected counts. The striped part of each bar is what still rests on claims, things a CV says that no work shows yet. A claim counts 0.",
     "tied": "Tied #{from}–{to}",
+    "claimsOnly": "Claims only",
     "allZero": {
       "tag": "Not verified",
       "banner": "No one has evidence backing a skill yet. They are grouped by what their CVs claim, which counts zero.",
@@ -3162,6 +3163,7 @@
       "noBest": "No single best match yet",
       "topThree": "Your top 3",
       "noTopThree": "No top 3 yet: request evidence to separate them",
+      "requestFirst": "Request evidence from the first {count}",
       "topPick": "#1 · Top pick",
       "rank": "#{rank}",
       "matchUnit": "match",

@@ -85,8 +85,12 @@ export function ScoreCell({
           backed={backed}
           upTo={upTo}
           backedLabel={(value) => t('score.backed', { backed: value })}
-          captionLabel={(b, u) => t('score.backedUpToCompact', { backed: b, upTo: u })}
-          upToLabel={(value) => t('score.upToCompact', { upTo: value })}
+          captionLabel={(b, u) =>
+            range
+              ? t('score.backedUpToBandCompact', { backed: b, ...range })
+              : t('score.backedUpToCompact', { backed: b, upTo: u })
+          }
+          upToLabel={(value) => (range ? t('score.upToBandCompact', range) : t('score.upToCompact', { upTo: value }))}
           scaleLabel={(score) => t('score.ofHundred', { score })}
           unavailableLabel={t('score.unavailable')}
         />

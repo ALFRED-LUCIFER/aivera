@@ -28,7 +28,16 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { profileHref } from '@/features/evidence-profile/domain/profile.ts';
 import { rowName, type CandidateRow } from '../domain/ranking.ts';
-import { gap, scored, strengths, suggestionCounts, topPick, topThree, verifiedPercent } from '../domain/simple.ts';
+import {
+  firstUnbacked,
+  gap,
+  scored,
+  strengths,
+  suggestionCounts,
+  topPick,
+  topThree,
+  verifiedPercent,
+} from '../domain/simple.ts';
 import { SuggestionBadge } from './RankingTable.tsx';
 
 const TOP = 3;
@@ -49,7 +58,7 @@ export function SimpleSummary({
   onInvite?: ((applicationId: string) => void) | undefined;
   /** Opens the evidence request preview, which sends nothing until confirmed; absent when this member may not ask. */
   onRequestEvidence?: (() => void) | undefined;
-  /** The approved rubric's competency count; absent, the first scored row's (AIV-P1-277: never 0 while assessing). */
+  /** The approved rubric's competency count, read while nobody is scored yet (AIV-P1-277: never 0 while assessing). */
   skills?: number | undefined;
 }) {
   const t = useTranslations('ranking');
@@ -58,7 +67,9 @@ export function SimpleSummary({
   const pick = topPick(rows);
   const best = ranked.find((row) => row.personId === pick);
   const top = topThree(rows);
-  const competencies = skills ?? ranked[0]?.score.competencyCount ?? 0;
+  const asked = firstUnbacked(rows).length;
+  // The scored rows' own count first, so it matches the version they were read against; the rubric's while none is.
+  const competencies = ranked[0]?.score.competencyCount ?? skills ?? 0;
   const tile = { basis: 'observed' as const, basisLabel: t('observed'), notAvailableLabel: t('notYetAvailable') };
   const nameOf = (row: CandidateRow) => rowName(row, t('unnamed'), t('nameNotRead'));
 
@@ -110,7 +121,8 @@ export function SimpleSummary({
               <p className="text-body text-text">{t('simple.noTopThree')}</p>
               {onRequestEvidence && (
                 <Button variant="secondary" onClick={onRequestEvidence}>
-                  {t('bulk.request')}
+                  {/* More than one preview takes: the button says it asks the first ones only (AIV-P1-277). */}
+                  {ranked.length > asked ? t('simple.requestFirst', { count: asked }) : t('bulk.request')}
                 </Button>
               )}
             </div>
