@@ -22,6 +22,8 @@ import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 // refusals, the guest's scope and the audit entries are tests/integration/src/interviews.test.ts.
 
 let ayesha: string;
+/** Huda's name as the interviewer picker reads it: her account's name (synthetic accounts are named from the email). */
+let hudaOption: string;
 const competency = (name: string, weightPercent: number): Competency => ({
   name,
   evidenceExpected: `Evidence of ${name.toLowerCase()}`,
@@ -43,7 +45,8 @@ test.beforeAll(async () => {
     const intake = createIntake(workspaces, createCandidates(workspaces), jobs, displayNamesInWorkspace, audit);
     const { approvedRubric } = createApprovedRubricReads();
     const interviews = createInterviews(workspaces, jobs, approvedRubric, findApplication);
-    const huda = await syntheticUser(pool, `huda.panel.${stamp}@example.com`);
+    hudaOption = `huda.panel.${stamp}`;
+    const huda = await syntheticUser(pool, `${hudaOption}@example.com`);
     await withWorkspace(pool, created.workspaceId, (tx) =>
       tx.execute(sql`insert into workspaces.member (workspace_id, user_id, role, status, title)
         values (${created.workspaceId}, ${huda}, 'hiring_owner', 'active', 'Huda Client')`),
@@ -95,7 +98,7 @@ test('Scenario: Schedule Round 1 with a panel, invite a guest, then mark one not
   await page.goto('/app/interviews');
   await expect(() => page.getByRole('button', { name: 'Schedule Youssef Aziz' }).click({ timeout: 1000 })).toPass();
   const dialog = page.getByRole('dialog', { name: 'Schedule Round 1' });
-  await dialog.getByLabel('Huda Client').check();
+  await dialog.getByRole('checkbox', { name: hudaOption }).check();
   await dialog.getByLabel('Date').fill(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
   await dialog.getByLabel('Time (Asia/Dubai)').fill('10:00');
 
@@ -121,9 +124,13 @@ test('Scenario: Schedule Round 1 with a panel, invite a guest, then mark one not
   await expect(rows.first()).toContainText('0 of 2 scorecards in');
 
   // Scenario: The round completes when every interviewer has submitted, or is marked not taking part.
-  const huda = rows.filter({ hasText: 'Huda Client' });
-  await huda.getByRole('button', { name: 'Huda Client is not taking part in the round with Youssef Aziz' }).click();
-  const card = page.getByRole('dialog', { name: 'Huda Client is not taking part in Round 1' });
+  // Huda's row reads her title or her account's name; the recruiter's own row reads "You".
+  await page
+    .getByRole('button', {
+      name: new RegExp(`^(Huda Client|${hudaOption}) is not taking part in the round with Youssef Aziz$`),
+    })
+    .click();
+  const card = page.getByRole('dialog', { name: /is not taking part in Round 1$/ });
   await expect(card.getByRole('button', { name: 'Confirm' })).toBeDisabled();
   await card.getByLabel('Reason, recorded in the audit log').fill('Travelling that day');
   await expectAccessible(page);
