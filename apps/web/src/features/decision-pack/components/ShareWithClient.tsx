@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from '@credalent/i18n/react';
+import { useTimeZone, useTranslations } from '@credalent/i18n/react';
 import { Button, Card, Chip, Input, Label, PreviewConfirmCard } from '@credalent/ui';
 import { useId } from 'react';
 import { RECIPIENTS_MAX, type ClientLinks, type ShareView } from '../domain/pack.ts';
@@ -216,6 +216,7 @@ export function ClientLinksList({ view, links }: { view: ShareView; links: Clien
  */
 export function ClientSaid({ links, candidateId }: { links: ClientLinks; candidateId: string }) {
   const t = useTranslations('decisionPack.share');
+  const timeZone = useTimeZone();
   const said = links.links
     .filter((l) => l.respondedAt)
     .flatMap((l) => l.responses.filter((r) => r.candidateId === candidateId).map((r) => ({ ...r, link: l })))
@@ -228,6 +229,15 @@ export function ClientSaid({ links, candidateId }: { links: ClientLinks; candida
         {t('clientSaidBy', { client: said.link.clientName, date: said.link.respondedAt ?? said.link.sharedAt })}
       </span>
       {said.feedback && <p className="text-body text-text">{said.feedback}</p>}
+      {/* AIV-P1-282: "Huda Client will join · suits Tue 9 Dec 10:00–12:00 (Asia/Dubai)". */}
+      {said.willJoin && (
+        <span className="text-body text-text">
+          {[
+            t('willJoin', { client: said.link.clientName }),
+            ...said.times.map((time) => t('suits', { start: new Date(time.start), end: new Date(time.end), timeZone })),
+          ].join(' · ')}
+        </span>
+      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import type { InterviewRow } from '../domain/interviews.ts';
 import type { InvitationDraft, InvitationError } from '../domain/invitation.ts';
 import {
   scheduleProblem,
+  zonedParts,
   zonedToUtc,
   type InterviewerOption,
   type ScheduleError,
@@ -60,10 +61,14 @@ export function useScheduleController(
     row,
     onOpen(opened) {
       setRow(opened);
-      setDate('');
-      setTime('');
+      // The hiring owner who said they will join (AIV-P1-282): on the panel, at the first time that suits them; the
+      // recruiter confirms by scheduling.
+      const join = opened.ownerJoin;
+      const first = join?.times[0] ? zonedParts(join.times[0].start, timeZone) : null;
+      setDate(first?.date ?? '');
+      setTime(first?.time ?? '');
       setInterviewer(opened.interviewerUserId);
-      setPanel([]);
+      setPanel(join?.userId && join.userId !== opened.interviewerUserId ? [join.userId] : []);
       setMeetingUrl('');
       setError(null);
       setClashAt(null);

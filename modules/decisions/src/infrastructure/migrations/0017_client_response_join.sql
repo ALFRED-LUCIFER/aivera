@@ -1,0 +1,3 @@
+ALTER TABLE "decisions"."client_response" ADD COLUMN "will_join" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "decisions"."client_response" ADD COLUMN "times" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "decisions"."client_response" ADD CONSTRAINT "client_response_join_check" CHECK (("decisions"."client_response"."choice" = 'interview' or (not "decisions"."client_response"."will_join" and "decisions"."client_response"."times" = '[]'::jsonb)) and jsonb_array_length("decisions"."client_response"."times") <= 3);

@@ -48,6 +48,7 @@ export {
 export { DECISIONS, NAME_MAX, NOTE_MAX } from '../domain/pack.ts';
 export {
   CLIENT_CHOICES,
+  JOIN_TIMES_MAX,
   CLIENT_NAME_MAX,
   FEEDBACK_MAX,
   RECIPIENTS_MAX,
@@ -57,7 +58,7 @@ export {
   hasDuplicateEmail,
   undoable,
 } from '../domain/share.ts';
-export type { ClientChoice, ClientResponse, ClientView, ShareState } from '../domain/share.ts';
+export type { ClientChoice, ClientResponse, ClientView, ShareState, TimeRange } from '../domain/share.ts';
 export type {
   Alongside,
   MyClientLink,

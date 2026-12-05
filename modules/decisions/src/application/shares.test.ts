@@ -1,6 +1,6 @@
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { describe, expect, it } from 'vitest';
-import { shareInputSchema, shareUseCases, type SharePorts } from './shares.ts';
+import { responsesInput, shareInputSchema, shareUseCases, type SharePorts } from './shares.ts';
 
 // AIV-P1-218: who one share sends the pack to. Synthetic cast only.
 const PACK = '0190d4a2-0000-7000-9000-000000000010';
@@ -56,5 +56,23 @@ describe('sharePack: one link per recipient, audits last (AIV-P1-218)', () => {
       'audit Panel 1',
       'audit Panel 2',
     ]);
+  });
+});
+
+// AIV-P1-282: "I'll join the interview" and up to three times, with an Interview answer only.
+// SAFETY: mutation check: removed the willJoin refine from responsesInput -> this test failed (joining with Not now passed)
+describe('responsesInput: joining the interview', () => {
+  const SARA = '0190d4a2-0000-7000-9000-000000000020';
+  const TUE = { start: '2026-12-09T06:00:00.000Z', end: '2026-12-09T08:00:00.000Z' };
+  const ok = (answer: Record<string, unknown>) => responsesInput.safeParse([{ candidateId: SARA, ...answer }]).success;
+  it('takes Interview with or without joining, and up to three times', () => {
+    expect(ok({ choice: 'interview' })).toBe(true);
+    expect(ok({ choice: 'interview', willJoin: true, times: [TUE, TUE, TUE] })).toBe(true);
+  });
+  it('refuses joining or times with another answer, a time ending before it starts, and four times', () => {
+    expect(ok({ choice: 'hold', willJoin: true })).toBe(false);
+    expect(ok({ choice: 'question', feedback: 'When?', times: [TUE] })).toBe(false);
+    expect(ok({ choice: 'interview', times: [{ start: TUE.end, end: TUE.start }] })).toBe(false);
+    expect(ok({ choice: 'interview', times: [TUE, TUE, TUE, TUE] })).toBe(false);
   });
 });

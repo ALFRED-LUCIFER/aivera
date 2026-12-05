@@ -59,6 +59,21 @@ export function zonedToUtc(date: string, time: string, timeZone: string): Date |
   return new Date(wall.getTime() - offset(first));
 }
 
+/** The wall-clock date (YYYY-MM-DD) and time (HH:MM) of a UTC instant in `timeZone`, as the dialog's fields take them. */
+export function zonedParts(iso: string, timeZone: string): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).formatToParts(new Date(iso));
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return { date: `${part('year')}-${part('month')}-${part('day')}`, time: `${part('hour')}:${part('minute')}` };
+}
+
 /** What the dialog says before posting: an interviewer and a future time are required ("Validation" scenario). */
 export function scheduleProblem(at: Date | null, interviewerUserId: string, now: Date): ScheduleError | null {
   if (!interviewerUserId) return 'noInterviewer';

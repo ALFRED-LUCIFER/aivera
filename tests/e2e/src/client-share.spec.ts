@@ -309,7 +309,15 @@ test('Scenarios: Every candidate needs an answer, a Question its text, sent once
     }).toPass();
   };
   await choose('Sara Al Qahtani', 'Interview');
+  // AIV-P1-282 Scenario: Choose Interview and join: "I'll join the interview" and a time that suits, for Sara only.
+  const sara = page.getByRole('article').filter({ hasText: 'Sara Al Qahtani' });
+  await sara.getByRole('checkbox', { name: "I'll join the interview" }).check();
+  await sara.getByLabel('Date, time 1').fill('2026-12-09');
+  await sara.getByLabel('From, time 1').fill('10:00');
+  await sara.getByLabel('To, time 1').fill('12:00');
+  await expectAccessible(page);
   await choose('Huda Al Mansoori', 'Interview');
+  // Scenario: The fields are optional: Huda's Interview is sent with no join line.
   await send.click();
   await expect(page.getByRole('contentinfo').getByRole('alert')).toHaveText(
     '2 of 3 decided. Choose an answer for everyone before you send.',
@@ -339,6 +347,9 @@ test('Scenarios: Every candidate needs an answer, a Question its text, sent once
   await expect(group('Arjun Menon').getByRole('radio', { name: 'Question' })).toBeChecked();
   await expect(group('Arjun Menon').getByRole('radio', { name: 'Question' })).toBeDisabled();
   await expect(send).toHaveCount(0);
+  await expect(sara.getByText('You will join the interview.')).toBeVisible();
+  await expect(sara.getByText(/^Suits .*9.* 10:00–12:00 \(Asia\/Dubai\)$/)).toBeVisible();
+  await expect(page.getByText('You will join the interview.')).toHaveCount(1);
   await context.close();
 });
 
@@ -353,6 +364,8 @@ test('Scenarios: Desk, and Pack shows the client view: the recruiter sees what t
   await expect(page.getByText('Client said: Interview').first()).toBeVisible();
   await expect(page.getByText('Client said: Question')).toBeVisible();
   await expect(page.getByText('Arjun: ask about on-call')).toBeVisible();
+  // AIV-P1-282: "Huda Client will join · suits Tue 9 Dec 10:00–12:00 (Asia/Dubai)", for Sara only.
+  await expect(page.getByText(/ will join · suits .*9.* 10:00–12:00 \(Asia\/Dubai\)$/)).toHaveCount(1);
 });
 
 test('Scenario: Accessible and usable on a phone: no horizontal scroll at 375 px, axe clean in light and dark', async ({

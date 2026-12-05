@@ -1,9 +1,33 @@
+import { JOIN_TIMES_MAX, type TimeRange } from '@credalent/decisions';
 import type { Accent } from '@/features/branding/domain/branding.ts';
+import { zonedToUtc } from '@/features/interviews/domain/schedule.ts';
 import type { ClientView } from './pack.ts';
 import { simpleViewOf, type ShortlistMember } from './send.ts';
 
 // AIV-P1-269: the client's shortlist page in Simple mode (board S.7). Pure: what the page shows, from the view stored
 // with the link, never read live; the choices the client sends, and how many are decided.
+
+/**
+ * "I'll join the interview" and "Times that suit me" with an Interview answer (AIV-P1-282), as typed: each time a date and
+ * a from and to time in the page's time zone.
+ */
+export type JoinDraft = { willJoin: boolean; times: { date: string; from: string; to: string }[] };
+export const emptyJoin = (): JoinDraft => ({ willJoin: false, times: [{ date: '', from: '', to: '' }] });
+
+/**
+ * The times of a draft as UTC instants, as they are sent and stored: a time missing a part, or ending before it starts,
+ * is left out; none when the client will not join.
+ */
+export function joinRanges(draft: JoinDraft, timeZone: string): TimeRange[] {
+  if (!draft.willJoin) return [];
+  return draft.times
+    .flatMap(({ date, from, to }) => {
+      const start = zonedToUtc(date, from, timeZone);
+      const end = zonedToUtc(date, to, timeZone);
+      return start && end && end > start ? [{ start: start.toISOString(), end: end.toISOString() }] : [];
+    })
+    .slice(0, JOIN_TIMES_MAX);
+}
 
 /** The three answers the page offers, as the decisions module stores them: Not now is `hold`. `pass` is no longer offered. */
 export const PAGE_CHOICES = ['interview', 'hold', 'question'] as const;

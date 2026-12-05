@@ -6,9 +6,10 @@ import { BrandStrip, BrandTile, Button, Label, MatchRing, SegmentedControl, Text
 import Image from 'next/image';
 import { useId, type ReactNode } from 'react';
 import { initials } from '@/features/shell/domain/shell.ts';
-import { PAGE_CHOICES, type ClientPage as Page } from '../domain/client.ts';
+import { emptyJoin, PAGE_CHOICES, type ClientPage as Page } from '../domain/client.ts';
 import type { ClientChoicesView } from '../domain/pack.ts';
 import type { ShortlistMember } from '../domain/send.ts';
+import { JoinFields } from './JoinFields.tsx';
 
 // AIV-P1-269: the client's shortlist page in Simple mode, from board S.7 (docs/01-design/artboards/SimpleClient.dc.html),
 // drawn only from the view stored with the link. Deviations, each with its reason:
@@ -270,6 +271,15 @@ function Card({
               </span>
             )}
           </>
+        )}
+        {chosen === 'interview' && choices && (
+          <JoinFields
+            name={name}
+            join={choices.joins[m.candidateId] ?? emptyJoin()}
+            sent={choices.sentJoins[m.candidateId]}
+            readOnly={readOnly}
+            onChange={(join) => choices.onJoin(m.candidateId, join)}
+          />
         )}
       </div>
     </article>

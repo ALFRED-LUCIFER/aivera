@@ -245,6 +245,8 @@ export function shareStore(tx: Tx): ShareStore {
           candidateId: clientResponse.candidateId,
           choice: clientResponse.choice,
           feedback: clientResponse.feedback,
+          willJoin: clientResponse.willJoin,
+          times: clientResponse.times,
         })
         .from(clientResponse)
         .where(and(eq(clientResponse.workspaceId, workspaceId), eq(clientResponse.shareId, shareId)));

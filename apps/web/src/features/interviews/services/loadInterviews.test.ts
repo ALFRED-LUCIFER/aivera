@@ -35,6 +35,10 @@ vi.mock('@/server/jobs', () => ({
 }));
 vi.mock('@/server/auth', () => ({ getIdentity: () => ({ getUser: fake.user }) }));
 vi.mock('@/server/notifications', () => ({ outboundOn: () => true }));
+// No shortlist link answered here, so no "I'll join" (AIV-P1-282).
+vi.mock('@/server/decisions', () => ({
+  getDecisions: () => ({ listPacks: async () => [], listShares: async () => [] }),
+}));
 
 const interview = (over: Partial<InterviewView>): InterviewView => ({
   id: 'i1',
@@ -87,7 +91,8 @@ describe('loadInterviews', () => {
     expect(data?.completed.map((row) => row.id)).toEqual(['i3']);
     expect([data?.people, data?.jobs]).toEqual([1, 1]);
     // The other job is not read at all.
-    expect(fake.job.mock.calls.map(([, jobId]) => jobId)).toEqual(['j-ai', 'j-ai']);
+    // Only that job is read (its names, and AIV-P1-282's hiring owner for an interview with no time yet).
+    expect(new Set(fake.job.mock.calls.map(([, jobId]) => jobId))).toEqual(new Set(['j-ai']));
   });
 
   it('names each interview from the modules that own the names, on the viewer’s day', async () => {
@@ -146,6 +151,7 @@ describe('loadInterviews', () => {
         jobId: 'j-ai',
         nextRound: null,
         panel: null,
+        ownerJoin: null,
         guide: null,
         meetingUrl: null,
         meetingTool: null,
@@ -167,6 +173,7 @@ describe('loadInterviews', () => {
         jobId: 'j-ai',
         nextRound: null,
         panel: null,
+        ownerJoin: null,
         guide: null,
         meetingUrl: null,
         meetingTool: null,

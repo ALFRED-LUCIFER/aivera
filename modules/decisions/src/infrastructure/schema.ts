@@ -18,7 +18,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { LANGUAGE_MAX, LANGUAGES_MAX } from '../domain/facts.ts';
 import { DECISIONS, STATUSES } from '../domain/pack.ts';
-import { CLIENT_CHOICES, type ClientView } from '../domain/share.ts';
+import { CLIENT_CHOICES, type ClientView, type TimeRange } from '../domain/share.ts';
 import { SUMMARY_STATUSES, type MemberSummary } from '../domain/summary.ts';
 
 export const decisions = pgSchema('decisions');
@@ -323,6 +323,12 @@ export const clientResponse = decisions
       candidateId: uuid('candidate_id').notNull(),
       choice: text({ enum: CLIENT_CHOICES }).notNull(),
       feedback: text(),
+      // "I'll join the interview" and the times that suit them (AIV-P1-282), with an Interview choice only.
+      willJoin: boolean('will_join').notNull().default(false),
+      times: jsonb()
+        .$type<TimeRange[]>()
+        .notNull()
+        .default(sql`'[]'::jsonb`),
     },
     (t) => [
       primaryKey({ name: 'client_response_pkey', columns: [t.workspaceId, t.shareId, t.candidateId] }),
@@ -339,6 +345,11 @@ export const clientResponse = decisions
       check(
         'client_response_feedback_check',
         sql`${t.feedback} is null or (btrim(${t.feedback}) <> '' and char_length(${t.feedback}) <= 1000)`,
+      ),
+      // Joining and its times go with an Interview choice; JOIN_TIMES_MAX (domain/share.ts).
+      check(
+        'client_response_join_check',
+        sql`(${t.choice} = 'interview' or (not ${t.willJoin} and ${t.times} = '[]'::jsonb)) and jsonb_array_length(${t.times}) <= 3`,
       ),
       tenantPolicy('client_response_tenant_isolation', t.workspaceId),
     ],

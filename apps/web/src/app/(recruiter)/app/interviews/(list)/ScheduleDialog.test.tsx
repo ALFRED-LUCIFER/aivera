@@ -40,6 +40,7 @@ const daniel: InterviewRow = {
   applicationId: 'a-daniel',
   jobId: 'j-ai',
   panel: null,
+  ownerJoin: null,
 };
 
 type Send = (input: unknown) => Promise<SendInvitationResult>;

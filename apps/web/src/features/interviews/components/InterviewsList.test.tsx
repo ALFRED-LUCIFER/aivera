@@ -43,6 +43,7 @@ const row = (over: Partial<InterviewRow>): InterviewRow => ({
   applicationId: 'a1',
   jobId: 'j1',
   panel: null,
+  ownerJoin: null,
   ...over,
 });
 const daniel = row({});

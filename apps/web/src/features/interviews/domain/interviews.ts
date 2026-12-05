@@ -1,3 +1,4 @@
+import type { TimeRange } from '@credalent/decisions';
 import type { GuideStatus, InterviewStatus, MeetingTool } from '@credalent/interviews';
 import { z } from 'zod';
 import type { InterviewerOption } from './schedule.ts';
@@ -45,6 +46,12 @@ export type InterviewRow = {
    * cancelled ("not taking part"); null for a round of one, and for an interviewer, who sees only their own.
    */
   panel: { submitted: number; of: number } | null;
+  /**
+   * The hiring owner said on the shortlist link they will join (AIV-P1-282), for admins and recruiters on an interview
+   * not scheduled yet: the client's name, the job's hiring owner to pre-add to the panel (null with none), and the times
+   * that suit them. Null otherwise.
+   */
+  ownerJoin: { client: string; userId: string | null; times: TimeRange[] } | null;
 };
 
 /** Each row's round progress among `among` (ongoing and completed; cancelled ones are not listed): `panel`. */
