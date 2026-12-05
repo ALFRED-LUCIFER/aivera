@@ -4,7 +4,8 @@ import { ForbiddenError, type Role } from '@credalent/workspaces';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { getCandidateEvidenceOutput, getRankingOutput } from '../domain/assessment.ts';
-import { getCandidateEvidence, getRanking } from './assessment.ts';
+import { getJobProgressOutput } from '../domain/progress.ts';
+import { getCandidateEvidence, getJobProgress, getRanking } from './assessment.ts';
 
 // AIV-P1-233 and AIV-P1-234: get_ranking and get_candidate_evidence through the real `mcpTool` guard, with the module
 // contracts stood in. The guard's own audit-last rule is apps/web/src/server/mcp.test.ts; the module chain on
@@ -29,8 +30,8 @@ const h = vi.hoisted(() => ({
   record: vi.fn(),
   jobs: { getJob: vi.fn() },
   intake: { listApplicationsForJob: vi.fn() },
-  assessment: { listRanking: vi.fn(), getLatestAssessment: vi.fn() },
-  evidence: { listEvidenceForCandidate: vi.fn() },
+  assessment: { listRanking: vi.fn(), getLatestAssessment: vi.fn(), countAssessed: vi.fn() },
+  evidence: { listEvidenceForCandidate: vi.fn(), listCvStatuses: vi.fn(), countPendingReads: vi.fn() },
   approvedRubric: vi.fn(),
 }));
 vi.mock('@/server/workspace', () => ({
@@ -161,6 +162,18 @@ beforeEach(() => {
     ],
   });
   seedRanking(25);
+  // Everyone assessed and nothing pending unless a test says otherwise (AIV-P1-246).
+  h.assessment.countAssessed.mockImplementation(async (_ctx: unknown, [jobId]: string[]) => ({
+    [jobId ?? '']: ((await h.intake.listApplicationsForJob()) as unknown[]).length,
+  }));
+  h.evidence.listCvStatuses.mockImplementation(async (_ctx: unknown, _jobId: string, ids: string[]) =>
+    ids.map((candidateId) => ({
+      candidateId,
+      cv: { sourceId: 's', fileId: 'f', status: 'parsed' },
+      mappingFailed: null,
+    })),
+  );
+  h.evidence.countPendingReads.mockResolvedValue(0);
 });
 
 /** Every key the schema could ever let out, at any depth. */
@@ -485,5 +498,149 @@ describe('get_candidate_evidence', () => {
       subject: { type: 'candidate', id: SARA },
       after: { jobId: SENIOR_AI, tool: 'get_candidate_evidence', client: 'Claude' },
     });
+  });
+});
+
+// --- AIV-P1-246: get_job_progress, and the ranking's "still being assessed" line ---
+
+/** `n` applicants, the i-th with the CV status `status(i)` (null: none yet); `mappingFailedAt` failed to map for good. */
+function seedApplicants(n: number, status: (i: number) => string | null = () => 'parsed', mappingFailedAt = -1) {
+  h.intake.listApplicationsForJob.mockResolvedValue(
+    Array.from({ length: n }, (_, i) => ({
+      applicationId: `app-${i}`,
+      personId: person(i + 1),
+      displayName: `Synthetic Applicant ${i + 1}`,
+    })),
+  );
+  h.evidence.listCvStatuses.mockImplementation(async (_ctx: unknown, _jobId: string, ids: string[]) =>
+    ids.map((candidateId, i) => {
+      const cv = status(i);
+      return {
+        candidateId,
+        cv: cv && { sourceId: `s${i}`, fileId: `f${i}`, status: cv },
+        mappingFailed: i === mappingFailedAt ? 'failed' : null,
+      };
+    }),
+  );
+}
+const assessedCount = (n: number) =>
+  h.assessment.countAssessed.mockImplementation(async (_ctx: unknown, [jobId]: string[]) => ({ [jobId ?? '']: n }));
+const observed = (value: number) => ({ value, basis: 'observed' });
+
+describe('get_job_progress', () => {
+  it('Scenario: Progress while CVs are read and assessed', async () => {
+    // 3 assessed (parsed), 6 pending and 1 waiting being read, 1 unreadable, and 1 whose mapping failed.
+    seedApplicants(12, (i) => (i < 4 ? 'parsed' : i < 10 ? 'pending' : i === 10 ? 'waiting' : 'unreadable'), 3);
+    assessedCount(3);
+    h.evidence.countPendingReads.mockResolvedValue(3);
+    const result = await getJobProgress.call(caller, { jobId: PLATFORM });
+    const link = `${ORIGIN}/app/jobs/${PLATFORM}`;
+    expect(result.structuredContent).toMatchObject({
+      received: observed(12),
+      beingRead: observed(7),
+      waiting: observed(1),
+      assessed: observed(3),
+      unreadable: observed(1),
+      failed: observed(1),
+      stillAssessing: observed(7),
+      evidenceStillCollecting: observed(3),
+      link,
+    });
+    expect(text(result)).toBe(
+      [
+        "12 CVs received: 3 assessed, 7 still being assessed, 1 waiting for tomorrow's AI allowance, 1 could not be read automatically, 1 failed.",
+        'Evidence collection is still running for 3 sources.',
+        `2 CVs need a person: open the job in Credalent to read or retry them: ${link}`,
+      ].join('\n'),
+    );
+    // Counted over the job's own applicants, authorised on the stored job.
+    expect(h.evidence.countPendingReads).toHaveBeenCalledWith(expect.anything(), PLATFORM, expect.any(Array));
+    expect(h.authorize).toHaveBeenCalledWith(expect.anything(), 'evidence.matrix', {
+      jobId: PLATFORM,
+      clientId: null,
+    });
+  });
+
+  it('Scenario: Counts only, never who', async () => {
+    seedApplicants(12, (i) => (i < 9 ? 'parsed' : 'pending'));
+    const result = await getJobProgress.call(caller, { jobId: PLATFORM });
+    expect(JSON.stringify(result)).not.toMatch(/Synthetic Applicant|@example\.com|0190d4a2-0000-7000-8000-0000000000/);
+    // SAFETY: mutation check: added `candidateIds: z.array(z.uuid())` to getJobProgressOutput -> this test failed
+    expect(keysOf(getJobProgressOutput).filter((k) => /name|id$|ids|email|file|cv|candidate|person/i.test(k))).toEqual(
+      [],
+    );
+    // Not about a candidate: no connector.tool_called entry (ADR-021 point 4).
+    expect(h.record).not.toHaveBeenCalled();
+  });
+
+  it('Scenario: Everything finished', async () => {
+    seedApplicants(12);
+    const result = await getJobProgress.call(caller, { jobId: PLATFORM });
+    expect(result.structuredContent).toMatchObject({ received: observed(12), assessed: observed(12) });
+    expect(text(result)).toBe('All 12 CVs are assessed. Ask me for the ranking.');
+  });
+
+  it('Scenario: A job with no CVs yet', async () => {
+    seedApplicants(0);
+    const result = await getJobProgress.call(caller, { jobId: PLATFORM });
+    expect(result.structuredContent).toMatchObject({ received: observed(0), assessed: observed(0) });
+    expect(text(result)).toBe('No CVs yet. Ask me for an upload link to add some.');
+  });
+
+  // SAFETY: mutation check: get_job_progress declared with 'job.view' -> the hiring owner and interviewer rows failed
+  it.each([
+    ['Ayesha Perera (admin)', 'admin', true],
+    ['Hana Owner (hiring owner, no jobs granted)', 'hiring_owner', false],
+    ['Rami Panel (interviewer)', 'interviewer', false],
+  ] as const)('Scenario Outline: Who may see progress: %s', async (_member, role, sees) => {
+    ctx.role = role;
+    seedApplicants(12);
+    const result = await getJobProgress.call(caller, { jobId: PLATFORM });
+    if (sees) expect(result.isError).toBeUndefined();
+    else {
+      expect(result).toEqual(REFUSED);
+      expect(h.evidence.listCvStatuses).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('get_ranking: still being assessed (AIV-P1-246)', () => {
+  it('Scenario: The ranking says how many are still being assessed', async () => {
+    seedRanking(9);
+    const ranked = (await h.intake.listApplicationsForJob()) as object[];
+    h.intake.listApplicationsForJob.mockResolvedValue([
+      ...ranked,
+      ...[10, 11, 12].map((n) => ({
+        applicationId: `app-${n}`,
+        personId: person(n),
+        displayName: `Synthetic Applicant ${n}`,
+      })),
+    ]);
+    assessedCount(9);
+    h.evidence.listCvStatuses.mockImplementation(async (_ctx: unknown, _jobId: string, ids: string[]) =>
+      ids.map((candidateId, i) => ({
+        candidateId,
+        cv: { sourceId: `s${i}`, fileId: `f${i}`, status: i < 9 ? 'parsed' : 'pending' },
+        mappingFailed: null,
+      })),
+    );
+    const result = await getRanking.call(caller, { jobId: SENIOR_AI });
+    expect(text(result).split('\n')[0]).toBe('3 of 12 still being assessed; the ranking will change as they finish.');
+    expect(result.structuredContent).toMatchObject({
+      progress: { stillAssessing: 3, received: 12, basis: 'observed' },
+    });
+  });
+
+  it('Scenario: Everything finished: no "still being assessed" line', async () => {
+    const result = await getRanking.call(caller, { jobId: SENIOR_AI });
+    expect(text(result)).not.toContain('still being assessed');
+    expect(result.structuredContent).not.toHaveProperty('progress');
+  });
+
+  it('no line while the scoring guide waits for approval: nothing is ranked yet', async () => {
+    h.assessment.listRanking.mockResolvedValue({ status: 'awaiting_rubric' });
+    assessedCount(0);
+    const result = await getRanking.call(caller, { jobId: SENIOR_AI });
+    expect(text(result)).toBe("Nothing is ranked until the job's scoring guide is approved in Credalent.");
   });
 });

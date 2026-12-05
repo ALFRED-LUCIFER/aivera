@@ -76,6 +76,10 @@ export const getRankingOutput = z.object({
     }),
   ),
   nextCursor: z.string().optional(),
+  // While candidates are still being assessed (AIV-P1-246): counts only, observed.
+  progress: z
+    .object({ stillAssessing: z.number().int().positive(), received: z.number().int().positive(), basis })
+    .optional(),
   summary,
 });
 
@@ -94,14 +98,23 @@ export function getRankingResult(
   origin: string,
   jobId: string,
   page: { rows: readonly RankedRow[]; total: number; start: number; awaitingRubric: boolean },
+  progress: { stillAssessing: number; received: number } | null = null,
 ): z.input<typeof getRankingOutput> {
+  // Above the list, as the widget shows it: the ranking will still change (AIV-P1-246).
+  const changing = progress && {
+    progress: { ...progress, basis: 'observed' as const },
+    line: t('mcp.ranking.stillAssessing', { count: progress.stillAssessing, total: progress.received }),
+  };
   if (page.total === 0)
     return {
       jobId,
       basis: 'not_yet_available',
       total: 0,
       candidates: [],
-      summary: t(page.awaitingRubric ? 'mcp.ranking.awaitingRubric' : 'mcp.ranking.none'),
+      ...(changing && { progress: changing.progress }),
+      summary: [changing?.line, t(page.awaitingRubric ? 'mcp.ranking.awaitingRubric' : 'mcp.ranking.none')]
+        .filter(Boolean)
+        .join('\n'),
     };
   const candidates = page.rows.map(({ personId, name, score, cited }) => {
     const reason = score.reason && {
@@ -140,7 +153,9 @@ export function getRankingResult(
     total: page.total,
     candidates,
     ...(more && { nextCursor: String(next) }),
+    ...(changing && { progress: changing.progress }),
     summary: [
+      changing?.line,
       ...lines,
       candidates.length > 0 ? t('mcp.ranking.shown', { from: page.start + 1, to: next, total: page.total }) : null,
       more ? t('mcp.ranking.more', { cursor: String(next) }) : null,

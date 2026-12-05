@@ -84,6 +84,8 @@ export type CvParseStore = {
   ): Promise<
     { candidateId: string; sourceId: string; fileId: string | null; status: CvParseStatus; requestedAt: Date }[]
   >;
+  /** How many of the candidates' repository, document and link reads are still pending (AIV-P1-246). */
+  pendingReads(workspaceId: string, candidateIds: string[]): Promise<number>;
   insertItems(items: EvidenceItem[], notes: SourceNote[]): Promise<void>;
   notes(workspaceId: string, sourceId: string): Promise<SourceNote[]>;
 };
@@ -161,6 +163,12 @@ export function cvParseUseCases(
     Pick<Ports, 'audit' | 'candidateJob' | 'publishMappingRequested'> & { mappingStoreFor(tx: Tx): MappingStore },
 ) {
   const { cvStoreFor, authorize, audit, candidateJob, mappingStoreFor, publishMappingRequested, newId, now } = ports;
+  /** Every role with a grant on the job; a job-scoped member is checked on each candidate's own job. */
+  const authorizeCandidates = async (ctx: WorkspaceContext, jobId: string, candidateIds: string[]) => {
+    if (!JOB_SCOPED_ROLES.includes(ctx.role)) return authorize(ctx, 'candidate.view');
+    for (const id of candidateIds)
+      await authorize(ctx, 'candidate.view', (await candidateJob(ctx, id, jobId)) ?? undefined);
+  };
   return {
     /** Stores a pending `cv` source for the file and asks the worker to parse it (`evidence.cv.parse`). */
     // shortcut: a member's call is not checked to pass the candidate's own file (files carry no owner link); the
@@ -244,10 +252,7 @@ export function cvParseUseCases(
 
     /** Each of the job's candidates' CV status (AIV-P1-165); a job-scoped member is checked on each candidate's job. */
     async listCvStatuses(ctx: WorkspaceContext, jobId: string, candidateIds: string[]): Promise<CvStatusView[]> {
-      if (JOB_SCOPED_ROLES.includes(ctx.role))
-        for (const id of candidateIds)
-          await authorize(ctx, 'candidate.view', (await candidateJob(ctx, id, jobId)) ?? undefined);
-      else await authorize(ctx, 'candidate.view');
+      await authorizeCandidates(ctx, jobId, candidateIds);
       const failed = new Map(
         (await mappingStoreFor(ctx.tx).failed(ctx.workspaceId, jobId, candidateIds)).map((f) => [
           f.candidateId,
@@ -269,6 +274,12 @@ export function cvParseUseCases(
         cv: cvs.get(candidateId) ?? null,
         mappingFailed: failed.get(candidateId) ?? null,
       }));
+    },
+
+    /** How many of the job's candidates' evidence reads are still pending (AIV-P1-246), with `listCvStatuses`' access. */
+    async countPendingReads(ctx: WorkspaceContext, jobId: string, candidateIds: string[]): Promise<number> {
+      await authorizeCandidates(ctx, jobId, candidateIds);
+      return cvStoreFor(ctx.tx).pendingReads(ctx.workspaceId, candidateIds);
     },
 
     async getCvParse(ctx: WorkspaceContext, sourceId: string): Promise<CvParseView | null> {

@@ -1,7 +1,7 @@
 import type { Tx } from '@credalent/db/client';
-import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import type { CvParseStore } from '../application/cvParse.ts';
-import { cvParse, item, source, sourceNote } from './schema.ts';
+import { cvParse, documentRead, item, linkRead, repositoryRead, source, sourceNote } from './schema.ts';
 
 /** CV parses over a workspace-scoped transaction: the workspace filter here, row-level security below it. */
 export function cvParseStore(tx: Tx): CvParseStore {
@@ -105,6 +105,22 @@ export function cvParseStore(tx: Tx): CvParseStore {
         // Source ids are UUIDv7, so the greatest is the newest CV.
         .orderBy(cvParse.candidateId, desc(cvParse.sourceId));
       return rows;
+    },
+    async pendingReads(workspaceId, candidateIds) {
+      if (!candidateIds.length) return 0;
+      const pending = (table: typeof repositoryRead | typeof documentRead | typeof linkRead) =>
+        tx
+          .select({ n: count() })
+          .from(table)
+          .where(
+            and(
+              eq(table.workspaceId, workspaceId),
+              inArray(table.candidateId, candidateIds),
+              eq(table.status, 'pending'),
+            ),
+          );
+      const counts = await Promise.all([pending(repositoryRead), pending(documentRead), pending(linkRead)]);
+      return counts.reduce((sum, [row]) => sum + (row?.n ?? 0), 0);
     },
     async insertItems(items, notes) {
       if (items.length) await tx.insert(item).values(items);

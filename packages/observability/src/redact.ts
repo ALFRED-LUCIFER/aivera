@@ -161,6 +161,8 @@ export const LISTED = {
     'get_cv_upload_link',
     'get_ranking',
     'get_candidate_evidence',
+    'get_job_progress',
+    'add_cvs_from_chat',
   ],
   'credalent.mcp.client': ['ChatGPT', 'Claude', 'other'],
   // connector_off: a workspace admin has not turned ChatGPT and Claude on there (AIV-P1-227). The first run's stops

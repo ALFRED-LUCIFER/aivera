@@ -35,6 +35,8 @@ type ToolConfig = {
   inputSchema: z.ZodObject;
   outputSchema: z.ZodObject;
   annotations: ToolAnnotations;
+  /** Host-specific descriptor fields, such as ChatGPT's `openai/fileParams` (AIV-P1-232). */
+  _meta?: Record<string, unknown>;
 };
 
 // A class with a private member, so the endpoint takes only tools built by `mcpTool` or `mcpSessionTool`, never a
@@ -114,7 +116,7 @@ class Unconfirmed extends Error {}
 
 /** Input a tool refuses, for a fixed sentence that says what to change (AIV-P1-230): never the value itself. */
 export class McpRefusal extends Error {
-  readonly key: 'mcp.jobDraft.jobType' | 'mcp.jobDraft.client';
+  readonly key: 'mcp.jobDraft.jobType' | 'mcp.jobDraft.client' | 'mcp.chatCvs.none' | 'mcp.chatCvs.noStorage';
   constructor(key: McpRefusal['key']) {
     super(key);
     this.key = key;
@@ -203,12 +205,13 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
     input: I;
     output: O;
     annotations: ToolAnnotations;
+    meta?: Record<string, unknown>;
     resource?: (ctx: WorkspaceContext, input: z.output<I>) => Promise<JobResource>;
     /** What a result with candidate data is about: opaque ids and counts only, never a name or a score (AGENTS.md 1.2). */
     audit?: (input: z.output<I>, result: z.output<O>) => { subject: Subject; after?: Values };
   },
 ): Tool {
-  const { name, input, output, annotations, resource, audit } = options;
+  const { name, input, output, annotations, meta, resource, audit } = options;
   const call = toolCall(name, input, async ({ userId, workspaceChosen, client }, parsed) => {
     // The workspace is the user's active one, never one from the input (input schemas are strict, AIV-P1-245).
     const workspaceId = await getWorkspaces().activeWorkspace(userId);
@@ -238,7 +241,7 @@ export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
       return result;
     });
   });
-  return new Tool(name, { inputSchema: input, outputSchema: output, annotations }, call);
+  return new Tool(name, { inputSchema: input, outputSchema: output, annotations, ...(meta && { _meta: meta }) }, call);
 }
 
 /**
@@ -255,29 +258,42 @@ export function mcpWriteTool<I extends z.ZodObject, O extends z.ZodObject>(
     preview: (ctx: WorkspaceContext, input: z.output<I>) => Promise<z.input<O> & { summary: string }>;
     apply: (ctx: WorkspaceContext, input: z.output<I>, client: McpClient) => Promise<z.input<O>>;
   },
-  options: { name: ToolName; input: I; output: O; annotations: ToolAnnotations },
+  options: {
+    name: ToolName;
+    input: I;
+    output: O;
+    annotations: ToolAnnotations;
+    meta?: Record<string, unknown>;
+    /** What the confirmation is bound to, when not the whole input: the parts a host keeps the same between calls. */
+    confirms?: (input: z.output<I>) => unknown;
+    /** As `mcpTool`'s: the stored record's job, for a job-scoped write (AIV-P1-232). */
+    resource?: (ctx: WorkspaceContext, input: z.output<I>) => Promise<JobResource>;
+  },
 ): Tool {
+  const { confirms = (parsed: z.output<I>) => parsed, resource, ...rest } = options;
   const input = options.input.extend({ confirmationId: zod.uuid().optional() });
   return mcpTool(
     action,
     async (ctx, args, client) => {
       // The generic `extend` loses the field's type; the schema above makes it an optional uuid.
-      const { confirmationId, ...rest } = args as { confirmationId?: string };
-      const parsed = rest as z.output<I>;
+      const { confirmationId, ...fields } = args as { confirmationId?: string };
+      const parsed = fields as z.output<I>;
       if (!confirmationId) {
         const shown = await steps.preview(ctx, parsed);
         const t = await getTranslations(defaultLocale, defaultTimeZone);
         return {
           ...shown,
           summary: `${shown.summary}\n${t('mcp.confirm.nothingChanges')}`,
-          confirmationId: await getWorkspaces().prepareConfirmation(ctx, options.name, parsed),
+          confirmationId: await getWorkspaces().prepareConfirmation(ctx, options.name, confirms(parsed)),
         };
       }
       // SAFETY: see "A confirmation that does not match changes nothing" in features/mcp/services/createJobDraft.test.ts.
-      if (!(await getWorkspaces().useConfirmation(ctx, confirmationId, options.name, parsed))) throw new Unconfirmed();
+      if (!(await getWorkspaces().useConfirmation(ctx, confirmationId, options.name, confirms(parsed))))
+        throw new Unconfirmed();
       return steps.apply(ctx, parsed, client);
     },
-    { ...options, input },
+    // The stored job is read from the tool's own fields; `confirmationId` plays no part in it.
+    { ...rest, input, ...(resource && { resource: (ctx, args) => resource(ctx, args as z.output<I>) }) },
   );
 }
 
