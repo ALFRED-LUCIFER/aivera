@@ -520,7 +520,8 @@
     "allow": "Allow",
     "cancel": "Cancel",
     "signedInAs": "Signed in as {email}",
-    "useAnother": "Use another account"
+    "useAnother": "Use another account",
+    "localClient": "Claude Code or another app on this computer"
   },
   "mcp": {
     "rateLimited": "Too many requests. Try again in a minute.",
@@ -4252,5 +4253,20 @@
     "loading": "Opening the upload link",
     "loadFailed": "This upload link could not be opened. Try again.",
     "retry": "Try again"
+  },
+  "mcpWidgets": {
+    "ranking": {
+      "label": "Ranked candidates",
+      "shown": "{shown} of {total} assessed",
+      "showMore": "Show more",
+      "loadingMore": "Loading more candidates…",
+      "moreFailed": "We could not load more candidates. Try again.",
+      "open": "Open in Credalent",
+      "openFor": "Open in Credalent: {name}",
+      "cited": "Cited:",
+      "missing": "Missing evidence: {competencies}",
+      "empty": "No one is assessed yet.",
+      "orders": "Ranking orders your attention. Nobody is rejected automatically."
+    }
   }
 }

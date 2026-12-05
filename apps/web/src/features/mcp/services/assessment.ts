@@ -1,6 +1,7 @@
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
 import type { ApplicationListItem } from '@credalent/intake';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
+import { RANKING_URI } from '@/features/mcp-widgets/domain/ranking';
 import { toCandidateRows } from '@/features/ranking/domain/ranking';
 import { getAssessment } from '@/server/assessment';
 import { getEvidence } from '@/server/evidence';
@@ -96,6 +97,8 @@ export const getRanking = mcpTool(
     input: getRankingInput,
     output: getRankingOutput,
     annotations: { readOnlyHint: true, openWorldHint: false },
+    // The ranking widget renders the result in ChatGPT and Claude (AIV-P1-238): the MCP Apps link, which both read.
+    meta: { ui: { resourceUri: RANKING_URI } },
     resource: (ctx, { jobId }) => storedJob(ctx, jobId),
     audit: ({ jobId }, { candidates }) => ({
       subject: { type: 'job', id: jobId },

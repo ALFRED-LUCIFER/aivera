@@ -4,7 +4,8 @@ pre-commit:
   commands:
     lint:
       glob: '*.{js,mjs,ts,tsx}'
-      exclude: ['**/fixtures/**', '**/migrations/**']
+      # The widget bundle is build output oxlint ignores (apps/web/.oxlintrc.json): passed alone, oxlint finds no file.
+      exclude: ['**/fixtures/**', '**/migrations/**', 'apps/web/src/features/mcp-widgets/generated/**']
       run: pnpm exec oxlint --deny-warnings {staged_files}
     format:
       glob: '*.{js,mjs,ts,tsx,json,md,yml,yaml,css}'

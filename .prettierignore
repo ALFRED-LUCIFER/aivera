@@ -9,3 +9,5 @@ packages/tokens/tokens.css
 docs/01-design/artboards/**
 # Generated from the zod schemas (pnpm --filter @credalent/ai contract); never hand-edited
 apps/backend/ai-service/contract/**/*.schema.json
+# Built by apps/web/src/features/mcp-widgets/build.ts (pnpm --filter web widgets); CI checks it is current
+apps/web/src/features/mcp-widgets/generated/**

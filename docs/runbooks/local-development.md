@@ -75,6 +75,10 @@ When `@playwright/test` is upgraded, change the image tag in `.github/workflows/
 - **Platform-only and flaky specs.** `import.spec.ts` "ArrowDown" fails on macOS by design (Linux Chromium only). `clients.spec.ts` "add clients… archive one" has flaked once in CI (the archive dialog not found, then its retry fails on leftover state); rerun the failed shard before treating it as a fault.
 - **Running every suite at once** times out `tests/architecture`'s whole-repo scans and Testcontainers start-up. Rerun the suite alone before calling it a failure.
 
+## MCP Apps widgets (ChatGPT and Claude)
+
+The widgets the MCP server serves as `ui://` resources (AIV-P1-238) are built by `apps/web/src/features/mcp-widgets/build.ts` into one self-contained document each, committed under `generated/`. Rebuild with `pnpm --filter web widgets` and commit the result after changing a widget, `@credalent/ui`, the tokens or a message a widget shows, and after a dependency bump of React, zod, esbuild or Tailwind (Dependabot PRs included): CI runs `pnpm --filter web widgets --check` and fails until the committed bundle matches. Try a widget in the host harness at `/dev/mcp-widgets?widget=ranking&theme=dark` (`pnpm dev`; `tests/e2e/src/mcp-ranking-widget.spec.ts` drives it).
+
 ## Adding a module's schema change
 
 1. Edit `modules/<m>/src/infrastructure/schema.ts` (a workspace-owned table gets `workspace_id`, `tenantPolicy(name, t.workspaceId)` from `@credalent/db/tenant-policy` (the `nullif(current_setting('app.workspace_id', true), '')::uuid` policy) and `.enableRLS()`; ADR-005).

@@ -41,6 +41,8 @@ jobs:
       - run: pnpm typecheck
       # AIV-P2-061: a schema change without its generated migration leaves new or changed files here, and fails.
       - run: pnpm db:generate && git status --porcelain && test -z "$(git status --porcelain)"
+      # AIV-P1-238: the committed MCP Apps widget bundle matches a fresh build of its source, UI package and messages.
+      - run: pnpm --filter web widgets --check
       # Unit and architecture tests, one package at a time (root package.json): each Vitest run already starts a worker
       # for every core but one, and running them beside each other and the integration suite timed tests out at 5 s (AIV-P0-936).
       - run: pnpm test --filter='!@credalent/tests-integration'
