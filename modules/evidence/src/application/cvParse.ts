@@ -247,7 +247,7 @@ export function cvParseUseCases(
         subject: { type: 'candidate', id: candidateId },
         before: { mappingFailed: failed },
         // The reason tells a re-assess apart from a "Try again" (AIV-P1-260): one that changes nothing stores no new run.
-        after: { status: 'pending', jobId, reason: 'reassess' },
+        after: { status: 'pending', jobId, reason: 're-assess' },
       });
     },
 

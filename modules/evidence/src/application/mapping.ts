@@ -503,7 +503,7 @@ export async function mapEvidence(
         contradictions: pairs.filter((p) => p.outcome === 'contradiction').length,
         discarded: counts,
         uncitedChanges: ranked.uncited,
-        uncitedLinks: 0,
+        uncitedLinks: answer.uncited,
         tooLong: tooLong.length,
         reused: unchanged.size,
         compared: comparedCounts,

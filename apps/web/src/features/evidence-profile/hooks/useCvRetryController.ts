@@ -12,7 +12,9 @@ import {
 import { retryCv } from '../services/retryCv.ts';
 
 // shortcut: a re-assess with no new evidence stores no new score (AIV-P1-260), so the row says "Assessing again" for
-// REASSESS_WAIT_MS, and a reload forgets it; store a request marker on the server if recruiters find either misleading.
+// REASSESS_WAIT_MS, and a re-score that lands later (a first full re-map after deploy, a busy queue) shows only on
+// reload, as a reload forgets the line; store a request marker on the server (or a "served at" on the newest mapping
+// run) if recruiters find either misleading.
 /**
  * "Try again" on a CV that could not be read or assessed (AIV-P1-134, AIV-P1-165), for the ranking and the profile;
  * the page then refreshes and says "Reading the CV…" or "Assessing the evidence…". Also a scored row's "Re-assess"

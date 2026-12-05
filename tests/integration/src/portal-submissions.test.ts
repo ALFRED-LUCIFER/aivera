@@ -687,6 +687,6 @@ describe('Feature: A re-assess with no new evidence gives the same scores and th
       sql`select actor_id, after->>'reason' as reason from audit.entry
         where action = 'evidence.retried' and subject_id = ${kristine}`,
     );
-    expect(retried).toEqual(Array.from({ length: 7 }, () => ({ actor_id: ALEX, reason: 'reassess' })));
+    expect(retried).toEqual(Array.from({ length: 7 }, () => ({ actor_id: ALEX, reason: 're-assess' })));
   });
 });

@@ -56,7 +56,7 @@ export const LIVE_REFRESH_MS = 5000;
 export const LIVE_REFRESH_LIMIT_MS = 15 * 60_000;
 /**
  * How long a re-assessed row says it is assessed again (AIV-P1-260): a re-assess with no new evidence stores no new
- * score, so the row's score time never changes; a real re-score lands well within this.
+ * score, so the row's score time never changes. Not measured on dev yet.
  */
 export const REASSESS_WAIT_MS = 2 * 60_000;
 

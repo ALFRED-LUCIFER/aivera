@@ -5,6 +5,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useReducer } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { REASSESS_WAIT_MS } from '@/features/evidence-profile/domain/cvStatus.ts';
 import { RankingTable, type RankingTableView } from '@/features/ranking/components/RankingTable.tsx';
 import type { RowDuplicates } from '@/features/ranking/domain/duplicates.ts';
 import type { CandidateRow } from '@/features/ranking/domain/ranking.ts';
@@ -1310,6 +1311,27 @@ describe('Feature: CV reading status (AIV-P1-165 §7)', () => {
           />
         </IntlProvider>,
       );
+      expect(screen.queryByText(/^Assessing the evidence again/)).toBeNull();
+      fake.refresh.mockClear();
+      act(() => vi.advanceTimersByTime(20_000));
+      expect(fake.refresh).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // AIV-P1-260: a re-assess with no new evidence stores no new score, so the row's score time never changes.
+  // mutation check: waited LIVE_REFRESH_LIMIT_MS instead of REASSESS_WAIT_MS -> this test failed (the line stayed)
+  it('after "Re-assess" with nothing new, the line goes after REASSESS_WAIT_MS and the page stops refreshing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const row = { ...nine[0], reassess: { kind: 'reassess', candidateId: 'p1', jobId: JOB } } as CandidateRow;
+      fake.retry.mockResolvedValueOnce({ ok: true });
+      showRanking([row]);
+      await user.click(screen.getByRole('button', { name: "Re-assess Sara Al Qahtani's evidence" }));
+      expect(await screen.findByText(/^Assessing the evidence again/)).toBeTruthy();
+      act(() => vi.advanceTimersByTime(REASSESS_WAIT_MS));
       expect(screen.queryByText(/^Assessing the evidence again/)).toBeNull();
       fake.refresh.mockClear();
       act(() => vi.advanceTimersByTime(20_000));
