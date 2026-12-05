@@ -332,7 +332,9 @@ export const clientResponse = decisions
         foreignColumns: [packShare.workspaceId, packShare.id],
       }),
       // Must list exactly CLIENT_CHOICES (domain/share.ts).
-      check('client_response_choice_check', sql`${t.choice} in ('interview', 'hold', 'pass')`),
+      check('client_response_choice_check', sql`${t.choice} in ('interview', 'hold', 'pass', 'question')`),
+      // A question carries its text (AIV-P1-269).
+      check('client_response_question_check', sql`${t.choice} <> 'question' or ${t.feedback} is not null`),
       // FEEDBACK_MAX (domain/share.ts).
       check(
         'client_response_feedback_check',

@@ -298,16 +298,19 @@ export type RespondOutcome =
 
 const responsesInput = z
   .array(
-    z.strictObject({
-      candidateId: z.uuid(),
-      choice: z.enum(CLIENT_CHOICES),
-      feedback: z
-        .string()
-        .trim()
-        .max(FEEDBACK_MAX)
-        .nullish()
-        .transform((f) => f || null),
-    }),
+    z
+      .strictObject({
+        candidateId: z.uuid(),
+        choice: z.enum(CLIENT_CHOICES),
+        feedback: z
+          .string()
+          .trim()
+          .max(FEEDBACK_MAX)
+          .nullish()
+          .transform((f) => f || null),
+      })
+      // SAFETY: a Question is sent with what the client asks (AIV-P1-269).
+      .refine((r) => r.choice !== 'question' || r.feedback !== null, { path: ['feedback'] }),
   )
   .max(50);
 

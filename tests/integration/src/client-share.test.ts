@@ -515,6 +515,53 @@ describe('Client decisions return to the recruiter', () => {
   });
 });
 
+// AIV-P1-269: Simple mode's page answers Interview, Not now (`hold`) or Question, a question with its text.
+describe('The client answers in Simple mode', () => {
+  const DANIEL = '0190d4a2-0000-7000-8000-0000000a7400';
+  const HESSA = '0190d4a2-0000-7000-8000-0000000a7500';
+  const three = () => ({
+    ...view(),
+    members: [{ candidateId: sara }, { candidateId: DANIEL }, { candidateId: HESSA }],
+  });
+  const answers = (question: string | null = 'Has she led a payments test plan?') => [
+    { candidateId: sara, choice: 'interview' },
+    { candidateId: DANIEL, choice: 'hold' },
+    { candidateId: HESSA, choice: 'question', feedback: question },
+  ];
+
+  // SAFETY: mutation check: set intake.application stage to round2_shortlist in markResponded -> this test failed (the stage moved)
+  it('Scenario: Answers are recorded once with the question text, and change no stage and contact no one', async () => {
+    const { token } = await share(ZAID, { view: three() });
+    const before = await sideEffects();
+    expect(await shares.respond(token, answers())).toMatchObject({ status: 'sent' });
+    const opened = await shares.openShare(token);
+    expect(opened.status === 'open' && opened.responses.find((r) => r.candidateId === HESSA)).toEqual({
+      candidateId: HESSA,
+      choice: 'question',
+      feedback: 'Has she led a payments test plan?',
+    });
+    expect(await sideEffects()).toEqual(before);
+    expect(await stageOfSara()).toBe(saraStage);
+    expect(await shares.respond(token, answers())).toEqual({ status: 'already_sent' });
+  });
+
+  // SAFETY: mutation check: removed the question refine from responsesInput -> this test failed (the empty question was stored)
+  it('Scenario Outline: a Question with no text is refused and nothing is stored', async () => {
+    const { token } = await share(ZAID, { view: three() });
+    expect(await shares.respond(token, answers(null))).toEqual({ status: 'invalid' });
+    expect(await shares.respond(token, answers('   '))).toEqual({ status: 'invalid' });
+    expect(await shares.openShare(token)).toMatchObject({ respondedAt: null, responses: [] });
+  });
+
+  it('the database refuses a question with no text, whatever the module checked', async () => {
+    const { shareId } = await share(ZAID, { view: three() });
+    await expect(
+      raw(sql`insert into decisions.client_response (workspace_id, share_id, candidate_id, choice)
+        values (${w1}, ${shareId}, ${HESSA}, 'question')`),
+    ).rejects.toThrow(/client_response_question_check|23514/);
+  });
+});
+
 describe('Workspace isolation', () => {
   it("another workspace's admin cannot see, list or revoke W1's link", async () => {
     const { shareId, token } = await share();

@@ -9,8 +9,12 @@ export const RECIPIENTS_MAX = 10;
 export const hasDuplicateEmail = (emails: readonly string[]) =>
   new Set(emails.map((e) => e.trim().toLowerCase())).size !== emails.length;
 
-/** The client's choice per candidate (AIV-P2-014): what they said, never a hiring decision (AGENTS.md 1.5). */
-export const CLIENT_CHOICES = ['interview', 'hold', 'pass'] as const;
+/**
+ * The client's choice per candidate (AIV-P2-014): what they said, never a hiring decision (AGENTS.md 1.5). AIV-P1-269:
+ * Simple mode's page offers Interview, Not now (`hold`) and Question, whose text is the feedback and is required;
+ * `pass` is no longer offered there, and stored values still read.
+ */
+export const CLIENT_CHOICES = ['interview', 'hold', 'pass', 'question'] as const;
 export type ClientChoice = (typeof CLIENT_CHOICES)[number];
 export const FEEDBACK_MAX = 1000;
 
