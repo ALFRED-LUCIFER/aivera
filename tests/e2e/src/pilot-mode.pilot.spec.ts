@@ -101,7 +101,7 @@ test('Scenario: A recruiter signs in to My desk, and every sidebar page shows no
 }) => {
   await signIn(page, { email: 'ap@example.com' });
   await expect(page).toHaveURL(/\/app$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
   const paths = await hrefsIn(page, 'Primary');
   expect(paths).toContain('/app/jobs');
   for (const path of paths) await expectNoPriceOrCandidateLink(page, path);

@@ -214,6 +214,11 @@ for (const theme of themes) {
     await expect(
       page.locator('section:has(> #fit)').getByText('Jobs without an approved scoring guide are not assessed.'),
     ).toBeVisible();
+    // AIV-P1-264: the summary says the assessment is not ready, with no match and no suggestion.
+    const summary = page.getByRole('region', { name: 'At a glance' });
+    await expect(summary.getByText(/^The assessment is not ready yet\./)).toBeVisible();
+    await expect(summary.getByRole('img')).toHaveCount(0);
+    await expect(summary.getByText(/^(Interview|Verify first|Maybe|Needs more evidence)$/)).toHaveCount(0);
     // No score and no explanation are shown for a job that assesses nobody yet.
     await expect(page.getByText(/backed by evidence/)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Why they are ranked here' })).toHaveCount(0);
@@ -318,7 +323,7 @@ for (const theme of themes) {
     await signIn(page, { email: AP });
     await openSara(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await expect(page.getByRole('heading', { level: 2, name: 'Competency by competency' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'The proof behind it' })).toBeVisible();
     await expect(page.getByText('Highlighted text is the exact evidence the assessment rests on.')).toBeVisible();
     // Ordered by weight; the three at 15% keep the scoring guide's order.
     await expect(page.getByRole('article').getByRole('heading', { level: 3 })).toHaveText([
@@ -427,7 +432,10 @@ for (const theme of themes) {
         if (!mark) return -1;
         const highlighter = getComputedStyle(mark).backgroundColor;
         return [...document.querySelectorAll('body *')].filter(
-          (el) => el.tagName !== 'MARK' && getComputedStyle(el).backgroundColor === highlighter,
+          (el) =>
+            el.tagName !== 'MARK' &&
+            !el.closest('ol[aria-label*="by match"]') &&
+            getComputedStyle(el).backgroundColor === highlighter,
         ).length;
       }),
     ).toBe(0);
@@ -559,7 +567,8 @@ for (const theme of themes) {
     await expect(retrieval.getByText('Sent by the candidate')).toBeVisible();
 
     // Provenance, not cited evidence: never inside a mark, and nothing on the page but a mark (not the suffix, its
-    // link or its chip) is painted with the highlighter.
+    // link or its chip) is painted with the highlighter, save the top pick's dot in "Where … stands" (DESIGN.md,
+    // Simple mode exception, AIV-P1-264).
     await expect(page.locator('mark').filter({ hasText: 'from the GitHub profile' })).toHaveCount(0);
     expect(
       await page.evaluate(() => {
@@ -567,7 +576,10 @@ for (const theme of themes) {
         if (!mark) return -1;
         const highlighter = getComputedStyle(mark).backgroundColor;
         return [...document.querySelectorAll('body *')].filter(
-          (el) => el.tagName !== 'MARK' && getComputedStyle(el).backgroundColor === highlighter,
+          (el) =>
+            el.tagName !== 'MARK' &&
+            !el.closest('ol[aria-label*="by match"]') &&
+            getComputedStyle(el).backgroundColor === highlighter,
         ).length;
       }),
     ).toBe(0);
@@ -692,6 +704,107 @@ for (const theme of themes)
 
 // AIV-P1-118: a repository the candidate linked directly keeps the artboard's plain chip.
 // SAFETY: mutation check: EvidenceCards rendered the suffix for every link chip -> this test failed (Sara's chip said "from the GitHub profile in the CV")
+// AIV-P1-264, board S.4: "Candidate at a glance" on Sara, the seeded job's top pick (68, strictly ahead of Arjun's 64).
+// Seeded with no verified share (seed.ts), so her suggestion is "Verify first": the top pick's "Interview" line, the
+// board's 21 applicants and its "82% match" are proven on the board's own figures in Glance.test.tsx.
+const PRONOUNS = /\b(she|her|hers|he|him|his)\b/i;
+
+for (const theme of themes) {
+  test(`Scenarios: Sara at a glance: summary, why, where, ask, skills and proof, by keyboard, axe passes (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email: AP });
+    await openSara(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+
+    const summary = page.getByRole('region', { name: 'At a glance' });
+    // The ring is the backed score only, named with its claim range (AGENTS.md 1.6).
+    await expect(
+      summary.getByRole('img', { name: '68 of 100 backed by evidence · up to 84 if claims hold' }),
+    ).toContainText('68%');
+    await expect(summary).toContainText('#1 of 8');
+    await expect(summary.getByText('Verify first', { exact: true })).toBeVisible();
+    await expect(
+      summary.getByText('Ask Sara Al Qahtani for proof first. A strong match, little of it independently checked.'),
+    ).toBeVisible();
+    await expect(summary).toContainText('0% verified');
+    await expect(summary).toContainText('4/6 skills at need');
+
+    const why = page.getByRole('region', { name: 'Why' });
+    await expect(why.getByRole('listitem')).toHaveText([
+      'LLM systems in production, proven',
+      'Retrieval and evaluation, proven',
+      /below what the job needs$/,
+    ]);
+
+    // Where Sara stands: every assessed candidate by match, her dot in ink and named, never the highlighter.
+    const where = page.getByRole('region', { name: 'Where Sara Al Qahtani stands' });
+    const plot = where.getByRole('list', { name: /^8 candidates by match/ });
+    await expect(plot.getByRole('listitem')).toHaveCount(8);
+    const self = plot.locator('[data-self]');
+    await expect(self.getByText('Sara Al Qahtani, 68% match, top pick')).toBeVisible();
+    await expect(self.locator('.bg-hl')).toHaveCount(0);
+    expect(await css(self.locator('span[aria-hidden="true"]'), 'background-color')).toBe(
+      await css(page.locator('h1'), 'color'),
+    );
+
+    // Ask in the interview: the two weakest areas, heaviest first.
+    const ask = page.getByRole('region', { name: 'Ask in the interview' });
+    await expect(ask.getByRole('heading', { level: 3 })).toHaveCount(2);
+
+    // Skills: a claim is striped and named as from the CV.
+    await expect(
+      page.getByRole('img', {
+        name: 'Arabic and bilingual NLP: 0 proven, up to 4 from the CV, not yet checked, need 2',
+      }),
+    ).toBeVisible();
+
+    // The proof behind it: each competency's cited items with their provenance; nothing is called verified.
+    const proof = page.getByRole('region', { name: 'The proof behind it' });
+    await expect(proof.getByRole('article').first()).toBeVisible();
+    await expect(proof.getByText(/\bverified\b/i)).toHaveCount(0);
+
+    // No copy of Simple mode's sections names the candidate with a gendered pronoun (fairness X3).
+    for (const section of [summary, why, where, ask]) expect(await section.innerText()).not.toMatch(PRONOUNS);
+
+    // Full detail keeps the fit line with the stored upper bound, and the page's URL carries opaque ids only.
+    const detail = page.getByRole('region', { name: 'Full detail' });
+    await expect(detail.getByText(FIT, { exact: true })).toBeVisible();
+    expect(new URL(page.url()).pathname + new URL(page.url()).search).not.toMatch(/sara|qahtani/i);
+    await expectAccessible(page);
+
+    // Keyboard: from "Invite to interview", Tab reaches "Add to shortlist", each evidence card, then "Full detail", in
+    // reading order, each with a visible focus ring.
+    const invite = summary.getByRole('button', { name: 'Invite to interview' });
+    await expect(async () => {
+      await invite.focus();
+      await expect(invite).toBeFocused({ timeout: 500 });
+    }).toPass();
+    const cards = await proof.getByRole('button', { name: /^Show the evidence for / }).count();
+    const seen: string[] = [];
+    for (let i = 0; i < 80; i++) {
+      await page.keyboard.press('Tab');
+      const focused = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || el === document.body) return null;
+        const ring = getComputedStyle(el).outlineStyle !== 'none' || getComputedStyle(el).boxShadow !== 'none';
+        const inDetail = Boolean(el.closest('section[aria-labelledby="detail"]'));
+        return { name: el.getAttribute('aria-label') ?? el.textContent?.trim() ?? '', inDetail, ring };
+      });
+      if (!focused) break;
+      expect(focused.ring, focused.name).toBe(true);
+      seen.push(focused.inDetail ? 'detail' : focused.name);
+      if (focused.inDetail) break;
+    }
+    expect(seen[0]).toBe('Add to shortlist');
+    expect(seen.filter((name) => name.startsWith('Show the evidence for '))).toHaveLength(cards);
+    expect(seen.at(-1)).toBe('detail');
+  });
+}
+
 test('Scenario: A repository linked directly keeps the plain chip: Sara Al Qahtani', async ({ page }) => {
   await signIn(page, { email: AP });
   await openSara(page);

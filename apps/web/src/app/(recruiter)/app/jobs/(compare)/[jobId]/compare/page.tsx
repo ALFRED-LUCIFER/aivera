@@ -26,11 +26,15 @@ export default async function ComparePage({ params, searchParams }: PageProps<'/
       {compare.status === 'ready' && compare.rows.length > 0 && (
         // Keyed by the selection: another selection (only `?ids=` changes) starts with nothing written.
         <CompareTradeoffs
-          key={compare.columns.map((c) => c.candidateId).join()}
+          key={compare.candidates.map((c) => c.personId).join()}
           jobId={jobId}
           // The trade-offs are of the scored candidates; anyone not scored yet is named instead (AIV-P1-165 §10).
-          candidateIds={compare.columns.filter((c) => c.score).map((c) => c.candidateId)}
-          columns={compare.columns.map(({ candidateId, name, score }) => ({ candidateId, name, score }))}
+          candidateIds={compare.candidates.filter((c) => c.score).map((c) => c.personId)}
+          columns={compare.candidates.map(({ personId, name, score }) => ({
+            candidateId: personId,
+            name,
+            score: score && { backed: score.backedScore, upTo: score.upperBound },
+          }))}
         />
       )}
     </CompareClient>

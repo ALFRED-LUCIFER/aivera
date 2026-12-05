@@ -98,11 +98,9 @@ describe('the message catalogue', () => {
   });
 
   // SAFETY: mutation check: "Claim, not yet shown in work" written as "Not yet shown in work" -> this test failed
-  // SAFETY: mutation check: "counts 0" dropped from compare.claimStatus -> this test failed
   it('keeps rule 1.6 in plain words: a claim is still called a claim, and its zero travels with it', () => {
     expect(message('evidence.provenance.claim')).toMatch(/^Claim\b/);
     for (const key of [
-      'compare.claimStatus',
       'ranking.reason.claimLevel',
       'ranking.intro',
       'candidateProfile.claimLimit',
@@ -110,6 +108,19 @@ describe('the message catalogue', () => {
     ]) {
       expect(message(key), key).toMatch(/claim/i);
       expect(message(key), key).toMatch(/counts (0|zero)/i);
+    }
+  });
+
+  // SAFETY: mutation check: "not yet checked" dropped from evidenceProfile.simple.barClaimed -> this test failed
+  it('keeps rule 1.6 in Simple mode: a claim is always said to be from the CV and not yet checked', () => {
+    for (const key of [
+      'evidenceProfile.simple.strengthCv',
+      'evidenceProfile.simple.legend',
+      'evidenceProfile.simple.barClaimed',
+      'ranking.simple.strengthCv',
+      'ranking.simple.panel.legend',
+    ]) {
+      expect(message(key), key).toMatch(/from the CV, not yet checked/);
     }
   });
 

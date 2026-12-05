@@ -178,12 +178,13 @@ for (const theme of themes) {
   });
 }
 
-test('Scenario: No empty gap above the Fit card at 1440 px', async ({ page }) => {
+// Since AIV-P1-264 the summary (board S.4) is the first card under the links; the Fit card is under "Full detail".
+test('Scenario: No empty gap above the first card at 1440 px', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openProfile(page);
   const links = await page.getByRole('navigation', { name: 'On this page' }).boundingBox();
   const fit = await page
-    .locator('#fit')
+    .locator('#glance')
     .locator('xpath=ancestor::*[contains(@class, "rounded-card")][1]')
     .boundingBox();
   // The column's own gap (24 px) and nothing more.

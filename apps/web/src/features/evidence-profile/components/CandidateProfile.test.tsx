@@ -46,6 +46,7 @@ const ready = (
   status: 'ready',
   jobId: '0190d4a2-0000-7000-9000-000000001031',
   jobTitle: 'Senior AI Engineer',
+  client: null,
   name: 'Sara Al Qahtani',
   stage: 'new',
   canRename: false,
@@ -79,7 +80,8 @@ const show = (
 // AIV-P1-165 §8, §11, §12.
 const JOB_Q = '?job=0190d4a2-0000-7000-9000-000000001031';
 const actions = (over: Partial<ProfileActions> = {}): ProfileActions => ({
-  primary: { kind: 'choose', onOpen: vi.fn() },
+  invite: vi.fn(),
+  shortlist: null,
   interview: null,
   requestEvidence: null,
   previous: `/app/candidates/p-before${JOB_Q}`,
@@ -104,8 +106,8 @@ const rename = (over: Partial<NameView> = {}): NameView => ({
 const fitOf = () =>
   screen.getByRole('heading', { level: 2, name: 'Fit for Senior AI Engineer' }).parentElement as HTMLElement;
 
-// AIV-P1-256 (widened 4 Dec 2026): what the CV itself says, at the top of the Fit card, above the status line.
-describe('CandidateProfile: CV facts on the Fit card', () => {
+// AIV-P1-256 (widened 4 Dec 2026): what the CV itself says, in the summary since AIV-P1-264 (board S.4).
+describe('CandidateProfile: CV facts in the summary', () => {
   const facts = {
     current: [{ role: 'Test Automation Lead', dates: 'Mar 2019 – Present' }],
     span: { from: 2015, to: null },
@@ -118,19 +120,20 @@ describe('CandidateProfile: CV facts on the Fit card', () => {
     },
   };
   const glance = { key: 'onPaper', meets: 0, count: 8, status: 'informational' } as const;
-  it("Scenario: the career line is the CV's own words, marked a CV statement, above the status line", () => {
+  it("Scenario: the career line is the CV's own words, marked a CV statement, in the summary", () => {
     show(ready({ ...scored, glance }, null, { cvFacts: facts }));
-    const fit = fitOf();
-    const career = within(fit).getByText('Current position on the CV: Test Automation Lead · Mar 2019 – Present.');
-    within(fit).getByText('Positions listed run from 2015 to the present.');
-    within(fit).getByText('From the CV, not verified');
-    // The heading, the CV facts, then the status line.
-    expect(fit.children[1]?.contains(career)).toBe(true);
-    expect(fit.children[2]?.textContent).toBe('On paper only · nothing inspected yet');
+    const summary = screen.getByRole('region', { name: 'At a glance' });
+    const career = within(summary).getByText('Current position on the CV: Test Automation Lead · Mar 2019 – Present.');
+    within(summary).getByText('Positions listed run from 2015 to the present.');
+    within(summary).getByText('From the CV, not verified');
+    // The Fit card under "Full detail" no longer repeats them: its first line is the status.
+    expect(within(fitOf()).queryByText(/Current position on the CV/)).toBeNull();
+    expect(fitOf().children[1]?.textContent).toBe('On paper only · nothing inspected yet');
     // Neutral ink with an icon: no status colour, no highlighter, and never a verdict.
-    expect(fit.children[1]?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-    expect(fit.children[1]?.outerHTML).not.toMatch(/warn|err-|ok-|info-|bg-hl|<mark/);
-    expect(fit.children[1]?.textContent).not.toMatch(/overqualified|senior|junior|years of experience/i);
+    const facts$ = career.closest('div.flex.basis-full') as HTMLElement;
+    expect(facts$.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(facts$.outerHTML).not.toMatch(/warn|err-|ok-|info-|bg-hl|<mark/);
+    expect(facts$.textContent).not.toMatch(/overqualified|senior|junior|years of experience/i);
   });
 
   it('Scenario: "N CV statements are not scored for this job" opens the stored lines', async () => {
@@ -203,28 +206,21 @@ describe('CandidateProfile: the status line on the Fit card', () => {
   });
 });
 
-describe('Scenario: One primary action and next / previous (AIV-P1-165 §11)', () => {
-  it('the one primary button is "Choose for interview", and opens its preview', async () => {
-    const view = actions();
+describe('Scenario: One primary action and next / previous (AIV-P1-165 §11, AIV-P1-264)', () => {
+  it('the one primary button is "Invite to interview", beside "Add to shortlist"; each opens its preview', async () => {
+    const view = actions({ shortlist: vi.fn(), interview: { kind: 'start', pending: false, onStart: vi.fn() } });
     show(ready(scored), false, undefined, { actions: view });
-    const primary = screen.getByRole('button', { name: 'Choose for interview' });
-    expect(primary.className).toContain('bg-action');
-    expect(screen.queryByRole('button', { name: 'Add to decision pack' })).toBeNull();
-    await userEvent.click(primary);
-    expect(view.primary?.onOpen).toHaveBeenCalledOnce();
-  });
-
-  it('once chosen it is "Add to decision pack", still the only primary button', () => {
-    show(ready(scored), false, undefined, {
-      actions: actions({
-        primary: { kind: 'pack', onOpen: vi.fn() },
-        interview: { kind: 'start', pending: false, onStart: vi.fn() },
-      }),
-    });
-    expect(screen.getByRole('button', { name: 'Add to decision pack' }).className).toContain('bg-action');
-    expect(screen.queryByRole('button', { name: 'Choose for interview' })).toBeNull();
-    // "Start interview" is beside it, as a secondary button.
+    const invite = screen.getByRole('button', { name: 'Invite to interview' });
+    expect(invite.className).toContain('bg-action');
+    const shortlist = screen.getByRole('button', { name: 'Add to shortlist' });
+    // "Add to shortlist" and "Start interview" are secondary: one primary button per view (DESIGN.md).
+    expect(shortlist.className).not.toContain('bg-action');
     expect(screen.getByRole('button', { name: 'Start interview' }).className).not.toContain('bg-action');
+    expect(document.querySelectorAll('button.bg-action')).toHaveLength(1);
+    await userEvent.click(invite);
+    expect(view.invite).toHaveBeenCalledOnce();
+    await userEvent.click(shortlist);
+    expect(view.shortlist).toHaveBeenCalledOnce();
   });
 
   it('"Previous candidate" and "Next candidate" are links to the neighbours, by opaque ids', () => {
@@ -243,9 +239,9 @@ describe('Scenario: One primary action and next / previous (AIV-P1-165 §11)', (
     expect(screen.getByRole('link', { name: 'Next candidate' })).toBeTruthy();
   });
 
-  it('a member with no action to take sees no primary button', () => {
-    show(ready(scored), false, undefined, { actions: actions({ primary: null }) });
-    expect(screen.queryByRole('button', { name: /Choose for interview|Add to decision pack/ })).toBeNull();
+  it('a member with no action to take sees neither button', () => {
+    show(ready(scored), false, undefined, { actions: actions({ invite: null }) });
+    expect(screen.queryByRole('button', { name: /Invite to interview|Add to shortlist/ })).toBeNull();
   });
 });
 
@@ -348,18 +344,20 @@ describe('Scenario: Interview questions one click away (AIV-P1-165 §11)', () =>
     show(ready(scored, null, { competencies: [retrieval] }), false, undefined, {
       children: (
         <h2 id="questions" tabIndex={-1}>
-          Interview questions
+          Ask in the interview
         </h2>
       ),
     });
     const index = within(screen.getByRole('navigation', { name: 'On this page' }));
     expect(index.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Fit', '#fit'],
-      ['Competency by competency', '#evidence'],
-      ['Interview questions', '#questions'],
+      ['Ask in the interview', '#questions'],
+      ['The proof behind it', '#evidence'],
+      ['Full detail', '#detail'],
     ]);
-    await userEvent.click(index.getByRole('link', { name: 'Interview questions' }));
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Interview questions' }));
+    await userEvent.click(index.getByRole('link', { name: 'Ask in the interview' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Ask in the interview' }));
+    await userEvent.click(index.getByRole('link', { name: 'Full detail' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Full detail' }));
   });
 
   it('a candidate with no result on the approved rubric has no "Interview questions" link', () => {
@@ -368,7 +366,7 @@ describe('Scenario: Interview questions one click away (AIV-P1-165 §11)', () =>
       within(screen.getByRole('navigation', { name: 'On this page' }))
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Fit']);
+    ).toEqual(['Full detail']);
   });
 });
 
@@ -429,7 +427,13 @@ describe('CandidateProfile states', () => {
   it('a candidate not yet scored shows "Not yet scored" with its basis, and no explanation', () => {
     show(ready({ status: 'not_scored' }));
     expect(screen.getByText('Not yet scored')).toBeTruthy();
-    expect(screen.getByText('Not yet available')).toBeTruthy();
+    // Scenario Outline: not assessed yet: the summary says so, with no match and no suggestion (AIV-P1-264).
+    const summary = within(screen.getByRole('region', { name: 'At a glance' }));
+    summary.getByText(/^The assessment is not ready yet\./);
+    expect(summary.getByText('Not yet available')).toBeTruthy();
+    expect(summary.queryByRole('img')).toBeNull();
+    expect(summary.queryByText(/% |Interview|Verify first|Maybe|Needs more evidence/)).toBeNull();
+    expect(screen.queryByRole('heading', { name: /^Why$|^Where .* stands$|^Skills$/ })).toBeNull();
     expect(screen.queryByText('Why they are ranked here')).toBeNull();
   });
 
@@ -592,12 +596,12 @@ const showOpen = (view: CandidateProfileView) => {
 describe('CandidateProfile: competency by competency', () => {
   it('a profile with no cards and no notes has no evidence section', () => {
     showOpen(ready(scored));
-    expect(screen.queryByText('Competency by competency')).toBeNull();
+    expect(screen.queryByText('The proof behind it')).toBeNull();
   });
 
   it('Scenario: Retrieval and evaluation: strength, provenance, the highlighted words, the sources and the limit', () => {
     showOpen(ready(scored, null, { competencies: [retrieval] }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Competency by competency' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'The proof behind it' })).toBeTruthy();
     expect(screen.getByText('Highlighted text is the exact evidence the assessment rests on.')).toBeTruthy();
     const card = cardOf('Retrieval and evaluation');
     expect(card.getByRole('heading', { level: 3 }).textContent).toBe('Retrieval and evaluation · weight 20%');

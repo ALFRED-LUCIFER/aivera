@@ -536,24 +536,26 @@ for (const theme of themes) {
     await expect(fit.getByText('Observed', { exact: true })).toBeVisible();
     await expect(fit.locator('mark')).toHaveCount(0);
 
-    // Widened scope (owner, 4 Dec 2026). 1: the career line, in the CV's own words, marked a CV statement.
-    const career = fit.getByText(
+    // Widened scope (owner, 4 Dec 2026). 1: the career line, in the CV's own words, marked a CV statement; in the
+    // summary above the Fit card since Simple mode's candidate page (AIV-P1-264).
+    const glance = page.getByRole('region', { name: 'At a glance' });
+    const career = glance.getByText(
       'Current position on the CV: Test Automation Lead, Harbour Retail · Mar 2019 – Present.',
       { exact: true },
     );
     await expect(career).toBeVisible();
-    await expect(fit.getByText('Positions listed run from 2015 to the present.', { exact: true })).toBeVisible();
-    await expect(fit.getByText('From the CV, not verified', { exact: true })).toBeVisible();
+    await expect(glance.getByText('Positions listed run from 2015 to the present.', { exact: true })).toBeVisible();
+    await expect(glance.getByText('From the CV, not verified', { exact: true })).toBeVisible();
     expect((await career.boundingBox())?.y).toBeLessThan((await status2.boundingBox())?.y ?? 0);
     // Neutral ink: the facts carry no status colour.
     expect(await css(career, 'color')).toBe(await css(page.getByRole('heading', { level: 1 }), 'color'));
     // 2: the CV statements this job does not score, opened by keyboard; the skills-list entry is not one of them.
-    const outside = fit.getByText('3 CV statements are not scored for this job', { exact: true });
-    await expect(fit.getByText('Led a team of 12 test engineers across three countries.')).toBeHidden();
+    const outside = glance.getByText('3 CV statements are not scored for this job', { exact: true });
+    await expect(glance.getByText('Led a team of 12 test engineers across three countries.')).toBeHidden();
     await outside.focus();
     await page.keyboard.press('Enter');
     // Stored lines carry no order within one CV read, so each is looked for by its words.
-    const lines = fit.locator('details').getByRole('listitem');
+    const lines = glance.locator('details').getByRole('listitem');
     await expect(lines).toHaveCount(3);
     for (const line of [
       'Test Automation Lead, Harbour Retail · Mar 2019 – Present',
@@ -561,8 +563,8 @@ for (const theme of themes) {
       'Led a team of 12 test engineers across three countries.',
     ])
       await expect(lines.getByText(line, { exact: true })).toBeVisible();
-    await expect(fit.getByText('Playwright', { exact: true })).toHaveCount(0);
-    await expect(fit).not.toContainText(/overqualified|years of experience/i);
+    await expect(glance.getByText('Playwright', { exact: true })).toHaveCount(0);
+    await expect(glance).not.toContainText(/overqualified|years of experience/i);
     // 3: a GitHub profile whose read has not run is listed, as a claim, where an unreadable one is.
     const profile = page.getByRole('article', { name: 'GitHub profile listed, not read yet' });
     await expect(profile.getByText('Claim only', { exact: true })).toBeVisible();

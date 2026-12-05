@@ -189,7 +189,7 @@ function TopCard({
         )}
         {/* profileHref builds the path from opaque ids, which typed routes cannot check. */}
         <Link
-          href={`${profileHref(row.personId, jobId)}#needs` as Route}
+          href={`${profileHref(row.personId, jobId)}#skills` as Route}
           aria-label={t('ranking.simple.breakdownFor', { name })}
           className={buttonClassName('secondary')}
         >

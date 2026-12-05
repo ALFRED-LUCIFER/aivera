@@ -4,7 +4,8 @@ import type { RankingData } from '../domain/ranking.ts';
 import * as actions from '../services/chooseForInterview.ts';
 
 /**
- * "Choose for interview" on the ranking (AIV-P1-114): the preview of the people selected when it opened, the required
+ * "Choose for interview" on the ranking (AIV-P1-114): the preview of the people selected when it opened (or of
+ * `initial`, open from the start), the required
  * reason (prefilled `defaultReason`), and Confirm, the only thing that writes. A refused or failed save keeps the
  * preview and reason so the person can try again; a confirmed one clears the selection.
  */
@@ -13,9 +14,11 @@ export function useChooseController(
   defaultReason: string,
   clearSelection: () => void,
   services: Pick<typeof actions, 'chooseForInterview'> = actions,
+  /** Application ids to open the preview with, as My desk's "Invite all N" links them (AIV-P1-266); none: closed. */
+  initial: readonly string[] = [],
 ): ChooseView {
-  const [ids, setIds] = useState<readonly string[] | null>(null);
-  const [opened, setOpened] = useState(0);
+  const [ids, setIds] = useState<readonly string[] | null>(initial.length ? initial : null);
+  const [opened, setOpened] = useState(initial.length ? 1 : 0);
   const [reason, setReason] = useState(defaultReason);
   const [error, setError] = useState<ChooseView['error']>(null);
   const [done, setDone] = useState<number | null>(null);

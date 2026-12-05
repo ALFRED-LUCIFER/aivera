@@ -1,14 +1,41 @@
 'use client';
-// Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
-// plain words, "N of 100"), not the artboard's terms.
+// AIV-P1-265: the comparison in Simple mode, board S.5 (docs/01-design/artboards/SimpleCompare.dc.html): title, the
+// "Send these 3 to Falcon Pay" action, the computed recommendation lines, one row per skill with the strongest marked ★,
+// the overall row, then "How they differ" (the page's `children`, Tradeoffs.tsx, unchanged with its own deviations).
+// Deviations, each for an owner decision, a rule or a later ticket:
+// - the ★ follows the computed rule (strongestPerSkill: the one candidate strictly highest on the proven level; a tie
+//   marks nobody), not the board's illustrative stars, so the counts of skills won differ from the board's too;
+// - the highlighter marks the ★ alone, on an ink outline with the accessible name "Strongest" (DESIGN.md, Simple mode),
+//   not the whole cell's ground, and the subtitle says "★ marks", not "Yellow marks": never colour alone;
+// - each skill's bar is the shared NeedLevelBar: solid the proven level, striped what the CV claims beyond it, the tick
+//   the need, named in words; the figure beside it is the proven level. The board draws some bars striped at the level
+//   shown, which would show a claim as the level (AGENTS.md 1.6);
+// - "Send these 3 to Falcon Pay" ("Add these to a shortlist" when the job has no client, or for a member who may not
+//   see clients) opens today's add-to-pack preview (AIV-P1-165 §10) until the send-shortlist page lands (AIV-P1-268):
+//   nothing is sent from this page, and it is offered only to members the server lets add to a pack;
+// - "Change selection" stays beside it as the secondary action, which the board does not draw: it is the way back to
+//   the ranking with the same candidates ticked; "Open decision pack" is gone, as the sidebar reaches packs;
+// - the title stays "Compare candidates", not "Compare your top 3": the candidates are whoever was ticked, and the
+//   page's title names the page, never how many or who (the shared header and the browser tab read the same);
+// - 2 to 10 candidates, in rank order (owner decision 26 Nov 2026): the board draws 3; with more, the candidate columns
+//   scroll sideways and the skill column stays in view. A candidate not yet scored keeps their column, reading "Not yet
+//   scored", basis "Not yet available" (AGENTS.md 1.5, 1.7);
+// - the "pick if" line names the safest pick by their whole name ("Stronger than Priya Nair there"), as the trade-offs
+//   do; with no safest pick it reads "The strongest of those compared there.";
+// - the match ring is the shared MatchRing (104 px), not the board's 72 px, and its accessible name is the backed score
+//   with its claim range; the verified share's five squares are the shared LevelMeter, one square per 20%;
+// - a line under the table gives the figures' basis, "Observed" (AGENTS.md 1.7), which the board does not draw;
+// - no Credalent assistant panel or "Ask Credalent": AIV-P2-028 (#142); the sidebar, search and top bar are the shell's;
+// - printed (AIV-P1-165), the breadcrumb and actions are left out and a line under the subtitle reads "Prepared <date> ·
+//   Confidential": a hand-off the browser prints, nothing sent or generated.
 
 import { useTranslations } from '@credalent/i18n/react';
 import {
   Button,
   Card,
-  ProvenanceTag,
-  ScoreWithUncertainty,
-  StrengthMeter,
+  LevelMeter,
+  MatchRing,
+  NeedLevelBar,
   SuccessBanner,
   ValueBasis,
   buttonClassName,
@@ -18,50 +45,21 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { profileHref } from '@/features/evidence-profile/domain/profile.ts';
 import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
-import { AddToPack } from '@/features/ranking';
+import { AddToPack, SuggestionBadge } from '@/features/ranking';
 import { packHref, type PackView } from '@/features/ranking/domain/pack.ts';
+import { rowName, type CandidateRow } from '@/features/ranking/domain/ranking.ts';
+import { verifiedPercent } from '@/features/ranking/domain/simple.ts';
 import { PageHeader } from '@/features/shell';
 import {
   MAX_COMPARE,
   MIN_COMPARE,
-  claimOnlyCount,
-  strongestProvenance,
-  verdictOf,
-  type CompareCell,
-  type CompareColumn,
+  inSentence,
+  recommendations,
+  skillsWon,
   type CompareData,
+  type CompareRow,
+  type Recommendations,
 } from '../domain/compare.ts';
-
-// AIV-P1-047: the comparison page, from the Compare artboard (docs/01-design/artboards/Compare.dc.html): breadcrumb,
-// title and subtitle, "Change selection" and "Open decision pack", the grid of competencies by candidate, and "The
-// trade-offs" (the page's `children`, Tradeoffs.tsx, with its own deviations).
-// Deviations, each for an owner decision, a rule or a later ticket:
-// - 2 to 10 candidates, not 2 or 3 (owner decision 26 Nov 2026): the grid scrolls sideways past the page's width and
-//   the competency column stays in view, which the artboard's three columns never needed;
-// - no "Round 1 outcome" row: nothing reads a candidate's interview-based score changes yet (AIV-P1-046, #110), and no
-//   outcome is invented (AGENTS.md 1.7);
-// - a cell's one-line summary is the first cited item's own words, cut to three lines, not a written summary: every
-//   word shown is quoted evidence, and the profile has the rest;
-// - a competency resting only on claims shows the quoted line first, then one status line: the strength the profile
-//   shows for the same line (the evidence card's lead, e.g. "Supporting") and "Claim. Counts 0 against N." (AGENTS.md
-//   1.6). Under the column's score, once: the strongest provenance its backed cells rest on (the shared ProvenanceTag),
-//   and in neutral ink how many competencies rest on a claim only (AIV-P1-165 §10, AIV-P1-172), not a chip in every
-//   cell. The artboard draws such a cell as "Supporting · 1 against 2" with the chip;
-// - "Awaiting live defence" reads "To check in interview", as every provenance tag does (evidence.provenance);
-// - the subtitle counts in figures ("The same 6 competencies"), as every count in the product does, not "six";
-// - every candidate's name links to their profile, not only the first, and a nameless applicant reads "Unnamed applicant";
-// - a candidate not yet scored on the approved rubric keeps their column, reading "Not yet scored", basis "Not yet
-//   available" (AGENTS.md 1.5, 1.7): nobody ticked is dropped from the comparison;
-// - a line under the grid gives the figures' basis, "Observed" (AGENTS.md 1.7), which the artboard does not draw;
-// - "Open decision pack" opens the job's Decision page, where its packs are listed: a job may have several packs. It
-//   shows only when a pack with members exists; until then the primary action is "Add these to a decision pack", which
-//   opens the ranking's preview-confirm for the compared candidates (admins and recruiters; AIV-P1-165 §10). With a
-//   pack, "Add these…" stays as a secondary action;
-// - the subtitle is the 14/20 px body size, not 15/22 px, and the cards' padding is the shared Card's 16 px, not 24 px:
-//   the tokens and @credalent/ui have neither;
-// - no Credalent assistant panel or "Ask Credalent": AIV-P2-028 (#142); the sidebar, search and top bar are the shell's;
-// - printed (AIV-P1-165), the breadcrumb and actions are left out, the grid is not cut at the page's edge, and a line
-//   under the subtitle reads "Prepared <date> · Confidential": a hand-off the browser prints, nothing sent or generated.
 
 export type CompareView = { status: 'loading' } | { status: 'error'; onRetry: () => void } | CompareData;
 
@@ -71,7 +69,7 @@ export function Compare({
   children,
 }: {
   view: CompareView;
-  /** "Add these to a decision pack" and its preview-confirm, for a member the server lets add to a pack. */
+  /** "Send these…" and its preview-confirm, for a member the server lets add to a pack. */
   pack?: PackView | undefined;
   children?: ReactNode;
 }) {
@@ -129,15 +127,15 @@ export function Compare({
       <>
         <PageHeader breadcrumb={breadcrumb} title={title} />
         <div className="flex flex-col gap-6">
-          <p className="text-body text-text">
-            {view.status === 'tooFew'
-              ? t('compare.tooFew', { min: MIN_COMPARE, max: MAX_COMPARE })
-              : t('compare.notOnJob')}
-          </p>
+          <p className="text-body text-text">{t('compare.tooFew', { min: MIN_COMPARE, max: MAX_COMPARE })}</p>
           <div>{changeSelection('primary')}</div>
         </div>
       </>
     );
+  const { candidates, rows } = view;
+  const count = candidates.length;
+  const lines = recommendations(candidates, rows);
+  const nameOf = (row: CandidateRow) => rowName(row, t('ranking.unnamed'), t('ranking.nameNotRead'));
   return (
     <>
       <PageHeader
@@ -145,9 +143,7 @@ export function Compare({
         title={title}
         description={
           <>
-            {view.rubricVersion === null
-              ? t('compare.awaitingRubric', { job: view.jobTitle })
-              : t('compare.subtitle', { job: view.jobTitle, version: view.rubricVersion, count: view.rows.length })}
+            {rows.length === 0 ? t('compare.awaitingRubric', { job: view.jobTitle }) : t('compare.simple.subtitle')}
             <span className="hidden text-meta text-text-2 print:block">
               {t('decisionPack.preview.prepared', { date: view.preparedAt })}
             </span>
@@ -156,22 +152,14 @@ export function Compare({
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">
             {changeSelection('secondary')}
-            {pack && view.pack && (
-              // One primary button: this one until a pack exists, then "Open decision pack"; never beside the preview's Confirm.
+            {pack && view.packs && (
+              // One primary button: this one, until the preview's Confirm is on screen.
               <Button
-                variant={view.hasPack || pack.preview ? 'secondary' : 'primary'}
-                onClick={() => pack.onPreview(view.pack?.rows.map((row) => row.id) ?? [])}
+                variant={pack.preview ? 'secondary' : 'primary'}
+                onClick={() => pack.onPreview(candidates.map((row) => row.id))}
               >
-                {t('compare.addToPack')}
+                {view.client ? t('compare.simple.send', { count, client: view.client }) : t('compare.simple.shortlist')}
               </Button>
-            )}
-            {view.hasPack && (
-              <Link
-                href={jobPageHref(view.jobId, 'pack') as Route}
-                className={buttonClassName(pack?.preview ? 'secondary' : 'primary')}
-              >
-                {t('compare.openPack')}
-              </Link>
             )}
           </div>
         }
@@ -193,77 +181,64 @@ export function Compare({
             <AddToPack view={pack} />
           </div>
         )}
+        <Lines lines={lines} skills={rows.length} nameOf={nameOf} />
         <Card className="min-w-0">
-          {/* Every column's name is a link, so the keyboard reaches (and scrolls to) each one. */}
+          {/* Every column's name is a link and every ★ a stop, so the keyboard reaches (and scrolls to) each one. */}
           <div className="-mx-4 overflow-x-auto print:overflow-visible">
-            <table aria-label={t('compare.tableLabel')} className="w-full border-collapse text-start text-body">
+            <table aria-label={t('compare.simple.tableLabel')} className="w-full border-collapse text-start text-body">
               <thead>
                 <tr>
-                  <th
-                    scope="col"
-                    className="sticky start-0 z-10 min-w-45 border-b border-border bg-surface px-4 py-2.5 text-start align-top text-meta font-semibold text-text-2"
-                  >
-                    {t('compare.competency')}
+                  <th scope="col" className="sticky start-0 z-10 min-w-45 bg-surface px-4 pb-4">
+                    <span className="sr-only">{t('compare.simple.skill')}</span>
                   </th>
-                  {view.columns.map((column) => (
+                  {candidates.map((c) => (
                     <th
-                      key={column.candidateId}
+                      key={c.id}
                       scope="col"
-                      className="min-w-58 border-b border-border px-3 py-2.5 text-start align-top font-normal last:pe-4"
+                      className="min-w-64 px-3.5 pb-4 text-start align-top font-normal last:pe-4"
                     >
-                      <div className="flex flex-col gap-1.5">
-                        <Link
-                          href={profileHref(column.candidateId, view.jobId) as Route}
-                          className="text-card font-semibold text-text underline-offset-2 hover:underline"
-                        >
-                          {column.name ?? t('ranking.unnamed')}
-                        </Link>
-                        {column.score ? (
-                          <ScoreWithUncertainty
-                            compact
-                            backed={column.score.backed}
-                            upTo={column.score.upTo}
-                            backedLabel={(backed) => t('score.backed', { backed })}
-                            captionLabel={(backed, upTo) => t('score.backedUpToCompact', { backed, upTo })}
-                            upToLabel={(upTo) => t('score.upToCompact', { upTo })}
-                            scaleLabel={(score) => t('score.ofHundred', { score })}
-                            unavailableLabel={t('score.unavailable')}
-                          />
-                        ) : (
-                          <span className="flex flex-wrap items-center gap-2 text-body text-text">
-                            {t('ranking.notScored')}
-                            <ValueBasis basis="not-available" label={t('ranking.notYetAvailable')} />
-                          </span>
-                        )}
-                        <ColumnBasis column={column} />
-                      </div>
+                      <Head row={c} name={nameOf(c)} jobId={view.jobId} />
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {view.rows.map((row) => (
-                  <tr key={row.competencyId} className="group">
+                {rows.map((row) => (
+                  <tr key={row.competencyId}>
                     <th
                       scope="row"
-                      className="sticky start-0 z-10 border-b border-border bg-surface px-4 py-3.5 text-start align-top font-semibold text-text group-last:border-b-0"
+                      className="sticky start-0 z-10 border-t border-border bg-surface px-4 py-2.5 text-start align-middle font-semibold text-text"
                     >
                       {row.name}
-                      <span className="block text-meta font-normal text-text-2 tabular-nums">
-                        {t('compare.rowMeta', { weight: row.weightPercent, needed: row.needed })}
+                      <span className="block text-meta font-medium text-text-2 tabular-nums">
+                        {t('compare.simple.rowMeta', { weight: row.weightPercent, needed: row.needed })}
                       </span>
                     </th>
-                    {view.columns.map((column) => (
-                      <td
-                        key={column.candidateId}
-                        className="border-b border-border px-3 py-3.5 align-top group-last:border-b-0 last:pe-4"
-                      >
-                        <Cell cell={column.cells[row.competencyId]} needed={row.needed} />
+                    {candidates.map((c) => (
+                      <td key={c.id} className="border-t border-border px-3.5 py-2.5 align-middle last:pe-4">
+                        <Level row={c} skill={row} strongest={lines.strongest.get(row.name) === c.personId} />
                       </td>
                     ))}
                   </tr>
                 ))}
               </tbody>
+              {rows.length > 0 && (
+                <tfoot>
+                  <tr>
+                    <th
+                      scope="row"
+                      className="sticky start-0 z-10 border-t-2 border-text bg-surface px-4 py-3.5 text-start font-semibold text-text"
+                    >
+                      {t('compare.simple.overall')}
+                    </th>
+                    {candidates.map((c) => (
+                      <td key={c.id} className="border-t-2 border-text px-3.5 py-3.5 align-top last:pe-4">
+                        <Overall row={c} won={skillsWon(lines.strongest, c.personId)} />
+                      </td>
+                    ))}
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
           <p className="mt-3 flex flex-wrap items-center gap-2 text-meta text-text-2">
@@ -277,51 +252,185 @@ export function Compare({
   );
 }
 
-/** Once per column: the strongest provenance its backed cells rest on, and how many rest on a claim only (counting 0). */
-function ColumnBasis({ column }: { column: CompareColumn }) {
+/** The safest pick and the "pick if" lines: computed from the figures on this page, never AI text. */
+function Lines({
+  lines: { safest, picks },
+  skills,
+  nameOf,
+}: {
+  lines: Recommendations;
+  skills: number;
+  nameOf: (row: CandidateRow) => string;
+}) {
   const t = useTranslations();
-  const strongest = strongestProvenance(column);
-  const claims = claimOnlyCount(column);
+  if (!safest && picks.length === 0) return null;
+  const bucket = (s: Recommendations['picks'][number]['suggestion']) => inSentence(t(`ranking.suggestion.${s}`));
   return (
-    <>
-      {strongest && (
-        <span className="self-start">
-          <ProvenanceTag provenance={strongest} label={t(`evidence.provenance.${strongest}`)} />
-        </span>
+    <section aria-label={t('compare.simple.recommendations')} className="grid gap-4 md:grid-cols-2">
+      {safest && (
+        <div className="flex items-start gap-3.5 rounded-card border border-text bg-text p-5 text-on-action shadow-1">
+          <Icon path="m5 12.5 4.5 4.5L19 7.5" />
+          <div>
+            <p className="font-display text-card font-bold">
+              {t('compare.simple.safest', { name: nameOf(safest.row) })}
+            </p>
+            <p className="mt-1 opacity-80">
+              {t('compare.simple.safestDetail', {
+                ahead: safest.ahead,
+                verified: safest.verified,
+                wins: safest.wins,
+                count: skills,
+              })}
+            </p>
+          </div>
+        </div>
       )}
-      {claims > 0 && <span className="text-meta text-text-2">{t('compare.claimOnlyNote', { count: claims })}</span>}
-    </>
+      {picks.map((p) => (
+        <div
+          key={p.row.id}
+          className="flex items-start gap-3.5 rounded-card border border-border bg-surface p-5 shadow-1"
+        >
+          <Icon path="M12 11v6M12 7.5v.5" circle />
+          <div>
+            <p className="font-display text-card font-bold text-text">
+              {t('compare.simple.pickIf', { name: nameOf(p.row), skill: inSentence(p.skill) })}
+            </p>
+            <p className="mt-1 text-meta text-text-2">
+              {safest
+                ? t(p.suggestion === 'interview' ? 'compare.simple.pickIfSame' : 'compare.simple.pickIfOther', {
+                    safest: nameOf(safest.row),
+                    suggestion: bucket(p.suggestion),
+                  })
+                : t('compare.simple.pickIfAlone', { suggestion: bucket(p.suggestion) })}
+            </p>
+          </div>
+        </div>
+      ))}
+    </section>
   );
 }
 
-function Cell({ cell, needed }: { cell: CompareCell | undefined; needed: number }) {
-  const t = useTranslations();
-  if (!cell) return <span className="text-meta text-text-2">{t('ranking.notYetAvailable')}</span>;
-  // The label the profile shows for the same evidence: the card's lead (AIV-P1-165 §10).
-  const strength = cell.lead?.strength;
-  // SAFETY: a competency resting only on claims says so: the quoted line, then that the claim counts 0 (AGENTS.md 1.6).
-  if (cell.claimOnly)
-    return (
-      <div className="flex flex-col items-start gap-1.5">
-        <span className="line-clamp-3 text-body text-text">
-          {cell.summary ? t('compare.quote', { text: cell.summary }) : t('candidateProfile.noEvidence')}
-        </span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-text-2 tabular-nums">
-          {strength && <StrengthMeter strength={strength} label={t(`rubric.strength.${strength}`)} />}
-          {t('compare.claimStatus', { needed })}
-        </span>
-      </div>
-    );
+function Icon({ path, circle = false }: { path: string; circle?: boolean }) {
   return (
-    <div className="flex flex-col items-start gap-1.5">
-      {strength && <StrengthMeter strength={strength} label={t(`rubric.strength.${strength}`)} />}
-      <span className="font-semibold text-text tabular-nums">
-        {t(`compare.verdict.${verdictOf(cell.proven, needed)}`, { proven: cell.proven, needed })}
-      </span>
-      {cell.lead && (
-        <ProvenanceTag provenance={cell.lead.provenance} label={t(`evidence.provenance.${cell.lead.provenance}`)} />
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="mt-0.5 shrink-0"
+    >
+      {circle && <circle cx="12" cy="12" r="9" />}
+      <path d={path} />
+    </svg>
+  );
+}
+
+/** A column's header: the match ring, the name (a link to their profile) and the suggestion. */
+function Head({ row, name, jobId }: { row: CandidateRow; name: string; jobId: string }) {
+  const t = useTranslations();
+  const { score } = row;
+  return (
+    <div className="flex items-center gap-3">
+      {score ? (
+        <MatchRing
+          value={score.backedScore}
+          label={
+            score.upperBound > score.backedScore
+              ? t('score.backedUpToCompact', { backed: score.backedScore, upTo: score.upperBound })
+              : t('score.backed', { backed: score.backedScore })
+          }
+          unit={t('ranking.simple.matchUnit')}
+          percentSign={t('ranking.simple.percentSign')}
+          unavailableLabel={t('score.unavailable')}
+        />
+      ) : null}
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        {/* profileHref builds the path from opaque ids, which typed routes cannot check. */}
+        <Link
+          href={profileHref(row.personId, jobId) as Route}
+          className="text-card font-bold text-text underline-offset-2 hover:underline"
+        >
+          {name}
+        </Link>
+        {score ? (
+          <SuggestionBadge score={score} />
+        ) : (
+          <span className="flex flex-wrap items-center gap-2 text-body text-text">
+            {t('ranking.notScored')}
+            <ValueBasis basis="not-available" label={t('ranking.notYetAvailable')} />
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** One candidate's proven level on one skill, the claim beyond it striped, and the ★ when they alone lead it. */
+function Level({ row, skill, strongest }: { row: CandidateRow; skill: CompareRow; strongest: boolean }) {
+  const t = useTranslations();
+  const s = row.score?.skills.find((k) => k.name === skill.name);
+  if (!s) return <span className="text-meta text-text-2">{t('ranking.notYetAvailable')}</span>;
+  return (
+    <span className="flex items-center gap-2.5">
+      <NeedLevelBar
+        className="flex-1"
+        proven={s.proven}
+        claimed={s.claimed}
+        needed={s.levelNeeded}
+        text={String(s.proven)}
+        label={
+          s.claimed > s.proven
+            ? t('ranking.simple.panel.barClaimed', {
+                name: s.name,
+                proven: s.proven,
+                claimed: s.claimed,
+                needed: s.levelNeeded,
+              })
+            : t('ranking.simple.panel.bar', { name: s.name, proven: s.proven, needed: s.levelNeeded })
+        }
+        unavailableLabel={t('score.unavailable')}
+      />
+      {strongest ? (
+        // SAFETY: the highlighter marks the strongest with a ★, its name and an ink outline, never alone (DESIGN.md).
+        <span
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a drawn mark, named as one image
+          role="img"
+          aria-label={t('compare.simple.strongest')}
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the ★ is a stop so a keyboard user hears who leads (AIV-P1-265)
+          tabIndex={0}
+          className="grid size-6 shrink-0 place-items-center rounded-control border border-text bg-hl text-meta font-bold text-hl-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
+          <span aria-hidden="true">{'★'}</span>
+        </span>
+      ) : (
+        <span className="size-6 shrink-0" />
       )}
-      <span className="line-clamp-3 text-meta text-text-2">{cell.summary ?? t('candidateProfile.noEvidence')}</span>
+    </span>
+  );
+}
+
+/** "4 skills won" and the verified share. */
+function Overall({ row, won }: { row: CandidateRow; won: number }) {
+  const t = useTranslations();
+  const percent = row.score ? verifiedPercent(row.score) : null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p>
+        <span className="font-display text-title font-bold tabular-nums">{won}</span>{' '}
+        <span className="text-meta text-text-2">{t('compare.simple.won', { count: won })}</span>
+      </p>
+      {percent === null ? (
+        <span className="text-meta text-text-2">{t('ranking.simple.verifiedUnavailable')}</span>
+      ) : (
+        <span className="text-meta">
+          <LevelMeter level={Math.round(percent / 20)} label={t('compare.simple.verified', { percent })} />
+        </span>
+      )}
     </div>
   );
 }

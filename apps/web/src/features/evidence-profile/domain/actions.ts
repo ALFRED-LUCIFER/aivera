@@ -16,17 +16,22 @@ export type RankedRow = {
 };
 
 /**
- * The profile's one primary action: "Choose for interview", then "Add to decision pack" once chosen. None for a
- * member who may not take it, once the candidate is in a pack or decided on, or while a chosen candidate has no
- * assessment for a pack to hold.
+ * What the summary offers (AIV-P1-264, board S.4): "Invite to interview" (the choose preview) until the candidate is
+ * chosen or decided on, and "Add to shortlist" (the add-to-pack preview) for an assessed candidate in no pack and not
+ * decided on. Each only for a member who may take it; nothing for a candidate the ranking does not list.
  */
-export function primaryAction(
+export function offers(
   row: Pick<RankedRow, 'stage' | 'score' | 'inPack'> | undefined,
   may: { choose: boolean; pack: boolean },
-): 'choose' | 'pack' | null {
-  if (!row) return null;
-  if (!chosenOrDecided(row.stage)) return may.choose ? 'choose' : null;
-  return may.pack && row.stage === 'interview' && row.score && !row.inPack ? 'pack' : null;
+) {
+  if (!row) return { invite: false, shortlist: false };
+  // The hiring owner's decision stands: neither chosen again nor added again.
+  const decided = chosenOrDecided(row.stage) && row.stage !== 'interview';
+  return {
+    invite: may.choose && !chosenOrDecided(row.stage),
+    // A pack holds each member's assessment, so an unassessed candidate has nothing to add yet.
+    shortlist: may.pack && Boolean(row.score) && !row.inPack && !decided,
+  };
 }
 
 /** The profiles before and after this candidate's in the ranking's order; null at either end, or when not listed. */
@@ -52,8 +57,10 @@ export function interviewAction(row: Pick<RankedRow, 'interview'> | undefined) {
 
 /** What the profile's header offers, as the page hands it to the browser. */
 export type ProfileActions = {
-  /** The one primary button; null when the member has none to take. */
-  primary: { kind: 'choose' | 'pack'; onOpen: () => void } | null;
+  /** "Invite to interview", the one primary button, which opens the choose preview; null when not offered. */
+  invite: (() => void) | null;
+  /** "Add to shortlist", which opens the add-to-pack preview; null when not offered. */
+  shortlist: (() => void) | null;
   /** "Start interview" (a button: it marks the interview started) or "Open scorecard" (a link). */
   interview: { kind: 'start'; pending: boolean; onStart: () => void } | { kind: 'open'; href: string } | null;
   /** "Request evidence" (AIV-P1-038), for admins and recruiters; it opens the request's preview, which sends nothing. */

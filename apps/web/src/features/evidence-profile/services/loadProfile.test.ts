@@ -30,6 +30,8 @@ const fake = vi.hoisted(() => ({
 }));
 vi.mock('@/server/workspace', () => ({
   inActiveWorkspace: async (fn: (c: typeof ctx) => Promise<unknown>) => ({ value: await fn(ctx) }),
+  // The header's client (AIV-P1-264); `clientName` decides who may read it, tested in server/workspace.
+  clientName: async (_ctx: unknown, clientId: string | null | undefined) => (clientId ? 'Falcon Pay' : null),
 }));
 vi.mock('@/server/jobs', () => ({
   getJobs: () => ({ getJob: fake.job }),
@@ -231,6 +233,7 @@ describe('loadProfile', () => {
     expect(await loadProfile(SARA, JOB)).toEqual({
       jobId: JOB,
       jobTitle: 'Senior AI Engineer',
+      client: null,
       name: 'Sara Al Qahtani',
       stage: 'new',
       canRename: true,

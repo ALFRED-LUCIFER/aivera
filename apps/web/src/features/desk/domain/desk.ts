@@ -1,16 +1,12 @@
-import {
-  ageInDays,
-  calendarDay,
-  daysBetween,
-  oldestFirst,
-  paceOf,
-  type MonthlyTarget,
-  type Pace,
-} from '@credalent/insights';
-import type { DeskJob, JobStage, NextDeadline, RubricApproval, RubricToApprove } from '@credalent/jobs';
+import type { JobRanking } from '@credalent/assessment';
+import { ageInDays, oldestFirst } from '@credalent/insights';
+import { chosenOrDecided, type Stage } from '@credalent/intake';
+import type { RubricApproval, RubricToApprove } from '@credalent/jobs';
+import { SUGGESTIONS, suggestion, type Suggestion } from '@/features/ranking/domain/simple.ts';
 
-// My desk (AIV-P2-016 to AIV-P2-018). The rules (age, order, pace, target) are the insights module's; this file shapes
-// the facts the loader read into what the page shows.
+// My desk in Simple mode (AIV-P1-266, board S.1; before it AIV-P2-016 to AIV-P2-018). The age and order rules are the
+// insights module's, the match and suggestion Simple mode's (AIV-P1-263); this file shapes the facts the loader read
+// into what the page shows. A suggestion orders attention: it rejects, contacts and hides no one (AGENTS.md 1.5).
 
 /** Every queue item: the job it holds up ('' for none), since when, and its age in calendar days (0 is "Today"). */
 type Queued = { key: string; job: string; since: Date; age: number };
@@ -29,12 +25,17 @@ export type ResendView = {
   onConfirm: () => Promise<void>;
 };
 
-/** Something holding a role up until the member acts (AIV-P2-017). */
+/** Something that needs the member today: one action card each (AIV-P1-266, kept from AIV-P2-017). */
 export type YouItem = Queued &
+  /** Interview-bucket candidates not yet chosen: "Invite all N" opens the choose preview for these applications. */
   (
+    | { kind: 'interview'; jobId: string; applicationIds: string[] }
+    /** Evidence requests still with candidates, since the first was sent. */
+    | { kind: 'proof'; jobId: string; count: number }
     | { kind: 'rubric'; jobId: string; version: number; returned: boolean }
     | { kind: 'ownerRubric'; jobId: string; version: number }
-    | { kind: 'pack'; jobId: string; packId: string; members: number }
+    /** A ready shortlist pack not yet shared: "{client} is waiting", or the job's name with no client. */
+    | { kind: 'pack'; jobId: string; packId: string; client: string | null }
     | {
         kind: 'scorecard';
         interviewId: string;
@@ -58,7 +59,7 @@ export type YouItem = Queued &
       }
   );
 
-/** What Credalent chases for the member, or another person holds (AIV-P2-017, AIV-P1-014). */
+/** What another person holds: "Moving on its own" (AIV-P1-266; AIV-P2-017, AIV-P1-014). */
 export type OthersItem = Queued &
   (
     | {
@@ -70,15 +71,6 @@ export type OthersItem = Queued &
         /** Approved by the hiring owner in the past week. */
         done: boolean;
       }
-    | {
-        kind: 'evidence';
-        candidateId: string;
-        jobId: string;
-        /** Null for an applicant not yet named. */
-        candidate: string | null;
-        reminders: number;
-      }
-    | { kind: 'evidenceGroup'; jobId: string; count: number; opened: number }
     /** A shortlist link the member shared, still waiting on the client (AIV-P2-015). */
     | { kind: 'client'; shareId: string; client: string; href: string }
   );
@@ -91,19 +83,6 @@ export type ClientLinkItem = { shareId: string; job: string; client: string; hre
 
 /** A queue item before its age is known. */
 export type Unaged<T> = T extends unknown ? Omit<T, 'age'> : never;
-
-/** One row of "Jobs by pace" (AIV-P2-018). */
-export type PaceRow = {
-  jobId: string;
-  job: string;
-  daysOpen: number;
-  stage: JobStage;
-  daysInStage: number;
-  deadline: NextDeadline | null;
-  /** Calendar days from today to the deadline; null with none. */
-  dueIn: number | null;
-  pace: Pace;
-};
 
 /**
  * A candidate answered the member's evidence request and what they sent has been read (AIV-P1-042): "Sara Al Qahtani
@@ -118,22 +97,125 @@ export type AnsweredItem = {
   refused: number;
 };
 
-/** What My desk shows. `target` and `pace` are null for the roles that do not see them (they span every job). */
+/** What a job card's one next action is (AIV-P1-266), in the order `nextAction` checks. */
+export type NextStep =
+  | { kind: 'sendShortlist' | 'decideRound2'; packId: string }
+  | { kind: 'reviewTop' | 'askProof'; count: number }
+  | { kind: 'addCvs' | 'openCandidates' };
+
+/** One card of "Your jobs" (AIV-P1-266). */
+export type JobCard = {
+  jobId: string;
+  title: string;
+  /** The agency's client; null for the team's own job, or for a role that may not list clients. */
+  client: string | null;
+  /** Applications to the job, from every source. */
+  cvs: number;
+  /** The highest backed score among its applicants ("82% best"); null with nobody assessed. */
+  best: number | null;
+  counts: Record<Suggestion, number>;
+  next: NextStep;
+};
+
+/** What My desk shows. */
 export type Desk = {
-  summary: { today: Date; jobs: number; you: number; others: number };
-  target: MonthlyTarget | null;
+  today: Date;
+  part: DayPart;
+  /** The action cards, in the board's order: to interview, waiting on proof, shortlists to send, then the rest. */
   you: YouItem[];
   others: OthersItem[];
-  pace: PaceRow[] | null;
-  /** Null for a role that sends no evidence requests. */
-  answered: AnsweredItem[] | null;
-  /** The member's client links the client has answered (AIV-P2-015): "Client decisions received". */
+  /** Empty for a role that sends no evidence requests. */
+  answered: AnsweredItem[];
+  /** The member's client links the client has answered (AIV-P2-015). */
   clientsReceived: ClientLinkItem[];
-  /** Admins and recruiters add jobs (`job.create`); the server refuses the rest. */
+  /** Null for an interviewer, who sees the candidates they interview, not a job's whole field (`permissions.ts`). */
+  jobs: JobCard[] | null;
+  /** Admins and recruiters add jobs and CVs (`job.create`); the server refuses the rest. */
   canAddJob: boolean;
-  /** Admins set the monthly target in Settings (`workspace.settings`). */
-  canSetTarget: boolean;
 };
+
+/** How many things need the member today: one per action card. */
+export const needsYou = (desk: Pick<Desk, 'you' | 'answered' | 'clientsReceived'>) =>
+  desk.you.length + desk.answered.length + desk.clientsReceived.length;
+
+export type DayPart = 'morning' | 'afternoon' | 'evening';
+
+/** "Good morning" until 12:00, "Good afternoon" until 18:00, then "Good evening", by the hour in `timeZone`. */
+export function dayPart(now: Date, timeZone: string): DayPart {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone }).format(now));
+  return hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+}
+
+/** What `nextAction` reads of a job. */
+export type JobFacts = {
+  /** A ready shortlist pack never shared; null with none. */
+  shortlistToSend: string | null;
+  /** A ready pack shared and waiting on the Round 2 decision; null with none. */
+  round2: string | null;
+  /** Interview-bucket candidates not yet chosen. */
+  toInterview: number;
+  verifyFirst: number;
+  /** Admins and recruiters send, invite, request and add CVs; a hiring owner only decides Round 2 and looks. */
+  acts: boolean;
+};
+
+/** A job's one next action (AIV-P1-266; the order is owner-confirmable). */
+export function nextAction(job: JobFacts): NextStep {
+  if (!job.acts) return job.round2 ? { kind: 'decideRound2', packId: job.round2 } : { kind: 'openCandidates' };
+  if (job.shortlistToSend) return { kind: 'sendShortlist', packId: job.shortlistToSend };
+  if (job.round2) return { kind: 'decideRound2', packId: job.round2 };
+  // "Review top 3" at most, as the board reads; fewer when fewer wait.
+  if (job.toInterview > 0) return { kind: 'reviewTop', count: Math.min(job.toInterview, 3) };
+  if (job.verifyFirst > 0) return { kind: 'askProof', count: job.verifyFirst };
+  return { kind: 'addCvs' };
+}
+
+/** A pack as `listWorkspacePacks` gives it: shared once any client link was made for it. */
+export type PackFacts = { id: string; status: string; links: { active: number; expired: number; revoked: number } };
+export const isShared = (p: PackFacts) => p.links.active + p.links.expired + p.links.revoked > 0;
+
+/**
+ * A job's card and its Interview-bucket applications not yet chosen, in rank order: from its ranking rows of current
+ * applicants only (a person merged away keeps a result but no application), its applications and its packs.
+ */
+export function jobCard(
+  job: { id: string; title: string; client: string | null },
+  applications: readonly { applicationId: string; personId: string; stage: Stage }[],
+  ranking: JobRanking | undefined,
+  packs: readonly PackFacts[],
+  acts: boolean,
+): { card: JobCard; toInvite: string[] } {
+  const byPerson = new Map(applications.map((a) => [a.personId, a]));
+  const rows = ranking?.status === 'ranked' ? ranking.rows.filter((r) => byPerson.has(r.candidateId)) : [];
+  const counts = Object.fromEntries(
+    SUGGESTIONS.map((s) => [s, rows.filter((r) => suggestion(r) === s).length]),
+  ) as Record<Suggestion, number>;
+  const toInvite = rows.flatMap((r) => {
+    const application = byPerson.get(r.candidateId);
+    return application && suggestion(r) === 'interview' && !chosenOrDecided(application.stage)
+      ? [application.applicationId]
+      : [];
+  });
+  const ready = packs.filter((p) => p.status === 'ready');
+  return {
+    card: {
+      jobId: job.id,
+      title: job.title,
+      client: job.client,
+      cvs: applications.length,
+      best: rows.length ? Math.max(...rows.map((r) => r.backedScore)) : null,
+      counts,
+      next: nextAction({
+        shortlistToSend: ready.find((p) => !isShared(p))?.id ?? null,
+        round2: ready.find(isShared)?.id ?? null,
+        toInterview: toInvite.length,
+        verifyFirst: counts.verifyFirst,
+        acts,
+      }),
+    },
+    toInvite,
+  };
+}
 
 /** Oldest first (insights' `oldestFirst`), each with its age on `now` in `timeZone`. */
 export const byAge = <T extends { since: Date; job: string }>(items: readonly T[], now: Date, timeZone: string) =>
@@ -211,81 +293,23 @@ export const undeliveredItems = (
   });
 
 /** A request still with the candidate: sent, and neither answered nor closed. */
-export const WAITING_STATUSES: readonly string[] = ['sent', 'opened', 'quiet'];
+const WAITING_STATUSES: readonly string[] = ['sent', 'opened', 'quiet'];
 
-/** One waiting request on a job is its candidate's item ("Step in"); several are one item for the job. */
-export function evidenceItems(
+/** The job's evidence requests still with candidates as one card, since the first was sent; null with none. */
+export function proofItem(
   job: { id: string; title: string },
-  requests: { candidateId: string; status: string; sentAt: Date | null; followUpsSent: number }[],
-  names: ReadonlyMap<string, string | null>,
-): Unaged<OthersItem>[] {
+  requests: readonly { status: string; sentAt: Date | null }[],
+): Unaged<YouItem> | null {
   // Answered ones are the member's to read (AIV-P1-042); drafts are not sent yet.
-  const waiting = requests.filter(
-    (r): r is typeof r & { sentAt: Date } => WAITING_STATUSES.includes(r.status) && r.sentAt !== null,
-  );
-  const [only] = waiting;
-  if (!only) return [];
-  if (waiting.length === 1)
-    return [
-      {
-        kind: 'evidence',
-        key: `evidence-${job.id}-${only.candidateId}`,
-        candidateId: only.candidateId,
+  const sent = requests.flatMap((r) => (WAITING_STATUSES.includes(r.status) && r.sentAt ? [r.sentAt.getTime()] : []));
+  return sent.length
+    ? {
+        kind: 'proof',
+        key: `proof-${job.id}`,
         jobId: job.id,
         job: job.title,
-        candidate: names.get(only.candidateId) ?? null,
-        reminders: only.followUpsSent,
-        since: only.sentAt,
-      },
-    ];
-  return [
-    {
-      kind: 'evidenceGroup',
-      key: `evidence-${job.id}`,
-      jobId: job.id,
-      job: job.title,
-      count: waiting.length,
-      opened: waiting.filter((r) => r.status !== 'sent').length,
-      since: new Date(Math.min(...waiting.map((r) => r.sentAt.getTime()))),
-    },
-  ];
+        count: sent.length,
+        since: new Date(Math.min(...sent)),
+      }
+    : null;
 }
-
-/** "Jobs by pace": every open job, in the jobs' order, judged by insights' `paceOf`. */
-export function paceRows(
-  jobs: DeskJob[],
-  openRequests: ReadonlyMap<string, number>,
-  now: Date,
-  timeZone: string,
-): PaceRow[] {
-  const today = calendarDay(now, timeZone);
-  return jobs
-    .filter((j) => j.stage !== 'closed')
-    .map((j) => {
-      const daysInStage = ageInDays(j.stageChangedAt, now, timeZone);
-      const deadline = j.nextDeadline;
-      return {
-        jobId: j.id,
-        job: j.title,
-        daysOpen: ageInDays(j.createdAt, now, timeZone),
-        stage: j.stage,
-        daysInStage,
-        deadline,
-        dueIn: deadline && daysBetween(today, deadline.on),
-        pace: paceOf(
-          {
-            stage: j.stage,
-            rubricApproved: j.rubric.approved,
-            daysInStage,
-            openRequests: openRequests.get(j.id) ?? 0,
-            deadline: deadline?.on ?? null,
-          },
-          today,
-        ),
-      };
-    });
-}
-
-/** Jobs closed in `today`'s month (`YYYY-MM-DD`), in `timeZone`: the target's observed figure. */
-export const closedThisMonth = (jobs: { closedAt: Date | null }[], today: string, timeZone: string) =>
-  jobs.filter((j) => j.closedAt && calendarDay(j.closedAt, timeZone).slice(0, 7) === today.slice(0, 7)).length;
