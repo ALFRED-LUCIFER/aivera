@@ -77,6 +77,7 @@ describe('A CV link on a public host', () => {
     expect(await fetchCv(`https://${CV}/gone.pdf`)).toBeNull();
   });
 
+  // SAFETY: mutation check: dropped the streamed size check in cvFetch.ts -> this test failed (AIV-P1-232)
   it('over 10 MB, or slower than the timeout, could not be read', async () => {
     expect(await fetchCv(`https://${CV}/huge.pdf`)).toBeNull();
     const quick = createCvFetcher({ resolve, limits: { timeoutMs: 200, maxBytes: 1024, maxRedirects: 3 } });
@@ -102,6 +103,7 @@ describe('Scenario Outline: CV links that are not HTTPS to a public host are ref
     expect(sent).toEqual([]);
   });
 
+  // SAFETY: mutation check: dropped the redirect cap in cvFetch.ts -> this test's loop ran out of memory and the run failed (AIV-P1-232)
   it('refuses a redirect to a private address, a private host or plain http, and a redirect loop', async () => {
     for (const path of ['moved', 'moved-host', 'moved-http']) {
       sent.length = 0;

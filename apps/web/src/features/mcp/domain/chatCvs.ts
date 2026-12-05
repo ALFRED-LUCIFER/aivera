@@ -1,6 +1,7 @@
 import { contentTypeFor, UPLOAD_LIMITS } from '@credalent/files';
 import type { getTranslations } from '@credalent/i18n';
 import { z } from 'zod';
+import { RIGHT_TO_PROCESS_KEY } from '@/features/add-applicants/domain/addApplicants';
 
 // add_cvs_from_chat (AIV-P1-232): CVs attached in ChatGPT, which passes each as a file object of the tool's
 // `openai/fileParams` field. A file's name and download URL are candidate data: never logged, stored or returned; the
@@ -9,7 +10,7 @@ import { z } from 'zod';
 type T = Awaited<ReturnType<typeof getTranslations>>;
 
 /** At most 20 files a call, so fetching them fits the host's time limit; scanning finishes after the response. */
-export const CHAT_CVS_MAX = 20;
+const CHAT_CVS_MAX = 20;
 
 const chatFile = z.object({
   download_url: z.url(),
@@ -20,7 +21,7 @@ const chatFile = z.object({
   // Bytes, when a host reports it; the fetch guard's 10 MB limit holds either way.
   size: z.number().int().nonnegative().optional(),
 });
-export type ChatFile = z.output<typeof chatFile>;
+type ChatFile = z.output<typeof chatFile>;
 
 export const addCvsFromChatInput = z.strictObject({
   jobId: z.uuid(),
@@ -31,12 +32,12 @@ export const addCvsFromChatInput = z.strictObject({
 export const CHAT_CVS_META = { 'openai/fileParams': ['files'] };
 
 /**
- * The confirmation is bound to the job and the host's file ids, types and sizes: a host may give the confirm call fresh
- * download URLs for the same files, and a URL or file name is never stored, even hashed.
+ * The confirmation is bound to the job, the host's file ids and the kind each was previewed as: a host may give the
+ * confirm call fresh download URLs for the same files, and a URL or file name is never stored, even hashed.
  */
 export const chatCvsConfirms = ({ jobId, files }: z.output<typeof addCvsFromChatInput>) => ({
   jobId,
-  files: files.map(({ file_id, mime_type, size }) => ({ file_id, mime_type, size })),
+  files: files.map((f) => ({ file_id: f.file_id, kind: cvKind(f) })),
 });
 
 const PDF = contentTypeFor('cv.pdf');
@@ -75,7 +76,8 @@ export function chatCvsPreview(t: T, title: string, files: readonly ChatFile[]) 
     files: listed,
     summary: [
       t('mcp.chatCvs.preview', { count: kinds.length, types: types.join(', '), title }),
-      t('import.rightToProcess.v1', { title }),
+      // The statement's key is the one the batch records (AIV-P1-104), so the two never drift apart.
+      t(RIGHT_TO_PROCESS_KEY, { title }),
       left > 0 && t('mcp.chatCvs.leftOut', { count: left, limits: t('files.limits.cv') }),
     ]
       .filter(Boolean)

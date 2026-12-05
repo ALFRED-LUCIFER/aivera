@@ -39,11 +39,17 @@ async function competencyNames(ctx: WorkspaceContext, jobId: string, rubricVersi
 }
 
 /** The job's CV progress (AIV-P1-246): the composition the decision pack's counts use, counted in the domain. */
-async function readProgress(ctx: WorkspaceContext, jobId: string, applicants: readonly ApplicationListItem[]) {
+async function readProgress(
+  ctx: WorkspaceContext,
+  jobId: string,
+  applicants: readonly ApplicationListItem[],
+  { evidenceReads = true } = {},
+) {
   const personIds = [...new Set(applicants.map((a) => a.personId))];
   const statuses = await getEvidence().listCvStatuses(ctx, jobId, personIds);
   const assessed = (await getAssessment().countAssessed(ctx, [jobId]))[jobId] ?? 0;
-  const pending = await getEvidence().countPendingReads(ctx, jobId, personIds);
+  // The ranking's line needs no evidence reads; get_job_progress counts them.
+  const pending = evidenceReads ? await getEvidence().countPendingReads(ctx, jobId, personIds) : 0;
   return countProgress(personIds.length, statuses, assessed, pending);
 }
 
@@ -76,7 +82,7 @@ export const getRanking = mcpTool(
         : null;
       rows.push({ personId, name, score, cited });
     }
-    const progress = await readProgress(ctx, jobId, applicants);
+    const progress = await readProgress(ctx, jobId, applicants, { evidenceReads: false });
     return getRankingResult(
       t,
       origin(),

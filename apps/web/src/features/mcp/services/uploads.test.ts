@@ -25,6 +25,7 @@ const h = vi.hoisted(() => ({
   findCleanUpload: vi.fn(),
   linkCleanCvs: vi.fn(),
   after: vi.fn(),
+  record: vi.fn(),
 }));
 vi.mock('@/server/workspace', () => ({
   getWorkspaces: () => ({
@@ -60,6 +61,7 @@ vi.mock('@/server/files', () => ({
 }));
 vi.mock('@/features/add-applicants/domain/linkCleanCvs', () => ({ linkCleanCvs: h.linkCleanCvs }));
 vi.mock('next/server', () => ({ after: h.after }));
+vi.mock('@/server/operator', () => ({ getAudit: () => ({ record: h.record }) }));
 vi.mock('@/server/oauth', () => ({ oauthServer: () => ({ issuer: 'https://app.credalent.example' }) }));
 vi.mock('@/server/env', () => ({ env: () => ({}) }));
 
@@ -246,7 +248,46 @@ describe('Scenario Outline: A file outside the limits is refused before anything
   });
 });
 
+describe('ADR-021 point 5: the confirmed write is audited', () => {
+  // SAFETY: mutation check: removed the `connector.tool_called` record from apply -> this test failed
+  it('the confirm call is audited with the client, the tool and the count, the preview not at all', async () => {
+    const confirmationId = await previewId();
+    expect(h.record).not.toHaveBeenCalled();
+    await chat({ jobId: JOB, files: three, confirmationId });
+    expect(h.record).toHaveBeenCalledTimes(1);
+    expect(h.record).toHaveBeenCalledWith(
+      expect.objectContaining({ workspaceId: MERIDIAN, actor: { type: 'user', id: AYESHA } }),
+      {
+        action: 'connector.tool_called',
+        subject: { type: 'job', id: JOB },
+        after: { count: 3, tool: 'add_cvs_from_chat', client: 'ChatGPT' },
+      },
+    );
+  });
+
+  it('a confirm whose every file failed is still audited, with count 0', async () => {
+    h.fetchCv.mockResolvedValue(null);
+    await chat({ jobId: JOB, files: three, confirmationId: await previewId() });
+    expect(h.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ after: expect.objectContaining({ count: 0 }) }),
+    );
+    expect(h.after).not.toHaveBeenCalled();
+  });
+});
+
 describe('Scenario: A download that breaks the guard is refused', () => {
+  it('a file whose storing throws counts as not fetched, and the others continue', async () => {
+    h.fetchCv.mockImplementation(async (_w: string, _u: string, url: string) => {
+      if (url.endsWith('/2')) throw new Error('blob write failed');
+      return `stored-${url.slice(-1)}`;
+    });
+    const result = await chat({ jobId: JOB, files: three, confirmationId: await previewId() });
+    expect(text(result)).toBe(
+      ['2 CVs are being added to Platform Engineer.', '1 file could not be fetched.'].join('\n'),
+    );
+  });
+
   it('that file is refused, the others continue, and the result counts "1 file could not be fetched."', async () => {
     // The guard answers null for a refused, oversized or over-redirected download (cv-link-fetch.test.ts).
     h.fetchCv.mockImplementation(async (_w: string, _u: string, url: string) =>

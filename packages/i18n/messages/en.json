@@ -605,7 +605,7 @@
       "received": "{count, plural, one {# CV received:} other {# CVs received:}}",
       "assessed": "{count, number} assessed",
       "stillAssessing": "{count, number} still being assessed",
-      "waiting": "{count, number} waiting for tomorrow's AI allowance",
+      "waiting": "({count, number} waiting for tomorrow's AI allowance)",
       "unreadable": "{count, number} could not be read automatically",
       "failed": "{count, number} failed",
       "collecting": "Evidence collection is still running for {count, plural, one {# source} other {# sources}}.",

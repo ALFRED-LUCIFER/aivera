@@ -351,7 +351,7 @@ describe('Feature: get_job_progress counts the evidence reads still running (AIV
       const repository = async (n: number, candidateId: string, status: string) => {
         await source(n, candidateId, 'repository');
         await tx.execute(sql`insert into evidence.repository_read (workspace_id, source_id, candidate_id, url, emails, status)
-          values (${meridian}, ${sourceId(n)}, ${candidateId}, ${`https://github.com/synthetic/repo-${n}`}, '{}', ${status})`);
+          values (${meridian}, ${sourceId(n)}, ${candidateId}, ${`https://github.com/synthetic-credalent-example/repo-${n}`}, '{}', ${status})`);
       };
       await repository(1, C1, 'pending');
       await repository(2, C2, 'read');

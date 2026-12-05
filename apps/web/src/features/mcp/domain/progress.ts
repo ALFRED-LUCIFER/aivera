@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 type T = Awaited<ReturnType<typeof getTranslations>>;
 
-export type JobProgress = {
+type JobProgress = {
   received: number;
   /** Pending or waiting: "Reading the CV". */
   beingRead: number;
@@ -91,8 +91,14 @@ function progressText(t: T, link: string, p: JobProgress): string {
     return t('mcp.progress.allAssessed', { count: p.received });
   const parts = [
     t('mcp.progress.assessed', { count: p.assessed }),
-    p.stillAssessing > 0 && t('mcp.progress.stillAssessing', { count: p.stillAssessing }),
-    p.waiting > 0 && t('mcp.progress.waiting', { count: p.waiting }),
+    p.stillAssessing > 0 &&
+      [
+        t('mcp.progress.stillAssessing', { count: p.stillAssessing }),
+        // Of those still being assessed, not more of them.
+        p.waiting > 0 && t('mcp.progress.waiting', { count: p.waiting }),
+      ]
+        .filter(Boolean)
+        .join(' '),
     p.unreadable > 0 && t('mcp.progress.unreadable', { count: p.unreadable }),
     p.failed > 0 && t('mcp.progress.failed', { count: p.failed }),
   ].filter(Boolean);

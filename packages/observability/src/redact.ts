@@ -97,6 +97,8 @@ const ALLOWED = [
   // How many jobs and people a top-bar search found (AIV-P1-049): counts, never the query or a name.
   'credalent.search.jobs',
   'credalent.search.candidates',
+  // CVs attached in ChatGPT that were stored but never linked (AIV-P1-232): a count, never a file name.
+  'credalent.mcp.left_out',
   // Why a sign-in failed: the cause's class name and code (AIV-P0-930). Trusted only because apps/web auth.ts
   // pattern-checks both; any other code that emits these keys must check them the same way.
   'credalent.auth.cause',

@@ -396,6 +396,19 @@ describe('Fetched CVs go through quarantine and the scan', () => {
     expect(file).toEqual({ status: 'pending', purpose: 'cv', blob_path: `uploads-quarantine/w/${w1}/${fileId}` });
     expect(await blobs.read(file?.blob_path ?? '', 1024)).not.toBeNull();
   });
+
+  // AIV-P1-232 (add_cvs_from_chat) links what the fetcher stored as the member who confirmed: the uploader recorded
+  // here must be the one `findCleanUpload` checks, and the settled file must carry the hash `linkCleanCvs` files by.
+  it('a CV fetched for a member, once clean, is offered for linking to that member only, with its hash', async () => {
+    const fetchCv = createCvLinkFetcher({ db: app, blobs, malwareScanning: false, now: () => NOW, resolve });
+    const fileId = (await fetchCv(w1, ALEX, 'https://hessa.credalent.example/cv.pdf')) ?? '';
+    expect(await as(ALEX, (ctx) => files.getStatus(ctx, fileId))).toBe('clean');
+    expect(await as(ALEX, (ctx) => files.findCleanUpload(ctx, fileId))).toEqual({
+      purpose: 'cv',
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    expect(await as(SARA, (ctx) => files.findCleanUpload(ctx, fileId))).toBeNull();
+  });
 });
 
 describe('Row-level security and ownership of a sheet import', () => {

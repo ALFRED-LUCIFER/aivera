@@ -9,6 +9,7 @@ import { getCvLinkFetcher, getFiles } from '@/server/files';
 import { getIntake } from '@/server/intake';
 import { getJobs } from '@/server/jobs';
 import { McpRefusal, mcpOrigin as origin, mcpTool, mcpWriteTool } from '@/server/mcp';
+import { getAudit } from '@/server/operator';
 import { getWorkspaces } from '@/server/workspace';
 import {
   addCvsFromChatInput,
@@ -71,18 +72,33 @@ export const addCvsFromChat = mcpWriteTool(
       if (!files.some((f) => cvKind(f))) throw new McpRefusal('mcp.chatCvs.none');
       return chatCvsPreview(await getTranslations(defaultLocale, defaultTimeZone), job.title, files);
     },
-    apply: async (ctx, { jobId, files }) => {
+    apply: async (ctx, { jobId, files }, client) => {
       const job = await storedJob(ctx, jobId);
       const fetchCv = getCvLinkFetcher();
       if (!fetchCv) throw new McpRefusal('mcp.chatCvs.noStorage');
-      // In parallel, each within the guard's 10 s; a refused or unreadable file is null and the others go on.
+      // In parallel, each within the guard's 10 s; a refused, unreadable or unstorable file is null and the others go on.
+      // shortcut: up to 20 files of 10 MB are held in the web replica's memory while the tool's transaction stays open
+      // for the fetches (~10 s); move the fetch to a worker job if replicas run short of memory or connections.
       const stored = await Promise.all(
-        files.filter((f) => cvKind(f)).map((f) => fetchCv(ctx.workspaceId, ctx.userId, f.download_url)),
+        files
+          .filter((f) => cvKind(f))
+          .map((f) => fetchCv(ctx.workspaceId, ctx.userId, f.download_url).catch(() => null)),
       );
       const fileIds = stored.filter((id): id is string => id !== null);
       const { userId, workspaceId } = ctx;
       // After the response, so the call stays inside the host's time limit while the scan settles.
       if (fileIds.length > 0) after(() => linkWhenScanned(userId, workspaceId, job.id, fileIds));
+      // ADR-021 point 5: the confirmed write, with its client and tool, last in the call's transaction. The batch
+      // itself is audited `intake.batch_confirmed` when it is linked.
+      // SAFETY: see "the confirm call is audited" in uploads.test.ts.
+      await getAudit().record(
+        { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+        {
+          action: 'connector.tool_called',
+          subject: { type: 'job', id: job.id },
+          after: { count: fileIds.length, tool: 'add_cvs_from_chat', client },
+        },
+      );
       return chatCvsAdded(await getTranslations(defaultLocale, defaultTimeZone), job.title, files, fileIds.length);
     },
   },
@@ -104,8 +120,10 @@ const SCAN_WAIT_MS = 5 * 60_000;
  * Waits for the stored files' scan, then links the clean ones to the job as one confirmed batch, as the member who
  * confirmed in the chat (`linkCleanCvs` re-reads each file's own record; an infected or rejected one is left out).
  */
-// shortcut: waits in the web replica after the response; a restart within the 5 minutes leaves those files unlinked in
-// quarantine (the recruiter adds them again). Move it to a worker job on FileClean.v1 if pilot recruiters meet it.
+// shortcut: waits in the web replica after the response, though the chat already said they are being added. A restart
+// within the 5 minutes, a scan still running after them, or a refused batch leaves those files unlinked in quarantine
+// (logged as counts; the recruiter adds them again, and get_job_progress shows they never arrived). Move it to a worker
+// job on FileClean.v1 if pilot recruiters meet it.
 async function linkWhenScanned(userId: string, workspaceId: string, jobId: string, fileIds: string[]) {
   const inScope = <R>(work: (ctx: WorkspaceContext) => Promise<R>) =>
     getWorkspaces().withWorkspace({ userId }, workspaceId, work);
@@ -119,15 +137,23 @@ async function linkWhenScanned(userId: string, workspaceId: string, jobId: strin
     await inScope(async (ctx) => {
       const clean = [];
       for (const id of fileIds) if ((await files.findCleanUpload(ctx, id))?.purpose === 'cv') clean.push(id);
-      if (clean.length === 0) return;
-      const synthetic = (await getWorkspaces().getWorkspace(ctx))?.synthetic ?? false;
-      await linkCleanCvs(
-        { files, intake: getIntake() },
-        ctx,
-        // The member confirmed the responsibility statement shown in the chat's preview (AIV-P1-104).
-        { jobId, rightToProcessConfirmed: true, source: 'recruiter', fileIds: clean, batchId: randomUUID() },
-        { displayName: UNNAMED_APPLICANT, synthetic },
-      );
+      const linked =
+        clean.length > 0 &&
+        (
+          await linkCleanCvs(
+            { files, intake: getIntake() },
+            ctx,
+            // The member confirmed the responsibility statement shown in the chat's preview (AIV-P1-104).
+            { jobId, rightToProcessConfirmed: true, source: 'recruiter', fileIds: clean, batchId: randomUUID() },
+            {
+              displayName: UNNAMED_APPLICANT,
+              synthetic: (await getWorkspaces().getWorkspace(ctx))?.synthetic ?? false,
+            },
+          )
+        ).ok;
+      const left = linked ? fileIds.length - clean.length : fileIds.length;
+      // Counts only (AGENTS.md 1.2).
+      if (left > 0) log.warn({ area: 'mcp', 'credalent.mcp.left_out': left }, 'chat cvs not linked');
     });
   } catch (error) {
     // The type only: never a file name, URL or candidate value (AGENTS.md 1.2).

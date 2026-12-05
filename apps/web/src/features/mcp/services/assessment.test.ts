@@ -548,7 +548,7 @@ describe('get_job_progress', () => {
     });
     expect(text(result)).toBe(
       [
-        "12 CVs received: 3 assessed, 7 still being assessed, 1 waiting for tomorrow's AI allowance, 1 could not be read automatically, 1 failed.",
+        "12 CVs received: 3 assessed, 7 still being assessed (1 waiting for tomorrow's AI allowance), 1 could not be read automatically, 1 failed.",
         'Evidence collection is still running for 3 sources.',
         `2 CVs need a person: open the job in Credalent to read or retry them: ${link}`,
       ].join('\n'),
@@ -626,6 +626,8 @@ describe('get_ranking: still being assessed (AIV-P1-246)', () => {
     );
     const result = await getRanking.call(caller, { jobId: SENIOR_AI });
     expect(text(result).split('\n')[0]).toBe('3 of 12 still being assessed; the ranking will change as they finish.');
+    // The line needs no evidence reads.
+    expect(h.evidence.countPendingReads).not.toHaveBeenCalled();
     expect(result.structuredContent).toMatchObject({
       progress: { stillAssessing: 3, received: 12, basis: 'observed' },
     });
