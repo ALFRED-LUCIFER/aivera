@@ -138,6 +138,8 @@ export function summarise(a: Assessment): ScoreSummary {
     rubricVersionId: a.rubricVersionId,
     backedScore: a.backedScore,
     upperBound: a.upperBound,
+    // A change in corroboration alone is a score change the page shows (AIV-P1-263), so the audit records it.
+    verifiedScore: verifiedScore(a),
     meetsNeed: a.meetsNeed,
     confidence: a.confidence,
     ...Object.fromEntries(a.competencies.map((c) => [`proven:${c.competencyId}`, c.proven.level])),

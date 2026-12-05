@@ -386,7 +386,7 @@ test('Scenario: Preview, then add, by keyboard; then add to the existing pack', 
   }
   await expect(
     row(page, 'Daniel Novak').getByRole('button', {
-      name: /^Daniel Novak: 55 of 100 backed by evidence · up to \d+ if claims hold\. Show their skills$/,
+      name: /^55% match, Daniel Novak: 55 of 100 backed by evidence · up to \d+ if claims hold\. Show their skills$/,
     }),
   ).toBeVisible();
   await expect(row(page, 'Maria Santos')).toContainText('Not started: no CV was added');

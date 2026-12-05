@@ -53,8 +53,8 @@ const backfill = systemConsumer(
 
 try {
   // Counts only, never a candidate (AGENTS.md 1.2).
-  const { workspaces, jobs } = await backfill();
-  log.info({ workspaces, jobs }, 'verified-share backfill done');
+  const { workspaces, jobsChecked } = await backfill();
+  log.info({ workspaces, jobsChecked }, 'verified-share backfill done');
 } catch (error) {
   log.error({ 'error.type': error instanceof Error ? error.name : 'unknown' }, 'verified-share backfill failed');
   process.exitCode = 1;

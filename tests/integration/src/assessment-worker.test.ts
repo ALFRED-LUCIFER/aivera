@@ -751,7 +751,7 @@ describe('AIV-P1-263: the verified-share backfill', () => {
       // After every stored result (an earlier scenario ticks past NOW), as a real backfill runs after them.
       now: () => new Date(NOW.getTime() + 60_000),
     });
-    expect((await backfill()).jobs).toBeGreaterThan(0);
+    expect((await backfill()).jobsChecked).toBeGreaterThan(0);
 
     const after = await ranking(RANA, w1, sae);
     if (after.status !== 'ranked') throw new Error('not ranked');
@@ -764,14 +764,16 @@ describe('AIV-P1-263: the verified-share backfill', () => {
     const added = (await results(sae)).length - storedBefore;
     expect(added).toBeGreaterThan(0);
     const entries = await audit.listFor(w1, { type: 'candidate', id: after.rows[0]?.candidateId as string });
-    expect(entries.find((e) => e.note?.startsWith('Re-assessed to add the verified share'))).toMatchObject({
+    expect(entries.find((e) => e.note?.startsWith('Re-assessed with the current scoring'))).toMatchObject({
       action: 'score.changed',
       actor: { type: 'system' },
       after: { cause: 'rubric' },
     });
 
     // SAFETY: mutation check: `legacy` returned every latest result, not only those without verified levels -> this failed (jobs > 0, more rows).
-    expect(await backfill()).toEqual({ workspaces: 2, jobs: 0 });
+    expect(await backfill()).toEqual({ workspaces: 2, jobsChecked: 0 });
     expect((await results(sae)).length - storedBefore).toBe(added);
+    // The other workspace's results are its own: nothing of w1's reached it.
+    expect((await resultsUnderRls(w2, sae)).length).toBe(0);
   });
 });

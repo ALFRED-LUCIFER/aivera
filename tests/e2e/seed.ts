@@ -486,12 +486,19 @@ export default async function seed() {
                 ? await mariaProfileRepositories(personId)
                 : (daniel?.results ?? []);
       if (name === 'Maria Santos') await mariaCvNote(personId);
+      // AIV-P1-263: each listed competency's verified level, as assess() keeps it: Arjun's and Huda's one checked item
+      // is corroborated, so verified at its proven level; Sara's and Maria's items are submitted or claims and Daniel's
+      // come from his interview, so none is verified. Rows with no competencies listed have no verified figure.
+      const verified = results.map((c) => ({
+        ...c,
+        verifiedLevel: name === 'Arjun Menon' || name === 'Huda Al Mansoori' ? c.proven.level : 0,
+      }));
       const resultId = crypto.randomUUID();
       await withWorkspace(db, workspaceId, async (tx) => {
         await tx.execute(sql`insert into assessment.result (id, workspace_id, candidate_id, job_id, rubric_version_id,
             backed_score, upper_bound, meets_need, competency_count, missing_critical, confidence, competencies, assessed_at)
           values (${resultId}, ${workspaceId}, ${personId}, ${sae}, ${rubric.id}, ${backed}, ${upTo}, ${meets},
-            6, ${JSON.stringify(missing.map(competency))}::jsonb, ${confidence}, ${JSON.stringify(results)}::jsonb,
+            6, ${JSON.stringify(missing.map(competency))}::jsonb, ${confidence}, ${JSON.stringify(verified)}::jsonb,
             ${new Date(Date.UTC(2026, 10, 14, 10, i)).toISOString()})`);
         // AIV-P1-105: Omar's request went out on 10 Nov and he has not replied ("Sent 10 Nov · no reply" on Evidence).
         // No contract records "quiet" before the follow-up worker (AIV-P1-040), so it is hand-written, as the scores are.

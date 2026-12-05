@@ -49,106 +49,128 @@ export function MatchChart({ rows }: { rows: CandidateRow[] }) {
         {t('simple.chart.title')}
       </h2>
       <p className="text-meta text-text-2">{t('simple.chart.intro')}</p>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="block h-auto w-full text-text"
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG chart: a group of named marks, not a form
-        role="group"
-        aria-label={t('simple.chart.label', { count: points.length })}
-      >
-        {/* The two zones the suggestions name: Interview (match 70+, verified 50+) and Verify first (match 60+). */}
-        <g aria-hidden="true" className="text-meta">
-          <rect
-            x={x(Math.max(low, 70))}
-            y={y(100)}
-            width={x(100) - x(Math.max(low, 70))}
-            height={y(50) - y(100)}
-            className="fill-surface-subtle"
-          />
-          <rect
-            x={x(Math.max(low, 60))}
-            y={y(50)}
-            width={x(100) - x(Math.max(low, 60))}
-            height={y(0) - y(50)}
-            className="fill-surface-subtle opacity-60"
-          />
-          <text x={x(100) - 8} y={y(100) + 18} textAnchor="end" className="fill-text-2">
-            {t('simple.chart.interviewZone')}
-          </text>
-          <text x={x(100) - 8} y={y(0) - 10} textAnchor="end" className="fill-text-2">
-            {t('simple.chart.proofZone')}
-          </text>
-          {Array.from({ length: (100 - low) / 10 + 1 }, (_, i) => low + i * 10).map((v) => (
-            <text key={`x${v}`} x={x(v)} y={H - 16} textAnchor="middle" className="fill-text-2">
-              {t('simple.percent', { value: v })}
+      {/* Nothing to plot draws no axes: an empty scale would read as a finding. The line below says why. */}
+      {points.length > 0 && (
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="block h-auto w-full text-text"
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG chart: a group of named marks, not a form
+          role="group"
+          aria-label={t('simple.chart.label', { count: points.length })}
+        >
+          {/* The two zones the suggestions name: Interview (match 70+, verified 50+) and Verify first (match 60+). */}
+          <g aria-hidden="true" className="text-meta">
+            <rect
+              x={x(Math.max(low, 70))}
+              y={y(100)}
+              width={x(100) - x(Math.max(low, 70))}
+              height={y(50) - y(100)}
+              className="fill-surface-subtle"
+            />
+            <rect
+              x={x(Math.max(low, 60))}
+              y={y(50)}
+              width={x(100) - x(Math.max(low, 60))}
+              height={y(0) - y(50)}
+              className="fill-surface-subtle opacity-60"
+            />
+            <text x={x(100) - 8} y={y(100) + 18} textAnchor="end" className="fill-ok-text font-semibold">
+              {t('simple.chart.interviewZone')}
             </text>
-          ))}
-          {[0, 20, 40, 60, 80, 100].map((v) => (
-            <g key={`y${v}`}>
-              <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} className="stroke-border" />
-              <text x={PAD.left - 8} y={y(v) + 4} textAnchor="end" className="fill-text-2">
+            <text x={x(100) - 8} y={y(0) - 10} textAnchor="end" className="fill-info-text font-semibold">
+              {t('simple.chart.proofZone')}
+            </text>
+            <text
+              x={(PAD.left + W - PAD.right) / 2}
+              y={H - 2}
+              textAnchor="middle"
+              className="fill-text-2 font-semibold"
+            >
+              {t('simple.chart.xAxis')}
+            </text>
+            <text
+              x={12}
+              y={(PAD.top + H - PAD.bottom) / 2}
+              textAnchor="middle"
+              transform={`rotate(-90 12 ${(PAD.top + H - PAD.bottom) / 2})`}
+              className="fill-text-2 font-semibold"
+            >
+              {t('simple.chart.yAxis')}
+            </text>
+            {Array.from({ length: (100 - low) / 10 + 1 }, (_, i) => low + i * 10).map((v) => (
+              <text key={`x${v}`} x={x(v)} y={H - 16} textAnchor="middle" className="fill-text-2">
                 {t('simple.percent', { value: v })}
+              </text>
+            ))}
+            {[0, 20, 40, 60, 80, 100].map((v) => (
+              <g key={`y${v}`}>
+                <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} className="stroke-border" />
+                <text x={PAD.left - 8} y={y(v) + 4} textAnchor="end" className="fill-text-2">
+                  {t('simple.percent', { value: v })}
+                </text>
+              </g>
+            ))}
+          </g>
+          {points.map((p) => (
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG mark, named for assistive technology
+            <g key={p.id} role="img" aria-label={label(p)}>
+              <title>{label(p)}</title>
+              <circle
+                cx={x(p.match)}
+                cy={y(p.verified)}
+                r="11"
+                strokeWidth="2"
+                className={p.top ? 'fill-text stroke-text' : 'fill-surface stroke-text'}
+              />
+              <text
+                x={x(p.match)}
+                y={y(p.verified) + 4}
+                textAnchor="middle"
+                aria-hidden="true"
+                // In the chart's own units: the initials scale with it, as the board draws them inside an 11-unit dot.
+                fontSize={9}
+                className={`font-bold ${p.top ? 'fill-surface' : 'fill-text'}`}
+              >
+                {initials(p.name)}
               </text>
             </g>
           ))}
-        </g>
-        {points.map((p) => (
-          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG mark, named for assistive technology
-          <g key={p.id} role="img" aria-label={label(p)}>
-            <title>{label(p)}</title>
-            <circle
-              cx={x(p.match)}
-              cy={y(p.verified)}
-              r="11"
-              strokeWidth="2"
-              className={p.top ? 'fill-text stroke-text' : 'fill-surface stroke-text'}
-            />
-            <text
-              x={x(p.match)}
-              y={y(p.verified) + 4}
-              textAnchor="middle"
-              aria-hidden="true"
-              // In the chart's own units: the initials scale with it, as the board draws them inside an 11-unit dot.
-              fontSize={9}
-              className={`font-bold ${p.top ? 'fill-surface' : 'fill-text'}`}
-            >
-              {initials(p.name)}
-            </text>
-          </g>
-        ))}
-      </svg>
+        </svg>
+      )}
       {missing > 0 && <p className="text-meta text-text-2">{t('simple.chart.notPlotted', { count: missing })}</p>}
-      <details className="text-meta">
-        <summary className="w-fit cursor-pointer rounded-xs py-2 text-text underline underline-offset-2">
-          {t('simple.chart.asTable')}
-        </summary>
-        <table className="w-full text-start">
-          <thead>
-            <tr>
-              <th scope="col" className="py-1 text-start">
-                {t('columns.candidate')}
-              </th>
-              <th scope="col" className="py-1 text-end">
-                {t('columns.score')}
-              </th>
-              <th scope="col" className="py-1 text-end">
-                {t('columns.verified')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {points.map((p) => (
-              <tr key={p.id}>
-                <th scope="row" className="py-1 text-start font-normal">
-                  {p.name}
+      {points.length > 0 && (
+        <details className="text-meta">
+          <summary className="w-fit cursor-pointer rounded-xs py-2 text-text underline underline-offset-2">
+            {t('simple.chart.asTable')}
+          </summary>
+          <table className="w-full text-start">
+            <thead>
+              <tr>
+                <th scope="col" className="py-1 text-start">
+                  {t('columns.candidate')}
                 </th>
-                <td className="py-1 text-end tabular-nums">{t('simple.percent', { value: p.match })}</td>
-                <td className="py-1 text-end tabular-nums">{t('simple.percent', { value: p.verified })}</td>
+                <th scope="col" className="py-1 text-end">
+                  {t('columns.score')}
+                </th>
+                <th scope="col" className="py-1 text-end">
+                  {t('columns.verified')}
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+            </thead>
+            <tbody>
+              {points.map((p) => (
+                <tr key={p.id}>
+                  <th scope="row" className="py-1 text-start font-normal">
+                    {p.name}
+                  </th>
+                  <td className="py-1 text-end tabular-nums">{t('simple.percent', { value: p.match })}</td>
+                  <td className="py-1 text-end tabular-nums">{t('simple.percent', { value: p.verified })}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
     </section>
   );
 }

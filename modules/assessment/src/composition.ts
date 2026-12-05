@@ -190,11 +190,13 @@ const workerPorts = (config: WorkerConfig): WorkerPorts => ({
  */
 export function createVerifiedBackfillJob(
   config: WorkerConfig & { db: Db; workspaceIds(): Promise<string[]> },
-): () => Promise<{ workspaces: number; jobs: number }> {
+): () => Promise<{ workspaces: number; jobsChecked: number }> {
   const ports = workerPorts(config);
   return async () => {
     const ids = await config.workspaceIds();
-    let jobs = 0;
+    // Jobs checked, not jobs written: a job whose rubric is no longer approved is skipped by assessForJob and stays
+    // legacy, so a rerun checks it again; its results read "not yet available" until its next approved version.
+    let jobsChecked = 0;
     for (const workspaceId of ids) {
       const legacy = await withWorkspace(config.db, workspaceId, (tx) => assessmentStore(tx).legacy(workspaceId));
       for (const { jobId, candidateIds } of legacy) {
@@ -203,13 +205,13 @@ export function createVerifiedBackfillJob(
             cause: 'rubric',
             causeId: jobId,
             // shortcut: an English literal, as the classifier note above; key it in en.json when audit notes are translated.
-            note: 'Re-assessed to add the verified share; the evidence and rubric are unchanged.',
+            note: 'Re-assessed with the current scoring to add the verified share.',
           }),
         );
-        jobs += 1;
+        jobsChecked += 1;
       }
     }
-    return { workspaces: ids.length, jobs };
+    return { workspaces: ids.length, jobsChecked };
   };
 }
 

@@ -170,7 +170,7 @@ test('Scenario: The ranking for Senior AI Engineer', async ({ page }) => {
   // for word); the table opens on four columns, so no "High", missing evidence or date here. An admin gets
   // "Re-assess" under each score (AIV-P1-201). AIV-P1-256: the status line sits under the stage.
   await expect(rows.nth(0)).toHaveText(
-    /^Select Sara Al Qahtani1Sara Al QahtaniRound 1 completeBest at [^.]+?Largest part of the evidence score: [^.]+, proven at \d of 5\.1 duplicate mergedUndo merge68%up to 84 if claims holdRe-assessNot yet availableNeeds more evidenceNot yet available$/,
+    /^Select Sara Al Qahtani1Sara Al QahtaniRound 1 completeBest at [^.]+?Largest part of the evidence score: [^.]+, proven at \d of 5\.1 duplicate mergedUndo merge68%up to 84 if claims holdRe-assess0% verifiedVerify firstNot yet available$/,
   );
   await expect(rows.nth(1)).toHaveText(
     // His seeded Round 2 is three days from today (seed.ts), so its date is a pattern.

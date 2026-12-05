@@ -77,8 +77,12 @@ export const strengths = (skills: readonly Skill[]): Strength[] =>
     .slice(0, 2)
     .map((s) => ({ name: s.name, source: s.proven >= s.levelNeeded ? 'proven' : 'cv' }));
 
-/** The gap a card names: the first competency a Round 1 interview should investigate. */
-export const gap = (score: Pick<CandidateScore, 'investigate'>) => score.investigate[0] ?? null;
+/**
+ * The gap a card names: the heaviest skill proven below the job's need. Never one at or above it, even when a claim
+ * above the proven level makes it worth asking about in interview (AGENTS.md 1.6).
+ */
+export const gap = (skills: readonly Skill[]) =>
+  skills.filter((s) => s.proven < s.levelNeeded).toSorted((a, b) => b.weightPercent - a.weightPercent)[0]?.name ?? null;
 
 /** "Best at": the skill proven highest, the heavier on a tie; null with nothing proven. */
 export const bestAt = (skills: readonly Skill[]) =>

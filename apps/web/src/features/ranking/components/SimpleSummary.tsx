@@ -11,7 +11,9 @@
 // - a strength resting only on a claim reads "· from the CV, not yet checked", not "· claimed"; the gap is the first
 //   competency the Round 1 interview should investigate, which is never a reason to reject (AGENTS.md 1.5);
 // - the top pick is named only when strictly ahead of #2 (a tie names nobody), and the highlighter marks only its
-//   "#1 · Top pick" pill, with the words (DESIGN.md, Simple mode exception);
+//   "#1 · Top pick" pill, with the words, on the card's ink outline (DESIGN.md, Simple mode exception);
+// - the top 3 follow the ranking's order, which breaks a tie in backed score on the "up to" bound (AIV-P1-034,
+//   unchanged here), so a claim can decide which of two tied candidates is third; both stay in the table below;
 // - "Invite to interview" opens the shared choose-for-interview preview (AIV-P1-114): nobody is contacted and nothing
 //   changes until a person confirms with a reason; it is offered only to members the server allows.
 
@@ -125,7 +127,7 @@ function TopCard({
   const t = useTranslations();
   const { score } = row;
   const percent = verifiedPercent(score);
-  const lack = gap(score);
+  const lack = gap(score.skills);
   const caption =
     score.upperBound > score.backedScore
       ? t('score.backedUpToCompact', { backed: score.backedScore, upTo: score.upperBound })
@@ -140,7 +142,7 @@ function TopCard({
         {/* SAFETY: the highlighter marks the top pick with its words and an ink outline, never alone (DESIGN.md). */}
         <span
           className={`rounded-full px-2 py-0.5 text-meta font-bold ${
-            isPick ? 'bg-hl text-hl-text ring-1 ring-text' : 'bg-surface-subtle text-text'
+            isPick ? 'bg-hl text-hl-text' : 'bg-surface-subtle text-text'
           }`}
         >
           {isPick ? t('ranking.simple.topPick') : t('ranking.simple.rank', { rank: score.rank })}

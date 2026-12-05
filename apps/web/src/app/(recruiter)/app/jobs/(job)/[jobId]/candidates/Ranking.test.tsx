@@ -195,7 +195,7 @@ describe('Scenario: The ranking for Senior AI Engineer', () => {
     // The match's accessible name is the full caption: backed, and up to if claims hold (AGENTS.md 1.6).
     expect(
       within(table()).getByRole('button', {
-        name: 'Sara Al Qahtani: 68 of 100 backed by evidence · up to 84 if claims hold. Show their skills',
+        name: '68% match, Sara Al Qahtani: 68 of 100 backed by evidence · up to 84 if claims hold. Show their skills',
       }),
     ).toBeTruthy();
   });
@@ -217,7 +217,9 @@ describe('Scenario: The ranking for Senior AI Engineer', () => {
   it('a score with no open claims reads only its backed value', async () => {
     showRanking([scoredRow(1, 'Sara Al Qahtani', 72, 72, [])]);
     expect(
-      within(table()).getByRole('button', { name: 'Sara Al Qahtani: 72 of 100 backed by evidence. Show their skills' }),
+      within(table()).getByRole('button', {
+        name: '72% match, Sara Al Qahtani: 72 of 100 backed by evidence. Show their skills',
+      }),
     ).toBeTruthy();
     expect(bodyRows()[0]?.textContent).not.toContain('up to');
     await userEvent.click(screen.getByText('Columns'));
@@ -1252,7 +1254,7 @@ describe('Feature: CV reading status (AIV-P1-165 §7)', () => {
     await userEvent.keyboard('{Enter}');
     expect(await screen.findByText(/^Assessing the evidence again/)).toBeTruthy();
     // The score stays where it was until the new assessment lands.
-    expect(within(table()).getByRole('button', { name: /^Sara Al Qahtani: 68 of 100/ })).toBeTruthy();
+    expect(within(table()).getByRole('button', { name: /^68% match, Sara Al Qahtani: 68 of 100/ })).toBeTruthy();
   });
 
   // mutation check: useLiveRefresh(false) in useCvRetryController -> this test failed (no refresh after re-assess);
@@ -1381,7 +1383,9 @@ describe('Feature: Results in Simple mode (AIV-P1-263)', () => {
     expect(cards[0]?.textContent).toContain('Meets the need on 4 of 6 skills');
     expect(cards[0]?.textContent).toContain('72% of this match is verified');
     expect(cards[0]?.textContent).toContain('Automated test suites · proven');
-    expect(cards[0]?.textContent).toContain('Test data below need');
+    // The gap is a skill proven below the need: Priya meets both, so her card names none; Daniel's API and SQL is 2 of 3.
+    expect(cards[0]?.textContent).not.toContain('below need');
+    expect(cards[1]?.textContent).toContain('API and SQL below need');
     expect(cards[1]?.textContent).not.toContain('Top pick');
     expect(screen.queryByText(/Unlikely fit/)).toBeNull();
   });
@@ -1406,7 +1410,7 @@ describe('Feature: Results in Simple mode (AIV-P1-263)', () => {
     // The first ranked shows until another is chosen.
     expect(panel().textContent).toContain('Priya Nair');
     within(table())
-      .getByRole('button', { name: /^Daniel Novak: 75 of 100/ })
+      .getByRole('button', { name: /^75% match, Daniel Novak: 75 of 100/ })
       .focus();
     await userEvent.keyboard('{Enter}');
     expect(panel().textContent).toContain('Daniel Novak');

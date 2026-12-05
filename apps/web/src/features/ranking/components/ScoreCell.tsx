@@ -52,8 +52,10 @@ export function ScoreCell({
           <Button
             size="compact"
             aria-pressed={shown}
+            aria-controls="skill-panel"
             // The match is the backed score; its name states the claim range too (AGENTS.md 1.6).
             aria-label={t('ranking.simple.matchFor', {
+              match: backed,
               name: labelName(row, t('ranking.unnamed'), t('ranking.nameNotRead')),
               caption: upTo > backed ? t('score.backedUpToCompact', { backed, upTo }) : t('score.backed', { backed }),
             })}

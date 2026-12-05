@@ -1,6 +1,13 @@
 'use client';
 // Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
 // plain words, "N of 100"), not the artboard's terms.
+// Deviations from Simple mode's board S.3 (AIV-P1-263, docs/01-design/artboards/SimpleResults.dc.html):
+// - the Match cell is "82%" with "up to N if claims hold" under it, a button that opens the side panel, not the board's
+//   figure beside a thin bar: the claim range stays in words (AGENTS.md 1.6) and a bar would repeat the panel's ring;
+// - the Verified cell is "72% verified" in words, not the board's five-segment meter: a meter of a percentage reads as
+//   a rating, and the words say the same with no second encoding to keep in step;
+// - the row keeps its cited reason line, the other columns behind "Columns" (AIV-P1-165) and the claims-only bands
+//   (AIV-P1-244), which the board does not draw.
 
 import type { Messages } from '@credalent/i18n';
 import type { Stage } from '@credalent/intake';

@@ -21,7 +21,9 @@ test('Scenario: the counts, the top 3 and everyone best first, with no verdict w
   await openResults(page);
   const counts = page.getByRole('region', { name: 'At a glance' });
   await expect(counts).toContainText('CVs analysed8');
-  await expect(counts).toContainText('Ready to interview');
+  await expect(counts).toContainText('Ready to interview0');
+  // Sara, Arjun and Huda: strong matches with little of them independently checked (seed.ts).
+  await expect(counts).toContainText('Verify first3');
   await expect(counts).toContainText('Best match');
   const top = page.getByRole('region', { name: 'Your top 3' });
   await expect(top.getByRole('heading', { level: 3 })).toHaveText(['Sara Al Qahtani', 'Arjun Menon', 'Tarek Mansour']);
@@ -37,18 +39,25 @@ test('Scenario: a bucket narrows the list, keeps each rank, and "All" brings eve
   const table = await openResults(page);
   const rows = table.getByRole('row').filter({ has: page.getByRole('cell') });
   await expect(rows).toHaveCount(7);
-  // The seeded results predate verified shares (seed.ts writes them by hand), so each needs more evidence.
-  // One Tab stop; the arrow keys move and select (All, Interview, …, Needs more evidence), wrapping at the ends.
+  // One Tab stop; the arrow keys move and select (All, Interview, Verify first, …), wrapping at the ends.
   await page.getByRole('radio', { name: /^All/ }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: /^Interview/ })).toBeChecked();
+  // Nobody is in it on the seeded job: no row is a candidate's.
+  await expect(table).not.toContainText('Verify first');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: /^Verify first/ })).toBeChecked();
+  // Each keeps their overall rank: Huda is #4, after Tarek, who is not in this bucket.
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('1Sara Al Qahtani');
+  await expect(rows.nth(1)).toContainText('2Arjun Menon');
+  await expect(rows.nth(2)).toContainText('4Huda Al Mansoori');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByRole('radio', { name: /^Needs more evidence/ })).toBeChecked();
   for (const row of await rows.all()) await expect(row).toContainText('Needs more evidence');
   await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: /^Interview/ })).toBeChecked();
-  // Nobody is in it yet: the table says no row matches, and no one's suggestion changed.
-  await expect(table).not.toContainText('Needs more evidence');
-  await page.keyboard.press('ArrowLeft');
   await expect(rows).toHaveCount(7);
 });
 
@@ -57,16 +66,24 @@ test('Scenario: the side panel follows the keyboard, and no URL carries a name',
   const table = await openResults(page);
   const panel = page.getByRole('region', { name: 'Selected' });
   await expect(panel.getByRole('heading', { level: 3 })).toHaveText('Sara Al Qahtani');
-  await table.getByRole('button', { name: /^Arjun Menon: 64 of 100/ }).focus();
+  await table.getByRole('button', { name: /^64% match, Arjun Menon: 64 of 100/ }).focus();
   await page.keyboard.press('Enter');
   await expect(panel.getByRole('heading', { level: 3 })).toHaveText('Arjun Menon');
   await expect(panel).toContainText('#2 of 8');
-  await expect(table.getByRole('button', { name: /^Arjun Menon: 64 of 100/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(table.getByRole('button', { name: /^64% match, Arjun Menon: 64 of 100/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   // Each skill bar is named in words: proven, from the CV and the need.
   await expect(panel.getByRole('img', { name: /: \d proven, .*need \d$/ }).first()).toBeVisible();
-  // With no verified share yet, nobody is plotted, and the chart says so rather than leaving anyone out silently.
+  // Each dot names itself; those with no verified figure yet are counted, never silently left out.
   const chart = page.getByRole('region', { name: 'Match against proof' });
-  await expect(chart).toContainText('8 candidates have no verified share yet and are not plotted.');
+  await expect(chart.getByRole('img', { name: /^Arjun Menon: 64% match, \d+% verified$/ })).toBeVisible();
+  await expect(chart).toContainText('3 candidates have no verified share yet and are not plotted.');
+  // The same figures as a table, opened by keyboard.
+  await chart.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(chart.getByRole('row', { name: /Sara Al Qahtani.*68%.*0%/ })).toBeVisible();
   for (const href of await page.getByRole('link').evaluateAll((links) => links.map((l) => l.getAttribute('href'))))
     expect(href ?? '').not.toMatch(/Sara|Arjun|Menon|Qahtani/);
 });
@@ -78,8 +95,17 @@ test('Scenario: "Invite to interview" changes nothing until a person confirms', 
     .getByRole('region', { name: 'Your top 3' })
     .getByRole('button', { name: 'Invite to interview, Tarek Mansour' })
     .click();
-  await expect(page.getByText('Nothing changes until you confirm.')).toBeVisible();
-  await page.keyboard.press('Escape');
+  const note = page.getByText('Nothing changes until you confirm.');
+  await expect(note).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(note).toBeHidden();
+  // Nothing changed: Tarek is still a new application, after a reload too.
+  await page.reload();
+  const tarek = page
+    .getByRole('table', { name: 'Ranked candidates' })
+    .getByRole('row')
+    .filter({ hasText: 'Tarek Mansour' });
+  await expect(tarek).toContainText('Tarek MansourNew');
 });
 
 for (const theme of themes) {
@@ -87,7 +113,11 @@ for (const theme of themes) {
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
     await signIn(page, { email: AP });
     await openResults(page);
-    await expect(page.getByRole('region', { name: 'Match against proof' })).toBeVisible();
+    const chart = page.getByRole('region', { name: 'Match against proof' });
+    await expect(chart.getByRole('img').first()).toBeVisible();
+    // With the table alternative open, so axe reads the dots, the zones and the table in this theme.
+    await chart.locator('summary').click();
+    await expect(chart.getByRole('table')).toBeVisible();
     await expectAccessible(page);
   });
 }

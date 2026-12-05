@@ -3091,14 +3091,15 @@
         "interviewZone": "Interview now",
         "proofZone": "Strong match · ask for proof",
         "asTable": "The chart as a table",
+        "xAxis": "Match to the job",
+        "yAxis": "Verified",
         "notPlotted": "{count, plural, one {# candidate has} other {# candidates have}} no verified share yet and {count, plural, one {is} other {are}} not plotted."
       },
       "everyone": "Everyone, best first",
       "filterLabel": "Show by suggestion",
       "filterAll": "All",
-      "filterOption": "{label} {count}",
       "bestAt": "Best at {skill}",
-      "matchFor": "{name}: {caption}. Show their skills",
+      "matchFor": "{match}% match, {name}: {caption}. Show their skills",
       "verifiedCell": "{percent}% verified",
       "panel": {
         "title": "Selected",
