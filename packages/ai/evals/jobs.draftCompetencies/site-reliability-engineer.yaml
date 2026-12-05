@@ -88,7 +88,7 @@ recorded:
     Incident response: Incident Response Leadership
     Observability: Dashboard and Alert Development
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Cloud Security Best Practices: null
       Monitoring and Observability Tools Expertise: null

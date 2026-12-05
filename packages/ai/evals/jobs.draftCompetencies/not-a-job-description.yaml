@@ -26,5 +26,5 @@ recorded:
     reason: null
     suggestions: []
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts: {}

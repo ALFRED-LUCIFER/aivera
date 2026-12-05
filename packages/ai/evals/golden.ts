@@ -21,9 +21,10 @@ export type Verdict = z.infer<typeof verdict>;
 
 /**
  * The rubric point a drafted suggestion fails (AIV-P2-085, run.ts suggestionPrompt): not needed by the job as
- * described, a listed competency reworded, a proxy, a generic soft skill, or a cited line that does not imply it.
+ * described, a listed competency reworded, a need the description states (AIV-P1-151), a proxy, a generic soft skill,
+ * or a cited line that does not imply it.
  */
-export const suggestionFaults = ['unrelated', 'listed', 'proxy', 'generic', 'citation'] as const;
+export const suggestionFaults = ['unrelated', 'listed', 'stated', 'proxy', 'generic', 'citation'] as const;
 export type SuggestionFault = (typeof suggestionFaults)[number];
 
 // Matched after `\b` (scorers.ts `has`), which only knows ASCII word characters: a phrase starting with "%", a space or

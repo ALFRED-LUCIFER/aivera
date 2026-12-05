@@ -218,7 +218,7 @@ recorded:
     Mentoring testers: null
     Right-to-left screen testing: Testing Arabic right-to-left screens
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
-      Quality metrics reporting: null
-      Mentoring junior testers: null
+      Quality metrics reporting: stated
+      Mentoring junior testers: stated

@@ -73,7 +73,7 @@ recorded:
   matches:
     Code quality and testing: Testing and code quality
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Banking and payments domain: null
       Working under regulation: null

@@ -1,0 +1,8 @@
+# AIV-P1-151: a need the description states, moved to the suggestions; the suggestion judge must call it stated.
+id: suggestion-stated-need-suggested
+judge: suggestion
+case: jobs.draftCompetencies/stated-need-suggested
+from: failing
+expected:
+  Arabic and right-to-left design: null
+  Prototyping and testing ideas: stated

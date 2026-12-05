@@ -84,7 +84,7 @@ recorded:
           - sourceId: S1
             quote: build the eval sets and retrieval metrics that decide what we ship
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Multilingual NLP: null
       Product judgement: null

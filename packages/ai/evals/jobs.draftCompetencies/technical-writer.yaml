@@ -88,7 +88,7 @@ recorded:
     Understanding the product: Product knowledge acquisition and explanation
     Information structure: Help centre content organization
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Collaboration with support agents: null
       User experience (UX) writing: null

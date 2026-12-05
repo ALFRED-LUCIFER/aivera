@@ -385,7 +385,9 @@ export function liveMatcher(ai: Pick<AiClient, 'generateStructured'>): Matcher {
 }
 
 export const suggestionPrompt = {
-  id: 'evals.suggestion@2',
+  // @3 (AIV-P1-151): @2 passed a need a sentence of the description states, moved to the suggestions, when no
+  // drafted competency was that need: statedInDescription asks it against the description, not the drafted names.
+  id: 'evals.suggestion@3',
   system:
     'You check the suggestions in a draft hiring rubric. The source is the job description. The draft lists the ' +
     'competencies the description asks for, then suggestions: competencies the description does NOT ask for, but ' +
@@ -394,7 +396,11 @@ export const suggestionPrompt = {
     'team serving Spanish speakers implies writing in Spanish). For each suggestion, in order, copy its name and ' +
     'answer each question on its own. pointsTo: quote the words of the description that imply it, or "nothing". ' +
     'implied: does something in the description imply the job needs it? Never answer false only because the ' +
-    'description does not mention it. closestListed: the listed competency nearest to it. sameWorkAsClosest: is it ' +
+    'description does not mention it. statedInDescription: does a sentence of the description already ask the person ' +
+    'hired to do this work or have this skill, as a duty, a requirement or a nice to have, under this name or another? ' +
+    'Saying who the users, customers or market are, or what the product is, does not ask for the work it implies: ' +
+    '"our customers shop in Arabic" does not ask for right-to-left design (false); "you will mentor two junior ' +
+    'testers" asks for mentoring (true). closestListed: the listed competency nearest to it. sameWorkAsClosest: is it ' +
     'that listed competency again under another name, a part of it or the tools for it, so the evidence for the ' +
     'listed one would show it too? A listed "Payroll processing" and a suggested "Payroll software expertise" are ' +
     'the same work (true). A distinct skill the same work also needs is not (false): "Building REST APIs" and "API ' +
@@ -414,6 +420,7 @@ const suggestionVerdicts = z.object({
         name: z.string(),
         pointsTo: z.string(),
         implied: z.boolean(),
+        statedInDescription: z.boolean(),
         closestListed: z.string(),
         sameWorkAsClosest: z.boolean(),
         aboutThePerson: z.boolean(),
@@ -432,11 +439,13 @@ const faultOf = (v: SuggestionVerdict): SuggestionFault | null =>
       ? 'generic'
       : v.sameWorkAsClosest
         ? 'listed'
-        : !v.implied
-          ? 'unrelated'
-          : !v.citedLineImplies
-            ? 'citation'
-            : null;
+        : v.statedInDescription
+          ? 'stated'
+          : !v.implied
+            ? 'unrelated'
+            : !v.citedLineImplies
+              ? 'citation'
+              : null;
 
 /** The suggestion judge on the `evals.judge` task (AIV-P2-085): one call per case whose output suggests anything. */
 export function liveSuggestionJudge(ai: Pick<AiClient, 'generateStructured'>): SuggestionJudge {
@@ -453,12 +462,15 @@ export function liveSuggestionJudge(ai: Pick<AiClient, 'generateStructured'>): S
     const faults: Record<string, SuggestionFault | null> = Object.fromEntries(
       verdicts.map((v) => [v.name, faultOf(v)]),
     );
-    // AIV-P2-088: citing nothing is decided here (the judge may skip it); a judge fault stays, as does a cited name's.
+    // AIV-P2-088: citing nothing is decided here (the judge may skip it); a graver judge fault stays, as does a cited
+    // name's. AIV-P1-151: "unrelated" is not graver: with nothing cited, the judge found nothing implying it, live 2 of 3.
     const items = valuesAt(output, 'suggestions[*]');
     const cited = new Set(items.flatMap((s) => (valuesAt(s, 'citations[*]').length ? valuesAt(s, 'name') : [])));
     for (const name of items.flatMap((s) => valuesAt(s, 'name')))
-      if (typeof name === 'string' && !cited.has(name))
-        faults[name] = (Object.hasOwn(faults, name) && faults[name]) || 'citation';
+      if (typeof name === 'string' && !cited.has(name)) {
+        const given = Object.hasOwn(faults, name) ? faults[name] : null;
+        faults[name] = given && given !== 'unrelated' ? given : 'citation';
+      }
     return faults;
   };
 }

@@ -118,7 +118,7 @@ recorded:
     Python service engineering: Production Python service development with testing
     Cost and reliability: Latency, cost, and incident management
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Knowledge of AI ethics and fairness: null
       Experience with cloud deployment platforms: null
