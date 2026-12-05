@@ -1,7 +1,9 @@
 // Deviation (AIV-P1-165 §15): the sign-in points explain a claim in plain words, which the artboard does not.
 import { Button, Checkbox, Input, Label } from '@credalent/ui';
+import type { Route } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { signUpPath } from '../domain/signIn.ts';
 import { AuthPage } from './AuthPage.tsx';
 
 type SignInFormLabels = {
@@ -93,7 +95,10 @@ export function SignInForm({ action, next, error, labels: l, google }: SignInFor
       </form>
       <p className="text-body text-text-2">
         {l.newHere}{' '}
-        <Link href="/signup" className="font-semibold text-text underline decoration-1 underline-offset-3">
+        <Link
+          href={signUpPath(next) as Route}
+          className="font-semibold text-text underline decoration-1 underline-offset-3"
+        >
           {l.createWorkspace}
         </Link>
       </p>

@@ -90,12 +90,16 @@ export function signInError(value: string | string[] | undefined): SignInError |
 
 /**
  * Where `/signup` sends a visitor (AIV-P1-059): with no tenant, the sign-in page's "not set up" message; signed in,
- * My desk (or the no-workspace page); otherwise null: the tenant's sign-up page, returning to My desk.
+ * `next` (My desk, or the no-workspace page, when there was none); otherwise null: the tenant's sign-up page, returning
+ * to `next`. `next` is already sanitised by `safeNext`.
  */
-export function signUpRedirect(configured: boolean, signedIn: boolean) {
+export function signUpRedirect(configured: boolean, signedIn: boolean, next: string) {
   if (!configured) return '/sign-in?error=unavailable';
-  return signedIn ? DESK : null;
+  return signedIn ? next : null;
 }
+
+/** `/signup`, carrying any return but the desk, so a ChatGPT or Claude consent survives a sign-up on the way. */
+export const signUpPath = (next: string) => (next === DESK ? '/signup' : `/signup?${new URLSearchParams({ next })}`);
 
 // External ID opens its sign-up page for `prompt=create`; a tenant that ignores it shows the same user flow, which
 // offers "Sign up". No login_hint: no URL in sign-up carries personal data.

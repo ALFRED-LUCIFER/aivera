@@ -4,8 +4,10 @@ import { log } from '@credalent/observability';
 import NextAuth, { customFetch, type AuthError, type NextAuthConfig } from 'next-auth';
 import { encode } from 'next-auth/jwt';
 import Google from 'next-auth/providers/google';
+import { cookies } from 'next/headers';
 import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
 import { z } from 'zod';
+import { consoleOpenedCookie } from '@/features/ops/domain/ops.ts';
 import { REMEMBER_COOKIE, signInPath } from '@/features/sign-in/domain/signIn.ts';
 import { getDb } from './db';
 import { env, type WebEnv } from './env';
@@ -258,6 +260,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth((request) => {
   // Only the sign-in callback request uses it (startSignIn sets it); everywhere else the token already holds the choice.
   return authConfig(settings, request?.cookies.get(REMEMBER_COOKIE)?.value === '1');
 });
+
+/**
+ * Ends only the caller's own session (clears `__Host-credalent-session`), then redirects. Also clears the console's
+ * once-per-session marker, so the next operator session records "ops.console_opened" again (ADR-012). Sign out and
+ * the consent page's "Use another account" (AIV-P1-262) both end a session this way.
+ */
+export async function endOwnSession(redirectTo: string): Promise<void> {
+  // Expired with the same attributes: a __Host- cookie is only replaced by a Secure, path=/ one.
+  (await cookies()).set({ ...consoleOpenedCookie(''), maxAge: 0 });
+  await signOut({ redirectTo });
+}
 
 /**
  * The proxy form of `auth`: runs the `authorized` callback above and re-issues the session cookie, which ends 8 hours

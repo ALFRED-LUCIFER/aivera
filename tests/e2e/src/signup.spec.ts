@@ -68,6 +68,21 @@ test('the not-set-up page shows its message, not an error page', async ({ page }
   await expect(page.getByRole('alert').filter({ hasText: 'Sign-in is not available here.' })).toBeVisible();
 });
 
+// AIV-P1-262: /signup keeps the sign-in page's next (safeNext), so a consent in progress survives sign-up; the consent
+// row itself is oauth.spec.ts. Anything off the site lands on the desk.
+// SAFETY: mutation check: read `next` in /signup without safeNext -> this test failed (it left for evil.credalent.example)
+test('Scenario Outline: "Create a workspace" keeps the sign-in page\'s next, and only a safe one', async ({ page }) => {
+  await signIn(page, { email: 'ap@example.com', name: 'Ayesha Perera' });
+  for (const [next, landing] of [
+    ['/app/jobs/new', /\/app\/jobs\/new$/],
+    ['https://evil.credalent.example/oauth/consent', /localhost:\d+\/app$/],
+    ['//evil.credalent.example/oauth/consent', /localhost:\d+\/app$/],
+  ] as const) {
+    await page.goto(`/signup?next=${encodeURIComponent(next)}`);
+    await expect(page, next).toHaveURL(landing);
+  }
+});
+
 test('Scenario Outline: A signed-in user not in any workspace opening /signup sees the create form', async ({
   page,
 }) => {
