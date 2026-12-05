@@ -16,6 +16,7 @@ const row = (personId: string, name: string, applicationIds: string[]): InboxRow
   firstPass: { status: 'pending' },
   submittedAt: null,
   latest: new Date('2026-11-16T08:00:00.000Z'),
+  needsLook: false,
 });
 const rows = [
   row('p-fatima', 'Fatima Al Hammadi', ['a-fatima']),

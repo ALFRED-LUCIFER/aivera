@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 type T = Awaited<ReturnType<typeof getTranslations>>;
 
-type JobProgress = {
+export type JobProgress = {
   received: number;
   /** Pending or waiting: "Reading the CV". */
   beingRead: number;
@@ -31,6 +31,9 @@ function stateOf({ cv, mappingFailed }: Status) {
   if (cv?.status === 'unreadable' || cv?.status === 'refused') return 'unreadable';
   return cv?.status === 'pending' || cv?.status === 'waiting' ? cv.status : 'other';
 }
+
+/** A CV a person must handle: unreadable or failed (the Inbox's "CV needs a look", AIV-P1-267). */
+export const needsPerson = (status: Status) => ['unreadable', 'failed'].includes(stateOf(status));
 
 /**
  * The job's progress from its applications, each applicant's CV status (`listCvStatuses`), the assessed count and the

@@ -4,7 +4,7 @@ import type { NewApplication, Source } from '@credalent/intake';
 // AIV-P1-021: the Inbox. New applications not yet assessed, one row per person, strongest first pass first. The first
 // pass orders attention; nobody is rejected or hidden (AGENTS.md 1.5).
 
-export const VIEWS = ['worth', 'needsEvidence', 'severalJobs', 'submitted', 'everyone'] as const;
+export const VIEWS = ['worth', 'needsEvidence', 'needsLook', 'severalJobs', 'submitted', 'everyone'] as const;
 export type View = (typeof VIEWS)[number];
 
 /** "Show more" adds this many rows. */
@@ -36,6 +36,8 @@ export type InboxRow = {
   submittedAt: Date | null;
   /** Their latest arrival, the tie-break after the first pass. */
   latest: Date;
+  /** A CV of theirs could not be read automatically, or failed: a person reads it (AIV-P1-267). */
+  needsLook: boolean;
 };
 
 export type InboxData = {
@@ -51,6 +53,8 @@ export type InboxJob = {
   title: string;
   applications: NewApplication[];
   firstPasses: JobFirstPasses;
+  /** The people whose CV for this job a person must read (unreadable or failed); absent: none. */
+  needsLook?: ReadonlySet<string>;
 };
 
 // Within 6 days a weekday names one day unambiguously ("since Friday"); older, the date does.
@@ -114,6 +118,7 @@ export function toInbox(
         firstPass: shown(job.firstPasses, application.personId),
         submittedAt: null,
         latest: new Date(Math.max(...application.arrivals.map((a) => a.receivedAt.getTime()))),
+        needsLook: job.needsLook?.has(application.personId) ?? false,
       };
       byPerson.set(application.personId, [...(byPerson.get(application.personId) ?? []), { row, application }]);
     }
@@ -140,6 +145,7 @@ export function toInbox(
         firstPass,
         submittedAt,
         latest: new Date(Math.max(...entries.map((e) => e.row.latest.getTime()))),
+        needsLook: entries.some((e) => e.row.needsLook),
       };
     })
     .toSorted(stronger);
@@ -171,6 +177,8 @@ export function rowsInView(data: InboxData, view: View): InboxRow[] {
     }
     case 'needsEvidence':
       return data.rows.filter(asksForEvidence);
+    case 'needsLook':
+      return data.rows.filter((row) => row.needsLook);
     case 'severalJobs':
       return data.rows.filter((row) => row.jobs > 1);
     case 'submitted':

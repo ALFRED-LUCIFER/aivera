@@ -19,7 +19,7 @@ import {
 } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
-import { useId, type ReactNode } from 'react';
+import { useId, type ComponentProps, type ReactNode } from 'react';
 import {
   RIGHT_TO_PROCESS_KEY,
   SOURCE_OPTIONS,
@@ -80,6 +80,8 @@ export type AddApplicantsDialogProps = {
   checkError: Exclude<CheckCvsResult, { ok: true }>['error'] | null;
   /** Drops a row that could not be used. */
   onRemove: (key: string) => void;
+  /** Sends again a row whose upload did not finish; the other rows stay as they are (AIV-P1-267). */
+  onRetry: (key: string) => void;
   /** The job's title, named in the confirmation line. */
   jobTitle: string;
   confirmed: boolean;
@@ -97,8 +99,12 @@ export type AddApplicantsDialogProps = {
    * Left out on the CV upload link's page (AIV-P1-231), which adds CVs only.
    */
   sheetHref?: string | undefined;
-  /** The button that opens the dialog; by default "Add CVs" with the Rubric artboard's upload arrow. */
+  /**
+   * The button that opens the dialog; by default "Add CVs" with the Rubric artboard's upload arrow. Null: none, the page
+   * opens it with the files already chosen (Add CVs in Simple mode, AIV-P1-267), and says where focus returns.
+   */
   trigger?: ReactNode;
+  onCloseAutoFocus?: ComponentProps<typeof Dialog>['onCloseAutoFocus'];
 };
 
 /** Status colour always travels with an icon and words (DESIGN.md): the FilePicker's error icon. */
@@ -154,13 +160,16 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
       description={t('description')}
       closeLabel={t('close')}
       trigger={
-        props.trigger ?? (
+        props.trigger === undefined ? (
           <Button>
             <UploadIcon />
             {t('open')}
           </Button>
+        ) : (
+          props.trigger
         )
       }
+      {...(props.onCloseAutoFocus && { onCloseAutoFocus: props.onCloseAutoFocus })}
     >
       <form
         noValidate
@@ -215,10 +224,19 @@ export function AddApplicantsDialog(props: AddApplicantsDialogProps) {
                       {row.upload.phase === 'error' && errorIcon}
                       {rowText(row)}
                       {row.check && !row.added && <CheckFlags check={row.check} repeat={check.repeats.has(row.key)} />}
+                      {row.upload.phase === 'error' && row.upload.message === 'failed' && !row.added && (
+                        <Button
+                          className="ms-auto shrink-0"
+                          aria-label={t('retry', { name: row.name })}
+                          onClick={() => props.onRetry(row.key)}
+                        >
+                          {t('retryShort')}
+                        </Button>
+                      )}
                       {row.upload.phase === 'error' && !row.added && (
                         <Button
                           data-remove
-                          className="ms-auto shrink-0"
+                          className={`shrink-0 ${row.upload.message === 'failed' ? '' : 'ms-auto'}`}
                           aria-label={t('remove', { name: row.name })}
                           onClick={(event) => {
                             // Focus goes to the next Remove button, or to the list; with the last row gone, to the dialog (AIV-P1-111).

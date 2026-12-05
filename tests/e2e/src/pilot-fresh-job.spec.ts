@@ -181,6 +181,38 @@ async function openPack(page: Page, email: string) {
 }
 const record = (page: Page) => page.getByRole('button', { name: 'Record decisions', exact: true });
 
+// AIV-P1-267: the Add CVs step of the pilot path. All three CVs are assessed, so the page shows its done summary; every
+// match is 0 (claims count zero), so all three need more evidence and no best match is named.
+test('Scenario: The done summary counts the suggestions and decides nothing; "See the results" opens Results', async ({
+  page,
+}) => {
+  await signIn(page, { email: admin });
+  await page.goto(rankingPath.replace(/\/candidates$/, '/import'));
+  await expect(page.getByText(/^Done\. 3 CVs in \d+ (minute|minutes|hour|hours|day|days)\.$/)).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Suggestions across 3 candidates' })).toBeVisible();
+  for (const word of ['Interview 0', 'Verify first 0', 'Maybe 0', 'Needs more evidence 3'])
+    await expect(page.getByText(word, { exact: true })).toBeVisible();
+  await expect(page.getByText('No single best match yet')).toBeVisible();
+  // The page contacts, moves and rejects nobody: its one action is to add more CVs.
+  await expect(page.getByRole('main').getByRole('button', { name: 'Add more CVs' })).toBeVisible();
+  await page.getByRole('link', { name: 'See the results' }).click();
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
+  // Nobody's stage changed: all three are still new applications.
+  const table = page.getByRole('table', { name: 'Ranked candidates' });
+  for (const name of ['Priya Nair', 'Daniel Novak', 'Maria Santos'])
+    await expect(table.getByRole('row').filter({ hasText: name })).toContainText(`${name}New`);
+});
+
+for (const theme of themes) {
+  test(`axe passes on the done summary of Add CVs (${theme})`, async ({ page, context, baseURL }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email: admin });
+    await page.goto(rankingPath.replace(/\/candidates$/, '/import'));
+    await expect(page.getByText(/^Done\. 3 CVs/)).toBeVisible();
+    await expectAccessible(page);
+  });
+}
+
 // SAFETY: mutation check: filtered rows with evidence score 0 out of useRankingController's matching rows -> this test
 // failed (0 of 3 rows listed)
 test('Scenario: When every evidence score is 0, one plain banner says so, and every candidate stays visible', async ({

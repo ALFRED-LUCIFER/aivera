@@ -351,3 +351,52 @@ describe('Scenario: Confirming twice adds once', () => {
     expect(third).not.toBe(first);
   });
 });
+
+// AIV-P1-267: "the upload fails: an error says which files did not upload, and Try again keeps the rest".
+describe('Scenario: Try again sends a file whose upload did not finish, and keeps the rest', () => {
+  it('retries only that file; the others keep their state', async () => {
+    let failOnce = true;
+    const flaky = vi.fn(async (_p: 'cv', file: File, set: (u: DirectUpload) => void) => {
+      if (file.name === 'cv-sample-2.pdf' && failOnce) {
+        failOnce = false;
+        return set({ phase: 'error', message: 'failed' });
+      }
+      set({ phase: 'done', fileId: idOf(file.name) });
+    });
+    const { result } = setup(undefined, flaky);
+    await pick(result, [pdf(1), pdf(2), pdf(3)]);
+    expect(lines(result)).toEqual([
+      ['cv-sample-1.pdf', 'done'],
+      ['cv-sample-2.pdf', 'failed'],
+      ['cv-sample-3.pdf', 'done'],
+    ]);
+    const failed = result.current.rows[1]?.key ?? '';
+    await act(async () => result.current.onRetry(failed));
+    await waitFor(() => expect(result.current.readyCount).toBe(3));
+    expect(lines(result)).toEqual([
+      ['cv-sample-1.pdf', 'done'],
+      ['cv-sample-2.pdf', 'done'],
+      ['cv-sample-3.pdf', 'done'],
+    ]);
+    // Only the failed file went again.
+    expect(flaky.mock.calls.map(([, file]) => file.name)).toEqual([
+      'cv-sample-1.pdf',
+      'cv-sample-2.pdf',
+      'cv-sample-3.pdf',
+      'cv-sample-2.pdf',
+    ]);
+  });
+
+  it('a removed row cannot be sent again', async () => {
+    const failing = vi.fn(async (_p: 'cv', _f: File, set: (u: DirectUpload) => void) =>
+      set({ phase: 'error', message: 'failed' }),
+    );
+    const { result } = setup(undefined, failing);
+    await pick(result, [pdf(1)]);
+    const key = result.current.rows[0]?.key ?? '';
+    act(() => result.current.onRemove(key));
+    await act(async () => result.current.onRetry(key));
+    expect(failing).toHaveBeenCalledTimes(1);
+    expect(result.current.rows).toEqual([]);
+  });
+});
