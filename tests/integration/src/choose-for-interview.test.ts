@@ -508,6 +508,7 @@ describe('From the assistant (AIV-P1-247, AIV-P1-236)', () => {
   });
 
   // SAFETY: mutation check: auditStageChanged dropped `connector` -> this test failed (no via on the entry)
+  // SAFETY: mutation check: chooseForInterview ran alongside after its audit entries -> this test failed (not last)
   it('the choice is audited via the connector, last, after its interview is scheduled alongside', async () => {
     const at = new Date('2026-12-08T10:00:00.000Z');
     const { chosen } = await as(ZAID, w1, (ctx) =>
@@ -523,6 +524,11 @@ describe('From the assistant (AIV-P1-247, AIV-P1-236)', () => {
               interviewerUserId: LINA,
             });
             expect(result).toEqual({ status: 'scheduled' });
+            // A write of the caller's own, as the tools' entries are: it must land before the stage entry.
+            await createAudit(app, () => NOW).record(
+              { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+              { action: 'connector.tool_called', subject: { type: 'interview', id: made?.interviewId ?? '' } },
+            );
           },
         },
       ),
@@ -544,7 +550,7 @@ describe('From the assistant (AIV-P1-247, AIV-P1-236)', () => {
     expect(last?.action).toBe('application.stage_changed');
   });
 
-  // SAFETY: mutation check: chooseForInterview called alongside after its audit entries -> this test failed (an entry stayed)
+  // SAFETY: mutation check: chooseForInterview swallowed what alongside threw -> this test failed (the choice stayed)
   it('a clash met alongside rolls the whole choice back: no stage, no interview, no entry', async () => {
     const outboxBefore = await outboxRows();
     await expect(
