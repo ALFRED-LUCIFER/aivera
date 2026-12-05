@@ -1444,6 +1444,32 @@ describe('Feature: Tell CV-only candidates apart honestly (AIV-P1-277)', () => {
     );
   });
 
+  // SAFETY: mutation check: ScoreCell's preview branch used score.upToCompact -> this test failed ('up to 27').
+  it('the choose preview states a claims-only row\'s band range, not its exact "up to"', async () => {
+    choosable(tiedBands());
+    await pick('Sneha Iyer');
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Choose for interview' }));
+    expect(preview().textContent).toContain('up to 20–29 if claims hold');
+    expect(preview().textContent).not.toContain('up to 27');
+  });
+
+  it('the skills count reads the scored rows first, the rubric only while nobody is scored', () => {
+    render(
+      <IntlProvider {...intl}>
+        <Ranking
+          canSendEvidence
+          followUpPolicy={POLICY}
+          jobId={JOB}
+          awaitingRubric={false}
+          rows={tiedBands()}
+          bulkActions={[]}
+          skills={7}
+        />
+      </IntlProvider>,
+    );
+    expect(screen.getByRole('region', { name: 'At a glance' }).textContent).toContain('All read against the 6 skills');
+  });
+
   it('a member who may not request evidence reads the line with no button', () => {
     showRanking(tiedBands());
     const top = screen.getByRole('region', { name: 'Your top 3' });

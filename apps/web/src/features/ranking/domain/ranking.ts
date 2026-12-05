@@ -290,7 +290,7 @@ export type HideableColumn = (typeof HIDEABLE_COLUMNS)[number];
 /** Hidden until asked for: the ranking opens on name, match, verified, suggestion and next action (AIV-P1-263). */
 export const HIDDEN_BY_DEFAULT: readonly HideableColumn[] = ['meetsNeed', 'confidence', 'missing', 'lastScored'];
 
-/** "Compare top 3": the three highest-ranked candidates' person ids, or null until three are scored. */
+/** "Compare top 3": the three highest-ranked candidates' person ids, or null until three have a backed score above 0. */
 export const TOP_COMPARED = 3;
 export const topRanked = (rows: readonly CandidateRow[]): string[] | null => {
   // AIV-P1-277: only backed candidates make a top 3; an order resting on claims compares no "top" (AGENTS.md 1.6).

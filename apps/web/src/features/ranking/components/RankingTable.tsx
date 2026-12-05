@@ -122,8 +122,9 @@ import { StageLine } from './StageLine.tsx';
 // - candidates whose evidence score is 0 are grouped under "Claims only · up to N–M" band headings, read "Tied #4–6"
 //   (or "Claims only" when alone in their band) and "up to N–M" in place of one rank and an exact "up to"
 //   (AIV-P1-277), and are listed in application order (AIV-P1-160 option A, AIV-P1-244); the band width and its
-//   basis, "Observed", are stated under "How this is ordered" (AIV-P1-255). The artboard draws a strictly ordered list. The band header
-//   row has no artboard style: it takes the table header's subtle surface and the meta size, semibold, in ink.
+//   basis, "Observed", are stated under "How this is ordered" (AIV-P1-255). The artboard draws a strictly ordered
+//   list. The band header row has no artboard style: it takes the table header's subtle surface and the meta size,
+//   semibold, in ink.
 
 export type RankingTableView =
   | { status: 'loading' }

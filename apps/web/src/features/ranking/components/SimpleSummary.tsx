@@ -17,8 +17,8 @@
 // - the top 3 hold only candidates with a backed score above 0 (AIV-P1-277): while nobody has one, the section says
 //   "No top 3 yet: request evidence to separate them" with a secondary "Request evidence" that opens the shared request
 //   preview (nothing is sent until a person confirms), where the board always draws three cards;
-// - "All read against the N skills" counts the approved scoring guide's competencies, so it never reads 0 while the
-//   assessment runs (AIV-P1-277);
+// - "All read against the N skills" counts the scored rows' competencies, and the approved scoring guide's while
+//   nobody is scored, so it never reads 0 while the assessment runs (AIV-P1-277);
 // - "Invite to interview" opens the shared choose-for-interview preview (AIV-P1-114): nobody is contacted and nothing
 //   changes until a person confirms with a reason; it is offered only to members the server allows.
 
