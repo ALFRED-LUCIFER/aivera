@@ -436,9 +436,6 @@ export type ShareView = {
   onRevoke: (shareId: string) => void;
 };
 
-/** The client's choice per candidate on the shortlist (AIV-P2-014): what they said; the recruiter decides. */
-export const CLIENT_CHOICE_VALUES = CLIENT_CHOICES;
-
 /** "Send decisions to the recruiter": a choice for every candidate, each with optional feedback. */
 export const clientDecisionsSchema = z.strictObject({
   token: z.string().min(1).max(64),
@@ -467,10 +464,12 @@ export type ClientChoicesView = {
   onFeedback: (candidateId: string, text: string) => void;
   /** Candidates a send found with no choice. */
   missing: string[];
+  /** Candidates chosen "Question" with no question written yet (AIV-P1-269). */
+  needsText: string[];
+  /** "N of M decided": chosen, and a Question with its text. */
+  decided: number;
   /** When the client sent them; null until then. */
   sentAt: Date | null;
-  /** Just sent from this page, for the confirmation. */
-  justSent: boolean;
   pending: boolean;
   error: 'already_sent' | 'decided' | 'gone' | 'limited' | 'failed' | null;
   onSend: () => void;

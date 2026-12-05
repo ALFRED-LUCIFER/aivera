@@ -1,0 +1,3 @@
+ALTER TABLE "decisions"."client_response" DROP CONSTRAINT "client_response_choice_check";--> statement-breakpoint
+ALTER TABLE "decisions"."client_response" ADD CONSTRAINT "client_response_question_check" CHECK ("decisions"."client_response"."choice" <> 'question' or "decisions"."client_response"."feedback" is not null);--> statement-breakpoint
+ALTER TABLE "decisions"."client_response" ADD CONSTRAINT "client_response_choice_check" CHECK ("decisions"."client_response"."choice" in ('interview', 'hold', 'pass', 'question'));

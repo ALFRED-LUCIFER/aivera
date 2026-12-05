@@ -203,10 +203,6 @@ async function stored() {
 
 const shareUrl = (token: string) => `/share/${token}`;
 
-/** The position of Arjun Menon's card among the candidates, for his feedback box. */
-const arjunIndex = async (page: Page) =>
-  (await page.getByRole('heading', { level: 4 }).allTextContents()).indexOf('Arjun Menon');
-
 async function openPack(page: Page) {
   await signIn(page, { email: recruiter });
   await page.goto(packPath);
@@ -271,7 +267,10 @@ test('Scenario: Summaries and sources, not raw files: the client page carries no
   const response = await page.goto(shareUrl(token));
   const body = (await response?.text()) ?? '';
   expect(body).not.toMatch(/blob\.core\.windows\.net|[?&]sig=|@example\.com/);
-  await expect(page.getByText("You see summaries and sources, not candidates' raw files.")).toBeVisible();
+  // AIV-P1-269: the Simple mode page, from a link shared before answer-by dates: no "Answer by" line.
+  await expect(page.getByText(/You see summaries and sources, not CV files\./)).toBeVisible();
+  await expect(page.getByText(/^Answer by/)).toHaveCount(0);
+  await expect(page.getByText('People decide, nobody is rejected automatically.', { exact: false })).toBeVisible();
   await expectAccessible(page);
   await context.close();
 });
@@ -288,8 +287,8 @@ test('Scenario Outline: Invalid links: expired and unknown links show only why',
   await context.close();
 });
 
-// AIV-P2-014, the J3 step "client sends decisions".
-test('Scenarios: Every candidate needs a choice, Send decisions, One submission per link, by keyboard, with no candidate contacted', async ({
+// AIV-P2-014, the J3 step "client sends decisions"; AIV-P1-269: Interview, Not now or Question, a question with its text.
+test('Scenarios: Every candidate needs an answer, a Question its text, sent once, by keyboard, with no candidate contacted', async ({
   browser,
 }) => {
   const token = await linkMadeAt(new Date());
@@ -297,10 +296,9 @@ test('Scenarios: Every candidate needs a choice, Send decisions, One submission 
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto(shareUrl(token));
-  const group = (name: string) => page.getByRole('radiogroup', { name: `Your choice for ${name}` });
+  const group = (name: string) => page.getByRole('radiogroup', { name: `Your answer for ${name}` });
   for (const name of NAMES) await expect(group(name).getByRole('radio')).toHaveCount(3);
-  const send = page.getByRole('button', { name: 'Send decisions to the recruiter' });
-  await expect(page.getByText('Candidates are not contacted from this page.')).toBeVisible();
+  const send = page.getByRole('button', { name: 'Send my answers to your recruiter' });
   // Space chooses the focused option, repeated until the page has hydrated.
   const choose = async (name: string, choice: string) => {
     const radio = group(name).getByRole('radio', { name: choice });
@@ -313,28 +311,33 @@ test('Scenarios: Every candidate needs a choice, Send decisions, One submission 
   await choose('Sara Al Qahtani', 'Interview');
   await choose('Huda Al Mansoori', 'Interview');
   await send.click();
-  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Choose Interview, Hold or Pass for Arjun Menon.');
-  // Keyboard: focus Arjun's group, arrow to Hold.
+  await expect(page.getByRole('contentinfo').getByRole('alert')).toHaveText(
+    '2 of 3 decided. Choose an answer for everyone before you send.',
+  );
+  // Keyboard: focus Arjun's group, arrow to Not now, then to Question, which asks for its text.
   await group('Arjun Menon').getByRole('radio', { name: 'Interview' }).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(group('Arjun Menon').getByRole('radio', { name: 'Hold' })).toBeChecked();
-  await page
-    .getByRole('textbox', { name: 'Feedback for the recruiter (optional)' })
-    .nth(await arjunIndex(page))
-    .fill('Arjun: ask about on-call');
+  await expect(group('Arjun Menon').getByRole('radio', { name: 'Not now' })).toBeChecked();
+  await page.keyboard.press('ArrowRight');
+  await expect(group('Arjun Menon').getByRole('radio', { name: 'Question' })).toBeChecked();
   await send.click();
-  await expect(
-    page.getByText('Sent. Your recruiter has your decisions and will arrange the Round 2 interviews.'),
-  ).toBeVisible();
+  await expect(page.getByRole('contentinfo').getByRole('alert')).toHaveText(
+    'Write your question, or choose another answer.',
+  );
+  expect((await stored()).responded).toBe(before.responded);
+  await page.getByRole('textbox', { name: 'Your question about Arjun Menon' }).fill('Arjun: ask about on-call');
+  await expect(page.getByText('3 of 3 decided')).toBeVisible();
+  await send.click();
+  await expect(page.getByText('Sent. Thank you, your recruiter will be in touch.')).toBeVisible();
   const after = await stored();
   // No message to any candidate; one email to the recruiter who shared the link (AIV-P2-015).
   expect(after.messages).toBe(before.messages);
   expect(after.responded).toBe(before.responded + 1);
-  // Opened again: read-only, with the date sent.
+  // Opened again: read-only.
   await page.reload();
-  await expect(page.getByText(/^Sent on \d{1,2} \w{3} \d{4}$/)).toBeVisible();
-  await expect(group('Arjun Menon').getByRole('radio', { name: 'Hold' })).toBeChecked();
-  await expect(group('Arjun Menon').getByRole('radio', { name: 'Hold' })).toBeDisabled();
+  await expect(page.getByText('Sent. Thank you, your recruiter will be in touch.')).toBeVisible();
+  await expect(group('Arjun Menon').getByRole('radio', { name: 'Question' })).toBeChecked();
+  await expect(group('Arjun Menon').getByRole('radio', { name: 'Question' })).toBeDisabled();
   await expect(send).toHaveCount(0);
   await context.close();
 });
@@ -348,7 +351,7 @@ test('Scenarios: Desk, and Pack shows the client view: the recruiter sees what t
   await page.getByRole('link', { name: 'Open pack: Senior AI Engineer' }).first().click();
   await expect(page.getByRole('heading', { level: 2, name: 'Round 2 shortlist: Senior AI Engineer' })).toBeVisible();
   await expect(page.getByText('Client said: Interview').first()).toBeVisible();
-  await expect(page.getByText('Client said: Hold')).toBeVisible();
+  await expect(page.getByText('Client said: Question')).toBeVisible();
   await expect(page.getByText('Arjun: ask about on-call')).toBeVisible();
 });
 
@@ -357,10 +360,11 @@ test('Scenario: Accessible and usable on a phone: no horizontal scroll at 375 px
 }) => {
   const token = await linkMadeAt(new Date());
   for (const width of [1280, 375]) {
-    const context = await browser.newContext({ viewport: { width, height: 800 } });
+    // Reduced motion: the segments' 120 ms colour transition would otherwise be mid-way when the theme flips for axe.
+    const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: 'reduce' });
     const page = await context.newPage();
     await page.goto(shareUrl(token));
-    await expect(page.getByRole('button', { name: 'Send decisions to the recruiter' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send my answers to your recruiter' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     for (const theme of themes) {
       await page.evaluate((value) => {
@@ -462,7 +466,8 @@ test('Scenarios: Several recipients by keyboard, and the recipient sees the deci
   await expect(client.getByText("You see summaries and sources, not candidates' raw files.")).toBeVisible();
   for (const decision of ['Decision: Advance to Round 2', 'Decision: Hold', 'Decision: Do not advance'])
     await expect(client.getByText(decision)).toBeVisible();
-  await expect(client.getByRole('button', { name: 'Send decisions to the recruiter' })).toHaveCount(0);
+  await expect(client.getByRole('button', { name: /^Send my answers/ })).toHaveCount(0);
+  await expect(client.getByRole('contentinfo')).toHaveCount(0);
   await expect(client.getByRole('radiogroup')).toHaveCount(0);
   for (const theme of themes) {
     await client.evaluate((value) => {

@@ -21,6 +21,7 @@ import { initials } from '@/features/shell/domain/shell.ts';
 import { NOTE_MAX } from '../domain/pack.ts';
 import type { SendPage, SendView, ShortlistRow } from '../domain/send.ts';
 import { ClientGlance } from './ClientGlance.tsx';
+import { ClientPage } from './ClientPage.tsx';
 import { PackList } from './PackList.tsx';
 import { SentShortlist } from './SentShortlist.tsx';
 
@@ -40,8 +41,8 @@ import { SentShortlist } from './SentShortlist.tsx';
 // - the assistant panel and its "Write the note for me" are not drawn: the assistant has no note-writing action yet;
 // - after sending, the steps give way to the sent card, with "Send another shortlist" to start a new draft; the board
 //   keeps the steps above it. "Earlier shortlists" lists the job's packs, each opening its page to record decisions;
-// - "Preview as Huda" opens the preview in a dialog drawn from the draft, not the stored pack's preview page: nothing,
-//   not even a pack, exists before "Send" (no link, email or audit entry).
+// - "Preview as Huda" opens the client's page (ClientPage.tsx, board S.7) in a dialog drawn from the draft, its answers
+//   disabled, not the stored pack's preview page: nothing, not even a pack, exists before "Send".
 
 export function SendShortlist({ page, view, branding }: { page: SendPage; view: SendView; branding: BrandingView }) {
   const t = useTranslations('decisionPack.send');
@@ -131,8 +132,24 @@ export function SendShortlist({ page, view, branding }: { page: SendPage; view: 
         title={preview}
         description={t('previewNote')}
         closeLabel={tPack('share.close')}
+        className="max-w-295"
       >
-        <ClientGlance {...glance} note={view.note} />
+        {/* The client's page itself (AIV-P1-269), drawn from the draft with its answers disabled. */}
+        <ClientPage
+          choices={null}
+          page={{
+            workspace: page.workspace,
+            accent: branding.accent,
+            client: glance.client,
+            job: page.job,
+            location: page.location,
+            applicants: page.applicants,
+            answerBy: view.answerBy,
+            recruiter: page.sender || null,
+            note: view.note.trim() || null,
+            members: chosen,
+          }}
+        />
       </Dialog>
     </div>
   );
