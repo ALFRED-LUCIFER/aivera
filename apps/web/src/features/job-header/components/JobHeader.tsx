@@ -100,9 +100,12 @@ export function JobHeader({
             approval" and "Done" are read to a screen reader, not drawn; "Top 10 ready" and "Shortlist ready" are a
             tick. Steps are as wide as their text and wrap whole, where the artboard's cards share the row equally. */}
         {/* Meta size and tight gaps: the seven fit one row at 1280 px with all three counts shown. */}
+        {/* Where the job stands (AIV-P1-279): its current step draws an ink dot, a blocked one a bar, each with its
+            word for a screen reader. */}
         <ol className="flex flex-wrap gap-1.5">
-          {view.stages.map(({ page, count, done, waits }, index) => {
+          {view.stages.map(({ page, count, state, waits, round }, index) => {
             const isCurrent = page === current;
+            const done = state === 'done';
             return (
               <li key={page}>
                 <Link
@@ -113,24 +116,38 @@ export function JobHeader({
                   {/* The current stage carries its number, a done one its tick (Candidates artboard). */}
                   <span
                     aria-hidden="true"
+                    data-state={state}
                     className={`grid size-5 flex-none place-items-center rounded-full ${done || isCurrent ? 'bg-action text-on-action' : 'border-[1.5px] border-border-strong'}`}
                   >
                     {isCurrent ? (
                       <span className="text-meta font-semibold tabular-nums">{index + 1}</span>
+                    ) : done ? (
+                      check
+                    ) : state === 'current' ? (
+                      <span className="size-2 rounded-full bg-text" />
                     ) : (
-                      done && check
+                      state === 'blocked' && <span className="h-0.5 w-2.5 rounded-full bg-text-2" />
                     )}
                   </span>
-                  {t(`jobHeader.compact.${page}`, { count })}
+                  {round
+                    ? t('jobHeader.compact.round', {
+                        round: round.name ?? t('interviews.roundNumber', { n: round.n }),
+                        count,
+                      })
+                    : t(`jobHeader.compact.${page}`, { count })}
                   {/* The state in words after the visible label (WCAG 2.5.3): never the icon or colour alone. */}
                   <span className="sr-only">
                     {' '}
                     {t(
                       done
                         ? 'jobHeader.done'
-                        : waits
-                          ? 'jobHeader.status.afterApproval'
-                          : 'jobHeader.status.notStarted',
+                        : state === 'current'
+                          ? 'jobHeader.status.current'
+                          : state === 'blocked'
+                            ? 'jobHeader.status.blocked'
+                            : waits
+                              ? 'jobHeader.status.afterApproval'
+                              : 'jobHeader.status.notStarted',
                     )}
                   </span>
                 </Link>

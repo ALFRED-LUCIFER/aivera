@@ -369,16 +369,17 @@ test('Scenario: Each step is one line with its short label and count, all seven 
     'Candidates · 8 Done',
     'Evidence · 8 assessed Done',
     '4Ranking Done',
-    'Calibrate Not started',
-    'Interviews Not started',
+    'Calibrate Blocked: not available in the pilot',
+    'Interviews Current',
     'Decision Not started',
   ]);
-  // A state is an icon and words, never colour alone: the name ends on the state, and only Ranking is current.
+  // A state is an icon and words, never colour alone: the name ends on the state, and only Ranking is the current page.
   for (const [i, name, icon] of [
     [0, 'Scoring guide Done', 'tick'],
     [1, 'Candidates · 8 Done', 'tick'],
     [3, 'Ranking Done', '4'],
-    [4, 'Calibrate Not started', ''],
+    [4, 'Calibrate Blocked: not available in the pilot', ''],
+    [6, 'Decision Not started', ''],
   ] as const) {
     await expect(stages(page).nth(i)).toHaveAccessibleName(name);
     const mark = stages(page).nth(i).locator('[aria-hidden="true"]').first();

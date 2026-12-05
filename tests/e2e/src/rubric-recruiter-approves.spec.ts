@@ -95,7 +95,7 @@ for (const theme of themes) {
     await expect(approve).toBeFocused();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Version 1 is ready for you to approve' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /^Scoring guide/ })).toHaveAccessibleName('Scoring guide Not started');
+    await expect(page.getByRole('link', { name: /^Scoring guide/ })).toHaveAccessibleName('Scoring guide Current');
 
     // Confirm with a reason.
     await approve.focus();
@@ -110,6 +110,10 @@ for (const theme of themes) {
     await expect(card).toBeHidden();
     await expect(approve).toHaveCount(0);
     await expect(page.getByRole('link', { name: /^Scoring guide/ })).toHaveAccessibleName('Scoring guide Done');
+    // AIV-P1-279 "The stepper follows the job": approved with no candidates, adding them is the job's current step.
+    await expect(
+      page.getByRole('navigation', { name: 'Stages of this job' }).getByRole('link', { name: /^Candidates/ }),
+    ).toHaveAccessibleName('Candidates Current');
     // AIV-P1-165 "After approval, one next step": "Add CVs" is the page's one primary button.
     await expect(primaryButtons(page)).toHaveText(['Add CVs']);
     await expectAccessible(page);

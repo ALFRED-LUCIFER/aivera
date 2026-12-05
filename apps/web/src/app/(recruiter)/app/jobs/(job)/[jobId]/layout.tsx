@@ -16,16 +16,7 @@ export default async function JobLayout({ children, params }: LayoutProps<'/app/
       {/* Its stage links and actions are controls, left out of a printed job page (AIV-P1-165). */}
       <div className="contents print:hidden">
         <JobHeaderNav
-          view={jobHeaderView(
-            loaded.header,
-            loaded.hiringOwner,
-            loaded.assessed,
-            loaded.ownerChange,
-            loaded.imported,
-            loaded.shortlistReady,
-            loaded.client,
-            loaded.submitted,
-          )}
+          view={jobHeaderView(loaded.header, loaded.hiringOwner, loaded.ownerChange, loaded.client, loaded.facts)}
           canImport={loaded.canImport}
         />
       </div>

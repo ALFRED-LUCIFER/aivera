@@ -259,6 +259,10 @@ for (const theme of themes) {
     await expect(confirmed.getByRole('link', { name: 'See the ranking' })).toBeVisible();
     await expect(page.getByText('This scorecard is submitted. It can no longer change.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Submit scorecard' })).toHaveCount(0);
+    // AIV-P1-279: the interview's round no longer reads "Current round" once its scorecard is in.
+    await expect(page.getByRole('list', { name: 'Interview rounds' })).toContainText(
+      'Round 1Done: scorecard submitted',
+    );
     await expectAccessible(page);
 
     // The ranking reads the new snapshot; "Do not recommend" changed no stage and he is still listed.
@@ -270,5 +274,21 @@ for (const theme of themes) {
     await expect(row).toContainText('75');
     // The submit completes the round (AIV-P2-007 shows it) and changes no intake stage: the recommendation moves nobody.
     await expect(row).toContainText('Round 1 complete');
+
+    // AIV-P1-279 "The stepper follows the job": the Interviews step names Round 1 and counts the round's scorecards in,
+    // as the ranking's rows show them (each theme submits one of the round's two, in either order). With both in,
+    // Round 1 is done and Decision is current, as no pack is made yet; with one, Round 1 is current.
+    const stages = page.getByRole('navigation', { name: 'Stages of this job' });
+    const complete = await page
+      .getByRole('table', { name: 'Ranked candidates' })
+      .getByRole('row')
+      .filter({ hasText: 'Round 1 complete' })
+      .count();
+    await expect(stages.getByRole('link', { name: /^Round 1/ })).toHaveAccessibleName(
+      `Round 1 · ${complete} submitted ${complete === 2 ? 'Done' : 'Current'}`,
+    );
+    await expect(stages.getByRole('link', { name: /^Decision/ })).toHaveAccessibleName(
+      complete === 2 ? 'Decision Current' : 'Decision Not started',
+    );
   });
 }

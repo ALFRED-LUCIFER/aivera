@@ -29,6 +29,80 @@ export const jobPageHref = (jobId: string, page: JobPage) => `/app/jobs/${jobId}
 export const addCvsIsNext = (rubric: RubricState, current: JobPage | null) =>
   current === 'rubric' && rubric.approved && rubric.latest === 'approved';
 
+/**
+ * Where a step stands (AIV-P1-279). `blocked`: it cannot start in the pilot and says where to go instead (Calibrate,
+ * whose page is AIV-P2-071).
+ */
+export type StepState = 'done' | 'current' | 'notStarted' | 'blocked';
+
+/** The job's facts its steps are derived from: counts and states only, never a candidate value (AIV-P1-279). */
+export type JobFacts = {
+  /** A scoring guide version is approved (by a recruiter, or the hiring owner it was sent to). */
+  approved: boolean;
+  /** The job's applications from every source, intake's count (AIV-P1-101). */
+  imported: number;
+  assessed: number;
+  /**
+   * The latest round the job's interviews are in: its number, its name from the plan (null for one planned before
+   * plans existed), how many of its scorecards are submitted (interviews `completed`, AIV-P1-172) and whether all are.
+   * Null with no interview.
+   */
+  round: { n: number; name: string | null; submitted: number; done: boolean } | null;
+  /** The job has an undecided decision pack (AIV-P2-011): "Shortlist ready". */
+  packReady: boolean;
+  /** Decisions are recorded on a pack of the job. A decided pack stays decided, so Decision never goes back. */
+  decided: boolean;
+};
+
+/**
+ * Each step's state from the job's facts (AIV-P1-279). A step is done once its fact holds and Calibrate is blocked. A
+ * step under way (a round with scorecards to come, a pack waiting for decisions) is current; with none under way, the
+ * step after the furthest one done is, and before approval the scoring guide. A step skipped on the way (no interview
+ * before a decided pack) stays Not started. Decision never goes back once a pack is decided; a newly planned round
+ * makes Interviews current again, as the job moved on to it.
+ */
+export function jobSteps(f: JobFacts): Record<JobPage, StepState> {
+  const done: Record<JobPage, boolean> = {
+    rubric: f.approved,
+    import: f.imported > 0,
+    // People can be added before approval; nothing is assessed or ranked until then.
+    evidence: f.approved && f.assessed > 0,
+    candidates: f.approved && f.assessed > 0,
+    calibrate: false,
+    interviews: f.round?.done === true,
+    pack: f.decided,
+  };
+  // A round with scorecards to come, or a pack waiting for decisions.
+  const underWay = (page: JobPage) =>
+    !done[page] && ((page === 'interviews' && f.round !== null) || (page === 'pack' && f.packReady));
+  const anyUnderWay = JOB_PAGES.some(underWay);
+  const furthest = Math.max(-1, ...JOB_PAGES.map((page, i) => (done[page] || underWay(page) ? i : -1)));
+  const next = f.approved ? JOB_PAGES.find((page, i) => i > furthest && page !== 'calibrate') : 'rubric';
+  const state = (page: JobPage): StepState => {
+    if (done[page]) return 'done';
+    if (page === 'calibrate') return 'blocked';
+    return underWay(page) || (!anyUnderWay && page === next) ? 'current' : 'notStarted';
+  };
+  return Object.fromEntries(JOB_PAGES.map((page) => [page, state(page)])) as Record<JobPage, StepState>;
+}
+
+/**
+ * The latest round of a job's interviews (`listInterviews` leaves cancelled ones out), its submitted scorecards and
+ * whether all are in: `JobFacts.round` (AIV-P1-279).
+ * shortcut: judges the latest round only, so an earlier round's scorecard still out does not hold it up; count every
+ * round if recruiters plan Round 2 before Round 1's scorecards are in.
+ */
+export function latestRound(
+  interviews: readonly { round: number; roundName: string | null; status: string }[],
+): JobFacts['round'] {
+  const n = Math.max(0, ...interviews.map((i) => i.round));
+  const inRound = interviews.filter((i) => i.round === n);
+  const first = inRound[0];
+  if (!first) return null;
+  const submitted = inRound.filter((i) => i.status === 'completed').length;
+  return { n, name: first.roundName, submitted, done: submitted === inRound.length };
+}
+
 /** The header as the layout hands it to the browser: plain data, only what it shows. */
 export type JobHeaderView = {
   jobId: string;
@@ -55,30 +129,33 @@ export type JobHeaderView = {
   rubric: RubricState;
   /**
    * One line per step (AIV-P1-255). `count` fills the step's compact label ("Candidates · 11"; 0 draws the label
-   * alone). `waits`: the step starts after scoring guide approval, said in words to a screen reader.
+   * alone). `state` is `jobSteps`'s (AIV-P1-279); `waits`: a step not started that starts after scoring guide approval,
+   * said in words to a screen reader. `round`: the Interviews step is named after the job's latest round ("Round 1").
    */
-  stages: { page: JobPage; count: number; done: boolean; waits: boolean }[];
+  stages: {
+    page: JobPage;
+    count: number;
+    state: StepState;
+    waits: boolean;
+    round: { n: number; name: string | null } | null;
+  }[];
 };
 
 export function jobHeaderView(
   { job, approved, latest }: JobHeader,
   hiringOwner: string | null,
-  assessed: number,
   ownerChange: OwnerChange | null,
-  /** The job's applications from every source, intake's count (AIV-P1-101). */
-  imported: number,
-  /** The job has an undecided decision pack (AIV-P2-011): "Shortlist ready". */
-  shortlistReady: boolean,
-  client: string | null = null,
-  /** The job's submitted scorecards (interviews `completed`, AIV-P1-172): "1 scorecard submitted". */
-  submitted = 0,
+  client: string | null,
+  facts: Omit<JobFacts, 'approved'>,
 ): JobHeaderView {
-  // The steps that show a count; Calibrate's "4 of 6 agreed" is AIV-P2-070.
+  const f: JobFacts = { ...facts, approved: approved !== null };
+  const states = jobSteps(f);
+  // The steps that show a count; Calibrate's "4 of 6 agreed" is AIV-P2-070. People assessed before the scoring guide
+  // lost its approval are not counted.
   const counts: Partial<Record<JobPage, number>> = {
-    // People can be added before the rubric is approved; they are assessed once it is.
-    import: imported,
-    evidence: approved ? assessed : 0,
-    interviews: submitted,
+    import: f.imported,
+    evidence: f.approved ? f.assessed : 0,
+    interviews: f.round?.submitted ?? 0,
   };
   return {
     jobId: job.id,
@@ -90,27 +167,16 @@ export function jobHeaderView(
     published: job.published,
     hiringOwner,
     client,
-    assessed,
+    assessed: f.assessed,
     closed: job.stage === 'closed',
     ownerChange,
-    rubric: { approved: approved !== null, latest: latest?.status ?? null },
-    // A step is done once it has something to report (AIV-P1-172 "Done steps are ticked"): the scoring guide once a
-    // version is approved, people in, one assessed (Evidence and Ranking), one scorecard submitted, a pack ready.
+    rubric: { approved: f.approved, latest: latest?.status ?? null },
     stages: JOB_PAGES.map((page) => ({
       page,
       count: counts[page] ?? 0,
-      // Nothing is assessed, ranked or calibrated before the rubric is approved (by a recruiter, or the hiring owner
-      // it was sent to).
-      waits: !approved && (page === 'evidence' || page === 'candidates' || page === 'calibrate'),
-      done: {
-        rubric: approved !== null,
-        import: imported > 0,
-        evidence: approved !== null && assessed > 0,
-        candidates: approved !== null && assessed > 0,
-        calibrate: false,
-        interviews: submitted > 0,
-        pack: shortlistReady,
-      }[page],
+      state: states[page],
+      waits: !f.approved && states[page] === 'notStarted' && (page === 'evidence' || page === 'candidates'),
+      round: page === 'interviews' && f.round ? { n: f.round.n, name: f.round.name } : null,
     })),
   };
 }

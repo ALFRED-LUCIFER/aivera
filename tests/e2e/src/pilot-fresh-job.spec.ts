@@ -290,6 +290,11 @@ test('Scenario: A decision can be recorded on the pilot path, by keyboard, and n
   const before = await stored();
   expect(before).toEqual({ decisions: [], audited: [], emails: 0 });
   await openPack(page, admin);
+  // AIV-P1-279 "The stepper follows the job": a pack waiting for decisions makes Decision the current step.
+  const decision = page
+    .getByRole('navigation', { name: 'Stages of this job' })
+    .getByRole('link', { name: /^Decision/ });
+  await expect(decision).toHaveAccessibleName('Decision Current');
   // The decision is offered directly, with no "Record decisions yourself" first (AIV-P1-217).
   await expect(page.getByRole('button', { name: 'Record decisions yourself' })).toHaveCount(0);
   const advance = page
@@ -315,6 +320,9 @@ test('Scenario: A decision can be recorded on the pilot path, by keyboard, and n
   await expect(preview.getByRole('button', { name: 'Record 1 decision' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('status').filter({ hasText: 'Decisions recorded by you' })).toBeVisible();
+  // Decisions recorded for every pack member: Decision is done, and stays done.
+  await page.reload();
+  await expect(decision).toHaveAccessibleName('Decision Done');
 
   // Saved, audited with her as the actor and each reason, and no email queued for anyone.
   expect(await stored()).toEqual({
