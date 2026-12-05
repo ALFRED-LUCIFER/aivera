@@ -181,6 +181,83 @@ describe('Scenario Outline: Dynamic registration accepts only allowlisted redire
   });
 });
 
+// AIV-P1-254: Claude Code's loopback callbacks (RFC 8252 section 7.3) on any port; every other redirect stays exact https.
+describe('Scenario Outline: Loopback callbacks are accepted on any port', () => {
+  it.each([
+    'http://localhost:53682/callback',
+    'http://127.0.0.1:33418/callback',
+    'http://localhost/callback',
+    'http://127.0.0.1:65535/callback',
+    'http://localhost:1/callback',
+  ])('%s registers, and its authorize request is accepted with no client name', (redirect) => {
+    expect(parseRegistration({ redirect_uris: [redirect] }, server)).toEqual([redirect]);
+    const request = { ...valid, client_id: 'c'.repeat(43), redirect_uri: redirect };
+    expect(checkAuthorizeRequest(request, server).clientName).toBeNull();
+    const registered = { client_id: request.client_id, redirect_uris: [redirect] };
+    expect(refusal(() => checkClientMetadata(registered, request))).toBe('accepted');
+  });
+});
+
+describe('Scenario Outline: Every other redirect is refused', () => {
+  it.each([
+    // SAFETY: mutation check: widened the matcher's path to any path (\/[^?#]*) -> this row failed
+    ['http://localhost:53682/other', 'another path'],
+    ['http://localhost:53682/callback/', 'trailing slash'],
+    ['http://localhost:53682/callback?next=x', 'a query'],
+    ['http://localhost:53682/callback#x', 'a fragment'],
+    ['http://localhost:53682/callback\n', 'a trailing newline'],
+    // SAFETY: mutation check: widened the matcher's host to any host ([^/:]+) -> this row failed
+    ['http://localhost.evil.example:53682/callback', 'not a loopback host'],
+    // SAFETY: mutation check: widened the matcher's host to any host but a slash ([^/]+) -> this row failed
+    ['http://localhost@evil.example/callback', 'credentials before another host'],
+    ['http://user@localhost:53682/callback', 'credentials before localhost'],
+    ['http://127.0.0.1.evil.example/callback', 'not a loopback host'],
+    ['http://client.credalent.example/callback', 'http on a host that is not loopback'],
+    // SAFETY: mutation check: let the matcher take https too (https?) -> this row failed
+    ['https://localhost/callback', 'loopback is http only'],
+    ['https://127.0.0.1:8443/callback', 'loopback is http only'],
+    ['http://[::1]:53682/callback', 'IPv6 loopback is not allowed'],
+    // SAFETY: mutation check: matched a parsed, normalised URL (URL.parse hostname and pathname) -> this row, the
+    // LOCALHOST, port 0, leading-zero, empty-port and trailing-newline rows failed
+    ['http://127.1:53682/callback', 'not written as 127.0.0.1'],
+    ['http://LOCALHOST:53682/callback', 'not written in lower case'],
+    ['http://localhost:0/callback', 'port out of range'],
+    // SAFETY: mutation check: dropped the port's 65535 limit -> this row failed
+    ['http://localhost:65536/callback', 'port out of range'],
+    ['http://localhost:053682/callback', 'a leading zero'],
+    ['http://localhost:/callback', 'an empty port'],
+    ['http://claude.ai/api/mcp/auth_callback', 'a host callback is https only'],
+    ['https://claude.ai:8443/api/mcp/auth_callback', 'a host callback is exact, no port'],
+    ['https://claude.ai/api/mcp/auth_callback/', 'a host callback is exact, no trailing slash'],
+    // SAFETY: mutation check: put back the bracket lookup server.redirects[redirect_uri] -> this row failed
+    ['constructor', 'an inherited key is not an allowed URI'],
+    ['__proto__', 'an inherited key is not an allowed URI'],
+  ])('%s (%s) is refused at registration and at the authorize endpoint', (redirect) => {
+    expect(refusal(() => parseRegistration({ redirect_uris: [redirect] }, server))).toBe('invalid_redirect_uri');
+    expect(refusal(() => checkAuthorizeRequest({ ...valid, redirect_uri: redirect }, server))).toBe('invalid_request');
+  });
+});
+
+describe('Scenario: A registered loopback client may come back on another port, never another host', () => {
+  const registered = { client_id: 'c'.repeat(43), redirect_uris: ['http://localhost:53682/callback'] };
+  const request = (redirect: string) => ({ client_id: registered.client_id, redirect_uri: redirect });
+
+  it('matches the registered callback on another port', () => {
+    expect(refusal(() => checkClientMetadata(registered, request('http://localhost:41000/callback')))).toBe('accepted');
+    expect(refusal(() => checkClientMetadata(registered, request('http://localhost/callback')))).toBe('accepted');
+  });
+
+  // SAFETY: mutation check: matched any two loopback callbacks (dropped the host comparison) -> this test failed
+  it('refuses 127.0.0.1 for a client that registered localhost, and a host callback it did not list', () => {
+    expect(refusal(() => checkClientMetadata(registered, request('http://127.0.0.1:53682/callback')))).toBe(
+      'invalid_client',
+    );
+    expect(refusal(() => checkClientMetadata(registered, request(valid.redirect_uri)))).toBe('invalid_client');
+    const host = { client_id: registered.client_id, redirect_uris: [valid.redirect_uri] };
+    expect(refusal(() => checkClientMetadata(host, request('http://localhost:53682/callback')))).toBe('invalid_client');
+  });
+});
+
 it('sha256 is the S256 challenge of RFC 7636 appendix B', () => {
   expect(sha256('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
 });

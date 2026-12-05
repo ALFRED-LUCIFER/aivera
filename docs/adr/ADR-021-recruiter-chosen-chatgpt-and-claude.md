@@ -55,7 +55,7 @@ Recruiters want to work in Credalent from inside ChatGPT and Claude: create a jo
 
 8. **Supported plans:** ChatGPT Business, Enterprise and Edu (full, web only); ChatGPT Pro read-only; Claude Free, Pro, Max, Team and Enterprise.
 
-9. **Credalent runs its own OAuth 2.1 authorization server** for MCP clients (AIV-P1-224). It federates sign-in to Entra External ID through the recruiter's existing Credalent session, sets the token's audience from `resource`, sends `iss`, and requires PKCE `S256`. Access tokens are opaque random values stored only as hashes: they carry no email, name or workspace, need no signing key, and a revocation takes effect at once (AIV-P1-224). Its issuer, resource and redirect allowlist are environment settings (AIV-P1-250).
+9. **Credalent runs its own OAuth 2.1 authorization server** for MCP clients (AIV-P1-224). It federates sign-in to Entra External ID through the recruiter's existing Credalent session, sets the token's audience from `resource`, sends `iss`, and requires PKCE `S256`. Access tokens are opaque random values stored only as hashes: they carry no email, name or workspace, need no signing key, and a revocation takes effect at once (AIV-P1-224). Its issuer, resource and redirect allowlist are environment settings (AIV-P1-250). Claude Code's loopback callbacks (`http://localhost` or `http://127.0.0.1`, any port, exactly `/callback`; RFC 8252 section 7.3) are a rule in code, not a setting; the consent page names such a client "Claude Code or another app on this computer", since a loopback redirect proves no more (AIV-P1-254).
 
 ## Consequences
 

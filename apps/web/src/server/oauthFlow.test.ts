@@ -5,6 +5,7 @@ import { POST as register } from '../app/oauth/register/route';
 import { POST as revoke } from '../app/oauth/revoke/route';
 import { POST as token } from '../app/oauth/token/route';
 import { decideConsent } from '../features/oauth-consent/services/decideConsent';
+import { OAuthError } from '@credalent/identity';
 import { TEST_CLIENT } from './oauth';
 
 // AIV-P1-224 and AIV-P1-225: the authorize, consent, token, revocation and registration handlers end to end, with the store faked (the store itself is
@@ -23,8 +24,11 @@ const h = vi.hoisted(() => {
   const REFRESH = 'refresh-secret-0123456789-abcdefghijklmnopq';
   const CLIENT = 'registered-client-0123456789-abcdefghijklmn';
   const tokens = { accessToken: TOKEN, refreshToken: REFRESH, expiresIn: 600 };
+  // The redirects the last registration stored, as findClient reads them back.
+  const registered: { uris: string[] } = { uris: [] };
   return {
     Redirect,
+    registered,
     CODE,
     TOKEN,
     REFRESH,
@@ -35,9 +39,12 @@ const h = vi.hoisted(() => {
       refresh: vi.fn(async () => tokens),
       revokeToken: vi.fn(async () => undefined),
       revokeGrantsOf: vi.fn(),
-      registerClient: vi.fn(async () => CLIENT),
+      registerClient: vi.fn(async (uris: string[]) => {
+        registered.uris = uris;
+        return CLIENT;
+      }),
       findClient: vi.fn(async (id: string) =>
-        id === CLIENT ? { client_id: CLIENT, redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] } : null,
+        id === CLIENT ? { client_id: CLIENT, redirect_uris: registered.uris } : null,
       ),
       findAccessToken: vi.fn(),
     },
@@ -73,9 +80,9 @@ const fields = {
 };
 
 /** Posts the consent form and returns where the action sent the browser. */
-async function decide(decision: 'allow' | 'deny'): Promise<URL> {
+async function decide(decision: 'allow' | 'deny', request: Record<string, string> = fields): Promise<URL> {
   const form = new FormData();
-  for (const [name, value] of Object.entries(fields)) form.set(name, value);
+  for (const [name, value] of Object.entries(request)) form.set(name, value);
   form.set('decision', decision);
   try {
     await decideConsent(form);
@@ -96,6 +103,11 @@ const tokenRequest = (contentType: string, body: string) => token(post('/oauth/t
 const form = (values: Record<string, string>) => new URLSearchParams(values).toString();
 const registration = (uris: string[], address: string) =>
   register(post('/oauth/register', 'application/json', JSON.stringify({ redirect_uris: uris }), address));
+
+const authorizeAt = (ask: Record<string, string>) =>
+  authorize(new Request(`https://app.credalent.example/oauth/authorize?${new URLSearchParams(ask)}`));
+// AIV-P1-254: Claude Code's loopback callback on a random port.
+const LOOPBACK = 'http://localhost:53682/callback';
 
 let output: string[] = [];
 beforeEach(() => {
@@ -232,5 +244,74 @@ describe('the OAuth flow through its handlers', () => {
     expect(refused.status).toBe(429);
     expect(h.oauth.registerClient).toHaveBeenCalledTimes(20);
     expect((await registration(['https://claude.ai/api/mcp/auth_callback'], '198.51.100.10')).status).toBe(201);
+  });
+
+  it('Scenario: Claude Code connects on a random local port: the code goes back to its loopback callback, port kept', async () => {
+    const created = await registration([LOOPBACK], '198.51.100.3');
+    expect(created.status).toBe(201);
+    const { client_id: clientId } = await created.json();
+    const ask = { ...fields, client_id: clientId, redirect_uri: LOOPBACK, state: 's-cc-1' };
+    expect((await authorizeAt(ask)).status).toBe(303);
+
+    const callback = await decide('allow', ask);
+    expect(callback.origin + callback.pathname).toBe(LOOPBACK);
+    expect(Object.fromEntries(callback.searchParams)).toEqual({
+      code: h.CODE,
+      state: 's-cc-1',
+      iss: 'https://app.credalent.example',
+    });
+    // The grant binds the exact URI used, port included; no client name is taken from the request.
+    expect(h.oauth.issueCode).toHaveBeenCalledWith(
+      'user-ayesha',
+      expect.objectContaining({ redirect_uri: LOOPBACK, clientName: null }),
+    );
+
+    const issued = await tokenRequest(
+      'application/x-www-form-urlencoded',
+      form({
+        grant_type: 'authorization_code',
+        code: h.CODE,
+        client_id: clientId,
+        redirect_uri: LOOPBACK,
+        code_verifier: VERIFIER,
+      }),
+    );
+    expect(issued.status).toBe(200);
+    expect(await issued.json()).toMatchObject({ expires_in: 600, refresh_token: h.REFRESH });
+    expect(h.oauth.exchangeCode).toHaveBeenCalledWith(expect.objectContaining({ redirect_uri: LOOPBACK }));
+  });
+
+  it('Scenario: Refusals carry the error code alone, never the redirect_uri, the code or the verifier', async () => {
+    const evil = 'http://localhost.evil.example:53682/callback';
+    const refusedRegistration = await registration([evil], '198.51.100.4');
+    const refusedAuthorize = await authorizeAt({ ...fields, redirect_uri: evil });
+    h.oauth.exchangeCode.mockRejectedValueOnce(new OAuthError('invalid_grant'));
+    const refusedToken = await tokenRequest(
+      'application/x-www-form-urlencoded',
+      form({
+        grant_type: 'authorization_code',
+        code: h.CODE,
+        client_id: TEST_CLIENT.id,
+        redirect_uri: 'http://localhost:53683/callback',
+        code_verifier: VERIFIER,
+      }),
+    );
+    const bodies = [];
+    for (const [response, error] of [
+      [refusedRegistration, 'invalid_redirect_uri'],
+      [refusedAuthorize, 'invalid_request'],
+      [refusedToken, 'invalid_grant'],
+    ] as const) {
+      expect(response.status).toBe(400);
+      expect(response.headers.get('location')).toBeNull();
+      const body = await response.text();
+      expect(JSON.parse(body)).toEqual({ error });
+      bodies.push(body);
+    }
+    expect(h.oauth.registerClient).not.toHaveBeenCalled();
+    for (const secret of [evil, 'localhost', h.CODE, VERIFIER]) {
+      expect(bodies.join('\n')).not.toContain(secret);
+      expect(output.join('\n')).not.toContain(secret);
+    }
   });
 });

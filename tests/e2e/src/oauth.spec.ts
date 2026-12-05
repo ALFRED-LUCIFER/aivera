@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { expectAccessibleInBothThemes } from './a11y.ts';
 import { signIn, test } from './auth.ts';
 import { css } from './gallery.ts';
@@ -29,23 +29,31 @@ const authorizeUrl = (baseURL: string, change: Record<string, string | null> = {
   return `/oauth/authorize?${query}`;
 };
 
-/** Answers the stand-in client's callback with a blank page and returns the URL the browser was sent to. */
-async function callbackAfter(page: Page, act: () => Promise<void>): Promise<URL> {
-  await page.route(`${CALLBACK}**`, (route) => route.fulfill({ body: 'callback' }));
-  const [request] = await Promise.all([page.waitForRequest(`${CALLBACK}**`), act()]);
+/** Answers a client's callback (the stand-in client's by default) with a blank page; returns where the browser went. */
+async function callbackAfter(page: Page, act: () => Promise<void>, callback = CALLBACK): Promise<URL> {
+  await page.route(`${callback}**`, (route) => route.fulfill({ body: 'callback' }));
+  const [request] = await Promise.all([page.waitForRequest(`${callback}**`), act()]);
   return new URL(request.url());
 }
 
-const token = (request: APIRequestContext, code: string) =>
+const token = (request: APIRequestContext, code: string, clientId = CLIENT_ID, redirectUri = CALLBACK) =>
   request.post('/oauth/token', {
     form: {
       grant_type: 'authorization_code',
       code,
-      client_id: CLIENT_ID,
-      redirect_uri: CALLBACK,
+      client_id: clientId,
+      redirect_uri: redirectUri,
       code_verifier: VERIFIER,
     },
   });
+
+/** Tabs from the top of the page until the control has focus, then checks its focus ring. */
+async function tabTo(page: Page, control: Locator): Promise<void> {
+  for (let presses = 0; presses < 20 && !(await control.evaluate((el) => el === document.activeElement)); presses++)
+    await page.keyboard.press('Tab');
+  await expect(control).toBeFocused();
+  expect(await css(control, 'outline-style')).toBe('solid');
+}
 
 test('Scenario: Discovery metadata describes the resource and the server', async ({ request, baseURL }) => {
   for (const path of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/api/mcp']) {
@@ -83,12 +91,7 @@ test('Scenario: Signing in goes through Entra External ID first, then the person
 
   // Keyboard path: the primary action is a real button that Enter submits.
   const callback = await callbackAfter(page, async () => {
-    // Tab from the top of the page, so the focus order reaches it.
-    const allow = page.getByRole('button', { name: 'Allow' });
-    for (let presses = 0; presses < 20 && !(await allow.evaluate((el) => el === document.activeElement)); presses++)
-      await page.keyboard.press('Tab');
-    await expect(allow).toBeFocused();
-    expect(await css(allow, 'outline-style')).toBe('solid');
+    await tabTo(page, page.getByRole('button', { name: 'Allow' }));
     await page.keyboard.press('Enter');
   });
   expect(callback.searchParams.get('state')).toBe('state-e2e');
@@ -170,11 +173,7 @@ test('Scenario: "Use another account" signs in as another account and returns to
   await expectAccessibleInBothThemes(page);
 
   // Keyboard path: Tab reaches "Use another account" with a focus ring, and Enter ends the session.
-  const another = page.getByRole('button', { name: 'Use another account' });
-  for (let presses = 0; presses < 20 && !(await another.evaluate((el) => el === document.activeElement)); presses++)
-    await page.keyboard.press('Tab');
-  await expect(another).toBeFocused();
-  expect(await css(another, 'outline-style')).toBe('solid');
+  await tabTo(page, page.getByRole('button', { name: 'Use another account' }));
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/sign-in\?next=%2Foauth%2Fconsent%3F.*state%3Dstate-e2e/);
 
@@ -228,9 +227,49 @@ test('Scenario: A person already signed in who opens sign-up from a consent next
   await expect(page.getByText('Signed in as ap@example.com')).toBeVisible();
 });
 
+// AIV-P1-254: Claude Code registers its loopback callback on a random port; the page intercepts it, so nothing listens.
+// The accept and refuse tables are modules/identity/src/domain/oauth.test.ts; the exact-URI token binding is
+// tests/integration/src/oauth.test.ts.
+test('Scenario: Claude Code connects on a random local port', async ({ recruiter: page, request, baseURL }) => {
+  const loopback = 'http://localhost:53682/callback';
+  const registered = await request.post('/oauth/register', { data: { redirect_uris: [loopback] } });
+  expect(registered.status()).toBe(201);
+  const { client_id: clientId } = await registered.json();
+
+  await page.goto(authorizeUrl(baseURL ?? '', { client_id: clientId, redirect_uri: loopback, state: 's-cc-1' }));
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'Allow Claude Code or another app on this computer to use Credalent as you?',
+    }),
+  ).toBeVisible();
+  await expectAccessibleInBothThemes(page);
+
+  const callback = await callbackAfter(
+    page,
+    async () => {
+      await tabTo(page, page.getByRole('button', { name: 'Allow' }));
+      await page.keyboard.press('Enter');
+    },
+    loopback,
+  );
+  expect(callback.origin + callback.pathname).toBe(loopback);
+  expect(callback.searchParams.get('state')).toBe('s-cc-1');
+  expect(callback.searchParams.get('iss')).toBe(baseURL);
+  const issued = await token(request, callback.searchParams.get('code') ?? '', clientId, loopback);
+  expect(issued.status()).toBe(200);
+  expect(await issued.json()).toMatchObject({
+    token_type: 'Bearer',
+    expires_in: 600,
+    refresh_token: expect.any(String),
+  });
+});
+
 test('Scenario Outline: A request that breaks the rules is refused', async ({ request, baseURL }) => {
   const faults: [Record<string, string | null>, string][] = [
     [{ redirect_uri: 'https://evil.credalent.example/callback' }, 'invalid_request'],
+    [{ redirect_uri: 'http://localhost.evil.example:53682/callback' }, 'invalid_request'],
+    [{ redirect_uri: 'https://localhost/callback' }, 'invalid_request'],
     [{ code_challenge_method: 'plain' }, 'invalid_request'],
     [{ code_challenge: null }, 'invalid_request'],
     [{ resource: `${baseURL}/api/other` }, 'invalid_target'],

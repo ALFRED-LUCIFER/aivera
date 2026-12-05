@@ -73,14 +73,33 @@ const authorizeSchema = z.object({
   scope: z.string().max(500).optional(),
 });
 
-export type AuthorizeRequest = z.output<typeof authorizeSchema> & { clientName: string };
+// A native app's loopback callback (RFC 8252 section 7.3, AIV-P1-254): http, localhost or 127.0.0.1, any port, exactly
+// /callback. Matched on the raw string, so nothing (127.1, LOCALHOST, userinfo) is normalised into a match.
+const LOOPBACK = /^http:\/\/(localhost|127\.0\.0\.1)(?::([1-9]\d{0,4}))?\/callback$/;
+
+/** The host of a loopback callback, or undefined when the redirect is not one. */
+const loopbackHost = (uri: string): string | undefined => {
+  const match = LOOPBACK.exec(uri);
+  return match && Number(match[2] ?? 80) <= 65535 ? match[1] : undefined;
+};
+
+/**
+ * The name the consent page shows for a redirect: a host's from the allowlist, null for a loopback callback (which
+ * proves only that the code returns to this computer, not which app listens there), or undefined when a code may not
+ * go there.
+ */
+const redirectClient = (uri: string, server: OAuthServer): string | null | undefined =>
+  loopbackHost(uri) ? null : Object.hasOwn(server.redirects, uri) ? server.redirects[uri] : undefined;
+
+/** `clientName` is null for a loopback callback: the consent page names it as an app on this computer. */
+export type AuthorizeRequest = z.output<typeof authorizeSchema> & { clientName: string | null };
 
 /** Checks an authorize request's parameters; the client's own metadata document is checked apart (checkClientMetadata). */
 export function checkAuthorizeRequest(params: Record<string, unknown>, server: OAuthServer): AuthorizeRequest {
   const parsed = authorizeSchema.safeParse(params);
   if (!parsed.success) throw new OAuthError('invalid_request');
-  // SAFETY: a code only ever goes to a host's own callback, never to a URL the request names.
-  const clientName = server.redirects[parsed.data.redirect_uri];
+  // SAFETY: a code only ever goes to a host's own callback or this computer's loopback, never a URL the request names.
+  const clientName = redirectClient(parsed.data.redirect_uri, server);
   if (clientName === undefined) throw new OAuthError('invalid_request');
   if (parsed.data.resource !== server.resource) throw new OAuthError('invalid_target');
   return { ...parsed.data, clientName };
@@ -98,13 +117,17 @@ const clientMetadataSchema = z
     many ? many.includes('none') : (one ?? 'none') === 'none',
   );
 
-/** The client's metadata document must name itself and list the redirect (CIMD). */
+/**
+ * The client's metadata document must name itself and list the redirect (CIMD); a listed loopback callback matches on
+ * any port, never another host (RFC 8252 section 7.3).
+ */
 export function checkClientMetadata(document: unknown, request: { client_id: string; redirect_uri: string }): void {
   const parsed = clientMetadataSchema.safeParse(document);
+  const host = loopbackHost(request.redirect_uri);
   if (
     !parsed.success ||
     parsed.data.client_id !== request.client_id ||
-    !parsed.data.redirect_uris.includes(request.redirect_uri)
+    !parsed.data.redirect_uris.some((uri) => uri === request.redirect_uri || (!!host && loopbackHost(uri) === host))
   )
     throw new OAuthError('invalid_client');
 }
@@ -154,12 +177,12 @@ const registrationSchema = z.object({
   response_types: z.array(z.literal('code')).optional(),
 });
 
-/** A dynamic registration's redirects (RFC 7591), once each is one of the server's allowed host callbacks. */
+/** A dynamic registration's redirects (RFC 7591), once each is an allowed host callback or a loopback callback. */
 export function parseRegistration(body: unknown, server: OAuthServer): string[] {
   const parsed = registrationSchema.safeParse(body);
   if (!parsed.success) throw new OAuthError('invalid_client_metadata');
-  // SAFETY: open registration never widens where a code may go: only the hosts' own callbacks.
-  if (!parsed.data.redirect_uris.every((uri) => Object.hasOwn(server.redirects, uri)))
+  // SAFETY: open registration never widens where a code may go: only the hosts' own callbacks or this computer's.
+  if (!parsed.data.redirect_uris.every((uri) => redirectClient(uri, server) !== undefined))
     throw new OAuthError('invalid_redirect_uri');
   return [...new Set(parsed.data.redirect_uris)];
 }

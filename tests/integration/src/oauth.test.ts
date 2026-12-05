@@ -434,3 +434,31 @@ describe('dynamic client registration on PostgreSQL (AIV-P1-225)', () => {
     expect(await oauth.findClient(clientId)).toEqual({ client_id: clientId, redirect_uris: [REDIRECT] });
   });
 });
+
+// AIV-P1-254: a loopback grant binds the exact redirect_uri the authorize request named, port included.
+describe('Claude Code loopback callbacks on PostgreSQL (AIV-P1-254)', () => {
+  const LOOPBACK = 'http://localhost:53682/callback';
+
+  it('stores a registered loopback client exactly as sent, and exchanges its code on that exact redirect_uri', async () => {
+    const clientId = await oauth.registerClient([LOOPBACK]);
+    expect(await oauth.findClient(clientId)).toEqual({ client_id: clientId, redirect_uris: [LOOPBACK] });
+    const code = await oauth.issueCode(userId, {
+      ...request,
+      client_id: clientId,
+      redirect_uri: LOOPBACK,
+      clientName: null,
+    });
+    expect((await exchange(code, { client_id: clientId, redirect_uri: LOOPBACK })).expiresIn).toBe(600);
+    expect(await refusal(exchange(code, { client_id: clientId, redirect_uri: LOOPBACK }))).toBe('invalid_grant');
+  });
+
+  // SAFETY: mutation check: removed `grant.redirectUri === request.redirect_uri` from exchangeCode -> this test failed
+  it.each(['http://localhost:53683/callback', 'http://127.0.0.1:53682/callback', 'http://localhost/callback'])(
+    'Scenario Outline: The token exchange binds the exact redirect_uri: %s is invalid_grant and uses the code up',
+    async (presented) => {
+      const code = await oauth.issueCode(userId, { ...request, redirect_uri: LOOPBACK, clientName: null });
+      expect(await refusal(exchange(code, { redirect_uri: presented }))).toBe('invalid_grant');
+      expect(await refusal(exchange(code, { redirect_uri: LOOPBACK }))).toBe('invalid_grant');
+    },
+  );
+});

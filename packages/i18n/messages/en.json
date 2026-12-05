@@ -520,7 +520,8 @@
     "allow": "Allow",
     "cancel": "Cancel",
     "signedInAs": "Signed in as {email}",
-    "useAnother": "Use another account"
+    "useAnother": "Use another account",
+    "localClient": "Claude Code or another app on this computer"
   },
   "mcp": {
     "rateLimited": "Too many requests. Try again in a minute.",
