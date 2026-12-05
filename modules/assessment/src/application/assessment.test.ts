@@ -222,6 +222,36 @@ describe('A candidate merged into another leaves the ranking and its count (AIV-
   });
 });
 
+describe("My desk's rankings for every job, from one read (AIV-P1-266)", () => {
+  const ctx = { userId: 'faisal', workspaceId: 'w1', role: 'hiring_owner', tx: {} } as unknown as WorkspaceContext;
+  const DUNE = 'job-dune';
+  const DRAFT = 'job-draft';
+  const reads: (readonly string[])[] = [];
+  const useCases = assessmentUseCases({
+    storeFor: () =>
+      ({
+        listForJobs: async (_w: string, ids: readonly string[]) => {
+          reads.push(ids);
+          return [result('sara', 'rubric-v2', 55, 70, 3), { ...result('omar', 'rubric-v2', 40, 60, 2), jobId: DUNE }];
+        },
+      }) as never,
+    authorize: async () => {},
+    // Faisal is granted Dune's job and the draft job; the jobs module hides the Senior AI Engineer job from him.
+    rankingJob: async (_ctx: unknown, jobId: string) =>
+      jobId === JOB
+        ? null
+        : { resource: { jobId, clientId: null }, approvedVersionId: jobId === DUNE ? 'rubric-v2' : null },
+  } as unknown as Ports);
+
+  it('reads every visible job in one query and returns only the jobs the member may see', async () => {
+    const rankings = await useCases.listRankings(ctx, [JOB, DUNE, DRAFT]);
+    expect(reads).toEqual([[DUNE]]);
+    expect(Object.keys(rankings)).toEqual([DUNE, DRAFT]);
+    expect(rankings[DUNE]?.status === 'ranked' && rankings[DUNE].rows.map((r) => r.candidateId)).toEqual(['omar']);
+    expect(rankings[DRAFT]).toEqual({ status: 'awaiting_rubric' });
+  });
+});
+
 describe("getLatestAssessment authorises against the candidate's stored application (AIV-P1-091)", () => {
   const ctx = { userId: 'head', workspaceId: 'w1', role: 'hiring_owner', tx: {} } as unknown as WorkspaceContext;
   const read = async (candidateJob: Ports['candidateJob']) => {

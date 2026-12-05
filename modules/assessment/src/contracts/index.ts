@@ -119,6 +119,13 @@ export interface AssessmentContract {
    */
   listRanking(ctx: WorkspaceContext, jobId: string): Promise<JobRanking>;
   /**
+   * `listRanking` for each of `jobIds` the context may see, keyed by job id, from one read of their results (My desk,
+   * AIV-P1-266). A job outside the context's job scope, or not in the workspace, is left out: nothing of it is read or
+   * returned. Unlike `listRanking`, rows are not filtered by current applicants; the caller joins the applications it
+   * reads. `candidate.view` on each job. Writes nothing; it rejects and hides nobody (AGENTS.md 1.5).
+   */
+  listRankings(ctx: WorkspaceContext, jobIds: readonly string[]): Promise<Record<string, JobRanking>>;
+  /**
    * The application's first pass (AIV-P1-020), as the worker stored it on the candidate's newest result on the job's
    * approved rubric version: how many of the job's must-haves (its mandatory competencies, heaviest first, at most 3)
    * Medium or Strong inspectable work backs (a claim counts zero, Supporting never backs one), each must-have's items,
