@@ -18,6 +18,7 @@ import {
 } from '../domain/ranking.ts';
 import { compareHref } from '@/features/compare/domain/compare.ts';
 import { compareState, parseSelected } from '../domain/selection.ts';
+import { scored, suggestionCounts } from '../domain/simple.ts';
 import { replaceSelectedInUrl } from '../services/selectionUrl.ts';
 
 /**
@@ -35,6 +36,7 @@ export function useRankingController({ jobId, awaitingRubric, rows, bulkActions 
   const [filters, setFilters] = useState<RankingFilters>(NO_FILTERS);
   const [showAll, setShowAll] = useState(false);
   const [hidden, setHidden] = useState<HideableColumn[]>([...HIDDEN_BY_DEFAULT]);
+  const [panelId, setPanelId] = useState<string | null>(null);
   const top = bulkActions.includes('compare') ? topRanked(rows) : null;
   const matching = filterRows(rows, filters);
   const shown = showAll ? matching : matching.slice(0, FIRST_ROWS);
@@ -52,7 +54,13 @@ export function useRankingController({ jobId, awaitingRubric, rows, bulkActions 
     matching: matching.length,
     assessed: matching.filter((row) => row.score).length,
     assessing,
-    filtered: filters.query.trim() !== '' || filters.stage !== '' || filters.missing !== '',
+    filtered:
+      filters.query.trim() !== '' || filters.stage !== '' || filters.missing !== '' || filters.suggestion !== '',
+    /** Simple mode (AIV-P1-263): each suggestion's count over every scored row, for the filter and the summary. */
+    counts: suggestionCounts(rows),
+    /** The person the side panel shows: the one chosen, else the first scored; null with nobody scored. */
+    panelId: (rows.some((row) => row.personId === panelId) ? panelId : null) ?? scored(rows)[0]?.personId ?? null,
+    onPanelChange: setPanelId,
     rows: shown,
     filters,
     onFiltersChange: (change: Partial<RankingFilters>) => setFilters({ ...filters, ...change }),

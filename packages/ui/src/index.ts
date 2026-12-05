@@ -53,6 +53,8 @@ export { CompetencyRow } from './CompetencyRow.tsx';
 export type { CompetencyRowProps } from './CompetencyRow.tsx';
 export { NeedLevelBar, NeedVsProvenBar, ScoreWithUncertainty } from './ScoreBar.tsx';
 export type { NeedLevelBarProps, NeedVsProvenBarProps, ScoreWithUncertaintyProps } from './ScoreBar.tsx';
+export { MatchRing } from './MatchRing.tsx';
+export type { MatchRingProps } from './MatchRing.tsx';
 
 // AIV-P3-003: the level a job needs, on the candidate site; AIV-P1-034: how many competencies meet the need ("4 of 6")
 export { LevelMeter } from './LevelMeter.tsx';

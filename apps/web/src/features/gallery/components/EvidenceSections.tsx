@@ -5,6 +5,7 @@ import {
   CompetencyRow,
   EvidenceHighlight,
   LevelMeter,
+  MatchRing,
   NeedLevelBar,
   NeedVsProvenBar,
   ProvenanceTag,
@@ -140,6 +141,22 @@ export function EvidenceSections() {
         </State>
         <State title={sample.scoreStates.compact}>
           <ScoreWithUncertainty backed={68} upTo={84} {...compactScore} />
+        </State>
+        {/* AIV-P1-263: Simple mode's match ring, on a card and on the ink top-pick card. */}
+        <State title={sample.scoreStates.ring}>
+          <div className="flex flex-wrap gap-4">
+            {[false, true].map((ink) => (
+              <span key={String(ink)} className={ink ? 'rounded-card bg-text p-3 text-on-action' : 'p-3 text-text'}>
+                <MatchRing
+                  value={68}
+                  label={t('score.backedUpToCompact', { backed: 68, upTo: 84 })}
+                  unit={t('ranking.simple.matchUnit')}
+                  percentSign={t('ranking.simple.percentSign')}
+                  unavailableLabel={t('score.unavailable')}
+                />
+              </span>
+            ))}
+          </div>
         </State>
       </Section>
 

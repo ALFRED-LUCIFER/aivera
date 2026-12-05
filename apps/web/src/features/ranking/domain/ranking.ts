@@ -4,6 +4,7 @@ import type { ApplicationListItem, Stage } from '@credalent/intake';
 import { IN_PROGRESS, type CvView, type RetryTarget } from '@/features/evidence-profile/domain/cvStatus.ts';
 import type { RowDuplicates } from './duplicates.ts';
 import { glanceStatus, type Glance } from './glance.ts';
+import { suggestion, type Suggestion } from './simple.ts';
 import type { BulkActionId } from './selection.ts';
 
 /**
@@ -229,18 +230,21 @@ export type RankingFilters = {
   stage: Stage | '';
   /** A competency name; '' is any ("Missing evidence: any"). */
   missing: string;
+  /** Simple mode's bucket (AIV-P1-263); '' is "All". It narrows the list shown and changes no one. */
+  suggestion: Suggestion | '';
 };
 
-export const NO_FILTERS: RankingFilters = { query: '', stage: '', missing: '' };
+export const NO_FILTERS: RankingFilters = { query: '', stage: '', missing: '', suggestion: '' };
 
-export function filterRows(rows: CandidateRow[], { query, stage, missing }: RankingFilters) {
+export function filterRows(rows: CandidateRow[], { query, stage, missing, suggestion: bucket }: RankingFilters) {
   const q = query.trim().toLocaleLowerCase();
   return rows.filter(
     (row) =>
       // The file name stands in for an unread name in the search, as on the row's secondary line.
       (!q || (row.fileName ?? row.name ?? '').toLocaleLowerCase().includes(q)) &&
       (!stage || row.stage === stage) &&
-      (!missing || (row.score?.missing.includes(missing) ?? false)),
+      (!missing || (row.score?.missing.includes(missing) ?? false)) &&
+      (!bucket || (row.score !== null && suggestion(row.score) === bucket)),
   );
 }
 
@@ -249,10 +253,19 @@ export const stageOptions = (rows: CandidateRow[]) => [...new Set(rows.map((row)
 export const missingOptions = (rows: CandidateRow[]) => [...new Set(rows.flatMap((row) => row.score?.missing ?? []))];
 
 /** Columns the Columns menu can hide; "#" and "Candidate" always show. */
-export const HIDEABLE_COLUMNS = ['score', 'meetsNeed', 'confidence', 'missing', 'lastScored', 'nextAction'] as const;
+export const HIDEABLE_COLUMNS = [
+  'score',
+  'verified',
+  'suggestion',
+  'meetsNeed',
+  'confidence',
+  'missing',
+  'lastScored',
+  'nextAction',
+] as const;
 export type HideableColumn = (typeof HIDEABLE_COLUMNS)[number];
-/** Hidden until asked for: the ranking opens on name, backed score, meets need and next action (AIV-P1-165 §9). */
-export const HIDDEN_BY_DEFAULT: readonly HideableColumn[] = ['confidence', 'missing', 'lastScored'];
+/** Hidden until asked for: the ranking opens on name, match, verified, suggestion and next action (AIV-P1-263). */
+export const HIDDEN_BY_DEFAULT: readonly HideableColumn[] = ['meetsNeed', 'confidence', 'missing', 'lastScored'];
 
 /** "Compare top 3": the three highest-ranked candidates' person ids, or null until three are scored. */
 export const TOP_COMPARED = 3;
