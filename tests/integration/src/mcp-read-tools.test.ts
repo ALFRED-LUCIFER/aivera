@@ -6,6 +6,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import type { AuditContract } from '@credalent/audit';
 import { createAudit } from '@credalent/audit/composition';
 import { createDb, withWorkspace, type Db } from '@credalent/db';
+import type { EvidenceContract } from '@credalent/evidence';
+import { createEvidence } from '@credalent/evidence/composition';
 import type { Competency, JobsContract } from '@credalent/jobs';
 import { createJobs } from '@credalent/jobs/composition';
 import { ForbiddenError, type Role, type WorkspaceContext, type WorkspacesContract } from '@credalent/workspaces';
@@ -325,5 +327,63 @@ describe('Feature: The ranking and evidence tools (AIV-P1-233, AIV-P1-234)', () 
       }),
     ).rejects.toThrow('the response failed');
     expect(await entries(productManager)).toEqual([]);
+  });
+});
+
+/** A seeded evidence source's id (AIV-P1-246). */
+const sourceId = (n: number) => `0190d4a2-0000-7000-8000-00000000e30${n}`;
+
+describe('Feature: get_job_progress counts the evidence reads still running (AIV-P1-246)', () => {
+  const C1 = '0190d4a2-0000-7000-8000-00000000d246';
+  const C2 = '0190d4a2-0000-7000-8000-00000000d247';
+  const OTHER = '0190d4a2-0000-7000-8000-00000000d248';
+  let evidence: EvidenceContract;
+
+  beforeAll(async () => {
+    evidence = createEvidence(workspaces, audit, () => NOW);
+    // Meridian Talent's sources: C1's repository and document reads pending, C2's link read pending and its repository
+    // read finished, and a pending read of a candidate not asked about.
+    await withWorkspace(app, meridian, async (tx) => {
+      const source = (n: number, candidateId: string, kind: string) =>
+        tx.execute(sql`insert into evidence.source
+            (id, workspace_id, candidate_id, kind, label, captured_at, synthetic, created_at)
+          values (${sourceId(n)}, ${meridian}, ${candidateId}, ${kind}, 'Synthetic', ${NOW.toISOString()}, true, ${NOW.toISOString()})`);
+      const repository = async (n: number, candidateId: string, status: string) => {
+        await source(n, candidateId, 'repository');
+        await tx.execute(sql`insert into evidence.repository_read (workspace_id, source_id, candidate_id, url, emails, status)
+          values (${meridian}, ${sourceId(n)}, ${candidateId}, ${`https://github.com/synthetic-credalent-example/repo-${n}`}, '{}', ${status})`);
+      };
+      await repository(1, C1, 'pending');
+      await repository(2, C2, 'read');
+      await repository(3, OTHER, 'pending');
+      await source(4, C1, 'document');
+      await tx.execute(sql`insert into evidence.document_read (workspace_id, source_id, candidate_id, status)
+        values (${meridian}, ${sourceId(4)}, ${C1}, 'pending')`);
+      await source(5, C2, 'shipped_product');
+      await tx.execute(sql`insert into evidence.link_read (workspace_id, source_id, candidate_id, url, status)
+        values (${meridian}, ${sourceId(5)}, ${C2}, 'https://write-up.credalent.example/a', 'pending')`);
+    });
+  });
+
+  it("Scenario: Progress while CVs are read: the job's candidates' pending repository, document and link reads", async () => {
+    expect(await asCaller(AYESHA, (ctx) => evidence.countPendingReads(ctx, designer, [C1, C2]))).toBe(3);
+    expect(await asCaller(AYESHA, (ctx) => evidence.countPendingReads(ctx, designer, []))).toBe(0);
+  });
+
+  // SAFETY: mutation check: ALTER POLICY repository_read_tenant_isolation USING (true) -> this test failed (1, not 0)
+  it('Scenario: Counts stay in the workspace, even with the repository filter removed', async () => {
+    // The store's count without its `workspace_id` filter, in Demo Hiring Co's scope: row-level security alone.
+    const [row] = await withWorkspace(app, demo, async (tx) => [
+      ...(await tx.execute(sql`select
+          (select count(*) from evidence.repository_read where candidate_id in (${C1}, ${C2}) and status = 'pending')
+        + (select count(*) from evidence.document_read where candidate_id in (${C1}, ${C2}) and status = 'pending')
+        + (select count(*) from evidence.link_read where candidate_id in (${C1}, ${C2}) and status = 'pending') as n`)),
+    ]);
+    expect(Number(row?.n)).toBe(0);
+    // And through the contract, as Demo Hiring Co's admin naming Meridian Talent's candidates.
+    const counted = await workspaces.withWorkspace({ userId: ALEX }, demo, (ctx) =>
+      evidence.countPendingReads(ctx, designer, [C1, C2]),
+    );
+    expect(counted).toBe(0);
   });
 });

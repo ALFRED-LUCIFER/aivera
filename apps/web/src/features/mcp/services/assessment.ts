@@ -1,4 +1,5 @@
 import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
+import type { ApplicationListItem } from '@credalent/intake';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import { toCandidateRows } from '@/features/ranking/domain/ranking';
 import { getAssessment } from '@/server/assessment';
@@ -16,11 +17,12 @@ import {
   RANKING_PAGE,
   type RankedRow,
 } from '../domain/assessment';
+import { countProgress, getJobProgressInput, getJobProgressOutput, getJobProgressResult } from '../domain/progress';
 
 // MCP tools that return candidate data (AIV-P1-233, AIV-P1-234): every export here is one tool (entry-point
 // architecture test), each audited `connector.tool_called` (ADR-021 point 5). `evidence.matrix`, as the job's evidence
 // by competency: admins, recruiters and hiring owners on a granted job; interviewers see the candidates they interview,
-// never a ranking or another candidate's scores.
+// never a ranking or another candidate's scores. get_job_progress (AIV-P1-246) returns counts only, so it has no entry.
 
 /** The stored job and its client, read in the member's scope: an ungranted job reads as none and is refused. */
 async function storedJob(ctx: WorkspaceContext, jobId: string) {
@@ -34,6 +36,21 @@ async function competencyNames(ctx: WorkspaceContext, jobId: string, rubricVersi
   // Not authorised itself: `mcpTool` authorised the job before the handler ran.
   const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, jobId);
   return new Map(rubric?.id === rubricVersionId ? rubric.competencies.map((c) => [c.id, c.name] as const) : []);
+}
+
+/** The job's CV progress (AIV-P1-246): the composition the decision pack's counts use, counted in the domain. */
+async function readProgress(
+  ctx: WorkspaceContext,
+  jobId: string,
+  applicants: readonly ApplicationListItem[],
+  { evidenceReads = true } = {},
+) {
+  const personIds = [...new Set(applicants.map((a) => a.personId))];
+  const statuses = await getEvidence().listCvStatuses(ctx, jobId, personIds);
+  const assessed = (await getAssessment().countAssessed(ctx, [jobId]))[jobId] ?? 0;
+  // The ranking's line needs no evidence reads; get_job_progress counts them.
+  const pending = evidenceReads ? await getEvidence().countPendingReads(ctx, jobId, personIds) : 0;
+  return countProgress(personIds.length, statuses, assessed, pending);
 }
 
 /**
@@ -65,7 +82,14 @@ export const getRanking = mcpTool(
         : null;
       rows.push({ personId, name, score, cited });
     }
-    return getRankingResult(t, origin(), jobId, { rows, total: scored.length, start, awaitingRubric: false });
+    const progress = await readProgress(ctx, jobId, applicants, { evidenceReads: false });
+    return getRankingResult(
+      t,
+      origin(),
+      jobId,
+      { rows, total: scored.length, start, awaitingRubric: false },
+      progress.stillAssessing > 0 ? progress : null,
+    );
   },
   {
     name: 'get_ranking',
@@ -126,5 +150,26 @@ export const getCandidateEvidence = mcpTool(
       return job;
     },
     audit: ({ candidateId, jobId }) => ({ subject: { type: 'candidate', id: candidateId }, after: { jobId } }),
+  },
+);
+
+/**
+ * How far Credalent is with a job's CVs (AIV-P1-246): received, being read, assessed, unreadable, failed and evidence
+ * reads still running, counts only, never who. Unreadable and failed CVs are retried by a person on the job's page in
+ * Credalent, never from the chat. The ranking's roles: interviewers are refused.
+ */
+export const getJobProgress = mcpTool(
+  'evidence.matrix',
+  async (ctx, { jobId }) => {
+    const applicants = await getIntake().listApplicationsForJob(ctx, jobId);
+    const t = await getTranslations(defaultLocale, defaultTimeZone);
+    return getJobProgressResult(t, `${origin()}/app/jobs/${jobId}`, await readProgress(ctx, jobId, applicants));
+  },
+  {
+    name: 'get_job_progress',
+    input: getJobProgressInput,
+    output: getJobProgressOutput,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    resource: (ctx, { jobId }) => storedJob(ctx, jobId),
   },
 );

@@ -1,5 +1,5 @@
 import type { FilesContract } from '@credalent/files';
-import type { IntakeContract } from '@credalent/intake';
+import type { IntakeContract, Source } from '@credalent/intake';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import {
   RIGHT_TO_PROCESS_KEY,
@@ -7,9 +7,10 @@ import {
   type AddApplicantsResult,
   type CheckCvsInput,
   type CheckCvsResult,
-} from '../domain/addApplicants.ts';
+} from './addApplicants.ts';
 
-// Not a 'use server' file: every async export there becomes a callable action, and this one trusts its ports.
+// Over injected ports, with no I/O of its own, so it sits in domain/ for other features to reuse (the MCP tool
+// add_cvs_from_chat, AIV-P1-232). Never a 'use server' file: it trusts its ports.
 
 export type LinkPorts = {
   files: Pick<FilesContract, 'findCleanUpload'>;
@@ -60,7 +61,7 @@ export async function checkCleanCvs(
 export async function linkCleanCvs(
   { files, intake }: LinkPorts,
   ctx: WorkspaceContext,
-  input: AddApplicantsInput,
+  input: Omit<AddApplicantsInput, 'source'> & { source: Source },
   person: { displayName: string; synthetic: boolean },
 ): Promise<AddApplicantsResult> {
   const cvs = await readCleanCvs(files, ctx, input.fileIds);

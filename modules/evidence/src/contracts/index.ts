@@ -413,6 +413,11 @@ export interface EvidenceContract {
    */
   listCvStatuses(ctx: WorkspaceContext, jobId: string, candidateIds: string[]): Promise<CvStatusView[]>;
   /**
+   * How many repository, document and link reads are still pending for these candidates of the job (AIV-P1-246): a
+   * count only, with `listCvStatuses`' access. Writes nothing.
+   */
+  countPendingReads(ctx: WorkspaceContext, jobId: string, candidateIds: string[]): Promise<number>;
+  /**
    * Stores a pending `document` source (the given label, provenance "Candidate-submitted") for an uploaded document,
    * write-up or image and queues its read (`DocumentReadRequested.v1`). The worker reads it only once the files module
    * has settled the file clean (FileClean.v1; FileRejected.v1 marks it unreadable): one item per page, "Candidate-

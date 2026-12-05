@@ -66,6 +66,7 @@ vi.mock('./jobs', () => ({}));
 vi.mock('./assessment', () => ({}));
 vi.mock('./intake', () => ({}));
 vi.mock('./evidence', () => ({}));
+vi.mock('./files', () => ({}));
 vi.mock('./auth', () => ({
   getIdentity: () => ({ getUser: async (id: string) => ({ id, displayName: h.members[id]?.name ?? null }) }),
 }));
@@ -270,9 +271,15 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
       'list_job_types',
       'create_job_draft',
       'get_cv_upload_link',
+      'add_cvs_from_chat',
+      'get_job_progress',
       'get_ranking',
       'get_candidate_evidence',
     ]);
+    // ChatGPT passes attached files to the field its descriptor names (AIV-P1-232).
+    expect(tools.find((tool) => tool.name === 'add_cvs_from_chat')).toMatchObject({
+      _meta: { 'openai/fileParams': ['files'] },
+    });
     // A write tool takes the preview's confirmationId beside its own input (AIV-P1-230).
     expect(tools.find((tool) => tool.name === 'create_job_draft')?.inputSchema).toMatchObject({
       properties: { confirmationId: { type: 'string' }, title: { type: 'string' } },

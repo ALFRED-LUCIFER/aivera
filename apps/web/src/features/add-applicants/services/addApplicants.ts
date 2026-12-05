@@ -17,7 +17,7 @@ import {
   type CheckCvsInput,
   type CheckCvsResult,
 } from '../domain/addApplicants.ts';
-import { checkCleanCvs, linkCleanCvs } from './linkCleanCvs.ts';
+import { checkCleanCvs, linkCleanCvs } from '../domain/linkCleanCvs.ts';
 
 /**
  * "Add applicants" (AIV-P1-019): admins and recruiters (`candidate.create`; the files module checks `file.upload`

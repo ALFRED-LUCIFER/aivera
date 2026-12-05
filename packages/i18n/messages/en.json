@@ -534,7 +534,9 @@
       "create_job_draft": "Create a job in the workspace you are working in, from its title, job type id (from list_job_types), description, and optionally its team, location and client id. Call it first without confirmationId to show the person a preview. Nothing changes. When they confirm, call it again with the same input and the confirmationId. Credalent then drafts the scoring guide, which the person reviews and approves in Credalent, never here.",
       "get_cv_upload_link": "A one-time link to a Credalent page where you add CVs to a job, by its id from list_jobs. CVs go straight to Credalent, never through the chat. The link works once, for you, for 30 minutes.",
       "get_ranking": "A job's ranking, by its id from list_jobs, a page at a time: each assessed candidate's rank, \"N of 100 backed by evidence · up to M if claims hold\", the reason with the evidence it cites, the evidence to request, and a link to their candidate profile in Credalent. Give the cursor from the last page to see the next candidates. Ranking orders your attention. Nobody is rejected automatically.",
-      "get_candidate_evidence": "One candidate's evidence for one job, by their id from get_ranking and the job's id: each competency's level against what the job needs, what it rests on with its source, what is only a claim, and the gaps to close by requesting evidence. Never their contact details or CV text."
+      "get_candidate_evidence": "One candidate's evidence for one job, by their id from get_ranking and the job's id: each competency's level against what the job needs, what it rests on with its source, what is only a claim, and the gaps to close by requesting evidence. Never their contact details or CV text.",
+      "get_job_progress": "How far Credalent is with a job's CVs, by its id from list_jobs: how many were received, are being read, are assessed, could not be read automatically or failed, and how many evidence sources are still being collected. Counts only, never who. Ask for it before the ranking while CVs are still coming in.",
+      "add_cvs_from_chat": "ChatGPT only: add CVs attached in this chat to a job, by its id from list_jobs, up to 20 at a time. PDF or Word, up to 10 MB each. Call it first without confirmationId to show the person a preview. Nothing changes. When they confirm, call it again with the same job and files and the confirmationId. Each CV is then scanned before it is added. In Claude, use get_cv_upload_link instead."
     },
     "workspaces": {
       "active": "active",
@@ -585,7 +587,8 @@
       "shown": "Candidates {from, number} to {to, number} of {total, number} assessed.",
       "more": "For the next ones, call get_ranking again with cursor \"{cursor}\".",
       "thin": "Thin evidence is a gap to close, not a reason to reject.",
-      "orders": "Ranking orders your attention. Nobody is rejected automatically."
+      "orders": "Ranking orders your attention. Nobody is rejected automatically.",
+      "stillAssessing": "{count, number} of {total, number} still being assessed. The ranking will change as they finish."
     },
     "evidence": {
       "reading": "Credalent is still reading the evidence.",
@@ -595,6 +598,28 @@
       "open": "Open the candidate profile: {link}",
       "notInspected": "Not inspected yet. Up to {upTo} if claims hold. The job needs {needed}.",
       "limits": "What it does not show: {limits}"
+    },
+    "progress": {
+      "none": "No CVs yet. Ask me for an upload link to add some.",
+      "allAssessed": "All {count, number} CVs are assessed. Ask me for the ranking.",
+      "received": "{count, plural, one {# CV received:} other {# CVs received:}}",
+      "assessed": "{count, number} assessed",
+      "stillAssessing": "{count, number} still being assessed",
+      "waiting": "({count, number} waiting for tomorrow's AI allowance)",
+      "unreadable": "{count, number} could not be read automatically",
+      "failed": "{count, number} failed",
+      "collecting": "Evidence collection is still running for {count, plural, one {# source} other {# sources}}.",
+      "needPerson": "{count, plural, one {# CV needs} other {# CVs need}} a person: open the job in Credalent to read or retry {count, plural, one {it} other {them}}: {link}"
+    },
+    "chatCvs": {
+      "preview": "Add {count, plural, one {# CV} other {# CVs}} ({types}) to {title}?",
+      "pdf": "{count, number} PDF",
+      "word": "{count, number} Word",
+      "leftOut": "{count, plural, one {# file is} other {# files are}} left out: {limits}",
+      "adding": "{count, plural, one {# CV is} other {# CVs are}} being added to {title}.",
+      "notFetched": "{count, plural, one {# file} other {# files}} could not be fetched.",
+      "none": "None of these files can be added: PDF or Word, up to 10 MB.",
+      "noStorage": "CVs cannot be added from the chat here. Ask me for an upload link instead."
     }
   },
   "access": {

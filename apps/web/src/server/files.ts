@@ -1,6 +1,6 @@
 import { createAudit } from '@credalent/audit/composition';
 import type { FilesContract } from '@credalent/files';
-import { createBlobStore, createCleanFileReader, createFiles } from '@credalent/files/composition';
+import { createBlobStore, createCleanFileReader, createCvLinkFetcher, createFiles } from '@credalent/files/composition';
 import { getDb } from './db';
 import { env } from './env';
 import { getWorkspaces } from './workspace';
@@ -37,4 +37,22 @@ export function getCleanFileReader() {
   if (!url) return null;
   logoReader ??= createCleanFileReader(createBlobStore({ url }));
   return logoReader;
+}
+
+let cvLinkFetcher: ReturnType<typeof createCvLinkFetcher> | undefined;
+
+/**
+ * Fetches a CV from a URL behind the files module's SSRF guard (`CV_FETCH_LIMITS`) and stores it in quarantine as a
+ * pending `cv` uploaded by the given user (AIV-P1-232: CVs attached in ChatGPT). Null when this environment has no
+ * storage account.
+ */
+export function getCvLinkFetcher() {
+  const { AZURE_STORAGE_BLOB_URL: url, MALWARE_SCANNING } = env();
+  if (!url) return null;
+  cvLinkFetcher ??= createCvLinkFetcher({
+    db: getDb(),
+    blobs: createBlobStore({ url }),
+    malwareScanning: MALWARE_SCANNING === 'on',
+  });
+  return cvLinkFetcher;
 }
