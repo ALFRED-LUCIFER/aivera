@@ -2,6 +2,7 @@
 
 import type { FollowUpPolicy } from '@credalent/evidence';
 import { useTranslations } from '@credalent/i18n/react';
+import { useSearchParams } from 'next/navigation';
 import { useCvRetryController } from '@/features/evidence-profile';
 import { EvidenceRequestPreview } from '@/features/evidence-requests/components/EvidenceRequestPreview.tsx';
 import { useEvidenceRequestController } from '@/features/evidence-requests/hooks/useEvidenceRequestController.ts';
@@ -10,6 +11,7 @@ import { RankingTable } from '@/features/ranking/components/RankingTable.tsx';
 import { SimpleSummary } from '@/features/ranking/components/SimpleSummary.tsx';
 import { SkillPanel } from '@/features/ranking/components/SkillPanel.tsx';
 import { scoredAtOf, type RankingData } from '@/features/ranking/domain/ranking.ts';
+import { parseSelected } from '@/features/ranking/domain/selection.ts';
 import { useChooseController } from '@/features/ranking/hooks/useChooseController.ts';
 import { useDuplicatesController } from '@/features/ranking/hooks/useDuplicatesController.ts';
 import { usePackController } from '@/features/ranking/hooks/usePackController.ts';
@@ -23,7 +25,10 @@ export function Ranking({
   const t = useTranslations('ranking');
   const view = useRankingController(data);
   const clearSelection = () => view.selection?.onSelectedIdsChange([]);
-  const choose = useChooseController(data, t('choose.defaultReason'), clearSelection);
+  // My desk's "Invite all N" (AIV-P1-266) opens the preview for those of the job's applications: nothing changes until a
+  // person confirms with a reason.
+  const invite = parseSelected(useSearchParams().get('invite'), data.rows);
+  const choose = useChooseController(data, t('choose.defaultReason'), clearSelection, undefined, invite);
   const pack = usePackController(data, t('pack.defaultReason'), clearSelection);
   const retry = useCvRetryController(scoredAtOf(data.rows));
   const duplicates = useDuplicatesController();

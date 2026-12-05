@@ -69,7 +69,7 @@ test('Scenario: An operator with no workspace who opens /app goes to the console
 test('Scenario: A recruiter who is not an operator still lands on My desk', async ({ page }) => {
   await signIn(page, { email: 'alex@example.com' });
   await expect(page).toHaveURL(/\/app$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
 });
 
 test('Scenario: Email matching ignores case', async ({ page }) => {

@@ -18,7 +18,7 @@ const openMenu = (page: Page, current: string) =>
 
 test.beforeEach(async ({ page }) => {
   await signIn(page, { email: 'yara@example.com', name: 'Yara Freelance' });
-  await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
 });
 
 test('Scenario: The switcher lists my workspaces, the current one selected; axe in light and dark', async ({
@@ -53,7 +53,7 @@ test('Scenario: Switching changes what I see, and The switcher works from the ke
   await page.keyboard.press('Enter');
   await expect(switcher(page, 'Cedar Talent')).toBeVisible();
   await expect(page).toHaveURL(/\/app$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
 
   await page.goto('/app/jobs');
   await expect(page.getByRole('link', { name: 'Data Platform Engineer' })).toBeVisible();

@@ -3,9 +3,9 @@ import { signIn } from './auth.ts';
 import { expectAccessible, pickJobTypeAndTitle, primaryButtons, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
-// AIV-P1-084 (ADR-014): My desk's scoring guides to approve, rows of "Waiting on you" (AIV-P2-017). A recruiter alone in a fresh workspace sees the
-// draft she just saved, opens it from the keyboard, approves it, and it leaves the list. A hiring owner never sees the
-// section. Drafting answers from tests/e2e/ai-fixtures.json (senior-ai-engineer). The query, roles and row-level
+// AIV-P1-084 (ADR-014): My desk's scoring guides to approve, kept as action cards in Simple mode (AIV-P1-266, "Existing
+// items stay on the desk"). A recruiter alone in a fresh workspace sees the draft she just saved, counted in what needs
+// her today, opens it from the keyboard, approves it, and its card leaves. A hiring owner never sees the card. Drafting answers from tests/e2e/ai-fixtures.json (senior-ai-engineer). The query, roles and row-level
 // security are in tests/integration jobs.test.ts.
 
 const DESCRIPTION =
@@ -36,8 +36,10 @@ for (const theme of themes) {
     await approvedWorkspace(solo, `Solo ${theme} ${Date.now()}`);
     await signIn(page, { email: solo });
     await page.waitForURL(/\/app/);
-    // AIV-P1-165 "A new recruiter's desk leads with Add a job": an approved workspace with no jobs.
-    await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
+    // AIV-P1-266 "the workspace has no open job": nothing needs her, and the desk leads with Add a job (AIV-P1-165).
+    await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
+    await expect(page.getByText(/^\w+day \d{1,2} \w+\. Nothing needs you today\.$/)).toBeVisible();
+    await expect(page.getByText('No open jobs yet.')).toBeVisible();
     await expect(primaryButtons(page)).toHaveText(['Add a job']);
     await expect(page.getByRole('link', { name: 'Add a job' })).toHaveAttribute('href', '/app/jobs/new');
     await expectAccessible(page);
@@ -45,10 +47,13 @@ for (const theme of themes) {
     await saveDraft(page, title);
 
     await page.goto('/app');
-    await expect(page.getByRole('heading', { level: 2, name: 'Waiting on you' })).toBeVisible();
-    // SAFETY: mutation check: dropped the rubrics to approve from loadDesk's "Waiting on you" -> this test failed (no
-    // "{title}. Assessment cannot start." row)
+    // SAFETY: mutation check: dropped the rubrics to approve from loadDesk's action cards -> this test failed (no
+    // "{title}. Assessment cannot start." card)
     await expect(page.getByText(`${title}. Assessment cannot start.`)).toBeVisible();
+    // Counted in what needs her today; its job's card waits on the scoring guide, so it asks for nothing else.
+    await expect(
+      page.getByText(/^\w+day \d{1,2} \w+\. 1 thing needs you today\. Everything else is moving on its own\.$/),
+    ).toBeVisible();
     await expectAccessible(page);
 
     // Tab through the page to the row's link, which shows a focus ring, then open it with Enter.
@@ -77,7 +82,7 @@ test('Scenario Outline: Only members who may approve see the section (hiring own
   await page.waitForURL(/\/app/);
   // A hiring owner opens the desk (AIV-P1-091) but is never asked to approve a recruiter's draft.
   await page.goto('/app');
-  await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
   await expect(page.getByText(/Assessment cannot start\./)).toHaveCount(0);
   // Nor "Add a job": only admins and recruiters add jobs.
   await expect(page.getByRole('link', { name: 'Add a job' })).toHaveCount(0);

@@ -10,7 +10,17 @@ import { expectAccessible, pickJobTypeAndTitle, themes } from './gallery.ts';
 
 const jobsRow = (page: Page, title: string) =>
   page.getByRole('row').filter({ has: page.getByRole('link', { name: title }) });
-const deskItem = (page: Page, title: string) => page.getByRole('listitem').filter({ hasText: title });
+// The approval's row, not the job's card in "Your jobs", which names the job too.
+const deskItem = (page: Page, title: string) =>
+  page
+    .getByRole('listitem')
+    .filter({ hasText: title })
+    .filter({ hasText: /^Scoring guide approv/ });
+/** My desk, with "Moving on its own" opened: approvals with the hiring owner wait there, collapsed (AIV-P1-266). */
+const openDesk = async (page: Page) => {
+  await page.goto('/app');
+  await page.getByText(/^Moving on its own \(\d+\)$/).click();
+};
 const DESCRIPTION =
   'You will ship and run LLM assistants and retrieval systems that real merchants use every day. You will build ' +
   'the eval sets and retrieval metrics that decide what we ship. You will write production Python services, with ' +
@@ -41,7 +51,7 @@ async function addJobAndSend(page: Page, title: string) {
   await expect(jobsRow(page, title)).toContainText('Scoring guide approval pending');
 
   // My desk: waiting on the hiring owner.
-  await page.goto('/app');
+  await openDesk(page);
   await expect(deskItem(page, title)).toContainText(
     `Scoring guide approval${title}, version 1. With the Head of Engineering.`,
   );
@@ -103,7 +113,7 @@ for (const theme of themes) {
     // The recruiter sees Approved, and the desk item moves to done.
     await page.goto(rubricUrl);
     await expect(page.getByRole('link', { name: /^Scoring guide/ })).toHaveAccessibleName('Scoring guide Done');
-    await page.goto('/app');
+    await openDesk(page);
     await expect(deskItem(page, title)).toContainText(`Scoring guide approved${title}, version 1.`);
     await expect(deskItem(page, title)).toContainText('Done');
     await expectAccessible(page);

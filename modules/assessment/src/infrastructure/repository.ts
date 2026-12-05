@@ -1,5 +1,5 @@
 import type { Tx } from '@credalent/db/client';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { AssessmentStore } from '../application/assessment.ts';
 import type { ExplanationStore } from '../application/explain.ts';
 import type { FirstPassStore } from '../application/firstPass.ts';
@@ -95,6 +95,14 @@ export function assessmentStore(tx: Tx): AssessmentStore {
         .select()
         .from(result)
         .where(and(eq(result.workspaceId, workspaceId), eq(result.jobId, jobId)))
+        .orderBy(asc(result.assessedAt), asc(result.id));
+    },
+    async listForJobs(workspaceId, jobIds) {
+      if (jobIds.length === 0) return [];
+      return tx
+        .select()
+        .from(result)
+        .where(and(eq(result.workspaceId, workspaceId), inArray(result.jobId, [...jobIds])))
         .orderBy(asc(result.assessedAt), asc(result.id));
     },
     async assessedOnVersions(workspaceId, versions) {

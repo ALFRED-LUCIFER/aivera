@@ -172,10 +172,9 @@ async function signedIn(page: Page, theme: 'light' | 'dark', path: string) {
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 }
 
-const waitingOnYou = (page: Page) =>
-  page
-    .locator('div.rounded-card')
-    .filter({ has: page.getByRole('heading', { level: 2, name: 'Waiting on you', exact: true }) });
+// AIV-P1-266: the action cards, where the requests not delivered stay (one card each).
+const waitingOnYou = (page: Page) => page.getByRole('region', { name: 'What needs you today' });
+const desk = /^Good (morning|afternoon|evening)$/;
 
 for (const theme of themes)
   test(`Scenario: A bounced email marks the request "Not delivered" and My desk lists it, oldest first (${theme}, axe)`, async ({
@@ -194,12 +193,15 @@ for (const theme of themes)
     await expectAccessible(page);
 
     await page.goto('/app');
-    await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { level: 1, name: desk })).toBeVisible({ timeout: 15_000 });
     const rows = waitingOnYou(page).getByRole('listitem').filter({ hasText: 'Evidence request not delivered' });
     await expect(rows).toHaveText([
-      `Evidence request not delivered: ${SARA}Senior AI Engineer. The email bounced.1 daySend again`,
-      `Evidence request not delivered: ${ARJUN}Senior AI Engineer. The email could not be delivered.TodaySend again`,
+      `Evidence request not delivered: ${SARA}Senior AI Engineer. The email bounced.Send again`,
+      `Evidence request not delivered: ${ARJUN}Senior AI Engineer. The email could not be delivered.Send again`,
     ]);
+    // Both are counted in what needs her today, and neither is also "waiting on proof".
+    await expect(page.getByText(/^\w+day \d{1,2} \w+\. \d+ things need you today\./)).toBeVisible();
+    await expect(waitingOnYou(page).getByRole('listitem').filter({ hasText: 'waiting on proof' })).toHaveCount(0);
     await expectAccessible(page);
   });
 
@@ -208,7 +210,7 @@ test('Scenario: Sending again is previewed, cancelled by keyboard, then sent onc
 }) => {
   test.setTimeout(60_000);
   await signedIn(page, 'light', '/app');
-  await expect(page.getByRole('heading', { level: 1, name: 'My desk' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { level: 1, name: desk })).toBeVisible({ timeout: 15_000 });
   const sendAgain = waitingOnYou(page)
     .getByRole('listitem')
     .filter({ hasText: SARA })
