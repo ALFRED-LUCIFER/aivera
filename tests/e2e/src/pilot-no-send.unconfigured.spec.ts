@@ -8,7 +8,8 @@ import { approvedWorkspace } from './workspaces.ts';
 // page's buttons are JobSaved.test.tsx; that the server queues no email and publishes nothing with the buttons gone is
 // apps/web/src/server/notifications.test.ts, rubricEmails.test.ts and publishListing.test.ts.
 
-test('Add a job offers no "Invite a hiring owner" to a workspace with no hiring owner', async ({ page }) => {
+// AIV-P1-280: inviting moved to the saved job, where email off makes a link to copy (InviteOwnerDialog.test.tsx).
+test('Add a job offers no Members link to a workspace with no hiring owner', async ({ page }) => {
   const solo = `solo.nosend.${Date.now()}@example.com`;
   await approvedWorkspace(solo, `Solo no send ${Date.now()}`);
   await signIn(page, { email: solo });
@@ -16,7 +17,7 @@ test('Add a job offers no "Invite a hiring owner" to a workspace with no hiring 
   await page.goto('/app/jobs/new');
   await expect(
     page.getByText(
-      'This workspace has no hiring owner (the person who signs off the hire), so you approve the scoring guide yourself.',
+      'This workspace has no hiring owner (the person who signs off the hire), so you approve the scoring guide yourself. You can invite one once the job is saved.',
     ),
   ).toBeVisible();
   await expect(page.getByRole('link', { name: 'Invite a hiring owner' })).toHaveCount(0);

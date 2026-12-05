@@ -38,10 +38,13 @@ export function JobHeader({
   ownerAction,
   addCvs,
   jobActions,
+  invitedOwner = null,
 }: {
   view: JobHeaderView;
+  /** The invitee's name while the job has no hiring owner and an invitation is open (AIV-P1-280). */
+  invitedOwner?: string | null;
   current: JobPage | null;
-  /** The admin's "Change hiring owner" control, shown beside the meta line (AIV-P1-097). */
+  /** The hiring-owner controls under the meta line: "Change hiring owner" (AIV-P1-097), "Invite someone new" (AIV-P1-280). */
   ownerAction?: ReactNode;
   /** The Add CVs dialog and its button, for admins and recruiters only; the add-applicants action checks it again. */
   addCvs?: ReactNode;
@@ -56,7 +59,11 @@ export function JobHeader({
   const meta = [
     view.team,
     view.location,
-    view.hiringOwner ? t('jobHeader.hiringOwner', { name: view.hiringOwner }) : t('jobHeader.noHiringOwner'),
+    view.hiringOwner
+      ? t('jobHeader.hiringOwner', { name: view.hiringOwner })
+      : invitedOwner
+        ? t('jobHeader.invitedOwner', { name: invitedOwner })
+        : t('jobHeader.noHiringOwner'),
     // An agency job ends on its client (Import, Evidence and Calibrate artboards), in-house on the assessed count
     // (Rubric artboard); the artboards disagree, so open question 5 of AIV-P1-100 stands.
     view.client ? t('jobHeader.client', { name: view.client }) : t('jobHeader.assessed', { count: view.assessed }),

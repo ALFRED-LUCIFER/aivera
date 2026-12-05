@@ -13,8 +13,6 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations(defaultLocale, defaultTimeZone))('jobNew.title') };
 }
 
-const MEMBERS = '/app/settings/members';
-
 export default async function NewJobPage() {
   // `job.create` first, so an interviewer or hiring owner gets "You do not have access to add jobs." (./forbidden.tsx).
   const result = await inActiveWorkspace(async (ctx) => ({
@@ -48,7 +46,6 @@ export default async function NewJobPage() {
         hiringOwners={hiringOwners}
         clients={clients}
         earlierJobs={earlierJobs}
-        membersHref={MEMBERS}
         canSend={outboundOn()}
         labels={{
           steps: t('jobNew.steps'),
@@ -75,7 +72,7 @@ export default async function NewJobPage() {
           hiringOwner: t('jobNew.hiringOwner'),
           notChosen: t('jobNew.notChosen'),
           noHiringOwner: t('jobNew.noHiringOwner'),
-          inviteHiringOwner: t('jobNew.inviteHiringOwner'),
+          inviteAfterSave: t('jobNew.inviteAfterSave'),
           editDetails: t('jobNew.editDetails'),
           submit: t('jobNew.submit'),
           drafting: t('jobNew.drafting'),

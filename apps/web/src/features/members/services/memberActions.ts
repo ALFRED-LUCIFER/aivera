@@ -9,13 +9,18 @@ import { getJobs } from '@/server/jobs';
 import { getNotifications, outboundOn, senderFor } from '@/server/notifications';
 import { getOAuth } from '@/server/oauth';
 import { getAudit } from '@/server/operator';
-import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
+import { getWorkspaces, inActiveWorkspace, workspaceAction } from '@/server/workspace';
 import { inviteQuery } from '../domain/accept.ts';
 import {
   initialInviteState,
   possessive,
   parseInviteForm,
   parseManageForm,
+  copyAgainSchema,
+  inviteOwnerSchema,
+  type CopyAgainInput,
+  type InviteOwnerInput,
+  type InviteOwnerResult,
   type InviteLink,
   type InviteState,
   type ManageState,
@@ -128,6 +133,62 @@ export async function inviteMember(_previous: InviteState, form: FormData): Prom
   if (!result) forbidden();
   revalidatePath(MEMBERS);
   return { ...initialInviteState, invited: { email: input.email, ...result.value } };
+}
+
+const inviteOwner = workspaceAction(
+  'job.invite_owner',
+  async (ctx, input): Promise<InviteOwnerResult> => {
+    // Row-level security hides another workspace's job, so a job read here is this workspace's.
+    if (!(await getJobs().getJob(ctx, input.jobId))) return { ok: false };
+    const emailed = outboundOn();
+    const { invitation, token } = await getWorkspaces().inviteHiringOwner(
+      ctx,
+      input,
+      emailed ? (sent, sentToken) => queueInvitationEmail(ctx, sent, sentToken) : undefined,
+    );
+    const link = { email: invitation.email, expiresAt: invitation.expiresAt.toISOString() };
+    return { ok: true, link: emailed ? null : { ...link, path: `/invite${inviteQuery(token)}` } };
+  },
+  { input: inviteOwnerSchema },
+);
+
+const copyAgain = workspaceAction(
+  'job.invite_owner',
+  async (ctx, { jobId, invitationId }): Promise<InviteOwnerResult> => {
+    const { invitation, token } = await getWorkspaces().reissueInvitationLink(ctx, invitationId, jobId);
+    const expiresAt = invitation.expiresAt.toISOString();
+    return { ok: true, link: { email: invitation.email, expiresAt, path: `/invite${inviteQuery(token)}` } };
+  },
+  { input: copyAgainSchema },
+);
+
+/** Errors leave the transaction first, so a failed email rolls its invitation back; the dialog says nothing changed. */
+const answered = async (area: string, jobId: string, run: () => Promise<InviteOwnerResult>) => {
+  let result: InviteOwnerResult;
+  try {
+    result = await run();
+  } catch (error) {
+    unstable_rethrow(error);
+    logFailure(area, error);
+    return { ok: false } as const;
+  }
+  revalidatePath(`/app/jobs/${jobId}`, 'layout');
+  revalidatePath(MEMBERS);
+  return result;
+};
+
+/**
+ * "Invite a hiring owner" from Add a job and the job header (AIV-P1-280): admins and recruiters (`job.invite_owner`;
+ * anyone else gets the 403 page), for a job of the workspace. The invitation names that job only, with the email queued
+ * in its transaction, or, with outbound email off, the single-use link returned once. Audited with the reason.
+ */
+export async function inviteHiringOwner(input: InviteOwnerInput): Promise<InviteOwnerResult> {
+  return answered('members-invite-owner', input.jobId, () => inviteOwner(input));
+}
+
+/** "Copy the link again" in the job header (AIV-P1-280): a new single-use link, the old one stops working. */
+export async function copyInviteLinkAgain(input: CopyAgainInput): Promise<InviteOwnerResult> {
+  return answered('members-copy-again', input.jobId, () => copyAgain(input));
 }
 
 /**

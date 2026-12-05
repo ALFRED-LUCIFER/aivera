@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { assertAccessFitsRole, invitationExpiry, invitationState, type Invitation } from './invitation.ts';
+import {
+  assertAccessFitsRole,
+  invitationExpiry,
+  invitationState,
+  invitesOwnerOf,
+  type Invitation,
+} from './invitation.ts';
 import type { Role } from './workspace.ts';
 
 const NOW = new Date('2026-11-20T09:00:00Z');
 const invitation = (changes: Partial<Invitation> = {}): Invitation => ({
   id: 'i1',
   email: 'faisal@example.com',
+  name: null,
   role: 'hiring_owner',
   title: null,
   jobIds: [],
@@ -53,5 +60,18 @@ describe('job access by role', () => {
     const check = () => assertAccessFitsRole(role, access);
     if (error) expect(check).toThrow(error);
     else expect(check).not.toThrow();
+  });
+});
+
+// SAFETY: mutation check: dropped the jobIds.length === 1 condition from invitesOwnerOf -> this test failed (AIV-P1-280)
+describe("one job's hiring-owner invitation (AIV-P1-280)", () => {
+  it.each<[string, Partial<Invitation>, boolean]>([
+    ['a hiring owner for that job only', { jobIds: ['job-1'], clientIds: [] }, true],
+    ['another job', { jobIds: ['job-2'], clientIds: [] }, false],
+    ['that job and another', { jobIds: ['job-1', 'job-2'], clientIds: [] }, false],
+    ['that job and a client', { jobIds: ['job-1'] }, false],
+    ['an interviewer for that job', { role: 'interviewer', jobIds: ['job-1'], clientIds: [] }, false],
+  ])('%s', (_, changes, expected) => {
+    expect(invitesOwnerOf(invitation(changes), 'job-1')).toBe(expected);
   });
 });

@@ -111,16 +111,14 @@ test('Scenario: The stepper says the recruiter approves (AIV-P1-165), with no hi
   await expect(page.getByText('who signs off the hire, approves')).toHaveCount(0);
   // Inviting one is offered, never required: the field is marked optional and says who approves.
   await expect(page.getByText('Hiring ownerOptional')).toBeVisible();
+  // AIV-P1-280: inviting one is offered on the saved job, which it is granted (invite-hiring-owner.spec.ts).
   await expect(
     page.getByText(
-      'This workspace has no hiring owner (the person who signs off the hire), so you approve the scoring guide yourself.',
+      'This workspace has no hiring owner (the person who signs off the hire), so you approve the scoring guide yourself. You can invite one once the job is saved.',
     ),
   ).toBeVisible();
   await expectAccessible(page);
-  await expect(page.getByRole('link', { name: 'Invite a hiring owner' })).toHaveAttribute(
-    'href',
-    '/app/settings/members',
-  );
+  await expect(page.getByRole('link', { name: 'Invite a hiring owner' })).toHaveCount(0);
 });
 
 test('Scenario: Discard draft with unsaved input asks first', async ({ page }) => {

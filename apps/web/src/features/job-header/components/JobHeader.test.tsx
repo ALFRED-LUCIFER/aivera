@@ -110,4 +110,18 @@ describe('JobHeader (AIV-P1-100, AIV-P1-255)', () => {
       screen.getByText('Engineering · DIFC, Dubai · Hiring owner: Head of Engineering · Client: Falcon Pay'),
     ).toBeTruthy();
   });
+
+  it('a job with no hiring owner and an open invitation reads "invited …, not yet accepted" (AIV-P1-280)', () => {
+    const view = jobHeaderView(qa, null, 10, null, 11, false);
+    render(
+      <IntlProvider {...intl}>
+        <JobHeader view={view} current="rubric" invitedOwner="Huda Client" />
+      </IntlProvider>,
+    );
+    expect(
+      screen.getByText(
+        'Engineering · DIFC, Dubai · Hiring owner: invited Huda Client, not yet accepted · 10 candidates assessed',
+      ),
+    ).toBeTruthy();
+  });
 });

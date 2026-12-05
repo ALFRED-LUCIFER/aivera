@@ -8,7 +8,12 @@ import type { DirectorySearch, PendingApproval } from '../application/directory.
 import type { ChangeStatusInput } from '../application/status.ts';
 import type { Branding } from '../domain/branding.ts';
 import type { ConnectorChange, SettingsPatch, WorkspaceSettings } from '../domain/settings.ts';
-import type { InvitationView, InviteMemberInput, JobAccess } from '../application/invitations.ts';
+import type {
+  InvitationView,
+  InviteHiringOwnerInput,
+  InviteMemberInput,
+  JobAccess,
+} from '../application/invitations.ts';
 import type { Invitation } from '../domain/invitation.ts';
 import type {
   AiTokenUse,
@@ -47,7 +52,12 @@ export type {
   WorkspaceType,
 } from '../domain/workspace.ts';
 export type { ChangeStatusInput } from '../application/status.ts';
-export type { InvitationView, InviteMemberInput, JobAccess } from '../application/invitations.ts';
+export type {
+  InvitationView,
+  InviteHiringOwnerInput,
+  InviteMemberInput,
+  JobAccess,
+} from '../application/invitations.ts';
 export { invitationState } from '../domain/invitation.ts';
 export type { Invitation, InvitationChannel, InvitationState } from '../domain/invitation.ts';
 export type { DirectorySearch, PendingApproval } from '../application/directory.ts';
@@ -255,13 +265,27 @@ export interface WorkspacesContract {
     alongside?: (invitation: Invitation, token: string) => Promise<void>,
   ): Promise<{ invitation: Invitation; token: string }>;
   /**
+   * Admins and recruiters (AIV-P1-280): `inviteMember` with role hiring owner and a grant to `jobId` only, from Add a job
+   * and the job header; `member.invited` records the job id and `reason` as its note. The caller checks the job is the
+   * workspace's.
+   */
+  inviteHiringOwner(
+    ctx: WorkspaceContext,
+    input: InviteHiringOwnerInput,
+    alongside?: (invitation: Invitation, token: string) => Promise<void>,
+  ): Promise<{ invitation: Invitation; token: string }>;
+  /** Admins and recruiters (AIV-P1-280): the open invitations for this job's hiring owner, newest first. */
+  listJobInvitations(ctx: WorkspaceContext, jobId: string): Promise<Invitation[]>;
+  /**
    * Admins (AIV-P1-205). Replaces the link of an invitation neither accepted nor revoked: the old one opens nothing, the
    * expiry restarts, `invitation.link_reissued` is audited last, and the new token is returned once. Throws
-   * `invitation_invalid` for an unknown, accepted or revoked invitation, or one of another workspace.
+   * `invitation_invalid` for an unknown, accepted or revoked invitation, or one of another workspace. With `jobId`,
+   * admins and recruiters, for that job's hiring-owner invitation only (AIV-P1-280).
    */
   reissueInvitationLink(
     ctx: WorkspaceContext,
     invitationId: string,
+    jobId?: string,
   ): Promise<{ invitation: Invitation; token: string }>;
   /** Admins. Invitations neither accepted nor revoked, newest first, expired ones included. */
   listInvitations(ctx: WorkspaceContext): Promise<Invitation[]>;

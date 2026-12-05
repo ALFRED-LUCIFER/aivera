@@ -49,6 +49,7 @@ const grantColumns = {
 const invitationColumns = {
   id: invitation.id,
   email: invitation.email,
+  name: invitation.name,
   role: invitation.role,
   title: invitation.title,
   jobIds: invitation.jobIds,

@@ -11,6 +11,8 @@ export type InvitationChannel = (typeof INVITATION_CHANNELS)[number];
 export type Invitation = {
   id: string;
   email: string;
+  /** The invitee's name as the inviter typed it, such as "Huda Client" (AIV-P1-280); null when none was given. */
+  name: string | null;
   role: Role;
   /** The job title shown in the app, such as "CPO, Payments"; null when none was given. */
   title: string | null;
@@ -44,3 +46,13 @@ export function assertAccessFitsRole(role: Role, access: { jobIds: string[]; cli
   if (JOB_SCOPED_ROLES.includes(role) && !named) throw new WorkspaceError('jobs_required');
   if (!JOB_SCOPED_ROLES.includes(role) && named) throw new WorkspaceError('jobs_not_allowed');
 }
+
+/**
+ * An invitation for one job's hiring owner, as "Invite a hiring owner" makes it (AIV-P1-280): role hiring owner, that
+ * job and nothing else. The job header shows it and its recruiter may make it a new link; a wider one is the admin's.
+ */
+export const invitesOwnerOf = (invitation: Pick<Invitation, 'role' | 'jobIds' | 'clientIds'>, jobId: string) =>
+  invitation.role === 'hiring_owner' &&
+  invitation.clientIds.length === 0 &&
+  invitation.jobIds.length === 1 &&
+  invitation.jobIds[0] === jobId;

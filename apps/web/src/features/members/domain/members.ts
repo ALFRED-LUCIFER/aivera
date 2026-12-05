@@ -59,6 +59,45 @@ export type InviteLink = { email: string; expiresAt: string; path: string };
 export const statusKey = (row: Pick<MemberRow, 'status' | 'channel'>) =>
   row.status === 'invited' && row.channel === 'link' ? 'linked' : row.status;
 
+export const OWNER_REASON_MAX = 500;
+/**
+ * "Invite a hiring owner" for one job, from Add a job and the job header (AIV-P1-280). The dialog checks it before
+ * Confirm; the server action validates it again with the same schema.
+ */
+export const inviteOwnerSchema = z.object({
+  jobId: z.uuid(),
+  name: z.string().trim().min(1).max(120),
+  email: z.email().max(254),
+  reason: z.string().trim().min(1).max(OWNER_REASON_MAX),
+});
+export type InviteOwnerInput = z.infer<typeof inviteOwnerSchema>;
+/** The invitation was made: `link` to copy, shown once, where email is off; null when Credalent emailed it. */
+export type InviteOwnerResult = { ok: true; link: InviteLink | null } | { ok: false };
+export const copyAgainSchema = z.object({ jobId: z.uuid(), invitationId: z.uuid() });
+export type CopyAgainInput = z.infer<typeof copyAgainSchema>;
+
+/** What the invite-a-hiring-owner dialog shows and does; its controller hook builds it, the component renders it. */
+export type InviteOwnerView = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  name: string;
+  onNameChange: (name: string) => void;
+  email: string;
+  onEmailChange: (email: string) => void;
+  reason: string;
+  onReasonChange: (reason: string) => void;
+  canConfirm: boolean;
+  /** The link to copy, shown once, with its absolute URL and whether "Copy" worked; null when none or emailed. */
+  link: (InviteLink & { url: string; copied: 'copied' | 'failed' | null; onCopy: () => void }) | null;
+  /** The address Credalent emailed the invitation to; null when none was emailed. */
+  emailed: string | null;
+  /** "Copy the link again" did not go through. */
+  copyFailed: boolean;
+  /** Rejects when nothing was saved, so the card shows "Nothing was changed". */
+  onConfirm: () => Promise<void>;
+  onCopyAgain: (invitationId: string) => Promise<void>;
+};
+
 export type InviteError = 'email' | 'jobsRequired' | 'failed';
 /** What the invite form shows after a submit: the error and what was typed, or the address just invited. */
 export type InviteState = {

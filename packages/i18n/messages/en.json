@@ -789,6 +789,7 @@
     "notChosen": "Not chosen yet",
     "noHiringOwner": "This workspace has no hiring owner (the person who signs off the hire), so you approve the scoring guide yourself.",
     "inviteHiringOwner": "Invite a hiring owner",
+    "inviteAfterSave": "You can invite one once the job is saved.",
     "editDetails": "Edit job details",
     "submit": "Draft competencies",
     "drafting": "Drafting competencies…",
@@ -1892,6 +1893,7 @@
     "breadcrumb": "Breadcrumb",
     "stagesLabel": "Stages of this job",
     "hiringOwner": "Hiring owner: {name}",
+    "invitedOwner": "Hiring owner: invited {name}, not yet accepted",
     "client": "Client: {name}",
     "noHiringOwner": "Hiring owner: not assigned",
     "owner": {
@@ -1912,7 +1914,8 @@
       "failed": "That did not go through. Nothing was changed. Try again.",
       "empty": "No hiring owners yet. Invite one in",
       "membersLink": "Settings > Members",
-      "done": "Hiring owner changed."
+      "done": "Hiring owner changed.",
+      "inviteNew": "Invite someone new"
     },
     "closed": "Closed",
     "close": {
@@ -2397,6 +2400,25 @@
         "copied": "Link copied.",
         "failed": "The link was not copied. Select it and copy it yourself."
       }
+    },
+    "owner": {
+      "title": "Invite a hiring owner",
+      "name": "Name",
+      "email": "Email",
+      "reason": "Reason, recorded in the audit log",
+      "defaultReason": "Signs off the hire for this job",
+      "preview": "{name} gets access to {job} only, as its hiring owner, once they accept.",
+      "emailed": "Credalent emails them the invitation link.",
+      "linked": "Credalent does not send email here: you get a single-use link to send them yourself.",
+      "confirm": "Invite",
+      "pending": "Inviting…",
+      "cancel": "Cancel",
+      "close": "Close",
+      "footer": "Nothing changes until you confirm.",
+      "failed": "That did not go through. Nothing was changed. Try again.",
+      "sent": "Invitation emailed to {email}.",
+      "copyAgain": "Copy the link again",
+      "copyAgainFailed": "That did not go through. Try again."
     }
   },
   "desk": {
