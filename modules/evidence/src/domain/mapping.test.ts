@@ -271,6 +271,30 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
         const [stored] = guard([quoting(docker, { level: 5 })], [source], grades).links;
         expect(stored).toMatchObject({ competencyId: COST, strength: 'supporting', level: 2, provenance: 'submitted' });
       });
+
+      // SAFETY: mutation check: `l.blockEnd` -> `l.end` in the grade-line cap -> this test failed (the Dockerfile
+      // citation under the Docker grade was stored Strong on Cost)
+      it("a grade line's file citation quoted for a competency not graded on its skill is Supporting at most", () => {
+        const cited = sourceText(
+          'checkout-e2e',
+          ['authored 148 of 148 commits'],
+          [
+            {
+              skill: 'Docker',
+              grade: 'STRONG',
+              reason: 'code_corroborated',
+              citations: [{ path: 'Dockerfile', kind: 'path', weight: 'code', detail: 'Docker build file' }],
+            },
+          ],
+        );
+        const quote = 'Docker in Dockerfile (path, code): Docker build file';
+        const [stored] = guard(
+          [link({ competencyId: COST, quote, start: cited.text.indexOf(quote), level: 5 })],
+          [repo({ declarationSpans: cited.declarationSpans, gradeLines: cited.gradeLines })],
+          grades,
+        ).links;
+        expect(stored).toMatchObject({ competencyId: COST, strength: 'supporting', level: 2 });
+      });
     });
 
     // Dev, 4 Dec 2026: 11 of 12 repository links were stored as claims because the model labelled them so. A declaration
@@ -292,7 +316,18 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
       const from = (quote: string, over: Partial<ModelLink>) =>
         link({ label: 'claim', quote, start: readme.text.indexOf(quote), limit: 'Named, not used.', ...over });
 
-      // SAFETY: mutation check: `within(source.declarationSpans, ...)` removed from `claim` in guardLinks -> both rows
+      // SAFETY: mutation check: `overlaps` -> a single span holding the whole quote, in `claim` and the declaration cap ->
+      // this test failed (two declaration lines quoted together were stored Candidate-submitted at Strong on Cost)
+      it('a quote across two declaration lines is a claim at Supporting', () => {
+        const both = 'Skill signal FastAPI: PARTIAL (declaration_only)\nFastAPI in README.md';
+        const [stored] = guard(
+          [from(both, { competencyId: COST, label: 'submitted', strength: 'strong', level: 5 })],
+          [repo({ declarationSpans: readme.declarationSpans })],
+        ).links;
+        expect(stored).toMatchObject({ provenance: 'claim', strength: 'supporting', level: 2 });
+      });
+
+      // SAFETY: mutation check: `overlaps(source.declarationSpans, ...)` removed from `claim` in guardLinks -> both rows
       // failed (the README line was stored Candidate-submitted, an origin corroboratedCompetencies counts, so it became
       // "Independently corroborated" and counted in the backed score)
       it.each(['claim', 'submitted'] as const)('a README declaration labelled %s is a claim at Supporting', (label) => {
@@ -330,9 +365,9 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
       // SAFETY: mutation check: the `overlaps(source.fileSpans, ...)` clause removed from `claim` -> the claim row failed
       // (the candidate's comment in a spec was stored Candidate-submitted at Strong and counted)
       it.each([
-        ['claim', 'claim', 'supporting'],
-        ['submitted', 'submitted', 'strong'],
-      ] as const)('a test-file quote labelled %s is stored %s at %s', (label, provenance, strength) => {
+        ['claim', '// I designed the payment platform', 'claim', 'supporting'],
+        ['submitted', 'expect(total).toBe(42);', 'submitted', 'strong'],
+      ] as const)('a test-file quote labelled %s ("%s") is stored %s at %s', (label, quote, provenance, strength) => {
         const spec = sourceText(
           'checkout-e2e',
           ['authored 148 of 148 commits'],
@@ -345,7 +380,6 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
             },
           ],
         );
-        const quote = '// I designed the payment platform';
         const [stored] = guard(
           [link({ label, quote, start: spec.text.indexOf(quote) })],
           [repo({ declarationSpans: spec.declarationSpans, fileSpans: spec.fileSpans })],

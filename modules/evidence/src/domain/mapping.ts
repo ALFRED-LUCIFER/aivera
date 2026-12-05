@@ -63,8 +63,8 @@ export type MapSource = {
   noEvidenceSpans: { start: number; end: number }[];
   /** Spans of a repository's test files (AIV-P1-186): code, and comments in the candidate's own words. */
   fileSpans: { start: number; end: number }[];
-  /** Each skill-grade line, by skill: it speaks for the competencies graded on that skill only. */
-  gradeLines: { skill: string; quote: string; start: number; end: number }[];
+  /** Each skill-grade line by skill (`blockEnd`: the end of its file citations): for the skill's competencies only. */
+  gradeLines: { skill: string; quote: string; start: number; end: number; blockEnd: number }[];
 };
 
 /** A repository source's skill grade for one competency of the rubric version (AIV-P1-072). */
@@ -112,8 +112,6 @@ export function gradeCap(grade: SkillGrade, reason: GradeReason): Strength | nul
   return null;
 }
 
-const within = (spans: readonly { start: number; end: number }[], start: number, end: number) =>
-  spans.some((s) => s.start <= start && end <= s.end);
 const overlaps = (spans: readonly { start: number; end: number }[], start: number, end: number) =>
   spans.some((s) => start < s.end && s.start < end);
 
@@ -170,11 +168,14 @@ export function guardLinks(input: {
       // SAFETY: a repository's declaration (its name, a README or manifest line, a grade line below STRONG) shows no use:
       // a claim whatever the model labels it, so it is never an origin that corroborates and counts (AGENTS.md 1.6).
       // Inside a test file the model's claim label stands: a comment there is the candidate's own prose. Any other
-      // repository line was read from the work: Candidate-submitted whatever the label (the prompt's rule 3).
+      // repository line was read from the work: Candidate-submitted whatever the label (the prompt's rule 3). Touching
+      // a declaration at all is enough: a quote across two declaration lines is no more than either.
+      // shortcut: inside a test file, prose versus code rests on the model's label; split comments out deterministically
+      // if pilot data shows the model labels a candidate's comment as submitted.
       const claim =
         cv ||
         (source.kind === 'repository'
-          ? within(source.declarationSpans, citation.start, citation.end) ||
+          ? overlaps(source.declarationSpans, citation.start, citation.end) ||
             (link.label === 'claim' && overlaps(source.fileSpans, citation.start, citation.end))
           : link.label === 'claim');
       const caps: Strength[] = [];
@@ -190,10 +191,10 @@ export function guardLinks(input: {
           }
           caps.push(best.reduce((a, b) => (RANK[b] > RANK[a] ? b : a)));
         }
-        if (within(source.declarationSpans, citation.start, citation.end)) caps.push('supporting');
-        // SAFETY: a grade line is measured for its skill: quoted for a competency not graded on that skill, it shows the
-        // skill exists, Supporting at most, never the competency at Strong.
-        const lines = source.gradeLines.filter((l) => citation.start < l.end && l.start < citation.end);
+        if (overlaps(source.declarationSpans, citation.start, citation.end)) caps.push('supporting');
+        // SAFETY: a grade line and its file citations are measured for its skill: quoted for a competency not graded on
+        // that skill, they show the skill exists, Supporting at most, never the competency at Strong.
+        const lines = source.gradeLines.filter((l) => citation.start < l.blockEnd && l.start < citation.end);
         const graded = (skill: string) =>
           input.grades.some(
             (g) => g.sourceId === source.id && g.competencyId === link.competencyId && g.skill === skill,
@@ -378,7 +379,7 @@ export function sourceText(
   fileSpans: { start: number; end: number; path: string }[];
   documentSpans: { start: number; end: number }[];
   noEvidenceSpans: { start: number; end: number }[];
-  gradeLines: { skill: string; quote: string; start: number; end: number }[];
+  gradeLines: { skill: string; quote: string; start: number; end: number; blockEnd: number }[];
 } {
   // The label (a repository name the candidate chose) shows nothing by itself: quoting it caps like a declaration.
   let text = [label, ...excerpts].join('\n');
@@ -386,7 +387,7 @@ export function sourceText(
   const fileSpans: { start: number; end: number; path: string }[] = [];
   const documentSpans: { start: number; end: number }[] = [];
   const noEvidenceSpans: { start: number; end: number }[] = [];
-  const gradeLines: { skill: string; quote: string; start: number; end: number }[] = [];
+  const gradeLines: { skill: string; quote: string; start: number; end: number; blockEnd: number }[] = [];
   const line = (value: string, declaration: boolean) => {
     text += '\n';
     if (declaration) declarationSpans.push({ start: text.length, end: text.length + value.length });
@@ -398,10 +399,12 @@ export function sourceText(
     const value = `Skill signal ${g.skill}: ${g.grade} (${g.reason})`;
     const span = { start: text.length + 1, end: text.length + 1 + value.length };
     if (gradeCap(g.grade, g.reason) === null) noEvidenceSpans.push(span);
-    gradeLines.push({ skill: g.skill, quote: value, ...span });
+    const graded = { skill: g.skill, quote: value, ...span, blockEnd: span.end };
+    gradeLines.push(graded);
     line(value, g.grade !== 'STRONG');
     for (const c of g.citations)
       line(`${g.skill} in ${c.path} (${c.kind}, ${c.weight}): ${c.detail}`, c.weight === 'declaration');
+    graded.blockEnd = text.length;
   }
   for (const f of files.toSorted((a, b) => Number(b.document) - Number(a.document))) {
     text += '\n';
