@@ -1972,14 +1972,21 @@
       "candidates": "Ranking",
       "calibrate": "Calibrate",
       "interviews": "{count, plural, =0 {Interviews} other {Interviews · # submitted}}",
+      "round": "{round}{count, plural, =0 {} other { · # submitted}}",
       "pack": "Decision"
     },
     "status": {
       "afterApproval": "Starts after scoring guide approval",
-      "notStarted": "Not started"
+      "notStarted": "Not started",
+      "current": "Current",
+      "blocked": "Blocked: not available in the pilot"
+    },
+    "calibrate": {
+      "blocked": "Blocked",
+      "notAvailable": "Not available in the pilot: the ranking stands as assessed",
+      "goToInterviews": "Go to Interviews"
     },
     "empty": {
-      "calibrate": "Not started. Calibration comes once the ranking has candidates to compare. Until then the ranking stands as assessed.",
       "interviews": "No interviews yet. Round 1 is planned from the ranking.",
       "pack": "No decision pack yet. It is built from the ranking and the Round 1 scorecards."
     },
@@ -3716,6 +3723,7 @@
     "assessedOn": "{at, date, ::dMMM} · evidence score {score} of 100",
     "notAssessedYet": "No assessment on this scoring guide yet",
     "current": "Current round",
+    "roundDone": "Done: scorecard submitted",
     "earlier": "Earlier round",
     "later": "If shortlisted",
     "questions": "Evidence-linked questions",
@@ -3924,7 +3932,7 @@
     "noDrafts": "No drafted requests",
     "next": {
       "title": "Ready for the next step",
-      "body": "Top 10 are assessed. Calibrate the ranking with the hiring owner before you invite anyone to interview.",
+      "body": "Top 10 are assessed. Check the ranking, then choose who to interview.",
       "ranking": "See the ranking"
     }
   },

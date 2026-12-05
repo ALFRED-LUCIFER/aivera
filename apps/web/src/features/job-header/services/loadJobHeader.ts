@@ -5,6 +5,7 @@ import { getDecisions } from '@/server/decisions';
 import { getIntake } from '@/server/intake';
 import { getInterviews } from '@/server/interviews';
 import { getJobs } from '@/server/jobs';
+import { latestRound } from '../domain/jobHeader.ts';
 import { clientName, getWorkspaces, inActiveWorkspace } from '@/server/workspace';
 
 const jobId = z.uuid();
@@ -23,36 +24,41 @@ export async function loadJobHeader(id: string) {
     const assessed = header ? ((await getAssessment().countAssessed(ctx, [id]))[id] ?? 0) : 0;
     // Intake's count, composed here for the same reason (AIV-P1-101): jobs never imports intake.
     const imported = header ? await getIntake().countApplications(ctx, id) : 0;
-    // Submitted scorecards: a completed interview is one whose scorecard is in (AIV-P1-172); every role may list them,
-    // an interviewer only their own. shortcut: lists the workspace's completed interviews; add a per-job count to the
-    // interviews contract when a workspace holds thousands.
-    const submitted = header
-      ? (await getInterviews().listInterviews(ctx, 'completed')).filter((i) => i.jobId === id).length
-      : 0;
+    // The job's interviews: a completed one is one whose scorecard is in (AIV-P1-172), and the latest round is the
+    // Interviews step (AIV-P1-279). Every role may list them, an interviewer only their own. shortcut: lists the
+    // workspace's interviews; add a per-job read to the interviews contract when a workspace holds thousands.
+    const interviews = header
+      ? [
+          ...(await getInterviews().listInterviews(ctx, 'ongoing')),
+          ...(await getInterviews().listInterviews(ctx, 'completed')),
+        ].filter((i) => i.jobId === id)
+      : [];
     // The picker is the admin's alone (`job.change_owner`); their members are read here, in the same transaction.
     const members =
       header && ctx.role === 'admin'
         ? (await getWorkspaces().listMembers(ctx)).filter((m) => m.status === 'active' && m.role === 'hiring_owner')
         : null;
-    // "Shortlist ready" while the job has an undecided pack (AIV-P2-011); interviewers may not read packs (`pack.view`).
-    const shortlistReady =
-      header && ctx.role !== 'interviewer'
-        ? (await getDecisions().listPacks(ctx, id)).some((p) => p.status === 'ready')
-        : false;
+    // "Shortlist ready" while the job has an undecided pack (AIV-P2-011), Decision done once one is decided
+    // (AIV-P1-279); interviewers may not read packs (`pack.view`).
+    const packs = header && ctx.role !== 'interviewer' ? await getDecisions().listPacks(ctx, id) : [];
     return {
       header,
       // "Client: Falcon Pay" on an agency's job (AIV-P1-165), for the members who may list clients.
       client: await clientName(ctx, header?.job.clientId ?? null),
-      assessed,
-      imported,
-      shortlistReady,
-      submitted,
+      facts: {
+        assessed,
+        imported,
+        submitted: interviews.filter((i) => i.status === 'completed').length,
+        round: latestRound(interviews),
+        packReady: packs.some((p) => p.status === 'ready'),
+        decided: packs.some((p) => p.status === 'decided'),
+      },
       members,
       jobScoped: ctx.role !== 'admin' && ctx.role !== 'recruiter',
     };
   });
   if (!result) return null;
-  const { header, client, assessed, imported, shortlistReady, submitted, members, jobScoped } = result.value;
+  const { header, client, facts, members, jobScoped } = result.value;
   if (!header) return { missing: jobScoped ? ('forbidden' as const) : ('notFound' as const) };
   const owner = header.job.hiringOwnerUserId && (await getIdentity().getUser(header.job.hiringOwnerUserId));
   // shortcut: one identity read per hiring-owner member, as the members screen does; batch it with identity.
@@ -68,10 +74,7 @@ export async function loadJobHeader(id: string) {
   return {
     header,
     client,
-    assessed,
-    imported,
-    shortlistReady,
-    submitted,
+    facts,
     ownerChange,
     hiringOwner: owner ? (owner.displayName ?? owner.email) : null,
     // Adding candidates is `candidate.create`: admins and recruiters; the action checks it again (AIV-P1-019).

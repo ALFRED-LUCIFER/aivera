@@ -258,7 +258,7 @@ export function Scorecard({
             {t('scorecard.linkSaved', { tool: t(`interviews.meetingTool.${view.meetingTool}`) })}
           </p>
         )}
-        <Rounds view={view} />
+        <Rounds view={view} submitted={submitted} />
         {view.guide && (
           <p className="text-body text-text-2">
             {view.guide.status === 'ready'
@@ -362,7 +362,7 @@ export function Scorecard({
 
 type Ready = Extract<ScorecardView, { status: 'ready' }>;
 
-function Rounds({ view }: { view: Ready }) {
+function Rounds({ view, submitted }: { view: Ready; submitted: boolean }) {
   const t = useTranslations();
   const step = 'flex flex-[1_1_200px] items-center gap-2.5 rounded-control border px-3.5 py-2.5';
   const dot = 'grid size-6 flex-none place-items-center rounded-full';
@@ -389,21 +389,35 @@ function Rounds({ view }: { view: Ready }) {
           </span>
         </span>
       </li>
-      {plan.map((name, i) => (
-        <li
-          key={i}
-          aria-current={i === current ? 'step' : undefined}
-          className={`${step} ${i === current ? 'border-action bg-surface-subtle' : 'border-border bg-surface'}`}
-        >
-          <span className={`${dot} border border-border-strong`} />
-          <span className="flex flex-col">
-            <span className="font-semibold text-text">{name ?? t('interviews.roundNumber', { n: i + 1 })}</span>
-            <span className="text-meta text-text-2">
-              {t(i === current ? 'scorecard.current' : i < current ? 'scorecard.earlier' : 'scorecard.later')}
+      {plan.map((name, i) => {
+        // This interview's round, once its scorecard is in, is done for this candidate (AIV-P1-279).
+        const done = i === current && submitted;
+        return (
+          <li
+            key={i}
+            aria-current={i === current ? 'step' : undefined}
+            className={`${step} ${i === current ? 'border-action bg-surface-subtle' : 'border-border bg-surface'}`}
+          >
+            <span className={`${dot} ${done ? 'bg-action text-on-action' : 'border border-border-strong'}`}>
+              {done && tick}
             </span>
-          </span>
-        </li>
-      ))}
+            <span className="flex flex-col">
+              <span className="font-semibold text-text">{name ?? t('interviews.roundNumber', { n: i + 1 })}</span>
+              <span className="text-meta text-text-2">
+                {t(
+                  done
+                    ? 'scorecard.roundDone'
+                    : i === current
+                      ? 'scorecard.current'
+                      : i < current
+                        ? 'scorecard.earlier'
+                        : 'scorecard.later',
+                )}
+              </span>
+            </span>
+          </li>
+        );
+      })}
     </ol>
   );
 }
