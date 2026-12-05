@@ -8,9 +8,14 @@ import { sendRubricForApproval } from '../services/sendRubricForApproval.ts';
 /**
  * The approval panel (AIV-P1-014, ADR-014): approve the version, return a sent one with a note, or send a draft to the
  * hiring owner. "Approve rubric" opens a preview with a reason field (AIV-P1-165); nothing changes on the server until
- * its Confirm, "Return version N" or "Send to the hiring owner" is chosen.
+ * its Confirm, "Return version N" or "Send to the hiring owner" is chosen. An empty reason starts from `defaultReason`
+ * when the preview opens (AIV-P1-290): editable text the approver confirms, never an approval on its own.
  */
-export function useRubricDecisionController(jobId: string, review: ReviewView | null): RubricDecisionView {
+export function useRubricDecisionController(
+  jobId: string,
+  review: ReviewView | null,
+  defaultReason = '',
+): RubricDecisionView {
   const router = useRouter();
   const [returning, setReturning] = useState(false);
   const [note, setNote] = useState('');
@@ -56,7 +61,9 @@ export function useRubricDecisionController(jobId: string, review: ReviewView | 
     approving,
     onApprovingChange: (open: boolean) => {
       setApproving(open);
-      if (open) setStatus('idle');
+      if (!open) return;
+      setStatus('idle');
+      if (!reason.trim()) setReason(defaultReason);
     },
     reason,
     onReason: setReason,

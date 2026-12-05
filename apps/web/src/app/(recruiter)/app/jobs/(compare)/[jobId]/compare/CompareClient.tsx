@@ -17,6 +17,7 @@ export function CompareClient({ view, children }: { view: CompareData; children?
   const pack = usePackController(
     { jobId: view.jobId, rows: view.status === 'ready' ? view.candidates : [], packs: packs ?? [] },
     t('pack.defaultReason'),
+    t('pack.defaultName', { job: view.jobTitle }),
     // Nothing is ticked here: the compared candidates are the page's address.
     () => {},
   );

@@ -307,6 +307,8 @@ for (const theme of themes) {
       await expect(preview).toBeVisible({ timeout: 500 });
     }).toPass();
     await expectAccessible(page);
+    // The reason starts from an editable default (AIV-P1-290); cleared, the error shows.
+    await preview.getByRole('textbox', { name: 'Reason, recorded in the audit trail with the hire' }).fill('');
     await preview.getByRole('button', { name: 'Record hire' }).click();
     await expect(page.getByText('Give a reason for this hire')).toBeVisible();
     await expectAccessible(page);
@@ -326,6 +328,7 @@ test('J4 "record the hire and see Observed": the recruiter records Sara hired; w
     await page.keyboard.press('Enter');
     await expect(preview).toBeVisible({ timeout: 500 });
   }).toPass();
+  await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('Offer accepted after Round 2.');
   await preview.getByRole('button', { name: 'Record hire' }).click();
   await expect(page.getByText(/^Sara Al Qahtani: hired\. Recorded by /)).toBeVisible();

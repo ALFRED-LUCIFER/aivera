@@ -11,8 +11,14 @@ import * as actions from '../services/changeHiringOwner.ts';
 /**
  * The admin's "Change hiring owner" dialog (AIV-P1-097): the pick, the reason, the preview of who gains and loses
  * access, and Confirm, the only thing that writes. A failed save keeps the choice and reason so the admin can try again.
+ * An empty reason starts from `defaultReason` when the dialog opens (AIV-P1-290).
  */
-export function useChangeOwnerController(jobId: string, change: OwnerChange, services = actions): ChangeOwnerView {
+export function useChangeOwnerController(
+  jobId: string,
+  change: OwnerChange,
+  defaultReason = '',
+  services = actions,
+): ChangeOwnerView {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [ownerId, setOwnerId] = useState('');
@@ -23,7 +29,9 @@ export function useChangeOwnerController(jobId: string, change: OwnerChange, ser
     open,
     onOpenChange: (next: boolean) => {
       setOpen(next);
-      if (next) setDone(false);
+      if (!next) return;
+      setDone(false);
+      if (!reason.trim()) setReason(defaultReason);
     },
     ownerId,
     onOwnerChange: setOwnerId,

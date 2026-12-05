@@ -6,10 +6,12 @@ import * as actions from '../services/recordHire.ts';
 /**
  * "Record hire" on a decided pack (AIV-P2-032): the recruiter opens the preview for one advanced member, gives the
  * required reason and confirms; confirm is the only thing that writes. A refused or failed record keeps the preview and
- * the reason; once recorded, the page is read again and shows who recorded the hire and when.
+ * the reason; once recorded, the page is read again and shows who recorded the hire and when. Each preview's reason
+ * starts from the editable `defaultReason` (AIV-P1-290).
  */
 export function useRecordHireController(
   { packId }: Pick<PackPage, 'packId'>,
+  defaultReason = '',
   services: Pick<typeof actions, 'recordHire'> = actions,
 ): HireView {
   const router = useRouter();
@@ -24,7 +26,7 @@ export function useRecordHireController(
     choosing,
     onOpen(candidateId) {
       setChoosing(candidateId);
-      setReason('');
+      setReason(defaultReason);
       setEdited(false);
       setReasonChecked(false);
       setError(null);

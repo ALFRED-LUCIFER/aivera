@@ -60,6 +60,27 @@ describe('Scenario: Approving is confirmed', () => {
     });
     expect([result.current.status, result.current.approving]).toEqual(['approved', false]);
   });
+
+  // AIV-P1-290 "The audit records what I confirmed": the default fills an empty reason on open; the edit is sent.
+  // SAFETY: mutation check: sent defaultReason from onApprove instead of the reason state -> this test failed
+  it('opening the preview pre-fills the default reason; the edited text is what Confirm sends', async () => {
+    decideRubric.mockResolvedValue({ ok: true });
+    const fallback = 'Approved scoring guide version 2 for Senior QA Automation Engineer (E2E run 6 Dec)';
+    const { result } = renderHook(() => useRubricDecisionController(JOB, review, fallback));
+    act(() => result.current.onApprovingChange(true));
+    expect(result.current.reason).toBe(fallback);
+    act(() => result.current.onReason('Approved after review with Huda Client'));
+    act(() => result.current.onApprovingChange(false));
+    act(() => result.current.onApprovingChange(true));
+    expect(result.current.reason).toBe('Approved after review with Huda Client');
+    await act(() => result.current.onApprove());
+    expect(decideRubric).toHaveBeenCalledExactlyOnceWith({
+      jobId: JOB,
+      versionId: VERSION,
+      revision: 1,
+      reason: 'Approved after review with Huda Client',
+    });
+  });
 });
 
 describe('Scenario Outline: A rejected save keeps the form', () => {

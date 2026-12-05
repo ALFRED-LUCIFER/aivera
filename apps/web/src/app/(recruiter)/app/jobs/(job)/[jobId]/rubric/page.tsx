@@ -48,6 +48,7 @@ export default async function RubricPage({ params, searchParams }: PageProps<'/a
   return withDescription(
     <RubricEditable
       jobId={jobId}
+      jobTitle={header?.job.title ?? ''}
       rubric={loaded.rubric}
       hiringOwner={loadedJob?.hiringOwner ?? null}
       canEdit={loaded.canEdit}

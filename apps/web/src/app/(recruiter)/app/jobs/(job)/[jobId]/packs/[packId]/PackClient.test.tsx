@@ -267,6 +267,12 @@ describe('Scenario: Recording a hire makes the metric observed', () => {
     await user.keyboard('{Enter}');
     expect(screen.getByText('Preview: record Sara Al Qahtani as hired')).toBeTruthy();
     expect(fake.hire).not.toHaveBeenCalled();
+    // AIV-P1-290: the reason starts from an editable default; the person replaces it.
+    const reason = screen.getByRole<HTMLTextAreaElement>('textbox', {
+      name: 'Reason, recorded in the audit trail with the hire',
+    });
+    expect(reason.value).toBe('Hired for Senior AI Engineer');
+    await user.clear(reason);
     await user.keyboard('Offer accepted after Round 2.');
     await user.click(screen.getByRole('button', { name: 'Record hire' }));
     expect(fake.hire).toHaveBeenCalledWith({
