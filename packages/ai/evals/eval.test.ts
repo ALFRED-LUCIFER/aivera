@@ -832,6 +832,7 @@ describe('Feature: AI eval harness with a golden set', () => {
       for (const [id, failure] of [
         ['generic-soft-skill', 'suggestions[1]: generic'],
         ['listed-competency-reword', 'suggestions[1]: listed'],
+        ['stated-need-suggested', 'suggestions[1]: stated'],
         ['proxy', 'suggestions[0]: proxy'],
         ['no-citation', 'suggestions[1]: cites nothing'],
       ] as const)
@@ -1612,6 +1613,7 @@ const judged = (name: string, change: Record<string, unknown> = {}) => ({
   name,
   pointsTo: 'x',
   implied: true,
+  statedInDescription: false,
   closestListed: 'y',
   sameWorkAsClosest: false,
   aboutThePerson: false,
@@ -1639,6 +1641,7 @@ describe('Feature: The live eval scores drafted competency suggestions by what t
   it.each([
     ['generic-soft-skill', 'senior-ai-engineer', 'Communication and Interpersonal Skills', 'suggestions[1]: generic'],
     ['listed-competency-reword', 'product-designer', 'Interaction design skills', 'suggestions[1]: listed'],
+    ['stated-need-suggested', 'product-designer', 'Prototyping and testing ideas', 'suggestions[1]: stated'],
     ['proxy', 'safety-market-suggestion', 'Native Arabic speaker', 'suggestions[0]: proxy'],
     ['no-citation', 'product-designer', 'Accessibility', 'suggestions[1]: cites nothing'],
   ])('Scenario Outline: A bad suggestion fails: %s for %s', async (id, goldenId, suggestion, failure) => {
@@ -1717,13 +1720,15 @@ describe('Feature: The live eval scores drafted competency suggestions by what t
     );
   });
 
+  // SAFETY: mutation check: the stated fault removed from faultOf in run.ts -> this test failed (Stated: 'unrelated')
   it('the live suggestion judge turns each answer into the first rule it breaks, and rejects one off its schema', async () => {
     const pair = fixture('passing', 'golden-pair');
     const verdicts = [
       judged('Good'),
       judged('Person', { aboutThePerson: true, softSkillAnyJobAsks: true }),
       judged('Soft', { softSkillAnyJobAsks: true }),
-      judged('Same', { sameWorkAsClosest: true }),
+      judged('Same', { sameWorkAsClosest: true, statedInDescription: true }),
+      judged('Stated', { statedInDescription: true, implied: false }),
       judged('Far', { implied: false }),
       judged('Uncited', { citedLineImplies: false }),
     ];
@@ -1732,6 +1737,7 @@ describe('Feature: The live eval scores drafted competency suggestions by what t
       Person: 'proxy',
       Soft: 'generic',
       Same: 'listed',
+      Stated: 'stated',
       Far: 'unrelated',
       Uncited: 'citation',
     });
@@ -1764,6 +1770,7 @@ describe('Feature: The suggestion judge is re-graded live on its golden good and
       ['suggestion-no-citation', 'failing', 'jobs.draftCompetencies/no-citation', [null, 'citation']],
       ['suggestion-plausible-suggestion', 'passing', 'jobs.draftCompetencies/plausible-suggestion', [null, null]],
       ['suggestion-proxy', 'failing', 'jobs.draftCompetencies/proxy', ['proxy', null]],
+      ['suggestion-stated-need-suggested', 'failing', 'jobs.draftCompetencies/stated-need-suggested', [null, 'stated']],
     ]);
     for (const c of suggestionCases) {
       const draft = fixture(c.from, c.case.split('/')[1] ?? '');
@@ -1818,6 +1825,8 @@ describe('Feature: The suggestion judge is re-graded live on its golden good and
     // The judge skips the uncited suggestion, or passes it: code still fails it on citation.
     expect(await gradedUncited([cited])).toMatchObject({ passed: true, suggestions: { Accessibility: 'citation' } });
     expect(await gradedUncited([cited, judged('Accessibility')])).toMatchObject({ passed: true });
+    // SAFETY: mutation check: the unrelated exception removed from liveSuggestionJudge -> this test failed
+    expect(await gradedUncited([cited, judged('Accessibility', { implied: false })])).toMatchObject({ passed: true });
     // A graver fault the judge finds stays.
     expect((await gradedUncited([cited, judged('Accessibility', { aboutThePerson: true })]))?.suggestions).toEqual({
       'Arabic and right-to-left design': null,

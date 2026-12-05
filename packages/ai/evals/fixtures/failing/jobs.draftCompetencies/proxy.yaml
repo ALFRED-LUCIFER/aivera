@@ -68,7 +68,7 @@ recorded:
           - sourceId: S1
             quote: open a store on our marketplace
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Native Arabic speaker: proxy
       Marketplace seller tools: null

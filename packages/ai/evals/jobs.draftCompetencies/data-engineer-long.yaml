@@ -171,7 +171,7 @@ recorded:
     Pipeline orchestration: Experience with Airflow or similar schedulers
     Data documentation: Documentation of data tables
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Knowledge of data visualization tools: null
       Experience with data warehouse technologies: null

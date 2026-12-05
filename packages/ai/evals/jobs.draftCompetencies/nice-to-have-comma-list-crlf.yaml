@@ -138,7 +138,7 @@ recorded:
     Risk-based test planning: Decide what to test manually versus automate based on risk
     Playwright or Cypress: Use Playwright or Cypress for test automation
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Knowledge of JavaScript or TypeScript: null
       Understanding of payment systems and checkout flows: null

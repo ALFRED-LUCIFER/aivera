@@ -184,7 +184,7 @@ recorded:
     Bug reporting and code review: Code review for testability
     Mentoring testers: Mentoring junior testers
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       JavaScript or TypeScript programming: null
       E-commerce domain knowledge: null

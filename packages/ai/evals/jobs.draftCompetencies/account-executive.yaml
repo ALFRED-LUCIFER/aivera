@@ -87,7 +87,7 @@ recorded:
     Prospecting and pipeline: Pipeline building and prospecting
     Negotiation: Contract negotiation with procurement teams
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Retail industry knowledge: null
       Sales CRM software proficiency: null

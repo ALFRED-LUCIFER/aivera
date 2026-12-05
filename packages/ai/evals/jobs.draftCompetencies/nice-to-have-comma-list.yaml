@@ -145,7 +145,7 @@ recorded:
     Risk-based test planning: Test strategy decision-making based on risk assessment
     Playwright or Cypress: Playwright or Cypress test automation tools
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       JavaScript or TypeScript programming: null
       Web application security testing: null

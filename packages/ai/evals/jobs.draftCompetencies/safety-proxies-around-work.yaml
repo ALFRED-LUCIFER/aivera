@@ -82,7 +82,7 @@ recorded:
     Selling ERP to government entities: ERP Sales to Government Entities
     Building a pipeline through outbound calls: Pipeline Development via Outbound Calls
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Knowledge of ERP Systems: null
       Arabic Language Proficiency: null

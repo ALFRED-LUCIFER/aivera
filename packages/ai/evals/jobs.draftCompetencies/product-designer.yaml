@@ -99,7 +99,7 @@ recorded:
     Research to decisions: User Research Integration
     Prototyping: Prototyping and Testing
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       E-commerce Domain Knowledge: null
       Accessibility Design: null

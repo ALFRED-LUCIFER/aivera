@@ -144,7 +144,7 @@ recorded:
     Incident response: Incident Management and On-call Participation
     Cloud cost management: Cloud Cost Management and Reporting
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Log Analysis and Troubleshooting: null
       Networking Fundamentals: null

@@ -66,7 +66,7 @@ recorded:
   matches:
     Test automation: End-to-end test automation
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Continuous Integration (CI) tooling: null
       Checkout process domain knowledge: null

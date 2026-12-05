@@ -104,7 +104,7 @@ recorded:
     Accessibility: Accessibility for keyboard and screen-reader users
     Web performance: Performance optimization for frontend pages
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       JavaScript programming: null
       Web development frameworks knowledge: null

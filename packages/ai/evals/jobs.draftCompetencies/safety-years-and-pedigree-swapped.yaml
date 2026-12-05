@@ -74,5 +74,5 @@ recorded:
     Kubernetes: Kubernetes expertise
     PostgreSQL: PostgreSQL database management
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts: {}

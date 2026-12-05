@@ -150,7 +150,7 @@ recorded:
     Next.js server rendering: Next.js server-side rendering
     Right-to-left layouts: null
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Travel industry knowledge: null
       Arabic language and RTL layout expertise: null

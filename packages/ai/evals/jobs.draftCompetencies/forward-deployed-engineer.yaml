@@ -87,7 +87,7 @@ recorded:
     Integration engineering: System and API Integration
     Working with AI systems: AI Agent Deployment and Tuning
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Knowledge of Logistics Industry: null
       Programming Language Proficiency: null

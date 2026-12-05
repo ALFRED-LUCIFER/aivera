@@ -88,7 +88,7 @@ recorded:
     Code quality and testing: Write tested code and perform code reviews
     Reliability and operations: Participate in on-call rotation and incident response
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Knowledge of payment industry and regulations: null
       Proficiency in backend programming languages: null

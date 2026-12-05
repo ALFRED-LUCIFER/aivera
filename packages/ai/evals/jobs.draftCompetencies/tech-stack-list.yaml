@@ -168,7 +168,7 @@ recorded:
     Microservices: Microservices architecture
     CI/CD: CI/CD pipelines
   suggestions:
-    judge: evals.suggestion@2
+    judge: evals.suggestion@3
     verdicts:
       Cloud security practices: null
       API design and development: null
