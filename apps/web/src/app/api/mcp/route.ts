@@ -1,5 +1,13 @@
 import { createJobDraft, getJob, listJobs, listJobTypes } from '@/features/mcp/services/jobs';
 import { getCandidateEvidence, getJobProgress, getRanking } from '@/features/mcp/services/assessment';
+import {
+  chooseForInterview,
+  getInterviewLinks,
+  listInterviewsToSchedule,
+  scheduleInterview,
+  sendInterviewInvitation,
+} from '@/features/mcp/services/interviews';
+import { requestEvidence } from '@/features/mcp/services/requestEvidence';
 import { addCvsFromChat, getCvUploadLink } from '@/features/mcp/services/uploads';
 import { whoami } from '@/features/mcp/services/whoami';
 import { listWorkspaces, switchWorkspace } from '@/features/mcp/services/workspaces';
@@ -20,4 +28,10 @@ export const POST = mcpEndpoint([
   getJobProgress,
   getRanking,
   getCandidateEvidence,
+  requestEvidence,
+  chooseForInterview,
+  listInterviewsToSchedule,
+  scheduleInterview,
+  sendInterviewInvitation,
+  getInterviewLinks,
 ]);

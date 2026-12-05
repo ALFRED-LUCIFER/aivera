@@ -8,6 +8,7 @@ import type {
   RoundPlanView,
   ScheduleInterviewInput,
   ScheduleResult,
+  ScheduleSlot,
   Scorecard,
 } from '../application/interviews.ts';
 import type { StoredGuide } from '../application/guide.ts';
@@ -23,7 +24,7 @@ export { InterviewError, scorecardDueDays } from '../domain/interview.ts';
 export type { Interview, InterviewErrorCode, InterviewStatus, InterviewView } from '../domain/interview.ts';
 export type { StoredGuide } from '../application/guide.ts';
 export { AI_POLICIES, GUIDE_STATUSES, type GuideGap, type GuideStatus } from '../domain/guide.ts';
-export { MEETING_URL_MAX, meetingUrlSchema, type MeetingTool } from '../domain/meetingLink.ts';
+export { MEETING_URL_MAX, meetingToolOf, meetingUrlSchema, type MeetingTool } from '../domain/meetingLink.ts';
 export {
   MAX_ROUNDS,
   ROUND_FORMATS,
@@ -61,6 +62,7 @@ export type {
   RoundPlanView,
   ScheduleInterviewInput,
   ScheduleResult,
+  ScheduleSlot,
   Scorecard,
 } from '../application/interviews.ts';
 export type { SubmitScorecardInput, SubmittedScorecard } from '../application/submit.ts';
@@ -168,6 +170,17 @@ export interface InterviewsContract {
     input: ScheduleInterviewInput,
     alongside?: () => Promise<void>,
   ): Promise<ScheduleResult>;
+  /**
+   * What `scheduleInterview` would say about a time and interviewer, writing nothing (AIV-P1-236): for a stored
+   * interview, or for a job's interview not created yet (choosing a candidate with a time, AIV-P1-247). The same rule
+   * and the same refusals, plus `job_not_found` for a job the context cannot see; `clashAt` is the interviewer's other
+   * interview within the hour, or null.
+   */
+  checkSchedule(
+    ctx: WorkspaceContext,
+    at: { interviewId: string } | { jobId: string },
+    slot: ScheduleSlot,
+  ): Promise<{ clashAt: Date | null }>;
   /**
    * Sets, changes or (with null) removes the interview's meeting link (AIV-P1-197, ADR-019): an https Teams, Google
    * Meet or Zoom link, audited as `interview.meeting_link_set` or `interview.meeting_link_removed` with the tool's name,

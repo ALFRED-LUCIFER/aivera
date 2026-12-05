@@ -132,6 +132,10 @@ export const scheduleInterviewInputSchema = z.strictObject({
   meetingUrl: meetingUrlSchema.nullable().optional(),
 });
 
+/** A time and interviewer to check before scheduling, writing nothing (AIV-P1-236). */
+const scheduleSlotSchema = scheduleInterviewInputSchema.pick({ scheduledAt: true, interviewerUserId: true });
+export type ScheduleSlot = z.input<typeof scheduleSlotSchema>;
+
 /** A meeting link to store, or null to remove it (AIV-P1-197). */
 const meetingLinkSchema = meetingUrlSchema.nullable();
 export type ScheduleInterviewInput = z.input<typeof scheduleInterviewInputSchema>;
@@ -249,6 +253,47 @@ export function interviewUseCases(ports: Ports) {
     if (own) return { rounds: own, source: 'job' };
     const workspace = await store.findPlan(ctx.workspaceId, null);
     return workspace ? { rounds: workspace, source: 'workspace' } : { rounds: BUILT_IN_PLAN, source: 'built_in' };
+  }
+
+  /** The stored interview and its job, as the context sees them; one it cannot see is `interview_not_found`. */
+  async function scheduledOn(ctx: WorkspaceContext, interviewId: string) {
+    const interview = await storeFor(ctx.tx).find(ctx.workspaceId, interviewId);
+    // The job comes from the stored interview; one the context cannot see hides the interview.
+    const job = interview && (await jobResource(ctx, interview.jobId));
+    if (!interview || !job) throw new InterviewError('interview_not_found');
+    return { interview, job };
+  }
+
+  /**
+   * What scheduling checks before it writes, reading only (AIV-P2-007; shared with `checkSchedule`, AIV-P1-236):
+   * authorised first, so a granted interviewer or hiring owner is refused (403), not told it does not exist; then the
+   * interview, when there is one yet, has no time, the time is after now, and the interviewer may interview on the job
+   * and inherits no draft. Returns when the interviewer already has another interview within the hour, or null.
+   */
+  async function slotClash(
+    ctx: WorkspaceContext,
+    job: JobResource,
+    interview: Interview | null,
+    slot: { scheduledAt: Date; interviewerUserId: string },
+  ): Promise<Date | null> {
+    await authorize(ctx, 'interview.schedule', job);
+    // shortcut: only an interview with no time yet is scheduled; moving a scheduled one waits for a reschedule ticket.
+    if (interview && interview.status !== 'to_schedule') throw new InterviewError('not_schedulable');
+    if (slot.scheduledAt <= now()) throw new InterviewError('time_in_past');
+    if (!(await ports.canInterview(ctx, slot.interviewerUserId, job)))
+      throw new InterviewError('interviewer_not_on_job');
+    const store = storeFor(ctx.tx);
+    // SAFETY: a draft is its interviewer's unsubmitted word (holdsScorecard): a new interviewer never inherits it.
+    if (
+      interview &&
+      slot.interviewerUserId !== interview.interviewerUserId &&
+      (await store.findDraft(ctx.workspaceId, interview.id))
+    )
+      throw new InterviewError('interviewer_has_draft');
+    const others = (await store.list(ctx.workspaceId, ['scheduled', 'in_progress'], slot.interviewerUserId)).filter(
+      (other) => other.id !== interview?.id,
+    );
+    return clashingAt(slot.scheduledAt, others);
   }
 
   const useCases = {
@@ -415,35 +460,31 @@ export function interviewUseCases(ports: Ports) {
       return { interviewId: interview.id };
     },
 
+    async checkSchedule(
+      ctx: WorkspaceContext,
+      at: { interviewId: string } | { jobId: string },
+      raw: ScheduleSlot,
+    ): Promise<{ clashAt: Date | null }> {
+      const slot = scheduleSlotSchema.parse(raw);
+      if ('jobId' in at) {
+        const job = await jobResource(ctx, z.uuid().parse(at.jobId));
+        if (!job) throw new InterviewError('job_not_found');
+        return { clashAt: await slotClash(ctx, job, null, slot) };
+      }
+      const { interview, job } = await scheduledOn(ctx, at.interviewId);
+      return { clashAt: await slotClash(ctx, job, interview, slot) };
+    },
+
     async scheduleInterview(
       ctx: WorkspaceContext,
       raw: ScheduleInterviewInput,
       alongside?: () => Promise<void>,
     ): Promise<ScheduleResult> {
       const input = scheduleInterviewInputSchema.parse(raw);
-      const interview = await storeFor(ctx.tx).find(ctx.workspaceId, input.interviewId);
-      // The job comes from the stored interview; one the context cannot see hides the interview. Authorised before
-      // anything else, so a granted interviewer or hiring owner is refused (403), not told it does not exist.
-      const job = interview && (await jobResource(ctx, interview.jobId));
-      if (!interview || !job) throw new InterviewError('interview_not_found');
-      await authorize(ctx, 'interview.schedule', job);
-      // shortcut: only an interview with no time yet is scheduled; moving a scheduled one waits for a reschedule ticket.
-      if (interview.status !== 'to_schedule') throw new InterviewError('not_schedulable');
-      if (input.scheduledAt <= now()) throw new InterviewError('time_in_past');
-      if (!(await ports.canInterview(ctx, input.interviewerUserId, job)))
-        throw new InterviewError('interviewer_not_on_job');
-      const store = storeFor(ctx.tx);
-      // SAFETY: a draft is its interviewer's unsubmitted word (holdsScorecard): a new interviewer never inherits it.
-      if (
-        input.interviewerUserId !== interview.interviewerUserId &&
-        (await store.findDraft(ctx.workspaceId, interview.id))
-      )
-        throw new InterviewError('interviewer_has_draft');
-      const others = (await store.list(ctx.workspaceId, ['scheduled', 'in_progress'], input.interviewerUserId)).filter(
-        (other) => other.id !== interview.id,
-      );
-      const clashAt = clashingAt(input.scheduledAt, others);
+      const { interview, job } = await scheduledOn(ctx, input.interviewId);
+      const clashAt = await slotClash(ctx, job, interview, input);
       if (clashAt && !input.keepClash) return { status: 'clash', clashAt };
+      const store = storeFor(ctx.tx);
       if (
         !(await store.schedule(
           ctx.workspaceId,

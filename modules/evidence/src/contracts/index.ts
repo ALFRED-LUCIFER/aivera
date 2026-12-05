@@ -521,9 +521,14 @@ export interface EvidenceContract {
   /**
    * A person's edit of a draft's message, saved on the draft (AIV-P1-038); nothing is sent. Audited
    * (`evidence_request.edited`, never the text). Admins and recruiters. Throws `EvidenceError('request_status')` unless
-   * a draft.
+   * a draft. From the assistant (AIV-P1-235), `connector` records the message as its preview's: `via: connector`.
    */
-  saveRequestMessage(ctx: WorkspaceContext, requestId: string, message: string): Promise<void>;
+  saveRequestMessage(
+    ctx: WorkspaceContext,
+    requestId: string,
+    message: string,
+    connector?: { client: string; tool: string },
+  ): Promise<void>;
   /**
    * Queues `RepositoryRefreshRequested.v1`: the worker re-reads the candidate's repository sources that are stale (last
    * checked more than 30 days ago, or pushed to since) and grades every read source's skill signals against the job's

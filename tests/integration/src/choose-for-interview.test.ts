@@ -438,3 +438,143 @@ describe('Inbox bulk actions (moveFromInbox)', () => {
     expect(await stageOf('Huda in W2')).not.toBe('in_pool');
   });
 });
+
+// AIV-P1-247 and AIV-P1-236 from the assistant: the choice's `via: connector` entry, its schedule in the same
+// transaction before that entry, a clash rolling the whole choice back, and the read-only clash check. The MCP tools'
+// own steps are in apps/web/src/features/mcp/services/interviews.test.ts.
+/** A new applicant to Senior AI Engineer, for the assistant scenarios. */
+const applicant = async (name: string) => {
+  const { applicationId } = await as(AYESHA, w1, (ctx) =>
+    intake.receiveApplication(ctx, {
+      jobId: seniorAi,
+      person: {
+        displayName: name,
+        identifiers: [{ type: 'email', value: `${name.toLowerCase().replaceAll(' ', '.')}@example.com` }],
+        synthetic: true,
+      },
+      source: 'careers_page',
+    }),
+  );
+  applications.set(name, applicationId);
+};
+const interviewRows = async () =>
+  Number((await admin.execute<{ n: string }>(sql`select count(*) as n from interviews.interview`))[0]?.n);
+
+describe('From the assistant (AIV-P1-247, AIV-P1-236)', () => {
+  const SLOT = new Date('2026-12-08T06:00:00.000Z');
+  const CONNECTOR = { client: 'Claude', tool: 'choose_for_interview' };
+
+  beforeAll(async () => {
+    for (const name of ['Rana Malik', 'Karim Nasser', 'Anjali Iyer', 'Rana Khoury']) await applicant(name);
+    // Lina's interview at 10:30 Gulf time on Tue 8 Dec: the clash the next checks meet.
+    const { chosen } = await choose(ZAID, w1, seniorAi, ['Rana Malik']);
+    await as(ZAID, w1, (ctx) =>
+      interviews.scheduleInterview(ctx, {
+        interviewId: chosen[0]?.interviewId ?? '',
+        scheduledAt: new Date('2026-12-08T06:30:00.000Z'),
+        interviewerUserId: LINA,
+      }),
+    );
+  });
+
+  // SAFETY: mutation check: checkSchedule's interview path called scheduleInterview -> this test failed (status moved)
+  it("the read-only clash check reports Lina's other interview and writes nothing", async () => {
+    // Rana Khoury's Round 1, chosen and still "Not scheduled yet": what schedule_interview previews.
+    const { chosen } = await choose(ZAID, w1, seniorAi, ['Rana Khoury']);
+    const interviewId = chosen[0]?.interviewId ?? '';
+    const [rowsBefore, outboxBefore] = [await interviewRows(), await outboxRows()];
+    const slot = { scheduledAt: SLOT, interviewerUserId: LINA };
+    expect(await as(ZAID, w1, (ctx) => interviews.checkSchedule(ctx, { jobId: seniorAi }, slot))).toEqual({
+      clashAt: new Date('2026-12-08T06:30:00.000Z'),
+    });
+    expect(await as(ZAID, w1, (ctx) => interviews.checkSchedule(ctx, { interviewId }, slot))).toEqual({
+      clashAt: new Date('2026-12-08T06:30:00.000Z'),
+    });
+    expect(await interviewsOf('Rana Khoury')).toEqual([expect.objectContaining({ status: 'to_schedule' })]);
+    const later = { scheduledAt: new Date('2026-12-08T10:00:00.000Z'), interviewerUserId: LINA };
+    expect(await as(ZAID, w1, (ctx) => interviews.checkSchedule(ctx, { jobId: seniorAi }, later))).toEqual({
+      clashAt: null,
+    });
+    await expect(
+      as(ZAID, w1, (ctx) =>
+        interviews.checkSchedule(ctx, { jobId: seniorAi }, { scheduledAt: NOW, interviewerUserId: LINA }),
+      ),
+    ).rejects.toMatchObject({ code: 'time_in_past' });
+    // Authorised first: a hiring owner granted the job may not schedule (403).
+    await expect(
+      as(FAISAL, w1, (ctx) => interviews.checkSchedule(ctx, { jobId: seniorAi }, slot)),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect([await interviewRows(), await outboxRows()]).toEqual([rowsBefore, outboxBefore]);
+  });
+
+  // SAFETY: mutation check: auditStageChanged dropped `connector` -> this test failed (no via on the entry)
+  // SAFETY: mutation check: chooseForInterview ran alongside after its audit entries -> this test failed (not last)
+  it('the choice is audited via the connector, last, after its interview is scheduled alongside', async () => {
+    const at = new Date('2026-12-08T10:00:00.000Z');
+    const { chosen } = await as(ZAID, w1, (ctx) =>
+      intake.chooseForInterview(
+        ctx,
+        { jobId: seniorAi, applicationIds: [idOf('Karim Nasser')], reason: REASON },
+        {
+          connector: CONNECTOR,
+          alongside: async ([made]) => {
+            const result = await interviews.scheduleInterview(ctx, {
+              interviewId: made?.interviewId ?? '',
+              scheduledAt: at,
+              interviewerUserId: LINA,
+            });
+            expect(result).toEqual({ status: 'scheduled' });
+            // A write of the caller's own, as the tools' entries are: it must land before the stage entry.
+            await createAudit(app, () => NOW).record(
+              { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+              { action: 'connector.tool_called', subject: { type: 'interview', id: made?.interviewId ?? '' } },
+            );
+          },
+        },
+      ),
+    );
+    expect(await stageOf('Karim Nasser')).toBe('interview');
+    expect(await interviewsOf('Karim Nasser')).toEqual([
+      expect.objectContaining({ id: chosen[0]?.interviewId, status: 'scheduled', interviewer: LINA }),
+    ]);
+    const [entry] = await auditsOf('Karim Nasser');
+    expect(entry).toMatchObject({
+      actor: ZAID,
+      note: REASON,
+      after: { stage: 'interview', via: 'connector', client: 'Claude', tool: 'choose_for_interview' },
+    });
+    // The stage entry is the transaction's last audit statement (AGENTS.md 3.6).
+    const [last] = await admin.execute<{ action: string }>(
+      sql`select action from audit.entry where workspace_id = ${w1} order by seq desc limit 1`,
+    );
+    expect(last?.action).toBe('application.stage_changed');
+  });
+
+  // SAFETY: mutation check: chooseForInterview swallowed what alongside threw -> this test failed (the choice stayed)
+  it('a clash met alongside rolls the whole choice back: no stage, no interview, no entry', async () => {
+    const outboxBefore = await outboxRows();
+    await expect(
+      as(ZAID, w1, (ctx) =>
+        intake.chooseForInterview(
+          ctx,
+          { jobId: seniorAi, applicationIds: [idOf('Anjali Iyer')], reason: REASON },
+          {
+            connector: CONNECTOR,
+            alongside: async ([made]) => {
+              const result = await interviews.scheduleInterview(ctx, {
+                interviewId: made?.interviewId ?? '',
+                scheduledAt: SLOT,
+                interviewerUserId: LINA,
+              });
+              if (result.status === 'clash') throw new Error('clash');
+            },
+          },
+        ),
+      ),
+    ).rejects.toThrow('clash');
+    expect(await stageOf('Anjali Iyer')).not.toBe('interview');
+    expect(await interviewsOf('Anjali Iyer')).toEqual([]);
+    expect(await auditsOf('Anjali Iyer')).toEqual([]);
+    expect(await outboxRows()).toBe(outboxBefore);
+  });
+});

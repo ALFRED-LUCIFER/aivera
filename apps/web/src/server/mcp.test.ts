@@ -61,16 +61,20 @@ vi.mock('./oauth', () => ({
 }));
 vi.mock('./workspace', () => ({ getWorkspaces: () => h.workspaces }));
 vi.mock('./operator', () => ({ getAudit: () => ({ record: h.record }) }));
-// The tools' modules (AIV-P1-229 to 234), which the route registers; their own tests are in features/mcp.
+// The tools' modules (AIV-P1-229 to 248), which the route registers; their own tests are in features/mcp.
 vi.mock('./jobs', () => ({}));
 vi.mock('./assessment', () => ({}));
 vi.mock('./intake', () => ({}));
 vi.mock('./evidence', () => ({}));
 vi.mock('./files', () => ({}));
+vi.mock('./interviews', () => ({}));
+vi.mock('./notifications', () => ({}));
+vi.mock('./people', () => ({}));
 vi.mock('./auth', () => ({
   getIdentity: () => ({ getUser: async (id: string) => ({ id, displayName: h.members[id]?.name ?? null }) }),
 }));
-vi.mock('@credalent/observability', () => h.telemetry);
+// Partial: modules the endpoint's tools import create their metrics (`meter`) when loaded.
+vi.mock('@credalent/observability', async (actual) => ({ ...(await actual<object>()), ...h.telemetry }));
 
 // A grant whose user has already said which workspace to use on it, unless `workspaceChosen` is false (AIV-P1-245).
 const member = (
@@ -267,6 +271,35 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
     expect(h.workspaces.withWorkspace).not.toHaveBeenCalledWith(expect.anything(), DEMO, expect.anything());
   });
 
+  // AIV-P1-236, AIV-P1-237, AIV-P1-247 "No tool rejects anyone or moves many at once" (AGENTS.md 1.5).
+  // SAFETY: mutation check: list_interviews_to_schedule marked readOnlyHint false (one more write tool) -> this test failed
+  // SAFETY: mutation check: choose_for_interview took `candidateIds: z.array(z.uuid())` -> this test failed
+  it('lists no tool that rejects, decides, scores or moves more than one candidate', async () => {
+    const response = await POST(rpc('tools/list', {}, { authorization: 'Bearer t-ayesha' }));
+    const { tools } = (
+      (await response.json()) as {
+        result: {
+          tools: { name: string; annotations: { readOnlyHint?: boolean }; inputSchema: { properties: object } }[];
+        };
+      }
+    ).result;
+    // Every tool that changes anything (the upload link is issued, not previewed: it changes no record); the others
+    // each behind a confirmed preview, and choose_for_interview alone moves a stage.
+    expect(tools.filter((tool) => !tool.annotations.readOnlyHint).map((tool) => tool.name)).toEqual([
+      'create_job_draft',
+      'get_cv_upload_link',
+      'add_cvs_from_chat',
+      'request_evidence',
+      'choose_for_interview',
+      'schedule_interview',
+      'send_interview_invitation',
+    ]);
+    expect(tools.map((tool) => tool.name).join(' ')).not.toMatch(/reject|decision|decide|scorecard|advance|stage/);
+    const choose = tools.find((tool) => tool.name === 'choose_for_interview')?.inputSchema.properties;
+    expect(choose).toMatchObject({ candidateId: { type: 'string' } });
+    expect(Object.values(choose ?? {}).some((field: { type?: string }) => field.type === 'array')).toBe(false);
+  });
+
   it('is listed with its description and as read-only', async () => {
     const response = await POST(rpc('tools/list', {}, { authorization: 'Bearer t-ayesha' }));
     const { tools } = (
@@ -287,6 +320,12 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
       'get_job_progress',
       'get_ranking',
       'get_candidate_evidence',
+      'request_evidence',
+      'choose_for_interview',
+      'list_interviews_to_schedule',
+      'schedule_interview',
+      'send_interview_invitation',
+      'get_interview_links',
     ]);
     // ChatGPT passes attached files to the field its descriptor names (AIV-P1-232).
     expect(tools.find((tool) => tool.name === 'add_cvs_from_chat')).toMatchObject({

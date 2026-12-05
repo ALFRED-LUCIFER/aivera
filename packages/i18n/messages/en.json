@@ -539,7 +539,13 @@
       "add_cvs_from_chat": "Add CVs from this chat",
       "get_job_progress": "Show how far a job's CVs are",
       "get_ranking": "Show a job's ranking",
-      "get_candidate_evidence": "Show a candidate's evidence"
+      "get_candidate_evidence": "Show a candidate's evidence",
+      "request_evidence": "Request evidence from a candidate",
+      "list_interviews_to_schedule": "List interviews waiting for a time",
+      "schedule_interview": "Schedule an interview",
+      "get_interview_links": "Show a job's interviews and decision pack",
+      "choose_for_interview": "Choose a candidate for interview",
+      "send_interview_invitation": "Send an interview invitation"
     },
     "tools": {
       "whoami": "Who you are in Credalent: your name, your role and the workspace you are working in.",
@@ -553,7 +559,13 @@
       "get_ranking": "A job's ranking, by its id from list_jobs, a page at a time: each assessed candidate's rank, \"N of 100 backed by evidence · up to M if claims hold\", the reason with the evidence it cites, the evidence to request, and a link to their candidate profile in Credalent. Give the cursor from the last page to see the next candidates. Ranking orders your attention. Nobody is rejected automatically.",
       "get_candidate_evidence": "One candidate's evidence for one job, by their id from get_ranking and the job's id: each competency's level against what the job needs, what it rests on with its source, what is only a claim, and the gaps to close by requesting evidence. Never their contact details or CV text.",
       "get_job_progress": "How far Credalent is with a job's CVs, by its id from list_jobs: how many were received, are being read, are assessed, could not be read automatically or failed, and how many evidence sources are still being collected. Counts only, never who. Ask for it before the ranking while CVs are still coming in.",
-      "add_cvs_from_chat": "ChatGPT only: add CVs attached in this chat to a job, by its id from list_jobs, up to 20 at a time. PDF or Word, up to 10 MB each. Call it first without confirmationId to show the person a preview. Nothing changes. When they confirm, call it again with the same job and files and the confirmationId. Each CV is then scanned before it is added. In Claude, use get_cv_upload_link instead."
+      "add_cvs_from_chat": "ChatGPT only: add CVs attached in this chat to a job, by its id from list_jobs, up to 20 at a time. PDF or Word, up to 10 MB each. Call it first without confirmationId to show the person a preview. Nothing changes. When they confirm, call it again with the same job and files and the confirmationId. Each CV is then scanned before it is added. In Claude, use get_cv_upload_link instead.",
+      "request_evidence": "Ask a candidate for the evidence their open claims need, by their id from get_ranking and the job's id. Call it first without confirmationId to show the person the request: what it asks for, the message the candidate will read and the follow-ups. Nothing is sent. When they confirm, call it again with the same input and the confirmationId. Credalent then emails the candidate a link to their own upload page. The link never comes to the chat.",
+      "list_interviews_to_schedule": "The interviews of a job, by its id from list_jobs, that have no time yet, each with its id, the candidate and the round, and the members who can be picked as interviewer, each with their id. Use them for schedule_interview.",
+      "schedule_interview": "Set the time, interviewer and optionally the Microsoft Teams, Google Meet or Zoom link of an interview that has no time yet, by its id from list_interviews_to_schedule. Give the time as an ISO date and time. Call it first without confirmationId to show the person the time in the workspace's time zone and any clash. Nothing changes. When they confirm, call it again with the same input and the confirmationId. To keep a time that clashes, the person must say so: prepare it again with keepClash true. Nobody is contacted: send the invitation afterwards.",
+      "get_interview_links": "A job's interviews, by its id from list_jobs, each with its status, time and the link to its scorecard in Credalent, and the link to the job's decision pack. Scores and hiring decisions are recorded on those pages, by a person, never here.",
+      "choose_for_interview": "Choose one candidate for interview on a job, by their id from get_ranking and the job's id, with the reason. This moves them to the job's first interview round. Optionally give a time and an interviewer id to schedule it too. Call it first without confirmationId to show the person a preview. Nothing changes. When they confirm, call it again with the same input and the confirmationId. One candidate per call. Nobody else changes, and nobody is rejected or contacted.",
+      "send_interview_invitation": "Send the candidate's invitation for a scheduled interview, by its id from get_interview_links. Call it first without confirmationId to show the person who it goes to and for when. Nothing is sent. When they confirm, call it again with the same interview id and the confirmationId. The candidate's email address and the meeting link never come to the chat."
     },
     "workspaces": {
       "active": "active",
@@ -586,7 +598,8 @@
     },
     "confirm": {
       "nothingChanges": "Nothing changes until you confirm.",
-      "unconfirmed": "This preview has expired or changed. Ask me to prepare it again."
+      "unconfirmed": "This preview has expired or changed. Ask me to prepare it again.",
+      "nothingSent": "Nothing is sent until you confirm."
     },
     "jobDraft": {
       "preview": "Credalent will create this job: {job}",
@@ -637,6 +650,76 @@
       "notFetched": "{count, plural, one {# file} other {# files}} could not be fetched.",
       "none": "None of these files can be added: PDF or Word, up to 10 MB.",
       "noStorage": "CVs cannot be added from the chat here. Ask me for an upload link instead."
+    },
+    "unnamed": "an applicant with no name yet",
+    "notOnJob": "This candidate has not applied to this job.",
+    "meetingTool": {
+      "teams": "Microsoft Teams",
+      "meet": "Google Meet",
+      "zoom": "Zoom"
+    },
+    "evidenceRequest": {
+      "preview": "Request evidence from {candidate} for {title}. It asks for:",
+      "item": "{n, number}. {text}",
+      "listedProfile": "A public repository, because the CV lists a GitHub profile Credalent could not read",
+      "login": "Confirming the GitHub login the CV lists",
+      "message": "The message the candidate will read:\n{message}",
+      "to": "Sent to the candidate's email on file.",
+      "sent": "Sent to {candidate}. Credalent follows up as stated, and the evidence updates when they answer.",
+      "emailOff": "Email is off for this workspace. Open the request in Credalent to copy the candidate's link: {link}",
+      "nothing": "Nothing rests on a claim for {candidate} on this job, so there is nothing to request.",
+      "alreadySent": "{candidate} already has a request sent for this job. Open it in Credalent: {link}",
+      "unedited": "This message still quotes the candidate's claims word for word, so Credalent will not send it as it stands. Write it in Credalent: {link}"
+    },
+    "interviews": {
+      "toSchedule": "{candidate} · {round} · interview id {id}",
+      "toScheduleNone": "No interviews on this job are waiting for a time. Choose a candidate for interview first.",
+      "interviewers": "Interviewers to choose from: {names}",
+      "interviewer": "{name} (id {id})",
+      "unnamed": "the interviewer",
+      "schedule": "Schedule {candidate}'s {round}:",
+      "slot": "{when}, with {interviewer}",
+      "slotOn": "{when}, with {interviewer} on {tool}",
+      "clash": "{interviewer} has another interview at {at}. Schedule anyway?",
+      "scheduled": "Scheduled. Nobody is contacted.\nSend the invitation in Credalent: {link}",
+      "pastTime": "Choose a time in the future.",
+      "notOnJob": "That interviewer is not on this job.",
+      "notSchedulable": "This interview already has a time or has ended.",
+      "hasDraft": "The current interviewer has a scorecard draft, so the interviewer cannot change. Keep them, or ask them to clear it in Credalent.",
+      "meetingLink": "Use an https Microsoft Teams, Google Meet or Zoom link.",
+      "status": {
+        "to_schedule": "To schedule",
+        "scheduled": "Scheduled",
+        "in_progress": "In progress",
+        "scorecard_due": "Scorecard due",
+        "completed": "Submitted"
+      },
+      "scorecard": "Fill in the {round} scorecard in Credalent: {link}",
+      "pack": "Record the decision in the decision pack in Credalent: {link}",
+      "none": "No interviews on this job yet."
+    },
+    "choose": {
+      "preview": "This moves {candidate} to {round}.",
+      "reason": "Reason: {reason}",
+      "chosen": "{candidate} is chosen for interview: {round}. Nobody else changed, and nobody was contacted.",
+      "notScheduled": "Not scheduled yet. Ask me to schedule it, or open it in Credalent: {link}",
+      "invite": "Send the invitation in Credalent, or ask me to: {link}",
+      "reasonRequired": "Say why you are choosing this candidate.",
+      "rubric": "Approve the scoring guide in Credalent first: {link}",
+      "already": "{candidate} is already chosen for interview on this job.",
+      "decided": "The hiring owner has already recorded a decision on {candidate} for this job. It stays in the decision pack in Credalent.",
+      "noRounds": "This job's interview plan has no rounds. Set them up in Credalent."
+    },
+    "invitation": {
+      "preview": "Send the {round} invitation to the candidate, {candidate}, for {when}, with {interviewer}. It is sent from you, with a link to ask Credalent to delete their data.",
+      "previewOn": "Send the {round} invitation to the candidate, {candidate}, for {when}, with {interviewer} on {tool}. It is sent from you, with a link to ask Credalent to delete their data.",
+      "sent": "Sent: the {round} invitation to {candidate} for {when}, with {interviewer}.",
+      "emailOff": "Email is off in this workspace's environment, so Credalent cannot send the invitation. Share the time with the candidate yourself. The interview is in Credalent: {link}",
+      "noTime": "Set the interview's time first.",
+      "noEmail": "This candidate has no email address on record. Add one in Credalent.",
+      "pastTime": "This interview's time has passed. Set a new time first.",
+      "changed": "This interview has changed since the preview. Ask me to prepare it again.",
+      "alreadySent": "The invitation for this time was already sent."
     }
   },
   "access": {

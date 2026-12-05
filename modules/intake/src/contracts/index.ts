@@ -9,6 +9,7 @@ import type {
   CheckBatchInput,
   ChooseForInterviewInput,
   ChooseForInterviewResult,
+  ChooseOptions,
   MoveFromInboxInput,
   MoveFromInboxResult,
   NewApplication,
@@ -39,6 +40,7 @@ export type {
   CheckBatchInput,
   ChooseForInterviewInput,
   ChooseForInterviewResult,
+  ChooseOptions,
   InterviewPorts,
   MoveFromInboxInput,
   MoveFromInboxResult,
@@ -144,9 +146,14 @@ export interface IntakeContract {
    * nobody not chosen changes (AGENTS.md 1.5). Admins and recruiters on the job (`interview.schedule`; `ForbiddenError`
    * otherwise). Throws, writing nothing: `IntakeError` `reason_required` (empty or over `CHOICE_REASON_MAX` once
    * trimmed), `job_not_found` (another workspace's or an ungranted job), `not_on_job` (any application not of this
-   * job); the interviews contract's refusals; a zod error for a malformed input.
+   * job); the interviews contract's refusals; a zod error for a malformed input. From the assistant (AIV-P1-247),
+   * `options.connector` is recorded on each entry as `via: connector`, and `options.alongside` runs before the entries.
    */
-  chooseForInterview(ctx: WorkspaceContext, input: ChooseForInterviewInput): Promise<ChooseForInterviewResult>;
+  chooseForInterview(
+    ctx: WorkspaceContext,
+    input: ChooseForInterviewInput,
+    options?: ChooseOptions,
+  ): Promise<ChooseForInterviewResult>;
   /**
    * A person moves applications out of the Inbox after a preview (AIV-P1-023): to `assessing` ("Assess fully") or
    * `in_pool` ("Add to talent pool"). Only an application still `new` or `first_pass_done` moves; one withdrawn or
