@@ -23,7 +23,10 @@ const h = vi.hoisted(() => {
   const REFRESH = 'refresh-secret-0123456789-abcdefghijklmnopq';
   const CLIENT = 'registered-client-0123456789-abcdefghijklmn';
   const tokens = { accessToken: TOKEN, refreshToken: REFRESH, expiresIn: 600 };
+  // The fake store keeps the last registration's redirects, as the real one stores them.
+  const store = { redirectUris: ['https://claude.ai/api/mcp/auth_callback'] };
   return {
+    store,
     Redirect,
     CODE,
     TOKEN,
@@ -35,9 +38,12 @@ const h = vi.hoisted(() => {
       refresh: vi.fn(async () => tokens),
       revokeToken: vi.fn(async () => undefined),
       revokeGrantsOf: vi.fn(),
-      registerClient: vi.fn(async () => CLIENT),
+      registerClient: vi.fn(async (redirectUris: string[]) => {
+        store.redirectUris = redirectUris;
+        return CLIENT;
+      }),
       findClient: vi.fn(async (id: string) =>
-        id === CLIENT ? { client_id: CLIENT, redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] } : null,
+        id === CLIENT ? { client_id: CLIENT, redirect_uris: store.redirectUris } : null,
       ),
       findAccessToken: vi.fn(),
     },
@@ -73,9 +79,9 @@ const fields = {
 };
 
 /** Posts the consent form and returns where the action sent the browser. */
-async function decide(decision: 'allow' | 'deny'): Promise<URL> {
+async function decide(decision: 'allow' | 'deny', request: Record<string, string> = fields): Promise<URL> {
   const form = new FormData();
-  for (const [name, value] of Object.entries(fields)) form.set(name, value);
+  for (const [name, value] of Object.entries(request)) form.set(name, value);
   form.set('decision', decision);
   try {
     await decideConsent(form);
@@ -101,6 +107,7 @@ let output: string[] = [];
 beforeEach(() => {
   output = [];
   vi.clearAllMocks();
+  h.store.redirectUris = ['https://claude.ai/api/mcp/auth_callback'];
   const capture = (chunk: unknown) => {
     output.push(String(chunk));
     return true;
@@ -232,5 +239,49 @@ describe('the OAuth flow through its handlers', () => {
     expect(refused.status).toBe(429);
     expect(h.oauth.registerClient).toHaveBeenCalledTimes(20);
     expect((await registration(['https://claude.ai/api/mcp/auth_callback'], '198.51.100.10')).status).toBe(201);
+  });
+
+  // AIV-P1-254: Claude Code registers and authorizes with its loopback callback on a random port.
+  it('Scenario: Claude Code connects on a random local port: the code returns to its callback, port kept', async () => {
+    const LOOPBACK = 'http://localhost:53682/callback';
+    const created = await registration([LOOPBACK], '198.51.100.3');
+    expect(created.status).toBe(201);
+    expect(h.oauth.registerClient).toHaveBeenCalledWith([LOOPBACK]);
+    const ask = { ...fields, client_id: h.CLIENT, redirect_uri: LOOPBACK, state: 's-cc-1' };
+    const started = await authorize(
+      new Request(`https://app.credalent.example/oauth/authorize?${new URLSearchParams(ask)}`),
+    );
+    expect(started.status).toBe(303);
+
+    const callback = await decide('allow', ask);
+    expect(callback.origin + callback.pathname).toBe(LOOPBACK);
+    expect(Object.fromEntries(callback.searchParams)).toEqual({
+      code: h.CODE,
+      state: 's-cc-1',
+      iss: 'https://app.credalent.example',
+    });
+
+    const exchange = { grant_type: 'authorization_code', code: h.CODE, client_id: h.CLIENT, code_verifier: VERIFIER };
+    const issued = await tokenRequest(
+      'application/x-www-form-urlencoded',
+      form({ ...exchange, redirect_uri: LOOPBACK }),
+    );
+    expect(issued.status).toBe(200);
+    expect(h.oauth.exchangeCode).toHaveBeenCalledWith(expect.objectContaining({ redirect_uri: LOOPBACK }));
+  });
+
+  it('Scenario: Refusals carry the error code alone, and no log holds the redirect', async () => {
+    const EVIL = 'http://localhost.evil.example:53682/callback';
+    const registered = await registration([EVIL], '198.51.100.4');
+    expect(await registered.json()).toEqual({ error: 'invalid_redirect_uri' });
+    const ask = { ...fields, client_id: h.CLIENT, redirect_uri: EVIL };
+    const refused = await authorize(
+      new Request(`https://app.credalent.example/oauth/authorize?${new URLSearchParams(ask)}`),
+    );
+    expect(refused.status).toBe(400);
+    expect(refused.headers.get('location')).toBeNull();
+    expect(await refused.json()).toEqual({ error: 'invalid_request' });
+    expect(h.oauth.registerClient).not.toHaveBeenCalled();
+    expect(output.join('\n')).not.toContain('evil.example');
   });
 });

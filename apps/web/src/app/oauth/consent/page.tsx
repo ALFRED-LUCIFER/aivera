@@ -36,9 +36,11 @@ export default async function ConsentPage({ searchParams }: PageProps<'/oauth/co
   // The person's own email, on their own page, never in a URL: it names the account the client will act as.
   const user = await getIdentity().getUser(userId);
   if (!user) redirect(signInPath('/oauth/consent', `?${new URLSearchParams(params)}`) as Route);
-  const { clientName: client, ...checked } = request;
+  const { clientName, ...checked } = request;
   const fields = Object.fromEntries(Object.entries(checked).filter((e): e is [string, string] => e[1] !== undefined));
   const t = await getTranslations(defaultLocale, defaultTimeZone);
+  // A loopback callback proves only that the code returns to this computer, not which app listens there (AIV-P1-254).
+  const client = clientName ?? t('oauthConsent.localClient');
   return (
     <AuthPage
       wordmark={t('shell.wordmark')}

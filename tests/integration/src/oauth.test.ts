@@ -156,6 +156,24 @@ describe('the authorization code grant on PostgreSQL', () => {
     expect(await refusal(exchange(late))).toBe('invalid_grant');
     expect(await refusal(exchange('no-such-code'))).toBe('invalid_grant');
   });
+
+  // AIV-P1-254: a loopback callback's port may vary at authorize (RFC 8252 section 7.3), never at the token exchange.
+  // SAFETY: mutation check: dropped `grant.redirectUri === request.redirect_uri` in exchangeCode -> the :53683,
+  // 127.0.0.1 and no-port rows failed (a token issued)
+  it.each([
+    ['http://localhost:53682/callback', 'issued'],
+    ['http://localhost:53683/callback', 'invalid_grant'],
+    ['http://127.0.0.1:53682/callback', 'invalid_grant'],
+    ['http://localhost/callback', 'invalid_grant'],
+  ])(
+    'Scenario Outline: a code for http://localhost:53682/callback exchanged with %s is %s, then used up',
+    async (presented, result) => {
+      const LOOPBACK = 'http://localhost:53682/callback';
+      const code = await oauth.issueCode(userId, { ...request, redirect_uri: LOOPBACK, clientName: null });
+      expect(await refusal(exchange(code, { redirect_uri: presented }))).toBe(result);
+      expect(await refusal(exchange(code, { redirect_uri: LOOPBACK }))).toBe('invalid_grant');
+    },
+  );
 });
 
 describe('refresh tokens on PostgreSQL (AIV-P1-225)', () => {
@@ -418,6 +436,14 @@ describe('dynamic client registration on PostgreSQL (AIV-P1-225)', () => {
     await oauth.registerClient([REDIRECT]);
     expect(await oauth.findClient(unused)).toBeNull();
     expect(await oauth.findClient(used)).toEqual({ client_id: used, redirect_uris: [REDIRECT] });
+  });
+
+  it('stores a loopback client redirect exactly as sent, port included (AIV-P1-254)', async () => {
+    const clientId = await oauth.registerClient(['http://localhost:53682/callback']);
+    expect(await oauth.findClient(clientId)).toEqual({
+      client_id: clientId,
+      redirect_uris: ['http://localhost:53682/callback'],
+    });
   });
 
   // SAFETY: mutation check: dropped touchClient from refresh -> this test failed (the client was deleted on day 31)

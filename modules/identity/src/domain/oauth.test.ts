@@ -184,3 +184,80 @@ describe('Scenario Outline: Dynamic registration accepts only allowlisted redire
 it('sha256 is the S256 challenge of RFC 7636 appendix B', () => {
   expect(sha256('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
 });
+
+// AIV-P1-254: Claude Code's loopback callbacks (RFC 8252 section 7.3) on any port; every other redirect stays exact https.
+describe('Scenario Outline: Loopback callbacks are accepted on any port', () => {
+  it.each([
+    'http://localhost:53682/callback',
+    'http://127.0.0.1:33418/callback',
+    'http://localhost/callback',
+    'http://127.0.0.1:65535/callback',
+  ])('%s registers, authorizes for its client, and the consent names no client', (uri) => {
+    expect(parseRegistration({ redirect_uris: [uri] }, server)).toEqual([uri]);
+    const request = { ...valid, client_id: 'c'.repeat(43), redirect_uri: uri };
+    expect(checkAuthorizeRequest(request, server).clientName).toBeNull();
+    expect(refusal(() => checkClientMetadata({ client_id: request.client_id, redirect_uris: [uri] }, request))).toBe(
+      'accepted',
+    );
+  });
+});
+
+describe('Scenario Outline: Every other redirect is refused', () => {
+  it.each([
+    // SAFETY: mutation check: loopback path widened to any path (\/callback -> \/[^?#]*) -> this row and the next failed
+    'http://localhost:53682/other',
+    'http://localhost:53682/callback/',
+    'http://localhost:53682/callback?next=x',
+    // SAFETY: mutation check: loopback host widened to any host ((localhost|127\.0\.0\.1) -> [^/:]+) -> this row and the
+    // next five failed
+    'http://localhost.evil.example:53682/callback',
+    'http://localhost@evil.example/callback',
+    'http://127.0.0.1.evil.example/callback',
+    'http://client.credalent.example/callback',
+    // SAFETY: mutation check: loopback scheme widened to https? -> this row and the next failed
+    'https://localhost/callback',
+    'https://127.0.0.1:8443/callback',
+    'http://[::1]:53682/callback',
+    // SAFETY: mutation check: matched a parsed URL's protocol, hostname and pathname instead of the raw string -> this
+    // row, the next two and the ":0" row failed
+    'http://127.1:53682/callback',
+    'http://LOCALHOST:53682/callback',
+    'http://localhost:080/callback',
+    'http://localhost:0/callback',
+    // SAFETY: mutation check: dropped the port range check (Number(port) <= 65535) -> this row failed
+    'http://localhost:65536/callback',
+    'http://claude.ai/api/mcp/auth_callback',
+    'https://claude.ai:8443/api/mcp/auth_callback',
+    'https://claude.ai/api/mcp/auth_callback/',
+    // SAFETY: mutation check: put back the bracket lookup server.redirects[uri] in clientNameOf -> this row and the next
+    // two failed
+    'constructor',
+    '__proto__',
+    'toString',
+  ])('%s is refused at registration and at authorize', (uri) => {
+    expect(refusal(() => parseRegistration({ redirect_uris: [uri] }, server))).toBe('invalid_redirect_uri');
+    expect(refusal(() => checkAuthorizeRequest({ ...valid, redirect_uri: uri }, server))).toBe('invalid_request');
+  });
+});
+
+describe('Scenario: A registered loopback client may come back on another port, never another host', () => {
+  const registered = { client_id: 'c'.repeat(43), redirect_uris: ['http://localhost:53682/callback'] };
+  const at = (redirect_uri: string) => refusal(() => checkClientMetadata(registered, { ...registered, redirect_uri }));
+
+  it('accepts the same host and path on another port, or with no port', () => {
+    expect(at('http://localhost:41000/callback')).toBe('accepted');
+    expect(at('http://localhost/callback')).toBe('accepted');
+  });
+
+  // SAFETY: mutation check: compared any two loopback hosts as equal (loopbackHost(uri) !== null) -> this test failed
+  it('refuses 127.0.0.1 for a client registered on localhost, and a host callback for a loopback client', () => {
+    expect(at('http://127.0.0.1:53682/callback')).toBe('invalid_client');
+    expect(at('https://claude.ai/api/mcp/auth_callback')).toBe('invalid_client');
+  });
+
+  it('keeps a host callback exact: no other port for a client that lists one', () => {
+    const claude = { client_id: valid.client_id, redirect_uris: [valid.redirect_uri] };
+    const request = { client_id: valid.client_id, redirect_uri: 'https://claude.ai:8443/api/mcp/auth_callback' };
+    expect(refusal(() => checkClientMetadata(claude, request))).toBe('invalid_client');
+  });
+});

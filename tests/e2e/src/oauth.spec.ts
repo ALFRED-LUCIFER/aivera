@@ -30,19 +30,19 @@ const authorizeUrl = (baseURL: string, change: Record<string, string | null> = {
 };
 
 /** Answers the stand-in client's callback with a blank page and returns the URL the browser was sent to. */
-async function callbackAfter(page: Page, act: () => Promise<void>): Promise<URL> {
-  await page.route(`${CALLBACK}**`, (route) => route.fulfill({ body: 'callback' }));
-  const [request] = await Promise.all([page.waitForRequest(`${CALLBACK}**`), act()]);
+async function callbackAfter(page: Page, act: () => Promise<void>, callback = CALLBACK): Promise<URL> {
+  await page.route(`${callback}**`, (route) => route.fulfill({ body: 'callback' }));
+  const [request] = await Promise.all([page.waitForRequest(`${callback}**`), act()]);
   return new URL(request.url());
 }
 
-const token = (request: APIRequestContext, code: string) =>
+const token = (request: APIRequestContext, code: string, client = { id: CLIENT_ID, redirect: CALLBACK }) =>
   request.post('/oauth/token', {
     form: {
       grant_type: 'authorization_code',
       code,
-      client_id: CLIENT_ID,
-      redirect_uri: CALLBACK,
+      client_id: client.id,
+      redirect_uri: client.redirect,
       code_verifier: VERIFIER,
     },
   });
@@ -239,5 +239,68 @@ test('Scenario Outline: A request that breaks the rules is refused', async ({ re
     const response = await request.get(authorizeUrl(baseURL ?? '', change), { maxRedirects: 0 });
     expect(response.status()).toBe(400);
     expect(await response.json()).toEqual({ error });
+  }
+});
+
+// AIV-P1-254: Claude Code registers (RFC 7591) and authorizes with a loopback callback on a random port (RFC 8252
+// section 7.3). Its callback is intercepted here; nothing listens on the port.
+const LOOPBACK = 'http://localhost:53682/callback';
+
+test('Scenario: Claude Code connects on a random local port', async ({ recruiter: page, request, baseURL }) => {
+  const registered = await request.post('/oauth/register', { data: { redirect_uris: [LOOPBACK] } });
+  expect(registered.status()).toBe(201);
+  const { client_id: clientId } = await registered.json();
+  await page.goto(authorizeUrl(baseURL ?? '', { client_id: clientId, redirect_uri: LOOPBACK, state: 's-cc-1' }));
+  // The loopback proves only that the code returns to this computer, so no client name is shown.
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'Allow Claude Code or another app on this computer to use Credalent as you?',
+    }),
+  ).toBeVisible();
+  await expectAccessibleInBothThemes(page);
+
+  const callback = await callbackAfter(
+    page,
+    async () => {
+      const allow = page.getByRole('button', { name: 'Allow' });
+      for (let presses = 0; presses < 20 && !(await allow.evaluate((el) => el === document.activeElement)); presses++)
+        await page.keyboard.press('Tab');
+      await expect(allow).toBeFocused();
+      expect(await css(allow, 'outline-style')).toBe('solid');
+      await page.keyboard.press('Enter');
+    },
+    LOOPBACK,
+  );
+  expect(callback.origin + callback.pathname).toBe(LOOPBACK);
+  expect(callback.searchParams.get('state')).toBe('s-cc-1');
+  expect(callback.searchParams.get('iss')).toBe(baseURL);
+
+  const issued = await token(request, callback.searchParams.get('code') ?? '', { id: clientId, redirect: LOOPBACK });
+  expect(issued.status()).toBe(200);
+  const body = await issued.json();
+  expect(body).toMatchObject({ token_type: 'Bearer', expires_in: 600 });
+  expect(body.refresh_token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
+  // Scenario: A registered loopback client may come back on another port, never another host.
+  const authorize = (redirect: string) =>
+    request.get(authorizeUrl(baseURL ?? '', { client_id: clientId, redirect_uri: redirect }), { maxRedirects: 0 });
+  expect((await authorize('http://localhost:41000/callback')).status()).toBe(303);
+  const otherHost = await authorize('http://127.0.0.1:53682/callback');
+  expect(otherHost.status()).toBe(400);
+  expect(await otherHost.json()).toEqual({ error: 'invalid_client' });
+});
+
+test('Scenario Outline: A loopback look-alike is refused at registration and at authorize', async ({
+  request,
+  baseURL,
+}) => {
+  for (const redirect of ['http://localhost.evil.example:53682/callback', 'https://localhost/callback']) {
+    const registered = await request.post('/oauth/register', { data: { redirect_uris: [redirect] } });
+    expect(registered.status()).toBe(400);
+    expect(await registered.json()).toEqual({ error: 'invalid_redirect_uri' });
+    const response = await request.get(authorizeUrl(baseURL ?? '', { redirect_uri: redirect }), { maxRedirects: 0 });
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid_request' });
   }
 });

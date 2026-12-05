@@ -7,9 +7,10 @@ import { windowLimiter } from '@/server/rateLimit';
 const allowRegister = windowLimiter(20, 60 * 60_000);
 
 // Dynamic client registration (RFC 7591, AIV-P1-225) for hosts that do not use a client ID metadata document. Open, but
-// a registered client may only use the hosts' allowlisted callbacks, so it can never receive a code anywhere else.
+// a registered client may only use the hosts' allowlisted callbacks or this computer's loopback callback (AIV-P1-254), so
+// it can never receive a code anywhere else.
 export const POST = publicEntry(
-  'dynamic client registration (RFC 7591): open, rate-limited per address, and only for the allowlisted host callbacks',
+  'dynamic client registration (RFC 7591): open, rate-limited per address, and only for the allowlisted host callbacks or loopback',
   async (request: Request): Promise<Response> => {
     const server = oauthServer();
     if (!server) return oauthError('not_found', 404);
