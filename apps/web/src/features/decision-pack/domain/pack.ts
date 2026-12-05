@@ -467,6 +467,10 @@ export type ClientChoicesView = {
   onFeedback: (candidateId: string, text: string) => void;
   /** Candidates a send found with no choice. */
   missing: string[];
+  /** Candidates chosen "Question" with no question written yet (AIV-P1-269). */
+  needsText: string[];
+  /** "N of M decided": chosen, and a Question with its text. */
+  decided: number;
   /** When the client sent them; null until then. */
   sentAt: Date | null;
   /** Just sent from this page, for the confirmation. */

@@ -4,6 +4,8 @@ import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates
 import { withWorkspace } from '@credalent/db';
 import { createDb } from '@credalent/db/client';
 import { createEvidence } from '@credalent/evidence/composition';
+import type { ClientView } from '@credalent/decisions';
+import { createDecisions } from '@credalent/decisions/composition';
 import { createCandidateJobResolver, createIntake } from '@credalent/intake/composition';
 import { createApprovedRubricReads, createJobs } from '@credalent/jobs/composition';
 import { createWorkspaces } from '@credalent/workspaces/composition';
@@ -32,6 +34,7 @@ const PEOPLE = [
 ] as const;
 let recruiter: string;
 let huda: string;
+let creatorUserId: string;
 let workspaceId: string;
 let jobId: string;
 
@@ -41,6 +44,7 @@ test.beforeAll(async () => {
   huda = `huda+send-${stamp}@example.com`;
   const made = await approvedWorkspace(recruiter, `Gulf Talent ${stamp}`);
   workspaceId = made.workspaceId;
+  creatorUserId = made.creatorUserId;
   const db = createDb(databaseUrl, { max: 1 });
   try {
     const hudaId = await syntheticUser(db, huda);
@@ -290,6 +294,80 @@ for (const theme of themes) {
     await expectAccessible(page);
   });
 }
+
+/**
+ * Another link to the view the last send stored (AIV-P1-269), made through the decisions contract as the action makes
+ * it: its token, which the email carries sealed and this spec cannot read back.
+ */
+async function linkToLastSend(): Promise<string> {
+  const db = createDb(databaseUrl, { max: 1 });
+  try {
+    const audit = createAudit(db);
+    const workspaces = createWorkspaces(db, audit);
+    const jobs = createJobs(workspaces, audit);
+    const decisions = createDecisions(workspaces, jobs, createAssessment(workspaces, audit, jobs), audit);
+    return await workspaces.withWorkspace({ userId: creatorUserId }, workspaceId, async (ctx) => {
+      const [latest] = await ctx.tx.execute<{ view: ClientView; pack_id: string }>(
+        sql`select view, pack_id from decisions.pack_share order by shared_at desc limit 1`,
+      );
+      if (!latest) throw new Error('Nothing was shared yet.');
+      const recipients = [{ name: 'Falcon Pay', email: 'cpo.falcon@example.com', view: latest.view }];
+      const [link] = (await decisions.sharePack(ctx, { packId: latest.pack_id, recipients })).links;
+      if (!link) throw new Error('No link was made.');
+      return link.token;
+    });
+  } finally {
+    await db.$client.end();
+  }
+}
+
+// AIV-P1-269: what Huda sees through her link, signed out: the branded page drawn from the stored snapshot.
+test('Scenario: The client page shows the note, the cards and what the numbers mean; answers by keyboard', async ({
+  browser,
+}) => {
+  const token = await linkToLastSend();
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const response = await page.goto(`/share/${token}`);
+  // The page's own markup carries no address of anyone.
+  expect((await response?.text()) ?? '').not.toMatch(/@example\.com/);
+  const header = page.getByRole('banner');
+  await expect(header).toContainText('Falcon Pay');
+  await expect(header).toContainText(/Answer by \w{3} \d{1,2} \w{3}/);
+  await expect(page.getByText('QA Automation Engineer', { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/people worth interviewing, from 4 applicants$/);
+  await expect(page.getByText('One click on each tells me who to book.')).toBeVisible();
+  const first = page.getByRole('article').first();
+  await expect(first).toContainText('Recommended');
+  await expect(first.getByRole('img', { name: /^\d+% match$/ })).toBeVisible();
+  await expect(first).toContainText('% verified');
+  await expect(first).toContainText(/\d+ of 1 skills? at your level/);
+  await expect(page.getByText(/What a CV says without proof counts zero\./)).toBeVisible();
+  await expect(page.getByText('People decide, nobody is rejected automatically.', { exact: false })).toBeVisible();
+  // One Tab stop per person; the arrow keys move between Interview, Not now and Question, with a visible focus ring.
+  const group = page.getByRole('radiogroup').first();
+  const interview = group.getByRole('radio', { name: 'Interview' });
+  await expect(async () => {
+    await interview.focus();
+    await page.keyboard.press('Space');
+    await expect(interview).toBeChecked({ timeout: 250 });
+  }).toPass();
+  expect(await css(group.locator('label').first(), 'outline-style')).toBe('solid');
+  await page.keyboard.press('ArrowRight');
+  await expect(group.getByRole('radio', { name: 'Not now' })).toBeChecked();
+  await expect(page.getByText(/^1 of \d+ decided$/)).toBeVisible();
+  for (const theme of themes) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset['theme'] = value;
+    }, theme);
+    await expectAccessible(page);
+  }
+  // 200% zoom of 1280 by 800: nothing scrolls sideways.
+  await page.setViewportSize({ width: 640, height: 400 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expectAccessible(page);
+  await context.close();
+});
 
 test('Scenario Outline: a hiring owner gets the 403 page', async ({ page }) => {
   await signIn(page, { email: huda });

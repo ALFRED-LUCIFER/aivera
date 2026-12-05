@@ -5,7 +5,7 @@ import { ClientPack } from '@/features/decision-pack/components/ClientPack.tsx';
 import type { ClientView, ShareDates } from '@/features/decision-pack/domain/pack.ts';
 import { useClientChoicesController } from '@/features/decision-pack/hooks/useClientChoicesController.ts';
 
-/** The client's shortlist with their choices (AIV-P2-014), kept in the controller until sent. */
+/** The client's shortlist with their answers (AIV-P2-014, AIV-P1-269), kept in the controller until sent. */
 export function ClientShare({
   token,
   view,

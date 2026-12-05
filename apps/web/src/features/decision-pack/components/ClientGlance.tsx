@@ -9,7 +9,7 @@ import type { ShortlistMember } from '../domain/send.ts';
 // AIV-P1-268: board S.6's "What Huda sees" (docs/01-design/artboards/SimplePack.dc.html), drawn from the draft in the
 // browser: nothing is stored or sent to draw it. Deviations: the band is the workspace's accent with its tile (ADR-016,
 // as the shared pack's header), and the two choice marks beside each person are left out, as here they would look
-// clickable and record nothing. With `note`, it is the preview dialog's body ("Preview as Huda").
+// clickable and record nothing.
 
 export function ClientGlance({
   workspace,
@@ -17,7 +17,6 @@ export function ClientGlance({
   job,
   answerBy,
   members,
-  note,
   branding,
 }: {
   workspace: string;
@@ -25,7 +24,6 @@ export function ClientGlance({
   job: string;
   answerBy: string;
   members: ShortlistMember[];
-  note?: string;
   branding: BrandingView;
 }) {
   const t = useTranslations('decisionPack.send');
@@ -52,7 +50,6 @@ export function ClientGlance({
       <div className="flex flex-col gap-1 px-4.5 py-4">
         <p className="font-display text-section font-semibold text-text">{t('yourShortlist', { job })}</p>
         <p className="text-meta text-text-2">{t('tapEach', { date: new Date(`${answerBy}T12:00:00Z`) })}</p>
-        {note?.trim() && <p className="mt-2 text-body whitespace-pre-line text-text">{note.trim()}</p>}
         <ul className="mt-2 flex flex-col">
           {members.map((m) => (
             <li key={m.candidateId} className="flex items-center gap-2.5 border-t border-border py-2.5">
