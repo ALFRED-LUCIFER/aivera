@@ -145,7 +145,7 @@ describe('Feature: Request missing evidence from the assistant, sent only after 
     expect(confirmationOf(result)).toBeDefined();
     expect(evidence.sendRequests).not.toHaveBeenCalled();
     expect(fake.queueEmail).not.toHaveBeenCalled();
-    // SAFETY: mutation check: requestEvidenceOutput named `email` and the result carried it -> this test failed
+    // SAFETY: mutation check: the shown `candidate` given as her email address -> this test failed
     expect(JSON.stringify(result)).not.toMatch(/@example\.com|synthetic-portal-token|\/r\//);
   });
 
@@ -163,11 +163,11 @@ describe('Feature: Request missing evidence from the assistant, sent only after 
         connector: { client: 'Claude', tool: 'request_evidence' },
       }),
     ]);
-    // SAFETY: mutation check: the portal link added to the sent result -> this test failed
+    // SAFETY: mutation check: the sent result text carried the portal token -> this test failed
     expect(JSON.stringify(done)).not.toMatch(/synthetic-portal-token|@example\.com/);
   });
 
-  // SAFETY: mutation check: mcpWriteTool did not mark the confirmation used -> this test failed (sent twice)
+  // SAFETY: mutation check: mcpWriteTool skipped useConfirmation -> this test failed (sent twice)
   it('Scenario: Confirming twice sends once', async () => {
     const preview = await call(input);
     await call({ ...input, confirmationId: confirmationOf(preview) });

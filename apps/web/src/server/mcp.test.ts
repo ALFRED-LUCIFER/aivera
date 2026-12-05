@@ -273,7 +273,7 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
   });
 
   // AIV-P1-236, AIV-P1-237, AIV-P1-247 "No tool rejects anyone or moves many at once" (AGENTS.md 1.5).
-  // SAFETY: mutation check: registered a `reject_candidate` write tool in the route -> this test failed
+  // SAFETY: mutation check: list_interviews_to_schedule marked readOnlyHint false (one more write tool) -> this test failed
   // SAFETY: mutation check: choose_for_interview took `candidateIds: z.array(z.uuid())` -> this test failed
   it('lists no tool that rejects, decides, scores or moves more than one candidate', async () => {
     const response = await POST(rpc('tools/list', {}, { authorization: 'Bearer t-ayesha' }));

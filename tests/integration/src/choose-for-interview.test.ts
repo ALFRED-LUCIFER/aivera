@@ -465,9 +465,9 @@ describe('From the assistant (AIV-P1-247, AIV-P1-236)', () => {
   const CONNECTOR = { client: 'Claude', tool: 'choose_for_interview' };
 
   beforeAll(async () => {
-    for (const name of ['Noor Haddad', 'Leila Farah', 'Yusuf Rahman']) await applicant(name);
+    for (const name of ['Rana Malik', 'Karim Nasser', 'Anjali Iyer', 'Rana Khoury']) await applicant(name);
     // Lina's interview at 10:30 Gulf time on Tue 8 Dec: the clash the next checks meet.
-    const { chosen } = await choose(ZAID, w1, seniorAi, ['Noor Haddad']);
+    const { chosen } = await choose(ZAID, w1, seniorAi, ['Rana Malik']);
     await as(ZAID, w1, (ctx) =>
       interviews.scheduleInterview(ctx, {
         interviewId: chosen[0]?.interviewId ?? '',
@@ -477,13 +477,20 @@ describe('From the assistant (AIV-P1-247, AIV-P1-236)', () => {
     );
   });
 
-  // SAFETY: mutation check: checkSchedule ended in store.schedule like scheduleInterview -> this test failed (rows moved)
+  // SAFETY: mutation check: checkSchedule's interview path called scheduleInterview -> this test failed (status moved)
   it("the read-only clash check reports Lina's other interview and writes nothing", async () => {
+    // Rana Khoury's Round 1, chosen and still "Not scheduled yet": what schedule_interview previews.
+    const { chosen } = await choose(ZAID, w1, seniorAi, ['Rana Khoury']);
+    const interviewId = chosen[0]?.interviewId ?? '';
     const [rowsBefore, outboxBefore] = [await interviewRows(), await outboxRows()];
     const slot = { scheduledAt: SLOT, interviewerUserId: LINA };
     expect(await as(ZAID, w1, (ctx) => interviews.checkSchedule(ctx, { jobId: seniorAi }, slot))).toEqual({
       clashAt: new Date('2026-12-08T06:30:00.000Z'),
     });
+    expect(await as(ZAID, w1, (ctx) => interviews.checkSchedule(ctx, { interviewId }, slot))).toEqual({
+      clashAt: new Date('2026-12-08T06:30:00.000Z'),
+    });
+    expect(await interviewsOf('Rana Khoury')).toEqual([expect.objectContaining({ status: 'to_schedule' })]);
     const later = { scheduledAt: new Date('2026-12-08T10:00:00.000Z'), interviewerUserId: LINA };
     expect(await as(ZAID, w1, (ctx) => interviews.checkSchedule(ctx, { jobId: seniorAi }, later))).toEqual({
       clashAt: null,
@@ -506,7 +513,7 @@ describe('From the assistant (AIV-P1-247, AIV-P1-236)', () => {
     const { chosen } = await as(ZAID, w1, (ctx) =>
       intake.chooseForInterview(
         ctx,
-        { jobId: seniorAi, applicationIds: [idOf('Leila Farah')], reason: REASON },
+        { jobId: seniorAi, applicationIds: [idOf('Karim Nasser')], reason: REASON },
         {
           connector: CONNECTOR,
           alongside: async ([made]) => {
@@ -520,11 +527,11 @@ describe('From the assistant (AIV-P1-247, AIV-P1-236)', () => {
         },
       ),
     );
-    expect(await stageOf('Leila Farah')).toBe('interview');
-    expect(await interviewsOf('Leila Farah')).toEqual([
+    expect(await stageOf('Karim Nasser')).toBe('interview');
+    expect(await interviewsOf('Karim Nasser')).toEqual([
       expect.objectContaining({ id: chosen[0]?.interviewId, status: 'scheduled', interviewer: LINA }),
     ]);
-    const [entry] = await auditsOf('Leila Farah');
+    const [entry] = await auditsOf('Karim Nasser');
     expect(entry).toMatchObject({
       actor: ZAID,
       note: REASON,
@@ -544,7 +551,7 @@ describe('From the assistant (AIV-P1-247, AIV-P1-236)', () => {
       as(ZAID, w1, (ctx) =>
         intake.chooseForInterview(
           ctx,
-          { jobId: seniorAi, applicationIds: [idOf('Yusuf Rahman')], reason: REASON },
+          { jobId: seniorAi, applicationIds: [idOf('Anjali Iyer')], reason: REASON },
           {
             connector: CONNECTOR,
             alongside: async ([made]) => {
@@ -559,9 +566,9 @@ describe('From the assistant (AIV-P1-247, AIV-P1-236)', () => {
         ),
       ),
     ).rejects.toThrow('clash');
-    expect(await stageOf('Yusuf Rahman')).not.toBe('interview');
-    expect(await interviewsOf('Yusuf Rahman')).toEqual([]);
-    expect(await auditsOf('Yusuf Rahman')).toEqual([]);
+    expect(await stageOf('Anjali Iyer')).not.toBe('interview');
+    expect(await interviewsOf('Anjali Iyer')).toEqual([]);
+    expect(await auditsOf('Anjali Iyer')).toEqual([]);
     expect(await outboxRows()).toBe(outboxBefore);
   });
 });
