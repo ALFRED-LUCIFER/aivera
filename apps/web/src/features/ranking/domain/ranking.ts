@@ -160,7 +160,7 @@ export type RankingData = {
   bulkActions: BulkActionId[];
   /** The job's undecided packs, for members who may add to one (AIV-P2-010). */
   packs?: PackChoice[];
-  /** The job's title, which an evidence request's message names (AIV-P1-038). */
+  /** The job's title, which an evidence request's message (AIV-P1-038) and a new pack's default name (AIV-P1-290) use. */
   jobTitle?: string;
 };
 

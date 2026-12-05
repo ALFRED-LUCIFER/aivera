@@ -35,10 +35,17 @@ export async function loadJobHeader(id: string) {
         ? (await getWorkspaces().listMembers(ctx)).filter((m) => m.status === 'active' && m.role === 'hiring_owner')
         : null;
     // "Shortlist ready" while the job has an undecided pack (AIV-P2-011); interviewers may not read packs (`pack.view`).
-    const shortlistReady =
-      header && ctx.role !== 'interviewer'
-        ? (await getDecisions().listPacks(ctx, id)).some((p) => p.status === 'ready')
-        : false;
+    const packs = header && ctx.role !== 'interviewer' ? await getDecisions().listPacks(ctx, id) : [];
+    const shortlistReady = packs.some((p) => p.status === 'ready');
+    const jobScoped = ctx.role !== 'admin' && ctx.role !== 'recruiter';
+    // A hire is recorded on a decided pack: the close confirm's default reason says so (AIV-P1-290). Only admins and
+    // recruiters close a job, and a closed job offers reopen, so only an open job's admins and recruiters read it.
+    // shortcut: reads each decided pack in full to learn whether a hire is recorded; add a hire flag to listPacks'
+    // summary when the decisions contract next changes.
+    const decided = jobScoped || header?.job.stage === 'closed' ? [] : packs.filter((p) => p.status === 'decided');
+    const hired = (await Promise.all(decided.map((p) => getDecisions().getPack(ctx, p.id)))).some(
+      (pack) => (pack?.hires.length ?? 0) > 0,
+    );
     return {
       header,
       // "Client: Falcon Pay" on an agency's job (AIV-P1-165), for the members who may list clients.
@@ -46,13 +53,14 @@ export async function loadJobHeader(id: string) {
       assessed,
       imported,
       shortlistReady,
+      hired,
       submitted,
       members,
-      jobScoped: ctx.role !== 'admin' && ctx.role !== 'recruiter',
+      jobScoped,
     };
   });
   if (!result) return null;
-  const { header, client, assessed, imported, shortlistReady, submitted, members, jobScoped } = result.value;
+  const { header, client, assessed, imported, shortlistReady, hired, submitted, members, jobScoped } = result.value;
   if (!header) return { missing: jobScoped ? ('forbidden' as const) : ('notFound' as const) };
   const owner = header.job.hiringOwnerUserId && (await getIdentity().getUser(header.job.hiringOwnerUserId));
   // shortcut: one identity read per hiring-owner member, as the members screen does; batch it with identity.
@@ -71,6 +79,7 @@ export async function loadJobHeader(id: string) {
     assessed,
     imported,
     shortlistReady,
+    hired,
     submitted,
     ownerChange,
     hiringOwner: owner ? (owner.displayName ?? owner.email) : null,

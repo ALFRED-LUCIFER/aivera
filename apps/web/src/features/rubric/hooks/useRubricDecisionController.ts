@@ -8,14 +8,22 @@ import { sendRubricForApproval } from '../services/sendRubricForApproval.ts';
 /**
  * The approval panel (AIV-P1-014, ADR-014): approve the version, return a sent one with a note, or send a draft to the
  * hiring owner. "Approve rubric" opens a preview with a reason field (AIV-P1-165); nothing changes on the server until
- * its Confirm, "Return version N" or "Send to the hiring owner" is chosen.
+ * its Confirm, "Return version N" or "Send to the hiring owner" is chosen. Until the approver edits it, the reason is
+ * the current `defaultReason` (AIV-P1-290), so a newer version's default replaces an older one; editable text the
+ * approver confirms, never an approval on its own.
  */
-export function useRubricDecisionController(jobId: string, review: ReviewView | null): RubricDecisionView {
+export function useRubricDecisionController(
+  jobId: string,
+  review: ReviewView | null,
+  defaultReason = '',
+): RubricDecisionView {
   const router = useRouter();
   const [returning, setReturning] = useState(false);
   const [note, setNote] = useState('');
   const [approving, setApproving] = useState(false);
-  const [reason, setReason] = useState('');
+  // Null until the approver edits it: the field then reads the current default (AIV-P1-290).
+  const [typed, setTyped] = useState<string | null>(null);
+  const reason = typed ?? defaultReason;
   const [status, setStatus] = useState<RubricDecisionView['status']>('idle');
   const [decided, setDecided] = useState<RubricDecisionView['decided']>(null);
   const [pending, startTransition] = useTransition();
@@ -43,6 +51,8 @@ export function useRubricDecisionController(jobId: string, review: ReviewView | 
     if ('error' in result) return setStatus(result.error);
     setDecided({ version: review.version, inForce: review.approvedVersion !== null });
     setStatus('note' in decision ? 'returned' : 'approved');
+    // The next version's approval starts from its own default.
+    if ('reason' in decision) setTyped(null);
     setReturning(false);
     router.refresh();
   };
@@ -56,10 +66,12 @@ export function useRubricDecisionController(jobId: string, review: ReviewView | 
     approving,
     onApprovingChange: (open: boolean) => {
       setApproving(open);
-      if (open) setStatus('idle');
+      if (!open) return;
+      setStatus('idle');
+      if (!typed?.trim()) setTyped(null);
     },
     reason,
-    onReason: setReason,
+    onReason: setTyped,
     onApprove: () => decide({ reason }),
     onStartReturn: () => {
       setStatus('idle');

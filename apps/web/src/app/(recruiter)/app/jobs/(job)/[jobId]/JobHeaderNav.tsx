@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from '@credalent/i18n/react';
 import { AddApplicantsDialog, useAddApplicantsController } from '@/features/add-applicants';
 import { ChangeHiringOwner } from '@/features/job-header/components/ChangeHiringOwner.tsx';
 import { CloseJob } from '@/features/job-header/components/CloseJob.tsx';
@@ -11,11 +12,23 @@ import { useCloseJobController } from '@/features/job-header/hooks/useCloseJobCo
 import { useEditDetailsController } from '@/features/job-header/hooks/useEditDetailsController.ts';
 import { useCurrentJobPage } from '@/features/job-header/hooks/useCurrentJobPage.ts';
 
-export function JobHeaderNav({ view, canImport }: { view: JobHeaderView; canImport: boolean }) {
+/** `hired`: a hire is recorded on the job, which the close confirm's default reason says (AIV-P1-290). */
+export function JobHeaderNav({ view, canImport, hired }: { view: JobHeaderView; canImport: boolean; hired: boolean }) {
+  const t = useTranslations('jobHeader');
+  const job = view.title;
   const ownerChange = view.ownerChange ?? { currentUserId: null, options: [] };
-  const owner = useChangeOwnerController(view.jobId, ownerChange);
+  // Each confirm's reason starts from an editable default naming the action (AIV-P1-290); the person still confirms.
+  const owner = useChangeOwnerController(
+    view.jobId,
+    ownerChange,
+    t(view.hiringOwner === null ? 'owner.defaultReasonAssign' : 'owner.defaultReason', { job }),
+  );
   const addCvs = useAddApplicantsController(view.jobId);
-  const close = useCloseJobController(view.jobId, view.closed);
+  const close = useCloseJobController(
+    view.jobId,
+    view.closed,
+    t(view.closed ? 'reopen.defaultReason' : hired ? 'close.defaultReasonHired' : 'close.defaultReason', { job }),
+  );
   const details = useEditDetailsController(view.jobId, {
     title: view.title,
     description: view.description,

@@ -90,7 +90,12 @@ export function ProfileLive({
   const { jobId } = profile;
   const rows = next.row ? [next.row] : [];
   const choose = useChooseController({ jobId, rows }, t('choose.defaultReason'), nothing);
-  const pack = usePackController({ jobId, rows, packs: next.packs }, t('pack.defaultReason'), nothing);
+  const pack = usePackController(
+    { jobId, rows, packs: next.packs },
+    t('pack.defaultReason'),
+    t('pack.defaultName', { job: profile.jobTitle }),
+    nothing,
+  );
   const start = useStartController();
   const feedback = useFeedbackController();
   const rename = useNameController({ candidateId, jobId }, profile.name ?? '');

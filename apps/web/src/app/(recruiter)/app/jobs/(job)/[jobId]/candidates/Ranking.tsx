@@ -32,7 +32,12 @@ export function Ranking({
   const invite = parseSelected(useSearchParams().get('invite'), data.rows);
   const choose = useChooseController(data, t('choose.defaultReason'), clearSelection, undefined, invite);
   useEffect(dropInviteFromUrl, []);
-  const pack = usePackController(data, t('pack.defaultReason'), clearSelection);
+  const pack = usePackController(
+    data,
+    t('pack.defaultReason'),
+    data.jobTitle ? t('pack.defaultName', { job: data.jobTitle }) : '',
+    clearSelection,
+  );
   const retry = useCvRetryController(scoredAtOf(data.rows));
   const duplicates = useDuplicatesController();
   const request = useEvidenceRequestController({

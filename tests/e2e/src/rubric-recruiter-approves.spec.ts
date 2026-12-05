@@ -87,7 +87,9 @@ for (const theme of themes) {
     await expect(card.getByRole('listitem').first()).toHaveText(/\d+% · Level \d of 5 · (Mandatory|Desirable)$/);
     await expect(card).toContainText('Nothing changes until you confirm.');
     await expect(card.getByRole('button', { name: 'Cancel' })).toBeFocused();
-    await expect(card.getByRole('button', { name: 'Confirm approval' })).toBeDisabled();
+    // AIV-P1-290: the reason starts from an editable default naming the action.
+    const reason = card.getByRole('textbox', { name: 'Reason, recorded in the audit log' });
+    await expect(reason).toHaveValue(`Approved scoring guide version 1 for ${title}`);
     await expectAccessible(page);
     // Cancel: the scoring guide stays a draft (what cancelling writes, nothing, is the controller's unit test).
     await page.keyboard.press('Enter');
@@ -97,11 +99,11 @@ for (const theme of themes) {
     await expect(page.getByRole('heading', { name: 'Version 1 is ready for you to approve' })).toBeVisible();
     await expect(page.getByRole('link', { name: /^Scoring guide/ })).toHaveAccessibleName('Scoring guide Not started');
 
-    // Confirm with a reason.
+    // Confirm with the default reason (AIV-P1-290), from the keyboard.
     await approve.focus();
     await page.keyboard.press('Enter');
-    await card.getByRole('textbox', { name: 'Reason, recorded in the audit log' }).focus();
-    await page.keyboard.type('Matches the job description');
+    await reason.focus();
+    await expect(reason).toHaveValue(`Approved scoring guide version 1 for ${title}`);
     await card.getByRole('button', { name: 'Confirm approval' }).focus();
     await page.keyboard.press('Enter');
     await expect(

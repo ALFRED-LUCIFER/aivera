@@ -358,6 +358,9 @@ test('Scenario: Preview, then add, by keyboard; then add to the existing pack', 
   await expect(preview(page).getByRole('radio', { name: 'New pack' })).toBeChecked();
   await page.keyboard.press('Tab');
   await expect(preview(page).getByRole('textbox', { name: 'Pack name' })).toBeFocused();
+  // AIV-P1-290: a new pack is named "{job title} shortlist" until edited.
+  await expect(preview(page).getByRole('textbox', { name: 'Pack name' })).toHaveValue('Senior AI Engineer shortlist');
+  await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('Round 2 shortlist');
   await page.keyboard.press('Tab');
   const reason = preview(page).getByRole('textbox', { name: 'Reason, recorded in the audit log' });

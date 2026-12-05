@@ -98,6 +98,8 @@ for (const theme of themes) {
     // AIV-P1-165: the preview card opens with focus on Cancel; the reason, then Confirm, all from the keyboard.
     await expect(owner.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await owner.getByRole('textbox', { name: 'Reason, recorded in the audit log' }).focus();
+    // The reason starts from an editable default (AIV-P1-290): replace it.
+    await owner.keyboard.press('ControlOrMeta+A');
     await owner.keyboard.type('Matches the job description');
     await owner.getByRole('button', { name: 'Confirm approval' }).focus();
     await owner.keyboard.press('Enter');

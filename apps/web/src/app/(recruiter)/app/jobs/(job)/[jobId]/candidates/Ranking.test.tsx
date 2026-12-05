@@ -1035,6 +1035,7 @@ const packable = (
         rows={rows.map((row) => ({ ...row, id: uid(row.id) }))}
         bulkActions={bulkActions}
         packs={packs}
+        jobTitle="Senior AI Engineer"
       />
     </IntlProvider>,
   );
@@ -1063,12 +1064,16 @@ describe('Scenario: Preview, then add (AIV-P2-010)', () => {
       ).toBeTruthy();
     expect(preview().textContent).toContain('Nothing changes until you confirm.');
     expect(within(preview()).getByRole<HTMLInputElement>('radio', { name: 'New pack' }).checked).toBe(true);
+    // AIV-P1-290: a new pack's name starts as "{job title} shortlist", editable; cleared, Confirm waits for one.
+    const name = within(preview()).getByRole<HTMLInputElement>('textbox', { name: 'Pack name' });
+    expect(name.value).toBe('Senior AI Engineer shortlist');
+    await userEvent.clear(name);
     const confirm = within(preview()).getByRole<HTMLButtonElement>('button', { name: 'Add 3 to the pack' });
     expect(confirm.disabled).toBe(true);
     await userEvent.click(confirm);
     expect(fake.pack).not.toHaveBeenCalled();
 
-    await userEvent.type(within(preview()).getByRole('textbox', { name: 'Pack name' }), 'Round 2 shortlist');
+    await userEvent.type(name, 'Round 2 shortlist');
     // AIV-P1-165: the reason is audited with each addition, so a blank one blocks Confirm.
     const reason = within(preview()).getByRole('textbox', { name: 'Reason, recorded in the audit log' });
     expect((reason as HTMLTextAreaElement).value).toBe('Shortlist for the hiring decision');
@@ -1125,7 +1130,6 @@ describe('Scenario: Cannot add from another job (AIV-P2-010)', () => {
     fake.pack.mockResolvedValue({ ok: false, error: 'notOnJob' });
     packable();
     await openPack('Sara Al Qahtani');
-    await userEvent.type(within(preview()).getByRole('textbox', { name: 'Pack name' }), 'Shortlist');
     await userEvent.click(within(preview()).getByRole('button', { name: 'Add 1 to the pack' }));
     expect(within(preview()).getByRole('alert').textContent).toContain(
       'This candidate has not applied to this job. Nothing was changed.',

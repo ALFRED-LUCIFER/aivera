@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from '@credalent/i18n/react';
 import type { approvesAs } from '@credalent/jobs';
 import { Rubric } from '@/features/rubric/components/Rubric.tsx';
 import { RubricDecision } from '@/features/rubric/components/RubricDecision.tsx';
@@ -11,6 +12,8 @@ import { useRubricPublishController } from '@/features/rubric/hooks/useRubricPub
 
 type Props = {
   jobId: string;
+  /** Names the job in the approval's default reason (AIV-P1-290). */
+  jobTitle: string;
   rubric: RubricView;
   hiringOwner: string | null;
   canEdit: boolean;
@@ -27,12 +30,27 @@ type Props = {
  * sent to them. Admins and recruiters also publish the job on the candidate site (AIV-P1-015). Where sending is off,
  * nothing here sends or publishes: the recruiter approves alone (AIV-P1-165).
  */
-export function RubricEditable({ jobId, rubric, hiringOwner, canEdit, approver, link, publication, outbound }: Props) {
+export function RubricEditable({
+  jobId,
+  jobTitle,
+  rubric,
+  hiringOwner,
+  canEdit,
+  approver,
+  link,
+  publication,
+  outbound,
+}: Props) {
   const editor = useRubricEditController(jobId, rubric.edit);
   const panel = decisionPanel(rubric, approver, canEdit, hiringOwner !== null);
   const { review, canReturn, withOwner } = panel;
   const canSend = panel.canSend && outbound;
-  const decision = useRubricDecisionController(jobId, review);
+  const t = useTranslations('rubric.decide');
+  const decision = useRubricDecisionController(
+    jobId,
+    review,
+    review && jobTitle ? t('defaultReason', { version: review.version, job: jobTitle }) : '',
+  );
   const publish = useRubricPublishController(jobId, publication.descriptor);
   const view = approverView(rubric, link);
   return (
