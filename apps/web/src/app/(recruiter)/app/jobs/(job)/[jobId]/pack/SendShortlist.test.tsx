@@ -45,6 +45,8 @@ const page = (over: Partial<SendPage> = {}): SendPage => ({
   jobId: id(9),
   job: 'QA Automation Engineer',
   client: 'Falcon Pay',
+  location: 'Dubai',
+  applicants: 21,
   rows: ROWS,
   recipient: { name: 'Huda Client', email: 'huda@example.com' },
   answerBy: ['2026-12-08', '2026-12-09', '2026-12-11'],

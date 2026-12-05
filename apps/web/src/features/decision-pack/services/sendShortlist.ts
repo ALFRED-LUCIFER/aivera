@@ -42,7 +42,7 @@ export async function sendShortlist(input: unknown): Promise<SendResult> {
       const header = await getJobs().getJobHeader(ctx, jobId);
       if (!header) return 'notFound';
       // The ranking now, so the order and the figures are the server's, never the browser's.
-      const ranked = await shortlistIn(ctx, jobId);
+      const { rows: ranked, applicants } = await shortlistIn(ctx, jobId);
       const members = ranked.filter((r) => candidateIds.includes(r.candidateId));
       if (members.length !== new Set(candidateIds).size) return { status: 'error', error: 'invalid' };
       const t = await getTranslations(defaultLocale, defaultTimeZone);
@@ -64,7 +64,7 @@ export async function sendShortlist(input: unknown): Promise<SendResult> {
           answerBy,
           // The display name only: an address would make the view unshareable (`raw_data_in_view`).
           recruiter: me?.displayName ?? '',
-          applicants: ranked.length,
+          applicants,
           location: header.job.location,
         },
         members,

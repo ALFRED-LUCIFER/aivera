@@ -155,6 +155,9 @@ export type SendPage = {
   job: string;
   /** "Send the shortlist to Falcon Pay": the agency client, or null in-house. */
   client: string | null;
+  /** The job's location and how many people applied, as the client's page names them. */
+  location: string | null;
+  applicants: number;
   rows: ShortlistRow[];
   /** The job's hiring owner, offered as the recipient; null when the job has none. */
   recipient: { name: string; email: string } | null;

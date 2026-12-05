@@ -22,18 +22,23 @@ import {
 } from '../domain/send.ts';
 
 /**
- * The job's ranked candidates as Simple mode shows them (AIV-P1-263's rules), in rank order: intake's applicants joined
- * to assessment's ranking, both of which check the job for the member. Names from another rubric version never show.
+ * The job's ranked candidates as Simple mode shows them (AIV-P1-263's rules), in rank order, and how many people applied:
+ * intake's applicants joined to assessment's ranking, both of which check the job for the member. Names from another
+ * rubric version never show.
  */
-export async function shortlistIn(ctx: WorkspaceContext, jobId: string): Promise<ShortlistRow[]> {
+export async function shortlistIn(
+  ctx: WorkspaceContext,
+  jobId: string,
+): Promise<{ rows: ShortlistRow[]; applicants: number }> {
   const applicants = await getIntake().listApplicationsForJob(ctx, jobId);
   const ranking = await getAssessment().listRanking(ctx, jobId);
-  if (ranking.status !== 'ranked') return [];
+  const people = new Set(applicants.map((a) => a.personId)).size;
+  if (ranking.status !== 'ranked') return { rows: [], applicants: people };
   const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, jobId);
   const names = new Map(
     rubric?.id === ranking.rubricVersionId ? rubric.competencies.map((c) => [c.id, c.name] as const) : [],
   );
-  return shortlistRows(toCandidateRows(applicants, ranking.rows, (id) => names.get(id)));
+  return { rows: shortlistRows(toCandidateRows(applicants, ranking.rows, (id) => names.get(id))), applicants: people };
 }
 
 /**
@@ -92,11 +97,14 @@ export async function loadSendShortlist(jobId: string): Promise<SendPage | 'notF
       const me = await getIdentity().getUser(ctx.userId, ctx);
       // Newest first; a decided pack is still an earlier shortlist, opened on its own page.
       const packs = await getDecisions().listPacks(ctx, jobId);
+      const { rows, applicants } = await shortlistIn(ctx, jobId);
       return {
         jobId,
         job: header.job.title,
         client: await clientName(ctx, header.job.clientId),
-        rows: await shortlistIn(ctx, jobId),
+        location: header.job.location,
+        applicants,
+        rows,
         recipient: owner ? { name: owner.displayName ?? owner.email, email: owner.email } : null,
         answerBy: answerByChoices(new Date(), defaultTimeZone),
         outbound: outboundOn(),
