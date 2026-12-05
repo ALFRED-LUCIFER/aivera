@@ -182,16 +182,25 @@ const computed = (name: string, job: string) => {
 };
 
 describe('the seeded evidence scores what the formula says (AIV-P1-109)', () => {
-  it('Rana Malik, the Calibrate artboard\'s "#19", has backed score 29', () => {
-    expect(scoreOf('Rana Malik')[0]).toBe(29);
+  it('Rana Malik, the Calibrate artboard\'s "#19", has backed score 35 (the artboard\'s 29 before the cap at the need)', () => {
+    expect(scoreOf('Rana Malik')[0]).toBe(35);
   });
 
-  it("Sara and Arjun score the owner's computed numbers (63 up to 83, 56 up to 65); Huda 61 up to 82, Rana 29 up to 44", () => {
-    expect(scoreOf('Sara Al Qahtani')).toEqual([63, 83]);
-    expect(scoreOf('Arjun Menon')).toEqual([56, 65]);
-    expect(scoreOf('Huda Al Mansoori')).toEqual([61, 82]);
-    expect(scoreOf('Rana Malik')).toEqual([29, 44]);
+  // Capped at the level the job needs (owner decision of 5 Dec 2026): before it, 63 up to 83, 56 up to 65, 61 up to 82
+  // and 29 up to 44.
+  it('Sara scores 75 up to 100, Arjun 70 up to 85, Huda 70 up to 100, Rana 35 up to 54', () => {
+    expect(scoreOf('Sara Al Qahtani')).toEqual([75, 100]);
+    expect(scoreOf('Arjun Menon')).toEqual([70, 85]);
+    expect(scoreOf('Huda Al Mansoori')).toEqual([70, 100]);
+    expect(scoreOf('Rana Malik')).toEqual([35, 54]);
   });
+});
+
+// AIV-P1-273: Strong is "checked by a second source". The seed writes items directly, past the mapping guards.
+it('no seeded item is Strong unless it is independently corroborated', () => {
+  const strong = EVIDENCE.flatMap((e) => e.items).filter((i) => i.strength === 'strong');
+  expect(strong.length).toBeGreaterThan(0);
+  expect(strong.filter((i) => i.provenance !== 'corroborated')).toEqual([]);
 });
 
 describe("personas.md lists the demo seed's computed scores (AIV-P1-222)", () => {

@@ -344,7 +344,7 @@ test('Scenario: Invite to interview from the profile, then schedule and start th
   await expect(page.getByRole('heading', { level: 1, name: 'Round 1 scorecard: Daniel Novak' })).toBeVisible();
   await expect(page).toHaveURL(/\/app\/interviews\/[0-9a-f-]{36}$/);
 
-  // Scenario: Rate only what was tested. "Not shown" needs no note; "Cost and reliability" is left unrated.
+  // Scenario: Rate only what was tested. "Not shown" needs its note (AIV-P1-274); "Cost and reliability" is left unrated.
   const retrieval = page.getByRole('radiogroup', { name: /^Your assessment ?: Retrieval and evaluation$/ });
   const notShown = retrieval.getByRole('radio', { name: 'Not shown' });
   // A key press before the page hydrates is lost, so it is repeated until the rating is taken.
@@ -355,6 +355,10 @@ test('Scenario: Invite to interview from the profile, then schedule and start th
   }).toPass();
   // A claim already counts zero, so weakening it leaves the evidence score where it was.
   await expect(page.getByText(/^Evidence score stays \d+ of 100\.$/)).toBeVisible();
+  await page
+    .getByRole('region', { name: /^Retrieval and evaluation/ })
+    .getByLabel('What you saw or heard')
+    .fill('Asked how he measured retrieval quality; he gave no recall figures');
   const submit = page.getByRole('button', { name: 'Submit scorecard' });
   await expect(submit).toBeEnabled();
   await submit.click();

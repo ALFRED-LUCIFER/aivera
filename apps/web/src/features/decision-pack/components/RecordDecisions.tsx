@@ -22,8 +22,12 @@ import { DECISIONS, NOTE_MAX, type DecisionValue, type PackPage, type RecordView
 //   yourself"), and the confirmation offers "Schedule Round 2 interviews", not the artboard's "3 decision emails are
 //   ready. Review and send them": decision email drafts are AIV-P2-073 (#515), which changes this copy with them;
 // - "Record decisions" opens the shared preview-confirm banner ("Nothing changes until you confirm.") with each
-//   decision, the stage it leads to and a required reason, written to each decision's audit entry (AGENTS.md 1.5: who,
-//   when and why); the artboard records at once and asks for no reason;
+//   decision and the stage it leads to; the artboard records at once and asks for no reason;
+// - each member has their own required reason field in that preview, "Reason for <name>", written to that candidate's
+//   own audit entry, with an optional "Starting reason for everyone" above the list that "Copy to each reason" copies
+//   into the reasons still empty (AIV-P1-272, owner decision of 5 Dec 2026): the audit must say why each person was
+//   advanced, held or not advanced (AGENTS.md 1.5: who, when and why), which one shared reason cannot. The artboard
+//   draws no reason field at all;
 // - "Back to ranking" stays at the foot of the pack, where AIV-P2-010 put it, not beside "Record decisions";
 // - a hiring owner or an interviewer sees the choices read-only with "Only the job's recruiters and admins can record
 //   decisions" (AIV-P1-217: the recruiter records, the hiring owner reviews); a decided pack shows them read-only with
@@ -81,8 +85,7 @@ export function RecordSection({
 }) {
   const t = useTranslations('decisionPack.record');
   const tStage = useTranslations('ranking.stages');
-  const reasonId = useId();
-  const reasonErrorId = useId();
+  const fieldId = useId();
   const schedule = (
     // jobPageHref builds the path from the job id, which typed routes cannot check.
     <Link href={jobPageHref(pack.jobId, 'interviews') as Route} className="underline underline-offset-2">
@@ -131,12 +134,29 @@ export function RecordSection({
                   onConfirm={record.onConfirm}
                   onCancel={record.onCancel}
                 >
+                  <div className="mb-3 flex flex-col gap-1.5">
+                    <Label htmlFor={`${fieldId}-starting`}>{t('preview.starting')}</Label>
+                    <Textarea
+                      ref={focusOnMount}
+                      id={`${fieldId}-starting`}
+                      rows={2}
+                      maxLength={NOTE_MAX}
+                      value={record.starting}
+                      onChange={(event) => record.onStartingChange(event.target.value)}
+                    />
+                    <Button variant="secondary" className="self-start" onClick={record.onCopy}>
+                      {t('preview.copy')}
+                    </Button>
+                  </div>
                   <ul className="flex flex-col divide-y divide-border">
                     {pack.members.map((m) => {
                       const decision = record.choices[m.candidateId];
+                      const name = names.get(m.candidateId) ?? '';
+                      const reasonId = `${fieldId}-reason-${m.candidateId}`;
+                      const noReason = record.unreasoned.includes(m.candidateId);
                       return (
                         <li key={m.candidateId} className="flex flex-col gap-1 py-2">
-                          <span className="font-semibold">{names.get(m.candidateId)}</span>
+                          <span className="font-semibold">{name}</span>
                           <span className="text-meta text-text-2">
                             {decision === 'advance'
                               ? t('preview.stage', {
@@ -150,30 +170,30 @@ export function RecordSection({
                                   })
                                 : t('preview.hold')}
                           </span>
+                          <div className="mt-1 flex flex-col gap-1.5">
+                            <Label htmlFor={reasonId}>{t('preview.reason', { name })}</Label>
+                            <Textarea
+                              // A confirm with this reason missing moves the focus here; the ref runs when it becomes this one's.
+                              ref={record.focusReason === m.candidateId ? focusOnMount : undefined}
+                              id={reasonId}
+                              required
+                              rows={2}
+                              maxLength={NOTE_MAX}
+                              aria-invalid={noReason || undefined}
+                              aria-describedby={noReason ? `${reasonId}-error` : undefined}
+                              value={record.reasons[m.candidateId] ?? ''}
+                              onChange={(event) => record.onReasonChange(m.candidateId, event.target.value)}
+                            />
+                            {noReason && (
+                              <span id={`${reasonId}-error`} role="alert" className="text-meta text-err-text">
+                                {t('preview.reasonRequired', { name })}
+                              </span>
+                            )}
+                          </div>
                         </li>
                       );
                     })}
                   </ul>
-                  <div className="mt-3 flex flex-col gap-1.5">
-                    <Label htmlFor={reasonId}>{t('preview.reason')}</Label>
-                    <Textarea
-                      ref={focusOnMount}
-                      id={reasonId}
-                      required
-                      rows={2}
-                      maxLength={NOTE_MAX}
-                      aria-invalid={record.reasonError || undefined}
-                      aria-describedby={record.reasonError ? reasonErrorId : undefined}
-                      value={record.reason}
-                      onChange={(event) => record.onReasonChange(event.target.value)}
-                      onBlur={record.onReasonBlur}
-                    />
-                    {record.reasonError && (
-                      <span id={reasonErrorId} role="alert" className="text-meta text-err-text">
-                        {t('preview.reasonRequired')}
-                      </span>
-                    )}
-                  </div>
                 </PreviewBanner>
               ) : (
                 <Button variant="primary" className="self-start" onClick={record.onRecord}>

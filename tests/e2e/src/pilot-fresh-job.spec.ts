@@ -24,9 +24,12 @@ import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 // pack undecided.
 test.describe.configure({ mode: 'serial' });
 
-/** Each with one CV claim at this level: the "up to" order is Daniel, Priya, Maria. */
+/**
+ * Each with one CV claim at this level, where the job needs level 3: Priya's and Daniel's claims reach the need (up to
+ * 100, AIV-P1-271) and Maria's is one level short (up to 67).
+ */
 const CAST = [
-  ['Maria Santos', 3],
+  ['Maria Santos', 2],
   ['Priya Nair', 4],
   ['Daniel Novak', 5],
 ] as const;
@@ -238,8 +241,8 @@ test('Scenario: When every evidence score is 0, one plain banner says so, and ev
   await expect(rule).toContainText('Observed');
   // The basis sentence is there once: no line under the filters.
   await expect(basis).toHaveCount(1);
-  // Every candidate listed, none disabled: Priya (up to 80) and Daniel (100) share the band 80–100, in the order they
-  // applied, then Maria (60).
+  // Every candidate listed, none disabled: Priya and Daniel (both up to 100) share the band 80–100, in the order they
+  // applied, then Maria (67).
   const rows = table.getByRole('checkbox', { name: /^Select [A-Z]/ });
   for (const [i, name] of ['Priya Nair', 'Daniel Novak', 'Maria Santos'].entries()) {
     await expect(rows.nth(i)).toHaveAccessibleName(`Select ${name}`);
@@ -302,7 +305,11 @@ test('Scenario: A decision can be recorded on the pilot path, by keyboard, and n
   await page.keyboard.press('Enter');
   const preview = page.getByRole('region', { name: 'Preview: record 1 decision' });
   await expect(preview).toContainText('Nothing changes until you confirm.');
-  await expect(preview.getByRole('textbox', { name: /^Reason/ })).toBeFocused();
+  // AIV-P1-272: past the optional starting reason and its copy button to the candidate's own reason.
+  await expect(preview.getByRole('textbox', { name: /^Starting reason/ })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(preview.getByRole('textbox', { name: /^Reason for/ })).toBeFocused();
   await page.keyboard.type(WHY);
   await page.keyboard.press('Tab');
   await expect(preview.getByRole('button', { name: 'Record 1 decision' })).toBeFocused();

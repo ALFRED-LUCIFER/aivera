@@ -391,23 +391,41 @@ describe('Scenario: Rate only what was tested (AIV-P1-165 §12)', () => {
     expect(saved.draft.competencies.map((c) => c.rating)).toEqual(['clearly_shown', null]);
   });
 
-  it('"Not shown" submits with no note', async () => {
+  // AIV-P1-274 reverses §12's "Not shown needs no note": it lowers the evidence, so the note says what was missing.
+  it('Scenario: Not shown without a note blocks the submit, says what to write and moves focus to the note', async () => {
     fake.submit.mockResolvedValue('updated');
     fake.preview.mockResolvedValue(RATED['Not shown']);
     const user = userEvent.setup();
     show();
     await user.click(within(rating('Retrieval and evaluation')).getByRole('radio', { name: 'Not shown' }));
     await within(effectCard()).findByText('Evidence score stays 55 of 100.');
+    // The preview says what would lift the weakened evidence.
+    expect(
+      within(effectCard()).getByText(
+        'Retrieval and evaluation counts as a claim until a later round or new evidence shows it.',
+      ),
+    ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));
+    const note = screen.getAllByLabelText('What you saw or heard')[0] as HTMLTextAreaElement;
+    const error = screen.getByText('Write what you asked and what was missing.');
+    expect(error.getAttribute('role')).toBe('alert');
+    expect(note.getAttribute('aria-describedby')).toContain(error.id);
+    expect(document.activeElement).toBe(note);
+    expect(screen.getByText(INCOMPLETE)).toBeTruthy();
+    expect(fake.submit).not.toHaveBeenCalled();
+
+    await user.type(note, 'Asked how she measured retrieval quality; she gave no recall figures');
     await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));
     await user.click(screen.getByRole('button', { name: 'Submit anyway' }));
     expect(await screen.findByText(UPDATED)).toBeTruthy();
-    expect(screen.queryByText(NO_NOTE)).toBeNull();
+    expect(screen.queryByText('Write what you asked and what was missing.')).toBeNull();
   });
 });
 
 // AIV-P2-006: submitting, with the server action faked; the transaction itself is tests/integration.
 const NO_NOTE =
-  'Write what you saw or heard before submitting: it is kept with your rating, and logged with any change it makes. Not shown needs no note.';
+  'Write what you saw or heard before submitting: it is kept with your rating, and logged with any change it makes. For Not shown, write what you asked and what was missing.';
+const INCOMPLETE = 'Not submitted. Rate at least one competency and write a note for each rating, then submit again.';
 const UPDATED = "Scorecard submitted and logged. Daniel Novak's assessment has been updated.";
 
 describe('Scenario: Recommendation is not a decision', () => {

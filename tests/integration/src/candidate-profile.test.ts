@@ -23,7 +23,7 @@ import { receiveConfirmed } from './confirmedBatch.ts';
 
 // AIV-P1-043: the module contracts the candidate profile reads, against real PostgreSQL as the non-owner aivera_app
 // role, from seeded data: row-level security, the job scope, applications through intake, evidence through its contract,
-// and scores from `assessCandidate` (the formula's 63 up to 83 for Sara, not the design's illustrative 68 up to 84; owner
+// and scores from `assessCandidate` (the formula's 75 up to 100 for Sara, not the design's illustrative 68 up to 84; owner
 // decision in modules/assessment/README.md). It does not run the shipped `loadProfile`: a test package may not import
 // the app (AGENTS.md 9.4), so `readProfile` below repeats its steps. `loadProfile` itself is proven by its unit test
 // (apps/web/src/features/evidence-profile/services/loadProfile.test.ts) and, on a real database, by
@@ -313,8 +313,8 @@ afterAll(async () => {
 const saraFit = {
   status: 'scored',
   rank: 1,
-  backedScore: 63,
-  upperBound: 83,
+  backedScore: 75,
+  upperBound: 100,
   meetsNeed: 4,
   competencyCount: 6,
   ranked: 2,
@@ -347,7 +347,7 @@ describe("Scenario: Sara's fit", () => {
   });
 
   it('a candidate ranked lower reads their own rank, and an applicant not assessed yet is "not scored"', async () => {
-    expect(await readProfile(RANA, demo, daniel, sae)).toMatchObject({ fit: { rank: 2, ranked: 2, backedScore: 15 } });
+    expect(await readProfile(RANA, demo, daniel, sae)).toMatchObject({ fit: { rank: 2, ranked: 2, backedScore: 19 } });
     expect(await readProfile(RANA, demo, youssef, sae)).toMatchObject({
       name: 'Youssef Aziz',
       fit: { status: 'not_scored' },

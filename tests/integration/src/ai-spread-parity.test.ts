@@ -33,22 +33,25 @@ const claims = ({ kept }: Run): EvidenceLink[] =>
     provenance: 'claim',
   }));
 
-/** The golden case's rubric (weights as given, or none) and its CV (S1) and document (S2) sources. */
-const caseOf = (weights: Record<string, number | undefined>) =>
+/** The golden case's rubric (weights and the level needed as given, or none) and its CV (S1) and document (S2) sources. */
+const caseOf = (weights: Record<string, number | undefined>, levelNeeded?: number) =>
   ({
     id: 'parity',
-    input: { competencies: Object.entries(weights).map(([id, weightPercent]) => ({ id, weightPercent })) },
+    input: {
+      competencies: Object.entries(weights).map(([id, weightPercent]) => ({ id, weightPercent, levelNeeded })),
+    },
     sources: [
       { id: 'S1', kind: 'cv', text: 'not read' },
       { id: 'S2', kind: 'document', text: 'not read' },
     ],
   }) as unknown as Parameters<typeof spreadOf>[1];
-const rubricOf = (weights: Record<string, number>): RubricInput => ({
+// A case that states no level needed is read as needing 5, the scale's top.
+const rubricOf = (weights: Record<string, number>, levelNeeded = 5): RubricInput => ({
   versionId: 'rubric-parity',
   competencies: Object.entries(weights).map(([id, weightPercent]) => ({
     id,
     weightPercent,
-    levelNeeded: 3,
+    levelNeeded,
     type: 'mandatory',
   })),
 });
@@ -76,6 +79,16 @@ describe("the spread's bound is assess's upper bound (AIV-P1-160)", () => {
       { kept: [link('c-ci', 1)] },
     ]);
     expect(upper).toEqual([63, 57, 7]);
+  });
+
+  it('a case that states the level needed caps each competency at it, as assess does (5 Dec 2026)', () => {
+    const weights = { 'c-api': 45, 'c-ci': 35, 'c-docs': 20 };
+    const upper = expectParity(caseOf(weights, 3), rubricOf(weights, 3), [
+      { kept: [link('c-api', 3), link('c-ci', 4), link('c-docs', 2)] },
+      { kept: [link('c-api', 5), link('c-docs', 3)] },
+      { kept: [link('c-ci', 1)] },
+    ]);
+    expect(upper).toEqual([93, 65, 12]);
   });
 
   it('equal weights, as every golden case has them: the case states none, the rubric splits 100 evenly', () => {

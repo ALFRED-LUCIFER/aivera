@@ -19,8 +19,9 @@ import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
 // AIV-P1-244 (J2 step 3): claims-only candidates rank in tied bands of the "up to" score, 10 points wide on this
 // 8-competency guide, in the order they applied. Its own workspace: Ayesha Perera (admin) and a QA Automation Engineer
-// job. Hessa, Hala and Maria have checked work (35, 25, 15 backed); Kristine (up to 47), Noura (41), Imran (49), Lukas
-// (12) and Paolo (0) have CV claims only, and applied in that order after Paolo. No worker runs.
+// job. Hessa, Hala and Maria have checked work (35, 25, 15 backed); Kristine (up to 45), Noura (45), Imran (49), Lukas
+// (15) and Paolo (0) have CV claims only, and applied in that order after Paolo. Every need is level 3 and the score
+// is capped at it (AIV-P1-271), so a claim at 3 or above counts its whole weight and one at 2 two thirds. No worker runs.
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -34,7 +35,7 @@ const CAST = [
     'claim',
     [
       [0, 5],
-      [2, 4],
+      [2, 2],
     ],
   ],
   [
@@ -307,8 +308,8 @@ test('Scenarios: Claims-only candidates are grouped in bands of 10, in applicati
   ] as const)
     await expect(row(page, name).getByRole('cell').nth(1)).toHaveText(rank);
   // Each row keeps its own score: a claim counts 0 (AGENTS.md 1.6).
-  await expect(row(page, 'Kristine Dela Cruz')).toContainText('0%up to 47 if claims hold');
-  await expect(row(page, 'Kristine Dela Cruz')).toContainText('up to 47 if claims hold');
+  await expect(row(page, 'Kristine Dela Cruz')).toContainText('0%up to 45 if claims hold');
+  await expect(row(page, 'Kristine Dela Cruz')).toContainText('up to 45 if claims hold');
 });
 
 // AIV-P1-255: one line of explanation above the table; the detail is behind "How this is ordered".
@@ -530,7 +531,7 @@ for (const theme of themes) {
     const status2 = fit.getByText(ON_PAPER, { exact: true });
     await expect(status2).toBeVisible();
     await expect(status2.locator('svg[aria-hidden="true"]')).toHaveCount(1);
-    const score = fit.getByRole('img', { name: /^0 of 100 backed by evidence · up to 47 if / });
+    const score = fit.getByRole('img', { name: /^0 of 100 backed by evidence · up to 45 if / });
     await expect(score).toBeVisible();
     expect((await status2.boundingBox())?.y).toBeLessThan((await score.boundingBox())?.y ?? 0);
     await expect(fit.getByText('Observed', { exact: true })).toBeVisible();
@@ -621,7 +622,7 @@ for (const theme of themes) {
     // Status is never colour alone: each chip carries its icon and words.
     await expect(rows.locator('svg[aria-hidden="true"]')).toHaveCount(8);
     // The score is untouched: a claim counts 0 (AGENTS.md 1.6).
-    await expect(page.getByText(/^0 of 100 backed by evidence · up to 47 if /)).toBeVisible();
+    await expect(page.getByText(/^0 of 100 backed by evidence · up to 45 if /)).toBeVisible();
     // Her claimed competencies are collapsed with their state; the six with nothing cited say so.
     const cards = page.getByRole('article');
     await expect(cards.getByRole('button', { name: /^Show the evidence for Testing competency / })).toHaveCount(2);

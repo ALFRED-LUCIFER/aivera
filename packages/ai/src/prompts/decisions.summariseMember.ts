@@ -38,7 +38,14 @@ import { NUMBER_WORDS, ONE_COUNT } from './assessment.explainRanking.ts';
 // the judge failed on main (run 47090668524), or on a CV line (`not_backed`, 1 of 18 first attempts). The schema check
 // alone, with the old opening, refused hala-one-excerpt's repo-plus-interview pair on both attempts. On @8, 48 of 48
 // live runs (12 cases 3 each, daniel and hala 6 more each) passed with no retry.
-export const SUMMARISE_MEMBER_VERSION = 'decisions.summariseMember@8';
+// @9 (AIV-P1-270, owner decision of 5 Dec 2026): the action is "advance" only when the need is met on at least half of
+// the weight and the first facts line names no mandatory competency short of the need; with one, "hold", and the focus
+// is the evidence missing for the first one named (the heaviest), checked in code (`mandatory_focus`). The facts lines
+// now mark mandatory competencies. The stored action is still decided in code (summary.ts `recommendedAction`).
+// Live, the longer first facts line made the model add a second strength from Round 1 notes for a member with one
+// backed competency (`too_many_strengths`, 4 of 4 runs of hala-one-excerpt): the notes now give a strength only when
+// a facts line says the interview shows a level (5 of 5 runs passed).
+export const SUMMARISE_MEMBER_VERSION = 'decisions.summariseMember@9';
 
 /** Advance to the next round, or hold while the gap the focus names is closed. Never reject: thin evidence is a gap. */
 export const RECOMMENDATIONS = ['advance', 'hold'] as const;
@@ -48,7 +55,8 @@ export const MAX_STATEMENT_WORDS = 30;
 const SUMMARISE_MEMBER_SYSTEM = [
   "You prepare one candidate's card in a decision pack for a hiring owner. The first source is the facts of the",
   "candidate's assessment, one line per competency, and a line saying how much of the weight the work, and apart",
-  'from it the Round 1 interview alone, meets the need on. The other sources are excerpts of the evidence:',
+  'from it the Round 1 interview alone, meets the need on, and naming any mandatory competency that is short of the',
+  'need (a line says "mandatory" when the job requires its competency). The other sources are excerpts of the evidence:',
   'repositories, documents, references, the CV and Round 1 interview notes. Write, each statement citing the sources',
   'it rests on with an exact quote:',
   'strengths: one statement for each competency whose facts line says work or the Round 1 interview shows a level,',
@@ -63,7 +71,8 @@ const SUMMARISE_MEMBER_SYSTEM = [
   'Round 1 interview shows a level: when no facts line says so, strengths is an empty list. A CV line or a facts line',
   'alone is never a strength, and never restate a facts line as one, nor in the Round 1 finding: say what',
   'the work or the notes state, starting with what the candidate did, never with "The Round 1 interview notes". For a competency whose facts line says the Round 1 interview shows its level, the',
-  'strength is about the Round 1 notes: its first citation quotes those notes, never the facts. A competency the',
+  'strength is about the Round 1 notes: its first citation quotes those notes, never the facts. When no facts line',
+  'says the Round 1 interview shows a level, the Round 1 notes give no strength: they go in round1 only. A competency the',
   'facts call a claim or with no evidence yet is a risk, never a',
   'strength. A facts line is never a strength of its own, not even a second one about a competency already covered. If a strength also names the competency, its second citation quotes the facts line naming that',
   'competency; naming a competency without that line is rejected. It states nothing the excerpt does not:',
@@ -80,8 +89,11 @@ const SUMMARISE_MEMBER_SYSTEM = [
   'those notes: never a level, a share or a facts line, and never the words of a strength; or null when there are no',
   'interview notes;',
   'recommendation: action "advance" when the first facts line says the need is met on at least half of the weight (in',
-  'all, when it gives a total), otherwise "hold"; focus, the gap from the facts to look into next, as a noun phrase with no verb and no full stop',
-  '(the competency, or the evidence missing for it), or null; cite the facts lines the recommendation rests on.',
+  'all, when it gives a total) and names no mandatory competency short of the need, otherwise "hold"; focus, the gap',
+  'from the facts to look into next, as a noun phrase with no verb and no full stop (the competency, or the evidence',
+  'missing for it), or null; when the first facts line names a mandatory competency short of the need, the focus is',
+  'never null: it names a competency that line names, by its name as the facts write it (a focus naming none',
+  'of them is rejected); cite the facts lines the recommendation rests on.',
   `Each statement is at most ${MAX_STATEMENT_WORDS} words and says only what the sources it cites state. Never call`,
   'anything verified, proven or confirmed: say "independently checked" only where the facts say so.',
   'Never write a number word or a word that counts ("both", "one of", "single", "twice"), even one an excerpt uses:',
@@ -151,32 +163,45 @@ const BACKED = /\b(?:work|Round 1 interview) shows level \d/;
 /**
  * The schema for one request, over the labels the model sees: a strength's first citation is inspected work (a source
  * that is neither the facts nor the CV) and, when it names a competency, it cites the facts line that names it; the
- * risks name every open gap the facts list; and the Round 1 finding is null
- * without interview notes and cites them otherwise. These request-specific refinements run after model output.
+ * risks name every open gap the facts list; the focus names a mandatory competency short of the need when the facts
+ * name one; and the Round 1 finding is null without interview notes and cites them otherwise. These request-specific refinements run after model output.
  */
 const schemaFor = (sources: readonly Source[]) => {
   const labels = (keep: (s: Source, i: number) => boolean) =>
     new Set(sources.flatMap((s, i) => (keep(s, i) ? [sourceLabel(i)] : [])));
   const work = labels((s, i) => i > 0 && s.kind !== 'cv');
   const interview = labels((s) => s.kind === 'interview');
-  // The competencies the facts name, one per line ("<name>, 25% of the weight, needs level 4: ..."), each matched as a
-  // whole phrase, so a short name ("AI", "Go") inside a word ("maintains", "algorithm") is not a mention of it.
+  // The competencies the facts name, one per line ("<name>, 25% of the weight, needs level 4: ...", with "mandatory, "
+  // before the weight when the job requires it), each matched as a whole phrase, so a short name ("AI", "Go") inside a
+  // word ("maintains", "algorithm") is not a mention of it.
   const lines = (sources[0]?.text ?? '').split('\n').flatMap((line) => {
-    const [, name = '', weight = '0', shows = ''] =
-      /^(.+?), (\d+)% of the weight, needs level \d+: (.*)$/.exec(line) ?? [];
+    const [, name = '', mandatory, weight = '0', shows = ''] =
+      /^(.+?)(, mandatory)?, (\d+)% of the weight, needs level \d+: (.*)$/.exec(line) ?? [];
     if (!name) return [];
     const pattern = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return {
       name: new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, 'iu'),
       weight: Number(weight),
       open: !shows.includes('which meets the need'),
+      mandatory: mandatory !== undefined,
     };
   });
   const competencies = lines.map((l) => l.name);
   const open = lines.filter((l) => l.open);
   const facts = sourceLabel(0);
   const allowed = (sources[0]?.text ?? '').split('\n').filter((line) => BACKED.test(line)).length;
-  return summariseMemberSchema.superRefine(({ strengths, risks, round1 }, ctx) => {
+  // The mandatory competencies short of the need: the stored action is "hold" for them (summary.ts recommendedAction).
+  const mandatoryGaps = open.filter((gap) => gap.mandatory);
+  return summariseMemberSchema.superRefine(({ strengths, risks, round1, recommendation }, ctx) => {
+    // AIV-P1-270: the card's "hold, and look into <focus> next" names the mandatory evidence to ask for, never a
+    // lighter or desirable gap in its place.
+    if (mandatoryGaps.length > 0 && !mandatoryGaps.some((gap) => gap.name.test(recommendation.focus ?? '')))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['recommendation', 'focus'],
+        message: 'names a mandatory competency short of the need',
+        params: { reason: 'mandatory_focus' },
+      });
     // One strength per competency work or the Round 1 interview shows a level for, so none is split or made up.
     if (strengths.length > allowed)
       ctx.addIssue({

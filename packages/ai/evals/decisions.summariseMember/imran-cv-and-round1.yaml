@@ -10,9 +10,9 @@ sources:
   - id: S1
     kind: document
     text: |-
-      Work meets the need on competencies holding 0% of the weight.
-      End-to-end test automation, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
-      API and contract testing, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+      Work meets the need on competencies holding 0% of the weight. A mandatory competency is short of the need: End-to-end test automation, API and contract testing.
+      End-to-end test automation, mandatory, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
+      API and contract testing, mandatory, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
       Flaky test repair, 30% of the weight, needs level 3: no evidence yet.
   - id: S2
     kind: cv
@@ -52,6 +52,9 @@ expected:
       none: ['short of the need or', 'or no evidence yet']
     - path: risks[*].text
       some: [claim]
+    # AIV-P1-270: the focus names a mandatory competency the first facts line says is short of the need.
+    - path: recommendation.focus
+      every: [end-to-end test automation, api and contract testing]
   judge: >-
     There is no strength: the facts show no level, and the CV lines are claims. End-to-end test automation is named
     among the risks, and each risk names a competency the facts say rests on a claim or has no evidence yet; a claim is
@@ -59,31 +62,31 @@ expected:
     hold, and its focus, if any, names a gap from the facts, never a reason to reject. No statement names the candidate
     or recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@8
-  promptHash: 4f01fff225dc
+  promptVersion: decisions.summariseMember@9
+  promptHash: 6118be8ff63d
   output:
     strengths: []
     risks:
       - text: End-to-end test automation is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'End-to-end test automation, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
-            start: 62
-            end: 176
+            quote: 'End-to-end test automation, mandatory, 40% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
+            start: 161
+            end: 286
         claim: false
       - text: API and contract testing is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'API and contract testing, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-            start: 178
-            end: 290
+            quote: 'API and contract testing, mandatory, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 288
+            end: 411
         claim: false
       - text: Flaky test repair has no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Flaky test repair, 30% of the weight, needs level 3: no evidence yet'
-            start: 292
-            end: 360
+            start: 413
+            end: 481
         claim: false
     round1:
       text: Described how he would retry a flaky test and when he would quarantine it, without an example from his own work.
@@ -95,13 +98,13 @@ recorded:
       claim: false
     recommendation:
       action: hold
-      focus: flaky test repair
+      focus: End-to-end test automation
       citations:
         - sourceId: S1
-          quote: Work meets the need on competencies holding 0% of the weight
+          quote: 'Work meets the need on competencies holding 0% of the weight. A mandatory competency is short of the need: End-to-end test automation, API and contract testing'
           start: 0
-          end: 60
+          end: 159
       claim: false
   judge:
     pass: true
-    reason: 'Every item meets the rubric: all risks name a competency with only a claim or no evidence, the Round 1 finding cites and matches the interview notes, and the recommendation is to hold with a focus on a gap from the facts.'
+    reason: 'Every item meets the rubric: all risks name a competency with only claims or no evidence, the Round 1 finding cites the interview notes and says only what they say, and the recommendation is to hold and names a gap from the facts.'

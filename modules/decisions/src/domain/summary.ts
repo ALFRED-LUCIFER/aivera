@@ -75,25 +75,30 @@ const MAX_WORK = 8;
 const MAX_NOTES = 3;
 const isNote = (item: EvidenceItemView) => item.source.kind === 'interview_note';
 
-/** At least this share of the weight met at a proven level is a recommendation to advance; below it, to hold. */
+/** At least this share of the weight met at a proven level, with no mandatory gap, is a recommendation to advance. */
 export const ADVANCE_SHARE = 50;
 
-type Need = Pick<CompetencyResult, 'weightPercent' | 'levelNeeded' | 'proven'>;
+type Need = Pick<CompetencyResult, 'weightPercent' | 'levelNeeded' | 'proven' | 'mandatory'>;
 // The job needs level 1 at least, so a competency that meets it has proven work.
 const meetsNeed = (c: Need) => c.proven.level >= c.levelNeeded;
 const share = (competencies: readonly Need[]) =>
   competencies.filter(meetsNeed).reduce((sum, c) => sum + c.weightPercent, 0);
+/** Mandatory competencies proven below the level the job needs: evidence to ask for, never a reason to reject. */
+const mandatoryGaps = <C extends Need>(competencies: readonly C[]) =>
+  competencies.filter((c) => c.mandatory && !meetsNeed(c));
 
 /**
  * Credalent's recommendation, decided here from the snapshot, not by the model: advance when the work meets the need on
- * at least `ADVANCE_SHARE`% of the weight, otherwise hold while the gaps are closed. Never a rejection (AGENTS.md 1.6).
+ * at least `ADVANCE_SHARE`% of the weight and on every mandatory competency (AIV-P1-270, owner decision of 5 Dec 2026:
+ * the assessment's `missingCritical` test), otherwise
+ * hold while the gaps are closed. Never a rejection (AGENTS.md 1.6).
  */
 export const recommendedAction = (competencies: readonly Need[]): 'advance' | 'hold' =>
-  share(competencies) >= ADVANCE_SHARE ? 'advance' : 'hold';
+  share(competencies) >= ADVANCE_SHARE && mandatoryGaps(competencies).length === 0 ? 'advance' : 'hold';
 
 type Competency = Pick<
   CompetencyResult,
-  'competencyId' | 'weightPercent' | 'levelNeeded' | 'proven' | 'claimedLevel'
+  'competencyId' | 'weightPercent' | 'levelNeeded' | 'proven' | 'claimedLevel' | 'mandatory'
 > & {
   claimItemIds: readonly string[];
 };
@@ -104,7 +109,8 @@ type Competency = Pick<
  * needs and what shows it (independently checked work, submitted work, the Round 1 interview alone, a claim, or nothing
  * yet, or a level on record whose item is gone), and the share of the weight the work meets the need on and, apart, the
  * shares the interview alone and levels on record meet it on: together, the share the recommendation follows
- * (AIV-P2-093).
+ * (AIV-P2-093). Each line says when its competency is mandatory, and the first line names the mandatory ones short of
+ * the need, heaviest first (AIV-P1-270): with one, the recommendation is to hold, and its focus names one of them.
  */
 export function sourcesOf(
   competencies: readonly Competency[],
@@ -130,10 +136,11 @@ export function sourcesOf(
     ...(byInterview > 0 ? [`the Round 1 interview alone meets it on another ${byInterview}%`] : []),
     ...(onRecord > 0 ? [`levels on record with no inspected work available meet it on another ${onRecord}%`] : []),
   ];
+  const gaps = mandatoryGaps(heaviest).map((c) => names.get(c.competencyId) ?? 'An unnamed competency');
   const lines = [
-    `Work meets the need on competencies holding ${byWork}% of the weight${apart.length > 0 ? `; ${apart.join('; ')}, so the need is met on ${share(heaviest)}% in all` : ''}.`,
+    `Work meets the need on competencies holding ${byWork}% of the weight${apart.length > 0 ? `; ${apart.join('; ')}, so the need is met on ${share(heaviest)}% in all` : ''}.${gaps.length > 0 ? ` A mandatory competency is short of the need: ${gaps.join(', ')}.` : ''}`,
     ...heaviest.map((c) => {
-      const head = `${names.get(c.competencyId) ?? 'An unnamed competency'}, ${c.weightPercent}% of the weight, needs level ${c.levelNeeded}: `;
+      const head = `${names.get(c.competencyId) ?? 'An unnamed competency'}, ${c.mandatory ? 'mandatory, ' : ''}${c.weightPercent}% of the weight, needs level ${c.levelNeeded}: `;
       if (c.proven.level > 0) {
         const work = workOf(c);
         const level = `level ${c.proven.level}, ${meetsNeed(c) ? 'which meets the need' : 'short of the need'}`;

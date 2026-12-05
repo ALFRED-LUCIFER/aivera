@@ -26,7 +26,10 @@ import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 test.describe.configure({ mode: 'serial' });
 
 const NAMES = ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori'];
-const WHY = 'Strong on the heaviest competency; probe cost in Round 2.';
+// AIV-P1-272: each candidate has their own reason; the starting reason fills only the ones still empty.
+const WHY = 'Round 1 scorecard and evidence reviewed';
+const ARJUN_WHY = 'Retrieval evidence is short of the level the job needs';
+const HUDA_WHY = 'Mandatory product judgement evidence requested first';
 let recruiter: string;
 let zaid: string;
 let owner: string;
@@ -150,6 +153,22 @@ test.beforeAll(async () => {
   }
 });
 
+/** Each recorded decision's audit note, sorted (AIV-P1-272: each candidate's own reason). */
+async function auditedReasons() {
+  const db = createDb(databaseUrl, { max: 1 });
+  try {
+    return await withWorkspace(db, workspaceId, async (tx) =>
+      (
+        await tx.execute<{ note: string }>(
+          sql`select note from audit.entry where action = 'decision.recorded' order by note`,
+        )
+      ).map((row) => row.note),
+    );
+  } finally {
+    await db.$client.end();
+  }
+}
+
 /** What the decisions wrote, and anything that could reach a candidate, in this spec's workspace. */
 async function stored() {
   const db = createDb(databaseUrl, { max: 1 });
@@ -204,6 +223,8 @@ test('Scenario Outline: Who may record: the named hiring owner sees the choices 
     }
   }
   await expect(record(page)).toHaveCount(0);
+  // AIV-P1-272, "Only recruiters and admins record": he sees no reason fields.
+  await expect(page.getByRole('textbox', { name: /reason/i })).toHaveCount(0);
 });
 
 test('Scenario Outline: Who may record: an admin not named as hiring owner gets the choices', async ({ page }) => {
@@ -315,7 +336,7 @@ test("a pack's own page marks Decision as the current step, with the same outlin
 });
 
 for (const theme of themes) {
-  test(`axe passes on the decisions preview with "Give a reason" shown (${theme})`, async ({
+  test(`axe passes on the decisions preview with each "Give a reason" shown (${theme})`, async ({
     page,
     context,
     baseURL,
@@ -333,9 +354,10 @@ for (const theme of themes) {
     }
     await record(page).click();
     const preview = page.getByRole('region', { name: 'Preview: record 3 decisions' });
-    await expect(preview.getByText('Give a reason for these decisions')).toHaveCount(0);
+    await expect(preview.getByRole('alert')).toHaveCount(0);
     await preview.getByRole('button', { name: 'Record 3 decisions' }).click();
-    await expect(preview.getByRole('alert')).toHaveText('Give a reason for these decisions');
+    await expect(preview.getByRole('alert')).toHaveText(NAMES.map((name) => `Give a reason for ${name}`));
+    await expect(preview.getByRole('textbox', { name: `Reason for ${NAMES[0]}` })).toBeFocused();
     expect((await stored()).decisions).toBe(0);
     await expectAccessible(page);
   });
@@ -396,21 +418,52 @@ test('Scenarios: Record decisions, Every candidate needs a choice, No candidate 
   const preview = page.getByRole('region', { name: 'Preview: record 3 decisions' });
   await expect(preview.getByText('Advance to Round 2. The stage becomes Round 2 shortlist.')).toHaveCount(3);
   await expect(preview).toContainText('Nothing changes until you confirm.');
-  // Focus moved to the required reason; Tab reaches Confirm.
-  await expect(preview.getByRole('textbox', { name: /^Reason/ })).toBeFocused();
-  // AIV-P1-172 "Give a reason waits for the person": none on opening; Confirm with it empty says so and records nothing.
-  await expect(preview.getByText('Give a reason for these decisions')).toHaveCount(0);
+  // AIV-P1-272, by keyboard. Focus moved into the preview, to the optional starting reason; each candidate has their
+  // own reason field, and none shows an error on opening (AIV-P1-172 "Give a reason waits for the person").
+  const starting = preview.getByRole('textbox', { name: 'Starting reason for everyone (optional)' });
+  const reason = (name: string) => preview.getByRole('textbox', { name: `Reason for ${name}` });
+  const copy = preview.getByRole('button', { name: 'Copy to each reason' });
+  const confirm = preview.getByRole('button', { name: 'Record 3 decisions' });
+  await expect(starting).toBeFocused();
+  await expect(preview.getByRole('alert')).toHaveCount(0);
+  // Scenario: A starting reason is copied only into empty fields, and only on request.
+  await page.keyboard.type(WHY);
+  for (const name of NAMES) await expect(reason(name)).toHaveValue('');
+  // Tab order: the starting reason, "Copy to each reason", then each reason in pack order, then Confirm.
   await page.keyboard.press('Tab');
+  await expect(copy).toBeFocused();
+  for (const name of NAMES) {
+    await page.keyboard.press('Tab');
+    await expect(reason(name)).toBeFocused();
+  }
+  await page.keyboard.type(HUDA_WHY);
+  // Scenario: Every candidate needs a reason before anything is recorded.
+  await page.keyboard.press('Tab');
+  await expect(confirm).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(preview.getByRole('alert')).toHaveText('Give a reason for these decisions');
+  await expect(preview.getByRole('alert')).toHaveText([
+    'Give a reason for Sara Al Qahtani',
+    'Give a reason for Arjun Menon',
+  ]);
+  await expect(reason('Sara Al Qahtani')).toBeFocused();
   expect((await stored()).decisions).toBe(0);
   await expectAccessible(page);
   await page.keyboard.press('Shift+Tab');
-  await expect(preview.getByRole('textbox', { name: /^Reason/ })).toBeFocused();
-  await page.keyboard.type(WHY);
-  await expect(preview.getByText('Give a reason for these decisions')).toHaveCount(0);
+  await expect(copy).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(reason('Sara Al Qahtani')).toHaveValue(WHY);
+  await expect(reason('Arjun Menon')).toHaveValue(WHY);
+  await expect(reason('Huda Al Mansoori')).toHaveValue(HUDA_WHY);
+  await expect(preview.getByRole('alert')).toHaveCount(0);
+  // Each reason stays editable: Arjun's is replaced with his own.
   await page.keyboard.press('Tab');
-  await expect(preview.getByRole('button', { name: 'Record 3 decisions' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(reason('Arjun Menon')).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type(ARJUN_WHY);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(confirm).toBeFocused();
   await page.keyboard.press('Enter');
 
   await expect(page.getByRole('status').filter({ hasText: 'Decisions recorded by you' })).toHaveText(
@@ -419,6 +472,15 @@ test('Scenarios: Record decisions, Every candidate needs a choice, No candidate 
   await expect(page.getByRole('link', { name: 'Schedule Round 2 interviews' })).toBeVisible();
   // Three decisions, each audited; no email or message to any candidate.
   expect(await stored()).toEqual({ ...before, decisions: 3, audited: 3 });
+  // Scenario: Each decision is audited with its own reason.
+  expect(await auditedReasons()).toEqual([WHY, ARJUN_WHY, HUDA_WHY].toSorted());
+  // Scenario: Reasons never leave the audit trail: none in the URL, the browser's storage or the page read again.
+  expect(page.url()).not.toContain('reason');
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toMatch(
+    /evidence|reason/i,
+  );
+  await page.reload();
+  for (const why of [WHY, ARJUN_WHY, HUDA_WHY]) await expect(page.getByText(why)).toHaveCount(0);
 });
 
 test('Scenario: Already decided: the hiring owner reviews them read-only, with the recruiter who recorded them and when', async ({

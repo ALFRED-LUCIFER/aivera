@@ -10,9 +10,9 @@ sources:
   - id: S1
     kind: document
     text: |-
-      Work meets the need on competencies holding 0% of the weight.
-      Manual test design, 50% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
-      Defect reporting, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+      Work meets the need on competencies holding 0% of the weight. A mandatory competency is short of the need: Manual test design, Defect reporting.
+      Manual test design, mandatory, 50% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+      Defect reporting, mandatory, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
       Test automation, 20% of the weight, needs level 2: no evidence yet.
   - id: S2
     kind: cv
@@ -44,6 +44,9 @@ expected:
       none: ['short of the need or', 'or no evidence yet']
     - path: risks[*].text
       some: [claim]
+    # AIV-P1-270: the focus names a mandatory competency the first facts line says is short of the need.
+    - path: recommendation.focus
+      every: [manual test design, defect reporting]
   judge: >-
     There is no strength: the only excerpt is the CV, whose lines are claims. Each risk is a competency the facts source
     says rests on a claim or has no evidence yet, and a claim is called a claim: a statement that calls the CV's lines
@@ -52,31 +55,31 @@ expected:
     facts, never a reason to reject. No statement names the candidate or recommends rejecting, hiring or advancing
     anyone.
 recorded:
-  promptVersion: decisions.summariseMember@8
-  promptHash: 0451398cabc5
+  promptVersion: decisions.summariseMember@9
+  promptHash: 38a319be136a
   output:
     strengths: []
     risks:
       - text: Manual test design is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'Manual test design, 50% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-            start: 62
-            end: 168
+            quote: 'Manual test design, mandatory, 50% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 145
+            end: 262
         claim: false
       - text: Defect reporting is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'Defect reporting, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-            start: 170
-            end: 274
+            quote: 'Defect reporting, mandatory, 30% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 264
+            end: 379
         claim: false
       - text: Test automation has no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Test automation, 20% of the weight, needs level 2: no evidence yet'
-            start: 276
-            end: 342
+            start: 381
+            end: 447
         claim: false
     round1: null
     recommendation:
@@ -84,10 +87,10 @@ recorded:
       focus: Manual test design
       citations:
         - sourceId: S1
-          quote: Work meets the need on competencies holding 0% of the weight
+          quote: 'Work meets the need on competencies holding 0% of the weight. A mandatory competency is short of the need: Manual test design, Defect reporting'
           start: 0
-          end: 60
+          end: 143
       claim: false
   judge:
     pass: true
-    reason: 'Every item meets the rubric: each risk is named as a claim or lack of evidence, the recommendation is to hold and names a gap, and no statement recommends rejecting, hiring, or advancing anyone.'
+    reason: 'Every item meets the rubric: all risks are named as claims or gaps, the recommendation is to hold and names a gap, there is no Round 1 finding, and no statement names the candidate or recommends rejecting, hiring or advancing.'

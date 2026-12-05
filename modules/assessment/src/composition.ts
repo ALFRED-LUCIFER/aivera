@@ -183,29 +183,30 @@ const workerPorts = (config: WorkerConfig): WorkerPorts => ({
   now: config.now ?? (() => new Date()),
 });
 
+type ReassessConfig = WorkerConfig & { db: Db; workspaceIds(): Promise<string[]> };
+
 /**
- * The one-off backfill of verified levels (AIV-P1-263): re-assesses, as the system, every candidate whose latest result
- * predates them, one job per workspace-scoped transaction, through the same path as the queue's jobs. Each new result is
- * audited as a score change; a rerun finds nothing left and writes nothing.
+ * A one-off re-assessment, as the system, of the candidates `pick` lists, one job per workspace-scoped transaction,
+ * through the same path as the queue's jobs. Each new result is audited as a score change with `note`, the last write
+ * of its transaction; a rerun finds nothing left and writes nothing.
  */
-export function createVerifiedBackfillJob(
-  config: WorkerConfig & { db: Db; workspaceIds(): Promise<string[]> },
-): () => Promise<{ workspaces: number; jobsChecked: number }> {
-  const ports = workerPorts(config);
-  return async () => {
+const reassessJob =
+  (config: ReassessConfig, pick: 'legacy' | 'rescorable', note: string) =>
+  async (): Promise<{ workspaces: number; jobsChecked: number }> => {
+    const ports = workerPorts(config);
     const ids = await config.workspaceIds();
     // Jobs checked, not jobs written: a job whose rubric is no longer approved is skipped by assessForJob and stays
-    // legacy, so a rerun checks it again; its results read "not yet available" until its next approved version.
+    // listed, so a rerun checks it again; its results keep what they hold until its next approved version.
     let jobsChecked = 0;
     for (const workspaceId of ids) {
-      const legacy = await withWorkspace(config.db, workspaceId, (tx) => assessmentStore(tx).legacy(workspaceId));
+      const legacy = await withWorkspace(config.db, workspaceId, (tx) => assessmentStore(tx)[pick](workspaceId));
       for (const { jobId, candidateIds } of legacy) {
         await withWorkspace(config.db, workspaceId, (tx) =>
           assessForJob(ports, tx, workspaceId, jobId, candidateIds, {
             cause: 'rubric',
             causeId: jobId,
             // shortcut: an English literal, as the classifier note above; key it in en.json when audit notes are translated.
-            note: 'Re-assessed with the current scoring to add the verified share.',
+            note,
           }),
         );
         jobsChecked += 1;
@@ -213,7 +214,21 @@ export function createVerifiedBackfillJob(
     }
     return { workspaces: ids.length, jobsChecked };
   };
-}
+
+/** The one-off backfill of verified levels (AIV-P1-263): every candidate whose latest result predates them. */
+export const createVerifiedBackfillJob = (config: ReassessConfig) =>
+  reassessJob(config, 'legacy', 'Re-assessed with the current scoring to add the verified share.');
+
+/**
+ * The one-off re-score after the cap at the level needed (AIV-P1-271): every candidate whose latest result holds scores
+ * other than today's formula gives its own competencies, so a ranking never mixes the two formulas for long.
+ */
+export const createCappedRescoreJob = (config: ReassessConfig) =>
+  reassessJob(
+    config,
+    'rescorable',
+    'Re-assessed with the capped scoring: 100 means the work meets every level the job asked for.',
+  );
 
 /**
  * The `assessment` queue's worker jobs (AIV-P1-031): each scores the candidates an event touches against the job's

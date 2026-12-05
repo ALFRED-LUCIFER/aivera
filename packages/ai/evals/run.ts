@@ -94,7 +94,8 @@ export type TaskReport = {
 /**
  * One case's answers over repeated live runs (AIV-P1-160): each rubric competency's lowest and highest level (0 in a run
  * that did not link it), and the lowest and highest "up to" bound, assessment's formula (`assess`): the highest level per
- * competency, weighted, as if every link were a claim. Weights are the case's `weightPercent`, equal when it states none.
+ * competency up to the level the job needs, weighted, as if every link were a claim. Weights are the case's
+ * `weightPercent`, equal when it states none; the need is its `levelNeeded`, 5 when it states none.
  * The bound is computed from the model's links after the evidence module's CV rule (`guardLinks`: a citation of a CV
  * above Supporting is discarded). Ids and numbers only: no quote or CV text.
  * shortcut: guardLinks' other rules are not applied (the source-kind level caps, e.g. a document's level at most 4, and
@@ -123,7 +124,15 @@ const linksOf = z
   })
   .loose();
 const rubricOf = z.object({
-  competencies: z.array(z.object({ id: z.string(), weightPercent: z.number().optional() }).loose()),
+  competencies: z.array(
+    z
+      .object({
+        id: z.string(),
+        weightPercent: z.number().optional(),
+        levelNeeded: z.number().int().min(1).max(5).optional(),
+      })
+      .loose(),
+  ),
 });
 
 /** Null when no answer holds links or the case lists no competencies: the task is not a mapping. */
@@ -144,8 +153,14 @@ export function spreadOf(task: string, golden: GoldenCase, outputs: unknown[]): 
   });
   // No golden case states weights yet, so every case weighs its competencies equally.
   const weight = (c: (typeof rubric)[number]) => c.weightPercent ?? 100 / rubric.length;
+  // shortcut: no golden case states `levelNeeded` yet, so each is read as needing 5 and its bound is not capped as a real
+  // job's is (assess, 5 Dec 2026); state the needs in the cases when the claims bands are measured again.
+  const sixtieths = (c: (typeof rubric)[number], level: number) => {
+    const needed = c.levelNeeded ?? 5;
+    return weight(c) * Math.min(level, needed) * (60 / needed);
+  };
   const bounds = levelsPerRun.map((highest) =>
-    Math.round(rubric.reduce((sum, c) => sum + (weight(c) * (highest.get(c.id) ?? 0)) / 5, 0)),
+    Math.round(rubric.reduce((sum, c) => sum + sixtieths(c, highest.get(c.id) ?? 0), 0) / 60),
   );
   const levels = Object.fromEntries(
     rubric.map(({ id }) => {

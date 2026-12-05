@@ -68,8 +68,8 @@ let seniorAi: JobSetup;
 let sara: string;
 let arjun: string;
 let huda: string;
-/** Sara's stored assessment when the pack was prepared: 68, up to 84. */
-let saraAt68: string;
+/** Sara's stored assessment when the pack was prepared: 87, up to 100. */
+let saraAt87: string;
 let shortlist: string;
 
 const urlFor = (role: string) =>
@@ -250,16 +250,17 @@ beforeAll(async () => {
   sara = await apply(w1, ALEX, seniorAi.jobId, 'Sara Al Qahtani');
   arjun = await apply(w1, ALEX, seniorAi.jobId, 'Arjun Menon');
   huda = await apply(w1, ALEX, seniorAi.jobId, 'Huda Al Mansoori');
-  // Given Sara Al Qahtani's backed score is 68 "up to 84": 40 + 24 + 4 proven, and a claim worth 16 more.
+  // Given Sara Al Qahtani's backed score is 87 "up to 100" (every competency needs level 3, AIV-P1-271): 40 + 40 in
+  // full and a third of 20 proven, and a claim that would meet the rest.
   const first = await assess(w1, ALEX, seniorAi, sara, [
     [0, 5, 'proven'],
     [1, 3, 'proven'],
     [2, 1, 'proven'],
     [2, 5, 'claim'],
   ]);
-  expect([first.backedScore, first.upperBound]).toEqual([68, 84]);
-  saraAt68 = first.id;
-  // Arjun Menon 64 up to 76; Huda Al Mansoori 60 up to 76.
+  expect([first.backedScore, first.upperBound]).toEqual([87, 100]);
+  saraAt87 = first.id;
+  // Arjun Menon 80 up to 100; Huda Al Mansoori 87 up to 100.
   await assess(w1, ALEX, seniorAi, arjun, [
     [0, 4, 'proven'],
     [1, 4, 'proven'],
@@ -340,11 +341,11 @@ describe('Scenario: Create a pack with a snapshot', () => {
     });
     expect((await as(ZAID, w1, (ctx) => jobs.getApprovedRubric(ctx, seniorAi.jobId)))?.version).toBe(2);
     expect(pack?.members.map((m) => [m.candidateId, m.backedScore, m.upperBound])).toEqual([
-      [sara, 68, 84],
-      [arjun, 64, 76],
-      [huda, 60, 76],
+      [sara, 87, 100],
+      [arjun, 80, 100],
+      [huda, 87, 100],
     ]);
-    expect(pack?.members[0]?.assessmentId).toBe(saraAt68);
+    expect(pack?.members[0]?.assessmentId).toBe(saraAt87);
     const events = await withWorkspace(app, w1, (tx) =>
       tx.execute<{ type: string; payload: unknown }>(
         sql`select type, payload from decisions.outbox where payload->>'packId' = ${shortlist}`,
@@ -354,11 +355,11 @@ describe('Scenario: Create a pack with a snapshot', () => {
   });
 
   it("a later change to Sara's score does not change the snapshot in the pack", async () => {
-    // Her Arabic work is confirmed: the claim becomes proven, 84 backed.
+    // Her Arabic work is confirmed: the claim becomes proven, 100 backed.
     const later = await assess(w1, ALEX, seniorAi, sara, [[2, 5, 'proven']]);
-    expect([later.backedScore, later.id === saraAt68]).toEqual([84, false]);
+    expect([later.backedScore, later.id === saraAt87]).toEqual([100, false]);
     const [snapshot] = (await as(ZAID, w1, (ctx) => decisions.getPack(ctx, shortlist)))?.members ?? [];
-    expect(snapshot).toMatchObject({ candidateId: sara, assessmentId: saraAt68, backedScore: 68, upperBound: 84 });
+    expect(snapshot).toMatchObject({ candidateId: sara, assessmentId: saraAt87, backedScore: 87, upperBound: 100 });
   });
 
   // SAFETY: mutation check: GRANT UPDATE ON decisions.pack_member TO aivera_app -> this test failed ('ok', snapshot rewritten)
@@ -462,8 +463,8 @@ describe('Scenario: A candidate appears once', () => {
     });
     const members = (await as(ZAID, w1, (ctx) => decisions.getPack(ctx, shortlist)))?.members ?? [];
     expect(members.map((m) => m.candidateId)).toEqual([sara, arjun, huda]);
-    // Her latest assessment is 84 by now; the add did not retake the snapshot.
-    expect(members[0]).toMatchObject({ assessmentId: saraAt68, backedScore: 68 });
+    // Her latest assessment is 100 by now; the add did not retake the snapshot.
+    expect(members[0]).toMatchObject({ assessmentId: saraAt87, backedScore: 87 });
   });
 
   // SAFETY: mutation check: ALTER TABLE decisions.pack_member DROP CONSTRAINT pack_member_pkey CASCADE -> this test failed ('ok', Sara twice)
@@ -1005,7 +1006,7 @@ describe('Scenario: Pack summaries are written once per member, cited, by the wo
     risks: [
       {
         text: 'Arabic and bilingual NLP rests on a claim.',
-        citations: [{ sourceId: 'S1', quote: 'Arabic and bilingual NLP, 20% of the weight' }],
+        citations: [{ sourceId: 'S1', quote: 'Arabic and bilingual NLP, mandatory, 20% of the weight' }],
       },
     ],
     round1: null,
@@ -1028,7 +1029,7 @@ describe('Scenario: Pack summaries are written once per member, cited, by the wo
     risks: [
       {
         text: 'Arabic and bilingual NLP rests on a claim.',
-        citations: [{ sourceId: 'S1', quote: 'Arabic and bilingual NLP, 20% of the weight' }],
+        citations: [{ sourceId: 'S1', quote: 'Arabic and bilingual NLP, mandatory, 20% of the weight' }],
       },
     ],
     round1: null,
@@ -1107,7 +1108,7 @@ describe('Scenario: Pack summaries are written once per member, cited, by the wo
     expect(await byCandidate(shortlist)).toEqual({ [sara]: 'ready', [arjun]: 'unavailable', [huda]: 'ready' });
     expect(requests).toHaveLength(3);
     const sent = JSON.stringify(requests.map((request) => request.sources));
-    // Sara's facts are those of the 68 snapshot she joined with (Arabic at level 1), not of her later 84 (level 5).
+    // Sara's facts are those of the 87 snapshot she joined with (Arabic at level 1), not of her later 100 (level 5).
     expect(sent).toContain('shows level 1, short of the need; claims would take it to level 5');
     // Every call names the person, so the client replaces her name in every source (ADR-006 point 7).
     expect(requests.map((request) => request.identifiers?.names.length)).toEqual([1, 1, 1]);
@@ -1133,8 +1134,12 @@ describe('Scenario: Pack summaries are written once per member, cited, by the wo
       },
     ]);
     expect(items.map((i) => i.id)).toContain(strength?.citations[0]?.itemId);
+    // AIV-P1-270, "Code decides the action, whatever the model answers": the stub model answers "advance" (SARA
+    // above), but her snapshot proves Arabic and bilingual NLP, mandatory, at level 1 where the job needs 3, so the
+    // stored action is "hold" with that competency as its focus: evidence to request, never a rejection.
+    // SAFETY: mutation check: removed the mandatory test from recommendedAction -> this expectation failed ("advance")
     expect(card?.summary?.recommendation).toEqual({
-      action: 'advance',
+      action: 'hold',
       focus: 'probe arabic and bilingual NLP',
       citations: [{ itemId: null, label: 'Assessment', quote: 'Work meets the need', claim: false }],
     });
@@ -1255,7 +1260,7 @@ describe('Scenario: Pack summaries are written once per member, cited, by the wo
     const sources = requests.at(-1)?.sources ?? [];
     const facts = sources[0]?.text ?? '';
     expect(facts).toContain(
-      'Retrieval and evaluation, 40% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it.',
+      'Retrieval and evaluation, mandatory, 40% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it.',
     );
     // The share does not count the interview's level as work.
     expect(facts).toContain('Work meets the need on competencies holding 40% of the weight;');

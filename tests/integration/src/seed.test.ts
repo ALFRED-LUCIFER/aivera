@@ -296,7 +296,7 @@ describe('Scenario: Seeding a fresh database', () => {
       from evidence.item i join evidence.source s on s.id = i.source_id join candidates.person p on p.id = i.candidate_id
       where i.workspace_id = ${workspaceId} and s.label <> 'Work sample' group by p.display_name order by p.display_name`);
     expect([...rows]).toEqual([
-      { name: 'Arjun Menon', items: '5', strong: '2', synthetic: true },
+      { name: 'Arjun Menon', items: '5', strong: '1', synthetic: true },
       { name: 'Huda Al Mansoori', items: '6', strong: '2', synthetic: true },
       { name: 'Rana Malik', items: '4', strong: '1', synthetic: true },
       { name: 'Sara Al Qahtani', items: '6', strong: '2', synthetic: true },
@@ -332,7 +332,7 @@ describe('Scenario: Seeding a fresh database', () => {
   };
 
   describe('Scenario: The design candidates are assessed on the approved rubric (AIV-P2-089)', () => {
-    it('every score is assess() over the stored links on rubric version 2: Sara 63 up to 83, Arjun 56 up to 65', async () => {
+    it('every score is assess() over the stored links on rubric version 2: Sara 75 up to 100, Arjun 70 up to 85', async () => {
       const { rubric, candidates } = await seniorAi();
       expect(await count(sql`select version as n from jobs.rubric_version where id = ${rubric.id}`)).toBe(2);
       for (const c of candidates) {
@@ -354,7 +354,7 @@ describe('Scenario: Seeding a fresh database', () => {
         });
       }
       const scores = Object.fromEntries(candidates.map((c) => [c.name, [c.latest?.backedScore, c.latest?.upperBound]]));
-      expect(scores).toMatchObject({ 'Sara Al Qahtani': [63, 83], 'Arjun Menon': [56, 65] });
+      expect(scores).toMatchObject({ 'Sara Al Qahtani': [75, 100], 'Arjun Menon': [70, 85] });
       // The four design candidates and the 36 of the ranked cohorts (AIV-P2-026).
       expect(await count(sql`select count(*) as n from assessment.result where workspace_id = ${workspaceId}`)).toBe(
         40,
@@ -439,21 +439,22 @@ describe('Scenario: Seeding a fresh database', () => {
   });
 
   describe('Scenario: The ranking and the profile show the seeded scores (AIV-P2-089)', () => {
-    it('Sara ranks first at 63 up to 83 and the other three are listed below her; her profile reads the same result', async () => {
+    it('Sara ranks first at 75 up to 100 and the other three are listed below her; her profile reads the same result', async () => {
       const { ranking, candidates } = await seniorAi();
       if (ranking.status !== 'ranked') throw new Error('the job is ranked');
       const nameOf = (id: string) => candidates.find((c) => c.id === id)?.name;
-      // The six cohort candidates (AIV-P2-026) rank below them, at 20 or less.
+      // The six cohort candidates (AIV-P2-026) rank below them, at 34 or less. Huda ties Arjun on the backed score and
+      // ranks above him on the claim range (AIV-P1-271).
       expect(ranking.rows.slice(0, 4).map((r) => [r.rank, nameOf(r.candidateId), r.backedScore, r.upperBound])).toEqual(
         [
-          [1, 'Sara Al Qahtani', 63, 83],
-          [2, 'Huda Al Mansoori', 61, 82],
-          [3, 'Arjun Menon', 56, 65],
-          [4, 'Rana Malik', 29, 44],
+          [1, 'Sara Al Qahtani', 75, 100],
+          [2, 'Huda Al Mansoori', 70, 100],
+          [3, 'Arjun Menon', 70, 85],
+          [4, 'Rana Malik', 35, 54],
         ],
       );
       const sara = candidates.find((c) => c.name === 'Sara Al Qahtani');
-      expect([sara?.latest?.backedScore, sara?.latest?.upperBound]).toEqual([63, 83]);
+      expect([sara?.latest?.backedScore, sara?.latest?.upperBound]).toEqual([75, 100]);
     });
   });
 

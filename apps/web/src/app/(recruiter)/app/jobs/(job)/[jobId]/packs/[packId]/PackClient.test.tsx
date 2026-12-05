@@ -34,6 +34,8 @@ const id = (n: number) => `0190d4a2-0000-7000-9000-${String(n).padStart(12, '0')
 const [JOB, PACK, SARA, ARJUN, HUDA] = [id(1), id(2), id(21), id(22), id(23)];
 const NAMES = ['Sara Al Qahtani', 'Arjun Menon', 'Huda Al Mansoori'];
 const WHY = 'Strong on the two heaviest competencies.';
+const HUDA_WHY = 'Mandatory product judgement evidence requested first.';
+const ARJUN_WHY = 'Retrieval evidence is short of the level needed.';
 const decidedAt = new Date('2026-11-18T09:30:00.000Z');
 beforeEach(() => fake.record.mockResolvedValue({ ok: true, decidedAt }));
 
@@ -108,7 +110,7 @@ describe('Scenario: Record decisions', () => {
   });
 
   // SAFETY: mutation check: dropped `|| Boolean(record?.recordedAt)` from readOnly in DecisionPack -> this test failed (choices editable before the refresh)
-  it('advance for all three, previewed with each stage and a reason, then recorded once on Confirm', async () => {
+  it('advance for all three, previewed with each stage and a reason for each, then recorded once on Confirm', async () => {
     const { rerender } = show(pack());
     for (const name of NAMES) await choose(name, 'Advance to Round 2');
     await userEvent.click(screen.getByRole('button', { name: 'Record decisions' }));
@@ -118,20 +120,43 @@ describe('Scenario: Record decisions', () => {
     // One primary button in view: "Record decisions" gives way to the preview's Confirm.
     expect(screen.queryByRole('button', { name: 'Record decisions' })).toBeNull();
     const confirm = within(preview).getByRole('button', { name: 'Record 3 decisions' });
-    // AIV-P1-172 "Give a reason waits for the person": no error on opening; Confirm with it empty records nothing.
-    // SAFETY: mutation check: dropped the empty-reason return from onConfirm -> this test failed (recorded with no reason)
-    expect(within(preview).queryByText('Give a reason for these decisions')).toBeNull();
+    // AIV-P1-272: each candidate has their own reason field; the starting reason is copied only on request, and only
+    // into the reasons still empty. AIV-P1-172 "Give a reason waits for the person": no error on opening.
+    const reason = (name: string) => within(preview).getByRole('textbox', { name: `Reason for ${name}` });
+    expect(NAMES.map((name) => (reason(name) as HTMLTextAreaElement).value)).toEqual(['', '', '']);
+    expect(within(preview).queryByRole('alert')).toBeNull();
+    await userEvent.type(reason('Huda Al Mansoori'), HUDA_WHY);
+    await userEvent.type(
+      within(preview).getByRole('textbox', { name: 'Starting reason for everyone (optional)' }),
+      WHY,
+    );
+    expect((reason('Sara Al Qahtani') as HTMLTextAreaElement).value).toBe('');
+    // SAFETY: mutation check: dropped the missing-reason return from onConfirm -> this test failed (recorded with no reason)
     await userEvent.click(confirm);
-    expect(within(preview).getByRole('alert').textContent).toBe('Give a reason for these decisions');
+    expect(
+      within(preview)
+        .getAllByRole('alert')
+        .map((alert) => alert.textContent),
+    ).toEqual(['Give a reason for Sara Al Qahtani', 'Give a reason for Arjun Menon']);
+    expect(reason('Sara Al Qahtani').getAttribute('aria-describedby')).toBe(
+      within(preview).getByText('Give a reason for Sara Al Qahtani').id,
+    );
+    expect(document.activeElement).toBe(reason('Sara Al Qahtani'));
     expect(fake.record).not.toHaveBeenCalled();
-    await userEvent.type(within(preview).getByRole('textbox', { name: /^Reason/ }), WHY);
-    expect(within(preview).queryByText('Give a reason for these decisions')).toBeNull();
+    await userEvent.click(within(preview).getByRole('button', { name: 'Copy to each reason' }));
+    expect(NAMES.map((name) => (reason(name) as HTMLTextAreaElement).value)).toEqual([WHY, WHY, HUDA_WHY]);
+    expect(within(preview).queryByRole('alert')).toBeNull();
+    await userEvent.clear(reason('Arjun Menon'));
+    await userEvent.type(reason('Arjun Menon'), ARJUN_WHY);
     await userEvent.click(confirm);
     expect(fake.record).toHaveBeenCalledTimes(1);
     expect(fake.record).toHaveBeenCalledWith({
       packId: PACK,
-      decisions: [SARA, ARJUN, HUDA].map((candidateId) => ({ candidateId, decision: 'advance' })),
-      reason: WHY,
+      decisions: [
+        { candidateId: SARA, decision: 'advance', reason: WHY },
+        { candidateId: ARJUN, decision: 'advance', reason: ARJUN_WHY },
+        { candidateId: HUDA, decision: 'advance', reason: HUDA_WHY },
+      ],
     });
     expect(fake.refresh).toHaveBeenCalled();
     // Before the page is read again: the confirmation, the choices read-only as recorded, and no way to record twice.
@@ -172,7 +197,8 @@ describe('Scenario: Record decisions', () => {
     const preview = screen.getByRole('region', { name: 'Preview: record 3 decisions' });
     expect(within(preview).getByText('Do not advance. The stage becomes Not advanced.')).toBeTruthy();
     expect(within(preview).getByText('Hold. The stage stays as it is.')).toBeTruthy();
-    await userEvent.type(within(preview).getByRole('textbox', { name: /^Reason/ }), WHY);
+    await userEvent.type(within(preview).getByRole('textbox', { name: /^Starting reason/ }), WHY);
+    await userEvent.click(within(preview).getByRole('button', { name: 'Copy to each reason' }));
     await userEvent.click(within(preview).getByRole('button', { name: 'Record 3 decisions' }));
     expect(within(preview).getByRole('alert').textContent).toBe(
       'That did not go through. Nothing was recorded. Try again.',

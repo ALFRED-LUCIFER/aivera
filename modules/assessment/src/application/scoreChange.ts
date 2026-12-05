@@ -107,6 +107,11 @@ export type ScoreChangePorts = Pick<
 // 2026); only a future `scheduled` time and `cancelled` are refused. #118 narrows it when the scorecard starts interviews.
 const HELD: readonly string[] = ['to_schedule', 'in_progress', 'scorecard_due', 'completed'];
 
+// A result without its two scores, which follow from its levels: a snapshot stored under the formula before AIV-P1-271
+// (not capped at the level needed) then compares equal to today's result for the same evidence, so its scorecard is
+// not refused before the one-off re-score, and its change is previewed in the scores of today's formula.
+const unscored = (a: Assessment) => ({ ...a, backedScore: 0, upperBound: 0 });
+
 // Everything of a result but which items it cites.
 const levels = (a: Assessment) =>
   canonical({ ...a, competencies: a.competencies.map((c) => [c.competencyId, c.proven.level, c.claimedLevel]) });
@@ -159,7 +164,9 @@ export function scoreChangeUseCases(ports: ScoreChangePorts) {
     // Evidence the worker has not scored yet would ride along unaudited: refused until its snapshot is stored.
     // A snapshot stored before verified levels were kept (AIV-P1-263) is compared without them until it is re-assessed.
     const legacy = snapshot.competencies.some((c) => c.verifiedLevel === undefined);
-    if (!sameResult(legacy ? withoutVerified(result.before) : result.before, pickAssessment(snapshot)))
+    if (
+      !sameResult(unscored(legacy ? withoutVerified(result.before) : result.before), unscored(pickAssessment(snapshot)))
+    )
       throw new ScoreChangeError('not_yet_scored');
     const previewId = createHash('sha256')
       .update(canonical([snapshot.id, input.interviewId, changes, result.after, result.changes]))
@@ -253,14 +260,16 @@ export function scoreChangeUseCases(ports: ScoreChangePorts) {
             competencyId,
             strength: from.strength,
             provenLevel: from.provenLevel,
-            backedScore: before.backedScore,
+            // The stored row's own score: a snapshot stored before AIV-P1-271 holds the old formula's, and the audit
+            // log, which is append-only, must never say a result held a figure it did not.
+            backedScore: snapshot.backedScore,
           },
           after: {
             resultId: row.id,
             competencyId,
             strength: to.strength,
             provenLevel: to.provenLevel,
-            backedScore: after.backedScore,
+            backedScore: row.backedScore,
             rating,
             interviewId: input.interviewId,
           },

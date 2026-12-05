@@ -58,7 +58,7 @@ export type Confidence = 'High' | 'Medium' | 'Low';
 
 export type Assessment = {
   rubricVersionId: string;
-  /** 0–100: weighted proven levels out of 5. */
+  /** 0–100: the weighted share of the level the job needs that proven levels reach; 100 meets every need. */
   backedScore: number;
   /** 0–100: the same formula with claimed levels ("up to N if claims hold"). */
   upperBound: number;
@@ -94,10 +94,36 @@ const toLevel = (n: number): Level => {
   return n as Level;
 };
 
-const score = (results: readonly { weightPercent: number; level: number }[]) =>
-  Math.round(results.reduce((sum, r) => sum + (r.weightPercent * r.level) / 5, 0));
+type Weighted = Pick<CompetencyResult, 'weightPercent' | 'levelNeeded'>;
+
+/**
+ * What a level adds to a score, in sixtieths of a point: the weight times the share of the level the job needs that
+ * `level` reaches, never more than the weight (owner decision, 5 Dec 2026). Work above the need adds nothing here; it
+ * breaks ties in the ranking (`uncappedScore`). Sixtieths (every need, 1 to 5, divides 60) keep the sum exact.
+ */
+export function sixtieths(c: Weighted, level: number): number {
+  if (!Number.isInteger(c.levelNeeded) || c.levelNeeded < 1 || c.levelNeeded > 5)
+    throw new RangeError('The level a job needs is a whole number from 1 to 5');
+  return c.weightPercent * Math.min(level, c.levelNeeded) * (60 / c.levelNeeded);
+}
+
+const score = <C extends Weighted>(competencies: readonly C[], levelOf: (c: C) => number) =>
+  Math.round(competencies.reduce((sum, c) => sum + sixtieths(c, levelOf(c)), 0) / 60);
+
+/**
+ * The backed score before 5 Dec 2026, Σ weight × proven level ÷ 5, unrounded: it counts work above the need, so the
+ * ranking uses it to order candidates the capped score ties. Never shown as a score.
+ */
+export const uncappedScore = (a: Pick<Assessment, 'competencies'>): number =>
+  a.competencies.reduce((sum, c) => sum + c.weightPercent * c.proven.level, 0) / 5;
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The two scores of a result's competencies: what `assess` stores, and what a stored result is checked against. */
+export const scoresOf = ({ competencies }: Pick<Assessment, 'competencies'>) => ({
+  backedScore: score(competencies, (c) => c.proven.level),
+  upperBound: score(competencies, (c) => c.claimedLevel),
+});
 
 /** Assesses one candidate against one approved rubric version. Links to competencies outside it are ignored. */
 export function assess(rubric: RubricInput, links: readonly EvidenceLink[]): Assessment {
@@ -151,8 +177,7 @@ export function assess(rubric: RubricInput, links: readonly EvidenceLink[]): Ass
 
   return {
     rubricVersionId: rubric.versionId,
-    backedScore: score(competencies.map((c) => ({ weightPercent: c.weightPercent, level: c.proven.level }))),
-    upperBound: score(competencies.map((c) => ({ weightPercent: c.weightPercent, level: c.claimedLevel }))),
+    ...scoresOf({ competencies }),
     meetsNeed: competencies.filter((c) => c.proven.level >= c.levelNeeded).length,
     competencyCount: competencies.length,
     missingCritical: competencies
@@ -171,7 +196,7 @@ export function verifiedScore(a: Pick<Assessment, 'competencies'>): number | nul
   const levels = a.competencies.map((c) => c.verifiedLevel);
   // An empty result (no rubric competency) has no figure either: never a made-up 0.
   if (levels.length === 0 || levels.some((l) => l === undefined)) return null;
-  return score(a.competencies.map((c) => ({ weightPercent: c.weightPercent, level: c.verifiedLevel ?? 0 })));
+  return score(a.competencies, (c) => c.verifiedLevel ?? 0);
 }
 
 /** The result without verified levels, to compare a fresh assessment with a result stored before they were kept. */

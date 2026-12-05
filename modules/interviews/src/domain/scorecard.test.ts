@@ -3,10 +3,8 @@ import { z } from 'zod';
 import {
   assessedRatings,
   MARKS,
-  NOT_SHOWN_REASON,
   notAssessed,
   nothingAssessed,
-  ratingReason,
   rebuildDraft,
   scorecardDraftSchema,
   toInterviewNoteEvidence,
@@ -93,12 +91,16 @@ describe('Scenario: Rate only what was tested (AIV-P1-165 §12)', () => {
     expect(nothingAssessed(draft())).toBe(false);
   });
 
-  it('"Not shown" needs no note, and is logged with its own reason; every other rating needs one', () => {
-    const notShown = competency({ rating: 'not_shown' });
+  // AIV-P1-274 (owner decision, 5 Dec 2026) reverses §12's "Not shown needs no note": it lowers evidence, so it says why.
+  // SAFETY: mutation check: restored the exemption (`&& c.rating !== 'not_shown'`) in unexplained -> this test failed
+  // (a Not shown with no note was no longer listed)
+  it('every rating needs a note, "Not shown" included: what was asked and what was missing', () => {
+    const notShown = competency({ rating: 'not_shown', note: ' ' });
     const partly = competency({ competencyId: RETRIEVAL, rating: 'partly_shown', note: ' ' });
-    expect(unexplained(draft(notShown, partly))).toEqual([RETRIEVAL]);
-    expect(ratingReason({ note: '' })).toBe(NOT_SHOWN_REASON);
-    expect(ratingReason({ note: NOTE })).toBe(NOTE);
+    expect(unexplained(draft(notShown, partly))).toEqual([COST, RETRIEVAL]);
+    expect(unexplained(draft({ ...notShown, note: NOTE }, { ...partly, note: NOTE }))).toEqual([]);
+    // An unrated competency still needs none: it changes nothing and stays a gap.
+    expect(unexplained(draft(competency({})))).toEqual([]);
   });
 });
 

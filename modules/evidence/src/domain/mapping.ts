@@ -11,6 +11,11 @@ const lowest = (...strengths: Strength[]) =>
 
 export const CLAIM_LIMIT = 'A claim until a document or a second source supports it.';
 export const OWN_ACCOUNT_LIMIT = "The candidate's own account: a claim until a second, independent source supports it.";
+/** The limit of real work no second source has checked (AIV-P1-273), and the check that would make it Strong. */
+export const SECOND_SOURCE_LIMIT =
+  'Real work with clear authorship, not yet checked by a second source: Medium until an independent source confirms it.';
+export const SECOND_SOURCE_CHANGE =
+  'A second, independent source would make this Strong: a reference call from someone who saw the work, or a pull request another maintainer merged.';
 
 /**
  * Each source kind other than a repository or a CV (AIV-P1-087), so a new kind cannot be added without a decision:
@@ -124,7 +129,8 @@ const overlaps = (spans: readonly { start: number; end: number }[], start: numbe
  * rejected for any competency; a claim capped at Supporting (on a repository, a declaration is a claim and the model's
  * label counts only inside a test file); authorship, login, skill-signal, grade-line and declaration caps on
  * repositories; a cap per other kind (KINDS); the level capped by the source's caps (LEVEL_CAP); and never
- * "Independently corroborated", which only AIV-P1-029 sets.
+ * "Independently corroborated", which only AIV-P1-029 sets. A link may leave here Strong and Candidate-submitted:
+ * `settleProvenance` keeps it Strong only once it is corroborated.
  */
 export function guardLinks(input: {
   competencyIds: readonly string[];
@@ -266,15 +272,17 @@ export function guardLinks(input: {
 }
 
 /**
- * Provenance once corroboration is known (AIV-P1-029, AIV-P1-087): a Candidate-submitted link on a corroborated
- * competency becomes "Independently corroborated"; otherwise one from the candidate's own account is a claim, at most
- * Supporting, so it counts zero in the backed score and only widens "up to N if claims hold" (AGENTS.md 1.6).
+ * Provenance and strength once corroboration is known (AIV-P1-029, AIV-P1-087): a Candidate-submitted link on a
+ * corroborated competency becomes "Independently corroborated"; otherwise one from the candidate's own account is a
+ * claim, at most Supporting, so it counts zero in the backed score and only widens "up to N if claims hold" (AGENTS.md
+ * 1.6). Then Strong is kept only by a corroborated link (AIV-P1-273, owner decision of 5 Dec 2026): the Rubric page's
+ * Strong is "checked by a second source".
  */
 export function settleProvenance<
-  L extends Pick<MappedLink, 'competencyId' | 'sourceId' | 'provenance' | 'strength' | 'limit'>,
+  L extends Pick<MappedLink, 'competencyId' | 'sourceId' | 'provenance' | 'strength' | 'limit' | 'level' | 'ceiling'>,
 >(links: readonly L[], sources: readonly Pick<MapSource, 'id' | 'kind'>[], corroborated: ReadonlySet<string>): L[] {
   const kinds = new Map(sources.map((s) => [s.id, s.kind]));
-  return links.map((l) => {
+  const settle = (l: L): L => {
     if (l.provenance !== 'submitted') return l;
     const kind = kinds.get(l.sourceId);
     // SAFETY: an interviewer's note or summary is one person's word about the candidate: other sources on the
@@ -283,7 +291,21 @@ export function settleProvenance<
     if (corroborated.has(l.competencyId) && kind !== 'interview_note') return { ...l, provenance: 'corroborated' };
     if (!kind || kind === 'repository' || kind === 'cv' || !KINDS[kind].ownAccount) return l;
     return { ...l, provenance: 'claim', strength: lowest(l.strength, 'supporting'), limit: OWN_ACCOUNT_LIMIT };
-  });
+  };
+  return links.map(settle).map((l) =>
+    // SAFETY: nothing is Strong on one source (AGENTS.md 1.6). The work still counts, as Medium at a level Medium can
+    // show, so nobody loses a proven competency by it; the limit and the Medium ceiling ("What would change this", which
+    // lists links capped below Strong) say that a second source lifts it.
+    l.strength === 'strong' && l.provenance !== 'corroborated'
+      ? {
+          ...l,
+          strength: 'medium',
+          level: Math.min(l.level, LEVEL_CAP.medium),
+          limit: SECOND_SOURCE_LIMIT,
+          ceiling: 'medium',
+        }
+      : l,
+  );
 }
 
 /**
@@ -360,29 +382,41 @@ export type StoredChange = {
  * "What would change this": up to 3 checks, each closing a gap or a capped link (ceiling below Strong) of a rubric
  * competency. The model's items that close nothing are discarded (counted as citation failures). Ordered by
  * competency weight times headroom (how far the cap sits below Strong), ties in rubric order. Empty only when nothing
- * is left to close: a target the model named no check for is kept with `text: null`, for AIV-P1-038 to word.
+ * is left to close: a target the model named no check for is kept with `text: null`, for AIV-P1-038 to word. A link
+ * Medium only for want of a second source (AIV-P1-273) is its competency's target and always names that source
+ * (`SECOND_SOURCE_CHANGE`).
  */
+// shortcut: at most 3 checks and gaps rank first, so a candidate with more competencies resting on one source reads the
+// second-source check for the heaviest only (each item's limit still states it); list them all if recruiters ask.
+
 export function rankChanges(input: {
   competencies: readonly { id: string; weight: number }[];
   gaps: readonly Pick<EvidenceGap, 'competencyId'>[];
-  links: readonly Pick<MappedLink, 'competencyId' | 'ceiling'>[];
+  links: readonly (Pick<MappedLink, 'competencyId' | 'ceiling'> & Partial<Pick<MappedLink, 'limit'>>)[];
   suggested: readonly { competencyId: string; text: string }[];
 }): { changes: { competencyId: string; closes: ChangeTarget; text: string | null }[]; uncited: number } {
   const order = (id: string) => input.competencies.findIndex((c) => c.id === id);
   const weight = (id: string) => input.competencies[order(id)]?.weight ?? 0;
   const targets = input.competencies.flatMap(({ id }) => {
     const gap = input.gaps.findIndex((g) => g.competencyId === id);
-    if (gap >= 0) return [{ competencyId: id, closes: { gap } as ChangeTarget, score: weight(id) * RANK.strong }];
-    const capped = input.links
+    if (gap >= 0)
+      return [
+        { competencyId: id, closes: { gap } as ChangeTarget, score: weight(id) * RANK.strong, secondSource: false },
+      ];
+    const own = input.links
       .map((l, i) => ({ ...l, i }))
-      .filter((l) => l.competencyId === id && RANK[l.ceiling] < RANK.strong)
-      .toSorted((a, b) => RANK[a.ceiling] - RANK[b.ceiling])[0];
+      .filter((l) => l.competencyId === id && RANK[l.ceiling] < RANK.strong);
+    // Work that is Medium only for want of a second source comes before a weaker link beside it (a CV line): the
+    // second source is the one check that lifts work already inspected.
+    const capped =
+      own.find((l) => l.limit === SECOND_SOURCE_LIMIT) ?? own.toSorted((a, b) => RANK[a.ceiling] - RANK[b.ceiling])[0];
     return capped
       ? [
           {
             competencyId: id,
             closes: { link: capped.i } as ChangeTarget,
             score: weight(id) * (3 - RANK[capped.ceiling]),
+            secondSource: capped.limit === SECOND_SOURCE_LIMIT,
           },
         ]
       : [];
@@ -395,7 +429,12 @@ export function rankChanges(input: {
   const changes = targets
     .toSorted((a, b) => b.score - a.score || order(a.competencyId) - order(b.competencyId))
     .slice(0, MAX_CHANGES)
-    .map(({ competencyId, closes }) => ({ competencyId, closes, text: texts.get(competencyId) ?? null }));
+    // The second-source check is worded here, never by the model, whose check may name no independent source.
+    .map(({ competencyId, closes, secondSource }) => ({
+      competencyId,
+      closes,
+      text: secondSource ? SECOND_SOURCE_CHANGE : (texts.get(competencyId) ?? null),
+    }));
   return { changes, uncited };
 }
 

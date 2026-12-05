@@ -23,7 +23,7 @@ import { approvedWorkspace } from './workspaces.ts';
 // approved rubric and one Daniel Novak per theme, assessed from real evidence at 55, with "Retrieval and evaluation"
 // resting on a CV claim stored as Supporting, and a Round 1 interview. The numbers are the assessment's own preview
 // (AIV-P1-117), not the ticket's illustrative ones: Clearly and Strongly shown both add Medium evidence (never Strong,
-// one interviewer's word is not a second source), 55 to 67; Not shown makes the claim Claim only, and the evidence score
+// one interviewer's word is not a second source), 55 to 75; Not shown makes the claim Claim only, and the evidence score
 // stays 55, since a claim already counts zero.
 let creator: string;
 let workspaceId: string;
@@ -156,7 +156,7 @@ async function rankedRow(page: Page, theme: string) {
     .getByRole('table', { name: 'Ranked candidates' })
     .getByRole('row')
     .filter({ hasText: `Daniel Novak ${theme}` });
-  await expect(row).toContainText('55%up to 71 if claims hold');
+  await expect(row).toContainText('55%up to 75 if claims hold');
   const text = await row.textContent();
   await tab.close();
   return text;
@@ -218,7 +218,7 @@ for (const theme of themes) {
       page,
       'Evidence strengthened',
       'Retrieval and evaluation: Supporting to Medium.',
-      'Evidence score 55 to 67, out of 100.',
+      'Evidence score 55 to 75, out of 100.',
     );
     await expect(effect(page).getByText('Before: Observed')).toBeVisible();
     await expect(effect(page).getByText('After: Projection')).toBeVisible();
@@ -233,7 +233,7 @@ for (const theme of themes) {
       page,
       'Evidence strengthened',
       'Retrieval and evaluation: Supporting to Medium.',
-      'Evidence score 55 to 67, out of 100.',
+      'Evidence score 55 to 75, out of 100.',
     );
     await page.keyboard.press('ArrowRight');
     await expect(radio(page, 'Not shown')).toBeChecked();
@@ -243,6 +243,12 @@ for (const theme of themes) {
       'Retrieval and evaluation: Supporting to Claim only.',
       'Evidence score stays 55 of 100.',
     );
+    // AIV-P1-274, "The preview says what would lift a Not shown".
+    await expect(
+      effect(page).getByText(
+        'Retrieval and evaluation counts as a claim until a later round or new evidence shows it.',
+      ),
+    ).toBeVisible();
     await expectAccessible(page);
 
     // Scenario: Preview applies nothing: rated Strongly shown, reloaded without submitting.
@@ -251,7 +257,7 @@ for (const theme of themes) {
     );
     await page.keyboard.press('ArrowLeft');
     await expect(radio(page, 'Strongly shown')).toBeChecked();
-    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Evidence score 55 to 67, out of 100.');
+    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Evidence score 55 to 75, out of 100.');
     await draftSaved;
     await page.reload();
     await expect(radio(page, 'Strongly shown')).toBeChecked();

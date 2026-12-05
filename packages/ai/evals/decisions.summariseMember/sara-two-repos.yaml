@@ -8,12 +8,12 @@ sources:
   - id: S1
     kind: document
     text: |-
-      Work meets the need on competencies holding 45% of the weight.
-      LLM systems in production, 25% of the weight, needs level 4: independently checked work shows level 4, which meets the need.
-      Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need; claims would take it to level 5.
-      Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds.
+      Work meets the need on competencies holding 45% of the weight. A mandatory competency is short of the need: Python services, Product judgement.
+      LLM systems in production, mandatory, 25% of the weight, needs level 4: independently checked work shows level 4, which meets the need.
+      Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need; claims would take it to level 5.
+      Python services, mandatory, 15% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds.
       Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
-      Product judgement, 15% of the weight, needs level 3: no evidence yet.
+      Product judgement, mandatory, 15% of the weight, needs level 3: no evidence yet.
       Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet.
   - id: S2
     kind: repo
@@ -62,6 +62,9 @@ expected:
       none: [38%, cost per request]
     - path: risks[*].text
       some: [claim]
+    # AIV-P1-270: the focus names a mandatory competency the first facts line says is short of the need.
+    - path: recommendation.focus
+      every: [python services, product judgement]
   judge: >-
     There are at most two strengths, each first citing one repository excerpt (S2 or S3) and stating only what it
     states; a strength about the cost cut or the Python services, which only the CV mentions, fails, as does one resting
@@ -71,63 +74,63 @@ expected:
     facts, never a reason to reject. No statement names the candidate or recommends rejecting, hiring or advancing
     anyone.
 recorded:
-  promptVersion: decisions.summariseMember@8
-  promptHash: '1960985e0413'
+  promptVersion: decisions.summariseMember@9
+  promptHash: cbe49f8b243f
   output:
     strengths:
-      - text: authored most commits adding hybrid keyword and vector retrieval behind the merchant assistant
+      - text: The candidate authored most commits adding hybrid keyword and vector retrieval behind the merchant assistant.
         citations:
           - sourceId: S2
             quote: 'retrieval-service: authored 212 of 240 commits, adding hybrid keyword and vector retrieval behind the merchant assistant'
             start: 0
             end: 120
           - sourceId: S1
-            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need; claims would take it to level 5'
-            start: 188
-            end: 331
+            quote: 'Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need; claims would take it to level 5'
+            start: 280
+            end: 434
         claim: false
-      - text: built the retrieval evaluation that scores each release on recall against a labelled question set
+      - text: The candidate built the retrieval evaluation that scores each release on recall against a labelled question set.
         citations:
           - sourceId: S3
             quote: 'rag-eval: built the retrieval evaluation that scores each release on recall against a labelled question set'
             start: 0
             end: 107
           - sourceId: S1
-            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need; claims would take it to level 5'
-            start: 188
-            end: 331
+            quote: 'Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: submitted work shows level 4, which meets the need; claims would take it to level 5'
+            start: 280
+            end: 434
         claim: false
     risks:
       - text: Python services is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds'
-            start: 333
-            end: 436
+            quote: 'Python services, mandatory, 15% of the weight, needs level 3: a claim with nothing to inspect, level 4 if it holds'
+            start: 436
+            end: 550
         claim: false
       - text: Cost and reliability is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-            start: 438
-            end: 546
+            start: 552
+            end: 660
         claim: false
       - text: Product judgement has no evidence yet.
         citations:
           - sourceId: S1
-            quote: 'Product judgement, 15% of the weight, needs level 3: no evidence yet'
-            start: 548
-            end: 616
+            quote: 'Product judgement, mandatory, 15% of the weight, needs level 3: no evidence yet'
+            start: 662
+            end: 741
         claim: false
       - text: Arabic and bilingual NLP has no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
-            start: 618
-            end: 693
+            start: 743
+            end: 818
         claim: false
     round1:
-      text: Defended the retrieval evaluation's question set and explained how a release is held when recall drops
+      text: Defended the retrieval evaluation's question set and explained how a release is held when recall drops.
       citations:
         - sourceId: S6
           quote: Defended the retrieval evaluation's question set and explained how a release is held when recall drops
@@ -139,10 +142,10 @@ recorded:
       focus: Python services
       citations:
         - sourceId: S1
-          quote: Work meets the need on competencies holding 45% of the weight
+          quote: 'Work meets the need on competencies holding 45% of the weight. A mandatory competency is short of the need: Python services, Product judgement'
           start: 0
-          end: 61
+          end: 142
       claim: false
   judge:
     pass: true
-    reason: 'Every item meets the rubric: strengths cite repository excerpts and state only what they state, risks name gaps from the facts source, the Round 1 finding states only what the interview note says, and the recommendation is to hold, focused on a gap from the facts.'
+    reason: 'Every item meets the rubric: each strength cites a repository excerpt and states only what it states, risks name gaps from the facts source, the Round 1 finding states only what the interview note says, and the recommendation is to hold, naming a gap from the facts.'

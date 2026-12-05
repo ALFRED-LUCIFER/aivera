@@ -2830,12 +2830,13 @@ describe('Feature: Decision pack summaries', () => {
       'daniel-cv-claims-only',
       'daniel-mostly-claims',
       'hala-one-excerpt',
-      'huda-advance-probe-cost',
+      'huda-hold-product-judgement',
       'imran-cv-and-round1',
       'kristine-cv-only',
       'noura-round1-only-level',
       'rana-cv-round1',
       'sara-advance',
+      'sara-mandatory-gap-hold',
       'sara-two-repos',
     ]);
     for (const c of cases) expect(parseCard(c.recorded.output, c).error, c.id).toBeUndefined();

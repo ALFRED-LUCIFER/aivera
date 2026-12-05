@@ -19,7 +19,7 @@ import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
 // AIV-P1-046, the J2 step on the evidence profile: "Interview history and score changes" and "Across your jobs", and
 // the scorecard page's "Audit trail". A workspace of its own: Sara Haddad (synthetic) applies to Senior AI Engineer
-// (assessed at 55, then a Round 1 rating "Clearly shown" on "Retrieval and evaluation" moves it to 67), Staff Backend
+// (assessed at 55, then a Round 1 rating "Clearly shown" on "Retrieval and evaluation" moves it to 75), Staff Backend
 // Engineer (assessed lower) and Senior Product Designer (no approved rubric). A hiring owner is granted only Senior AI
 // Engineer. The numbers are the formula's, not the ticket's illustrative 58 to 68 (owner decision, #404). Before the
 // interview, two more repositories cite "Python service engineering" at the same level: two stored results that change
@@ -203,7 +203,7 @@ for (const theme of themes) {
     await expect(steps).toHaveCount(3);
     await expect(steps.first()).toContainText(/^Round 1 · \d{1,2} \w{3} \d{4}/);
     await expect(steps.first()).toContainText(`Retrieval and evaluation: Supporting to Medium. ${NOTE}`);
-    await expect(steps.first()).toContainText('Evidence score 55 to 67, out of 100.');
+    await expect(steps.first()).toContainText('Evidence score 55 to 75, out of 100.');
     await expect(steps.nth(1)).toContainText(
       /^Evidence assessed · .*Evidence score unchanged at 55 of 100\. Assessed 2 times, nothing changed\.$/,
     );
@@ -215,7 +215,7 @@ for (const theme of themes) {
     await expect(jobs).toContainText('One profile, however many jobs they apply to. They applied to 3 of your 3.');
     const job = (title: string) => jobs.getByRole('listitem').filter({ hasText: title });
     await expect(job('Senior AI Engineer')).toContainText('Senior AI Engineer · best fit, rank 1 of 1');
-    await expect(job('Senior AI Engineer')).toContainText('67');
+    await expect(job('Senior AI Engineer')).toContainText('75');
     await expect(job('Staff Backend Engineer')).toContainText('Staff Backend Engineer · rank 1 of 1');
     await expect(job('Staff Backend Engineer')).not.toContainText('best fit');
     // Scenario: A role without an approved rubric.
@@ -229,7 +229,7 @@ for (const theme of themes) {
       /· \d{1,2} \w{3} \d{4}, \d{2}:\d{2} \([^)]+\) · by you/,
     );
     await expect(trail.getByRole('listitem').first()).toContainText(NOTE);
-    await expect(trail.getByRole('listitem').first()).toContainText('Evidence score 55 to 67, out of 100.');
+    await expect(trail.getByRole('listitem').first()).toContainText('Evidence score 55 to 75, out of 100.');
     await expect(trail.getByRole('listitem').nth(1)).toContainText(
       'Evidence score unchanged at 55 of 100. Assessed 2 times, nothing changed.',
     );

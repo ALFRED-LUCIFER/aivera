@@ -62,8 +62,10 @@ import type { ScorecardCompetency, ScorecardData, SubmitOutcome } from '../domai
 //   read "Round 1", "Round 2" and "Round 3", the subtitle no longer says "structured screen", and the notes placeholder
 //   is "What the candidate said or did", where the artboard draws "Evidence, not impressions" (AIV-P1-165 §11, §12);
 // - "Submit scorecard" (AIV-P2-006) first checks that at least one competency is rated or marked as not tested (rate
-//   only what was tested, AIV-P1-165 §12) and that each rating but "Not shown" has a note (kept with it, logged with any
-//   change it makes, and the words its evidence cites), saying which is not, and is
+//   only what was tested, AIV-P1-165 §12) and that each rating has a note (kept with it, logged with any change it
+//   makes, and the words its evidence cites), saying which is not and moving the focus to the first; a Not shown with
+//   no note reads "Write what you asked and what was missing." (AIV-P1-274, owner decision of 5 Dec 2026: it is the one
+//   rating that lowers evidence; the artboard draws no error under a note), and is
 //   disabled while the preview of the current ratings is on its way, so what is applied is what the person saw. Under
 //   "Scorecard submitted and logged" its name is the candidate's full name, not the first name. While the preview of
 //   the ratings is on its way or unavailable a line under the button says why it waits (no preview, no submit,
@@ -99,6 +101,7 @@ export type ScorecardHandlers = {
   /** "Submit scorecard" was chosen with nothing rated or marked as not tested. */
   blocked: boolean;
   noNote: string[];
+  focusNote: string | null;
   outcome: SubmitOutcome | 'submitting' | null;
   /** Why submitting waits: the preview of the ratings now is on its way, or unavailable; null when it is ready. */
   previewBlock: 'pending' | 'unavailable' | null;
@@ -405,6 +408,8 @@ function Rounds({ view }: { view: Ready }) {
   );
 }
 
+const focusNow = (element: HTMLElement | null) => element?.focus();
+
 export function Competency({ competency, view }: { competency: ScorecardCompetency; view: Ready }) {
   const t = useTranslations();
   const { competencyId: id, name, evidence } = competency;
@@ -585,6 +590,8 @@ export function Competency({ competency, view }: { competency: ScorecardCompeten
             <Label htmlFor={`note-${id}`}>{t('scorecard.note')}</Label>
             <Textarea
               id={`note-${id}`}
+              // A submit refused for this note moves the focus to it; the ref runs when it becomes this note's.
+              ref={view.focusNote === id ? focusNow : undefined}
               aria-invalid={noNote}
               aria-describedby={noNote ? `no-note-${id} note-count-${id}` : `note-count-${id}`}
               rows={2}
@@ -600,7 +607,8 @@ export function Competency({ competency, view }: { competency: ScorecardCompeten
             </p>
             {noNote && (
               <p id={`no-note-${id}`} role="alert" className="text-body font-medium text-text">
-                {t('scorecard.addNote')}
+                {/* Not shown lowers the evidence: its note says what was asked and what was missing (AIV-P1-274). */}
+                {t(draft.rating === 'not_shown' ? 'scorecard.addNoteNotShown' : 'scorecard.addNote')}
               </p>
             )}
           </div>

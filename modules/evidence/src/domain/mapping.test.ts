@@ -9,6 +9,8 @@ import {
   MAX_CHANGES,
   OWN_ACCOUNT_LIMIT,
   rankChanges,
+  SECOND_SOURCE_CHANGE,
+  SECOND_SOURCE_LIMIT,
   settleProvenance,
   servedBy,
   COALESCE_MARGIN_MS,
@@ -86,6 +88,9 @@ const strengthFor = (authorship: MapSource['authorship']) =>
 
 const guard = (links: ModelLink[], sources: MapSource[] = [repo(), cv], grades: MapGrade[] = []) =>
   guardLinks({ competencyIds: COMPETENCIES, sources, grades, links });
+
+// A clear-authorship repository, the model's link at Strong and level 5: Strong when it leaves the guards.
+const alone = (level = 5) => guard([link({ level })]).links;
 
 describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-027)', () => {
   it('Scenario: A repository maps to Retrieval and evaluation', () => {
@@ -528,6 +533,87 @@ describe("Feature: Candidate-written sources cannot be proven on the model's wor
     );
   });
 
+  // Owner decision, 5 Dec 2026: the Rubric page's Strong is "checked by a second source" (AGENTS.md 1.6).
+  describe('Scenario: Strong needs a second source', () => {
+    const LIMIT = 'Shows the tooling, not how results changed product decisions.';
+    const weights = [{ id: RETRIEVAL, weight: 20 }];
+
+    // SAFETY: mutation check: removed the Strong-needs-corroborated step from settleProvenance -> this test failed (Strong, level 5, stored on one source)
+    it('one clear-authorship repository alone is stored Medium, Candidate-submitted, and says what would make it Strong', () => {
+      expect(alone()[0]).toMatchObject({ strength: 'strong', provenance: 'submitted', level: 5, ceiling: 'strong' });
+      expect(settleProvenance(alone(), [repo()], new Set())).toEqual([
+        expect.objectContaining({
+          strength: 'medium',
+          provenance: 'submitted',
+          level: 4,
+          limit: SECOND_SOURCE_LIMIT,
+          ceiling: 'medium',
+        }),
+      ]);
+    });
+
+    it('a STRONG skill grade alone is Medium too: the scan is the same single source', () => {
+      const line = 'Skill signal Python: STRONG (code_corroborated)';
+      const source = repo({
+        gradeLines: [{ skill: 'Python', quote: line, start: 0, end: line.length, blockEnd: line.length }],
+      });
+      const { links } = guard([], [source], [grade('STRONG', 'code_corroborated')]);
+      expect(links.map((l) => [l.strength, l.level])).toEqual([['strong', 5]]);
+      expect(settleProvenance(links, [source], new Set()).map((l) => [l.strength, l.provenance, l.level])).toEqual([
+        ['medium', 'submitted', 4],
+      ]);
+    });
+
+    it('independently corroborated, the same link is Strong at its level, with its own limit', () => {
+      expect(settleProvenance(alone(), [repo()], new Set([RETRIEVAL]))).toEqual([
+        expect.objectContaining({
+          strength: 'strong',
+          provenance: 'corroborated',
+          level: 5,
+          limit: LIMIT,
+          ceiling: 'strong',
+        }),
+      ]);
+    });
+
+    // What the assessment counts as proven: Medium or Strong work that is submitted or corroborated, above level 0.
+    it('nobody loses a proven competency by it: at every level the work stays real work that counts, never a claim', () => {
+      for (const level of [1, 2, 3, 4, 5]) {
+        const [stored] = settleProvenance(alone(level), [repo()], new Set());
+        expect(stored).toMatchObject({ strength: 'medium', provenance: 'submitted', level: Math.min(level, 4) });
+      }
+    });
+
+    // SAFETY: mutation check: the second-source link no longer preferred as the target, and the model's text let win
+    // -> this test failed (twice).
+    it('"What would change this" names the second source, whatever the model says and beside a weaker CV line', () => {
+      const links = settleProvenance(alone(), [repo()], new Set());
+      expect(rankChanges({ competencies: weights, gaps: [], links, suggested: [] }).changes).toEqual([
+        { competencyId: RETRIEVAL, closes: { link: 0 }, text: SECOND_SOURCE_CHANGE },
+      ]);
+      // The model's check may name no independent source ("add more tests"): the wording is the code's.
+      const suggested = [{ competencyId: RETRIEVAL, text: 'Add more tests to the repository.' }];
+      expect(rankChanges({ competencies: weights, gaps: [], links, suggested }).changes[0]?.text).toBe(
+        SECOND_SOURCE_CHANGE,
+      );
+      // A CV line on the same competency has a lower ceiling; the inspected work is still the target.
+      const cvLine = { competencyId: RETRIEVAL, ceiling: 'supporting' as const, limit: 'A claim.' };
+      expect(
+        rankChanges({ competencies: weights, gaps: [], links: [cvLine, ...links], suggested: [] }).changes,
+      ).toEqual([{ competencyId: RETRIEVAL, closes: { link: 1 }, text: SECOND_SOURCE_CHANGE }]);
+      // A link capped for another reason (no GitHub login) still waits for AIV-P1-038's wording.
+      const noLogin = settleProvenance(guard([link()], [repo({ hasLogin: false })]).links, [repo()], new Set());
+      expect(
+        rankChanges({ competencies: weights, gaps: [], links: noLogin, suggested: [] }).changes[0]?.text,
+      ).toBeNull();
+    });
+
+    it('a link already below Strong keeps its strength, level, limit and ceiling', () => {
+      const { links } = guard([link({ strength: 'medium', level: 3 })]);
+      expect(settleProvenance(links, [repo()], new Set())).toEqual(links);
+    });
+  });
+
   // SAFETY: mutation check: removed the `interview_note` exception from settleProvenance -> this test failed (the note became corroborated)
   it("Scenario: An interviewer's note or summary is never independently corroborated (AIV-P1-115)", () => {
     const sources = [own('interview_note', 'summary'), repo()];
@@ -706,7 +792,8 @@ describe('AIV-P1-186: a test plan in a repository', () => {
     );
     expect(kept.map((l) => [l.excerpt, l.strength, l.provenance])).toEqual([
       ['refunds are tested first', 'medium', 'submitted'],
-      ["test('pays by card'", 'strong', 'submitted'],
+      // Real work on one source: Medium until a second source confirms it (5 Dec 2026).
+      ["test('pays by card'", 'medium', 'submitted'],
     ]);
     // A quote running from the plan into a spec is still capped.
     const across = text.slice(text.indexOf('money.'), text.indexOf("test('pays"));

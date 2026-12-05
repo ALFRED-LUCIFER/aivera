@@ -757,8 +757,8 @@ describe("Feature: Candidate-written sources cannot be proven on the model's wor
       ],
     ]);
     const result = await assessed(maria);
-    // Zero backed; the claim widens only "up to M if claims hold" (level 4 of 5 at 100% weight).
-    expect([result.backedScore, result.upperBound]).toEqual([0, 80]);
+    // Zero backed; the claim widens only "up to M if claims hold" (level 4 where the job needs 3, at 100% weight).
+    expect([result.backedScore, result.upperBound]).toEqual([0, 100]);
   });
 
   it('Scenario: A second independent source can still raise strength: a document and a repository, citing both', async () => {

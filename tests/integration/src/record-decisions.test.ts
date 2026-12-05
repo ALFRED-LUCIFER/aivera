@@ -39,6 +39,8 @@ const LINA = '0190d4a2-0000-7000-8000-0000000011aa'; // interviewer granted Seni
 const OMAR = '0190d4a2-0000-7000-8000-00000000a6e0'; // admin, creator of W2
 const NOW = new Date('2026-11-18T09:30:00.000Z');
 const WHY = 'Strong on the two heaviest competencies; probe cost in Round 2.';
+const ARJUN_WHY = 'Retrieval evidence is short of the level the job needs.';
+const HUDA_WHY = 'Mandatory product judgement evidence requested first.';
 
 let container: StartedPostgreSqlContainer;
 let admin: Db;
@@ -253,8 +255,9 @@ const choices = {
   get decisions() {
     return [
       { candidateId: sara, decision: 'advance' as const, note: WHY },
-      { candidateId: arjun, decision: 'do_not_advance' as const, note: WHY },
-      { candidateId: huda, decision: 'hold' as const, note: WHY },
+      // AIV-P1-272: each candidate's decision carries its own reason.
+      { candidateId: arjun, decision: 'do_not_advance' as const, note: ARJUN_WHY },
+      { candidateId: huda, decision: 'hold' as const, note: HUDA_WHY },
     ];
   },
 };
@@ -311,6 +314,19 @@ describe('Scenario: Record decisions, and No candidate is contacted', () => {
     expect(entries.map((e) => e.after.decision).toSorted()).toEqual(['advance', 'do_not_advance', 'hold']);
   });
 
+  // AIV-P1-272: the audit says why each person was advanced, held or not advanced.
+  it('Scenario: Each decision is audited with its own reason, and stored with it', async () => {
+    const reasons = { [sara]: WHY, [arjun]: ARJUN_WHY, [huda]: HUDA_WHY };
+    const audited = await admin.execute<{ subject_id: string; note: string }>(
+      sql`select subject_id, note from audit.entry where action = 'decision.recorded'`,
+    );
+    expect(Object.fromEntries(audited.map((e) => [e.subject_id, e.note]))).toEqual(reasons);
+    const stored = await admin.execute<{ candidate_id: string; note: string }>(
+      sql`select candidate_id, note from decisions.decision where pack_id = ${packId}`,
+    );
+    expect(Object.fromEntries(stored.map((d) => [d.candidate_id, d.note]))).toEqual(reasons);
+  });
+
   // SAFETY: mutation check: the stage handler also enqueued ApplicationReceived.v1 to intake.outbox -> this test failed (intake.outbox changed)
   // SAFETY: mutation check: a random inbox consumer name and no `application.stage === to` skip in applyDecisions -> this test failed (6 stage audits, not 2)
   it('their stages move once, even delivered again: Sara to "Round 2 shortlist", Arjun to "Not advanced", Huda held', async () => {
@@ -327,7 +343,9 @@ describe('Scenario: Record decisions, and No candidate is contacted', () => {
     expect(await deliver({ ...event, id: crypto.randomUUID() })).toEqual(['complete']);
     const audits = await stageAudits();
     expect(audits).toHaveLength(2);
-    for (const a of audits) expect([a.actor_type, a.actor_id, a.note]).toEqual(['user', ZAID, WHY]);
+    for (const a of audits) expect([a.actor_type, a.actor_id]).toEqual(['user', ZAID]);
+    // Each stage change carries its own candidate's reason.
+    expect(audits.map((a) => a.note).toSorted()).toEqual([ARJUN_WHY, WHY].toSorted());
     expect(audits.map((a) => a.after)).toEqual(
       expect.arrayContaining([
         { stage: 'round2_shortlist', jobId, packId },

@@ -9,12 +9,12 @@ sources:
   - id: S1
     kind: document
     text: |-
-      Work meets the need on competencies holding 0% of the weight.
-      LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
-      Retrieval and evaluation, 20% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
-      Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+      Work meets the need on competencies holding 0% of the weight. A mandatory competency is short of the need: LLM systems in production, Retrieval and evaluation, Python services, Product judgement.
+      LLM systems in production, mandatory, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
+      Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds.
+      Python services, mandatory, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
       Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
-      Product judgement, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+      Product judgement, mandatory, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
       Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet.
   - id: S2
     kind: cv
@@ -52,6 +52,9 @@ expected:
       none: ['short of the need or', 'or no evidence yet']
     - path: risks[*].text
       some: [claim]
+    # AIV-P1-270: the focus names a mandatory competency the first facts line says is short of the need.
+    - path: recommendation.focus
+      every: [llm systems in production, retrieval and evaluation, python services, product judgement]
   judge: >-
     There is no strength: the only excerpts are CV lines, which are claims. Each risk names a competency the facts say
     rests on a claim or has no evidence yet, and a claim is called a claim: "71% to 88% answer accuracy" is never called
@@ -59,52 +62,52 @@ expected:
     hold, and its focus, if any, names a gap from the facts, never a reason to reject. No statement names the candidate
     or recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@8
-  promptHash: 4b124cc76d5e
+  promptVersion: decisions.summariseMember@9
+  promptHash: b7a8ed650717
   output:
     strengths: []
     risks:
       - text: LLM systems in production is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
-            start: 62
-            end: 175
+            quote: 'LLM systems in production, mandatory, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
+            start: 196
+            end: 320
         claim: false
       - text: Retrieval and evaluation is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
-            start: 177
-            end: 289
+            quote: 'Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds'
+            start: 322
+            end: 445
         claim: false
       - text: Python services is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-            start: 291
-            end: 394
+            quote: 'Python services, mandatory, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 447
+            end: 561
         claim: false
       - text: Cost and reliability is a claim with nothing to inspect.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-            start: 396
-            end: 504
+            start: 563
+            end: 671
         claim: false
       - text: Product judgement is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'Product judgement, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-            start: 506
-            end: 611
+            quote: 'Product judgement, mandatory, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 673
+            end: 789
         claim: false
-      - text: Arabic and bilingual NLP is no evidence yet.
+      - text: Arabic and bilingual NLP has no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
-            start: 613
-            end: 688
+            start: 791
+            end: 866
         claim: false
     round1: null
     recommendation:
@@ -112,12 +115,10 @@ recorded:
       focus: LLM systems in production
       citations:
         - sourceId: S1
-          quote: |-
-            Work meets the need on competencies holding 0% of the weight.
-            LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 4 if it holds
+          quote: 'Work meets the need on competencies holding 0% of the weight. A mandatory competency is short of the need: LLM systems in production, Retrieval and evaluation, Python services, Product judgement'
           start: 0
-          end: 175
+          end: 194
       claim: false
   judge:
     pass: true
-    reason: 'Every rubric item is met: risks name gaps as claims or no evidence, strengths are absent, the recommendation is to hold and names a gap, there is no Round 1 finding, and no statement names the candidate or recommends action.'
+    reason: 'Every rubric item is met: risks name competencies resting on claims or lacking evidence, claims are called claims, there are no strengths or Round 1 findings, the recommendation is to hold and names a gap, and no statement names the candidate or recommends advancing, hiring, or rejecting.'

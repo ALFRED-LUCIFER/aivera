@@ -8,7 +8,6 @@ import { canMove, effectiveStatus, InterviewError, type Interview } from '../dom
 import {
   assessedRatings,
   nothingAssessed,
-  ratingReason,
   rebuildDraft,
   toInterviewNoteEvidence,
   unexplained,
@@ -110,8 +109,7 @@ export function submitUseCases(ports: SubmitPorts) {
             const level = rubric?.competencies.find((c) => c.id === competencyId)?.levelNeeded;
             if (rubric?.id !== interview.rubricVersionId || level === undefined)
               throw new InterviewError('competency_not_in_rubric');
-            // A "Not shown" with no note has no words to cite: the rating is still applied and audited below.
-            if (rating === 'partly_shown' || !note) return [];
+            if (rating === 'partly_shown') return [];
             const medium = STRENGTHENS.has(rating);
             return { competencyId, excerpt: note, strength: medium ? 'medium' : 'claim', level: medium ? level : 0 };
           }),
@@ -122,8 +120,9 @@ export function submitUseCases(ports: SubmitPorts) {
           interviewId,
           changes: rated.map(({ competencyId, rating }) => ({ competencyId, rating })),
           previewId,
-          reason: rated[0] ? ratingReason(rated[0]) : '',
-          reasons: Object.fromEntries(rated.map((r) => [r.competencyId, ratingReason(r)])),
+          // Each rating's own note, which `unexplained` requires above (AIV-P1-274): the reason logged with its change.
+          reason: rated[0]?.note ?? '',
+          reasons: Object.fromEntries(rated.map((r) => [r.competencyId, r.note])),
           idempotencyKey: interviewId,
         },
       );

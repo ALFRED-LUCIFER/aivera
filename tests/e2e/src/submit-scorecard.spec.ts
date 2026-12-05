@@ -19,7 +19,7 @@ import { approvedWorkspace } from './workspaces.ts';
 // AIV-P2-006, the J3 step after the score preview: submitting the Round 1 scorecard applies the previewed change and
 // logs it. A workspace of its own, set up as score-preview.spec.ts sets up its own: one Daniel Novak per theme,
 // assessed from real evidence at 55, with "Retrieval and evaluation" resting on a CV claim, and a Round 1 interview
-// with no suggested questions. The numbers are the assessment's own (Clearly shown adds Medium evidence: 55 to 67), not
+// with no suggested questions. The numbers are the assessment's own (Clearly shown adds Medium evidence: 55 to 75), not
 // the ticket's illustrative 61. The seeded "Demo" interview is never submitted here: other specs read it open.
 let creator: string;
 let workspaceId: string;
@@ -169,14 +169,34 @@ for (const theme of themes) {
     }).toPass();
     await expectAccessible(page);
 
+    // AIV-P1-274, "Not shown without a note blocks the submit", by keyboard: the note says what to write, takes the
+    // focus, and nothing is submitted.
+    const ratings = page.getByRole('radiogroup', { name: /^Your assessment ?: Retrieval and evaluation$/ });
+    const note = card(page, 'Retrieval and evaluation').getByLabel('What you saw or heard');
+    await ratings.getByRole('radio', { name: 'Not shown' }).focus();
+    await page.keyboard.press('Space');
+    await expect(effect(page).getByText('Evidence weakened')).toBeVisible();
+    await expect(submit).toBeEnabled();
+    await submit.focus();
+    await page.keyboard.press('Enter');
+    const noNote = card(page, 'Retrieval and evaluation').getByRole('alert');
+    await expect(noNote).toHaveText('Write what you asked and what was missing.');
+    await expect(note).toBeFocused();
+    await expect(note).toHaveAttribute('aria-describedby', new RegExp(`${await noNote.getAttribute('id')}`));
+    await expect(
+      page.getByText(
+        'Not submitted. Rate at least one competency and write a note for each rating, then submit again.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByText('This scorecard is submitted. It can no longer change.')).toHaveCount(0);
+    await expectAccessible(page);
+
     // Rate one competency by keyboard, with the note; "Cost and reliability" is left unrated, so it stays a gap.
-    const radio = page
-      .getByRole('radiogroup', { name: /^Your assessment ?: Retrieval and evaluation$/ })
-      .getByRole('radio', { name: 'Clearly shown' });
+    const radio = ratings.getByRole('radio', { name: 'Clearly shown' });
     await radio.focus();
     await page.keyboard.press('Space');
-    await card(page, 'Retrieval and evaluation').getByLabel('What you saw or heard').fill(NOTE);
-    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Evidence score 55 to 67, out of 100.');
+    await note.fill(NOTE);
+    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Evidence score 55 to 75, out of 100.');
     await expect(rateOne).toHaveCount(0);
     await expect(
       page.getByRole('radiogroup', { name: /^Your assessment ?: Cost and reliability$/ }).getByRole('radio', {
@@ -193,7 +213,7 @@ for (const theme of themes) {
     });
     await notRecommended.focus();
     await page.keyboard.press('Space');
-    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Evidence score 55 to 67, out of 100.');
+    await expect(effect(page).locator('[aria-live="polite"]')).toHaveText('Evidence score 55 to 75, out of 100.');
 
     // Scenario: Failure leaves nothing half done: the submit never reaches the server.
     await page.route('**/*', (route) =>
@@ -247,7 +267,7 @@ for (const theme of themes) {
       .getByRole('table', { name: 'Ranked candidates' })
       .getByRole('row')
       .filter({ hasText: `Daniel Novak ${theme}` });
-    await expect(row).toContainText('67');
+    await expect(row).toContainText('75');
     // The submit completes the round (AIV-P2-007 shows it) and changes no intake stage: the recommendation moves nobody.
     await expect(row).toContainText('Round 1 complete');
   });

@@ -16,7 +16,8 @@ beforeAll(async () => {
 });
 
 const QUOTE = 'walked through the 200-question evaluation set he built';
-const LOWERS = 'Lowers the evidence. Tick it only if the summary says this was not shown.';
+const LOWERS =
+  'Lowers the evidence. Tick it only if the summary says this was not shown. Its note must say what was asked and what was missing.';
 const RETRIEVAL: SummaryProposal = {
   competencyId: 'c-retrieval',
   name: 'Retrieval and evaluation',

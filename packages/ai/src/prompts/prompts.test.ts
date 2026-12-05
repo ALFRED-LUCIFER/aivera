@@ -648,6 +648,12 @@ describe('evidence.draftRequest names no person (AIV-P1-038)', () => {
   });
 });
 
+/** A risk naming one competency and citing its facts line (AIV-P1-270's cases). */
+const risk = (name: string) => ({
+  text: `${name} is a claim with nothing to inspect.`,
+  citations: [{ sourceId: 'S1', quote: `${name}, ` }],
+});
+
 // AIV-P1-173 "No guard is loosened": the rules seen on the 29 Nov dev dry run still reject an answer whole under the
 // prompt versions that fixed them; nothing is trimmed or patched, so the caller shows its template or "Summary
 // unavailable".
@@ -690,7 +696,7 @@ describe('No guard is loosened (AIV-P1-173)', () => {
 
   it('runs against the prompt versions that fixed the dry run', () => {
     expect(draftRequestRequest(items).promptVersion).toBe('evidence.draftRequest@4');
-    expect(summariseMemberRequest(member).promptVersion).toBe('decisions.summariseMember@8');
+    expect(summariseMemberRequest(member).promptVersion).toBe('decisions.summariseMember@9');
   });
 
   // SAFETY: mutation check: removed the ask_count issue in draftRequestSchema -> the "2 asks" row failed
@@ -744,6 +750,77 @@ describe('No guard is loosened (AIV-P1-173)', () => {
     }
     expect(thrown).toBeInstanceOf(SchemaMismatch);
     expect((thrown as SchemaMismatch).rules).toContain(rule);
+  });
+
+  // AIV-P1-270: Huda Al Mansoori's shape: half of the weight met, a mandatory competency resting on a claim.
+  describe('Scenario: A focus that skips the mandatory gap is rejected', () => {
+    const facts = [
+      'Work meets the need on competencies holding 70% of the weight. A mandatory competency is short of the need: Product judgement.',
+      'Retrieval and evaluation, mandatory, 70% of the weight, needs level 4: submitted work shows level 4, which meets the need.',
+      'Cost and reliability, 15% of the weight, needs level 2: a claim with nothing to inspect, level 4 if it holds.',
+      'Product judgement, mandatory, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.',
+    ];
+    const huda = [{ id: 'facts', kind: 'document' as const, text: facts.join('\n') }, ...member.slice(1)];
+    const rules = (focus: string | null, sources = huda) => {
+      const output = {
+        strengths: [],
+        risks: [risk('Cost and reliability'), risk('Product judgement')],
+        round1: null,
+        recommendation: { action: 'hold', focus, citations: [{ sourceId: 'S1', quote: 'Work meets the need' }] },
+      };
+      try {
+        checkOutput(
+          'decisions.summariseMember',
+          JSON.stringify(output),
+          summariseMemberRequest(sources).schema,
+          sources,
+        );
+        return [];
+      } catch (error) {
+        return error instanceof SchemaMismatch ? error.rules : [String(error)];
+      }
+    };
+
+    // SAFETY: mutation check: removed the mandatory_focus issue in schemaFor -> the first two expectations failed (accepted)
+    it('a focus naming a desirable gap, or none, is refused; one naming the mandatory gap passes', () => {
+      expect(rules('Cost and reliability')).toEqual(['recommendation.focus:mandatory_focus']);
+      expect(rules(null)).toEqual(['recommendation.focus:mandatory_focus']);
+      expect(rules('Product judgement')).toEqual([]);
+      expect(rules('evidence of product judgement decisions')).toEqual([]);
+    });
+
+    it('with no mandatory competency short of the need, any focus or none stands', () => {
+      const none = [
+        {
+          ...huda[0],
+          id: 'facts',
+          kind: 'document' as const,
+          text: facts
+            .join('\n')
+            .replaceAll(', mandatory', '')
+            .replace(/ A mandatory.*$/m, ''),
+        },
+        ...member.slice(1),
+      ];
+      expect(rules(null, none)).toEqual([]);
+      expect(rules('Cost and reliability', none)).toEqual([]);
+    });
+
+    it('a mandatory line still names its competency for the other rules: a risk left out is a gap skipped', () => {
+      const output = {
+        strengths: [],
+        risks: [risk('Cost and reliability')],
+        round1: null,
+        recommendation: {
+          action: 'hold',
+          focus: 'Product judgement',
+          citations: [{ sourceId: 'S1', quote: 'Work meets the need' }],
+        },
+      };
+      expect(() =>
+        checkOutput('decisions.summariseMember', JSON.stringify(output), summariseMemberRequest(huda).schema, huda),
+      ).toThrow(SchemaMismatch);
+    });
   });
 });
 

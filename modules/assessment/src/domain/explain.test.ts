@@ -27,8 +27,18 @@ describe('citedLead', () => {
       link('repo-eval', 'c-eval', 4, 'submitted'),
       link('cv-arabic', 'c-arabic', 5, 'claim', 'supporting'),
     ]);
-    // 35 x 4 outweighs 40 x 2; the claim, whatever its level, is never the lead while work is proven.
+    // 35 in full (level 4, needs 3) outweighs 40 x 2 of 4; the claim, whatever its level, is never the lead while work is proven.
     expect(citedLead(snapshot)).toEqual({ competencyId: 'c-eval', itemId: 'repo-eval', level: 4, claim: false });
+  });
+
+  // AIV-P1-271: what a competency adds is capped at the level the job needs, as in the backed score.
+  // SAFETY: mutation check: citedLead used weight x proven level again -> this test failed (it led with Arabic, 25 x 5)
+  it('work above the need adds no more than its weight: 40 x 3 of 4 leads over 25 at level 5 where the job needs 2', () => {
+    const snapshot = assess(RUBRIC, [
+      link('repo-llm', 'c-llm', 3, 'submitted'),
+      link('repo-arabic', 'c-arabic', 5, 'submitted'),
+    ]);
+    expect(citedLead(snapshot)).toEqual({ competencyId: 'c-llm', itemId: 'repo-llm', level: 3, claim: false });
   });
 
   // SAFETY: mutation check: `claim: true` written as `claim: false` in citedLead -> this test failed.

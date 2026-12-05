@@ -8,7 +8,7 @@ import type { StoredAssessment } from './assessment.ts';
 import { questionUseCases, type QuestionPorts, type QuestionStore } from './questions.ts';
 
 // Feature: Suggested interview questions per evidence gap (AIV-P1-113). Synthetic cast only (docs/00-product/personas.md).
-// Daniel Novak on Senior AI Engineer: 55 backed by evidence, up to 78 if claims hold.
+// Daniel Novak on Senior AI Engineer: 68 backed by evidence, up to 93 if claims hold.
 const JOB = 'job-sae';
 const day = new Date('2026-11-25T08:00:00.000Z');
 // [id, name, weight, what the rubric expects as evidence]
@@ -250,7 +250,7 @@ describe('Scenario: Questions for each gap, each cited', () => {
   // claim-only, so it is also below the need and stays a gap by that rule: the claim rule is proven on Cost.
   it('one AI request gives 2 or 3 cited questions for every gap and none for a competency that is not one', async () => {
     const { useCases, state } = setup(GOOD);
-    expect([state.latest?.backedScore, state.latest?.upperBound]).toEqual([55, 78]);
+    expect([state.latest?.backedScore, state.latest?.upperBound]).toEqual([68, 93]);
     const before = structuredClone(state.latest);
     const result = await useCases.suggestInterviewQuestions(run, 'daniel', JOB);
     expect(state.modelRequests).toBe(1);

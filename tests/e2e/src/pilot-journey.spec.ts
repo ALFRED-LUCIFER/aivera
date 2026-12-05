@@ -331,7 +331,11 @@ test('The whole pilot path, in light and dark with axe clean, and nothing is sen
   }
   await page.getByRole('button', { name: t('decisionPack.record.submit'), exact: true }).click();
   const recording = page.getByRole('region', { name: t('decisionPack.record.preview.title', { count: 2 }) });
-  await recording.getByRole('textbox', { name: /^Reason/ }).fill('Strongest inspected evaluation work');
+  // AIV-P1-272: a starting reason, copied on request into each candidate's own reason.
+  await recording
+    .getByRole('textbox', { name: t('decisionPack.record.preview.starting') })
+    .fill('Strongest inspected evaluation work');
+  await recording.getByRole('button', { name: t('decisionPack.record.preview.copy') }).click();
   await expectAccessibleInBothThemes(page);
   await recording.getByRole('button', { name: t('decisionPack.record.preview.confirm', { count: 2 }) }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Decisions recorded by you/ })).toBeVisible();

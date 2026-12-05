@@ -120,6 +120,15 @@ const result = (candidateId: string, rubricVersionId: string, backed: number, up
     assessedAt: new Date(Date.UTC(2026, 10, november)),
   }) satisfies StoredAssessment;
 
+/** A stored result of submitted work at these two levels, scored by `assess`. */
+const work = (candidateId: string, llm: number, python: number, november: number) => ({
+  ...result(candidateId, 'rubric-v2', 0, 0, november),
+  ...assess(RUBRIC, [
+    { itemId: 'i1', competencyId: 'c-llm', level: llm, strength: 'medium', provenance: 'submitted' },
+    { itemId: 'i2', competencyId: 'c-python', level: python, strength: 'medium', provenance: 'submitted' },
+  ]),
+});
+
 describe('The ranking of a job', () => {
   it("ranks each candidate's latest result on the version by backed score, then upper bound, then first assessed", () => {
     const rows = rank(
@@ -139,6 +148,34 @@ describe('The ranking of a job', () => {
       [3, 'sara', 55, 70],
     ]);
     expect(rows.map((r) => r.band)).toEqual([null, null, null]);
+  });
+
+  // AIV-P1-273: Medium, Candidate-submitted work at level 4 (a single-source Strong link before it) keeps its candidate ranked.
+  it('a candidate whose evidence is Medium for want of a second source is still ranked, with a backed score above 0', () => {
+    const medium = {
+      ...result('arjun', 'rubric-v2', 0, 0, 1),
+      ...assess(RUBRIC, [
+        { itemId: 'i1', competencyId: 'c-python', level: 4, strength: 'medium', provenance: 'submitted' },
+      ]),
+    };
+    expect(rank([medium], 'rubric-v2').map((r) => [r.candidateId, r.rank, r.backedScore])).toEqual([['arjun', 1, 50]]);
+  });
+
+  // AIV-P1-271 (owner decision, 5 Dec 2026): the score is capped at the need, and work above it only breaks a tie.
+  // SAFETY: mutation check: removed `uncappedScore(b) - uncappedScore(a)` from rank's sort -> this test failed (maria first)
+  it('orders a tie on both scores by proven work above the need, before first assessed; it never outranks fit', () => {
+    const rows = rank(
+      [work('maria', 4, 3, 1), work('sara', 5, 5, 2), work('daniel', 5, 2, 3), work('omar', 4, 3, 4)],
+      'rubric-v2',
+    );
+    // Daniel's level 5 on one competency does not make up for the other falling short of the need; Maria and Omar tie
+    // on every figure, so the one assessed first comes first. Everyone stays listed.
+    expect(rows.map((r) => [r.candidateId, r.backedScore])).toEqual([
+      ['sara', 100],
+      ['maria', 100],
+      ['omar', 100],
+      ['daniel', 83],
+    ]);
   });
 });
 

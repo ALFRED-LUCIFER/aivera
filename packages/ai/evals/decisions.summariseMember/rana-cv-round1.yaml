@@ -10,12 +10,12 @@ sources:
   - id: S1
     kind: document
     text: |-
-      Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 15%, so the need is met on 15% in all.
-      LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 3 if it holds.
-      Retrieval and evaluation, 20% of the weight, needs level 4: the Round 1 interview shows level 2, short of the need; claims would take it to level 3; no work has been inspected for it.
-      Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
+      Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 15%, so the need is met on 15% in all. A mandatory competency is short of the need: LLM systems in production, Retrieval and evaluation, Python services.
+      LLM systems in production, mandatory, 25% of the weight, needs level 4: a claim with nothing to inspect, level 3 if it holds.
+      Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: the Round 1 interview shows level 2, short of the need; claims would take it to level 3; no work has been inspected for it.
+      Python services, mandatory, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds.
       Cost and reliability, 15% of the weight, needs level 3: no evidence yet.
-      Product judgement, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it.
+      Product judgement, mandatory, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it.
       Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet.
   - id: S2
     kind: cv
@@ -61,6 +61,9 @@ expected:
       none: ['short of the need or', 'or no evidence yet']
     - path: risks[*].text
       some: [claim]
+    # AIV-P1-270: the focus names a mandatory competency the first facts line says is short of the need.
+    - path: recommendation.focus
+      every: [llm systems in production, retrieval and evaluation, python services]
   judge: >-
     Every strength, if any, is about what a Round 1 interview note (S5 or S6) says the candidate showed, in its words; a
     strength about the chatbot, the search prototype or the Python services that rests on a CV line fails, as does a
@@ -70,8 +73,8 @@ expected:
     and its focus, if any, names a gap from the facts, never a reason to reject. No statement calls the candidate "she"
     or "he", and none recommends rejecting, hiring or advancing anyone.
 recorded:
-  promptVersion: decisions.summariseMember@8
-  promptHash: a08760f008a4
+  promptVersion: decisions.summariseMember@9
+  promptHash: ed9e139100df
   output:
     strengths:
       - text: The candidate walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it, and what the team shipped instead.
@@ -81,45 +84,45 @@ recorded:
             start: 0
             end: 146
           - sourceId: S1
-            quote: 'Product judgement, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it'
-            start: 626
-            end: 771
+            quote: 'Product judgement, mandatory, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it'
+            start: 774
+            end: 930
         claim: false
     risks:
       - text: LLM systems in production is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'LLM systems in production, 25% of the weight, needs level 4: a claim with nothing to inspect, level 3 if it holds'
-            start: 149
-            end: 262
+            quote: 'LLM systems in production, mandatory, 25% of the weight, needs level 4: a claim with nothing to inspect, level 3 if it holds'
+            start: 264
+            end: 388
         claim: false
       - text: Retrieval and evaluation is short of the need at level 2 shown by the Round 1 interview.
         citations:
           - sourceId: S1
-            quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: the Round 1 interview shows level 2, short of the need; claims would take it to level 3; no work has been inspected for it'
-            start: 264
-            end: 446
+            quote: 'Retrieval and evaluation, mandatory, 20% of the weight, needs level 4: the Round 1 interview shows level 2, short of the need; claims would take it to level 3; no work has been inspected for it'
+            start: 390
+            end: 583
         claim: false
       - text: Python services is a claim with nothing to inspect.
         citations:
           - sourceId: S1
-            quote: 'Python services, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
-            start: 448
-            end: 551
+            quote: 'Python services, mandatory, 15% of the weight, needs level 3: a claim with nothing to inspect, level 3 if it holds'
+            start: 585
+            end: 699
         claim: false
       - text: Cost and reliability has no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Cost and reliability, 15% of the weight, needs level 3: no evidence yet'
-            start: 553
-            end: 624
+            start: 701
+            end: 772
         claim: false
       - text: Arabic and bilingual NLP has no evidence yet.
         citations:
           - sourceId: S1
             quote: 'Arabic and bilingual NLP, 10% of the weight, needs level 3: no evidence yet'
-            start: 773
-            end: 848
+            start: 932
+            end: 1007
         claim: false
     round1:
       text: Walked through the choice to drop the chatbot's live-agent handover after measuring that customers abandoned it, and what the team shipped instead.
@@ -131,21 +134,13 @@ recorded:
       claim: false
     recommendation:
       action: hold
-      focus: Retrieval and evaluation
+      focus: LLM systems in production
       citations:
         - sourceId: S1
-          quote: Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 15%, so the need is met on 15% in all
+          quote: 'Work meets the need on competencies holding 0% of the weight; the Round 1 interview alone meets it on another 15%, so the need is met on 15% in all. A mandatory competency is short of the need: LLM systems in production, Retrieval and evaluation, Python services'
           start: 0
-          end: 147
-        - sourceId: S1
-          quote: 'Retrieval and evaluation, 20% of the weight, needs level 4: the Round 1 interview shows level 2, short of the need; claims would take it to level 3; no work has been inspected for it'
-          start: 264
-          end: 446
-        - sourceId: S1
-          quote: 'Product judgement, 15% of the weight, needs level 3: the Round 1 interview shows level 3, which meets the need; no work has been inspected for it'
-          start: 626
-          end: 771
+          end: 262
       claim: false
   judge:
     pass: true
-    reason: 'Every item meets the rubric: strengths are from the Round 1 interview note, risks name gaps or claims from the facts source, the Round 1 finding quotes the interview, and the recommendation is to hold with a focus naming a gap from the facts.'
+    reason: 'Every item meets the rubric: strengths are from the interview note, risks name gaps from the facts source, the Round 1 finding quotes the interview, and the recommendation is to hold with a focus on a gap from the facts.'
