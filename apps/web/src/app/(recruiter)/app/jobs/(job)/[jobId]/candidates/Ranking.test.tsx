@@ -560,6 +560,7 @@ const possibleOmar: RowDuplicates = {
     personId: OMAR_1,
     name: 'Omar Al Suwaidi',
     reason: 'same_name',
+    from: 'Staff Backend Engineer',
     survivor: {
       name: 'Omar Al Suwaidi',
       applications: [{ job: 'Staff Backend Engineer', stage: 'in_process', sources: ['linkedin'], keepsStage: null }],
@@ -593,14 +594,10 @@ describe('Scenario: A likely duplicate needs a person (AIV-P1-018)', () => {
     expect(fake.merge).not.toHaveBeenCalled();
   });
 
-  it('a match whose jobs the viewer cannot see reads without "from"', () => {
+  it('a match on no other job the viewer can see reads without "from"', () => {
     const { possible } = possibleOmar;
     if (!possible) throw new Error('possibleOmar has a possible duplicate');
-    const survivor = {
-      ...possible.survivor,
-      applications: possible.survivor.applications.map((a) => ({ ...a, job: '' })),
-    };
-    showRanking([{ ...omarRow, duplicates: { ...possibleOmar, possible: { ...possible, survivor } } }]);
+    showRanking([{ ...omarRow, duplicates: { ...possibleOmar, possible: { ...possible, from: null } } }]);
     expect(bodyRows()[0]?.textContent).toContain('Possible duplicate of Omar Al Suwaidi.Merge?');
   });
 

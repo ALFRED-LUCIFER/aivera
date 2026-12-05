@@ -154,7 +154,7 @@ for (const theme of themes) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const table = page.getByRole('table', { name: 'Ranked candidates' });
     const omar = row(table, 'Omar Alsuwaidi');
-    await expect(omar).toContainText('Possible duplicate of Omar Al Suwaidi from “Staff Backend Engineer”.');
+    await expect(omar).toContainText('Possible duplicate of Omar Al Suwaidi.');
     // The earlier record would stay, so only the newer one asks.
     await expect(table.getByText(/^Possible duplicate of/)).toHaveCount(1);
 
@@ -176,7 +176,7 @@ for (const theme of themes) {
     await page.keyboard.press('Escape');
     await expect(card).toBeHidden();
     await expect(merge).toBeFocused();
-    await expect(omar).toContainText('Possible duplicate of Omar Al Suwaidi from “Staff Backend Engineer”.');
+    await expect(omar).toContainText('Possible duplicate of Omar Al Suwaidi.');
   });
 
   test(`Scenario: Undo a merge: an admin previews "Undo merge" by keyboard, nothing changes (${theme})`, async ({

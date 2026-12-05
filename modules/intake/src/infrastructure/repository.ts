@@ -248,6 +248,8 @@ export function intakeStore(tx: Tx): IntakeStore {
         .where(and(eq(application.workspaceId, workspaceId), eq(application.jobId, jobId)));
       return row?.total ?? 0;
     },
+    // shortcut: people are read through the application, so a manual merge after the save counts as merged in it;
+    // keep the person each arrival was filed under on the source if recruiters find that confusing.
     async latestBatch(workspaceId, jobId) {
       const [batch] = await tx
         .select({ id: importBatch.id, cvs: importBatch.cvs })

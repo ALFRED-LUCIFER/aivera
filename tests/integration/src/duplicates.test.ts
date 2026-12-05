@@ -494,6 +494,30 @@ describe('Scenario: The Add CVs summary counts possible matches in this workspac
     expect(await rows(lukas, w2)).toHaveLength(1);
     expect(await rows(sql`select id from intake.import_batches where job_id = ${senior}`, w2)).toEqual([]);
   });
+
+  // SAFETY: mutation check: removed `if (!job) throw new IntakeError('job_not_found')` from latestBatch -> this test failed (Lina read the batch)
+  it('an interviewer not granted the job learns nothing: job not found', async () => {
+    const job = await newJob('Test Automation Lead');
+    await as(MARIA, w1, (ctx) =>
+      intake.receiveBatch(ctx, {
+        jobId: job,
+        rightToProcessConfirmed: true,
+        wordingKey: 'import.rightToProcess.v1',
+        arrivals: [
+          {
+            person: {
+              displayName: 'Anna Schmidt',
+              identifiers: [{ type: 'cv_hash', value: cvHash(45) }],
+              synthetic: true,
+            },
+            source: 'email',
+            fileIds: [crypto.randomUUID()],
+          },
+        ],
+      }),
+    );
+    await expect(as(LINA, w1, (ctx) => intake.latestBatch(ctx, job))).rejects.toMatchObject({ code: 'job_not_found' });
+  });
 });
 
 describe('Scenario: Interviewers cannot merge', () => {

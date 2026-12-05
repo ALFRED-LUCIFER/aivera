@@ -22,6 +22,7 @@ export async function loadAddCvs(jobId: string): Promise<AddCvsView | null> {
     // Read only after listRanking authorised the job, as the ranking page does: "Read against the 11 skills".
     const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, jobId);
     // The results page's duplicate rule over the newest save's people: workspace-wide, never another workspace's.
+    // detectDuplicates is admins' and recruiters' only: the page lets no other role this far (its forbidden() guard).
     const latest = await getIntake().latestBatch(ctx, jobId);
     const batch = latest && batchSummary(latest, await getCandidates().detectDuplicates(ctx, latest.personIds));
     return { applicants, ranking, personIds, statuses, skills: rubric?.competencies.length ?? null, batch };

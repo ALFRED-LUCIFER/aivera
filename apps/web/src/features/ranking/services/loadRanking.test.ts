@@ -6,6 +6,7 @@ import { loadRanking } from './loadRanking.ts';
 // AIV-P1-034: the ranked table's read, with the workspace context, intake, assessment and the scoring guide read faked.
 // Synthetic cast and ids only.
 const JOB = '0190d4a2-0000-7000-9000-000000001031';
+const applications = (...jobIds: string[]) => jobIds.map((jobId) => ({ jobId, stage: 'new', sources: ['email'] }));
 const VERSION = '0190d4a2-0000-7000-9000-000000000002';
 const ctx = { userId: 'u1', workspaceId: '0190d4a2-0000-7000-8000-000000000001', role: 'recruiter', tx: {} };
 const fake = vi.hoisted(() => ({
@@ -249,6 +250,8 @@ describe('loadRanking', () => {
         personId: 'p0',
         name: 'Sara Al-Qahtani',
         reason: 'same_name',
+        // The earlier record is on this job only: nothing to name (AIV-P1-284).
+        from: null,
         survivor: {
           name: 'Sara Al-Qahtani',
           applications: [{ job: 'Senior AI Engineer', stage: 'in_process', sources: ['linkedin'], keepsStage: null }],
@@ -262,6 +265,36 @@ describe('loadRanking', () => {
         },
       },
     });
+  });
+
+  it('the possible duplicate names another job the earlier record applied to, never this one (AIV-P1-284)', async () => {
+    const QA = '0190d4a2-0000-7000-9000-000000002840';
+    const HIDDEN = '0190d4a2-0000-7000-9000-000000002841';
+    fake.list.mockResolvedValue([sara]);
+    fake.ranking.mockResolvedValue({ status: 'awaiting_rubric' });
+    fake.detect.mockResolvedValueOnce([
+      {
+        personId: 'p1',
+        possible: [{ personId: 'p0', displayName: 'Sara Al-Qahtani', reason: 'same_name' }],
+        merged: [],
+      },
+    ]);
+    fake.preview.mockResolvedValueOnce({
+      // This job first, then one this member cannot see, then QA Automation Engineer.
+      survivor: {
+        personId: 'p0',
+        displayName: 'Sara Al-Qahtani',
+        applications: applications(JOB, HIDDEN, QA),
+        evidenceSources: 0,
+      },
+      merged: { personId: 'p1', displayName: 'Sara Al Qahtani', applications: applications(JOB), evidenceSources: 0 },
+    });
+    fake.jobs.mockResolvedValueOnce([
+      { id: JOB, title: 'Senior AI Engineer' },
+      { id: QA, title: 'QA Automation Engineer' },
+    ]);
+    const data = await loadRanking(JOB);
+    expect(data !== 'notFound' && data?.rows[0]?.duplicates?.possible?.from).toBe('QA Automation Engineer');
   });
 
   // SAFETY: mutation check: removed the role check from duplicatesOf -> this test failed (detectDuplicates called)

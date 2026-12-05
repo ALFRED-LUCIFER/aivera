@@ -247,6 +247,13 @@ describe('Add CVs in Simple mode (AIV-P1-267)', () => {
       expect(screen.queryByText(/may be people/)).toBeNull();
     });
 
+    it('one match reads "1 may be a person already in this workspace"', () => {
+      show({ ...done, batch: { people: 4, merged: 0, matched: 1 } });
+      expect(screen.getByText(/^4 people/).textContent).toBe(
+        '4 people · 0 merged in this batch · 1 may be a person already in this workspace: check on the results page',
+      );
+    });
+
     it('no save yet, or no CV on the job: no line', () => {
       show(reading);
       expect(screen.queryByText(/merged in this batch/)).toBeNull();

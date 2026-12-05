@@ -56,7 +56,10 @@ import {
 // - the heading and summary sit below the file list, beside the confirmation, rather than above a table;
 // - "Already on this job" is added: the same CV again adds a source to that application rather than a person;
 // - the confirmation line keeps "Go to ranking" (AIV-P1-165) for the artboard's "Go to Evidence", and says "scoring
-//   guide" for "rubric" (the plain-words pass).
+//   guide" for "rubric" (the plain-words pass);
+// - AIV-P1-284: the summary reads "46 people · 2 merged in this batch." for "46 people after merging 2 duplicates.",
+//   and adds that people already in this workspace by name or contact are flagged once the CVs are read: before then
+//   only the same file is known (above), and Add CVs and the results page show the matches after.
 
 export type AddApplicantsDialogProps = {
   open: boolean;

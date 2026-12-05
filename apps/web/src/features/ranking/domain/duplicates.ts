@@ -28,6 +28,8 @@ export type RowDuplicates = {
     personId: string;
     name: string;
     reason: LikelyReason;
+    /** The title of another job the earlier record applied to (AIV-P1-284); null when none the member can see. */
+    from: string | null;
     survivor: MergeSide;
     merged: MergeSide;
   } | null;

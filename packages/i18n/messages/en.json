@@ -2600,7 +2600,7 @@
       "notYetAvailable": "Not yet available",
       "seeResults": "See the results",
       "batch": "{people, plural, one {# person} other {# people}} · {merged} merged in this batch",
-      "batchMatched": " · {matched} may be people already in this workspace: <results>check on the results page</results>",
+      "batchMatched": " · {matched, plural, one {# may be a person} other {# may be people}} already in this workspace: <results>check on the results page</results>",
       "addMore": "Add more CVs",
       "loading": "Loading Add CVs…",
       "failed": "We could not load this page. Try again.",
