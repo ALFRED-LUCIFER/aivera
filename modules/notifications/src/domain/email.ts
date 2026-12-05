@@ -156,8 +156,17 @@ export const packSharedData = z.strictObject({
   expiresAt: z.date(),
   /** The client shortlist page: an opaque token in the path only. http only for a local or end-to-end origin. */
   link: z.url({ protocol: /^https?$/ }),
+  /**
+   * The day the recruiter asked for an answer by (AIV-P1-268), in the workspace's calendar. With it, the one automatic
+   * reminder is rendered and sealed with this email, while its link is at hand (as an evidence request's are).
+   */
+  answerBy: z.iso.date().optional(),
 });
 export type PackSharedData = z.infer<typeof packSharedData>;
+
+/** The one automatic reminder of a shared shortlist with no answer by its date (AIV-P1-268): the job and link only. */
+export const packReminderData = packSharedData.extend({ answerBy: z.iso.date() });
+export type PackReminderData = z.infer<typeof packReminderData>;
 
 /**
  * A client sent their choices on a shared decision pack (AIV-P2-015), to the recruiter who shared it, from the client.
@@ -193,6 +202,7 @@ export const TEMPLATES = {
   'rubric-approved': rubricApprovedData,
   'rubric-returned': rubricReturnedData,
   'pack-shared': packSharedData,
+  'pack-reminder': packReminderData,
   'client-responded': clientRespondedData,
   'workspace-approved': workspaceApprovedData,
   'workspace-rejected': workspaceRejectedData,
@@ -200,7 +210,8 @@ export const TEMPLATES = {
 export type TemplateName = keyof typeof TEMPLATES;
 export type TemplateData = { [T in TemplateName]: z.infer<(typeof TEMPLATES)[T]> };
 
-export const MESSAGE_STATUSES = ['queued', 'sent', 'failed', 'bounced'] as const;
+/** `cancelled`: taken back before it was sent, by the action that queued it (a shortlist's "Undo send", AIV-P1-268). */
+export const MESSAGE_STATUSES = ['queued', 'sent', 'failed', 'bounced', 'cancelled'] as const;
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 
 /**

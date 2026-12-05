@@ -1,6 +1,6 @@
 import { ForbiddenError } from '@credalent/workspaces';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadJobPacks, loadPack, loadPackPreview } from './loadPack.ts';
+import { loadPack, loadPackPreview } from './loadPack.ts';
 
 // AIV-P2-010, AIV-P2-011: the pack page's reads, with the workspace context, decisions, jobs and intake faked. Their own checks are
 // proven against PostgreSQL in tests/integration/src/decisions.test.ts. Synthetic cast and ids only.
@@ -509,21 +509,5 @@ describe('card text (AIV-P2-011) and loadPackPreview (AIV-P1-116)', () => {
     fake.getPack.mockRejectedValue(new ForbiddenError());
     await expect(loadPackPreview(JOB, PACK)).rejects.toThrow('403');
     expect(await loadPackPreview(JOB, 'not-a-uuid')).toBe('notFound');
-  });
-});
-
-describe('loadJobPacks', () => {
-  it("the job's undecided packs, each with its member count", async () => {
-    fake.listPacks.mockResolvedValue([
-      { id: PACK, name: 'Round 2 shortlist', status: 'ready', candidateIds: ['p1', 'p2'] },
-      { id: id(5), name: 'Round 1 shortlist', status: 'decided', candidateIds: ['p3'] },
-    ]);
-    expect(await loadJobPacks(JOB)).toEqual([{ id: PACK, name: 'Round 2 shortlist', members: 2 }]);
-  });
-
-  it('an interviewer gets the 403 page; a malformed id is not found', async () => {
-    fake.listPacks.mockRejectedValue(new ForbiddenError());
-    await expect(loadJobPacks(JOB)).rejects.toThrow('403');
-    expect(await loadJobPacks('not-a-uuid')).toBe('notFound');
   });
 });

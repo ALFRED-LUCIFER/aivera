@@ -51,8 +51,11 @@ export {
   CLIENT_NAME_MAX,
   FEEDBACK_MAX,
   RECIPIENTS_MAX,
+  UNDO_MS,
+  calendarDate,
   carriesRawFileOrContact,
   hasDuplicateEmail,
+  undoable,
 } from '../domain/share.ts';
 export type { ClientChoice, ClientResponse, ClientView, ShareState } from '../domain/share.ts';
 export type {
@@ -211,6 +214,16 @@ export interface DecisionsContract {
    * `sharePack`. Throws `PackError` `share_not_found`.
    */
   revokeShare(ctx: WorkspaceContext, shareId: string): Promise<void>;
+  /**
+   * "Undo send" (AIV-P1-268): within `UNDO_MS` of a send, revokes every link of it on the pack, takes back its emails
+   * through `cancel` (the notifications contract's `cancelQueued`), and audits `pack.share_undone` per link, last. Access
+   * as `sharePack`. Throws `PackError` `pack_not_found`, `undo_expired` (past the window, or an email already left).
+   */
+  undoSend(
+    ctx: WorkspaceContext,
+    packId: string,
+    cancel?: (shareId: string) => Promise<boolean>,
+  ): Promise<{ undone: number }>;
   /**
    * The member's own client links on jobs they can see, newest first, each with its pack's job, the client's name, its
    * state and when the client responded (AIV-P2-015): My desk's "Client decisions received" and what waits on a client.

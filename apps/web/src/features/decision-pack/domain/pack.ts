@@ -20,6 +20,7 @@ import type { Accent } from '@/features/branding/domain/branding.ts';
 import type { NeedRow } from '@/features/evidence-profile/domain/needs.ts';
 import type { QuestionsView } from '@/features/evidence-profile/domain/questions.ts';
 import type { OverviewCompetency } from './overview.ts';
+import type { SimpleView } from './send.ts';
 
 export { DECISIONS, NOTE_MAX, type DecisionValue };
 
@@ -346,7 +347,11 @@ export const sharePath = (token: string) => `/share/${token}`;
  * to signed-in members only. Summaries and sources only, by construction (`PackPreview`), and the decisions module
  * refuses any view carrying a file link or contact detail.
  */
-export type ClientView = PackPreview & { accent: Accent };
+export type ClientView = PackPreview & {
+  accent: Accent;
+  /** Simple mode's part (AIV-P1-268): the answer-by day and each person's figures; absent on links shared before it. */
+  simple?: SimpleView;
+};
 
 export const clientViewOf = (preview: PackPreview, clientName: string, accent: Accent): ClientView => ({
   ...preview,

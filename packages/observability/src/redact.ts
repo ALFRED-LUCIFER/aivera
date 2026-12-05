@@ -143,6 +143,7 @@ export const LISTED = {
     'interview-scheduled',
     'member-invitation',
     'pack-shared',
+    'pack-reminder',
     'client-responded',
     'rubric-approval',
     'rubric-approved',

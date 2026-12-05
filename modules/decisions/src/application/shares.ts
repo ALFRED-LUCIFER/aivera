@@ -9,6 +9,8 @@ import {
   FEEDBACK_MAX,
   hasDuplicateEmail,
   RECIPIENTS_MAX,
+  reminderDue,
+  undoable,
   type ClientResponse,
   shareExpiry,
   shareState,
@@ -34,6 +36,9 @@ export type ShareStore = {
   listResponses(workspaceId: string, shareId: string): Promise<ClientResponse[]>;
   /** The links `userId` made, newest first, each with its pack's job (AIV-P2-015). */
   listSharedBy(workspaceId: string, userId: string): Promise<(PackShare & { jobId: string })[]>;
+  /** The links asked to remind once and not expired at `at`, oldest first, locked until commit (AIV-P1-268). */
+  listRemindable(workspaceId: string, at: Date): Promise<PackShare[]>;
+  markReminded(workspaceId: string, shareId: string, at: Date): Promise<void>;
 };
 
 export type SharePorts = Pick<PackPorts, 'storeFor' | 'authorize' | 'job' | 'newId' | 'now'> & {
@@ -46,25 +51,33 @@ export type SharePorts = Pick<PackPorts, 'storeFor' | 'authorize' | 'job' | 'new
   auditShared(ctx: WorkspaceContext, pack: DecisionPack, share: PackShare): Promise<void>;
   /** `pack.share_revoked` (the pack), last. */
   auditRevoked(ctx: WorkspaceContext, pack: DecisionPack, share: PackShare): Promise<void>;
+  /** `pack.share_undone` (the pack, with the share), last (AIV-P1-268). */
+  auditUndone(ctx: WorkspaceContext, pack: DecisionPack, share: PackShare): Promise<void>;
 };
 
 /** Validated in the use case, whatever the caller checked (AGENTS.md 3.7). */
-export const shareInputSchema = z.strictObject({
-  packId: z.uuid(),
-  // 1 to 10 people, each with their own link and view (AIV-P1-218); one address once.
-  recipients: z
-    .array(
-      z.strictObject({
-        name: z.string().trim().min(1).max(CLIENT_NAME_MAX),
-        email: z.email().max(254),
-        // Who the client chooses for (AIV-P2-014); the rest is the web app's to draw.
-        view: z.looseObject({ members: z.array(z.looseObject({ candidateId: z.uuid() })).min(1) }),
-      }),
-    )
-    .min(1)
-    .max(RECIPIENTS_MAX)
-    .refine((recipients) => !hasDuplicateEmail(recipients.map((r) => r.email)), 'duplicate_email'),
-});
+export const shareInputSchema = z
+  .strictObject({
+    packId: z.uuid(),
+    // 1 to 10 people, each with their own link and view (AIV-P1-218); one address once.
+    recipients: z
+      .array(
+        z.strictObject({
+          name: z.string().trim().min(1).max(CLIENT_NAME_MAX),
+          email: z.email().max(254),
+          // Who the client chooses for (AIV-P2-014); the rest is the web app's to draw.
+          view: z.looseObject({ members: z.array(z.looseObject({ candidateId: z.uuid() })).min(1) }),
+        }),
+      )
+      .min(1)
+      .max(RECIPIENTS_MAX)
+      .refine((recipients) => !hasDuplicateEmail(recipients.map((r) => r.email)), 'duplicate_email'),
+    // AIV-P1-268: the day to answer by (the caller offers only days ahead in the workspace's calendar), and whether to
+    // remind each recipient once when it passes with no answer, which needs the day.
+    answerBy: z.iso.date().optional(),
+    remind: z.boolean().default(false),
+  })
+  .refine((input) => !input.remind || input.answerBy !== undefined, { path: ['remind'], message: 'no_answer_by' });
 export type ShareInput = z.input<typeof shareInputSchema>;
 
 /** A share as the pack page lists it: never the token or the view. */
@@ -84,7 +97,10 @@ export type MyClientLink = Pick<PackShare, 'id' | 'packId' | 'clientName' | 'sha
 };
 
 /** Runs per link before the audit writes in the share's transaction: the caller queues that recipient's email there. */
-export type Alongside = (share: { id: string; clientEmail: string; expiresAt: Date }, token: string) => Promise<void>;
+export type Alongside = (
+  share: { id: string; clientEmail: string; sharedAt: Date; expiresAt: Date },
+  token: string,
+) => Promise<void>;
 
 export function shareUseCases(ports: SharePorts) {
   const { storeFor, shareStoreFor, authorize, now } = ports;
@@ -132,6 +148,9 @@ export function shareUseCases(ports: SharePorts) {
           revokedBy: null,
           lastOpenedAt: null,
           respondedAt: null,
+          answerBy: input.answerBy ?? null,
+          remind: input.remind,
+          reminderSentAt: null,
         };
         await shareStoreFor(ctx.tx).insert(share);
         await alongside?.(share, token);
@@ -194,7 +213,63 @@ export function shareUseCases(ports: SharePorts) {
       await store.revoke(ctx.workspaceId, share.id, ctx.userId, at);
       await ports.auditRevoked(ctx, pack, { ...share, revokedAt: at, revokedBy: ctx.userId });
     },
+
+    /**
+     * "Undo send" (AIV-P1-268): within `UNDO_MS` of a send, revokes every link of it on the pack and, through `cancel`,
+     * takes back its emails not sent yet, then audits `pack.share_undone` per link, last. All or nothing: past the
+     * window, or when an email already left (`cancel` false), throws `undo_expired` and the caller's transaction rolls
+     * back. Access as `revokeShare`.
+     */
+    async undoSend(
+      ctx: WorkspaceContext,
+      packId: string,
+      cancel?: (shareId: string) => Promise<boolean>,
+    ): Promise<{ undone: number }> {
+      const pack = await preparing(ctx, packId);
+      const at = now();
+      const store = shareStoreFor(ctx.tx);
+      const shares = (await store.listForPack(ctx.workspaceId, pack.id)).filter((s) => undoable(s, at));
+      if (shares.length === 0) throw new PackError('undo_expired');
+      for (const share of shares) {
+        await store.revoke(ctx.workspaceId, share.id, ctx.userId, at);
+        // SAFETY: an email that already left cannot be taken back, so neither is the send.
+        if (cancel && !(await cancel(share.id))) throw new PackError('undo_expired');
+      }
+      for (const share of shares)
+        await ports.auditUndone(ctx, pack, { ...share, revokedAt: at, revokedBy: ctx.userId });
+      return { undone: shares.length };
+    },
   };
+}
+
+export type ReminderPorts = {
+  shareStoreFor(tx: Tx): ShareStore;
+  /** Queues the link's sealed reminder to its client; false, queuing nothing, when its email never went (OUTBOUND off). */
+  queueReminder(tx: Tx, workspaceId: string, shareId: string): Promise<boolean>;
+  /** `pack.share_reminded` as the system (the pack, its job and the share), last. */
+  auditReminded(tx: Tx, share: PackShare): Promise<void>;
+  /** The workspace's time zone: the answer-by day ends at its midnight. */
+  timeZone: string;
+  now(): Date;
+};
+
+/**
+ * The worker's reminder sweep for one workspace (AIV-P1-268), in its scoped transaction: each link `reminderDue` gets
+ * its one reminder, is marked reminded and audited last. Idempotent: a second run finds them reminded. Returns how many.
+ */
+export async function remindDue(p: ReminderPorts, tx: Tx, workspaceId: string): Promise<number> {
+  const at = p.now();
+  const store = p.shareStoreFor(tx);
+  const reminded: PackShare[] = [];
+  for (const share of await store.listRemindable(workspaceId, at)) {
+    if (!reminderDue(share, at, p.timeZone)) continue;
+    if (!(await p.queueReminder(tx, workspaceId, share.id))) continue;
+    await store.markReminded(workspaceId, share.id, at);
+    reminded.push(share);
+  }
+  // The audit entries are the transaction's last writes (AGENTS.md 3.6).
+  for (const share of reminded) await p.auditReminded(tx, share);
+  return reminded.length;
 }
 
 /** What the client's link opens: the view while the link is active, otherwise only why not (no candidate data). */

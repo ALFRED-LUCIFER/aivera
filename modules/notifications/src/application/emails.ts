@@ -18,10 +18,10 @@ const attachments = z.array(attachmentSchema).max(4);
 
 /**
  * What is sealed on the row: everything personal the worker needs to send (AIV-P0-017). An evidence request also seals
- * its two reminders (AIV-P1-040), more to come and last, rendered while its link is at hand: only the link's hash is
- * kept anywhere else.
+ * its two reminders (AIV-P1-040), more to come and last, and a shortlist with an answer-by date its one (AIV-P1-268),
+ * rendered while the link is at hand: only the link's hash is kept anywhere else.
  */
-export type SealedEmail = { to: string; replyTo: Sender; reminders?: [Rendered, Rendered] } & Rendered;
+export type SealedEmail = { to: string; replyTo: Sender; reminders?: Rendered[] } & Rendered;
 
 export type QueueEmailInput<T extends TemplateName> = {
   template: T;
@@ -30,6 +30,8 @@ export type QueueEmailInput<T extends TemplateName> = {
   /** The id of the human-confirmed action that caused the send (AGENTS.md 1.5). */
   causedBy: string;
   sender: Sender;
+  /** Not sent before this time (AIV-P1-268: a shortlist's email waits out its "Undo send"). */
+  notBefore?: Date;
 };
 
 export type MessageRow = {
@@ -48,8 +50,8 @@ export type QueuePorts = {
   seal(value: SealedEmail): string;
   hash(email: string): string;
   insert(tx: Tx, row: MessageRow): Promise<void>;
-  /** Writes EmailQueued.v1 to the outbox in `tx`. */
-  publishQueued(tx: Tx, row: MessageRow): Promise<void>;
+  /** Writes EmailQueued.v1 to the outbox in `tx`, for the relay to send no earlier than `notBefore`. */
+  publishQueued(tx: Tx, row: MessageRow, notBefore?: Date): Promise<void>;
   newId(): string;
   now(): Date;
 };
@@ -81,13 +83,16 @@ export async function queueEmail<T extends TemplateName>(
   if (rendered.attachments && !attachments.safeParse(rendered.attachments).success)
     throw new EmailError('invalid_data', ['attachments']);
   const request = input.template === 'evidence-request' ? (data.data as TemplateData['evidence-request']) : null;
+  const shortlist = input.template === 'pack-shared' ? (data.data as TemplateData['pack-shared']) : null;
   const sentAt = ports.now();
-  const reminders: [Rendered, Rendered] | undefined = request
+  const reminders: Rendered[] | undefined = request
     ? [
         await ports.render('evidence-request-reminder', { ...request, sentAt, last: false }, sender.data),
         await ports.render('evidence-request-reminder', { ...request, sentAt, last: true }, sender.data),
       ]
-    : undefined;
+    : shortlist?.answerBy
+      ? [await ports.render('pack-reminder', { ...shortlist, answerBy: shortlist.answerBy }, sender.data)]
+      : undefined;
   const row: MessageRow = {
     id: ports.newId(),
     workspaceId: ctx.workspaceId,
@@ -99,36 +104,47 @@ export async function queueEmail<T extends TemplateName>(
     createdAt: sentAt,
   };
   await ports.insert(ctx.tx, row);
-  await ports.publishQueued(ctx.tx, row);
+  await ports.publishQueued(ctx.tx, row, input.notBefore);
   return { messageId: row.id };
 }
 
+/** The email each reminder follows, and the template its reminder is logged as. */
+const REMINDED = { 'evidence-request': 'evidence-request-reminder', 'pack-shared': 'pack-reminder' } as const;
+export type RemindedTemplate = keyof typeof REMINDED;
+
 export type ReminderPorts = Pick<QueuePorts, 'seal' | 'insert' | 'publishQueued' | 'newId' | 'now'> & {
-  /** The evidence-request email `causedBy` queued, in the workspace. */
-  findRequestEmail(tx: Tx, workspaceId: string, causedBy: string): Promise<MessageRow | undefined>;
+  /** The latest `template` email `causedBy` queued, in the workspace. */
+  findRequestEmail(
+    tx: Tx,
+    workspaceId: string,
+    causedBy: string,
+    template: RemindedTemplate,
+  ): Promise<MessageRow | undefined>;
   open(sealed: string): SealedEmail;
 };
 
 /**
- * Queues an evidence request's automatic reminder (AIV-P1-040), `last` or one more to come, to the address its request
- * email went to, caused by the same request. Null, queuing nothing, when that email was never queued, failed or
- * bounced (AIV-P1-170: a reminder of an email that never arrived reaches no one), or was queued before reminders were
- * sealed with it.
+ * Queues an evidence request's automatic reminder (AIV-P1-040), `last` or one more to come, or a shared shortlist's one
+ * (`template: 'pack-shared'`, AIV-P1-268), to the address its email went to, caused by the same action. Null, queuing
+ * nothing, when that email was never queued (sending is off), was cancelled, failed or bounced (AIV-P1-170: a reminder
+ * of an email that never arrived reaches no one), or was queued before reminders were sealed with it.
  */
 export async function queueReminder(
   ports: ReminderPorts,
   ctx: { tx: Tx; workspaceId: string },
-  input: { causedBy: string; last: boolean },
+  input: { causedBy: string; last: boolean; template?: RemindedTemplate },
 ): Promise<{ messageId: string } | null> {
-  const original = await ports.findRequestEmail(ctx.tx, ctx.workspaceId, input.causedBy);
-  if (!original || original.status === 'failed' || original.status === 'bounced') return null;
+  const template = input.template ?? 'evidence-request';
+  const original = await ports.findRequestEmail(ctx.tx, ctx.workspaceId, input.causedBy, template);
+  if (!original || original.status === 'failed' || original.status === 'bounced' || original.status === 'cancelled')
+    return null;
   const { to, replyTo, reminders } = ports.open(original.sealed);
   const reminder = reminders?.[input.last ? 1 : 0];
   if (!reminder) return null;
   const row: MessageRow = {
     id: ports.newId(),
     workspaceId: ctx.workspaceId,
-    template: 'evidence-request-reminder',
+    template: REMINDED[template],
     recipientHash: original.recipientHash,
     sealed: ports.seal({ to, replyTo, ...reminder }),
     status: 'queued',

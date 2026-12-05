@@ -315,24 +315,18 @@ const tick = (page: Page, name: string) =>
   ).toPass();
 
 // SAFETY: mutation check: dropped clearSelection() from usePackController's onConfirm -> this test failed (3 rows stayed checked)
-// AIV-P1-165 section 13.
-test('Scenarios: The empty pack teaches the next step, and the job header names the client, by keyboard', async ({
+// AIV-P1-165 section 13; AIV-P1-268: with no pack yet, the Decision tab is Simple mode's "Send the shortlist", whose
+// first step lists the ranked candidates (send-shortlist.spec.ts proves the send).
+test('Scenarios: With no pack yet the Decision tab starts the shortlist, and the job header names the client', async ({
   page,
 }) => {
   await signIn(page, { email: creator });
   await page.goto(`/app/jobs/${jobId}/pack`);
   await expect(page.getByText('Client: Falcon Pay', { exact: false })).toBeVisible();
-  await expect(
-    page.getByText(
-      'This job has no decision pack yet. In the ranking, tick the candidates to decide on, then choose “Add to decision pack”.',
-    ),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Send the shortlist to Falcon Pay' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Who goes in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Earlier shortlists' })).toHaveCount(0);
   await expectAccessible(page);
-  const go = page.getByRole('link', { name: 'Go to ranking' });
-  await go.focus();
-  expect(await css(go, 'outline-style')).toBe('solid');
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent', { timeout: 15_000 });
 });
 
 test('Scenario: Preview, then add, by keyboard; then add to the existing pack', async ({ page }) => {

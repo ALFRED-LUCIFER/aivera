@@ -2,12 +2,12 @@
 import type { Tx } from '@credalent/db';
 import type { EventDefinition } from '@credalent/db/outbox';
 import { z } from 'zod';
-import type { QueueEmailInput } from '../application/emails.ts';
+import type { QueueEmailInput, RemindedTemplate } from '../application/emails.ts';
 import { TEMPLATES, type TemplateName } from '../domain/email.ts';
 
 export { EmailError, INTERVIEW_MINUTES } from '../domain/email.ts';
 export type { EmailErrorCode, MessageStatus, Sender, TemplateData, TemplateName } from '../domain/email.ts';
-export type { QueueEmailInput } from '../application/emails.ts';
+export type { QueueEmailInput, RemindedTemplate } from '../application/emails.ts';
 
 /** Written with the queued row and sent to the `notifications` queue; the worker sends the email. Ids only. */
 export const EmailQueuedV1 = {
@@ -53,16 +53,22 @@ export interface NotificationsContract {
    * the token an HMAC over the opaque workspace and candidate ids. Pass it as the template's `deleteUrl`.
    */
   deleteUrl(workspaceId: string, candidateId: string): string;
+  /**
+   * Takes back every email `causedBy` queued that has not left yet (AIV-P1-268, a shortlist's "Undo send"), in the
+   * caller's transaction: each is marked `cancelled` and the worker never sends it. False, cancelling nothing, when one
+   * of them was already sent, so the caller can refuse the undo.
+   */
+  cancelQueued(ctx: { tx: Tx; workspaceId: string }, causedBy: string): Promise<boolean>;
 }
 
 /**
- * The worker's evidence-request reminders (AIV-P1-040), built by `createReminderQueue` in the composition: queues the
+ * The worker's evidence-request reminders (AIV-P1-040) and shortlist reminders (`template: 'pack-shared'`, AIV-P1-268), built by `createReminderQueue` in the composition: queues the
  * reminder sealed with the request's email (AIV-P1-039) in the caller's workspace transaction, to the address that
  * email went to. Null, queuing nothing, when that email was never queued, failed or bounced, or predates reminders.
  */
 export interface ReminderQueue {
   queueReminder(
     ctx: { tx: Tx; workspaceId: string },
-    input: { causedBy: string; last: boolean },
+    input: { causedBy: string; last: boolean; template?: RemindedTemplate },
   ): Promise<{ messageId: string } | null>;
 }

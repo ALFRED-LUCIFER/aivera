@@ -16,7 +16,6 @@ import {
   byBackedScore,
   byNeed,
   type CardSummary,
-  type PackLink,
   packQuestions,
   type PackPage,
   type PackPreview,
@@ -249,24 +248,4 @@ async function openPack<T>(
     },
     { pack, header, rubric: onPack, applicants },
   );
-}
-
-/**
- * The job's undecided packs for its Decision tab (AIV-P2-010), newest first. Same access as `loadPack`; null with no
- * workspace, 'notFound' for a job the member cannot see or a malformed id.
- */
-export async function loadJobPacks(jobId: string): Promise<PackLink[] | 'notFound' | null> {
-  if (!isId(jobId)) return 'notFound';
-  try {
-    const result = await inActiveWorkspace(async (ctx) =>
-      (await getDecisions().listPacks(ctx, jobId))
-        .filter((p) => p.status === 'ready')
-        .map((p) => ({ id: p.id, name: p.name, members: p.candidateIds.length })),
-    );
-    return result ? result.value : null;
-  } catch (error) {
-    if (error instanceof ForbiddenError) forbidden();
-    if (error instanceof PackError) return 'notFound';
-    throw error;
-  }
 }

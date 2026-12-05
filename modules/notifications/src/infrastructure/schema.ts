@@ -35,7 +35,7 @@ export const message = notifications
       sentAt: timestamp('sent_at', tz),
     },
     (t) => [
-      check('message_status_check', sql`${t.status} in ('queued', 'sent', 'failed', 'bounced')`),
+      check('message_status_check', sql`${t.status} in ('queued', 'sent', 'failed', 'bounced', 'cancelled')`),
       // One ACS message id names one row.
       uniqueIndex('message_provider_message_id_key').on(t.providerMessageId),
       // One invitation per interview and slot (AIV-P2-090): its cause is the slot's id, so a repeat or a double click
@@ -43,6 +43,10 @@ export const message = notifications
       uniqueIndex('message_interview_invitation_key')
         .on(t.workspaceId, t.causedBy)
         .where(sql`${t.template} = 'interview-invitation'`),
+      // One automatic reminder per shared shortlist link (AIV-P1-268): its cause is the link's id.
+      uniqueIndex('message_pack_reminder_key')
+        .on(t.workspaceId, t.causedBy)
+        .where(sql`${t.template} = 'pack-reminder'`),
       tenantPolicy('message_tenant_isolation', t.workspaceId),
       pgPolicy('message_delivery_report_read', { for: 'select', to: 'aivera_app', using: namedProviderId }),
       pgPolicy('message_delivery_report_mark', {

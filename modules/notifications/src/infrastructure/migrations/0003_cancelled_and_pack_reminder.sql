@@ -1,0 +1,3 @@
+ALTER TABLE "notifications"."message" DROP CONSTRAINT "message_status_check";--> statement-breakpoint
+CREATE UNIQUE INDEX "message_pack_reminder_key" ON "notifications"."message" USING btree ("workspace_id","caused_by") WHERE "notifications"."message"."template" = 'pack-reminder';--> statement-breakpoint
+ALTER TABLE "notifications"."message" ADD CONSTRAINT "message_status_check" CHECK ("notifications"."message"."status" in ('queued', 'sent', 'failed', 'bounced', 'cancelled'));

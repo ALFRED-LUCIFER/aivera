@@ -1,5 +1,5 @@
 import type { Tx } from '@credalent/db/client';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { PackStore } from '../application/packs.ts';
 import type { ShareStore } from '../application/shares.ts';
 import { memberSummary as summaryRow } from '../domain/summary.ts';
@@ -201,6 +201,28 @@ export function shareStore(tx: Tx): ShareStore {
     },
     async markOpened(workspaceId, shareId, at) {
       await tx.update(packShare).set({ lastOpenedAt: at }).where(one(workspaceId, shareId));
+    },
+    listRemindable(workspaceId, at) {
+      // Only the links that may still be due, so a reminded, answered or revoked link is not locked; reminderDue
+      // (domain) decides each one.
+      return tx
+        .select()
+        .from(packShare)
+        .where(
+          and(
+            eq(packShare.workspaceId, workspaceId),
+            eq(packShare.remind, true),
+            gt(packShare.expiresAt, at),
+            isNull(packShare.reminderSentAt),
+            isNull(packShare.respondedAt),
+            isNull(packShare.revokedAt),
+          ),
+        )
+        .orderBy(asc(packShare.sharedAt))
+        .for('update');
+    },
+    async markReminded(workspaceId, shareId, at) {
+      await tx.update(packShare).set({ reminderSentAt: at }).where(one(workspaceId, shareId));
     },
     async markResponded(workspaceId, shareId, at) {
       await tx.update(packShare).set({ respondedAt: at }).where(one(workspaceId, shareId));
