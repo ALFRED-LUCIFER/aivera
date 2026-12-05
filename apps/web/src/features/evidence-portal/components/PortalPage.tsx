@@ -28,7 +28,10 @@ import { NOTE_MAX, type ItemState, type PortalModel, type SentModel } from '../d
 //   interview choice. It has no file upload: the ticket asks for a repository link;
 // - "Your GitHub login" (AIV-P1-187), which the artboard does not draw, is the last item in the same layout when the
 //   authorship cap holds a CV-profile repository down: one 44 px field with its label and the refusal line. What she
-//   confirms is her own claim: it lifts no cap.
+//   confirms is her own claim: it lifts no cap;
+// - "A short note on how you did it (optional)" (AIV-P1-286), which the artboard does not draw (its guidance promises
+//   one), sits between the link field and the upload, with its limit and that it is read as her own account; the
+//   listed-profile item has none: it asks for a repository.
 
 /** The artboard's 760 px column with fluid gutters. */
 const column = 'mx-auto w-full max-w-190 px-[clamp(20px,4vw,40px)]';

@@ -47,13 +47,15 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
   const { candidateId, jobId } = parsed.data;
   try {
     const evidence = getEvidence();
-    const opened = await inActiveWorkspace(
-      async (ctx) =>
+    const opened = await inActiveWorkspace(async (ctx) => ({
+      request:
         (await evidence.getOpenRequest(ctx, candidateId, jobId)) ??
         (await evidence.createDraftRequest(ctx, { candidateId, jobId })),
-    );
+      // As the send decides it: no first email on record means a copied link (AIV-P1-286).
+      noEmail: !(await getCandidates().getPerson(ctx, candidateId))?.emails[0],
+    }));
     if (!opened) forbidden();
-    const { status, sentChannel, id: requestId } = opened.value;
+    const { status, sentChannel, id: requestId } = opened.value.request;
     if (status !== 'draft')
       // A copied link still waiting for the candidate can be replaced (AIV-P1-204); anything else was sent already.
       return sentChannel === 'link' && REISSUABLE.includes(status)
@@ -65,7 +67,15 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
     const confirmLogin = !!request.loginSourceId;
     return {
       status: 'ready',
-      draft: { requestId: request.id, saved: request.message, claims, drafted, listedProfile, confirmLogin },
+      draft: {
+        requestId: request.id,
+        saved: request.message,
+        claims,
+        drafted,
+        listedProfile,
+        confirmLogin,
+        noEmail: opened.value.noEmail,
+      },
     };
   } catch (error) {
     unstable_rethrow(error);

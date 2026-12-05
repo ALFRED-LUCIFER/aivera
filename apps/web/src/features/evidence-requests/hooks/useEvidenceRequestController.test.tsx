@@ -67,6 +67,15 @@ describe('useEvidenceRequestController', () => {
     expect(result.current.saved).toBe(true);
   });
 
+  it('AIV-P1-286: one candidate with no email on file previews the copied link, though sending is on', async () => {
+    const { result } = setup(async () => ready({ noEmail: true }));
+    await act(() => result.current.onOpen(SARA));
+    expect(result.current.canSend).toBe(false);
+    const other = setup(async () => ready());
+    await act(() => other.result.current.onOpen(SARA));
+    expect(other.result.current.canSend).toBe(true);
+  });
+
   it('AIV-P1-036: several selected open one preview of every ready draft, sent together in one call', async () => {
     const { result, openEvidenceRequest, send } = setup(async ({ candidateId }) =>
       candidateId === 'omar' ? { status: 'nothing' } : ready({ requestId: `r-${candidateId}` }),

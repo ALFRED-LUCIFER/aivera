@@ -60,7 +60,8 @@ export type IngestPorts = Pick<Ports, 'storeFor' | 'publishMappingRequested' | '
  * The worker job `evidence.request.answered` (AIV-P1-042), on `EvidenceRequestAnswered.v1`: each file the candidate
  * sent becomes a `portal_submission` source read by `evidence.document.read` once its malware scan is clean (an infected
  * one is never read), and each link one read by `evidence.link.read`; mapping then links each only to the competencies
- * its ask named. "I cannot share this" answers are mapped at once as "To check in interview". Submitted work stays
+ * its ask named. A note (AIV-P1-286) becomes a source with one claim item and no read, mapped at once with the
+ * "I cannot share this" answers, which map as "To check in interview". Submitted work stays
  * Candidate-submitted: nothing here corroborates it (AIV-P1-029). Runs once per request; the request row is locked,
  * so it waits for a deletion in flight and then finds nothing to read.
  */
@@ -107,8 +108,9 @@ export async function ingestAnswered(
       submission.competencyIds.map((competencyId) => ({ workspaceId, requestId, sourceId, candidateId, competencyId })),
     );
   }
-  // SAFETY: a note is the candidate's word with nothing to inspect: a claim, which counts zero in the backed score and
-  // may only widen "up to N if claims hold" (AGENTS.md 1.6). Stored as it was written, with no read.
+  // A note is the candidate's word with nothing to inspect (AGENTS.md 1.6): stored as written, with no read, as one
+  // claim item. SAFETY: the mapping keeps every link from it a claim whatever the model says, and never an origin that
+  // corroborates (`claimOnly`, domain/mapping.ts guardLinks), so it counts zero in the backed score.
   const notes = notesOf(answers);
   for (const { note, competencyIds } of notes) {
     const createdAt = ports.now();

@@ -24,6 +24,8 @@ export type DraftPreview = {
   listedProfile: boolean;
   /** The request asks the candidate to confirm the GitHub login her CV lists (AIV-P1-187), last; it cannot be left out. */
   confirmLogin: boolean;
+  /** No email on file for the candidate (AIV-P1-286): one request goes by a copied link. */
+  noEmail?: boolean;
 };
 
 export type OpenOutcome =

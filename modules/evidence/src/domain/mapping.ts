@@ -60,6 +60,11 @@ export type MapSource = {
   authorship: AuthorshipClass | null;
   /** Whether the repository read matched commits by a GitHub login the candidate supplied; false for other kinds. */
   hasLogin: boolean;
+  /**
+   * A note the candidate wrote on the upload page (AIV-P1-286): their own words with nothing to inspect, so every link
+   * from it is a claim whatever the model labels it, and never an origin that corroborates (AGENTS.md 1.6).
+   */
+  claimOnly: boolean;
   /** Spans of the text the model saw that are declaration-level skill signals only (a manifest, a README, tests/). */
   declarationSpans: { start: number; end: number }[];
   /** Spans of a repository's text that are a document the candidate wrote (a test plan, AIV-P1-186): Medium at most. */
@@ -213,6 +218,7 @@ export function guardLinks(input: {
       // if pilot data shows the model labels a candidate's comment as submitted.
       const claim =
         cv ||
+        source.claimOnly ||
         (source.kind === 'repository'
           ? overlaps(source.declarationSpans, citation.start, citation.end) ||
             (link.label === 'claim' && overlaps(source.fileSpans, citation.start, citation.end))

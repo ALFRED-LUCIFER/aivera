@@ -5,10 +5,10 @@ import type { DirectUpload } from '@/features/files/domain/files.ts';
 
 // The candidate upload portal (AIV-P1-041), at /r/[token]. Pure.
 
-/** The link's token as `sendRequest` makes it: 32 random bytes, base64url. Anything else opens nothing. */
 /** The longest note per item (AIV-P1-286): the evidence module's NOTE_MAX, which this client code cannot import. */
 export const NOTE_MAX = 2000;
 
+/** The link's token as `sendRequest` makes it: 32 random bytes, base64url. Anything else opens nothing. */
 export const portalToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 const answer = z.strictObject({

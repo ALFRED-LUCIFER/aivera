@@ -107,10 +107,21 @@ describe('openEvidenceRequest', () => {
         drafted: null,
         listedProfile: false,
         confirmLogin: false,
+        noEmail: false,
       },
     });
     expect(evidence.createDraftRequest).toHaveBeenCalledWith(ctx, { candidateId: CANDIDATE, jobId: JOB });
     expect(evidence.sendRequests).not.toHaveBeenCalled();
+  });
+
+  it('AIV-P1-286: a candidate with no email on file opens a preview that offers the copied link', async () => {
+    person.value = { emails: [] };
+    evidence.getOpenRequest.mockResolvedValue(null);
+    evidence.createDraftRequest.mockResolvedValue(draft);
+    expect(await openEvidenceRequest({ candidateId: CANDIDATE, jobId: JOB })).toMatchObject({
+      status: 'ready',
+      draft: { noEmail: true },
+    });
   });
 
   it('Scenario: The listed profile alone can be requested (AIV-P1-210): a draft with only that item, nothing sent', async () => {

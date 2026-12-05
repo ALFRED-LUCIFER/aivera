@@ -58,6 +58,8 @@ export function useEvidenceRequestController(
   const [sendError, setSendError] = useState<RequestPreviewView['sendError']>(null);
   const [link, setLink] = useState<RequestPreviewView['link']>(null);
   const [copied, setCopied] = useState<RequestPreviewView['copied']>(null);
+  // One candidate with no email on file (AIV-P1-286): the preview offers the copied link, as the send then makes.
+  const [noEmail, setNoEmail] = useState(false);
   // The copied-link request "Make a new link" replaces.
   const [linkRequestId, setLinkRequestId] = useState<string | null>(null);
   // The text last saved (or first shown) per draft, so leaving an unchanged field saves nothing.
@@ -96,7 +98,7 @@ export function useEvidenceRequestController(
     skipped,
     saved,
     opened,
-    canSend,
+    canSend: canSend && !noEmail,
     followUp,
     policy,
     sendError,
@@ -110,6 +112,7 @@ export function useEvidenceRequestController(
       setFollowUp(true);
       setSendError(null);
       setLink(null);
+      setNoEmail(false);
       setOpened((n) => n + 1);
       const at = ++current.current;
       setSkipped([]);
@@ -161,6 +164,7 @@ export function useEvidenceRequestController(
         ]);
       }
       if (outcome.status !== 'ready') return setStatus(outcome.status);
+      setNoEmail(outcome.draft.noEmail === true);
       setPeople([toPerson(outcome.draft, name)]);
       setStatus('ready');
     },
