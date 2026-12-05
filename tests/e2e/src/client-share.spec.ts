@@ -321,7 +321,9 @@ test('Scenarios: Every candidate needs an answer, a Question its text, sent once
   await page.keyboard.press('ArrowRight');
   await expect(group('Arjun Menon').getByRole('radio', { name: 'Question' })).toBeChecked();
   await send.click();
-  await expect(page.getByText('Write your question, or choose another answer.')).toBeVisible();
+  await expect(page.getByRole('contentinfo').getByRole('alert')).toHaveText(
+    'Write your question, or choose another answer.',
+  );
   expect((await stored()).responded).toBe(before.responded);
   await page.getByRole('textbox', { name: 'Your question about Arjun Menon' }).fill('Arjun: ask about on-call');
   await expect(page.getByText('3 of 3 decided')).toBeVisible();
@@ -358,7 +360,8 @@ test('Scenario: Accessible and usable on a phone: no horizontal scroll at 375 px
 }) => {
   const token = await linkMadeAt(new Date());
   for (const width of [1280, 375]) {
-    const context = await browser.newContext({ viewport: { width, height: 800 } });
+    // Reduced motion: the segments' 120 ms colour transition would otherwise be mid-way when the theme flips for axe.
+    const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: 'reduce' });
     const page = await context.newPage();
     await page.goto(shareUrl(token));
     await expect(page.getByRole('button', { name: 'Send my answers to your recruiter' })).toBeVisible();
