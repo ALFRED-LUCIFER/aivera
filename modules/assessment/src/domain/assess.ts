@@ -169,7 +169,8 @@ export function assess(rubric: RubricInput, links: readonly EvidenceLink[]): Ass
  */
 export function verifiedScore(a: Pick<Assessment, 'competencies'>): number | null {
   const levels = a.competencies.map((c) => c.verifiedLevel);
-  if (levels.some((l) => l === undefined)) return null;
+  // An empty result (no rubric competency) has no figure either: never a made-up 0.
+  if (levels.length === 0 || levels.some((l) => l === undefined)) return null;
   return score(a.competencies.map((c) => ({ weightPercent: c.weightPercent, level: c.verifiedLevel ?? 0 })));
 }
 

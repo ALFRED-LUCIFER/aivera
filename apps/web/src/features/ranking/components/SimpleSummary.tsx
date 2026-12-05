@@ -1,6 +1,8 @@
 'use client';
 // AIV-P1-263: the top of Simple mode's Results, from board S.3 (docs/01-design/artboards/SimpleResults.dc.html): the
 // lead line, four counts and "Your top 3". Deviations, each for a rule or a later ticket:
+// - no "Add CVs" beside "Compare top 3": the shared job header above already has "Add CVs" (AIV-P1-101), and two
+//   controls with one name would confuse a screen-reader user;
 // - the lead says how many CVs were read, not "in 3 minutes" or the job's department and city: the page has no reading
 //   time and the job header above it already names the job;
 // - the counts are the shared StatTile, label above the figure, each with its "Observed" marker (AGENTS.md 1.7);
@@ -18,7 +20,6 @@ import { Button, MatchRing, StatTile, buttonClassName } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { profileHref } from '@/features/evidence-profile/domain/profile.ts';
-import { jobPageHref } from '@/features/job-header/domain/jobHeader.ts';
 import { rowName, type CandidateRow } from '../domain/ranking.ts';
 import { gap, scored, strengths, suggestionCounts, topPick, verifiedPercent } from '../domain/simple.ts';
 import { SuggestionBadge } from './RankingTable.tsx';
@@ -51,17 +52,11 @@ export function SimpleSummary({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-[72ch] text-body text-text-2">{t('simple.lead', { count: ranked.length })}</p>
-        <div className="flex flex-wrap gap-2">
-          {/* jobPageHref builds the path from the job id, which typed routes cannot check. */}
-          <Link href={jobPageHref(jobId, 'import') as Route} className={buttonClassName('secondary')}>
-            {t('simple.addCvs')}
+        {compareTopHref && (
+          <Link href={compareTopHref} className={buttonClassName('secondary')}>
+            {t('compareTop', { count: TOP })}
           </Link>
-          {compareTopHref && (
-            <Link href={compareTopHref} className={buttonClassName('secondary')}>
-              {t('compareTop', { count: TOP })}
-            </Link>
-          )}
-        </div>
+        )}
       </div>
 
       <section aria-label={t('simple.counts')} className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3.5">

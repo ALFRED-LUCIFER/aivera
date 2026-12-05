@@ -3058,7 +3058,6 @@
     },
     "simple": {
       "lead": "{count, plural, one {# CV read} other {# CVs read}}. Every number below is a recommendation. People decide.",
-      "addCvs": "Add CVs",
       "counts": "At a glance",
       "analysed": "CVs analysed",
       "analysedDetail": "{skills, plural, one {All read against the one skill} other {All read against the # skills}}",
@@ -3081,9 +3080,9 @@
       "strengthCv": "{name} · from the CV, not yet checked",
       "gap": "{name} below need",
       "invite": "Invite to interview",
-      "inviteFor": "Invite {name} to interview",
+      "inviteFor": "Invite to interview, {name}",
       "breakdown": "See breakdown",
-      "breakdownFor": "See {name}'s breakdown",
+      "breakdownFor": "See breakdown, {name}",
       "chart": {
         "title": "Match against proof",
         "intro": "Right is a better match. Higher is more of it verified. Filled dots are your top 3.",

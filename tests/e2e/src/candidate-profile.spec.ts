@@ -123,9 +123,12 @@ async function openRanking(page: Page) {
 async function openSara(page: Page) {
   await openRanking(page);
   const ranked = page.getByRole('table', { name: 'Ranked candidates' });
-  // AIV-P1-256: the same status line as on her Fit card.
+  // AIV-P1-263: the ranking row shows her match as a button; the status line stays on her Fit card.
   await expect(
-    ranked.getByRole('row').filter({ hasText: 'Sara Al Qahtani' }).getByText('Inspected work meets the need on 4 of 6'),
+    ranked
+      .getByRole('row')
+      .filter({ hasText: 'Sara Al Qahtani' })
+      .getByRole('button', { name: /backed by evidence/ }),
   ).toBeVisible();
   await ranked.getByRole('link', { name: 'Sara Al Qahtani' }).focus();
   await page.keyboard.press('Enter');

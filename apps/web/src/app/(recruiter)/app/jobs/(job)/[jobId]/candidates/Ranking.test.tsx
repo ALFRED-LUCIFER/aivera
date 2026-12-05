@@ -1421,7 +1421,7 @@ describe('Feature: Results in Simple mode (AIV-P1-263)', () => {
 
   it('Scenario: "Invite to interview" changes nothing until a person confirms', async () => {
     showRanking(qa, false, ['chooseForInterview']);
-    await userEvent.click(within(topThree()).getByRole('button', { name: 'Invite Priya Nair to interview' }));
+    await userEvent.click(within(topThree()).getByRole('button', { name: 'Invite to interview, Priya Nair' }));
     expect(await screen.findByText('Nothing changes until you confirm.')).toBeTruthy();
     expect(fake.choose).not.toHaveBeenCalled();
   });
@@ -1429,7 +1429,6 @@ describe('Feature: Results in Simple mode (AIV-P1-263)', () => {
   it('Scenario: no one assessed yet shows the counts at 0, with no chart, top 3 or panel', () => {
     showRanking(six.slice(1));
     expect(screen.getByRole('region', { name: 'At a glance' }).textContent).toContain('CVs analysed0');
-    expect(screen.getByRole('link', { name: 'Add CVs' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Your top 3' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Match against proof' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Selected' })).toBeNull();

@@ -185,8 +185,9 @@ test('Scenarios: Each row gives a one-line cited reason; Before scoring, one cel
     'Select all 7 shown',
     '#',
     'Candidate',
-    'Evidence score',
-    'At the needed level',
+    'Match',
+    'Verified',
+    'Suggestion',
     'Next action',
   ]);
   // Work behind the rank: the competency that adds most to the evidence score, linking to the cited item on the profile.
@@ -197,12 +198,11 @@ test('Scenarios: Each row gives a one-line cited reason; Before scoring, one cel
     'href',
     new RegExp(`^/app/candidates/${people['Sara Al Qahtani']}\\?job=${jobId}#evidence-[0-9a-f-]{36}$`),
   );
-  // A claim in the line is labelled a claim, and said to count 0 (AGENTS.md 1.6). AIV-P1-256: her status says nothing
-  // was inspected (alone in the highest claims-only band), so the line does not repeat it.
+  // A claim in the line is labelled a claim, and said to count 0 (AGENTS.md 1.6). AIV-P1-256: nothing was inspected
+  // (alone in the highest claims-only band), so the line does not repeat it; AIV-P1-263: her suggestion says so.
   const maria = row(page, 'Maria Santos');
-  await expect(maria).toContainText(
-    'Strongest on paper · nothing inspected yetLargest claim: Evaluation design, claimed at 4 of 5. A claim counts 0.',
-  );
+  await expect(maria).toContainText('Largest claim: Evaluation design, claimed at 4 of 5. A claim counts 0.');
+  await expect(maria.getByText('Needs more evidence', { exact: true })).toBeVisible();
   // Not scored yet: one cell says where the CV is, and no "Not yet available" pill fills the other columns.
   await expect(row(page, 'Priya Nair')).toHaveText('Select Priya NairPriya NairNewAssessing the evidence…');
   await expect(row(page, 'Synthetic applicant 07')).toHaveText(

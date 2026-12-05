@@ -270,6 +270,6 @@ describe('verifiedScore (AIV-P1-263)', () => {
 
   it('is not yet available for a result stored before verified levels were kept', () => {
     expect(verifiedScore(withoutVerified(assess(SAE_V2, SARA)))).toBeNull();
-    expect(verifiedScore({ competencies: [] })).toBe(0);
+    expect(verifiedScore({ competencies: [] })).toBeNull();
   });
 });

@@ -32,7 +32,6 @@ export function SkillPanel({
   return (
     <section
       aria-labelledby="skill-panel"
-      aria-live="polite"
       className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5 shadow-1"
     >
       <h2 id="skill-panel" className="text-meta font-semibold text-text-2">
