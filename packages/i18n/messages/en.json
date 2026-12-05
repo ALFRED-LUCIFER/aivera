@@ -1053,7 +1053,8 @@
       "collecting_evidence": "Collecting evidence",
       "round_1": "Round 1 interviews",
       "decision": "Decision",
-      "closed": "Closed"
+      "closed": "Closed",
+      "allDone": "Decisions recorded"
     },
     "rubric": {
       "approved": "Approved",
@@ -1067,7 +1068,7 @@
       "chase_evidence": "Chase {count, plural, one {# evidence request} other {# evidence requests}}"
     },
     "count": "{count, number}",
-    "percent": "{value, number}%",
+    "backedOf": "{backed, number} of {assessed, number}",
     "observed": "Observed",
     "notYetAvailable": "Not yet available",
     "noHiringOwner": "Not assigned",

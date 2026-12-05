@@ -37,45 +37,72 @@ describe('Scenario: Loading and error', () => {
   });
 });
 
+const qa = (more: Partial<JobRow>): JobRow => ({
+  id: 'j1',
+  title: 'QA Automation Engineer',
+  team: 'Quality',
+  location: 'Dubai, hybrid',
+  stage: 'defining_rubric',
+  rubric: { approved: true, latest: 'approved' },
+  assessed: 11,
+  backed: 3,
+  step: 'interviews',
+  round: null,
+  needsYou: 5,
+  nextAction: { kind: 'chase_evidence', count: 2 },
+  hiringOwner: null,
+  client: null,
+  clientId: null,
+  ...more,
+});
+const cellsOf = (row: JobRow) => {
+  show({
+    status: 'ready',
+    total: 1,
+    filter: 'all',
+    counts: { all: 1, needsAction: row.needsYou, rubricNotApproved: 0, closed: 0 },
+    onFilterChange: () => {},
+    rows: [row],
+    clients: null,
+    client: '',
+    onClientChange: () => {},
+  });
+  const [, tr] = screen.getAllByRole('row');
+  return within(tr as HTMLElement)
+    .getAllByRole('cell')
+    .map((cell) => cell.textContent);
+};
+
 describe('Rows', () => {
-  it('an approved job shows its assessed count as observed and coverage as "Not yet available" (AGENTS.md 1.7)', () => {
-    show({
-      status: 'ready',
-      total: 1,
-      filter: 'all',
-      counts: { all: 1, needsAction: 0, rubricNotApproved: 0, closed: 0 },
-      onFilterChange: () => {},
-      rows: [
-        {
-          id: 'j1',
-          title: 'QA Automation Engineer',
-          team: 'Quality',
-          location: 'Dubai, hybrid',
-          stage: 'collecting_evidence',
-          rubric: { approved: true, latest: 'approved' },
-          assessed: 64,
-          coveragePercent: null,
-          nextAction: { kind: 'chase_evidence', count: 2 },
-          hiringOwner: null,
-          client: null,
-          clientId: null,
-        },
-      ],
-      clients: null,
-      client: '',
-      onClientChange: () => {},
-    });
-    const [, row] = screen.getAllByRole('row');
-    const cells = within(row as HTMLElement).getAllByRole('cell');
-    expect(cells.map((cell) => cell.textContent)).toEqual([
+  // AIV-P1-283 "Stage follows the job": the stored stage still reads defining_rubric, the header's step wins.
+  it('an approved job with 11 of 21 assessed: its stage is the header current step, counts with their basis', () => {
+    expect(cellsOf(qa({}))).toEqual([
       'QA Automation EngineerQuality · Dubai, hybrid',
       'Not assigned',
-      'Collecting evidence',
-      '64Observed',
-      'Not yet available',
+      'Interviews',
+      '11Observed',
+      '3 of 11Observed',
       'Approved',
       'Chase 2 evidence requests',
     ]);
+    expect(screen.queryByText('Writing the scoring guide')).toBeNull();
+  });
+
+  // AIV-P1-283 "Evidence found and its basis".
+  it.each([
+    [0, 0, 'Not yet available'],
+    [11, 0, '0 of 11Observed'],
+    [11, 3, '3 of 11Observed'],
+  ])('%i assessed, %i with a backed competency: Evidence found reads "%s"', (assessed, backed, shown) => {
+    expect(cellsOf(qa({ assessed, backed }))[4]).toBe(shown);
+  });
+
+  it('a latest interview round names the stage, a closed job reads "Closed", every step done "Decisions recorded"', () => {
+    expect(cellsOf(qa({ round: { n: 1, name: null } }))[2]).toBe('Round 1');
+    cleanup();
+    expect(cellsOf(qa({ stage: 'closed' }))[2]).toBe('Closed');
+    cleanup();
+    expect(cellsOf(qa({ step: null }))[2]).toBe('Decisions recorded');
   });
 });
 
@@ -89,7 +116,10 @@ describe("AIV-P1-056: an agency sees each job's client", () => {
       stage: 'defining_rubric',
       rubric: { approved: false, latest: 'draft' },
       assessed: 0,
-      coveragePercent: null,
+      backed: 0,
+      step: null,
+      round: null,
+      needsYou: 0,
       nextAction: null,
       hiringOwner: 'Faisal Client',
     } as const;
@@ -138,7 +168,10 @@ const withImport = (canImport: boolean, more: Partial<JobRow> = {}) =>
               stage: 'round_1',
               rubric: { approved: true, latest: 'approved' },
               assessed: 64,
-              coveragePercent: null,
+              backed: 0,
+              step: null,
+              round: null,
+              needsYou: 0,
               nextAction: null,
               hiringOwner: null,
               client: null,

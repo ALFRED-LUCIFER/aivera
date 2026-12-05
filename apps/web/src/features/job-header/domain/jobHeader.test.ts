@@ -1,6 +1,14 @@
 import type { Job, JobHeader, RubricVersion } from '@credalent/jobs';
 import { describe, expect, it } from 'vitest';
-import { addCvsIsNext, jobHeaderView, jobSteps, latestRound, parseJobPage, type JobFacts } from './jobHeader.ts';
+import {
+  addCvsIsNext,
+  currentStep,
+  jobHeaderView,
+  jobSteps,
+  latestRound,
+  parseJobPage,
+  type JobFacts,
+} from './jobHeader.ts';
 
 const job = { id: 'j1', title: 'Senior AI Engineer', team: 'Engineering', location: 'DIFC, Dubai' } as Job;
 const version = (n: number, status: RubricVersion['status']) => ({ version: n, status }) as RubricVersion;
@@ -187,6 +195,13 @@ describe('jobSteps', () => {
   it('Round 2 planned after Round 1: Interviews is current again, with Round 2 and none of its scorecards in', () => {
     const round = { n: 2, name: 'Round 2', submitted: 0, done: false };
     expect(jobSteps(facts({ ...assessed, round }))).toMatchObject({ interviews: 'current', pack: 'notStarted' });
+  });
+
+  // AIV-P1-283: the Jobs list's stage.
+  it('currentStep: the first current step, null when none is', () => {
+    expect(currentStep(facts({}))).toBe('import');
+    expect(currentStep(facts({ ...assessed, round: round1(false), packReady: true }))).toBe('interviews');
+    expect(currentStep(facts({ ...assessed, round: round1(true), decided: true }))).toBeNull();
   });
 });
 

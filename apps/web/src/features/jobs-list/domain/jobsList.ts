@@ -1,22 +1,46 @@
 import type { DeskJob, RubricState } from '@credalent/jobs';
+import { currentStep, type JobFacts, type JobPage } from '@/features/job-header/domain/jobHeader.ts';
 
-/** A Jobs list row as the page hands it to the browser: plain data, only what the table shows. */
-export type JobRow = Pick<
-  DeskJob,
-  'id' | 'title' | 'team' | 'location' | 'stage' | 'rubric' | 'coveragePercent' | 'nextAction'
-> & {
-  hiringOwner: string | null;
+/** Where a job stands and what waits on the member (AIV-P1-283): the same facts and step as the job header's. */
+export type JobProgress = {
   /** Candidates assessed on the approved rubric version; 0 before one is approved (AIV-P1-099). */
   assessed: number;
-  /** The agency client's name; null for the team's own job (AIV-P1-056). */
-  client: string | null;
-  /** That client's opaque id, which the filter and its URL use; null with `client`. */
-  clientId: string | null;
+  /** Of those, the candidates with at least one competency backed by evidence: "Evidence found". */
+  backed: number;
+  /** The job header's current step (`currentStep`); null once every step it can take is done. */
+  step: JobPage | null;
+  /** The job's latest interview round, which names the Interviews step ("Round 1"); null with no interview. */
+  round: { n: number; name: string | null } | null;
+  /** The items My desk lists for this job as waiting on the member (`needsYouFor`). */
+  needsYou: number;
 };
+
+/** A Jobs list row as the page hands it to the browser: plain data, only what the table shows. */
+export type JobRow = Pick<DeskJob, 'id' | 'title' | 'team' | 'location' | 'stage' | 'rubric' | 'nextAction'> &
+  JobProgress & {
+    hiringOwner: string | null;
+    /** The agency client's name; null for the team's own job (AIV-P1-056). */
+    client: string | null;
+    /** That client's opaque id, which the filter and its URL use; null with `client`. */
+    clientId: string | null;
+  };
+
+/** A job's progress from the facts the job header reads (`loadJobFacts`), so the two never disagree (AIV-P1-283). */
+export const jobProgress = (
+  approved: boolean,
+  facts: Omit<JobFacts, 'approved'> & { backed: number },
+  needsYou: number,
+): JobProgress => ({
+  assessed: facts.assessed,
+  backed: facts.backed,
+  step: currentStep({ ...facts, approved }),
+  round: facts.round && { n: facts.round.n, name: facts.round.name },
+  needsYou,
+});
 
 export const toJobRow = (
   job: DeskJob,
-  assessed: number,
+  progress: JobProgress,
   hiringOwner: string | null,
   client: string | null,
 ): JobRow => ({
@@ -26,8 +50,7 @@ export const toJobRow = (
   location: job.location,
   stage: job.stage,
   rubric: job.rubric,
-  assessed,
-  coveragePercent: job.coveragePercent,
+  ...progress,
   nextAction: job.nextAction,
   hiringOwner,
   client,
@@ -39,8 +62,8 @@ export type JobFilter = (typeof JOB_FILTERS)[number];
 
 export const parseFilter = (value: string | null): JobFilter => JOB_FILTERS.find((filter) => filter === value) ?? 'all';
 
-// A rubric awaiting approval waits on the hiring owner, not on the recruiter.
-const needsYourAction = (row: JobRow) => row.nextAction !== null && row.nextAction.kind !== 'rubric_approval_pending';
+// What My desk lists as waiting on the member for the job (AIV-P1-283): a rubric with the hiring owner is not.
+const needsYourAction = (row: JobRow) => row.needsYou > 0;
 
 // A closed job is listed only under "Closed" (AIV-P1-206); its pages stay readable.
 const open = (row: JobRow) => row.stage !== 'closed';
@@ -76,11 +99,17 @@ export const rowButton = (row: Pick<JobRow, 'rubric' | 'nextAction'>): 'rubric' 
       ? 'import'
       : null;
 
+/**
+ * Each filter's count of jobs, but "Needs your action", which counts the items waiting on the member, as My desk does
+ * for those jobs (AIV-P1-283).
+ */
 export const filterCounts = (rows: JobRow[]) =>
-  Object.fromEntries(JOB_FILTERS.map((filter) => [filter, filterJobs(rows, filter).length])) as Record<
-    JobFilter,
-    number
-  >;
+  Object.fromEntries(
+    JOB_FILTERS.map((filter) => {
+      const listed = filterJobs(rows, filter);
+      return [filter, filter === 'needsAction' ? listed.reduce((n, row) => n + row.needsYou, 0) : listed.length];
+    }),
+  ) as Record<JobFilter, number>;
 
 /**
  * An approved version in force reads "Approved"; a returned one "Returned, needs changes"; any other, sent or not, "Draft,

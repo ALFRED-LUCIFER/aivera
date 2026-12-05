@@ -7,6 +7,7 @@ import {
   dayPart,
   jobCard,
   needsYou,
+  needsYouFor,
   nextAction,
   proofItem,
   toApproveItems,
@@ -199,6 +200,17 @@ describe('"Things need you today" counts every action card, the kept items too (
       }),
     ).toBe(7);
     expect(needsYou({ you: [], clientsReceived: [], answered: [] })).toBe(0);
+  });
+
+  // AIV-P1-283 "Needs your action matches My desk": the Jobs list counts the same cards, per job.
+  it("one job's cards: those that name it, never the Inbox's triage card, which names no job", () => {
+    const desk = {
+      you: [item('interview'), item('proof'), { ...item('scorecard'), job: 'other' }, { ...item('triage'), job: '' }],
+      clientsReceived: [{ shareId: 's', job: 'j', client: 'Falcon Pay', href: '/app' }],
+      answered: [{ requestId: 'r', candidate: null, job: 'j', href: '/app', refused: 0 }],
+    };
+    expect(needsYouFor(desk, 'j')).toBe(4);
+    expect(needsYouFor(desk, 'other')).toBe(1);
   });
 });
 
