@@ -34,7 +34,7 @@
     "@credalent/ui": "workspace:*",
     "@credalent/workspaces": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "motion": "14.13.0",
+    "motion": "14.14.0",
     "next": "16.4.6",
     "next-auth": "5.0.0-beta.32",
     "react": "19.3.1",
@@ -47,7 +47,7 @@
     "@tailwindcss/postcss": "4.3.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
-    "@testing-library/user-event": "14.6.12",
+    "@testing-library/user-event": "14.6.13",
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
@@ -57,6 +57,6 @@
     "postcss": "8.5.33",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.1"
   }
 }

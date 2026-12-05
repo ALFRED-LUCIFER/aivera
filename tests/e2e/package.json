@@ -28,7 +28,7 @@
     "@auth/core": "0.41.3",
     "@axe-core/playwright": "4.14.0",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@playwright/test": "1.65.0",
+    "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",
     "drizzle-orm": "0.45.4",
     "oxlint": "1.94.0",
