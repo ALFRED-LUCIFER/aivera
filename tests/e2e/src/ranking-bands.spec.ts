@@ -307,7 +307,7 @@ test('Scenarios: Claims-only candidates are grouped in bands of 10, in applicati
   ] as const)
     await expect(row(page, name).getByRole('cell').nth(1)).toHaveText(rank);
   // Each row keeps its own score: a claim counts 0 (AGENTS.md 1.6).
-  await expect(row(page, 'Kristine Dela Cruz')).toContainText('0 of 100');
+  await expect(row(page, 'Kristine Dela Cruz')).toContainText('0%up to 47 if claims hold');
   await expect(row(page, 'Kristine Dela Cruz')).toContainText('up to 47 if claims hold');
 });
 
@@ -319,10 +319,13 @@ const BASIS = 'Evidence scores and needed levels met are counted from inspected 
 const how = (page: Page) => page.locator('summary').filter({ hasText: 'How this is ordered' });
 const stages = (page: Page) => page.getByRole('navigation', { name: 'Stages of this job' }).getByRole('link');
 
-/** Tabs from the last step of the job's step bar to "How this is ordered", as a keyboard user reaches it. */
+/**
+ * Tabs from the last step of the job's step bar to "How this is ordered", as a keyboard user reaches it: past Simple
+ * mode's top 3, chart and panel first (AIV-P1-263).
+ */
 async function tabToHow(page: Page) {
   await stages(page).last().focus();
-  for (let i = 0; i < 10 && !(await how(page).evaluate((el) => el === document.activeElement)); i++)
+  for (let i = 0; i < 40 && !(await how(page).evaluate((el) => el === document.activeElement)); i++)
     await page.keyboard.press('Tab');
   await expect(how(page)).toBeFocused();
 }
@@ -456,8 +459,9 @@ test('Scenario: A job-scoped member outside the job sees no band', async ({ page
   );
 });
 
-// AIV-P1-256: one status line, the same on the ranking row and on the Fit card.
+// AIV-P1-256: one status line on the Fit card; AIV-P1-263: on the ranking row, Simple mode's suggestion.
 const ON_PAPER = 'On paper only · nothing inspected yet';
+const MORE = 'Needs more evidence';
 const VERDICT = /\b(select|reject|hir|pass|fail|advanc)/i;
 /** Whether two elements' boxes overlap. */
 const overlaps = async (a: Locator, b: Locator) => {
@@ -483,15 +487,12 @@ for (const theme of themes) {
     const before = await writes();
     await openRanking(page, true);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    // Kristine, Noura and Imran share the highest claims-only band: each is "on paper", none "strongest".
-    for (const name of ['Kristine Dela Cruz', 'Noura Al Ketbi', 'Imran Qureshi', 'Lukas Schmidt'])
-      await expect(row(page, name).getByText(ON_PAPER, { exact: true })).toBeVisible();
+    // Kristine, Noura and Imran share the highest claims-only band: each needs more evidence, none is "strongest".
+    for (const name of ['Kristine Dela Cruz', 'Noura Al Ketbi', 'Imran Qureshi', 'Lukas Schmidt', 'Hessa Al Mazrouei'])
+      await expect(row(page, name).getByText(MORE, { exact: true })).toBeVisible();
     await expect(page.getByText(/Strongest on paper/)).toHaveCount(0);
-    await expect(
-      row(page, 'Hessa Al Mazrouei').getByText('Inspected work meets the need on 1 of 8', { exact: true }),
-    ).toBeVisible();
     // Never a verdict, never colour alone, never the highlighter, and never the error or amber status.
-    const statuses = table(page).getByText(/nothing inspected yet$|^Inspected work meets the need/);
+    const statuses = table(page).getByText(/^(Interview|Verify first|Maybe|Needs more evidence)$/);
     await expect(statuses).toHaveCount(7);
     for (const status of await statuses.all()) {
       expect(await status.textContent()).not.toMatch(VERDICT);
@@ -512,12 +513,14 @@ for (const theme of themes) {
     // Everyone is still listed in the same order, and reading the ranking wrote nothing.
     expect(await named(boxes(page))).toEqual(ORDER.slice(0, 7));
     await expectAccessible(page);
-    // 200% zoom (half the viewport): the status wraps under the name and overlaps neither it nor the score.
+    // 200% zoom (half the viewport): the suggestion overlaps neither the name nor the match.
     await page.setViewportSize({ width: 640, height: 400 });
-    const status = kristineRow.getByText(ON_PAPER, { exact: true });
+    const status = kristineRow.getByText(MORE, { exact: true });
     await status.scrollIntoViewIfNeeded();
     expect(await overlaps(status, kristineRow.getByRole('link', { name: 'Kristine Dela Cruz' }))).toBe(false);
-    expect(await overlaps(status, kristineRow.getByRole('img', { name: /^0 of 100 backed by evidence/ }))).toBe(false);
+    expect(await overlaps(status, kristineRow.getByRole('button', { name: /: 0 of 100 backed by evidence/ }))).toBe(
+      false,
+    );
     await page.setViewportSize({ width: 1280, height: 800 });
 
     const fit = await openKristine(page);

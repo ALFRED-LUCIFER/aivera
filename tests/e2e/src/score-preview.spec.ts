@@ -156,7 +156,7 @@ async function rankedRow(page: Page, theme: string) {
     .getByRole('table', { name: 'Ranked candidates' })
     .getByRole('row')
     .filter({ hasText: `Daniel Novak ${theme}` });
-  await expect(row).toContainText('55 of 100up to 71 if claims hold');
+  await expect(row).toContainText('55%up to 71 if claims hold');
   const text = await row.textContent();
   await tab.close();
   return text;

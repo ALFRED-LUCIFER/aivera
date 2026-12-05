@@ -195,7 +195,12 @@ export const sample = {
   ],
   // The ranking's "At the needed level": a count of the scoring guide's competencies (AIV-P1-034).
   meetsNeed: { level: 4, of: 6, label: '4 of 6' },
-  scoreStates: { open: 'Open claims', closed: 'No open claims', compact: 'Compact, in a table cell' },
+  scoreStates: {
+    open: 'Open claims',
+    closed: 'No open claims',
+    compact: 'Compact, in a table cell',
+    ring: 'Match ring, Simple mode',
+  },
   needNames: [
     'Cost and reliability',
     'Retrieval and evaluation',

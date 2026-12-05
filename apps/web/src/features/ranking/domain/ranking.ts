@@ -1,18 +1,21 @@
-import type { RankingRow } from '@credalent/assessment';
+import type { RankingRow, RankingSkill } from '@credalent/assessment';
 import type { Interview, InterviewStatus } from '@credalent/interviews';
 import type { ApplicationListItem, Stage } from '@credalent/intake';
 import { IN_PROGRESS, type CvView, type RetryTarget } from '@/features/evidence-profile/domain/cvStatus.ts';
 import type { RowDuplicates } from './duplicates.ts';
 import { glanceStatus, type Glance } from './glance.ts';
+import { suggestion, type Suggestion } from './simple.ts';
 import type { BulkActionId } from './selection.ts';
 
 /**
  * An assessed candidate's figures, with the missing critical competencies and the competencies a Round 1 interview
  * should investigate (AIV-P1-114) by name.
  */
-export type CandidateScore = Omit<RankingRow, 'candidateId' | 'missingCritical' | 'gaps' | 'cited'> & {
+export type CandidateScore = Omit<RankingRow, 'candidateId' | 'missingCritical' | 'gaps' | 'cited' | 'skills'> & {
   missing: string[];
   investigate: string[];
+  /** Each competency the rubric names, in the result's order (Simple mode's skill bars, AIV-P1-263). */
+  skills: Skill[];
   /**
    * The row's one-line reason (AIV-P1-165 §9): the competency that adds most to the backed score and the cited item
    * behind it, or with nothing proven the largest claim, marked `claim` (it counts zero, AGENTS.md 1.6). Absent when
@@ -25,6 +28,9 @@ export type CandidateScore = Omit<RankingRow, 'candidateId' | 'missingCritical' 
    */
   glance?: Glance;
 };
+
+/** One competency's levels by name: proven (solid), claimed (striped, counts zero) and the job's need (tick). */
+export type Skill = Omit<RankingSkill, 'competencyId'> & { name: string };
 
 /**
  * A table row as the page hands it to the browser: plain data, keyed by the application id. The opaque person id is
@@ -182,7 +188,7 @@ export function toCandidateRows(
     };
     const r = scores.get(a.personId);
     if (!r) return { ...base, score: null };
-    const { candidateId: _, missingCritical, gaps, cited, ...figures } = r;
+    const { candidateId: _, missingCritical, gaps, cited, skills, ...figures } = r;
     const competency = cited && competencyName(cited.competencyId);
     // SAFETY: `claim` passes through as the snapshot has it, so a claim's line is always labelled a claim.
     const reason = cited && competency && { competency, itemId: cited.itemId, level: cited.level, claim: cited.claim };
@@ -192,6 +198,10 @@ export function toCandidateRows(
         ...figures,
         missing: names(missingCritical),
         investigate: names(gaps),
+        skills: skills.flatMap(({ competencyId, ...levels }) => {
+          const name = competencyName(competencyId);
+          return name ? [{ ...levels, name }] : [];
+        }),
         ...(reason && { reason }),
         glance: glanceStatus(r, ranking),
       },
@@ -220,18 +230,21 @@ export type RankingFilters = {
   stage: Stage | '';
   /** A competency name; '' is any ("Missing evidence: any"). */
   missing: string;
+  /** Simple mode's bucket (AIV-P1-263); '' is "All". It narrows the list shown and changes no one. */
+  suggestion: Suggestion | '';
 };
 
-export const NO_FILTERS: RankingFilters = { query: '', stage: '', missing: '' };
+export const NO_FILTERS: RankingFilters = { query: '', stage: '', missing: '', suggestion: '' };
 
-export function filterRows(rows: CandidateRow[], { query, stage, missing }: RankingFilters) {
+export function filterRows(rows: CandidateRow[], { query, stage, missing, suggestion: bucket }: RankingFilters) {
   const q = query.trim().toLocaleLowerCase();
   return rows.filter(
     (row) =>
       // The file name stands in for an unread name in the search, as on the row's secondary line.
       (!q || (row.fileName ?? row.name ?? '').toLocaleLowerCase().includes(q)) &&
       (!stage || row.stage === stage) &&
-      (!missing || (row.score?.missing.includes(missing) ?? false)),
+      (!missing || (row.score?.missing.includes(missing) ?? false)) &&
+      (!bucket || (row.score !== null && suggestion(row.score) === bucket)),
   );
 }
 
@@ -240,10 +253,19 @@ export const stageOptions = (rows: CandidateRow[]) => [...new Set(rows.map((row)
 export const missingOptions = (rows: CandidateRow[]) => [...new Set(rows.flatMap((row) => row.score?.missing ?? []))];
 
 /** Columns the Columns menu can hide; "#" and "Candidate" always show. */
-export const HIDEABLE_COLUMNS = ['score', 'meetsNeed', 'confidence', 'missing', 'lastScored', 'nextAction'] as const;
+export const HIDEABLE_COLUMNS = [
+  'score',
+  'verified',
+  'suggestion',
+  'meetsNeed',
+  'confidence',
+  'missing',
+  'lastScored',
+  'nextAction',
+] as const;
 export type HideableColumn = (typeof HIDEABLE_COLUMNS)[number];
-/** Hidden until asked for: the ranking opens on name, backed score, meets need and next action (AIV-P1-165 §9). */
-export const HIDDEN_BY_DEFAULT: readonly HideableColumn[] = ['confidence', 'missing', 'lastScored'];
+/** Hidden until asked for: the ranking opens on name, match, verified, suggestion and next action (AIV-P1-263). */
+export const HIDDEN_BY_DEFAULT: readonly HideableColumn[] = ['meetsNeed', 'confidence', 'missing', 'lastScored'];
 
 /** "Compare top 3": the three highest-ranked candidates' person ids, or null until three are scored. */
 export const TOP_COMPARED = 3;

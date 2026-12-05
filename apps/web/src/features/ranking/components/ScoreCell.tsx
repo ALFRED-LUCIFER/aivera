@@ -13,7 +13,18 @@ export function NotYet() {
   return <ValueBasis basis="not-available" label={t('notYetAvailable')} />;
 }
 
-export function ScoreCell({ row, retry }: { row: CandidateRow; retry?: CvRetryView | undefined }) {
+export function ScoreCell({
+  row,
+  retry,
+  onShow,
+  shown = false,
+}: {
+  row: CandidateRow;
+  retry?: CvRetryView | undefined;
+  /** Simple mode's table (AIV-P1-263): the match is a button that shows the row in the side panel. */
+  onShow?: (() => void) | undefined;
+  shown?: boolean;
+}) {
   const t = useTranslations();
   // Not scored yet: the row says where its CV is and, where a person can act, offers "Try again" (AIV-P1-165 §7).
   if (!row.score && row.cv)
@@ -33,18 +44,42 @@ export function ScoreCell({ row, retry }: { row: CandidateRow; retry?: CvRetryVi
     );
   const target = row.reassess;
   const problem = target && retry?.problemFor(target);
+  const { backedScore: backed, upperBound: upTo } = row.score;
   return (
-    <span className="flex min-w-44 flex-col gap-2">
-      <ScoreWithUncertainty
-        compact
-        backed={row.score.backedScore}
-        upTo={row.score.upperBound}
-        backedLabel={(backed) => t('score.backed', { backed })}
-        captionLabel={(backed, upTo) => t('score.backedUpToCompact', { backed, upTo })}
-        upToLabel={(upTo) => t('score.upToCompact', { upTo })}
-        scaleLabel={(score) => t('score.ofHundred', { score })}
-        unavailableLabel={t('score.unavailable')}
-      />
+    <span className={onShow ? 'flex flex-col gap-2' : 'flex min-w-44 flex-col gap-2'}>
+      {onShow ? (
+        <>
+          <Button
+            size="compact"
+            aria-pressed={shown}
+            aria-controls="skill-panel"
+            // The match is the backed score; its name states the claim range too (AGENTS.md 1.6).
+            aria-label={t('ranking.simple.matchFor', {
+              match: backed,
+              name: labelName(row, t('ranking.unnamed'), t('ranking.nameNotRead')),
+              caption: upTo > backed ? t('score.backedUpToCompact', { backed, upTo }) : t('score.backed', { backed }),
+            })}
+            onClick={onShow}
+            // Pressed reads as an ink ring, not a second primary button (DESIGN.md: one primary per view).
+            className={`w-fit font-display text-body font-bold tabular-nums ${shown ? 'ring-2 ring-text' : ''}`}
+          >
+            {t('ranking.simple.percent', { value: backed })}
+          </Button>
+          {/* SAFETY: the claim range stays in words beside the match, which never includes it (AGENTS.md 1.6). */}
+          {upTo > backed && <span className="text-meta text-text-2">{t('score.upToCompact', { upTo })}</span>}
+        </>
+      ) : (
+        <ScoreWithUncertainty
+          compact
+          backed={backed}
+          upTo={upTo}
+          backedLabel={(value) => t('score.backed', { backed: value })}
+          captionLabel={(b, u) => t('score.backedUpToCompact', { backed: b, upTo: u })}
+          upToLabel={(value) => t('score.upToCompact', { upTo: value })}
+          scaleLabel={(score) => t('score.ofHundred', { score })}
+          unavailableLabel={t('score.unavailable')}
+        />
+      )}
       {/* Re-runs the evidence mapping while the job runs; the score changes only if the new mapping moves it. */}
       {target && retry && (
         <span className="inline-flex flex-wrap items-center gap-2">

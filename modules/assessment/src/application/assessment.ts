@@ -1,7 +1,14 @@
 import type { Tx } from '@credalent/db';
 import type { EvidenceItemView, Strength } from '@credalent/evidence';
 import { ForbiddenError, type Action, type JobResource, type WorkspaceContext } from '@credalent/workspaces';
-import { assess, type Assessment, type Confidence, type EvidenceLink, type RubricInput } from '../domain/assess.ts';
+import {
+  assess,
+  verifiedScore,
+  type Assessment,
+  type Confidence,
+  type EvidenceLink,
+  type RubricInput,
+} from '../domain/assess.ts';
 import { claimsBand, type ClaimsBand } from '../domain/claimsBand.ts';
 import { citedLead, type CitedLead } from '../domain/explain.ts';
 import { cellStrength } from '../domain/matrix.ts';
@@ -24,6 +31,8 @@ export type AssessmentStore = {
   /** Holds the candidate and job's assessment lock until commit, so concurrent runs store one result, not two. */
   lock(workspaceId: string, candidateId: string, jobId: string): Promise<void>;
   latest(workspaceId: string, candidateId: string, jobId: string): Promise<StoredAssessment | null>;
+  /** Per job, the candidates whose latest result predates verified levels (AIV-P1-263), for the one-off backfill. */
+  legacy(workspaceId: string): Promise<{ jobId: string; candidateIds: string[] }[]>;
   byId(workspaceId: string, id: string): Promise<StoredAssessment | null>;
   /** The candidate's applied interview changes for the job, oldest first (AIV-P1-117). */
   interviewChanges(workspaceId: string, candidateId: string, jobId: string): Promise<InterviewChange[]>;
@@ -55,9 +64,13 @@ export type RankingRow = {
   rank: number;
   backedScore: number;
   upperBound: number;
+  /** The backed score's independently corroborated part (`verifiedScore`); null on a result stored before it. */
+  verifiedScore: number | null;
   meetsNeed: number;
   competencyCount: number;
   confidence: Confidence;
+  /** Each competency of the result, in its order: proven, claimed and needed levels and weight (Simple mode bars). */
+  skills: RankingSkill[];
   /** As stored in `assessment.result`: mandatory competencies proven below the need, evidence to request. */
   missingCritical: string[];
   /** The competencies a Round 1 interview should investigate (`selectGaps`), heaviest first (AIV-P1-114). */
@@ -70,6 +83,14 @@ export type RankingRow = {
    */
   band: ClaimsBand | null;
   assessedAt: Date;
+};
+
+export type RankingSkill = {
+  competencyId: string;
+  weightPercent: number;
+  levelNeeded: number;
+  proven: number;
+  claimed: number;
 };
 
 /** A job's ranking: nothing until a rubric version is approved (never ranked from a draft). */
@@ -117,6 +138,8 @@ export function summarise(a: Assessment): ScoreSummary {
     rubricVersionId: a.rubricVersionId,
     backedScore: a.backedScore,
     upperBound: a.upperBound,
+    // A change in corroboration alone is a score change the page shows (AIV-P1-263), so the audit records it.
+    verifiedScore: verifiedScore(a),
     meetsNeed: a.meetsNeed,
     confidence: a.confidence,
     ...Object.fromEntries(a.competencies.map((c) => [`proven:${c.competencyId}`, c.proven.level])),
@@ -320,9 +343,17 @@ export function rank(results: readonly StoredAssessment[], versionId: string): R
       rank: i + 1,
       backedScore: r.backedScore,
       upperBound: r.upperBound,
+      verifiedScore: verifiedScore(r),
       meetsNeed: r.meetsNeed,
       competencyCount: r.competencyCount,
       confidence: r.confidence,
+      skills: r.competencies.map((c) => ({
+        competencyId: c.competencyId,
+        weightPercent: c.weightPercent,
+        levelNeeded: c.levelNeeded,
+        proven: c.proven.level,
+        claimed: c.claimedLevel,
+      })),
       missingCritical: r.missingCritical,
       gaps: selectGaps(r).map((gap) => gap.competencyId),
       cited: citedLead(r),

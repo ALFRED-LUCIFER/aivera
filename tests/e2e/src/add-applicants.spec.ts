@@ -157,8 +157,9 @@ test('Scenario: The ranking for Senior AI Engineer', async ({ page }) => {
     'Select all 7 shown',
     '#',
     'Candidate',
-    'Evidence score',
-    'At the needed level',
+    'Match',
+    'Verified',
+    'Suggestion',
     'Next action',
   ]);
   const rows = bodyRows(table);
@@ -169,14 +170,14 @@ test('Scenario: The ranking for Senior AI Engineer', async ({ page }) => {
   // for word); the table opens on four columns, so no "High", missing evidence or date here. An admin gets
   // "Re-assess" under each score (AIV-P1-201). AIV-P1-256: the status line sits under the stage.
   await expect(rows.nth(0)).toHaveText(
-    /^Select Sara Al Qahtani1Sara Al QahtaniRound 1 completeInspected work meets the need on 4 of 6Largest part of the evidence score: [^.]+, proven at \d of 5\.1 duplicate mergedUndo merge68 of 100up to 84 if claims holdRe-assess4 of 6Not yet available$/,
+    /^Select Sara Al Qahtani1Sara Al QahtaniRound 1 completeBest at [^.]+?Largest part of the evidence score: [^.]+, proven at \d of 5\.1 duplicate mergedUndo merge68%up to 84 if claims holdRe-assess0% verifiedVerify firstNot yet available$/,
   );
   await expect(rows.nth(1)).toHaveText(
     // His seeded Round 2 is three days from today (seed.ts), so its date is a pattern.
-    /^Select Arjun Menon2Arjun MenonRound 2 on \d{1,2} \w{3}Inspected work meets the need on \d of 6(Largest part of the evidence score: [^.]+\.)?64 of 100up to 76 if claims holdRe-assess3 of 6/,
+    /^Select Arjun Menon2Arjun MenonRound 2 on \d{1,2} \w{3}(Best at [^.]+?)?(Largest part of the evidence score: [^.]+\.)?64%up to 76 if claims holdRe-assess/,
   );
   await expect(rows.nth(2)).toHaveText(
-    /^Select Tarek Mansour3Tarek MansourNewInspected work meets the need on \d of 6(Largest part of the evidence score: [^.]+\.)?63 of 100up to 80 if claims hold/,
+    /^Select Tarek Mansour3Tarek MansourNew(Best at [^.]+?)?(Largest part of the evidence score: [^.]+\.)?63%up to 80 if claims hold/,
   );
   await expect(page.getByText(`8 of 9 assessed. ${FAIRNESS}`)).toBeVisible();
 });
@@ -207,7 +208,7 @@ test('Scenario: Show all', async ({ page }) => {
   const rows = bodyRows(table);
   await expect(rows).toHaveCount(9);
   await expect(rows.nth(7)).toHaveText(
-    /^Select Maria Santos8Maria SantosNewInspected work meets the need on 1 of 6Largest part of the evidence score: Retrieval and evaluation, proven at 2 of 5\.31 of 100up to 69 if claims hold/,
+    /^Select Maria Santos8Maria SantosNewBest at Retrieval and evaluationLargest part of the evidence score: Retrieval and evaluation, proven at 2 of 5\.31%up to 69 if claims hold/,
   );
   // Not assessed yet and still listed: nobody drops out of the ranking (AGENTS.md 1.5).
   await expect(rows.nth(8)).toHaveText(/^Select Youssef AzizYoussef AzizNewNot started: no CV was added/);
@@ -263,10 +264,11 @@ test('Scenario: The ranking is keyboard operable: search, the filters and Column
   const table = await openCandidates(page);
   // The rows have streamed in: loading.tsx's skeleton is gone, so focus stays where it is put.
   await expect(bodyRows(table)).toHaveCount(7);
-  await page.getByRole('navigation', { name: 'Stages of this job' }).getByRole('link').last().focus();
-  // "How this is ordered" (AIV-P1-255) comes first, then the search.
+  // AIV-P1-263: the counts, top 3 and chart come first (simple-results.spec.ts); the table's controls start at "How
+  // this is ordered" (AIV-P1-255), then the suggestion filter (one stop, a radio group), then the search.
+  await page.locator('summary').filter({ hasText: 'How this is ordered' }).focus();
   await page.keyboard.press('Tab');
-  await expect(page.locator('summary').filter({ hasText: 'How this is ordered' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: /^All/ })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('searchbox', { name: 'Search candidates' })).toBeFocused();
   await page.keyboard.type('menon');
@@ -275,14 +277,13 @@ test('Scenario: The ranking is keyboard operable: search, the filters and Column
   await expect(page.getByRole('combobox', { name: 'Stage' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('combobox', { name: 'Missing evidence' })).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Compare top 3' })).toBeFocused();
+  // "Compare top 3" moved to the page header with Simple mode (AIV-P1-263): Columns is next.
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('checkbox', { name: 'Evidence score' })).toBeFocused();
+  await expect(page.getByRole('checkbox', { name: 'Match' })).toBeFocused();
   await page.keyboard.press('Space');
-  await expect(table.getByRole('columnheader', { name: 'Evidence score' })).toHaveCount(0);
+  await expect(table.getByRole('columnheader', { name: 'Match' })).toHaveCount(0);
 });
 
 test('Scenario: "Add CVs" opens the dialog over the ranking with Enter (AIV-P1-101, AIV-P1-165)', async ({ page }) => {

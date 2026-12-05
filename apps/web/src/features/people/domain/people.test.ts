@@ -14,6 +14,8 @@ const row = (personId: string, name: string, backed: number, more: Partial<Candi
     rank: 1,
     backedScore: backed,
     upperBound: backed + 10,
+    verifiedScore: null,
+    skills: [],
     meetsNeed: 3,
     competencyCount: 6,
     confidence: 'High',

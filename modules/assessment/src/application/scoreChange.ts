@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { ForbiddenError, type WorkspaceContext } from '@credalent/workspaces';
 import { z } from 'zod';
-import { assess, type Assessment, type RubricInput } from '../domain/assess.ts';
+import { assess, withoutVerified, type Assessment, type RubricInput } from '../domain/assess.ts';
 import { outcomeOf } from '../domain/outcome.ts';
 import { previewRatings, RATINGS, withInterviewChanges, type CompetencyChange } from '../domain/scoreChange.ts';
 import { canonical, pickAssessment, sameResult, toLinks, type Ports, type StoredAssessment } from './assessment.ts';
@@ -157,7 +157,10 @@ export function scoreChangeUseCases(ports: ScoreChangePorts) {
     const changes = input.changes.toSorted((a, b) => (a.competencyId < b.competencyId ? -1 : 1));
     const result = previewRatings(rubric, links, stored, changes, input.interviewId);
     // Evidence the worker has not scored yet would ride along unaudited: refused until its snapshot is stored.
-    if (!sameResult(result.before, pickAssessment(snapshot))) throw new ScoreChangeError('not_yet_scored');
+    // A snapshot stored before verified levels were kept (AIV-P1-263) is compared without them until it is re-assessed.
+    const legacy = snapshot.competencies.some((c) => c.verifiedLevel === undefined);
+    if (!sameResult(legacy ? withoutVerified(result.before) : result.before, pickAssessment(snapshot)))
+      throw new ScoreChangeError('not_yet_scored');
     const previewId = createHash('sha256')
       .update(canonical([snapshot.id, input.interviewId, changes, result.after, result.changes]))
       .digest('hex');

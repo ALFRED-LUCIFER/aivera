@@ -414,7 +414,7 @@ for (const theme of themes) {
     await expect(page.getByRole('button', { name: 'Submit scorecard' })).not.toHaveClass(/\bbg-action\b/);
     await expectAccessible(page);
     const before = await rankedRow(page, theme);
-    await expect(before.row).toContainText('55 of 100up to 71 if claims hold');
+    await expect(before.row).toContainText('55%up to 71 if claims hold');
     await before.tab.close();
 
     const fill = proposals(page).getByRole('button', { name: 'Fill the scorecard' });
@@ -449,7 +449,7 @@ for (const theme of themes) {
     await expect(card(page, 'Cost and reliability').getByRole('radio', { checked: true })).toHaveCount(0);
     await expectAccessible(page);
     const filled = await rankedRow(page, theme);
-    await expect(filled.row).toContainText('55 of 100up to 71 if claims hold');
+    await expect(filled.row).toContainText('55%up to 71 if claims hold');
     await filled.tab.close();
 
     // The interviewer submits as usual: the preview first, then the unrated competency asks before anything is sent.
@@ -466,7 +466,7 @@ for (const theme of themes) {
         .filter({ hasText: `Scorecard submitted and logged. Daniel Novak ${theme}'s assessment has been updated.` }),
     ).toBeVisible();
     await expectAccessible(page);
-    await expect((await rankedRow(page, theme)).row).toContainText('67 of 100');
+    await expect((await rankedRow(page, theme)).row).toContainText('67%up to');
   });
 }
 

@@ -43,9 +43,14 @@ test('Scenario: Compare three, by keyboard', async ({ page }) => {
   expect(new URL(page.url()).searchParams.get('selected')).toMatch(/^[0-9a-f-]{36}(,[0-9a-f-]{36}){2}$/);
   await page.reload();
   await expect(bar(page).getByRole('status')).toHaveText('3 selected');
-  await bar(page).getByRole('button', { name: 'Compare' }).focus();
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/app\/jobs\/[0-9a-f-]{36}\/compare\?ids=[0-9a-f-]{36}(,[0-9a-f-]{36}){2}$/);
+  // Retried until the reloaded page has hydrated: Simple mode's summary and chart (AIV-P1-263) make it heavier.
+  await expect(async () => {
+    await bar(page).getByRole('button', { name: 'Compare' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/app\/jobs\/[0-9a-f-]{36}\/compare\?ids=[0-9a-f-]{36}(,[0-9a-f-]{36}){2}$/, {
+      timeout: 2000,
+    });
+  }).toPass();
   await expect(page.getByRole('heading', { level: 1, name: 'Compare candidates' })).toBeVisible();
 });
 

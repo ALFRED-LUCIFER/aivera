@@ -33,6 +33,9 @@ const ranked = (n: number, rank: number, backed: number, upTo: number, missing: 
   rank,
   backedScore: backed,
   upperBound: upTo,
+  verifiedScore: null,
+  // One skill bar per missing competency: an id the rubric no longer names ('gone') is left out.
+  skills: missing.map((competencyId) => ({ competencyId, weightPercent: 10, levelNeeded: 3, proven: 1, claimed: 2 })),
   meetsNeed: 3,
   competencyCount: 6,
   confidence: 'High',
@@ -80,11 +83,13 @@ describe('toCandidateRows', () => {
         rank: 1,
         backedScore: 68,
         upperBound: 84,
+        verifiedScore: null,
         meetsNeed: 3,
         competencyCount: 6,
         confidence: 'High',
         missing: ['Product judgement'],
         investigate: ['Product judgement'],
+        skills: [{ name: 'Product judgement', weightPercent: 10, levelNeeded: 3, proven: 1, claimed: 2 }],
         band: null,
         assessedAt: at,
         // AIV-P1-256: the one status line, from the same ranking rows.
@@ -238,12 +243,25 @@ describe('the row reason', () => {
 });
 
 describe('the default columns and "Compare top 3"', () => {
-  it('opens on name, evidence score, meets need and next action', () => {
+  // AIV-P1-263, board S.3: Simple mode's table opens on match, verified and suggestion.
+  it('opens on name, match, verified, suggestion and next action', () => {
     expect(HIDEABLE_COLUMNS.filter((column) => !HIDDEN_BY_DEFAULT.includes(column))).toEqual([
       'score',
-      'meetsNeed',
+      'verified',
+      'suggestion',
       'nextAction',
     ]);
+  });
+
+  it('a suggestion filter narrows the list, keeps each rank, and an unscored row never matches it', () => {
+    const narrowed = filterRows(rows, { ...NO_FILTERS, suggestion: 'moreEvidence' });
+    // Every fixture's verified figure is not yet available, so every scored row needs more evidence.
+    expect(narrowed.map((r) => [r.name, r.score?.rank])).toEqual([
+      ['Sara Al Qahtani', 1],
+      ['Arjun Menon', 2],
+      ['Huda Al Mansoori', 3],
+    ]);
+    expect(filterRows(rows, { ...NO_FILTERS, suggestion: 'interview' })).toEqual([]);
   });
 
   it('compares the three highest ranked, and is not offered until three are scored', () => {

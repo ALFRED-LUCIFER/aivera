@@ -33,6 +33,8 @@ const ranked = (backedScore: number) => ({
   rank: 1,
   backedScore,
   upperBound: backedScore + 16,
+  verifiedScore: null,
+  skills: [],
   meetsNeed: 4,
   competencyCount: 6,
   confidence: 'High',

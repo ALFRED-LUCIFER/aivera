@@ -52,6 +52,8 @@ describe('orderBasis: the rule that ordered the ranking', () => {
       rank: i + 1,
       backedScore: 0,
       upperBound: 70 - i,
+      verifiedScore: null,
+      skills: [],
       meetsNeed: 0,
       competencyCount: 8,
       confidence: 'Low' as const,

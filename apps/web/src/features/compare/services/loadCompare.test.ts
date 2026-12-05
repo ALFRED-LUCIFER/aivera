@@ -94,8 +94,26 @@ const assessed = () => {
     status: 'ranked',
     rubricVersionId: VERSION,
     rows: [
-      { candidateId: SARA, rank: 1, backedScore: 68, upperBound: 84, missingCritical: [], gaps: [], cited: null },
-      { candidateId: HUDA, rank: 3, backedScore: 61, upperBound: 82, missingCritical: [], gaps: [], cited: null },
+      {
+        candidateId: SARA,
+        rank: 1,
+        backedScore: 68,
+        upperBound: 84,
+        missingCritical: [],
+        gaps: [],
+        cited: null,
+        skills: [],
+      },
+      {
+        candidateId: HUDA,
+        rank: 3,
+        backedScore: 61,
+        upperBound: 82,
+        missingCritical: [],
+        gaps: [],
+        cited: null,
+        skills: [],
+      },
     ],
   });
   fake.latest.mockImplementation(async (_ctx, id: string) => ({ rubricVersionId: VERSION, competencies: RESULTS[id] }));

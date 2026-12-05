@@ -1,6 +1,13 @@
 'use client';
 // Deviation (AIV-P1-165 §15): copy follows the plain-words pass ("scoring guide", "evidence score", provenance in
 // plain words, "N of 100"), not the artboard's terms.
+// Deviations from Simple mode's board S.3 (AIV-P1-263, docs/01-design/artboards/SimpleResults.dc.html):
+// - the Match cell is "82%" with "up to N if claims hold" under it, a button that opens the side panel, not the board's
+//   figure beside a thin bar: the claim range stays in words (AGENTS.md 1.6) and a bar would repeat the panel's ring;
+// - the Verified cell is "72% verified" in words, not the board's five-segment meter: a meter of a percentage reads as
+//   a rating, and the words say the same with no second encoding to keep in step;
+// - the row keeps its cited reason line, the other columns behind "Columns" (AIV-P1-165) and the claims-only bands
+//   (AIV-P1-244), which the board does not draw.
 
 import type { Messages } from '@credalent/i18n';
 import type { Stage } from '@credalent/intake';
@@ -10,6 +17,7 @@ import {
   Button,
   Checkbox,
   DataTable,
+  FilterTabs,
   Input,
   Label,
   LevelMeter,
@@ -30,7 +38,6 @@ import type { DuplicatesView } from '../domain/duplicates.ts';
 import type { CvRetryView } from '@/features/evidence-profile/domain/cvStatus.ts';
 import {
   HIDEABLE_COLUMNS,
-  TOP_COMPARED,
   labelName,
   rowName,
   type CandidateRow,
@@ -40,6 +47,7 @@ import {
 } from '../domain/ranking.ts';
 import { chosenOrDecided, type ChooseView } from '../domain/choose.ts';
 import { saysNothingInspected, type Glance } from '../domain/glance.ts';
+import { SUGGESTIONS, bestAt, suggestion, verifiedPercent, type Suggestion } from '../domain/simple.ts';
 import { packHref, type PackView } from '../domain/pack.ts';
 import { MAX_COMPARE, MIN_COMPARE } from '@/features/compare/domain/compare.ts';
 import { MAX_REQUEST, type CompareState } from '../domain/selection.ts';
@@ -140,6 +148,9 @@ export type RankingTableView =
       rows: CandidateRow[];
       filters: RankingFilters;
       onFiltersChange: (change: Partial<RankingFilters>) => void;
+      counts: Record<Suggestion, number>;
+      panelId: string | null;
+      onPanelChange: (personId: string) => void;
       stages: Stage[];
       missingChoices: string[];
       onShowAll: () => void;
@@ -179,6 +190,8 @@ const cells: (Omit<DataTableColumn<CandidateRow>, 'header'> & { id: ColumnId })[
   { id: 'rank', cell: (row) => <span className="text-text-2 tabular-nums">{row.score?.rank}</span> },
   { id: 'candidate', cell: (row) => <NameCell row={row} /> },
   { id: 'score', cell: (row) => <ScoreCell row={row} /> },
+  { id: 'verified', cell: scored((s) => <VerifiedCell score={s} />) },
+  { id: 'suggestion', cell: scored((s) => <SuggestionBadge score={s} />) },
   { id: 'meetsNeed', cell: scored((s) => <MeetsNeedCell score={s} />) },
   { id: 'confidence', cell: scored((s) => <ConfidenceCell score={s} />) },
   { id: 'missing', cell: scored((s) => <MissingCell score={s} />) },
@@ -223,7 +236,7 @@ export function RankingTable({
     .map((column) => ({
       ...column,
       ...(column.id === 'candidate' && ready && { cell: nameCell(ready.jobId, duplicates) }),
-      ...(column.id === 'score' && retry && { cell: scoreCell(retry) }),
+      ...(column.id === 'score' && ready && { cell: scoreCell(retry, ready) }),
       // The date column names the workspace time zone it shows (AGENTS.md 3.9).
       header: column.id === 'lastScored' ? t('lastScoredIn', { timeZone }) : t(`columns.${column.id}`),
     }));
@@ -273,7 +286,22 @@ export function RankingTable({
         </p>
       )}
       {duplicates && <SuccessBanner>{duplicates.done && t(`duplicates.done.${duplicates.done}`)}</SuccessBanner>}
-      {ready && ready.total > 0 && <Toolbar view={ready} />}
+      {ready && ready.total > 0 && (
+        <>
+          <h2 className="font-display text-section text-text">{t('simple.everyone')}</h2>
+          {/* AIV-P1-263: each bucket narrows the list shown; every row keeps its overall rank and nothing changes. */}
+          <FilterTabs
+            label={t('simple.filterLabel')}
+            value={ready.filters.suggestion}
+            onValueChange={(value) => ready.onFiltersChange({ suggestion: SUGGESTIONS.find((s) => s === value) ?? '' })}
+            tabs={[
+              { value: '', label: t('simple.filterAll'), count: ready.total },
+              ...SUGGESTIONS.map((s) => ({ value: s, label: t(`suggestion.${s}`), count: ready.counts[s] })),
+            ]}
+          />
+          <Toolbar view={ready} />
+        </>
+      )}
       {choose && <SuccessBanner>{choose.done !== null && t('choose.done', { count: choose.done })}</SuccessBanner>}
       {choose && <ChooseForInterview view={choose} />}
       {pack && ready && (
@@ -469,16 +497,12 @@ function Toolbar({ view }: { view: Extract<RankingTableView, { status: 'ready' }
             ))}
           </Select>
         </span>
-        {view.compareTopHref && (
-          <Link href={view.compareTopHref} className={`${buttonClassName('secondary')} ms-auto`}>
-            {t('compareTop', { count: TOP_COMPARED })}
-          </Link>
-        )}
+        {/* "Compare top 3" moved to the page's header with Simple mode (AIV-P1-263, board S.3). */}
         {/* shortcut: a native disclosure, so a click outside does not close it; use a menu component once
             @credalent/ui has one. */}
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape bubbles up from the
             summary and the checkboxes inside; the disclosure itself takes no other input */}
-        <details className={view.compareTopHref ? 'relative' : 'relative ms-auto'} onKeyDown={closeOnEscape}>
+        <details className="relative ms-auto" onKeyDown={closeOnEscape}>
           <summary className={buttonClassName('secondary')}>
             <svg {...icon} className="size-4">
               <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -530,7 +554,20 @@ function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
 const nameCell = (jobId: string, duplicates?: DuplicatesView) => (row: CandidateRow) => (
   <NameCell row={row} jobId={jobId} duplicates={duplicates} />
 );
-const scoreCell = (retry: CvRetryView) => (row: CandidateRow) => <ScoreCell row={row} retry={retry} />;
+// The match opens the row in the side panel (AIV-P1-263), by mouse or by Enter.
+const scoreCell =
+  (
+    retry: CvRetryView | undefined,
+    panel: Pick<Extract<RankingTableView, { status: 'ready' }>, 'panelId' | 'onPanelChange'>,
+  ) =>
+  (row: CandidateRow) => (
+    <ScoreCell
+      row={row}
+      retry={retry}
+      shown={panel.panelId === row.personId}
+      onShow={() => panel.onPanelChange(row.personId)}
+    />
+  );
 
 function NameCell({
   row,
@@ -544,6 +581,7 @@ function NameCell({
   const t = useTranslations('ranking');
   // An unread CV's file name is not a person's name (AIV-P1-172): it is the secondary line, on the page only.
   const name = rowName(row, t('unnamed'), t('nameNotRead'));
+  const best = row.score && bestAt(row.score.skills);
   return (
     <>
       {jobId ? (
@@ -561,18 +599,8 @@ function NameCell({
       <span className="block text-meta text-text-2">
         <StageLine row={row} />
       </span>
-      {/* SAFETY: a status orders attention only: an icon and words, never a verdict or colour alone (AGENTS.md 1.5). */}
-      {row.score?.glance && (
-        <span className="mt-1 block">
-          <StatusBadge
-            status={row.score.glance.status}
-            label={t(`glance.${row.score.glance.key}`, {
-              meets: row.score.glance.meets,
-              count: row.score.glance.count,
-            })}
-          />
-        </span>
-      )}
+      {/* Simple mode (AIV-P1-263): the suggestion column carries the status; the name says what they are best at. */}
+      {best && <span className="block text-meta text-text-2">{t('simple.bestAt', { skill: best })}</span>}
       {jobId && row.score?.reason && (
         <ReasonLine reason={row.score.reason} glance={row.score.glance} personId={row.personId} jobId={jobId} />
       )}
@@ -617,6 +645,25 @@ function ReasonLine({
         {t(reason.claim ? 'ranking.reason.claimLevel' : 'ranking.reason.backedLevel', { level: reason.level })}
       </span>
     </span>
+  );
+}
+
+function VerifiedCell({ score }: { score: CandidateScore }) {
+  const t = useTranslations('ranking');
+  const percent = verifiedPercent(score);
+  return percent === null ? (
+    <NotYet />
+  ) : (
+    <span className="whitespace-nowrap tabular-nums">{t('simple.verifiedCell', { percent })}</span>
+  );
+}
+
+/** A suggestion orders attention: "Interview" reads supported, every other one informational, never a warning (1.5). */
+export function SuggestionBadge({ score }: { score: Pick<CandidateScore, 'backedScore' | 'verifiedScore'> }) {
+  const t = useTranslations('ranking');
+  const bucket = suggestion(score);
+  return (
+    <StatusBadge status={bucket === 'interview' ? 'supported' : 'informational'} label={t(`suggestion.${bucket}`)} />
   );
 }
 

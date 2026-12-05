@@ -245,7 +245,7 @@ test('Scenario: The ranking and an open profile refresh on their own when CV A f
 
   // No reload: each page refreshes itself while a CV is read.
   await expect(page.getByText(/^2 of 8 assessed\./)).toBeVisible({ timeout: 20_000 });
-  await expect(row(page, 'Daniel Novak').getByRole('img', { name: /backed by evidence/ })).toBeVisible();
+  await expect(row(page, 'Daniel Novak').getByRole('button', { name: /backed by evidence/ })).toBeVisible();
   await expect(page.getByText(/^Assessing \d+ CVs?$/)).toHaveCount(0);
   await expect(profile.getByRole('heading', { level: 1 })).toHaveText('Daniel Novak', { timeout: 20_000 });
   await expect(profile.getByText(/backed by evidence/).first()).toBeVisible();
@@ -274,7 +274,7 @@ test('Scenario: "Re-assess" on a scored row, by keyboard, queues a new assessmen
   await page.keyboard.press('Enter');
   await expect(row(page, 'Sara Al Qahtani').getByText(/^Assessing the evidence again/)).toBeVisible();
   // Her score stays until a new assessment lands; no worker runs here.
-  await expect(row(page, 'Sara Al Qahtani').getByRole('img', { name: /backed by evidence/ })).toBeVisible();
+  await expect(row(page, 'Sara Al Qahtani').getByRole('button', { name: /backed by evidence/ })).toBeVisible();
 
   const db = createDb(databaseUrl, { max: 1 });
   try {
