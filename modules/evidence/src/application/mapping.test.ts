@@ -102,6 +102,34 @@ describe('comparePairs', () => {
     expect(result.compared).toEqual({ sent: 0, flagged: 0, rejected: 0 });
   });
 
+  // SAFETY: mutation check: sent pairs of two unchanged sources to the model again -> this test failed
+  it('AIV-P1-260: a pair of two unchanged sources was judged when they were sent, so it is not sent again', async () => {
+    const writeUp = link('write-up', 'about 9,000 merchants use the assistant');
+    const reference = link('reference', 'a few hundred merchants');
+    const blog = link('blog', 'thousands of merchants rely on it');
+    const compare = compareWith([]);
+    const kept = await comparePairs(
+      [writeUp, reference],
+      [],
+      new Set(),
+      asDocument,
+      compare,
+      new Set(['write-up', 'reference']),
+    );
+    expect(compare).not.toHaveBeenCalled();
+    expect(kept).toEqual({ pairs: [], compared: { sent: 0, flagged: 0, rejected: 0 } });
+    // A new source's pairs are judged; the unchanged pair still is not.
+    await comparePairs(
+      [writeUp, reference, blog],
+      [],
+      new Set(),
+      asDocument,
+      compare,
+      new Set(['write-up', 'reference']),
+    );
+    expect(compare.mock.calls[0]?.[1]).toEqual([['0', '2']]);
+  });
+
   it('every pair in the eval golden set is one the pre-check leaves to the model', async () => {
     const dir = join(
       import.meta.dirname,
@@ -154,3 +182,5 @@ describe('fitSources (AIV-P2-062)', () => {
     expect(tooLong).toEqual(['e']);
   });
 });
+
+const asDocument = () => 'document' as const;

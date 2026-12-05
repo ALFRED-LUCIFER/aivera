@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -24,7 +25,7 @@ import { ForbiddenError, type WorkspaceContext, type WorkspacesContract } from '
 import { createWorkspaces } from '@credalent/workspaces/composition';
 import type { MockLanguageModelV4 } from 'ai/test';
 import { getTableName, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // AIV-P1-027 acceptance scenarios: the worker job `evidence.mapping` against real PostgreSQL as aivera_app, with the
 // fake model answering what a test sets. The approved rubric and the applications are the jobs and intake modules'
@@ -80,6 +81,10 @@ const REFUSAL = JSON.stringify({
 let failures: number[] = [];
 // Model requests made and tokens charged, for the refusal's "one request, nothing charged" (AIV-P1-167).
 let modelRequests = 0;
+// What each model request was sent (AIV-P1-260: which sources a run sends).
+const prompts: string[] = [];
+/** The mapping requests among them (a new pair of sources is also sent to the contradiction check). */
+const mappingPrompts = () => prompts.filter((p) => p.includes("You map a job candidate's evidence"));
 let charged = 0;
 let budgetSpent = false;
 const scheduled: { queue: string; type: string; at: Date }[] = [];
@@ -144,14 +149,21 @@ beforeAll(async () => {
       // Read per call, so each test's answer and failures apply.
       provider: {
         ...fake,
-        languageModel: (d) => (
-          modelRequests++,
-          fakeProvider({
+        languageModel: (d) => {
+          modelRequests++;
+          const model = fakeProvider({
             completion,
             failures,
             ...(refused && { fixtures: [{ when: 'S1', status: 400, body: REFUSAL }] }),
-          }).languageModel(d)
-        ),
+          }).languageModel(d) as MockLanguageModelV4;
+          const generate = model.doGenerate.bind(model);
+          return Object.assign(model, {
+            doGenerate: (options: Parameters<typeof generate>[0]) => (
+              prompts.push(JSON.stringify(options.prompt)),
+              generate(options)
+            ),
+          });
+        },
       },
       budget: {
         spentToday: async () => ({ spent: budgetSpent ? 10_000_000 : 0, limit: 10_000_000 }),
@@ -278,6 +290,12 @@ const saraAnswer = (extra: object[] = []) =>
   });
 
 describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-027)', () => {
+  // These scenarios test what one model answer does for Sara, re-mapped with each: every run starts as if her earlier
+  // runs predated AIV-P1-260 (no stored sources or digest), so it calls the model.
+  beforeEach(async () => {
+    await admin.execute(sql`update evidence.mapping set sources = '[]'::jsonb, digest = null`);
+  });
+
   it('Scenario: No mapping before the rubric is approved', async () => {
     approved = { [DESIGN_JOB]: null };
     completion = saraAnswer();
@@ -517,7 +535,7 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
     const mapping = await as(ALEX, w1, (ctx) => evidence.getEvidenceMapping(ctx, sara, JOB));
     const [mapped] = await rows(
       w1,
-      sql`select payload from evidence.outbox where dedupe_key = ${`mapped:${mapping?.id ?? ''}`}`,
+      sql`select payload from evidence.outbox where dedupe_key like ${`mapped:${mapping?.id ?? ''}:%`}`,
     );
     expect(mapped?.['payload']).toMatchObject({ mappingId: mapping?.id, classifierVersion: 2 });
   });
@@ -589,7 +607,7 @@ describe('Feature: Evidence mapping runs in order and stays bounded (AIV-P2-062)
     let calls = 0;
     let inFlight = 0;
     let most = 0;
-    // The first run's model call waits until released and answers level 2; every later call answers level 3.
+    // The first run's model call waits until released and answers level 2; any later call would answer level 3.
     const fake = fakeProvider();
     const gated: typeof fake = {
       ...fake,
@@ -688,8 +706,12 @@ describe('Feature: Evidence mapping runs in order and stays bounded (AIV-P2-062)
     }
 
     expect(most).toBe(1);
+    // The rescheduled run reuses the first run's links (AIV-P1-260): with no new evidence it makes no call and stores
+    // nothing new, so the first run stays the newest.
+    expect(calls).toBe(1);
+    expect(await runsFor(w1, omar, JOB)).toBe(1);
     const listed = await as(ALEX, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, omar, JOB));
-    expect(listed.flatMap((i) => i.competencies)).toEqual([{ jobId: JOB, competencyId: RETRIEVAL, level: 3 }]);
+    expect(listed.flatMap((i) => i.competencies)).toEqual([{ jobId: JOB, competencyId: RETRIEVAL, level: 2 }]);
   });
 
   it('Scenario: An oversized source is not truncated silently', async () => {
@@ -1232,7 +1254,7 @@ const EARLIER = new Date(NOW.getTime() - 10_000);
 
 describe("Feature: A candidate's score arrives sooner after her CV (AIV-P1-184)", () => {
   // SAFETY: mutation check: servedBy always false (no coalescing) -> this test failed (4 runs for Maria)
-  it('Scenario: Mapping requests for one candidate and job are coalesced: one run in flight and one follow-up of all 4 sources; another candidate is not held back', async () => {
+  it('Scenario: Mapping requests for one candidate and job are coalesced: one run in flight and one follow-up of the 3 new sources; another candidate is not held back', async () => {
     approved = { [JOB]: V1 };
     const claims = [
       'ran the eval harness weekly',
@@ -1246,7 +1268,7 @@ describe("Feature: A candidate's score arrives sooner after her CV (AIV-P1-184)"
     await recordCv(rana, claim);
     const { promise: held, resolve: release } = Promise.withResolvers<void>();
     const { promise: started, resolve: firstStarted } = Promise.withResolvers<void>();
-    const prompts: string[] = [];
+    const sentPrompts: string[] = [];
     const fake = fakeProvider();
     const gated: typeof fake = {
       ...fake,
@@ -1255,7 +1277,7 @@ describe("Feature: A candidate's score arrives sooner after her CV (AIV-P1-184)"
         const generate = model.doGenerate.bind(model);
         return Object.assign(model, {
           doGenerate: async (options: Parameters<typeof generate>[0]) => {
-            const n = prompts.push(JSON.stringify(options.prompt)) - 1;
+            const n = sentPrompts.push(JSON.stringify(options.prompt)) - 1;
             if (n === 0) {
               firstStarted();
               await held;
@@ -1313,9 +1335,11 @@ describe("Feature: A candidate's score arrives sooner after her CV (AIV-P1-184)"
     }
     // One run in flight, one follow-up for Maria (Rana's own run between them): no call per source.
     expect(await runsFor(w1, maria, JOB)).toBe(2);
-    expect(prompts).toHaveLength(3);
-    const followUp = prompts.at(-1) ?? '';
-    for (const c of claims) expect(followUp).toContain(c);
+    expect(sentPrompts).toHaveLength(3);
+    const followUp = sentPrompts.at(-1) ?? '';
+    // AIV-P1-260: the CV the run in flight mapped is unchanged, so the follow-up sends only the 3 new sources.
+    for (const c of claims.slice(1)) expect(followUp).toContain(c);
+    expect(followUp).not.toContain(claims[0]);
   });
 
   // SAFETY: mutation check: left the job out of the newest-run query (mappingStore.newest) -> this test failed
@@ -1328,9 +1352,18 @@ describe("Feature: A candidate's score arrives sooner after her CV (AIV-P1-184)"
     // The CV and the 3 repository reads each asked for a mapping of both jobs.
     for (const jobId of [JOB, DESIGN_JOB]) for (let i = 0; i < 4; i++) await mapAt(w1, maria, jobId, EARLIER);
     expect([await runsFor(w1, maria, JOB), await runsFor(w1, maria, DESIGN_JOB)]).toEqual([1, 1]);
-    // A request made after the newest run started is a follow-up: it runs.
+    // A request made after the newest run started is a follow-up: it runs. Nothing changed since, so it stores no new
+    // run (AIV-P1-260) and publishes the newest again.
+    const published = () =>
+      rows(
+        w1,
+        sql`select id from evidence.outbox where type = 'EvidenceMapped.v1' and payload->>'candidateId' = ${maria}
+          and payload->>'jobId' = ${JOB}`,
+      );
+    expect(await published()).toHaveLength(1);
     await mapAt(w1, maria, JOB, new Date(NOW.getTime() + 60_000));
-    expect(await runsFor(w1, maria, JOB)).toBe(2);
+    expect(await published()).toHaveLength(2);
+    expect(await runsFor(w1, maria, JOB)).toBe(1);
   });
 
   it('Scenario: A failed run does not swallow the coalesced follow-up', async () => {
@@ -1499,5 +1532,175 @@ describe('Feature: A STRONG skill grade backs its competency with no model citat
     // Python is backed now, so it is no longer a gap.
     const mapping = await as(ALEX, w1, (ctx) => evidence.getEvidenceMapping(ctx, sara, JOB));
     expect(mapping?.gaps.map((g) => g.competencyId)).not.toContain(PYTHON);
+  });
+});
+
+// AIV-P1-260 helpers.
+const sha256 = (input: string) => createHash('sha256').update(input).digest('hex');
+const cvLine = 'built the flaky-test quarantine for the checkout suite';
+/** The fake model's answer for one source, S1, at `level`: run-to-run noise in level and limit. */
+const answerFor = (quote: string, level: number) =>
+  JSON.stringify({
+    links: [
+      {
+        competencyId: RETRIEVAL,
+        strength: 'supporting',
+        label: 'claim',
+        level,
+        limit: `On the CV only (${level}).`,
+        citations: cite('S1', quote),
+      },
+    ],
+    changes: [{ competencyId: RETRIEVAL, text: `Ask for the suite's run history (${level}).` }],
+  });
+/** The newest run's links as stored: competency, source, excerpt, strength, level, provenance and limit. */
+const stored = async (candidateId: string) =>
+  rows(
+    w1,
+    sql`select l.competency_id, i.source_id, i.excerpt, i.strength, l.level, i.provenance, i.limit_statement
+      from evidence.item i join evidence.competency_link l on l.workspace_id = i.workspace_id and l.item_id = i.id
+      where i.mapping_id = (select id from evidence.mapping where candidate_id = ${candidateId}
+        order by created_at desc, id desc limit 1)
+      order by l.competency_id, i.source_id, i.excerpt`,
+  );
+
+describe('Feature: A re-assess with no new evidence gives the same scores and the same rank (AIV-P1-260)', () => {
+  // SAFETY: mutation check: sent every source to the model whatever its fingerprint (unchanged = empty) -> this test failed
+  // SAFETY: mutation check: stored a new run when the digest matched the newest run's -> this test failed (8 runs)
+  // SAFETY: mutation check: fingerprinted with a fixed prompt version in mapEvidence -> this test failed
+  it('Scenario: Eight re-assesses with no new evidence change nothing', async () => {
+    approved = { [JOB]: V1 };
+    const kristine = await newCandidate('Kristine Dela Cruz', 'kristine.dela.cruz.reuse@example.com');
+    await recordCv(kristine, cvLine);
+    completion = answerFor(cvLine, 1);
+    await mapNow(w1, kristine, JOB);
+    const first = await stored(kristine);
+    const firstChanges = (await as(ALEX, w1, (ctx) => evidence.getEvidenceMapping(ctx, kristine, JOB)))?.changes;
+    expect(first).toMatchObject([{ excerpt: cvLine, strength: 'supporting', level: 1, provenance: 'claim' }]);
+
+    const requestsBefore = modelRequests;
+    for (let run = 2; run <= 8; run++) {
+      // The model would answer differently every time; it is never asked.
+      completion = answerFor(cvLine, run % 2 ? 2 : 3);
+      await mapNow(w1, kristine, JOB);
+      expect(await stored(kristine)).toEqual(first);
+    }
+    expect(modelRequests).toBe(requestsBefore);
+    // Nothing changed, so nothing new is stored: the newest run stands, with its items, and each re-assess publishes it
+    // again for the assessment, which re-scores the same items and stores no new result (assessment's sameResult).
+    expect(await runsFor(w1, kristine, JOB)).toBe(1);
+    const [{ id: runId } = { id: '' }] = await rows(
+      w1,
+      sql`select id from evidence.mapping where candidate_id = ${kristine}`,
+    );
+    const published = await rows(
+      w1,
+      sql`select payload from evidence.outbox where type = 'EvidenceMapped.v1' and payload->>'mappingId' = ${String(runId)}`,
+    );
+    expect(published).toHaveLength(8);
+    // "What would change this" keeps the first run's wording too.
+    const last = await as(ALEX, w1, (ctx) => evidence.getEvidenceMapping(ctx, kristine, JOB));
+    expect(last?.changes.map((c) => c.text)).toEqual(firstChanges?.map((c) => c.text));
+    // The claim still counts zero: a claim at Supporting widens "up to" only (the assessment reads exactly these links).
+    expect(first.every((l) => l['provenance'] === 'claim')).toBe(true);
+    // The fingerprint is a hash; the stored run holds spans, not the CV's words.
+    const [run] = await rows(w1, sql`select sources from evidence.mapping where candidate_id = ${kristine} limit 1`);
+    const sources = run?.['sources'] as { fingerprint: string }[];
+    // Over exactly what the model saw (a CV is labelled by its kind), the rubric version and the mapping prompt version.
+    expect(sources.map((s) => s.fingerprint)).toEqual([
+      sha256(JSON.stringify([V1, MAP_TO_COMPETENCY_VERSION, `cv\n${cvLine}`])),
+    ]);
+    expect(JSON.stringify(sources)).not.toContain('flaky');
+    // Row-level security alone: another workspace reads none of her runs' fingerprints.
+    expect(await rows(w2, sql`select sources from evidence.mapping where candidate_id = ${kristine}`)).toEqual([]);
+  });
+
+  it('Scenario: A new source is mapped on its own, and earlier links are kept', async () => {
+    approved = { [JOB]: V1 };
+    const lukas = await newCandidate('Lukas Schmidt', 'lukas.schmidt.reuse@example.com');
+    await recordCv(lukas, cvLine);
+    completion = answerFor(cvLine, 1);
+    await mapNow(w1, lukas, JOB);
+    const cv = await stored(lukas);
+
+    // His repository is read: 96 of 101 commits are his (clear authorship, his login).
+    const repoLine = 'authored 96 of 101 commits';
+    await as(ALEX, w1, async (ctx) => {
+      const { sourceId } = await evidence.requestRepositoryRead(ctx, {
+        candidateId: lukas,
+        url: 'https://github.com/lukas-credalent-example/flaky-hunter',
+        githubLogin: 'lukas-credalent-example',
+        emails: [],
+        synthetic: true,
+      });
+      await ctx.tx.execute(sql`update evidence.repository_read set status = 'read', total_commits = 101,
+        authored_commits = 96, generated_only_commits = 0, generated_checked = 96, commits_truncated = false,
+        files_inspected = 12 where source_id = ${sourceId}`);
+      await ctx.tx.execute(sql`insert into evidence.item (id, workspace_id, source_id, candidate_id, excerpt,
+        provenance, strength, limit_statement, synthetic, created_at) values (gen_random_uuid(), ${w1}, ${sourceId},
+        ${lukas}, ${repoLine}, 'submitted', 'medium', 'Measured from the commit history.', true, ${NOW.toISOString()})`);
+    });
+    completion = JSON.stringify({
+      links: [
+        {
+          competencyId: RETRIEVAL,
+          strength: 'medium',
+          label: 'submitted',
+          level: 3,
+          limit: 'Shows the suite, not how flaky tests were found.',
+          citations: cite('S1', repoLine),
+        },
+      ],
+      changes: [],
+    });
+    prompts.length = 0;
+    await mapNow(w1, lukas, JOB);
+    expect(mappingPrompts()).toHaveLength(1);
+    expect(mappingPrompts()[0]).toContain('flaky-hunter');
+    expect(mappingPrompts()[0]).not.toContain(cvLine);
+    const after = await stored(lukas);
+    // The CV claim is exactly as it was; the backed score can move only by the repository's own link.
+    expect(after.filter((l) => l['excerpt'] === cvLine)).toEqual(cv);
+    expect(after.filter((l) => l['excerpt'] !== cvLine)).toMatchObject([
+      { excerpt: repoLine, provenance: 'submitted', strength: 'medium', level: 3 },
+    ]);
+  });
+
+  it('Scenario: Everything is mapped again when the hiring owner approves a new rubric version', async () => {
+    approved = { [JOB]: V1 };
+    const hala = await newCandidate('Hala Saleh', 'hala.saleh.reuse@example.com');
+    await recordCv(hala, cvLine);
+    await recordCv(hala, 'quarantined 41 flaky specs', 'Repository one');
+    completion = answerFor(cvLine, 1);
+    await mapNow(w1, hala, JOB);
+    approved = { [JOB]: V2 };
+    prompts.length = 0;
+    await mapNow(w1, hala, JOB);
+    expect(mappingPrompts()).toHaveLength(1);
+    expect(mappingPrompts()[0]).toContain(cvLine);
+    expect(mappingPrompts()[0]).toContain('quarantined 41 flaky specs');
+  });
+
+  // SAFETY: mutation check: fingerprinted the source's label and excerpts only (grade and citation lines left out) -> this test failed
+  it('Scenario: A source whose read changed is mapped again, and her CV links are kept', async () => {
+    approved = { [JOB]: V1 };
+    // Sara's repository and CV, mapped once; the CV line is S2.
+    completion = saraAnswer();
+    await mapNow(w1, sara, JOB);
+    const cvLinks = (await stored(sara)).filter((l) => l['excerpt'] === 'cut cost per request by 40%');
+    expect(cvLinks).toHaveLength(1);
+    // The repository is read again: one more Python file, so its grade's citation lines change.
+    await as(ALEX, w1, (ctx) =>
+      ctx.tx.execute(sql`insert into evidence.repository_skill_signal
+        (workspace_id, source_id, position, skill, path, kind, weight, detail)
+        values (${w1}, ${repositorySource}, 2, 'Python', 'src/rank.py', 'path', 'code', 'Python source file')`),
+    );
+    completion = answerFor('authored 412 of 460 commits', 3);
+    prompts.length = 0;
+    await mapNow(w1, sara, JOB);
+    expect(mappingPrompts()).toHaveLength(1);
+    expect(mappingPrompts()[0]).toContain('src/rank.py');
+    expect(mappingPrompts()[0]).not.toContain('cut cost per request by 40%');
+    expect((await stored(sara)).filter((l) => l['excerpt'] === 'cut cost per request by 40%')).toEqual(cvLinks);
   });
 });

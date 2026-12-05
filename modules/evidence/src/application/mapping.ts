@@ -29,7 +29,11 @@ import {
   type MappedLink,
   type MapSource,
   type MappingFailureReason,
+  linksBySource,
+  modelLinksOf,
+  sourceFingerprint,
   type ModelLink,
+  type RunSource,
   type StoredChange,
 } from '../domain/mapping.ts';
 import { classifyAuthorship, parseRepositoryUrl } from '../domain/repository.ts';
@@ -76,7 +80,24 @@ export type MappingStore = {
     links: { itemId: string; jobId: string; competencyId: string; level: number }[],
     gaps: EvidenceGapRow[],
     comparisons: Comparison[],
+    sources: RunSource[],
+    digest: string,
   ): Promise<void>;
+  /**
+   * The newest run's sent sources, checks and uncited count, which the next run reuses for unchanged sources, and the
+   * digest of what it stored (null on runs from before AIV-P1-260).
+   */
+  previous(
+    workspaceId: string,
+    candidateId: string,
+    jobId: string,
+  ): Promise<{
+    id: string;
+    sources: RunSource[];
+    changes: StoredChange[];
+    uncitedLinkCount: number;
+    digest: string | null;
+  } | null>;
   /** Resolved contradictions of the candidate's earlier runs for the job, by `pairKey` of their two cited excerpts. */
   resolutions(workspaceId: string, candidateId: string, jobId: string): Promise<Map<string, Resolution>>;
   /** `pairKey`s of every pair the AI comparison flagged in the candidate's earlier runs for the job (AIV-P1-078). */
@@ -148,6 +169,8 @@ export type MappingPorts = Pick<Ports, 'storeFor' | 'newId' | 'now'> & {
   ): Promise<{ requested: ReadonlyMap<string, ReadonlySet<string>>; deferred: ReadonlySet<string> }>;
   promptVersion: string;
   model: string;
+  /** A hex digest of `input` for a source's fingerprint (AIV-P1-260); composition passes SHA-256. */
+  hash(input: string): string;
   /** Writes `EvidenceMapped.v1` to the outbox in `tx`. */
   publishMapped(tx: Tx, run: MappingRun): Promise<void>;
   /** Counts only, never text (AGENTS.md 1.2): guard failures and uncited checks show up in telemetry. */
@@ -162,6 +185,8 @@ export type MappingPorts = Pick<Ports, 'storeFor' | 'newId' | 'now'> & {
     uncitedLinks: number;
     /** Sources left out as too long to read automatically. */
     tooLong: number;
+    /** Sources unchanged since the last run, whose links were reused with no model call (AIV-P1-260). */
+    reused: number;
     /** Pairs sent to the AI comparison, flagged by it, and left uncompared because its answer was rejected. */
     compared: { sent: number; flagged: number; rejected: number };
   }): void;
@@ -174,12 +199,14 @@ type ComparedPair = { a: number; b: number; outcome: ComparisonOutcome; method: 
  * `not_settled` go to the model in one call for the candidate and job (AIV-P1-078), and only its flags are kept, as
  * contradictions. A settled pair never reaches the model. A pair the model flagged in an earlier run (`flagged`, by
  * `pairKey`) stays a contradiction without a new call, so only a person's resolution ends it, never a later answer that
- * leaves it out or is rejected. A rejected answer stores no new AI contradiction.
+ * leaves it out or is rejected. A rejected answer stores no new AI contradiction. A pair whose two links both cite
+ * `unchanged` sources (AIV-P1-260) was judged when the newer of them was sent, so it is not sent again: a flag then is in
+ * `flagged`, and no flag then stays no contradiction, whatever a new answer would say.
  */
+// shortcut: a pair whose answer was rejected when it was judged is not judged again until one of its sources changes;
+// send rejected pairs again if pilot telemetry (`compared.rejected`) shows them.
 // shortcut: a pair with no number on either side (`not_compared`) is never sent, so a conflict in words alone ("led the
 // team" against "a junior contributor") is missed; send those too if pilot resolutions show misses.
-// shortcut: every run sends its unflagged unsettled pairs again; cache "not contradicting" verdicts by `pairKey` if pilot
-// token use shows it.
 export async function comparePairs(
   links: readonly (RuleLink & { excerpt: string })[],
   originGroups: readonly (readonly string[])[],
@@ -189,6 +216,7 @@ export async function comparePairs(
     sources: Parameters<MappingPorts['compareExcerpts']>[1],
     pairs: [string, string][],
   ) => Promise<number[] | null>,
+  unchanged: ReadonlySet<string> = new Set(),
 ): Promise<{ pairs: ComparedPair[]; compared: { sent: number; flagged: number; rejected: number } }> {
   const pairs = comparablePairs(links, originGroups);
   const settled: ComparedPair[] = pairs.flatMap((p) =>
@@ -199,7 +227,9 @@ export async function comparePairs(
   const known: ComparedPair[] = pairs.flatMap((p) =>
     p.outcome === 'not_settled' && isKnown(p) ? [{ a: p.a, b: p.b, outcome: 'contradiction', method: 'ai' }] : [],
   );
-  const unsettled = pairs.filter((p) => p.outcome === 'not_settled' && !isKnown(p));
+  const judged = (p: { a: number; b: number }) =>
+    unchanged.has(linkAt(p.a).sourceId) && unchanged.has(linkAt(p.b).sourceId);
+  const unsettled = pairs.filter((p) => p.outcome === 'not_settled' && !isKnown(p) && !judged(p));
   if (!unsettled.length) return { pairs: [...settled, ...known], compared: { sent: 0, flagged: 0, rejected: 0 } };
   const sources = [...new Set(unsettled.flatMap((p) => [p.a, p.b]))].map((i) => {
     const link = linkAt(i);
@@ -225,8 +255,9 @@ export async function comparePairs(
  * point past what the model saw.
  */
 // shortcut: a source left out only because the call's total was full is marked "too long" like an oversized one, and
-// stays out while the candidate's earlier sources fill the total; split sources over several calls and record the two
-// reasons apart if pilot candidates hit the total.
+// stays out while the candidate's earlier sources fill the total (reused ones too, AIV-P1-260, so a run marks the same
+// sources too long as a run that sends every source); split sources over several calls and record the two reasons apart
+// if pilot candidates hit the total.
 export function fitSources<S extends { id: string; text: string }>(sources: readonly S[]) {
   const sent: S[] = [];
   const tooLong: string[] = [];
@@ -282,9 +313,6 @@ export async function mapEvidence(
   const grades = await reads.listGrades(workspaceId, candidateId, rubric.id);
 
   const bySource = new Map<string, EvidenceItemView[]>();
-  // shortcut: every run maps all the candidate's sources again, so a new source (a repository the CV links, a merge)
-  // can move a CV claim's level by the model's answer alone (the dev dry run's "up to 49" to 42, AIV-P1-172; audited as
-  // `cause: evidence`); keep earlier links for unchanged sources if pilot recruiters see scores move this way.
   for (const i of await ports.storeFor(tx).list(workspaceId, { candidateId, unmapped: true }, null))
     // SAFETY: an interviewer's summary is linked by the person who confirmed it (AIV-P1-115); mapped again, the model
     // could link it to a competency nobody confirmed and re-score with no preview or audit (AGENTS.md 1.5). An
@@ -344,10 +372,32 @@ export async function mapEvidence(
     synthetic.set(sourceId, source.synthetic);
   }
 
-  const { sent, tooLong } = fitSources(aiSources);
+  const { sent: fitting, tooLong } = fitSources(aiSources);
+  // SAFETY: the same evidence gives the same score (AIV-P1-260, AGENTS.md 1.6 and 1.7): a source the model saw exactly
+  // so for this rubric version and prompt keeps the links it gave then, so only new or changed sources reach the model
+  // and its run-to-run noise never moves a score. With nothing new there is no model call and the links are the same.
+  const previous = await ports.mappingStoreFor(tx).previous(workspaceId, candidateId, jobId);
+  const earlier = new Map(previous?.sources.map((s) => [s.sourceId, s]));
+  const fingerprinted = fitting.map((s) => ({
+    source: s,
+    fingerprint: sourceFingerprint(ports.hash, s.text, rubric.id, ports.promptVersion),
+  }));
+  const unchanged = new Set(
+    fingerprinted.filter((f) => earlier.get(f.source.id)?.fingerprint === f.fingerprint).map((f) => f.source.id),
+  );
+  const sent = fitting.filter((s) => !unchanged.has(s.id));
   const answer = sent.length
     ? await ports.mapToCompetencies(workspaceId, jobId, rubric.competencies, sent)
     : { links: [], changes: [], uncited: 0 };
+  const answered = linksBySource(answer.links);
+  const runSources: RunSource[] = fingerprinted.map(({ source, fingerprint }) => ({
+    sourceId: source.id,
+    fingerprint,
+    links: (unchanged.has(source.id) ? earlier.get(source.id)?.links : answered.get(source.id)) ?? [],
+  }));
+  // Source by source, so a run that reuses every link judges them in the order the run that made them did.
+  const texts = new Map(fitting.map((s) => [s.id, s.text]));
+  const modelLinks = modelLinksOf(runSources, (sourceId) => texts.get(sourceId) ?? '');
   const competencyIds = rubric.competencies.map((c) => c.id);
   const mapGrades: MapGrade[] = grades.map((g) => ({ ...g, sourceId: g.repositorySourceId }));
   // shortcut: a request's competency ids are the rubric version's it was sent under; a portal source maps to nothing
@@ -359,7 +409,7 @@ export async function mapEvidence(
     // A link citing a source that was not sent is discarded (`unknown_source`).
     sources: mapSources.filter((s) => !tooLong.includes(s.id)),
     grades: mapGrades,
-    links: answer.links,
+    links: modelLinks,
   });
   const { discarded } = guarded;
   // AIV-P1-029: the only place a link becomes "Independently corroborated"; near-duplicates are one origin.
@@ -374,6 +424,7 @@ export async function mapEvidence(
     // Never undefined: the guards dropped every link citing a source that is not in `mapSources`.
     (sourceId) => kinds.get(sourceId) ?? 'document',
     (sources, unsettled) => ports.compareExcerpts(workspaceId, sources, unsettled),
+    unchanged,
   );
   const pairs = compared.map((pair) => ({
     ...pair,
@@ -409,8 +460,57 @@ export async function mapEvidence(
     gaps,
     links,
     suggested: answer.changes,
+    earlier: (unchanged.size && previous?.changes) || [],
   });
 
+  const uncitedLinkCount = sent.length ? answer.uncited : (previous?.uncitedLinkCount ?? 0);
+  // Everything the run would store but its ids and time: equal to the newest run's, nothing has changed. Keys sorted, as
+  // jsonb returns the stored sources' links in its own key order.
+  const digest = ports.hash(
+    JSON.stringify(
+      [
+        rubric.id,
+        ports.promptVersion,
+        ports.model,
+        links,
+        gaps,
+        ranked.changes,
+        pairs,
+        tooLong,
+        uncitedLinkCount,
+        runSources,
+      ],
+      (_, v: unknown) =>
+        v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).toSorted()) : v,
+    ),
+  );
+  const counts: Partial<Record<DiscardReason, number>> = {};
+  for (const d of discarded) counts[d.reason] = (counts[d.reason] ?? 0) + 1;
+  // SAFETY: the same evidence keeps the same items (AIV-P1-260): a run that would store exactly what the newest run
+  // stored stores nothing new, so the assessment re-scores the same items, stores no new result and audits no score
+  // change. Its re-assess is still audited by `reassess`, and the event still lets the assessment re-score.
+  // shortcut: the newest run's time does not move, so a request queued behind such a run is not coalesced (`servedBy`):
+  // it runs again, with no model call, and publishes again; stamp a "served at" on the newest run if pilot queues show it.
+  if (previous?.digest === digest) {
+    const newest = await ports.mappingStoreFor(tx).newest(workspaceId, candidateId, jobId);
+    if (newest) {
+      await ports.publishMapped(tx, { ...newest, createdAt });
+      await ports.mappingStoreFor(tx).clearFailure(workspaceId, candidateId, jobId);
+      ports.logMapped({
+        mappingId: newest.id,
+        links: links.length,
+        gaps: gaps.length,
+        contradictions: pairs.filter((p) => p.outcome === 'contradiction').length,
+        discarded: counts,
+        uncitedChanges: ranked.uncited,
+        uncitedLinks: answer.uncited,
+        tooLong: tooLong.length,
+        reused: unchanged.size,
+        compared: comparedCounts,
+      });
+      return newest;
+    }
+  }
   const mappingId = ports.newId();
   const items = links.map((l) => ({
     id: ports.newId(),
@@ -464,7 +564,9 @@ export async function mapEvidence(
       text,
     })),
     tooLongSourceIds: tooLong,
-    uncitedLinkCount: answer.uncited,
+    // shortcut: a run that sends some sources counts only their uncited links, so an earlier uncited link of a reused
+    // source stops showing "lines could not be cited"; count uncited links per source if pilot profiles need it.
+    uncitedLinkCount,
     createdAt,
   };
   await ports.mappingStoreFor(tx).insert(
@@ -473,13 +575,13 @@ export async function mapEvidence(
     links.map((l, i) => ({ itemId: idOf(items, i), jobId, competencyId: l.competencyId, level: l.level })),
     gapRows,
     comparisons,
+    runSources,
+    digest,
   );
   await ports.publishMapped(tx, run);
   // A run that maps ends an earlier failure (AIV-P1-165). Last: a throw after this delete that is not a database error
   // (one of those aborts the transaction, freeing its locks) would hold the row the handler's own transaction records.
   await ports.mappingStoreFor(tx).clearFailure(workspaceId, candidateId, jobId);
-  const counts: Partial<Record<DiscardReason, number>> = {};
-  for (const d of discarded) counts[d.reason] = (counts[d.reason] ?? 0) + 1;
   ports.logMapped({
     mappingId,
     links: links.length,
@@ -489,6 +591,7 @@ export async function mapEvidence(
     uncitedChanges: ranked.uncited,
     uncitedLinks: answer.uncited,
     tooLong: tooLong.length,
+    reused: unchanged.size,
     compared: comparedCounts,
   });
   return run;

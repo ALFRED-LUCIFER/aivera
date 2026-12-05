@@ -3,6 +3,7 @@ import { useEffect, useState, useTransition } from 'react';
 import {
   LIVE_REFRESH_LIMIT_MS,
   LIVE_REFRESH_MS,
+  REASSESS_WAIT_MS,
   retryKey,
   type CvRetryView,
   type RetryResult,
@@ -10,8 +11,10 @@ import {
 } from '../domain/cvStatus.ts';
 import { retryCv } from '../services/retryCv.ts';
 
-// shortcut: a re-assess whose score does not change shows "Assessing again" until the refresh limit, and a reload
-// forgets it; store a request marker on the server if recruiters find either misleading.
+// shortcut: a re-assess with no new evidence stores no new score (AIV-P1-260), so the row says "Assessing again" for
+// REASSESS_WAIT_MS, and a re-score that lands later (a first full re-map after deploy, a busy queue) shows only on
+// reload, as a reload forgets the line; store a request marker on the server (or a "served at" on the newest mapping
+// run) if recruiters find either misleading.
 /**
  * "Try again" on a CV that could not be read or assessed (AIV-P1-134, AIV-P1-165), for the ranking and the profile;
  * the page then refreshes and says "Reading the CV…" or "Assessing the evidence…". Also a scored row's "Re-assess"
@@ -28,7 +31,7 @@ export function useCvRetryController(scoredAt?: (target: RetryTarget) => number 
   useLiveRefresh(waiting);
   useEffect(() => {
     if (!queued) return;
-    const timer = setTimeout(() => setQueued(null), LIVE_REFRESH_LIMIT_MS);
+    const timer = setTimeout(() => setQueued(null), REASSESS_WAIT_MS);
     return () => clearTimeout(timer);
   }, [queued]);
   return {

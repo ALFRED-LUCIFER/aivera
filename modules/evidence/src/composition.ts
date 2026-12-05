@@ -908,6 +908,7 @@ export function createEvidenceMappingHandlers(config: {
       portalSubmissionStore(tx).scope(workspaceId, candidateId, jobId),
     promptVersion: MAP_TO_COMPETENCY_VERSION,
     model: modelOf('evidence.mapToCompetency'),
+    hash: hashToken,
     publishMapped: (tx, run) =>
       enqueue(tx, outbox, EvidenceMappedV1, {
         workspaceId: run.workspaceId,
@@ -918,7 +919,8 @@ export function createEvidenceMappingHandlers(config: {
           mappingId: run.id,
           ...(classifierVersion && { classifierVersion }),
         },
-        dedupeKey: `mapped:${run.id}`,
+        // A run that changed nothing publishes the newest run again (AIV-P1-260), so the key names this attempt too.
+        dedupeKey: `mapped:${run.id}:${uuidv7()}`,
         occurredAt: run.createdAt,
       }),
     logMapped: ({ discarded, compared, ...counts }) =>
@@ -931,6 +933,7 @@ export function createEvidenceMappingHandlers(config: {
           'credalent.evidence.uncited_changes': counts.uncitedChanges,
           'credalent.evidence.uncited_links': counts.uncitedLinks,
           'credalent.evidence.too_long': counts.tooLong,
+          'credalent.evidence.sources_reused': counts.reused,
           'credalent.evidence.compared.sent': compared.sent,
           'credalent.evidence.compared.flagged': compared.flagged,
           'credalent.evidence.compared.rejected': compared.rejected,

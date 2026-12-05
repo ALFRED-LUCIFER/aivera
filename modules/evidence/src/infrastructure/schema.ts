@@ -25,7 +25,7 @@ import { LINK_READ_STATUSES } from '../domain/link.ts';
 import { COMPARISON_METHODS, COMPARISON_OUTCOMES } from '../domain/corroboration.ts';
 import { PROVENANCES, SOURCE_KINDS, STRENGTHS } from '../domain/evidence.ts';
 import { DUPLICATE_RESOLUTIONS } from '../domain/fingerprint.ts';
-import { GAP_KINDS, MAPPING_FAILURE_REASONS, type StoredChange } from '../domain/mapping.ts';
+import { GAP_KINDS, MAPPING_FAILURE_REASONS, type RunSource, type StoredChange } from '../domain/mapping.ts';
 import { PROFILE_EXPANSION_STATUSES, REPOSITORY_READ_STATUSES, REPOSITORY_VIAS } from '../domain/repository.ts';
 import { DEFAULT_FOLLOW_UP, DELIVERY_FAILURES, REQUEST_CHANNELS, REQUEST_STATUSES } from '../domain/request.ts';
 import {
@@ -111,6 +111,11 @@ export const mapping = evidence
         .default(sql`'{}'`),
       // Links dropped because their quote is not in their source (AIV-P1-156); a count, never the quote.
       uncitedLinkCount: integer('uncited_link_count').notNull().default(0),
+      // Each source sent to the model, its fingerprint (a hash) and the links the model gave for it, spans only, so the
+      // next run reuses them while the source is unchanged (AIV-P1-260). Empty for runs before it: those map again.
+      sources: jsonb().$type<RunSource[]>().notNull().default([]),
+      // A hash of everything the run stored but its ids and time: a re-run that would store the same stores nothing.
+      digest: text(),
       createdAt: timestamp('created_at', tz).notNull(),
     },
     (t) => [

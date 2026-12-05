@@ -1,5 +1,5 @@
 import type { Tx } from '@credalent/db/client';
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { MappingStore } from '../application/mapping.ts';
 import { pairKey, type Resolution } from '../domain/corroboration.ts';
@@ -15,8 +15,8 @@ export function mappingStore(tx: Tx): MappingStore {
       );
       return row?.got === true;
     },
-    async insert(run, items, links, gaps, comparisons) {
-      await tx.insert(mapping).values(run);
+    async insert(run, items, links, gaps, comparisons, sources, digest) {
+      await tx.insert(mapping).values({ ...run, sources, digest });
       if (items.length) await tx.insert(item).values(items);
       if (links.length)
         await tx.insert(competencyLink).values(links.map((l) => ({ ...l, workspaceId: run.workspaceId })));
@@ -113,9 +113,28 @@ export function mappingStore(tx: Tx): MappingStore {
         );
       return new Set(rows.map(({ first, second }) => pairKey(first, second)));
     },
-    async newest(workspaceId, candidateId, jobId) {
+    async previous(workspaceId, candidateId, jobId) {
       const [run] = await tx
-        .select()
+        .select({
+          id: mapping.id,
+          sources: mapping.sources,
+          changes: mapping.changes,
+          uncitedLinkCount: mapping.uncitedLinkCount,
+          digest: mapping.digest,
+        })
+        .from(mapping)
+        .where(
+          and(eq(mapping.workspaceId, workspaceId), eq(mapping.candidateId, candidateId), eq(mapping.jobId, jobId)),
+        )
+        .orderBy(desc(mapping.createdAt), desc(mapping.id))
+        .limit(1);
+      return run ?? null;
+    },
+    async newest(workspaceId, candidateId, jobId) {
+      // The reuse record stays in the worker (AIV-P1-260): readers get the run as before.
+      const { sources: _, digest: __, ...columns } = getTableColumns(mapping);
+      const [run] = await tx
+        .select(columns)
         .from(mapping)
         .where(
           and(eq(mapping.workspaceId, workspaceId), eq(mapping.candidateId, candidateId), eq(mapping.jobId, jobId)),
