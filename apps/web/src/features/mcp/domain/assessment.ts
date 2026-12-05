@@ -1,6 +1,6 @@
 import type { CompetencyResult } from '@credalent/assessment';
 import type { EvidenceItemView } from '@credalent/evidence';
-import type { getTranslations } from '@credalent/i18n';
+import { defaultTimeZone, type getTranslations } from '@credalent/i18n';
 import { z } from 'zod';
 import { evidenceCards } from '@/features/evidence-profile/domain/evidenceCards';
 import { needRows } from '@/features/evidence-profile/domain/needs';
@@ -22,6 +22,9 @@ const basis = z.enum(['observed', 'not_yet_available']);
 const citationOutput = z.object({ kind: z.string(), label: z.string(), date: z.iso.date(), link: z.url() });
 type Citation = z.output<typeof citationOutput>;
 
+// The day in the workspace's time zone (AGENTS.md 3.9), as YYYY-MM-DD.
+const day = new Intl.DateTimeFormat('en-CA', { timeZone: defaultTimeZone });
+
 const profileLink = (origin: string, candidateId: string, jobId: string) =>
   `${origin}${profileHref(candidateId, jobId)}`;
 
@@ -30,7 +33,7 @@ function citationOf(t: T, origin: string, jobId: string, item: EvidenceItemView)
   return {
     kind: t(`evidence.duplicate.kind.${item.source.kind}`),
     label: item.source.label,
-    date: item.source.capturedAt.toISOString().slice(0, 10),
+    date: day.format(item.source.capturedAt),
     link: `${profileLink(origin, item.candidateId, jobId)}#${evidenceAnchor(item.id)}`,
   };
 }
@@ -139,7 +142,7 @@ export function getRankingResult(
     ...(more && { nextCursor: String(next) }),
     summary: [
       ...lines,
-      t('mcp.ranking.shown', { from: page.start + 1, to: next, total: page.total }),
+      candidates.length > 0 ? t('mcp.ranking.shown', { from: page.start + 1, to: next, total: page.total }) : null,
       more ? t('mcp.ranking.more', { cursor: String(next) }) : null,
       candidates.some((c) => c.gaps.length > 0) ? t('mcp.ranking.thin') : null,
       t('mcp.ranking.orders'),
@@ -165,6 +168,8 @@ export const getCandidateEvidenceOutput = z.object({
       upTo: z.number().int(),
       needed: z.number().int(),
       text: z.string(),
+      // What the cited evidence does not show (AGENTS.md 1.6), in Credalent's words; none for a claim, nothing was inspected.
+      limits: z.array(z.string()),
       evidence: z.array(
         z.object({
           provenance: z.string(),
@@ -183,7 +188,7 @@ export const getCandidateEvidenceOutput = z.object({
 });
 
 /** The candidate's stored result on the approved scoring guide, with the evidence it cites; null while not assessed. */
-export type AssessedEvidence = {
+type AssessedEvidence = {
   backedScore: number;
   upperBound: number;
   results: readonly CompetencyResult[];
@@ -195,19 +200,19 @@ export type AssessedEvidence = {
  * One candidate's evidence for one job, heaviest competency first: each one's level against the need, in the profile's
  * words, and the items it cites as provenance and strength in words with a reference; contradicted items stay listed,
  * counting nowhere. A competency proven below the need is a gap whose next step is to request evidence, never a reason
- * to reject (AGENTS.md 1.6). Not assessed yet: no score, basis "not yet available".
+ * to reject (AGENTS.md 1.6). Not assessed yet, or no scoring guide approved: no score, basis "not yet available".
  */
 export function getCandidateEvidenceResult(
   t: T,
   origin: string,
   ids: { candidateId: string; jobId: string },
   name: string | null,
-  assessed: AssessedEvidence | null,
+  assessed: AssessedEvidence | 'reading' | 'awaiting_rubric',
 ): z.input<typeof getCandidateEvidenceOutput> {
   const { candidateId, jobId } = ids;
   const link = profileLink(origin, candidateId, jobId);
   const shownName = name ?? t('ranking.unnamed');
-  if (!assessed)
+  if (typeof assessed === 'string')
     return {
       candidateId,
       jobId,
@@ -217,7 +222,11 @@ export function getCandidateEvidenceResult(
       competencies: [],
       gaps: [],
       link,
-      summary: [shownName, t('mcp.evidence.reading'), link].join('\n'),
+      summary: [
+        shownName,
+        t(assessed === 'awaiting_rubric' ? 'mcp.ranking.awaitingRubric' : 'mcp.evidence.reading'),
+        link,
+      ].join('\n'),
     };
   const { results, names, evidence } = assessed;
   const byId = new Map(evidence.map((item) => [item.id, item]));
@@ -227,13 +236,18 @@ export function getCandidateEvidenceResult(
     const need = needs.get(card.competencyId);
     if (!need) return [];
     const short = need.needed - need.proven;
-    const text = t('decisionPack.overview.detail', {
-      proven: need.proven,
-      upTo: Math.max(need.proven, need.claimed),
-      needed: need.needed,
-      state: short < 0 ? 'above' : short === 0 ? 'meets' : 'short',
-      short,
-    });
+    const upTo = Math.max(need.proven, need.claimed);
+    // AIV-P1-257: with nothing inspected there is no shortfall to report, as on the profile; it stays a gap to close.
+    const text =
+      need.inspected === false
+        ? t('mcp.evidence.notInspected', { upTo, needed: need.needed })
+        : t('decisionPack.overview.detail', {
+            proven: need.proven,
+            upTo,
+            needed: need.needed,
+            state: short < 0 ? 'above' : short === 0 ? 'meets' : 'short',
+            short,
+          });
     const cited = card.items.flatMap((shown) => {
       const item = byId.get(shown.id);
       const words = shown.own ?? card.lead;
@@ -260,11 +274,14 @@ export function getCandidateEvidenceResult(
       {
         name: card.name,
         proven: need.proven,
-        upTo: Math.max(need.proven, need.claimed),
+        upTo,
         needed: need.needed,
         text,
-        evidence: [...cited, ...contradicted].map(({ item, provenance, strength, counts }) => {
+        limits: card.limits,
+        evidence: [...cited, ...contradicted].map(({ item, provenance, strength: stored, counts }) => {
           const citation = citationOf(t, origin, jobId, item);
+          // A claim reads "Claim only" whatever strength it is stored with (a CV line is stored as Supporting).
+          const strength = item.provenance === 'claim' ? 'claim' : stored;
           return {
             provenance: t(`evidence.provenance.${provenance}`),
             strength: t(`rubric.strength.${strength}`),
@@ -301,6 +318,7 @@ export function getCandidateEvidenceResult(
       joined(shownName, score.text),
       ...competencies.flatMap((c) => [
         `${c.name}: ${c.text}`,
+        ...(c.limits.length > 0 ? [`  ${t('mcp.evidence.limits', { limits: c.limits.join(' ') })}`] : []),
         ...c.evidence.map((e) => `  ${e.text} (${citationText(e.citation)})`),
       ]),
       ...gaps.map((g) => t('mcp.evidence.gap', { competency: g.competency, nextStep: g.nextStep })),

@@ -592,7 +592,9 @@
       "claim": "{kind} claim · nothing to inspect · counts zero",
       "request": "Request evidence",
       "gap": "Gap: {competency}. Next step: {nextStep}.",
-      "open": "Open the candidate profile: {link}"
+      "open": "Open the candidate profile: {link}",
+      "notInspected": "Not inspected yet. Up to {upTo} if claims hold. The job needs {needed}.",
+      "limits": "What it does not show: {limits}"
     }
   },
   "access": {

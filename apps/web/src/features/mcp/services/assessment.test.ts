@@ -349,7 +349,10 @@ describe('get_candidate_evidence', () => {
     expect(out.competencies[0]).toMatchObject({
       name: 'Evaluation design',
       text: 'Proven 3 of 5. Up to 4 if claims hold. The job needs 4: 1 short.',
+      // The inspected item's limit; the claim beside it states none, nothing was inspected.
+      limits: ['Authorship unverified.'],
     });
+    expect(text(result)).toContain('  What it does not show: Authorship unverified.');
     expect(out.competencies[0]?.evidence[0]).toEqual({
       provenance: 'Sent by the candidate',
       strength: 'Strong',
@@ -369,10 +372,38 @@ describe('get_candidate_evidence', () => {
     const result = await getCandidateEvidence.call(caller, { candidateId: SARA, jobId: SENIOR_AI });
     const out = result.structuredContent as z.output<typeof getCandidateEvidenceOutput>;
     const llm = out.competencies.find((c) => c.name === 'LLM systems');
+    // Work was looked at (the contradicted item), so it is a shortfall, as on the profile (AIV-P1-257).
     expect(llm?.text).toBe('Proven 0 of 5. Up to 3 if claims hold. The job needs 3: 3 short.');
-    expect(llm?.evidence[0]).toMatchObject({ counts: 'claimed', text: 'CV claim · nothing to inspect · counts zero' });
+    expect(llm?.evidence[0]).toMatchObject({
+      counts: 'claimed',
+      strength: 'Claim only',
+      text: 'CV claim · nothing to inspect · counts zero',
+    });
     // Contradictions stay visible and count nowhere.
     expect(llm?.evidence[1]).toMatchObject({ counts: 'nothing', provenance: 'Sources disagree' });
+  });
+
+  // SAFETY: mutation check: ignored `inspected` (always the "N short" detail) -> this test failed
+  it('a competency with nothing inspected reads "Not inspected yet", never "N short", and stays a gap', async () => {
+    seedSara();
+    const items = (await h.evidence.listEvidenceForCandidate()) as EvidenceItemView[];
+    h.evidence.listEvidenceForCandidate.mockResolvedValue(items.filter((i) => i.id !== 'item-disagree'));
+    const result = await getCandidateEvidence.call(caller, { candidateId: SARA, jobId: SENIOR_AI });
+    const out = result.structuredContent as z.output<typeof getCandidateEvidenceOutput>;
+    expect(out.competencies.find((c) => c.name === 'LLM systems')?.text).toBe(
+      'Not inspected yet. Up to 3 if claims hold. The job needs 3.',
+    );
+    expect(out.gaps.map((g) => g.competency)).toContain('LLM systems');
+  });
+
+  it("a citation's date is the workspace's day, not UTC's", async () => {
+    seedSara();
+    const [repo] = (await h.evidence.listEvidenceForCandidate()) as EvidenceItemView[];
+    // 22:30 UTC on 19 November is 02:30 on 20 November in Dubai.
+    if (repo) repo.source.capturedAt = new Date('2026-11-19T22:30:00Z');
+    const result = await getCandidateEvidence.call(caller, { candidateId: SARA, jobId: SENIOR_AI });
+    const out = result.structuredContent as z.output<typeof getCandidateEvidenceOutput>;
+    expect(out.competencies[0]?.evidence[0]?.citation.date).toBe('2026-11-20');
   });
 
   it('"verified" words only with a second, independent source', async () => {
@@ -423,6 +454,14 @@ describe('get_candidate_evidence', () => {
     const result = await getCandidateEvidence.call(caller, { candidateId: SARA, jobId: SENIOR_AI });
     expect(result.structuredContent).toMatchObject({ basis: 'not_yet_available', score: null, competencies: [] });
     expect(text(result)).toContain('Credalent is still reading the evidence.');
+  });
+
+  it('no scoring guide approved yet says so, not that the evidence is being read', async () => {
+    h.approvedRubric.mockResolvedValue(null);
+    const result = await getCandidateEvidence.call(caller, { candidateId: SARA, jobId: SENIOR_AI });
+    expect(result.structuredContent).toMatchObject({ basis: 'not_yet_available', score: null });
+    expect(text(result)).toContain("Nothing is ranked until the job's scoring guide is approved in Credalent.");
+    expect(text(result)).not.toContain('still reading');
   });
 
   it('a result on an earlier scoring guide is not shown as the current score', async () => {

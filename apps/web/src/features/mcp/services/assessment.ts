@@ -92,18 +92,21 @@ export const getCandidateEvidence = mcpTool(
     const applicant = (await getIntake().listApplicationsForJob(ctx, jobId)).find((a) => a.personId === candidateId);
     // `resource` has found the application in this transaction already; this only narrows the type.
     if (!applicant) throw new ForbiddenError();
-    const latest = await getAssessment().getLatestAssessment(ctx, candidateId, jobId);
+    const show = (assessed: Parameters<typeof getCandidateEvidenceResult>[4]) =>
+      getCandidateEvidenceResult(t, origin(), { candidateId, jobId }, applicant.displayName, assessed);
+    // Not authorised itself: `mcpTool` authorised the job before the handler ran.
     const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, jobId);
+    if (!rubric) return show('awaiting_rubric');
+    const latest = await getAssessment().getLatestAssessment(ctx, candidateId, jobId);
     // Only a result on the approved scoring guide is shown; one on an earlier version is not assessed yet here.
-    const current = latest && rubric && latest.rubricVersionId === rubric.id ? latest : null;
-    const assessed = current && {
-      backedScore: current.backedScore,
-      upperBound: current.upperBound,
-      results: current.competencies,
-      names: await competencyNames(ctx, jobId, current.rubricVersionId),
+    if (latest?.rubricVersionId !== rubric.id) return show('reading');
+    return show({
+      backedScore: latest.backedScore,
+      upperBound: latest.upperBound,
+      results: latest.competencies,
+      names: new Map(rubric.competencies.map((c) => [c.id, c.name] as const)),
       evidence: await getEvidence().listEvidenceForCandidate(ctx, candidateId, jobId),
-    };
-    return getCandidateEvidenceResult(t, origin(), { candidateId, jobId }, applicant.displayName, assessed);
+    });
   },
   {
     name: 'get_candidate_evidence',

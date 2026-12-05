@@ -21,8 +21,10 @@ import { approvedWorkspace } from './workspaces.ts';
 // helpers against /api/mcp. This slice: the host-requirements check, OAuth and the first tools. The stand-in client
 // (OAUTH_TEST_CLIENT, server/oauth.ts) is a CIMD client whose callback is intercepted, never reached; oauth.spec.ts
 // covers consent, decline and the refused requests in detail.
-// Next steps land with their tools: get_cv_upload_link upload, get_job_progress, get_ranking, get_candidate_evidence,
-// request_evidence, choose_for_interview, schedule_interview, send_interview_invitation.
+// Not in this slice yet (#911 stays open): the first run, create_job_draft's preview and confirm with the
+// no-confirmationId check, get_cv_upload_link's upload, get_ranking and get_candidate_evidence (their tools are on
+// main), then get_job_progress, request_evidence, choose_for_interview, schedule_interview and
+// send_interview_invitation as their tools land.
 
 const CLIENT_ID = 'https://client.credalent.example/oauth/metadata.json';
 const CALLBACK = 'https://client.credalent.example/callback';
