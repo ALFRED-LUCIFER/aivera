@@ -35,7 +35,7 @@ export function Ranking({
   const pack = usePackController(
     data,
     t('pack.defaultReason'),
-    t('pack.defaultName', { job: data.jobTitle ?? '' }),
+    data.jobTitle ? t('pack.defaultName', { job: data.jobTitle }) : '',
     clearSelection,
   );
   const retry = useCvRetryController(scoredAtOf(data.rows));

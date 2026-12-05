@@ -39,8 +39,10 @@ export async function loadJobHeader(id: string) {
     const shortlistReady = packs.some((p) => p.status === 'ready');
     const jobScoped = ctx.role !== 'admin' && ctx.role !== 'recruiter';
     // A hire is recorded on a decided pack: the close confirm's default reason says so (AIV-P1-290). Only admins and
-    // recruiters close a job, so only they read it.
-    const decided = jobScoped ? [] : packs.filter((p) => p.status === 'decided');
+    // recruiters close a job, and a closed job offers reopen, so only an open job's admins and recruiters read it.
+    // shortcut: reads each decided pack in full to learn whether a hire is recorded; add a hire flag to listPacks'
+    // summary when the decisions contract next changes.
+    const decided = jobScoped || header?.job.stage === 'closed' ? [] : packs.filter((p) => p.status === 'decided');
     const hired = (await Promise.all(decided.map((p) => getDecisions().getPack(ctx, p.id)))).some(
       (pack) => (pack?.hires.length ?? 0) > 0,
     );

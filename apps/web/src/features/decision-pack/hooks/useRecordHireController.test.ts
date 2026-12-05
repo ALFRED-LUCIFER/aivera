@@ -13,6 +13,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 beforeEach(() => vi.resetAllMocks());
 
 describe('Scenario: The audit records what I confirmed', () => {
+  // SAFETY: mutation check: sent defaultReason from onConfirm instead of the reason state -> this test failed
   it('each preview opens with the default reason; the edited text is what is recorded', async () => {
     recordHire.mockResolvedValue({ ok: true });
     const { result } = renderHook(() =>

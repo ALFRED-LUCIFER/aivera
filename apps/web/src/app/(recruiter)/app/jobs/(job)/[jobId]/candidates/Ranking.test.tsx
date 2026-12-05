@@ -1130,7 +1130,6 @@ describe('Scenario: Cannot add from another job (AIV-P2-010)', () => {
     fake.pack.mockResolvedValue({ ok: false, error: 'notOnJob' });
     packable();
     await openPack('Sara Al Qahtani');
-    await userEvent.type(within(preview()).getByRole('textbox', { name: 'Pack name' }), 'Shortlist');
     await userEvent.click(within(preview()).getByRole('button', { name: 'Add 1 to the pack' }));
     expect(within(preview()).getByRole('alert').textContent).toContain(
       'This candidate has not applied to this job. Nothing was changed.',

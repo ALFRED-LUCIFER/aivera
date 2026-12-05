@@ -11,7 +11,7 @@ import * as actions from '../services/changeHiringOwner.ts';
 /**
  * The admin's "Change hiring owner" dialog (AIV-P1-097): the pick, the reason, the preview of who gains and loses
  * access, and Confirm, the only thing that writes. A failed save keeps the choice and reason so the admin can try again.
- * An empty reason starts from `defaultReason` when the dialog opens (AIV-P1-290).
+ * Until the admin edits it, the reason is the current `defaultReason` (AIV-P1-290).
  */
 export function useChangeOwnerController(
   jobId: string,
@@ -22,7 +22,9 @@ export function useChangeOwnerController(
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [ownerId, setOwnerId] = useState('');
-  const [reason, setReason] = useState('');
+  // Null until the admin edits it: the field then reads the current default (AIV-P1-290).
+  const [typed, setTyped] = useState<string | null>(null);
+  const reason = typed ?? defaultReason;
   const [done, setDone] = useState(false);
 
   return {
@@ -31,12 +33,12 @@ export function useChangeOwnerController(
       setOpen(next);
       if (!next) return;
       setDone(false);
-      if (!reason.trim()) setReason(defaultReason);
+      if (!typed?.trim()) setTyped(null);
     },
     ownerId,
     onOwnerChange: setOwnerId,
     reason,
-    onReasonChange: setReason,
+    onReasonChange: setTyped,
     preview: ownerChangePreview(change, ownerId),
     canConfirm: changeOwnerSchema.safeParse({ jobId, ownerId, reason }).success && ownerId !== change.currentUserId,
     done,
@@ -46,7 +48,7 @@ export function useChangeOwnerController(
       if (!result.ok) throw new Error(result.error);
       setOpen(false);
       setOwnerId('');
-      setReason('');
+      setTyped(null);
       setDone(true);
       router.refresh();
     },

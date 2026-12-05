@@ -134,8 +134,8 @@ export async function loadRanking(jobId: string): Promise<RankingData | 'notFoun
       const cvs = await cvsOf(ctx, { jobId, rubricApproved: ranking.status !== 'awaiting_rubric' }, applicants);
       // "Re-assess" on a scored row, as evidence's `reassess` authorises (AGENTS.md 1.3).
       // The title an evidence request's message names (AIV-P1-036) and a new pack's default name (AIV-P1-290), for
-      // members who may request evidence or add to a pack.
-      const jobTitle = bulkActions.some((a) => a === 'requestEvidence' || a === 'addToPack')
+      // members who may request evidence (the same roles who add to a pack).
+      const jobTitle = bulkActions.includes('requestEvidence')
         ? (await getJobs().getJob(ctx, jobId))?.title
         : undefined;
       const base = {

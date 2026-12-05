@@ -81,6 +81,22 @@ describe('Scenario: Approving is confirmed', () => {
       reason: 'Approved after review with Huda Client',
     });
   });
+
+  // SAFETY: mutation check: kept the reason in its own state, filled from the default once on open -> this test failed
+  // (version 1's default reached version 2's approval)
+  it("an unedited reason follows the version: a newer version's default replaces an older one", () => {
+    const job = 'Senior QA Automation Engineer (E2E run 6 Dec)';
+    const { result, rerender } = renderHook(
+      ({ v }) => useRubricDecisionController(JOB, { ...review, version: v }, `Approved version ${v} for ${job}`),
+      { initialProps: { v: 1 } },
+    );
+    // Opened and cancelled on version 1, then version 2 is saved.
+    act(() => result.current.onApprovingChange(true));
+    act(() => result.current.onApprovingChange(false));
+    rerender({ v: 2 });
+    act(() => result.current.onApprovingChange(true));
+    expect(result.current.reason).toBe(`Approved version 2 for ${job}`);
+  });
 });
 
 describe('Scenario Outline: A rejected save keeps the form', () => {

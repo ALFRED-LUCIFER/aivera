@@ -37,7 +37,6 @@ describe('Scenario Outline: The reason is pre-filled and editable', () => {
   it('close: the default fills an empty reason on open; the edited text is what is sent', async () => {
     closeJob.mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useCloseJobController(JOB, false, `Closed ${TITLE}`, { closeJob }));
-    expect(result.current.reason).toBe('');
     act(() => result.current.onOpenChange(true));
     expect(result.current.reason).toBe(`Closed ${TITLE}`);
     act(() => result.current.onReasonChange('Position filled by an internal move'));

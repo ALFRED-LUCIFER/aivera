@@ -332,6 +332,14 @@ test('J4 "record the hire and see Observed": the recruiter records Sara hired; w
   await page.keyboard.type('Offer accepted after Round 2.');
   await preview.getByRole('button', { name: 'Record hire' }).click();
   await expect(page.getByText(/^Sara Al Qahtani: hired\. Recorded by /)).toBeVisible();
+  // AIV-P1-290: with the hire recorded, the close confirm's default reason says so. Escape: nothing is closed.
+  await page.getByRole('button', { name: 'Close job' }).click();
+  const close = page.getByRole('dialog', { name: 'Close this job' });
+  await expect(close.getByLabel('Why is the job closing?', { exact: false })).toHaveValue(
+    'Closed Senior AI Engineer after the hire',
+  );
+  await page.keyboard.press('Escape');
+  await expect(close).toBeHidden();
   expect(await stored(sql`select count(*)::int as n from audit.entry where action = 'hire.recorded'`)).toBe(1);
   expect(await stored(sql`select count(*)::int as n from notifications.message`)).toBe(0);
 
