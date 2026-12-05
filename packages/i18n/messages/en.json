@@ -588,7 +588,7 @@
       "more": "For the next ones, call get_ranking again with cursor \"{cursor}\".",
       "thin": "Thin evidence is a gap to close, not a reason to reject.",
       "orders": "Ranking orders your attention. Nobody is rejected automatically.",
-      "stillAssessing": "{count, number} of {total, number} still being assessed; the ranking will change as they finish."
+      "stillAssessing": "{count, number} of {total, number} still being assessed. The ranking will change as they finish."
     },
     "evidence": {
       "reading": "Credalent is still reading the evidence.",

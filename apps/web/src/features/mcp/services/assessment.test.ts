@@ -625,7 +625,7 @@ describe('get_ranking: still being assessed (AIV-P1-246)', () => {
       })),
     );
     const result = await getRanking.call(caller, { jobId: SENIOR_AI });
-    expect(text(result).split('\n')[0]).toBe('3 of 12 still being assessed; the ranking will change as they finish.');
+    expect(text(result).split('\n')[0]).toBe('3 of 12 still being assessed. The ranking will change as they finish.');
     // The line needs no evidence reads.
     expect(h.evidence.countPendingReads).not.toHaveBeenCalled();
     expect(result.structuredContent).toMatchObject({
