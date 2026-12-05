@@ -196,7 +196,8 @@ function toolCall<I extends z.ZodObject>(
  */
 // ADR-021 point 5: a tool that returns candidate data names what it returned in `audit`, and the call is audited
 // `connector.tool_called` with the tool, the client and those opaque ids, as the last statement before commit
-// (AIV-P1-233). A write tool records the client and the tool on its own change's entry instead (`job.created`, AIV-P1-230).
+// (AIV-P1-233). A write tool records the client and the tool on its own change's entry instead (`job.created`, AIV-P1-230),
+// or, when that change is made later, on a `connector.tool_called` entry of its own (`add_cvs_from_chat`, AIV-P1-232).
 export function mcpTool<I extends z.ZodObject, O extends z.ZodObject>(
   action: Action,
   handler: (ctx: WorkspaceContext, input: z.output<I>, client: McpClient) => Promise<z.input<O>>,

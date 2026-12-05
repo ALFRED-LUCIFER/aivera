@@ -191,6 +191,7 @@ describe('Scenario: The confirm call fetches, scans and links', () => {
   });
 
   it('waits while the scan is running, and leaves out a file the scan rejected', async () => {
+    const warn = vi.spyOn(log, 'warn');
     vi.useFakeTimers();
     await chat({ jobId: JOB, files: three, confirmationId: await previewId() });
     h.getStatus.mockImplementation(async (_c: unknown, id: string) => (id === 'stored-2' ? 'infected' : 'pending'));
@@ -209,6 +210,8 @@ describe('Scenario: The confirm call fetches, scans and links', () => {
       expect.objectContaining({ fileIds: ['stored-1', 'stored-3'] }),
       expect.anything(),
     );
+    // The stored file left unlinked is logged as a count.
+    expect(warn).toHaveBeenCalledWith({ area: 'mcp', 'credalent.mcp.left_out': 1 }, 'chat cvs not linked');
   });
 });
 
@@ -274,10 +277,20 @@ describe('ADR-021 point 5: the confirmed write is audited', () => {
     );
     expect(h.after).not.toHaveBeenCalled();
   });
+
+  // SAFETY: mutation check: registered `after` before the audit record -> this test failed (the link was scheduled)
+  it('an audit entry that fails links nothing: the call fails and no link is scheduled', async () => {
+    const confirmationId = await previewId();
+    h.record.mockRejectedValueOnce(new Error('audit write failed'));
+    const result = await chat({ jobId: JOB, files: three, confirmationId });
+    expect(result).toMatchObject({ isError: true });
+    expect(h.after).not.toHaveBeenCalled();
+  });
 });
 
 describe('Scenario: A download that breaks the guard is refused', () => {
-  it('a file whose storing throws counts as not fetched, and the others continue', async () => {
+  it('a file whose storing throws counts as not fetched, is logged by type, and the others continue', async () => {
+    const warn = vi.spyOn(log, 'warn');
     h.fetchCv.mockImplementation(async (_w: string, _u: string, url: string) => {
       if (url.endsWith('/2')) throw new Error('blob write failed');
       return `stored-${url.slice(-1)}`;
@@ -286,6 +299,7 @@ describe('Scenario: A download that breaks the guard is refused', () => {
     expect(text(result)).toBe(
       ['2 CVs are being added to Platform Engineer.', '1 file could not be fetched.'].join('\n'),
     );
+    expect(warn).toHaveBeenCalledWith({ area: 'mcp', 'error.type': 'Error' }, 'chat cv not stored');
   });
 
   it('that file is refused, the others continue, and the result counts "1 file could not be fetched."', async () => {
@@ -335,7 +349,7 @@ describe('Scenario: File names stay out of logs', () => {
     expect(lines.some((spy) => spy.mock.calls.length > 0)).toBe(true);
     expect(logged).not.toMatch(/Sara|Qahtani|\.pdf|files\.chat\.credalent\.example/);
     expect(JSON.stringify(failed)).not.toMatch(/Sara|Qahtani|files\.chat\.credalent\.example/);
-    // Never stored either: the confirmation holds the file ids, types and sizes only.
+    // Never stored either: the confirmation holds the host's file ids and their kinds only.
     // SAFETY: mutation check: dropped `confirms: chatCvsConfirms` -> this test and "fresh download URLs" failed
     expect([...h.confirmations.values()].map((c) => c.input).join()).not.toMatch(/Sara|download|files\.chat/);
   });

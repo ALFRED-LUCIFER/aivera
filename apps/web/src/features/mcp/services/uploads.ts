@@ -82,14 +82,20 @@ export const addCvsFromChat = mcpWriteTool(
       const stored = await Promise.all(
         files
           .filter((f) => cvKind(f))
-          .map((f) => fetchCv(ctx.workspaceId, ctx.userId, f.download_url).catch(() => null)),
+          .map((f) =>
+            fetchCv(ctx.workspaceId, ctx.userId, f.download_url).catch((error: unknown) => {
+              // The guard answers null for a refused download; a throw is the storage failing. The type only.
+              log.warn(
+                { area: 'mcp', 'error.type': error instanceof Error ? error.name : 'unknown' },
+                'chat cv not stored',
+              );
+              return null;
+            }),
+          ),
       );
       const fileIds = stored.filter((id): id is string => id !== null);
-      const { userId, workspaceId } = ctx;
-      // After the response, so the call stays inside the host's time limit while the scan settles.
-      if (fileIds.length > 0) after(() => linkWhenScanned(userId, workspaceId, job.id, fileIds));
-      // ADR-021 point 5: the confirmed write, with its client and tool, last in the call's transaction. The batch
-      // itself is audited `intake.batch_confirmed` when it is linked.
+      // ADR-021 point 5: the confirmed write, with its client and tool, in the call's transaction. The batch itself is
+      // audited `intake.batch_confirmed` (with the statement's wording key) when it is linked.
       // SAFETY: see "the confirm call is audited" in uploads.test.ts.
       await getAudit().record(
         { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
@@ -99,6 +105,12 @@ export const addCvsFromChat = mcpWriteTool(
           after: { count: fileIds.length, tool: 'add_cvs_from_chat', client },
         },
       );
+      // Only once the audit is written, so a failed entry links nothing; after the response, so the call stays inside
+      // the host's time limit while the scan settles.
+      // shortcut: a commit that fails after this point still runs the link; rare (the entry is the last write), and the
+      // batch keeps its own `intake.batch_confirmed` entry. Check the confirmation was used first if it ever happens.
+      const { userId, workspaceId } = ctx;
+      if (fileIds.length > 0) after(() => linkWhenScanned(userId, workspaceId, job.id, fileIds));
       return chatCvsAdded(await getTranslations(defaultLocale, defaultTimeZone), job.title, files, fileIds.length);
     },
   },
@@ -122,8 +134,8 @@ const SCAN_WAIT_MS = 5 * 60_000;
  */
 // shortcut: waits in the web replica after the response, though the chat already said they are being added. A restart
 // within the 5 minutes, a scan still running after them, or a refused batch leaves those files unlinked in quarantine
-// (logged as counts; the recruiter adds them again, and get_job_progress shows they never arrived). Move it to a worker
-// job on FileClean.v1 if pilot recruiters meet it.
+// (logged as counts; get_job_progress counts only what was linked, so the recruiter sees a lower total and adds them
+// again). Move it to a worker job on FileClean.v1 if pilot recruiters meet it.
 async function linkWhenScanned(userId: string, workspaceId: string, jobId: string, fileIds: string[]) {
   const inScope = <R>(work: (ctx: WorkspaceContext) => Promise<R>) =>
     getWorkspaces().withWorkspace({ userId }, workspaceId, work);
@@ -156,7 +168,14 @@ async function linkWhenScanned(userId: string, workspaceId: string, jobId: strin
       if (left > 0) log.warn({ area: 'mcp', 'credalent.mcp.left_out': left }, 'chat cvs not linked');
     });
   } catch (error) {
-    // The type only: never a file name, URL or candidate value (AGENTS.md 1.2).
-    log.warn({ area: 'mcp', 'error.type': error instanceof Error ? error.name : 'unknown' }, 'chat cvs link failed');
+    // The type and the count only: never a file name, URL or candidate value (AGENTS.md 1.2).
+    log.warn(
+      {
+        area: 'mcp',
+        'error.type': error instanceof Error ? error.name : 'unknown',
+        'credalent.mcp.left_out': fileIds.length,
+      },
+      'chat cvs link failed',
+    );
   }
 }

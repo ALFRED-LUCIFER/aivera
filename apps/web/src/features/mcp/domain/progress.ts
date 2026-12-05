@@ -94,8 +94,8 @@ function progressText(t: T, link: string, p: JobProgress): string {
     p.stillAssessing > 0 &&
       [
         t('mcp.progress.stillAssessing', { count: p.stillAssessing }),
-        // Of those still being assessed, not more of them.
-        p.waiting > 0 && t('mcp.progress.waiting', { count: p.waiting }),
+        // Of those still being assessed, never more of them (a reassessment can count one both ways).
+        p.waiting > 0 && t('mcp.progress.waiting', { count: Math.min(p.waiting, p.stillAssessing) }),
       ]
         .filter(Boolean)
         .join(' '),

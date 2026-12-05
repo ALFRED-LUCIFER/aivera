@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { countProgress } from './progress.ts';
+import { defaultLocale, defaultTimeZone, getTranslations } from '@credalent/i18n';
+import { countProgress, getJobProgressResult } from './progress.ts';
 
 // AIV-P1-246: the counting rules behind get_job_progress and the ranking's "still being assessed" line.
 type Status = 'pending' | 'waiting' | 'parsed' | 'unreadable' | 'refused' | 'failed';
@@ -33,5 +34,16 @@ describe('countProgress', () => {
 
   it('passes the received, assessed and pending-read counts through', () => {
     expect(countProgress(12, [], 9, 3)).toMatchObject({ received: 12, assessed: 9, evidenceStillCollecting: 3 });
+  });
+});
+
+describe('the progress sentence', () => {
+  it('names the waiting ones as part of those still being assessed, never more of them', async () => {
+    const t = await getTranslations(defaultLocale, defaultTimeZone);
+    // 3 waiting, but a reassessment counts one of them assessed too: 2 still being assessed.
+    const p = countProgress(4, [cv('waiting'), cv('waiting'), cv('waiting'), cv('parsed')], 2, 0);
+    expect(getJobProgressResult(t, 'https://app.credalent.example/app/jobs/j', p).summary).toBe(
+      "4 CVs received: 2 assessed, 2 still being assessed (2 waiting for tomorrow's AI allowance).",
+    );
   });
 });
