@@ -555,7 +555,7 @@ describe('Feature: Send a candidate interview invitation from the assistant, aft
     const result = await invite(input);
     expect(text(result)).toBe(
       "Email is off in this workspace's environment, so Credalent cannot send the invitation. Share the time with the " +
-        `candidate yourself; the interview is in Credalent: ${ORIGIN}/app/interviews/${INTERVIEW}`,
+        `candidate yourself. The interview is in Credalent: ${ORIGIN}/app/interviews/${INTERVIEW}`,
     );
     expect(confirmationOf(result)).toBeUndefined();
     expect(fake.queueEmail).not.toHaveBeenCalled();
