@@ -140,10 +140,17 @@ export function guardLinks(input: {
   // SAFETY: a STRONG grade backs its competency with no model citation (owner decision 5 Dec 2026, AIV-P1-258): its
   // line goes through every guard below like a model link at Strong, so the authorship and login caps still bound it.
   // Only a repository whose authorship was measured: an upstream reached through a merged pull request is not her work.
+  // Not on minor authorship: the grade measures the whole repository, mostly others' code, and a Supporting link counts
+  // nothing alone, yet from someone else's repository it would be an independent origin that corroborates her own
+  // documents with no model or person involved (AGENTS.md 1.6).
   const fromGrades = new Set<ModelLink>();
   for (const g of input.grades) {
     const source = sources.get(g.sourceId);
-    const line = source?.authorship && g.grade === 'STRONG' && source.gradeLines.find((l) => l.skill === g.skill);
+    const measured = source?.authorship && source.authorship !== 'minor';
+    const line =
+      measured &&
+      g.grade === 'STRONG' &&
+      source.gradeLines.find((l) => l.skill === g.skill && l.quote.includes(': STRONG ('));
     if (line)
       fromGrades.add({
         competencyId: g.competencyId,
@@ -154,7 +161,9 @@ export function guardLinks(input: {
         citations: [{ sourceId: g.sourceId, quote: line.quote, start: line.start, end: line.end }],
       });
   }
-  for (const link of [...input.links, ...fromGrades])
+  // Grade links first, so a model quote of the same line at a lower strength never cancels one.
+  const fromGradesKept = new Set<MappedLink>();
+  for (const link of [...fromGrades, ...input.links])
     for (const citation of link.citations) {
       const discard = (reason: DiscardReason) => discarded.push({ competencyId: link.competencyId, reason });
       if (!input.competencyIds.includes(link.competencyId)) {
@@ -224,15 +233,15 @@ export function guardLinks(input: {
         if (overlaps(source.documentSpans, citation.start, citation.end)) caps.push('medium');
       } else if (source.kind !== 'cv') caps.push(KINDS[source.kind].cap);
       const ceiling = lowest(...caps, ...(claim ? (['supporting'] as const) : []));
-      // A grade line the model already quoted, in whole or in part, is one link.
+      // A model quote of a grade line already backed, in whole or in part, is the same evidence: one link.
       const duplicate = kept.some(
         (k) =>
           k.competencyId === link.competencyId &&
           k.sourceId === source.id &&
-          (fromGrades.has(link) ? k.start < citation.end && citation.start < k.end : k.start === citation.start),
+          (fromGradesKept.has(k) ? k.start < citation.end && citation.start < k.end : k.start === citation.start),
       );
       if (duplicate) continue;
-      kept.push({
+      const stored: MappedLink = {
         competencyId: link.competencyId,
         sourceId: source.id,
         excerpt: citation.quote,
@@ -245,7 +254,9 @@ export function guardLinks(input: {
         level: Math.min(link.level, LEVEL_CAP[claim ? lowest(...caps) : lowest(link.strength, ceiling)]),
         limit: claim ? CLAIM_LIMIT : link.limit,
         ceiling,
-      });
+      };
+      kept.push(stored);
+      if (fromGrades.has(link)) fromGradesKept.add(stored);
     }
   return { links: kept, discarded };
 }

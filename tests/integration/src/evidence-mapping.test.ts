@@ -1460,3 +1460,37 @@ describe('Feature: Read a test plan and a sample of spec files for testing compe
     expect(linked.map((i) => i.excerpt)).not.toContain(OLD);
   });
 });
+
+describe('Feature: A STRONG skill grade backs its competency with no model citation (AIV-P1-258)', () => {
+  it('Scenario: the grade line is stored as Candidate-submitted evidence for the graded competency', async () => {
+    approved = { [JOB]: V1 };
+    // Two Python code files in Sara's repository (clear authorship, her login): Python graded STRONG (code_files).
+    await as(ALEX, w1, async (ctx) => {
+      for (const [position, path] of [
+        [0, 'src/score.py'],
+        [1, 'src/report.py'],
+      ] as const)
+        await ctx.tx.execute(sql`insert into evidence.repository_skill_signal
+          (workspace_id, source_id, position, skill, path, kind, weight, detail)
+          values (${w1}, ${repositorySource}, ${position}, 'Python', ${path}, 'path', 'code', 'Python source file')`);
+    });
+    // The model cites nothing for Python.
+    completion = saraAnswer();
+    await mapNow(w1, sara, JOB);
+
+    const listed = await as(ALEX, w1, (ctx) => evidence.listEvidenceForCandidate(ctx, sara, JOB));
+    const python = listed.filter((i) => i.competencies.some((c) => c.competencyId === PYTHON));
+    expect(python.map((i) => [i.competencies, i.excerpt, i.strength, i.provenance])).toEqual([
+      [
+        [{ jobId: JOB, competencyId: PYTHON, level: 5 }],
+        'Skill signal Python: STRONG (code_files)',
+        'strong',
+        'submitted',
+      ],
+    ]);
+    expect(python[0]?.limit).toContain('skill scan');
+    // Python is backed now, so it is no longer a gap.
+    const mapping = await as(ALEX, w1, (ctx) => evidence.getEvidenceMapping(ctx, sara, JOB));
+    expect(mapping?.gaps.map((g) => g.competencyId)).not.toContain(PYTHON);
+  });
+});
