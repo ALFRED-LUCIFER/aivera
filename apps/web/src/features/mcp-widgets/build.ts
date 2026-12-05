@@ -21,6 +21,7 @@ const KEYS = [
   'ranking.notYetAvailable',
   'evidence.provenance',
   'candidateProfile.markLabel',
+  'mcp.ranking.stillAssessing',
 ];
 // The frame loads and sends nothing of its own: inline script and styles only (MCP Apps hosts add their own policy).
 const CSP =

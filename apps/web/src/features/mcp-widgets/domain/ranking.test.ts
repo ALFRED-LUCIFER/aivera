@@ -44,7 +44,20 @@ describe('the ranking view model', () => {
 
   it('Scenario: Empty and not-yet-available: no candidates and the basis not yet available', () => {
     const view = firstPage({ jobId: JOB, basis: 'not_yet_available', total: 0, candidates: [], summary: '' });
-    expect(view).toEqual({ jobId: JOB, basis: 'not-available', total: 0, rows: [], nextCursor: null });
+    expect(view).toEqual({ jobId: JOB, basis: 'not-available', total: 0, rows: [], nextCursor: null, progress: null });
+  });
+
+  it('carries how many CVs are still being assessed, from the latest page', () => {
+    const view = firstPage({
+      ...page(1, 20, 25, '20'),
+      progress: { stillAssessing: 3, received: 28, basis: 'observed' },
+    });
+    expect(view?.progress).toEqual({ stillAssessing: 3, received: 28 });
+    const next = withNextPage(view ?? expect.fail(), {
+      ...page(21, 5, 25),
+      progress: { stillAssessing: 1, received: 28 },
+    });
+    expect(next.progress).toEqual({ stillAssessing: 1, received: 28 });
   });
 
   it('shows nothing for content that is not a ranking, and ignores a page for another job', () => {

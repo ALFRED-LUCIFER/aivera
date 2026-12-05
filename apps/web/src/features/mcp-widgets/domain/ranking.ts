@@ -25,31 +25,38 @@ export const rankingContent = z.object({
   total: z.int().check(z.nonnegative()),
   candidates: z.array(candidate),
   nextCursor: z.optional(z.string()),
+  // While CVs are still being assessed (AIV-P1-246): counts only, observed.
+  progress: z.optional(z.object({ stillAssessing: z.int(), received: z.int() })),
 });
 
 export type RankingContent = z.output<typeof rankingContent>;
 export type RankedCandidate = z.output<typeof candidate>;
 
-/** What the widget shows: every candidate received so far, in rank order, and where the next page starts. */
+/**
+ * What the widget shows: every candidate received so far, in rank order, where the next page starts, and how many CVs
+ * are still being assessed (the ranking will still change).
+ */
 export type RankingView = {
   jobId: string;
   basis: 'observed' | 'not-available';
   total: number;
   rows: RankedCandidate[];
   nextCursor: string | null;
+  progress: { stillAssessing: number; received: number } | null;
 };
 
 /** A tool result's structured content as a first page, or null when it is not get_ranking's. */
 export function firstPage(structuredContent: unknown): RankingView | null {
   const parsed = rankingContent.safeParse(structuredContent);
   if (!parsed.success) return null;
-  const { jobId, basis, total, candidates, nextCursor } = parsed.data;
+  const { jobId, basis, total, candidates, nextCursor, progress } = parsed.data;
   return {
     jobId,
     basis: basis === 'observed' ? 'observed' : 'not-available',
     total,
     rows: candidates,
     nextCursor: nextCursor ?? null,
+    progress: progress ?? null,
   };
 }
 

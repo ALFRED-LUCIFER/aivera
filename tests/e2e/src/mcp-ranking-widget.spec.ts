@@ -93,6 +93,12 @@ async function openWidget(page: Page, theme: 'light' | 'dark') {
 const deliver = (page: Page, result: unknown) => page.evaluate((r) => window.mcpHost?.toolResult(r), result);
 const sent = (page: Page, method: string) =>
   page.evaluate((m) => window.mcpHost?.messages.filter((message) => message.method === m) ?? [], method);
+/** Waits for the widget's get_ranking call, then answers it with the next page, as the host would. */
+async function answerShowMore(page: Page) {
+  await expect.poll(async () => (await sent(page, 'tools/call')).length).toBe(1);
+  const [call] = await sent(page, 'tools/call');
+  await page.evaluate(([callId, result]) => window.mcpHost?.answer(callId, result), [call?.id ?? 0, page2] as const);
+}
 const rows = (widget: FrameLocator) => widget.getByRole('list', { name: 'Ranked candidates' }).getByRole('listitem');
 const widgetFrame = (page: Page): Frame => {
   const frame = page.frames().find((f) => f !== page.mainFrame());
@@ -137,8 +143,7 @@ test('Scenario: Show more keeps lower-ranked candidates in view', async ({ page 
   await expect
     .poll(() => sent(page, 'tools/call'))
     .toEqual([expect.objectContaining({ params: { name: 'get_ranking', arguments: { jobId: JOB, cursor: '20' } } })]);
-  const [call] = await sent(page, 'tools/call');
-  await page.evaluate(([callId, result]) => window.mcpHost?.answer(callId, result), [call?.id ?? 0, page2] as const);
+  await answerShowMore(page);
   await expect(rows(widget)).toHaveCount(25);
   await expect(widget.getByText('25 of 25 assessed')).toBeVisible();
   await expect(widget.getByRole('button', { name: 'Show more' })).toHaveCount(0);
@@ -209,6 +214,19 @@ test('the widget follows the host when its theme changes', async ({ page }) => {
   await expect(widget.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
+// AIV-P1-246 (#908), handed to this ticket: the ranking widget shows the same line above the list.
+test('the widget says how many CVs are still being assessed, above the list', async ({ page }) => {
+  const widget = await openWidget(page, 'light');
+  await deliver(page, {
+    ...page1,
+    structuredContent: { ...page1.structuredContent, progress: { stillAssessing: 3, received: 28, basis: 'observed' } },
+  });
+  const line = widget.getByText('3 of 28 still being assessed. The ranking will change as they finish.');
+  await expect(line).toBeVisible();
+  const list = widget.getByRole('list', { name: 'Ranked candidates' });
+  expect((await line.boundingBox())?.y ?? Infinity).toBeLessThan((await list.boundingBox())?.y ?? 0);
+});
+
 test('Scenario: Empty and not-yet-available', async ({ page }) => {
   const widget = await openWidget(page, 'light');
   await deliver(page, {
@@ -235,8 +253,7 @@ test('Scenario: The widget holds no secret and stores nothing', async ({ page })
 
   await deliver(page, page1);
   await widget.getByRole('button', { name: 'Show more' }).click();
-  const [call] = await sent(page, 'tools/call');
-  await page.evaluate(([callId, result]) => window.mcpHost?.answer(callId, result), [call?.id ?? 0, page2] as const);
+  await answerShowMore(page);
   await expect(rows(widget)).toHaveCount(25);
   await page.evaluate(() => window.mcpHost?.setTheme('dark'));
   await expect(widget.locator('html')).toHaveAttribute('data-theme', 'dark');

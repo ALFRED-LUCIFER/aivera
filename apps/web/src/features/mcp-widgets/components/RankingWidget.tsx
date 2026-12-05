@@ -27,11 +27,21 @@ export function RankingWidget({ view, loading, failed, focusRank, onShowMore, on
   const t = useTranslations();
   if (!view) return null;
   const basisLabel = view.basis === 'observed' ? t('ranking.observed') : t('ranking.notYetAvailable');
+  // The ranking will still change while CVs are being assessed (AIV-P1-246): the counts, with their basis.
+  const progress = view.progress && (
+    <p className="flex flex-wrap items-center gap-2 text-meta text-text-2">
+      {t('mcp.ranking.stillAssessing', { count: view.progress.stillAssessing, total: view.progress.received })}
+      <ValueBasis basis="observed" label={t('ranking.observed')} />
+    </p>
+  );
   if (view.rows.length === 0)
     return (
-      <main className="flex flex-wrap items-center gap-2 p-4 text-body text-text">
-        <p>{t('mcpWidgets.ranking.empty')}</p>
-        <ValueBasis basis={view.basis} label={basisLabel} />
+      <main className="flex flex-col gap-3 p-4 text-body text-text">
+        {progress}
+        <p className="flex flex-wrap items-center gap-2">
+          {t('mcpWidgets.ranking.empty')}
+          <ValueBasis basis={view.basis} label={basisLabel} />
+        </p>
       </main>
     );
   return (
@@ -42,6 +52,7 @@ export function RankingWidget({ view, loading, failed, focusRank, onShowMore, on
         </p>
         <ValueBasis basis={view.basis} label={basisLabel} />
       </div>
+      {progress}
       <ol aria-label={t('mcpWidgets.ranking.label')} className="flex flex-col divide-y divide-border">
         {view.rows.map((row) => (
           <li key={row.candidateId} className="grid grid-cols-[2rem_1fr] gap-x-3 py-3">
