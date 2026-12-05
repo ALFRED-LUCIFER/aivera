@@ -241,7 +241,15 @@ export function createPackReminderSweep(config: {
     const ids = await config.workspaceIds();
     let reminded = 0;
     for (const workspaceId of ids)
-      reminded += await withWorkspace(config.db, workspaceId, (tx) => remindDue(ports, tx, workspaceId));
+      try {
+        reminded += await withWorkspace(config.db, workspaceId, (tx) => remindDue(ports, tx, workspaceId));
+      } catch (error) {
+        // One workspace's failure (rolled back) never stops the others' reminders; the next pass tries it again.
+        log.error(
+          { area: 'decisions', workspaceId, 'error.type': error instanceof Error ? error.name : 'unknown' },
+          'shortlist reminder sweep failed for a workspace',
+        );
+      }
     return { workspaces: ids.length, reminded };
   };
 }

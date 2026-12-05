@@ -2996,7 +2996,6 @@
       "who": "Who goes in",
       "verified": "{percent}% verified",
       "verifiedNone": "Verified share not yet available",
-      "matchLabel": "{match}% match",
       "ticked": "Ticked by default: everyone with “Interview”. Contact details stay hidden until the client chooses Interview and the candidate accepts the introduction.",
       "showEveryone": "Show everyone ({count})",
       "showFewer": "Show only Interview and Verify first",
@@ -3049,7 +3048,8 @@
       "earlier": "Earlier shortlists",
       "openPack": "Open decision pack",
       "packName": "Shortlist for {client}, {date, date, ::d MMM}",
-      "reason": "Sent to the client as a shortlist"
+      "reason": "Sent to the client as a shortlist",
+      "openPreview": "Open full preview"
     }
   },
   "ranking": {

@@ -331,6 +331,71 @@ describe('Scenario: Undo send within 30 seconds', () => {
   });
 });
 
+/** Everything a send writes, counted across the database. */
+const everything = async () =>
+  (
+    await admin.execute<{ packs: number; notes: number; links: number; emails: number; audits: number }>(sql`
+      select (select count(*)::int from decisions.pack) as packs,
+        (select count(*)::int from decisions.pack_note) as notes,
+        (select count(*)::int from decisions.pack_share) as links,
+        (select count(*)::int from notifications.message) as emails,
+        (select count(*)::int from audit.entry) as audits`)
+  )[0];
+
+describe('Scenario Outline: the send fails', () => {
+  it('nothing is stored or queued: no pack, note, link, email or audit entry', async () => {
+    const before = await everything();
+    // As "Send to Huda" runs it (apps/web sendShortlist.ts): pack, note and links in one transaction, and the email
+    // queue failing on the link.
+    await expect(
+      as(LAYLA, w1, async (ctx) => {
+        const { packId } = await decisions.createPack(ctx, {
+          reason: 'Sent to the client as a shortlist',
+          jobId,
+          name: 'Shortlist for Falcon Pay',
+          members: [{ candidateId: priya }],
+        });
+        await decisions.setPackNote(ctx, packId, 'One click on each tells me who to book.');
+        await decisions.sharePack(
+          ctx,
+          { packId, recipients: [{ ...HUDA, view: { members: [{ candidateId: priya }] } }], answerBy: '2026-12-08' },
+          async () => {
+            throw new Error('queue down');
+          },
+        );
+      }),
+    ).rejects.toThrow('queue down');
+    expect(await everything()).toEqual(before);
+  });
+});
+
+describe('Undo send and the email send never interleave', () => {
+  // SAFETY: mutation check: removed `.for('update')` from cancelQueued's read -> this test failed (the undo went through
+  // while the email was being sent)
+  it('an undo that waits on a send in progress finds the email sent and changes nothing', async () => {
+    const { packId, shareId } = await send({});
+    clock = new Date(SENT.getTime() + 5_000);
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const { promise: isLocked, resolve: locked } = Promise.withResolvers<void>();
+    // The worker's send, as createEmailHandler runs it: the row locked, sent, then marked.
+    const sending = withWorkspace(app, w1, async (tx) => {
+      await tx.execute(sql`select id from notifications.message where caused_by = ${shareId} for update`);
+      locked();
+      await held;
+      await tx.execute(sql`update notifications.message set status = 'sent' where caused_by = ${shareId}`);
+    });
+    await isLocked;
+    const undoing = undo(packId);
+    // The undo is waiting on the lock: let the send finish.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await sending;
+    await expect(undoing).rejects.toThrow('can no longer be taken back');
+    expect((await shareRow(shareId))?.revoked_at).toBeNull();
+    expect(await emails(shareId)).toEqual([{ template: 'pack-shared', status: 'sent' }]);
+  });
+});
+
 const reminders = async (shareId: string) =>
   (await emails(shareId)).filter((e) => e.template === 'pack-reminder').length;
 const reminded = async (shareId: string) =>

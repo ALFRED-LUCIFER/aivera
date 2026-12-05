@@ -222,9 +222,20 @@ test('Scenario: Nothing is shared until she sends from the preview; then the lin
 
 test('Scenario: Undo send within 30 seconds: the link is revoked and the email cancelled', async ({ page }) => {
   await openSend(page);
-  await page.getByRole('button', { name: 'Undo send' }).click();
+  // Its own send, so the 30 seconds start here, whatever the test before took.
+  await page.getByRole('button', { name: 'Send another shortlist' }).click();
+  await page.getByRole('button', { name: 'Send to Huda Client' }).click();
+  const undo = page.getByRole('button', { name: 'Undo send' });
+  await expect(undo).toBeVisible();
+  const before = await stored();
+  await undo.click();
   await expect(page.getByText('Taken back. The links no longer open and no email was sent.')).toBeVisible();
-  expect(await stored()).toMatchObject({ live: 0, emails: 0, cancelled: 1, undone: 1 });
+  expect(await stored()).toMatchObject({
+    live: before.live - 1,
+    emails: before.emails - 1,
+    cancelled: before.cancelled + 1,
+    undone: before.undone + 1,
+  });
 });
 
 test('Scenario: Keyboard: tick, add a recipient, pick a day, write the note, preview and send; then "Revoke link"', async ({
@@ -232,6 +243,10 @@ test('Scenario: Keyboard: tick, add a recipient, pick a day, write the note, pre
 }) => {
   await page.clock.install();
   await openSend(page);
+  const before = await stored();
+  // The earlier send is still live: start a new draft, by keyboard.
+  await page.getByRole('button', { name: 'Send another shortlist' }).focus();
+  await page.keyboard.press('Enter');
   const fatima = box(page, 'Fatima Al Hammadi');
   await fatima.focus();
   expect(await css(fatima, 'outline-style')).not.toBe('none');
@@ -255,7 +270,7 @@ test('Scenario: Keyboard: tick, add a recipient, pick a day, write the note, pre
   await page.getByRole('button', { name: 'Send to Huda Client' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Undo send' })).toBeVisible();
-  expect(await stored()).toMatchObject({ live: 2, emails: 2 });
+  expect(await stored()).toMatchObject({ live: before.live + 2, emails: before.emails + 2 });
   // After 30 seconds "Undo send" gives way to "Revoke link", one per person.
   await page.clock.fastForward(31_000);
   await expect(page.getByRole('button', { name: 'Undo send' })).toHaveCount(0);

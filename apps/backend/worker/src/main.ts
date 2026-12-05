@@ -611,7 +611,10 @@ const PURGE_EVERY_MS = 24 * 60 * 60_000;
 let purgedAt = 0;
 
 // The shortlist reminders after their answer-by day (AIV-P1-268), every 10 minutes on the worker's one replica. Only
-// links whose email was queued are reminded: where OUTBOUND is off none was, so nothing is (the shortcut above).
+// links whose email was queued are reminded: where OUTBOUND is off none was, so nothing is (as the evidence follow-ups'
+// shortcut above says, the worker reads no OUTBOUND).
+// shortcut: every workspace's day ends at Asia/Dubai midnight (defaultTimeZone); read the workspace's time zone once
+// workspaces have one.
 const remindShortlists = systemConsumer(
   'remind shared shortlists past their answer-by day: every active workspace in its own transaction, under its RLS',
   createPackReminderSweep({

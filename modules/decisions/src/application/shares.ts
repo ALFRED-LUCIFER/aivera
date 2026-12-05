@@ -260,15 +260,16 @@ export type ReminderPorts = {
 export async function remindDue(p: ReminderPorts, tx: Tx, workspaceId: string): Promise<number> {
   const at = p.now();
   const store = p.shareStoreFor(tx);
-  let reminded = 0;
+  const reminded: PackShare[] = [];
   for (const share of await store.listRemindable(workspaceId, at)) {
     if (!reminderDue(share, at, p.timeZone)) continue;
     if (!(await p.queueReminder(tx, workspaceId, share.id))) continue;
     await store.markReminded(workspaceId, share.id, at);
-    await p.auditReminded(tx, share);
-    reminded += 1;
+    reminded.push(share);
   }
-  return reminded;
+  // The audit entries are the transaction's last writes (AGENTS.md 3.6).
+  for (const share of reminded) await p.auditReminded(tx, share);
+  return reminded.length;
 }
 
 /** What the client's link opens: the view while the link is active, otherwise only why not (no candidate data). */

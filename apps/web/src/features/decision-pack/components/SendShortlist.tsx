@@ -121,7 +121,7 @@ export function SendShortlist({ page, view, branding }: { page: SendPage; view: 
           </span>
           <ClientGlance {...glance} />
           <Button size="compact" className="self-start" onClick={() => view.onPreview(true)}>
-            {tPack('openPreview')}
+            {t('openPreview')}
           </Button>
         </aside>
       </div>
