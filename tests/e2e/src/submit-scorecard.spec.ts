@@ -275,14 +275,20 @@ for (const theme of themes) {
     // The submit completes the round (AIV-P2-007 shows it) and changes no intake stage: the recommendation moves nobody.
     await expect(row).toContainText('Round 1 complete');
 
-    // AIV-P1-279 "The stepper follows the job": the Interviews step names Round 1, done once both themes' scorecards
-    // are in (each theme submits one of the round's two), and then Decision is current, as the pack is not made yet.
+    // AIV-P1-279 "The stepper follows the job": the Interviews step names Round 1 and counts the round's scorecards in,
+    // as the ranking's rows show them (each theme submits one of the round's two, in either order). With both in,
+    // Round 1 is done and Decision is current, as no pack is made yet; with one, Round 1 is current.
     const stages = page.getByRole('navigation', { name: 'Stages of this job' });
-    const round = stages.getByRole('link', { name: /^Round 1/ });
-    await expect(round).toHaveAccessibleName(/^Round 1 · [12] submitted (Current|Done)$/);
-    if (/2 submitted/.test((await round.textContent()) ?? '')) {
-      await expect(round).toHaveAccessibleName('Round 1 · 2 submitted Done');
-      await expect(stages.getByRole('link', { name: /^Decision/ })).toHaveAccessibleName('Decision Current');
-    } else await expect(round).toHaveAccessibleName('Round 1 · 1 submitted Current');
+    const complete = await page
+      .getByRole('table', { name: 'Ranked candidates' })
+      .getByRole('row')
+      .filter({ hasText: 'Round 1 complete' })
+      .count();
+    await expect(stages.getByRole('link', { name: /^Round 1/ })).toHaveAccessibleName(
+      `Round 1 · ${complete} submitted ${complete === 2 ? 'Done' : 'Current'}`,
+    );
+    await expect(stages.getByRole('link', { name: /^Decision/ })).toHaveAccessibleName(
+      complete === 2 ? 'Decision Current' : 'Decision Not started',
+    );
   });
 }

@@ -42,13 +42,12 @@ export type JobFacts = {
   /** The job's applications from every source, intake's count (AIV-P1-101). */
   imported: number;
   assessed: number;
-  /** The job's submitted scorecards (interviews `completed`, AIV-P1-172). */
-  submitted: number;
   /**
    * The latest round the job's interviews are in: its number, its name from the plan (null for one planned before
-   * plans existed), and whether every interview in it has its scorecard submitted. Null with no interview.
+   * plans existed), how many of its scorecards are submitted (interviews `completed`, AIV-P1-172) and whether all are.
+   * Null with no interview.
    */
-  round: { n: number; name: string | null; done: boolean } | null;
+  round: { n: number; name: string | null; submitted: number; done: boolean } | null;
   /** The job has an undecided decision pack (AIV-P2-011): "Shortlist ready". */
   packReady: boolean;
   /** Decisions are recorded on a pack of the job. A decided pack stays decided, so Decision never goes back. */
@@ -58,7 +57,9 @@ export type JobFacts = {
 /**
  * Each step's state from the job's facts (AIV-P1-279). A step is done once its fact holds and Calibrate is blocked. A
  * step under way (a round with scorecards to come, a pack waiting for decisions) is current; with none under way, the
- * first step not done is. Every fact only grows, so a done step stays done.
+ * step after the furthest one done is, and before approval the scoring guide. A step skipped on the way (no interview
+ * before a decided pack) stays Not started. Decision never goes back once a pack is decided; a newly planned round
+ * makes Interviews current again, as the job moved on to it.
  */
 export function jobSteps(f: JobFacts): Record<JobPage, StepState> {
   const done: Record<JobPage, boolean> = {
@@ -75,7 +76,8 @@ export function jobSteps(f: JobFacts): Record<JobPage, StepState> {
   const underWay = (page: JobPage) =>
     !done[page] && ((page === 'interviews' && f.round !== null) || (page === 'pack' && f.packReady));
   const anyUnderWay = JOB_PAGES.some(underWay);
-  const next = JOB_PAGES.find((page) => page !== 'calibrate' && !done[page]);
+  const furthest = Math.max(-1, ...JOB_PAGES.map((page, i) => (done[page] || underWay(page) ? i : -1)));
+  const next = f.approved ? JOB_PAGES.find((page, i) => i > furthest && page !== 'calibrate') : 'rubric';
   const state = (page: JobPage): StepState => {
     if (done[page]) return 'done';
     if (page === 'calibrate') return 'blocked';
@@ -84,15 +86,11 @@ export function jobSteps(f: JobFacts): Record<JobPage, StepState> {
   return Object.fromEntries(JOB_PAGES.map((page) => [page, state(page)])) as Record<JobPage, StepState>;
 }
 
-/** The job's current step, or null when every step it can take is done (AIV-P1-279). */
-export const currentStep = (f: JobFacts): JobPage | null => {
-  const steps = jobSteps(f);
-  return JOB_PAGES.find((page) => steps[page] === 'current') ?? null;
-};
-
 /**
- * The latest round of a job's interviews (`listInterviews` leaves cancelled ones out) and whether all its scorecards
- * are in: `JobFacts.round` (AIV-P1-279).
+ * The latest round of a job's interviews (`listInterviews` leaves cancelled ones out), its submitted scorecards and
+ * whether all are in: `JobFacts.round` (AIV-P1-279).
+ * shortcut: judges the latest round only, so an earlier round's scorecard still out does not hold it up; count every
+ * round if recruiters plan Round 2 before Round 1's scorecards are in.
  */
 export function latestRound(
   interviews: readonly { round: number; roundName: string | null; status: string }[],
@@ -100,7 +98,9 @@ export function latestRound(
   const n = Math.max(0, ...interviews.map((i) => i.round));
   const inRound = interviews.filter((i) => i.round === n);
   const first = inRound[0];
-  return first ? { n, name: first.roundName, done: inRound.every((i) => i.status === 'completed') } : null;
+  if (!first) return null;
+  const submitted = inRound.filter((i) => i.status === 'completed').length;
+  return { n, name: first.roundName, submitted, done: submitted === inRound.length };
 }
 
 /** The header as the layout hands it to the browser: plain data, only what it shows. */
@@ -155,7 +155,7 @@ export function jobHeaderView(
   const counts: Partial<Record<JobPage, number>> = {
     import: f.imported,
     evidence: f.approved ? f.assessed : 0,
-    interviews: f.submitted,
+    interviews: f.round?.submitted ?? 0,
   };
   return {
     jobId: job.id,

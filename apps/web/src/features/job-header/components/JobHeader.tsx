@@ -116,6 +116,7 @@ export function JobHeader({
                   {/* The current stage carries its number, a done one its tick (Candidates artboard). */}
                   <span
                     aria-hidden="true"
+                    data-state={state}
                     className={`grid size-5 flex-none place-items-center rounded-full ${done || isCurrent ? 'bg-action text-on-action' : 'border-[1.5px] border-border-strong'}`}
                   >
                     {isCurrent ? (

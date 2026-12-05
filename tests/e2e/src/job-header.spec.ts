@@ -79,28 +79,42 @@ test('Scenario Outline: Each stage opens its page', async ({ page }) => {
 });
 
 // AIV-P1-279 "Calibrate says it is not available and where to go instead": Senior AI Engineer has candidates assessed.
-test('Scenario: Calibrate says it is not available and where to go instead', async ({ page }) => {
+for (const theme of themes) {
+  test(`Scenario: Calibrate says it is not available and where to go instead (${theme})`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL ?? '' }]);
+    await signIn(page, { email: AP });
+    const id = await openJob(page, 'Senior AI Engineer');
+    const response = await page.goto(`/app/jobs/${id}/calibrate`);
+    expect(response?.status()).toBe(200);
+    await expect(page).toHaveTitle('Senior AI Engineer: Calibrate · Credalent');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(stages(page).nth(4)).toHaveText('5Calibrate Blocked: not available in the pilot');
+    await expect(
+      page.getByText('Not available in the pilot: the ranking stands as assessed', { exact: true }),
+    ).toBeVisible();
+    // The Blocked marker: its icon and its word, never colour alone.
+    const blocked = page.getByRole('main').getByText('Blocked', { exact: true });
+    await expect(blocked).toBeVisible();
+    await expect(blocked.locator('..').locator('svg')).toHaveCount(1);
+    await expect(page.getByText('Calibration comes once the ranking has candidates to compare')).toHaveCount(0);
+    await expectAccessible(page);
+    // By keyboard: the way on is a link to the Interviews step.
+    const goOn = page.getByRole('link', { name: 'Go to Interviews' });
+    await expect(goOn).toHaveAttribute('href', `/app/jobs/${id}/interviews`);
+    await goOn.focus();
+    await page.keyboard.press('Enter');
+    // The Interviews page compiles on its first visit under `next dev`.
+    await expect(page).toHaveURL(`/app/jobs/${id}/interviews`, { timeout: 30_000 });
+  });
+}
+
+test('Scenario: The job description sits under the first stage', async ({ page }) => {
   await signIn(page, { email: AP });
   const id = await openJob(page, 'Senior AI Engineer');
-  const response = await page.goto(`/app/jobs/${id}/calibrate`);
-  expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle('Senior AI Engineer: Calibrate · Credalent');
-  await expect(stages(page).nth(4)).toHaveText('5Calibrate Blocked: not available in the pilot');
-  await expect(
-    page.getByText('Not available in the pilot: the ranking stands as assessed', { exact: true }),
-  ).toBeVisible();
-  // The Blocked marker: its icon and its word, never colour alone.
-  await expect(page.getByRole('main').getByText('Blocked', { exact: true })).toBeVisible();
-  await expect(page.getByRole('main').getByText('Blocked', { exact: true }).locator('..').locator('svg')).toHaveCount(
-    1,
-  );
-  await expect(page.getByText('Calibration comes once the ranking has candidates to compare')).toHaveCount(0);
-  await expectAccessible(page);
-  const goOn = page.getByRole('link', { name: 'Go to Interviews' });
-  await expect(goOn).toHaveAttribute('href', `/app/jobs/${id}/interviews`);
-  await goOn.click();
-  // The Interviews page compiles on its first visit under `next dev`.
-  await expect(page).toHaveURL(`/app/jobs/${id}/interviews`, { timeout: 30_000 });
   await page.goto(`/app/jobs/${id}/calibrate`);
   // The job description is no longer a stage; the rubric page links to it, under that stage.
   await stages(page).first().click();
@@ -257,7 +271,11 @@ test('Scenario: Done steps are ticked, announced as done', async ({ page }) => {
 test('Scenario: A hiring owner sees the same stepper on a granted job', async ({ page, context }) => {
   await signIn(page, { email: AP });
   const id = await openJob(page, 'Senior AI Engineer');
-  const names = async () => (await stages(page).allTextContents()).map((name) => name.replace(/^\d/, ''));
+  // The states, not the counts, which other specs on this database may move between the two reads.
+  const names = () =>
+    stages(page)
+      .locator('[data-state]')
+      .evaluateAll((marks) => marks.map((m) => m.getAttribute('data-state')));
   const recruiterSees = await names();
   await page.goto('/app/jobs');
   await page.getByRole('link', { name: 'Senior Product Manager, Payments' }).click();

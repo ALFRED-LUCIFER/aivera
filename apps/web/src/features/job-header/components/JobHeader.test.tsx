@@ -26,14 +26,7 @@ const qa = header('QA Automation Engineer', version(1, 'approved'), version(1, '
 
 const show = (
   client: string | null,
-  {
-    h = qa,
-    imported = 11,
-    assessed = 10,
-    submitted = 0,
-    round = null as JobFacts['round'],
-    current = 'candidates' as JobPage,
-  } = {},
+  { h = qa, imported = 11, assessed = 10, round = null as JobFacts['round'], current = 'candidates' as JobPage } = {},
 ) =>
   render(
     <IntlProvider {...intl}>
@@ -41,7 +34,6 @@ const show = (
         view={jobHeaderView(h, 'Head of Engineering', null, client, {
           imported,
           assessed,
-          submitted,
           round,
           packReady: false,
           decided: false,
@@ -95,12 +87,12 @@ describe('JobHeader (AIV-P1-100, AIV-P1-255)', () => {
   it("AIV-P1-279: the job's current step draws an ink dot and Calibrate a bar, each with its word", () => {
     show(null);
     const [calibrate, interviews] = [steps()[4], steps()[5]];
-    expect(calibrate?.querySelector('[aria-hidden="true"] > span.h-0\\.5')).toBeTruthy();
-    expect(interviews?.querySelector('[aria-hidden="true"] > span.bg-text')).toBeTruthy();
+    expect(calibrate?.querySelector('[data-state="blocked"] > span')).toBeTruthy();
+    expect(interviews?.querySelector('[data-state="current"] > span')).toBeTruthy();
   });
 
   it('AIV-P1-279: Interviews is named after the latest round; its only scorecard in, Round 1 is done and Decision current', () => {
-    show(null, { submitted: 1, round: { n: 1, name: null, done: true } });
+    show(null, { round: { n: 1, name: null, submitted: 1, done: true } });
     expect(steps()[5]?.textContent).toBe('Round 1 · 1 submitted Done');
     expect(steps()[6]?.textContent).toBe('Decision Current');
   });

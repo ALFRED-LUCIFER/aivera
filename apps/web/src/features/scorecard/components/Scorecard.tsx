@@ -85,7 +85,8 @@ import type { ScorecardCompetency, ScorecardData, SubmitOutcome } from '../domai
 // - a member who is not the interviewer or an admin, and anyone once the interview is completed or cancelled, reads the
 //   page with every control disabled and a line saying why: the artboard draws only the interviewer's view;
 // - "Evidence assessed" carries its basis marker, "Observed" or "Not yet available" (AGENTS.md 1.7), and a round before
-//   the current one reads "Earlier round": the artboard draws Round 1 only;
+//   the current one reads "Earlier round": the artboard draws Round 1 only; once this scorecard is submitted its round
+//   reads "Done: scorecard submitted" with a tick, not "Current round" (AIV-P1-279);
 // - the time reads "Today, 14:00" or "18 Nov, 14:00", the catalogue's one format (`interviews.when`), not "today, 14:00";
 // - the recommendations name the round after this one ("Round 2 shortlist" on Round 1), or "the next stage";
 // - `children` is a slot for a sibling panel on this page (the meeting summary, AIV-P1-115), at the foot of the left column;

@@ -16,7 +16,7 @@ export function CalibrateBlocked({ jobId }: { jobId: string }) {
     <div className="flex flex-col items-start gap-3">
       <StatusBadge status="needsValidation" label={t('blocked')} />
       <p className="text-body text-text-2">{t('notAvailable')}</p>
-      <Link href={jobPageHref(jobId, 'interviews') as Route} className={buttonClassName('primary')}>
+      <Link href={jobPageHref(jobId, 'interviews') as Route} className={buttonClassName('secondary')}>
         {t('goToInterviews')}
       </Link>
     </div>

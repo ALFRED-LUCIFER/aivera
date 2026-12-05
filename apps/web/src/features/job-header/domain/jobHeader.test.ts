@@ -1,14 +1,6 @@
 import type { Job, JobHeader, RubricVersion } from '@credalent/jobs';
 import { describe, expect, it } from 'vitest';
-import {
-  addCvsIsNext,
-  currentStep,
-  jobHeaderView,
-  jobSteps,
-  latestRound,
-  parseJobPage,
-  type JobFacts,
-} from './jobHeader.ts';
+import { addCvsIsNext, jobHeaderView, jobSteps, latestRound, parseJobPage, type JobFacts } from './jobHeader.ts';
 
 const job = { id: 'j1', title: 'Senior AI Engineer', team: 'Engineering', location: 'DIFC, Dubai' } as Job;
 const version = (n: number, status: RubricVersion['status']) => ({ version: n, status }) as RubricVersion;
@@ -22,7 +14,6 @@ const header = (more: Partial<JobHeader>): JobHeader => ({
 const none: Omit<JobFacts, 'approved'> = {
   imported: 0,
   assessed: 0,
-  submitted: 0,
   round: null,
   packReady: false,
   decided: false,
@@ -30,8 +21,8 @@ const none: Omit<JobFacts, 'approved'> = {
 const view = (h: JobHeader, facts: Partial<JobFacts> = {}, client: string | null = null) =>
   jobHeaderView(h, null, null, client, { ...none, ...facts });
 /** [count, waits] per step. */
-const steps = (h: JobHeader, assessed = 0, imported = 0, submitted = 0) =>
-  Object.fromEntries(view(h, { assessed, imported, submitted }).stages.map((s) => [s.page, [s.count, s.waits]]));
+const steps = (h: JobHeader, assessed = 0, imported = 0) =>
+  Object.fromEntries(view(h, { assessed, imported }).stages.map((s) => [s.page, [s.count, s.waits]]));
 const doneSteps = (v: ReturnType<typeof view>) => v.stages.filter((s) => s.state === 'done').map((s) => s.page);
 
 describe('Job header steps (AIV-P1-011, AIV-P1-100, AIV-P1-255)', () => {
@@ -105,10 +96,9 @@ describe('Job header steps (AIV-P1-011, AIV-P1-100, AIV-P1-255)', () => {
     expect(doneSteps(view(header({ latest: version(1, 'draft') }), { assessed: 3, imported: 3 }))).toEqual(['import']);
   });
 
-  it('the Interviews step is named after the latest round and counts submitted scorecards', () => {
+  it("the Interviews step is named after the latest round and counts that round's submitted scorecards", () => {
     const v = view(header({ approved: version(1, 'approved') }), {
-      submitted: 1,
-      round: { n: 1, name: 'Round 1', done: true },
+      round: { n: 1, name: 'Round 1', submitted: 1, done: true },
     });
     expect(v.stages[5]).toEqual({
       page: 'interviews',
@@ -142,7 +132,7 @@ describe('Job header steps (AIV-P1-011, AIV-P1-100, AIV-P1-255)', () => {
 });
 
 const facts = (more: Partial<JobFacts>): JobFacts => ({ ...none, approved: true, ...more });
-const round1 = (done: boolean) => ({ n: 1, name: 'Round 1', done });
+const round1 = (done: boolean) => ({ n: 1, name: 'Round 1', submitted: 1, done });
 const interview = (round: number, status: string) => ({ round, roundName: `Round ${round}`, status });
 
 // AIV-P1-279: "The stepper follows the job".
@@ -181,9 +171,22 @@ describe('jobSteps', () => {
     }
   });
 
-  it('currentStep: the first current step, null once all are done', () => {
-    expect(currentStep(facts({}))).toBe('import');
-    expect(currentStep(facts({ ...assessed, round: round1(true), decided: true }))).toBeNull();
+  it('a decided pack with no interview: Interviews was skipped, Not started, and no step is current', () => {
+    const states = jobSteps(facts({ ...assessed, decided: true }));
+    expect(states).toMatchObject({ interviews: 'notStarted', pack: 'done' });
+    expect(Object.values(states)).not.toContain('current');
+  });
+
+  it('a draft scoring guide with candidates in: the scoring guide is current, not Evidence', () => {
+    expect(jobSteps(facts({ approved: false, imported: 3 }))).toMatchObject({
+      rubric: 'current',
+      evidence: 'notStarted',
+    });
+  });
+
+  it('Round 2 planned after Round 1: Interviews is current again, with Round 2 and none of its scorecards in', () => {
+    const round = { n: 2, name: 'Round 2', submitted: 0, done: false };
+    expect(jobSteps(facts({ ...assessed, round }))).toMatchObject({ interviews: 'current', pack: 'notStarted' });
   });
 });
 
@@ -191,9 +194,9 @@ describe('latestRound', () => {
   const [r1, r1open, r2] = [interview(1, 'completed'), interview(1, 'scheduled'), interview(2, 'to_schedule')];
   it.each([
     ['no interviews', [], null],
-    ["Round 1's only scorecard submitted", [r1], { n: 1, name: 'Round 1', done: true }],
-    ['one of two Round 1 scorecards in', [r1, r1open], { n: 1, name: 'Round 1', done: false }],
-    ['Round 2 planned after Round 1', [r1, r2], { n: 2, name: 'Round 2', done: false }],
+    ["Round 1's only scorecard submitted", [r1], { n: 1, name: 'Round 1', submitted: 1, done: true }],
+    ['one of two Round 1 scorecards in', [r1, r1open], { n: 1, name: 'Round 1', submitted: 1, done: false }],
+    ['Round 2 planned after Round 1', [r1, r2], { n: 2, name: 'Round 2', submitted: 0, done: false }],
   ] as const)('%s', (_, interviews, round) => {
     expect(latestRound(interviews)).toEqual(round);
   });

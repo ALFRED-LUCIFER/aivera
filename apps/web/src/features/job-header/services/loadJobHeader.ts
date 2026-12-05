@@ -5,8 +5,8 @@ import { getDecisions } from '@/server/decisions';
 import { getIntake } from '@/server/intake';
 import { getInterviews } from '@/server/interviews';
 import { getJobs } from '@/server/jobs';
-import { latestRound } from '../domain/jobHeader.ts';
 import { clientName, getWorkspaces, inActiveWorkspace } from '@/server/workspace';
+import { latestRound } from '../domain/jobHeader.ts';
 
 const jobId = z.uuid();
 
@@ -40,6 +40,8 @@ export async function loadJobHeader(id: string) {
         : null;
     // "Shortlist ready" while the job has an undecided pack (AIV-P2-011), Decision done once one is decided
     // (AIV-P1-279); interviewers may not read packs (`pack.view`).
+    // shortcut: an interviewer's stepper reads their own interviews and no packs, so its Decision step stays Not started
+    // and its round state is theirs; give interviewers job-level counts from the contracts if they act on the stepper.
     const packs = header && ctx.role !== 'interviewer' ? await getDecisions().listPacks(ctx, id) : [];
     return {
       header,
@@ -48,7 +50,6 @@ export async function loadJobHeader(id: string) {
       facts: {
         assessed,
         imported,
-        submitted: interviews.filter((i) => i.status === 'completed').length,
         round: latestRound(interviews),
         packReady: packs.some((p) => p.status === 'ready'),
         decided: packs.some((p) => p.status === 'decided'),
