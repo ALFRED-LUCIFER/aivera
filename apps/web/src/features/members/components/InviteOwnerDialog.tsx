@@ -20,6 +20,7 @@ export function InviteOwnerDialog({
   jobTitle,
   outbound,
   copyAgainId = null,
+  guest = false,
 }: {
   view: InviteOwnerView;
   trigger: ReactNode;
@@ -27,6 +28,8 @@ export function InviteOwnerDialog({
   /** Credalent sends email here (OUTBOUND); off, the invitee gets a link the inviter sends (AIV-P1-205). */
   outbound: boolean;
   copyAgainId?: string | null;
+  /** A guest interviewer for the job (AIV-P1-281), not its hiring owner: the title and preview say so. */
+  guest?: boolean;
 }) {
   const t = useTranslations('members.owner');
   const id = useId();
@@ -34,7 +37,7 @@ export function InviteOwnerDialog({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <PreviewConfirmCard
-          title={t('title')}
+          title={t(guest ? 'guestTitle' : 'title')}
           trigger={trigger}
           open={view.open}
           onOpenChange={view.onOpenChange}
@@ -84,7 +87,9 @@ export function InviteOwnerDialog({
                 onChange={(event) => view.onReasonChange(event.target.value)}
               />
             </div>
-            {view.name.trim() && <p>{t('preview', { name: view.name.trim(), job: jobTitle })}</p>}
+            {view.name.trim() && (
+              <p>{t(guest ? 'guestPreview' : 'preview', { name: view.name.trim(), job: jobTitle })}</p>
+            )}
           </div>
         </PreviewConfirmCard>
         {copyAgainId && (

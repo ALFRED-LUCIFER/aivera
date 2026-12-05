@@ -73,7 +73,7 @@ export function createInterviews(
   findApplication: Ports['findApplication'],
   now: () => Date = () => new Date(),
   decisions?: DecisionPorts &
-    Partial<Pick<SubmitPorts, 'suggestedQuestions'> & Pick<Ports, 'interviewGaps' | 'auditMeetingLink'>>,
+    Partial<Pick<SubmitPorts, 'suggestedQuestions'> & Pick<Ports, 'interviewGaps' | 'auditMeetingLink' | 'auditPanel'>>,
 ): InterviewsContract {
   const ports: Ports = {
     storeFor: interviewStore,
@@ -102,6 +102,7 @@ export function createInterviews(
     isSyntheticWorkspace: async (ctx) => (await workspaces.getWorkspace(ctx))?.synthetic === true,
     ...(decisions?.interviewGaps && { interviewGaps: decisions.interviewGaps }),
     ...(decisions?.auditMeetingLink && { auditMeetingLink: decisions.auditMeetingLink }),
+    ...(decisions?.auditPanel && { auditPanel: decisions.auditPanel }),
     newId: () => uuidv7(),
     now,
   };

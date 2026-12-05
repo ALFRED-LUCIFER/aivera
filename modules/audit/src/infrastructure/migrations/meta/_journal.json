@@ -386,6 +386,13 @@
       "when": 1796495427023,
       "tag": "0054_pack_share_undone_reminded",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796510884470,
+      "tag": "0055_interview_panel",
+      "breakpoints": true
     }
   ]
 }

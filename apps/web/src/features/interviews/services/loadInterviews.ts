@@ -9,7 +9,14 @@ import { getInterviews } from '@/server/interviews';
 import { getApprovedRubricReads, getJobs } from '@/server/jobs';
 import { outboundOn } from '@/server/notifications';
 import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
-import { inListOrder, sameDay, withNextRounds, type InterviewRow, type InterviewsData } from '../domain/interviews.ts';
+import {
+  inListOrder,
+  sameDay,
+  withNextRounds,
+  withPanels,
+  type InterviewRow,
+  type InterviewsData,
+} from '../domain/interviews.ts';
 import type { InterviewerOption } from '../domain/schedule.ts';
 
 /**
@@ -78,6 +85,7 @@ export async function toInterviewRows(
       jobId: i.jobId,
       nextRound: null,
       guide: null,
+      panel: null,
     };
   });
 }
@@ -137,9 +145,11 @@ export async function loadInterviews(jobId?: string): Promise<InterviewsData | n
     }));
     const held = await toInterviewRows(ctx, completed, now);
     const plans = ctx.role === 'admin' || ctx.role === 'recruiter' ? await nextRoundPlans(ctx, completed) : new Map();
+    const all = [...ongoing, ...held];
     return {
-      ongoing: inListOrder(ongoing),
-      completed: withNextRounds(held, [...ongoing, ...held], plans),
+      // "2 of 3 scorecards in" on a round with several interviewers (AIV-P1-281).
+      ongoing: inListOrder(withPanels(ongoing, all)),
+      completed: withNextRounds(withPanels(held, all), all, plans),
       people: new Set(completed.map((i) => i.candidateId)).size,
       jobs: new Set(completed.map((i) => i.jobId)).size,
       interviewers: ctx.role === 'admin' || ctx.role === 'recruiter' ? await interviewerOptions(ctx) : null,

@@ -36,6 +36,17 @@ export const getInterviews = (): InterviewsContract =>
             ...(tool && { after: { tool } }),
           },
         ),
+      // A panel change (AIV-P1-281): the interviewer's user id (opaque) and the reason, never a name.
+      auditPanel: (ctx, { interviewId, interviewerUserId, added, note }) =>
+        getAudit().record(
+          { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+          {
+            action: added ? 'interview.interviewer_added' : 'interview.interviewer_withdrawn',
+            subject: { type: 'interview', id: interviewId },
+            ...(note && { note }),
+            after: { interviewerUserId },
+          },
+        ),
       // A submitted scorecard (AIV-P2-006) is judged on the questions its page shows, read as the page reads them.
       suggestedQuestions: async (ctx, candidateId, jobId, rubricVersionId, interviewId) => {
         const latest = await getAssessment().getLatestAssessment(ctx, candidateId, jobId);

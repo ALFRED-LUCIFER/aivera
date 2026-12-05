@@ -34,6 +34,7 @@ export function useScheduleController(
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [interviewerUserId, setInterviewer] = useState('');
+  const [panel, setPanel] = useState<string[]>([]);
   const [meetingUrl, setMeetingUrl] = useState('');
   const [error, setError] = useState<ScheduleError | null>(null);
   const [clashAt, setClashAt] = useState<string | null>(null);
@@ -62,6 +63,7 @@ export function useScheduleController(
       setDate('');
       setTime('');
       setInterviewer(opened.interviewerUserId);
+      setPanel([]);
       setMeetingUrl('');
       setError(null);
       setClashAt(null);
@@ -78,6 +80,10 @@ export function useScheduleController(
     timeZone,
     interviewerUserId,
     onInterviewerChange: edited(setInterviewer),
+    panel,
+    onPanelToggle: edited((userId: string) =>
+      setPanel((now) => (now.includes(userId) ? now.filter((id) => id !== userId) : [...now, userId])),
+    ),
     meetingUrl,
     onMeetingUrlChange: edited(setMeetingUrl),
     error,
@@ -103,6 +109,8 @@ export function useScheduleController(
           interviewId: row.id,
           scheduledAt: at.toISOString(),
           interviewerUserId,
+          // The first interviewer is never also on the panel.
+          panel: panel.filter((id) => id !== interviewerUserId),
           keepClash,
           ...(link && { meetingUrl: link }),
         });

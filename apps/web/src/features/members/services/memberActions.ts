@@ -136,12 +136,12 @@ export async function inviteMember(_previous: InviteState, form: FormData): Prom
 }
 
 const inviteOwner = workspaceAction(
-  'job.invite_owner',
+  'job.invite',
   async (ctx, input): Promise<InviteOwnerResult> => {
     // Row-level security hides another workspace's job, so a job read here is this workspace's.
     if (!(await getJobs().getJob(ctx, input.jobId))) return { ok: false };
     const emailed = outboundOn();
-    const { invitation, token } = await getWorkspaces().inviteHiringOwner(
+    const { invitation, token } = await getWorkspaces().inviteToJob(
       ctx,
       input,
       emailed ? (sent, sentToken) => queueInvitationEmail(ctx, sent, sentToken) : undefined,
@@ -153,7 +153,7 @@ const inviteOwner = workspaceAction(
 );
 
 const copyAgain = workspaceAction(
-  'job.invite_owner',
+  'job.invite',
   async (ctx, { jobId, invitationId }): Promise<InviteOwnerResult> => {
     const { invitation, token } = await getWorkspaces().reissueInvitationLink(ctx, invitationId, jobId);
     const expiresAt = invitation.expiresAt.toISOString();
@@ -178,11 +178,11 @@ const answered = async (area: string, jobId: string, run: () => Promise<InviteOw
 };
 
 /**
- * "Invite a hiring owner" from Add a job and the job header (AIV-P1-280): admins and recruiters (`job.invite_owner`;
+ * "Invite a hiring owner" from Add a job and the job header (AIV-P1-280): admins and recruiters (`job.invite`;
  * anyone else gets the 403 page), for a job of the workspace. The invitation names that job only, with the email queued
  * in its transaction, or, with outbound email off, the single-use link returned once. Audited with the reason.
  */
-export async function inviteHiringOwner(input: InviteOwnerInput): Promise<InviteOwnerResult> {
+export async function inviteToJob(input: InviteOwnerInput): Promise<InviteOwnerResult> {
   return answered('members-invite-owner', input.jobId, () => inviteOwner(input));
 }
 

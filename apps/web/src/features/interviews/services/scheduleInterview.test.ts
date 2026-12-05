@@ -11,8 +11,12 @@ const LINA = '0190d4a2-0000-7000-8000-0000000011aa';
 const interviews = {
   scheduleInterview: vi.fn(),
 };
-const scheduled = async (_ctx: unknown, _input: unknown, alongside?: () => Promise<void>) => {
-  await alongside?.();
+const scheduled = async (
+  _ctx: unknown,
+  input: { interviewId: string },
+  alongside?: (ids: string[]) => Promise<void>,
+) => {
+  await alongside?.([input.interviewId]);
   return { status: 'scheduled' };
 };
 vi.mock('@/server/interviews', () => ({ getInterviews: () => interviews }));

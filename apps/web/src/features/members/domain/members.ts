@@ -66,6 +66,8 @@ export const OWNER_REASON_MAX = 500;
  */
 export const inviteOwnerSchema = z.object({
   jobId: z.uuid(),
+  /** A hiring owner (AIV-P1-280), or a guest interviewer from the Schedule dialog (AIV-P1-281). */
+  role: z.enum(['hiring_owner', 'interviewer']),
   name: z.string().trim().min(1).max(120),
   email: z.email().max(254),
   reason: z.string().trim().min(1).max(OWNER_REASON_MAX),

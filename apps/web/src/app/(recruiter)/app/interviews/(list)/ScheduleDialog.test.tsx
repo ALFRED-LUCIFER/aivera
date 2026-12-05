@@ -39,6 +39,7 @@ const daniel: InterviewRow = {
   meetingTool: null,
   applicationId: 'a-daniel',
   jobId: 'j-ai',
+  panel: null,
 };
 
 type Send = (input: unknown) => Promise<SendInvitationResult>;
@@ -69,6 +70,7 @@ function Harness({
         meetingLink: null,
         start: { pending: false, onStart: () => {} },
         planNext: { pending: false, outcome: null, onPlan: () => {} },
+        panel: null,
       }}
     />
   );
@@ -117,6 +119,7 @@ describe('Schedule dialog', () => {
       interviewId: daniel.id,
       scheduledAt: '2099-11-21T07:30:00.000Z',
       interviewerUserId: LINA,
+      panel: [],
       keepClash: false,
     });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Keep this time' }));

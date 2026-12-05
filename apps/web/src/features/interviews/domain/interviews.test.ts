@@ -6,6 +6,7 @@ import {
   sameDay,
   startable,
   withNextRounds,
+  withPanels,
   type InterviewRow,
 } from './interviews.ts';
 
@@ -71,6 +72,26 @@ describe('withNextRounds (AIV-P2-096)', () => {
     ]);
     // No plan read (a member who cannot plan rounds): nothing is offered.
     expect(withNextRounds([first], [first], new Map())[0]?.nextRound).toBeNull();
+  });
+});
+
+describe('withPanels (AIV-P1-281)', () => {
+  it('a round of several interviewers reads "N of M scorecards in"; a round of one reads nothing', () => {
+    const ayesha = held({ id: 'i1' });
+    const huda = held({ id: 'i2' });
+    const daniel = held({ id: 'i3', status: 'scheduled' });
+    const alone = held({ id: 'i4', applicationId: 'a2' });
+    const round2 = held({ id: 'i5', round: 2, status: 'scheduled' });
+    const all = [ayesha, huda, daniel, alone, round2];
+    expect(withPanels(all, all).map((r) => r.panel)).toEqual([
+      { submitted: 2, of: 3 },
+      { submitted: 2, of: 3 },
+      { submitted: 2, of: 3 },
+      null,
+      null,
+    ]);
+    // Daniel marked not taking part: his cancelled interview is no longer listed, so the round is complete.
+    expect(withPanels([ayesha], [ayesha, huda])[0]?.panel).toEqual({ submitted: 2, of: 2 });
   });
 });
 

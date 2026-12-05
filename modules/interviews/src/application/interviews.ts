@@ -13,6 +13,7 @@ import {
   effectiveStatus,
   InterviewError,
   ONGOING,
+  PANEL_MAX,
   type Interview,
   type InterviewStatus,
   type InterviewView,
@@ -105,9 +106,20 @@ export type Ports = {
     ctx: WorkspaceContext,
     entry: { interviewId: string; set: boolean; tool: MeetingTool | null },
   ): Promise<void>;
+  /**
+   * Appends a panel change's audit entry in the caller's transaction (AIV-P1-281): the interview of the interviewer
+   * added to or withdrawn from a round, their user id (opaque) and the reason. Undefined in an app that does not wire it:
+   * such an app cannot change a panel.
+   */
+  auditPanel?(
+    ctx: WorkspaceContext,
+    entry: { interviewId: string; interviewerUserId: string; added: boolean; note: string | null },
+  ): Promise<void>;
   newId(): string;
   now(): Date;
 };
+
+const panelReasonSchema = z.string().trim().min(1).max(500);
 
 /** Validated in the use case, whatever the caller (a server action, intake's choose-for-interview) checked (AGENTS.md 3.7). */
 export const createInterviewInputSchema = z.strictObject({
@@ -126,6 +138,11 @@ export const scheduleInterviewInputSchema = z.strictObject({
   interviewId: z.uuid(),
   scheduledAt: z.date(),
   interviewerUserId: z.uuid(),
+  /**
+   * The round's other interviewers (AIV-P1-281): each gets an interview of their own at the same time, so each submits
+   * their own scorecard.
+   */
+  panel: z.array(z.uuid()).max(PANEL_MAX).default([]),
   /** The person saw the clash warning and chose to keep the time (AIV-P2-007 "can still choose to keep it"). */
   keepClash: z.boolean().default(false),
   /** The call's link, saved with the time (AIV-P1-197); omitted or null leaves the interview without one. */
@@ -294,6 +311,35 @@ export function interviewUseCases(ports: Ports) {
       (other) => other.id !== interview?.id,
     );
     return clashingAt(slot.scheduledAt, others);
+  }
+
+  /** The round's interviews of `interview`'s application that are not cancelled, itself included. */
+  const roundOf = async (ctx: WorkspaceContext, interview: Interview) =>
+    (await storeFor(ctx.tx).forApplication(ctx.workspaceId, interview.applicationId)).filter(
+      (other) => other.round === interview.round && other.status !== 'cancelled',
+    );
+
+  /**
+   * Puts `interviewerUserId` on the round of the scheduled `interview` (AIV-P1-281): an interview of their own at the
+   * same time, with its own scorecard. The caller has authorised `interview.schedule` on `job`.
+   * shortcut: a panel member's other interviews are not checked for a clash; add it when panels are common.
+   */
+  async function addToRound(ctx: WorkspaceContext, job: JobResource, interview: Interview, interviewerUserId: string) {
+    if (!ports.auditPanel) throw new Error('The panel audit is not wired in this app');
+    if (!(await ports.canInterview(ctx, interviewerUserId, job))) throw new InterviewError('interviewer_not_on_job');
+    if ((await roundOf(ctx, interview)).some((other) => other.interviewerUserId === interviewerUserId))
+      throw new InterviewError('already_on_panel');
+    const added: Interview = {
+      ...interview,
+      id: ports.newId(),
+      interviewerUserId,
+      status: 'scheduled',
+      createdBy: ctx.userId,
+      createdAt: now(),
+    };
+    await storeFor(ctx.tx).insert(added);
+    await ports.publishInterviewScheduled(ctx.tx, added);
+    return added;
   }
 
   const useCases = {
@@ -478,12 +524,13 @@ export function interviewUseCases(ports: Ports) {
     async scheduleInterview(
       ctx: WorkspaceContext,
       raw: ScheduleInterviewInput,
-      alongside?: () => Promise<void>,
+      alongside?: (interviewIds: string[]) => Promise<void>,
     ): Promise<ScheduleResult> {
       const input = scheduleInterviewInputSchema.parse(raw);
       const { interview, job } = await scheduledOn(ctx, input.interviewId);
       const clashAt = await slotClash(ctx, job, interview, input);
       if (clashAt && !input.keepClash) return { status: 'clash', clashAt };
+      const panel = [...new Set(input.panel)].filter((userId) => userId !== input.interviewerUserId);
       const store = storeFor(ctx.tx);
       if (
         !(await store.schedule(
@@ -495,18 +542,77 @@ export function interviewUseCases(ports: Ports) {
         ))
       )
         throw new InterviewError('status_move');
-      // The event starts the interview guide (AIV-P2-003); the candidate's invitation is a separate, confirmed step.
-      await ports.publishInterviewScheduled(ctx.tx, {
+      const scheduled: Interview = {
         ...interview,
         scheduledAt: input.scheduledAt,
         interviewerUserId: input.interviewerUserId,
         status: 'scheduled',
-      });
-      // The caller's writes (the interviewer's email, AIV-P2-091) go before the link's audit entry, which stays last.
-      await alongside?.();
+      };
+      // The event starts the interview guide (AIV-P2-003); the candidate's invitation is a separate, confirmed step.
+      await ports.publishInterviewScheduled(ctx.tx, scheduled);
+      // The panel's interviews carry the same link; its one audit entry is the scheduled interview's, below.
+      const added = [];
+      for (const userId of panel)
+        added.push(await addToRound(ctx, job, { ...scheduled, meetingUrl: input.meetingUrl ?? null }, userId));
+      // The caller's writes (each interviewer's email, AIV-P2-091) go before the audit entries, which stay last.
+      await alongside?.([interview.id, ...added.map((a) => a.id)]);
+      for (const a of added)
+        await ports.auditPanel?.(ctx, {
+          interviewId: a.id,
+          interviewerUserId: a.interviewerUserId,
+          added: true,
+          note: null,
+        });
       // In the same transaction, its audit entry last (AGENTS.md 3.6).
       if (input.meetingUrl) await storeMeetingLink(ctx, interview, 'scheduled', input.meetingUrl);
       return { status: 'scheduled' };
+    },
+
+    /**
+     * Adds an interviewer to a scheduled round (AIV-P1-281), such as a guest interviewer who has accepted their
+     * invitation: admins and recruiters on the job. Their own interview at the round's time; `alongside` queues their
+     * email before the audit entry, which records who added them and why.
+     */
+    async addInterviewer(
+      ctx: WorkspaceContext,
+      interviewId: string,
+      raw: { interviewerUserId: string; reason: string },
+      alongside?: (interviewId: string) => Promise<void>,
+    ): Promise<{ interviewId: string }> {
+      const interviewerUserId = z.uuid().parse(raw.interviewerUserId);
+      const reason = panelReasonSchema.parse(raw.reason);
+      const { interview, job } = await scheduledOn(ctx, interviewId);
+      await authorize(ctx, 'interview.schedule', job);
+      if (interview.status !== 'scheduled' || !interview.scheduledAt) throw new InterviewError('not_schedulable');
+      const added = await addToRound(ctx, job, interview, interviewerUserId);
+      await alongside?.(added.id);
+      await ports.auditPanel?.(ctx, { interviewId: added.id, interviewerUserId, added: true, note: reason });
+      return { interviewId: added.id };
+    },
+
+    /**
+     * Marks an interviewer "not taking part" (AIV-P1-281): their interview is cancelled, so the round completes on the
+     * others' scorecards. Admins and recruiters on the job, with a reason, audited last. Refused for the round's last
+     * interviewer (`panel_last`) and once submitted (`status_move`).
+     */
+    async withdrawInterviewer(ctx: WorkspaceContext, interviewId: string, rawReason: string): Promise<void> {
+      const reason = panelReasonSchema.parse(rawReason);
+      const { interview, job } = await scheduledOn(ctx, interviewId);
+      await authorize(ctx, 'interview.schedule', job);
+      if (!ports.auditPanel) throw new Error('The panel audit is not wired in this app');
+      if ((await roundOf(ctx, interview)).every((other) => other.id === interview.id))
+        throw new InterviewError('panel_last');
+      if (
+        !canMove(interview.status, 'cancelled') ||
+        !(await storeFor(ctx.tx).moveStatus(ctx.workspaceId, interview.id, interview.status, 'cancelled'))
+      )
+        throw new InterviewError('status_move');
+      await ports.auditPanel(ctx, {
+        interviewId,
+        interviewerUserId: interview.interviewerUserId,
+        added: false,
+        note: reason,
+      });
     },
 
     async setMeetingLink(ctx: WorkspaceContext, interviewId: string, raw: string | null): Promise<void> {

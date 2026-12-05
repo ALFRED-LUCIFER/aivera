@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ZodType } from 'zod';
 import { initialInviteState, initialManageState } from '../domain/members.ts';
-import { copyInviteLinkAgain, inviteHiringOwner, inviteMember, manageMember } from './memberActions.ts';
+import { copyInviteLinkAgain, inviteToJob, inviteMember, manageMember } from './memberActions.ts';
 
 // AIV-P2-060: removing a member also takes them off the jobs they own, in the removal's transaction and before it, so
 // no scoring guide email reaches them. The database side is tests/integration/src/workspaces.test.ts. Synthetic cast.
@@ -31,7 +31,7 @@ const workspaces = {
     calls.push(`invite ${alongside ? 'with email' : 'link only'}`);
     return { invitation: { expiresAt: EXPIRES }, token: TOKEN };
   }),
-  inviteHiringOwner: vi.fn(async (_ctx: unknown, input: { jobId: string }, alongside?: unknown) => {
+  inviteToJob: vi.fn(async (_ctx: unknown, input: { jobId: string }, alongside?: unknown) => {
     calls.push(`invite owner ${input.jobId} ${alongside ? 'with email' : 'link only'}`);
     if (alongside) await (alongside as (sent: unknown, token: string) => Promise<void>)({}, TOKEN);
     return { invitation: { email: 'huda@example.com', expiresAt: EXPIRES }, token: TOKEN };
@@ -190,12 +190,18 @@ describe("Scenario: The invitee's email and the token stay out of logs", () => {
 // AIV-P1-280: "Invite a hiring owner" from Add a job and the job header. The module's refusal of an interviewer and the
 // one-job grant are tests/integration/src/workspaces.test.ts.
 describe('Scenario: Invite a hiring owner for one job', () => {
-  const huda = { jobId: QA, name: 'Huda Client', email: 'huda@example.com', reason: 'Signs off the hire for this job' };
+  const huda = {
+    jobId: QA,
+    role: 'hiring_owner' as const,
+    name: 'Huda Client',
+    email: 'huda@example.com',
+    reason: 'Signs off the hire for this job',
+  };
 
-  // SAFETY: mutation check: authorised member.invite instead of job.invite_owner -> this test failed (AIV-P1-280)
-  it("authorises job.invite_owner, checks the job is the workspace's, and with email off returns the link once", async () => {
+  // SAFETY: mutation check: authorised member.invite instead of job.invite -> this test failed (AIV-P1-280)
+  it("authorises job.invite, checks the job is the workspace's, and with email off returns the link once", async () => {
     outbound = false;
-    expect(await inviteHiringOwner(huda)).toEqual({
+    expect(await inviteToJob(huda)).toEqual({
       ok: true,
       link: {
         email: 'huda@example.com',
@@ -203,30 +209,30 @@ describe('Scenario: Invite a hiring owner for one job', () => {
         path: `/invite?${new URLSearchParams({ token: TOKEN })}`,
       },
     });
-    expect(calls).toEqual(['authorize job.invite_owner', `invite owner ${QA} link only`]);
+    expect(calls).toEqual(['authorize job.invite', `invite owner ${QA} link only`]);
     expect(jobs.getJob).toHaveBeenCalledWith(ctx, QA);
   });
 
   it('with email on, the email is queued in the transaction: one that cannot queue invites nobody, and logs no address', async () => {
     outbound = true;
     // getNotifications() is null in this test, so queueing throws, as it does where email is not configured.
-    expect(await inviteHiringOwner(huda)).toEqual({ ok: false });
-    expect(calls).toEqual(['authorize job.invite_owner', `invite owner ${QA} with email`]);
+    expect(await inviteToJob(huda)).toEqual({ ok: false });
+    expect(calls).toEqual(['authorize job.invite', `invite owner ${QA} with email`]);
     expect(logged).toHaveLength(1);
     expect(JSON.stringify(logged)).not.toContain('huda');
   });
 
-  // SAFETY: mutation check: dropped the getJob check from inviteHiringOwner -> this test failed (another job was invited to)
+  // SAFETY: mutation check: dropped the getJob check from inviteToJob -> this test failed (another job was invited to)
   it("another workspace's job, or a malformed form, invites nobody", async () => {
     outbound = false;
-    expect(await inviteHiringOwner({ ...huda, jobId: '0190d4a2-0000-7000-9000-000000009999' })).toEqual({ ok: false });
-    expect(await inviteHiringOwner({ ...huda, email: 'huda' })).toEqual({ ok: false });
-    expect(workspaces.inviteHiringOwner).not.toHaveBeenCalled();
+    expect(await inviteToJob({ ...huda, jobId: '0190d4a2-0000-7000-9000-000000009999' })).toEqual({ ok: false });
+    expect(await inviteToJob({ ...huda, email: 'huda' })).toEqual({ ok: false });
+    expect(workspaces.inviteToJob).not.toHaveBeenCalled();
   });
 
   it("'Copy the link again' makes a new link for this job's invitation", async () => {
     const result = await copyInviteLinkAgain({ jobId: QA, invitationId: HEAD });
-    expect(calls).toEqual(['authorize job.invite_owner', `reissue ${HEAD} for ${QA}`]);
+    expect(calls).toEqual(['authorize job.invite', `reissue ${HEAD} for ${QA}`]);
     expect(result).toMatchObject({ ok: true, link: { email: 'hassan@example.com' } });
   });
 });

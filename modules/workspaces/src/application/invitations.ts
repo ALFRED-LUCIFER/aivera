@@ -17,8 +17,17 @@ import type { WorkspaceStore } from './workspaces.ts';
 /** Job ids are opaque jobs-module ids; the caller checks them against the jobs the workspace has. */
 export type JobAccess = { jobIds: string[]; clientIds: string[] };
 export type InviteMemberInput = JobAccess & { email: string; role: Role; title: string | null; name?: string | null };
-/** "Invite a hiring owner" for one job (AIV-P1-280); `reason` is the inviter's, kept as the audit note. */
-export type InviteHiringOwnerInput = { jobId: string; email: string; name: string; reason: string };
+/**
+ * "Invite a hiring owner" for one job (AIV-P1-280), or a guest interviewer for it (AIV-P1-281); `reason` is the
+ * inviter's, kept as the audit note.
+ */
+export type InviteToJobInput = {
+  jobId: string;
+  role: 'hiring_owner' | 'interviewer';
+  email: string;
+  name: string;
+  reason: string;
+};
 
 /** What the accept page shows about a link: the invitation, its workspace's name and whether it is still open. */
 export type InvitationView = { invitation: Invitation; workspaceName: string; state: InvitationState };
@@ -116,16 +125,19 @@ export function invitationsUseCases<Tx>(ports: InvitationPorts<Tx>) {
     },
 
     /**
-     * Admins and recruiters (AIV-P1-280): `inviteMember` for one job's hiring owner, granted that job only. The caller
-     * checks the job is the workspace's. Audited with the job id and the inviter's reason as the note.
+     * Admins and recruiters: `inviteMember` for one job's hiring owner (AIV-P1-280) or a guest interviewer (AIV-P1-281,
+     * the owner's option (b): a job-scoped member who signs in), granted that job only. The caller checks the job is the
+     * workspace's. Audited with the job id and the inviter's reason as the note.
      */
-    async inviteHiringOwner(
+    async inviteToJob(
       ctx: WorkspaceContext<Tx>,
-      { jobId, email, name, reason }: InviteHiringOwnerInput,
+      { jobId, role, email, name, reason }: InviteToJobInput,
       alongside?: (invitation: Invitation, token: string) => Promise<void>,
     ): Promise<{ invitation: Invitation; token: string }> {
-      await authorize(ctx, 'job.invite_owner');
-      const input = { email, name, role: 'hiring_owner' as const, title: null, jobIds: [jobId], clientIds: [] };
+      await authorize(ctx, 'job.invite');
+      // The role comes from a typed caller; a wider one could never be granted from a job.
+      if (role !== 'hiring_owner' && role !== 'interviewer') throw new WorkspaceError('jobs_not_allowed');
+      const input = { email, name, role, title: null, jobIds: [jobId], clientIds: [] };
       return invite(ctx, input, alongside, { jobId, note: reason });
     },
 
@@ -154,7 +166,7 @@ export function invitationsUseCases<Tx>(ports: InvitationPorts<Tx>) {
       const store = storeFor(ctx.tx);
       if (jobId === undefined) await authorize(ctx, 'member.invite');
       else {
-        await authorize(ctx, 'job.invite_owner');
+        await authorize(ctx, 'job.invite');
         const open = await store.listInvitations(ctx.workspaceId);
         if (!open.some((i) => i.id === invitationId && invitesOwnerOf(i, jobId)))
           throw new WorkspaceError('invitation_invalid');
