@@ -1,19 +1,19 @@
-import { MAX_COMPARED, type CompetencyResult } from '@credalent/assessment';
-import type { EvidenceItemView } from '@credalent/evidence';
+import { MAX_COMPARED } from '@credalent/assessment';
 import { describe, expect, it } from 'vitest';
-import { evidenceCards } from '@/features/evidence-profile/domain/evidenceCards.ts';
+import type { CandidateRow, Skill } from '@/features/ranking/domain/ranking.ts';
 import {
   MAX_COMPARE,
-  cellOf,
   closingOf,
   compareHref,
+  inSentence,
   parseIds,
+  recommendations,
+  skillsWon,
   tradeoffsInput,
-  verdictOf,
-  withoutContacts,
+  type CompareRow,
 } from './compare.ts';
 
-// AIV-P1-047. Synthetic ids only.
+// AIV-P1-047, AIV-P1-265. Synthetic ids and the synthetic cast only.
 const P1 = '0190d4a2-0000-7000-8000-00000000c001';
 const P2 = '0190d4a2-0000-7000-8000-00000000c002';
 
@@ -51,12 +51,6 @@ describe('the comparison address', () => {
   });
 });
 
-describe('a cell’s verdict', () => {
-  it('judges the proven level against the level the job needs', () => {
-    expect([verdictOf(5, 4), verdictOf(3, 3), verdictOf(0, 2)]).toEqual(['above', 'meets', 'below']);
-  });
-});
-
 const column = (backed: number, upTo: number) => ({ score: { backed, upTo } });
 
 describe('the closing line', () => {
@@ -86,63 +80,145 @@ describe('the closing line', () => {
   });
 });
 
-describe('an excerpt handed off (AIV-P1-165)', () => {
-  it('cuts every email, phone and LinkedIn address to "…", keeping the words around it', () => {
-    expect(
-      withoutContacts(
-        'Contact sara.alqahtani@example.com or +971 50 123 4567, (04) 123 4567, linkedin.com/in/sara-q. Shipped it.',
-      ),
-    ).toBe('Contact … or …, …, … Shipped it.');
-    expect(withoutContacts('Call 050-123-4567 or 00971501234567.')).toBe('Call … or ….');
+// Board S.5's QA Automation Engineer: [name, weight, need], then Priya's, Daniel's and Hessa's proven levels. Daniel's
+// Programming is proven 3 and claimed 4: the board draws 4, and a claim must not win him its ★.
+const SKILLS: [string, number, number, number, number, number][] = [
+  ['Automated test suites', 14, 4, 4, 4, 4],
+  ['CI test runs', 12, 4, 4, 4, 5],
+  ['Test frameworks', 12, 4, 5, 3, 4],
+  ['Programming', 10, 4, 3, 3, 3],
+  ['Risk-based testing', 9, 3, 2, 4, 2],
+  ['API and SQL', 9, 3, 3, 2, 4],
+  ['CI/CD and Git', 8, 3, 3, 2, 3],
+  ['Accessibility, performance', 7, 3, 3, 3, 3],
+  ['Communication', 7, 3, 2, 2, 3],
+  ['Cross-browser, mobile', 6, 3, 3, 2, 2],
+  ['Test data', 6, 2, 1, 2, 1],
+];
+const ROWS: CompareRow[] = SKILLS.map(([name, weightPercent, needed]) => ({
+  competencyId: name,
+  name,
+  weightPercent,
+  needed,
+}));
+const skills = (at: 3 | 4 | 5, claims: Record<string, number> = {}): Skill[] =>
+  SKILLS.map((s) => ({
+    name: s[0],
+    weightPercent: s[1],
+    levelNeeded: s[2],
+    proven: s[at],
+    claimed: claims[s[0]] ?? s[at],
+  }));
+const row = (personId: string, rank: number, backedScore: number, verifiedScore: number | null, of: Skill[]) =>
+  ({
+    id: `a-${personId}`,
+    personId,
+    name: personId,
+    stage: 'new',
+    score: {
+      rank,
+      backedScore,
+      upperBound: 95,
+      verifiedScore,
+      meetsNeed: 0,
+      competencyCount: SKILLS.length,
+      confidence: 'Medium',
+      missing: [],
+      investigate: [],
+      skills: of,
+      band: null,
+      assessedAt: new Date('2026-12-05T08:00:00.000Z'),
+    },
+  }) satisfies CandidateRow;
+// 82% match, 72% of it verified; 75% and 56%; 75% and 52%: all three suggested Interview.
+const priya = row('Priya Nair', 1, 82, 59, skills(3));
+const daniel = row('Daniel Novak', 2, 75, 42, skills(4, { Programming: 4 }));
+const hessa = row('Hessa Al Mazrouei', 3, 75, 39, skills(5));
+const unscored: CandidateRow = { id: 'a-new', personId: 'Huda Rahman', name: 'Huda Rahman', stage: 'new', score: null };
+
+describe('Scenario: The top 3 compared, with computed stars and recommendation lines', () => {
+  const { strongest, safest, picks } = recommendations([priya, daniel, hessa], ROWS);
+
+  it('marks the one candidate strictly highest on a skill, and nobody on a tie', () => {
+    expect(strongest.get('Risk-based testing')).toBe('Daniel Novak');
+    expect(strongest.get('Automated test suites')).toBeNull();
+    expect(strongest.get('CI/CD and Git')).toBeNull();
   });
 
-  it('keeps figures, years and dates that are not a contact detail', () => {
-    const text = 'About 9,000 merchants, 300 pilot users, 2019-2023, 2024-06-01, latency 120 340 560 ms, 0.82 F1.';
-    expect(withoutContacts(text)).toBe(text);
-    const figures = 'Processed 12000000 records, AED 15000000 saved, ticket 20231105.';
-    expect(withoutContacts(figures)).toBe(figures);
+  // SAFETY: mutation check: strongestPerSkill read `claimed` for `proven` -> this test failed (Daniel won Programming)
+  it('never lets a claimed level win a ★', () => {
+    expect(strongest.get('Programming')).toBeNull();
+  });
+
+  // SAFETY: mutation check: strongestPerSkill's `at.length === 1` widened to `>= 1` -> this test failed (a tie won a ★)
+  it('never awards a ★ on a tie, even a tie at the top of a skill', () => {
+    expect(strongest.get('Accessibility, performance')).toBeNull();
+    expect(skillsWon(strongest, 'Priya Nair')).toBe(2);
+  });
+
+  it('counts each candidate’s skills won', () => {
+    expect(['Priya Nair', 'Daniel Novak', 'Hessa Al Mazrouei'].map((id) => skillsWon(strongest, id))).toEqual([
+      2, 2, 3,
+    ]);
+  });
+
+  it('names the safest pick: strictly highest match, suggested Interview', () => {
+    expect(safest).toMatchObject({ row: { personId: 'Priya Nair' }, ahead: 7, verified: 72, wins: 2 });
+  });
+
+  it('gives each other ★ holder a line for their heaviest ★ skill', () => {
+    expect(picks.map((p) => [p.row.personId, p.skill, p.suggestion])).toEqual([
+      ['Daniel Novak', 'Risk-based testing', 'interview'],
+      ['Hessa Al Mazrouei', 'CI test runs', 'interview'],
+    ]);
   });
 });
 
-// AIV-P1-165 §10: Maria Santos's "Evaluation design" rests on one CV line, a claim stored Supporting. The profile labels
-// it with the evidence card's lead (EvidenceCards.tsx); the comparison's cell carries that same lead.
-describe('the same evidence has the same strength label on the profile and in the comparison', () => {
-  const line = {
-    id: 'cv-line',
-    excerpt: 'Designed the evaluation set for a retrieval assistant. Reach me on maria.santos@example.com.',
-    excerptSpan: 'page 1',
-    strength: 'supporting',
-    provenance: 'claim',
-    limit: 'A claim until a document or a second source supports it.',
-    source: { id: 's-cv', kind: 'cv', label: 'CV', url: null, blobFileId: null, checkedAt: null, checkMethod: null },
-  } as unknown as EvidenceItemView;
-  const result = {
-    competencyId: 'evaluation',
-    weightPercent: 40,
-    levelNeeded: 3,
-    mandatory: true,
-    proven: { level: 0, itemIds: [] },
-    claimedLevel: 3,
-    claimItemIds: ['cv-line'],
-  } satisfies CompetencyResult;
-  const [card] = evidenceCards([result], new Map([['evaluation', 'Evaluation design']]), [line], false);
-  const cell = cellOf(result.proven.level, card);
-
-  // SAFETY: mutation check: cellOf's `lead` written as the old override (strength 'claim' when claim-only) -> this test failed.
-  it('is the card\'s lead in both places: "Supporting", never "Claim only"', () => {
-    expect(card?.lead).toEqual({ strength: 'supporting', provenance: 'claim' });
-    expect(cell.lead).toEqual(card?.lead);
+describe('Scenario: No safest pick when the top match is tied or not an Interview suggestion', () => {
+  // SAFETY: mutation check: `>` written `>=` in the safest pick's tie test -> this test failed
+  it('names nobody safest on a tie at the top, and still says who leads which skill', () => {
+    const { safest, picks } = recommendations([daniel, hessa], ROWS);
+    expect(safest).toBeNull();
+    expect(picks.map((p) => [p.row.personId, p.skill])).toEqual([
+      ['Daniel Novak', 'Risk-based testing'],
+      ['Hessa Al Mazrouei', 'CI test runs'],
+    ]);
   });
 
-  it('still says the competency rests on a claim alone, proven at 0 (AGENTS.md 1.6)', () => {
-    expect(cell).toMatchObject({ proven: 0, claimOnly: true });
+  it('names nobody safest when the top match is suggested anything but Interview', () => {
+    // 82% match but 40% verified: Verify first.
+    const thin = row('Priya Nair', 1, 82, 33, skills(3));
+    expect(recommendations([thin, daniel, hessa], ROWS).safest).toBeNull();
+    // A lone scored candidate is ahead of nobody.
+    expect(recommendations([priya, unscored], ROWS).safest).toBeNull();
   });
 
-  it('quotes the line without its contact detail', () => {
-    expect(cell.summary).toBe('Designed the evaluation set for a retrieval assistant. Reach me on ….');
+  // SAFETY: mutation check: removed `.slice(0, 2)` from recommendations -> this test failed (three lines)
+  it('gives at most two "pick if" lines, the first in rank order', () => {
+    // Omar alone leads Accessibility, performance: a third ★ holder besides the safest pick.
+    const lead = skills(3).map((s) => {
+      const level = s.name === 'Accessibility, performance' ? 4 : 0;
+      return { ...s, proven: level, claimed: level };
+    });
+    const fourth = row('Omar Al Suwaidi', 4, 60, 40, lead);
+    const { picks } = recommendations([priya, daniel, hessa, fourth], ROWS);
+    expect(picks.map((p) => p.row.personId)).toEqual(['Daniel Novak', 'Hessa Al Mazrouei']);
   });
 
-  it('is an empty cell when the assessment cites nothing for the competency', () => {
-    expect(cellOf(0, undefined)).toEqual({ proven: 0, lead: null, claimOnly: false, summary: null });
+  it('wins no skill for a candidate not yet scored', () => {
+    const { strongest, picks } = recommendations([daniel, unscored], ROWS);
+    expect(skillsWon(strongest, 'Huda Rahman')).toBe(0);
+    expect(picks.map((p) => p.row.personId)).not.toContain('Huda Rahman');
+  });
+});
+
+describe('a skill inside a sentence', () => {
+  it('lowers a word’s first letter, and keeps an initialism', () => {
+    expect(['Risk-based testing', 'API and SQL', 'CI test runs', 'Test data'].map(inSentence)).toEqual([
+      'risk-based testing',
+      'API and SQL',
+      'CI test runs',
+      'test data',
+    ]);
   });
 });

@@ -3820,6 +3820,25 @@
       "notScoredYet": "{name} is not scored yet.",
       "closing": "{points, plural, one {# point separates} other {# points separate}} the {count} {partial, select, true {scored candidates} other {candidates}}.",
       "couldChange": "If the open claims hold, they can change this order."
+    },
+    "simple": {
+      "subtitle": "One row per skill. ★ marks who is strongest on it.",
+      "send": "Send these {count} to {client}",
+      "shortlist": "Add these to a shortlist",
+      "recommendations": "What the figures say",
+      "safest": "{name} is the safest pick",
+      "safestDetail": "{ahead, plural, one {# point} other {# points}} ahead on match, and {verified}% of it is verified. Wins {wins} of {count} skills.",
+      "pickIf": "Pick {name} if {skill} matters most",
+      "pickIfSame": "Stronger than {safest} there. Same suggestion: {suggestion}.",
+      "pickIfOther": "Stronger than {safest} there. Suggestion: {suggestion}.",
+      "pickIfAlone": "The strongest of those compared there. Suggestion: {suggestion}.",
+      "tableLabel": "Candidates compared skill by skill",
+      "skill": "Skill",
+      "rowMeta": "weight {weight}% · needs {needed}",
+      "strongest": "Strongest",
+      "overall": "Overall",
+      "won": "{count, plural, one {skill won} other {skills won}}",
+      "verified": "{percent}% verified"
     }
   },
   "evidenceRequests": {

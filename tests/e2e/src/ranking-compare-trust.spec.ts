@@ -13,12 +13,12 @@ import { receiveConfirmed } from '../confirmedBatch.ts';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
-import { expectAccessible, openCard, themes } from './gallery.ts';
+import { expectAccessible, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-165 §9, §10 and §17: the ranking and the comparison as a pilot recruiter reads them, in this spec's own
-// workspace: Ayesha Perera (admin) and a Senior AI Engineer job with an approved scoring guide, no hiring owner and no decision
-// pack. Seven applicants. Sara Al Qahtani is scored on a checked repository (60), Arjun Menon on a submitted document
+// workspace, an agency: Ayesha Perera (admin) and a Senior AI Engineer job for its client Falcon Pay, with an approved
+// scoring guide, no hiring owner and no decision pack. Seven applicants. Sara Al Qahtani is scored on a checked repository (60), Arjun Menon on a submitted document
 // (36), and Maria Santos on one CV line alone, a claim stored Supporting (0, up to 32). Priya Nair and three synthetic
 // applicants are not scored yet: their CVs are being read or assessed, so the ranking refreshes itself. The model is
 // stubbed at the port: ai-fixtures.json answers the trade-offs prompt for Sara and Maria.
@@ -55,8 +55,12 @@ test.beforeAll(async () => {
     const evidence = createEvidence(workspaces, audit, undefined, applied);
     const assessment = createAssessment(workspaces, audit, jobs, undefined, applied);
     await workspaces.withWorkspace({ userId: made.creatorUserId }, made.workspaceId, async (ctx) => {
+      // AIV-P1-265: the client Compare's "Send these 3 to Falcon Pay" names.
+      await workspaces.setWorkspaceType(ctx, 'agency');
+      const falcon = await workspaces.addClient(ctx, 'Falcon Pay');
       const job = await jobs.createJob(ctx, {
         title: 'Senior AI Engineer',
+        clientId: falcon.id,
         jobType: 'ai_llm_engineering',
         description: 'Senior AI Engineer, synthetic e2e job for the ranking and the comparison.',
         synthetic: true,
@@ -158,7 +162,7 @@ const table = (page: Page) => page.getByRole('table', { name: 'Ranked candidates
 const row = (page: Page, name: string) => table(page).getByRole('row').filter({ hasText: name });
 const box = (page: Page, name: string) => table(page).getByRole('checkbox', { name: `Select ${name}` });
 const bar = (page: Page) => page.getByRole('region', { name: 'Bulk actions' });
-const grid = (page: Page) => page.getByRole('table', { name: 'Candidates compared by competency' });
+const grid = (page: Page) => page.getByRole('table', { name: 'Candidates compared skill by skill' });
 const tradeoffs = (page: Page) => page.getByRole('region', { name: 'How they differ' });
 // A click before the page hydrates is lost; check() does nothing once the box is ticked, so it is safe to repeat.
 const tick = (page: Page, name: string) => expect(() => box(page, name).check({ timeout: 1000 })).toPass();
@@ -312,47 +316,37 @@ test('Scenario: The ranking fits 1280 and keeps fast ticks', async ({ page }) =>
   expect(new URL(page.url()).searchParams.get('selected')?.split(',')).toHaveLength(3);
 });
 
-// SAFETY: mutation check: `counts` in modules/assessment/src/domain/assess.ts made a claim count in the backed score ->
-// this test failed (Maria's header lost its claim note and her cell read a verdict)
-test('Scenarios: Claim-only cells are short and honest; The same evidence has the same strength label everywhere', async ({
-  page,
-}) => {
+// AIV-P1-265 "Compare candidates in Simple mode": Maria's Evaluation design rests on one CV line, a claim at level 4 that
+// counts 0, while Sara's and Arjun's are 0: nobody holds its ★.
+// SAFETY: mutation check: strongestPerSkill (ranking/domain/simple.ts) read `claimed` for `proven` -> this test failed
+// (Maria's claim won the ★)
+test('Scenario: A claim never wins a ★', async ({ page }) => {
   await compareTop(page);
-  // AIV-P1-172 "The header names the strongest provenance": each column's strongest backed source (the shared
-  // ProvenanceTag), and how many competencies rest on a claim only, never the claim as the whole column's provenance.
   await expect(grid(page).getByRole('columnheader')).toHaveText([
-    'Competency',
-    'Sara Al Qahtani60 of 100Confirmed by a second source',
-    'Arjun Menon36 of 100Sent by the candidate',
-    'Maria Santos0 of 100up to 32 if claims hold1 competency rests on a claim only. It counts 0.',
+    'Skill',
+    '60%matchSara Al QahtaniMaybe',
+    '36%matchArjun MenonNeeds more evidence',
+    '0%matchMaria SantosNeeds more evidence',
   ]);
-  // "Header columns are top-aligned": Maria's extra line does not lift her name above the others.
-  const nameTops = await grid(page)
-    .getByRole('columnheader')
-    .getByRole('link')
-    .evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)));
-  expect(nameTops).toHaveLength(3);
-  expect(new Set(nameTops).size).toBe(1);
+  // Maria's match is her backed score, 0: the ring's name keeps the claim range in words (AGENTS.md 1.6).
+  await expect(
+    grid(page).getByRole('img', { name: '0 of 100 backed by evidence · up to 32 if claims hold' }),
+  ).toBeVisible();
   const evaluation = grid(page).getByRole('row', { name: /^Evaluation design/ });
-  // The quoted CV line first, then one status line: the strength the profile shows, and that the claim counts 0.
-  await expect(evaluation.getByRole('cell').nth(2)).toHaveText(`“${CV_LINE}”SupportingClaim. Counts 0 against 3.`);
-  await expect(grid(page).getByText('Claim, not yet shown in work')).toHaveCount(0);
-  await expect(grid(page).getByText('Claim only', { exact: true })).toHaveCount(0);
-  // Neutral ink: the same colour as the row's weight line, not a status chip.
-  const tag = grid(page).getByText('1 competency rests on a claim only. It counts 0.');
-  const neutral = grid(page).getByText('Weight 40% · job needs 3 of 5');
-  expect(await tag.evaluate((el) => getComputedStyle(el).color)).toBe(
-    await neutral.evaluate((el) => getComputedStyle(el).color),
-  );
-  expect(await tag.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
-
-  // The same line on Maria's profile carries the same label.
-  await grid(page).getByRole('link', { name: 'Maria Santos' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Maria Santos' })).toBeVisible();
-  const card = await openCard(page, 'Evaluation design');
-  await expect(card).toContainText(CV_LINE);
-  await expect(card.getByText('Supporting', { exact: true })).toBeVisible();
-  await expect(card.getByText('Claim only', { exact: true })).toHaveCount(0);
+  await expect(
+    evaluation
+      .getByRole('cell')
+      .nth(2)
+      .getByRole('img', { name: /^Evaluation design: 0 proven, up to 4/ }),
+  ).toBeVisible();
+  await expect(evaluation.getByRole('img', { name: 'Strongest' })).toHaveCount(0);
+  // Sara alone has LLM systems in production proven above Arjun: hers is the only ★.
+  await expect(grid(page).getByRole('img', { name: 'Strongest' })).toHaveCount(1);
+  await expect(
+    grid(page)
+      .getByRole('row', { name: /^Overall/ })
+      .getByRole('cell'),
+  ).toHaveText([/^1 skill won/, /^0 skills won/, /^0 skills won/]);
 });
 
 test('Scenario: Trade-offs for whoever is scored', async ({ page }) => {
@@ -402,40 +396,40 @@ for (const width of [1280, 1440]) {
       await page.keyboard.press('Escape');
       await page.getByRole('link', { name: 'Compare top 3' }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Compare candidates' })).toBeVisible();
-      await expect(grid(page).getByText('1 competency rests on a claim only. It counts 0.')).toHaveCount(1);
+      await expect(grid(page).getByRole('img', { name: 'Strongest' })).toHaveCount(1);
       await expectAccessible(page);
     });
   }
 }
 
 // Last: it makes the job's first decision pack.
-test('Scenario: The primary action creates the pack when none exists, by keyboard', async ({ page }) => {
+test('Scenario: Sending opens the shortlist flow and sends nothing until a person confirms, by keyboard', async ({
+  page,
+}) => {
   await compareTop(page);
-  // No pack yet: no "Open decision pack", and the primary action adds the compared candidates to one.
-  await expect(page.getByRole('link', { name: 'Open decision pack' })).toHaveCount(0);
-  const add = page.getByRole('button', { name: 'Add these to a decision pack' });
+  // The one primary action names the job's client; "Change selection" is secondary.
+  const send = page.getByRole('button', { name: 'Send these 3 to Falcon Pay' });
   const secondary = page.getByRole('link', { name: 'Change selection' });
-  expect(await add.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+  expect(await send.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
     await secondary.evaluate((el) => getComputedStyle(el).backgroundColor),
   );
+  // shortcut: until the send-shortlist page lands (AIV-P1-268), "Send these…" opens the add-to-pack preview.
   const preview = page.getByRole('region', { name: /^Preview: / });
   await expect(async () => {
-    await add.focus();
+    await send.focus();
     await page.keyboard.press('Enter');
     await expect(preview).toBeVisible({ timeout: 1000 });
   }).toPass();
   await expect(preview.getByRole('heading')).toHaveText('Preview: add 3 candidates to a decision pack');
   await expect(preview).toContainText('Nothing changes until you confirm.');
   await expect(preview.getByRole('listitem')).toHaveCount(3);
-  // Nothing changed by opening it.
-  await expect(page.getByRole('link', { name: 'Open decision pack' })).toHaveCount(0);
   await preview.getByLabel('Pack name').fill('Shortlist');
   await preview.getByRole('button', { name: 'Add 3 to the pack' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByText('3 candidates added to Shortlist.')).toBeVisible();
-  // A pack with members exists now: "Open decision pack" shows, and opens the job's packs.
-  const open = page.getByRole('link', { name: 'Open decision pack' });
-  await expect(open).toBeVisible();
-  await expect(open).toHaveAttribute('href', `/app/jobs/${jobId}/pack`);
+  await expect(page.getByRole('link', { name: 'Open the pack' })).toHaveAttribute(
+    'href',
+    new RegExp(`^/app/jobs/${jobId}/packs/[0-9a-f-]{36}$`),
+  );
   await expectAccessible(page);
 });

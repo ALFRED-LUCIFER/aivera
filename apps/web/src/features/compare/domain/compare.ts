@@ -1,10 +1,16 @@
 import type { ExplanationStatement } from '@credalent/assessment';
 import { z } from 'zod';
-import type { EvidenceCard } from '@/features/evidence-profile/domain/evidenceCards.ts';
-import type { RankingData } from '@/features/ranking/domain/ranking.ts';
+import type { CandidateRow, PackChoice } from '@/features/ranking/domain/ranking.ts';
+import {
+  scored,
+  strongestPerSkill,
+  suggestion,
+  verifiedPercent,
+  type Suggestion,
+} from '@/features/ranking/domain/simple.ts';
 
-// The comparison page (AIV-P1-047): the candidates a recruiter ticked on the ranking, side by side on the job's
-// competencies. Pure. The browser takes this file's types and limits; nothing here reads or changes a score.
+// The comparison page (AIV-P1-047, Simple mode AIV-P1-265): the candidates a recruiter ticked on the ranking, side by
+// side on the job's skills. Pure. The browser takes this file's types and limits; nothing here reads or changes a score.
 
 /**
  * A comparison holds 2 to 10 candidates (owner decision 26 Nov 2026: any number the recruiter ticks, not the ticket's
@@ -35,81 +41,13 @@ export const tradeoffsInput = z.object({
   candidateIds: z.array(z.uuid()).min(MIN_COMPARE).max(MAX_COMPARE),
 });
 
-// The shapes @credalent/ai's redaction replaces before a prompt (packages/ai identifiers.ts), which the browser cannot import.
-const CONTACT = new RegExp(
-  [
-    String.raw`[\p{L}\p{M}\p{N}_.%+-]+@[\w-]+(?:\.[\w-]+)+`,
-    String.raw`(?:https?:\/\/)?(?:[\w-]+\.)?linkedin\.com\/\S*`,
-    String.raw`(?<![\w+(.,])\(?(?:\+|00)?\(?\d(?:[ ()-]{0,2}\d){7,14}(?![\w]|[.,]\d)`,
-  ].join('|'),
-  'giu',
-);
-// A phone starts with +, 00, 0 or a bracket, or is split by hyphens or brackets; a bare figure ("12000000 records",
-// "AED 15000000"), a run of years or an ISO date is not one.
-const contactShaped = (match: string) =>
-  /[@/]/.test(match) ||
-  ((/^\(?(?:\+|0)/.test(match) || /[-()]/.test(match)) && !/^(?:(?:19|20)\d\d[ -]*)+$|^\d{4}-\d\d-\d\d$/.test(match));
-
-/**
- * An excerpt with every email, phone and LinkedIn address cut to "…", as a quote elides: a comparison is handed off
- * printed, and contact details stay private until the candidate accepts an introduction (AGENTS.md 1.9).
- */
-// shortcut: emails, phones and LinkedIn addresses only (no postal address or other profile site); widen from pilot excerpts.
-export const withoutContacts = (text: string) => text.replace(CONTACT, (m) => (contactShaped(m) ? '…' : m));
-
-export type Verdict = 'above' | 'meets' | 'below';
-/** "Above the needed level · 5 against 4": the proven level against the level the job needs. A claim counts zero (AGENTS.md 1.6). */
-export const verdictOf = (proven: number, needed: number): Verdict =>
-  proven > needed ? 'above' : proven === needed ? 'meets' : 'below';
-
-/** One candidate's cell for one competency. `lead` and `summary` are null when the assessment cites nothing for it. */
-export type CompareCell = {
-  proven: number;
-  lead: EvidenceCard['lead'];
-  claimOnly: boolean;
-  /** The first cited item's own words, those behind the proven level first. */
-  summary: string | null;
-};
-
-/**
- * A candidate's cell for a competency, from the evidence card the profile shows for it. The strength and provenance
- * are the card's `lead`, the same value the profile labels the same evidence with (AIV-P1-165 §10: one rule, in
- * `evidenceCards`), so a CV line stored Supporting reads "Supporting" in both places. `claimOnly` says it backs
- * nothing: the cell then states that the claim counts 0 (AGENTS.md 1.6).
- */
-export const cellOf = (proven: number, card: EvidenceCard | undefined): CompareCell => ({
-  proven,
-  lead: card?.lead ?? null,
-  claimOnly: card?.claimOnly ?? false,
-  // SAFETY: an excerpt is the evidence's own words and may hold a contact detail; model-cited quotes (trade-offs,
-  // pack) cannot, as @credalent/ai refuses a quote of redacted text.
-  summary: card?.items[0] ? withoutContacts(card.items[0].excerpt) : null,
-});
-
-// Strongest first; a claim is left out: it backs nothing, and the claim note under the score counts those cells.
-const PROVENANCE_ORDER = ['corroborated', 'submitted', 'interviewer', 'awaiting-defence', 'contradictory'] as const;
-
-/**
- * The provenance a column's header names (AIV-P1-172): the strongest one among the cells that back a level, so a
- * column whose points rest on a scorecard never reads as a claim. Null when nothing in the column backs a level.
- */
-export const strongestProvenance = (column: Pick<CompareColumn, 'cells'>) => {
-  const backed = Object.values(column.cells).filter((cell) => !cell.claimOnly);
-  return PROVENANCE_ORDER.find((p) => backed.some((cell) => cell.lead?.provenance === p)) ?? null;
-};
-
-/** How many of a column's competencies rest on a claim only: "1 competency rests on a claim only. It counts 0." */
-export const claimOnlyCount = (column: Pick<CompareColumn, 'cells'>) =>
-  Object.values(column.cells).filter((cell) => cell.claimOnly).length;
-
+/** A compared candidate as the trade-offs name them. */
 export type CompareColumn = {
   candidateId: string;
   /** Null only if the person record is gone. */
   name: string | null;
   /** Null until the candidate is scored on the approved rubric version. */
   score: { backed: number; upTo: number } | null;
-  /** By competency id; a competency the candidate's result does not hold has no cell. */
-  cells: Record<string, CompareCell>;
 };
 
 export type CompareRow = { competencyId: string; name: string; weightPercent: number; needed: number };
@@ -128,17 +66,17 @@ export type CompareData =
       status: 'ready';
       /** When the page was read: the printed hand-off's "Prepared" date. */
       preparedAt: Date;
-      /** Null until a rubric version is approved: nothing is assessed before that. */
-      rubricVersion: number | null;
+      /** The approved rubric's skills, heaviest first; none until a rubric version is approved. */
       rows: CompareRow[];
-      columns: CompareColumn[];
-      /** The job has a decision pack with members: "Open decision pack" is offered only then (AIV-P1-165 §10). */
-      hasPack: boolean;
+      /** The compared candidates as the ranking's rows, in rank order (those not yet scored last). */
+      candidates: CandidateRow[];
+      /** The job's client, for "Send these 3 to Falcon Pay"; null without one or for a member who may not see it. */
+      client: string | null;
       /**
-       * For a member who may add to a pack (admins and recruiters, decided on the server): the compared candidates as
-       * the ranking's rows and the job's undecided packs, for "Add these to a decision pack". Null for anyone else.
+       * The job's undecided packs, for a member who may add to a pack (admins and recruiters, decided on the server):
+       * "Send these…" opens the ranking's add-to-pack preview. Null for anyone else.
        */
-      pack: Required<Pick<RankingData, 'rows' | 'packs'>> | null;
+      packs: PackChoice[] | null;
     });
 
 /**
@@ -160,6 +98,64 @@ export function closingOf(
     partial: scores.length !== columns.length,
   };
 }
+
+type Scored = ReturnType<typeof scored>[number];
+
+/** Simple mode's computed lines (AIV-P1-265): never AI text, only what the compared figures say. */
+export type Recommendations = {
+  /** Each skill's ★: the person id strictly highest on its proven level, or null (a tie, or nothing proven). */
+  strongest: Map<string, string | null>;
+  /** "Priya Nair is the safest pick": "7 points ahead on match, and 72% of it is verified. Wins 4 of 11 skills." */
+  safest: { row: Scored; ahead: number; verified: number; wins: number } | null;
+  /** "Pick Daniel Novak if risk-based testing matters most": their heaviest ★ skill, at most two, in rank order. */
+  picks: { row: Scored; skill: string; suggestion: Suggestion }[];
+};
+
+/** How many of the skills' ★ a candidate holds: "4 skills won". */
+export const skillsWon = (strongest: Recommendations['strongest'], personId: string) =>
+  [...strongest.values()].filter((id) => id === personId).length;
+
+/**
+ * The ★ per skill, the safest pick and the "pick if" lines. The safest pick is the one compared candidate with the
+ * strictly highest match whose suggestion is Interview; a tie at the top, or a top match suggested anything else, names
+ * nobody. Every other candidate holding a ★ gets a line naming their heaviest ★ skill. Match is the backed score and a
+ * ★ the proven level, so a claim never wins a line (AGENTS.md 1.6).
+ */
+export function recommendations(candidates: readonly CandidateRow[], rows: readonly CompareRow[]): Recommendations {
+  const strongest = new Map(rows.map((r) => [r.name, strongestPerSkill(candidates, r.name)]));
+  const [first, second] = scored(candidates).toSorted((a, b) => b.score.backedScore - a.score.backedScore);
+  const verified = first ? verifiedPercent(first.score) : null;
+  // SAFETY: a tie at the top, or a top match not suggested for interview, names no safest pick.
+  const safest =
+    first &&
+    second &&
+    verified !== null &&
+    first.score.backedScore > second.score.backedScore &&
+    suggestion(first.score) === 'interview'
+      ? {
+          row: first,
+          ahead: first.score.backedScore - second.score.backedScore,
+          verified,
+          wins: skillsWon(strongest, first.personId),
+        }
+      : null;
+  const heaviest = rows.toSorted((a, b) => b.weightPercent - a.weightPercent);
+  const picks = scored(candidates)
+    .filter((row) => row !== safest?.row)
+    .flatMap((row) => {
+      const skill = heaviest.find((r) => strongest.get(r.name) === row.personId);
+      return skill ? [{ row, skill: skill.name, suggestion: suggestion(row.score) }] : [];
+    })
+    .slice(0, 2);
+  return { strongest, safest, picks };
+}
+
+/**
+ * A skill's name inside a sentence: "Risk-based testing" reads "risk-based testing", while an initialism such as
+ * "API and SQL" or "CI test runs" keeps its capitals.
+ */
+export const inSentence = (name: string) =>
+  /^\p{Lu}\p{Ll}/u.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name;
 
 /** The trade-offs as the browser shows them: each candidate's statements with where each cited item is on their profile. */
 export type TradeoffsView =
