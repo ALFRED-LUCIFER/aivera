@@ -347,7 +347,7 @@ export function mcpEndpoint(tools: readonly Tool[]): (request: Request) => Promi
       client: clientOf(grant.clientId),
     };
     const t = await getTranslations(defaultLocale, defaultTimeZone);
-    // The name and mark a host shows for the connector (AIV-P1-242): the public brand file, on this server's origin.
+    // So hosts show the connector's name and icon before a directory listing exists (AIV-P1-242).
     const mcp = new McpServer({
       name: 'credalent',
       title: 'Credalent',

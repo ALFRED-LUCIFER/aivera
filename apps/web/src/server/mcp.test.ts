@@ -201,7 +201,9 @@ describe('Scenario: A call without a token starts the OAuth flow', () => {
     h.env.APP_ENV = 'dev';
     expect((await POST(rpc('initialize', initialize, { authorization: 'Bearer t-ayesha' }))).status).toBe(200);
   });
+});
 
+describe('serverInfo (AIV-P1-242)', () => {
   it("names itself Credalent with the brand mark from this server's origin (AIV-P1-242)", async () => {
     const response = await POST(rpc('initialize', initialize, { authorization: 'Bearer t-ayesha' }));
     expect(((await response.json()) as { result: { serverInfo: object } }).result.serverInfo).toMatchObject({
