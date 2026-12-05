@@ -4,9 +4,10 @@ import { IntlProvider } from '@credalent/i18n/react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ResendView, YouItem } from '../domain/desk.ts';
-import { WaitingOnYou } from './WaitingOnYou.tsx';
+import { ActionCards } from './ActionCards.tsx';
 
-// AIV-P2-017 (and AIV-P1-084's rubrics to approve): My desk's "Waiting on you". Synthetic job titles and names.
+// AIV-P1-266: My desk's action cards, with the items AIV-P2-017 kept (AIV-P1-084's rubrics to approve, AIV-P1-170's
+// requests not delivered). Synthetic job titles and names.
 
 afterEach(cleanup);
 
@@ -14,17 +15,36 @@ let intl: Awaited<ReturnType<typeof intlConfig>>;
 beforeAll(async () => {
   intl = await intlConfig('en', 'Asia/Dubai');
 });
-const show = (items: YouItem[]) =>
+const show = (items: YouItem[], extra: Partial<Parameters<typeof ActionCards>[0]> = {}) =>
   render(
     <IntlProvider {...intl}>
-      <WaitingOnYou items={items} />
+      <ActionCards items={items} clients={[]} answered={[]} {...extra} />
     </IntlProvider>,
   );
 
 const since = new Date('2026-11-15T06:00:00Z');
 const ITEMS: YouItem[] = [
+  {
+    kind: 'interview',
+    key: 'i',
+    jobId: 'qa',
+    job: 'QA Automation Engineer',
+    applicationIds: ['a-priya', 'a-daniel', 'a-hessa'],
+    since,
+    age: 0,
+  },
+  { kind: 'proof', key: 'e', jobId: 'qa', job: 'QA Automation Engineer', count: 2, since, age: 2 },
+  {
+    kind: 'pack',
+    key: 'p',
+    jobId: 'qa',
+    packId: 'p1',
+    job: 'QA Automation Engineer',
+    client: 'Falcon Pay',
+    since,
+    age: 1,
+  },
   { kind: 'rubric', key: 'r', jobId: 'j5', job: 'Senior Product Designer', version: 1, returned: false, since, age: 3 },
-  { kind: 'pack', key: 'p', jobId: 'j1', packId: 'p1', job: 'Senior AI Engineer', members: 3, since, age: 1 },
   {
     kind: 'scorecard',
     key: 's',
@@ -40,35 +60,61 @@ const ITEMS: YouItem[] = [
   { kind: 'triage', key: 't', job: '', count: 212, since, age: 0 },
 ];
 
-describe('Scenario: Waiting on you is ordered oldest first', () => {
-  it('shows each item with its context, age and action, in the order given', () => {
-    show(ITEMS);
-    expect(screen.getByRole('heading', { level: 2, name: 'Waiting on you' })).toBeTruthy();
-    const rows = screen.getAllByRole('listitem');
-    expect(rows.map((r) => r.textContent)).toEqual([
-      'Approve the scoring guideSenior Product Designer. Assessment cannot start.3 daysOpen',
-      'Decide the shortlistSenior AI Engineer. Pack ready, 3 candidates.1 dayOpen pack',
-      'Round 1 scorecard: Daniel NovakSenior AI Engineer. Interview today at 14:00.TodayOpen',
-      'Triage new applications212 new applications across your jobs.TodayOpen inbox',
+describe('Scenario: The things that need her, one card each', () => {
+  it('"3 ready to interview", "2 waiting on proof", "1 shortlist to send", then the kept items, each with one action', () => {
+    show(ITEMS, {
+      clients: [{ shareId: 's1', job: 'Senior AI Engineer', client: 'Dune Logistics', href: '/app/jobs/j1/packs/p9' }],
+      answered: [{ requestId: 'q1', candidate: 'Sara Al Qahtani', job: 'Senior AI Engineer', href: '/x', refused: 1 }],
+    });
+    const cards = screen.getAllByRole('listitem');
+    expect(cards.map((r) => r.textContent)).toEqual([
+      '3ready to interviewQA Automation EngineerInvite all 3',
+      '2waiting on proofRequested 2 days agoSend a reminder',
+      '1shortlist to sendFalcon Pay is waitingSend shortlist',
+      'Approve the scoring guideSenior Product Designer. Assessment cannot start.Open',
+      'Round 1 scorecard: Daniel NovakSenior AI Engineer. Interview today at 14:00.Open',
+      '212Triage new applications212 new applications across your jobs.Open inbox',
+      'Client decisions received: Senior AI EngineerFrom Dune LogisticsOpen',
+      'Sara Al Qahtani answered your evidence requestSenior AI Engineer1 file was rejected by the malware scanOpen',
     ]);
-    expect(
-      within(rows[0] as HTMLElement)
-        .getByRole('link', { name: 'Open the Senior Product Designer scoring guide' })
-        .getAttribute('href'),
-    ).toBe('/app/jobs/j5/rubric');
-    expect(screen.getByRole('link', { name: 'Open pack: Senior AI Engineer' }).getAttribute('href')).toBe(
-      '/app/jobs/j1/packs/p1',
+    // "Invite all 3" opens the ranking's choose preview for those three: it changes nothing by itself.
+    expect(screen.getByRole('link', { name: 'Invite all 3: QA Automation Engineer' }).getAttribute('href')).toBe(
+      '/app/jobs/qa/candidates?invite=a-priya,a-daniel,a-hessa',
     );
+    expect(screen.getByRole('link', { name: 'Send a reminder: QA Automation Engineer' }).getAttribute('href')).toBe(
+      '/app/jobs/qa/evidence',
+    );
+    expect(screen.getByRole('link', { name: 'Send shortlist: QA Automation Engineer' }).getAttribute('href')).toBe(
+      '/app/jobs/qa/packs/p1',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Open the Senior Product Designer scoring guide' }).getAttribute('href'),
+    ).toBe('/app/jobs/j5/rubric');
     expect(
       screen.getByRole('link', { name: 'Open the round 1 scorecard for Senior AI Engineer' }).getAttribute('href'),
     ).toBe('/app/interviews/i1');
     expect(screen.getByRole('link', { name: 'Open inbox' }).getAttribute('href')).toBe('/app/inbox');
+    expect(screen.getByRole('link', { name: 'Open pack: Senior AI Engineer' }).getAttribute('href')).toBe(
+      '/app/jobs/j1/packs/p9',
+    );
+    expect(screen.getByRole('link', { name: 'Open Sara Al Qahtani’s evidence' }).getAttribute('href')).toBe('/x');
+  });
+
+  it("a shortlist for the team's own job names the job; a request sent today says so", () => {
+    show([
+      { ...(ITEMS[2] as YouItem & { kind: 'pack' }), client: null },
+      { ...(ITEMS[1] as YouItem & { kind: 'proof' }), age: 0 },
+    ]);
+    expect(screen.getAllByRole('listitem').map((r) => r.textContent)).toEqual([
+      '1shortlist to sendQA Automation EngineerSend shortlist',
+      '2waiting on proofRequested todaySend a reminder',
+    ]);
   });
 
   it('a returned version says so in words, not colour alone; an unnamed applicant is "an applicant"', () => {
     show([
-      { ...ITEMS[0], returned: true } as YouItem,
-      { ...(ITEMS[2] as YouItem & { kind: 'scorecard' }), candidate: null, today: false, scheduledAt: null },
+      { ...ITEMS[3], returned: true } as YouItem,
+      { ...(ITEMS[4] as YouItem & { kind: 'scorecard' }), candidate: null, today: false, scheduledAt: null },
     ]);
     expect(screen.getByText('Returned with a note')).toBeTruthy();
     expect(screen.getByText('Round 1 scorecard: an applicant')).toBeTruthy();
@@ -76,10 +122,9 @@ describe('Scenario: Waiting on you is ordered oldest first', () => {
   });
 });
 
-describe('Scenario: Empty queues', () => {
-  it('says nothing is waiting on you', () => {
+describe('Scenario: Nothing needs her today', () => {
+  it('renders no card', () => {
     show([]);
-    expect(screen.getByText('Nothing is waiting on you.')).toBeTruthy();
     expect(screen.queryByRole('listitem')).toBeNull();
   });
 });
@@ -96,7 +141,7 @@ const view = (over: Partial<ResendView> = {}): ResendView => ({
 const showWith = (items: YouItem[], resend: ResendView) =>
   render(
     <IntlProvider {...intl}>
-      <WaitingOnYou items={items} resend={resend} />
+      <ActionCards items={items} clients={[]} answered={[]} resend={resend} />
     </IntlProvider>,
   );
 
@@ -112,12 +157,12 @@ describe('An evidence request not delivered (AIV-P1-170)', () => {
     since,
     age: 1,
   };
-  it('its row says why, its age, and has one "Send again" button that only opens the preview', () => {
+  it('its card says why, and has one "Send again" button that only opens the preview', () => {
     const resend = view();
     showWith([sara, { ...sara, key: 'a', requestId: 'r2', candidate: null, failure: 'failed', age: 0 }], resend);
     expect(screen.getAllByRole('listitem').map((r) => r.textContent)).toEqual([
-      'Evidence request not delivered: Sara Al QahtaniSenior AI Engineer. The email bounced.1 daySend again',
-      'Evidence request not delivered: an applicantSenior AI Engineer. The email could not be delivered.TodaySend again',
+      'Evidence request not delivered: Sara Al QahtaniSenior AI Engineer. The email bounced.Send again',
+      'Evidence request not delivered: an applicantSenior AI Engineer. The email could not be delivered.Send again',
     ]);
     const [first] = screen.getAllByRole('button', { name: 'Send again: evidence request for Senior AI Engineer' });
     fireEvent.click(first as HTMLElement);

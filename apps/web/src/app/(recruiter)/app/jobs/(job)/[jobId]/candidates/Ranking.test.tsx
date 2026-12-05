@@ -914,6 +914,24 @@ describe('Scenario: Preview, then confirm (AIV-P1-114)', () => {
   });
 });
 
+describe('Scenario: "Invite all 3" from My desk is a preview first (AIV-P1-266)', () => {
+  it('opens the choose preview for the linked applications, in rank order; nothing is sent before Confirm', async () => {
+    fake.choose.mockResolvedValue({ ok: true, chosen: 3 });
+    // An id not on this job's ranking is dropped, never chosen.
+    replaceState(null, '', '/?invite=a3,a1,a2,a404');
+    choosable();
+    expect(within(preview()).getByRole('heading').textContent).toBe('Preview: 3 people chosen for interview');
+    expect(preview().textContent).toContain('Nothing changes until you confirm.');
+    expect(fake.choose).not.toHaveBeenCalled();
+    await userEvent.click(within(preview()).getByRole('button', { name: 'Choose 3 for interview' }));
+    expect(fake.choose).toHaveBeenCalledExactlyOnceWith({
+      jobId: JOB,
+      applicationIds: ['a1', 'a2', 'a3'],
+      reason: 'First shortlist',
+    });
+  });
+});
+
 /** AIV-P2-012: Sara on the Round 2 shortlist and Arjun not advanced, by the hiring owner's recorded decision. */
 const decidedStage = (name: string | null) =>
   name === 'Sara Al Qahtani' ? 'round2_shortlist' : name === 'Arjun Menon' ? 'not_advanced' : null;

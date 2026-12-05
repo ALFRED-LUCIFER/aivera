@@ -1,86 +1,129 @@
 'use client';
-// Deviations from the Desk artboard's "Jobs by pace", each with its reason:
-// - "Blocked: scoring guide not approved" and the stage "Writing the scoring guide", not "rubric": the plain-words
-//   copy (AIV-P1-165 §15), as the Jobs list says it.
-// - Every job's name links to its page, not only the first row's.
-// - A job with no deadline after its scoring guide reads "No deadline set" under Next deadline and Pace, and is not
-//   judged (AIV-P2-018 "A job with no deadline is not judged").
+// AIV-P1-266: "Your jobs", from board S.1 (docs/01-design/artboards/SimpleDesk.dc.html): one card per open job the
+// member may see, with its best match, client and CVs, its suggestions as a bar and one next action. Deviations:
+// - the fourth bucket is "Needs more evidence", not "Unlikely fit": thin evidence is a gap to close, never a reason to
+//   reject (AGENTS.md 1.6), as Simple mode's Results names it (AIV-P1-263);
+// - the bar's colours are the status tokens, and the bar is an image named with every bucket's count in words, beside
+//   a legend of words: colour never carries a bucket alone (DESIGN.md);
+// - the ring is the shared MatchRing (104 px, unit "best"), not a 76 px copy; with nobody assessed it reads "No one
+//   assessed yet" instead of a figure (AGENTS.md 1.7);
+// - "Send shortlist" and "Decide Round 2" open the job's pack (the send-shortlist page is AIV-P1-268), "Review top 3"
+//   and "Ask N for proof" its ranking, "Add CVs" its Add CVs page; each action is a secondary button (one primary per
+//   view) and its accessible name adds the job;
+// - the cards wrap to one column on narrow screens instead of a fixed two-column grid.
 
 import { useTranslations } from '@credalent/i18n/react';
-import { Card, DataTable, StatusBadge, type DataTableColumn, type StatusBadgeStatus } from '@credalent/ui';
+import { MatchRing, buttonClassName } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-import type { PaceRow } from '../domain/desk.ts';
+import { packHref } from '@/features/ranking/domain/pack.ts';
+import { SUGGESTIONS, type Suggestion } from '@/features/ranking/domain/simple.ts';
+import type { JobCard, NextStep } from '../domain/desk.ts';
 
-const CHIP: Record<PaceRow['pace']['pace'], StatusBadgeStatus> = {
-  on_track: 'supported',
-  at_risk: 'needsValidation',
-  blocked: 'contradiction',
-  no_deadline: 'informational',
+const BAR: Record<Suggestion, string> = {
+  interview: 'bg-ok-text',
+  verifyFirst: 'bg-info-text',
+  maybe: 'bg-text-3',
+  moreEvidence: 'bg-border-strong',
 };
 
-type Row = PaceRow & { link: ReactNode; stageText: string; deadlineText: string; chip: ReactNode };
+const hrefOf = (jobId: string, next: NextStep) =>
+  next.kind === 'sendShortlist' || next.kind === 'decideRound2'
+    ? packHref(jobId, next.packId)
+    : next.kind === 'addCvs'
+      ? `/app/jobs/${jobId}/import`
+      : `/app/jobs/${jobId}/candidates`;
 
-const cells: (Omit<DataTableColumn<Row>, 'header'> & {
-  id: 'job' | 'daysOpen' | 'stage' | 'daysInStage' | 'deadline' | 'pace';
-})[] = [
-  { id: 'job', cell: (row) => row.link },
-  { id: 'daysOpen', numeric: true, cell: (row) => row.daysOpen },
-  { id: 'stage', cell: (row) => row.stageText },
-  { id: 'daysInStage', numeric: true, cell: (row) => row.daysInStage },
-  { id: 'deadline', cell: (row) => row.deadlineText },
-  { id: 'pace', cell: (row) => row.chip },
-];
-
-/**
- * My desk's "Jobs by pace" (AIV-P2-018): each open job's days open, stage, days in stage, next deadline and pace, the
- * insights rule's verdict as a status chip with its icon and word, and every "At risk" or "Blocked" with its reason.
- */
-export function JobsByPace({ rows }: { rows: PaceRow[] }) {
-  const t = useTranslations('desk.pace');
-  const tStage = useTranslations('jobsList.stage');
-  const deadline = (row: PaceRow) =>
-    row.deadline
-      ? t('due', {
-          kind: row.deadline.kind,
-          when: row.dueIn === 0 ? 'today' : (row.dueIn ?? 0) < 0 ? 'past' : 'later',
-          // Noon UTC is the same calendar day in every Gulf time zone.
-          on: new Date(`${row.deadline.on}T12:00:00Z`),
-        })
-      : t(row.stage === 'defining_rubric' ? 'notStarted' : 'noDeadline');
-  const verdict = ({ pace }: PaceRow) =>
-    pace.pace === 'at_risk' && pace.reason === 'requests_open'
-      ? t('requests_open', { count: pace.count })
-      : t(
-          pace.pace === 'at_risk' || pace.pace === 'blocked'
-            ? pace.reason
-            : pace.pace === 'on_track'
-              ? 'on_track'
-              : 'noDeadline',
-        );
-  const shown: Row[] = rows.map((row) => ({
-    ...row,
-    link: (
-      // The href is built from an opaque id, which typed routes cannot check.
-      <Link href={`/app/jobs/${row.jobId}` as Route} className="font-semibold text-text hover:underline">
-        {row.job}
-      </Link>
-    ),
-    stageText: tStage(row.stage),
-    deadlineText: deadline(row),
-    chip: <StatusBadge status={CHIP[row.pace.pace]} label={verdict(row)} />,
-  }));
+function Legend() {
+  const t = useTranslations('ranking.suggestion');
+  const label = useTranslations('desk.simple')('legend');
   return (
-    <Card title={t('title')} level={2}>
-      <p className="mb-3 text-meta text-text-2">{t('intro')}</p>
-      <DataTable
-        caption={t('title')}
-        getRowId={(row) => row.jobId}
-        rows={shown}
-        emptyMessage={t('empty')}
-        columns={cells.map((column) => ({ ...column, header: t(column.id) }))}
-      />
-    </Card>
+    <ul aria-label={label} className="flex flex-wrap gap-x-4 gap-y-1.5 text-meta text-text-2">
+      {SUGGESTIONS.map((s) => (
+        <li key={s} className="inline-flex items-center gap-1.5">
+          <i aria-hidden="true" className={`size-2.5 rounded-xs ${BAR[s]}`} />
+          {t(s)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Card({ job }: { job: JobCard }) {
+  const t = useTranslations('desk.simple');
+  const percentSign = useTranslations('ranking.simple')('percentSign');
+  const total = SUGGESTIONS.reduce((sum, s) => sum + job.counts[s], 0);
+  const action = job.next.kind === 'askProof' ? t('askProof', { count: job.next.count }) : t(job.next.kind);
+  return (
+    <li className="flex flex-col gap-3.5 rounded-card border border-border bg-surface p-5 shadow-1">
+      <div className="flex items-center gap-4">
+        {job.best === null ? (
+          <span className="text-meta text-text-2">{t('noBest')}</span>
+        ) : (
+          <MatchRing
+            value={job.best}
+            label={t('bestLabel', { value: job.best })}
+            unit={t('best')}
+            percentSign={percentSign}
+            unavailableLabel={t('noBest')}
+          />
+        )}
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h3 className="text-card font-bold">{job.title}</h3>
+          <span className="text-meta text-text-2">
+            {job.client ? t('clientCvs', { client: job.client, count: job.cvs }) : t('cvs', { count: job.cvs })}
+          </span>
+        </div>
+      </div>
+      {total > 0 && (
+        <div
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a drawn bar, named with every count in words
+          role="img"
+          aria-label={t('bar', { total, ...job.counts })}
+          className="flex h-2.5 gap-0.5 overflow-hidden rounded-full"
+        >
+          {SUGGESTIONS.map(
+            (s) => job.counts[s] > 0 && <span key={s} className={BAR[s]} style={{ flex: `${job.counts[s]} 1 0` }} />,
+          )}
+        </div>
+      )}
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
+        <span className="text-meta text-text-2">
+          {t('toInterview', { interview: job.counts.interview, verify: job.counts.verifyFirst })}
+        </span>
+        {/* The hrefs are built from opaque ids, which typed routes cannot check. */}
+        <Link
+          href={hrefOf(job.jobId, job.next) as Route}
+          aria-label={t('nextLabel', { action, job: job.title })}
+          className={buttonClassName('secondary')}
+        >
+          {action}
+        </Link>
+      </div>
+    </li>
+  );
+}
+
+/** "Your jobs": one card per open job, in the jobs' order; "No open jobs yet." with none. */
+export function JobCards({ jobs }: { jobs: JobCard[] }) {
+  const t = useTranslations('desk.simple');
+  return (
+    <section aria-labelledby="your-jobs" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="your-jobs" className="font-display text-section">
+          {t('jobs')}
+        </h2>
+        {jobs.length > 0 && <Legend />}
+      </div>
+      {jobs.length === 0 ? (
+        <p className="text-text-2">{t('noJobs')}</p>
+      ) : (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))] gap-4">
+          {jobs.map((job) => (
+            <Card key={job.jobId} job={job} />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

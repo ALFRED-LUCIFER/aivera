@@ -3,10 +3,10 @@ import { intlConfig } from '@credalent/i18n';
 import { IntlProvider } from '@credalent/i18n/react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { PaceRow } from '../domain/desk.ts';
-import { JobsByPace } from './JobsByPace.tsx';
+import type { JobCard } from '../domain/desk.ts';
+import { JobCards } from './JobCards.tsx';
 
-// AIV-P2-018: the pace table, with the ticket's five synthetic jobs on 18 November.
+// AIV-P1-266: "Your jobs" on My desk. Synthetic jobs and clients.
 
 afterEach(cleanup);
 
@@ -14,117 +14,72 @@ let intl: Awaited<ReturnType<typeof intlConfig>>;
 beforeAll(async () => {
   intl = await intlConfig('en', 'Asia/Dubai');
 });
-const show = (rows: PaceRow[]) =>
+
+const show = (jobs: JobCard[]) =>
   render(
     <IntlProvider {...intl}>
-      <JobsByPace rows={rows} />
+      <JobCards jobs={jobs} />
     </IntlProvider>,
   );
 
-const ROWS: PaceRow[] = [
-  {
-    jobId: 'a',
-    job: 'Senior AI Engineer',
-    daysOpen: 21,
-    stage: 'round_1',
-    daysInStage: 4,
-    deadline: { on: '2026-11-18', kind: 'decision' },
-    dueIn: 0,
-    pace: { pace: 'on_track' },
-  },
-  {
-    jobId: 'b',
-    job: 'Senior Product Manager, Payments',
-    daysOpen: 26,
-    stage: 'round_1',
-    daysInStage: 6,
-    deadline: { on: '2026-11-21', kind: 'shortlist' },
-    dueIn: 3,
-    pace: { pace: 'on_track' },
-  },
-  {
-    jobId: 'c',
-    job: 'QA Automation Engineer',
-    daysOpen: 9,
-    stage: 'collecting_evidence',
-    daysInStage: 5,
-    deadline: { on: '2026-11-25', kind: 'shortlist' },
-    dueIn: 7,
-    pace: { pace: 'at_risk', reason: 'evidence_slow' },
-  },
-  {
-    jobId: 'd',
-    job: 'Staff Backend Engineer',
-    daysOpen: 14,
-    stage: 'collecting_evidence',
-    daysInStage: 8,
-    deadline: { on: '2026-11-20', kind: 'shortlist' },
-    dueIn: 2,
-    pace: { pace: 'at_risk', reason: 'requests_open', count: 6 },
-  },
-  {
-    jobId: 'e',
-    job: 'Senior Product Designer',
-    daysOpen: 5,
-    stage: 'defining_rubric',
-    daysInStage: 3,
-    deadline: null,
-    dueIn: null,
-    pace: { pace: 'blocked', reason: 'rubric_not_approved' },
-  },
-];
+const QA: JobCard = {
+  jobId: 'qa',
+  title: 'QA Automation Engineer',
+  client: 'Falcon Pay',
+  cvs: 21,
+  best: 82,
+  counts: { interview: 3, verifyFirst: 2, maybe: 6, moreEvidence: 10 },
+  next: { kind: 'sendShortlist', packId: 'p1' },
+};
 
-describe('Scenario Outline: Each job shows its pace and reason', () => {
-  it('shows days open, stage, days in stage, deadline and pace for each row', () => {
-    show(ROWS);
-    const rows = within(screen.getByRole('table', { name: 'Jobs by pace' }))
-      .getAllByRole('row')
-      .slice(1);
+const href = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
+
+describe('Scenario: Her jobs, each with its best match and one next action', () => {
+  it('"82% best", "Falcon Pay · 21 CVs", "3 to interview · 2 to verify" and "Send shortlist"', () => {
+    show([QA]);
+    const card = screen.getByRole('heading', { level: 3 }).closest('li') as HTMLElement;
+    expect(within(card).getByRole('heading', { level: 3 }).textContent).toBe('QA Automation Engineer');
+    expect(within(card).getByRole('img', { name: '82% best' })).toBeTruthy();
+    expect(card.textContent).toContain('Falcon Pay · 21 CVs');
+    expect(card.textContent).toContain('3 to interview · 2 to verify');
     expect(
-      rows.map((r) =>
-        within(r)
-          .getAllByRole('cell')
-          .map((c) => c.textContent),
-      ),
-    ).toEqual([
-      ['Senior AI Engineer', '21', 'Round 1 interviews', '4', 'Decision due today', 'On track'],
-      ['Senior Product Manager, Payments', '26', 'Round 1 interviews', '6', 'Shortlist due 21 Nov', 'On track'],
-      ['QA Automation Engineer', '9', 'Collecting evidence', '5', 'Shortlist due 25 Nov', 'At risk: evidence slow'],
-      ['Staff Backend Engineer', '14', 'Collecting evidence', '8', 'Shortlist due 20 Nov', 'At risk: 6 requests open'],
-      [
-        'Senior Product Designer',
-        '5',
-        'Writing the scoring guide',
-        '3',
-        'Not started',
-        'Blocked: scoring guide not approved',
-      ],
+      within(card).getByRole('link', { name: 'Send shortlist: QA Automation Engineer' }).getAttribute('href'),
+    ).toBe('/app/jobs/qa/packs/p1');
+  });
+
+  it('each bucket count says its bucket in words, beside a legend of words: never colour alone', () => {
+    show([QA]);
+    expect(
+      screen.getByRole('img', {
+        name: 'Suggestions across 21 candidates: Interview 3, Verify first 2, Maybe 6, Needs more evidence 10',
+      }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole('list', { name: 'Suggestions' }))
+        .getAllByRole('listitem')
+        .map((l) => l.textContent),
+    ).toEqual(['Interview', 'Verify first', 'Maybe', 'Needs more evidence']);
+  });
+
+  it('each next action names its job and opens the right page', () => {
+    show([
+      { ...QA, jobId: 'ai', title: 'Senior AI Engineer', next: { kind: 'decideRound2', packId: 'p2' } },
+      { ...QA, jobId: 'pm', title: 'Senior Product Manager', client: null, next: { kind: 'reviewTop' } },
+      { ...QA, jobId: 'sb', title: 'Staff Backend Engineer', next: { kind: 'askProof', count: 3 } },
+      { ...QA, jobId: 'pd', title: 'Senior Product Designer', best: null, cvs: 0, next: { kind: 'addCvs' } },
     ]);
+    expect(href('Decide Round 2: Senior AI Engineer')).toBe('/app/jobs/ai/packs/p2');
+    expect(href('Review top 3: Senior Product Manager')).toBe('/app/jobs/pm/candidates');
+    expect(href('Ask 3 for proof: Staff Backend Engineer')).toBe('/app/jobs/sb/candidates');
+    expect(href('Add CVs: Senior Product Designer')).toBe('/app/jobs/pd/import');
+    // No client: the CVs alone. Nobody assessed: no figure, never a made-up 0 (AGENTS.md 1.7).
+    expect(screen.getByText('21 CVs')).toBeTruthy();
+    expect(screen.getByText('No one assessed yet')).toBeTruthy();
   });
 
-  it('Scenario: Pace is never shown by colour alone: every chip has an icon and a word', () => {
-    show(ROWS);
-    for (const label of [
-      'On track',
-      'At risk: evidence slow',
-      'At risk: 6 requests open',
-      'Blocked: scoring guide not approved',
-    ])
-      for (const chip of screen.getAllByText(label)) expect(chip.querySelector('svg')).toBeTruthy();
-  });
-});
-
-describe('Scenario: A job with no deadline is not judged', () => {
-  it('reads "No deadline set" and claims no risk', () => {
-    show([{ ...ROWS[3], deadline: null, dueIn: null, pace: { pace: 'no_deadline' } } as PaceRow]);
-    expect(screen.getAllByText('No deadline set')).toHaveLength(2);
-    expect(screen.queryByText(/At risk|Blocked/)).toBeNull();
-  });
-});
-
-describe('Scenario: Empty state', () => {
-  it('says to add a job', () => {
+  it('no open job: "No open jobs yet." and no legend', () => {
     show([]);
-    expect(screen.getByText('No open jobs. Add a job to start.')).toBeTruthy();
+    expect(screen.getByText('No open jobs yet.')).toBeTruthy();
+    expect(screen.queryByRole('list')).toBeNull();
   });
 });

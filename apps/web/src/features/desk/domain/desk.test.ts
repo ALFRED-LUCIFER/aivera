@@ -1,14 +1,18 @@
+import type { JobRanking, RankingRow } from '@credalent/assessment';
 import { getTranslations } from '@credalent/i18n';
-import type { DeskJob } from '@credalent/jobs';
 import { describe, expect, it } from 'vitest';
 import {
   approvalItems,
   byAge,
-  closedThisMonth,
-  evidenceItems,
-  paceRows,
+  dayPart,
+  jobCard,
+  needsYou,
+  nextAction,
+  proofItem,
   toApproveItems,
   undeliveredItems,
+  type JobFacts,
+  type YouItem,
 } from './desk.ts';
 
 const TZ = 'Asia/Dubai';
@@ -103,117 +107,167 @@ describe('Waiting on you is ordered oldest first (AIV-P2-017)', () => {
   });
 });
 
-describe('evidenceItems (AIV-P2-017)', () => {
-  const job = { id: 'j', title: 'Senior AI Engineer' };
-  it('one waiting request is its candidate, with the reminders sent', () => {
-    expect(
-      evidenceItems(
-        job,
-        [{ candidateId: 'omar', status: 'quiet', sentAt: daysAgo(8), followUpsSent: 2 }],
-        new Map([['omar', 'Omar Al Suwaidi']]),
-      ),
-    ).toEqual([
-      {
-        kind: 'evidence',
-        key: 'evidence-j-omar',
-        candidateId: 'omar',
-        jobId: 'j',
-        job: 'Senior AI Engineer',
-        candidate: 'Omar Al Suwaidi',
-        reminders: 2,
-        since: daysAgo(8),
-      },
-    ]);
-  });
-
-  it('several are one row with how many opened it, waiting since the first was sent; drafts and answers are not waiting', () => {
+describe("proofItem: the job's evidence waiting on proof (AIV-P1-266)", () => {
+  const job = { id: 'j', title: 'QA Automation Engineer' };
+  it('counts the requests still with candidates, since the first was sent; drafts and answers are not waiting', () => {
     const requests = [
-      { candidateId: 'a', status: 'opened', sentAt: daysAgo(2), followUpsSent: 0 },
-      { candidateId: 'b', status: 'sent', sentAt: daysAgo(1), followUpsSent: 0 },
-      { candidateId: 'c', status: 'quiet', sentAt: daysAgo(2), followUpsSent: 2 },
-      { candidateId: 'd', status: 'sent', sentAt: daysAgo(2), followUpsSent: 0 },
-      { candidateId: 'e', status: 'sent', sentAt: daysAgo(2), followUpsSent: 0 },
-      { candidateId: 'f', status: 'draft', sentAt: null, followUpsSent: 0 },
-      { candidateId: 'g', status: 'answered', sentAt: daysAgo(4), followUpsSent: 0 },
+      { status: 'opened', sentAt: daysAgo(2) },
+      { status: 'sent', sentAt: daysAgo(1) },
+      { status: 'quiet', sentAt: daysAgo(3) },
+      { status: 'draft', sentAt: null },
+      { status: 'answered', sentAt: daysAgo(4) },
     ];
-    expect(evidenceItems(job, requests, new Map())).toEqual([
-      {
-        kind: 'evidenceGroup',
-        key: 'evidence-j',
-        jobId: 'j',
-        job: 'Senior AI Engineer',
-        count: 5,
-        opened: 2,
-        since: daysAgo(2),
-      },
-    ]);
-    expect(evidenceItems(job, requests.slice(5), new Map())).toEqual([]);
+    expect(proofItem(job, requests)).toEqual({
+      kind: 'proof',
+      key: 'proof-j',
+      jobId: 'j',
+      job: 'QA Automation Engineer',
+      count: 3,
+      since: daysAgo(3),
+    });
+    expect(proofItem(job, requests.slice(3))).toBeNull();
   });
 });
 
-const job = (over: Partial<DeskJob>): DeskJob =>
-  ({
-    id: 'j',
-    title: 'Staff Backend Engineer',
-    stage: 'collecting_evidence',
-    createdAt: daysAgo(14),
-    stageChangedAt: daysAgo(8),
-    closedAt: null,
-    nextDeadline: { on: '2026-11-20', kind: 'shortlist' },
-    rubric: { approved: true, latest: 'approved' },
-    ...over,
-  }) as DeskJob;
-
-describe('paceRows (AIV-P2-018)', () => {
-  it('shows days open, days in stage, the deadline and the pace with its reason; closed jobs are not listed', () => {
-    const rows = paceRows([job({}), job({ id: 'c', stage: 'closed' })], new Map([['j', 6]]), now, TZ);
-    expect(rows).toEqual([
-      {
-        jobId: 'j',
-        job: 'Staff Backend Engineer',
-        daysOpen: 14,
-        stage: 'collecting_evidence',
-        daysInStage: 8,
-        deadline: { on: '2026-11-20', kind: 'shortlist' },
-        dueIn: 2,
-        pace: { pace: 'at_risk', reason: 'requests_open', count: 6 },
-      },
-    ]);
+describe('Scenario Outline: The next action per job (AIV-P1-266)', () => {
+  const none: JobFacts = { shortlistToSend: null, round2: null, toInterview: 0, verifyFirst: 0 };
+  it.each([
+    ['a shortlist is ready and not shared', { shortlistToSend: 'pk1', round2: 'pk2', toInterview: 3 }, 'sendShortlist'],
+    ['a pack waits on a Round 2 decision', { round2: 'pk2', toInterview: 3, verifyFirst: 2 }, 'decideRound2'],
+    ['3 Interview candidates are not yet chosen', { toInterview: 3, verifyFirst: 2 }, 'reviewTop'],
+    ['no Interview candidates, 3 Verify first', { verifyFirst: 3 }, 'askProof'],
+    ['nobody is assessed yet', {}, 'addCvs'],
+  ] as const)('%s: %s', (_situation, facts, kind) => {
+    expect(nextAction({ ...none, ...facts }).kind).toBe(kind);
   });
 
-  it('a job with no deadline is not judged', () => {
-    expect(paceRows([job({ nextDeadline: null })], new Map(), now, TZ)[0]).toMatchObject({
-      deadline: null,
-      dueIn: null,
-      pace: { pace: 'no_deadline' },
+  it('reads as the card says it', async () => {
+    const t = await getTranslations('en', TZ);
+    expect(t('desk.simple.askProof', { count: 3 })).toBe('Ask 3 for proof');
+    expect(nextAction({ ...none, verifyFirst: 3 })).toEqual({ kind: 'askProof', count: 3 });
+    expect(nextAction({ ...none, shortlistToSend: 'pk1' })).toEqual({ kind: 'sendShortlist', packId: 'pk1' });
+    expect(['sendShortlist', 'decideRound2', 'reviewTop', 'addCvs'].map((k) => t(`desk.simple.${k}` as never))).toEqual(
+      ['Send shortlist', 'Decide Round 2', 'Review top 3', 'Add CVs'],
+    );
+  });
+});
+
+describe('The greeting by the hour in the workspace time zone (AIV-P1-266)', () => {
+  // Dubai is UTC+4.
+  it.each([
+    ['2026-12-05T03:59:00Z', 'morning'],
+    ['2026-12-05T07:59:00Z', 'morning'],
+    ['2026-12-05T08:00:00Z', 'afternoon'],
+    ['2026-12-05T13:59:00Z', 'afternoon'],
+    ['2026-12-05T14:00:00Z', 'evening'],
+    ['2026-12-05T19:59:00Z', 'evening'],
+    ['2026-12-05T20:00:00Z', 'morning'],
+  ])('%s is %s', (at, part) => {
+    expect(dayPart(new Date(at), TZ)).toBe(part);
+  });
+
+  it('"Good morning", the day, and how many things need her, singular, plural and zero', async () => {
+    const t = await getTranslations('en', TZ);
+    const today = new Date('2026-12-05T04:30:00Z'); // Saturday 5 December, 08:30 in Dubai
+    expect(t('desk.simple.greeting', { part: dayPart(today, TZ) })).toBe('Good morning');
+    expect(t('desk.simple.lead', { today, count: 3 })).toBe(
+      'Saturday 5 December. 3 things need you today. Everything else is moving on its own.',
+    );
+    expect(t('desk.simple.lead', { today, count: 1 })).toBe(
+      'Saturday 5 December. 1 thing needs you today. Everything else is moving on its own.',
+    );
+    expect(t('desk.simple.lead', { today, count: 0 })).toBe('Saturday 5 December. Nothing needs you today.');
+  });
+});
+
+const item = (kind: YouItem['kind']) => ({ kind, key: kind, job: 'j', since: now, age: 0 }) as YouItem;
+
+describe('"Things need you today" counts every action card, the kept items too (AIV-P1-266)', () => {
+  it('the new cards, a rubric to approve, an undelivered request, a client answer and an answered request', () => {
+    expect(
+      needsYou({
+        you: [item('interview'), item('proof'), item('pack'), item('rubric'), item('undelivered')],
+        clientsReceived: [{ shareId: 's', job: 'j', client: 'Falcon Pay', href: '/app' }],
+        answered: [{ requestId: 'r', candidate: null, job: 'j', href: '/app', refused: 0 }],
+      }),
+    ).toBe(7);
+    expect(needsYou({ you: [], clientsReceived: [], answered: [] })).toBe(0);
+  });
+});
+
+/** A ranking row whose verified score is `verified`; the rest is what the desk does not read. */
+const rankingRow = (candidateId: string, backedScore: number, verified: number | null) =>
+  ({ candidateId, backedScore, verifiedScore: verified, upperBound: backedScore }) as RankingRow;
+
+const app = (personId: string, stage: 'new' | 'interview' = 'new') => ({
+  applicationId: `a-${personId}`,
+  personId,
+  stage,
+});
+const pack = (id: string, active: number) => ({
+  id,
+  status: 'ready',
+  links: { active, expired: 0, revoked: 0 },
+});
+
+describe("A job's card: best match, buckets and the people to invite (AIV-P1-266)", () => {
+  const job = { id: 'qa', title: 'QA Automation Engineer', client: 'Falcon Pay' };
+  // Priya, Daniel and Hessa: Interview. Ali and Mona: Verify first. Rami was merged away. Noor is chosen already.
+  const ranking: JobRanking = {
+    status: 'ranked',
+    rubricVersionId: 'v1',
+    rows: [
+      rankingRow('rami', 90, 80),
+      rankingRow('priya', 82, 60),
+      rankingRow('noor', 80, 60),
+      rankingRow('daniel', 78, 50),
+      rankingRow('hessa', 74, 40),
+      rankingRow('ali', 70, 10),
+      rankingRow('mona', 64, 0),
+      rankingRow('omar', 52, 0),
+      rankingRow('maria', 30, null),
+    ],
+  };
+  const applications = [
+    app('priya'),
+    app('noor', 'interview'),
+    app('daniel'),
+    app('hessa'),
+    app('ali'),
+    app('mona'),
+    app('omar'),
+    app('maria'),
+    app('youssef'),
+  ];
+
+  it('the best backed match of current applicants, the bucket counts, and the Interview ones not yet chosen', () => {
+    const { card, toInvite } = jobCard(job, applications, ranking, [pack('pk1', 0)]);
+    expect(card).toEqual({
+      jobId: 'qa',
+      title: 'QA Automation Engineer',
+      client: 'Falcon Pay',
+      cvs: 9,
+      best: 82,
+      // Hessa is 74 with 40 verified: 54% of the match, so Interview.
+      counts: { interview: 4, verifyFirst: 2, maybe: 1, moreEvidence: 1 },
+      next: { kind: 'sendShortlist', packId: 'pk1' },
+    });
+    expect(toInvite).toEqual(['a-priya', 'a-daniel', 'a-hessa']);
+  });
+
+  it('a shared ready pack waits on the Round 2 decision; a decided one asks nothing', () => {
+    expect(jobCard(job, applications, ranking, [pack('pk2', 1)]).card.next).toEqual({
+      kind: 'decideRound2',
+      packId: 'pk2',
+    });
+    expect(jobCard(job, applications, ranking, [{ ...pack('pk3', 0), status: 'decided' }]).card.next).toEqual({
+      kind: 'reviewTop',
     });
   });
-});
 
-describe('closedThisMonth (AIV-P2-016)', () => {
-  it('counts jobs closed in this month in the workspace time zone', () => {
-    const jobs = [
-      { closedAt: new Date('2026-11-01T00:30:00+04:00') },
-      { closedAt: new Date('2026-10-31T21:00:00Z') }, // 1 November, 01:00 in Dubai
-      { closedAt: new Date('2026-10-31T19:00:00Z') }, // 31 October, 23:00 in Dubai
-      { closedAt: null },
-    ];
-    expect(closedThisMonth(jobs, '2026-11-18', TZ)).toBe(2);
-  });
-});
-
-describe('the summary line (AIV-P2-016)', () => {
-  it('dates the day in the workspace time zone and counts jobs and waiting items, singular, plural and zero', async () => {
-    const t = await getTranslations('en', TZ);
-    expect(t('desk.summary', { today: now, jobs: 5, you: 4, others: 4 })).toBe(
-      'Wednesday 18 November. 5 jobs in play, 4 things waiting on you, 4 waiting on others.',
-    );
-    expect(t('desk.summary', { today: now, jobs: 1, you: 1, others: 1 })).toBe(
-      'Wednesday 18 November. 1 job in play, 1 thing waiting on you, 1 waiting on others.',
-    );
-    expect(t('desk.summary', { today: new Date('2026-11-17T20:30:00Z'), jobs: 0, you: 0, others: 0 })).toBe(
-      'Wednesday 18 November. 0 jobs in play, nothing waiting on you, nothing waiting on others.',
-    );
+  it('nobody assessed yet, or a rubric not approved: no best match, and "Add CVs"', () => {
+    const { card, toInvite } = jobCard(job, [], { status: 'awaiting_rubric' }, []);
+    expect([card.best, card.cvs, card.next, toInvite]).toEqual([null, 0, { kind: 'addCvs' }, []]);
   });
 });
 

@@ -1,11 +1,12 @@
 import { UNNAMED_APPLICANT } from '@credalent/candidates';
 import { defaultTimeZone } from '@credalent/i18n';
-import { calendarDay, monthlyTarget } from '@credalent/insights';
-import type { DeskJob } from '@credalent/jobs';
+import type { UndeliveredRequest } from '@credalent/evidence';
+import type { Job } from '@credalent/jobs';
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { profileHref } from '@/features/evidence-profile/domain/profile.ts';
 import { packHref } from '@/features/ranking/domain/pack.ts';
 import { toInterviewRows } from '@/features/interviews';
+import { getAssessment } from '@/server/assessment';
 import { getIdentity } from '@/server/auth';
 import { getDecisions } from '@/server/decisions';
 import { getEvidence } from '@/server/evidence';
@@ -18,15 +19,16 @@ import { getWorkspaces, inActiveWorkspace } from '@/server/workspace';
 import {
   approvalItems,
   byAge,
-  closedThisMonth,
-  evidenceItems,
-  paceRows,
+  dayPart,
+  isShared,
+  jobCard,
+  proofItem,
   toApproveItems,
   undeliveredItems,
-  WAITING_STATUSES,
   type AnsweredItem,
   type ClientLinkItem,
   type Desk,
+  type JobCard,
   type Owner,
   type OthersItem,
   type Unaged,
@@ -72,8 +74,7 @@ async function answeredItems(ctx: WorkspaceContext): Promise<AnsweredItem[]> {
  * Evidence requests whose email was not delivered (AIV-P1-170), each named with its candidate and job. The evidence,
  * candidates and jobs modules each authorise their own read (admins and recruiters).
  */
-async function undelivered(ctx: WorkspaceContext): Promise<Unaged<YouItem>[]> {
-  const rows = await getEvidence().listUndeliveredRequests(ctx);
+async function undelivered(ctx: WorkspaceContext, rows: UndeliveredRequest[]): Promise<Unaged<YouItem>[]> {
   const jobs = new Map<string, string>();
   const names = new Map<string, string | null>();
   // One after another: the reads share the request's transaction.
@@ -87,55 +88,80 @@ async function undelivered(ctx: WorkspaceContext): Promise<Unaged<YouItem>[]> {
 }
 
 /**
- * What the open jobs hold, read through each contract, which authorises it and the member's job scope: ready packs
- * (admins, recruiters and hiring owners, `pack.view`), and for admins and recruiters the evidence requests still with
- * candidates and the new applications. Reads one after another: they share the request's transaction.
- * shortcut: up to three reads per open job; add workspace-wide reads to decisions, evidence and intake when a desk holds
- * more than a few dozen open jobs.
+ * "Your jobs" and the action cards the open jobs hold (AIV-P1-266), read through each contract, which authorises it and
+ * the member's job scope: every job's ranking from one assessment read, the workspace's packs from one decisions read
+ * (admins, recruiters and hiring owners, `pack.view`), and per job its applications (`candidate.view`) and, for admins
+ * and recruiters, its evidence requests still with candidates. Reads one after another: they share the request's
+ * transaction.
+ * shortcut: one applications read per open job, and for admins and recruiters one evidence-requests read; add
+ * workspace-wide reads to intake and evidence when a desk holds more than a few dozen open jobs.
  */
-async function jobItems(ctx: WorkspaceContext, jobs: DeskJob[], sends: boolean, now: Date) {
-  const you: Unaged<YouItem>[] = [];
-  const others: Unaged<OthersItem>[] = [];
-  const openRequests = new Map<string, number>();
+async function jobItems(
+  ctx: WorkspaceContext,
+  open: Job[],
+  sends: boolean,
+  now: Date,
+  notDelivered: readonly UndeliveredRequest[],
+) {
+  const clients = sends
+    ? new Map((await getWorkspaces().listClients(ctx)).map((c) => [c.id, c.name] as const))
+    : new Map<string, string>();
+  const rankings = await getAssessment().listRankings(
+    ctx,
+    open.map((j) => j.id),
+  );
+  // Mirrors pack.view: an interviewer reads no packs.
+  const packs = ctx.role === 'interviewer' ? [] : await getDecisions().listWorkspacePacks(ctx);
+  const jobs: JobCard[] = [];
+  const interview: Unaged<YouItem>[] = [];
+  const proof: Unaged<YouItem>[] = [];
+  const shortlists: Unaged<YouItem>[] = [];
   const arrivals: number[] = [];
-  for (const job of jobs) {
-    if (sends)
-      for (const a of await getIntake().listNewApplications(ctx, job.id))
-        // Floored at now: an application with no arrival recorded waits since today, never since Math.min()'s Infinity.
-        arrivals.push(Math.min(now.getTime(), ...a.arrivals.map((r) => r.receivedAt.getTime())));
-    // Packs and evidence requests come after assessment, which needs an approved rubric.
-    if (!job.rubric.approved) continue;
-    for (const p of await getDecisions().listPacks(ctx, job.id))
-      if (p.status === 'ready')
-        you.push({
+  for (const job of open) {
+    const client = (job.clientId && clients.get(job.clientId)) || null;
+    const applications = await getIntake().listApplicationsForJob(ctx, job.id);
+    const jobPacks = packs.filter((p) => p.jobId === job.id);
+    const { card, toInvite } = jobCard({ ...job, client }, applications, rankings[job.id], jobPacks);
+    jobs.push(card);
+    for (const p of jobPacks)
+      if (p.status === 'ready' && !isShared(p))
+        shortlists.push({
           kind: 'pack',
           key: `pack-${p.id}`,
           jobId: job.id,
           packId: p.id,
           job: job.title,
-          members: p.candidateIds.length,
+          client,
           since: p.preparedAt,
         });
     if (!sends) continue;
+    // Choosing for interview is for admins and recruiters (`interview.schedule`), as the ranking offers it.
+    if (toInvite.length)
+      interview.push({
+        kind: 'interview',
+        key: `interview-${job.id}`,
+        jobId: job.id,
+        job: job.title,
+        applicationIds: toInvite,
+        since: now,
+      });
+    // The Inbox's applications: not yet assessed.
+    for (const a of applications)
+      if (a.stage === 'new' || a.stage === 'first_pass_done')
+        arrivals.push(Math.min(now.getTime(), a.receivedAt.getTime()));
+    // A request whose email was not delivered is the "Send again" card's, not waiting on the candidate.
+    const bounced = new Set(notDelivered.filter((r) => r.jobId === job.id).map((r) => r.candidateId));
     const requests = await getEvidence().listOpenRequests(ctx, job.id);
-    const waiting = requests.filter((r) => WAITING_STATUSES.includes(r.status));
-    openRequests.set(job.id, waiting.length);
-    // Only a job's single waiting request names its candidate.
-    const names = new Map<string, string | null>();
-    const [only] = waiting;
-    if (only && waiting.length === 1)
-      names.set(only.candidateId, shownName((await getCandidates().getPerson(ctx, only.candidateId))?.displayName));
-    others.push(...evidenceItems({ id: job.id, title: job.title }, requests, names));
+    const waiting = proofItem(
+      job,
+      requests.filter((r) => !bounced.has(r.candidateId)),
+    );
+    if (waiting) proof.push(waiting);
   }
-  if (arrivals.length)
-    you.push({
-      kind: 'triage',
-      key: 'triage',
-      job: '',
-      count: arrivals.length,
-      since: new Date(Math.min(...arrivals)),
-    });
-  return { you, others, openRequests };
+  const triage: Unaged<YouItem>[] = arrivals.length
+    ? [{ kind: 'triage', key: 'triage', job: '', count: arrivals.length, since: new Date(Math.min(...arrivals)) }]
+    : [];
+  return { jobs, interview, proof, shortlists, triage };
 }
 
 /**
@@ -197,19 +223,18 @@ async function ownerNames(ctx: WorkspaceContext, ids: string[]): Promise<Map<str
 }
 
 /**
- * My desk (AIV-P2-016 to AIV-P2-018), read through each source module's contract, which checks the member's role and
- * job scope. Admins and recruiters get every queue, the jobs by pace and the monthly target; a hiring owner the rubrics
- * sent to them, their jobs' packs and their own scorecards; an interviewer their own scorecards. Every member sees the
- * rubric approvals waiting on others (AIV-P1-014). Null when there is no workspace.
+ * My desk in Simple mode (AIV-P1-266), read through each source module's contract, which checks the member's role and
+ * job scope. Every member gets a card per open job they may see; admins and recruiters also the candidates to invite,
+ * the evidence waiting on proof, the rubrics to approve, the applications to triage, the requests not delivered and the
+ * answered ones; a hiring owner the rubrics sent to them and their jobs' shortlists; every member their own scorecards
+ * and the rubric approvals waiting on others (AIV-P1-014). Null when there is no workspace.
  */
 export async function loadDesk(): Promise<Desk | null> {
   const now = new Date();
   const timeZone = defaultTimeZone;
-  const today = calendarDay(now, timeZone);
   const result = await inActiveWorkspace(async (ctx): Promise<Desk> => {
     const sends = ctx.role === 'admin' || ctx.role === 'recruiter';
-    const all = await getJobs().listJobsForDesk(ctx);
-    const open = all.filter((j) => j.stage !== 'closed');
+    const open = (await getJobs().listJobs(ctx)).filter((j) => j.stage !== 'closed');
     const approvals = await getJobs().listRubricApprovals(ctx);
     // A version sent to this hiring owner waits on them, not on others.
     const isMine = (r: (typeof approvals)[number]) =>
@@ -218,26 +243,32 @@ export async function loadDesk(): Promise<Desk | null> {
       ctx,
       approvals.flatMap((r) => r.hiringOwnerUserId ?? []),
     );
-    const held = ctx.role === 'interviewer' ? null : await jobItems(ctx, open, sends, now);
+    const notDelivered = sends ? await getEvidence().listUndeliveredRequests(ctx) : [];
+    const held = await jobItems(ctx, open, sends, now, notDelivered);
     const clients = await clientLinks(ctx);
-    const you = byAge(
-      [
-        ...(sends ? toApproveItems(await getJobs().listRubricsToApprove(ctx)) : []),
-        ...approvals.filter(isMine).map((r): Unaged<YouItem> => ({
-          kind: 'ownerRubric',
-          key: `owner-${r.versionId}`,
-          jobId: r.jobId,
-          job: r.title,
-          version: r.version,
-          since: r.sentAt,
-        })),
-        ...(held?.you ?? []),
-        ...(sends ? await undelivered(ctx) : []),
-        ...(await scorecards(ctx, now)),
-      ],
-      now,
-      timeZone,
-    ) as YouItem[];
+    const you = [
+      ...byAge(held.interview, now, timeZone),
+      ...byAge(held.proof, now, timeZone),
+      ...byAge(held.shortlists, now, timeZone),
+      ...byAge(
+        [
+          ...(sends ? toApproveItems(await getJobs().listRubricsToApprove(ctx)) : []),
+          ...approvals.filter(isMine).map((r): Unaged<YouItem> => ({
+            kind: 'ownerRubric',
+            key: `owner-${r.versionId}`,
+            jobId: r.jobId,
+            job: r.title,
+            version: r.version,
+            since: r.sentAt,
+          })),
+          ...held.triage,
+          ...(await undelivered(ctx, notDelivered)),
+          ...(await scorecards(ctx, now)),
+        ],
+        now,
+        timeZone,
+      ),
+    ] as YouItem[];
     const others = [
       ...approvalItems(
         approvals.filter((r) => !isMine(r)),
@@ -245,32 +276,17 @@ export async function loadDesk(): Promise<Desk | null> {
         now,
         timeZone,
       ),
-      ...(byAge([...(held?.others ?? []), ...clients.waiting], now, timeZone) as OthersItem[]),
+      ...(byAge(clients.waiting, now, timeZone) as OthersItem[]),
     ];
     return {
-      summary: {
-        today: now,
-        jobs: open.length,
-        you: you.length,
-        others: others.filter((o) => !(o.kind === 'approval' && o.done)).length,
-      },
-      target: sends
-        ? monthlyTarget(
-            (await getWorkspaces().getSettings(ctx)).monthlyCloseTarget,
-            {
-              closedThisMonth: closedThisMonth(all, today, timeZone),
-              likely: open.filter((j) => j.stage === 'decision').length,
-            },
-            today,
-          )
-        : null,
+      today: now,
+      part: dayPart(now, timeZone),
       you,
       others,
-      pace: sends ? paceRows(open, held?.openRequests ?? new Map(), now, timeZone) : null,
-      answered: sends ? await answeredItems(ctx) : null,
+      answered: sends ? await answeredItems(ctx) : [],
       clientsReceived: clients.received,
+      jobs: held.jobs,
       canAddJob: sends,
-      canSetTarget: ctx.role === 'admin',
     };
   });
   return result?.value ?? null;
