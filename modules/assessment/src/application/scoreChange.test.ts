@@ -1,6 +1,6 @@
 import type { WorkspaceContext } from '@credalent/workspaces';
 import { describe, expect, it } from 'vitest';
-import { assess, type RubricInput } from '../domain/assess.ts';
+import { assess, withoutVerified, type RubricInput } from '../domain/assess.ts';
 import type { AssessmentStore, StoredAssessment } from './assessment.ts';
 import { scoreChangeUseCases, type ScoreChangePorts } from './scoreChange.ts';
 
@@ -53,5 +53,37 @@ describe('Scenario: Preview shows the strength and backed score before and after
     const [one, other] = await Promise.all([preview([python, retrieval]), preview([retrieval, python])]);
     expect(other.previewId).toBe(one.previewId);
     expect(other.backedScore).toEqual(one.backedScore);
+  });
+});
+
+// AIV-P1-263: a snapshot stored before verified levels were kept still previews until the backfill re-assesses it.
+describe('A snapshot stored before verified levels', () => {
+  it('previews as before, and refuses only when its levels differ', async () => {
+    const legacy = { ...SNAPSHOT, ...withoutVerified(SNAPSHOT) };
+    const ports = (snapshot: StoredAssessment) =>
+      scoreChangeUseCases({
+        storeFor: () =>
+          ({
+            byId: async () => snapshot,
+            latest: async () => snapshot,
+            interviewChanges: async () => [],
+          }) as unknown as AssessmentStore,
+        authorize: async () => undefined,
+        candidateJob: async () => null,
+        evidenceForJob: async () => [],
+        interviewOf: async () => ({
+          candidateId: snapshot.candidateId,
+          jobId: snapshot.jobId,
+          competencyIds: [PYTHON],
+          status: 'completed',
+        }),
+      } as unknown as ScoreChangePorts);
+    const changes = [{ competencyId: PYTHON, rating: 'clearly_shown' } as const];
+    const input = { assessmentId: SNAPSHOT.id, interviewId: INTERVIEW, changes };
+    // Mutation check: the legacy branch removed -> this expectation failed (not_yet_scored).
+    await expect(ports(legacy).previewScoreChange(ctx, input)).resolves.toMatchObject({ assessmentId: SNAPSHOT.id });
+    // A legacy snapshot whose levels differ is still refused: only the missing verified levels are ignored.
+    const moved = { ...legacy, backedScore: 10 };
+    await expect(ports(moved).previewScoreChange(ctx, input)).rejects.toThrow();
   });
 });

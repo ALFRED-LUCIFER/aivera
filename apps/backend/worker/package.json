@@ -5,6 +5,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=../../../.env.local src/main.ts",
     "reread": "node --env-file-if-exists=../../../.env.local src/reread.ts",
+    "backfill-verified": "node --env-file-if-exists=../../../.env.local src/backfill-verified.ts",
     "lint": "oxlint --deny-warnings .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

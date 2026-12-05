@@ -160,6 +160,59 @@ type ApplicationsPort = {
   submittedToClient: FirstPassPorts['submittedToClient'];
 };
 
+type WorkerConfig = {
+  audit: Pick<AuditContract, 'record'>;
+  approvedRubric: WorkerPorts['approvedRubric'];
+  evidenceForJob: WorkerPorts['evidenceForJob'];
+  applications: ApplicationsPort;
+  ai?: FirstPassPorts['ai'];
+  identifiersOf: FirstPassPorts['identifiersOf'];
+  now?: () => Date;
+};
+
+const workerPorts = (config: WorkerConfig): WorkerPorts => ({
+  storeFor: assessmentStore,
+  auditScoreChange: auditWith(config.audit),
+  approvedRubric: config.approvedRubric,
+  evidenceForJob: config.evidenceForJob,
+  firstPassFor: firstPassStore,
+  ai: config.ai,
+  identifiersOf: config.identifiersOf,
+  submittedToClient: config.applications.submittedToClient,
+  newId: () => uuidv7(),
+  now: config.now ?? (() => new Date()),
+});
+
+/**
+ * The one-off backfill of verified levels (AIV-P1-263): re-assesses, as the system, every candidate whose latest result
+ * predates them, one job per workspace-scoped transaction, through the same path as the queue's jobs. Each new result is
+ * audited as a score change; a rerun finds nothing left and writes nothing.
+ */
+export function createVerifiedBackfillJob(
+  config: WorkerConfig & { db: Db; workspaceIds(): Promise<string[]> },
+): () => Promise<{ workspaces: number; jobs: number }> {
+  const ports = workerPorts(config);
+  return async () => {
+    const ids = await config.workspaceIds();
+    let jobs = 0;
+    for (const workspaceId of ids) {
+      const legacy = await withWorkspace(config.db, workspaceId, (tx) => assessmentStore(tx).legacy(workspaceId));
+      for (const { jobId, candidateIds } of legacy) {
+        await withWorkspace(config.db, workspaceId, (tx) =>
+          assessForJob(ports, tx, workspaceId, jobId, candidateIds, {
+            cause: 'rubric',
+            causeId: jobId,
+            // shortcut: an English literal, as the classifier note above; key it in en.json when audit notes are translated.
+            note: 'Re-assessed to add the verified share; the evidence and rubric are unchanged.',
+          }),
+        );
+        jobs += 1;
+      }
+    }
+    return { workspaces: ids.length, jobs };
+  };
+}
+
 /**
  * The `assessment` queue's worker jobs (AIV-P1-031): each scores the candidates an event touches against the job's
  * approved rubric version and stores a result only when it changed, as the system in the envelope's workspace.
@@ -169,27 +222,8 @@ type ApplicationsPort = {
  * without a model) with the person's identifiers redacted. The jobs, evidence, intake and candidates reads come from the
  * worker's composition root.
  */
-export function createAssessmentHandlers(config: {
-  audit: Pick<AuditContract, 'record'>;
-  approvedRubric: WorkerPorts['approvedRubric'];
-  evidenceForJob: WorkerPorts['evidenceForJob'];
-  applications: ApplicationsPort;
-  ai?: FirstPassPorts['ai'];
-  identifiersOf: FirstPassPorts['identifiersOf'];
-  now?: () => Date;
-}): Handler<unknown>[] {
-  const ports: WorkerPorts = {
-    storeFor: assessmentStore,
-    auditScoreChange: auditWith(config.audit),
-    approvedRubric: config.approvedRubric,
-    evidenceForJob: config.evidenceForJob,
-    firstPassFor: firstPassStore,
-    ai: config.ai,
-    identifiersOf: config.identifiersOf,
-    submittedToClient: config.applications.submittedToClient,
-    newId: () => uuidv7(),
-    now: config.now ?? (() => new Date()),
-  };
+export function createAssessmentHandlers(config: WorkerConfig): Handler<unknown>[] {
+  const ports = workerPorts(config);
   return [
     {
       event: EvidenceMappedV1,

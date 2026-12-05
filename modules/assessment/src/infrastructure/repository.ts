@@ -29,6 +29,21 @@ export function assessmentStore(tx: Tx): AssessmentStore {
     async insert(row) {
       await tx.insert(result).values(row);
     },
+    async legacy(workspaceId) {
+      // Each candidate and job's latest result, and whether it predates verified levels (AIV-P1-263).
+      const latest = await tx
+        .selectDistinctOn([result.candidateId, result.jobId], {
+          candidateId: result.candidateId,
+          jobId: result.jobId,
+          legacy: sql<boolean>`jsonb_array_length(${result.competencies}) > 0 and ${result.competencies} -> 0 -> 'verifiedLevel' is null`,
+        })
+        .from(result)
+        .where(eq(result.workspaceId, workspaceId))
+        .orderBy(result.candidateId, result.jobId, desc(result.assessedAt), desc(result.id));
+      const jobs = new Map<string, string[]>();
+      for (const r of latest) if (r.legacy) jobs.set(r.jobId, [...(jobs.get(r.jobId) ?? []), r.candidateId]);
+      return [...jobs].map(([jobId, candidateIds]) => ({ jobId, candidateIds }));
+    },
     async byId(workspaceId, id) {
       const [row] = await tx
         .select()

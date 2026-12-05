@@ -5,7 +5,11 @@ import { join } from 'node:path';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { createAiClient, fakeProvider, memoryTokenBudget } from '@credalent/ai';
 import type { AssessmentContract } from '@credalent/assessment';
-import { createAssessment, createAssessmentHandlers } from '@credalent/assessment/composition';
+import {
+  createAssessment,
+  createAssessmentHandlers,
+  createVerifiedBackfillJob,
+} from '@credalent/assessment/composition';
 import type { AuditContract } from '@credalent/audit';
 import { createAudit } from '@credalent/audit/composition';
 import { createDb, newEnvelope, uuidv7, withWorkspace, type Db, type Envelope } from '@credalent/db';
@@ -717,5 +721,57 @@ describe('AIV-P1-182: a repository re-read for a newer skill classifier', () => 
     });
     // The reason is the note only, never a field of the stored after-state.
     expect(entry?.after).not.toHaveProperty('note');
+  });
+});
+
+describe('AIV-P1-263: the verified-share backfill', () => {
+  it('re-assesses results stored before verified levels once, audited, and a rerun writes nothing', async () => {
+    // Results stored before the field: verified levels stripped, as the migrator.
+    await admin.execute(
+      sql`update assessment.result set competencies =
+        (select coalesce(jsonb_agg(c - 'verifiedLevel'), '[]'::jsonb) from jsonb_array_elements(competencies) c)`,
+    );
+    const before = await ranking(RANA, w1, sae);
+    if (before.status !== 'ranked') throw new Error('not ranked');
+    expect(before.rows.every((r) => r.verifiedScore === null)).toBe(true);
+    const storedBefore = (await results(sae)).length;
+
+    const backfill = createVerifiedBackfillJob({
+      db: app,
+      workspaceIds: async () => [w1, w2],
+      audit,
+      ...createApprovedRubricReads(),
+      evidenceForJob: readEvidenceForJobAsSystem,
+      applications: {
+        jobsForCandidate: async () => [],
+        candidatesForJob: async () => [],
+        submittedToClient: async () => false,
+      },
+      identifiersOf: async () => null,
+      // After every stored result (an earlier scenario ticks past NOW), as a real backfill runs after them.
+      now: () => new Date(NOW.getTime() + 60_000),
+    });
+    expect((await backfill()).jobs).toBeGreaterThan(0);
+
+    const after = await ranking(RANA, w1, sae);
+    if (after.status !== 'ranked') throw new Error('not ranked');
+    // Every item here is corroborated strong work, so all of the backed score is verified.
+    expect(after.rows.map((r) => r.verifiedScore)).toEqual(after.rows.map((r) => r.backedScore));
+    // The backed scores and order are unchanged: only the verified share was added.
+    expect(after.rows.map((r) => [r.candidateId, r.backedScore])).toEqual(
+      before.rows.map((r) => [r.candidateId, r.backedScore]),
+    );
+    const added = (await results(sae)).length - storedBefore;
+    expect(added).toBeGreaterThan(0);
+    const entries = await audit.listFor(w1, { type: 'candidate', id: after.rows[0]?.candidateId as string });
+    expect(entries.find((e) => e.note?.startsWith('Re-assessed to add the verified share'))).toMatchObject({
+      action: 'score.changed',
+      actor: { type: 'system' },
+      after: { cause: 'rubric' },
+    });
+
+    // SAFETY: mutation check: `legacy` returned every latest result, not only those without verified levels -> this failed (jobs > 0, more rows).
+    expect(await backfill()).toEqual({ workspaces: 2, jobs: 0 });
+    expect((await results(sae)).length - storedBefore).toBe(added);
   });
 });

@@ -107,6 +107,8 @@ const row = (n: number, backedScore: number, upperBound: number, cited: RankingR
   rank: n,
   backedScore,
   upperBound,
+  verifiedScore: null,
+  skills: [],
   meetsNeed: 1,
   competencyCount: 2,
   confidence: 'Medium',

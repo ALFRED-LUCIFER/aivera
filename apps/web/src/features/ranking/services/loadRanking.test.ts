@@ -48,6 +48,8 @@ const ranked = {
   rank: 1,
   backedScore: 68,
   upperBound: 84,
+  verifiedScore: null,
+  skills: [],
   meetsNeed: 4,
   competencyCount: 6,
   confidence: 'High',

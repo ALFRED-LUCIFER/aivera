@@ -1,4 +1,4 @@
-import type { RankingRow } from '@credalent/assessment';
+import type { RankingRow, RankingSkill } from '@credalent/assessment';
 import type { Interview, InterviewStatus } from '@credalent/interviews';
 import type { ApplicationListItem, Stage } from '@credalent/intake';
 import { IN_PROGRESS, type CvView, type RetryTarget } from '@/features/evidence-profile/domain/cvStatus.ts';
@@ -10,9 +10,11 @@ import type { BulkActionId } from './selection.ts';
  * An assessed candidate's figures, with the missing critical competencies and the competencies a Round 1 interview
  * should investigate (AIV-P1-114) by name.
  */
-export type CandidateScore = Omit<RankingRow, 'candidateId' | 'missingCritical' | 'gaps' | 'cited'> & {
+export type CandidateScore = Omit<RankingRow, 'candidateId' | 'missingCritical' | 'gaps' | 'cited' | 'skills'> & {
   missing: string[];
   investigate: string[];
+  /** Each competency the rubric names, in the result's order (Simple mode's skill bars, AIV-P1-263). */
+  skills: Skill[];
   /**
    * The row's one-line reason (AIV-P1-165 §9): the competency that adds most to the backed score and the cited item
    * behind it, or with nothing proven the largest claim, marked `claim` (it counts zero, AGENTS.md 1.6). Absent when
@@ -25,6 +27,9 @@ export type CandidateScore = Omit<RankingRow, 'candidateId' | 'missingCritical' 
    */
   glance?: Glance;
 };
+
+/** One competency's levels by name: proven (solid), claimed (striped, counts zero) and the job's need (tick). */
+export type Skill = Omit<RankingSkill, 'competencyId'> & { name: string };
 
 /**
  * A table row as the page hands it to the browser: plain data, keyed by the application id. The opaque person id is
@@ -182,7 +187,7 @@ export function toCandidateRows(
     };
     const r = scores.get(a.personId);
     if (!r) return { ...base, score: null };
-    const { candidateId: _, missingCritical, gaps, cited, ...figures } = r;
+    const { candidateId: _, missingCritical, gaps, cited, skills, ...figures } = r;
     const competency = cited && competencyName(cited.competencyId);
     // SAFETY: `claim` passes through as the snapshot has it, so a claim's line is always labelled a claim.
     const reason = cited && competency && { competency, itemId: cited.itemId, level: cited.level, claim: cited.claim };
@@ -192,6 +197,10 @@ export function toCandidateRows(
         ...figures,
         missing: names(missingCritical),
         investigate: names(gaps),
+        skills: skills.flatMap(({ competencyId, ...levels }) => {
+          const name = competencyName(competencyId);
+          return name ? [{ ...levels, name }] : [];
+        }),
         ...(reason && { reason }),
         glance: glanceStatus(r, ranking),
       },

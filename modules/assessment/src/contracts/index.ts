@@ -37,6 +37,7 @@ export type {
   JobEvidence,
   JobRanking,
   RankingRow,
+  RankingSkill,
   StoredAssessment,
 } from '../application/assessment.ts';
 export type { RankingExplanation } from '../application/explain.ts';

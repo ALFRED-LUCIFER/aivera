@@ -1,6 +1,14 @@
 import { PROVENANCES, STRENGTHS, type Provenance, type Strength } from '@credalent/evidence';
 import { describe, expect, it } from 'vitest';
-import { assess, confidenceFor, counts, type EvidenceLink, type RubricInput } from './assess.ts';
+import {
+  assess,
+  confidenceFor,
+  counts,
+  verifiedScore,
+  withoutVerified,
+  type EvidenceLink,
+  type RubricInput,
+} from './assess.ts';
 
 // The Senior AI Engineer rubric version 2 (tools/seed/src/cast.ts SAE_V2): weights 25/20/15/15/10/15.
 const LLM = 'c-llm';
@@ -235,5 +243,33 @@ describe('Scenario: Same input, same output', () => {
   it('assessing twice, or with the links in another order, gives identical results', () => {
     expect(assess(SAE_V2, SARA)).toEqual(assess(SAE_V2, SARA));
     expect(assess(SAE_V2, SARA.toReversed())).toEqual(assess(SAE_V2, SARA));
+  });
+});
+
+describe('verifiedScore (AIV-P1-263)', () => {
+  it('counts only corroborated links that count: submitted work is backed but never verified', () => {
+    const sara = assess(SAE_V2, SARA);
+    // Backed 25 + 20 + 9 (submitted Python) + 9; verified leaves the submitted Python out.
+    expect(sara.backedScore).toBe(63);
+    // SAFETY: mutation check: verifiedLevel counted `submitted` links -> this test failed (63 for 54).
+    expect(verifiedScore(sara)).toBe(54);
+    expect(of(sara, PYTHON)?.verifiedLevel).toBe(0);
+    expect(verifiedScore(assess(SAE_V2, ARJUN))).toBe(15);
+  });
+
+  it('never counts a claim, a contradicted or an awaiting-defence link, even corroborated', () => {
+    const links = [
+      link('c1', LLM, 5, 'claim', 'corroborated'),
+      link('c2', RETRIEVAL, 5, 'strong', 'contradictory'),
+      link('c3', COST, 4, 'strong', 'awaiting-defence'),
+      link('c4', PRODUCT, 4, 'supporting', 'claim'),
+    ];
+    // SAFETY: mutation check: verifiedLevel read every corroborated link, not only those that count -> this test failed.
+    expect(verifiedScore(assess(SAE_V2, links))).toBe(0);
+  });
+
+  it('is not yet available for a result stored before verified levels were kept', () => {
+    expect(verifiedScore(withoutVerified(assess(SAE_V2, SARA)))).toBeNull();
+    expect(verifiedScore({ competencies: [] })).toBe(0);
   });
 });

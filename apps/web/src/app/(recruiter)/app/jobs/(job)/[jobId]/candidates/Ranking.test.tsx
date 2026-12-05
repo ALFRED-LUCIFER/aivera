@@ -81,6 +81,8 @@ const scoredRow = (n: number, name: string, backed: number, upTo: number, missin
     rank: n,
     backedScore: backed,
     upperBound: upTo,
+    verifiedScore: null,
+    skills: [],
     meetsNeed: 4,
     competencyCount: 6,
     confidence: n === 1 ? 'High' : 'Low',

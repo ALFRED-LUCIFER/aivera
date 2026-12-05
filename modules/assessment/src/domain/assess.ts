@@ -47,6 +47,11 @@ export type CompetencyResult = {
   claimedLevel: Level;
   /** Items that count only toward the claimed level: claims and unconfirmed signals. Contradicted items count nowhere. */
   claimItemIds: string[];
+  /**
+   * The proven level that independently corroborated items alone reach (AIV-P1-263): `submitted` work proves a level
+   * but is never verified (AGENTS.md 1.6). Absent on results stored before it, which then have no verified score.
+   */
+  verifiedLevel?: Level;
 };
 
 export type Confidence = 'High' | 'Medium' | 'Low';
@@ -100,6 +105,11 @@ export function assess(rubric: RubricInput, links: readonly EvidenceLink[]): Ass
     const own = links.filter((l) => l.competencyId === c.id);
     const proven = own.filter(counts);
     const provenLevel = Math.max(0, ...proven.map((l) => toLevel(l.level))) as Level;
+    // SAFETY: only a counted, corroborated link is verified; a submitted or claimed one never is.
+    const verifiedLevel = Math.max(
+      0,
+      ...proven.filter((l) => l.provenance === 'corroborated').map((l) => toLevel(l.level)),
+    ) as Level;
     // Highest level first, so the first item is the one that sets the proven level (the ranking's reason line cites it).
     const cited = proven
       .filter((l) => l.level > 0)
@@ -122,6 +132,7 @@ export function assess(rubric: RubricInput, links: readonly EvidenceLink[]): Ass
       claimItemIds: claims
         .toSorted((a, b) => toLevel(b.level) - toLevel(a.level) || byText(a.itemId, b.itemId))
         .map((l) => l.itemId),
+      verifiedLevel,
     };
   });
 
@@ -151,3 +162,22 @@ export function assess(rubric: RubricInput, links: readonly EvidenceLink[]): Ass
     competencies,
   };
 }
+
+/**
+ * 0–100: the backed-score formula over verified levels (AIV-P1-263), so it never exceeds the backed score. Null for a
+ * result stored before verified levels were kept: "not yet available", never a made-up figure (AGENTS.md 1.7).
+ */
+export function verifiedScore(a: Pick<Assessment, 'competencies'>): number | null {
+  const levels = a.competencies.map((c) => c.verifiedLevel);
+  if (levels.some((l) => l === undefined)) return null;
+  return score(a.competencies.map((c) => ({ weightPercent: c.weightPercent, level: c.verifiedLevel ?? 0 })));
+}
+
+/** The result without verified levels, to compare a fresh assessment with a result stored before they were kept. */
+export const withoutVerified = (a: Assessment): Assessment => ({
+  ...a,
+  competencies: a.competencies.map((c) => {
+    const { verifiedLevel: _, ...rest } = c;
+    return rest;
+  }),
+});

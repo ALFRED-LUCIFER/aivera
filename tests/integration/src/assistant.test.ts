@@ -95,6 +95,8 @@ const assistantWith = (people?: AssistantDeps['candidates']['listPeople']): Assi
           rank: i + 1,
           backedScore: 72,
           upperBound: 85,
+          verifiedScore: null,
+          skills: [],
           meetsNeed: 1,
           competencyCount: 2,
           confidence: 'High' as const,
