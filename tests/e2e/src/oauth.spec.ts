@@ -88,6 +88,7 @@ test('Scenario: Signing in goes through Entra External ID first, then the person
     for (let presses = 0; presses < 20 && !(await allow.evaluate((el) => el === document.activeElement)); presses++)
       await page.keyboard.press('Tab');
     await expect(allow).toBeFocused();
+    expect(await css(allow, 'outline-style')).toBe('solid');
     await page.keyboard.press('Enter');
   });
   expect(callback.searchParams.get('state')).toBe('state-e2e');
@@ -165,7 +166,7 @@ test('Scenario: "Use another account" signs in as another account and returns to
   await page.goto(authorizeUrl(baseURL ?? ''));
   await signIn(page, { email: nadia });
   await expect(page.getByRole('heading', { level: 1, name: CONSENT_HEADING })).toBeVisible();
-  await expect(page.getByText(`Signed in as ${nadia}.`)).toBeVisible();
+  await expect(page.getByText(`Signed in as ${nadia}`)).toBeVisible();
   await expectAccessibleInBothThemes(page);
 
   // Keyboard path: Tab reaches "Use another account" with a focus ring, and Enter ends the session.
@@ -178,7 +179,7 @@ test('Scenario: "Use another account" signs in as another account and returns to
   await expect(page).toHaveURL(/\/sign-in\?next=%2Foauth%2Fconsent%3F.*state%3Dstate-e2e/);
 
   await signIn(page, { email: 'ap@example.com', name: 'Ayesha Perera' });
-  await expect(page.getByText('Signed in as ap@example.com.')).toBeVisible();
+  await expect(page.getByText('Signed in as ap@example.com')).toBeVisible();
   const callback = await callbackAfter(page, () => page.getByRole('button', { name: 'Allow' }).click());
   expect(callback.searchParams.get('state')).toBe('state-e2e');
   expect(callback.searchParams.get('iss')).toBe(baseURL);
@@ -214,7 +215,7 @@ test('Scenario Outline: "Create a workspace" keeps a consent in progress through
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { level: 1, name: CONSENT_HEADING })).toBeVisible();
-  await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
 });
 
 test('Scenario: A person already signed in who opens sign-up from a consent next goes back to the consent page', async ({
@@ -224,7 +225,7 @@ test('Scenario: A person already signed in who opens sign-up from a consent next
   const consent = authorizeUrl(baseURL ?? '').replace('/oauth/authorize', '/oauth/consent');
   await page.goto(`/signup?next=${encodeURIComponent(consent)}`);
   await expect(page.getByRole('heading', { level: 1, name: CONSENT_HEADING })).toBeVisible();
-  await expect(page.getByText('Signed in as ap@example.com.')).toBeVisible();
+  await expect(page.getByText('Signed in as ap@example.com')).toBeVisible();
 });
 
 test('Scenario Outline: A request that breaks the rules is refused', async ({ request, baseURL }) => {

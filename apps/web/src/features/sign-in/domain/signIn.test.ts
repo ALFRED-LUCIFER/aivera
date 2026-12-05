@@ -121,7 +121,7 @@ describe('signUpRedirect (AIV-P1-059)', () => {
     [true, true, DESK],
     [true, false, null],
   ] as const)('configured %s, signed in %s: %s', (configured, signedIn, target) => {
-    expect(signUpRedirect(configured, signedIn)).toBe(target);
+    expect(signUpRedirect(configured, signedIn, DESK)).toBe(target);
   });
 
   it('sends a signed-in user to the next they came with, such as a consent in progress', () => {

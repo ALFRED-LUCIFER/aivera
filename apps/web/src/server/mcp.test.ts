@@ -310,11 +310,13 @@ describe("Scenario: whoami answers in the member's active workspace", () => {
   it('every tool has a plain title, never its id, and the server tells the host not to invent data', async () => {
     const listed = await POST(rpc('tools/list', {}, { authorization: 'Bearer t-ayesha' }));
     const { tools } = ((await listed.json()) as { result: { tools: { name: string; title?: string }[] } }).result;
-    expect(tools.find((tool) => tool.name === 'list_jobs')?.title).toBe('List jobs');
+    expect(tools.find((tool) => tool.name === 'list_workspaces')?.title).toBe('List your workspaces');
+    expect(tools.find((tool) => tool.name === 'get_ranking')?.title).toBe("Show a job's ranking");
     for (const tool of tools) expect(tool.title, tool.name).toMatch(/^[A-Z][^_]+$/);
     const init = await POST(rpc('initialize', initialize, { authorization: 'Bearer t-ayesha' }));
     const { instructions } = ((await init.json()) as { result: { instructions?: string } }).result;
-    expect(instructions).toContain('never invent example candidates, scores, jobs or workspaces');
+    expect(instructions).toContain('never by its id');
+    expect(instructions).toContain('never invent example candidates, scores, jobs or any other data');
   });
 });
 

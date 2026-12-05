@@ -2,7 +2,10 @@ import { Button } from '@credalent/ui';
 
 // The consent step of Credalent's authorization server (AIV-P1-224). No artboard: it sits in the SignIn artboard's
 // shell (AuthPage) with that page's type, 48 px buttons and one primary action. Deviation: no artboard exists for the
-// consent page itself, so its body follows the ticket's text and ADR-021's limits.
+// consent page itself, so its body follows the ticket's text and ADR-021's limits. Deviation (AIV-P1-262): "Use
+// another account" sits in the "Signed in as" line as an underlined text button, the sign-in page's "Forgot password?"
+// pattern, not as a second large button beside Allow: it belongs to the account it changes, and Allow stays the one
+// primary action.
 
 type ConsentFormProps = {
   /** The checked authorize request, posted back so the action checks it again. */

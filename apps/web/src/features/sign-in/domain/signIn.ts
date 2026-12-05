@@ -90,10 +90,10 @@ export function signInError(value: string | string[] | undefined): SignInError |
 
 /**
  * Where `/signup` sends a visitor (AIV-P1-059): with no tenant, the sign-in page's "not set up" message; signed in,
- * `next` (My desk, or the no-workspace page, by default); otherwise null: the tenant's sign-up page, returning to `next`.
- * `next` is already sanitised by `safeNext`.
+ * `next` (My desk, or the no-workspace page, when there was none); otherwise null: the tenant's sign-up page, returning
+ * to `next`. `next` is already sanitised by `safeNext`.
  */
-export function signUpRedirect(configured: boolean, signedIn: boolean, next = DESK) {
+export function signUpRedirect(configured: boolean, signedIn: boolean, next: string) {
   if (!configured) return '/sign-in?error=unavailable';
   return signedIn ? next : null;
 }
