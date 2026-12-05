@@ -12,7 +12,11 @@
 // - "about a minute left. You can leave this page. We email you when it is ready." is dropped: there is no measured
 //   basis for the time (AGENTS.md 1.7) and no completion email; the page refreshes itself while CVs are assessed
 //   (useLiveRefresh, as the ranking does), not through TanStack Query, which the app does not use;
-// - "N need a look" links to the Inbox view of CVs a person must read, and the done line counts the CVs assessed;
+// - "N need a look" links to the Inbox's "CV needs a look" view, which lists every open job's new applications whose CV
+//   a person must read, not this job's alone; the done line counts the CVs assessed, with its "Observed" marker, and
+//   has no tick icon; the share done is drawn with the shared MatchRing, its word "done" under the figure;
+// - applicants with no CV on record ten minutes after arriving (a sheet row without a CV link) do not keep the page on
+//   "Reading";
 // - the done summary's bucket bar uses the status tokens with a word and a count for each, and "Needs more evidence"
 //   for "Unlikely fit" (epic AIV-P1-E16); the three cards are the shared StatTile, each marked Observed (AGENTS.md
 //   1.7), and "To verify first" reads "Strong match, little of it independently checked" as on Results (AIV-P1-263);
@@ -22,7 +26,7 @@
 // - the prototype's "Skip ahead to the result" is not built; the shell (navigation, search, assistant) is the app's.
 
 import { useTranslations } from '@credalent/i18n/react';
-import { Button, Card, MatchRing, StatTile, UploadIcon, buttonClassName } from '@credalent/ui';
+import { Button, Card, MatchRing, StatTile, UploadIcon, ValueBasis, buttonClassName } from '@credalent/ui';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { useRef, type ComponentProps, type ReactNode } from 'react';
@@ -53,14 +57,18 @@ export function AddCvs({ view, jobTitle, client, hrefs, onFiles, upload }: AddCv
   const input = useRef<HTMLInputElement>(null);
   // "Choose files" or "Add more CVs", whichever is shown: focus returns there when the dialog closes.
   const chooser = useRef<HTMLButtonElement>(null);
+  // Else the heading: after a save the page moves on to its progress and the drop zone's button is gone.
+  const heading = useRef<HTMLHeadingElement>(null);
   const choose = () => input.current?.click();
   const dropZone = view.stage === 'empty' || view.stage === 'waiting';
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1.5">
-        <h2 className="font-display text-section text-text">{t('title')}</h2>
+        <h2 ref={heading} tabIndex={-1} className="font-display text-section text-text">
+          {t('title')}
+        </h2>
         <p className="max-w-[72ch] text-body text-text-2">
-          {t('intro', { title: jobTitle, client: client ?? 'none' })}
+          {client ? t('intro', { title: jobTitle, client }) : t('introNoClient', { title: jobTitle })}
         </p>
       </div>
       <input
@@ -81,9 +89,8 @@ export function AddCvs({ view, jobTitle, client, hrefs, onFiles, upload }: AddCv
         {...upload}
         trigger={null}
         onCloseAutoFocus={(event) => {
-          if (!chooser.current) return;
           event.preventDefault();
-          chooser.current.focus();
+          (chooser.current ?? heading.current)?.focus();
         }}
       />
       {view.awaitingRubric && (
@@ -215,9 +222,12 @@ function Done({
     <div className="flex flex-col gap-5">
       <Card className="p-6">
         <div className="flex flex-col gap-3">
-          <p className="font-display text-title font-bold text-text">
-            {done.took ? t('done', { count: view.assessed, ...done.took }) : t('doneNone')}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <p className="font-display text-title font-bold text-text">
+              {done.took ? t('done', { count: view.assessed, ...done.took }) : t('doneNone')}
+            </p>
+            {done.took && <ValueBasis basis="observed" label={t('observed')} />}
+          </div>
           {total > 0 && (
             <div className="flex flex-col gap-2">
               {/* A drawn bar, named as one image; the legend says each count in words. */}

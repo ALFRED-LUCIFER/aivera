@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { intlConfig } from '@credalent/i18n';
 import { IntlProvider } from '@credalent/i18n/react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Route } from 'next';
 import type { ComponentProps } from 'react';
@@ -170,7 +170,7 @@ describe('Add CVs in Simple mode (AIV-P1-267)', () => {
 
   it('Scenario: The done summary counts the suggestions and decides nothing', () => {
     show(done);
-    expect(screen.getByText('Done. 21 CVs in 3 minutes.')).toBeTruthy();
+    expect(screen.getByText('Done. 21 CVs in 3 minutes.').parentElement?.textContent).toContain('Observed');
     expect(screen.getByRole('img', { name: 'Suggestions across 21 candidates' })).toBeTruthy();
     for (const word of ['Interview 3', 'Verify first 2', 'Maybe 6', 'Needs more evidence 10'])
       expect(screen.getByText(word)).toBeTruthy();
@@ -178,7 +178,7 @@ describe('Add CVs in Simple mode (AIV-P1-267)', () => {
     expect(screen.getByText('82%')).toBeTruthy();
     expect(screen.getByText('Priya Nair')).toBeTruthy();
     // Every figure says it is observed (AGENTS.md 1.7).
-    expect(screen.getAllByText('Observed')).toHaveLength(3);
+    expect(screen.getAllByText('Observed')).toHaveLength(4);
     expect(screen.getByRole('link', { name: 'See the results' }).getAttribute('href')).toBe('/app/jobs/j1/candidates');
     expect(screen.getByRole('button', { name: 'Add more CVs' })).toBeTruthy();
     // Nothing on the page contacts, moves or rejects anyone: one link and one button only, besides the inbox link.
@@ -196,6 +196,32 @@ describe('Add CVs in Simple mode (AIV-P1-267)', () => {
     );
     expect(screen.getByText('Read against the skills of this job')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Choose files' })).toBeTruthy();
+  });
+
+  // Reviewer finding on #998: after a save the page moves to its progress and "Choose files" is gone.
+  it('closing the dialog with no "Choose files" on the page puts focus on the heading, not the page body', async () => {
+    const { rerender } = show(reading, { upload: { ...upload, open: true } });
+    rerender(
+      <IntlProvider {...intl}>
+        <AddCvs
+          view={reading}
+          jobTitle="QA Automation Engineer"
+          client="Falcon Pay"
+          hrefs={hrefs}
+          onFiles={() => {}}
+          upload={upload}
+        />
+      </IntlProvider>,
+    );
+    // Radix returns focus on a timer after the dialog unmounts.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Add CVs' })),
+    );
+  });
+
+  it('with no client, the intro names the job alone', () => {
+    show(base, { client: null });
+    expect(screen.getByText('QA Automation Engineer. Drop them in, we do the rest.')).toBeTruthy();
   });
 
   it('the progress bar stops moving under reduced motion', () => {

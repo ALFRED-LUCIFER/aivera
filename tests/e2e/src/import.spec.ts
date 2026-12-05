@@ -1,10 +1,13 @@
 import { createAudit } from '@credalent/audit/composition';
+import { createCandidates, displayNamesInWorkspace } from '@credalent/candidates/composition';
 import { createDb } from '@credalent/db/client';
 import { withWorkspace } from '@credalent/db/with-workspace';
+import { createIntake } from '@credalent/intake/composition';
 import { createJobs } from '@credalent/jobs/composition';
 import { createWorkspaces } from '@credalent/workspaces/composition';
 import { type Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
+import { receiveConfirmed } from '../confirmedBatch.ts';
 import { databaseUrl } from '../playwright.config.ts';
 import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
@@ -12,9 +15,10 @@ import { expectAccessible, themes } from './gallery.ts';
 import { approvedWorkspace, syntheticUser } from './workspaces.ts';
 
 // AIV-P1-267: Add CVs in Simple mode (board S.2, docs/01-design/artboards/SimpleUpload.dc.html), at
-// /app/jobs/[jobId]/import. As AP, admin of "Demo" (seed.ts), on Senior AI Engineer: eight of its nine applicants are
-// assessed and Youssef Aziz is not, so the page shows its live progress. The done summary is proven on a fresh job in
-// pilot-fresh-job.spec.ts, the board's figures in AddCvs.test.tsx and addCvs.test.ts.
+// /app/jobs/[jobId]/import. As AP, admin of "Demo" (seed.ts), on Senior AI Engineer: its assessed applicants give the
+// done summary (Youssef Aziz, with no CV on record since 14 Nov, does not hold it on "Reading"). The live progress is
+// a job of this spec's own workspace with a CV received just now and not yet assessed; the latest five and the board's
+// figures are proven in AddCvs.test.tsx and addCvs.test.ts.
 // shortcut: this harness has no Blob storage (AZURE_STORAGE_BLOB_URL unset), so no CV is stored here: a dropped CV
 // within the limits fails at its upload ticket ("did not finish"); upload to ranking is proven against Azurite and
 // PostgreSQL in tests/integration/src/add-applicants.test.ts. Add the step here when Azurite joins the e2e harness.
@@ -72,7 +76,7 @@ test.beforeAll(async () => {
     await workspaces.switchWorkspace({ userId: ownerUserId }, workspaceId);
     const sent = await workspaces.withWorkspace({ userId: creatorUserId }, workspaceId, async (ctx) => {
       const versions: string[] = [];
-      for (const title of ['Platform Engineer', 'Staff ML Engineer']) {
+      for (const title of ['Platform Engineer', 'Staff ML Engineer', 'Data Engineer']) {
         const job = await jobs.createJob(ctx, {
           title,
           jobType: 'ai_llm_engineering',
@@ -91,35 +95,62 @@ test.beforeAll(async () => {
       }
       return versions;
     });
-    // The hiring owner approves Platform Engineer's scoring guide; Staff ML Engineer's waits for approval.
-    await workspaces.withWorkspace({ userId: ownerUserId }, workspaceId, (ctx) =>
-      jobs.approveRubric(ctx, sent[0] ?? ''),
-    );
+    // The hiring owner approves Platform Engineer's and Data Engineer's scoring guides; Staff ML Engineer's waits.
+    await workspaces.withWorkspace({ userId: ownerUserId }, workspaceId, async (ctx) => {
+      await jobs.approveRubric(ctx, sent[0] ?? '');
+      await jobs.approveRubric(ctx, sent[2] ?? '');
+    });
+    // Data Engineer: one CV received now, not yet assessed (the worker does not run in this harness).
+    const intake = createIntake(workspaces, createCandidates(workspaces), jobs, displayNamesInWorkspace, audit);
+    await workspaces.withWorkspace({ userId: creatorUserId }, workspaceId, async (ctx) => {
+      const job = (await jobs.listJobs(ctx)).find((j) => j.title === 'Data Engineer');
+      if (!job) throw new Error('Data Engineer was not created.');
+      await receiveConfirmed(intake, ctx, {
+        jobId: job.id,
+        person: {
+          displayName: 'Mark Reyes',
+          identifiers: [{ type: 'cv_hash', value: `${stamp}`.padStart(64, '0') }],
+          synthetic: true,
+        },
+        source: 'linkedin',
+        fileIds: [crypto.randomUUID()],
+      });
+    });
   } finally {
     await db.$client.end();
   }
 });
 
-test('Scenario: Drop CVs and watch progress: the share done, the latest five and no name in the URL', async ({
+test('Scenario: Watch progress: the share done and the count, announced politely, and no name in the URL', async ({
+  page,
+}) => {
+  await signIn(page, { email: creator });
+  await openFromJobs(page, 'Data Engineer');
+  await expect(page.getByRole('heading', { level: 2, name: 'Add CVs' })).toBeVisible();
+  await expect(page.getByText('Data Engineer. Drop them in, we do the rest.')).toBeVisible();
+  await expect(page.locator('output').filter({ hasText: /^Reading 1 CV…0 done$/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: '0% done' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What happens to each CV' })).toBeVisible();
+  await expect(page.getByText('Read against the 2 skills of this job')).toBeVisible();
+  // Scenario: Board tiles that are not built are not shown.
+  await expect(page.getByText(/From your ATS|Forward by email|Use the 21 sample CVs|Keep it open/)).toHaveCount(0);
+  // Nothing about a candidate reaches the URL.
+  expect(page.url()).not.toMatch(/Mark|Reyes|cv-sample/);
+});
+
+test('Scenario: The done summary of Senior AI Engineer counts the suggestions, and "See the results" opens Results', async ({
   page,
 }) => {
   await signIn(page, { email: AP });
   await openFromJobs(page, 'Senior AI Engineer');
-  await expect(page.getByRole('heading', { level: 2, name: 'Add CVs' })).toBeVisible();
   await expect(page.getByText('Senior AI Engineer. Drop them in, we do the rest.')).toBeVisible();
-  // Youssef Aziz is not assessed: the page reads the job's CVs as still in progress, announced politely.
-  const status = page.locator('output').filter({ hasText: /^Reading \d+ CVs…\d+ done$/ });
-  await expect(status).toBeVisible();
-  await expect(page.getByRole('img', { name: /^\d+% done$/ })).toBeVisible();
-  const scored = page.getByRole('region', { name: 'Just scored' }).getByRole('listitem');
-  await expect(scored).toHaveCount(5);
-  for (const item of await scored.all()) await expect(item).toHaveText(/^[A-Z][A-Za-z ]+\d{1,3}%$/);
-  await expect(page.getByRole('heading', { name: 'What happens to each CV' })).toBeVisible();
-  await expect(page.getByText('Read against the 6 skills of this job')).toBeVisible();
-  // Scenario: Board tiles that are not built are not shown.
+  await expect(page.getByText(/^Done\. \d+ CVs in \d+ (minutes?|hours?|days?)\.$/)).toBeVisible();
+  // Sara, Arjun and Huda: strong matches with little of them independently checked (as on Results).
+  await expect(page.getByText('Verify first 3', { exact: true })).toBeVisible();
   await expect(page.getByText(/From your ATS|Forward by email|Use the 21 sample CVs|Keep it open/)).toHaveCount(0);
-  // Nothing about a candidate reaches the URL.
-  expect(page.url()).not.toMatch(/Sara|Arjun|Tarek|Youssef|cv-sample/);
+  await page.getByRole('link', { name: 'See the results' }).click();
+  await expect(page).toHaveTitle('Senior AI Engineer: Ranking · Credalent');
+  expect(page.url()).not.toMatch(/Sara|Arjun|Tarek|Youssef/);
 });
 
 test('Scenario Outline: no CV yet: only the drop zone and "What happens to each CV"', async ({ page }) => {
@@ -220,8 +251,8 @@ test("Scenario: Another workspace's job", async ({ page, context }) => {
 
 test('the progress bar stops moving under reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await signIn(page, { email: AP });
-  await openFromJobs(page, 'Senior AI Engineer');
+  await signIn(page, { email: creator });
+  await openFromJobs(page, 'Data Engineer');
   await expect(page.locator('div[aria-hidden="true"] > div[style*="width"]')).toHaveCSS('transition-property', 'none');
 });
 
@@ -235,12 +266,15 @@ for (const theme of themes) {
     await signIn(page, { email: AP });
     await openFromJobs(page, 'Senior AI Engineer');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await expect(page.getByRole('region', { name: 'Just scored' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'See the results' })).toBeVisible();
     await expectAccessible(page);
     // For comparing with docs/01-design/artboards/SimpleUpload.dc.html (AGENTS.md section 4).
     await expect(page).toHaveScreenshot(`import-${theme}.png`, { fullPage: true });
     await context.clearCookies({ name: '__Host-credalent-session' });
     await signIn(page, { email: creator });
+    await openFromJobs(page, 'Data Engineer');
+    await expect(page.getByRole('img', { name: '0% done' })).toBeVisible();
+    await expectAccessible(page);
     await openFromJobs(page, 'Platform Engineer');
     await expectAccessible(page);
     await drop(page, [pdf(1), png]);

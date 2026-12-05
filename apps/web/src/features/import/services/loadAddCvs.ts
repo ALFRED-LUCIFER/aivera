@@ -5,7 +5,7 @@ import { getEvidence } from '@/server/evidence';
 import { getIntake } from '@/server/intake';
 import { getApprovedRubricReads } from '@/server/jobs';
 import { inActiveWorkspace } from '@/server/workspace';
-import { addCvsView, type AddCvsView } from '../domain/addCvs.ts';
+import { addCvsView, withoutCv, type AddCvsView } from '../domain/addCvs.ts';
 
 /**
  * Where the job's CVs stand (AIV-P1-267): the job progress counts as get_job_progress counts them (AIV-P1-246) and the
@@ -30,8 +30,11 @@ export async function loadAddCvs(jobId: string): Promise<AddCvsView | null> {
   return addCvsView(
     rows,
     applicants.map((a) => a.receivedAt),
-    // Evidence reads still running do not hold the page back: get_job_progress reports them, this page does not.
-    countProgress(personIds.length, statuses, ranked.length, 0),
+    {
+      // Evidence reads still running do not hold the page back: get_job_progress reports them, this page does not.
+      ...countProgress(personIds.length, statuses, ranked.length, 0),
+      withoutCv: withoutCv(applicants, statuses, new Set(ranked.map((r) => r.candidateId)), new Date()),
+    },
     { awaitingRubric: ranking.status === 'awaiting_rubric', skills },
   );
 }

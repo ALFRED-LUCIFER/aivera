@@ -2567,7 +2567,8 @@
   "importPage": {
     "simple": {
       "title": "Add CVs",
-      "intro": "{client, select, none {{title}} other {{title} · {client}}}. Drop them in, we do the rest.",
+      "intro": "{title} · {client}. Drop them in, we do the rest.",
+      "introNoClient": "{title}. Drop them in, we do the rest.",
       "drop": "Drop all the CVs here",
       "dropHint": "PDF or Word, as many as you have.",
       "choose": "Choose files",

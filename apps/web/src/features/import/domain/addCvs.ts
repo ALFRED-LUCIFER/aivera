@@ -1,3 +1,4 @@
+import type { CvStatusView } from '@credalent/evidence';
 import type { JobProgress } from '@/features/mcp/domain/progress.ts';
 import type { CandidateRow } from '@/features/ranking/domain/ranking.ts';
 import { matchPercent, scored, suggestionCounts, topPick, type Suggestion } from '@/features/ranking/domain/simple.ts';
@@ -34,6 +35,26 @@ export type AddCvsView = {
 };
 
 const MINUTE = 60_000;
+// A CV's read is queued when its application arrives; past this, an applicant with no CV on record has none coming.
+const SETTLE_MS = 10 * MINUTE;
+
+/**
+ * Applicants not assessed who have had no CV on record for a while after arriving (a sheet row without a CV link):
+ * nothing is being read for them, so they do not hold the page on "Reading". Counted once per person.
+ */
+export function withoutCv(
+  applicants: readonly { personId: string; receivedAt: Date }[],
+  statuses: readonly Pick<CvStatusView, 'candidateId' | 'cv' | 'mappingFailed'>[],
+  assessed: ReadonlySet<string>,
+  now: Date,
+): number {
+  const recorded = new Set(statuses.filter((s) => s.cv || s.mappingFailed).map((s) => s.candidateId));
+  const latest = new Map<string, number>();
+  for (const { personId, receivedAt } of applicants)
+    latest.set(personId, Math.max(latest.get(personId) ?? 0, receivedAt.getTime()));
+  return [...latest].filter(([id, at]) => !assessed.has(id) && !recorded.has(id) && now.getTime() - at >= SETTLE_MS)
+    .length;
+}
 
 /** Whole minutes below two hours, whole hours below two days, then days; at least one minute. */
 export function took(from: Date, to: Date): Took {
@@ -46,20 +67,23 @@ export function took(from: Date, to: Date): Took {
 
 /**
  * The page's view. `rows` are the job's applicants in rank order (`toCandidateRows`), `receivedAt` when each
- * application arrived, `progress` the job progress counts with `assessed` the ranking's scored rows.
+ * application arrived, `progress` the job progress counts with `assessed` the ranking's scored rows and `withoutCv`
+ * the applicants nothing is being read for.
  */
 // shortcut: "the batch" is every CV on the job, so a job that took CVs over days reads "in 4 days"; keep the time of each
 // save's batch if recruiters add CVs to one job in several rounds.
 export function addCvsView(
   rows: readonly CandidateRow[],
   receivedAt: readonly Date[],
-  progress: Pick<JobProgress, 'received' | 'assessed' | 'unreadable' | 'failed' | 'stillAssessing'>,
+  progress: Pick<JobProgress, 'received' | 'assessed' | 'unreadable' | 'failed' | 'stillAssessing'> & {
+    withoutCv: number;
+  },
   { awaitingRubric, skills }: { awaitingRubric: boolean; skills: number | null },
 ): AddCvsView {
   const ranked = scored(rows);
-  const { received, assessed, stillAssessing } = progress;
-  const stage =
-    received === 0 ? 'empty' : awaitingRubric ? 'waiting' : stillAssessing > 0 ? 'reading' : ('done' as const);
+  const { received, assessed } = progress;
+  const working = progress.stillAssessing - progress.withoutCv;
+  const stage = received === 0 ? 'empty' : awaitingRubric ? 'waiting' : working > 0 ? 'reading' : ('done' as const);
   const percent = received === 0 ? 0 : Math.round((100 * assessed) / received);
   const latest = ranked.toSorted((a, b) => b.score.assessedAt.getTime() - a.score.assessedAt.getTime());
   const first = receivedAt.reduce<Date | null>((min, at) => (min && min <= at ? min : at), null);
@@ -71,7 +95,7 @@ export function addCvsView(
     skills,
     received,
     assessed,
-    percentDone: stillAssessing > 0 ? Math.min(99, percent) : Math.min(100, percent),
+    percentDone: working > 0 ? Math.min(99, percent) : Math.min(100, percent),
     needLook: progress.unreadable + progress.failed,
     justScored: latest
       .slice(0, JUST_SCORED)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CandidateRow } from '@/features/ranking/domain/ranking.ts';
-import { addCvsView, took } from './addCvs.ts';
+import { addCvsView, took, withoutCv } from './addCvs.ts';
 
 // AIV-P1-267: the figures of board S.2 from the job progress counts and the ranking's rows. Synthetic cast only
 // (docs/00-product/personas.md); the names are the board's, mapped to the cast where the epic says so.
@@ -59,7 +59,7 @@ describe('addCvsView', () => {
     const view = addCvsView(
       reading,
       received,
-      { received: 21, assessed: 13, unreadable: 0, failed: 0, stillAssessing: 8 },
+      { received: 21, assessed: 13, unreadable: 0, failed: 0, stillAssessing: 8, withoutCv: 0 },
       OPEN,
     );
     expect(view.stage).toBe('reading');
@@ -78,7 +78,7 @@ describe('addCvsView', () => {
     const view = addCvsView(
       BOARD,
       received,
-      { received: 21, assessed: 21, unreadable: 0, failed: 0, stillAssessing: 0 },
+      { received: 21, assessed: 21, unreadable: 0, failed: 0, stillAssessing: 0, withoutCv: 0 },
       OPEN,
     );
     expect(view.stage).toBe('done');
@@ -94,7 +94,7 @@ describe('addCvsView', () => {
     const view = addCvsView(
       BOARD.slice(0, 19),
       received,
-      { received: 21, assessed: 19, unreadable: 1, failed: 1, stillAssessing: 0 },
+      { received: 21, assessed: 19, unreadable: 1, failed: 1, stillAssessing: 0, withoutCv: 0 },
       OPEN,
     );
     expect(view.needLook).toBe(2);
@@ -106,7 +106,7 @@ describe('addCvsView', () => {
     const view = addCvsView(
       BOARD,
       received,
-      { received: 201, assessed: 200, unreadable: 0, failed: 0, stillAssessing: 1 },
+      { received: 201, assessed: 200, unreadable: 0, failed: 0, stillAssessing: 1, withoutCv: 0 },
       OPEN,
     );
     expect(view.percentDone).toBe(99);
@@ -117,19 +117,49 @@ describe('addCvsView', () => {
     const view = addCvsView(
       tied,
       [at(0)],
-      { received: 2, assessed: 2, unreadable: 0, failed: 0, stillAssessing: 0 },
+      { received: 2, assessed: 2, unreadable: 0, failed: 0, stillAssessing: 0, withoutCv: 0 },
       OPEN,
     );
     expect(view.done?.best).toBeNull();
   });
 
   it('empty with no CV, and waiting while the scoring guide is not approved', () => {
-    const none = { received: 0, assessed: 0, unreadable: 0, failed: 0, stillAssessing: 0 };
+    const none = { received: 0, assessed: 0, unreadable: 0, failed: 0, stillAssessing: 0, withoutCv: 0 };
     expect(addCvsView([], [], none, OPEN).stage).toBe('empty');
     expect(addCvsView([], [], none, WAITING).stage).toBe('empty');
-    const waiting = addCvsView([], [at(0)], { ...none, received: 1, stillAssessing: 1 }, WAITING);
+    const waiting = addCvsView([], [at(0)], { ...none, received: 1, stillAssessing: 1, withoutCv: 0 }, WAITING);
     expect(waiting.stage).toBe('waiting');
     expect(waiting.done).toBeNull();
+  });
+});
+
+// Reviewer finding on #998: an applicant with no CV coming must not hold the page on "Reading" for good.
+describe('withoutCv', () => {
+  const now = at(30);
+  const cv = { sourceId: 's', fileId: 'f', status: 'parsed' as const };
+  it('counts an unassessed applicant with no CV on record ten minutes after arriving, once per person', () => {
+    const applicants = [
+      { personId: 'p-youssef', receivedAt: at(0) },
+      { personId: 'p-youssef', receivedAt: at(5) },
+      // Just arrived: its CV read may not be queued yet.
+      { personId: 'p-sneha', receivedAt: at(25) },
+      // Has a CV being read.
+      { personId: 'p-maria', receivedAt: at(0) },
+      // Assessed.
+      { personId: 'p-sara', receivedAt: at(0) },
+    ];
+    const statuses = [{ candidateId: 'p-maria', cv, mappingFailed: null }];
+    expect(withoutCv(applicants, statuses, new Set(['p-sara']), now)).toBe(1);
+  });
+
+  it('lets the page reach its done summary when only such applicants are left', () => {
+    const view = addCvsView(
+      BOARD,
+      received,
+      { received: 22, assessed: 21, unreadable: 0, failed: 0, stillAssessing: 1, withoutCv: 1 },
+      OPEN,
+    );
+    expect(view.stage).toBe('done');
   });
 });
 

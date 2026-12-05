@@ -55,6 +55,8 @@ describe('loadInbox', () => {
     expect(data?.rows.map((r) => [r.name, r.jobTitle])).toEqual([['Fatima Al Hammadi', 'QA Automation Engineer']]);
     expect(data?.worth).toEqual(['p-fatima']);
     expect(data?.rows[0]?.needsLook).toBe(false);
+    // The sidebar's count does not read CV statuses.
+    expect(fake.cvs).not.toHaveBeenCalled();
   });
 
   // AIV-P1-267: "N need a look" on Add CVs opens this view.
@@ -64,7 +66,7 @@ describe('loadInbox', () => {
     fake.list.mockResolvedValue([fatima]);
     fake.firstPasses.mockResolvedValue(passed);
     fake.cvs.mockResolvedValueOnce([{ candidateId: 'p-fatima', cv: { status: 'unreadable' }, mappingFailed: null }]);
-    const data = await loadInbox();
+    const data = await loadInbox({ needsLook: true });
     expect(fake.cvs.mock.calls.map(([, jobId, ids]) => [jobId, ids])).toEqual([['j-qa', ['p-fatima']]]);
     expect(data?.rows[0]?.needsLook).toBe(true);
   });
