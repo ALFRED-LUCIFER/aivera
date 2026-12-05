@@ -77,10 +77,34 @@ describe('checkClientMetadata', () => {
     expect(refusal(() => checkClientMetadata(document, valid))).toBe('accepted');
   });
 
+  // ChatGPT's production document (https://chatgpt.com/oauth/client.json, 5 Dec 2026), trimmed to the checked fields:
+  // it prefers private_key_jwt but supports none, and the overlap with this server's methods is none. A regression test:
+  // requiring the singular field to be 'none' again fails it.
+  it("accepts ChatGPT's document, which supports none beside the private_key_jwt it prefers", () => {
+    const chatgpt = {
+      client_id: 'https://chatgpt.com/oauth/client.json',
+      redirect_uris: ['https://chatgpt.com/connector_platform_oauth_redirect'],
+      token_endpoint_auth_method: 'private_key_jwt',
+      token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+    };
+    const request = {
+      client_id: chatgpt.client_id,
+      redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+    };
+    expect(refusal(() => checkClientMetadata(chatgpt, request))).toBe('accepted');
+  });
+
+  // SAFETY: mutation check: accepted any supported-methods list (dropped many.includes('none')) -> the "supports only
+  // methods this server does not take" and "supports no method at all" rows failed
   it.each([
     ['names another client', { ...document, client_id: 'https://claude.ai/other.json' }],
     ['does not list the redirect', { ...document, redirect_uris: ['https://claude.ai/elsewhere'] }],
     ['asks for a client secret', { ...document, token_endpoint_auth_method: 'client_secret_basic' }],
+    [
+      'supports only methods this server does not take',
+      { ...document, token_endpoint_auth_methods_supported: ['private_key_jwt', 'client_secret_basic'] },
+    ],
+    ['supports no method at all', { ...document, token_endpoint_auth_methods_supported: [] }],
     ['is not a metadata document', 'not json'],
   ])('refuses a document that %s', (_fault, bad) => {
     expect(refusal(() => checkClientMetadata(bad, valid))).toBe('invalid_client');

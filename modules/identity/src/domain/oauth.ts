@@ -86,12 +86,17 @@ export function checkAuthorizeRequest(params: Record<string, unknown>, server: O
   return { ...parsed.data, clientName };
 }
 
-const clientMetadataSchema = z.object({
-  client_id: z.string(),
-  redirect_uris: z.array(z.string()).min(1).max(20),
-  // A public client: PKCE is its proof, and no secret is held for it.
-  token_endpoint_auth_method: z.literal('none').default('none'),
-});
+const clientMetadataSchema = z
+  .object({
+    client_id: z.string(),
+    redirect_uris: z.array(z.string()).min(1).max(20),
+    token_endpoint_auth_method: z.string().optional(),
+    token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
+  })
+  // `none` (PKCE, the only method this server takes) must be one the client supports; it may prefer another (ChatGPT).
+  .refine(({ token_endpoint_auth_method: one, token_endpoint_auth_methods_supported: many }) =>
+    many ? many.includes('none') : (one ?? 'none') === 'none',
+  );
 
 /** The client's metadata document must name itself and list the redirect (CIMD). */
 export function checkClientMetadata(document: unknown, request: { client_id: string; redirect_uri: string }): void {
