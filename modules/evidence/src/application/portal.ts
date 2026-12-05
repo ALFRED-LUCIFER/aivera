@@ -261,7 +261,7 @@ export function portalUseCases(p: PortalPorts) {
 
     /**
      * Saves the answers against the link ("Save and finish later"), or with `send` sends them: then every item needs
-     * a link, a file or the interview choice (`incomplete` otherwise, and nothing is saved), and the request is
+     * a link, a file, a note (AIV-P1-286) or the interview choice (`incomplete` otherwise, and nothing is saved), and the request is
      * recorded as answered, so the link opens nothing after. `invalid` for an item or file that is not this request's,
      * or a GitHub login GitHub would refuse (AIV-P1-187: `login`, kept lower-cased; it also needs one to send);
      * `answered` when it was sent already, a second tab's send among them: nothing is overwritten.

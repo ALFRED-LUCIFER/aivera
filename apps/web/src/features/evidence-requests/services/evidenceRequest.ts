@@ -18,6 +18,7 @@ import {
   sendInput,
   sendsTemplateUnedited,
   templateAsk,
+  type LinkReason,
   type MessageText,
   type OpenOutcome,
   type ReissueOutcome,
@@ -46,13 +47,15 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
   const { candidateId, jobId } = parsed.data;
   try {
     const evidence = getEvidence();
-    const opened = await inActiveWorkspace(
-      async (ctx) =>
+    const opened = await inActiveWorkspace(async (ctx) => ({
+      request:
         (await evidence.getOpenRequest(ctx, candidateId, jobId)) ??
         (await evidence.createDraftRequest(ctx, { candidateId, jobId })),
-    );
+      // As the send decides it: no first email on record means a copied link (AIV-P1-286).
+      noEmail: !(await getCandidates().getPerson(ctx, candidateId))?.emails[0],
+    }));
     if (!opened) forbidden();
-    const { status, sentChannel, id: requestId } = opened.value;
+    const { status, sentChannel, id: requestId } = opened.value.request;
     if (status !== 'draft')
       // A copied link still waiting for the candidate can be replaced (AIV-P1-204); anything else was sent already.
       return sentChannel === 'link' && REISSUABLE.includes(status)
@@ -64,7 +67,15 @@ export async function openEvidenceRequest(input: unknown): Promise<OpenOutcome> 
     const confirmLogin = !!request.loginSourceId;
     return {
       status: 'ready',
-      draft: { requestId: request.id, saved: request.message, claims, drafted, listedProfile, confirmLogin },
+      draft: {
+        requestId: request.id,
+        saved: request.message,
+        claims,
+        drafted,
+        listedProfile,
+        confirmLogin,
+        noEmail: opened.value.noEmail,
+      },
     };
   } catch (error) {
     unstable_rethrow(error);
@@ -114,6 +125,7 @@ const send = workspaceAction(
     const text: MessageText = (key, values) => t(`evidenceRequests.message.${key}`, values);
     const sender = await senderFor(ctx);
     const sends: RequestSend[] = [];
+    let reason: LinkReason | null = email ? null : 'off';
     for (const { requestId, message, withoutListedProfile = false } of requests) {
       const request = await getEvidence().getRequest(ctx, requestId);
       if (!request) throw new Refused('failed');
@@ -130,6 +142,12 @@ const send = workspaceAction(
       }
       // shortcut: the first email on record; let the recruiter choose when a pilot candidate has several.
       const to = person.emails[0];
+      // One request to a candidate with no email goes by a link to copy, saying why (AIV-P1-286); a bulk send cannot.
+      if (!to && requests.length === 1) {
+        reason = 'noEmail';
+        sends.push({ requestId, message, followUp, withoutListedProfile, channel: 'link' });
+        continue;
+      }
       if (!to) throw new Refused('noEmail');
       sends.push({
         requestId,
@@ -149,8 +167,8 @@ const send = workspaceAction(
     const sent = await getEvidence().sendRequests(ctx, sends);
     const [linked] = sent;
     // The token leaves the server once, in this answer to the person who sent it; never logged (AGENTS.md 1.2).
-    if (!email && linked)
-      return { status: 'linked', path: portalPath(linked.portalToken), message: requests[0]?.message ?? '' };
+    if (reason && linked)
+      return { status: 'linked', path: portalPath(linked.portalToken), message: requests[0]?.message ?? '', reason };
     return { status: 'sent', count: requests.length };
   },
   { input: sendInput },

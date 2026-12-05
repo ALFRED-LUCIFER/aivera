@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { answersOf, initialItems, isGitHubLogin, portalToken, saveInput } from './portal.ts';
+import { NOTE_MAX as MODULE_NOTE_MAX } from '@credalent/evidence';
+import { answersOf, initialItems, isGitHubLogin, NOTE_MAX, portalToken, saveInput } from './portal.ts';
 
 // AIV-P1-041: the portal's fields and the input its actions accept. Synthetic values only.
 const C1 = '0190d4a2-0000-7000-8000-0000000c0e01';
@@ -24,20 +25,60 @@ const page = {
       listedProfile: false,
     },
   ],
-  answers: [{ competencyId: C2, link: 'https://work.credalent.example/cost', fileId: null, interview: false }],
+  answers: [
+    { competencyId: C2, link: 'https://work.credalent.example/cost', fileId: null, interview: false, note: null },
+  ],
   answered: false,
   confirmLogin: false,
   login: null,
 };
 
+/** One answer with `note`, through the action's schema (AIV-P1-286). */
+const withNote = (note: unknown) =>
+  saveInput.safeParse({
+    token,
+    send: false,
+    answers: [{ competencyId: C1, link: null, fileId: null, interview: false, note }],
+  });
+
 describe('the portal fields', () => {
   it('Scenario: Save and finish later: the saved answers fill the fields again, and only filled items are saved', () => {
     const items = initialItems(page);
-    const first = { link: '', interview: false, fileId: null, upload: { phase: 'idle' as const }, tooLarge: false };
+    const first = {
+      link: '',
+      note: '',
+      interview: false,
+      fileId: null,
+      upload: { phase: 'idle' as const },
+      tooLarge: false,
+    };
     expect(items[C2]?.link).toBe('https://work.credalent.example/cost');
     expect(items[C1]).toEqual(first);
     expect(answersOf({ ...items, [C1]: { ...first, link: '  ' } })).toEqual(page.answers);
     expect(answersOf({ ...items, [C1]: { ...first, interview: true } })).toHaveLength(2);
+  });
+
+  it('Scenario: The upload page note (AIV-P1-286): a note alone answers an item; a blank one is none', () => {
+    const items = initialItems(page);
+    const blank = items[C1];
+    if (!blank) throw new Error('C1 has fields');
+    expect(answersOf({ ...items, [C1]: { ...blank, note: '  I wrote the eval harness.  ' } })[0]).toEqual({
+      competencyId: C1,
+      link: null,
+      fileId: null,
+      interview: false,
+      note: 'I wrote the eval harness.',
+    });
+    expect(answersOf({ ...items, [C1]: { ...blank, note: '   ' } })).toHaveLength(1);
+  });
+
+  it('note schema: trimmed, blank is none, at most 2,000 characters', () => {
+    expect(NOTE_MAX).toBe(MODULE_NOTE_MAX);
+    expect(withNote('  How I did it. ').data?.answers[0]?.note).toBe('How I did it.');
+    expect(withNote('   ').data?.answers[0]?.note).toBeNull();
+    expect(withNote(undefined).data?.answers[0]?.note).toBeNull();
+    expect(withNote('x'.repeat(2000)).success).toBe(true);
+    expect(withNote('x'.repeat(2001)).success).toBe(false);
   });
 
   it('the actions take only a well-formed token, http(s) links and ids', () => {

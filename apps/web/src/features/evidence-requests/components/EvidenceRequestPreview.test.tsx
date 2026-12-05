@@ -340,6 +340,19 @@ describe("Feature: Send an evidence request yourself when Credalent's email is o
     expect(v.onCancel).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ['noEmail', 'No email on file for this candidate.'],
+    ['off', 'Sending email is off here.'],
+  ] as const)('Scenario: A copied link says why (%s, AIV-P1-286)', (reason, why) => {
+    const link = { url: 'http://localhost/r/tok_abc', message: 'Hi Sara, could you share the cost dashboard?', reason };
+    show(view([sara], { canSend: reason === 'noEmail', status: 'linked', link }));
+    const panel = screen.getByRole('region', { name: 'Evidence request to Sara Al Qahtani' });
+    expect(within(panel).getByText(why)).toBeTruthy();
+    expect(within(panel).getByRole<HTMLInputElement>('textbox', { name: 'Link to the upload page' }).value).toBe(
+      link.url,
+    );
+  });
+
   it('Scenario: A lost link is replaced: "Make a new link" opens a preview, and only its confirm replaces it', async () => {
     const v = view([sara], { canSend: false, status: 'linkSent' });
     const { rerender } = show(v);

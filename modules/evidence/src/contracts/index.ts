@@ -90,6 +90,7 @@ export {
   claimGroups,
   DEFAULT_FOLLOW_UP,
   followUpPolicy,
+  NOTE_MAX,
   portalPath,
   REISSUABLE,
   REQUEST_STATUSES,

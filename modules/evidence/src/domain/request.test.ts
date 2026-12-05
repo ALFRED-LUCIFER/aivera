@@ -8,6 +8,7 @@ import {
   followUpDueAt,
   followUpPolicy,
   followUpStep,
+  notesOf,
   openClaims,
   portalOpen,
   REQUEST_STATUSES,
@@ -210,6 +211,28 @@ describe('the upload portal (AIV-P1-041)', () => {
     expect(answeredAll(only, [answer('e1')])).toBe(false);
     expect(answeredAll(only, [answer('e1', { link: 'https://github.com/x-credalent-example/repo' })])).toBe(true);
     expect(answeredAll(only, [answer('e1', { interview: true })])).toBe(true);
+  });
+
+  // SAFETY: mutation check: dropped the note check from answersFor -> this test failed (a 2,001-character note kept)
+  it('Scenario: The upload page note (AIV-P1-286): a note answers an item; it is kept trimmed, 1 to 2,000 characters', () => {
+    expect(answeredAll(items, [answer('c1', { note: 'I built it.' }), answer('c2', { interview: true })])).toBe(true);
+    expect(answersFor(items, [answer('c1', { note: 'x'.repeat(2000) })])).toHaveLength(1);
+    expect(answersFor(items, [answer('c1', { note: 'x'.repeat(2001) })])).toBeNull();
+    expect(answersFor(items, [answer('c1', { note: ' padded ' })])).toBeNull();
+    expect(answersFor(items, [answer('c1', { note: '' })])).toBeNull();
+    // The listed profile takes no note.
+    expect(splitProfileAnswer('e1', [answer('e1', { note: 'My repo.' })])).toBeNull();
+  });
+
+  it('notesOf: each note once, with every competency it was given for', () => {
+    expect(
+      notesOf([
+        answer('c1', { note: 'Same.' }),
+        answer('c2', { note: 'Same.' }),
+        answer('c3'),
+        answer('c4', { note: null }),
+      ]),
+    ).toEqual([{ note: 'Same.', competencyIds: ['c1', 'c2'] }]);
   });
 });
 

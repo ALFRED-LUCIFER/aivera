@@ -34,6 +34,7 @@ const page = {
 };
 const item = (over: Partial<ItemState> = {}): ItemState => ({
   link: '',
+  note: '',
   interview: false,
   fileId: null,
   upload: { phase: 'idle' },
@@ -47,6 +48,7 @@ const model = (over: Partial<PortalModel> = {}): PortalModel => ({
   accept: '.pdf',
   onLink: vi.fn(),
   onInterview: vi.fn(),
+  onNote: vi.fn(),
   onFile: vi.fn(),
   onSave: vi.fn(),
   onSend: vi.fn(),
@@ -118,6 +120,23 @@ describe('Scenario: The candidate gives a repository link in its own slot', () =
       }),
     );
     expect(m.onInterview).toHaveBeenCalledWith(E1, true);
+    // The listed profile takes a link, not a note.
+    expect(within(slot).queryByRole('textbox', { name: /short note/ })).toBeNull();
+  });
+});
+
+describe('Scenario: The upload page note (AIV-P1-286)', () => {
+  it('each item has an optional note field, labelled, with its limit and that it is read as her own account', () => {
+    const m = model();
+    show(m);
+    const note = screen.getByRole('textbox', { name: 'A short note on how you did it (optional)' });
+    expect(note.getAttribute('maxlength')).toBe('2000');
+    expect(
+      note.getAttribute('aria-describedby') &&
+        document.getElementById(note.getAttribute('aria-describedby') ?? '')?.textContent,
+    ).toBe('Up to 2,000 characters. A note is read as your own account until the work behind it is seen.');
+    fireEvent.change(note, { target: { value: 'I built the eval harness for Gulf Arabic.' } });
+    expect(m.onNote).toHaveBeenCalledWith(C1, 'I built the eval harness for Gulf Arabic.');
   });
 });
 

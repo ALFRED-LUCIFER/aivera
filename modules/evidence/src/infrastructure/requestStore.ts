@@ -255,6 +255,7 @@ export function answerStore(tx: Tx): AnswerStore {
           link: requestAnswer.link,
           fileId: requestAnswer.fileId,
           interview: requestAnswer.interview,
+          note: requestAnswer.note,
         })
         .from(requestAnswer)
         .where(answersOf(workspaceId, requestId))

@@ -1,13 +1,13 @@
 'use client';
 
 import { useFormatter, useTranslations } from '@credalent/i18n/react';
-import { Button, Checkbox, EvidenceHighlight, FilePicker, Input, Label, SuccessBanner } from '@credalent/ui';
+import { Button, Checkbox, EvidenceHighlight, FilePicker, Input, Label, SuccessBanner, Textarea } from '@credalent/ui';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
 import { firstNameOf } from '@/features/evidence-requests/domain/request.ts';
 import type { PortalView as Page } from '@credalent/evidence';
-import type { ItemState, PortalModel, SentModel } from '../domain/portal.ts';
+import { NOTE_MAX, type ItemState, type PortalModel, type SentModel } from '../domain/portal.ts';
 
 // AIV-P1-041: the candidate upload page, ported from the Portal artboard (docs/01-design/artboards/Portal.dc.html).
 // Deviations:
@@ -28,7 +28,10 @@ import type { ItemState, PortalModel, SentModel } from '../domain/portal.ts';
 //   interview choice. It has no file upload: the ticket asks for a repository link;
 // - "Your GitHub login" (AIV-P1-187), which the artboard does not draw, is the last item in the same layout when the
 //   authorship cap holds a CV-profile repository down: one 44 px field with its label and the refusal line. What she
-//   confirms is her own claim: it lifts no cap.
+//   confirms is her own claim: it lifts no cap;
+// - "A short note on how you did it (optional)" (AIV-P1-286), which the artboard does not draw (its guidance promises
+//   one), sits between the link field and the upload, with its limit and that it is read as her own account; the
+//   listed-profile item has none: it asks for a repository.
 
 /** The artboard's 760 px column with fluid gutters. */
 const column = 'mx-auto w-full max-w-190 px-[clamp(20px,4vw,40px)]';
@@ -266,6 +269,23 @@ function Item({
           onChange={(event) => model.onLink(item.competencyId, event.target.value)}
         />
       </div>
+      {!item.listedProfile && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${id}-note`}>{t('portal.note')}</Label>
+          <Textarea
+            id={`${id}-note`}
+            rows={3}
+            maxLength={NOTE_MAX}
+            aria-describedby={`${id}-note-hint`}
+            disabled={disabled}
+            value={state.note}
+            onChange={(event) => model.onNote(item.competencyId, event.target.value)}
+          />
+          <p id={`${id}-note-hint`} className="text-meta text-text-2">
+            {t('portal.noteHint')}
+          </p>
+        </div>
+      )}
       {!item.listedProfile && (
         <FilePicker
           label={t('files.upload')}

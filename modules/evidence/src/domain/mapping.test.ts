@@ -19,6 +19,7 @@ import {
   type MapSource,
   type ModelLink,
 } from './mapping.ts';
+import { corroboratedCompetencies } from './corroboration.ts';
 import type { SkillGrade, GradeReason } from './skill-signals/classify.ts';
 
 // AIV-P1-027 post-model guards. Synthetic cast only (docs/00-product/personas.md).
@@ -36,6 +37,7 @@ const repo = (over: Partial<MapSource> = {}): MapSource => ({
   kind: 'repository',
   authorship: 'clear',
   hasLogin: true,
+  claimOnly: false,
   declarationSpans: [],
   documentSpans: [],
   noEvidenceSpans: [],
@@ -48,6 +50,7 @@ const cv: MapSource = {
   kind: 'cv',
   authorship: null,
   hasLogin: false,
+  claimOnly: false,
   declarationSpans: [],
   documentSpans: [],
   noEvidenceSpans: [],
@@ -471,11 +474,21 @@ const own = (kind: MapSource['kind'], id: string = kind): MapSource => ({
   kind,
   authorship: null,
   hasLogin: false,
+  claimOnly: false,
   declarationSpans: [],
   documentSpans: [],
   noEvidenceSpans: [],
   fileSpans: [],
   gradeLines: [],
+});
+/** A source as corroboration reads it: no commit history, no repository owner. */
+const origin = (id: string, kind: MapSource['kind']) => ({
+  id,
+  kind,
+  commitHistory: false,
+  via: null,
+  owner: null,
+  pullRequests: [],
 });
 // A cover letter asserting expert skill; the model rates it Strong at level 5.
 const expert = (sourceId: string) =>
@@ -510,6 +523,37 @@ describe("Feature: Candidate-written sources cannot be proven on the model's wor
   });
 
   // SAFETY: mutation check: settleProvenance left a lone candidate-written link "submitted" -> "A candidate-written source alone is a claim" failed
+  // SAFETY: mutation check: dropped `source.claimOnly ||` from guardLinks' claim -> this test failed (the note was stored
+  // Candidate-submitted, an origin that corroborates)
+  it('Scenario: The upload page note (AIV-P1-286): a note is a claim whatever the model says, and never corroborates', () => {
+    const note = { ...own('portal_submission', 'note'), claimOnly: true };
+    const reference = own('reference_call', 'ref');
+    const noteLink = link({
+      competencyId: LLM,
+      sourceId: 'note',
+      quote: 'I built the eval harness',
+      strength: 'medium',
+    });
+    const refLink = link({
+      competencyId: LLM,
+      sourceId: 'ref',
+      quote: 'She ran the eval harness',
+      strength: 'supporting',
+    });
+    const { links } = guard([noteLink, refLink], [note, reference]);
+    expect(links.find((l) => l.sourceId === 'note')).toMatchObject({ provenance: 'claim', strength: 'supporting' });
+    const corroborated = corroboratedCompetencies({
+      links,
+      sources: [origin('note', 'portal_submission'), origin('ref', 'reference_call')],
+      originGroups: [],
+      logins: [],
+    });
+    expect(corroborated.has(LLM)).toBe(false);
+    const settled = settleProvenance(links, [note, reference], corroborated);
+    expect(settled.find((l) => l.sourceId === 'note')?.provenance).toBe('claim');
+    expect(settled.some((l) => l.provenance === 'corroborated')).toBe(false);
+  });
+
   it('Scenario: A candidate-written source alone is a claim', () => {
     for (const kind of ['document', 'shipped_product', 'portal_submission'] as const) {
       const { links } = guard([expert(kind)], [own(kind)]);

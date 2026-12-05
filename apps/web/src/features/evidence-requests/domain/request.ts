@@ -24,6 +24,8 @@ export type DraftPreview = {
   listedProfile: boolean;
   /** The request asks the candidate to confirm the GitHub login her CV lists (AIV-P1-187), last; it cannot be left out. */
   confirmLogin: boolean;
+  /** No email on file for the candidate (AIV-P1-286): one request goes by a copied link. */
+  noEmail?: boolean;
 };
 
 export type OpenOutcome =
@@ -53,7 +55,14 @@ export type SendInput = z.infer<typeof sendInput>;
  * The candidate's upload-page link, shown once (AIV-P1-204): `path` is `portalPath(token)`, the opaque token only, and
  * `message` the one the person confirmed, for them to send it themselves.
  */
-export type Linked = { status: 'linked'; path: string; message: string };
+export type Linked = {
+  status: 'linked';
+  path: string;
+  message: string;
+  /** Why it went by link (AIV-P1-286): sending is off here, or the candidate has no email on file; none on a new link. */
+  reason?: LinkReason;
+};
+export type LinkReason = 'off' | 'noEmail';
 /**
  * Sent, all of them; or, with sending off, one request created and its link to copy; or none, with why: one was sent
  * already, still the unedited template, or has no email.
@@ -101,7 +110,7 @@ export type RequestPreviewView = {
   /** Whether sending is switched on here (OUTBOUND, AIV-P1-165); off, the person creates the request and copies its link. */
   canSend: boolean;
   /** The link and message to copy, shown once after "Create request and copy link" or "Make a new link"; else null. */
-  link: { url: string; message: string } | null;
+  link: { url: string; message: string; reason?: LinkReason } | null;
   /** What was copied last, for its "Copied" line; null before a copy. */
   copied: 'link' | 'message' | 'failed' | null;
   /** "Follow up automatically" on the workspace's policy (`policy`): on unless the person unticks it. */

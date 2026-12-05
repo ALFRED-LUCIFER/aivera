@@ -1,0 +1,2 @@
+ALTER TABLE "evidence"."request_answer" ADD COLUMN "note" text;--> statement-breakpoint
+ALTER TABLE "evidence"."request_answer" ADD CONSTRAINT "request_answer_note_check" CHECK ("evidence"."request_answer"."note" is null or (length("evidence"."request_answer"."note") between 1 and 2000 and "evidence"."request_answer"."note" = btrim("evidence"."request_answer"."note")));

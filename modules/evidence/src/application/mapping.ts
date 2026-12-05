@@ -325,6 +325,8 @@ export async function mapEvidence(
       kind: source.kind,
       authorship: measured && classifyAuthorship(measured),
       hasLogin: !!read?.read.githubLogin,
+      // A portal submission with no link and no file is a note the candidate wrote (AIV-P1-286).
+      claimOnly: source.kind === 'portal_submission' && source.url === null && source.blobFileId === null,
       declarationSpans,
       documentSpans,
       noEvidenceSpans,

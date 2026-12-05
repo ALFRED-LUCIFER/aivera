@@ -279,6 +279,7 @@ function LinkPanel({ view }: { view: RequestPreviewView }) {
         {t('link.title', { name })}
       </h2>
       <StatusBadge status="informational" label={t('link.status')} />
+      {view.link.reason && <p className="text-body font-semibold">{t(`link.why.${view.link.reason}`)}</p>}
       <p className="text-body">{t('link.once', { name })}</p>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={linkId}>{t('link.linkLabel')}</Label>
