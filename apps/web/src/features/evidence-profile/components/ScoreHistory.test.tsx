@@ -165,4 +165,28 @@ describe('AcrossJobs', () => {
   it('marks no best fit with one scored job', () => {
     expect(rolesView('c', 1, roles.jobs.slice(0, 1)).jobs[0]?.best).toBe(false);
   });
+
+  // AIV-P1-278 "No best fit at zero".
+  // SAFETY: mutation check: dropped `backed(best) > 0` from rolesView -> this test failed (the QA job was marked best).
+  it('Scenario: No "best fit" at zero: the rank alone, in the band wording', () => {
+    const zero = { backedScore: 0, upperBound: 30, meetsNeed: 0, competencyCount: 7 };
+    const lukas = rolesView('c-lukas', 2, [
+      {
+        jobId: 'j-qa',
+        title: 'Senior QA Automation Engineer',
+        fit: { status: 'scored', rank: 19, ranked: 21, ...zero },
+      },
+      {
+        jobId: 'j-ai',
+        title: 'Senior AI Engineer',
+        fit: { status: 'scored', rank: 3, tiedTo: 5, ranked: 9, ...zero },
+      },
+    ]);
+    expect(lukas.jobs.map((j) => j.best)).toEqual([false, false]);
+    wrap(<AcrossJobs roles={lukas} />);
+    const [qa, ai] = screen.getAllByRole('listitem');
+    expect(qa?.textContent).toContain('Senior QA Automation Engineer · claims only');
+    expect(ai?.textContent).toContain('Senior AI Engineer · tied rank 3–5 of 9');
+    expect(screen.queryByText(/best fit/)).toBeNull();
+  });
 });

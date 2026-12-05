@@ -5,7 +5,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { rubricLabel } from '@/features/jobs-list/domain/jobsList.ts';
 import { PageHeader } from '@/features/shell';
-import { jobPageHref, type JobHeaderView, type JobPage } from '../domain/jobHeader.ts';
+import { JOB_PAGES, jobPageHref, type JobHeaderView, type JobPage } from '../domain/jobHeader.ts';
 
 const check = (
   <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2">
@@ -14,8 +14,9 @@ const check = (
 );
 
 // "Add CVs" in the header's actions (AIV-P1-101, AIV-P1-165): the Rubric artboard's "Import candidates" and the
-// Candidates artboard's "Add candidates", one name for the action. It opens the Add CVs dialog over the job page.
-const ADD_CVS_PAGES: readonly JobPage[] = ['rubric', 'candidates'];
+// Candidates artboard's "Add candidates", one name for the action. It opens the Add CVs dialog over the job page. It
+// stays on every step of the job but Add CVs itself, which is the same action as a page (AIV-P1-278).
+const ADD_CVS_PAGES: readonly JobPage[] = JOB_PAGES.filter((page) => page !== 'import');
 
 /**
  * The header's "Add CVs" button, the Add CVs dialog's trigger (it passes the dialog's props and ref through). Primary

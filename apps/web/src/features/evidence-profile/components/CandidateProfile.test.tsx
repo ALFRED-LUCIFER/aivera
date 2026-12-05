@@ -10,6 +10,7 @@ import type { EvidenceCard } from '../domain/evidenceCards.ts';
 import type { NameView } from '../domain/name.ts';
 import type { Fit, ProfileData } from '../domain/profile.ts';
 import { CandidateProfile, type CandidateProfileView } from './CandidateProfile.tsx';
+import { GlanceActions } from './Glance.tsx';
 
 // AIV-P1-043: the profile's states the e2e spec does not reach. Synthetic cast only (docs/00-product/personas.md).
 afterEach(cleanup);
@@ -237,6 +238,30 @@ describe('Scenario: One primary action and next / previous (AIV-P1-165 §11, AIV
     show(ready(scored), false, undefined, { actions: actions({ previous: null }) });
     expect(screen.getByRole('button', { name: 'Previous candidate' })).toHaveProperty('disabled', true);
     expect(screen.getByRole('link', { name: 'Next candidate' })).toBeTruthy();
+  });
+
+  // AIV-P1-278 "The profile's primary action follows the backed score".
+  // SAFETY: mutation check: GlanceActions ignored nothingBacked -> this test failed (Invite to interview was primary).
+  it.each([
+    [true, 'Request evidence', 'Invite to interview'],
+    [false, 'Invite to interview', 'Request evidence'],
+  ])('nothing backed %s: the primary button is "%s", "%s" secondary', async (nothingBacked, primary, secondary) => {
+    const request = vi.fn();
+    const invite = vi.fn();
+    render(
+      <IntlProvider {...intl}>
+        <GlanceActions invite={invite} shortlist={null} requestEvidence={request} nothingBacked={nothingBacked} />
+      </IntlProvider>,
+    );
+    const buttons = screen.getAllByRole('button');
+    expect(buttons[0]?.textContent).toBe(primary);
+    expect(screen.getByRole('button', { name: primary }).className).toContain('bg-action');
+    expect(screen.getByRole('button', { name: secondary }).className).not.toContain('bg-action');
+    expect(document.querySelectorAll('button.bg-action')).toHaveLength(1);
+    // Each opens its preview; nothing is sent or changed here.
+    await userEvent.click(screen.getByRole('button', { name: 'Request evidence' }));
+    expect(request).toHaveBeenCalledOnce();
+    expect(invite).not.toHaveBeenCalled();
   });
 
   it('a member with no action to take sees neither button', () => {

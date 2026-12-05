@@ -7,6 +7,7 @@ import { getIntake } from '@/server/intake';
 import { getInterviews } from '@/server/interviews';
 import { getApprovedRubricReads, getJobs } from '@/server/jobs';
 import { inActiveWorkspace } from '@/server/workspace';
+import { bandPositions, tiedRank } from '@/features/ranking/domain/ranking.ts';
 import {
   historyInput,
   historyView,
@@ -100,7 +101,13 @@ export async function loadRoles(candidateId: string): Promise<RolesView | null> 
         ranking.status === 'awaiting_rubric'
           ? { status: 'awaiting_rubric' }
           : row
-            ? { status: 'scored', ...pick(row), ranked: ranking.rows.length }
+            ? // A claims-only row reads its band's positions, as on the ranking (AIV-P1-277).
+              {
+                status: 'scored',
+                ...pick(row),
+                ...tiedRank(row, bandPositions(ranking.rows)),
+                ranked: ranking.rows.length,
+              }
             : { status: 'not_scored' };
       applied.push({ jobId: job.id, title: job.title, fit });
     }

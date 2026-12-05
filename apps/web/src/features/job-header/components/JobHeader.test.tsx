@@ -111,3 +111,31 @@ describe('JobHeader (AIV-P1-100, AIV-P1-255)', () => {
     ).toBeTruthy();
   });
 });
+
+// AIV-P1-278 "Add CVs stays in the header", on every step of the job but Add CVs itself.
+const withAddCvs = (current: JobPage) =>
+  render(
+    <IntlProvider {...intl}>
+      <JobHeader
+        view={jobHeaderView(qa, 'Head of Engineering', 10, null, 11, false, null, 0)}
+        current={current}
+        addCvs={<button type="button">Add CVs</button>}
+      />
+    </IntlProvider>,
+  );
+
+describe('JobHeader: Add CVs on every step', () => {
+  // SAFETY: mutation check: ADD_CVS_PAGES back to ['rubric', 'candidates'] -> this test failed (evidence had none).
+  it.each(['rubric', 'evidence', 'candidates', 'calibrate', 'interviews', 'pack'] as const)(
+    'shows it on %s',
+    (page) => {
+      withAddCvs(page);
+      expect(screen.getByRole('button', { name: 'Add CVs' })).toBeTruthy();
+    },
+  );
+
+  it('leaves it out on the Add CVs page itself', () => {
+    withAddCvs('import');
+    expect(screen.queryByRole('button', { name: 'Add CVs' })).toBeNull();
+  });
+});

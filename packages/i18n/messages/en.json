@@ -3462,6 +3462,8 @@
       "intro": "One profile, however many jobs they apply to. They applied to {applied} of your {total}.",
       "best": "· best fit, rank {rank} of {ranked}",
       "rank": "· rank {rank} of {ranked}",
+      "tied": "· tied rank {rank}–{tiedTo} of {ranked}",
+      "claimsOnly": "· claims only",
       "notAssessed": "Not assessed: scoring guide not approved",
       "footer": "Scores are specific to each job's scoring guide. Jobs without an approved scoring guide are not assessed."
     },
@@ -3913,7 +3915,8 @@
       "none": "No evidence"
     },
     "requestStatus": {
-      "none": "Not needed yet",
+      "notRequested": "Not requested yet",
+      "notNeeded": "Not needed",
       "draft": "Draft ready",
       "sent": "Sent {sentAt, date, ::dMMM}",
       "opened": "Sent {sentAt, date, ::dMMM} · opened",
@@ -3929,11 +3932,15 @@
     "retry": "Try again",
     "awaitingRubric": "Starts after scoring guide approval",
     "requestFrom": "{count, plural, =0 {Request evidence} other {Request evidence from #}}",
-    "noDrafts": "No drafted requests",
+    "noDrafts": "Draft a request from a candidate's profile or the Evidence tab first",
     "next": {
       "title": "Ready for the next step",
       "body": "Top 10 are assessed. Calibrate the ranking with the hiring owner before you invite anyone to interview.",
-      "ranking": "See the ranking"
+      "ranking": "See the ranking",
+      "unbacked": "{count, plural, one {Next: request evidence from # candidate with nothing backed} other {Next: request evidence from # candidates with nothing backed}}",
+      "unbackedBody": "Their CVs claim skills that no work shows yet, and a claim counts zero. Ask for work you can inspect: thin evidence is a gap to close, never a reason to reject.",
+      "request": "Request evidence",
+      "requestLabel": "Request evidence from those with nothing backed"
     }
   },
   "compare": {

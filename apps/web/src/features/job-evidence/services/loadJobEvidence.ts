@@ -43,6 +43,9 @@ export async function loadJobEvidence(jobId: string): Promise<JobEvidenceData | 
         throw error;
       });
     const requests = open !== null;
+    // The ranking's figures for the next step and the request wording (AIV-P1-278); the same authorisation as above.
+    const ranking = await getAssessment().listRanking(ctx, jobId);
+    const figures = new Map(ranking.status === 'ranked' ? ranking.rows.map((r) => [r.candidateId, r] as const) : []);
     return {
       status: 'ready',
       jobId,
@@ -53,6 +56,8 @@ export async function loadJobEvidence(jobId: string): Promise<JobEvidenceData | 
         personId: row.candidateId,
         name: names.get(row.candidateId) ?? null,
         cells: Object.fromEntries(row.cells.map((c) => [c.competencyId, c.strength])),
+        nothingBacked: (figures.get(row.candidateId)?.backedScore ?? 0) === 0,
+        needsMet: figures.get(row.candidateId)?.missingCritical.length === 0,
         ...(open && { request: requestLine(open, row.candidateId) }),
       })),
     };

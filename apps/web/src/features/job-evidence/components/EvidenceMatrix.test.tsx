@@ -18,21 +18,37 @@ beforeAll(async () => {
 const JOB = '0190d4a2-0000-7000-9000-000000001051';
 const arabic = { competencyId: 'arabic', name: 'Arabic and bilingual NLP', needed: 2 };
 const columns = [{ competencyId: 'llm', name: 'LLM systems in production', needed: 4 }, arabic];
+const backed = { nothingBacked: false, needsMet: false };
 const rows: EvidenceRow[] = [
   {
     personId: 'sara',
     name: 'Sara Al Qahtani',
     cells: { llm: 'strong', arabic: 'claim' },
+    ...backed,
     request: { status: 'sent', sentAt: '2026-11-18T06:00:00.000Z' },
   },
   {
     personId: 'omar',
     name: 'Omar Al Suwaidi',
     cells: { llm: 'supporting', arabic: null },
+    ...backed,
     request: { status: 'quiet', sentAt: '2026-11-10T06:00:00.000Z' },
   },
-  { personId: 'arjun', name: 'Arjun Menon', cells: { llm: 'strong', arabic: 'claim' }, request: { status: 'none' } },
-  { personId: 'priya', name: 'Priya Nair', cells: { llm: 'medium' }, request: { status: 'draft', sentAt: null } },
+  {
+    personId: 'arjun',
+    name: 'Arjun Menon',
+    cells: { llm: 'strong', arabic: 'claim' },
+    ...backed,
+    needsMet: true,
+    request: { status: 'none' },
+  },
+  {
+    personId: 'priya',
+    name: 'Priya Nair',
+    cells: { llm: 'medium' },
+    ...backed,
+    request: { status: 'draft', sentAt: null },
+  },
 ];
 const view = (over: Partial<EvidenceMatrixView> = {}): EvidenceMatrixView => ({
   status: 'ready',
@@ -44,16 +60,18 @@ const view = (over: Partial<EvidenceMatrixView> = {}): EvidenceMatrixView => ({
   total: 64,
   thinnest: { column: arabic, backed: 2, top: 10 },
   topReady: false,
+  unbacked: 0,
   onShowAll: () => {},
   ...over,
 });
 const show = (
   v: Parameters<typeof EvidenceMatrix>[0]['view'],
   request?: Parameters<typeof EvidenceMatrix>[0]['request'],
+  onRequestUnbacked?: () => void,
 ) =>
   render(
     <IntlProvider {...intl}>
-      <EvidenceMatrix view={v} request={request} />
+      <EvidenceMatrix view={v} request={request} onRequestUnbacked={onRequestUnbacked} />
     </IntlProvider>,
   );
 
@@ -65,7 +83,8 @@ describe('EvidenceMatrix', () => {
     expect(sara.getByRole('link', { name: 'Sara Al Qahtani, LLM systems in production: Strong' })).toBeTruthy();
     expect(sara.getByText('Sent 18 Nov')).toBeTruthy();
     expect(screen.getByText('Sent 10 Nov · no reply')).toBeTruthy();
-    expect(screen.getByText('Not needed yet')).toBeTruthy();
+    // AIV-P1-278: Arjun meets every mandatory need, so his reads "Not needed".
+    expect(screen.getByText('Not needed')).toBeTruthy();
     expect(screen.getByText('Draft ready')).toBeTruthy();
     expect(
       screen.getByText('Showing 4 of 64. Thinnest column: Arabic and bilingual NLP, backed for 2 of the top 10.'),
@@ -88,7 +107,18 @@ describe('EvidenceMatrix', () => {
   });
 
   it('leaves the request column out for a member who may not read requests', () => {
-    show(view({ requests: false, rows: rows.map(({ personId, name, cells }) => ({ personId, name, cells })) }));
+    show(
+      view({
+        requests: false,
+        rows: rows.map(({ personId, name, cells, ...rest }) => ({
+          personId,
+          name,
+          cells,
+          nothingBacked: rest.nothingBacked,
+          needsMet: rest.needsMet,
+        })),
+      }),
+    );
     expect(screen.queryByRole('columnheader', { name: 'Evidence request' })).toBeNull();
   });
 
@@ -121,20 +151,54 @@ describe('EvidenceMatrix', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Request evidence from 3' }));
     expect(onPreview).toHaveBeenCalledOnce();
     expect(screen.getByText('the shared preview')).toBeTruthy();
-    expect(screen.queryByText('No drafted requests')).toBeNull();
+    expect(screen.queryByText("Draft a request from a candidate's profile or the Evidence tab first")).toBeNull();
   });
 
-  it('Scenario: No drafts: "Request evidence", disabled with "No drafted requests"', () => {
+  it('Scenario: The disabled header button says how to enable it', () => {
     show(view(), { count: 0, onPreview: vi.fn(), preview: null });
     const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Request evidence' });
     expect(button.disabled).toBe(true);
     expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-      'No drafted requests',
+      "Draft a request from a candidate's profile or the Evidence tab first",
     );
   });
 
   it('offers no request button to a member who may not send requests (a hiring owner)', () => {
     show(view({ requests: false }));
     expect(screen.queryByRole('button', { name: /Request evidence/ })).toBeNull();
+  });
+
+  // AIV-P1-278: with anyone backed 0, the next step is to ask for evidence, never "Calibrate".
+  it('Scenario: The Evidence tab points to evidence, not Calibrate', async () => {
+    const onRequest = vi.fn();
+    const unbacked = rows.map((row) => ({
+      ...row,
+      nothingBacked: true,
+      needsMet: false,
+      request: { status: 'none' as const },
+    }));
+    show(view({ rows: unbacked, topReady: true, unbacked: 20 }), undefined, onRequest);
+    expect(
+      screen.getByRole('heading', { name: 'Next: request evidence from 20 candidates with nothing backed' }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Calibrate/)).toBeNull();
+    expect(screen.getAllByText('Not requested yet')).toHaveLength(4);
+    expect(screen.queryByText('Not needed')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Request evidence from those with nothing backed' }));
+    expect(onRequest).toHaveBeenCalledOnce();
+  });
+
+  it('with everyone backed, the ready card and its ranking link stay', () => {
+    show(view({ topReady: true, unbacked: 0 }), undefined, vi.fn());
+    expect(screen.queryByRole('heading', { name: /^Next: request evidence/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'See the ranking' })).toBeTruthy();
+  });
+
+  it('a member who may not request evidence reads the next step with no button', () => {
+    show(view({ requests: false, unbacked: 3 }));
+    expect(
+      screen.getByRole('heading', { name: 'Next: request evidence from 3 candidates with nothing backed' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Request evidence from those with nothing backed' })).toBeNull();
   });
 });

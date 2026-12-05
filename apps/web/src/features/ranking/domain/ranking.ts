@@ -167,8 +167,11 @@ export type RankingData = {
   packs?: PackChoice[];
   /** The job's title, which an evidence request's message names (AIV-P1-038). */
   jobTitle?: string;
-  /** The approved rubric's competency count: "All read against the N skills", also while assessing (AIV-P1-277). */
-  skills?: number;
+  /**
+   * The approved rubric's competency names, in its order: "All read against the N skills", also while assessing
+   * (AIV-P1-277), and every choice of the Missing-evidence filter (AIV-P1-278).
+   */
+  competencies?: string[];
 };
 
 /**
@@ -227,7 +230,7 @@ export function toCandidateRows(
  * Each claims-only band's first and last positions in the job's ranking, by the band's `from` (AIV-P1-244,
  * AIV-P1-277). `ranking` is in rank order, so a band's last row seen holds its last position.
  */
-function bandPositions(ranking: readonly Pick<RankingRow, 'rank' | 'band'>[]) {
+export function bandPositions(ranking: readonly Pick<RankingRow, 'rank' | 'band'>[]) {
   const bands = new Map<number, { from: number; to: number }>();
   for (const { rank, band } of ranking)
     if (band) bands.set(band.from, { from: bands.get(band.from)?.from ?? rank, to: rank });
@@ -235,7 +238,7 @@ function bandPositions(ranking: readonly Pick<RankingRow, 'rank' | 'band'>[]) {
 }
 
 /** A row's shown rank: its band's first position, with `tiedTo` when the band holds more than one; else its own. */
-function tiedRank(
+export function tiedRank(
   { rank, band }: Pick<RankingRow, 'rank' | 'band'>,
   bands: ReturnType<typeof bandPositions>,
 ): { rank: number; tiedTo?: number } {
@@ -259,6 +262,13 @@ export type RankingFilters = {
 
 export const NO_FILTERS: RankingFilters = { query: '', stage: '', missing: '', suggestion: '' };
 
+/**
+ * Missing evidence on a competency: proven below the job's need (AIV-P1-278), so every competency the filter lists can
+ * match; a mandatory one below its need is also in `missing`.
+ */
+const lacks = (score: CandidateScore, name: string) =>
+  score.missing.includes(name) || score.skills.some((s) => s.name === name && s.proven < s.levelNeeded);
+
 export function filterRows(rows: CandidateRow[], { query, stage, missing, suggestion: bucket }: RankingFilters) {
   const q = query.trim().toLocaleLowerCase();
   return rows.filter(
@@ -266,7 +276,7 @@ export function filterRows(rows: CandidateRow[], { query, stage, missing, sugges
       // The file name stands in for an unread name in the search, as on the row's secondary line.
       (!q || (row.fileName ?? row.name ?? '').toLocaleLowerCase().includes(q)) &&
       (!stage || row.stage === stage) &&
-      (!missing || (row.score?.missing.includes(missing) ?? false)) &&
+      (!missing || (row.score !== null && lacks(row.score, missing))) &&
       (!bucket || (row.score !== null && suggestion(row.score) === bucket)),
   );
 }
