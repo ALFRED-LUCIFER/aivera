@@ -138,6 +138,12 @@ export interface IntakeContract {
    */
   countApplications(ctx: WorkspaceContext, jobId: string): Promise<number>;
   /**
+   * The job's newest confirmed "Add CVs" batch (AIV-P1-284): how many CVs it had and the people they were filed under
+   * (fewer when CVs of one person merged), or null when the job has none. Same access and
+   * `IntakeError('job_not_found')` as `listApplicationsForJob`. Writes nothing.
+   */
+  latestBatch(ctx: WorkspaceContext, jobId: string): Promise<{ cvs: number; personIds: string[] } | null>;
+  /**
    * A person chooses who to interview from the job's ranking, after a preview (AIV-P1-114): each application moves to
    * stage `interview` and gets a Round 1 interview ("structured screen") with the member as interviewer, the
    * candidate's evidence gaps to investigate and no time yet ("Not scheduled yet"). One already at `interview` is

@@ -29,6 +29,8 @@ export function DuplicateActions({
   const t = useTranslations('ranking.duplicates');
   const reasonId = useId();
   const { possible, undo } = duplicates;
+  // Where the earlier record is (AIV-P1-284), as the Add CVs summary counts it; a job the viewer cannot see is unnamed.
+  const from = possible?.survivor.applications.find((a) => a.job)?.job;
   const reasonField = (
     <div className="mt-4 flex flex-col gap-1.5">
       <Label htmlFor={reasonId}>{t('reason')}</Label>
@@ -79,7 +81,7 @@ export function DuplicateActions({
       )}
       {possible && (
         <span className="flex flex-wrap items-center gap-2 text-meta text-text-2">
-          {t('possible', { name: possible.name })}
+          {from ? t('possibleFrom', { name: possible.name, job: from }) : t('possible', { name: possible.name })}
           <PreviewConfirmCard
             {...card}
             title={t('mergeTitle', { merged: possible.merged.name, survivor: possible.survivor.name })}

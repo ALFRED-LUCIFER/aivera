@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CandidateRow } from '@/features/ranking/domain/ranking.ts';
-import { addCvsView, took, withoutCv } from './addCvs.ts';
+import { addCvsView, batchSummary, took, withoutCv } from './addCvs.ts';
 
 // AIV-P1-267: the figures of board S.2 from the job progress counts and the ranking's rows. Synthetic cast only
 // (docs/00-product/personas.md); the names are the board's, mapped to the cast where the epic says so.
@@ -173,5 +173,21 @@ describe('took', () => {
     [4 * 86_400_000, { unit: 'day', value: 4 }],
   ])('%i ms reads %o', (ms, expected) => {
     expect(took(at(0), new Date(at(0).getTime() + ms))).toEqual(expected);
+  });
+});
+
+describe('batchSummary (AIV-P1-284)', () => {
+  it('20 CVs, 20 people, 3 of them with a possible match: "0 merged in this batch · 3 may be"', () => {
+    const personIds = Array.from({ length: 20 }, (_, i) => `p${i}`);
+    const reports = personIds.map((personId, i) => ({ personId, possible: i < 3 ? [{ personId: `old-${i}` }] : [] }));
+    expect(batchSummary({ cvs: 20, personIds }, reports)).toEqual({ people: 20, merged: 0, matched: 3 });
+  });
+
+  it('three CVs filed under two people count one merged; no report, no match', () => {
+    expect(batchSummary({ cvs: 3, personIds: ['p-sneha', 'p-anna'] }, [])).toEqual({
+      people: 2,
+      merged: 1,
+      matched: 0,
+    });
   });
 });

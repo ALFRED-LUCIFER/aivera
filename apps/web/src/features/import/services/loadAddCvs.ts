@@ -4,8 +4,9 @@ import { getAssessment } from '@/server/assessment';
 import { getEvidence } from '@/server/evidence';
 import { getIntake } from '@/server/intake';
 import { getApprovedRubricReads } from '@/server/jobs';
+import { getCandidates } from '@/server/people';
 import { inActiveWorkspace } from '@/server/workspace';
-import { addCvsView, withoutCv, type AddCvsView } from '../domain/addCvs.ts';
+import { addCvsView, batchSummary, withoutCv, type AddCvsView } from '../domain/addCvs.ts';
 
 /**
  * Where the job's CVs stand (AIV-P1-267): the job progress counts as get_job_progress counts them (AIV-P1-246) and the
@@ -20,14 +21,17 @@ export async function loadAddCvs(jobId: string): Promise<AddCvsView | null> {
     const statuses = await getEvidence().listCvStatuses(ctx, jobId, personIds);
     // Read only after listRanking authorised the job, as the ranking page does: "Read against the 11 skills".
     const rubric = await getApprovedRubricReads().approvedRubric(ctx.tx, ctx.workspaceId, jobId);
-    return { applicants, ranking, personIds, statuses, skills: rubric?.competencies.length ?? null };
+    // The results page's duplicate rule over the newest save's people: workspace-wide, never another workspace's.
+    const latest = await getIntake().latestBatch(ctx, jobId);
+    const batch = latest && batchSummary(latest, await getCandidates().detectDuplicates(ctx, latest.personIds));
+    return { applicants, ranking, personIds, statuses, skills: rubric?.competencies.length ?? null, batch };
   });
   if (!result) return null;
-  const { applicants, ranking, personIds, statuses, skills } = result.value;
+  const { applicants, ranking, personIds, statuses, skills, batch } = result.value;
   const ranked = ranking.status === 'ranked' ? ranking.rows : [];
   // Competency names are not shown here, so none is looked up.
   const rows = toCandidateRows(applicants, ranked, () => undefined);
-  return addCvsView(
+  const view = addCvsView(
     rows,
     applicants.map((a) => a.receivedAt),
     {
@@ -37,4 +41,5 @@ export async function loadAddCvs(jobId: string): Promise<AddCvsView | null> {
     },
     { awaitingRubric: ranking.status === 'awaiting_rubric', skills },
   );
+  return { ...view, batch };
 }

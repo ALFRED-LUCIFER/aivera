@@ -248,6 +248,27 @@ export function intakeStore(tx: Tx): IntakeStore {
         .where(and(eq(application.workspaceId, workspaceId), eq(application.jobId, jobId)));
       return row?.total ?? 0;
     },
+    async latestBatch(workspaceId, jobId) {
+      const [batch] = await tx
+        .select({ id: importBatch.id, cvs: importBatch.cvs })
+        .from(importBatch)
+        .where(and(eq(importBatch.workspaceId, workspaceId), eq(importBatch.jobId, jobId)))
+        .orderBy(desc(importBatch.confirmedAt), desc(importBatch.id))
+        .limit(1);
+      if (!batch) return null;
+      const people = await tx
+        .selectDistinct({ personId: application.personId })
+        .from(applicationSource)
+        .innerJoin(
+          application,
+          and(
+            eq(application.workspaceId, applicationSource.workspaceId),
+            eq(application.id, applicationSource.applicationId),
+          ),
+        )
+        .where(and(eq(applicationSource.workspaceId, workspaceId), eq(applicationSource.batchId, batch.id)));
+      return { cvs: batch.cvs, personIds: people.map((p) => p.personId) };
+    },
   };
 }
 

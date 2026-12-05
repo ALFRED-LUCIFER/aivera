@@ -32,7 +32,27 @@ export type AddCvsView = {
     /** The top pick (strictly ahead of #2), else null: a tie names nobody. */
     best: { name: string | null; match: number } | null;
   } | null;
+  /**
+   * The newest save of CVs (AIV-P1-284), null with none: its people, the CVs merged into one of them in the save, and
+   * how many may be people already in this workspace (the results page's "Possible duplicate of", same rule).
+   */
+  batch: BatchSummary | null;
 };
+
+export type BatchSummary = { people: number; merged: number; matched: number };
+
+/** The save's summary from its CV count, its people and their duplicate reports; a match never merges anything. */
+export function batchSummary(
+  batch: { cvs: number; personIds: readonly string[] },
+  reports: readonly { possible: readonly unknown[] }[],
+): BatchSummary {
+  const people = batch.personIds.length;
+  return {
+    people,
+    merged: Math.max(0, batch.cvs - people),
+    matched: reports.filter((r) => r.possible.length > 0).length,
+  };
+}
 
 const MINUTE = 60_000;
 // A CV's read is queued when its application arrives; past this, an applicant with no CV on record has none coming.
@@ -81,7 +101,7 @@ export function addCvsView(
     withoutCv: number;
   },
   { awaitingRubric, skills }: { awaitingRubric: boolean; skills: number | null },
-): AddCvsView {
+): Omit<AddCvsView, 'batch'> {
   const ranked = scored(rows);
   const { received, assessed } = progress;
   const working = progress.stillAssessing - progress.withoutCv;

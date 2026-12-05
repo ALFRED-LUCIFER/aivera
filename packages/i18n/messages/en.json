@@ -2541,7 +2541,7 @@
     "check": {
       "title": "Check before adding: {count, plural, one {# file read} other {# files read}}",
       "checking": "Checking for duplicates and earlier submissions…",
-      "summary": "{people, plural, one {# person} other {# people}} after merging {merged, plural, one {# duplicate} other {# duplicates}}.{submitted, plural, =0 {} one { # was already submitted to this client.} other { # were already submitted to this client.}}",
+      "summary": "{people, plural, one {# person} other {# people}} · {merged} merged in this batch.{submitted, plural, =0 {} one { # was already submitted to this client.} other { # were already submitted to this client.}} People already in this workspace by name or contact are flagged once the CVs are read.",
       "new": "New",
       "duplicate": "Duplicate merged",
       "onJob": "Already on this job",
@@ -2599,6 +2599,8 @@
       "observed": "Observed",
       "notYetAvailable": "Not yet available",
       "seeResults": "See the results",
+      "batch": "{people, plural, one {# person} other {# people}} · {merged} merged in this batch",
+      "batchMatched": " · {matched} may be people already in this workspace: <results>check on the results page</results>",
       "addMore": "Add more CVs",
       "loading": "Loading Add CVs…",
       "failed": "We could not load this page. Try again.",
@@ -3058,6 +3060,7 @@
     "duplicates": {
       "merged": "{count, plural, one {# duplicate merged} other {# duplicates merged}}",
       "possible": "Possible duplicate of {name}.",
+      "possibleFrom": "Possible duplicate of {name} from “{job}”.",
       "merge": "Merge?",
       "mergeTitle": "Preview: merge {merged} into {survivor}",
       "why": {

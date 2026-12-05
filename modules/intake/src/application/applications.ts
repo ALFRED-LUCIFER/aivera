@@ -69,6 +69,8 @@ export type IntakeStore = {
   listNewForJob(workspaceId: string, jobId: string): Promise<Omit<NewApplication, 'displayName'>[]>;
   /** How many applications the job has, from every source. */
   countForJob(workspaceId: string, jobId: string): Promise<number>;
+  /** The job's newest confirmed batch: its CV count and the people its CVs were filed under; null with none. */
+  latestBatch(workspaceId: string, jobId: string): Promise<{ cvs: number; personIds: string[] } | null>;
   /** Deletes every application, source and batch of the workspace. */
   deleteAll(workspaceId: string): Promise<void>;
 };
@@ -483,6 +485,14 @@ export function applicationUseCases({
       if (!job) throw new IntakeError('job_not_found');
       await authorize(ctx, 'candidate.view', job);
       return storeFor(ctx.tx).countForJob(ctx.workspaceId, jobId);
+    },
+
+    async latestBatch(ctx: WorkspaceContext, jobId: string): Promise<{ cvs: number; personIds: string[] } | null> {
+      // As listApplicationsForJob: an ungranted job is not found, so nothing says it exists.
+      const job = await jobResource(ctx, jobId);
+      if (!job) throw new IntakeError('job_not_found');
+      await authorize(ctx, 'candidate.view', job);
+      return storeFor(ctx.tx).latestBatch(ctx.workspaceId, jobId);
     },
 
     async addLink(ctx: WorkspaceContext, applicationId: string, url: string): Promise<{ sourceId: string }> {

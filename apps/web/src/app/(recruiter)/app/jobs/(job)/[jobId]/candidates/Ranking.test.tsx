@@ -585,10 +585,23 @@ const omarRow: CandidateRow = {
 };
 
 describe('Scenario: A likely duplicate needs a person (AIV-P1-018)', () => {
-  it('the row shows "Possible duplicate of Omar Al Suwaidi." with "Merge?", and nothing is sent', () => {
+  it('the row says where the match is from, "Possible duplicate of Omar Al Suwaidi from “Staff Backend Engineer”." with "Merge?", and nothing is sent (AIV-P1-284)', () => {
     showRanking([omarRow]);
-    expect(bodyRows()[0]?.textContent).toContain('Possible duplicate of Omar Al Suwaidi.Merge?');
+    expect(bodyRows()[0]?.textContent).toContain(
+      'Possible duplicate of Omar Al Suwaidi from “Staff Backend Engineer”.Merge?',
+    );
     expect(fake.merge).not.toHaveBeenCalled();
+  });
+
+  it('a match whose jobs the viewer cannot see reads without "from"', () => {
+    const { possible } = possibleOmar;
+    if (!possible) throw new Error('possibleOmar has a possible duplicate');
+    const survivor = {
+      ...possible.survivor,
+      applications: possible.survivor.applications.map((a) => ({ ...a, job: '' })),
+    };
+    showRanking([{ ...omarRow, duplicates: { ...possibleOmar, possible: { ...possible, survivor } } }]);
+    expect(bodyRows()[0]?.textContent).toContain('Possible duplicate of Omar Al Suwaidi.Merge?');
   });
 
   it('rows without duplicates, and viewers who get none, show no prompt', () => {

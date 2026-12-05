@@ -10,14 +10,18 @@ const fake = vi.hoisted(() => ({
   ranking: vi.fn(),
   cvs: vi.fn(),
   rubric: vi.fn(),
+  batch: vi.fn(),
+  duplicates: vi.fn(),
   order: [] as string[],
 }));
 vi.mock('@/server/workspace', () => ({ inActiveWorkspace: fake.workspace }));
 vi.mock('@/server/intake', () => ({
   getIntake: () => ({
     listApplicationsForJob: (...a: unknown[]) => (fake.order.push('intake'), fake.applicants(...a)),
+    latestBatch: (...a: unknown[]) => fake.batch(...a),
   }),
 }));
+vi.mock('@/server/people', () => ({ getCandidates: () => ({ detectDuplicates: fake.duplicates }) }));
 vi.mock('@/server/assessment', () => ({
   getAssessment: () => ({ listRanking: (...a: unknown[]) => (fake.order.push('ranking'), fake.ranking(...a)) }),
 }));
@@ -102,6 +106,40 @@ describe('loadAddCvs', () => {
     fake.cvs.mockResolvedValue([]);
     fake.rubric.mockResolvedValue({ id: 'r1', competencies: [1, 2, 3, 4, 5, 6] });
     expect(await loadAddCvs(JOB)).toMatchObject({ stage: 'done', received: 2, assessed: 1, skills: 6 });
+  });
+
+  it('AIV-P1-284: the newest save counts its people, the CVs merged in it and the possible matches in the workspace', async () => {
+    fake.workspace.mockImplementation(async (fn: (c: typeof ctx) => Promise<unknown>) => ({ value: await fn(ctx) }));
+    fake.applicants.mockResolvedValue([
+      applicant('p-lukas', 'Lukas Schmidt'),
+      applicant('p-hessa', 'Hessa Al Mazrouei'),
+    ]);
+    fake.ranking.mockResolvedValue({ status: 'awaiting_rubric' });
+    fake.cvs.mockResolvedValue([]);
+    fake.rubric.mockResolvedValue(null);
+    fake.batch.mockResolvedValue({ cvs: 3, personIds: ['p-lukas', 'p-hessa'] });
+    fake.duplicates.mockResolvedValue([
+      {
+        personId: 'p-lukas',
+        possible: [{ personId: 'p-lukas-0', displayName: 'Lukas Schmidt', reason: 'same_name' }],
+        merged: [],
+      },
+      { personId: 'p-hessa', possible: [], merged: [] },
+    ]);
+    expect(await loadAddCvs(JOB)).toMatchObject({ batch: { people: 2, merged: 1, matched: 1 } });
+    expect(fake.batch).toHaveBeenCalledWith(ctx, JOB);
+    expect(fake.duplicates).toHaveBeenCalledWith(ctx, ['p-lukas', 'p-hessa']);
+  });
+
+  it('a job with no save has no summary and asks for no duplicates', async () => {
+    fake.workspace.mockImplementation(async (fn: (c: typeof ctx) => Promise<unknown>) => ({ value: await fn(ctx) }));
+    fake.applicants.mockResolvedValue([]);
+    fake.ranking.mockResolvedValue({ status: 'awaiting_rubric' });
+    fake.cvs.mockResolvedValue([]);
+    fake.rubric.mockResolvedValue(null);
+    fake.batch.mockResolvedValue(null);
+    expect(await loadAddCvs(JOB)).toMatchObject({ batch: null });
+    expect(fake.duplicates).not.toHaveBeenCalled();
   });
 
   it('is null with no workspace', async () => {

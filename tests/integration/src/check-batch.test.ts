@@ -30,7 +30,7 @@ const NOV_3 = new Date('2026-11-03T10:00:00.000Z');
 const hash = (n: number) => n.toString(16).padStart(64, '0');
 const SNEHA = hash(1);
 const ANNA = hash(2);
-// 48 CVs: 44 new people, Sneha's CV twice and Anna's twice, so 46 people after merging 2 duplicates.
+// 48 CVs: 44 new people, Sneha's CV twice and Anna's twice, so 46 people · 2 merged in this batch.
 const BATCH = [...Array.from({ length: 44 }, (_, i) => hash(100 + i)), SNEHA, ANNA, SNEHA, ANNA];
 
 let container: StartedPostgreSqlContainer;
@@ -147,7 +147,7 @@ describe('Scenario: The check summarises the batch', () => {
       alsoIn: ['Senior Product Manager, Payments'],
       submitted: { client: 'Falcon Pay', at: NOV_3 },
     });
-    // The same person as above each time: the dialog folds these into "46 people after merging 2 duplicates".
+    // The same person as above each time: the dialog folds these into "46 people · 2 merged in this batch".
     expect([snehaAgain?.personId, annaAgain?.personId]).toEqual([sneha?.personId, anna?.personId]);
     expect(new Set(checks.map((c, i) => c.personId ?? BATCH[i])).size).toBe(46);
   });

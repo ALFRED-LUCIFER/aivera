@@ -431,6 +431,71 @@ describe('Scenario: Never merge across workspaces', () => {
   });
 });
 
+/** The Add CVs page's count (loadAddCvs, AIV-P1-284): the newest save's people with a possible duplicate. */
+const possibleMatches = (jobId: string) =>
+  as(MARIA, w1, async (ctx) => {
+    const batch = await intake.latestBatch(ctx, jobId);
+    if (!batch) return null;
+    const reports = await candidates.detectDuplicates(ctx, batch.personIds);
+    return { cvs: batch.cvs, people: batch.personIds.length, matched: reports.filter((r) => r.possible.length).length };
+  });
+
+describe('Scenario: The Add CVs summary counts possible matches in this workspace only (AIV-P1-284)', () => {
+  // SAFETY: mutation check: dropped eq(person.workspaceId) from candidates' listPeople -> still passed (row-level
+  // security holds); then also ALTER POLICY person_tenant_isolation USING (true) -> this test failed (matched: 2)
+  it('Hessa from QA Automation Engineer is a possible match; Lukas of another workspace, same email, is not', async () => {
+    const otherJob = await as(
+      ALEX,
+      w2,
+      async (ctx) =>
+        (
+          await jobs.createJob(ctx, {
+            title: 'QA Lead',
+            jobType: 'ai_llm_engineering',
+            description: 'x',
+            synthetic: true,
+          })
+        ).id,
+    );
+    await arrive(otherJob, 'Lukas Schmidt', 'email', { email: 'lukas.schmidt@example.com', cv: 41 }, w2);
+    const qa = await newJob('QA Automation Engineer');
+    await arrive(qa, 'Hessa Al Mazrouei', 'linkedin', { cv: 42 });
+    const senior = await newJob('Senior QA Automation Engineer');
+    expect(await possibleMatches(senior)).toBeNull();
+    await as(MARIA, w1, (ctx) =>
+      intake.receiveBatch(ctx, {
+        jobId: senior,
+        rightToProcessConfirmed: true,
+        wordingKey: 'import.rightToProcess.v1',
+        arrivals: [
+          ['Hessa Al Mazrouei', 43, undefined],
+          ['Lukas Schmidt', 44, 'lukas.schmidt@example.com'],
+          ['Lukas Schmidt', 44, 'lukas.schmidt@example.com'],
+        ].map(([displayName, cv, email]) => ({
+          jobId: senior,
+          person: {
+            displayName: String(displayName),
+            identifiers: [
+              { type: 'cv_hash' as const, value: cvHash(Number(cv)) },
+              ...(email ? [{ type: 'email' as const, value: String(email) }] : []),
+            ],
+            synthetic: true,
+          },
+          source: 'email' as const,
+          fileIds: [crypto.randomUUID()],
+        })),
+      }),
+    );
+    // Three CVs, two people (Lukas's CV twice merged in the save), one possible match: Hessa.
+    expect(await possibleMatches(senior)).toEqual({ cvs: 3, people: 2, matched: 1 });
+    // Row-level security, with no WHERE clause: W1 sees no person and no batch of W2, and W2 none of W1's batches.
+    const lukas = sql`select id from candidates.person where 'lukas.schmidt@example.com' = any(emails)`;
+    expect(await rows(lukas)).toHaveLength(1);
+    expect(await rows(lukas, w2)).toHaveLength(1);
+    expect(await rows(sql`select id from intake.import_batches where job_id = ${senior}`, w2)).toEqual([]);
+  });
+});
+
 describe('Scenario: Interviewers cannot merge', () => {
   it('mergePeople, detection and undo as an interviewer are 403', async () => {
     const job = await newJob('ML Platform Engineer');
