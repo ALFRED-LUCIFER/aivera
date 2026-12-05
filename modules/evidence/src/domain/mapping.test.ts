@@ -4,6 +4,7 @@ import {
   awaitDefence,
   CLAIM_LIMIT,
   findGaps,
+  GRADE_LIMIT,
   guardLinks,
   MAX_CHANGES,
   OWN_ACCOUNT_LIMIT,
@@ -225,7 +226,8 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
       const quoting = (quote: string, over: Partial<ModelLink> = {}) =>
         link({ competencyId: COST, quote, start: signals.text.indexOf(quote), ...over });
       // LLMs is graded for the LLM competency only; the model links its line to Cost, which has no grade.
-      const grades = [grade('NO_EVIDENCE', 'not_found', LLM), graded('STRONG', 'code_corroborated', 'Docker', PYTHON)];
+      const nothing = [grade('NO_EVIDENCE', 'not_found', LLM)];
+      const grades = [...nothing, graded('STRONG', 'code_corroborated', 'Docker', PYTHON)];
 
       // SAFETY: mutation check: the `noEvidenceSpans` discard removed from guardLinks -> both rows failed (the line
       // was stored as a Supporting claim on a competency with no grade, widening "up to N if claims hold")
@@ -238,7 +240,7 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
           const { links, discarded } = guard(
             [quoting(line, { label, strength: 'supporting', level: 1 })],
             [source],
-            grades,
+            nothing,
           );
           expect(links).toEqual([]);
           expect(discarded).toEqual([{ competencyId: COST, reason: 'no_evidence_grade' }]);
@@ -247,7 +249,7 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
 
       it('a quote running from a "found nothing" line into the next line is discarded too', () => {
         const both = 'NO_EVIDENCE (not_found)\nSkill signal Kubernetes';
-        expect(guard([quoting(both)], [source], grades).links).toEqual([]);
+        expect(guard([quoting(both)], [source], nothing).links).toEqual([]);
       });
 
       it('a STRONG grade line and the commit history still pass', () => {
@@ -268,7 +270,9 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
       // Docker line was stored Strong, level 5, on Cost, a competency Docker was never graded for)
       it('a STRONG grade line quoted for a competency not graded on its skill is Supporting at most', () => {
         const docker = 'Skill signal Docker: STRONG (code_corroborated)';
-        const [stored] = guard([quoting(docker, { level: 5 })], [source], grades).links;
+        const stored = guard([quoting(docker, { level: 5 })], [source], grades).links.find(
+          (l) => l.competencyId === COST,
+        );
         expect(stored).toMatchObject({ competencyId: COST, strength: 'supporting', level: 2, provenance: 'submitted' });
       });
 
@@ -288,11 +292,11 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
           ],
         );
         const quote = 'Docker in Dockerfile (path, code): Docker build file';
-        const [stored] = guard(
+        const stored = guard(
           [link({ competencyId: COST, quote, start: cited.text.indexOf(quote), level: 5 })],
           [repo({ declarationSpans: cited.declarationSpans, gradeLines: cited.gradeLines })],
           grades,
-        ).links;
+        ).links.find((l) => l.competencyId === COST);
         expect(stored).toMatchObject({ competencyId: COST, strength: 'supporting', level: 2 });
       });
     });
@@ -753,5 +757,110 @@ describe('Feature: Portal submissions become evidence (AIV-P1-042)', () => {
     // Real work on the competency and claims elsewhere are untouched.
     expect(work).toEqual(arabicWork);
     expect(other).toEqual(costClaim);
+  });
+});
+
+describe('Feature: A STRONG skill grade backs its competency with no model citation (AIV-P1-258)', () => {
+  // A synthetic order-service: Python STRONG, Docker and Terraform PARTIAL, Kubernetes not found, Rust undetectable.
+  const signals = sourceText(
+    'order-service',
+    ['authored 212 of 230 commits'],
+    [
+      { skill: 'Python', grade: 'STRONG', reason: 'code_files', citations: [] },
+      { skill: 'Docker', grade: 'PARTIAL', reason: 'single_code_file', citations: [] },
+      { skill: 'Terraform', grade: 'PARTIAL', reason: 'declaration_only', citations: [] },
+      { skill: 'Kubernetes', grade: 'NO_EVIDENCE', reason: 'not_found', citations: [] },
+      { skill: 'Rust', grade: 'UNABLE_TO_VERIFY', reason: 'not_detectable', citations: [] },
+    ],
+  );
+  const PYTHON_LINE = 'Skill signal Python: STRONG (code_files)';
+  const source = (over: Partial<MapSource> = {}) =>
+    repo({
+      declarationSpans: signals.declarationSpans,
+      noEvidenceSpans: signals.noEvidenceSpans,
+      gradeLines: signals.gradeLines,
+      ...over,
+    });
+  const strong = [graded('STRONG', 'code_files', 'Python', PYTHON)];
+
+  // SAFETY: mutation check: the `fromGrades` links removed from guardLinks -> every row failed (no link);
+  // `lowest(link.strength, ceiling)` -> `link.strength` -> the shared and no-login rows failed (Strong stored)
+  it.each([
+    ['clear', true, 'strong', 5],
+    ['shared', true, 'medium', 4],
+    ['clear', false, 'medium', 4],
+  ] as const)(
+    'authorship %s (login %s): a Candidate-submitted %s link at level %i',
+    (authorship, hasLogin, strength, level) => {
+      const { links, discarded } = guard([], [source({ authorship, hasLogin })], strong);
+      expect(discarded).toEqual([]);
+      expect(links).toEqual([
+        expect.objectContaining({
+          competencyId: PYTHON,
+          excerpt: PYTHON_LINE,
+          start: signals.text.indexOf(PYTHON_LINE),
+          strength,
+          provenance: 'submitted',
+          level,
+          limit: GRADE_LIMIT,
+        }),
+      ]);
+    },
+  );
+
+  // SAFETY: mutation check: `g.grade === 'STRONG'` dropped from the fromGrades filter -> the PARTIAL rows failed (and
+  // the no-evidence rows were discarded, not ignored); `source?.authorship &&` dropped -> the unmeasured row failed;
+  // `source.authorship !== 'minor'` dropped -> the minor row failed (a Supporting origin from others' code)
+  it.each([
+    ['a PARTIAL (single code file) grade', [graded('PARTIAL', 'single_code_file', 'Docker', COST)], source()],
+    ['a PARTIAL (declaration only) grade', [graded('PARTIAL', 'declaration_only', 'Terraform', COST)], source()],
+    ['a NO_EVIDENCE grade', [graded('NO_EVIDENCE', 'not_found', 'Kubernetes', COST)], source()],
+    ['an UNABLE_TO_VERIFY grade', [graded('UNABLE_TO_VERIFY', 'not_detectable', 'Rust', COST)], source()],
+    ['a STRONG grade on a repository whose authorship was not measured', strong, source({ authorship: null })],
+    [
+      'a STRONG grade on a repository where she wrote little (minor authorship)',
+      strong,
+      source({ authorship: 'minor' }),
+    ],
+    ['a STRONG grade whose line the model was not sent (a source too long to send)', strong, repo()],
+  ])('%s backs nothing by itself', (_, grades, from) => {
+    expect(guard([], [from], grades)).toEqual({ links: [], discarded: [] });
+  });
+
+  it('a grade whose line reads other than STRONG backs nothing, whatever the grade row says', () => {
+    expect(guard([], [source()], [graded('STRONG', 'code_files', 'Docker', COST)]).links).toEqual([]);
+  });
+
+  // SAFETY: mutation check: grade links after model links (`[...input.links, ...fromGrades]`) -> all three rows failed
+  // (the model's weaker quote was kept and the STRONG grade backed less); the overlap test -> exact start -> the
+  // partial-quote row failed (two links on one line)
+  it.each([
+    [PYTHON_LINE, 'strong'],
+    ['Python: STRONG', 'strong'],
+    [PYTHON_LINE, 'supporting'],
+  ] as const)('the model quoting "%s" at %s keeps the one grade link, at Strong', (quote, strength) => {
+    const model = link({ competencyId: PYTHON, quote, start: signals.text.indexOf(quote), strength, level: 2 });
+    const { links } = guard([model], [source()], strong);
+    expect(links).toEqual([expect.objectContaining({ excerpt: PYTHON_LINE, strength: 'strong', level: 5 })]);
+  });
+
+  it('two competencies graded STRONG on the same skill each get the line', () => {
+    const both = [...strong, graded('STRONG', 'code_files', 'Python', RETRIEVAL)];
+    expect(guard([], [source()], both).links.map((l) => [l.competencyId, l.excerpt])).toEqual([
+      [PYTHON, PYTHON_LINE],
+      [RETRIEVAL, PYTHON_LINE],
+    ]);
+  });
+
+  it('a grade link on a source scoped to an evidence request backs only the competencies it asked about', () => {
+    const { links, discarded } = guardLinks({
+      competencyIds: COMPETENCIES,
+      sources: [source()],
+      grades: [...strong, graded('STRONG', 'code_files', 'Python', RETRIEVAL)],
+      links: [],
+      requested: new Map([['repo', new Set([RETRIEVAL])]]),
+    });
+    expect(links.map((l) => l.competencyId)).toEqual([RETRIEVAL]);
+    expect(discarded).toEqual([{ competencyId: PYTHON, reason: 'outside_request' }]);
   });
 });

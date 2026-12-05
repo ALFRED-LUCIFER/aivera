@@ -112,6 +112,9 @@ export function gradeCap(grade: SkillGrade, reason: GradeReason): Strength | nul
   return null;
 }
 
+export const GRADE_LIMIT =
+  "Measured from the repository's code by the skill scan: it shows use of the skill, not how well it was applied.";
+
 const overlaps = (spans: readonly { start: number; end: number }[], start: number, end: number) =>
   spans.some((s) => start < s.end && s.start < end);
 
@@ -134,7 +137,37 @@ export function guardLinks(input: {
   const sources = new Map(input.sources.map((s) => [s.id, s]));
   const kept: MappedLink[] = [];
   const discarded: { competencyId: string; reason: DiscardReason }[] = [];
-  for (const link of input.links)
+  // SAFETY: a STRONG grade backs its competency with no model citation (owner decision 5 Dec 2026, AIV-P1-258): its
+  // line goes through every guard below like a model link at Strong, so the authorship and login caps still bound it.
+  // Only a repository whose authorship was measured: an upstream reached through a merged pull request is not her work.
+  // Not on minor authorship: the grade measures the whole repository, mostly others' code, and a Supporting link counts
+  // nothing alone, yet from someone else's repository it would be an independent origin that corroborates her own
+  // documents with no model or person involved (AGENTS.md 1.6). A source too long to send is filtered out by the caller
+  // before this runs, so its grades back nothing.
+  // shortcut: shared authorship on a repository she does not own is still an independent origin although the grade
+  // measures the whole repository (as a model link quoting the line already was); limit grade links there to clear
+  // authorship if pilot data shows corroboration resting on others' code.
+  const fromGrades = new Set<ModelLink>();
+  for (const g of input.grades) {
+    const source = sources.get(g.sourceId);
+    const measured = source?.authorship && source.authorship !== 'minor';
+    const line =
+      measured &&
+      g.grade === 'STRONG' &&
+      source.gradeLines.find((l) => l.skill === g.skill && l.quote.includes(': STRONG ('));
+    if (line)
+      fromGrades.add({
+        competencyId: g.competencyId,
+        strength: 'strong',
+        label: 'submitted',
+        level: LEVEL_CAP.strong,
+        limit: GRADE_LIMIT,
+        citations: [{ sourceId: g.sourceId, quote: line.quote, start: line.start, end: line.end }],
+      });
+  }
+  // Grade links first, so a model quote of the same line at a lower strength never cancels one.
+  const fromGradesKept = new Set<MappedLink>();
+  for (const link of [...fromGrades, ...input.links])
     for (const citation of link.citations) {
       const discard = (reason: DiscardReason) => discarded.push({ competencyId: link.competencyId, reason });
       if (!input.competencyIds.includes(link.competencyId)) {
@@ -204,11 +237,15 @@ export function guardLinks(input: {
         if (overlaps(source.documentSpans, citation.start, citation.end)) caps.push('medium');
       } else if (source.kind !== 'cv') caps.push(KINDS[source.kind].cap);
       const ceiling = lowest(...caps, ...(claim ? (['supporting'] as const) : []));
+      // A model quote of a grade line already backed, in whole or in part, is the same evidence: one link.
       const duplicate = kept.some(
-        (k) => k.competencyId === link.competencyId && k.sourceId === source.id && k.start === citation.start,
+        (k) =>
+          k.competencyId === link.competencyId &&
+          k.sourceId === source.id &&
+          (fromGradesKept.has(k) ? k.start < citation.end && citation.start < k.end : k.start === citation.start),
       );
       if (duplicate) continue;
-      kept.push({
+      const stored: MappedLink = {
         competencyId: link.competencyId,
         sourceId: source.id,
         excerpt: citation.quote,
@@ -221,7 +258,9 @@ export function guardLinks(input: {
         level: Math.min(link.level, LEVEL_CAP[claim ? lowest(...caps) : lowest(link.strength, ceiling)]),
         limit: claim ? CLAIM_LIMIT : link.limit,
         ceiling,
-      });
+      };
+      kept.push(stored);
+      if (fromGrades.has(link)) fromGradesKept.add(stored);
     }
   return { links: kept, discarded };
 }
