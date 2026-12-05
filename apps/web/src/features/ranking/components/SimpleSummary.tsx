@@ -14,6 +14,9 @@
 //   "#1 · Top pick" pill, with the words, on the card's ink outline (DESIGN.md, Simple mode exception);
 // - the top 3 follow the ranking's order, which breaks a tie in backed score on the "up to" bound (AIV-P1-034,
 //   unchanged here), so a claim can decide which of two tied candidates is third; both stay in the table below;
+// - "Compare top 3" is offered only once someone has a backed score (AIV-P1-277); it then compares the ranking's first
+//   three scored rows, so it can include a claims-only candidate the cards below leave out, shown on Compare at 0 backed
+//   with the claim only as "up to";
 // - the top 3 hold only candidates with a backed score above 0 (AIV-P1-277): while nobody has one, the section says
 //   "No top 3 yet: request evidence to separate them" with a secondary "Request evidence" that opens the shared request
 //   preview (nothing is sent until a person confirms), where the board always draws three cards;
