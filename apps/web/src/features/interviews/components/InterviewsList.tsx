@@ -44,12 +44,14 @@ import {
   VIEWS,
   type InterviewRow,
   type InterviewView,
+  type PanelView,
   type PlanNextView,
   type StartView,
 } from '../domain/interviews.ts';
 import type { MeetingLinkView } from '../domain/meetingLink.ts';
 import type { ScheduleView } from '../domain/schedule.ts';
 import { MeetingLinkDialog } from './MeetingLinkDialog.tsx';
+import { PanelDialog } from './PanelDialog.tsx';
 import { ScheduleDialog } from './ScheduleDialog.tsx';
 
 export type InterviewsListView =
@@ -72,6 +74,8 @@ export type InterviewsListView =
       start: StartView;
       /** "Plan the next round" (AIV-P2-096). */
       planNext: PlanNextView;
+      /** "Add interviewer" and "Not taking part", for admins and recruiters; null for anyone else (AIV-P1-281). */
+      panel: PanelView | null;
     };
 
 const glyph = (children: ReactNode) => (
@@ -130,18 +134,29 @@ const RowActions = createContext<{
   start: StartView | null;
   planNext: PlanNextView | null;
   onMeetingLink: ((row: InterviewRow) => void) | null;
-}>({ onSchedule: null, start: null, planNext: null, onMeetingLink: null });
+  onPanel: PanelView['onOpen'] | null;
+}>({ onSchedule: null, start: null, planNext: null, onMeetingLink: null, onPanel: null });
 
 /**
  * Ongoing and completed interviews with what each must investigate (AIV-P2-002). `empty` stands in for the table while
  * there is no interview at all.
  */
-export function InterviewsList({ view, empty }: { view: InterviewsListView; empty?: ReactNode }) {
+export function InterviewsList({
+  view,
+  empty,
+  guest,
+}: {
+  view: InterviewsListView;
+  empty?: ReactNode;
+  /** "Invite a guest interviewer" in the Schedule dialog (AIV-P1-281). */
+  guest?: ReactNode;
+}) {
   const t = useTranslations('interviews');
   const ready = view.status === 'ready';
   const total = ready ? view.counts.ongoing + view.counts.completed : 0;
   const schedule = ready ? view.schedule : null;
   const meetingLink = ready ? view.meetingLink : null;
+  const panel = ready ? view.panel : null;
   if (ready && total === 0 && empty) return empty;
   return (
     <div className="flex flex-col gap-6">
@@ -168,6 +183,7 @@ export function InterviewsList({ view, empty }: { view: InterviewsListView; empt
           start: ready ? view.start : null,
           planNext: ready ? view.planNext : null,
           onMeetingLink: meetingLink?.onOpen ?? null,
+          onPanel: panel?.onOpen ?? null,
         }}
       >
         <DataTable
@@ -185,8 +201,9 @@ export function InterviewsList({ view, empty }: { view: InterviewsListView; empt
           })}
         />
       </RowActions>
-      {schedule && <ScheduleDialog view={schedule} />}
+      {schedule && <ScheduleDialog view={schedule} guest={guest} />}
       {meetingLink && <MeetingLinkDialog view={meetingLink} />}
+      {panel && schedule && <PanelDialog view={panel} interviewers={schedule.interviewers} />}
       {/* "Plan the next round" (AIV-P2-096): stays mounted so its outcome is announced. */}
       {ready && (
         <output className="text-meta text-text-2">
@@ -215,7 +232,17 @@ function CandidateCell({ row }: { row: InterviewRow }) {
 
 function RoundCell({ row }: { row: InterviewRow }) {
   const t = useTranslations('interviews');
-  return <span className="whitespace-nowrap">{row.roundName ?? t('roundNumber', { n: row.round })}</span>;
+  return (
+    <>
+      <span className="whitespace-nowrap">{row.roundName ?? t('roundNumber', { n: row.round })}</span>
+      {/* A round with several interviewers (AIV-P1-281): complete once every one's scorecard is in. */}
+      {row.panel && (
+        <span className="block text-meta whitespace-nowrap text-text-2">
+          {t('panel.progress', { submitted: row.panel.submitted, of: row.panel.of })}
+        </span>
+      )}
+    </>
+  );
 }
 
 function InterviewerCell({ row }: { row: InterviewRow }) {
@@ -247,17 +274,29 @@ function StatusCell({ row }: { row: InterviewRow }) {
 /** The row's action, and for admins and recruiters on an interview still open, its meeting link (AIV-P1-197). */
 function ActionCell({ row }: { row: InterviewRow }) {
   const t = useTranslations('interviews');
-  const { onMeetingLink } = use(RowActions);
+  const { onMeetingLink, onPanel } = use(RowActions);
   const open = row.status !== 'completed' && row.status !== 'cancelled';
   if (!onMeetingLink || !open) return <RowAction row={row} />;
   const name = row.candidate ?? t('unnamed');
   const verb = row.meetingUrl ? 'change' : 'add';
+  const interviewer = row.interviewer ?? t('you');
   return (
     <span className="flex flex-wrap items-center gap-2">
       <RowAction row={row} />
       <Button onClick={() => onMeetingLink(row)} aria-label={t(`meetingLink.${verb}For`, { name })}>
         {t(`meetingLink.${verb}`)}
       </Button>
+      {/* AIV-P1-281: a scheduled round takes more interviewers; one of several may be marked not taking part. */}
+      {onPanel && row.status === 'scheduled' && (
+        <Button onClick={() => onPanel(row, 'add')} aria-label={t('panel.addFor', { name })}>
+          {t('panel.add')}
+        </Button>
+      )}
+      {onPanel && row.panel && (
+        <Button onClick={() => onPanel(row, 'withdraw')} aria-label={t('panel.withdrawFor', { interviewer, name })}>
+          {t('panel.withdraw')}
+        </Button>
+      )}
     </span>
   );
 }

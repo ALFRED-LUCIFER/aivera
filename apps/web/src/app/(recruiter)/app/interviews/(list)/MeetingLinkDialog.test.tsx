@@ -38,6 +38,7 @@ const row = (over: Partial<InterviewRow> = {}): InterviewRow => ({
   meetingTool: null,
   applicationId: 'a-daniel',
   jobId: 'j-ai',
+  panel: null,
   ...over,
 });
 
@@ -57,6 +58,7 @@ function Harness({ rows, save }: { rows: InterviewRow[]; save: (input: unknown) 
         meetingLink,
         start: { pending: false, onStart: () => {} },
         planNext: { pending: false, outcome: null, onPlan: () => {} },
+        panel: null,
       }}
     />
   );

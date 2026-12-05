@@ -32,11 +32,11 @@ export async function scheduleInterview(input: unknown): Promise<ScheduleResult>
   let result;
   try {
     result = await inActiveWorkspace(async (ctx) => {
-      // The interviewer's email and calendar file, in the same transaction before its audit (AIV-P2-091); a clash
-      // never reaches it.
-      return getInterviews().scheduleInterview(ctx, { ...rest, scheduledAt: new Date(scheduledAt) }, () =>
-        queueInterviewerEmail(ctx, rest.interviewId),
-      );
+      // Each interviewer's email and calendar file, the panel's too (AIV-P1-281), in the same transaction before its
+      // audit (AIV-P2-091); a clash never reaches it.
+      return getInterviews().scheduleInterview(ctx, { ...rest, scheduledAt: new Date(scheduledAt) }, async (ids) => {
+        for (const id of ids) await queueInterviewerEmail(ctx, id);
+      });
     });
   } catch (error) {
     unstable_rethrow(error);
@@ -46,6 +46,7 @@ export async function scheduleInterview(input: unknown): Promise<ScheduleResult>
       if (error.code === 'time_in_past') return { ok: false, error: 'pastTime' };
       if (error.code === 'interviewer_not_on_job') return { ok: false, error: 'notOnJob' };
       if (error.code === 'interviewer_has_draft') return { ok: false, error: 'hasDraft' };
+      if (error.code === 'already_on_panel') return { ok: false, error: 'onPanel' };
       // Scheduled, started or changed by someone else meanwhile: retrying cannot help, and nothing failed.
       if (error.code === 'not_schedulable' || error.code === 'status_move') {
         log.info({ area: 'interviews', 'error.code': error.code }, 'schedule refused');

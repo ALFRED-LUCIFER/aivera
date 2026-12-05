@@ -116,6 +116,10 @@ export const ACTIONS = [
   // or the worker sent a link's one automatic reminder after its answer-by date; the pack, job and share ids only.
   'pack.share_undone',
   'pack.share_reminded',
+  // AIV-P1-281: an interviewer added to a round's panel or marked not taking part; the interview and the interviewer's
+  // user id (opaque), with the reason.
+  'interview.interviewer_added',
+  'interview.interviewer_withdrawn',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

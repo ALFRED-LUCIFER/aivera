@@ -24,6 +24,9 @@ const MOVES: Record<InterviewStatus, readonly InterviewStatus[]> = {
 export const canMove = (from: InterviewStatus, to: InterviewStatus) => MOVES[from].includes(to);
 
 /** Listed under "Ongoing"; `completed` is listed under "Completed"; `cancelled` under neither. */
+/** The interviewers a round may have besides its first (AIV-P1-281). */
+export const PANEL_MAX = 5;
+
 export const ONGOING: readonly InterviewStatus[] = ['to_schedule', 'scheduled', 'in_progress', 'scorecard_due'];
 
 export type Interview = {
@@ -109,6 +112,9 @@ const MESSAGES = {
   interviewer_has_draft:
     'The current interviewer has a scorecard draft. Keep them as interviewer, or ask them to clear it.',
   scorecard_closed: 'This interview is cancelled, so its scorecard cannot change.',
+  // Panels (AIV-P1-281).
+  already_on_panel: 'This person is already an interviewer in this round.',
+  panel_last: 'This is the only interviewer left in the round.',
   competency_not_in_interview: 'This competency is not one the interview tests.',
   // The scorecard submit (AIV-P2-006).
   scorecard_submitted: 'Already submitted',

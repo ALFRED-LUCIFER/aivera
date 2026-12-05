@@ -1,17 +1,22 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { inviteOwnerSchema, type InviteLink, type InviteOwnerView } from '../domain/members.ts';
-import { copyInviteLinkAgain, inviteHiringOwner } from '../services/memberActions.ts';
+import { copyInviteLinkAgain, inviteToJob } from '../services/memberActions.ts';
 import { useCopyLink } from './useCopyLink.ts';
 
-const actions = { inviteHiringOwner, copyInviteLinkAgain };
+const actions = { inviteToJob, copyInviteLinkAgain };
 
 /**
  * "Invite a hiring owner" for one job (AIV-P1-280), from Add a job and the job header: the name, email and reason
  * (pre-filled, editable), Confirm, the only thing that writes, then the address emailed or the link to copy, shown once.
  * "Copy the link again" makes a new link for the job's open invitation. A failed confirm keeps what was typed.
  */
-export function useInviteOwnerController(jobId: string, defaultReason: string, services = actions): InviteOwnerView {
+export function useInviteOwnerController(
+  jobId: string,
+  defaultReason: string,
+  role: 'hiring_owner' | 'interviewer' = 'hiring_owner',
+  services = actions,
+): InviteOwnerView {
   const router = useRouter();
   const copyLink = useCopyLink();
   const [open, setOpen] = useState(false);
@@ -21,7 +26,7 @@ export function useInviteOwnerController(jobId: string, defaultReason: string, s
   const [link, setLink] = useState<InviteLink | null>(null);
   const [emailed, setEmailed] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
-  const input = { jobId, name, email: email.trim(), reason };
+  const input = { jobId, role, name, email: email.trim(), reason };
 
   return {
     open,
@@ -42,7 +47,7 @@ export function useInviteOwnerController(jobId: string, defaultReason: string, s
     emailed,
     copyFailed,
     async onConfirm() {
-      const result = await services.inviteHiringOwner(input);
+      const result = await services.inviteToJob(input);
       // Rejecting shows the card's "nothing was changed" message and keeps the dialog open.
       if (!result.ok) throw new Error('invite failed');
       setOpen(false);

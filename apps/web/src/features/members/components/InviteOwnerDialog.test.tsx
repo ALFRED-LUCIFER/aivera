@@ -58,6 +58,7 @@ describe('the invite form schema', () => {
   ])('%s', (_, changes, ok) => {
     const input = {
       jobId: JOB,
+      role: 'hiring_owner',
       name: 'Huda Client',
       email: 'huda@example.com',
       reason: 'Signs off the hire',

@@ -1,4 +1,4 @@
-import { MEETING_URL_MAX } from '@credalent/interviews';
+import { MEETING_URL_MAX, PANEL_MAX } from '@credalent/interviews';
 import { z } from 'zod';
 import type { InterviewRow } from './interviews.ts';
 import type { InvitationDraft, InvitationError } from './invitation.ts';
@@ -14,6 +14,8 @@ export const scheduleSchema = z.strictObject({
   interviewId: z.uuid(),
   scheduledAt: z.iso.datetime(),
   interviewerUserId: z.uuid(),
+  /** The round's other interviewers, each with an interview of their own at the same time (AIV-P1-281). */
+  panel: z.array(z.uuid()).max(PANEL_MAX).optional(),
   keepClash: z.boolean(),
   /** The call's link (AIV-P1-197); the interviews module's meetingUrlSchema decides. One past the bound so it refuses. */
   meetingUrl: z
@@ -25,7 +27,7 @@ export const scheduleSchema = z.strictObject({
 export type ScheduleInput = z.infer<typeof scheduleSchema>;
 
 export type ScheduleError =
-  'pastTime' | 'noInterviewer' | 'notOnJob' | 'hasDraft' | 'changed' | 'failed' | 'linkRefused';
+  'pastTime' | 'noInterviewer' | 'notOnJob' | 'hasDraft' | 'changed' | 'failed' | 'linkRefused' | 'onPanel';
 export type ScheduleResult =
   | { ok: true }
   | { ok: false; error: ScheduleError }
@@ -77,6 +79,9 @@ export type ScheduleView = {
   timeZone: string;
   interviewerUserId: string;
   onInterviewerChange: (userId: string) => void;
+  /** The round's other interviewers (AIV-P1-281): ticked people besides `interviewerUserId`. */
+  panel: string[];
+  onPanelToggle: (userId: string) => void;
   /** The optional meeting link (AIV-P1-197). */
   meetingUrl: string;
   onMeetingUrlChange: (url: string) => void;

@@ -880,7 +880,9 @@ describe('Scenario: Preview, then confirm (AIV-P1-114)', () => {
     expect(text).toContain('To investigate: Retrieval and evaluation');
     expect(text).toContain('Round 1');
     expect(text).not.toContain('structured screen');
-    expect(text).toContain('Interviewer: You');
+    // AIV-P1-281: no fixed "Interviewer: You"; the panel is picked when scheduling.
+    expect(text).toContain('Interviewers: you, until you schedule.');
+    expect(text).not.toContain('Interviewer: You');
     expect(text).toContain('Nobody is contacted');
     expect(text).toContain('Nothing changes until you confirm.');
     const reason = within(preview()).getByRole<HTMLTextAreaElement>('textbox', { name: 'Reason' });

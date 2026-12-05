@@ -20,7 +20,7 @@ import type { InterviewView } from '../domain/interview.ts';
 import type { RoundPlan } from '../domain/roundPlan.ts';
 import type { ScorecardDraft, ScorecardRatings } from '../domain/scorecard.ts';
 
-export { InterviewError, scorecardDueDays } from '../domain/interview.ts';
+export { InterviewError, PANEL_MAX, scorecardDueDays } from '../domain/interview.ts';
 export type { Interview, InterviewErrorCode, InterviewStatus, InterviewView } from '../domain/interview.ts';
 export type { StoredGuide } from '../application/guide.ts';
 export { AI_POLICIES, GUIDE_STATUSES, type GuideGap, type GuideStatus } from '../domain/guide.ts';
@@ -163,12 +163,31 @@ export interface InterviewsContract {
    * `time_in_past` (not after the clock's now), `interviewer_not_on_job`, `interviewer_has_draft` (a new interviewer
    * while the current one holds a scorecard draft), `status_move` (changed meanwhile).
    */
-  /** `alongside` runs in the schedule's transaction once it is stored, before the meeting link's audit entry. */
+  /**
+   * `alongside` runs in the schedule's transaction once it is stored, with the interview and each panel member's own
+   * interview (`panel`, AIV-P1-281: same time, each audited as `interview.interviewer_added`), before the audit entries.
+   */
   scheduleInterview(
     ctx: WorkspaceContext,
     input: ScheduleInterviewInput,
-    alongside?: () => Promise<void>,
+    alongside?: (interviewIds: string[]) => Promise<void>,
   ): Promise<ScheduleResult>;
+  /**
+   * Admins and recruiters on the job (AIV-P1-281): adds an interviewer who may interview on the job to a scheduled
+   * round, as an interview of their own at its time; `alongside` queues their email. Throws `already_on_panel`,
+   * `interviewer_not_on_job`, `not_schedulable`. Audited with the reason.
+   */
+  addInterviewer(
+    ctx: WorkspaceContext,
+    interviewId: string,
+    input: { interviewerUserId: string; reason: string },
+    alongside?: (interviewId: string) => Promise<void>,
+  ): Promise<{ interviewId: string }>;
+  /**
+   * Admins and recruiters on the job (AIV-P1-281): "not taking part": cancels one interviewer's interview of a round
+   * with others, so the round completes on theirs. Throws `panel_last`, `status_move`. Audited with the reason.
+   */
+  withdrawInterviewer(ctx: WorkspaceContext, interviewId: string, reason: string): Promise<void>;
   /**
    * What `scheduleInterview` would say about a time and interviewer, writing nothing (AIV-P1-236): for a stored
    * interview, or for a job's interview not created yet (choosing a candidate with a time, AIV-P1-247). The same rule

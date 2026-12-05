@@ -6,15 +6,17 @@
 //   the scheduling command changes only the time and interviewer;
 // - the drafted invitation shows after the time is saved, not beside the fields (AIV-P2-090): the interview is
 //   scheduled first, then "Send invitation" or "Not now"; where email is off it does not show at all;
-// - interviewers are every active member; the server refuses one the job does not grant, with its reason.
+// - interviewers are every active member; the server refuses one the job does not grant, with its reason;
+// - a panel (AIV-P1-281) is ticked under the first interviewer; someone not yet a member is invited as a job-scoped
+//   interviewer (`guest`, the owner's option (b), 6 Dec 2026) and added to the round once they have signed in.
 import { useTranslations } from '@credalent/i18n/react';
 import { MEETING_URL_MAX } from '@credalent/interviews';
-import { Button, Dialog, Input, Label, Select } from '@credalent/ui';
-import { useId } from 'react';
+import { Button, Checkbox, Dialog, Input, Label, Select } from '@credalent/ui';
+import { useId, type ReactNode } from 'react';
 import type { ScheduleView } from '../domain/schedule.ts';
 import { InvitationPreview } from './InvitationPreview.tsx';
 
-export function ScheduleDialog({ view }: { view: ScheduleView }) {
+export function ScheduleDialog({ view, guest }: { view: ScheduleView; guest?: ReactNode }) {
   const t = useTranslations('interviews');
   const id = useId();
   const { row } = view;
@@ -58,6 +60,22 @@ export function ScheduleDialog({ view }: { view: ScheduleView }) {
               ))}
             </Select>
           </div>
+          {view.interviewers.length > 1 && (
+            <fieldset className="flex flex-col">
+              <legend className="mb-1 text-meta font-semibold text-text">{t('schedule.panel')}</legend>
+              {view.interviewers
+                .filter((option) => option.value !== view.interviewerUserId)
+                .map((option) => (
+                  <Checkbox
+                    key={option.value}
+                    label={option.label}
+                    checked={view.panel.includes(option.value)}
+                    onChange={() => view.onPanelToggle(option.value)}
+                  />
+                ))}
+            </fieldset>
+          )}
+          {guest}
           <div className="flex flex-wrap gap-4">
             <div className="flex flex-col gap-1">
               <Label htmlFor={`${id}-date`}>{t('schedule.date')}</Label>

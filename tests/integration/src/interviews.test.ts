@@ -1031,3 +1031,157 @@ describe('Scenario: Workspace isolation', () => {
     expect(await app.execute(sql`select 1 from interviews.outbox`)).toHaveLength(0);
   });
 });
+
+/** The audit entries of one interview (AIV-P1-281). */
+const entries = (interviewId: string) => createAudit(app).listFor(w1, { type: 'interview', id: interviewId });
+
+// AIV-P1-281: several interviewers per round, each with an interview and scorecard of their own; a guest interviewer is
+// invited as a job-scoped interviewer who signs in (the owner's option (b), 6 Dec 2026), then added to the round.
+const PANEL_AT = new Date('2026-11-25T07:00:00.000Z'); // 25 Nov, 11:00 in Dubai: no other interview then
+
+describe('AIV-P1-281: a round with several interviewers, including a guest', () => {
+  const DANIEL = '0190d4a2-0000-7000-8000-00000000da11'; // guest interviewer, invited for this job
+  let panel: InterviewsContract;
+  let youssef: string;
+  let first: string;
+  const roundOf = (userId = AYESHA) =>
+    as(userId, w1, async (ctx) =>
+      (await panel.listInterviews(ctx, 'ongoing')).filter((i) => i.applicationId === youssef),
+    );
+
+  beforeAll(async () => {
+    const audit = createAudit(app);
+    panel = createInterviews(workspaces, jobs, createApprovedRubricReads().approvedRubric, findApplication, () => NOW, {
+      auditPanel: (ctx, { interviewId, interviewerUserId, added, note }) =>
+        audit.record(
+          { tx: ctx.tx, workspaceId: ctx.workspaceId, actor: { type: 'user', id: ctx.userId } },
+          {
+            action: added ? 'interview.interviewer_added' : 'interview.interviewer_withdrawn',
+            subject: { type: 'interview', id: interviewId },
+            ...(note && { note }),
+            after: { interviewerUserId },
+          },
+        ),
+    } as Parameters<typeof createInterviews>[5]);
+    youssef = await apply(w1, seniorAi.jobId, 'Youssef Aziz');
+    first = (
+      await as(AYESHA, w1, (ctx) =>
+        panel.createInterview(ctx, {
+          applicationId: youssef,
+          round: ROUND1,
+          interviewerUserId: AYESHA,
+          competencyIds: [idOf('Retrieval and evaluation')],
+        }),
+      )
+    ).interviewId;
+  });
+
+  // SAFETY: mutation check: removed the canInterview check from addToRound -> this test failed (Huda was put on the panel)
+  it('a panel member the job does not grant is refused, and nothing of the schedule is kept', async () => {
+    await expect(
+      as(AYESHA, w1, (ctx) =>
+        panel.scheduleInterview(ctx, {
+          interviewId: first,
+          scheduledAt: PANEL_AT,
+          interviewerUserId: AYESHA,
+          panel: [HUDA],
+        }),
+      ),
+    ).rejects.toEqual(new InterviewError('interviewer_not_on_job'));
+    expect((await roundOf()).map((i) => i.status)).toEqual(['to_schedule']);
+  });
+
+  it('Scenario: Schedule with a member on the panel: each interviewer has their own interview, emailed and audited', async () => {
+    const emailed: string[][] = [];
+    await as(AYESHA, w1, (ctx) =>
+      panel.scheduleInterview(
+        ctx,
+        { interviewId: first, scheduledAt: PANEL_AT, interviewerUserId: AYESHA, panel: [LINA, LINA] },
+        async (ids) => void emailed.push(ids),
+      ),
+    );
+    const round = await roundOf();
+    expect(round.map((i) => [i.interviewerUserId, i.status, i.scheduledAt])).toEqual([
+      [AYESHA, 'scheduled', PANEL_AT],
+      [LINA, 'scheduled', PANEL_AT],
+    ]);
+    const lina = round.find((i) => i.interviewerUserId === LINA);
+    expect(emailed).toEqual([[first, lina?.id]]);
+    expect(await entries(lina?.id ?? '')).toEqual([
+      expect.objectContaining({
+        action: 'interview.interviewer_added',
+        actor: { type: 'user', id: AYESHA },
+        after: { interviewerUserId: LINA },
+      }),
+    ]);
+    // Lina, an interviewer, sees her own interview of the round, not Ayesha's.
+    expect((await roundOf(LINA)).map((i) => i.interviewerUserId)).toEqual([LINA]);
+  });
+
+  it('Scenario: A guest is invited as a job-scoped interviewer, signs in, and is added to the round', async () => {
+    const { token } = await as(AYESHA, w1, (ctx) =>
+      workspaces.inviteToJob(ctx, {
+        jobId: seniorAi.jobId,
+        role: 'interviewer',
+        email: 'daniel.reyes@example.com',
+        name: 'Daniel Reyes',
+        reason: 'Client engineer on the panel',
+      }),
+    );
+    await workspaces.acceptInvitation({ userId: DANIEL, email: 'daniel.reyes@example.com' }, token);
+    const emailed: string[] = [];
+    const { interviewId } = await as(AYESHA, w1, (ctx) =>
+      panel.addInterviewer(
+        ctx,
+        first,
+        { interviewerUserId: DANIEL, reason: 'Client engineer on the panel' },
+        async (id) => void emailed.push(id),
+      ),
+    );
+    expect(emailed).toEqual([interviewId]);
+    expect(await roundOf()).toHaveLength(3);
+    expect(await entries(interviewId)).toEqual([
+      expect.objectContaining({ action: 'interview.interviewer_added', note: 'Client engineer on the panel' }),
+    ]);
+    // Scenario: A guest reaches only that scorecard: his own interview, and not the job's evidence matrix.
+    expect((await roundOf(DANIEL)).map((i) => i.id)).toEqual([interviewId]);
+    expect(await as(DANIEL, w1, (ctx) => panel.getInterview(ctx, first))).toBeNull();
+    await expect(
+      as(DANIEL, w1, (ctx) => workspaces.authorize(ctx, 'evidence.matrix', { jobId: seniorAi.jobId })),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      as(AYESHA, w1, (ctx) => panel.addInterviewer(ctx, first, { interviewerUserId: DANIEL, reason: 'Again' })),
+    ).rejects.toEqual(new InterviewError('already_on_panel'));
+  });
+
+  // SAFETY: mutation check: removed authorize from withdrawInterviewer -> this test failed (Lina cancelled Daniel's interview)
+  it('Only a recruiter or admin changes the panel: an interviewer is refused and nothing changes', async () => {
+    const daniel = (await roundOf()).find((i) => i.interviewerUserId === DANIEL);
+    await expect(
+      as(LINA, w1, (ctx) => panel.withdrawInterviewer(ctx, daniel?.id ?? '', 'Not needed')),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      as(LINA, w1, (ctx) => panel.addInterviewer(ctx, first, { interviewerUserId: HUDA, reason: 'More' })),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await roundOf()).toHaveLength(3);
+  });
+
+  // SAFETY: mutation check: removed the panel_last check from withdrawInterviewer -> this test failed (the last interviewer was cancelled)
+  it('Scenario: Marking interviewers not taking part is audited, and the round keeps its last one', async () => {
+    const round = await roundOf();
+    const of = (userId: string) => round.find((i) => i.interviewerUserId === userId)?.id ?? '';
+    await as(AYESHA, w1, (ctx) => panel.withdrawInterviewer(ctx, of(DANIEL), 'Travelling that day'));
+    expect(await entries(of(DANIEL))).toContainEqual(
+      expect.objectContaining({
+        action: 'interview.interviewer_withdrawn',
+        note: 'Travelling that day',
+        after: { interviewerUserId: DANIEL },
+      }),
+    );
+    await as(AYESHA, w1, (ctx) => panel.withdrawInterviewer(ctx, of(LINA), 'Busy'));
+    await expect(as(AYESHA, w1, (ctx) => panel.withdrawInterviewer(ctx, of(AYESHA), 'Nobody left'))).rejects.toEqual(
+      new InterviewError('panel_last'),
+    );
+    expect((await roundOf()).map((i) => i.interviewerUserId)).toEqual([AYESHA]);
+  });
+});

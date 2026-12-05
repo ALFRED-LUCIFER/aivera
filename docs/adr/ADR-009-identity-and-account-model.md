@@ -38,6 +38,7 @@ Two identity systems would also mean two sets of user flows, secrets and sign-in
 - **Admins and recruiters** see the whole workspace.
 - **Hiring owners and interviewers** see only the jobs they are assigned to: specific jobs, or all of one client's jobs. A client's people therefore never see another client's jobs or candidates. Enforcement is in [ADR-005](ADR-005-workspace-tenancy.md).
 - Clients without accounts keep using **signed share links** (AIV-P2-013).
+- **A guest interviewer is a member** (amended 6 Dec 2026, owner decision on AIV-P1-281, option (b)). Someone outside the workspace who sits on an interview panel, such as a client's engineer, is invited as a job-scoped **interviewer** for that job (the AIV-P1-003 invitation) and signs in to the External ID tenant like any client user. There is no scorecard link that works without an account. Reason: a scorecard is the interviewer's own word on a candidate and feeds the decision, so it needs a known, verified person, the same job scope and the same audit as every other interviewer. The rejected option (a) was a signed, single-use scorecard link with no account.
 - The talent pool is **workspace-wide**. It is a recruiter tool, so hiring owners and interviewers have no pool access.
 
 ### 4. One login, kept apart

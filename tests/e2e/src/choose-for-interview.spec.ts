@@ -160,7 +160,9 @@ test('Scenario: Preview, then confirm, by keyboard', async ({ page }) => {
   }
   await expect(preview(page)).toContainText('Round 1');
   await expect(preview(page)).not.toContainText('structured screen');
-  await expect(preview(page)).toContainText('Interviewer: You');
+  // AIV-P1-281 Scenario: Choose for interview lists the panel: no fixed "Interviewer: You".
+  await expect(preview(page)).not.toContainText('Interviewer: You');
+  await expect(preview(page)).toContainText('Add the panel there');
   // Focus moved into the preview, on the reason, prefilled.
   const reason = preview(page).getByRole('textbox', { name: 'Reason' });
   await expect(reason).toBeFocused();
