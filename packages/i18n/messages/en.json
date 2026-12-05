@@ -952,6 +952,7 @@
     "views": {
       "worth": "Worth your time today",
       "needsEvidence": "Needs evidence",
+      "needsLook": "CV needs a look",
       "severalJobs": "Applied to several jobs",
       "submitted": "Already submitted",
       "everyone": "Everyone"
@@ -2520,6 +2521,8 @@
     "files": "{count, plural, one {# file} other {# files}}",
     "remove": "Remove {name}",
     "removeShort": "Remove",
+    "retry": "Try again {name}",
+    "retryShort": "Try again",
     "row": {
       "idle": "{name} · waiting",
       "uploading": "{name} · uploading {percent}%",
@@ -2556,28 +2559,55 @@
     "rightToProcess": {
       "v1": "I am responsible for having the right to process these CVs for {title}."
     },
-    "title": "Add CVs",
-    "intro": "From wherever they are today. Credalent reads each CV, finds links to real work and merges duplicates.",
-    "introAgency": "From wherever they are today. Credalent reads each CV, finds links to real work, merges duplicates, and warns you before you submit someone a client has already seen.",
-    "picker": "Add CVs to this job",
-    "pickerHint": "Choosing a job opens its page.",
-    "option": {
-      "approvedVersion": "{title} · scoring guide approved, version {version}",
-      "approved": "{title} · scoring guide approved",
-      "waiting": "{title} · scoring guide waiting for approval",
-      "draft": "{title} · scoring guide draft, needs approval",
-      "returned": "{title} · scoring guide returned, needs changes",
-      "none": "{title} · no scoring guide yet"
-    },
-    "note": "Everyone you import is assessed against this job's scoring guide. For a job whose scoring guide is still waiting, people are added now and assessed once it is approved. The same person can be imported into more than one job. They keep one profile.",
     "upload": {
       "title": "From CV files",
-      "body": "PDF or Word, up to 200 per save. Links to repositories, portfolios and write-ups are found automatically.",
       "button": "Add CVs"
-    },
-    "loading": "Loading Add CVs…",
-    "failed": "We could not load this page. Try again.",
-    "retry": "Try again"
+    }
+  },
+  "importPage": {
+    "simple": {
+      "title": "Add CVs",
+      "intro": "{client, select, none {{title}} other {{title} · {client}}}. Drop them in, we do the rest.",
+      "drop": "Drop all the CVs here",
+      "dropHint": "PDF or Word, as many as you have.",
+      "choose": "Choose files",
+      "fromSheet": "From a CSV or Excel file",
+      "awaitingRubric": "CVs are taken in now. Scoring starts once the scoring guide is approved.",
+      "waiting": "{count, plural, one {# CV is in.} other {# CVs are in.}}",
+      "approveGuide": "Open the scoring guide",
+      "percentDone": "{percent}% done",
+      "doneUnit": "done",
+      "percentSign": "%",
+      "reading": "Reading {count, plural, one {# CV} other {# CVs}}…",
+      "assessedCount": "{count} done",
+      "needLook": "{count, plural, one {# needs a look} other {# need a look}}",
+      "justScored": "Just scored",
+      "match": "{value}%",
+      "unnamed": "Unnamed applicant",
+      "steps": "What happens to each CV",
+      "step1": "{skills, plural, one {Read against the one skill of this job} other {Read against the # skills of this job}}",
+      "step1NoGuide": "Read against the skills of this job",
+      "step2": "Links to work opened and checked",
+      "step3": "Duplicates merged or flagged for you",
+      "step4": "One match number and one suggestion",
+      "done": "Done. {count, plural, one {# CV} other {# CVs}} in {unit, select, minute {{value, plural, one {# minute} other {# minutes}}} hour {{value, plural, one {# hour} other {# hours}}} other {{value, plural, one {# day} other {# days}}}}.",
+      "doneNone": "Done.",
+      "buckets": "Suggestions across {count, plural, one {# candidate} other {# candidates}}",
+      "bucket": "{label} {count}",
+      "ready": "Ready to interview",
+      "readyDetail": "Strong match, enough of it verified",
+      "verifyFirst": "To verify first",
+      "verifyFirstDetail": "Strong match, little of it independently checked",
+      "best": "Best match",
+      "noBest": "No single best match yet",
+      "observed": "Observed",
+      "notYetAvailable": "Not yet available",
+      "seeResults": "See the results",
+      "addMore": "Add more CVs",
+      "loading": "Loading Add CVs…",
+      "failed": "We could not load this page. Try again.",
+      "retry": "Try again"
+    }
   },
   "sheetImport": {
     "title": "Import from a CSV or Excel file",

@@ -3,11 +3,18 @@ import { countWorthYourTime, loadInbox } from './loadInbox.ts';
 
 // AIV-P1-021: the Inbox read, with the workspace context, jobs, intake and assessment faked. Synthetic cast and ids only.
 const ctx = { userId: 'u1', workspaceId: '0190d4a2-0000-7000-8000-000000000001', role: 'recruiter', tx: {} };
-const fake = vi.hoisted(() => ({ workspace: vi.fn(), jobs: vi.fn(), list: vi.fn(), firstPasses: vi.fn() }));
+const fake = vi.hoisted(() => ({
+  workspace: vi.fn(),
+  jobs: vi.fn(),
+  list: vi.fn(),
+  firstPasses: vi.fn(),
+  cvs: vi.fn(async (..._args: unknown[]) => [] as unknown[]),
+}));
 vi.mock('@/server/workspace', () => ({ inActiveWorkspace: fake.workspace }));
 vi.mock('@/server/jobs', () => ({ getJobs: () => ({ listJobs: fake.jobs }) }));
 vi.mock('@/server/intake', () => ({ getIntake: () => ({ listNewApplications: fake.list }) }));
 vi.mock('@/server/assessment', () => ({ getAssessment: () => ({ listFirstPasses: fake.firstPasses }) }));
+vi.mock('@/server/evidence', () => ({ getEvidence: () => ({ listCvStatuses: fake.cvs }) }));
 vi.mock('@credalent/observability', () => ({ log: { error: vi.fn() } }));
 
 const fatima = {
@@ -47,6 +54,19 @@ describe('loadInbox', () => {
     expect(fake.firstPasses.mock.calls.map(([, jobId]) => jobId)).toEqual(['j-qa']);
     expect(data?.rows.map((r) => [r.name, r.jobTitle])).toEqual([['Fatima Al Hammadi', 'QA Automation Engineer']]);
     expect(data?.worth).toEqual(['p-fatima']);
+    expect(data?.rows[0]?.needsLook).toBe(false);
+  });
+
+  // AIV-P1-267: "N need a look" on Add CVs opens this view.
+  it('marks a person whose CV for the job could not be read, or failed, as needing a look', async () => {
+    fake.workspace.mockImplementation(async (fn: (c: typeof ctx) => Promise<unknown>) => ({ value: await fn(ctx) }));
+    fake.jobs.mockResolvedValue([{ id: 'j-qa', title: 'QA Automation Engineer', stage: 'collecting_evidence' }]);
+    fake.list.mockResolvedValue([fatima]);
+    fake.firstPasses.mockResolvedValue(passed);
+    fake.cvs.mockResolvedValueOnce([{ candidateId: 'p-fatima', cv: { status: 'unreadable' }, mappingFailed: null }]);
+    const data = await loadInbox();
+    expect(fake.cvs.mock.calls.map(([, jobId, ids]) => [jobId, ids])).toEqual([['j-qa', ['p-fatima']]]);
+    expect(data?.rows[0]?.needsLook).toBe(true);
   });
 
   it('is null with no workspace', async () => {

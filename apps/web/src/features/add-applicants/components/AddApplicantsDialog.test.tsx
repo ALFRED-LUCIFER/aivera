@@ -42,6 +42,7 @@ const props: ComponentProps<typeof AddApplicantsDialog> = {
   checking: false,
   checkError: null,
   onRemove: () => {},
+  onRetry: () => {},
   jobTitle: 'Senior AI Engineer',
   confirmed: true,
   onConfirmedChange: () => {},
@@ -112,6 +113,26 @@ describe('Add CVs list (AIV-P1-111)', () => {
     cleanup();
     show({ readyCount: 47 });
     expect(screen.getByRole('button', { name: 'Add 47 CVs' })).toHaveProperty('disabled', false);
+  });
+
+  // AIV-P1-267: an upload that did not finish (network, storage) says so and offers "Try again"; a refused file does not.
+  it('offers Try again only on a row whose upload did not finish', async () => {
+    const onRetry = vi.fn();
+    const failed: CvRow = { key: '6', name: 'cv-sample-6.pdf', upload: { phase: 'error', message: 'failed' } };
+    show({ onRetry, rows: [...rows, failed] });
+    expect(screen.getByRole('list', { name: '7 files' }).querySelectorAll('li')[6]?.textContent).toBe(
+      'cv-sample-6.pdf · not added: The upload did not finish. Try again.Try againRemove',
+    );
+    expect(screen.getAllByRole('button', { name: /^Try again/ }).map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Try again cv-sample-6.pdf',
+    ]);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again cv-sample-6.pdf' }));
+    expect(onRetry).toHaveBeenCalledWith('6');
+  });
+
+  it('with a null trigger, renders no button of its own', () => {
+    show({ open: false, trigger: null });
+    expect(screen.queryByRole('button', { name: 'Add CVs' })).toBeNull();
   });
 
   it('past 200 per save, says how many were left out', () => {

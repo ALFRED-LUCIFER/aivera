@@ -1,7 +1,9 @@
 import { worthYourTime } from '@credalent/assessment';
 import { log } from '@credalent/observability';
 import { unstable_rethrow } from 'next/navigation';
+import { needsPerson } from '@/features/mcp/domain/progress.ts';
 import { getAssessment } from '@/server/assessment';
+import { getEvidence } from '@/server/evidence';
 import { getIntake } from '@/server/intake';
 import { getJobs } from '@/server/jobs';
 import { inActiveWorkspace } from '@/server/workspace';
@@ -16,17 +18,24 @@ export async function loadInbox(): Promise<InboxData | null> {
   const result = await inActiveWorkspace(async (ctx) => {
     const jobs = (await getJobs().listJobs(ctx)).filter((job) => job.stage !== 'closed');
     const loaded: InboxJob[] = [];
-    // shortcut: two reads per open job, and every new application is read at once (the client pages through them 25
+    // shortcut: three reads per open job, and every new application is read at once (the client pages through them 25
     // at a time), on every full load of the recruiter app since the sidebar counts it; add one cross-job, cursor-paged
     // read to intake and assessment (and a count-only read for the sidebar) when a workspace runs dozens of open jobs
     // or thousands of new applications.
-    for (const job of jobs)
+    for (const job of jobs) {
+      const applications = await getIntake().listNewApplications(ctx, job.id);
+      // AIV-P1-267: whose CV a person must read, for "CV needs a look", linked from Add CVs.
+      const statuses = await getEvidence().listCvStatuses(ctx, job.id, [
+        ...new Set(applications.map((a) => a.personId)),
+      ]);
       loaded.push({
         id: job.id,
         title: job.title,
-        applications: await getIntake().listNewApplications(ctx, job.id),
+        applications,
         firstPasses: await getAssessment().listFirstPasses(ctx, job.id),
+        needsLook: new Set(statuses.filter(needsPerson).map((s) => s.candidateId)),
       });
+    }
     return loaded;
   });
   return result && toInbox(result.value, worthYourTime, new Date());
