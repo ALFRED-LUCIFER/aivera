@@ -413,6 +413,10 @@ async function seed(
     });
     // A sheet import waiting for the worker (intake.sheet_imports, AIV-P1-103); the file id is opaque to intake.
     await intake.startSheetImport(ctx, { jobId: job.id, fileId: crypto.randomUUID() });
+    // A CV upload link (intake.upload_links, AIV-P1-231) and a connector write's preview
+    // (workspaces.connector_confirmations, AIV-P1-230), as the MCP tools issue them.
+    await intake.issueUploadLink(ctx, job.id);
+    await workspaces.prepareConfirmation(ctx, 'create_job_draft', { title: 'Platform Engineer' });
     // A Round 1 interview with a time, so its InterviewScheduled.v1 is in the outbox (interviews.*, AIV-P2-001).
     const approved = await createApprovedRubricReads().approvedRubric(ctx.tx, workspaceId, job.id);
     const { interviewId } = await interviews.createInterview(ctx, {

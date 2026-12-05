@@ -90,9 +90,9 @@ const applied = async () =>
 
 describe('Scenario: Migrations are forward-only and per schema', () => {
   it('the workspaces schema has its own migrations table and a second pnpm db:migrate applies nothing', async () => {
-    expect(await applied()).toBe(20);
+    expect(await applied()).toBe(22);
     dbMigrate();
-    expect(await applied()).toBe(20);
+    expect(await applied()).toBe(22);
   });
 
   it('the tables are owned by aivera_migrator; the workspace-owned ones have row-level security enabled and forced', async () => {
@@ -106,6 +106,7 @@ describe('Scenario: Migrations are forward-only and per schema', () => {
       { name: 'ai_token_usage', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'branding', owner: 'aivera_migrator', rls: true, forced: true },
       { name: 'client', owner: 'aivera_migrator', rls: true, forced: true },
+      { name: 'connector_confirmations', owner: 'aivera_migrator', rls: true, forced: true },
       // The operator console's list (AIV-P2-036, ADR-012): workspace id and created date only, no tenant data.
       { name: 'directory', owner: 'aivera_migrator', rls: false, forced: false },
       { name: 'invitation', owner: 'aivera_migrator', rls: true, forced: true },

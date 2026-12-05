@@ -72,10 +72,13 @@ describe('every server entry point declares its policy or is explicitly public (
   // SAFETY: mutation check: removed mcpTool from MCP_TOOL_WRAPPERS -> this test failed (whoami named)
   // SAFETY: mutation check: removed mcpSessionTool from MCP_TOOL_WRAPPERS -> this test failed (listWorkspaces named)
   // SAFETY: mutation check: removed mcpEndpoint from WRAPPERS -> this test failed (POST named)
-  it('the MCP endpoint and its tools pass when declared with mcpEndpoint, mcpTool or mcpSessionTool', () => {
+  // SAFETY: mutation check: removed mcpWriteTool from MCP_TOOL_WRAPPERS -> this test failed (createJobDraft named)
+  it('the MCP endpoint and its tools pass when declared with mcpEndpoint, mcpTool, mcpWriteTool or mcpSessionTool', () => {
     expect(
       reported.filter((r) =>
-        /features\/mcp\/services\/tools\.ts (?:whoami|listWorkspaces):|api\/mcp\/route\.ts POST:/.test(r),
+        /features\/mcp\/services\/tools\.ts (?:whoami|listWorkspaces|createJobDraft):|api\/mcp\/route\.ts POST:/.test(
+          r,
+        ),
       ),
     ).toEqual([]);
   });

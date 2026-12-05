@@ -19,6 +19,8 @@ const pages = globSync('**/page.tsx', { cwd: appDir }).map((file) => ({
 const PROFILE = '(recruiter)/app/candidates/[candidateId]/page.tsx';
 /** The comparison of a job's candidates (AIV-P1-047): guarded by the job scope too, outside the job layout. */
 const COMPARE = '(recruiter)/app/jobs/(compare)/[jobId]/compare/page.tsx';
+/** The CV upload link's page (AIV-P1-231): guarded by the link, which opens only for the member it was issued to. */
+const UPLOAD = '(recruiter)/app/upload/[token]/page.tsx';
 const appPages = pages.filter(({ path }) => path === '/app' || path.startsWith('/app/'));
 
 describe('navigation map (ADR-002 item 4)', () => {
@@ -39,12 +41,25 @@ describe('navigation map (ADR-002 item 4)', () => {
   // A page inside a section (/app/jobs/new) guards itself with its section's entry.
   it('every page under /app guards itself with its own map entry', () => {
     for (const { file, path } of appPages.filter(
-      (page) => !page.file.includes('/(job)/[jobId]/') && page.file !== PROFILE && page.file !== COMPARE,
+      (page) =>
+        !page.file.includes('/(job)/[jobId]/') &&
+        page.file !== PROFILE &&
+        page.file !== COMPARE &&
+        page.file !== UPLOAD,
     )) {
       const id = activeScreen(path) ?? '?';
       const source = readFileSync(join(appDir, file), 'utf8');
       expect(source, file).toMatch(new RegExp(`(screen=|requireScreen\\()["']${id}["']`));
     }
+  });
+
+  // SAFETY: mutation check: loaded the job without openUploadLink on the upload page -> this test failed
+  // The CV upload link's page (AIV-P1-231) has no section: it opens only the signed-in admin's or recruiter's own link,
+  // in their active workspace, through intake's openUploadLink, which checks the role, the member and the link.
+  it('the CV upload page opens only through the member’s own link', () => {
+    const source = readFileSync(join(appDir, UPLOAD), 'utf8');
+    expect(source).toMatch(/const jobId = await getIntake\(\)\.openUploadLink\(ctx, token\);/);
+    expect(source).toMatch(/return jobId \? getJobs\(\)\.getJob\(ctx, jobId\) : null;/);
   });
 
   // SAFETY: mutation check: removed loadJob from the job layout -> this test failed

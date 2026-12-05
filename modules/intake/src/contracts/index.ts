@@ -192,6 +192,19 @@ export interface IntakeContract {
     ctx: WorkspaceContext,
     input: { sheetImportId: string; rightToProcessConfirmed: true; wordingKey: string },
   ): Promise<{ batchId: string }>;
+  // A recruiter's one-time CV upload link for a job (AIV-P1-231, ADR-021 point 1), issued to ChatGPT or Claude.
+  /**
+   * Admins and recruiters (`candidate.create`; `ForbiddenError`): an opaque token for the context's member, workspace and
+   * job, valid 30 minutes, stored as its hash only. Throws `IntakeError('job_not_found')` when the job is not visible.
+   */
+  issueUploadLink(ctx: WorkspaceContext, jobId: string): Promise<{ token: string; expiresAt: Date }>;
+  /** The job of the context's member's link, unused and unexpired; null for any other token (not theirs, used, expired). */
+  openUploadLink(ctx: WorkspaceContext, token: string): Promise<string | null>;
+  /**
+   * As `openUploadLink`, and uses it: call it in the transaction that confirms the link's batch, so a failed batch leaves
+   * it unused. Of two concurrent calls only one gets the job.
+   */
+  useUploadLink(ctx: WorkspaceContext, token: string): Promise<string | null>;
 }
 
 /**

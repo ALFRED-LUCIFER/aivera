@@ -12,12 +12,13 @@ import { walk, type Violation } from './rules.ts';
 //   workspaceAction (`const add = workspaceAction(...)`; publicEntry and sessionEntry are labels, not guards).
 // The MCP endpoint (AIV-P1-226) is `mcpEndpoint([...tools])`, the bearer-token guard, and every export of an MCP tools
 // file (`features/mcp/services/`) is a tool that must be `mcpTool(...)`, which authorises as workspaceAction does, or
-// `mcpSessionTool(...)`, keyed on the token's user as sessionEntry is (AIV-P1-229), and nothing else.
+// `mcpSessionTool(...)`, keyed on the token's user as sessionEntry is (AIV-P1-229), or `mcpWriteTool(...)`, `mcpTool`'s
+// policy with a preview and its confirm (AIV-P1-230), and nothing else.
 // A worker consumer is the `.handle` of a `createConsumer(...)` (each handler runs in its envelope's workspace
 // transaction) or `systemConsumer('<reason>', handler)`.
 // shortcut: by name, without the type checker, and a guard call anywhere in the body counts (not proven to run on every
 // path); code review checks the guard is the right one, as the ticket says.
-const WRAPPERS = new Set(['workspaceAction', 'mcpTool', 'mcpEndpoint']);
+const WRAPPERS = new Set(['workspaceAction', 'mcpTool', 'mcpWriteTool', 'mcpEndpoint']);
 const REASONED = { web: new Set(['publicEntry', 'sessionEntry']), worker: new Set(['systemConsumer']) };
 const GUARDS = new Set(['inActiveWorkspace', 'workspaceSteps', 'platformOperator']);
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
@@ -25,7 +26,7 @@ const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', '
 const ROUTE = /[/\\]src[/\\]app[/\\](?:.+[/\\])?route\.(?:dev\.)?[cm]?[jt]sx?$/;
 // Every export of an MCP tools file is a tool the endpoint can serve.
 const MCP_TOOLS = /[/\\]src[/\\]features[/\\]mcp[/\\]services[/\\]/;
-const MCP_TOOL_WRAPPERS = new Set(['mcpTool', 'mcpSessionTool']);
+const MCP_TOOL_WRAPPERS = new Set(['mcpTool', 'mcpSessionTool', 'mcpWriteTool']);
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const TEST = /\.test\.[cm]?[jt]sx?$/;
 // The worker's one Service Bus adapter: anything else receiving messages is a consumer this check cannot see.
@@ -142,7 +143,7 @@ function webViolations(rel: string, file: ts.SourceFile, route: boolean): Violat
     const detail = mcp
       ? value && MCP_TOOL_WRAPPERS.has(callee(value) ?? '')
         ? null
-        : 'is not an MCP tool: declare it with mcpTool or mcpSessionTool (AGENTS.md 1.3)'
+        : 'is not an MCP tool: declare it with mcpTool, mcpWriteTool or mcpSessionTool (AGENTS.md 1.3)'
       : problem(value, guards, REASONED.web);
     if (detail) found.push(violation(rel, name, detail));
   };
