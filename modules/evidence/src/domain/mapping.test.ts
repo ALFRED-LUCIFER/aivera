@@ -36,6 +36,8 @@ const repo = (over: Partial<MapSource> = {}): MapSource => ({
   declarationSpans: [],
   documentSpans: [],
   noEvidenceSpans: [],
+  fileSpans: [],
+  gradeLines: [],
   ...over,
 });
 const cv: MapSource = {
@@ -46,6 +48,8 @@ const cv: MapSource = {
   declarationSpans: [],
   documentSpans: [],
   noEvidenceSpans: [],
+  fileSpans: [],
+  gradeLines: [],
 };
 
 const link = (over: Partial<ModelLink> & { quote?: string; sourceId?: string; start?: number } = {}): ModelLink => {
@@ -64,9 +68,15 @@ const link = (over: Partial<ModelLink> & { quote?: string; sourceId?: string; st
 const grade = (g: SkillGrade, reason: GradeReason, competencyId = PYTHON, sourceId = 'repo'): MapGrade => ({
   sourceId,
   competencyId,
+  skill: 'Python',
   grade: g,
   reason,
   filesInspected: 120,
+});
+
+const graded = (g: SkillGrade, reason: GradeReason, skill: string, competencyId: string): MapGrade => ({
+  ...grade(g, reason, competencyId),
+  skill,
 });
 
 const strengthFor = (authorship: MapSource['authorship']) =>
@@ -207,11 +217,15 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
           { skill: 'Docker', grade: 'STRONG', reason: 'code_corroborated', citations: [] },
         ],
       );
-      const source = repo({ declarationSpans: signals.declarationSpans, noEvidenceSpans: signals.noEvidenceSpans });
+      const source = repo({
+        declarationSpans: signals.declarationSpans,
+        noEvidenceSpans: signals.noEvidenceSpans,
+        gradeLines: signals.gradeLines,
+      });
       const quoting = (quote: string, over: Partial<ModelLink> = {}) =>
         link({ competencyId: COST, quote, start: signals.text.indexOf(quote), ...over });
       // LLMs is graded for the LLM competency only; the model links its line to Cost, which has no grade.
-      const grades = [grade('NO_EVIDENCE', 'not_found', LLM)];
+      const grades = [grade('NO_EVIDENCE', 'not_found', LLM), graded('STRONG', 'code_corroborated', 'Docker', PYTHON)];
 
       // SAFETY: mutation check: the `noEvidenceSpans` discard removed from guardLinks -> both rows failed (the line
       // was stored as a Supporting claim on a competency with no grade, widening "up to N if claims hold")
@@ -237,21 +251,55 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
       });
 
       it('a STRONG grade line and the commit history still pass', () => {
+        const docker = 'Skill signal Docker: STRONG (code_corroborated)';
         const { links, discarded } = guard(
-          [quoting('Skill signal Docker: STRONG (code_corroborated)'), quoting('authored 148 of 148 commits')],
+          [quoting(docker, { competencyId: PYTHON }), quoting('authored 148 of 148 commits')],
           [source],
           grades,
         );
         expect(discarded).toEqual([]);
-        expect(links.map((l) => [l.excerpt, l.strength])).toEqual([
-          ['Skill signal Docker: STRONG (code_corroborated)', 'strong'],
-          ['authored 148 of 148 commits', 'strong'],
+        expect(links.map((l) => [l.competencyId, l.excerpt, l.strength])).toEqual([
+          [PYTHON, docker, 'strong'],
+          [COST, 'authored 148 of 148 commits', 'strong'],
         ]);
+      });
+
+      // SAFETY: mutation check: the grade-line cap (`lines.some(...)`) removed from guardLinks -> this test failed (the
+      // Docker line was stored Strong, level 5, on Cost, a competency Docker was never graded for)
+      it('a STRONG grade line quoted for a competency not graded on its skill is Supporting at most', () => {
+        const docker = 'Skill signal Docker: STRONG (code_corroborated)';
+        const [stored] = guard([quoting(docker, { level: 5 })], [source], grades).links;
+        expect(stored).toMatchObject({ competencyId: COST, strength: 'supporting', level: 2, provenance: 'submitted' });
+      });
+
+      // SAFETY: mutation check: `l.blockEnd` -> `l.end` in the grade-line cap -> this test failed (the Dockerfile
+      // citation under the Docker grade was stored Strong on Cost)
+      it("a grade line's file citation quoted for a competency not graded on its skill is Supporting at most", () => {
+        const cited = sourceText(
+          'checkout-e2e',
+          ['authored 148 of 148 commits'],
+          [
+            {
+              skill: 'Docker',
+              grade: 'STRONG',
+              reason: 'code_corroborated',
+              citations: [{ path: 'Dockerfile', kind: 'path', weight: 'code', detail: 'Docker build file' }],
+            },
+          ],
+        );
+        const quote = 'Docker in Dockerfile (path, code): Docker build file';
+        const [stored] = guard(
+          [link({ competencyId: COST, quote, start: cited.text.indexOf(quote), level: 5 })],
+          [repo({ declarationSpans: cited.declarationSpans, gradeLines: cited.gradeLines })],
+          grades,
+        ).links;
+        expect(stored).toMatchObject({ competencyId: COST, strength: 'supporting', level: 2 });
       });
     });
 
-    // Dev, 4 Dec 2026: 11 of 12 repository links were stored as claims because the model labelled them so.
-    describe("a repository's link is never a claim by the model's label", () => {
+    // Dev, 4 Dec 2026: 11 of 12 repository links were stored as claims because the model labelled them so. A declaration
+    // stays a claim whatever the label: stored Candidate-submitted, it became an origin that corroborates and counts.
+    describe("a repository's link is a claim by what it quotes, not by the model's label", () => {
       const readme = sourceText(
         'checkout-e2e',
         ['authored 148 of 148 commits'],
@@ -268,24 +316,37 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
       const from = (quote: string, over: Partial<ModelLink>) =>
         link({ label: 'claim', quote, start: readme.text.indexOf(quote), limit: 'Named, not used.', ...over });
 
-      it('labelled claim at Supporting, it is stored Candidate-submitted at Supporting with its own limit', () => {
+      // SAFETY: mutation check: `overlaps` -> a single span holding the whole quote, in `claim` and the declaration cap ->
+      // this test failed (two declaration lines quoted together were stored Candidate-submitted at Strong on Cost)
+      it('a quote across two declaration lines is a claim at Supporting', () => {
+        const both = 'Skill signal FastAPI: PARTIAL (declaration_only)\nFastAPI in README.md';
         const [stored] = guard(
-          [from(declared, { strength: 'supporting', level: 3 })],
+          [from(both, { competencyId: COST, label: 'submitted', strength: 'strong', level: 5 })],
+          [repo({ declarationSpans: readme.declarationSpans })],
+        ).links;
+        expect(stored).toMatchObject({ provenance: 'claim', strength: 'supporting', level: 2 });
+      });
+
+      // SAFETY: mutation check: `overlaps(source.declarationSpans, ...)` removed from `claim` in guardLinks -> both rows
+      // failed (the README line was stored Candidate-submitted, an origin corroboratedCompetencies counts, so it became
+      // "Independently corroborated" and counted in the backed score)
+      it.each(['claim', 'submitted'] as const)('a README declaration labelled %s is a claim at Supporting', (label) => {
+        const [stored] = guard(
+          [from(declared, { label, strength: 'supporting', level: 3 })],
           [repo({ declarationSpans: readme.declarationSpans })],
         ).links;
         expect(stored).toMatchObject({
-          provenance: 'submitted',
+          provenance: 'claim',
           strength: 'supporting',
-          limit: 'Named, not used.',
-          // Bounded by the strength it is stored at (Supporting shows 2 at most).
+          limit: CLAIM_LIMIT,
           level: 2,
           ceiling: 'supporting',
         });
       });
 
       // SAFETY: mutation check: `lowest(link.strength, ceiling)` -> `link.strength` for the stored strength -> this
-      // test failed (a README declaration the model called Strong was stored Strong and would count in the score)
-      it('labelled claim at Strong, it is stored at its measured ceiling, never above', () => {
+      // test failed (the commit history the model called Strong was stored Strong with no login supplied)
+      it('labelled claim at Strong, read work is stored Candidate-submitted at its measured ceiling, never above', () => {
         const sources = [repo({ hasLogin: false, declarationSpans: readme.declarationSpans })];
         const { links } = guard(
           [
@@ -295,12 +356,39 @@ describe('Feature: Evidence mapped to competencies with cited excerpts (AIV-P1-0
           sources,
         );
         expect(links.map((l) => [l.provenance, l.strength, l.level, l.ceiling])).toEqual([
-          ['submitted', 'supporting', 2, 'supporting'],
+          ['claim', 'supporting', 2, 'supporting'],
           // No GitHub login supplied, so authorship is unclear: Medium at most, level 4 at most.
           ['submitted', 'medium', 4, 'medium'],
         ]);
       });
 
+      // SAFETY: mutation check: the `overlaps(source.fileSpans, ...)` clause removed from `claim` -> the claim row failed
+      // (the candidate's comment in a spec was stored Candidate-submitted at Strong and counted)
+      it.each([
+        ['claim', '// I designed the payment platform', 'claim', 'supporting'],
+        ['submitted', 'expect(total).toBe(42);', 'submitted', 'strong'],
+      ] as const)('a test-file quote labelled %s ("%s") is stored %s at %s', (label, quote, provenance, strength) => {
+        const spec = sourceText(
+          'checkout-e2e',
+          ['authored 148 of 148 commits'],
+          [],
+          [
+            {
+              path: 'tests/pay.spec.ts',
+              text: '// I designed the payment platform\nexpect(total).toBe(42);',
+              document: false,
+            },
+          ],
+        );
+        const [stored] = guard(
+          [link({ label, quote, start: spec.text.indexOf(quote) })],
+          [repo({ declarationSpans: spec.declarationSpans, fileSpans: spec.fileSpans })],
+        ).links;
+        expect(stored).toMatchObject({ provenance, strength });
+      });
+
+      // SAFETY: mutation check: `: link.label === 'claim'` -> `: false` for sources other than a CV or repository -> this
+      // test failed (a document the model called a claim was stored Candidate-submitted at Medium)
       it('a CV line and a document labelled claim are claims as before', () => {
         const document: MapSource = { ...cv, id: 'doc', kind: 'document' };
         const { links } = guard(
@@ -377,6 +465,8 @@ const own = (kind: MapSource['kind'], id: string = kind): MapSource => ({
   declarationSpans: [],
   documentSpans: [],
   noEvidenceSpans: [],
+  fileSpans: [],
+  gradeLines: [],
 });
 // A cover letter asserting expert skill; the model rates it Strong at level 5.
 const expert = (sourceId: string) =>
