@@ -18,7 +18,7 @@ import { pickJobTypeAndTitle } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
 // AIV-P1-165 Definition of done: one pilot recruiter runs the whole path, axe clean in light and dark at every screen:
-// sign in, add a job, approve its rubric, add CVs, their statuses, the ranking, Compare, a profile, choose for interview,
+// sign in, add a job, approve its rubric, add CVs, their statuses, the ranking, Compare, a profile, invite to interview,
 // the Round 1 scorecard, a decision pack, record a decision, and the print view. Nothing is sent: the notifications
 // outbox and messages stay empty for the whole journey. Ayesha is the admin of a fresh approved workspace (made through
 // the contracts as workspaces.ts makes one; ops-approvals.spec.ts proves those screens) with no hiring owner, so she
@@ -229,14 +229,18 @@ test('The whole pilot path, in light and dark with axe clean, and nothing is sen
   await expect(page.getByRole('heading', { level: 1, name: t('compare.title') })).toBeVisible();
   await expectAccessibleInBothThemes(page);
 
-  // Daniel's evidence profile, from the ranking.
+  // Daniel at a glance (AIV-P1-264): his match, the suggestion and the proof behind it, from the ranking.
   await page.goto(`/app/jobs/${jobId}/candidates`);
   await row(page, ASSESSED[0]).getByRole('link', { name: ASSESSED[0] }).click();
   await expect(page.getByRole('heading', { level: 1, name: ASSESSED[0], exact: true })).toBeVisible();
+  const glance = page.getByRole('region', { name: t('evidenceProfile.simple.summary') });
+  await expect(glance.getByRole('img', { name: /backed by evidence/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: t('evidenceProfile.simple.skills') })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: t('evidenceProfile.simple.detail') })).toBeVisible();
   await expectAccessibleInBothThemes(page);
 
-  // Choose him for interview, after the preview.
-  await press(page.getByRole('button', { name: t('ranking.bulk.choose') }), () =>
+  // Invite him to interview, after the preview.
+  await press(glance.getByRole('button', { name: t('evidenceProfile.simple.invite') }), () =>
     expect(preview(page)).toBeVisible({ timeout: 1000 }),
   );
   await expect(preview(page)).toContainText(t('rubric.decide.previewFooter'));

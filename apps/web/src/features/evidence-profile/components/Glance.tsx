@@ -56,7 +56,9 @@ export function CompareLink({ rows, personId, jobId }: { rows: CandidateRow[]; p
       href={compareHref(jobId, [personId, ...others.map((r) => r.personId)]) as Route}
       className={buttonClassName('secondary')}
     >
-      {t('compareWith', { count: others.length, first: first.score.rank, second: second?.score.rank ?? 0 })}
+      {second
+        ? t('compareWith', { first: first.score.rank, second: second.score.rank })
+        : t('compareWithOne', { first: first.score.rank })}
     </Link>
   );
 }

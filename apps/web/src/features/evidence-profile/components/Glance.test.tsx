@@ -4,7 +4,7 @@ import { IntlProvider } from '@credalent/i18n/react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { CandidateRow, Skill } from '@/features/ranking/domain/ranking.ts';
-import { GlanceSummary, GlanceWhy, SkillBars, WhereTheyStand } from './Glance.tsx';
+import { CompareLink, GlanceSummary, GlanceWhy, SkillBars, WhereTheyStand } from './Glance.tsx';
 
 // AIV-P1-264: board S.4's "QA Automation Engineer" with its 21 assessed applicants (board S.3), as the component sees
 // them. Synthetic cast only (docs/00-product/personas.md; the board's one name outside it is renamed, as in S.3).
@@ -192,5 +192,18 @@ describe('Scenario Outline: Empty, loading, error and not-allowed states', () =>
     summary.getByText('Needs more evidence');
     summary.getByText('Too little is proven to tell yet. Ask Priya Nair for evidence.');
     expect(summary.getByText('Not yet available').closest('p')?.textContent).toBe('Not yet available verified');
+  });
+});
+
+describe('"Compare with #2 and #3"', () => {
+  it('opens the compare page with the candidate and the next two, by opaque ids', () => {
+    show(<CompareLink rows={rows} personId="p-1" jobId="j-1" />);
+    const link = screen.getByRole('link', { name: 'Compare with #2 and #3' });
+    expect(link.getAttribute('href')).toBe('/app/jobs/j-1/compare?ids=p-1,p-2,p-3');
+  });
+
+  it('with one other assessed candidate, compares with that one', () => {
+    show(<CompareLink rows={rows.slice(0, 2)} personId="p-2" jobId="j-1" />);
+    screen.getByRole('link', { name: 'Compare with #1' });
   });
 });

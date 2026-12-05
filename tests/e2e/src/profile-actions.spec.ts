@@ -17,9 +17,9 @@ import { expect, test } from './csp.ts';
 import { expectAccessible, openCard, themes } from './gallery.ts';
 import { approvedWorkspace } from './workspaces.ts';
 
-// AIV-P1-165 §8, §11 and §12, steps of J2 and J3: from one candidate's evidence profile the recruiter moves through the
-// ranking, chooses for interview, starts the interview, rates only what was tested, adds to a decision pack and
-// corrects a name. A workspace of its own, so nothing here moves anybody another spec reads: a Senior AI Engineer job
+// AIV-P1-165 §8, §11 and §12, steps of J2 and J3, on Simple mode's "Candidate at a glance" (AIV-P1-264, board S.4): from
+// one candidate's page the recruiter moves through the ranking, invites to interview, starts the interview, rates only
+// what was tested, adds to the shortlist (a decision pack) and corrects a name. A workspace of its own, so nothing here moves anybody another spec reads: a Senior AI Engineer job
 // with an approved scoring guide of six competencies (so the radar has labels on every side); "Maria Santo" (her name read
 // one letter short), Daniel Novak and Priya Nair assessed from real evidence to the same score, ranked in that order
 // (the first assessed leads a tie), each with "Retrieval and evaluation" resting on a CV claim and the rest unproven;
@@ -218,9 +218,12 @@ for (const theme of themes) {
       await openProfile(page, 'Daniel Novak');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
-      // One primary action; Previous and Next follow the ranking order: Maria Santo, Daniel Novak, Priya Nair.
-      await expect(page.getByRole('button', { name: 'Choose for interview' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Add to decision pack' })).toHaveCount(0);
+      // One primary action, "Invite to interview", beside "Add to shortlist"; Previous and Next follow the ranking order:
+      // Maria Santo, Daniel Novak, Priya Nair.
+      const summary = page.getByRole('region', { name: 'At a glance' });
+      await expect(summary.getByRole('button', { name: 'Invite to interview' })).toBeVisible();
+      await expect(summary.getByRole('button', { name: 'Add to shortlist' })).toBeVisible();
+      await expect(page.locator('main button.bg-action')).toHaveCount(1);
       await expect(page.getByRole('link', { name: 'Previous candidate' })).toHaveAttribute(
         'href',
         profilePath('Maria Santo'),
@@ -273,9 +276,9 @@ for (const theme of themes) {
 
       // Scenario: Interview questions one click away, by keyboard: the heading takes focus.
       const link = page.getByRole('navigation', { name: 'On this page' }).getByRole('link', {
-        name: 'Interview questions',
+        name: 'Ask in the interview',
       });
-      const heading = page.getByRole('heading', { level: 2, name: 'Interview questions' });
+      const heading = page.getByRole('heading', { level: 2, name: 'Ask in the interview' });
       // A key press before the page hydrates only scrolls, so it is repeated until the heading has focus.
       await expect(async () => {
         await link.focus();
@@ -288,7 +291,7 @@ for (const theme of themes) {
   }
 }
 
-test('Scenario: Choose for interview from the profile, then schedule and start the interview; nothing is sent', async ({
+test('Scenario: Invite to interview from the profile, then schedule and start the interview; nothing is sent', async ({
   page,
 }) => {
   const queued = await messagesQueued();
@@ -296,7 +299,7 @@ test('Scenario: Choose for interview from the profile, then schedule and start t
   await openProfile(page, 'Daniel Novak');
   // A click before the page hydrates is lost, so it is repeated until the preview opens.
   await expect(async () => {
-    await page.getByRole('button', { name: 'Choose for interview' }).click({ timeout: 1000 });
+    await page.getByRole('button', { name: 'Invite to interview' }).click({ timeout: 1000 });
     await expect(preview(page)).toBeVisible({ timeout: 1000 });
   }).toPass();
   await expect(preview(page).getByRole('heading')).toHaveText('Preview: 1 person chosen for interview');
@@ -308,9 +311,9 @@ test('Scenario: Choose for interview from the profile, then schedule and start t
   await expect(
     page.getByText('1 person chosen for interview. They are on the Interviews page, not scheduled yet.'),
   ).toBeVisible();
-  // Once chosen, the one primary action is "Add to decision pack"; "Start interview" is beside it.
-  await expect(page.getByRole('button', { name: 'Add to decision pack' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Choose for interview' })).toHaveCount(0);
+  // Once chosen, "Invite to interview" is gone; "Add to shortlist" stays and "Start interview" is in the header.
+  await expect(page.getByRole('button', { name: 'Add to shortlist' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Invite to interview' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Start interview' })).toBeVisible();
 
   // The job's Interviews tab lists him; scheduling contacts nobody.
@@ -366,7 +369,7 @@ test('Scenario: "Start interview" from the profile opens the scorecard', async (
   await signIn(page, { email: creator });
   await openProfile(page, 'Priya Nair');
   await expect(async () => {
-    await page.getByRole('button', { name: 'Choose for interview' }).click({ timeout: 1000 });
+    await page.getByRole('button', { name: 'Invite to interview' }).click({ timeout: 1000 });
     await expect(preview(page)).toBeVisible({ timeout: 1000 });
   }).toPass();
   // SAFETY: mutation check: router.refresh() put back in useChooseController's onConfirm -> this test failed
@@ -387,16 +390,28 @@ test('Scenario: "Start interview" from the profile opens the scorecard', async (
   );
 });
 
-test('Scenario: Once chosen, "Add to decision pack" from the profile, after a preview', async ({ page }) => {
+/** Daniel Novak's "added to a decision pack" audit entries (AIV-P1-264). */
+const added = () =>
+  inWorkspace<{ actor_id: string }>(sql`
+    select actor_id from audit.entry
+     where action = 'pack.member_added' and subject_id = ${person.get('Daniel Novak') ?? ''}`);
+
+// AIV-P1-264 "Invite and shortlist go through a preview".
+test('Scenario: "Add to shortlist" from the profile joins the pack only after a confirmed preview, audited', async ({
+  page,
+}) => {
   await signIn(page, { email: creator });
   await openProfile(page, 'Daniel Novak');
+  expect(await added()).toHaveLength(0);
   await expect(async () => {
-    await page.getByRole('button', { name: 'Add to decision pack' }).click({ timeout: 1000 });
+    await page.getByRole('button', { name: 'Add to shortlist' }).click({ timeout: 1000 });
     await expect(preview(page)).toBeVisible({ timeout: 1000 });
   }).toPass();
   await expect(preview(page).getByRole('heading')).toHaveText('Preview: add 1 candidate to a decision pack');
   await expect(preview(page)).toContainText('Nothing changes until you confirm.');
   await preview(page).getByRole('textbox', { name: 'Pack name' }).fill('Round 2 shortlist');
+  // Nothing has changed while the preview is open.
+  expect(await added()).toHaveLength(0);
   // SAFETY: mutation check: router.refresh() put back in usePackController's onConfirm -> this test failed
   const renders = watchRenders(page);
   await preview(page).getByRole('button', { name: 'Add 1 to the pack' }).click();
@@ -405,9 +420,14 @@ test('Scenario: Once chosen, "Add to decision pack" from the profile, after a pr
     'href',
     new RegExp(`^/app/jobs/${jobId}/packs/[0-9a-f-]{36}$`),
   );
-  // In a pack: nothing left to choose or add, so no primary button.
-  await expect(page.getByRole('button', { name: /^(Add to decision pack|Choose for interview)$/ })).toHaveCount(0);
+  // In a pack: nothing left to invite or add.
+  // The page the confirm revalidated replaces this one; on a loaded machine that can take longer than 5 s.
+  await expect(page.getByRole('button', { name: /^(Add to shortlist|Invite to interview)$/ })).toHaveCount(0, {
+    timeout: 15_000,
+  });
   expect(renders()).toEqual([]);
+  // The audit log records who added him, once the person confirmed.
+  expect(await added()).toEqual([{ actor_id: creatorUserId }]);
 });
 
 for (const theme of themes) {

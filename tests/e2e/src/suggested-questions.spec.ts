@@ -3,8 +3,9 @@ import { signIn } from './auth.ts';
 import { expect, test } from './csp.ts';
 import { expectAccessible, themes } from './gallery.ts';
 
-// AIV-P1-113, a step of J2: "Needs live verification" on the candidate evidence profile. In AP's workspace "Demo"
-// (seed.ts) Sara Al Qahtani has two gaps on Senior AI Engineer: "Product judgement", proven below the job's need by a
+// AIV-P1-113, a step of J2: suggested interview questions, shown since AIV-P1-264 as Simple mode's "Ask in the
+// interview" (board S.4): the two weakest areas. In AP's workspace "Demo" (seed.ts) Sara Al Qahtani has two gaps on
+// Senior AI Engineer: "Product judgement", proven below the job's need by a
 // submitted repository, and "Arabic and bilingual NLP", a claim from the Round 1 notes. The model is stubbed at the
 // port: ai-fixtures.json answers the prompt that starts "Suggest interview questions for the gaps below." with two
 // questions for each. Her other competencies are no gap, so nothing is suggested for them.
@@ -22,7 +23,7 @@ async function openProfile(page: Page, name: string) {
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 }
 
-const block = (page: Page) => page.getByRole('region', { name: 'Interview questions' });
+const block = (page: Page) => page.getByRole('region', { name: 'Ask in the interview' });
 
 /** The suggested questions as the fixture gives them, each under its gap with its source and both notes. */
 async function expectQuestions(page: Page) {
@@ -51,7 +52,7 @@ async function expectQuestions(page: Page) {
   await expect(claim).toContainText('A strong answer shows:');
   await expect(claim).toContainText('A weak answer shows:');
 
-  // Only the gaps: nothing for a competency backed at the job's need.
+  // Only the two weakest areas: nothing for a competency backed at the job's need.
   await expect(block(page).getByRole('region')).toHaveCount(2);
   await expect(block(page).getByRole('region', { name: 'LLM systems in production' })).toHaveCount(0);
   // Stored for this snapshot: nothing more to ask for (the buttons left are each question's feedback, AIV-P1-126).
@@ -66,7 +67,8 @@ test('Scenario: Questions for each gap, each cited: asked by keyboard, and her s
 }) => {
   await signIn(page, { email: AP });
   await openProfile(page, 'Sara Al Qahtani');
-  await expect(block(page).getByRole('heading', { level: 2, name: 'Interview questions' })).toBeVisible();
+  await expect(block(page).getByRole('heading', { level: 2, name: 'Ask in the interview' })).toBeVisible();
+  await expect(block(page).getByText('The two weakest areas against the job.')).toBeVisible();
   await expect(block(page).getByText('they change no score, stage or rank')).toBeVisible();
   const suggest = block(page).getByRole('button', { name: 'Suggest interview questions' });
   // A retry, or a local database an earlier run left, already holds the stored set: it is shown with no button, and

@@ -3231,7 +3231,8 @@
   },
   "evidenceProfile": {
     "simple": {
-      "compareWith": "{count, plural, one {Compare with #{first}} other {Compare with #{first} and #{second}}}",
+      "compareWith": "Compare with #{first} and #{second}",
+      "compareWithOne": "Compare with #{first}",
       "summary": "At a glance",
       "rankOf": "#{rank} of {total}",
       "line": {
@@ -3259,6 +3260,7 @@
       "dotTop": "{name}, {match}% match, top pick",
       "ask": "Ask in the interview",
       "askIntro": "The two weakest areas against the job.",
+      "askNote": "The questions are suggestions for the person who interviews: they change no score, stage or rank.",
       "skills": "Skills",
       "legend": "Solid: proven · Striped: from the CV, not yet checked · Tick: needed",
       "barText": "{proven} / {needed}",
@@ -3281,7 +3283,6 @@
     "noExplanation": "No explanation is available yet.",
     "markLabel": "cited evidence",
     "source": "Source: {label}",
-    "evidenceTitle": "Competency by competency",
     "evidenceIntro": "Highlighted text is the exact evidence the assessment rests on.",
     "weight": "· weight {weight}%",
     "noEvidence": "No evidence is cited for this competency yet.",
@@ -3312,10 +3313,7 @@
     "next": "Next candidate",
     "index": {
       "label": "On this page",
-      "fit": "Fit",
       "needs": "Against what the job needs",
-      "evidence": "Competency by competency",
-      "questions": "Interview questions",
       "history": "Interview history and score changes",
       "roles": "Across your jobs",
       "notes": "Notes"

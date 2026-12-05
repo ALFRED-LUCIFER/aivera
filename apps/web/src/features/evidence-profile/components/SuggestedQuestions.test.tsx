@@ -166,7 +166,9 @@ describe('SuggestedQuestions: Ask in the interview', () => {
   it('Scenario: names the two weakest areas with their suggested questions, and only those', () => {
     show(withMore(), { areas: ['Retrieval and evaluation', 'Arabic and bilingual NLP'] });
     const card = within(screen.getByRole('region', { name: 'Ask in the interview' }));
-    card.getByText('The two weakest areas against the job.');
+    card.getByText(
+      'The two weakest areas against the job. The questions are suggestions for the person who interviews: they change no score, stage or rank.',
+    );
     expect(card.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
       'Retrieval and evaluation',
       'Arabic and bilingual NLP',

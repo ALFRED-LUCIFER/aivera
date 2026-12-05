@@ -307,61 +307,59 @@ export function CandidateProfile({
             )}
           </div>
         </div>
-        <h2
-          id="detail"
-          tabIndex={-1}
-          className="scroll-mt-6 border-t border-border pt-6 font-display text-title text-text"
-        >
-          {t('evidenceProfile.simple.detail')}
-        </h2>
-        <Card>
-          <div className="flex flex-wrap items-start gap-x-10 gap-y-6">
-            <section className="flex min-w-0 flex-[1_1_280px] flex-col gap-2.5">
-              <h2 id="fit" tabIndex={-1} className="scroll-mt-6 font-display text-section text-text">
-                {t('candidateProfile.fitTitle', { job: view.jobTitle })}
-              </h2>
-              <FitBlock fit={view.fit} cv={view.cv} name={name} retry={retry} />
-              {feedback && view.resultId && (
-                <AiFeedback view={feedback({ subjectKind: 'ranking', subjectId: view.resultId })} />
-              )}
-            </section>
-            {view.fit.status === 'scored' && (
-              <section className="flex min-w-0 flex-[2_1_420px] flex-col gap-2">
-                <h3 className="text-card text-text">{t('candidateProfile.whyTitle')}</h3>
-                <RankingWhy
-                  explanation={view.explanation}
-                  onCards={new Set(view.competencies.flatMap((card) => card.items.map((item) => item.id)))}
-                />
-                {feedback && view.resultId && view.explanation && view.explanation.statements.length > 0 && (
-                  <AiFeedback view={feedback({ subjectKind: 'explanation', subjectId: view.resultId })} />
+        <section aria-labelledby="detail" className="flex flex-col gap-6 border-t border-border pt-6">
+          <h2 id="detail" tabIndex={-1} className="scroll-mt-6 font-display text-title text-text">
+            {t('evidenceProfile.simple.detail')}
+          </h2>
+          <Card>
+            <div className="flex flex-wrap items-start gap-x-10 gap-y-6">
+              <section className="flex min-w-0 flex-[1_1_280px] flex-col gap-2.5">
+                <h2 id="fit" tabIndex={-1} className="scroll-mt-6 font-display text-section text-text">
+                  {t('candidateProfile.fitTitle', { job: view.jobTitle })}
+                </h2>
+                <FitBlock fit={view.fit} cv={view.cv} name={name} retry={retry} />
+                {feedback && view.resultId && (
+                  <AiFeedback view={feedback({ subjectKind: 'ranking', subjectId: view.resultId })} />
                 )}
               </section>
-            )}
-          </div>
-        </Card>
-        {view.uncitedLinkCount > 0 && (
-          <p className="flex max-w-[72ch] items-start gap-2 text-body text-text">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 16 16"
-              className="mt-1 size-3.5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-            >
-              <path strokeWidth="1.75" d="M8 7v4.5M8 4.5v.25M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0" />
-            </svg>
-            {t('candidateProfile.uncited', { count: view.uncitedLinkCount })}
-          </p>
-        )}
-        {view.needs.length > 0 && <AgainstNeed rows={view.needs} />}
-        {view.listedProfiles.length > 0 && (
-          <ListedProfiles claims={view.listedProfiles} onRequestEvidence={actions?.requestEvidence ?? null} />
-        )}
-        {history && history.length > 0 && (
-          <ScoreHistory steps={history} title={t('candidateProfile.history.title')} headingId="history" />
-        )}
-        {notes}
-        {roles && roles.jobs.length > 0 && <AcrossJobs roles={roles} />}
+              {view.fit.status === 'scored' && (
+                <section className="flex min-w-0 flex-[2_1_420px] flex-col gap-2">
+                  <h3 className="text-card text-text">{t('candidateProfile.whyTitle')}</h3>
+                  <RankingWhy
+                    explanation={view.explanation}
+                    onCards={new Set(view.competencies.flatMap((card) => card.items.map((item) => item.id)))}
+                  />
+                  {feedback && view.resultId && view.explanation && view.explanation.statements.length > 0 && (
+                    <AiFeedback view={feedback({ subjectKind: 'explanation', subjectId: view.resultId })} />
+                  )}
+                </section>
+              )}
+            </div>
+          </Card>
+          {view.uncitedLinkCount > 0 && (
+            <p className="flex max-w-[72ch] items-start gap-2 text-body text-text">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                className="mt-1 size-3.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+              >
+                <path strokeWidth="1.75" d="M8 7v4.5M8 4.5v.25M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0" />
+              </svg>
+              {t('candidateProfile.uncited', { count: view.uncitedLinkCount })}
+            </p>
+          )}
+          {view.needs.length > 0 && <AgainstNeed rows={view.needs} />}
+          {view.listedProfiles.length > 0 && (
+            <ListedProfiles claims={view.listedProfiles} onRequestEvidence={actions?.requestEvidence ?? null} />
+          )}
+          {history && history.length > 0 && (
+            <ScoreHistory steps={history} title={t('candidateProfile.history.title')} headingId="history" />
+          )}
+          {notes}
+          {roles && roles.jobs.length > 0 && <AcrossJobs roles={roles} />}
+        </section>
       </div>
     </>
   );
