@@ -1,0 +1,132 @@
+/* Company branding CSS for the hosted sign-in page (apply.sh uploads it; Entra caps it at 25 KB).
+   Values are the Case file light tokens (@credalent/tokens) and the SignIn artboard's sizes.
+   Only Entra's documented selectors work: https://learn.microsoft.com/en-us/entra/fundamentals/reference-company-branding-css-template
+   No web fonts (the hosted page cannot load ours): Bricolage and Hanken apply only where installed. */
+
+body {
+  font-family:
+    'Hanken Grotesk',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  color: #1b1720;
+}
+
+a:link,
+a:visited {
+  color: #1b1720;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+a:hover {
+  color: #000000;
+}
+a:focus,
+a:focus:hover {
+  outline: 2px solid #1b1720;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Microsoft styles its own links ("No account? Create one") through .ext-link, not a:link. */
+.ext-link,
+.ext-link:hover {
+  color: #1b1720;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ext-vertical-split-main-section {
+  background-color: #f6f4f1;
+}
+
+.ext-sign-in-box {
+  background-color: #ffffff;
+  border: 1px solid #e4dfd9;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(27, 23, 32, 0.05);
+}
+
+.ext-title {
+  font-family: 'Bricolage Grotesque', 'Hanken Grotesk', system-ui, sans-serif;
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #1b1720;
+}
+
+.ext-subtitle,
+.ext-boilerplate-text {
+  font-size: 16px;
+  line-height: 24px;
+  color: #55505a;
+}
+
+.ext-input.ext-text-box {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #cfc8c0;
+  border-radius: 8px;
+  background-color: #ffffff;
+  color: #1b1720;
+  font-size: 14px;
+}
+.ext-input.ext-text-box:hover {
+  border-color: #6a6470;
+}
+.ext-input.ext-text-box:focus,
+.ext-input.ext-text-box:focus:hover {
+  border-color: #1b1720;
+  outline: 2px solid #1b1720;
+  outline-offset: 2px;
+}
+.ext-input.ext-text-box.ext-has-error {
+  border-color: #a1161d;
+}
+
+.ext-error {
+  color: #a1161d;
+}
+
+.ext-button.ext-primary,
+.ext-button.ext-secondary {
+  width: 100%; /* the artboard's primary button spans the form */
+  min-height: 48px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ext-button.ext-primary {
+  background-color: #1b1720;
+  border: 1px solid #1b1720;
+  color: #ffffff;
+}
+.ext-button.ext-primary:hover {
+  background-color: #3a3242;
+  border-color: #3a3242;
+}
+.ext-button.ext-primary:active {
+  background-color: #000000;
+}
+.ext-button.ext-secondary {
+  background-color: #ffffff;
+  border: 1px solid #cfc8c0;
+  color: #1b1720;
+}
+.ext-button.ext-secondary:hover {
+  background-color: #efece8;
+}
+.ext-button.ext-primary:focus,
+.ext-button.ext-primary:focus:hover,
+.ext-button.ext-secondary:focus,
+.ext-button.ext-secondary:focus:hover {
+  outline: 2px solid #1b1720;
+  outline-offset: 2px;
+}
+
+.ext-footer {
+  background-color: transparent;
+  color: #55505a;
+}
